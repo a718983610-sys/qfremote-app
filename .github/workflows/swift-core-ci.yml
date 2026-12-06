@@ -1,0 +1,80 @@
+name: swift-core-ci
+
+# P36 Swift 核心 CI 化验证（登记号 QFR-P36-CI-VERIFICATION-20261206）
+# 只在专用分支 ci/p36-swift-core-verification 上手动触发；
+# 对 SwiftPackage/ 做 SwiftPM 包级 swift build + swift test。
+# 纪律（承 prep 草案 item2）：runner 固定 macos-14、Xcode 版本
+# 固定点写死，runner 上不存在时直接失败报错，不许静默换版；
+# 零 secret、零签名材料；日志全量留档为 artifact（保留 30 天）。
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: swift-core-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  swiftpm-verify:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: "15.4"
+      PKG_DIR: SwiftPackage
+      LOG_DIR: ${{ github.workspace }}/ci-logs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select pinned Xcode
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::Pinned Xcode ${XCODE_VERSION} not found on runner. Available Xcode apps:"
+            ls /Applications | grep -i xcode || true
+            ls /Applications | grep -i xcode > "$LOG_DIR/xcode-available.txt" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version | tee "$LOG_DIR/xcode-version.txt"
+          swift --version 2>&1 | tee "$LOG_DIR/swift-version.txt"
+
+      - name: Swift build
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          cd "$PKG_DIR"
+          swift build > "$LOG_DIR/swift-build.log" 2>&1
+          echo $? > "$LOG_DIR/swift-build.exit"
+          cat "$LOG_DIR/swift-build.log"
+
+      - name: Swift test
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          cd "$PKG_DIR"
+          swift test > "$LOG_DIR/swift-test.log" 2>&1
+          echo $? > "$LOG_DIR/swift-test.exit"
+          cat "$LOG_DIR/swift-test.log"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-core-ci-logs-${{ github.run_number }}
+          path: ${{ env.LOG_DIR }}
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Verdict
+        if: always()
+        run: |
+          b=$(cat "$LOG_DIR/swift-build.exit" 2>/dev/null || echo "missing")
+          t=$(cat "$LOG_DIR/swift-test.exit" 2>/dev/null || echo "missing")
+          echo "swift build exit: $b ; swift test exit: $t"
+          [ "$b" = "0" ] && [ "$t" = "0" ]
