@@ -132,7 +132,7 @@ jobs:
           mkdir -p "$LOG_DIR"
           cd "$PKG_DIR"
           set +e
-          xcodebuild test -scheme QFRemoteAppleRemoteCore -destination 'platform=iOS Simulator,name=iPhone 16' > "$LOG_DIR/xcodebuild-sim-test.log" 2>&1
+          xcodebuild test -scheme QFRemoteAppleRemoteCore-Package -destination 'platform=iOS Simulator,name=iPhone 16' > "$LOG_DIR/xcodebuild-sim-test.log" 2>&1
           echo $? > "$LOG_DIR/xcodebuild-sim-test.exit"
           set -e
           tail -60 "$LOG_DIR/xcodebuild-sim-test.log"
