@@ -49,10 +49,18 @@ public enum RenderResult: Equatable {
 }
 
 /// 渲染器抽象。
+/// 入队与呈现分离（P38 接管 CI 第 5 轮修订）：`enqueue` 只入队并执行积压
+/// 超限保新弃旧；`present` 为一次呈现节拍，呈现最新帧、其余排队帧按被
+/// 新帧取代记账丢弃。分离前 render() 每调一次即呈现并清空积压，积压永
+/// 远攒不到超限，`while backlog.count > max` 是死代码——与 REPORT §三
+/// 「超限丢最旧帧」及 backlog 测试期望矛盾，且与 600 帧稳态 0 丢弃的
+/// 管线测试期望互斥；分离后连续入队 3 帧（一次节拍前到达）丢最旧 1 帧，
+/// 稳态每帧一节拍则 0 丢弃，两测试期望同时成立。
 public protocol FrameRendererProtocol: AnyObject {
     var fillMode: FillMode { get set }
     var status: RendererStatus { get }
-    func render(_ frame: DecodedFrame, displaySize: CGSize) -> RenderResult
+    func enqueue(_ frame: DecodedFrame)
+    func present(displaySize: CGSize) -> RenderResult
 }
 
 /// Metal 渲染管线骨架。
@@ -73,10 +81,9 @@ public final class MetalRendererSkeleton: FrameRendererProtocol {
 
     public init() {}
 
-    public func render(_ frame: DecodedFrame, displaySize: CGSize) -> RenderResult {
-        guard status != .failed, status != .unavailable else {
-            return .failed(reason: "renderer not runnable: \(status.rawValue)")
-        }
+    /// 入队：只追加并执行积压超限保新弃旧；不呈现、不清空积压。
+    public func enqueue(_ frame: DecodedFrame) {
+        guard status != .failed, status != .unavailable else { return }
         if status == .idle { status = .active }
         backlog.append(frame)
         while backlog.count > Self.maxBacklogFrames {
@@ -84,9 +91,21 @@ public final class MetalRendererSkeleton: FrameRendererProtocol {
             droppedOldestCount += 1
             droppedCount += 1
         }
+    }
+
+    /// 一次呈现节拍：呈现最新帧；其余排队帧已被新帧取代，按保新弃旧
+    /// 记账丢弃（计入 droppedCount，不计入 droppedOldestCount——后者
+    /// 只记入队超限逐出）。无帧可呈时返回 dropped(.rendererUnavailable)。
+    public func present(displaySize: CGSize) -> RenderResult {
+        guard status != .failed, status != .unavailable else {
+            return .failed(reason: "renderer not runnable: \(status.rawValue)")
+        }
+        if status == .idle { status = .active }
         guard let latest = backlog.last else {
             return .dropped(reason: .rendererUnavailable)
         }
+        let superseded = backlog.count - 1
+        droppedCount += superseded
         backlog.removeAll()
         presentedCount += 1
         return .presented(frameSequenceNumber: latest.sequenceNumber)

@@ -62,7 +62,8 @@ public struct FramePipeline {
             decodedCount += 1
             stageStates[.decode] = .active
             stageStates[.queue] = .active
-            switch renderer.render(frame, displaySize: displaySize) {
+            renderer.enqueue(frame)
+            switch renderer.present(displaySize: displaySize) {
             case let .presented(sequence):
                 presentedCount += 1
                 stageStates[.render] = .active

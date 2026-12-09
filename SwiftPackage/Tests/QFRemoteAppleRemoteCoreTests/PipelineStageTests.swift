@@ -53,7 +53,11 @@ final class PipelineStageTests: XCTestCase {
         XCTAssertEqual(decoder.status, .failed)
     }
     func testRendererBacklog_KeepNewDropsOldest() {
-        // 积压上限 2 帧（候选值）：连续渲染 3 帧，丢最旧 1 帧，呈现最新 1 帧。
+        // 积压上限 2 帧（候选值）：3 帧在一次呈现节拍前连续入队，
+        // 丢最旧 1 帧，呈现最新 1 帧。
+        // 注：旧实现 render() 每调一次即呈现并清空积压，积压永远攒不到
+        // 超限，droppedOldestCount 恒为 0——与本期望及 REPORT §三矛盾；
+        // 接管 CI 第 5 轮改为入队／呈现分离，3 帧先入队再呈现一次。
         let renderer = MetalRendererSkeleton()
         // 分解成显式子表达式：原单行闭包内 $0 多次转义触发编译器
         // 类型检查超时（Xcode 16.4 实测）；数值与原式逐项一致。
@@ -62,9 +66,9 @@ final class PipelineStageTests: XCTestCase {
             let handle = UInt64(index + 1)
             return DecodedFrame(sequenceNumber: index, presentationTimestampSeconds: timestampSeconds, isKeyFrame: index == 0, pixelBufferHandle: handle)
         }
-        var last: RenderResult = .failed(reason: "none")
-        for frame in frames { last = renderer.render(frame, displaySize: displaySize) }
+        for frame in frames { renderer.enqueue(frame) }
         XCTAssertEqual(renderer.droppedOldestCount, 1)
+        let last = renderer.present(displaySize: displaySize)
         if case let .presented(sequence) = last {
             XCTAssertEqual(sequence, 2)
         } else {
