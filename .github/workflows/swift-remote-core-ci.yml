@@ -59,8 +59,13 @@ jobs:
           set -uo pipefail
           mkdir -p "$LOG_DIR"
           cd "$PKG_DIR"
+          # GitHub runs steps with bash -e: guard the swift invocation so a
+          # non-zero exit still writes the exit file and prints the log
+          # (run 1 died before writing swift-build.exit).
+          set +e
           swift build > "$LOG_DIR/swift-build.log" 2>&1
           echo $? > "$LOG_DIR/swift-build.exit"
+          set -e
           cat "$LOG_DIR/swift-build.log"
 
       - name: Swift test
@@ -68,8 +73,10 @@ jobs:
           set -uo pipefail
           mkdir -p "$LOG_DIR"
           cd "$PKG_DIR"
+          set +e
           swift test > "$LOG_DIR/swift-test.log" 2>&1
           echo $? > "$LOG_DIR/swift-test.exit"
+          set -e
           cat "$LOG_DIR/swift-test.log"
 
       - name: Upload logs
