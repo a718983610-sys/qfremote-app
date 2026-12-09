@@ -13,18 +13,18 @@ let package = Package(
         .library(name: "QFRemoteAppleRemoteCoreAdapters", targets: ["QFRemoteAppleRemoteCoreAdapters"]),
     ],
     dependencies: [
-        .package(path: "Core/SwiftPackage"),
+        .package(path: "Core/QFRemoteAppleFoundation"),
     ],
     targets: [
         .target(
             name: "QFRemoteAppleRemoteCore",
-            dependencies: [.product(name: "QFRemoteAppleCore", package: "SwiftPackage")]
+            dependencies: [.product(name: "QFRemoteAppleCore", package: "QFRemoteAppleFoundation")]
         ),
         .target(
             name: "QFRemoteAppleRemoteCoreAdapters",
             dependencies: [
                 "QFRemoteAppleRemoteCore",
-                .product(name: "QFRemoteAppleCore", package: "SwiftPackage"),
+                .product(name: "QFRemoteAppleCore", package: "QFRemoteAppleFoundation"),
             ]
         ),
         .testTarget(
@@ -32,7 +32,7 @@ let package = Package(
             dependencies: [
                 "QFRemoteAppleRemoteCore",
                 "QFRemoteAppleRemoteCoreAdapters",
-                .product(name: "QFRemoteAppleCore", package: "SwiftPackage"),
+                .product(name: "QFRemoteAppleCore", package: "QFRemoteAppleFoundation"),
             ]
         ),
     ]
