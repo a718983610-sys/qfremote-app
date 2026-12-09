@@ -55,7 +55,13 @@ final class PipelineStageTests: XCTestCase {
     func testRendererBacklog_KeepNewDropsOldest() {
         // 积压上限 2 帧（候选值）：连续渲染 3 帧，丢最旧 1 帧，呈现最新 1 帧。
         let renderer = MetalRendererSkeleton()
-        let frames = (0..<3).map { DecodedFrame(sequenceNumber: $0, presentationTimestampSeconds: Double($0) / 60.0, isKeyFrame: $0 == 0, pixelBufferHandle: UInt64($0 + 1)) }
+        // 分解成显式子表达式：原单行闭包内 $0 多次转义触发编译器
+        // 类型检查超时（Xcode 16.4 实测）；数值与原式逐项一致。
+        let frames: [DecodedFrame] = (0..<3).map { index in
+            let timestampSeconds = Double(index) / 60.0
+            let handle = UInt64(index + 1)
+            return DecodedFrame(sequenceNumber: index, presentationTimestampSeconds: timestampSeconds, isKeyFrame: index == 0, pixelBufferHandle: handle)
+        }
         var last: RenderResult = .failed(reason: "none")
         for frame in frames { last = renderer.render(frame, displaySize: displaySize) }
         XCTAssertEqual(renderer.droppedOldestCount, 1)
