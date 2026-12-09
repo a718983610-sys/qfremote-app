@@ -1,0 +1,99 @@
+// 隔离候选、未经编译验证
+// QFR-P38-IPHONE-REMOTE-CORE-20261206 · iPhone 远控核心原型（隔离先行）
+// 本文件为隔离候选源码，未经编译验证；不代表可编译通过，不代表真机行为。
+
+import Foundation
+import CoreGraphics
+#if canImport(Metal)
+import Metal
+#endif
+
+/// 画面填充模式。
+public enum FillMode: String, Equatable, CaseIterable {
+    /// 等比缩放、完整显示、留黑边。
+    case aspectFit
+    /// 等比缩放、填满显示、裁剪溢出。
+    case aspectFill
+    /// 非等比拉伸填满（画面比例改变）。
+    case stretch
+}
+
+/// 渲染器状态。
+public enum RendererStatus: String, Equatable {
+    case idle
+    case active
+    case stalled
+    case failed
+    case unavailable
+}
+
+/// 丢帧原因。
+public enum FrameDropReason: String, Equatable {
+    /// 等待关键帧期间丢弃非关键帧。
+    case waitingForKeyFrame
+    /// 解码失败、等待关键帧。
+    case decodeFailedAwaitingKeyFrame
+    /// 积压超限：保新弃旧，丢最旧帧。
+    case backlogFullKeepNew
+    /// 过期帧：超过合同 V2 §十正常缓存画面最大新鲜度 30 秒。
+    case staleFrame
+    /// 渲染器不可用。
+    case rendererUnavailable
+}
+
+/// 渲染结果。
+public enum RenderResult: Equatable {
+    case presented(frameSequenceNumber: Int)
+    case dropped(reason: FrameDropReason)
+    case failed(reason: String)
+}
+
+/// 渲染器抽象。
+public protocol FrameRendererProtocol: AnyObject {
+    var fillMode: FillMode { get set }
+    var status: RendererStatus { get }
+    func render(_ frame: DecodedFrame, displaySize: CGSize) -> RenderResult
+}
+
+/// Metal 渲染管线骨架。
+/// 骨架候选、未经编译验证：本类只实现丢帧与积压策略记账；
+/// 真实纹理上传（CVMetalTextureCache）、管线状态对象与呈现节拍
+/// （CADisplayLink）接线在 P47／真机阶段完成，不冒充已渲染。
+public final class MetalRendererSkeleton: FrameRendererProtocol {
+    public var fillMode: FillMode = .aspectFit
+    public private(set) var status: RendererStatus = .idle
+    public private(set) var presentedCount = 0
+    public private(set) var droppedCount = 0
+    public private(set) var droppedOldestCount = 0
+    /// 渲染积压上限（帧数）：候选值、待 P47／真机阶段定稿。
+    /// 适用条件：live 会话正常呈现时保新弃旧；积压超限丢最旧帧，不排队等旧帧。
+    public static let maxBacklogFrames = 2
+
+    private var backlog: [DecodedFrame] = []
+
+    public init() {}
+
+    public func render(_ frame: DecodedFrame, displaySize: CGSize) -> RenderResult {
+        guard status != .failed, status != .unavailable else {
+            return .failed(reason: "renderer not runnable: \(status.rawValue)")
+        }
+        if status == .idle { status = .active }
+        backlog.append(frame)
+        while backlog.count > Self.maxBacklogFrames {
+            backlog.removeFirst()
+            droppedOldestCount += 1
+            droppedCount += 1
+        }
+        guard let latest = backlog.last else {
+            return .dropped(reason: .rendererUnavailable)
+        }
+        backlog.removeAll()
+        presentedCount += 1
+        return .presented(frameSequenceNumber: latest.sequenceNumber)
+    }
+
+    /// 过期帧判定：帧龄超过合同 V2 §十正常缓存画面最大新鲜度 30 秒即丢弃。
+    public static func isStale(frameTimestampSeconds: Double, nowSeconds: Double) -> Bool {
+        nowSeconds - frameTimestampSeconds > ReconnectPolicy.cachedFrameMaxFreshnessSeconds
+    }
+}

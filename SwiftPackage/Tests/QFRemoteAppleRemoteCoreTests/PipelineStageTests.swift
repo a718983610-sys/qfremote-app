@@ -1,0 +1,73 @@
+// 隔离候选、未经编译验证
+// QFR-P38-IPHONE-REMOTE-CORE-20261206 · iPhone 远控核心原型（隔离先行）
+// 本文件为隔离候选测试，未经编译验证；全部测试方法 NOT_RUN（本机无 Swift 工具链，
+// swift／swiftc／xcodebuild 均不存在，测试进程从未建立）。静态阅读不等于执行结果。
+// 下列计数均为源码静态登记的预期值，未执行；真实执行须待 P47 CI 构建链。
+import XCTest
+@testable import QFRemoteAppleRemoteCore
+
+/// 管线环节自测：合成码流驱动 W1–W3 管线。
+/// 覆盖计数：6 个方法，0 执行，6 NOT_RUN。
+/// 帧率／延迟数字一律标注「合成环境、非真机、未经编译验证」；本文件不声称任何实测帧率／延迟。
+final class PipelineStageTests: XCTestCase {
+    private let displaySize = CGSize(width: 384, height: 216)
+
+    func testSyntheticStream_DrainCounts() {
+        // 合成环境、非真机、未经编译验证：合成源 600 帧（名义 60 fps 合成节拍，每 60 帧一关键帧）。
+        // 预期：喂入 600、解码 600、呈现 600、丢弃 0、失败 0（骨架记账预期，未执行）。
+        var pipeline = FramePipeline(
+            source: SyntheticVideoStreamSource(totalFrames: 600, keyFrameInterval: 60),
+            decoder: VideoToolboxDecoderSkeleton(),
+            renderer: MetalRendererSkeleton())
+        let counts = pipeline.drain(displaySize: displaySize)
+        XCTAssertEqual(counts.fed, 600)
+        XCTAssertEqual(counts.decoded, 600)
+        XCTAssertEqual(counts.presented, 600)
+        XCTAssertEqual(counts.dropped, 0)
+        XCTAssertEqual(counts.failed, 0)
+    }
+    func testDecodeFailure_NonKeyFrame_RequestsKeyFrame() {
+        let decoder = VideoToolboxDecoderSkeleton()
+        let result = decoder.simulateDecodeFailure(isKeyFrame: false)
+        XCTAssertEqual(decoder.keyFrameRequests, 1)
+        XCTAssertEqual(decoder.status, .stalled)
+        if case .dropped(let reason) = result {
+            XCTAssertEqual(reason, .decodeFailedAwaitingKeyFrame)
+        } else {
+            XCTFail("expected dropped awaiting key frame")
+        }
+    }
+    func testDecodeFailure_KeyFrame_FailsDecoder() {
+        let decoder = VideoToolboxDecoderSkeleton()
+        let result = decoder.simulateDecodeFailure(isKeyFrame: true)
+        XCTAssertEqual(decoder.status, .failed)
+        if case .failed = result { } else {
+            XCTFail("expected failed")
+        }
+    }
+    func testDecodeFailure_ThreeConsecutive_FailsDecoder() {
+        let decoder = VideoToolboxDecoderSkeleton()
+        _ = decoder.simulateDecodeFailure(isKeyFrame: false)
+        _ = decoder.simulateDecodeFailure(isKeyFrame: false)
+        _ = decoder.simulateDecodeFailure(isKeyFrame: false)
+        XCTAssertEqual(decoder.status, .failed)
+    }
+    func testRendererBacklog_KeepNewDropsOldest() {
+        // 积压上限 2 帧（候选值）：连续渲染 3 帧，丢最旧 1 帧，呈现最新 1 帧。
+        let renderer = MetalRendererSkeleton()
+        let frames = (0..<3).map { DecodedFrame(sequenceNumber: $0, presentationTimestampSeconds: Double($0) / 60.0, isKeyFrame: $0 == 0, pixelBufferHandle: UInt64($0 + 1)) }
+        var last: RenderResult = .failed(reason: "none")
+        for frame in frames { last = renderer.render(frame, displaySize: displaySize) }
+        XCTAssertEqual(renderer.droppedOldestCount, 1)
+        if case let .presented(sequence) = last {
+            XCTAssertEqual(sequence, 2)
+        } else {
+            XCTFail("expected presented")
+        }
+    }
+    func testStaleFrame_IsStaleBeyond30Seconds() {
+        // 合同 V2 §十：正常缓存画面最大新鲜度 30 秒。
+        XCTAssertTrue(MetalRendererSkeleton.isStale(frameTimestampSeconds: 0, nowSeconds: 31))
+        XCTAssertFalse(MetalRendererSkeleton.isStale(frameTimestampSeconds: 0, nowSeconds: 30))
+    }
+}
