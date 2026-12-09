@@ -8,6 +8,10 @@ import PackageDescription
 
 let package = Package(
     name: "QFRemoteAppleRemoteCore",
+    platforms: [
+        .macOS(.v13),
+        .iOS(.v16),
+    ],
     products: [
         .library(name: "QFRemoteAppleRemoteCore", targets: ["QFRemoteAppleRemoteCore"]),
         .library(name: "QFRemoteAppleRemoteCoreAdapters", targets: ["QFRemoteAppleRemoteCoreAdapters"]),

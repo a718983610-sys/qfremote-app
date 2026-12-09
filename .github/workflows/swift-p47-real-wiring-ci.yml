@@ -1,0 +1,154 @@
+name: swift-p47-real-wiring-ci
+
+# P47 iPhone 远控核心真实接线（登记号 QFR-P47-IPHONE-REAL-WIRING-20261210）
+# 只在专用分支 ci/p47-iphone-real-wiring 上触发；SwiftPackage/ 做
+# SwiftPM 包级 swift build + swift test，另加 iOS 模拟器 xcodebuild test。
+# 改编自 P38 的 swift-remote-core-ci.yml（run 5 成功：macos-15＋Xcode 16.4，48/48 PASS）。
+# 纪律：runner 固定 macos-15、Xcode 版本固定点写死，runner 上不存在时
+# 直接失败报错，不许静默换版；零 secret、零签名材料；日志全量留档为
+# artifact（保留 30 天）。不合入任何分支，不动 3.0 分支与冻结 RC。
+
+on:
+  workflow_dispatch:
+  # 注：workflow_dispatch 要求 workflow 文件位于默认分支，本文件只在
+  # 专用分支上，故 API 派发会返回 404。改用仅限本专用分支的 push 触发
+  # 作为实际触发方式（推送动作本身即人工触发，只动本分支、
+  # 不影响任何其他分支）；workflow_dispatch 保留，文件日后入默认
+  # 分支时可直接手动派发。
+  push:
+    branches:
+      - ci/p47-iphone-real-wiring
+
+concurrency:
+  group: swift-p47-real-wiring-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  swiftpm-verify:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: "16.4"
+      PKG_DIR: SwiftPackage
+      LOG_DIR: ${{ github.workspace }}/ci-logs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select pinned Xcode
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::Pinned Xcode ${XCODE_VERSION} not found on runner. Available Xcode apps:"
+            ls /Applications | grep -i xcode || true
+            ls /Applications | grep -i xcode > "$LOG_DIR/xcode-available.txt" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version | tee "$LOG_DIR/xcode-version.txt"
+          swift --version 2>&1 | tee "$LOG_DIR/swift-version.txt"
+
+      - name: Swift build
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          cd "$PKG_DIR"
+          # GitHub runs steps with bash -e: guard the swift invocation so a
+          # non-zero exit still writes the exit file and prints the log
+          # (P38 run 1 died before writing swift-build.exit).
+          set +e
+          swift build > "$LOG_DIR/swift-build.log" 2>&1
+          echo $? > "$LOG_DIR/swift-build.exit"
+          set -e
+          cat "$LOG_DIR/swift-build.log"
+
+      - name: Swift test
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          cd "$PKG_DIR"
+          set +e
+          swift test > "$LOG_DIR/swift-test.log" 2>&1
+          echo $? > "$LOG_DIR/swift-test.exit"
+          set -e
+          cat "$LOG_DIR/swift-test.log"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-p47-swiftpm-logs-${{ github.run_number }}
+          path: ${{ env.LOG_DIR }}
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Verdict
+        if: always()
+        run: |
+          b=$(cat "$LOG_DIR/swift-build.exit" 2>/dev/null || echo "missing")
+          t=$(cat "$LOG_DIR/swift-test.exit" 2>/dev/null || echo "missing")
+          echo "swift build exit: $b ; swift test exit: $t"
+          [ "$b" = "0" ] && [ "$t" = "0" ]
+
+  simulator-test:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: "16.4"
+      PKG_DIR: SwiftPackage
+      LOG_DIR: ${{ github.workspace }}/sim-logs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select pinned Xcode
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::Pinned Xcode ${XCODE_VERSION} not found on runner."
+            ls /Applications | grep -i xcode || true
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version | tee "$LOG_DIR/xcode-version.txt"
+          xcrun simctl list devices available | tee "$LOG_DIR/simctl-devices.txt" || true
+
+      - name: List schemes
+        run: |
+          set -uo pipefail
+          cd "$PKG_DIR"
+          xcodebuild -list 2>&1 | tee "$LOG_DIR/xcodebuild-list.txt" || true
+
+      - name: Simulator test
+        run: |
+          set -uo pipefail
+          mkdir -p "$LOG_DIR"
+          cd "$PKG_DIR"
+          set +e
+          xcodebuild test -scheme QFRemoteAppleRemoteCore -destination 'platform=iOS Simulator,name=iPhone 16' > "$LOG_DIR/xcodebuild-sim-test.log" 2>&1
+          echo $? > "$LOG_DIR/xcodebuild-sim-test.exit"
+          set -e
+          tail -60 "$LOG_DIR/xcodebuild-sim-test.log"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-p47-simulator-logs-${{ github.run_number }}
+          path: ${{ env.LOG_DIR }}
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Verdict
+        if: always()
+        run: |
+          t=$(cat "$LOG_DIR/xcodebuild-sim-test.exit" 2>/dev/null || echo "missing")
+          echo "xcodebuild simulator test exit: $t"
+          [ "$t" = "0" ]
