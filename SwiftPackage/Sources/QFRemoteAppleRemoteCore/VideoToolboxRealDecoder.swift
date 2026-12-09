@@ -60,12 +60,16 @@ public final class VideoToolboxRealDecoder {
 
     /// 以原始 SPS／PPS 字节配置解码会话（先建格式描述，再建会话）。
     public func configure(sps: Data, pps: Data) throws {
+        // 空参数集无法建格式描述；非空 Data 的 baseAddress 恒不为 nil，下行解包安全。
+        guard !sps.isEmpty, !pps.isEmpty else {
+            throw RemoteSessionError.decodeUnavailable
+        }
         var builtDescription: CMFormatDescription?
         let buildStatus = sps.withUnsafeBytes { spsRaw in
             pps.withUnsafeBytes { ppsRaw in
-                var pointers: [UnsafePointer<UInt8>?] = [
-                    spsRaw.baseAddress?.assumingMemoryBound(to: UInt8.self),
-                    ppsRaw.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                var pointers: [UnsafePointer<UInt8>] = [
+                    spsRaw.baseAddress!.assumingMemoryBound(to: UInt8.self),
+                    ppsRaw.baseAddress!.assumingMemoryBound(to: UInt8.self),
                 ]
                 var sizes: [Int] = [sps.count, pps.count]
                 return CMVideoFormatDescriptionCreateFromH264ParameterSets(

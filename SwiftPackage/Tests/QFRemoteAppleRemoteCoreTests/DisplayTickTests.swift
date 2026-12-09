@@ -34,6 +34,7 @@ final class DisplayTickTests: XCTestCase {
         XCTAssertEqual(ticker.tickCount, countAfterStop, "no ticks after stop")
     }
 
+#if !os(macOS)
     func testDisplayLinkTicker_StartStopState() {
         let ticker = DisplayLinkFrameTicker()
         XCTAssertFalse(ticker.isRunning)
@@ -42,4 +43,5 @@ final class DisplayTickTests: XCTestCase {
         ticker.stop()
         XCTAssertFalse(ticker.isRunning)
     }
+#endif
 }

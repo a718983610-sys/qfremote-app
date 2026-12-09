@@ -51,8 +51,12 @@ public final class TimerFrameTicker {
 }
 
 #if canImport(QuartzCore)
+#if !os(macOS)
 /// CADisplayLink 节拍（真机／有屏主路）。
 /// 无显示器环境下不触发；CI 只验启停状态，不验触发次数。
+/// 注意：macOS 没有独立的 CADisplayLink(target:selector:)（macOS 14+ 须从
+/// NSView／NSWindow／NSScreen 取 displayLink），本无屏核心在 macOS 上不走此路，
+/// macOS 只用 TimerFrameTicker；此类只在 iOS 上编译。
 public final class DisplayLinkFrameTicker: NSObject {
     public weak var sink: FrameTickSink?
     public private(set) var tickCount = 0
@@ -82,4 +86,5 @@ public final class DisplayLinkFrameTicker: NSObject {
         sink?.tick()
     }
 }
+#endif
 #endif

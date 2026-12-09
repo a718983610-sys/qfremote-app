@@ -43,7 +43,16 @@ public final class WebSocketSignalingChannel: SignalingChannelProtocol {
         self.task = task
         task.resume()
         do {
-            try await task.sendPing()
+            // sendPing 只有带 pongReceiveHandler 的回调版（无 async 无参版），用 continuation 桥成 async，语义不变：ping 失败即连接失败。
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                task.sendPing { error in
+                    if let error = error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            }
         } catch {
             task.cancel(with: .normalClosure, reason: nil)
             self.task = nil
@@ -103,7 +112,7 @@ public final class WebSocketSignalingChannel: SignalingChannelProtocol {
         timer.schedule(deadline: .now() + pingInterval, repeating: pingInterval)
         timer.setEventHandler { [weak self] in
             guard let self = self, let task = self.task, self.isConnected else { return }
-            Task { try? await task.sendPing() }
+            task.sendPing { _ in }
         }
         timer.resume()
         pingTimer = timer
