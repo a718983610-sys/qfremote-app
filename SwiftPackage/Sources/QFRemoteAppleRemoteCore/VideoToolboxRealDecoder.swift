@@ -43,12 +43,17 @@ public final class VideoToolboxRealDecoder {
         var callbackRecord = VTDecompressionOutputCallbackRecord(
             decompressionOutputCallback: Self.outputCallback,
             decompressionOutputRefCon: Unmanaged.passUnretained(self).toOpaque())
+        let imageBufferAttributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()
+        ]
         var newSession: VTDecompressionSession?
         let createStatus = VTDecompressionSessionCreate(
             allocator: nil,
             formatDescription: formatDescription,
             decoderSpecification: nil,
-            imageBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA] as CFDictionary,
+            imageBufferAttributes: imageBufferAttributes as CFDictionary,
             outputCallback: &callbackRecord,
             decompressionSessionOut: &newSession)
         guard createStatus == noErr, let newSession = newSession else {
