@@ -1,0 +1,4 @@
++ echo 'baf7dcc5a3dbba60fe863bf493a6cf203195621f7786eaa5a1bba02cd0d87dd2  /tmp/a2-flutter-locked.tar.xz'
++ sha256sum -c -
+/tmp/a2-flutter-locked.tar.xz: OK
++ tar xf /tmp/a2-flutter-locked.tar.xz -C /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain

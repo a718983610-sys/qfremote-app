@@ -1,0 +1,2 @@
+import java.net.*;
+class Check{public static void main(String[] a)throws Exception {URI u=URI.create(System.getenv("HTTPS_PROXY"));var c=(javax.net.ssl.HttpsURLConnection)new URL("https://dl.google.com/android/repository/repository2-1.xml").openConnection(new Proxy(Proxy.Type.HTTP,new InetSocketAddress(u.getHost(),u.getPort())));c.setConnectTimeout(15000);c.setReadTimeout(15000);System.out.println(c.getResponseCode());}}

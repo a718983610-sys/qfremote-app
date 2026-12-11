@@ -1,0 +1,39 @@
++ git rev-parse HEAD
+d0a08ed3a70fccd26eb278b50bace4c266a77e1f
++ git branch --show-current
+ci/android-apk-build
++ git rev-parse origin/3.0
+d0a08ed3a70fccd26eb278b50bace4c266a77e1f
++ git ls-files android-app
++ wc -l
+203
++ git diff HEAD --stat -- android-app
++ sha256sum /tmp/a2-flutter-locked.tar.xz /tmp/qfr-a2tools/jdk.tar.gz /tmp/qfr-a2tools/cli.zip
+baf7dcc5a3dbba60fe863bf493a6cf203195621f7786eaa5a1bba02cd0d87dd2  /tmp/a2-flutter-locked.tar.xz
+0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4  /tmp/qfr-a2tools/jdk.tar.gz
+2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/qfr-a2tools/cli.zip
++ stat -c '%s %n' /tmp/a2-flutter-locked.tar.xz /tmp/qfr-a2tools/jdk.tar.gz /tmp/qfr-a2tools/cli.zip
+1581444364 /tmp/a2-flutter-locked.tar.xz
+193630735 /tmp/qfr-a2tools/jdk.tar.gz
+153607504 /tmp/qfr-a2tools/cli.zip
++ grep Pkg.Revision /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk/cmdline-tools/12.0/source.properties
+Pkg.Revision=12.0
++ /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/java/bin/java -version
+openjdk version "17.0.21.1" 2026-11-17
+OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
+OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)
++ git -c safe.directory=/workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/flutter -C /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/flutter rev-parse HEAD
+737ba8f885dc774b53b442759999a312c9461e4e
++ command -v emulator
++ echo emulator_rc=1
+emulator_rc=1
++ test -c /dev/kvm
++ echo kvm_rc=1
+kvm_rc=1
++ export JAVA_HOME=/workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/java ANDROID_USER_HOME=/workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/android-user
++ JAVA_HOME=/workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/java
++ ANDROID_USER_HOME=/workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/android-user
++ /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk/cmdline-tools/12.0/bin/sdkmanager --sdk_root=/workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk --list_installed
+
++ echo list_rc=0
+list_rc=0

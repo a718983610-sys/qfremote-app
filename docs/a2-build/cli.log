@@ -1,0 +1,7 @@
++ curl -fsSL -o cli.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
++ echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  cli.zip'
++ sha256sum -c -
+cli.zip: OK
++ mkdir -p /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk/cmdline-tools
++ unzip -q cli.zip -d /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk/cmdline-tools
++ mv /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk/cmdline-tools/cmdline-tools /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/sdk/cmdline-tools/12.0

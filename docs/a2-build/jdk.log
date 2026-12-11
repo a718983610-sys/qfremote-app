@@ -1,0 +1,12 @@
+++ python -c 'import json;print(json.load(open('\''jdk.json'\''))[0]['\''binaries'\''][0]['\''package'\'']['\''link'\''])'
++ U=https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
++ curl -fLsS -o jdk.tar.gz https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
++ echo '0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4  jdk.tar.gz'
++ sha256sum -c -
+jdk.tar.gz: OK
++ mkdir /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/java
++ tar xf jdk.tar.gz -C /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/java --strip-components=1
++ /workspace/scratch/28dce34a6ef9/ljfollowup/work/a2-toolchain/java/bin/java -version
+openjdk version "17.0.21.1" 2026-11-17
+OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
+OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)
