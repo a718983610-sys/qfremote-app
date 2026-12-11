@@ -179,6 +179,45 @@ try {
   orderOcr = _ocrMod.createOrderOcr({ payOrders, log, extDir: process.env.QFEXT_DIR || '/opt/qfremote-ext' });
 } catch (e) { log({ ev: 'order-ocr-unavailable', err: String(e && e.message || e) }); }
 
+// ===== V2（方案 B，2026-11-20）：可信到账核验——台账＋队列＋截图保留 =====
+// A1 隔离：任一模块 require/实例化失败一律降级为 null，ext 照常运行，订单退回
+// 一审人工链（不发钥）；失败只记日志、不抛错、不影响主流程。队列 worker
+// 默认 5 秒；截图保留期 180 天（可配置项，见 implementation-plan §4）。
+// 钩子只挂 orders-core 一处（单 choke 点）：提交→入队；一审通过→立即尝试台账
+// 匹配。instant-review 自身的 onProofMatched 不另配（它调 decide() 时本钩子
+// 已触发，避免双调；队列 enqueue 按单去重可兜底）。notify 只作提醒：异常订单
+// 进助手待审事件，由助手转告站长确认到账，订单本身仍在队列里重试。
+let payLedger = null, payVerifyQueue = null, payVerifyRoutes = null, payShotRetention = null;
+try {
+  const _ledgerMod = require('./pay-ledger');
+  payLedger = _ledgerMod.createPayLedger({ dir: LIC_DIR, log });
+  const _queueMod = require('./pay-verify-queue');
+  payVerifyQueue = _queueMod.createPayVerifyQueue({
+    dir: LIC_DIR, orders: payOrders, ledger: payLedger, log,
+    notify: (e) => {
+      try { reviewEvents.enqueue('order', e.orderId, { payVerifyEscalated: true, reason: e.reason || '', queueId: e.queueId || '' }); } catch (_) {}
+    },
+  });
+  const _routesMod = require('./pay-verify-routes');
+  payVerifyRoutes = _routesMod.payVerifyRouteHandlers({
+    orders: payOrders, ledger: payLedger, queue: payVerifyQueue, log, sendJson, readJsonBody,
+    isAdmin: (a) => isAdmin(a),
+  });
+  const _retMod = require('./pay-shot-retention');
+  payShotRetention = _retMod.createShotRetention({ orders: payOrders, log, retentionDays: 180 });
+  if (typeof payOrders.setPayVerifyHooks === 'function') {
+    payOrders.setPayVerifyHooks({
+      onProofSubmitted: (o, now) => { try { payVerifyQueue.enqueue(o, now); } catch (e) { log({ ev: 'pay-verify-enqueue-failed', orderId: o && o.id, err: String(e && e.message || e) }); } },
+      onProofMatched: (o, now) => { try { payVerifyQueue.retryUnverified(now); } catch (e) { log({ ev: 'pay-verify-retry-failed', orderId: o && o.id, err: String(e && e.message || e) }); } },
+    });
+  }
+  try { payVerifyQueue.startWorker(5000); } catch (e) { log({ ev: 'pay-verify-worker-failed', err: String(e && e.message || e) }); }
+  try {
+    // SECTION16-01：付款截图 24 小时自动 sweep 已停用（定时器摘除，不再调用 sweep）。
+  } catch (e) { log({ ev: 'shot-retention-interval-failed', err: String(e && e.message || e) }); }
+  log({ ev: 'pay-verify-ready' });
+} catch (e) { log({ ev: 'pay-verify-unavailable', err: String(e && e.message || e) }); }
+
 // ---------- 全站统一档案（昵称＋头像，2.3.2；设计 v232/profile-avatar-nickname/DESIGN.md） ----------
 // 冻结判定与论坛同口径（冻结位＋站长精确豁免；全权账号源码豁免锁定）；
 // 封禁判定读许可台账现行封禁。判定只在提交时用，展示面不拦。
@@ -2746,6 +2785,12 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && p === '/license/api/pay/orders') {
         return sendJson(res, 200, { ok: true, orders: payOrders.listUser(auth.user, now) });
       }
+      // V2（方案 B）：买家本人查单支付状态（到账确认进度；只认订单本人，非本人 404）
+      const payStatusM = p.match(/^\/license\/api\/orders\/([^/]+)\/pay-status$/);
+      if (req.method === 'GET' && payStatusM) {
+        if (!payVerifyRoutes) return sendJson(res, 503, { ok: false, code: 'PAY_VERIFY_UNAVAILABLE', msg: '支付核对服务暂时不可用，请稍后再试。' });
+        return payVerifyRoutes.getPayStatus(req, res, { id: decodeURIComponent(payStatusM[1]) }, null, auth);
+      }
       const paySubM = p.match(/^\/license\/api\/pay\/orders\/([^/]+)\/(continue|cancel|delete|submit|recognize)$/);
       if (req.method === 'POST' && paySubM) {
         const oid = decodeURIComponent(paySubM[1]); const act = paySubM[2];
@@ -3563,6 +3608,41 @@ const server = http.createServer(async (req, res) => {
         log({ ev: 'admin-order-reopen', orderId: body.orderId, ok: !!out.ok });
         return sendJson(res, out.ok ? 200 : 409, out);
       }
+      // ===== V2（方案 B）：可信到账核验（站长确认到账 / 官方账单 CSV 导入 / 台账列表）=====
+      // 鉴权双保险：本块已在站长管理区内（isAdmin 守门），处理函数内再验一次。
+      if (req.method === 'POST' && p === '/admin/api/orders/confirm-receipt') {
+        if (!payVerifyRoutes) return sendJson(res, 503, { ok: false, code: 'PAY_VERIFY_UNAVAILABLE', msg: '支付核对服务暂时不可用，请稍后再试。' });
+        const body = await readJsonBody(req);
+        return payVerifyRoutes.confirmReceipt(req, res, {}, body, auth);
+      }
+      if (req.method === 'POST' && p === '/admin/api/orders/import-bill') {
+        if (!payVerifyRoutes) return sendJson(res, 503, { ok: false, code: 'PAY_VERIFY_UNAVAILABLE', msg: '支付核对服务暂时不可用，请稍后再试。' });
+        const body = await readJsonBody(req, 512 * 1024); // CSV 文本约 512KB 上限
+        if (body && body.__tooLarge) return sendJson(res, 413, { ok: false, code: 'PAYLOAD_TOO_LARGE', msg: '账单文件过大，请分批导入。' });
+        // CSV 编码：官方账单多为 GBK；先按 UTF-8 严格解码，失败则按 GBK 解码，
+        // 再以 UTF-8 文本交给处理函数（处理函数亦接受 csvText 直传）。
+        if (body && typeof body.csvBase64 === 'string' && !body.csvText) {
+          try {
+            const raw64 = String(body.csvBase64).replace(/^data:[^,]*,/, '');
+            const buf = Buffer.from(raw64, 'base64');
+            let text = null;
+            try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+            catch (e) { try { text = new TextDecoder('gbk').decode(buf); } catch (e2) { text = null; } }
+            if (text != null) body.csvText = text;
+          } catch (e) { /* 解码失败时保留原 csvBase64，处理函数按 UTF-8 解码 */ }
+        }
+        return payVerifyRoutes.importBill(req, res, {}, body, auth);
+      }
+      if (req.method === 'GET' && p === '/admin/api/orders/ledger') {
+        if (!payVerifyRoutes) return sendJson(res, 503, { ok: false, code: 'PAY_VERIFY_UNAVAILABLE', msg: '支付核对服务暂时不可用，请稍后再试。' });
+        return payVerifyRoutes.listLedger(req, res, {}, null, auth);
+      }
+      // V2 截图保留清理（180 天）：SECTION16-01 已停用——自动 sweep 与人工 sweep 均停。
+      // 人工端点保留路由兼容性，但明确拒绝实际删除，不返回删除成功。
+      if (req.method === 'POST' && p === '/admin/api/orders/retention-sweep') {
+        log({ ev: 'admin-shot-retention-sweep-refused', by: auth.user });
+        return sendJson(res, 503, { ok: false, code: 'SHOT_RETENTION_PAUSED', msg: '截图保留清理已暂停，暂不执行删除。' });
+      }
       const adminShotM = p.match(/^\/admin\/api\/orders\/([^/]+)\/screenshot$/);
       if (req.method === 'GET' && adminShotM) {
         const o = payOrders.getRaw(decodeURIComponent(adminShotM[1]));
@@ -3750,10 +3830,24 @@ const server = http.createServer(async (req, res) => {
 
 // 封禁保留期清除任务（16:53 裁决）：B9/永封封禁满 1 年、无在审申诉 → 数据清除
 // （mcdb ban 删除动作仅在此清除路径使用）并回写台账。每 6 小时扫一次。
+// SECTION16-01（裁决 QFR-300-SECTION16-PRODUCTION-EXECUTION-20261202-001 §4.6）：封禁保留期清除实际执行已停用——
+// 不调用 runMcdbOp('ban')，不回写 markPurged。申诉保护改为失败关闭：
+// 申诉清单读不到/解析失败/结构不符即整轮跳过（即使将来重启用）。
+const SECTION16_SEAL_PURGE_DISABLED = true;
+let section16SealSkipLoggedAt = 0;
 async function sealPurgeSweep() {
+  if (SECTION16_SEAL_PURGE_DISABLED) {
+    const now = Date.now();
+    if (now - section16SealSkipLoggedAt >= 3600000) { section16SealSkipLoggedAt = now; log({ ev: 'seal-purge-skipped' }); }
+    return;
+  }
   try {
-    let appeals = [];
-    try { appeals = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')).appeals || []; } catch (e) {}
+    let appeals;
+    try {
+      const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8'));
+      if (!v || !Array.isArray(v.appeals)) throw new Error('appeals-shape-invalid');
+      appeals = v.appeals;
+    } catch (e) { log({ ev: 'seal-purge-appeals-unreadable', err: String(e && e.message) }); return; }
     const pendingFor = (u) => appeals.some((a) => a && a.status === 'pending' && String(a.key || a.username || '').toLowerCase() === u);
     const expired = lic.sealedExpired(Date.now(), pendingFor);
     for (const ban of expired) {

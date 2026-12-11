@@ -523,5 +523,18 @@ server {
         include /etc/nginx/qfremote-proxy-headers.conf;
     }
 
+    # §十六 Q4 甲方案（2026-12-02，裁决 QFR-300-SECTION16-PRODUCTION-EXECUTION-20261202-001）：
+    # 恢复 443 政策入口 /terms（历史正文静态页）与 /privacy 兼容跳转（→ /terms#privacy）。
+    # 正文发布目录 /opt/qfremote-policy 独立受控，不映射 meshcentral-data/；只读精确匹配。
+    location = /terms {
+        root /opt/qfremote-policy;
+        try_files /index.html =404;
+        add_header Cache-Control "no-store";
+    }
+
+    location = /privacy {
+        return 302 /terms#privacy;
+    }
+
     # 兜底透传 location / 已于 2.4.0 翻牌删除：未列明路径一律 404，不再直达引擎（G6 隔离面）。
 }
