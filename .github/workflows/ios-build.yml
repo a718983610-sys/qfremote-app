@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: apple-p0-${{ github.ref }}
+  group: apple-verify-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

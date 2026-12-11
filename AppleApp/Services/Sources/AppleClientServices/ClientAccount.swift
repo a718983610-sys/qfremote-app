@@ -19,6 +19,11 @@ public struct VerifiedAccount {
         self.signing = signing
     }
 
+    public func effectiveTier(at time: Date) -> MembershipTier {
+        guard case .authenticated = session.evaluated(at: time) else { return .none }
+        return membership.effectiveTier(at: time)
+    }
+
     public func quota(pool: DevicePool, at now: Date) -> QuotaLimit {
         guard case .authenticated = session.evaluated(at: now) else { return .limited(0) }
         return DeviceQuota.limit(for: membership.effectiveTier(at: now), pool: pool)

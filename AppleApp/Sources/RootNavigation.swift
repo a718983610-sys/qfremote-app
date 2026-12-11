@@ -49,7 +49,7 @@ struct PhoneNavigation: View {
                 Section {
                     ForEach(AppSection.allCases.filter { $0 != .workspace }) { section in
                         NavigationLink(value: section) {
-                            Label(section.title, systemImage: section.symbol)
+                            SectionLabel(section: section)
                         }
                     }
                 } header: {
@@ -71,7 +71,7 @@ struct PadWorkspace: View {
                 Section {
                     ForEach(AppSection.allCases) { section in
                         NavigationLink(value: section) {
-                            Label(section.title, systemImage: section.symbol)
+                            SectionLabel(section: section)
                         }
                     }
                 } header: {
@@ -93,6 +93,7 @@ struct PadWorkspace: View {
 
 struct SectionScreen: View {
     let section: AppSection
+    @EnvironmentObject private var account: AccountPresentation
     @State private var dependencies: OfflineRemoteAssembly?
 
     var body: some View {
@@ -114,6 +115,7 @@ struct SectionScreen: View {
                 if section == .devices { DeviceEntitlementPanel() }
                 if section == .files { SystemIntegrationPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
+                if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
                 if section == .membership { ActivityMembershipPanel() }
                 if section == .remote { RemotePanel(assembly: dependencies) }
                 if section == .membership {
@@ -136,5 +138,17 @@ struct SectionScreen: View {
                 dependencies = OfflineRemoteAssembly()
             }
         }
+    }
+}
+
+private struct SectionLabel: View {
+    let section: AppSection
+    @EnvironmentObject private var account: AccountPresentation
+    @EnvironmentObject private var appearance: AppearancePresentation
+
+    var body: some View {
+        let active = appearance.wantsObsidian && account.account?.effectiveTier(at: Date()) == .pro
+        let variants: [AppSection: String] = [.settings: "gearshape.fill", .files: "folder.fill", .membership: "star.fill", .signIn: "person.crop.circle.fill"]
+        Label(section.title, systemImage: active ? variants[section, default: section.symbol] : section.symbol)
     }
 }

@@ -9,7 +9,7 @@ struct PadProfessionalWorkspace: View {
 
     private enum Slot: String, CaseIterable { case a = "A", b = "B" }
     private var verifiedPro: Bool {
-        account.account?.membership.effectiveTier(at: Date()) == .pro
+        account.account?.effectiveTier(at: Date()) == .pro
     }
 
     var body: some View {
