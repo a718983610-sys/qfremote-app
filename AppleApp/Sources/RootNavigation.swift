@@ -105,6 +105,9 @@ struct SectionScreen: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                 Text(section.unavailable).font(.body)
+                if section == .signIn { AccountPanel() }
+                if section == .devices { DeviceEntitlementPanel() }
+                if section == .membership || section == .settings { LifecyclePanel() }
                 if section == .remote {
                     Text("已声明本地模块依赖；离线接线不代表已连接。")
                         .font(.footnote)

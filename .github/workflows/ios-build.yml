@@ -42,6 +42,9 @@ jobs:
       - name: P31 SwiftPM test
         if: ${{ always() && steps.toolchain.outcome == 'success' }}
         run: swift test --package-path SwiftPackage/Core/QFRemoteAppleFoundation 2>&1 | tee "$LOG_DIR/p31-test.log"
+      - name: Apple application service tests
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        run: swift test --package-path AppleApp/Services 2>&1 | tee "$LOG_DIR/apple-client-services-test.log"
       - name: P47 SwiftPM build
         if: ${{ always() && steps.toolchain.outcome == 'success' }}
         run: swift build --package-path SwiftPackage 2>&1 | tee "$LOG_DIR/p47-build.log"

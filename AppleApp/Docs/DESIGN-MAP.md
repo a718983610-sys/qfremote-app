@@ -7,8 +7,8 @@
 |01|站长新增产品决定|Apple 独立 App、两端布局、无生产开关|P1–P9 保持站长口径；其余 NOT_IMPLEMENTED|
 |02|iOS 免费安装与七天续签|AltStore 指引及签名/会员分离说明|P8 真实打包、签名、安装与续签 NOT_IMPLEMENTED|
 |03|蜘蛛网四端总体架构|一个 Apple target、两个本地 SwiftPM 依赖|P1–P7 四端状态互通 NOT_IMPLEMENTED|
-|04|账号注册购买激活|登录入口，接入边界说明|P1 官网跳转、返回后服务端复验 NOT_IMPLEMENTED|
-|05|设备权益重构|设备入口；只读引用 P31 名额层、适配器|P2 共享移动名额池、恢复核验/Keychain NOT_IMPLEMENTED|
+|04|账号注册购买激活|P1 AccountPanel、AccountCoordinator、KeychainVault；未配置原生接口|P1 官网跳转、返回后服务端复验 NOT_IMPLEMENTED|
+|05|设备权益重构|P1 DeviceEntitlementPanel 复用 P31 名额及保留/再核验语义|P2 共享移动名额池、恢复核验/Keychain NOT_IMPLEMENTED|
 |06|3.0 全量功能继承|六入口及明示未实现状态|P1–P9 原合同与 21/41/38 不重编号；产品功能 NOT_IMPLEMENTED|
 |07|iPhone 原生架构|PhoneNavigation，纵向 NavigationStack|P1–P6 实际场景、触控遥控 NOT_IMPLEMENTED|
 |08|iPadOS 专业工作台|PadWorkspace，侧栏与详情骨架|P5 横屏交互、分屏/外设/Pencil/双目标 NOT_IMPLEMENTED|
