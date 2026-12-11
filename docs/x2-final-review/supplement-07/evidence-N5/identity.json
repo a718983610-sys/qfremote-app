@@ -1,0 +1,31 @@
+{
+  "archives": {
+    "M05": {
+      "name": "materials/b3-delivery.zip",
+      "bytes": 574898,
+      "sha": "bedf46f001c5c167549c369a5e766d8211e7a816436eaff51bae79e7546798d4",
+      "count": 19,
+      "has_page": true
+    },
+    "M06": {
+      "name": "materials/b3-website.zip",
+      "bytes": 2017798,
+      "sha": "255320dec25a80709670f46189a8b51740d0921381f399a6d2619489b65729f3",
+      "count": 16,
+      "has_page": false
+    }
+  },
+  "ipa_digest": "93cb4a047bbc5a58aaa4b0f50b37852f35b342de769a53606f9f27333758d9e8",
+  "ipa_bytes": 3517340,
+  "minimum": "16.0",
+  "version": "3.0.0",
+  "build": "1",
+  "family": [
+    1,
+    2
+  ],
+  "apple_links": [
+    "/changelog/"
+  ],
+  "signed_install_verified": false
+}

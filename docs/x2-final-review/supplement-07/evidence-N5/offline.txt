@@ -1,0 +1,3 @@
+python recheck.py <original mega ZIP> <C3 unsigned IPA>
+exit=0
+PASS: 7 input identities; 12 baseline identities; exactly one reversible insertion; IPA bytes, archive CRC and plist fields.
