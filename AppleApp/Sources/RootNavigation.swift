@@ -107,6 +107,7 @@ struct SectionScreen: View {
                 Text(section.unavailable).font(.body)
                 if section == .signIn { AccountPanel() }
                 if section == .devices { DeviceEntitlementPanel() }
+                if section == .files { SystemIntegrationPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
                 if section == .remote { RemotePanel(assembly: dependencies) }
                 if section == .membership {
