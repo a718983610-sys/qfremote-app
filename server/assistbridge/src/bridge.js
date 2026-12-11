@@ -270,14 +270,13 @@ class Bridge {
         // P3：正在进行的 _closeSession promise（BF-F04 竞态守卫：关闭
         // 完成前新会话不得取得执行资格；_routeOpen 遇此守卫即 409）。
         this._closeInFlight = null;
-        // MG-09 rework 3 (R3-02): resource fence — the record of the most
-        // recently closed opening's old resource: { sessionId, generation,
-        // nodeId, state, proof, closeOutcome, closeError, reason, atMono,
-        // atWall, kvm, timeline }. state ∈ RELEASED / FENCED / UNKNOWN /
-        // CLEANUP_FAILED. A settled UNKNOWN / CLEANUP_FAILED fence blocks a
-        // new opening for the SAME nodeId (fail-closed) until it upgrades
-        // (late close settlement, re-probe) or the bridge restarts.
-        this._fence = null;
+        // R4 F01: multiple independent resource responsibilities. _fence below
+        // is only the latest settled record for old diagnostic consumers.
+        this._fence = null; // legacy last-record diagnostics only; never an admission authority
+        // R4 F01: independent resource/attempt responsibility; unresolved records
+        // are never evicted by time, success on another node, or capacity pressure.
+        this._resourceFences = new Map();
+        this._resourceFenceLimit = 256;
         // MG-09 rework 3 (R3-02): the session whose cleanup is currently in
         // flight (for the 409 session-closing detail). Set at _closeSession
         // entry, cleared when its async body finishes.
@@ -833,22 +832,32 @@ class Bridge {
         // have died since the fence was set, in which case the fence upgrades
         // to FENCED and this open is allowed through (self-healing, not a
         // weakening — the proof is re-checked, not assumed).
-        if (this._fence && this._fence.nodeId === nodeId && (this._fence.state === 'UNKNOWN' || this._fence.state === 'CLEANUP_FAILED')) {
-            if (this._fence.state === 'UNKNOWN' && this._fence.kvm) {
-                let destroyed = false;
-                try { destroyed = (typeof this._fence.kvm.isTransportDestroyed === 'function') ? !!this._fence.kvm.isTransportDestroyed() : false; } catch (e) { destroyed = false; }
-                if (destroyed) this._upgradeFence(this._fence, 'FENCED', 'reprobe-transport-destroyed-confirmed');
+        for (const f of this._resourceFences.values()) {
+            if (f.nodeId === nodeId && (f.state === 'UNKNOWN' || f.state === 'CLEANUP_FAILED')) {
+                if (f.state === 'UNKNOWN' && f.kvm) {
+                    let destroyed = false;
+                    try { destroyed = (typeof f.kvm.isTransportDestroyed === 'function') ? !!f.kvm.isTransportDestroyed() : false; } catch (e) { destroyed = false; }
+                    if (destroyed) this._upgradeFence(f, 'FENCED', 'reprobe-transport-destroyed-confirmed');
+                }
+                if (f.state === 'UNKNOWN' || f.state === 'CLEANUP_FAILED') {
+                    this.audit.append('session-open-refused', { reason: 'resource-isolation-unproven', sessionId: f.sessionId, generation: f.generation, nodeId: f.nodeId, fenceState: f.state, proof: f.proof });
+                    return this._err(res, 409, 'resource-isolation-unproven', {
+                        sessionId: f.sessionId, generation: f.generation, nodeId: f.nodeId,
+                        resourceState: f.state, cleanupState: 'settled', closeOutcome: f.closeOutcome,
+                        isolationProof: f.proof, reason: 'resource-isolation-unproven', needsReview: true,
+                        recovery: 'the previous opening for this node could not prove its old resource released or fenced; manual review is required (restart the bridge after confirming the old resource is dead), or wait for a late close settlement to upgrade the fence',
+                    });
+                }
             }
-            if (this._fence.state === 'UNKNOWN' || this._fence.state === 'CLEANUP_FAILED') {
-                const f = this._fence;
-                this.audit.append('session-open-refused', { reason: 'resource-isolation-unproven', sessionId: f.sessionId, generation: f.generation, nodeId: f.nodeId, fenceState: f.state, proof: f.proof });
-                return this._err(res, 409, 'resource-isolation-unproven', {
-                    sessionId: f.sessionId, generation: f.generation, nodeId: f.nodeId,
-                    resourceState: f.state, cleanupState: 'settled', closeOutcome: f.closeOutcome,
-                    isolationProof: f.proof, reason: 'resource-isolation-unproven', needsReview: true,
-                    recovery: 'the previous opening for this node could not prove its old resource released or fenced; manual review is required (restart the bridge after confirming the old resource is dead), or wait for a late close settlement to upgrade the fence',
-                });
-            }
+        }
+        // Released records carry no remaining upgrade authority. Late callbacks
+        // still retain their original session object and cannot affect a new one.
+        for (const [key, f] of this._resourceFences) {
+            if (f.state === 'RELEASED') this._resourceFences.delete(key);
+        }
+        if (this._resourceFences.size >= this._resourceFenceLimit) {
+            this.audit.append('resource-fence-capacity-refused', { nodeId, retained: this._resourceFences.size });
+            return this._err(res, 409, 'resource-fence-capacity-review', { needsReview: true });
         }
         // P3：恢复退避门（裁决 §7.3）。安全拒绝不计入（见 _recordHealthFailure）。
         const gate = this._recoveryGate(nodeId);
@@ -1097,7 +1106,16 @@ class Bridge {
             }
             // 逐次重验：连接完成时 sess 仍是当前会话且未被取消。
             if (this.session !== sess || sess.cancelled || sess.state !== 'opening') {
-                try { const p = kvm.close(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* ignore */ }
+                if (!sess._closePromise) {
+                    try { const p = kvm.close(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* isolation remains unproven */ }
+                }
+                // F06: a tick at the existing absolute deadline is a timeout,
+                // not a legitimate replacement. Other replacement stays 409.
+                if (sess._openTerminalReason === 'open-timeout') {
+                    sess._timeline.T05 = sess._timeline.T05 ?? monoMs();
+                    sess._timeline.T07 = monoMs(); this._snapshotTimeline(sess);
+                    return this._err(res, 504, 'open-timeout', { reason: 'open-timeout' });
+                }
                 return this._err(res, 409, 'session-replaced', { sessionId });
             }
             if (connectError) {
@@ -2511,6 +2529,23 @@ class Bridge {
     }
     // Determine the fence for a closed opening's old resource. Called once,
     // when the close race settles inside _closeSession.
+    _resourceFenceKey(sess) { return JSON.stringify([sess.id, sess.generation ?? null]); }
+    _registerResourceFence(sess, reason) {
+        const key = this._resourceFenceKey(sess);
+        const existing = this._resourceFences.get(key);
+        if (existing) {
+            if (existing.kvm !== (sess.kvm || null) || existing.nodeId !== (sess.nodeId ?? null)) {
+                throw new Error('resource identity collision');
+            }
+            return existing;
+        }
+        const f = { sessionId: sess.id, generation: sess.generation ?? null,
+            nodeId: sess.nodeId ?? null, kvm: sess.kvm || null, state: 'UNKNOWN',
+            proof: 'cleanup-in-flight', closeOutcome: 'pending', closeError: null,
+            reason, atMono: monoMs(), atWall: Date.now(), timeline: { ...(sess._timeline || {}) } };
+        this._resourceFences.set(key, f);
+        return f;
+    }
     _determineFence(sess, reason, closeOutcome, closeError) {
         let state, proof;
         if (!sess.kvm) { state = 'RELEASED'; proof = 'no-kvm-resource'; }
@@ -2525,13 +2560,14 @@ class Bridge {
         // T11 = isolation qualification acquired (only RELEASED/FENCED qualify).
         if (state === 'RELEASED' || state === 'FENCED') sess._timeline.T11 = monoMs();
         else sess._timeline.T11 = null;
-        this._fence = {
-            sessionId: sess.id, generation: sess.generation ?? null, nodeId: sess.nodeId ?? null,
-            state, proof, closeOutcome,
+        const fence = this._registerResourceFence(sess, reason);
+        this._fence = fence; // preserve legacy settled-record diagnostics only
+        // A late settlement can only strengthen UNKNOWN. No new close may
+        // overwrite an already fixed terminal of this or another attempt.
+        if (fence.state === 'UNKNOWN') Object.assign(fence, { state, proof });
+        Object.assign(fence, { closeOutcome,
             closeError: closeError ? String((closeError && closeError.message) || closeError).slice(0, 200) : null,
-            reason, atMono: monoMs(), atWall: Date.now(), kvm: sess.kvm || null,
-            timeline: { ...(sess._timeline || {}) },
-        };
+            reason, atMono: monoMs(), atWall: Date.now(), timeline: { ...(sess._timeline || {}) } });
         this.audit.append('resource-fence-determined', { sessionId: sess.id, generation: sess.generation ?? null, nodeId: sess.nodeId ?? null, state, proof, closeOutcome, reason });
         if (state === 'UNKNOWN') {
             this.audit.append('resource-fence-unknown', { sessionId: sess.id, generation: sess.generation ?? null, nodeId: sess.nodeId ?? null, proof, recovery: 'manual review required — restart the bridge after confirming the old resource is dead; a late close settlement upgrades the fence automatically' });
@@ -2543,6 +2579,7 @@ class Bridge {
     // (transport destroyed) stands even if close() later rejects, and a
     // RELEASED/CLEANUP_FAILED fence is already determined by the race.
     _upgradeFence(fence, state, proof) {
+        if (fence.state !== 'UNKNOWN') return;
         fence.state = state; fence.proof = proof; fence.atMono = monoMs(); fence.atWall = Date.now();
         if (state === 'RELEASED' || state === 'FENCED') fence.timeline.T11 = monoMs();
         this.audit.append('resource-fence-upgraded', { sessionId: fence.sessionId, generation: fence.generation, nodeId: fence.nodeId, state, proof });
@@ -2552,8 +2589,9 @@ class Bridge {
     // an UNKNOWN fence can still be upgraded by it (the race already fixed
     // RELEASED / CLEANUP_FAILED / FENCED).
     _noteLateCloseSettled(sess, outcome, err) {
-        const f = this._fence;
-        if (!f || f.sessionId !== sess.id) return;
+        const f = this._resourceFences.get(this._resourceFenceKey(sess));
+        if (!f || f.kvm !== (sess.kvm || null) || f.nodeId !== (sess.nodeId ?? null)) return;
+        if (f.closeOutcome !== 'timeout') return;
         if (f.state !== 'UNKNOWN') return;
         if (outcome === 'resolved') this._upgradeFence(f, 'RELEASED', 'late-kvm-close-resolved');
         else this._upgradeFence(f, 'CLEANUP_FAILED', 'late-kvm-close-rejected: ' + String((err && err.message) || err || '').slice(0, 120));
@@ -2597,6 +2635,8 @@ class Bridge {
         sess._timeline = sess._timeline || {};
         sess._timeline.T09 = monoMs();
         this._closingSess = sess;
+        this._registerResourceFence(sess, reason);
+        if (reason === 'open-timeout') sess._openTerminalReason = 'open-timeout';
         // P3（裁决 §五 Q4、§九 Q4）：会话中途撤销/权限撤销/目标会话
         // 断开时，立即停止剩余未发动作，不自动重放。队列任务在下一个
         // 动作边界看到本标志即停；已发出的动作不受影响、不重发。
@@ -2615,7 +2655,7 @@ class Bridge {
         if (sess._openController) {
             try {
                 const e = new Error('CONNECT_ABORTED: session closed during open');
-                e.name = 'AbortError'; e.code = 'CONNECT_ABORTED';
+                e.name = 'AbortError'; e.code = reason === 'open-timeout' ? 'OPEN_TIMEOUT' : 'CONNECT_ABORTED';
                 sess._openController.abort(e);
             } catch (e) {}
         }
@@ -2651,7 +2691,9 @@ class Bridge {
                 let closeOutcome = 'no-kvm';
                 let closeError = null;
                 if (sess.kvm) {
-                    const closeP = sess.kvm.close();
+                    let closeP;
+                    try { closeP = Promise.resolve(sess.kvm.close()); }
+                    catch (e) { closeP = Promise.reject(e); } // F02: synchronous throw joins the same settlement path
                     if (closeP && typeof closeP.then === 'function') {
                         // Attach BEFORE the race so no settlement is missed:
                         // a late settlement still upgrades the fence.

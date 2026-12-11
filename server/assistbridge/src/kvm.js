@@ -56,6 +56,19 @@
 //    无未捕获风险；刷新发送结算是 UG-F03，属 GAP-B）。
 //  - SEND_RESULTS 新增第五态 UNKNOWN_OUTCOME（裁决 §17.4 明文要求；合同 §5.1 四态表
 //    须补一行，见 IMPLEMENTATION-REPORT.md §合同修订提案，非本线默改）。
+// R4 F03: abort the caller's wait, consume late results, never replay a send.
+// A shared refresh retains its existing attempt; settleInitialFrame owns only
+// its opening waiter. Physical send withdrawal is never claimed by this helper.
+function waitOpeningSignal(value, signal) {
+    if (!signal) return Promise.resolve(value);
+    return new Promise((resolve, reject) => {
+        let done = false;
+        const finish = (fn, arg) => { if (done) return; done = true; signal.removeEventListener('abort', abort); fn(arg); };
+        const abort = () => { const e = new Error('opening refresh wait aborted'); e.name = 'AbortError'; e.code = 'ABORT_ERR'; finish(reject, e); };
+        Promise.resolve(value).then(v => finish(resolve, v), e => finish(reject, e));
+        if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true });
+    });
+}
 const crypto = require('crypto');
 const mc = require('./mc-session');
 const wsmod = require('./ws-client');
@@ -1192,7 +1205,7 @@ class KvmSession {
             setTimeout(() => { const i = this.changeWaiters.indexOf(w); if (i >= 0) { this.changeWaiters.splice(i, 1); res(null); } }, timeoutMs);
         });
     }
-    async settle(quietMs, maxMs) {
+    async settle(quietMs, maxMs, signal = null) {
         // Internal quiet-wait only (monotonic clock). Settle is NOT a
         // freshness/refresh verification criterion (ruling §3.5, §12.1):
         // quiet alone never proves a new frame arrived. No tile ever
@@ -1200,7 +1213,7 @@ class KvmSession {
         // lastTileAt=0 made the quiet check pass immediately).
         if (this._lastTileMono == null) return;
         const start = nowMonoMs();
-        while (nowMonoMs() - start < maxMs) { await sleep(100); if (nowMonoMs() - this._lastTileMono >= quietMs) break; }
+        while (nowMonoMs() - start < maxMs) { await waitOpeningSignal(sleep(100), signal); if (nowMonoMs() - this._lastTileMono >= quietMs) break; }
     }
     // P2: resolve pending refresh verifications whose request predates this
     // (0,0) frame. Attribution is ordering-based: the MeshCentral KVM tile
@@ -1250,7 +1263,7 @@ class KvmSession {
             try {
                 const sendResult = this.relay.sendBinary(this.enc.refresh());
                 if (sendResult && typeof sendResult.then === 'function') {
-                    const settled = await sendResult;
+                    const settled = await waitOpeningSignal(sendResult, signal);
                     const sendStatus = settled && settled.status;
                     if (sendStatus === 'NOT_SENT_CLOSED') {
                         const e = new Error('refresh request was not sent: relay closed');
@@ -1270,7 +1283,7 @@ class KvmSession {
                 }
                 // sendBinary 返回 undefined（旧同步桩）：继续旧帧验证路径。
             } catch (e) {
-                if (e && (e.code === 'REFRESH_NOT_SENT' || e.code === 'REFRESH_TRANSPORT_UNKNOWN')) throw e;
+                if (e && (e.code === 'ABORT_ERR' || e.code === 'REFRESH_NOT_SENT' || e.code === 'REFRESH_TRANSPORT_UNKNOWN')) throw e;
                 const err = new Error('refresh request send failed: ' + String((e && e.message) || e));
                 err.code = 'REFRESH_TRANSPORT_UNKNOWN'; err.refreshRequestedAt = requestedWall;
                 err.refreshAttempt = { attemptSeq, requestMono: requestedMono, generation: this.sessionGeneration ?? null };
@@ -1344,7 +1357,7 @@ class KvmSession {
             // call never exceeds the 12 s verification window by much.
             const elapsed = nowMonoMs() - requestedMono;
             const settleBudget = Math.max(0, Math.min(2000, verifyTimeoutMs - elapsed));
-            if (settleBudget > 0) await this.settle(1500, settleBudget);
+            if (settleBudget > 0) await this.settle(1500, settleBudget, signal);
             return { verified: true, seq: verified.seq, frameAgeMs: nowMonoMs() - verified.tMono, verifiedAt: verified.tWall, attemptSeq };
         })();
         const run = inner.then(
@@ -1389,10 +1402,11 @@ class KvmSession {
         };
         throwIfAborted();
         const dl = nowMonoMs() + timeoutMs;
-        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= 2500) break; throwIfAborted(); await sleep(150); }
+        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= 2500) break; throwIfAborted(); await waitOpeningSignal(sleep(150), signal); }
         throwIfAborted();
         if (!this.tiles.has('0,0')) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
-        await this.refresh({ signal });
+        await waitOpeningSignal(this.refresh({ signal }), signal);
+        throwIfAborted();
     }
 
     // Snapshot semantics (P2, ruling §十一–§十二): the latest full-frame
