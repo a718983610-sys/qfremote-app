@@ -4,9 +4,17 @@ import AppleClientServices
 
 @MainActor private final class MemoryVault: CredentialVault {
     var saved: ShortCredential?
-    func read() throws -> ShortCredential? { saved }
+    var failRead = false
+    var failClear = false
+    func read() throws -> ShortCredential? {
+        if failRead { throw ClientServiceError.secureStorageUnavailable }
+        return saved
+    }
     func store(_ credential: ShortCredential) throws { saved = credential }
-    func clear() throws { saved = nil }
+    func clear() throws {
+        if failClear { throw ClientServiceError.secureStorageUnavailable }
+        saved = nil
+    }
 }
 
 @MainActor private final class AccountFixture: NativeAccountAPI {
@@ -63,4 +71,47 @@ final class AccountCoordinatorTests: XCTestCase {
             }
         }
     }
+    @MainActor
+    func testVaultReadFailureClearsPreviouslyVerifiedAccount() async throws {
+        let now = Date(timeIntervalSince1970: 200)
+        let verified = VerifiedAccount(session: try .signedIn(accountID: "fixture", expiresAt: now.addingTimeInterval(180)),
+                                       membership: Membership(), registry: try DeviceRegistry(), serverDeviceID: "fixture-device",
+                                       eligibleDeviceIDs: [], signing: SigningLifecycle(verifiedExpiresAt: nil))
+        let short = ShortCredential(bearer: "fixture-only", expiresAt: now.addingTimeInterval(180), deviceID: "fixture-device")
+        let vault = MemoryVault()
+        let coordinator = AccountCoordinator(api: AccountFixture(token: short, account: verified), vault: vault)
+        try await coordinator.signIn(username: "fixture", password: "fixture", now: { now })
+        XCTAssertNotNil(coordinator.account)
+        vault.failRead = true
+        do {
+            try await coordinator.revalidate(now: { now })
+            XCTFail("Expected the fixture vault read failure")
+        } catch {
+            XCTAssertEqual(error as? ClientServiceError, .secureStorageUnavailable)
+            XCTAssertNil(coordinator.account)
+        }
+    }
+
+    @MainActor
+    func testDeleteFailureDoesNotSuppressBackendRevocation() async throws {
+        let now = Date(timeIntervalSince1970: 200)
+        let verified = VerifiedAccount(session: try .signedIn(accountID: "fixture", expiresAt: now.addingTimeInterval(180)),
+                                       membership: Membership(), registry: try DeviceRegistry(), serverDeviceID: "fixture-device",
+                                       eligibleDeviceIDs: [], signing: SigningLifecycle(verifiedExpiresAt: nil))
+        let short = ShortCredential(bearer: "fixture-only", expiresAt: now.addingTimeInterval(180), deviceID: "fixture-device")
+        let vault = MemoryVault()
+        let api = AccountFixture(token: short, account: verified)
+        let coordinator = AccountCoordinator(api: api, vault: vault)
+        try await coordinator.signIn(username: "fixture", password: "fixture", now: { now })
+        vault.failClear = true
+        do {
+            try await coordinator.signOut()
+            XCTFail("Expected the fixture vault delete failure")
+        } catch {
+            XCTAssertEqual(error as? ClientServiceError, .secureStorageUnavailable)
+            XCTAssertNil(coordinator.account)
+            XCTAssertEqual(api.revoked, 1)
+        }
+    }
+
 }

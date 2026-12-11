@@ -28,6 +28,7 @@ import QFRemoteAppleCore
     func refresh() async {
         guard configured, !busy else { return }
         busy = true
+        account = nil
         defer { busy = false }
         do { try await coordinator.revalidate(); status = "" }
         catch { status = "未能重新验证账号状态；不会使用旧授权。" }

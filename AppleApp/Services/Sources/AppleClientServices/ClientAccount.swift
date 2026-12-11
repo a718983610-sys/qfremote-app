@@ -113,10 +113,12 @@ public struct UnconfiguredNativeAccountAPI: NativeAccountAPI {
 
     public func revalidate(now: @MainActor () -> Date = { Date() }) async throws {
         guard api.isConfigured else { throw ClientServiceError.unavailable }
-        let previous = try vault.read()
+        // Invalidate old authorization before touching storage or awaiting I/O.
         generation = UUID()
         let ticket = generation
         account = nil
+        credential = nil
+        let previous = try vault.read()
         guard let previous, previous.isUsable(at: now()) else {
             credential = nil
             try vault.clear()
@@ -139,8 +141,12 @@ public struct UnconfiguredNativeAccountAPI: NativeAccountAPI {
         credential = nil
         account = nil
         let previous = held ?? (try? vault.read())
-        try vault.clear()
+        var storageError: Error?
+        do { try vault.clear() }
+        catch { storageError = error }
+        // The service revoke is a distinct best effort; keychain delete failure must not suppress it.
         if let previous, api.isConfigured { try await api.revoke(previous) }
+        if let storageError { throw storageError }
     }
 
     private func valid(_ candidate: VerifiedAccount, using token: ShortCredential, at now: Date) -> Bool {
