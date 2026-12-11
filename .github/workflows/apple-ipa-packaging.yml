@@ -1,0 +1,115 @@
+name: Apple C3 unsigned IPA packaging
+
+on:
+  push:
+    branches: [ci/apple-ipa-packaging]
+    paths:
+      - .github/workflows/apple-ipa-packaging.yml
+      - AppleApp/Distribution/verify_unsigned_ipa.py
+      - AppleApp/Distribution/measure_unsigned_ipa.py
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional dotted numeric version. Empty uses the project Info.plist settings."
+        type: string
+        default: ""
+      build_number:
+        description: "Optional dotted numeric build number. Empty uses the project Info.plist settings."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-package:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      REQUESTED_VERSION: ${{ inputs.version }}
+      REQUESTED_BUILD: ${{ inputs.build_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record toolchain and unsigned-only settings
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/apple-c3-logs"
+          mkdir -p "$log"
+          {
+            printf 'commit=%s event=%s\n' "$GITHUB_SHA" "$GITHUB_EVENT_NAME"
+            git rev-parse HEAD
+            test -d "$DEVELOPER_DIR"
+            xcodebuild -version
+            swift --version
+            python3 --version
+            printf 'CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO\n'
+          } 2>&1 | tee "$log/toolchain.log"
+      - name: Archive unsigned iOS device app
+        run: |
+          set -euo pipefail
+          args=()
+          valid='^[0-9]+([.][0-9]+)*$'
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            [[ "$REQUESTED_VERSION" =~ $valid ]] || { echo 'Invalid version: expected dotted digits'; exit 64; }
+            args+=("MARKETING_VERSION=$REQUESTED_VERSION")
+          fi
+          if [[ -n "$REQUESTED_BUILD" ]]; then
+            [[ "$REQUESTED_BUILD" =~ $valid ]] || { echo 'Invalid build number: expected dotted digits'; exit 64; }
+            args+=("CURRENT_PROJECT_VERSION=$REQUESTED_BUILD")
+          fi
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/QFRemoteApple.xcarchive" SKIP_INSTALL=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ${args[@]+"${args[@]}"} archive \
+            2>&1 | tee "$RUNNER_TEMP/apple-c3-logs/xcodebuild-archive.log"
+      - name: Package Payload and measure actual metadata
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/apple-c3-dist"
+          mkdir -p "$root/Payload"
+          (
+            set -euo pipefail
+            ditto "$RUNNER_TEMP/QFRemoteApple.xcarchive/Products/Applications/QFRemoteApple.app" "$root/Payload/QFRemoteApple.app"
+            cd "$root"
+            ditto -c -k --norsrc --keepParent Payload QFRemoteApple-unsigned.ipa
+            python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/measure_unsigned_ipa.py" QFRemoteApple-unsigned.ipa . "$GITHUB_SHA"
+            shasum -a 256 QFRemoteApple-unsigned.ipa | tee SHA256SUMS
+            cat ipa-metadata.json
+          ) 2>&1 | tee "$RUNNER_TEMP/apple-c3-logs/packaging.log"
+      - name: Verify AltStore candidate structure without signing
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/apple-c3-dist"
+          (
+            set -euo pipefail
+            python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/verify_unsigned_ipa.py" \
+              QFRemoteApple-unsigned.ipa ipa-metadata.json --out ipa-structure.json
+            python3 -c 'import json,os; d=json.load(open("ipa-metadata.json")); assert d["gitCommit"] == os.environ["GITHUB_SHA"]; assert not os.environ["REQUESTED_VERSION"] or d["version"]==os.environ["REQUESTED_VERSION"]; assert not os.environ["REQUESTED_BUILD"] or d["buildNumber"]==os.environ["REQUESTED_BUILD"]'
+            cat ipa-structure.json
+          ) 2>&1 | tee "$RUNNER_TEMP/apple-c3-logs/structure.log"
+      - name: Upload verified unsigned candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-c3-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/apple-c3-dist/QFRemoteApple-unsigned.ipa
+            ${{ runner.temp }}/apple-c3-dist/ipa-metadata.json
+            ${{ runner.temp }}/apple-c3-dist/ipa-structure.json
+            ${{ runner.temp }}/apple-c3-dist/SHA256SUMS
+            ${{ runner.temp }}/apple-c3-dist/producer-field-map.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload raw packaging logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-c3-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/apple-c3-logs/
+          retention-days: 30
+          if-no-files-found: warn
