@@ -1,0 +1,70 @@
+{
+  "zip_sha": "3678f0a85783fe648561f23309f313ec7cd7dd0774963014d841ef29e3ffe87f",
+  "n3_members": 5,
+  "n3_matching_manifest": 4,
+  "m30_sha": "aa4aa71ca8f789503b3b9e51766ef893022c1ff64916482ae58e33c0a3984405",
+  "m30_bytes": 9825438,
+  "m30_members": 11921,
+  "m30_unique": 11921,
+  "m30_matching": 11920,
+  "m30_manifest": "9d9570418b7626768e66c9c2e7222963dd6020e9d3fa103774e9aa7c1c92a611",
+  "m30_all_crc": true,
+  "core_verified": {
+    "current/tree/f01/derived-copy-009-tests.js": "0ac3febb038aeef1fe3c788614f27b55d9ae74df30541943e44a93d58b7e36b6",
+    "current/tree/f01/derived-copy-registry-009.js": "7d262dbef79e7916a601ae16d65168237453eb98d0667e971bb49a41e8acd68e",
+    "current/tree/pb/isolated/app.js": "53a0c7334ebd93f8e9b828414569e0e5ac2768df33fa33cf09ac89b9600be1d8",
+    "current/tree/pb/isolated/app.js.orig": "90951914c704c9f2163569085f418d20f2833342a9f7c5f287242794eec2ee02",
+    "current/tree/pb/isolated/n09-02-revocation-scheduler-008.js": "37539a6724f9f7a3b461bfbce93e9d386e17d8e9d41803a1c9af4b0a2b1a28e2",
+    "current/tree/pb/isolated/n09-02-revocation-scheduler-009.js": "738f0f40048d88a04e3361c3215dfb184e3be45057198f5e9b098b0a915c2643",
+    "current/tree/pb/isolated/server-ext-freeze-excerpt.js.orig": "ac5271299030ce1fa52e30d4e3614386a3dd56eb16c22412af54049f46834055",
+    "current/tree/pb/tests/freeze-n09-02.js": "87115bff83296edb14f4feb0c555aa4aa7cf21d5e81055c541c958dd8d349321",
+    "current/tree/pb/tests/n09-02-009-tests.js": "9aa75fada192f3e735baad01b890b3eca17007b3168244fadb11c20b4d10bdde"
+  },
+  "green_rows": [
+    {
+      "source": "n09-02-009-scope-tests.js",
+      "source_sha": "6d397ec77c4e94fc4bb228a4158198d95f012fcde5219a55a2b6dbc621fa7916",
+      "candidate_sha": "90b691fd0e9c6bd5e18a534d7e3be1c3efb12c68b9f918d6de721456a5ac068e",
+      "rows": [
+        "V-SCOPE-1",
+        "V-SCOPE-2",
+        "V-SCOPE-3",
+        "V-SCOPE-4",
+        "V-SCOPE-5",
+        "V-SCOPE-6",
+        "V-SCOPE-7",
+        "V-SCOPE-8"
+      ],
+      "n": 8,
+      "reported_exit": 0,
+      "executed_by_x2": false
+    },
+    {
+      "source": "n09-02-009-scope-regression.js",
+      "source_sha": "4a0573f0db54e8100be3be3c6e7ccaffd8bcb6cee698f6d2b659070783ddcfc4",
+      "candidate_sha": "90b691fd0e9c6bd5e18a534d7e3be1c3efb12c68b9f918d6de721456a5ac068e",
+      "rows": [
+        "V-009-N1",
+        "V-009-N2",
+        "V-009-N3",
+        "V-009-N4",
+        "V-009-N5",
+        "V-009-N6",
+        "V-009-N7",
+        "V-009-N8",
+        "V-009-N9",
+        "V-009-N10",
+        "G-009-01",
+        "G-009-02",
+        "G-009-03",
+        "G-009-04",
+        "G-009-05",
+        "G-009-06",
+        "G-009-07"
+      ],
+      "n": 17,
+      "reported_exit": 0,
+      "executed_by_x2": false
+    }
+  ]
+}
