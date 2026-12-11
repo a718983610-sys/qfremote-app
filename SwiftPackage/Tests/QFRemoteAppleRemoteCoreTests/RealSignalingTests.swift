@@ -15,6 +15,11 @@ final class LocalWebSocketEchoServer {
     private var connections: [WebSocketEchoConnection] = []
     private(set) var port: UInt16 = 0
     private let queue = DispatchQueue(label: "p47-ws-echo-server")
+    private let queueKey = DispatchSpecificKey<Void>()
+
+    init() {
+        queue.setSpecific(key: queueKey, value: ())
+    }
 
     func start() throws {
         let parameters = NWParameters.tcp
@@ -58,6 +63,17 @@ final class LocalWebSocketEchoServer {
     }
 
     func stop() {
+        // 全部连接状态变更统一走 server 串行队列：listener、新连接加入、终止移除、stop
+        // 都在同一边界内，消除测试线程与 server 回调之间的跨队列数据竞争。
+        // 已在该队列上时直接执行，避免 queue.sync 自死锁。
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
+            stopOnQueue()
+        } else {
+            queue.sync { stopOnQueue() }
+        }
+    }
+
+    private func stopOnQueue() {
         listener?.cancel()
         listener = nil
         let current = connections
@@ -65,6 +81,15 @@ final class LocalWebSocketEchoServer {
         for connection in current {
             connection.cancel()
         }
+    }
+
+    /// 服务端实际收到的 Ping 总数（建立连接时的首次 Ping 与周期 Ping 都计入；仅测试断言用）。
+    /// 在 server 串行队列上读取，避免跨线程读连接计数。
+    func totalPingCount() -> Int {
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
+            return connections.reduce(0) { $0 + $1.pingReceivedCount }
+        }
+        return queue.sync { connections.reduce(0) { $0 + $1.pingReceivedCount } }
     }
 }
 
@@ -74,8 +99,12 @@ final class WebSocketEchoConnection {
     var onTerminated: ((WebSocketEchoConnection) -> Void)?
     private let queue: DispatchQueue
     private var handshakeBuffer = Data()
-    private var frameBuffer = Data()
+    private var frameParser = WebSocketFrameParser()
     private var handshook = false
+    /// 服务端实际收到的 Ping 帧数（只在 server 串行队列上读写）。
+    private(set) var pingReceivedCount = 0
+    /// 服务端实际发出的 Pong 帧数（只在 server 串行队列上读写）。
+    private(set) var pongSentCount = 0
 
     init(connection: NWConnection, queue: DispatchQueue) {
         self.connection = connection
@@ -111,12 +140,28 @@ final class WebSocketEchoConnection {
             if let data = data, !data.isEmpty {
                 if !self.handshook {
                     self.handshakeBuffer.append(data)
-                    if let request = String(data: self.handshakeBuffer, encoding: .utf8), request.contains("\r\n\r\n") {
+                    // 在原始字节上定位握手结束：帧剩余字节可能含非 UTF-8，
+                    // 整段解码会失败、导致握手永远不完成；字节定位无此问题。
+                    if let headerEnd = self.handshakeBuffer.range(of: Data("\r\n\r\n".utf8)) {
                         self.handshook = true
+                        // 握手结束位置之后的剩余字节留给帧解析器，不得丢弃。
+                        let leftover = self.handshakeBuffer[headerEnd.upperBound...]
+                        let requestData = self.handshakeBuffer[..<headerEnd.upperBound]
+                        self.handshakeBuffer.removeAll()
+                        if !leftover.isEmpty {
+                            self.frameParser.append(Data(leftover))
+                        }
+                        guard let request = String(data: requestData, encoding: .utf8) else {
+                            self.connection.cancel()
+                            return
+                        }
                         self.sendHandshakeResponse(request: request)
+                        if self.frameParser.bufferedByteCount > 0 {
+                            self.processFrames()
+                        }
                     }
                 } else {
-                    self.frameBuffer.append(data)
+                    self.frameParser.append(data)
                     self.processFrames()
                 }
             }
@@ -146,47 +191,19 @@ final class WebSocketEchoConnection {
         return Data(digest).base64EncodedString()
     }
 
+    /// 帧解析改走 WebSocketFrameParser：索引语义、掩码、扩展长度、非法长度均由解析器保证；
+    /// 本函数只做“产出帧→处理帧”的循环，非法长度时关闭连接。
     private func processFrames() {
         while true {
-            guard frameBuffer.count >= 2 else { return }
-            let b0 = frameBuffer[0]
-            let b1 = frameBuffer[1]
-            let opcode = b0 & 0x0F
-            let masked = (b1 & 0x80) != 0
-            var payloadLength = Int(b1 & 0x7F)
-            var headerLength = 2
-            if payloadLength == 126 {
-                guard frameBuffer.count >= 4 else { return }
-                payloadLength = Int(frameBuffer[2]) << 8 | Int(frameBuffer[3])
-                headerLength = 4
-            } else if payloadLength == 127 {
-                guard frameBuffer.count >= 10 else { return }
-                var length: UInt64 = 0
-                for i in 0..<8 {
-                    length = (length << 8) | UInt64(frameBuffer[2 + i])
-                }
-                guard length <= UInt64(Int.max) else {
-                    connection.cancel()
-                    return
-                }
-                payloadLength = Int(length)
-                headerLength = 10
+            switch frameParser.nextFrame() {
+            case .needMoreData:
+                return
+            case .invalidLength:
+                connection.cancel()
+                return
+            case .frame(let frame):
+                handleFrame(opcode: frame.opcode, payload: frame.payload)
             }
-            var maskKey: [UInt8] = []
-            if masked {
-                guard frameBuffer.count >= headerLength + 4 else { return }
-                maskKey = [frameBuffer[headerLength], frameBuffer[headerLength + 1], frameBuffer[headerLength + 2], frameBuffer[headerLength + 3]]
-                headerLength += 4
-            }
-            guard frameBuffer.count >= headerLength + payloadLength else { return }
-            var payload = [UInt8](frameBuffer[headerLength..<(headerLength + payloadLength)])
-            if masked {
-                for i in payload.indices {
-                    payload[i] ^= maskKey[i % 4]
-                }
-            }
-            frameBuffer.removeFirst(headerLength + payloadLength)
-            handleFrame(opcode: opcode, payload: Data(payload))
         }
     }
 
@@ -198,7 +215,9 @@ final class WebSocketEchoConnection {
             sendFrame(opcode: 8, payload: payload)
             connection.cancel()
         case 9:
+            pingReceivedCount += 1
             sendFrame(opcode: 10, payload: payload)
+            pongSentCount += 1
         default:
             break
         }
@@ -231,6 +250,7 @@ final class RealSignalingTests: XCTestCase {
         try server.start()
         defer { server.stop() }
         let channel = WebSocketSignalingChannel(sessionId: "sess_p47_test", url: URL(string: "ws://127.0.0.1:\(server.port)/")!)
+        defer { channel.disconnect() }
         var received: [Data] = []
         let allReceived = XCTestExpectation(description: "3 echoes in order")
         channel.onMessage = { data in
@@ -249,18 +269,28 @@ final class RealSignalingTests: XCTestCase {
             }
         }
         wait(for: [connected], timeout: 10)
-        XCTAssertTrue(channel.isConnected)
+        // 连接失败时 wait 已记录失败，立即结束，不再执行依赖该连接的后续步骤。
+        guard channel.isConnected else { return }
+        var sendError: Error?
+        let sendsDone = XCTestExpectation(description: "3 sends attempted")
         Task {
-            try? await channel.send(Data("hello-1".utf8))
-            try? await channel.send(Data("hello-2".utf8))
-            try? await channel.send(Data([0x00, 0x01, 0x02, 0x03]))
+            do {
+                try await channel.send(Data("hello-1".utf8))
+                try await channel.send(Data("hello-2".utf8))
+                try await channel.send(Data([0x00, 0x01, 0x02, 0x03]))
+            } catch {
+                // 发送错误不得用 try? 静默丢弃：如实记录下来。
+                sendError = error
+            }
+            sendsDone.fulfill()
         }
-        wait(for: [allReceived], timeout: 10)
+        wait(for: [allReceived, sendsDone], timeout: 10)
+        if let sendError = sendError {
+            XCTFail("send failed: \(sendError)")
+        }
         XCTAssertEqual(received.count, 3)
-        XCTAssertEqual(received[0], Data("hello-1".utf8))
-        XCTAssertEqual(received[1], Data("hello-2".utf8))
-        XCTAssertEqual(received[2], Data([0x00, 0x01, 0x02, 0x03]))
-        channel.disconnect()
+        // 整数组比较，不直接下标访问 received[2]：count 不足时不再越界。
+        XCTAssertEqual(received, [Data("hello-1".utf8), Data("hello-2".utf8), Data([0x00, 0x01, 0x02, 0x03])])
     }
 
     func testWebSocket_ServerClose_InvokesOnClosed() throws {
@@ -268,6 +298,7 @@ final class RealSignalingTests: XCTestCase {
         try server.start()
         defer { server.stop() }
         let channel = WebSocketSignalingChannel(sessionId: "sess_p47_test", url: URL(string: "ws://127.0.0.1:\(server.port)/")!)
+        defer { channel.disconnect() }
         let closed = XCTestExpectation(description: "onClosed after server close")
         channel.onClosed = { _ in
             DispatchQueue.main.async { closed.fulfill() }
@@ -282,6 +313,8 @@ final class RealSignalingTests: XCTestCase {
             }
         }
         wait(for: [connected], timeout: 10)
+        // 连接失败时 wait 已记录失败，立即结束，不再对未建立的连接做关闭断言。
+        guard channel.isConnected else { return }
         server.stop()
         wait(for: [closed], timeout: 10)
         XCTAssertFalse(channel.isConnected)
@@ -292,6 +325,7 @@ final class RealSignalingTests: XCTestCase {
         try server.start()
         defer { server.stop() }
         let channel = WebSocketSignalingChannel(sessionId: "sess_p47_test", url: URL(string: "ws://127.0.0.1:\(server.port)/")!, pingIntervalSeconds: 1)
+        defer { channel.disconnect() }
         var received: [Data] = []
         let echoed = XCTestExpectation(description: "echo after ping interval")
         channel.onMessage = { data in
@@ -310,13 +344,41 @@ final class RealSignalingTests: XCTestCase {
             }
         }
         wait(for: [connected], timeout: 10)
-        // 等过至少一个 Ping 周期（1 秒），再发消息：连接须仍可用。
-        Thread.sleep(forTimeInterval: 1.5)
+        guard channel.isConnected else { return }
+        // 区分建立连接时的首次 Ping 与建立连接后的周期 Ping：先记下连接完成时
+        // 服务端已收到的 Ping 数（connect() 的 sendPing 握手已完成，计数已含该次），
+        // 再等该计数增长——只证明首次握手 Ping 不能算 startPingTimer() 周期保活通过。
+        let pingCountAtConnect = server.totalPingCount()
+        XCTAssertGreaterThanOrEqual(pingCountAtConnect, 1, "connect() 应已完成首次 Ping 握手")
+        let periodicPingObserved = XCTestExpectation(description: "periodic ping after connect")
         Task {
-            try? await channel.send(Data("after-ping".utf8))
+            // 异步轮询，不阻塞主线程上的 Ping 计时器（原 Thread.sleep 会冻住 .main 计时器）。
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                if server.totalPingCount() > pingCountAtConnect {
+                    periodicPingObserved.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
         }
-        wait(for: [echoed], timeout: 10)
+        wait(for: [periodicPingObserved], timeout: 10)
+        XCTAssertGreaterThan(server.totalPingCount(), pingCountAtConnect, "周期 Ping 应在建立连接后继续触发")
+        // 周期 Ping 之后连接须仍可用：发消息并等回显。
+        var sendError: Error?
+        let sendDone = XCTestExpectation(description: "after-ping send attempted")
+        Task {
+            do {
+                try await channel.send(Data("after-ping".utf8))
+            } catch {
+                sendError = error
+            }
+            sendDone.fulfill()
+        }
+        wait(for: [echoed, sendDone], timeout: 10)
+        if let sendError = sendError {
+            XCTFail("send failed: \(sendError)")
+        }
         XCTAssertEqual(received, [Data("after-ping".utf8)])
-        channel.disconnect()
     }
 }
