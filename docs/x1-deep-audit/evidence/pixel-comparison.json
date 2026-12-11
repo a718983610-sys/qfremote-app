@@ -1,0 +1,12 @@
+[
+  {
+    "path": "windows/build/icon-1024.png",
+    "equal_rgba": false,
+    "different_pixels": 1004208
+  },
+  {
+    "path": "android-app/assets/icon.png",
+    "equal_rgba": false,
+    "different_pixels": 1004208
+  }
+]

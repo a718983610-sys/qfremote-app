@@ -1,0 +1,142 @@
+[
+  {
+    "ref": "fa4e60a1",
+    "path": "AppleApp/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "sha256": "487aa3397fa99ad56a6155a744b79d2ee79e91fa3bfcef4980b083e41024a376",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "ref": "fa4e60a1",
+    "path": "AppleApp/Resources/Assets.xcassets/AppIconPro.appiconset/icon-1024.png",
+    "sha256": "d9c3a4c29774723f5349b5194e18e4357c8d25c1f8d73bc2372974524386f644",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "ref": "origin/ci/apple-iphone-scaffold",
+    "path": "AppleApp/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "sha256": "487aa3397fa99ad56a6155a744b79d2ee79e91fa3bfcef4980b083e41024a376",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "ref": "origin/ci/apple-iphone-scaffold",
+    "path": "AppleApp/Resources/Assets.xcassets/AppIconPro.appiconset/icon-1024.png",
+    "sha256": "d9c3a4c29774723f5349b5194e18e4357c8d25c1f8d73bc2372974524386f644",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+]

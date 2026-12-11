@@ -1,0 +1,10 @@
+{
+  "command": [
+    "python",
+    "/workspace/work/audit.py"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006043.2273412,
+  "end_unix": 1797006044.042337
+}

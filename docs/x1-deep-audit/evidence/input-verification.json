@@ -1,0 +1,284 @@
+[
+  {
+    "file": "00-TASK.md",
+    "bytes": 13377,
+    "sha256": "53729bbc446a63b2a359743634a81f0e90c403293e11b22a577572b1d06e87be",
+    "ok": true
+  },
+  {
+    "file": "01-X1-TASK.md",
+    "bytes": 12419,
+    "sha256": "48521e93c4aa12ffdf31a491f05816dbe93a62c67a6abc5ac5c3c6f2157e1d3c",
+    "ok": true
+  },
+  {
+    "file": "02-W7-TASK.md",
+    "bytes": 10101,
+    "sha256": "b20f28fb41d1f15bff8bd6a6dbe981237f950989aa68484d79bebf113c37a73a",
+    "ok": true
+  },
+  {
+    "file": "03-B1-TASK.md",
+    "bytes": 5075,
+    "sha256": "bb112edfb31255c41542b24a6837c546d1203841168e00a4227b5929a1ea8fd0",
+    "ok": true
+  },
+  {
+    "file": "04-D2-TASK.md",
+    "bytes": 6022,
+    "sha256": "983a1484292ed53635230e1880082f62bbff9eb382e49e441d6f6a2a598828ae",
+    "ok": true
+  },
+  {
+    "file": "05-A2-TASK.md",
+    "bytes": 5516,
+    "sha256": "e120a25ffcc4050dcdb5cb1a751efe6399a8cbb888c9ee88b30f7f1a14726eb6",
+    "ok": true
+  },
+  {
+    "file": "06-X2-TASK.md",
+    "bytes": 8956,
+    "sha256": "2d4e1202ba1002bb53a7d6d217ff3d28524aaabf8d654836441f537418bb0d2a",
+    "ok": true
+  },
+  {
+    "file": "materials/a2-a1-task.md",
+    "bytes": 6604,
+    "sha256": "1a903d111521dc90657a7eb45a454377d7061771e58d3a30c6f65ee3431bfbd1",
+    "ok": true
+  },
+  {
+    "file": "materials/a2-third-delivery-report.md",
+    "bytes": 15584,
+    "sha256": "587bf204f53b078abb5dc67693e48b162df97a3bafffbb06cc9511e0326775d0",
+    "ok": true
+  },
+  {
+    "file": "materials/b1-result.md",
+    "bytes": 1532,
+    "sha256": "9a172340553a704076bd091c2bd7dc831151ed9357ea4df1fb161942606819a2",
+    "ok": true
+  },
+  {
+    "file": "materials/b1-scope-plan.md",
+    "bytes": 7910,
+    "sha256": "ba0d7aa6d89065be277630311bdaf39d689c3d26cfc11c8018239c833b09aa0f",
+    "ok": true
+  },
+  {
+    "file": "materials/b1-scope-report.md",
+    "bytes": 4924,
+    "sha256": "001df09c5ce07aab1a0c55b9e86a0c4797b41ebe36a03c8d3f50e8b58c41af64",
+    "ok": true
+  },
+  {
+    "file": "materials/b1-scope-scope.md",
+    "bytes": 15467,
+    "sha256": "b0381d1cd2e7ca6969bc57e5ca8dc6e4f2cebe244748aefbe78d8a2ef416ef8b",
+    "ok": true
+  },
+  {
+    "file": "materials/d2-mg09-ruling.md",
+    "bytes": 49895,
+    "sha256": "e5a7318768068461562abe4aa0794201a18edec17d0018a64c742e6d79d3376b",
+    "ok": true
+  },
+  {
+    "file": "materials/d2-mg09-supplement-verify.md",
+    "bytes": 2402,
+    "sha256": "7a4cdf20f6f11fdf0a77575fca8a60bd4ae41d5b67242a67ef07f3594bca731e",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-ci10-macos-logs.zip",
+    "bytes": 6726,
+    "sha256": "d540d8f98be2e5f084993ec48d8c6e0fbb8ea11903b0ef3e4c4bc518182f1ebc",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-ci10-report.md",
+    "bytes": 12644,
+    "sha256": "697906bf502d60b56249d89ff5042439a72026d04566a422ef3af7ee13a6d2d5",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-ci10-result.md",
+    "bytes": 3828,
+    "sha256": "55f0b55aa1efe2da35f497f6495a5ca4af968f8a90ac47793089f7f40e959d52",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-ci10-sim-logs.zip",
+    "bytes": 17480,
+    "sha256": "b48570124495e21045d460b3a898b9d21e15d281f164891797454286ce983469",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-delivery.zip",
+    "bytes": 113747,
+    "sha256": "6ab790c65907a03026c8cba5ba34374e6dfc83f2b79315fa3aee27ba36332f81",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-followup-report.md",
+    "bytes": 8035,
+    "sha256": "3ae7cd8e8b0232def8288b047e0353d0273d054c6599e0aefca56c075380ead0",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-followup-result.md",
+    "bytes": 2648,
+    "sha256": "e6b0d598d9d75addaccc9f2e011b99721cd9d175d5cdd4cca41bd3fb628be64d",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/d01-parent-verify.md",
+    "bytes": 5423,
+    "sha256": "88bb5577e5854035d511e3284e50927e918a1c934df574a2b55b8dec7736f96c",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/mg09-r4-blocked-delivery.zip",
+    "bytes": 1196530,
+    "sha256": "d15844132cc58f4f0624c9fd7ceb5003ae4a66f049dabee6e51679879b7674fd",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/mg09-r4-parent-verify.md",
+    "bytes": 2338,
+    "sha256": "c9c2ee394cc9ca1387a84ae28eef6d0eceafb52e33d310d0504a46977e3eaad4",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/mg09-supplement-delivery.zip",
+    "bytes": 4728341,
+    "sha256": "0a1f63c98cb24987a368a095fcbf6b7465d5536fe25902137fbc134fea9b773a",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/mg09-supplement-parent-verify.md",
+    "bytes": 2402,
+    "sha256": "7a4cdf20f6f11fdf0a77575fca8a60bd4ae41d5b67242a67ef07f3594bca731e",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/p19-delivery.zip",
+    "bytes": 3608268,
+    "sha256": "47b62b2473b44477f24049cd9ed1d60823e432cea04a59a5c6fdd7fb118ead42",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/p19-parent-verify.md",
+    "bytes": 2829,
+    "sha256": "47088fa179ec9482c79880a4567aa87f72bdf47e1270dba2202c6b5c79d712ed",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/p30b-f2-confirm.md",
+    "bytes": 4468,
+    "sha256": "2b6aa64f596ed54ad51205c2cff97f2bddc5af49ad5d6d0d8527c1accb543286",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/p30b-f2-rerun-report.md",
+    "bytes": 11964,
+    "sha256": "ab382306335c082d7af1e2eefd7d1e0ecfc9c3e6e4b81bc0db2812e97ca68517",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/p30b-rerun-delivery.zip",
+    "bytes": 17537459,
+    "sha256": "2e40600d773e883c5dd76ae0757dada6ba5799a06a283d14e30d6831299882c1",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/p30b-rerun-parent-verify.md",
+    "bytes": 6803,
+    "sha256": "5647d969a86730b6793ec493ab0ed4298abdb99ceb98ae98c8cd3a407696532d",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/w6-blocked-delivery.zip",
+    "bytes": 883129,
+    "sha256": "0d81e48fef3b3da51409807d67c42b74d93eb061602a31c55af7603a221444ab",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/w6-blocked-parent-verify.md",
+    "bytes": 2399,
+    "sha256": "fd1b99b3ed9a97a5e819848a8eabb5b584b9077d23cf30a7face1e0b28f07602",
+    "ok": true
+  },
+  {
+    "file": "materials/retrieved/w6-supplement-manifest.zip",
+    "bytes": 3790,
+    "sha256": "0537e676b86ba04736ad0741fd590b6b128172e7c237f40fe0cc61a41efd53a2",
+    "ok": true
+  },
+  {
+    "file": "materials/w7-ruling-admin-delete.md",
+    "bytes": 68017,
+    "sha256": "d386d0ae294985b6f81dab357f268760117109f16cd9f2aec059dcd3e29e87c7",
+    "ok": true
+  },
+  {
+    "file": "materials/w7-ruling-api-key.md",
+    "bytes": 25721,
+    "sha256": "9856b40cc1001b7e37dbf720440295136084fc4d74a0f070563a9f1724a61fe1",
+    "ok": true
+  },
+  {
+    "file": "materials/w7-ruling-full-coverage.md",
+    "bytes": 76895,
+    "sha256": "fccb32f22871a5692e7ece764e7735f3f38115dcb02bb660a50056a39c57227c",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-apple-p1p9-result.md",
+    "bytes": 6707,
+    "sha256": "02b3129cc7239483b142a8953453e303a5b27b2724ca8ea2f5408200aff21631",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-b3-report.md",
+    "bytes": 11001,
+    "sha256": "02b50c2ab11352ec5c4b5a73a6d54dc2e557870185bb75fa2a3468209561fb1c",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-batch4-auth-ruling.md",
+    "bytes": 50271,
+    "sha256": "07338816c01919319e106bb0cdb8b42ad18206813c1c37f4d35bcb240be7dacd",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-d122-result.md",
+    "bytes": 8225,
+    "sha256": "6b686ebedaaf53a1ef16ac386ea1124ab16b6c38386aaee547e69720b53c027e",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-d125-result.md",
+    "bytes": 6611,
+    "sha256": "2b1db3818d554c4d16f05288652004cf8d3e5a1474e6a4d338c56100adc1c57f",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-d6-result.md",
+    "bytes": 1576,
+    "sha256": "3239772b1972d25d97fea8c4ccd6e4994326200fdac3c08135f084b96b3a86a2",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-feed-plan.md",
+    "bytes": 13265,
+    "sha256": "440c05b3e4bec3b3405dc05c1b07841e3aea568738756418fa3721e834c58a38",
+    "ok": true
+  },
+  {
+    "file": "materials/x1-inventory.md",
+    "bytes": 26245,
+    "sha256": "d725a9f773a61b219bc9e8bdc337d25db2e8b30269d7b2f7b0d8036310fbbe9c",
+    "ok": true
+  }
+]

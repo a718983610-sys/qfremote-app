@@ -1,0 +1,614 @@
+[
+  {
+    "path": "/workspace/work/qfremote-app/windows/build/icon-1024.png",
+    "sha256": "9bb7299e03eb3fe577ef97c68ca80d7e49fed850ec4fa5adc4436cde510879b8",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/windows/build/icon.png",
+    "sha256": "2278d206bbd6df6f79d3acd36c561d1c14305ae5314c7cdf55408fd9d5cdd7ad",
+    "size": [
+      512,
+      512
+    ],
+    "corners": [
+      [
+        255,
+        255,
+        255,
+        0
+      ],
+      [
+        255,
+        255,
+        255,
+        0
+      ],
+      [
+        255,
+        255,
+        255,
+        0
+      ],
+      [
+        255,
+        255,
+        255,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/windows/build/icon.ico",
+    "sha256": "75e5cac1bf2e22f72abd80926b9497328209481dac77b9360b094d92e68c3f56",
+    "size": [
+      256,
+      256
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/assets/icon.png",
+    "sha256": "9bb7299e03eb3fe577ef97c68ca80d7e49fed850ec4fa5adc4436cde510879b8",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+    "sha256": "ebb61705d34c89698c077ac90d941c39e24ded31c2bfa145e095fd003fda94a3",
+    "size": [
+      48,
+      48
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+    "sha256": "22c3a01320533893f24ff052b9182566ccfc5caebe7ae646006e77508042f8c9",
+    "size": [
+      48,
+      48
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+    "sha256": "cf16e48a691db8d2b1cfc35278786d267c047c5d847239baad3d940a469b250c",
+    "size": [
+      96,
+      96
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+    "sha256": "aa8a1e40bf1e4653f9774c43c865fe04ea2ade78cd0b34b1594bc0ca9bcc3921",
+    "size": [
+      96,
+      96
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+    "sha256": "fba6c486e130c154fc63d71cadcc539228a73bfc29a63b36041b1e6a824e7860",
+    "size": [
+      72,
+      72
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+    "sha256": "fd44bb427869d1cfe774b6eb276dc841a2a84429a9bb87dbfa5cb74bf92588b7",
+    "size": [
+      72,
+      72
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+    "sha256": "f9e4b75fd4a90f95e4e2c66d297e7c9ab14845c4174af6cc67346de46c9b397a",
+    "size": [
+      192,
+      192
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+    "sha256": "a96dcc105e37be837968c5ce2b69d498bd845fb70e8ba4de8a1e2da74269f9ea",
+    "size": [
+      192,
+      192
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+    "sha256": "73ff9dc52c7a3c4cdbb47220a9f7bff422dbfe7db0b8b2b1a6eb2254a4aa9ea1",
+    "size": [
+      144,
+      144
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+    "sha256": "4aa7a3503af7b5369a600e51c8d8105eac2d4de6d0b2b7005664bce34d5fb3ae",
+    "size": [
+      144,
+      144
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/server/webapp/favicon-a2404f9a.ico",
+    "sha256": "a2404f9a88e38dfe2ab7ffff5887e777df04c0fe435502c1d38c183f372b9ce9",
+    "size": [
+      48,
+      48
+    ],
+    "corners": [
+      [
+        255,
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255,
+        255
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/retrieved/p30b-rerun-delivery/candidate/baseline/input/04-standard-coremark-1024.png",
+    "sha256": "958c8c148585ce4a346458ce148fe0dd4f21ab5fb6412300c1dce833ebb84d09",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/retrieved/p30b-rerun-delivery/candidate/baseline/input/03-standard-icon-1024.png",
+    "sha256": "6ce743f4a9042b114eea67c38592d124ebc27c93b39db0855feefea1c6dbe3c0",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/retrieved/p30b-rerun-delivery/candidate/baseline/input/05-standard-icon-original-1254.png",
+    "sha256": "627441453dc1a71813bd82b0917f3f3d1db2e43c24f8b2af49168c5f49893e85",
+    "size": [
+      1254,
+      1254
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+]

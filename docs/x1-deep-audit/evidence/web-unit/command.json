@@ -1,0 +1,19 @@
+{
+  "command": [
+    "node",
+    "--test",
+    "server/webapp/tests/unit/boot-data.test.mjs",
+    "server/webapp/tests/unit/chat-sync.test.mjs",
+    "server/webapp/tests/unit/lock-confirm-web.test.mjs",
+    "server/webapp/tests/unit/reconnect.test.mjs",
+    "server/webapp/tests/unit/renderer.test.mjs",
+    "server/webapp/tests/unit/schema.test.mjs",
+    "server/webapp/tests/unit/session-sm.test.mjs",
+    "server/webapp/tests/unit/store-local.test.mjs",
+    "server/webapp/tests/unit/transport-bus.test.mjs"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 1,
+  "start_unix": 1797006063.8584259,
+  "end_unix": 1797006065.3093166
+}

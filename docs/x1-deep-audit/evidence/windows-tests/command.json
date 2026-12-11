@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "test/run-all.js"
+  ],
+  "cwd": "/workspace/work/qfremote-app/windows",
+  "exit_code": 1,
+  "start_unix": 1797006101.3634295,
+  "end_unix": 1797006147.7168043
+}

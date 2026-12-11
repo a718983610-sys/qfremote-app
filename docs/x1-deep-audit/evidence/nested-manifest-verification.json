@@ -1,0 +1,44 @@
+[
+  {
+    "package": "p30b-rerun-delivery",
+    "good": 728,
+    "bad": 0,
+    "missing": 0,
+    "details": []
+  },
+  {
+    "package": "mg09-r4-blocked-delivery",
+    "good": 135,
+    "bad": 0,
+    "missing": 0,
+    "details": []
+  },
+  {
+    "package": "mg09-supplement-delivery",
+    "good": 1014,
+    "bad": 0,
+    "missing": 0,
+    "details": []
+  },
+  {
+    "package": "p19-delivery",
+    "good": 146,
+    "bad": 0,
+    "missing": 0,
+    "details": []
+  },
+  {
+    "package": "d01-delivery",
+    "good": 48,
+    "bad": 0,
+    "missing": 0,
+    "details": []
+  },
+  {
+    "package": "w6-blocked-delivery",
+    "good": 13,
+    "bad": 0,
+    "missing": 0,
+    "details": []
+  }
+]

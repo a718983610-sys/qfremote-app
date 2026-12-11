@@ -1,0 +1,373 @@
+[
+  {
+    "branch": "3.0",
+    "head": "d0a08ed3a70fccd26eb278b50bace4c266a77e1f",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/android-sdk-route",
+    "head": "1de358c1bc963acbace4bc7bf1b655a895197466",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/apk-verify-20261116",
+    "head": "c8043d9cda6c752b920de43ffa7766b454fccbb4",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": [
+            {
+              "id": 43861882783,
+              "name": "APK Signing Gate Verify (temp)",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 2,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/43861882783/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/43861882783/logs",
+              "workflow_id": 420065482
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/apk-verify-20261116-r2",
+    "head": "97f445a7cb180464fac7f30c297adbc1c1219686",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/apple-ipa-packaging",
+    "head": "404a1d5221497c593441623ce0e83862aec77dd2",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/apple-iphone-scaffold",
+    "head": "f938fbd03b40d154f32170e757aa9034c1733d4f",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": [
+            {
+              "id": 48821897568,
+              "name": "Apple P0 unsigned build",
+              "status": "in_progress",
+              "conclusion": null,
+              "run_number": 13,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48821897568/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48821897568/logs",
+              "workflow_id": 449556494
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/build-apk-windows",
+    "head": "b6272192043a56928e80c74478c73d1359194dd7",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/mg09-rework4",
+    "head": "a609beb4797e1558a76009d67ab5a481afde3422",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/p30-core16-fix",
+    "head": "c287ba48fe3a1b59d50a7f0847b1b009a68ef57e",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/p36-swift-core-verification",
+    "head": "717cdf8ed40a5a878d26a337a31491c8073c5c12",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": [
+            {
+              "id": 47642193627,
+              "name": "swift-core-ci",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 5,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/47642193627/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/47642193627/logs",
+              "workflow_id": 442912030
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/p38-remote-core-verification",
+    "head": "689824b48082d0770d618c7d25e2f5a07007b75e",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": [
+            {
+              "id": 48349656244,
+              "name": "swift-remote-core-ci",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 5,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48349656244/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48349656244/logs",
+              "workflow_id": 447149533
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/p47-d01-followup",
+    "head": "512946fe986f02702792e38f598c3432c8c960a1",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": [
+            {
+              "id": 48794668985,
+              "name": "swift-p47-real-wiring-ci",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 11,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48794668985/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48794668985/logs",
+              "workflow_id": 447213927
+            },
+            {
+              "id": 48786739516,
+              "name": "swift-p47-real-wiring-ci",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 10,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48786739516/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48786739516/logs",
+              "workflow_id": 447213927
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/p47-iphone-real-wiring",
+    "head": "512946fe986f02702792e38f598c3432c8c960a1",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": [
+            {
+              "id": 48794668985,
+              "name": "swift-p47-real-wiring-ci",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 11,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48794668985/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48794668985/logs",
+              "workflow_id": 447213927
+            },
+            {
+              "id": 48786739516,
+              "name": "swift-p47-real-wiring-ci",
+              "status": "completed",
+              "conclusion": "success",
+              "run_number": 10,
+              "jobs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48786739516/jobs",
+              "logs_url": "https://api.github.com/repos/a718983610-sys/qfremote-app/actions/runs/48786739516/logs",
+              "workflow_id": 447213927
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "ci/web-stage2-scope",
+    "head": "fca25fbf8f2444348229c03475dfb5d58323a564",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "branch": "main",
+    "head": "528c81804a88afd6b4b2635534421365623f66b1",
+    "result": {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "workflow_runs": []
+        },
+        "isError": false
+      }
+    }
+  }
+]

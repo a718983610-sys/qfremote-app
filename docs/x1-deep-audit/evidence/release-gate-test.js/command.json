@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "test/release-gate-test.js"
+  ],
+  "cwd": "/workspace/work/qfremote-app/windows",
+  "exit_code": 1,
+  "start_unix": 1797006154.1737998,
+  "end_unix": 1797006154.3059568
+}

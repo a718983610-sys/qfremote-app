@@ -1,0 +1,10 @@
+{
+  "command": [
+    "python",
+    "/workspace/work/audit_extra.py"
+  ],
+  "cwd": "/workspace",
+  "exit_code": 0,
+  "start_unix": 1797006100.6084716,
+  "end_unix": 1797006101.2466133
+}

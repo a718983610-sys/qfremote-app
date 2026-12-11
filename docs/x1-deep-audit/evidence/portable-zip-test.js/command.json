@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "test/portable-zip-test.js"
+  ],
+  "cwd": "/workspace/work/qfremote-app/windows",
+  "exit_code": 1,
+  "start_unix": 1797006154.1696012,
+  "end_unix": 1797006154.7419891
+}

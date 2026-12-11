@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "test-points.js"
+  ],
+  "cwd": "/workspace/work/qfremote-app/server/ext",
+  "exit_code": 0,
+  "start_unix": 1797006133.272847,
+  "end_unix": 1797006133.4052505
+}
