@@ -24,9 +24,9 @@
 |AS-09 小尺寸资格（现有最小 20px、无 16px 资产；52 档资格）|只登记|依 16 原条留置，不下新结论。|
 |AS-10 逐展示位接入效果（P44 接入后）|NOT_RUN|补解锁后 P44 接入候选、逐展示位图／截图、正本及可复算像素比对；不把系统容器当母本。|
 |AS-11 Pro 默认图标切换（购 Pro 自动换、过期自动恢复）|NOT_RUN|补 P44 构建与购入、有效、过期前后状态和界面记录，核恢复及无残留。|
-|SG-01 未签名 IPA 构建|NOT_RUN|补实际 GitHub Actions macOS 构建日志、run ID、成功状态和可下载的未签名 IPA artifact。|
-|SG-02 IPA 元数据 JSON 与实物一致|NOT_RUN|补同 run IPA／JSON／日志；实算字节、全 SHA，核版本、构建号、最低系统与支持设备的产物来源；不接收模拟元数据为实物。|
-|SG-03 IPA 可被 AltStore 识别|NOT_RUN|补同一未签名 IPA 与 AltStore 版本／识别记录；可识别不等于已安装。|
+|SG-01 未签名 IPA 构建|PASS|Mac CI 48750596062 设备归档、组包上传步骤成功；artifact 16503530560 已取回验真，仅无签名候选。|
+|SG-02 IPA 元数据 JSON 与实物一致|PASS|同次 IPA 3,508,040 B 与六项元数据逐一实核，完整 SHA 见 Distribution/VerifiedPreview。|
+|SG-03 IPA 可被 AltStore 识别|NOT_RUN|Payload 顶层 App 结构通过；实际 AltStore 读取/识别未执行。|
 |SG-04 真机安装（AltServer＋AltStore Classic、用户本人 Apple ID 签名）|NOT_RUN|无真机、无签名与授权；未执行。|
 |SG-05 7 天续签|NOT_RUN|无设备签名及 7 天序列；未执行。|
 |SG-06 签名过期与会员状态互不影响|NOT_RUN|P1 纯模型已跑，真正过期安装场景未测；不以单位测试宣称真机通过。|
@@ -36,7 +36,7 @@
 |WB-03 静态及离线机制|已覆盖|仅引用 16 原条。|
 |WB-04 SVG 引用缺陷修复（导航／页脚引用正确）|已覆盖|仅引用 16 原条。|
 |WB-05 占位诚实状态|已覆盖|仅引用 16 原条。|
-|WB-06 真实 IPA 数据回填|NOT_RUN|补 P47 验真 IPA 与同源元数据、完整 11 字段回填及逐字段比对、提示状态与下载行为记录。|
+|WB-06 真实 IPA 数据回填|NOT_RUN|真实 P46 回填路径已跑，11 个区块保留；5 个实测槽已经回填，其余 6 项暂无人工证据，未达到 11 变量全部实填。|
 |WB-07 字段来源对照表与设计第十六章逐项对齐|NOT_RUN|补字段来源表、对应流水线步骤与设计第 16 章正文；现存核读摘要不是章节全文，以实物逐字段核。|
 |WB-08 Safari／iPhone／iPad 真机浏览与读屏|NOT_RUN|当前无真 Safari/iPhone/iPad/VoiceOver实测。|
 |RC-01 连接与会话骨架（信令、心跳、断线重连状态机）|NOT_RUN|P2 有状态/退避/坐标接口测试；真实信令与全分支覆盖未证，不能当会话通过。|
@@ -52,7 +52,7 @@
 |MB-01 设备名额双池建模（普通 2 电脑＋2 手机、移动池三平台共用、Pro unlimited 枚举）|已覆盖|仅引用 16 原条。|
 |MB-02 Pro UNLIMITED 语义无 999 伪无限|PASS|P31 DeviceQuota.limit：.unlimited；本轮源树字符串查证、P1 用例 testProExplicitUnlimited 通过（Mac CI 48749105243）；不代正式服务端。|
 |MB-03 权益端到端流程（登录→名额校验→连接→签名过期提示与会员互不影响）|NOT_RUN|补 P42 候选与登录、校验、连接、过期提示及会员独立性的逐环节实证。|
-|MB-04 名额边界：普通会员第 3 台移动设备|PASS|Mac CI 48749105243 的 testStandardThirdMobileDeniedAcrossPlatforms；源为同一双池接口，接口级 PASS，不是真机。|
+|MB-04 名额边界：普通会员第 3 台移动设备|NOT_RUN|Mac CI 48749105243 验到共用池第三台接口拒绝；真实设备登录和用户看到的绑定拒绝提醒未测，未达完整原验收。|
 |MB-05 Pro 降级超额处理|PASS|Mac CI 48749105243 的 testDowngradeKeepsHistoryAndUpgradeNeedsEligibility；保留记录、阻止免核验恢复，接口级 PASS。|
 |MB-06 设备身份依据|NOT_RUN|补设备身份设计、候选源码与可核实证，证明不以证书／IP／机型为唯一识别。|
 |MB-07 Pro 100 项首发目标 21 项三态承接|PASS|P5-PRO-REGISTRY 对实收 w3 的 21 原 ID 有三态；仅台账对照 PASS，不证明 21 项均实现。|
@@ -62,7 +62,7 @@
 |RL-01 安全隐私清单（设计第 19／20 章）|NOT_RUN|补设计第 19／20 章正文、P48 逐项清单及权限／隐私证据；不能测的子项写明具体 NOT_RUN 原因。|
 |RL-02 后台运行与系统限制实测登记|NOT_RUN|补 iPhone／iPad 与系统版本、后台或中断场景、时间线和恢复记录，区分平台限制与未测。|
 |RL-03 设计第 22 章 28 项测试矩阵执行|NOT_RUN|P9-TEST28：原 28 子项无正式题干，逐槽标未测。|
-|RL-04 发布候选冻结件清单|NOT_RUN|补源码树、资产、IPA、元数据及逐件 SHA；父线独立复算，与发布授权分开。|
+|RL-04 发布候选冻结件清单|NOT_RUN|已产同源 IPA、JSON 及最终候选冻结清单，父线尚未独立复签，未替父线宣告通过。|
 |RL-05 发布时点口径|口径注记|三端先发、Apple 随后。|
 
-计数：已覆盖 18／PASS 7／FAIL 1／NOT_RUN 30／只登记 3／口径注记 1。
+计数：已覆盖 18／PASS 8／FAIL 1／NOT_RUN 29／只登记 3／口径注记 1。

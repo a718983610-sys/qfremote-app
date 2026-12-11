@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "artifact": {
+    "type": "ipa",
+    "version": "3.0.0",
+    "fileName": "QFRemoteApple-unsigned.ipa",
+    "sizeBytes": 3508040,
+    "sha256": "54e713b2a57a2eb9a59e69d7e0227756b4470c6913b4e7f0092ffc0754279de0",
+    "minimumSystem": "16.0"
+  },
+  "evidence": {
+    "method": "actual-ipa-byte-measurement",
+    "fieldMap": {
+      "plistPath": "Payload/QFRemoteApple.app/Info.plist",
+      "versionKey": "CFBundleShortVersionString",
+      "minimumSystemKey": "MinimumOSVersion",
+      "sourceReference": "APPLE-P8 producer: actual archived top-level iPhoneOS app Info.plist"
+    },
+    "infoPlistSHA256": "f48adffddc76a2aeed193010130c18fed616e1541801291ccbfec1a36dcc292c",
+    "signatureValidation": "NOT_VERIFIED",
+    "producerIdentityAuthentication": "NOT_VERIFIED"
+  }
+}

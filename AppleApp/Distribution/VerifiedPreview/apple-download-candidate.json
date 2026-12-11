@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "workItem": "QFR-P46-WEBSITE-APPLE-LIVE-20261206",
+  "availability": "ARTIFACT_REGISTERED_DOWNLOAD_DISABLED",
+  "artifact": {
+    "type": "ipa",
+    "version": "3.0.0",
+    "fileName": "QFRemoteApple-unsigned.ipa",
+    "sizeBytes": 3508040,
+    "sha256": "54e713b2a57a2eb9a59e69d7e0227756b4470c6913b4e7f0092ffc0754279de0",
+    "minimumSystem": "16.0"
+  },
+  "measurementEvidence": {
+    "method": "actual-ipa-byte-measurement",
+    "fieldMap": {
+      "plistPath": "Payload/QFRemoteApple.app/Info.plist",
+      "versionKey": "CFBundleShortVersionString",
+      "minimumSystemKey": "MinimumOSVersion",
+      "sourceReference": "APPLE-P8 producer: actual archived top-level iPhoneOS app Info.plist"
+    },
+    "infoPlistSHA256": "f48adffddc76a2aeed193010130c18fed616e1541801291ccbfec1a36dcc292c",
+    "signatureValidation": "NOT_VERIFIED",
+    "producerIdentityAuthentication": "NOT_VERIFIED"
+  },
+  "producerFieldMap": {
+    "plistPath": "Payload/QFRemoteApple.app/Info.plist",
+    "versionKey": "CFBundleShortVersionString",
+    "minimumSystemKey": "MinimumOSVersion",
+    "sourceReference": "APPLE-P8 producer: actual archived top-level iPhoneOS app Info.plist"
+  },
+  "fields": {
+    "version": {
+      "field": "F01",
+      "sourceStage": "IPA_BUILD_REGISTER",
+      "recordPath": "artifact.version",
+      "currentStatus": "FILLED"
+    },
+    "system": {
+      "field": "F06",
+      "sourceStage": "IPA_BUILD_REGISTER",
+      "recordPath": "artifact.minimumSystem",
+      "currentStatus": "FILLED"
+    },
+    "filename": {
+      "field": "F03",
+      "sourceStage": "IPA_BUILD_REGISTER",
+      "recordPath": "artifact.fileName",
+      "currentStatus": "FILLED"
+    },
+    "size": {
+      "field": "F04",
+      "sourceStage": "IPA_BUILD_REGISTER",
+      "recordPath": "artifact.sizeBytes",
+      "currentStatus": "FILLED"
+    },
+    "sha256": {
+      "field": "F05",
+      "sourceStage": "IPA_BUILD_REGISTER",
+      "recordPath": "artifact.sha256",
+      "currentStatus": "FILLED"
+    },
+    "changelog": {
+      "field": "F02",
+      "sourceStage": "RELEASE_MANUAL",
+      "recordPath": "release.changelog.entries[]",
+      "currentStatus": "NOT_PROVIDED"
+    },
+    "install-compatibility": {
+      "field": "F08",
+      "sourceStage": "RELEASE_MANUAL",
+      "recordPath": "release.installCompatibility.value",
+      "currentStatus": "NOT_PROVIDED"
+    },
+    "data-retention": {
+      "field": "F10",
+      "sourceStage": "RELEASE_MANUAL",
+      "recordPath": "release.dataRetention.value",
+      "currentStatus": "NOT_PROVIDED"
+    },
+    "history-version": {
+      "field": "F11",
+      "sourceStage": "RELEASE_MANUAL",
+      "recordPath": "release.history.entries[].artifact.version",
+      "currentStatus": "NOT_PROVIDED"
+    },
+    "history-date": {
+      "field": "F11",
+      "sourceStage": "RELEASE_MANUAL",
+      "recordPath": "release.history.entries[].date",
+      "currentStatus": "NOT_PROVIDED"
+    },
+    "history-artifact": {
+      "field": "F11",
+      "sourceStage": "RELEASE_MANUAL",
+      "recordPath": "release.history.entries[].artifact",
+      "currentStatus": "NOT_PROVIDED"
+    }
+  },
+  "fixedDesignFields": {
+    "F07": {
+      "sourceStage": "DESIGN_FINAL",
+      "value": "iPhone / iPad"
+    },
+    "F09": {
+      "sourceStage": "DESIGN_FINAL",
+      "htmlAnchor": "apple-renew"
+    },
+    "F12": {
+      "sourceStage": "DESIGN_FINAL",
+      "htmlAnchor": "apple-security"
+    }
+  },
+  "release": {
+    "changelog": {
+      "reviewed": false,
+      "sourceReference": null,
+      "entries": []
+    },
+    "installCompatibility": {
+      "reviewed": false,
+      "sourceReference": null,
+      "value": null
+    },
+    "dataRetention": {
+      "reviewed": false,
+      "sourceReference": null,
+      "value": null
+    },
+    "history": {
+      "reviewed": false,
+      "sourceReference": null,
+      "entries": []
+    }
+  },
+  "displayPolicy": {
+    "versionPrefix": "none",
+    "dateFormat": "YYYY-MM-DD",
+    "changelogStructure": [
+      "version",
+      "releaseDate",
+      "notes[]"
+    ],
+    "sizeFormat": "thousands-grouped exact bytes B（one decimal bytes/1048576 MB）",
+    "sizeRounding": "ROUND_HALF_UP_DISPLAY_ONLY",
+    "sizeLabel": "MB, following the supplied current-site wording; no label change to MiB",
+    "sha256": "full64 lowercase hexadecimal from actual artifact measurement",
+    "appleSHACopyButton": false
+  },
+  "sourceAuthority": "input/01-field-check-item3.md G-总2: owner 2026-12-06 15:34 CST instruction plus P32/P34 actual 11 blocks; not a verbatim chapter16 specification"
+}
