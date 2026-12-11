@@ -19,7 +19,7 @@
 |13|视觉体系重构|P6 本地深浅和曜石色门控；真机应用图标切换未验|P7 权威主题与可访问性矩阵 NOT_IMPLEMENTED|
 |14|商标永久规范|P31 标准 A AppIcon、B 原图展示；不修改图片|P7 平台容器、设备像素表现及候选 Pro NOT_IMPLEMENTED|
 |15|四端登录页|Apple 登录页导航及原始品牌 B 标|P1 登录、购买引导、受限流程及其他端页面不在本包 NOT_IMPLEMENTED|
-|16|官网与专题页联动|仅登记 Apple 下载入口为已定方向|P8 官网下载、校验、版本归档 NOT_IMPLEMENTED|
+|16|官网与专题页联动|P8 无签名设备归档、元数据测量及 P46 候选回填流水线|P8 官网下载、校验、版本归档 NOT_IMPLEMENTED|
 |17|技术选型|Swift/SwiftUI/UIKit，VideoToolbox/Metal 通过 P47 引用|P3–P5 真机媒体/外设 NOT_IMPLEMENTED|
 |18|服务端与后台联动|无真实后端配置；依赖层保留|P1–P6 API 与后台联动 NOT_IMPLEMENTED|
 |19|安全隐私风控|P0 不发网络请求、不收凭证、不送远端输入|P1–P7 真机安全与隐私链 NOT_IMPLEMENTED|

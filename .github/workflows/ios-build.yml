@@ -52,12 +52,44 @@ jobs:
         if: ${{ always() && steps.toolchain.outcome == 'success' }}
         run: swift test --package-path SwiftPackage 2>&1 | tee "$LOG_DIR/p47-test.log"
       - name: Xcode unsigned iOS Simulator app build
+        id: appbuild
         if: ${{ always() && steps.toolchain.outcome == 'success' }}
         run: |
           xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/apple-p0-derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$LOG_DIR/xcodebuild-ios-simulator.log"
+      - name: Archive unsigned iOS device app
+        id: archive
+        if: ${{ always() && steps.appbuild.outcome == 'success' }}
+        run: |
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/QFRemoteApple.xcarchive" SKIP_INSTALL=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive 2>&1 | tee "$LOG_DIR/xcodebuild-ios-archive.log"
+      - name: Package unsigned IPA and measure P46 display inputs
+        if: ${{ always() && steps.archive.outcome == 'success' }}
+        run: |
+          DIST_DIR="$RUNNER_TEMP/apple-unsigned-distribution"
+          mkdir -p "$DIST_DIR/Payload"
+          ditto "$RUNNER_TEMP/QFRemoteApple.xcarchive/Products/Applications/QFRemoteApple.app" "$DIST_DIR/Payload/QFRemoteApple.app"
+          cd "$DIST_DIR"
+          ditto -c -k --norsrc --keepParent Payload QFRemoteApple-unsigned.ipa
+          python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/measure_unsigned_ipa.py" QFRemoteApple-unsigned.ipa . "$GITHUB_SHA"
+          P46="$GITHUB_WORKSPACE/AppleApp/Distribution/P46-input"
+          python3 "$P46/backfill.py" measure --ipa QFRemoteApple-unsigned.ipa --field-map producer-field-map.json --out p46-measurement.json
+          python3 "$P46/backfill.py" apply --ipa QFRemoteApple-unsigned.ipa --field-map producer-field-map.json --record p46-measurement.json --data "$P46/apple-refill-data.json" --baseline "$P46/apple-download-display.html" --out apple-download-candidate.html --out-data apple-download-candidate.json
+      - name: Upload unsigned candidate and measured preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-unsigned-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/apple-unsigned-distribution/*.ipa
+            ${{ runner.temp }}/apple-unsigned-distribution/*.html
+            ${{ runner.temp }}/apple-unsigned-distribution/*.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload raw evidence
         if: always()
         uses: actions/upload-artifact@v4
