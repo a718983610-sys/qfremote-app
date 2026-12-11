@@ -1,0 +1,11 @@
+{
+  "command": [
+    "node",
+    "--test",
+    "server/ext/tests/w7.test.js"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006637.0115962,
+  "end_unix": 1797006637.2960098
+}

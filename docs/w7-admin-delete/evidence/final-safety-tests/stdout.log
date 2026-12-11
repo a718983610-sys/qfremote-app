@@ -1,0 +1,35 @@
+✔ deletion denies admin direct execution (5.221836ms)
+✔ deletion denies support direct execution (0.560101ms)
+✔ deletion denies reviewer direct execution (0.323722ms)
+✔ deletion denies ai direct execution (0.440664ms)
+✔ deletion denies api direct execution (0.443942ms)
+✔ deletion denies user direct execution (0.511488ms)
+✔ deletion requires recent password and management session (0.624363ms)
+✔ protected target and missing mapping refuse before execution (0.913821ms)
+✔ plan expiry, target substitution and snapshot changes refuse (2.711382ms)
+✔ one operation, real receipts, recovery then durable restart and close (6.229156ms)
+✔ failure remains protected, retries do not repeat acknowledged steps (3.65994ms)
+✔ restore never restores old authorization (6.15249ms)
+✔ unconfirmed module response cannot close deletion (2.636718ms)
+✔ forum delete all statuses preserves counters; unmute keeps account restrictions (0.533193ms)
+✔ forum appeals close with receipt, never reset counts or account bans (0.544356ms)
+✔ forum ordinary administrators cannot use owner capability (0.358971ms)
+✔ official gradient requires manual review, content rules remain rejected (0.17728ms)
+✔ LEA new eligible account generates without grant or binding, no clear secret on disk (13.769794ms)
+✔ LEA explicit future scope authorizes only current lawful ownership (8.838498ms)
+✔ LEA current scope excludes future devices (9.08149ms)
+✔ LEA revoked key stays dead after account restore and a new key (19.763753ms)
+✔ LEA account revocation blocks generation without automatic regrant (5.685096ms)
+✔ LEA denies missing authority, unknown scope, implicit dangerous/permanent (2.5441ms)
+✔ LEA corrupt authorization store fails closed (0.804377ms)
+✔ owner native workbench renders valid script and is reachable by hash (17.404261ms)
+✔ LEA current safety change denies an already issued key at runtime (4.890763ms)
+✔ LEA dangerous selection is explicit and does not grant unknown admin commands (7.333523ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 266.019637

@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "server/webapp/tests/bump-version.mjs"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006714.2490137,
+  "end_unix": 1797006714.3423586
+}

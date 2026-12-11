@@ -283,7 +283,10 @@ function createLeaCore(opts) {
     try {
       const v = JSON.parse(fs.readFileSync(file, 'utf8'));
       return (v && typeof v === 'object') ? v : fallback;
-    } catch (e) { return fallback; }
+    } catch (e) {
+      if (opts.selfServiceAuthorization === true && e.code !== 'ENOENT' && [KEYS_FILE, GRANTS_FILE, BINDINGS_FILE].includes(file)) { const err = new Error('authorization-store-unavailable'); err.code = 'QFR_VISIBILITY_UNAVAILABLE'; throw err; }
+      return fallback;
+    }
   }
   function writeJsonAtomic(file, value) {
     const tmp = file + '.tmp-' + process.pid + '-' + randId(6);
@@ -1449,7 +1452,7 @@ function createLeaCore(opts) {
     return {
       key_id: k.key_id, prefix: maskKey(k.prefix),
       account_id: k.account_id, device_scope: k.device_scope,
-      scopes: k.scopes, status: keyStatus(k),
+      scopes: k.scopes, scope_mode: k.scope_mode || 'specified', status: keyStatus(k),
       created_at: k.created_at, last_used_at: k.last_used_at || null,
       expires_at: k.expires_at || null, binding_epoch: k.binding_epoch,
       grant_epoch: (k.grant_epoch || 0),
@@ -1514,18 +1517,27 @@ function createLeaCore(opts) {
   }
   function generateKey(accountId, optsGen) {
     optsGen = optsGen || {};
-    // H06：生成 Key 须已有 muse.execute 授权；dangerous scope 须站长另授
-    // dangerous 授权，不许自助选。抛带 code 的错，路由层转 403（core 层
-    // 也拦，防路由层漏检）。无授权账号生成 Key 一律拒绝，不留“先建 Key
-    // 后授权”的窗口。
-    if (!hasGrant(accountId)) {
+    const selfService = opts.selfServiceAuthorization === true;
+    if (selfService) {
+      requireCurrentEligibility(accountId);
+      const previous = getGrant(accountId);
+      if (previous && (previous.revoked_at || previous.scope !== 'muse.execute')) {
+        const e = new Error('account safety restriction'); e.code = 'QFR_GRANT_REVOKED'; throw e;
+      }
+    } else if (!hasGrant(accountId)) {
       const e = new Error('LEA key generation requires muse.execute grant');
       e.code = 'QFR_MUSE_NOT_AUTHORIZED'; throw e;
     }
     const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length ? optsGen.scopes : ['muse.execute'];
-    if (wantScopes.includes(DANGEROUS_SCOPE) && !hasDangerousGrant(accountId)) {
-      const e = new Error('LEA dangerous scope requires station-admin approval');
+    if (wantScopes.some(x => !['muse.execute', DANGEROUS_SCOPE].includes(x))) {
+      const e = new Error('invalid scope'); e.code = 'VALIDATION'; throw e;
+    }
+    if (wantScopes.includes(DANGEROUS_SCOPE) && (selfService ? optsGen.confirmDangerous !== true : !hasDangerousGrant(accountId))) {
+      const e = new Error('dangerous scope requires explicit authorization');
       e.code = 'QFR_SCOPE_DENIED'; e.reason = 'dangerous-scope'; throw e;
+    }
+    if (selfService && (!Number.isFinite(optsGen.expires_in_days) || optsGen.expires_in_days <= 0) && optsGen.confirmPermanent !== true) {
+      const e = new Error('choose a positive lifetime or explicitly confirm permanent'); e.code = 'VALIDATION'; throw e;
     }
     // DC-A-1：device_scope 为空时不得再发 binding_epoch 0 的死钥——
     // 控制台 UI 生成 Key 从不传 device_id，此前发出的 Key 表面 active、
@@ -1533,7 +1545,7 @@ function createLeaCore(opts) {
     // 时：该账号恰绑 1 台即自动取该台（epoch 与 scope 一并落定）；0 台
     // 即尚未绑定、须先登录绑定；多台须调用方明示 device_id。
     let deviceScope = optsGen.device_scope || null;
-    if (!deviceScope) {
+    if (!deviceScope && !selfService) {
       const bound = devicesForAccount(String(accountId));
       if (bound.length === 1) deviceScope = bound[0];
       else {
@@ -1546,7 +1558,10 @@ function createLeaCore(opts) {
       }
     }
     // D2-K1：显式 scope 与自动取设备走同一套归属校验（见 validateKeyDeviceOwnership）。
-    const ownership = validateKeyDeviceOwnership(String(accountId), deviceScope);
+    const ownership = deviceScope ? validateKeyDeviceOwnership(String(accountId), deviceScope) : { binding_epoch: null };
+    const scopeMode = deviceScope ? 'specified' : (optsGen.confirmFutureDevices === true ? 'current-and-future' : 'current');
+    const deviceEpochs = Object.fromEntries(devicesForAccount(String(accountId)).map(id => [id, getBinding(id).binding_epoch]));
+    if (selfService && !getGrant(accountId)) grantMuse(accountId, accountId, {});
     const plain = KEY_PREFIX + crypto.randomBytes(32).toString('base64url');
     const salt = crypto.randomBytes(16).toString('hex');
     const st = loadKeys();
@@ -1561,6 +1576,8 @@ function createLeaCore(opts) {
       prefix: sha256Hex(plain.slice(0, 12)).slice(0, 16),
       salt, hash: hashKey(plain, salt),
       account_id: String(accountId),
+      scope_mode: selfService ? scopeMode : 'specified',
+      device_epochs: selfService && scopeMode === 'current' ? deviceEpochs : null,
       device_scope: deviceScope, // DC-A-1：恒有值（显式传参或恰绑 1 台自动取），不再发 device_scope=null 的死钥
       scopes: wantScopes,
       // D2-K1：代次取自校验时新读的绑定记录，不再用“查不到即 0”的旧口径
@@ -1585,8 +1602,8 @@ function createLeaCore(opts) {
     // 窗口；此处复核是结构性防线（防后续异步重构引入窗口），与 admit ③ 的
     // 使用阶段复核形成两层。复核失败时不写台账、不记生成审计、不返回明文。
     const finalBinding = getBinding(deviceScope);
-    if (!finalBinding || finalBinding.account_id !== String(accountId)
-      || finalBinding.state !== 'ACTIVE' || finalBinding.binding_epoch !== rec.binding_epoch) {
+    if (deviceScope && (!finalBinding || finalBinding.account_id !== String(accountId)
+      || finalBinding.state !== 'ACTIVE' || finalBinding.binding_epoch !== rec.binding_epoch)) {
       const e = new Error('LEA device binding changed during key issuance');
       e.code = ERR.SCOPE_DENIED; e.reason = 'device-ownership'; throw e;
     }
@@ -1889,7 +1906,7 @@ function createLeaCore(opts) {
     } catch (e) {}
     // D4：自助建 grant（无授权时；不含 dangerous）。用户点「链接这台电脑」
     // 即明示同意助手控制本机，属该意图的授权动作；站长仍可经 /grants 撤销。
-    if (!hasGrant(accountId)) {
+    if (opts.selfServiceAuthorization !== true && !hasGrant(accountId)) {
       grantMuse(accountId, accountId, {});
       audit('lea-selfbind-grant', { account_id: accountId, device_id: deviceId, action: 'grant', by: 'self-bind' });
     }
@@ -2505,6 +2522,13 @@ function createLeaCore(opts) {
     } catch (e) {}
     return { ok: true, grant_epoch: cur.grant_epoch, revoked_key_ids: revokedIds };
   }
+  function requireCurrentEligibility(accountId) {
+    let verdict;
+    try { verdict = typeof opts.accountEligibility === 'function' && opts.accountEligibility(String(accountId)); } catch (e) {}
+    if (!verdict || verdict.eligible !== true || verdict.safe !== true) {
+      const e = new Error('account eligibility or safety unavailable'); e.code = 'QFR_ACCOUNT_RESTRICTED'; throw e;
+    }
+  }
   function hasGrant(accountId) {
     const g = getGrant(accountId);
     return !!(g && g.scope === 'muse.execute' && !g.revoked_at);
@@ -2872,7 +2896,14 @@ function createLeaCore(opts) {
   // 调用方注入；未注入时第 1 项判 unknown → fail-closed 503。
   function admit(ctx) {
     // ctx: { key, deviceId, command, requestId, ip }
-    const k = ctx.key;
+    let k = ctx.key;
+    if (opts.selfServiceAuthorization === true) {
+      try {
+        k = k && loadKeys().keys.find(x => x.key_id === k.key_id && x.hash === k.hash);
+        if (!k) return { ok: false, status: 401, code: ERR.BAD_KEY };
+        requireCurrentEligibility(k.account_id);
+      } catch (e) { return { ok: false, status: 503, code: e.code || 'QFR_VISIBILITY_UNAVAILABLE' }; }
+    }
     // 归一：调用方可能送全形或裸形 id，准入各门一律按裸形比对。
     const deviceId = bareNodeId(String(ctx.deviceId || ''));
     const spec = COMMANDS[ctx.command];
@@ -2884,7 +2915,7 @@ function createLeaCore(opts) {
     // ② 白名单（H04；DESIGN §6.2 第 ② 项）：设备须在白名单内。顺序上
     // ⑤ 先于 ②是故意的——先验 Key 有效，避免用白名单有无给无效 Key
     // 做存在性预言；② 仍在 ③④⑥ 之前。
-    if (!isWhitelisted(deviceId)) {
+    if (opts.selfServiceAuthorization !== true && !isWhitelisted(deviceId)) {
       return { ok: false, status: 403, code: ERR.NOT_WHITELISTED, msg: '设备不在 Muse 操作白名单内。' };
     }
     // ⑥ scope：device_id 必须与 Key 绑定一致，否则 403（归一后比对：
@@ -2910,7 +2941,8 @@ function createLeaCore(opts) {
     }
     // H22：epoch 校验不跳过 0——binding_epoch 恒 ≥1（recordBinding 从 1 起），
     // 0 即“绑定前／无设备域生成的 Key”，必须按不匹配拒绝并重新生成。
-    if ((k.binding_epoch || 0) !== binding.binding_epoch) {
+    const expectedEpoch = k.scope_mode === 'current' ? (k.device_epochs || {})[deviceId] : k.binding_epoch;
+    if (k.scope_mode !== 'current-and-future' && expectedEpoch !== binding.binding_epoch) {
       return { ok: false, status: 409, code: ERR.BINDING_CHANGED, msg: '绑定代次已变更，请重新生成 Key。' };
     }
     // ④ 账号授权 + grant_epoch

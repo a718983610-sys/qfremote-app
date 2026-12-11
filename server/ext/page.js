@@ -81,10 +81,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <a href="#bans" data-nav="bans">封禁台账</a>
     <a href="#devices" data-nav="devices">设备异常<span class="cnt" id="cnt-devices" style="display:none"></span></a>
     <a href="#support" data-nav="support">客服收件箱<span class="cnt" id="cnt-support" style="display:none"></span></a>
-    <a href="#api" data-nav="api">站长 API</a>
+    <a href="#api" data-nav="api">站长 API</a><a href="#w7" data-nav="w7">论坛与账号安全</a>
   </div></nav>
   </div></div>
-<div class="wrap">
+<div class="wrap"><section class="view" id="view-w7" data-view="w7"><div class="card"><h2>论坛管理与账号安全</h2><p>论坛禁言与账号处罚分别处理。删帖不会清除驳回计数。</p><label>近期密码复核 <input id="w7-password" type="password" autocomplete="current-password"></label><p><button class="btn" id="w7-list">刷新论坛工作台</button></p><div id="w7-data"></div><h3>账号详情 · 危险操作</h3><label>目标账号 <input id="w7-target"></label><button class="btn danger" id="w7-preview">影响预检</button><pre id="w7-result" role="status"></pre></div></section>
   <h1>QFRemote 站长管理</h1>
   <p class="sub">这里只给站长本人使用。可以冻结、解封、重置密码、改名、封禁，以及处理登录申诉。</p>
 
@@ -905,7 +905,7 @@ loadAssistantApi();
 /* 分视图路由（站长 2026-10-26 13:25 令：功能拆开，一个页面只放一个功能）：
    hash 决定当前视图，刷新与直达都落在本视图；兼容旧锚点——控制台内嵌站长页
    跳转所用的 #users / #lic-user / #lic-overview / #payOrders / #appeals 在此映射。 */
-var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'api': 'api', 'assistantApi': 'api' };
+var VIEW_ALIAS = { 'w7': 'w7', 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'api': 'api', 'assistantApi': 'api' };
 function applyView(){
   var h = (location.hash || '').replace(/^#/, '');
   var v = VIEW_ALIAS[h] || 'users';
@@ -950,6 +950,24 @@ for (var ni = 0; ni < navAs.length; ni++) navAs[ni].addEventListener('click', fu
 });
 window.addEventListener('hashchange', applyView);
 applyView();
+
+async function w7Request(path, payload) {
+  payload.password = document.getElementById('w7-password').value;
+  var r = await fetch('/admin/api/w7/' + path, { method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  document.getElementById('w7-password').value = '';
+  var data = await r.json(); document.getElementById('w7-result').textContent = JSON.stringify(data, null, 2);
+  if (!r.ok || !data.ok) throw new Error(data.code || '操作未完成'); return data;
+}
+document.getElementById('w7-preview').onclick = function() { w7Request('deletion/preflight', {target:document.getElementById('w7-target').value}).catch(function(){}); };
+document.getElementById('w7-list').onclick = async function() {
+  try {
+    var data = await w7Request('forum', {action:'list'}), box = document.getElementById('w7-data'); box.textContent = '';
+    function add(text, payload) { var row = document.createElement('p'), label = document.createElement('span'), button = document.createElement('button'); label.textContent = text; button.textContent = payload.action === 'delete' ? '软删除' : payload.action === 'unmute' ? '解除论坛禁言' : '裁定申诉'; button.className = 'btn ghost'; button.onclick = function(){ var reason=prompt('处理依据（必填）'); if(!reason)return; payload.reason=reason; w7Request('forum',payload).catch(function(){}); }; row.append(label,button);box.appendChild(row); }
+    data.muted.forEach(function(x){add(x.user+' · 驳回 '+x.rejects30d+' · 到期 '+JSON.stringify(x.mute),{action:'unmute',user:x.user});});
+    data.content.forEach(function(x){if(!x.deleted)add(x.type+' '+x.id+' · '+x.status+' · '+x.title,{action:'delete',type:x.type,id:x.id});});
+    data.appeals.forEach(function(x){ if(x.state!=='executed'){add(x.user+' · '+x.reason+'（批准）',{action:'decide-appeal',appealId:x.id,decision:'approve'});add(x.user+'（驳回）',{action:'decide-appeal',appealId:x.id,decision:'reject'});} });
+  } catch(e) { document.getElementById('w7-result').textContent=e.message; }
+};
 </script>
 </body>
 </html>`;

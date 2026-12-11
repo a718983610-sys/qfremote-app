@@ -1,0 +1,11 @@
+{
+  "command": [
+    "node",
+    "-e",
+    "const fs=require(\"fs\"),vm=require(\"vm\");for(const p of [\"server/forum/forum.html\"]){for(const s of fs.readFileSync(p,\"utf8\").matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/g))new vm.Script(s[1]);}console.log(\"forum inline script syntax PASS\")"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006878.6445994,
+  "end_unix": 1797006878.679234
+}

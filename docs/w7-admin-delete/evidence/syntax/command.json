@@ -1,0 +1,11 @@
+{
+  "command": [
+    "python",
+    "-c",
+    "import pathlib,subprocess;fs=[\"server/ext/server.js\",\"server/ext/page.js\",\"server/ext/lea/lea-core.js\",\"server/ext/lea/lea-routes.js\",\"server/forum/server.js\",\"server/forum/governance.js\",\"server/ext/account-deletion/coordinator.js\"];[subprocess.run([\"node\",\"--check\",p],check=True) for p in fs];print(\"syntax 7/7\")"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006673.1866734,
+  "end_unix": 1797006673.5291257
+}

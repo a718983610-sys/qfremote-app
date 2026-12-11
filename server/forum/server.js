@@ -556,12 +556,14 @@ function main() {
     p.rejectEvents.push(now);
     p.rejectEvents = p.rejectEvents.filter(t => now - t < 30 * 86400000);
     const n = p.rejectEvents.length;
-    if (n >= 8) { p.mute.permanent = true; p.mute.until = null; }
-    else if (n >= 5) p.mute.until = Math.max(p.mute.until || 0, now + 30 * 86400000);
-    else if (n >= 3) p.mute.until = Math.max(p.mute.until || 0, now + 7 * 86400000);
+    require('./governance').gradient(p, n, now, isOfficialAuthor(name));
     saveProfiles();
     return { count30d: n, mute: p.mute };
   }
+  const muteAppealsFile = path.join(dataDir, 'mute-appeals.json');
+  const muteAppeals = loadJson(muteAppealsFile, {});
+  const governance = require('./governance').createGovernance({ profiles, posts: postsDb.items, replies: repliesDb.items, appeals: muteAppeals,
+    save: kind => kind === 'profiles' ? saveProfiles() : kind === 'posts' ? savePosts() : kind === 'replies' ? saveReplies() : saveJson(muteAppealsFile, muteAppeals), audit: modlog });
   // firstDone 统一重算（P8 K-04 甲案口径，2026-10-26 主会话裁定）：作者名下已有
   // 「已公开」submission 且当前无「待审」submission 时，才视为新号首审完成（置真）；
   // 仍有待审件、或全部被驳无一公开时保持假。只置真不回置（存量回置走订正脚本、
@@ -1329,6 +1331,20 @@ function main() {
           return pub;
         });
         return sendJson(res, 200, { ok: true, stats, totalPosts: allMyPosts.length, totalReplies: allMyReplies.length, page, posts: myPosts, replies: myReplies });
+      }
+      if (sub === '/internal/governance' && req.method === 'POST') {
+        const secret = licInternalSecret();
+        if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, code: 'FORBIDDEN' });
+        const body = await readBody(req);
+        if (body.operator !== OWNER_ACCOUNT || body.operatorRole !== 'owner-session') return sendJson(res, 403, { ok: false, code: 'OWNER_ONLY' });
+        try { return sendJson(res, 200, body.action === 'list' ? governance.list() : governance.apply({ user: body.operator, role: body.operatorRole }, body)); }
+        catch (e) { return sendJson(res, 409, { ok: false, code: e.code || 'FORUM_GOVERNANCE_FAILED' }); }
+      }
+      if (sub === '/mute-appeals' && req.method === 'POST') {
+        const actor = sess;
+        if (!actor || !actor.user) return sendJson(res, 401, { ok: false });
+        try { return sendJson(res, 200, governance.appeal(actor.user, await readBody(req))); }
+        catch (e) { return sendJson(res, 400, { ok: false, code: e.code || 'INVALID_APPEAL' }); }
       }
       // 站长 API 内网裁定（#22/#31：助手接口经 ext 转发，复用 adminReview 同一裁定逻辑与台账）
       if (req.method === 'POST' && sub === '/internal/purge-sessions') {

@@ -1,0 +1,33 @@
+✔ deletion denies admin direct execution (4.563122ms)
+✔ deletion denies support direct execution (0.681928ms)
+✔ deletion denies reviewer direct execution (0.249687ms)
+✔ deletion denies ai direct execution (0.283021ms)
+✔ deletion denies api direct execution (0.34593ms)
+✔ deletion denies user direct execution (0.196796ms)
+✔ deletion requires recent password and management session (0.774045ms)
+✔ protected target and missing mapping refuse before execution (1.280775ms)
+✔ plan expiry, target substitution and snapshot changes refuse (2.604857ms)
+✔ one operation, real receipts, recovery then durable restart and close (6.858553ms)
+✔ failure remains protected, retries do not repeat acknowledged steps (4.04441ms)
+✔ restore never restores old authorization (3.515423ms)
+✔ unconfirmed module response cannot close deletion (3.181307ms)
+✔ forum delete all statuses preserves counters; unmute keeps account restrictions (0.662408ms)
+✔ forum appeals close with receipt, never reset counts or account bans (0.427737ms)
+✔ forum ordinary administrators cannot use owner capability (0.144907ms)
+✔ official gradient requires manual review, content rules remain rejected (0.226347ms)
+✔ LEA new eligible account generates without grant or binding, no clear secret on disk (5.524997ms)
+✔ LEA explicit future scope authorizes only current lawful ownership (6.544528ms)
+✔ LEA current scope excludes future devices (2.689787ms)
+✔ LEA revoked key stays dead after account restore and a new key (6.310977ms)
+✔ LEA account revocation blocks generation without automatic regrant (2.96635ms)
+✔ LEA denies missing authority, unknown scope, implicit dangerous/permanent (2.918664ms)
+✔ LEA corrupt authorization store fails closed (0.990663ms)
+✔ owner native workbench renders valid script and is reachable by hash (5.421771ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 208.057028

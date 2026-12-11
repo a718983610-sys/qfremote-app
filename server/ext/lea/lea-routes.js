@@ -880,19 +880,21 @@ function createLeaRoutes(core, channel, deps) {
     // H06：dangerous scope 须站长先授 dangerous 授权（/grants），自助选即
     // 403；无 muse.execute 授权时生成 Key 亦拒绝（core.generateKey 同拦，
     // 此处先给明确文案，core 抛错时再按码转 403）。
-    if (scopes.includes(DANGEROUS_SCOPE) && !core.hasDangerousGrant(a.user)) {
-      return fail(res, 403, ERR.SCOPE_DENIED, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
+    if (scopes.includes(DANGEROUS_SCOPE) && (deps.selfServiceAuthorization === true ? body.confirm_dangerous !== true : !core.hasDangerousGrant(a.user))) {
+      return fail(res, 403, ERR.SCOPE_DENIED, '危险权限须单独明确授权，且不得超出账号与设备权限。');
     }
     let out;
     try {
       out = core.generateKey(a.user, {
         device_scope: deviceScope, scopes,
+        confirmDangerous: body.confirm_dangerous === true, confirmPermanent: body.confirm_permanent === true, confirmFutureDevices: body.confirm_future_devices === true,
         expires_in_days: Number.isFinite(Number(body.expires_in_days)) ? Number(body.expires_in_days) : undefined,
         ip: clientIp(req), userAgent: String((req.headers && req.headers['user-agent']) || ''),
         confirmMethod: typeof deps.verifyMfa === 'function' ? 'password+mfa' : 'password',
       });
     } catch (e) {
-      if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '该账号未授权 Muse 操作，请先请站长授予 muse.execute。');
+      if (e && ['QFR_GRANT_REVOKED', 'QFR_ACCOUNT_RESTRICTED'].includes(e.code)) return fail(res, 403, e.code, '账号当前存在功能或安全限制。');
+      if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '该账号当前不具备所需功能资格，或存在安全限制。');
       if (e && e.code === 'QFR_SCOPE_DENIED') {
         // D2-K1：同码两种拒绝须区分——归属拒绝用统一文案（不透露设备属于
         // 谁、不区分“不存在”与“非本人设备”）；dangerous scope 拒绝保留原
@@ -901,7 +903,7 @@ function createLeaRoutes(core, channel, deps) {
           try { core.audit('lea-key-create-denied', { account_id: a.user, device_id: deviceScope ? core.bareNodeId(deviceScope) : null, reason: 'device-ownership' }); } catch (e) {}
           return fail(res, 403, e.code, '当前账户无权为该设备创建 API Key，请检查设备绑定状态。');
         }
-        return fail(res, 403, e.code, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
+        return fail(res, 403, e.code, '危险权限须单独明确授权，且不得超出账号与设备权限。');
       }
       // D2-K1：绑定确认中（仅当请求方即绑定账号本人时才返回此码）→ 409；
       // 归属权威服务不可用 → 503；设备 id 格式非法 → 400。
@@ -923,7 +925,7 @@ function createLeaRoutes(core, channel, deps) {
   async function handleListKeys(req, res) {
     const a = await consoleAuth(req, res);
     if (!a) return;
-    return sendJson(res, 200, { ok: true, keys: core.listKeys(a.user) });
+    return sendJson(res, 200, { ok: true, keys: core.listKeys(a.user), selfServiceAuthorization: deps.selfServiceAuthorization === true });
   }
   async function handleRevokeKey(req, res, keyId) {
     const a = await consoleAuth(req, res);

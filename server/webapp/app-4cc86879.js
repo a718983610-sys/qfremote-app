@@ -5055,7 +5055,7 @@ Views.points = async function (view) {
  * 网页／Windows（Electron 载控制台）／安卓（WebView 槽载控制台）三端共用本页；
  * 安卓另在原生「我的」页加同名入口（见 android-app/lib/ui/me_page.dart）。 */
 Views.apikeys = async function (view) {
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是 Muse 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
+  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是你明确授权范围内的设备操作凭证，不能超出账号、设备及当前安全状态的权限。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
     <div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
   const box = $('#akBody', view);
   const r = await api('/api/lea/v1/keys');
@@ -5077,6 +5077,7 @@ Views.apikeys = async function (view) {
         <input class="mini-input2" id="ak-pw" type="password" placeholder="账号密码（二次确认）" autocomplete="current-password">
         <button class="btn" id="ak-gen">生成 API 密钥</button>
       </div>
+      ${r.json.selfServiceAuthorization ? `<label>设备范围 <select id="ak-device-mode"><option value="current">当前合法设备（不含未来设备）</option><option value="specified">指定设备</option><option value="future">当前及未来合法设备（明确授权后续新增设备）</option></select></label><input id="ak-device-id" placeholder="指定设备时填写设备标识"><label>有效期 <select id="ak-lifetime"><option value="30">30 天</option><option value="7">7 天</option><option value="90">90 天</option><option value="permanent">永久有效（仍可随时吊销）</option></select></label><label><input id="ak-dangerous" type="checkbox">明确授予危险操作权限（不包含删号、后台、付款或发钥）</label>` : ''}
       <div class="mt-12" id="ak-new"></div>
       <div class="mt-10" id="ak-out"></div>
     </div>
@@ -5142,7 +5143,16 @@ Views.apikeys = async function (view) {
     const pw = pwEl ? pwEl.value : '';
     if (!pw) { toast('请先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
     genBtn.disabled = true; genBtn.textContent = '生成中…';
-    const rr = await api('/api/lea/v1/keys', { method: 'POST', json: { password: pw } });
+    const payload = { password: pw };
+    if (r.json.selfServiceAuthorization) {
+      const mode = $('#ak-device-mode', box).value, lifetime = $('#ak-lifetime', box).value;
+      payload.expires_in_days = lifetime === 'permanent' ? undefined : Number(lifetime);
+      payload.confirm_permanent = lifetime === 'permanent'; payload.confirm_future_devices = mode === 'future';
+      if (mode === 'specified') { payload.device_id = $('#ak-device-id', box).value.trim(); if (!payload.device_id) { toast('请填写指定设备。', 'err'); genBtn.disabled = false; genBtn.textContent = '生成 API 密钥'; return; } }
+      payload.confirm_dangerous = $('#ak-dangerous', box).checked;
+      payload.scopes = payload.confirm_dangerous ? ['muse.execute', 'muse.execute.dangerous'] : ['muse.execute'];
+    }
+    const rr = await api('/api/lea/v1/keys', { method: 'POST', json: payload });
     genBtn.disabled = false; genBtn.textContent = '生成 API 密钥';
     if (pwEl) pwEl.value = '';
     if (rr.json && rr.json.ok && rr.json.key) {

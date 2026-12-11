@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "server/webapp/tests/lint-versioned-assets.mjs"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006714.3726995,
+  "end_unix": 1797006714.4425852
+}

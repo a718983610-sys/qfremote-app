@@ -1,0 +1,10 @@
+{
+  "command": [
+    "node",
+    "server/ext/lea/test/test-lea.js"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797006647.231708,
+  "end_unix": 1797006648.7385771
+}

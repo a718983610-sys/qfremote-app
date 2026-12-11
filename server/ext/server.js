@@ -142,11 +142,11 @@ try {
   const _leaChannelMod = require('./lea/lea-channel');
   const _leaRoutesMod = require('./lea/lea-routes');
   const _leaMfaMod = require('./lea/mfa-core');
-  leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
+  leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, selfServiceAuthorization: process.env.QFEXT_W7_SELF_SERVICE === '1', accountEligibility: (user) => ({ eligible: accountExists(user) && lic.evaluate(user, Date.now(), { channel: 'software' }).allow === true, safe: lic.activeBansFor(user, Date.now()).length === 0 }), signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
   const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
   leaRoutes = _leaRoutesMod.createLeaRoutes(leaCore, leaChannel, {
-    sendJson, readJsonBody, log,
+    sendJson, readJsonBody, log, selfServiceAuthorization: process.env.QFEXT_W7_SELF_SERVICE === '1',
     verifyPassword: (u, p) => verifyAccountPassword(u, p),
     // MFA（GPT 2026-11-18 裁决 §三）：恢复票据签发全员强制 MFA，由
     // deps.mfa（mfa-core，TOTP）执行。verifyMfa 仍为 null——Key 生成／
@@ -3233,6 +3233,21 @@ const server = http.createServer(async (req, res) => {
         log({ ev: 'admin-denied', user: auth ? auth.user : null, path: p });
         if (p === '/admin') return forbiddenPage(res);
         return sendJson(res, 403, { ok: false, msg: '只有站长账号可以进行这个操作。' });
+      }
+      if (p.startsWith('/admin/api/w7/')) {
+        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
+        const body = await readJsonBody(req);
+        if (body.__tooLarge || !(await verifyAccountPassword(auth.user, String(body.password || '')))) return sendJson(res, 401, { ok: false, code: 'BAD_PASSWORD' });
+        if (p === '/admin/api/w7/forum') {
+          const allowed = ['list', 'unmute', 'delete', 'decide-appeal', 'correct-rejection'];
+          if (!allowed.includes(body.action)) return sendJson(res, 400, { ok: false, code: 'INVALID_ACTION' });
+          const data = { action: body.action, type: body.type, id: body.id, user: body.user, appealId: body.appealId, decision: body.decision, reason: body.reason, operator: auth.user, operatorRole: 'owner-session' };
+          const out = await postInternalJson(FORUM_INTERNAL_BASE + '/api/forum/internal/governance', data, 8000);
+          return sendJson(res, out && out.ok ? 200 : 503, out || { ok: false, code: 'FORUM_UNAVAILABLE' });
+        }
+        // Full stable-account/data-domain mapping is not available in this tree.
+        // Refuse execution instead of using legacy ban-purge as account deletion.
+        return sendJson(res, 503, { ok: false, code: 'AUTHORITY_MAPPING_UNAVAILABLE', msg: '注销数据映射尚未核验，未执行删除。' });
       }
       if (req.method === 'GET' && p === '/admin') return sendHtml(res, 200, adminPageHtml());
       if (req.method === 'GET' && p === '/admin/api/me') return sendJson(res, 200, { ok: true, user: auth.user });
