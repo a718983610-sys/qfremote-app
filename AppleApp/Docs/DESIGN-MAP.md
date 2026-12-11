@@ -14,7 +14,7 @@
 |08|iPadOS 专业工作台|P4 PadProfessionalWorkspace：分栏、文件面板、门控双槽位|P5 横屏交互、分屏/外设/Pencil/双目标 NOT_IMPLEMENTED|
 |09|远控优化|P2 RemotePanel、OfflineRemoteAssembly 与本地输入映射／退避接口|P3–P5 真实链路、输入、性能验收 NOT_IMPLEMENTED|
 |10|文件剪贴板系统集成|P3 原生选择器、显式粘贴与系统分享；远端传输接口|P4 文件/剪贴板/分享、安全权限 NOT_IMPLEMENTED|
-|11|内置 AI 四端适配|无授权开关、无 AI 接入|P6 内置 AI 及独立授权 NOT_IMPLEMENTED|
+|11|内置 AI 四端适配|P7 已有本机演示入口、显式授权和未知默认处理；真实接口未接|P6 内置 AI 及独立授权 NOT_IMPLEMENTED|
 |12|好友聊天论坛活动|P5 本地硬截止与服务端状态门，未核验则隐藏入口；不改活动账|P6 社交、活动、同步及截止 NOT_IMPLEMENTED|
 |13|视觉体系重构|P6 本地深浅和曜石色门控；真机应用图标切换未验|P7 权威主题与可访问性矩阵 NOT_IMPLEMENTED|
 |14|商标永久规范|P31 标准 A AppIcon、B 原图展示；不修改图片|P7 平台容器、设备像素表现及候选 Pro NOT_IMPLEMENTED|

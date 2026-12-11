@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppSection: String, CaseIterable, Hashable, Identifiable {
-    case signIn, devices, remote, files, membership, settings, workspace
+    case signIn, devices, remote, files, membership, settings, workspace, assistant
 
     var id: Self { self }
 
@@ -14,6 +14,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .membership: return "会员"
         case .settings: return "设置"
         case .workspace: return "工作台"
+        case .assistant: return "内置 AI"
         }
     }
 
@@ -26,6 +27,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .membership: return "star"
         case .settings: return "gearshape"
         case .workspace: return "rectangle.split.2x1"
+        case .assistant: return "sparkles"
         }
     }
 
@@ -38,6 +40,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .membership: return "尚未读取会员或积分状态。下列仅为任务书规定的产品口径，不是报价接口。"
         case .settings: return "账户、主题偏好和签名状态管理尚未接入。"
         case .workspace: return "iPad 工作台骨架。"
+        case .assistant: return "真实 AI 未接入。"
         }
     }
 }
@@ -114,6 +117,7 @@ struct SectionScreen: View {
                 if section == .signIn { AccountPanel() }
                 if section == .devices { DeviceEntitlementPanel() }
                 if section == .files { SystemIntegrationPanel() }
+                if section == .assistant { AssistantDemoPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
                 if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
                 if section == .membership { ActivityMembershipPanel() }
