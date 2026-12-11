@@ -1,0 +1,16 @@
+{
+  "name": "QFRemote 验证候选（不可订阅）",
+  "identifier": "top.qfremote.apple.c3.template",
+  "apps": [
+    {
+      "name": "QFRemoteApple",
+      "bundleIdentifier": "top.qfremote.apple.p0",
+      "version": "3.0.0",
+      "versionDate": "2026-12-11T12:03:42Z",
+      "downloadURL": "",
+      "localizedDescription": "仅作离线字段模板。versionDate 为本轮 CI 候选 artifact 生成时点，不是发布日期；downloadURL 为空，不代表已签名、托管或发布。",
+      "size": 3508241,
+      "sha256": "07d78323e41196f1034704fe553c0f1f49bc2069209fc0181a5a48a7c37236dd"
+    }
+  ]
+}

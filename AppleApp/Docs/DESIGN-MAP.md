@@ -1,11 +1,11 @@
-# iPhone / iPad · 26 章落地对照（APPLE-P0）
+# iPhone / iPad · 26 章落地对照（P0 基线，C3 限域更新）
 
 依据附件 01 的核读存档及附件 00 的现行口径；核读不是设计全文。本表的 P1–P9 是建议工作轨，不是获批的实施顺序或新阶段定义。P0 只承认工程结构与接线，不把 UI 占位写成实现验收。
 
-|章|设计章节|P0 落点|后续状态（均未授权）|
+|章|设计章节|工程落点（原记录，C3 仅更新相关项）|未实现或未验范围|
 |---|---|---|---|
 |01|站长新增产品决定|Apple 独立 App、两端布局、无生产开关|P1–P9 保持站长口径；其余 NOT_IMPLEMENTED|
-|02|iOS 免费安装与七天续签|AltStore 指引及签名/会员分离说明|P8 真实打包、签名、安装与续签 NOT_IMPLEMENTED|
+|02|iOS 免费安装与七天续签|C3 已实现准备：.github/workflows/apple-ipa-packaging.yml；AppleApp/Docs/ALTSTORE-CLASSIC.md 与 ALTSTORE-DEVICE-PROTOCOL.md：导入／刷新／恢复规程|真机识别、真实签名、安装和续签 NOT_RUN；不构成该章整体验收|
 |03|蜘蛛网四端总体架构|一个 Apple target、两个本地 SwiftPM 依赖|P1–P7 四端状态互通 NOT_IMPLEMENTED|
 |04|账号注册购买激活|P1 AccountPanel、AccountCoordinator、KeychainVault；未配置原生接口|P1 官网跳转、返回后服务端复验 NOT_IMPLEMENTED|
 |05|设备权益重构|P1 DeviceEntitlementPanel 复用 P31 名额及保留/再核验语义|P2 共享移动名额池、恢复核验/Keychain NOT_IMPLEMENTED|
@@ -19,7 +19,7 @@
 |13|视觉体系重构|P6 本地深浅和曜石色门控；真机应用图标切换未验|P7 权威主题与可访问性矩阵 NOT_IMPLEMENTED|
 |14|商标永久规范|P31 标准 A AppIcon、B 原图展示；不修改图片|P7 平台容器、设备像素表现及候选 Pro NOT_IMPLEMENTED|
 |15|四端登录页|Apple 登录页导航及原始品牌 B 标|P1 登录、购买引导、受限流程及其他端页面不在本包 NOT_IMPLEMENTED|
-|16|官网与专题页联动|P8 无签名设备归档、元数据测量及 P46 候选回填流水线|P8 官网下载、校验、版本归档 NOT_IMPLEMENTED|
+|16|官网与专题页联动|P8 无签名设备归档、元数据测量及 P46 候选回填流水线；C3 已实现离线源字段模板 AppleApp/Distribution/altstore-source.template.json（downloadURL 为空）|P8 官网下载、校验、版本归档 NOT_IMPLEMENTED|
 |17|技术选型|Swift/SwiftUI/UIKit，VideoToolbox/Metal 通过 P47 引用|P3–P5 真机媒体/外设 NOT_IMPLEMENTED|
 |18|服务端与后台联动|无真实后端配置；依赖层保留|P1–P6 API 与后台联动 NOT_IMPLEMENTED|
 |19|安全隐私风控|P0 不发网络请求、不收凭证、不送远端输入|P1–P7 真机安全与隐私链 NOT_IMPLEMENTED|
