@@ -1,0 +1,11 @@
+FAIL- A：正常 payload 出包成功 make-portable-zip: 无法执行 7z：spawnSync 7z ENOENT
+
+FAIL- A：产物含 install-mode.txt 与 README-便携版.txt 
+FAIL- A：产物含全部 payload 文件 
+FAIL- A：7z t 校验通过 
+FAIL- B：解压后 install-mode.txt 内容为 portable mode=
+FAIL- B：解压后 payload 文件齐全 
+ok  - C：缺 file-manifest.txt 时拒绝出包
+ok  - D：payload 已含 install-mode.txt 时拒绝出包
+ok  - E：清单与 payload 不一致时拒绝出包
+{"pass":false,"passed":3,"failed":6}

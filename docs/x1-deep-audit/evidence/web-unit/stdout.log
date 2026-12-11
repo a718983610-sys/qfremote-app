@@ -1,0 +1,80 @@
+✔ build：白名单字段逐项保留，其余丢弃 (2.721205ms)
+✔ build：敏感哨兵值永不进 boot data (1.111849ms)
+✔ build：非法输入返回 null；只有主题不注入 (0.438801ms)
+✔ build：theme 只认 dark/light；devices/presence 非法即丢；上限截断 (3.243689ms)
+✔ 自检：敏感键名被扫出，maskedKey 豁免 (0.305843ms)
+✔ 序列化：</script> 逃逸与特殊字符 (0.912008ms)
+✔ 渲染：占位替换一次；无占位退到 </head>；无 boot 原样返回 (0.515225ms)
+✔ 处理器：登录态注入一次＋no-store；匿名原样；非 index 不接管 (0.815462ms)
+✔ 处理器：快照获取抛错时 fail-closed 出静态页 (0.536758ms)
+✔ 参考服务器：注入页＋静态文件＋404 (54.302011ms)
+✔ 对齐真实消费端：内置 boot 经 qfApplyBootData 播种 store 与 S (10.015459ms)
+✔ S-087 游标只进不退，坏事件不推进 (0.713277ms)
+✔ S-087 分页决策：gap 有 maxSeq 才 catchup (0.208603ms)
+✔ S-087 pending 合并保序，计数分明 (0.135241ms)
+✔ S-087 重放队列上限 200，超了丢最旧 (0.21618ms)
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'jsdom' imported from /workspace/work/qfremote-app/server/webapp/tests/unit/lock-confirm-web.test.mjs
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.3
+✖ server/webapp/tests/unit/lock-confirm-web.test.mjs (56.121784ms)
+✔ RC-04 issue：服务端 404（端点未实现）→ endpointMissing，不伪造票据 (28.252654ms)
+✔ RC-04 issue：200 合法票据存内存；非法票据拒绝 (7.018256ms)
+✔ RC-04 resume 成功：200 ok → restored，票据单次消费后丢弃 (6.264261ms)
+✔ RC-04 凭据失败立即停：吊销后 1 次即停，不刷屏 (5.960899ms)
+✔ RC-04 凭据失败立即停：QFR_TICKET_INVALID 亦 1 次即停，不走 legacy (3.157162ms)
+✔ RC-04 纯网络错误重试 5 次耗尽：每次间隔 5000ms，耗尽即停 (2.990041ms)
+✔ RC-04 取消即停：cancel 后不再重试；重连期间输入短路 (2.396764ms)
+✔ RC-04 无票据时走 legacy：5 次内 legacy 成功即恢复 (2.759431ms)
+✔ RC-05 脏矩形合并：重叠两块并为一块；不重叠各自保留；超 60% 坍为全屏 (41.514413ms)
+✔ RC-05 绘制队列保序：fill/blit 按入队顺序落到后备缓冲 (5.227762ms)
+✔ RC-05 鼠标 17ms 节流：10 秒 60Hz 画圈上行包数 ≤ 600 (14.421595ms)
+✔ RC-05 鼠标节流：静止时不发包；首包立即发 (4.636592ms)
+✔ W-02 频道名：device/chat/session/presence 拼写与解析 (2.613945ms)
+✔ W-03 确定性合并：version 大者胜、相等 nonce 小者胜、本地编辑优先、墓碑不复活 (14.985533ms)
+✔ W-10 qfIsNewer：updatedAt 大者胜，相等时 tabId 大者胜 (0.259256ms)
+✔ RC-04 票据形状校验：合法票据通过，逐项非法拒绝 (1.096617ms)
+✔ RC-04 规范串：10 行 LF、无结尾换行；session_id 格式 (1.3847ms)
+✔ S-054 客户端消息 ID：cm-＋32 位小写 hex，每次不同 (0.365611ms)
+✔ RC-04 凭据类失败码：8 码命中即停，其余不停 (0.176952ms)
+✔ S-075 正常路径：binding→videopending→connected 两次 → HEALTHY (7.069708ms)
+✔ S-075 无 input 通道时停在 VIDEO_FIRST_FRAME，不假绿 (0.169473ms)
+✔ S-075 每段独立 timeout 与诊断码 (1.189937ms)
+✔ S-075 reset 回到 CONNECTING；阶段名映射覆盖 input-ready (0.209901ms)
+✔ W-10 QFLocal：假 IndexedDB 存取；无 IDB 时回落内存＋localStorage (41.462212ms)
+✔ W-04/W-10 QFStore：docs 写走 reconcile＋持久化；presence 永不落盘 (12.007184ms)
+✔ W-10 多标签页：BroadcastChannel 广播带 tabId，他页可收、本页不收 (15.041292ms)
+✔ W-09 t()：中文兜底、变量插值、en 包加载后切换 (6.844265ms)
+✔ W-04 QFNotifier：304 降频、指纹不变降频、变化走 checkSessionInner (12.211438ms)
+✔ W-02 Transport：连接/发送/断线入队/重连补发/5 次耗尽失败 (28.352551ms)
+✔ W-02 Bus：订阅分发/重连重订阅＋补快照/可靠消息去重 (3.051644ms)
+✔ W-03 Bus 双通道：可靠断线入队重连补发；易失 100ms 节流只留最新 (3.113037ms)
+ℹ tests 47
+ℹ suites 0
+ℹ pass 46
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1270.015402
+
+✖ failing tests:
+
+test at server/webapp/tests/unit/lock-confirm-web.test.mjs:1:1
+✖ server/webapp/tests/unit/lock-confirm-web.test.mjs (56.121784ms)
+  'test failed'

@@ -1,0 +1,254 @@
+{
+  "branches": [
+    {
+      "branch": "3.0",
+      "head": "d0a08ed3a70fccd26eb278b50bace4c266a77e1f",
+      "changed_files": 0,
+      "merged_into_3.0": true
+    },
+    {
+      "branch": "ci/android-sdk-route",
+      "head": "1de358c1bc963acbace4bc7bf1b655a895197466",
+      "changed_files": 102,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/apk-verify-20261116",
+      "head": "c8043d9cda6c752b920de43ffa7766b454fccbb4",
+      "changed_files": 330,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/apk-verify-20261116-r2",
+      "head": "97f445a7cb180464fac7f30c297adbc1c1219686",
+      "changed_files": 329,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/apple-ipa-packaging",
+      "head": "404a1d5221497c593441623ce0e83862aec77dd2",
+      "changed_files": 137,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/apple-iphone-scaffold",
+      "head": "f938fbd03b40d154f32170e757aa9034c1733d4f",
+      "changed_files": 133,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/build-apk-windows",
+      "head": "b6272192043a56928e80c74478c73d1359194dd7",
+      "changed_files": 535,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/mg09-rework4",
+      "head": "a609beb4797e1558a76009d67ab5a481afde3422",
+      "changed_files": 22,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/p30-core16-fix",
+      "head": "c287ba48fe3a1b59d50a7f0847b1b009a68ef57e",
+      "changed_files": 5,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/p36-swift-core-verification",
+      "head": "717cdf8ed40a5a878d26a337a31491c8073c5c12",
+      "changed_files": 12,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/p38-remote-core-verification",
+      "head": "689824b48082d0770d618c7d25e2f5a07007b75e",
+      "changed_files": 44,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/p47-d01-followup",
+      "head": "512946fe986f02702792e38f598c3432c8c960a1",
+      "changed_files": 49,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/p47-iphone-real-wiring",
+      "head": "512946fe986f02702792e38f598c3432c8c960a1",
+      "changed_files": 49,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "ci/web-stage2-scope",
+      "head": "fca25fbf8f2444348229c03475dfb5d58323a564",
+      "changed_files": 4,
+      "merged_into_3.0": false
+    },
+    {
+      "branch": "main",
+      "head": "528c81804a88afd6b4b2635534421365623f66b1",
+      "changed_files": 535,
+      "merged_into_3.0": false
+    }
+  ],
+  "drift": [
+    {
+      "path": "server/ext/ai-config.json",
+      "exists": true,
+      "sha256": "fd78417403e8f0b914ede12a397c34eca506b59e362f70ca188639eb6d7c54aa",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/ext/license-pages.js",
+      "exists": true,
+      "sha256": "5c1b47a2988dbf6368bf64758c16fedfe2325e3ae865cf8c8c21fd52f3919aff",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/ext/orders-core.js",
+      "exists": true,
+      "sha256": "909201f1a954f014299dc171ac2bc4fc715a227823b0cf7c23d126cc9c968e28",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/ext/page.js",
+      "exists": true,
+      "sha256": "fc61832ccaa7cda25358bdb21fce2debf0ce726c2d1a81e6a0b4e353a68c56f8",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/ext/server.js",
+      "exists": true,
+      "sha256": "400b029b759161df623aa9aa3cb669f92aecd38997b1b2b3681d5d6e47087c19",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/friends/server.js",
+      "exists": true,
+      "sha256": "309cd9540a5651a03c638e2bff4e446cceeac8fa2aebba665e52c92e5a2908b0",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/nginx/qfremote-proxy",
+      "exists": true,
+      "sha256": "22eaff848f659bcd9ac6813997a130d6b1b303403ff32a959b904aab4913c609",
+      "renamed_candidates": []
+    },
+    {
+      "path": "server/webapp/app.js",
+      "exists": false,
+      "sha256": null,
+      "renamed_candidates": [
+        "server/webapp/.gitignore",
+        "server/webapp/ASSETS.json",
+        "server/webapp/BOOT-DATA.md",
+        "server/webapp/MODULES.md",
+        "server/webapp/app-7005a01d.js",
+        "server/webapp/app-9a9df23b.css",
+        "server/webapp/assets/avatar-placeholder.svg",
+        "server/webapp/assets/pay-alipay-18.png",
+        "server/webapp/assets/pay-alipay-2.png",
+        "server/webapp/assets/pay-alipay-6.png",
+        "server/webapp/assets/pay-alipay-9.9.png",
+        "server/webapp/assets/pay-wechat-18.png",
+        "server/webapp/assets/pay-wechat-2.png",
+        "server/webapp/assets/pay-wechat-6.png",
+        "server/webapp/assets/pay-wechat-9.9.png",
+        "server/webapp/boot-data.mjs",
+        "server/webapp/components/COMPONENTS.md",
+        "server/webapp/components/app-shell.stories.mjs",
+        "server/webapp/components/button.stories.mjs",
+        "server/webapp/components/empty-state.stories.mjs",
+        "server/webapp/components/reconnect-strip.stories.mjs",
+        "server/webapp/components/stat-card.stories.mjs",
+        "server/webapp/favicon-a2404f9a.ico",
+        "server/webapp/index.html",
+        "server/webapp/locales/en.json",
+        "server/webapp/locales/zh-CN.json",
+        "server/webapp/qf-runtime-68ae46b6.js",
+        "server/webapp/qf-schema-0c938b14.js",
+        "server/webapp/qf-tokens-dfccb65a.css",
+        "server/webapp/qf-tokens-generated.css",
+        "server/webapp/qf-ui-b3cfa410.js",
+        "server/webapp/session-7938edee.css",
+        "server/webapp/tests/a11y.spec.mjs",
+        "server/webapp/tests/axe.spec.mjs",
+        "server/webapp/tests/boot-data.spec.mjs",
+        "server/webapp/tests/bump-version.mjs",
+        "server/webapp/tests/button-attrs.spec.mjs",
+        "server/webapp/tests/components.spec.mjs",
+        "server/webapp/tests/deep-check.spec.mjs",
+        "server/webapp/tests/error-states.spec.mjs",
+        "server/webapp/tests/i18n-baseline.json",
+        "server/webapp/tests/lint-no-colors.mjs",
+        "server/webapp/tests/lint-no-cycles.mjs",
+        "server/webapp/tests/lint-no-hardcoded-i18n.mjs",
+        "server/webapp/tests/lint-versioned-assets.mjs",
+        "server/webapp/tests/p0-chat-standalone.spec.mjs",
+        "server/webapp/tests/p0-nav-theme.spec.mjs",
+        "server/webapp/tests/package.json",
+        "server/webapp/tests/reduced-motion.spec.mjs",
+        "server/webapp/tests/resolve-assets.mjs",
+        "server/webapp/tests/run.mjs",
+        "server/webapp/tests/split-smoke.spec.mjs",
+        "server/webapp/tests/theme-baseline.mjs",
+        "server/webapp/tests/unit/boot-data.test.mjs",
+        "server/webapp/tests/unit/chat-sync.test.mjs",
+        "server/webapp/tests/unit/load-webapp.mjs",
+        "server/webapp/tests/unit/lock-confirm-web.test.mjs",
+        "server/webapp/tests/unit/reconnect.test.mjs",
+        "server/webapp/tests/unit/renderer.test.mjs",
+        "server/webapp/tests/unit/schema.test.mjs",
+        "server/webapp/tests/unit/session-sm.test.mjs",
+        "server/webapp/tests/unit/store-local.test.mjs",
+        "server/webapp/tests/unit/transport-bus.test.mjs",
+        "server/webapp/tests/w02-w10.spec.mjs"
+      ]
+    }
+  ],
+  "nested": [
+    {
+      "package": "p30b-rerun-delivery",
+      "good": 728,
+      "bad": 0,
+      "missing": 0,
+      "details": []
+    },
+    {
+      "package": "mg09-r4-blocked-delivery",
+      "good": 135,
+      "bad": 0,
+      "missing": 0,
+      "details": []
+    },
+    {
+      "package": "mg09-supplement-delivery",
+      "good": 1014,
+      "bad": 0,
+      "missing": 0,
+      "details": []
+    },
+    {
+      "package": "p19-delivery",
+      "good": 146,
+      "bad": 0,
+      "missing": 0,
+      "details": []
+    },
+    {
+      "package": "d01-delivery",
+      "good": 48,
+      "bad": 0,
+      "missing": 0,
+      "details": []
+    },
+    {
+      "package": "w6-blocked-delivery",
+      "good": 13,
+      "bad": 0,
+      "missing": 0,
+      "details": []
+    }
+  ]
+}
+android tracked files 203

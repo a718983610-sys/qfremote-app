@@ -1,0 +1,66 @@
+windows tests: PASS=59 FAIL=3 SKIP=3
+  PASS agent-heal-startup-test.js
+  PASS agent-heal-test.js
+  SKIP autologin-page-test.js — 需 Electron（沙箱无 electron 模块，L7 Wine/真机窗口跑）
+  PASS autologin-qfwebapp-test.js
+  PASS autologin-test.js
+  PASS client-version-test.js
+  PASS creds-test.js
+  PASS d06-crash-test.js
+  PASS d07-tray-test.js
+  PASS d08-startup-test.js
+  PASS d09-build-check-test.js
+  PASS d10-settings-test.js
+  PASS device-unlock-test.js
+  PASS devices-test.js
+  PASS ext-retry-test.js
+  PASS h-sso-test.js
+  PASS installer-launch-test.js
+  PASS ipc-sender-test.js
+  PASS lea-firstinstall-a1-test.js
+  PASS lea-local-status-test.js
+  PASS lea-login-retry-test.js
+  PASS lea-notify-4e-test.js
+  PASS license-test.js
+  PASS lock-confirm-test.js
+  FAIL lock-modal-dom-test.js — exit=1 } | Node.js v24.22.3
+  PASS lock-test.js
+  PASS lock-v2-8q-test.js
+  PASS lock-v2-coordinator-test.js
+  PASS lock-v2-fault-injection-test.js
+  PASS lock-v2-input-health-test.js
+  PASS lock-v2-ipc-test.js
+  PASS lock-v2-password-test.js
+  PASS lock-v2-retirement-test.js
+  PASS lock-v2-state-test.js
+  PASS login1-r8-test.js
+  PASS logout-p1-test.js
+  SKIP logout-test.js — work tree 缺 console-skin/custom.js（预存缺口）
+  PASS mc-midgroup-test.js
+  PASS permission-policy-test.js
+  FAIL portable-zip-test.js — exit=1 ok  - E：清单与 payload 不一致时拒绝出包 | {"pass":false,"passed":3,"failed":6}
+  PASS r10-bootlog-fallback-test.js
+  PASS rc-protocol-test.js
+  PASS rc03-video-test.js
+  PASS rc04-reconnect-test.js
+  PASS rc04-ticket-test.js
+  PASS rc07-relay-test.js
+  PASS rc08-transfer-test.js
+  PASS rc09-quality-test.js
+  PASS rc10-recording-test.js
+  FAIL release-gate-test.js — exit=1 FAIL- 异常：v4 产物缺失，无法跑门测试 | {"pass":false,"passed":0,"failed":2}
+  PASS session-defense-a-test.js
+  PASS svc-urls-test.js
+  PASS sys-helper-test.js
+  PASS test-mode-gates-test.js
+  PASS test-policy-test.js
+  PASS update-chain-200-test.js
+  PASS update-chain-201-test.js
+  PASS update-chain-244-test.js
+  PASS update-lea-backfill-test.js
+  PASS update-override-test.js
+  PASS update-signing-negative-test.js
+  PASS update-test.js
+  PASS view-registry-test.js
+  PASS views-test.js
+  SKIP watchdog-test.js — 需 Electron（沙箱无 electron 模块，L7 Wine/真机窗口跑）

@@ -1,0 +1,735 @@
+[
+  {
+    "path": "/workspace/work/qfremote-app/windows/build/icon-1024.png",
+    "sha256": "9bb7299e03eb3fe577ef97c68ca80d7e49fed850ec4fa5adc4436cde510879b8",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/windows/build/icon.png",
+    "sha256": "2278d206bbd6df6f79d3acd36c561d1c14305ae5314c7cdf55408fd9d5cdd7ad",
+    "size": [
+      512,
+      512
+    ],
+    "corners": [
+      [
+        255,
+        255,
+        255,
+        0
+      ],
+      [
+        255,
+        255,
+        255,
+        0
+      ],
+      [
+        255,
+        255,
+        255,
+        0
+      ],
+      [
+        255,
+        255,
+        255,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/windows/build/icon.ico",
+    "sha256": "75e5cac1bf2e22f72abd80926b9497328209481dac77b9360b094d92e68c3f56",
+    "size": [
+      256,
+      256
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/assets/icon.png",
+    "sha256": "9bb7299e03eb3fe577ef97c68ca80d7e49fed850ec4fa5adc4436cde510879b8",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+    "sha256": "ebb61705d34c89698c077ac90d941c39e24ded31c2bfa145e095fd003fda94a3",
+    "size": [
+      48,
+      48
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+    "sha256": "22c3a01320533893f24ff052b9182566ccfc5caebe7ae646006e77508042f8c9",
+    "size": [
+      48,
+      48
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+    "sha256": "cf16e48a691db8d2b1cfc35278786d267c047c5d847239baad3d940a469b250c",
+    "size": [
+      96,
+      96
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+    "sha256": "aa8a1e40bf1e4653f9774c43c865fe04ea2ade78cd0b34b1594bc0ca9bcc3921",
+    "size": [
+      96,
+      96
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+    "sha256": "fba6c486e130c154fc63d71cadcc539228a73bfc29a63b36041b1e6a824e7860",
+    "size": [
+      72,
+      72
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+    "sha256": "fd44bb427869d1cfe774b6eb276dc841a2a84429a9bb87dbfa5cb74bf92588b7",
+    "size": [
+      72,
+      72
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+    "sha256": "f9e4b75fd4a90f95e4e2c66d297e7c9ab14845c4174af6cc67346de46c9b397a",
+    "size": [
+      192,
+      192
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+    "sha256": "a96dcc105e37be837968c5ce2b69d498bd845fb70e8ba4de8a1e2da74269f9ea",
+    "size": [
+      192,
+      192
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+    "sha256": "73ff9dc52c7a3c4cdbb47220a9f7bff422dbfe7db0b8b2b1a6eb2254a4aa9ea1",
+    "size": [
+      144,
+      144
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/android-app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+    "sha256": "4aa7a3503af7b5369a600e51c8d8105eac2d4de6d0b2b7005664bce34d5fb3ae",
+    "size": [
+      144,
+      144
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/qfremote-app/server/webapp/favicon-a2404f9a.ico",
+    "sha256": "a2404f9a88e38dfe2ab7ffff5887e777df04c0fe435502c1d38c183f372b9ce9",
+    "size": [
+      48,
+      48
+    ],
+    "corners": [
+      [
+        255,
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255,
+        255
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/retrieved/p30b-rerun-delivery/candidate/baseline/input/04-standard-coremark-1024.png",
+    "sha256": "958c8c148585ce4a346458ce148fe0dd4f21ab5fb6412300c1dce833ebb84d09",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/retrieved/p30b-rerun-delivery/candidate/baseline/input/03-standard-icon-1024.png",
+    "sha256": "6ce743f4a9042b114eea67c38592d124ebc27c93b39db0855feefea1c6dbe3c0",
+    "size": [
+      1024,
+      1024
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "path": "/workspace/work/retrieved/p30b-rerun-delivery/candidate/baseline/input/05-standard-icon-original-1254.png",
+    "sha256": "627441453dc1a71813bd82b0917f3f3d1db2e43c24f8b2af49168c5f49893e85",
+    "size": [
+      1254,
+      1254
+    ],
+    "corners": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+]
+COMMAND ['rg', '-n', '2台|2 台|UNLIMITED|2000|muse.execute|delete-account', 'server/ext', 'server/webapp/app-7005a01d.js'] EXIT 0
+server/webapp/app-7005a01d.js:338:    [2000, 5000].forEach((ms) => {
+server/webapp/app-7005a01d.js:1560:    const attempts = (Sess.connectAttempts || []).filter((t) => now - t < 20000);
+server/webapp/app-7005a01d.js:1656:        else if (now - Sess.stageAt > 20000) { failStage(view, 'TIMEOUT_VIDEO_READY', 'video-ready'); return; }
+server/webapp/app-7005a01d.js:1671:      if (Sess.stage === 'iframe-load' && now - Sess.stageAt > 12000) { failStage(view, 'TIMEOUT_IFRAME_LOAD', 'iframe-load'); return; }
+server/webapp/app-7005a01d.js:1678:      if (!Sess.reloaded && now - Sess.t0 > 20000) {
+server/webapp/app-7005a01d.js:4394:        <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
+server/webapp/app-7005a01d.js:4401:        if (!body) { msg.textContent = '请填写回复内容，长度为 1 至 2000 字。'; msg.style.color = 'var(--tx)'; return; }
+server/webapp/app-7005a01d.js:5251:      ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
+server/webapp/app-7005a01d.js:5406:    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
+server/ext/idr-core.js:39:const COALESCE_MS = { loss: 1000, 'quality-change': 2000, join: 1000 };
+server/ext/license-core.js:730:        // G3（pc 满 2 台、mobile 满 1 台）；原 some 误把「任一把满」当全满。
+server/ext/license-core.js:1197:      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: trialKey.slots.mobile || null }; // #26：pc 承继整个哈希数组（最多 2 台）
+server/ext/ai-config.json:1:{"enabled":true,"models":["glm-4.7-flash","glm-4-flash-250414"],"timeoutMs":12000}
+server/ext/test-presence.js:36:t('阈值常量 fresh=120s stale=300s', S.PRESENCE_FRESH_MS === 120000 && S.PRESENCE_STALE_MS === 300000);
+server/ext/files-core.js:20:const DEFAULT_PIN_MS = 120000;
+server/ext/quality-core.js:42:  original: { targetKbps: 12000, maxFps: 60, fecRepairPercent: 20, resolutionScale: 1.0, encoderPreference: 'hevc' },
+server/ext/quality-core.js:50:const HEALTHY_WINDOW_MS = 20000;
+server/ext/ocr-core.js:62:  const timeoutCapMs = Number.isFinite(Number(d.timeoutMs)) && Number(d.timeoutMs) > 0 ? Math.min(12000, Math.max(500, Math.floor(Number(d.timeoutMs)))) : 12000;
+server/ext/profile-imagemod.js:74:    const timeoutMs = Math.max(3000, Number(cfg.timeoutMs) || 12000);
+server/ext/server.js:1152:    await runCmd('systemctl', ['stop', 'qfremote-healthcheck.timer'], 20000);
+server/ext/server.js:1161:      if (files.length) await runCmd('chown', ['meshcentral:meshcentral'].concat(files), 20000);
+server/ext/server.js:1165:    await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000);
+server/ext/server.js:1190:      await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000).catch(() => {});
+server/ext/server.js:1268:        if (b.length > 200000) { resolve({ ok: false, code: 'TOO_BIG' }); try { rq.destroy(); } catch (e) {} }
+server/ext/server.js:1324:  const out = await probeRace(postInternalJson(FORUM_INTERNAL_BASE + '/api/forum/internal/exists', { kind, id: rid }, 1500), 2000);
+server/ext/server.js:1602:const PRESENCE_FRESH_MS = 120000;   // fresh：age ≤ 120 秒（预检放行）
+server/ext/server.js:1617:  if (presenceObs.size > 2000) {
+server/ext/server.js:1639:  if (presenceObsGlobal.size > 2000) {
+server/ext/server.js:3276:        // 超时显式 20000：REG 最坏处理（建号等待 ≤10s＋许可回写 ≤5s）约 15s，
+server/ext/server.js:3278:        const out = await postInternalJson(REG_INTERNAL_BASE + '/internal/admin-create', { username, password, displayName, operator: auth.user }, 20000);
+server/ext/server.js:3771:if (!process.env.QFEXT_NO_LISTEN) { const _profileSweepT = setInterval(profileSnapshotSweep, 24 * 3600000); if (_profileSweepT && _profileSweepT.unref) _profileSweepT.unref(); setTimeout(profileSnapshotSweep, 120000); }
+server/ext/test-a4-u2-u3-u6.js:133:    const afterCool = cReq(6, 'loss', now + 20000);
+server/ext/lea/lea-routes.js:44: *   POST /api/lea/v1/grants             站长授予/撤销 muse.execute
+server/ext/lea/lea-routes.js:100:const DANGEROUS_SCOPE = 'muse.execute.dangerous';
+server/ext/lea/lea-routes.js:879:    const scopes = Array.isArray(body.scopes) ? body.scopes.filter((s) => s === 'muse.execute' || s === DANGEROUS_SCOPE) : ['muse.execute'];
+server/ext/lea/lea-routes.js:881:    // 403；无 muse.execute 授权时生成 Key 亦拒绝（core.generateKey 同拦，
+server/ext/lea/lea-routes.js:884:      return fail(res, 403, ERR.SCOPE_DENIED, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
+server/ext/lea/lea-routes.js:895:      if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '该账号未授权 Muse 操作，请先请站长授予 muse.execute。');
+server/ext/lea/lea-routes.js:904:        return fail(res, 403, e.code, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
+server/ext/lea/lea-routes.js:1083:    if (!grant || grant.revoked_at || grant.scope !== 'muse.execute') {
+server/ext/lea/test/test-lea-emergency-stop.js:58:    stop_event_id: 'estop-3-1763412000',
+server/ext/lea/test/test-lea-emergency-stop.js:64:    issued_at: 1763412000,
+server/ext/lea/test/test-lea-emergency-stop.js:66:    auth_context: 'password+mfa@1763412000',
+server/ext/lea/test/test-lea-emergency-stop.js:68:  const EXPECTED_CANON = 'qfr-lea-recovery-ticket-v1\nemergency_stop_recovery\nalice\nnode-1\nestop-3-1763412000\n3\n2\n5\ndevice-control\nrtk-0123456789abcdef0123456789abcdef\n1763412000\n1763415600\npassword+mfa@1763412000';
+server/ext/lea/test/test-lea-emergency-stop.js:70:  t('A2 sync 回执规范串格式', core.emergencyStopSyncSigningBytes({ stop_event_id: 'estop-3-1763412000', account_id: 'alice', device_id: 'node-1', synced_at: 1763412100 }) === 'qfr-lea-emergency-stop-sync-v1\nestop-3-1763412000\nalice\nnode-1\n1763412100');
+server/ext/lea/test/test-lea-emergency-stop.js:79:  try { core.emergencyStopSyncSigningBytes({ stop_event_id: 'estop-3-1763412000', account_id: 'alice', device_id: 'node-1', synced_at: 0 }); } catch (e) { threwSync = e; }
+server/ext/lea/test/test-lea-emergency-stop.js:89:  const gen = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea-emergency-stop.js:93:  t('B0 setup：绑定 ACTIVE 且 Key 含 dangerous scope', binding && binding.state === 'ACTIVE' && key.scopes.includes('muse.execute.dangerous'));
+server/ext/lea/test/test-lea-emergency-stop.js:101:  try { core.issueRecoveryTicket({ accountId: USER, deviceId: DEV, stopEventId: 'estop-3-1763412000', grantEpoch: grant.grant_epoch, scope: '', authContext: freshAuth() }); } catch (e) { threw = e; }
+server/ext/lea/test/test-lea-emergency-stop.js:106:  const gen2 = core.generateKey(USER, { device_scope: DEV2, scopes: ['muse.execute'] });
+server/ext/lea/test/test-lea-emergency-stop.js:109:    stopEventId: 'estop-3-1763412000', stopSeq: 3, scope: 'device-control',
+server/ext/lea/test/test-lea-emergency-stop.js:111:    stoppedAt: 1763412000,
+server/ext/lea/test/test-lea-emergency-stop.js:118:  t('B5 sync 后停控记录在位', !!stop && stop.stopped === true && stop.stop_event_id === 'estop-3-1763412000' && stop.sync_status === 'synced');
+server/ext/lea/test/test-lea-emergency-stop.js:122:  t('B7 回执规范串逐字一致', receiptBytes === 'qfr-lea-emergency-stop-sync-v1\nestop-3-1763412000\nalice\ntest-device-1\n' + sync.receipt.synced_at);
+server/ext/lea/test/test-lea-emergency-stop.js:125:  const genNew = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea-emergency-stop.js:148:    stopEventId: 'estop-3-1763412000',
+server/ext/lea/test/test-lea-emergency-stop.js:172:  try { core.issueRecoveryTicket({ accountId: USER, deviceId: DEV, stopEventId: 'estop-3-1763412000', grantEpoch: grantNow.grant_epoch, scope: '', authContext: 'x' }); } catch (e) { threw3 = e; }
+server/ext/lea/test/test-lea-emergency-stop.js:186:  const gen = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea-emergency-stop.js:218:    { device_id: DEV, stop_event_id: 'estop-3-1763412000', stop_seq: 3 });
+server/ext/lea/test/test-lea-emergency-stop.js:223:    { password: 'correct-password', mfa_code: totpCode(mfaSecret, Math.floor(Date.now() / 1000 / 30)), device_id: DEV, stop_event_id: 'estop-3-1763412000' });
+server/ext/lea/test/test-lea-emergency-stop.js:228:    { password: 'wrong-password', mfa_code: '123456', device_id: DEV, stop_event_id: 'estop-3-1763412000' });
+server/ext/lea/test/test-lea-emergency-stop.js:231:    { password: 'correct-password', mfa_code: '123456', device_id: DEV2, stop_event_id: 'estop-3-1763412000' });
+server/ext/lea/test/test-lea-emergency-stop.js:234:    { device_id: DEV2, stop_event_id: 'estop-3-1763412000', stop_seq: 3 });
+server/ext/lea/test/test-lea-emergency-stop.js:238:    { password: 'correct-password', mfa_code: '000000', device_id: DEV, stop_event_id: 'estop-3-1763412000' });
+server/ext/lea/test/test-lea-emergency-stop.js:244:    { password: 'correct-password', mfa_code: '123456', device_id: DEV, stop_event_id: 'estop-3-1763412000' });
+server/ext/lea/test/test-lea-emergency-stop.js:252:    { password: 'correct-password', mfa_code: totpCode(enrCool.secret, Math.floor(Date.now() / 1000 / 30)), device_id: DEV, stop_event_id: 'estop-3-1763412000' });
+server/ext/lea/test/test-lea-emergency-stop.js:257:    { device_id: DEV, stop_event_id: 'estop-3-1763412000', stop_seq: 3 });
+server/ext/lea/test/test-d2-k1-create-key.js:162:  r = await callRoute(mkRoutes(ALICE), 'POST', '/api/lea/v1/keys', {}, { password: 'x', device_id: DEV1, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea-realclient.js:77:    return spawnSync(wine, args, { encoding: 'utf8', timeout: timeoutMs || 120000, env: wineEnv });
+server/ext/lea/test/test-lea-realclient.js:87:    { encoding: 'utf8', timeout: 120000 });
+server/ext/lea/test/test-lea-realclient.js:90:    { encoding: 'utf8', timeout: 120000 });
+server/ext/lea/test/test-lea-realclient.js:200:      const res = runWine(argv, 120000);
+server/ext/lea/test/test-lea-realclient.js:271:    const bad = runWine([clientExe, 'dispatch', '!!!not-b64!!!'], 120000);
+server/ext/lea/test/test-lea-realclient.js:280:    const noArg = runWine([clientExe, 'dispatch'], 120000);
+server/ext/lea/test/test-lea-realclient.js:282:    const noFile = runWine([clientExe, 'apply', 'C:\\ProgramData\\QFR\\LEA\\inbox\\no-such.json'], 120000);
+server/ext/lea/test/test-lea-realclient.js:287:    const bare = runWine([clientExe, 'apply', 'bare-1.json'], 120000);
+server/ext/lea/test/test-lea-mfa.js:71:    [2000000000, '279037'],
+server/ext/lea/test/test-lea-mfa.js:72:    [20000000000, '353130'],
+server/ext/lea/test/test-lea-mfa.js:139:  const genOld = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea-mfa.js:253:  const genNew = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea-mfa.js:275:  core.emergencyStopSync({ accountId: USER, deviceId: DEV, stopEventId: 'estop-2-2000', stopSeq: 2, scope: 'device-control', bindingEpoch: core.getBinding(DEV).binding_epoch, grantEpoch: core.getGrant(USER).grant_epoch, stoppedAt: nowSec() });
+server/ext/lea/test/test-lea-mfa.js:282:    { password: 'correct-password', mfa_code: codeNow(secret), device_id: DEV, stop_event_id: 'estop-2-2000' });
+server/ext/lea/test/test-lea-mfa.js:300:    { password: 'correct-password', mfa_code: codeNow(secret2), device_id: DEV, stop_event_id: 'estop-2-2000' });
+server/ext/lea/test/test-lea-mfa.js:305:    { password: 'correct-password', mfa_code: codeNow(secret2), device_id: DEV, stop_event_id: 'estop-2-2000' });
+server/ext/lea/test/test-lea.js:88:// H06（并行线已落地）：生成 Key 须先有 muse.execute 授权——先建立绑定＋
+server/ext/lea/test/test-lea.js:272:t('H06 无 muse.execute 授权生成 Key → 抛 QFR_MUSE_NOT_AUTHORIZED', !!threwNoGrant && threwNoGrant.code === 'QFR_MUSE_NOT_AUTHORIZED');
+server/ext/lea/test/test-lea.js:275:try { core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] }); } catch (e) { threwDg = e; }
+server/ext/lea/test/test-lea.js:280:const gDg = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea.js:281:t('H06 有 dangerous 授权可生成 dangerous scope Key', gDg.record.scopes.includes('muse.execute.dangerous'));
+server/ext/lea/test/test-lea.js:425:  grant_muse_execute: 1, scopes: 'muse.execute', lease_id: 'lease-0123456789abcdef',
+server/ext/lea/test/test-lea.js:429:  'qfr-lea-ticket-v1', 'alice', 'node-1', '3', '1', '1', 'muse.execute',
+server/ext/lea/test/test-lea.js:436:  ['grant 翻转 1→0', { grant_muse_execute: 0 }],
+server/ext/lea/test/test-lea.js:437:  ['scopes 加 dangerous', { scopes: 'muse.execute,muse.execute.dangerous' }],
+server/ext/lea/test/test-lea.js:446:  core.verifyTicket(Object.assign({}, signedTicket, { scopes: 'muse.execute.dangerous,muse.execute' })) === false);
+server/ext/lea/test/test-lea.js:450:  grantMuseExecute: 1, scopes: ['muse.execute.dangerous', 'muse.execute'],
+server/ext/lea/test/test-lea.js:453:t('签发票据 scopes 自动排成规范串', issuedTicket.scopes === 'muse.execute,muse.execute.dangerous');
+server/ext/lea/test/test-lea.js:524:    grantMuseExecute: 1, scopes: ['muse.execute'], leaseId: 'lease-0123456789abcdef', expiresAt: 1780086400,
+server/ext/lea/test/test-lea.js:531:  ['scopes 为数组', { scopes: ['muse.execute'] }],
+server/ext/lea/test/test-lea.js:532:  ['grant 为 2', { grant_muse_execute: 2 }],
+server/ext/lea/test/test-lea.js:533:  ['grant 为 true', { grant_muse_execute: true }],
+server/ext/lea/test/test-lea.js:534:  ['grant 缺失', { grant_muse_execute: undefined }],
+server/ext/lea/test/test-lea.js:541:  core.verifyTicket(Object.assign({}, signedTicket, { grant_muse_execute: 2 })) === false);
+server/ext/lea/test/test-lea.js:549:      grantMuseExecute: 1, scopes: ['muse.execute'], leaseId: 'bad-lease', expiresAt: 1780086400,
+server/ext/lea/test/test-lea.js:625:      grantMuseExecute: 1, scopes: ['muse.execute'], leaseId: '', expiresAt: 1780086400,
+server/ext/lea/test/test-lea.js:631:    grantMuseExecute: 1, scopes: ['muse.execute'], expiresAt: 1780086400,
+server/ext/lea/test/test-lea.js:1099:  const gDg2 = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+server/ext/lea/test/test-lea.js:1261:  t('recordBinding 票据 grant 与当前授权一致', rb.ticket.grant_muse_execute === 1 && rb.ticket.scopes === 'muse.execute');
+server/ext/lea/test/test-lea.js:1269:  t('H07 rebind 票据含全部九字段', !!r.obj.ticket && ['account_id', 'device_id', 'binding_epoch', 'grant_epoch', 'grant_muse_execute', 'scopes', 'lease_id', 'expires_at', 'ticket_signature'].every((k) => k in r.obj.ticket));
+server/ext/lea/test/test-lea.js:1515:  r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV, scopes: ['muse.execute', 'muse.execute.dangerou
+
+COMMAND ['git', 'log', '--oneline', 'fa4e60a1..origin/ci/apple-iphone-scaffold'] EXIT 0
+f938fbd Merge P47 D01/D02/D03 fixes into apple scaffold (D01 Metal fix for P1-P9 Metal FAILs)
+512946f Enable existing P47 CI on D01 follow-up branch
+382c750 P47 D01: correct Metal fixture and request compatible VT output
+32945d8 P47 D01: request Metal/IOSurface-compatible pixel buffers and harden Metal upload lifecycle (QFR-300-P47-D01-20261211-001/Q3)
+
+
+COMMAND ['git', 'status', '--short'] EXIT 0
+
+
