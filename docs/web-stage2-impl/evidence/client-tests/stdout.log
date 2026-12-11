@@ -1,0 +1,16 @@
+✔ scope forbids writes, control, files, keys and arbitrary network destinations (1.349928ms)
+✔ login must verify the resulting account at the real contract endpoint (2.332233ms)
+✔ backend errors and account restrictions never become empty success (1.240166ms)
+✔ identity switch drops account data (0.698194ms)
+{"backendKind":"ISOLATED_HTTP_CONTRACT_FIXTURE","calls":[{"method":"POST","url":"/qf-login"},{"method":"GET","url":"/license/api/me"},{"method":"GET","url":"/license/api/me"},{"method":"GET","url":"/home/api/stats"}],"devices":1}
+✔ same-origin HTTP transport fixture records login and readonly business receipts (52.758774ms)
+✔ unknown route and missing endpoint are explicit; no default-home substitution (1.440859ms)
+✔ no raw backend strings are inserted as HTML and no secret fields are projected (12.413832ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 316.419592

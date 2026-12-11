@@ -1,0 +1,17 @@
+b66c4f7b0f21dcb56f13ac0cf1daf6eef97a377687b409dc3b8ca99a3f442ecf  docs/web-stage2-impl/B1-IMPL-REPORT.md
+ed84ff9a0c0d329ced5fd5c0ec9347cf37314350f9d5e9033bf5d712cde7fd35  docs/web-stage2-impl/evidence/backend-prerequisites/command.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/web-stage2-impl/evidence/backend-prerequisites/stderr.log
+bbb775c56d9c98ff19026c54efe08b3e5c51884f60eb3892ba24a1ea03768e29  docs/web-stage2-impl/evidence/backend-prerequisites/stdout.log
+bbb433f377e906c59dc5cbd83c4406d3533098e2a063afdcd6cbfb95d709358b  docs/web-stage2-impl/evidence/client-tests/command.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/web-stage2-impl/evidence/client-tests/stderr.log
+2689c39c1b9eed38c55bca9dff3c09e5acbd4124b98ebd0d50c5a261e61321ed  docs/web-stage2-impl/evidence/client-tests/stdout.log
+1f22f7d0104eeca1711105654f9792593a39a8e9a431d116ac6fecf85cb05b87  docs/web-stage2-impl/evidence/final-client-tests/command.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/web-stage2-impl/evidence/final-client-tests/stderr.log
+ca24f38cae01b36bd2c788db64b76580467e653709d70cf9ae6fe5ef797d1dd6  docs/web-stage2-impl/evidence/final-client-tests/stdout.log
+9b306a5bc3229fc0eb0e9bf6870b2a6a599d1bbd20a21feb1905d1059a3fb4d4  docs/web-stage2-impl/evidence/source-syntax/command.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/web-stage2-impl/evidence/source-syntax/stderr.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/web-stage2-impl/evidence/source-syntax/stdout.log
+515caee167397bb9610ddd28b5f40cdaea7652679bfd36070db3721a8f9251c0  server/webapp/stage2-client.mjs
+59006d70385d08274c1a98111b5f19092bf266df3685e7162ff6839bfadc4165  server/webapp/stage2-ui.mjs
+e462a0ec07b9636aa543907b9904862ad2b6970590480e4b06a504f2d2cc9509  server/webapp/stage2.html
+5b43429ec39473ff7598f7984bcfb0e86eac7e9894f6c660400219a654e64e49  server/webapp/tests/stage2/client.test.mjs

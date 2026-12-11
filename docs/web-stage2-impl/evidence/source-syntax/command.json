@@ -1,0 +1,11 @@
+{
+  "command": [
+    "node",
+    "--check",
+    "server/webapp/stage2-ui.mjs"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797007085.2199192,
+  "end_unix": 1797007085.248048
+}

@@ -1,0 +1,11 @@
+{
+  "command": [
+    "python",
+    "-c",
+    "from pathlib import Path;import shutil,json;print(json.dumps({\"meshcentral_core\":Path(\"server/meshcentral/meshcentral.js\").exists(),\"meshcentral_pass_module\":Path(\"server/meshcentral/pass.js\").exists(),\"independent_test_account_provided\":False,\"backendKind\":\"NO_REAL_BACKEND_CONNECTED\"}));"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797007119.783738,
+  "end_unix": 1797007119.810476
+}

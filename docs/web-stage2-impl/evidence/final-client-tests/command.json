@@ -1,0 +1,11 @@
+{
+  "command": [
+    "node",
+    "--test",
+    "server/webapp/tests/stage2/client.test.mjs"
+  ],
+  "cwd": "/workspace/work/qfremote-app",
+  "exit_code": 0,
+  "start_unix": 1797007180.1428585,
+  "end_unix": 1797007180.5687351
+}
