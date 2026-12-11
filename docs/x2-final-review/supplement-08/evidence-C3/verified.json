@@ -1,0 +1,28 @@
+{
+  "input": "C3-DELIVERY.zip",
+  "bytes": 7060275,
+  "sha": "c8e030210f91b2e232e522e7d5aa05a8d0151f14fa71f4cde1e724576150f5ba",
+  "crc": true,
+  "manifest_matches": 14,
+  "github_artifacts_matched": [
+    [
+      "48841262689",
+      "apple-c3-unsigned-48841262689-1",
+      3519058,
+      "sha256:aec683601d396f32f92dc14a1db365043ea5d3b4fe9f2ce88ec68db400793a11"
+    ],
+    [
+      "48841262689",
+      "apple-c3-logs-48841262689-1",
+      13006,
+      "sha256:51f6223cee15d7aa4d97c06d36b49caf31d45f9c4993b00cef867b0a476a5baf"
+    ]
+  ],
+  "ipa": [
+    3517340,
+    "93cb4a047bbc5a58aaa4b0f50b37852f35b342de769a53606f9f27333758d9e8",
+    "16.0",
+    "3.0.0",
+    "1"
+  ]
+}

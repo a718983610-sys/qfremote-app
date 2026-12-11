@@ -1,0 +1,70 @@
+{
+  "query_commit": "fb5d5e83db00370556caf347b1853c2a9a37ea28",
+  "push_runs": [
+    [
+      48835865902,
+      "swift-p47-real-wiring-ci",
+      null,
+      "success"
+    ],
+    [
+      48835865847,
+      "Apple P0 unsigned build",
+      null,
+      "failure"
+    ]
+  ],
+  "by_run": {
+    "48835865902": {
+      "jobs": [
+        [
+          150162322178,
+          "simulator-test",
+          "success"
+        ],
+        [
+          150162322581,
+          "swiftpm-verify",
+          "success"
+        ]
+      ],
+      "artifacts": [
+        [
+          16551192946,
+          "swift-p47-swiftpm-logs-12",
+          6733,
+          "sha256:471767602934232b368b08da4272ba89fc6c87dce75428dcc27b4da12be41708"
+        ],
+        [
+          16550074267,
+          "swift-p47-simulator-logs-12",
+          17492,
+          "sha256:0f84b4726de7acd8a8789ae64947794b41d23cd949b30bf345d88bf3684d7544"
+        ]
+      ]
+    },
+    "48835865847": {
+      "jobs": [
+        [
+          150162321977,
+          "p0-build",
+          "failure"
+        ]
+      ],
+      "artifacts": [
+        [
+          16553765676,
+          "apple-p0-logs-48835865847-1",
+          196709,
+          "sha256:e4d8eee1e199982ae2b3fcdd979187861400eb01cecd41be84fa911bde2cf7a3"
+        ],
+        [
+          16551258788,
+          "apple-unsigned-candidate-48835865847-1",
+          4514692,
+          "sha256:c2a8de7fcbb57baf2d899b5fbf3ad2b17e16e8586349c66d12cecef057245666"
+        ]
+      ]
+    }
+  }
+}

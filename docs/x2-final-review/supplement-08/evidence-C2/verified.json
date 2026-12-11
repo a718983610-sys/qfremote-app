@@ -1,0 +1,40 @@
+{
+  "input": "C2-DELIVERY.zip",
+  "bytes": 8277106,
+  "sha": "7c6455161d88841c3237676b7573b15d83cd7c4e4e6928738e128fde10a9248d",
+  "crc": true,
+  "manifest_matches": 27,
+  "github_artifacts_matched": [
+    [
+      "48835865902",
+      "swift-p47-swiftpm-logs-12",
+      6733,
+      "sha256:471767602934232b368b08da4272ba89fc6c87dce75428dcc27b4da12be41708"
+    ],
+    [
+      "48835865902",
+      "swift-p47-simulator-logs-12",
+      17492,
+      "sha256:0f84b4726de7acd8a8789ae64947794b41d23cd949b30bf345d88bf3684d7544"
+    ],
+    [
+      "48835865847",
+      "apple-p0-logs-48835865847-1",
+      196709,
+      "sha256:e4d8eee1e199982ae2b3fcdd979187861400eb01cecd41be84fa911bde2cf7a3"
+    ],
+    [
+      "48835865847",
+      "apple-unsigned-candidate-48835865847-1",
+      4514692,
+      "sha256:c2a8de7fcbb57baf2d899b5fbf3ad2b17e16e8586349c66d12cecef057245666"
+    ]
+  ],
+  "ipa": [
+    3517340,
+    "faf288dcaebd858c726a95ffb4bbaf166e39c33d168caae40762f5396185ab79",
+    "16.0",
+    "3.0.0",
+    "1"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "input": "N1-INTAKE.zip",
+  "bytes": 8875,
+  "sha": "6f7607881788d52594ee8728dda7950179589e6c8dbfe8af9239852c230bc16f",
+  "crc": true,
+  "manifest_matches": 12,
+  "detached_reports": {
+    "N1-A": "43ad705666b35337c117b4a7bebd5476fcf1ad553db92105a5fa4546a984fe0e",
+    "N1-B": "6a9ba08ac58cfa730a7e61bfa8ed9d3572a54a3b91ae4acdd3f161061cf7b8c7",
+    "N1-C": "fea743078ff201395a4ae70bcf587fd7cfbace7b786f4be981c54c9f51dee5bb",
+    "N1-D": "bdd0633950900bd01dd2015050fc7ddb6deee9b155eee86b97cbd90dc12d4ff6",
+    "N1-P50": "4737462c594a6021c9994cafe5dec25390c7eaa541e001d59104cea520d46d00"
+  }
+}
