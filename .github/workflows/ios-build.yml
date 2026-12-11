@@ -17,7 +17,6 @@ jobs:
     timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-      LOG_DIR: ${{ runner.temp }}/apple-p0-logs
     defaults:
       run:
         shell: bash
@@ -28,7 +27,9 @@ jobs:
       - name: Record and verify toolchain
         id: toolchain
         run: |
+          LOG_DIR="$RUNNER_TEMP/apple-p0-logs"
           mkdir -p "$LOG_DIR"
+          printf 'LOG_DIR=%s\n' "$LOG_DIR" >> "$GITHUB_ENV"
           {
             git rev-parse HEAD
             test -d "$DEVELOPER_DIR"
@@ -59,6 +60,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apple-p0-logs-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.LOG_DIR }}
+          path: ${{ runner.temp }}/apple-p0-logs
           if-no-files-found: error
           retention-days: 30
