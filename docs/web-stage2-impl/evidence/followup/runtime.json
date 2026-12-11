@@ -1,0 +1,6 @@
+{
+  "command": "pwd; git rev-parse HEAD; git ls-remote origin refs/heads/ci/web-stage2-impl; node -v; node -e \"for(const k of ['meshcentral','ws']){try{console.log(k,require.resolve(k))}catch{console.log(k,'NOT_INSTALLED')}}\"; ls server/meshcentral; grep -n \"const DATA_DIR =\" server/loginshim/server.js",
+  "stdout": "/workspace/scratch/28dce34a6ef9/ljfollowup/work/b1-web\nb9ee19ffd8c2b36e1e254bf08c7bed2c9fc72943\nb9ee19ffd8c2b36e1e254bf08c7bed2c9fc72943\trefs/heads/ci/web-stage2-impl\nv24.24.0\nmeshcentral NOT_INSTALLED\nws NOT_INSTALLED\npublic\nviews\n41:const DATA_DIR = '/opt/qfremote-loginshim/data';\n",
+  "stderr": "",
+  "exitCode": 0
+}

@@ -1,0 +1,6 @@
+{
+  "command": "node --check server/webapp/stage2-ui.mjs && node --check server/webapp/stage2-client.mjs && node --check server/webapp/stage2-display.mjs",
+  "stdout": "",
+  "stderr": "",
+  "exitCode": 0
+}
