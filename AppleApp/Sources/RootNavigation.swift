@@ -108,11 +108,7 @@ struct SectionScreen: View {
                 if section == .signIn { AccountPanel() }
                 if section == .devices { DeviceEntitlementPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
-                if section == .remote {
-                    Text("已声明本地模块依赖；离线接线不代表已连接。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                if section == .remote { RemotePanel(assembly: dependencies) }
                 if section == .membership {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("普通：1 天 ¥2／7 天 ¥6／30 天 ¥9.9／永久 ¥18")
