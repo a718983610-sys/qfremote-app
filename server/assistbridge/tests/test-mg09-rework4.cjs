@@ -10,7 +10,7 @@ const H=fixture.exports;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const OUT=process.env.MG09_R4_EVIDENCE;const evidence=(id,v)=>{if(OUT){fs.mkdirSync(OUT,{recursive:true});fs.writeFileSync(path.join(OUT,id+'.json'),JSON.stringify(v,null,2)+'\n');}};
 async function withBridge(fn){const b=await H.makeBridge();b.bridge.cfg.closeTimeoutMs=25;try{return await fn(b);}finally{await H.stopBridge(b);}}
 function session(b,id,node,kvm,generation=1){return {id,nodeId:node,generation,kvm,counters:{},_timeline:{},state:'live'};}
-function lookup(b,s){return b.bridge._resourceFences?.get(JSON.stringify([s.id,s.generation??null])) || (b.bridge._fence?.sessionId===s.id?b.bridge._fence:null);}
+function lookup(b,s){return b.bridge._resourceFences?.get(b.bridge._resourceFenceKey?.(s)) || (b.bridge._fence?.sessionId===s.id?b.bridge._fence:null);}
 async function close(b,s,reason='manual-close'){b.bridge.session=s;return b.bridge._closeSession(reason,s);}
 function pending(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 function healthCount(b,node){return b.bridge._recovery.get(node)?.failures.length||0;}
@@ -158,4 +158,10 @@ for(const kind of ['A-success','B-reject','C-callbacks'])test('F05-controlled-LA
   assert.equal((await H.httpReq(b.sock,'GET','/session/'+live.id+'/snapshot',{token:b.token})).status,200);
   evidence('F05-'+kind,{oldSessionId:oldId,newSessionId:live.id,T_B_live:liveAt,T_A_release:releasedAt,T_A_late:lateAt,newState:live.state,frameSpy:frames,actionSpy:actions,unhandled,events:H.readAudit(b.auditDir).filter(e=>['late-connect-result','session-opened','resource-fence-determined'].includes(e.type))});
  }finally{process.removeListener('unhandledRejection',listener);}
+}));
+
+test('F01-original-resource-identity-survives-reused-sessionId-generation',()=>withBridge(async b=>{
+ const d=pending(),a=session(b,'reused-id',H.NODE,{close:()=>d.promise},1);await close(b,a);const fa=lookup(b,a);assert.equal(fa.state,'UNKNOWN');
+ const newer=session(b,'reused-id',H.NODE,{close:()=>new Promise(()=>{})},1);await close(b,newer);const fb=lookup(b,newer);assert.notEqual(fa,fb);assert.notEqual(fa.resourceKey,fb.resourceKey);
+ d.resolve();await sleep(0);assert.equal(fa.state,'RELEASED');assert.equal(fb.state,'UNKNOWN');assert.equal(lookup(b,newer),fb);
 }));

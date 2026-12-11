@@ -276,6 +276,8 @@ class Bridge {
         // R4 F01: independent resource/attempt responsibility; unresolved records
         // are never evicted by time, success on another node, or capacity pressure.
         this._resourceFences = new Map();
+        this._resourceFenceKeys = new WeakMap();
+        this._resourceFenceSeq = 0;
         this._resourceFenceLimit = 256;
         // MG-09 rework 3 (R3-02): the session whose cleanup is currently in
         // flight (for the 409 session-closing detail). Set at _closeSession
@@ -843,7 +845,7 @@ class Bridge {
                     this.audit.append('session-open-refused', { reason: 'resource-isolation-unproven', sessionId: f.sessionId, generation: f.generation, nodeId: f.nodeId, fenceState: f.state, proof: f.proof });
                     return this._err(res, 409, 'resource-isolation-unproven', {
                         sessionId: f.sessionId, generation: f.generation, nodeId: f.nodeId,
-                        resourceState: f.state, cleanupState: 'settled', closeOutcome: f.closeOutcome,
+                        resourceKey: f.resourceKey, resourceState: f.state, cleanupState: 'settled', closeOutcome: f.closeOutcome,
                         isolationProof: f.proof, reason: 'resource-isolation-unproven', needsReview: true,
                         recovery: 'the previous opening for this node could not prove its old resource released or fenced; manual review is required (restart the bridge after confirming the old resource is dead), or wait for a late close settlement to upgrade the fence',
                     });
@@ -2529,7 +2531,16 @@ class Bridge {
     }
     // Determine the fence for a closed opening's old resource. Called once,
     // when the close race settles inside _closeSession.
-    _resourceFenceKey(sess) { return JSON.stringify([sess.id, sess.generation ?? null]); }
+    _resourceFenceKey(sess) {
+        // IDs alone may be reused by an integration. The original resource
+        // owner is an unforgeable object identity, with a unique local key.
+        let key = this._resourceFenceKeys.get(sess);
+        if (!key) {
+            key = JSON.stringify([sess.id, sess.generation ?? null, ++this._resourceFenceSeq]);
+            this._resourceFenceKeys.set(sess, key);
+        }
+        return key;
+    }
     _registerResourceFence(sess, reason) {
         const key = this._resourceFenceKey(sess);
         const existing = this._resourceFences.get(key);
@@ -2539,7 +2550,7 @@ class Bridge {
             }
             return existing;
         }
-        const f = { sessionId: sess.id, generation: sess.generation ?? null,
+        const f = { resourceKey: key, sessionId: sess.id, generation: sess.generation ?? null,
             nodeId: sess.nodeId ?? null, kvm: sess.kvm || null, state: 'UNKNOWN',
             proof: 'cleanup-in-flight', closeOutcome: 'pending', closeError: null,
             reason, atMono: monoMs(), atWall: Date.now(), timeline: { ...(sess._timeline || {}) } };
@@ -2582,7 +2593,7 @@ class Bridge {
         if (fence.state !== 'UNKNOWN') return;
         fence.state = state; fence.proof = proof; fence.atMono = monoMs(); fence.atWall = Date.now();
         if (state === 'RELEASED' || state === 'FENCED') fence.timeline.T11 = monoMs();
-        this.audit.append('resource-fence-upgraded', { sessionId: fence.sessionId, generation: fence.generation, nodeId: fence.nodeId, state, proof });
+        this.audit.append('resource-fence-upgraded', { resourceKey: fence.resourceKey, sessionId: fence.sessionId, generation: fence.generation, nodeId: fence.nodeId, state, proof });
         this._lastTimeline = { sessionId: fence.sessionId, generation: fence.generation, nodeId: fence.nodeId, timeline: { ...fence.timeline } };
     }
     // A close() that settles AFTER the bounded race already timed out: only
