@@ -1,0 +1,45 @@
+{
+  "zipSHA": "e54cea09354451f34921265efc600bf61b9c5fac922161d680080a80aaf048ab",
+  "zip_bytes": 25874,
+  "zip_members": 27,
+  "manifest_verified": 26,
+  "head": "05649fad988a227c59f2c04c974002195466a460",
+  "parent": "d0a08ed3a70fccd26eb278b50bace4c266a77e1f",
+  "verified_files": [
+    {
+      "file": "server/ext/server.js",
+      "base_bytes": "269621",
+      "base_SHA256": "400b029b759161df623aa9aa3cb669f92aecd38997b1b2b3681d5d6e47087c19",
+      "new_bytes": "276474",
+      "new_SHA256": "eb51707eedd3a76c4686dbc6cc7962ec211183d4a6567d2dbaaeaed2a61306d6"
+    },
+    {
+      "file": "server/friends/server.js",
+      "base_bytes": "70872",
+      "base_SHA256": "309cd9540a5651a03c638e2bff4e446cceeac8fa2aebba665e52c92e5a2908b0",
+      "new_bytes": "70874",
+      "new_SHA256": "4d4dd45f8380216ab905984acc51810385c102870a01859ea92c624cf9a55a28"
+    },
+    {
+      "file": "server/nginx/qfremote-proxy",
+      "base_bytes": "24340",
+      "base_SHA256": "22eaff848f659bcd9ac6813997a130d6b1b303403ff32a959b904aab4913c609",
+      "new_bytes": "24892",
+      "new_SHA256": "30584cc7bfd4cde15bc0b484c7e23c4e5b96210e4dbf556b61a9052794ce1245"
+    }
+  ],
+  "diff_numstat": "96\t2\tserver/ext/server.js\n22\t18\tserver/friends/server.js\n13\t0\tserver/nginx/qfremote-proxy\n",
+  "diff_check_exit": 0,
+  "js_syntax_rc": [
+    [
+      "server/ext/server.js",
+      0
+    ],
+    [
+      "server/friends/server.js",
+      0
+    ]
+  ],
+  "n_hunk_rows": 9,
+  "producer_exit_records": "legacy-apply 0\nlegacy-drift 2\nbranch-drift 2\nbranch-as-baseline 1\nsyntax-ext 0\nsyntax-friends 0\ngit-check 0\n"
+}
