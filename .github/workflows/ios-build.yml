@@ -1,0 +1,64 @@
+name: Apple P0 unsigned build
+on:
+  push:
+    branches: [ci/apple-iphone-scaffold]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-p0-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  p0-build:
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      LOG_DIR: ${{ runner.temp }}/apple-p0-logs
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record and verify toolchain
+        id: toolchain
+        run: |
+          mkdir -p "$LOG_DIR"
+          {
+            git rev-parse HEAD
+            test -d "$DEVELOPER_DIR"
+            xcodebuild -version
+            swift --version
+          } 2>&1 | tee "$LOG_DIR/toolchain.log"
+      - name: P31 SwiftPM build
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        run: swift build --package-path SwiftPackage/Core/QFRemoteAppleFoundation 2>&1 | tee "$LOG_DIR/p31-build.log"
+      - name: P31 SwiftPM test
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        run: swift test --package-path SwiftPackage/Core/QFRemoteAppleFoundation 2>&1 | tee "$LOG_DIR/p31-test.log"
+      - name: P47 SwiftPM build
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        run: swift build --package-path SwiftPackage 2>&1 | tee "$LOG_DIR/p47-build.log"
+      - name: P47 SwiftPM test
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        run: swift test --package-path SwiftPackage 2>&1 | tee "$LOG_DIR/p47-test.log"
+      - name: Xcode unsigned iOS Simulator app build
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        run: |
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/apple-p0-derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$LOG_DIR/xcodebuild-ios-simulator.log"
+      - name: Upload raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-p0-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.LOG_DIR }}
+          if-no-files-found: error
+          retention-days: 30

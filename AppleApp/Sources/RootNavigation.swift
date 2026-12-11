@@ -1,0 +1,134 @@
+import SwiftUI
+
+enum AppSection: String, CaseIterable, Hashable, Identifiable {
+    case signIn, devices, remote, files, membership, settings
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .signIn: return "登录"
+        case .devices: return "设备"
+        case .remote: return "远控"
+        case .files: return "文件"
+        case .membership: return "会员"
+        case .settings: return "设置"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .signIn: return "person.crop.circle"
+        case .devices: return "laptopcomputer.and.iphone"
+        case .remote: return "display"
+        case .files: return "folder"
+        case .membership: return "star"
+        case .settings: return "gearshape"
+        }
+    }
+
+    var unavailable: String {
+        switch self {
+        case .signIn: return "未接入账号服务。这里不能登录、注册或购买。"
+        case .devices: return "未接入设备清单、绑定或共享名额核验。"
+        case .remote: return "未接入真实信令、画面或远端输入，本界面不会连接设备。"
+        case .files: return "文件传输、剪贴板和系统分享尚未接入。"
+        case .membership: return "尚未读取会员或积分状态。下列仅为任务书规定的产品口径，不是报价接口。"
+        case .settings: return "账户、主题偏好和签名状态管理尚未接入。"
+        }
+    }
+}
+
+struct PhoneNavigation: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(AppSection.allCases) { section in
+                        NavigationLink(value: section) {
+                            Label(section.title, systemImage: section.symbol)
+                        }
+                    }
+                } header: {
+                    Text("工程预览 · P0")
+                }
+            }
+            .navigationTitle("QFRemote")
+            .navigationDestination(for: AppSection.self) { SectionScreen(section: $0) }
+        }
+    }
+}
+
+struct PadWorkspace: View {
+    @State private var selection: AppSection? = .signIn
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                Section {
+                    ForEach(AppSection.allCases) { section in
+                        NavigationLink(value: section) {
+                            Label(section.title, systemImage: section.symbol)
+                        }
+                    }
+                } header: {
+                    Text("工作台 · P0")
+                }
+            }
+            .navigationTitle("QFRemote")
+        } detail: {
+            if let selection {
+                SectionScreen(section: selection)
+            } else {
+                Text("在侧栏选择入口").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct SectionScreen: View {
+    let section: AppSection
+    @State private var dependencies: OfflineRemoteAssembly?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if section == .signIn {
+                    Image("BrandCore")
+                        .renderingMode(.original)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 40, height: 40)
+                        .accessibilityLabel("QFRemote 品牌核心标")
+                }
+                Text("NOT_IMPLEMENTED")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                Text(section.unavailable).font(.body)
+                if section == .remote {
+                    Text("已声明本地模块依赖；离线接线不代表已连接。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if section == .membership {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("普通：1 天 ¥2／7 天 ¥6／30 天 ¥9.9／永久 ¥18")
+                        Text("Pro：1 天 ¥2／7 天 ¥6／30 天 ¥18；无永久 Pro")
+                        Text("2000 积分兑换 7 天 Pro；P0 不开放兑换。")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: 580, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .navigationTitle(section.title)
+        .onAppear {
+            if section == .remote && dependencies == nil {
+                dependencies = OfflineRemoteAssembly()
+            }
+        }
+    }
+}

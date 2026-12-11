@@ -1,0 +1,42 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		000000000000000000000014 /* QFRemoteAppleApp.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QFRemoteAppleApp.swift; sourceTree = "<group>"; };
+		00000000000000000000001E /* QFRemoteAppleApp.swift in Sources */ = { isa = PBXBuildFile; fileRef = 000000000000000000000014 /* QFRemoteAppleApp.swift */; };
+		000000000000000000000015 /* RootNavigation.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootNavigation.swift; sourceTree = "<group>"; };
+		00000000000000000000001F /* RootNavigation.swift in Sources */ = { isa = PBXBuildFile; fileRef = 000000000000000000000015 /* RootNavigation.swift */; };
+		000000000000000000000016 /* OfflineRemoteAssembly.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineRemoteAssembly.swift; sourceTree = "<group>"; };
+		000000000000000000000020 /* OfflineRemoteAssembly.swift in Sources */ = { isa = PBXBuildFile; fileRef = 000000000000000000000016 /* OfflineRemoteAssembly.swift */; };
+		000000000000000000000017 /* Assets.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000018 /* Info.plist */ = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000019 /* QFRemoteApple.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QFRemoteApple.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000021 /* Assets.xcassets in Resources */ = { isa = PBXBuildFile; fileRef = 000000000000000000000017 /* Assets.xcassets */; };
+		000000000000000000000032 /* QFRemoteAppleCore */ = { isa = XCSwiftPackageProductDependency; package = 000000000000000000000028; productName = QFRemoteAppleCore; };
+		00000000000000000000003C /* QFRemoteAppleCore in Frameworks */ = { isa = PBXBuildFile; productRef = 000000000000000000000032 /* QFRemoteAppleCore */; };
+		000000000000000000000033 /* QFRemoteAppleRemoteCore */ = { isa = XCSwiftPackageProductDependency; package = 000000000000000000000029; productName = QFRemoteAppleRemoteCore; };
+		00000000000000000000003D /* QFRemoteAppleRemoteCore in Frameworks */ = { isa = PBXBuildFile; productRef = 000000000000000000000033 /* QFRemoteAppleRemoteCore */; };
+		000000000000000000000034 /* QFRemoteAppleRemoteCoreAdapters */ = { isa = XCSwiftPackageProductDependency; package = 000000000000000000000029; productName = QFRemoteAppleRemoteCoreAdapters; };
+		00000000000000000000003E /* QFRemoteAppleRemoteCoreAdapters in Frameworks */ = { isa = PBXBuildFile; productRef = 000000000000000000000034 /* QFRemoteAppleRemoteCoreAdapters */; };
+		000000000000000000000028 /* P31 Foundation */ = { isa = XCLocalSwiftPackageReference; relativePath = "../SwiftPackage/Core/QFRemoteAppleFoundation"; };
+		000000000000000000000029 /* P47 Remote Core */ = { isa = XCLocalSwiftPackageReference; relativePath = "../SwiftPackage"; };
+		00000000000000000000000A /* Sources */ = { isa = PBXGroup; path = Sources; sourceTree = "<group>"; children = ( 000000000000000000000014 /* QFRemoteAppleApp.swift */, 000000000000000000000015 /* RootNavigation.swift */, 000000000000000000000016 /* OfflineRemoteAssembly.swift */, ); };
+		00000000000000000000000B /* Resources */ = { isa = PBXGroup; path = Resources; sourceTree = "<group>"; children = ( 000000000000000000000017 /* Assets.xcassets */, 000000000000000000000018 /* Info.plist */, ); };
+		00000000000000000000000C /* Products */ = { isa = PBXGroup; name = Products; sourceTree = "<group>"; children = ( 000000000000000000000019 /* QFRemoteApple.app */, ); };
+		000000000000000000000009 /* Main Group */ = { isa = PBXGroup; sourceTree = "<group>"; children = ( 00000000000000000000000A /* Sources */, 00000000000000000000000B /* Resources */, 00000000000000000000000C /* Products */, ); };
+		000000000000000000000003 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = ( 00000000000000000000001E /* QFRemoteAppleApp.swift in Sources */, 00000000000000000000001F /* RootNavigation.swift in Sources */, 000000000000000000000020 /* OfflineRemoteAssembly.swift in Sources */, ); };
+		000000000000000000000004 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = ( 00000000000000000000003C /* QFRemoteAppleCore in Frameworks */, 00000000000000000000003D /* QFRemoteAppleRemoteCore in Frameworks */, 00000000000000000000003E /* QFRemoteAppleRemoteCoreAdapters in Frameworks */, ); };
+		000000000000000000000005 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = ( 000000000000000000000021 /* Assets.xcassets in Resources */, ); };
+		000000000000000000000002 /* QFRemoteApple */ = { isa = PBXNativeTarget; name = QFRemoteApple; productName = QFRemoteApple; productReference = 000000000000000000000019 /* QFRemoteApple.app */; productType = "com.apple.product-type.application"; buildConfigurationList = 000000000000000000000007; buildPhases = ( 000000000000000000000003 /* Sources */, 000000000000000000000004 /* Frameworks */, 000000000000000000000005 /* Resources */, ); buildRules = (); dependencies = (); packageProductDependencies = ( 000000000000000000000032 /* QFRemoteAppleCore */, 000000000000000000000033 /* QFRemoteAppleRemoteCore */, 000000000000000000000034 /* QFRemoteAppleRemoteCoreAdapters */, ); };
+		000000000000000000000001 /* Project object */ = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1640; }; buildConfigurationList = 000000000000000000000006; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = 000000000000000000000009; productRefGroup = 00000000000000000000000C; projectDirPath = ""; projectRoot = ""; targets = ( 000000000000000000000002 /* QFRemoteApple */, ); packageReferences = ( 000000000000000000000028 /* P31 Foundation */, 000000000000000000000029 /* P47 Remote Core */, ); };
+		000000000000000000000046 /* Debug */ = { isa = XCBuildConfiguration; name = Debug; buildSettings = { CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; }; };
+		000000000000000000000047 /* Release */ = { isa = XCBuildConfiguration; name = Release; buildSettings = { CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; }; };
+		000000000000000000000048 /* Debug */ = { isa = XCBuildConfiguration; name = Debug; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Resources/Info.plist; MARKETING_VERSION = 3.0.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = top.qfremote.apple.p0; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+		000000000000000000000049 /* Release */ = { isa = XCBuildConfiguration; name = Release; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Resources/Info.plist; MARKETING_VERSION = 3.0.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = top.qfremote.apple.p0; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+		000000000000000000000006 /* Build configurations */ = { isa = XCConfigurationList; buildConfigurations = ( 000000000000000000000046 /* Debug */, 000000000000000000000047 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000007 /* Build configurations */ = { isa = XCConfigurationList; buildConfigurations = ( 000000000000000000000048 /* Debug */, 000000000000000000000049 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}
