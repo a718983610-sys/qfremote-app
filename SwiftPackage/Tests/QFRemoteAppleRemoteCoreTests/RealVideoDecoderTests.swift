@@ -27,9 +27,6 @@ final class RealVideoDecoderTests: XCTestCase {
         init(width: Int = 64, height: Int = 48) throws {
             self.width = width
             self.height = height
-            var callbackRecord = VTCompressionOutputCallbackRecord(
-                outputCallback: Self.outputCallback,
-                outputCallbackRefCon: Unmanaged.passUnretained(self).toOpaque())
             var sessionOut: VTCompressionSession?
             let createStatus = VTCompressionSessionCreate(
                 allocator: nil,
@@ -43,8 +40,8 @@ final class RealVideoDecoderTests: XCTestCase {
                     kCVPixelBufferHeightKey as String: height,
                 ] as CFDictionary,
                 compressedDataAllocator: nil,
-                outputCallback: &callbackRecord,
-                refcon: Unmanaged.passUnretained(self).toOpaque(),
+                outputCallback: Self.outputCallback,
+                outputCallbackRefCon: Unmanaged.passUnretained(self).toOpaque(),
                 compressionSessionOut: &sessionOut)
             guard createStatus == noErr, let sessionOut = sessionOut else {
                 throw RemoteSessionError.decodeUnavailable
@@ -66,7 +63,7 @@ final class RealVideoDecoderTests: XCTestCase {
             }
         }
 
-        private static let outputCallback: VTCompressionOutputCallback = { refcon, _, _, _, _, sampleBuffer in
+        private static let outputCallback: VTCompressionOutputCallback = { refcon, _, _, _, sampleBuffer in
             guard let refcon = refcon, let sampleBuffer = sampleBuffer else { return }
             let encoder = Unmanaged<H264TestEncoder>.fromOpaque(refcon).takeUnretainedValue()
             encoder.lock.lock()

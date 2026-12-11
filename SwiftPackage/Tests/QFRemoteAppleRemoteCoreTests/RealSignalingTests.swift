@@ -18,7 +18,7 @@ final class LocalWebSocketEchoServer {
 
     func start() throws {
         let parameters = NWParameters.tcp
-        let listener = try NWListener(using: parameters, on: NWEndpoint.hostPort(host: "127.0.0.1", port: .any))
+        let listener = try NWListener(using: parameters, on: .any)
         self.listener = listener
         let ready = DispatchSemaphore(value: 0)
         var startError: Error?
