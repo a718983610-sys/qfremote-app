@@ -1,0 +1,3 @@
+$ node --experimental-global-webcrypto ai.test.mjs
+exit=0
+PASS: closed interface; previous theme retained; fixture success; unknown resets; zero external I/O.

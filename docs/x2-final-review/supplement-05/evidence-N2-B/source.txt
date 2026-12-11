@@ -1,0 +1,13 @@
+1d962c4e4bee8f14f8cb1d2128ff7058bd70e354	refs/heads/ci/n2-d07-real-wiring
+1e31533529c57d3f47dc940e5ccecfe9f3a1dbfe	refs/heads/ci/x2-final-review
+
+A	qa/n2-isolated/ai.test.mjs
+A	qa/n2-isolated/host.mjs
+A	qa/n2-isolated/host.test.mjs
+A	qa/n2-isolated/image-validation.mjs
+A	qa/n2-isolated/image.test.mjs
+A	qa/n2-isolated/policy.mjs
+A	qa/n2-isolated/sample.jpg
+A	qa/n2-isolated/sample.png
+
+7 hashes verified; 2 delivered source/fixtures equal Git blobs

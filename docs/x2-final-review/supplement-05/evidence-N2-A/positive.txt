@@ -1,0 +1,3 @@
+$ node --experimental-global-webcrypto host.test.mjs
+exit=0
+PASS: session isolation; strict load/save schema; fail closed; four states; non-ALLOW propose 0; synthetic ALLOW 1.

@@ -1,0 +1,4 @@
+$ node --input-type=module -e import {readFileSync} from 'node:fs';import {container} from './image-validation.mjs';for (const f of ['sample.png','sample.jpg']) {const x=container(readFileSync(f));if(x.w<64||x.h<64)throw Error('fixture');console.log(f,JSON.stringify(x));}
+exit=0
+sample.png {"w":64,"h":64,"m":"image/png"}
+sample.jpg {"w":64,"h":64,"m":"image/jpeg"}
