@@ -41,7 +41,7 @@ final class RealVideoDecoderTests: XCTestCase {
                 ] as CFDictionary,
                 compressedDataAllocator: nil,
                 outputCallback: Self.outputCallback,
-                outputCallbackRefCon: Unmanaged.passUnretained(self).toOpaque(),
+                refcon: Unmanaged.passUnretained(self).toOpaque(),
                 compressionSessionOut: &sessionOut)
             guard createStatus == noErr, let sessionOut = sessionOut else {
                 throw RemoteSessionError.decodeUnavailable
