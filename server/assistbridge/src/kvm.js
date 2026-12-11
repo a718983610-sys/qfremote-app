@@ -70,6 +70,7 @@ function waitOpeningSignal(value, signal) {
     });
 }
 const crypto = require('crypto');
+const { ConnectSession } = require('./connect-session');
 const mc = require('./mc-session');
 const wsmod = require('./ws-client');
 const { performance } = require('perf_hooks');
@@ -754,8 +755,6 @@ class KvmSession {
         const base = opts.base || this._base || null;
         // 本次尝试的内部取消源：外部 signal + 统一期限二者任一触发即
         // abort。全部底层调用与等待只消费这一个 signal。
-        const ctl = new AbortController();
-        const signal = ctl.signal;
         const remainingMs = () => deadlineMonoMs == null ? Infinity : Math.max(0, deadlineMonoMs - nowMonoMs());
         const stageBudget = (capMs) => Math.max(0, Math.min(capMs, remainingMs()));
         const abortError = (reason) => {
@@ -776,15 +775,12 @@ class KvmSession {
         // R3：置位须与 ctl.abort 同步（abortConnect），不得等到 connect()
         // 的 catch 跑 cleanupAttempt() 才置位——桥 R3-01 解耦后 504 先回、
         // 清理后置，迟到配对信号会在窗口内被接受（接线 R07 实证）。
-        const abortConnect = (err) => { this._connectDead = true; ctl.abort(err); };
         this._connectDead = false;
+        const ctl = ConnectSession.cancellation(externalSignal, () => { this._connectDead = true; }, abortError);
+        const signal = ctl.signal;
+        const abortConnect = ctl.abort;
         this._connectSeq = (this._connectSeq || 0) + 1;
         const connectSeq = this._connectSeq;
-        if (externalSignal) {
-            if (externalSignal.aborted) abortConnect(abortError(externalSignal.reason));
-            else this._onExternalAbort = () => abortConnect(abortError(externalSignal.reason));
-        }
-        if (this._onExternalAbort && externalSignal) externalSignal.addEventListener('abort', this._onExternalAbort, { once: true });
         let deadlineTimer = null;
         if (deadlineMonoMs != null) {
             const d = remainingMs();
@@ -799,7 +795,7 @@ class KvmSession {
         // 解除外部 signal 监听、置迟到守卫、清空通道引用。
         const cleanupAttempt = () => {
             if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = null; }
-            if (externalSignal && this._onExternalAbort) { try { externalSignal.removeEventListener('abort', this._onExternalAbort); } catch (e) {} this._onExternalAbort = null; }
+            ctl.detach();
             this._connectDead = true;
             if (this.ctrlPing) { clearInterval(this.ctrlPing); this.ctrlPing = null; }
             this._stopRtt();
@@ -913,7 +909,7 @@ class KvmSession {
             // moves capture their creation-time inputEpoch (contract §1.4).
             this.input = new InputChannel((buf) => this.relay.sendBinary(buf), { throttleMs: this.throttleMs, screenW: this.screenW, screenH: this.screenH, unicodeLE: this.unicodeLE, epochProvider: this._getInputEpoch });
             if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = null; }
-            if (externalSignal && this._onExternalAbort) { try { externalSignal.removeEventListener('abort', this._onExternalAbort); } catch (e) {} this._onExternalAbort = null; }
+            ctl.detach();
             this._log('connected', { screenW: this.screenW, screenH: this.screenH, nodesSeen: this.nodesSeen.length });
             return this;
         } catch (e) {

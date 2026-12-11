@@ -45,6 +45,7 @@
 //  - _refreshHealthFromKvm 不动（U-3 生产者属 GAP-B）；门禁第 5 项消费
 //    sess.transportHealth === 'HEALTHY'，U-3 未补前恒拒，见报告。
 const http = require('http');
+const { ConnectSession } = require('./connect-session');
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
@@ -936,7 +937,7 @@ class Bridge {
             sess._timeline.T03 = connectDeadlineMono;
             // 每 opening 一个 AbortController：期限到点、会话被关闭／撤销／
             // 替换时 abort，kvm.connect 全程消费同一 signal。
-            const openCtl = new AbortController();
+            const openCtl = ConnectSession.cancellation(null);
             sess._openController = openCtl;
             // MG-09 rework 2 (REV.2 §3.1/§5.1, dual-layer deadline):
             // Layer 1 (actual abort, unchanged): the timer aborts the
