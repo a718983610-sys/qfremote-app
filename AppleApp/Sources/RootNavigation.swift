@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppSection: String, CaseIterable, Hashable, Identifiable {
-    case signIn, devices, remote, files, membership, settings
+    case signIn, devices, remote, files, membership, settings, workspace
 
     var id: Self { self }
 
@@ -13,6 +13,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .files: return "文件"
         case .membership: return "会员"
         case .settings: return "设置"
+        case .workspace: return "工作台"
         }
     }
 
@@ -24,6 +25,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .files: return "folder"
         case .membership: return "star"
         case .settings: return "gearshape"
+        case .workspace: return "rectangle.split.2x1"
         }
     }
 
@@ -35,6 +37,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .files: return "文件传输、剪贴板和系统分享尚未接入。"
         case .membership: return "尚未读取会员或积分状态。下列仅为任务书规定的产品口径，不是报价接口。"
         case .settings: return "账户、主题偏好和签名状态管理尚未接入。"
+        case .workspace: return "iPad 工作台骨架。"
         }
     }
 }
@@ -44,7 +47,7 @@ struct PhoneNavigation: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(AppSection.allCases) { section in
+                    ForEach(AppSection.allCases.filter { $0 != .workspace }) { section in
                         NavigationLink(value: section) {
                             Label(section.title, systemImage: section.symbol)
                         }
@@ -77,7 +80,9 @@ struct PadWorkspace: View {
             }
             .navigationTitle("QFRemote")
         } detail: {
-            if let selection {
+            if selection == .workspace {
+                PadProfessionalWorkspace()
+            } else if let selection {
                 SectionScreen(section: selection)
             } else {
                 Text("在侧栏选择入口").foregroundStyle(.secondary)

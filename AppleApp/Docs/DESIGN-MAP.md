@@ -11,7 +11,7 @@
 |05|设备权益重构|P1 DeviceEntitlementPanel 复用 P31 名额及保留/再核验语义|P2 共享移动名额池、恢复核验/Keychain NOT_IMPLEMENTED|
 |06|3.0 全量功能继承|六入口及明示未实现状态|P1–P9 原合同与 21/41/38 不重编号；产品功能 NOT_IMPLEMENTED|
 |07|iPhone 原生架构|PhoneNavigation，纵向 NavigationStack|P1–P6 实际场景、触控遥控 NOT_IMPLEMENTED|
-|08|iPadOS 专业工作台|PadWorkspace，侧栏与详情骨架|P5 横屏交互、分屏/外设/Pencil/双目标 NOT_IMPLEMENTED|
+|08|iPadOS 专业工作台|P4 PadProfessionalWorkspace：分栏、文件面板、门控双槽位|P5 横屏交互、分屏/外设/Pencil/双目标 NOT_IMPLEMENTED|
 |09|远控优化|P2 RemotePanel、OfflineRemoteAssembly 与本地输入映射／退避接口|P3–P5 真实链路、输入、性能验收 NOT_IMPLEMENTED|
 |10|文件剪贴板系统集成|P3 原生选择器、显式粘贴与系统分享；远端传输接口|P4 文件/剪贴板/分享、安全权限 NOT_IMPLEMENTED|
 |11|内置 AI 四端适配|无授权开关、无 AI 接入|P6 内置 AI 及独立授权 NOT_IMPLEMENTED|
