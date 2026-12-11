@@ -1,0 +1,7 @@
+$ git worktree add --detach /workspace/scratch/28dce34a6ef9/ljx2/work/supp-D2 2fdce8380537bffb446be6f7b4c1e89db48e5811
+exit=0
+stdout:
+HEAD is now at 2fdce83 D2: freeze isolated verification report, manifest and raw regression evidence
+
+stderr:
+Preparing worktree (detached HEAD 2fdce83)

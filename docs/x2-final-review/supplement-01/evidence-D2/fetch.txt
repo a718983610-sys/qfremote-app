@@ -1,0 +1,7 @@
+$ git fetch --no-tags origin 2fdce8380537bffb446be6f7b4c1e89db48e5811
+exit=0
+stdout:
+
+stderr:
+From https://github.com/a718983610-sys/qfremote-app
+ * branch            2fdce8380537bffb446be6f7b4c1e89db48e5811 -> FETCH_HEAD

@@ -1,0 +1,7 @@
+$ git ls-remote --heads origin refs/heads/ci/web-stage2-impl refs/heads/ci/x2-final-review
+exit=0
+stdout:
+755616c574986cef033748aa8818240863bde637	refs/heads/ci/web-stage2-impl
+353073d7e6ad7220b66c1632ff3736d46c2fb441	refs/heads/ci/x2-final-review
+
+stderr:

@@ -1,0 +1,20 @@
+$ timeout 240 node tests/test-u6-abort.cjs
+exit=0
+stdout:
+PASS T1 正常连接成功 (84 ms)
+PASS T2a 连接中取消（login 阶段） (45 ms)
+PASS T2b 连接中取消（authcookie 等待阶段） (194 ms)
+PASS T2c 连接中取消（relay 升级阶段） (344 ms)
+PASS T2d P2_040 等价复测（硬期限真终止，无后台续建） (2326 ms)
+PASS T3 取消后立即重试（幂等） (291 ms)
+PASS T4 重复取消（幂等无操作） (45 ms)
+  T5 分布：LIVE 6 轮／CANCELLED 14 轮
+PASS T5 取消与完成竞态（20 轮不变量） (630 ms)
+PASS T6 LIVE 后重复 connect 幂等 (44 ms)
+PASS T7 并发 connect 拒绝 (22 ms)
+PASS T8 外部 AbortSignal 取消 (246 ms)
+PASS T9 无未处理拒绝 (301 ms)
+----
+TOTAL 12 PASS 12 FAIL 0
+
+stderr:

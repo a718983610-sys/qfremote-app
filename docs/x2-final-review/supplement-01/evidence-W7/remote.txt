@@ -1,0 +1,7 @@
+$ git ls-remote --heads origin refs/heads/ci/w7-admin-delete refs/heads/ci/x2-final-review
+exit=0
+stdout:
+8959bc011b2d5a06ed4b8e164c33c8df5220a156	refs/heads/ci/w7-admin-delete
+353073d7e6ad7220b66c1632ff3736d46c2fb441	refs/heads/ci/x2-final-review
+
+stderr:

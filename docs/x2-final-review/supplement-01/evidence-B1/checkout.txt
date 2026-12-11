@@ -1,0 +1,7 @@
+$ git worktree add --detach /workspace/scratch/28dce34a6ef9/ljx2/work/supp-B1 755616c574986cef033748aa8818240863bde637
+exit=0
+stdout:
+HEAD is now at 755616c B1: verify isolated product forum and project read-only business rows
+
+stderr:
+Preparing worktree (detached HEAD 755616c)

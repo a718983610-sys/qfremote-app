@@ -1,0 +1,17 @@
+$ git show --format=%H %P %T %s --stat HEAD
+exit=0
+stdout:
+755616c574986cef033748aa8818240863bde637 b9ee19ffd8c2b36e1e254bf08c7bed2c9fc72943 e60396d6b592f00b52ca7342362a36bb16121da5 B1: verify isolated product forum and project read-only business rows
+
+ docs/web-stage2-impl/B1-IMPL-REPORT.md             | 15 +++++++++++--
+ docs/web-stage2-impl/MANIFEST.sha256               | 10 +++++++--
+ .../web-stage2-impl/evidence/followup/runtime.json |  6 +++++
+ docs/web-stage2-impl/evidence/followup/syntax.json |  6 +++++
+ docs/web-stage2-impl/evidence/followup/tests.json  |  6 +++++
+ server/webapp/stage2-display.mjs                   |  9 ++++++++
+ server/webapp/stage2-ui.mjs                        |  9 ++++----
+ server/webapp/tests/stage2/display.test.mjs        | 12 ++++++++++
+ server/webapp/tests/stage2/forum-real.test.mjs     | 26 ++++++++++++++++++++++
+ 9 files changed, 91 insertions(+), 8 deletions(-)
+
+stderr:

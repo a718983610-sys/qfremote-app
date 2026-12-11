@@ -1,0 +1,59 @@
+$ git diff --name-status fe17575f1b32e20da36d1ff7d7091f0e2cab422d 2fdce8380537bffb446be6f7b4c1e89db48e5811
+exit=0
+stdout:
+A	evidence/d2/D2-REPORT.md
+A	evidence/d2/DC-1.exit
+A	evidence/d2/DC-1.log
+A	evidence/d2/MANIFEST.sha256
+A	evidence/d2/REAL-1.exit
+A	evidence/d2/REAL-1.log
+A	evidence/d2/REAL-2.exit
+A	evidence/d2/REAL-2.log
+A	evidence/d2/candidate.patch
+A	evidence/d2/final-mg09-rework2-timeout-1.exit
+A	evidence/d2/final-mg09-rework2-timeout-1.log
+A	evidence/d2/final-mg09-rework2-timeout-2.exit
+A	evidence/d2/final-mg09-rework2-timeout-2.log
+A	evidence/d2/final-mg09-rework3-strict-1.exit
+A	evidence/d2/final-mg09-rework3-strict-1.log
+A	evidence/d2/final-mg09-rework3-strict-2.exit
+A	evidence/d2/final-mg09-rework3-strict-2.log
+A	evidence/d2/final-mg09-rework4-1.exit
+A	evidence/d2/final-mg09-rework4-1.log
+A	evidence/d2/final-mg09-rework4-2.exit
+A	evidence/d2/final-mg09-rework4-2.log
+A	evidence/d2/g1-parameter-mapping-1.exit
+A	evidence/d2/g1-parameter-mapping-1.log
+A	evidence/d2/gap-d-crossline-1.exit
+A	evidence/d2/gap-d-crossline-1.log
+A	evidence/d2/gap-d-crossline-2.exit
+A	evidence/d2/gap-d-crossline-2.log
+A	evidence/d2/mg09-rework2-timeout-1.exit
+A	evidence/d2/mg09-rework2-timeout-1.log
+A	evidence/d2/mg09-rework2-timeout-2.exit
+A	evidence/d2/mg09-rework2-timeout-2.log
+A	evidence/d2/mg09-rework3-strict-1.exit
+A	evidence/d2/mg09-rework3-strict-1.log
+A	evidence/d2/mg09-rework3-strict-2.exit
+A	evidence/d2/mg09-rework3-strict-2.log
+A	evidence/d2/mg09-rework4-1.exit
+A	evidence/d2/mg09-rework4-1.log
+A	evidence/d2/mg09-rework4-2.exit
+A	evidence/d2/mg09-rework4-2.log
+A	evidence/d2/mg09-wiring-1.exit
+A	evidence/d2/mg09-wiring-1.log
+A	evidence/d2/mg09-wiring-2.exit
+A	evidence/d2/mg09-wiring-2.log
+A	evidence/d2/runs.tsv
+A	evidence/d2/server/assistbridge/src/bridge.js
+A	evidence/d2/server/assistbridge/src/connect-session.js
+A	evidence/d2/server/assistbridge/src/kvm.js
+A	evidence/d2/server/assistbridge/tests/test-gap-d-crossline.cjs
+A	evidence/d2/server/assistbridge/tests/test-mg09-rework2-timeout.cjs
+A	evidence/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+A	evidence/d2/u6-abort-1.exit
+A	evidence/d2/u6-abort-1.log
+A	evidence/d2/u6-abort-2.exit
+A	evidence/d2/u6-abort-2.log
+
+stderr:

@@ -1,0 +1,62 @@
+$ git show --format=%H %P %T %s --stat HEAD
+exit=0
+stdout:
+2fdce8380537bffb446be6f7b4c1e89db48e5811 fe17575f1b32e20da36d1ff7d7091f0e2cab422d b7bd62d8ba09852d069b89f0eed40303cf61f63a D2: freeze isolated verification report, manifest and raw regression evidence
+
+ evidence/d2/D2-REPORT.md                           |   36 +
+ evidence/d2/DC-1.exit                              |    1 +
+ evidence/d2/DC-1.log                               |   87 +
+ evidence/d2/MANIFEST.sha256                        |   53 +
+ evidence/d2/REAL-1.exit                            |    1 +
+ evidence/d2/REAL-1.log                             |   21 +
+ evidence/d2/REAL-2.exit                            |    1 +
+ evidence/d2/REAL-2.log                             |   21 +
+ evidence/d2/candidate.patch                        |  182 ++
+ evidence/d2/final-mg09-rework2-timeout-1.exit      |    1 +
+ evidence/d2/final-mg09-rework2-timeout-1.log       |    1 +
+ evidence/d2/final-mg09-rework2-timeout-2.exit      |    1 +
+ evidence/d2/final-mg09-rework2-timeout-2.log       |    1 +
+ evidence/d2/final-mg09-rework3-strict-1.exit       |    1 +
+ evidence/d2/final-mg09-rework3-strict-1.log        |    1 +
+ evidence/d2/final-mg09-rework3-strict-2.exit       |    1 +
+ evidence/d2/final-mg09-rework3-strict-2.log        |    1 +
+ evidence/d2/final-mg09-rework4-1.exit              |    1 +
+ evidence/d2/final-mg09-rework4-1.log               |    1 +
+ evidence/d2/final-mg09-rework4-2.exit              |    1 +
+ evidence/d2/final-mg09-rework4-2.log               |    1 +
+ evidence/d2/g1-parameter-mapping-1.exit            |    1 +
+ evidence/d2/g1-parameter-mapping-1.log             |   19 +
+ evidence/d2/gap-d-crossline-1.exit                 |    1 +
+ evidence/d2/gap-d-crossline-1.log                  |    1 +
+ evidence/d2/gap-d-crossline-2.exit                 |    1 +
+ evidence/d2/gap-d-crossline-2.log                  |    1 +
+ evidence/d2/mg09-rework2-timeout-1.exit            |    1 +
+ evidence/d2/mg09-rework2-timeout-1.log             |   30 +
+ evidence/d2/mg09-rework2-timeout-2.exit            |    1 +
+ evidence/d2/mg09-rework2-timeout-2.log             |   30 +
+ evidence/d2/mg09-rework3-strict-1.exit             |    1 +
+ evidence/d2/mg09-rework3-strict-1.log              |   14 +
+ evidence/d2/mg09-rework3-strict-2.exit             |    1 +
+ evidence/d2/mg09-rework3-strict-2.log              |   14 +
+ evidence/d2/mg09-rework4-1.exit                    |    1 +
+ evidence/d2/mg09-rework4-1.log                     |  648 +++++
+ evidence/d2/mg09-rework4-2.exit                    |    1 +
+ evidence/d2/mg09-rework4-2.log                     |  648 +++++
+ evidence/d2/mg09-wiring-1.exit                     |    1 +
+ evidence/d2/mg09-wiring-1.log                      |   21 +
+ evidence/d2/mg09-wiring-2.exit                     |    1 +
+ evidence/d2/mg09-wiring-2.log                      |   21 +
+ evidence/d2/runs.tsv                               |   23 +
+ evidence/d2/server/assistbridge/src/bridge.js      | 2786 ++++++++++++++++++++
+ .../d2/server/assistbridge/src/connect-session.js  |  368 +++
+ evidence/d2/server/assistbridge/src/kvm.js         | 1571 +++++++++++
+ .../assistbridge/tests/test-gap-d-crossline.cjs    |  500 ++++
+ .../tests/test-mg09-rework2-timeout.cjs            |  596 +++++
+ .../tests/test-mg09-rework3-strict.cjs             |  881 +++++++
+ evidence/d2/u6-abort-1.exit                        |    1 +
+ evidence/d2/u6-abort-1.log                         |   15 +
+ evidence/d2/u6-abort-2.exit                        |    1 +
+ evidence/d2/u6-abort-2.log                         |   15 +
+ 54 files changed, 8630 insertions(+)
+
+stderr:

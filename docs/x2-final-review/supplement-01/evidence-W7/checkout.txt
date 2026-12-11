@@ -1,0 +1,7 @@
+$ git worktree add --detach /workspace/scratch/28dce34a6ef9/ljx2/work/supp-W7 8959bc011b2d5a06ed4b8e164c33c8df5220a156
+exit=0
+stdout:
+HEAD is now at 8959bc0 W7: continue isolated account, forum and API safety implementation with fixture evidence
+
+stderr:
+Preparing worktree (detached HEAD 8959bc0)

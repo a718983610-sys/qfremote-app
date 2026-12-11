@@ -1,0 +1,41 @@
+$ git show --format=%H %P %T %s --stat HEAD
+exit=0
+stdout:
+8959bc011b2d5a06ed4b8e164c33c8df5220a156 09e7c3fa3688a2e9c4e0dd91390a8bb8a5f4da30 4c3c2a6646794b2358be1c251dc4b19ce240c61f W7: continue isolated account, forum and API safety implementation with fixture evidence
+
+ docs/w7-followup/AD.md                          |  68 +++
+ docs/w7-followup/API.md                         |  65 +++
+ docs/w7-followup/MANIFEST.sha256                |  32 ++
+ docs/w7-followup/W7-REPORT.md                   | 180 +++++++
+ docs/w7-followup/evidence/api/command.txt       |   1 +
+ docs/w7-followup/evidence/api/exit-code.txt     |   1 +
+ docs/w7-followup/evidence/api/stderr.log        |   0
+ docs/w7-followup/evidence/api/stdout.log        | 340 +++++++++++++
+ docs/w7-followup/evidence/assets/command.json   |   7 +
+ docs/w7-followup/evidence/assets/stderr.log     |   0
+ docs/w7-followup/evidence/assets/stdout.log     |   1 +
+ docs/w7-followup/evidence/combined/command.json |  11 +
+ docs/w7-followup/evidence/combined/stderr.log   |   0
+ docs/w7-followup/evidence/combined/stdout.log   | 100 ++++
+ docs/w7-followup/evidence/legacy/command.json   |   7 +
+ docs/w7-followup/evidence/legacy/stderr.log     |   0
+ docs/w7-followup/evidence/legacy/stdout.log     | 608 ++++++++++++++++++++++++
+ docs/w7-followup/evidence/syntax/command.json   |  21 +
+ docs/w7-followup/evidence/syntax/stderr.log     |   0
+ docs/w7-followup/evidence/syntax/stdout.log     |  13 +
+ server/ext/account-deletion/coordinator.js      |   5 +-
+ server/ext/account-deletion/http.js             |  38 ++
+ server/ext/lea/lea-core.js                      |  11 +-
+ server/ext/lea/lea-routes.js                    |   8 +
+ server/ext/page.js                              |   3 +-
+ server/ext/server.js                            |   9 +-
+ server/ext/tests/w7-api-followup.test.js        |  60 +++
+ server/ext/tests/w7-deletion-followup.test.js   |  51 ++
+ server/ext/tests/w7-governance-followup.test.js |  39 ++
+ server/forum/forum.html                         |   7 +-
+ server/forum/governance.js                      |  37 +-
+ server/forum/rejection-ledger.js                |  25 +
+ server/forum/server.js                          |  30 +-
+ 33 files changed, 1753 insertions(+), 25 deletions(-)
+
+stderr:
