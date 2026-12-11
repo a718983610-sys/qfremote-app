@@ -1,0 +1,23 @@
+$ node --test server/webapp/tests/stage2/client.test.mjs
+exit=0
+stdout:
+✔ scope forbids writes, control, files, keys and arbitrary network destinations (0.840488ms)
+✔ login must verify the resulting account at the real contract endpoint (1.398219ms)
+✔ backend errors and account restrictions never become empty success (0.581727ms)
+✔ identity switch drops account data (0.329968ms)
+{"backendKind":"ISOLATED_HTTP_CONTRACT_FIXTURE","calls":[{"method":"POST","url":"/qf-login"},{"method":"GET","url":"/license/api/me"},{"method":"GET","url":"/license/api/me"},{"method":"GET","url":"/home/api/stats"}],"devices":1}
+✔ same-origin HTTP transport fixture records login and readonly business receipts (30.817162ms)
+✔ unknown route and missing endpoint are explicit; no default-home substitution (0.307484ms)
+✔ no raw backend strings are inserted as HTML and no secret fields are projected (5.021987ms)
+✔ failed login cannot accept a previous accounts valid cookie (0.367164ms)
+✔ late identity response cannot change a new session (0.310839ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 142.46835
+
+stderr:

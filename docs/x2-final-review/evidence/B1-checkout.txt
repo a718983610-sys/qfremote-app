@@ -1,0 +1,7 @@
+$ git worktree add --detach /workspace/scratch/28dce34a6ef9/ljx2/work/B1-isolated b9ee19ff
+exit=0
+stdout:
+HEAD is now at b9ee19f B1: isolated delivery QFR-300-B1-WEB-STAGE2-IMPL-20261212-001
+
+stderr:
+Preparing worktree (detached HEAD b9ee19f)

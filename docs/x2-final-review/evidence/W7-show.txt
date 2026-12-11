@@ -1,0 +1,6 @@
+$ git show -s --format=%H %T %P %s HEAD
+exit=0
+stdout:
+09e7c3fa3688a2e9c4e0dd91390a8bb8a5f4da30 1cc2510f0f88a3e15d352d80e7a95e0d576ef724 d0a08ed3a70fccd26eb278b50bace4c266a77e1f W7: isolated delivery QFR-300-W7-ADMIN-DELETE-COVERAGE-APIKEY-20261212-001
+
+stderr:

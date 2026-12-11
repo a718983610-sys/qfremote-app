@@ -1,0 +1,40 @@
+$ node --test server/ext/tests/w7.test.js
+exit=0
+stdout:
+✔ deletion denies admin direct execution (1.775198ms)
+✔ deletion denies support direct execution (0.240312ms)
+✔ deletion denies reviewer direct execution (0.206741ms)
+✔ deletion denies ai direct execution (0.240593ms)
+✔ deletion denies api direct execution (0.198209ms)
+✔ deletion denies user direct execution (0.180582ms)
+✔ deletion requires recent password and management session (0.29166ms)
+✔ protected target and missing mapping refuse before execution (0.588979ms)
+✔ plan expiry, target substitution and snapshot changes refuse (1.90892ms)
+✔ one operation, real receipts, recovery then durable restart and close (2.430817ms)
+✔ failure remains protected, retries do not repeat acknowledged steps (2.470137ms)
+✔ restore never restores old authorization (0.646956ms)
+✔ unconfirmed module response cannot close deletion (0.781399ms)
+✔ forum delete all statuses preserves counters; unmute keeps account restrictions (0.413935ms)
+✔ forum appeals close with receipt, never reset counts or account bans (0.536199ms)
+✔ forum ordinary administrators cannot use owner capability (0.123106ms)
+✔ official gradient requires manual review, content rules remain rejected (0.175865ms)
+✔ LEA new eligible account generates without grant or binding, no clear secret on disk (4.699791ms)
+✔ LEA explicit future scope authorizes only current lawful ownership (4.495332ms)
+✔ LEA current scope excludes future devices (1.645282ms)
+✔ LEA revoked key stays dead after account restore and a new key (2.994828ms)
+✔ LEA account revocation blocks generation without automatic regrant (1.312611ms)
+✔ LEA denies missing authority, unknown scope, implicit dangerous/permanent (1.314113ms)
+✔ LEA corrupt authorization store fails closed (1.279024ms)
+✔ owner native workbench renders valid script and is reachable by hash (6.851987ms)
+✔ LEA current safety change denies an already issued key at runtime (1.172149ms)
+✔ LEA dangerous selection is explicit and does not grant unknown admin commands (1.064986ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 164.37501
+
+stderr:

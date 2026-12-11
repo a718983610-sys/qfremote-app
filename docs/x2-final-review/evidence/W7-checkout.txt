@@ -1,0 +1,7 @@
+$ git worktree add --detach /workspace/scratch/28dce34a6ef9/ljx2/work/W7-isolated 09e7c3fa
+exit=0
+stdout:
+HEAD is now at 09e7c3f W7: isolated delivery QFR-300-W7-ADMIN-DELETE-COVERAGE-APIKEY-20261212-001
+
+stderr:
+Preparing worktree (detached HEAD 09e7c3f)

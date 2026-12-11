@@ -1,0 +1,15 @@
+$ git ls-remote --heads origin refs/heads/3.0 refs/heads/ci/x2-final-review refs/heads/ci/x1-deep-audit refs/heads/ci/w7-admin-delete refs/heads/ci/web-stage2-impl refs/heads/ci/android-sdk-route refs/heads/ci/apple-* refs/heads/ci/d2-u6-wiring
+exit=0
+stdout:
+d0a08ed3a70fccd26eb278b50bace4c266a77e1f	refs/heads/3.0
+1de358c1bc963acbace4bc7bf1b655a895197466	refs/heads/ci/android-sdk-route
+fb5d5e83db00370556caf347b1853c2a9a37ea28	refs/heads/ci/apple-c2-iphone-continue
+5e3998b93ace66583e9822cc4aecd368ea31176c	refs/heads/ci/apple-c3-ipa-continue
+404a1d5221497c593441623ce0e83862aec77dd2	refs/heads/ci/apple-ipa-packaging
+f938fbd03b40d154f32170e757aa9034c1733d4f	refs/heads/ci/apple-iphone-scaffold
+fe17575f1b32e20da36d1ff7d7091f0e2cab422d	refs/heads/ci/d2-u6-wiring
+8959bc011b2d5a06ed4b8e164c33c8df5220a156	refs/heads/ci/w7-admin-delete
+755616c574986cef033748aa8818240863bde637	refs/heads/ci/web-stage2-impl
+3e2a6bbc5e06a284cb3ccd909fa71d5442b966b7	refs/heads/ci/x1-deep-audit
+
+stderr:
