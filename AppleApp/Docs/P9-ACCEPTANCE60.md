@@ -24,8 +24,8 @@
 |AS-09 小尺寸资格（现有最小 20px、无 16px 资产；52 档资格）|只登记|依 16 原条留置，不下新结论。|
 |AS-10 逐展示位接入效果（P44 接入后）|NOT_RUN|补解锁后 P44 接入候选、逐展示位图／截图、正本及可复算像素比对；不把系统容器当母本。|
 |AS-11 Pro 默认图标切换（购 Pro 自动换、过期自动恢复）|NOT_RUN|补 P44 构建与购入、有效、过期前后状态和界面记录，核恢复及无残留。|
-|SG-01 未签名 IPA 构建|PASS|Mac CI 48750596062 设备归档、组包上传步骤成功；artifact 16503530560 已取回验真，仅无签名候选。|
-|SG-02 IPA 元数据 JSON 与实物一致|PASS|同次 IPA 3,508,040 B 与六项元数据逐一实核，完整 SHA 见 Distribution/VerifiedPreview。|
+|SG-01 未签名 IPA 构建|PASS|Mac CI 48752056736 设备归档、组包上传步骤成功；artifact 16503846655 已取回验真，仅无签名候选。|
+|SG-02 IPA 元数据 JSON 与实物一致|PASS|同次 IPA 3,508,241 B 与六项元数据逐一实核，完整 SHA 见 Distribution/VerifiedPreview。|
 |SG-03 IPA 可被 AltStore 识别|NOT_RUN|Payload 顶层 App 结构通过；实际 AltStore 读取/识别未执行。|
 |SG-04 真机安装（AltServer＋AltStore Classic、用户本人 Apple ID 签名）|NOT_RUN|无真机、无签名与授权；未执行。|
 |SG-05 7 天续签|NOT_RUN|无设备签名及 7 天序列；未执行。|

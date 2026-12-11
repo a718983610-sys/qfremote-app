@@ -6,8 +6,8 @@
     "type": "ipa",
     "version": "3.0.0",
     "fileName": "QFRemoteApple-unsigned.ipa",
-    "sizeBytes": 3508040,
-    "sha256": "54e713b2a57a2eb9a59e69d7e0227756b4470c6913b4e7f0092ffc0754279de0",
+    "sizeBytes": 3508241,
+    "sha256": "e9ef2b046b1252c9715e75af063cf3919c375409d8d1fa4438ddae4ea5a28466",
     "minimumSystem": "16.0"
   },
   "measurementEvidence": {
