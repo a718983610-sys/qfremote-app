@@ -1283,7 +1283,12 @@ class KvmSession {
                 }
                 // sendBinary 返回 undefined（旧同步桩）：继续旧帧验证路径。
             } catch (e) {
-                if (e && (e.code === 'ABORT_ERR' || e.code === 'REFRESH_NOT_SENT' || e.code === 'REFRESH_TRANSPORT_UNKNOWN')) throw e;
+                if (e && e.code === 'ABORT_ERR') {
+                    e.refreshRequestedAt = requestedWall;
+                    e.refreshAttempt = { attemptSeq, requestMono: requestedMono, generation: this.sessionGeneration ?? null };
+                    throw e;
+                }
+                if (e && (e.code === 'REFRESH_NOT_SENT' || e.code === 'REFRESH_TRANSPORT_UNKNOWN')) throw e;
                 const err = new Error('refresh request send failed: ' + String((e && e.message) || e));
                 err.code = 'REFRESH_TRANSPORT_UNKNOWN'; err.refreshRequestedAt = requestedWall;
                 err.refreshAttempt = { attemptSeq, requestMono: requestedMono, generation: this.sessionGeneration ?? null };
@@ -1357,7 +1362,16 @@ class KvmSession {
             // call never exceeds the 12 s verification window by much.
             const elapsed = nowMonoMs() - requestedMono;
             const settleBudget = Math.max(0, Math.min(2000, verifyTimeoutMs - elapsed));
-            if (settleBudget > 0) await this.settle(1500, settleBudget, signal);
+            if (settleBudget > 0) {
+                try { await this.settle(1500, settleBudget, signal); }
+                catch (e) {
+                    if (e && e.code === 'ABORT_ERR') {
+                        e.refreshRequestedAt = requestedWall;
+                        e.refreshAttempt = { attemptSeq, requestMono: requestedMono, generation: this.sessionGeneration ?? null };
+                    }
+                    throw e;
+                }
+            }
             return { verified: true, seq: verified.seq, frameAgeMs: nowMonoMs() - verified.tMono, verifiedAt: verified.tWall, attemptSeq };
         })();
         const run = inner.then(

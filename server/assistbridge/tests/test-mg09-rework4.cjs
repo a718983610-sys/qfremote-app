@@ -134,3 +134,9 @@ for(const point of ['refresh-send','post-settle'])test('F03-full-real-MC-to-refr
 test('F08-generation-bind-readback-mismatch-second-outlet',()=>withBridge(async b=>{
  const fake=H.makeKvm({setSessionGeneration:()=>{}});b.holder.factory=()=>fake;const r=await H.openAcked(b);assert.equal(r.status,502);assert.equal(r.json.error,'generation-bind-failed');assert.equal(healthCount(b,H.NODE),0);assert.equal(b.bridge._fence.state,'RELEASED');
 }));
+
+test('F03-send-abort-retains-original-refresh-attempt-identity',()=>withBridge(async b=>{
+ const {k}=realRefresh(b,'accepted'),ctl=new AbortController();ctl.abort();
+ await assert.rejects(k.refresh({signal:ctl.signal}),e=>e.code==='ABORT_ERR'&&e.refreshAttempt.attemptSeq===1&&e.refreshAttempt.generation===1&&typeof e.refreshAttempt.requestMono==='number');
+ assert.equal(k._refreshWaiters.length,0);assert.equal(k.consecutiveRefreshFailures,0);k.relay.terminate();
+}));
