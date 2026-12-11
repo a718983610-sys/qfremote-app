@@ -1,0 +1,12 @@
+{
+  "command": [
+    "node",
+    "windows/tools/check-build-flavor.js",
+    "--flavor",
+    "production"
+  ],
+  "cwd": "/workspace/work/x1-revision",
+  "exit_code": 0,
+  "start_unix": 1797006771.9717066,
+  "end_unix": 1797006772.060177
+}

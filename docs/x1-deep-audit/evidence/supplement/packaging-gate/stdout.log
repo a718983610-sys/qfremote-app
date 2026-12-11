@@ -1,0 +1,14 @@
+release-gate：version 3.0.0，tree /workspace/work/x1-revision
+FAIL- makensis 可执行（makensis -VERSION 失败：spawnSync makensis ENOENT）
+FAIL- 安装器在位：外层（windows/dist/QFRemote-Setup-v3.0.0.exe 不存在）
+FAIL- 安装器在位：内层（windows/dist/QFRSetupAdmin.exe 不存在）
+FAIL- nsis7z.dll 在位（windows/build/installer-work/plugins/nsis7z.dll 不存在）
+FAIL- app.7z 在位（windows/build/installer-work/app.7z 不存在）
+ok  - installer.nsi 自报版本（3.0.0.0）
+ok  - installer-outer.nsi 自报版本（3.0.0.0）
+ok  - package.json 版本（3.0.0）
+ok  - build-info.json 版本（3.0.0）
+FAIL- file-manifest 与 payload 一致（FATAL: payload 目录不存在：windows/build/payload）
+ok  - stage-asar-unpacked.py 用 copy2（保留时间戳）
+WARN- PE FileVersion（pefile 未装，跳过）（重打机须装 pefile 才能核此项）
+{"pass":false,"failures":6,"warnings":1}

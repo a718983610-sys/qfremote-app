@@ -1,0 +1,22 @@
+{
+  "command": [
+    "node",
+    "windows/tools/release-gate.js",
+    "--version",
+    "3.0.0",
+    "--exe",
+    "windows/dist/QFRemote-Setup-v3.0.0.exe",
+    "--inner",
+    "windows/dist/QFRSetupAdmin.exe",
+    "--plugins-dir",
+    "windows/build/installer-work/plugins",
+    "--app-7z",
+    "windows/build/installer-work/app.7z",
+    "--payload-dir",
+    "windows/build/payload"
+  ],
+  "cwd": "/workspace/work/x1-revision",
+  "exit_code": 1,
+  "start_unix": 1797006781.103,
+  "end_unix": 1797006781.211433
+}

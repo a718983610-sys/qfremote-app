@@ -1,5 +1,5 @@
-e43e0a88283079193416a98e82ce9d385fdd6306c485db23e5fc72046788e3b5  docs/x1-deep-audit/GAPS.json
-9a9c9d31f407632009a7050e05174a7322fd61dee5b01211e626f25c7c747ba4  docs/x1-deep-audit/X1-AUDIT-REPORT.md
+7a19a655dc87cf92fa70530a023a5f92d2a6f28073cfa868c5e2bbe0c892e355  docs/x1-deep-audit/GAPS.json
+5ba7613417c3678a49008d271a73a84464932c3d2705de3e01dddc1cc6ee964f  docs/x1-deep-audit/X1-AUDIT-REPORT.md
 50f9369c16e5726bec9b0b4b285536013018351eada4e24b122cc9450f945704  docs/x1-deep-audit/evidence/apple-icon-paths.txt
 0b3a5e45e8e4c110759c91188aeed628e4322e9c43a76c5eae89ce040cbd9d64  docs/x1-deep-audit/evidence/apple-icons.json
 b940b277d35ecc74b162743b2c039e36e18c42507aa7c9bb178ab2d79fd4da77  docs/x1-deep-audit/evidence/branch-inventory.json
@@ -29,6 +29,12 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/x1-deep-a
 ebfc807402c4e36d9760f37b50b3210dc4808aebb10d4121accba608bedb4a9a  docs/x1-deep-audit/evidence/release-gate-test.js/command.json
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/x1-deep-audit/evidence/release-gate-test.js/stderr.log
 959fbeeaa83459c2419371aa106e11b4a6e5ee51464080bde35c0c14319952fa  docs/x1-deep-audit/evidence/release-gate-test.js/stdout.log
+f0a98646fc54badff69d9ef8c52b97d641f1c40a274d6bb871d2b7febe664451  docs/x1-deep-audit/evidence/supplement/build-flavor/command.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/x1-deep-audit/evidence/supplement/build-flavor/stderr.log
+6d6089fb5424a42fd37f282a400a3c15ce2797ec13e662f96d2a3e8950d3eb03  docs/x1-deep-audit/evidence/supplement/build-flavor/stdout.log
+fd5a18361218e582bc14d1b1cf43dd5a3ae9e029da4727409c43ad1abba0d4d6  docs/x1-deep-audit/evidence/supplement/packaging-gate/command.json
+3cc078321d9755c4bd4b23fd5130e8882a01deff39fec7bf8060e94c69e394d2  docs/x1-deep-audit/evidence/supplement/packaging-gate/stderr.log
+dc42e56f35a80afa03bf084d9aed50f4d2311013dd4cfedbcaad9e9595aae8ce  docs/x1-deep-audit/evidence/supplement/packaging-gate/stdout.log
 6706cc6e44fe5ba1cf1ad32e255d72ab47b294034489df9e92c63170e4b52021  docs/x1-deep-audit/evidence/web-unit/command.json
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  docs/x1-deep-audit/evidence/web-unit/stderr.log
 e592ad0befd05de03f3911525d2c3cdb173fa2426a75ff1f7f507ca4da7b27f0  docs/x1-deep-audit/evidence/web-unit/stdout.log

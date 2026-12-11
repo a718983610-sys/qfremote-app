@@ -1,0 +1,10 @@
+check-build-flavor: ok BUILD_FLAVOR=production（期望 production）
+check-build-flavor: ok 生产构建 TEST_CLIENT_SHA256 为空
+check-build-flavor: ok main.js 无 process.env QFR_TEST_MODE/QFREMOTE_TEST（命中 0）
+check-build-flavor: ok test-policy.js 无 process.env QFR_TEST_MODE/QFREMOTE_TEST（命中 0）
+check-build-flavor: ok build-flavor.js 无 process.env QFR_TEST_MODE/QFREMOTE_TEST（命中 0）
+check-build-flavor: ok main.js 在 TEST 下强制 PREVIEW 为空（IS_TEST ? '' : PREVIEW_RAW）
+check-build-flavor: ok package.json build.files 含 build-flavor.js
+check-build-flavor: ok package.json build.files 含 test-policy.js
+check-build-flavor: ok 生产构建 main.js 不含 TEST 专用配置字面量
+check-build-flavor: PASS flavor=production
