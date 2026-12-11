@@ -140,3 +140,22 @@ test('F03-send-abort-retains-original-refresh-attempt-identity',()=>withBridge(a
  await assert.rejects(k.refresh({signal:ctl.signal}),e=>e.code==='ABORT_ERR'&&e.refreshAttempt.attemptSeq===1&&e.refreshAttempt.generation===1&&typeof e.refreshAttempt.requestMono==='number');
  assert.equal(k._refreshWaiters.length,0);assert.equal(k.consecutiveRefreshFailures,0);k.relay.terminate();
 }));
+for(const kind of ['A-success','B-reject','C-callbacks'])test('F05-controlled-LATE-'+kind,()=>withBridge(async b=>{
+ const d=pending();let oldOpts;let unhandled=0;const listener=()=>unhandled++;process.on('unhandledRejection',listener);
+ try{
+  b.holder.factory=opts=>{oldOpts=opts;return H.makeKvm({connect:()=>d.promise});};
+  const first=await H.openAcked(b);assert.equal(first.status,504);const oldId=b.bridge._lastTimeline.sessionId;
+  b.holder.factory=()=>H.makeKvm();let second=await H.openAcked(b,{nodeId:H.NODE2});assert.equal(second.status,200);
+  const live=b.bridge.session;const liveAt=H.monoMs();let frames=0,actions=0;
+  const frame=live.replay.recordFrame.bind(live.replay),action=live.replay.recordAction.bind(live.replay);
+  live.replay.recordFrame=(...a)=>{frames++;return frame(...a);};live.replay.recordAction=(...a)=>{actions++;return action(...a);};
+  // Controlled release is explicitly AFTER observed B-live in the same clock.
+  while(H.monoMs()<=liveAt)await new Promise(setImmediate);const releasedAt=H.monoMs();
+  if(kind==='B-reject')d.reject(Error('controlled late A rejection'));else d.resolve();
+  if(kind==='C-callbacks'){oldOpts.onTile({changed:true,x:0,y:0,hash:'synthetic-late',jpeg:Buffer.alloc(10)});oldOpts.onEvent({ev:'controlled-late-event'});}
+  await H.waitFor(()=>H.readAudit(b.auditDir).some(e=>e.type==='late-connect-result'&&e.sessionId===oldId),1000,'controlled old settlement');
+  const lateAt=b.bridge._lastTimeline.timeline.T13;assert.ok(liveAt<releasedAt&&liveAt<lateAt);assert.equal(b.bridge.session,live);assert.equal(live.state,'live');assert.equal(unhandled,0);assert.equal(frames,0);assert.equal(actions,0);
+  assert.equal((await H.httpReq(b.sock,'GET','/session/'+live.id+'/snapshot',{token:b.token})).status,200);
+  evidence('F05-'+kind,{oldSessionId:oldId,newSessionId:live.id,T_B_live:liveAt,T_A_release:releasedAt,T_A_late:lateAt,newState:live.state,frameSpy:frames,actionSpy:actions,unhandled,events:H.readAudit(b.auditDir).filter(e=>['late-connect-result','session-opened','resource-fence-determined'].includes(e.type))});
+ }finally{process.removeListener('unhandledRejection',listener);}
+}));
