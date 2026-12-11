@@ -19,6 +19,7 @@ on:
     branches:
       - ci/p47-iphone-real-wiring
       - ci/p47-d01-followup
+      - ci/apple-c2-iphone-continue
 
 concurrency:
   group: swift-p47-real-wiring-ci-${{ github.ref }}

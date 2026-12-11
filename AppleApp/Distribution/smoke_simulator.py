@@ -5,6 +5,7 @@ import json
 import plistlib
 import subprocess
 import sys
+import time
 
 app, output = map(Path, sys.argv[1:3])
 output.mkdir(exist_ok=True, parents=True)
@@ -12,16 +13,21 @@ plist = plistlib.loads((app / "Info.plist").read_bytes())
 if "iPhoneSimulator" not in plist.get("CFBundleSupportedPlatforms", []):
     raise ValueError("smoke requires an iPhoneSimulator product")
 def sim(*args, seconds=150):
-    return subprocess.run(["xcrun", "simctl", *args], check=True, text=True, capture_output=True, timeout=seconds).stdout
+    print("START", list(args), flush=True)
+    ts=time.monotonic()
+    try:
+        return subprocess.run(["xcrun", "simctl", *args], check=True, text=True, capture_output=True, timeout=seconds).stdout
+    finally:
+        print("FINISH/EXIT",args[0],round(time.monotonic()-ts,2),flush=True)
 
 devices = json.loads(sim("list", "devices", "available", "-j"))["devices"]
 iphoneos = [r for r in sorted(devices, reverse=True) if ".iOS-" in r]
 available = [d for r in iphoneos for d in devices[r] if d.get("isAvailable")]
 results = {}
 for model in ("iPhone", "iPad"):
-    d = next((d for d in available if d["name"].startswith(model)), None)
+    d = next((d for d in available if (d["name"] == "iPhone 17 Pro" if model=="iPhone" else d["name"].startswith("iPad Pro") and "(M5)" in d["name"])), None)
     if d is None:
-        results[model] = {"status": "NOT_RUN", "reason": "no installed simulator device"}
+        results[model] = {"status": "NOT_RUN", "reason": "required exact model not installed; no fallback"}
         continue
     sim_id = d["udid"]
     name = d["name"]
@@ -31,7 +37,7 @@ for model in ("iPhone", "iPad"):
             sim("boot", sim_id)
         sim("bootstatus", sim_id, "-b", seconds=220)
         sim("install", sim_id, str(app))
-        launched = sim("launch", "--terminate-running-process", sim_id, plist["CFBundleIdentifier"])
+        launched = sim("launch", sim_id, plist["CFBundleIdentifier"], seconds=150)
         screenshot = output / f"{model}-launch.png"
         sim("io", sim_id, "screenshot", str(screenshot))
         results[model] = {"status":"LAUNCH_COMMAND_COMPLETED", "simulator":name,
