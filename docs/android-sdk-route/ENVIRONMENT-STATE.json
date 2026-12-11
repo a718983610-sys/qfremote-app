@@ -1,0 +1,23 @@
+{
+  "status": "BLOCKED_REUSABLE_TOOLCHAIN_NOT_AVAILABLE",
+  "observed_utc": "2026-12-11T16:06:23Z",
+  "environment_id": "ccarenv_b64_Y2NhcmVudl9mZDVlNDE5NDc5NDQ4MTkxYmRkNjQ2NzA0ZjdjOGEyNw",
+  "cwd": "/workspace",
+  "operating_system": "Linux",
+  "architecture": "x86_64",
+  "free_bytes": 7954366464,
+  "required_initial_free_bytes": 6442450944,
+  "reusable_toolchains": {
+    "flutter": "NOT_FOUND_IN_INSPECTED_LOCATIONS",
+    "temurin": "NOT_FOUND_IN_INSPECTED_LOCATIONS",
+    "cmdline-tools": "NOT_FOUND_IN_INSPECTED_LOCATIONS"
+  },
+  "system_java_path": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+  "system_java_executed": false,
+  "temurin_java_trust": "NOT_VERIFIED",
+  "sdkmanager_list": "NOT_RUN",
+  "sdkmanager_list_installed": "NOT_RUN",
+  "history_revalidated": false,
+  "original_environment_location_question": "PENDING_AT_SNAPSHOT",
+  "search_limit": "One file search could not enter /tmp/codex-daemon-1000; no claim of exhaustive whole-filesystem absence."
+}

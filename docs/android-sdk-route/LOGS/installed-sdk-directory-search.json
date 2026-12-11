@@ -1,0 +1,33 @@
+{
+  "start_utc": "2026-12-11T16:08:03.478504+00:00",
+  "end_utc": "2026-12-11T16:08:03.741927+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "find",
+    "/workspace",
+    "/opt",
+    "/home/agent",
+    "/mnt",
+    "/media",
+    "/usr/local",
+    "/usr/lib/jvm",
+    "-type",
+    "d",
+    "(",
+    "-name",
+    ".qfr-toolchain",
+    "-o",
+    "-name",
+    "temurin*",
+    "-o",
+    "-name",
+    "cmdline-tools",
+    "-o",
+    "-name",
+    "*android*sdk*",
+    ")",
+    "-print"
+  ],
+  "command": "find /workspace /opt /home/agent /mnt /media /usr/local /usr/lib/jvm -type d '(' -name .qfr-toolchain -o -name 'temurin*' -o -name cmdline-tools -o -name '*android*sdk*' ')' -print",
+  "exit_code": 0
+}

@@ -1,0 +1,155 @@
+{
+  "manifest_url": "https://dl.google.com/android/repository/repository2-1.xml",
+  "manifest_bytes": 390585,
+  "manifest_sha256": "a7f6a7d16d944d4db506cb826a2ffca7a3e8d65023026e627ddd9f7f9336c398",
+  "selected": [
+    {
+      "package": "platform-tools",
+      "revision": "37.0.3",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Platform-Tools",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip",
+          "bytes": 9571024,
+          "official_checksum": "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "platforms;android-36",
+      "revision": "2.0.0",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Platform 36",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+          "bytes": 65878410,
+          "official_checksum": "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "build-tools;36.0.0",
+      "revision": "36.0.0",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Build-Tools 36",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/build-tools_r36_linux.zip",
+          "bytes": 63737259,
+          "official_checksum": "b0b6376977657e8ad9b969bacf4093601da2c6fb",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "package": "platforms;android-36",
+      "revision": "1.0.0",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Platform 36-ext19",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-36-ext19_r01.zip",
+          "bytes": 66057671,
+          "official_checksum": "52e240c229cf2ad561ee262ebdfff266e180c585",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "platforms;android-36",
+      "revision": "1.0.0",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Platform 36-ext18",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-36-ext18_r01.zip",
+          "bytes": 66044874,
+          "official_checksum": "33a7af9f531f6ce67b3ec357f619e69aa0a95c8a",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "platforms;android-36",
+      "revision": "2.0.0",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Platform 36",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+          "bytes": 65878410,
+          "official_checksum": "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "build-tools;36.0.0",
+      "revision": "36.0.0",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Build-Tools 36",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/build-tools_r36_linux.zip",
+          "bytes": 63737259,
+          "official_checksum": "b0b6376977657e8ad9b969bacf4093601da2c6fb",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "platform-tools",
+      "revision": "37.0.4",
+      "preview": null,
+      "channel": "channel-2",
+      "display_name": "Android SDK Platform-Tools",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip",
+          "bytes": 9562182,
+          "official_checksum": "ea47cb02c83c6194957d618fe62c3d68bccd7f38",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    },
+    {
+      "package": "platform-tools",
+      "revision": "37.0.3",
+      "preview": null,
+      "channel": "channel-0",
+      "display_name": "Android SDK Platform-Tools",
+      "archives": [
+        {
+          "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip",
+          "bytes": 9571024,
+          "official_checksum": "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
+          "official_checksum_length": 40,
+          "checksum_type": "sha1"
+        }
+      ]
+    }
+  ],
+  "binaries_downloaded": false,
+  "installation_attempts": 0
+}

@@ -1,0 +1,16 @@
+.github/workflows/android-shots.yml:5:on:
+.github/workflows/android-shots.yml:6:  workflow_dispatch:
+.github/workflows/android.yml:10:on:
+.github/workflows/android.yml:11:  workflow_dispatch:
+.github/workflows/android.yml:12:  push:
+.github/workflows/android.yml:13:    branches: [main, lea-local-agent]
+.github/workflows/android.yml:14:    paths:
+.github/workflows/android.yml:20:    branches: [lea-local-agent, main]
+.github/workflows/android.yml:21:    paths:
+.github/workflows/design-tokens.yml:12:on:
+.github/workflows/design-tokens.yml:13:  workflow_dispatch:
+.github/workflows/design-tokens.yml:14:  push:
+.github/workflows/design-tokens.yml:15:    branches: [main, lea-local-agent]
+.github/workflows/design-tokens.yml:16:    paths:
+.github/workflows/design-tokens.yml:40:    branches: [lea-local-agent, main]
+.github/workflows/design-tokens.yml:41:    paths:

@@ -1,0 +1,11 @@
+{
+  "start_utc": "2026-12-11T16:06:23.207651+00:00",
+  "end_utc": "2026-12-11T16:06:23.248520+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "python",
+    "work/inspect_environment.py"
+  ],
+  "command": "python work/inspect_environment.py",
+  "exit_code": 0
+}

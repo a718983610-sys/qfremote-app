@@ -1,0 +1,18 @@
+{
+  "enabled_routes": [
+    {
+      "id": "A_OFFICIAL",
+      "priority": 1,
+      "source": "https://dl.google.com/android/repository/",
+      "maximum_full_attempts": 2,
+      "actual_full_attempts": 0,
+      "status": "NOT_RUN_PRECONDITION_BLOCKED"
+    }
+  ],
+  "maximum_total_full_attempts": 2,
+  "task_maximum_total_full_attempts": 6,
+  "actual_binary_downloads": 0,
+  "diagnostic_manifest_gets": 1,
+  "binaries_installed": 0,
+  "apk_build": "NOT_RUN_OUT_OF_SCOPE"
+}

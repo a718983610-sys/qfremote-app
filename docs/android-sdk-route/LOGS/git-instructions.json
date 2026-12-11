@@ -1,0 +1,14 @@
+{
+  "start_utc": "2026-12-11T16:06:32.954547+00:00",
+  "end_utc": "2026-12-11T16:06:32.965985+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "git",
+    "ls-tree",
+    "-r",
+    "--name-only",
+    "origin/3.0"
+  ],
+  "command": "git ls-tree -r --name-only origin/3.0",
+  "exit_code": 0
+}

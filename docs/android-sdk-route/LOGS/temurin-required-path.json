@@ -1,0 +1,12 @@
+{
+  "start_utc": "2026-12-11T16:08:03.318398+00:00",
+  "end_utc": "2026-12-11T16:08:03.320362+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "test",
+    "-x",
+    "/workspace/work/qfremote-app/.qfr-toolchain/sdk/temurin-17/bin/java"
+  ],
+  "command": "test -x /workspace/work/qfremote-app/.qfr-toolchain/sdk/temurin-17/bin/java",
+  "exit_code": 1
+}

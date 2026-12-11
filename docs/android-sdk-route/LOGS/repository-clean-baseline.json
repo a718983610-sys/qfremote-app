@@ -1,0 +1,12 @@
+{
+  "start_utc": "2026-12-11T16:07:21.904302+00:00",
+  "end_utc": "2026-12-11T16:07:22.142273+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "git",
+    "status",
+    "--porcelain=v1"
+  ],
+  "command": "git status --porcelain=v1",
+  "exit_code": 0
+}

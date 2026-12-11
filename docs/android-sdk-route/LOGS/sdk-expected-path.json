@@ -1,0 +1,12 @@
+{
+  "start_utc": "2026-12-11T16:07:22.215245+00:00",
+  "end_utc": "2026-12-11T16:07:22.217611+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "test",
+    "-x",
+    "/workspace/work/qfremote-app/.qfr-toolchain/sdk/android/cmdline-tools/latest/bin/sdkmanager"
+  ],
+  "command": "test -x /workspace/work/qfremote-app/.qfr-toolchain/sdk/android/cmdline-tools/latest/bin/sdkmanager",
+  "exit_code": 1
+}

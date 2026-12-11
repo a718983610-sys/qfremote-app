@@ -1,0 +1,11 @@
+{
+  "start_utc": "2026-12-11T16:06:12.719535+00:00",
+  "end_utc": "2026-12-11T16:06:12.787710+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "python",
+    "work/verify_input.py"
+  ],
+  "command": "python work/verify_input.py",
+  "exit_code": 1
+}

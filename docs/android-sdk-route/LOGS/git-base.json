@@ -1,0 +1,12 @@
+{
+  "start_utc": "2026-12-11T16:06:32.914377+00:00",
+  "end_utc": "2026-12-11T16:06:32.917342+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "git",
+    "rev-parse",
+    "refs/remotes/origin/3.0"
+  ],
+  "command": "git rev-parse refs/remotes/origin/3.0",
+  "exit_code": 0
+}

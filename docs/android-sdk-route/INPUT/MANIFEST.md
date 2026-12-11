@@ -1,0 +1,14 @@
+# MANIFEST — 安卓 SDK 路线自决＋安装小包（Codex 主施工）
+
+- 登记号见 00-TASK.md（全包只出现一次）。
+- 清单自验：逐件实测字节／行数／SHA-256，6 件全部在位，0 FAIL，合计 94,569 B。
+- 附件来源与用途见 00-TASK.md 材料表。
+
+| # | 文件 | 字节 | 行数 | SHA-256 |
+|---|---|---|---|---|
+| 00 | 00-TASK.md | 6,604 | 94 | 1a903d111521dc90657a7eb45a454377d7061771e58d3a30c6f65ee3431bfbd1 |
+| 01 | 01-THIRD-DELIVERY-REPORT.md | 15,584 | 185 | 587bf204f53b078abb5dc67693e48b162df97a3bafffbb06cc9511e0326775d0 |
+| 02 | 02-SOURCE-DIFF.txt | 229 | 1 | 41a0bae89e9c582f5c3c285e8378a4ff14520e8d3285b669eaf2e4528785d2c9 |
+| 03 | 03-THIRD-DELIVERY-MANIFEST.sha256 | 5,158 | 51 | aaed05c56ad7295475627f44c2183ddc634dbd539d9f58392552c33601252b3e |
+| 04 | 04-SDK-ROUTE-OLD-TASK.md | 5,221 | 69 | 3ff2eaaecd8638931665c075f5e5c1ac9dbf1334664d35be651f6979c18698ae |
+| 05 | 05-FLUTTER-ROUTE-RULING.md | 61,773 | 1,072 | 9c245ae313bef2349476623abc29e7bd6f3c133e44976a2497cad1b0d6d52db1 |

@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/workspace/work/verify_input.py", line 11, in <module>
+    ok=len(data)==int(c[2].replace(',','')) and actual==c[4] and data.count(b'\n')==int(c[3])
+                                                                                    ^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '1,072'

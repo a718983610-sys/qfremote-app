@@ -1,0 +1,8 @@
+{
+  "scope": "new evidence files only",
+  "private_key_markers": 0,
+  "github_token_markers": 0,
+  "certificate_or_signing_files": 0,
+  "issues": [],
+  "note": "Does not claim absence of all possible secret formats; no signing credentials requested or copied."
+}

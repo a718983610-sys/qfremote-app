@@ -1,0 +1,1026 @@
+{
+  "base": "d0a08ed3a70fccd26eb278b50bace4c266a77e1f",
+  "branch": "ci/android-sdk-route",
+  "android_tree": "b8832edd54d79fd052827da9349df244e5070b41",
+  "android_files": 203,
+  "android_bytes": 2000778,
+  "changed_product_files": 0,
+  "all_android_bytes_equal": true,
+  "files": [
+    {
+      "path": "android-app/.gitignore",
+      "bytes": 709,
+      "sha256": "329c08d55c687f3b8024210a85b7dd3c6338ad69c0cc228776ac42a7e4dcfa2d"
+    },
+    {
+      "path": "android-app/.metadata",
+      "bytes": 968,
+      "sha256": "7069f8199f1d5f194c6f76f6764395fb130dd5786b146c4a454a828271fc676b"
+    },
+    {
+      "path": "android-app/analysis_options.yaml",
+      "bytes": 1473,
+      "sha256": "0f69a62792519bdcd99c1ddf92ea541b0f9d79b2eb1d2c5974ee4442c335021f"
+    },
+    {
+      "path": "android-app/android/.gitignore",
+      "bytes": 253,
+      "sha256": "b027c9de1011765c015e5819bf857c0d75bfcd0886fb01721c091159012e50f1"
+    },
+    {
+      "path": "android-app/android/app/build.gradle.kts",
+      "bytes": 3444,
+      "sha256": "56e79584132ac0ce28f0de8e5419557382033a631ed480d2056173e4d73cf137"
+    },
+    {
+      "path": "android-app/android/app/src/debug/AndroidManifest.xml",
+      "bytes": 735,
+      "sha256": "91075dfedca649a4cb118ae6bc314512ad5fc2b822d942312613368f8310354c"
+    },
+    {
+      "path": "android-app/android/app/src/main/AndroidManifest.xml",
+      "bytes": 4101,
+      "sha256": "de0a9f4fdab97294df4ea14b034f1847b1d29eab21dcf0389398941fa225dc40"
+    },
+    {
+      "path": "android-app/android/app/src/main/kotlin/com/qfremote/android/MainActivity.kt",
+      "bytes": 15115,
+      "sha256": "1a4515f6425e044f3e0e0fe4bee8d214ddff4adb2c26f9aafc8de212aac42c6c"
+    },
+    {
+      "path": "android-app/android/app/src/main/kotlin/com/qfremote/android/NotificationChannels.kt",
+      "bytes": 1817,
+      "sha256": "ca664e41011ee996652d04033cb13011124c1e1dfa9f5d71c6d190847df8f7c2"
+    },
+    {
+      "path": "android-app/android/app/src/main/kotlin/com/qfremote/android/QfSessionService.kt",
+      "bytes": 2827,
+      "sha256": "c990d653a8f7f297207d762500088f8a7a2975f9ab7682ac35ee8effc72c1d19"
+    },
+    {
+      "path": "android-app/android/app/src/main/kotlin/com/qfremote/android/QfSyncJobService.kt",
+      "bytes": 1426,
+      "sha256": "af7e459761d7199148dcca314b115b8fdd29917a26926b2ceff4e7925030bb98"
+    },
+    {
+      "path": "android-app/android/app/src/main/kotlin/com/qfremote/android/QfSyncScheduler.kt",
+      "bytes": 3343,
+      "sha256": "f0238f348c2794e39674803495838cae9c252f4a4da548b376dfb91948aefffa"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/drawable-v21/launch_background.xml",
+      "bytes": 483,
+      "sha256": "31a1dd597406d1eb103bb3cfcd9750d37eddf98625bb22fe1ab98995cd8774cd"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/drawable/launch_background.xml",
+      "bytes": 483,
+      "sha256": "31a1dd597406d1eb103bb3cfcd9750d37eddf98625bb22fe1ab98995cd8774cd"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 3390,
+      "sha256": "fd44bb427869d1cfe774b6eb276dc841a2a84429a9bb87dbfa5cb74bf92588b7"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+      "bytes": 3936,
+      "sha256": "fba6c486e130c154fc63d71cadcc539228a73bfc29a63b36041b1e6a824e7860"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 2123,
+      "sha256": "22c3a01320533893f24ff052b9182566ccfc5caebe7ae646006e77508042f8c9"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+      "bytes": 2374,
+      "sha256": "ebb61705d34c89698c077ac90d941c39e24ded31c2bfa145e095fd003fda94a3"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 4735,
+      "sha256": "aa8a1e40bf1e4653f9774c43c865fe04ea2ade78cd0b34b1594bc0ca9bcc3921"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+      "bytes": 5507,
+      "sha256": "cf16e48a691db8d2b1cfc35278786d267c047c5d847239baad3d940a469b250c"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 7196,
+      "sha256": "4aa7a3503af7b5369a600e51c8d8105eac2d4de6d0b2b7005664bce34d5fb3ae"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "bytes": 8851,
+      "sha256": "73ff9dc52c7a3c4cdbb47220a9f7bff422dbfe7db0b8b2b1a6eb2254a4aa9ea1"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 9991,
+      "sha256": "a96dcc105e37be837968c5ce2b69d498bd845fb70e8ba4de8a1e2da74269f9ea"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "bytes": 12120,
+      "sha256": "f9e4b75fd4a90f95e4e2c66d297e7c9ab14845c4174af6cc67346de46c9b397a"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/values-night/styles.xml",
+      "bytes": 995,
+      "sha256": "8c5bad5152f217e837519f9c15211d19f39bd45f5f67faf6dd81cb4b299e518f"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/values/styles.xml",
+      "bytes": 996,
+      "sha256": "937d7c82f539c72eb94fd3a3773f29b3d3fef1997213c92cb632298cedf4bda9"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/xml/backup_rules.xml",
+      "bytes": 387,
+      "sha256": "b89f31ddb6bf02c04aa55a75ac18e4f906ee4dac44bc29e7d426318f16f9a1e1"
+    },
+    {
+      "path": "android-app/android/app/src/main/res/xml/data_extraction_rules.xml",
+      "bytes": 758,
+      "sha256": "4a21d4e5321250f2d197c1fa9e44658fe5bc195f8afa0f568cc27a56388684d3"
+    },
+    {
+      "path": "android-app/android/app/src/profile/AndroidManifest.xml",
+      "bytes": 378,
+      "sha256": "30b0832ed8b92dfbd6ae2abfa939ccf26333d37600056b1572bd4a397a18a74b"
+    },
+    {
+      "path": "android-app/android/build.gradle.kts",
+      "bytes": 515,
+      "sha256": "e704c38144ab59a5b51375447918d81d386d9ff49afd6c648b233bca8d759ed2"
+    },
+    {
+      "path": "android-app/android/gradle.properties",
+      "bytes": 470,
+      "sha256": "a4628d98d86c17a484dc743464ba0c21cc9c0e8307a66f8d36bf5eb3c017a2bf"
+    },
+    {
+      "path": "android-app/android/gradle/wrapper/gradle-wrapper.jar",
+      "bytes": 53636,
+      "sha256": "16caeaf66d57a0d1d2087fef6a97efa62de8da69afa5b908f40db35afc4342da"
+    },
+    {
+      "path": "android-app/android/gradle/wrapper/gradle-wrapper.properties",
+      "bytes": 203,
+      "sha256": "9920c662e8c6a5f0bc6ccd77618580e655f30a0cd5e062acd3a3183e54db34fc"
+    },
+    {
+      "path": "android-app/android/gradlew",
+      "bytes": 4971,
+      "sha256": "ec56c02543666d92d9ac5ae7fcc48f88ce4de0deb8b7f9b39928ca46f68c1b2b"
+    },
+    {
+      "path": "android-app/android/gradlew.bat",
+      "bytes": 2404,
+      "sha256": "c13c6e91b9a517783976de213d46398c661ea9e17651376d7301e839eaedcc62"
+    },
+    {
+      "path": "android-app/android/settings.gradle.kts",
+      "bytes": 740,
+      "sha256": "93d4b5fdb8446270bf896004bd648d887ff5e5a4e2b83eeffa15ece643e2c9c6"
+    },
+    {
+      "path": "android-app/assets/icon.png",
+      "bytes": 94345,
+      "sha256": "9bb7299e03eb3fe577ef97c68ca80d7e49fed850ec4fa5adc4436cde510879b8"
+    },
+    {
+      "path": "android-app/docs/REFACTOR-LIST.md",
+      "bytes": 3409,
+      "sha256": "96def3441aba0399f37233f62b7d3a2e803e63d76122c1554ae1662fb84e4f5e"
+    },
+    {
+      "path": "android-app/lib/app/background/background_controller.dart",
+      "bytes": 6631,
+      "sha256": "7286e4bbdec039fac1250753eb687bc1821b59a6cc7447b42b49344cd1ca2a8c"
+    },
+    {
+      "path": "android-app/lib/app/background/background_tiers.dart",
+      "bytes": 3860,
+      "sha256": "9e5765ee88d0266e56413e940b68af798247ded136c976a13ec7a5bb3c50961f"
+    },
+    {
+      "path": "android-app/lib/app/background/qf_background_scheduler.dart",
+      "bytes": 2464,
+      "sha256": "9a69ecfa896e56c68149ea6fc018fb118f379b94a220d40782d6b23d3e05447b"
+    },
+    {
+      "path": "android-app/lib/app/boot.dart",
+      "bytes": 3267,
+      "sha256": "ea75dc87ea264f8b4020441238dfa18281a6bbbe5e335e966fcc00f79ea8c1db"
+    },
+    {
+      "path": "android-app/lib/app/design_tokens.dart",
+      "bytes": 2041,
+      "sha256": "99ae816fba8b37577dabe9803f9ee710df370944a51b7c7450a86cda1aac4174"
+    },
+    {
+      "path": "android-app/lib/app/permissions/notification_permission_flow.dart",
+      "bytes": 3075,
+      "sha256": "739ada7c4120959e9a23315705e07ff237387827cb70ee943bf0138dac1a2ba5"
+    },
+    {
+      "path": "android-app/lib/app/permissions/permission_service.dart",
+      "bytes": 4754,
+      "sha256": "12be017c33a22bd9302d2a7b72d1a14eb72c64e4a50cf63e030d0d9b681499ef"
+    },
+    {
+      "path": "android-app/lib/app/permissions/qf_bridge_permission_service.dart",
+      "bytes": 2524,
+      "sha256": "7392a52d14e5eb52b6d4b7341853baa1eac97cf05dca168f62bd850b970fe477"
+    },
+    {
+      "path": "android-app/lib/app/services.dart",
+      "bytes": 5342,
+      "sha256": "90753a6cf21f820d419dc0ba6f0d290bc99b89fe24273cf6d0cf26d376fef08c"
+    },
+    {
+      "path": "android-app/lib/app/session/session_coordinator.dart",
+      "bytes": 20722,
+      "sha256": "ea8f3c372528d2a22b7af41b9e6c0ee33c30403cb7df26308e506c435b43bdd3"
+    },
+    {
+      "path": "android-app/lib/build_info.dart",
+      "bytes": 649,
+      "sha256": "afb140d23ba02062eadff20c868835df663803dded15e185d1659f0c8a72187a"
+    },
+    {
+      "path": "android-app/lib/core/chat_device.dart",
+      "bytes": 12528,
+      "sha256": "4298a7857b968497fd7ebd91dae5c6a6665038bc16da22dbb3183397ea9f5ad3"
+    },
+    {
+      "path": "android-app/lib/core/client_header.dart",
+      "bytes": 859,
+      "sha256": "fa8ff302d68a39d4d3e6662b8eb02cbe423de621085c102de3e93c18ff5965a9"
+    },
+    {
+      "path": "android-app/lib/core/constants.dart",
+      "bytes": 6458,
+      "sha256": "f17a6bee4417f2c836d07d6ce6d45f75ec19e82b2a0a6e12739c264f259027aa"
+    },
+    {
+      "path": "android-app/lib/core/jsbridge_guard.dart",
+      "bytes": 4210,
+      "sha256": "49997c5a601fbb99bf458ce90109e1dc3c5e6f39815a202c369d5ecd8d785ca3"
+    },
+    {
+      "path": "android-app/lib/core/license.dart",
+      "bytes": 21812,
+      "sha256": "91c32e94938a93931cb598015504d42c9cd2e88ecd2749076ac3ffb7923ade40"
+    },
+    {
+      "path": "android-app/lib/core/login_bridge.dart",
+      "bytes": 19631,
+      "sha256": "a562a2ebf152d6dd286d606589ff414132cf656907a39ba0b3b87ab026b8776d"
+    },
+    {
+      "path": "android-app/lib/core/manifest.dart",
+      "bytes": 5976,
+      "sha256": "7219e3d77297ca743211b2acd843ceda2b2ec937e86adfb779aedf26fcd2406b"
+    },
+    {
+      "path": "android-app/lib/core/release_signature.dart",
+      "bytes": 13745,
+      "sha256": "1abdbcceb24439739b74bb5b5b38fbcf33a8ad0c00e445ca98e195c19313e692"
+    },
+    {
+      "path": "android-app/lib/core/renderer_recovery.dart",
+      "bytes": 8851,
+      "sha256": "385385e14b17a3d3e141388bd4f53652d5e951131934f5939c9bd7c6869cc29e"
+    },
+    {
+      "path": "android-app/lib/core/session_perf.dart",
+      "bytes": 3466,
+      "sha256": "4730320737b7359d3daa91a71b5c2608504f07bbcce512a0e765f7db477d651b"
+    },
+    {
+      "path": "android-app/lib/core/session_recovery.dart",
+      "bytes": 7560,
+      "sha256": "9e1cb5211bb571a2b4cf6277aaa230ebbc665b89ff59575edb9de25fa1628ba0"
+    },
+    {
+      "path": "android-app/lib/core/session_stage.dart",
+      "bytes": 11901,
+      "sha256": "26920fdf4b84f708bfa57bc864b54f2ebabb4912d0bf58c823aceec682c208e1"
+    },
+    {
+      "path": "android-app/lib/core/slot_lifecycle.dart",
+      "bytes": 5796,
+      "sha256": "dfb002d4f5750719f81fe52678600a6acf2e64d1c93f4fc796c12032165a34d1"
+    },
+    {
+      "path": "android-app/lib/core/slot_nav.dart",
+      "bytes": 5650,
+      "sha256": "5e41e4b0e23fccfba429c8f55a4a86bab0130707a4ab7ea4472575fbe4d11d51"
+    },
+    {
+      "path": "android-app/lib/core/svc_urls.dart",
+      "bytes": 11174,
+      "sha256": "ba13e3124f1833ef53dce63492865528e9240f388936a29ac203b1c6dc30d77c"
+    },
+    {
+      "path": "android-app/lib/core/update_policy.dart",
+      "bytes": 4987,
+      "sha256": "195735c60c079c20634aee1e3de1a5c02b474b751683ae279552c168c980bf04"
+    },
+    {
+      "path": "android-app/lib/core/version.dart",
+      "bytes": 705,
+      "sha256": "3f07f50dd1ea30ed289b1521c1f41ee1fc12e69a805e8cc79f4c6ee487a3ae96"
+    },
+    {
+      "path": "android-app/lib/core/watchdog_core.dart",
+      "bytes": 21709,
+      "sha256": "f5b566a256d105ebde34a347ccadeddb983da2740c8e8d6d60351f3b54daba90"
+    },
+    {
+      "path": "android-app/lib/core/webview_cookie_policy.dart",
+      "bytes": 3787,
+      "sha256": "4d8cfe2fda3e8d0dc876a2dcb96a116affb7f2decfade55bdb3d80a7ab0dbda7"
+    },
+    {
+      "path": "android-app/lib/data/db/app_database.dart",
+      "bytes": 6211,
+      "sha256": "a1194e7e97bc61584792caae9e879affe9076ebb7ddd7834983a402664a6d13c"
+    },
+    {
+      "path": "android-app/lib/data/db/app_database.g.dart",
+      "bytes": 70244,
+      "sha256": "e554272199f3090a6b2dbc3c5654d833c6c622b1301714a612b1ff8bc9908a36"
+    },
+    {
+      "path": "android-app/lib/data/db/tables.dart",
+      "bytes": 2638,
+      "sha256": "52c66f2e80963619e4d67ff1af1f5e5aa054c18a8874b73f0c7bd496ddf6161a"
+    },
+    {
+      "path": "android-app/lib/data/repositories/device_repository.dart",
+      "bytes": 5299,
+      "sha256": "e4aef1a51d7482fdf1c588ebdbad6494462a1d0937905a9aef69bc94151caf1e"
+    },
+    {
+      "path": "android-app/lib/data/repositories/sync_repository.dart",
+      "bytes": 6252,
+      "sha256": "902b73e17cc009c250fc3905aef9946c614b6488268cdaff59735d35eecbac49"
+    },
+    {
+      "path": "android-app/lib/data/services/api_client.dart",
+      "bytes": 7772,
+      "sha256": "c3dd21ec4e657ad35e4b6e225ad07e2f558f7efff7af0e119693bf1a416622bd"
+    },
+    {
+      "path": "android-app/lib/data/services/device_list_fetcher.dart",
+      "bytes": 7302,
+      "sha256": "5ba4c617d9111f3622d011d5e93e993890f5516d5ea0f6e6899c074629a46be7"
+    },
+    {
+      "path": "android-app/lib/data/session/fec_decoder.dart",
+      "bytes": 17027,
+      "sha256": "af8097f2cdcda75da647476cbfabe21cd6f2263eaacd77b69df55b6414c6dfad"
+    },
+    {
+      "path": "android-app/lib/data/session/file_transfer.dart",
+      "bytes": 4777,
+      "sha256": "0af64e992e8ab2f4ff9c4496d6d1f19f97970480c5f8d6227f23162e3eafb172"
+    },
+    {
+      "path": "android-app/lib/data/session/idr_client.dart",
+      "bytes": 9849,
+      "sha256": "c15a942e279c6477bb156ebb60efe349f3b89c8c00af98df49f6e05366a30721"
+    },
+    {
+      "path": "android-app/lib/data/session/quality_client.dart",
+      "bytes": 26222,
+      "sha256": "a66f0f80af4a19679edfff98fe1c420925e7afd0520b10d14d8ea827940a13e2"
+    },
+    {
+      "path": "android-app/lib/data/session/quality_tiers.dart",
+      "bytes": 4097,
+      "sha256": "58b286908c1f322d2a308efd81a607179c722a2719bfba69f1fcee8868ad7123"
+    },
+    {
+      "path": "android-app/lib/data/session/reconnect_policy.dart",
+      "bytes": 23999,
+      "sha256": "ed6c9b3e731ee1a8970533712445191b8df8a8e8aa61edd41d7d8e9e2155992d"
+    },
+    {
+      "path": "android-app/lib/data/session/reconnect_wiring.dart",
+      "bytes": 7750,
+      "sha256": "b048608253db4ad782f4946d3d8da3c361dc69813e04dc628d1e05929cd04162"
+    },
+    {
+      "path": "android-app/lib/data/session/recording_client.dart",
+      "bytes": 25517,
+      "sha256": "9dd81519411e826be231be18ad5ba29dc2ca7469e1328693219b026794314179"
+    },
+    {
+      "path": "android-app/lib/data/session/relay_selector.dart",
+      "bytes": 13590,
+      "sha256": "f49e0ff42d84d7a420644556e22a7cd459cbdb49d95af2990751f47779cedf89"
+    },
+    {
+      "path": "android-app/lib/data/session/session_recording.dart",
+      "bytes": 3289,
+      "sha256": "24ff6b2450fc9bcc8bb4cc9de2b7f178ef80457982a707c615f703e30cabbe4a"
+    },
+    {
+      "path": "android-app/lib/data/session/stream_transfer.dart",
+      "bytes": 26537,
+      "sha256": "385a84087856257d7c2dcb80c68bcdfb91f1bb713393fd8a28cfe183c0d5677a"
+    },
+    {
+      "path": "android-app/lib/main.dart",
+      "bytes": 240222,
+      "sha256": "8e63240ddbcc2968a4869c3e8aedcfa68e6e713410e9afb6a6877e4c846d76ea"
+    },
+    {
+      "path": "android-app/lib/services/apk_verify.dart",
+      "bytes": 4705,
+      "sha256": "00b80e34c68dcf8be5cec017dc19e1eb0ecf95197c8c91bd01d2cbcd93eee925"
+    },
+    {
+      "path": "android-app/lib/services/credential_store.dart",
+      "bytes": 10131,
+      "sha256": "1e8c5ff0625553f4197435b5f13da5fdeab6d186318683581beaade93b3216f5"
+    },
+    {
+      "path": "android-app/lib/services/device_code.dart",
+      "bytes": 1806,
+      "sha256": "8be0e76ae4af4833a82576c9a1dd0b8b809cd7cc542ca05a1d398d318657480a"
+    },
+    {
+      "path": "android-app/lib/services/device_key_vault.dart",
+      "bytes": 2837,
+      "sha256": "2fd03a4956bb67768a46b378e5115d54b92a60dd21878e8fdf2604e3f1af92a1"
+    },
+    {
+      "path": "android-app/lib/services/device_presence.dart",
+      "bytes": 4173,
+      "sha256": "4765db32548a95870801fb5c7f6aca030a157a74c8c8e30685d60348570c18f4"
+    },
+    {
+      "path": "android-app/lib/services/forum_sso.dart",
+      "bytes": 5818,
+      "sha256": "6d6c6a0db97865e63e51c964a6822032d371532c742b19be848ad89010ef8859"
+    },
+    {
+      "path": "android-app/lib/services/license_client.dart",
+      "bytes": 7000,
+      "sha256": "21d040cd240cac158cf86db0895a2674fc13e66904cf53e32dc87eba87325a8b"
+    },
+    {
+      "path": "android-app/lib/services/lock_client.dart",
+      "bytes": 6818,
+      "sha256": "bb2cdba27d87613a31d551b238b263d8695a91f50c1082abdb38019778dfde36"
+    },
+    {
+      "path": "android-app/lib/services/native_channels.dart",
+      "bytes": 1065,
+      "sha256": "ad458aa56cece846b43dd842d0a2e36bc2933e7723968bffa55268b55f7d84d4"
+    },
+    {
+      "path": "android-app/lib/services/points.dart",
+      "bytes": 14437,
+      "sha256": "5e9191d7c9374ddb6edce74f682c07275405b229fb9865232c4c561ad8c258db"
+    },
+    {
+      "path": "android-app/lib/services/probe.dart",
+      "bytes": 2912,
+      "sha256": "0ff22f1d6816a5800be82bc3b15c6fbd231227065d5d360428f0c2d9f8ef67ed"
+    },
+    {
+      "path": "android-app/lib/services/qf_bridge.dart",
+      "bytes": 4235,
+      "sha256": "53ca08b7c8a3229db43b2bad0f85cbdfc61947de5c3909819ab8e3c093a07d5f"
+    },
+    {
+      "path": "android-app/lib/services/session_log.dart",
+      "bytes": 3016,
+      "sha256": "173f5d77ab689392e8aad543c95a5775fe0c2c2e25e2613512cf4bf63d6e7675"
+    },
+    {
+      "path": "android-app/lib/services/settings.dart",
+      "bytes": 4304,
+      "sha256": "72fc35e31b2474727b01ef04cbb84e78b652222618321db00f2a78c0c638c36a"
+    },
+    {
+      "path": "android-app/lib/services/updater.dart",
+      "bytes": 15583,
+      "sha256": "d790454fa8c359db9f6c0ca6dd08c632144b1bb316d18f0275f4e3456959a324"
+    },
+    {
+      "path": "android-app/lib/ui/about.dart",
+      "bytes": 13972,
+      "sha256": "fc9d54efc18edf899bb809419e4628366b2cdbceaa279a676b5841558ed46281"
+    },
+    {
+      "path": "android-app/lib/ui/adaptive_shell.dart",
+      "bytes": 8144,
+      "sha256": "02a1e3f62135e2ba23fb6b8ce5926897ae7a1d0fbd6a433c37aca97b9d14739b"
+    },
+    {
+      "path": "android-app/lib/ui/core/adaptive.dart",
+      "bytes": 5083,
+      "sha256": "9b85db9e6411e94654a869c5a865a0083f3b0993a280269b734fea8f30f4a445"
+    },
+    {
+      "path": "android-app/lib/ui/core/widgets.dart",
+      "bytes": 7199,
+      "sha256": "86ff8b7e6b93f1b91da1d8bf617797de35aa02d7c67a0183fa2e0472fb88fd84"
+    },
+    {
+      "path": "android-app/lib/ui/features/devices/device_list_screen.dart",
+      "bytes": 3142,
+      "sha256": "118b66be5eeaf6ea4a137ed4cb49e0378495e4211b3cee3ff8b832bbe0b9aaf5"
+    },
+    {
+      "path": "android-app/lib/ui/features/devices/device_list_view_model.dart",
+      "bytes": 4875,
+      "sha256": "626ed2d4b9b37a125ec6d3fce2e33875dbf0d97cdcef3e314c517d5764d894d5"
+    },
+    {
+      "path": "android-app/lib/ui/force_update.dart",
+      "bytes": 12510,
+      "sha256": "fdb86b7bcfbace823d26efc70ad856b762ed07b8064bbe73e46e9964566ae5eb"
+    },
+    {
+      "path": "android-app/lib/ui/frame.dart",
+      "bytes": 11385,
+      "sha256": "0ddc8fdc8764fe2ecfbb691b6cb6683bc195d65a403ad3ca2b5173cc36899b88"
+    },
+    {
+      "path": "android-app/lib/ui/generated_tokens.dart",
+      "bytes": 2903,
+      "sha256": "45da247f613af78ad89320202395d541f7eb6576a8eeda5fc10cb91442b4566a"
+    },
+    {
+      "path": "android-app/lib/ui/license_gate.dart",
+      "bytes": 12705,
+      "sha256": "0da79b7bbe81ef384ee23fc576be3bc10595b902d7eae14686f8a8e36b4f2abe"
+    },
+    {
+      "path": "android-app/lib/ui/license_section.dart",
+      "bytes": 27720,
+      "sha256": "6e235c156b4c1bb94db0eab2b27af798ce7e6e200ec29b577e2ea6464519eaf9"
+    },
+    {
+      "path": "android-app/lib/ui/lock.dart",
+      "bytes": 20891,
+      "sha256": "6ebf2ee18272c2f1f6cdc4bdd343e86b23dee4d6467de51ccc93e57ff4267eca"
+    },
+    {
+      "path": "android-app/lib/ui/logout_confirm.dart",
+      "bytes": 1831,
+      "sha256": "665498f38024ae053d0ab9fc5a8815ba6594b06f3a23515cad58d7b77ae3f3ba"
+    },
+    {
+      "path": "android-app/lib/ui/me_page.dart",
+      "bytes": 23991,
+      "sha256": "7a43a6017d7de0fe36d0955c8b2646f55b8f70874c3a8525959e8a45806318f2"
+    },
+    {
+      "path": "android-app/lib/ui/overlays.dart",
+      "bytes": 8758,
+      "sha256": "de11baffdc0ed01c3c737d1f7b09bdfb59e695b9bf7c9940cc360b2e160774ed"
+    },
+    {
+      "path": "android-app/lib/ui/qf_icons.dart",
+      "bytes": 5318,
+      "sha256": "cea3214d3b2453ccb4f994068482d75495a289b07962d34919c272ace6907cce"
+    },
+    {
+      "path": "android-app/lib/ui/reduced_motion.dart",
+      "bytes": 17157,
+      "sha256": "37590125137583ecaed271b2af9e1cfe4c9b4963feff94bcef46f2c3c3ebc650"
+    },
+    {
+      "path": "android-app/lib/ui/settings_page.dart",
+      "bytes": 11060,
+      "sha256": "7543053411cf0d20cb26ed7c821edf4bf54e94f9947d83129003ebc3952a862d"
+    },
+    {
+      "path": "android-app/lib/ui/theme.dart",
+      "bytes": 60385,
+      "sha256": "ec7c3acd81ff4610235465881919e290d303a8eb944438fc27184ec06f4b4628"
+    },
+    {
+      "path": "android-app/lib/ui/toolbar.dart",
+      "bytes": 1897,
+      "sha256": "98e24083d1b18a2db4f91406ac43d421b2c156a847573f3f7b53f8b0bf91c678"
+    },
+    {
+      "path": "android-app/lib/ui/web_page.dart",
+      "bytes": 10206,
+      "sha256": "4fb32c3a65e2c647986d6f045a5b6f047834c3e250bdf9222333603dadf43c8e"
+    },
+    {
+      "path": "android-app/pubspec.lock",
+      "bytes": 29174,
+      "sha256": "87b25178c344f1d23fbc36750de45d0c3fe24ab63246902fb8e7bf5a77ae3db2"
+    },
+    {
+      "path": "android-app/pubspec.yaml",
+      "bytes": 1251,
+      "sha256": "3e86a89e54396b824da32d989c8d6e9ce415b7b9ae78f476ec4ae216d353e8eb"
+    },
+    {
+      "path": "android-app/test/FROZEN-SKIPPED-TESTS.md",
+      "bytes": 12746,
+      "sha256": "20e23c85c0873bcacab34752554302d1c51409df284dad42a547c391f465f0c1"
+    },
+    {
+      "path": "android-app/test/a11y_c2_test.dart",
+      "bytes": 7685,
+      "sha256": "f8169e1839f31fc6000d204d237766c8983c0e2f9f2df52fbbe4f0a9d4036ef4"
+    },
+    {
+      "path": "android-app/test/about_update_check_test.dart",
+      "bytes": 5278,
+      "sha256": "de0e84141ced075b792369eefbf78bd57dc1b13fe5b24fb9475c1fe44767bc4a"
+    },
+    {
+      "path": "android-app/test/adaptive_ui_test.dart",
+      "bytes": 14640,
+      "sha256": "2c39cbefc12ab86bc9b076cb6851f410b4b52e8d3f17bd178de4b01f8aad0dc6"
+    },
+    {
+      "path": "android-app/test/apk_verify_test.dart",
+      "bytes": 4785,
+      "sha256": "5587e315e0c489b988c8a2ccf05b894f2718288c2c191e5dd4bde5f06cf8a17d"
+    },
+    {
+      "path": "android-app/test/app/background_tier_wiring_test.dart",
+      "bytes": 9505,
+      "sha256": "03e08c227f417fe108d786a42a315e754e695075dbcb56ed92cade4c4fb2a212"
+    },
+    {
+      "path": "android-app/test/app/boot_background_permissions_test.dart",
+      "bytes": 4703,
+      "sha256": "3af935f460e11e449fb172b33bb77e08e14d13a947f52eed028a12b0d2588740"
+    },
+    {
+      "path": "android-app/test/app/device_list_wiring_test.dart",
+      "bytes": 4247,
+      "sha256": "6a102d28dd72fce3009e9050d41301b5fd2b8ca3777b94e952ebcecf900719c7"
+    },
+    {
+      "path": "android-app/test/app/permissions/permission_wiring_test.dart",
+      "bytes": 10827,
+      "sha256": "2215135c5c7aea178b53b635a2c7098f7dc581388e5e6430aeb659560de59cea"
+    },
+    {
+      "path": "android-app/test/app/services_boot_test.dart",
+      "bytes": 4830,
+      "sha256": "34fc17dd7691ae13cf2ec9bad005b521fa80e060735aec0ee1d5c6a8f6643346"
+    },
+    {
+      "path": "android-app/test/app/session_coordinator_test.dart",
+      "bytes": 15335,
+      "sha256": "88d2b343386b40d132627dc2c64e6fa7e625e2e0adb5e516548ff07e90c50610"
+    },
+    {
+      "path": "android-app/test/chat_combined_probe_test.dart",
+      "bytes": 1673,
+      "sha256": "2660462a2446fdd56c29e78872d6aebf065c7a50df41e31f025c7b19ff18647b"
+    },
+    {
+      "path": "android-app/test/chat_device_test.dart",
+      "bytes": 7087,
+      "sha256": "3d27f073b71e4d01a07f877934db39cc8ec0e55aec3137796006b1dfcd9c6e23"
+    },
+    {
+      "path": "android-app/test/client_version_test.dart",
+      "bytes": 1007,
+      "sha256": "7cf7e76858c8ce193efb8d829b5e7d2a6a54ae3a95d574316181770c476d2c6f"
+    },
+    {
+      "path": "android-app/test/cold_start_slots_test.dart",
+      "bytes": 10439,
+      "sha256": "7f688d4303b1b12772b8a0ccc0251324375145ff26be5d02104f3f2645c929cd"
+    },
+    {
+      "path": "android-app/test/data/device_repository_test.dart",
+      "bytes": 6125,
+      "sha256": "73516b394ac284d4069a1dbe6c170c0417301830c4ac406280cfcc9215c0ee90"
+    },
+    {
+      "path": "android-app/test/data/drift_smoke_test.dart",
+      "bytes": 518,
+      "sha256": "daecdfa1a15fbc2bbefd9100720b3f2e2423e933b871eec60032de255cbc4b68"
+    },
+    {
+      "path": "android-app/test/data/services/api_client_get_test.dart",
+      "bytes": 3393,
+      "sha256": "6ae1d7d456cfbf998e5dca894cda5b419646be5a5e59a8911cbdc7b626b27239"
+    },
+    {
+      "path": "android-app/test/data/services/device_list_fetcher_test.dart",
+      "bytes": 6745,
+      "sha256": "73da4bb6b7a97811d3b60d3cfa62ab9ad7b5bb93ede244bfebb28ace74444f44"
+    },
+    {
+      "path": "android-app/test/data/session/rc03_rc07_rc08_rc09_rc10_test.dart",
+      "bytes": 45388,
+      "sha256": "35a66238e8125b9df55325d2785d28c0cce960efeec7ef086a70e294372afb58"
+    },
+    {
+      "path": "android-app/test/data/session/rc_android_test.dart",
+      "bytes": 27006,
+      "sha256": "cd7b77cf76c9156218213e15c47b1452ce22bccfd593451c293662c5d6266d5e"
+    },
+    {
+      "path": "android-app/test/data/session/reconnect_wiring_test.dart",
+      "bytes": 9711,
+      "sha256": "41cd5d096bb3aa97173a93413c33d0c6c5f20a004bd9ad8c359374578dd2e51b"
+    },
+    {
+      "path": "android-app/test/data/session/session_download_o1_test.dart",
+      "bytes": 11866,
+      "sha256": "209f0996456afab2beb50228bf8d25bf595cdb054935f66a0d909164f62b895b"
+    },
+    {
+      "path": "android-app/test/data/sync_repository_test.dart",
+      "bytes": 6258,
+      "sha256": "060e94c7e73e2dc0213d0e336b15399bf122cfcd4e0ab175d2a80f030a3558d6"
+    },
+    {
+      "path": "android-app/test/design_tokens_test.dart",
+      "bytes": 3350,
+      "sha256": "773b6564339409f6d32774135f261aa43fc5753f0470c2be3b93c4e5636f84c0"
+    },
+    {
+      "path": "android-app/test/device_code_test.dart",
+      "bytes": 1815,
+      "sha256": "d891a6a0504bd62967858641d6e040cfaa50fd94d57d2a1780f60e4a9a493722"
+    },
+    {
+      "path": "android-app/test/device_key_vault_test.dart",
+      "bytes": 2752,
+      "sha256": "589ad78e6d19798c423ee70d56aa1d159a08815a666199f71466cc33ae1b4ef8"
+    },
+    {
+      "path": "android-app/test/dialog_census_test.dart",
+      "bytes": 15422,
+      "sha256": "58d6ce305f23068d556adfbc3584b37ce8eb67c0e48c859a93d64324f40e3637"
+    },
+    {
+      "path": "android-app/test/jsbridge_guard_impersonation_test.dart",
+      "bytes": 4196,
+      "sha256": "76da548de42543744798a3284fa0d6d7e31348af94341c738934cbc5c21ba10c"
+    },
+    {
+      "path": "android-app/test/jsbridge_guard_test.dart",
+      "bytes": 4050,
+      "sha256": "c547f0ca56381875eeb5febb725c442eb8ca70cbf90144cb5459c0935f2ade1b"
+    },
+    {
+      "path": "android-app/test/license_test.dart",
+      "bytes": 39905,
+      "sha256": "8ea6e299d0961eb7c14f4f9bcc8eb8e98e09f4a6b7a4ef025eb27f32321ade40"
+    },
+    {
+      "path": "android-app/test/lint/file_size_gate_test.dart",
+      "bytes": 2422,
+      "sha256": "72307a555769198c89dbb94216dadda9215e8b4012d9ba0d2350f6f496ec266f"
+    },
+    {
+      "path": "android-app/test/lint/layering_test.dart",
+      "bytes": 4324,
+      "sha256": "c01330130ae302202432f6f3c4369c0c0bb1f92fc0ee7450c4c0cdf8b213f45f"
+    },
+    {
+      "path": "android-app/test/lock_client_test.dart",
+      "bytes": 2696,
+      "sha256": "ca715d1a536881cb84227850baf391c9736d6b602f89573e56ac9b086cc50018"
+    },
+    {
+      "path": "android-app/test/logout_confirm_test.dart",
+      "bytes": 3038,
+      "sha256": "10a6f2b4e17ed5fcec89b5967e94dcd73f315b0e50a13260dad716fddb177035"
+    },
+    {
+      "path": "android-app/test/manifest_test.dart",
+      "bytes": 6674,
+      "sha256": "84eaf69d0cace23ab8c73dea0b11b2f6f7df67d52ffb2beaa72614cda6040392"
+    },
+    {
+      "path": "android-app/test/release_signature_test.dart",
+      "bytes": 16936,
+      "sha256": "8c3cda01640df528a283481b2803e721b63b1f97363cbabf362591fd05208f91"
+    },
+    {
+      "path": "android-app/test/renderer_recovery_test.dart",
+      "bytes": 6564,
+      "sha256": "18ac71985ef89551f72c47542a8bf3d9451b358c98e552993e0de972391ee325"
+    },
+    {
+      "path": "android-app/test/screenshot_blank_test.dart",
+      "bytes": 1352,
+      "sha256": "98fa47ac8d862f567a61449225b2661b20497519a5988c2d25d2bcc338a71a49"
+    },
+    {
+      "path": "android-app/test/session_perf_test.dart",
+      "bytes": 1778,
+      "sha256": "660256809cb6fe89d8ab34456b333002f0dcd6496bb67e16deccf006d072d8f8"
+    },
+    {
+      "path": "android-app/test/session_recovery_test.dart",
+      "bytes": 16256,
+      "sha256": "bef267231700dd922b3aa2edda4f181372a456ada796de501131b3f0452f12d0"
+    },
+    {
+      "path": "android-app/test/session_stage_test.dart",
+      "bytes": 7697,
+      "sha256": "21e591d09a4a2bf4637236efe9a63feb2dde87795f55fed1209327216659cbf1"
+    },
+    {
+      "path": "android-app/test/settings_test.dart",
+      "bytes": 1479,
+      "sha256": "ee84e43525ae5c91f6e92c669beb3c9248f6e34690d4fe190227bf53a2848be2"
+    },
+    {
+      "path": "android-app/test/signing_negative_test.dart",
+      "bytes": 19659,
+      "sha256": "64f7183e45b82e9ac8802c32c66b9980e55ae474fb615903fc050faa5618ecc8"
+    },
+    {
+      "path": "android-app/test/slot_lifecycle_test.dart",
+      "bytes": 6569,
+      "sha256": "5b610f5234f9bed180cd2ca5b780266a32abca85e26517cf5076bd31c6f5bacf"
+    },
+    {
+      "path": "android-app/test/slot_nav_test.dart",
+      "bytes": 6419,
+      "sha256": "f43411ba75f41bae44f70d40bbaab7a82db49e1a29776beea6f4c2821a84dcfb"
+    },
+    {
+      "path": "android-app/test/sso_bridges_test.dart",
+      "bytes": 3072,
+      "sha256": "c2621b813da2ce0275d2e6d05f5c7c6e9ebed4f61e915824fdc96206c1b066d7"
+    },
+    {
+      "path": "android-app/test/svc_urls_cache_filter_test.dart",
+      "bytes": 3052,
+      "sha256": "957241512d4096aeccffa7491ff50fdfdf0d893d65cc7dc24168b6abdd9d6224"
+    },
+    {
+      "path": "android-app/test/svc_urls_resolve_test.dart",
+      "bytes": 3761,
+      "sha256": "9843e7bc662a17edbdd540a5c6a9a880dcbd0d0a31a4fb1546e3a00d3aa2d80b"
+    },
+    {
+      "path": "android-app/test/svc_urls_test.dart",
+      "bytes": 6062,
+      "sha256": "37fa1b5dd6ec23b2a8dfa2766803a5b0ea6b9dba784562b1ac19b883d8f74845"
+    },
+    {
+      "path": "android-app/test/ui/adaptive_shell_test.dart",
+      "bytes": 12704,
+      "sha256": "24b7e93d482ef2f066a1fdbff5151c193967eb207a3fad1ca0648325ac2feba4"
+    },
+    {
+      "path": "android-app/test/ui/adaptive_viewmodel_test.dart",
+      "bytes": 4473,
+      "sha256": "cba122ccee8be7ca57d5b9fe600d419ef8e20f0896f4296821100f64fac9bcbf"
+    },
+    {
+      "path": "android-app/test/ui/button_input_visual_height_test.dart",
+      "bytes": 8100,
+      "sha256": "ffe2f5fbea95ea17eeb7bf8e52d0e0784deb00b332c2444493d2dee454840f44"
+    },
+    {
+      "path": "android-app/test/ui/design_system_golden_test.dart",
+      "bytes": 3143,
+      "sha256": "c5adcfd455dd4529235abacc05b50f220d7f2de37df4df212f7e2a84b648b2c3"
+    },
+    {
+      "path": "android-app/test/ui/device_list_screen_test.dart",
+      "bytes": 3557,
+      "sha256": "fe6fd3e7e1cae82cbe45ecf2a412169d996318a116116716dbecf4a8d2208b02"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_banner_badge_dark.png",
+      "bytes": 4396,
+      "sha256": "5ed3db89f4d26417629e31222b41f5dc471630090924ea4fdfe94b57ff5049a3"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_banner_badge_light.png",
+      "bytes": 4233,
+      "sha256": "5411095f5f679db44a5a91e538bb14779e6db041691ce081f99fc7d13c4f4758"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_button_dark.png",
+      "bytes": 4049,
+      "sha256": "64f92d8ec7dbd2285fb43b72f7f74f9b4eb5554011b5748f5e6ffdb71d7a683c"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_button_light.png",
+      "bytes": 3958,
+      "sha256": "511d9cb6507a47bfd1ec5dee9b665666857b89d6259cb057da5261ddd8b94605"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_empty_error_dark.png",
+      "bytes": 4655,
+      "sha256": "e772e71d36c7b8a32a14545d0a5ebfc34a5b63b7ea658cd217bede7deda2822d"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_empty_error_light.png",
+      "bytes": 4622,
+      "sha256": "b6516d83f7e2a9db77753c50dc88a0a2aec8237e8f3f450be1d6a7a11781c214"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_status_pill_dark.png",
+      "bytes": 5769,
+      "sha256": "da699bf099953ebe612f745eb4f4dc3e9de0f1167d8b953bb7c46ce2543b03fb"
+    },
+    {
+      "path": "android-app/test/ui/goldens/qf_status_pill_light.png",
+      "bytes": 5504,
+      "sha256": "a08015703a996350d670fe77738d4f29d514dcbf8bc9fc6f568d9ced9412acf1"
+    },
+    {
+      "path": "android-app/test/ui/reduced_motion_test.dart",
+      "bytes": 8422,
+      "sha256": "5826010012465d1f761987366a0dccb402d7879812fb0ac8d947ec76dc85a2a7"
+    },
+    {
+      "path": "android-app/test/ui/rework_android_test.dart",
+      "bytes": 25561,
+      "sha256": "0c3a9374f6cf40d6b84153f865859eddaa633e82526be601582ac4005947d218"
+    },
+    {
+      "path": "android-app/test/ui/theme_tokens_test.dart",
+      "bytes": 21446,
+      "sha256": "df848b7be72c4eaa59105ad678916e5266dd63b9c9320ef350a101ce52b9a4f5"
+    },
+    {
+      "path": "android-app/test/ui/win_android_fix_test.dart",
+      "bytes": 10091,
+      "sha256": "b71dd7a785c4af309ea59a1bf04da6e246c33d11a6c6aacc6b80d5427da121e3"
+    },
+    {
+      "path": "android-app/test/update_policy_test.dart",
+      "bytes": 3996,
+      "sha256": "11b2901207608bf85df21bf96d592d9864dd33ce0fcd07910fa9c23a63e6a95e"
+    },
+    {
+      "path": "android-app/test/updater_chain_test.dart",
+      "bytes": 15120,
+      "sha256": "4b3217573de06ac7d2e1670e5c05318d69aef5bc544d28913a967d6426ea4521"
+    },
+    {
+      "path": "android-app/test/updater_part_test.dart",
+      "bytes": 2970,
+      "sha256": "b2bbafbff6efa1f5816795a428b98cf52df8f2a3e5f76fb2bd46d067fe2c01fb"
+    },
+    {
+      "path": "android-app/test/version_test.dart",
+      "bytes": 837,
+      "sha256": "dbebbeb80c6a1ce3e1f906336938f291d395a287a8af023fc80a0f1e20b75756"
+    },
+    {
+      "path": "android-app/test/watchdog_core_test.dart",
+      "bytes": 11060,
+      "sha256": "5fa47a1b37f487a67eab8e322ba90c63c2d9f8e09795a64d46a199734f64db7d"
+    },
+    {
+      "path": "android-app/test/webview_cookie_policy_test.dart",
+      "bytes": 1926,
+      "sha256": "5e8067be6f49bccc4c83ba8cc8f4f24ea0cdb10dca9f1ad62761768a3b076ed4"
+    },
+    {
+      "path": "android-app/tool/fixture_server.py",
+      "bytes": 4189,
+      "sha256": "5ef946e59664910d0ee569c37f3d1a8732d88670b03ffd3185059013aad5c289"
+    },
+    {
+      "path": "android-app/tool/fixtures/fixture-login.html",
+      "bytes": 588,
+      "sha256": "aebddc7053c3c71467fa691fd35138fe38c69e14ed921f92a52ae063a7644649"
+    },
+    {
+      "path": "android-app/tool/fixtures/fixture-session.html",
+      "bytes": 702,
+      "sha256": "4a9aca591d08ae531e9cd49df95466e4856101a2242e0ba27103eec3eb42512b"
+    },
+    {
+      "path": "android-app/tool/run_shots.sh",
+      "bytes": 5583,
+      "sha256": "a17407b3ac298f0367d24d53dccc62a06c9947a1454956c986a34fb7faf3ced7"
+    },
+    {
+      "path": "android-app/tools/release_gate.sh",
+      "bytes": 9295,
+      "sha256": "de7bc68a8bd4021d24cb9b8e9299d723d13498da9e9ad2084881d7ff28314ba8"
+    }
+  ]
+}

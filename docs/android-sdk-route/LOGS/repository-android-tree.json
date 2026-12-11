@@ -1,0 +1,12 @@
+{
+  "start_utc": "2026-12-11T16:07:22.178039+00:00",
+  "end_utc": "2026-12-11T16:07:22.180896+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "git",
+    "rev-parse",
+    "HEAD:android-app"
+  ],
+  "command": "git rev-parse HEAD:android-app",
+  "exit_code": 0
+}

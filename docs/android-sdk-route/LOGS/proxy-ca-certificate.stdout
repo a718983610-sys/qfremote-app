@@ -1,0 +1,5 @@
+subject=C=US, ST=California, L=San Francisco, O=OpenAI, LLC, CN=openai.com
+issuer=C=US, ST=California, L=San Francisco, O=OpenAI, LLC, CN=openai.com
+notBefore=Dec  3 21:46:23 2024 GMT
+notAfter=Dec  1 21:46:23 2034 GMT
+sha256 Fingerprint=C7:1B:4D:1E:9D:77:75:C5:38:C6:88:AB:10:CE:A9:CE:41:7D:73:12:E8:98:38:F9:D1:5F:F7:32:56:CD:7F:C3

@@ -1,0 +1,13 @@
+{
+  "start_utc": "2026-12-11T16:06:50.708752+00:00",
+  "end_utc": "2026-12-11T16:06:50.712043+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "git",
+    "switch",
+    "-c",
+    "ci/android-sdk-route"
+  ],
+  "command": "git switch -c ci/android-sdk-route",
+  "exit_code": 0
+}

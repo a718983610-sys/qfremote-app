@@ -1,0 +1,1 @@
+Source changes: 0. Compared all 203 tracked android-app files (2,000,778 bytes) byte-for-byte against d0a08ed3a70fccd26eb278b50bace4c266a77e1f. All equal; zero diff hunks. See LOGS/source-immutability.*. Only docs/android-sdk-route/ is allowed to differ.

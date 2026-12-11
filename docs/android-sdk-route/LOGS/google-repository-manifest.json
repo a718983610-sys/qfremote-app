@@ -1,0 +1,25 @@
+{
+  "start_utc": "2026-12-11T16:06:12.751047+00:00",
+  "end_utc": "2026-12-11T16:06:12.962848+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "curl",
+    "--fail",
+    "--location",
+    "--silent",
+    "--show-error",
+    "--connect-timeout",
+    "20",
+    "--max-time",
+    "60",
+    "--dump-header",
+    "/workspace/work/evidence/google-repository.headers",
+    "--output",
+    "/workspace/work/evidence/repository2-1.xml",
+    "--write-out",
+    "http_code=%{http_code}\\nsize_download=%{size_download}\\nurl_effective=%{url_effective}\\nssl_verify_result=%{ssl_verify_result}\\n",
+    "https://dl.google.com/android/repository/repository2-1.xml"
+  ],
+  "command": "curl --fail --location --silent --show-error --connect-timeout 20 --max-time 60 --dump-header /workspace/work/evidence/google-repository.headers --output /workspace/work/evidence/repository2-1.xml --write-out 'http_code=%{http_code}\\nsize_download=%{size_download}\\nurl_effective=%{url_effective}\\nssl_verify_result=%{ssl_verify_result}\\n' https://dl.google.com/android/repository/repository2-1.xml",
+  "exit_code": 0
+}

@@ -1,0 +1,14 @@
+{
+  "start_utc": "2026-12-11T16:06:23.176980+00:00",
+  "end_utc": "2026-12-11T16:06:23.190484+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "openssl",
+    "verify",
+    "-CAfile",
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/usr/local/share/ca-certificates/environment-proxy-ca.crt"
+  ],
+  "command": "openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt /usr/local/share/ca-certificates/environment-proxy-ca.crt",
+  "exit_code": 0
+}

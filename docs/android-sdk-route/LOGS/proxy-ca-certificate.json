@@ -1,0 +1,19 @@
+{
+  "start_utc": "2026-12-11T16:06:23.118543+00:00",
+  "end_utc": "2026-12-11T16:06:23.136544+00:00",
+  "cwd": "/workspace",
+  "argv": [
+    "openssl",
+    "x509",
+    "-in",
+    "/usr/local/share/ca-certificates/environment-proxy-ca.crt",
+    "-noout",
+    "-subject",
+    "-issuer",
+    "-dates",
+    "-fingerprint",
+    "-sha256"
+  ],
+  "command": "openssl x509 -in /usr/local/share/ca-certificates/environment-proxy-ca.crt -noout -subject -issuer -dates -fingerprint -sha256",
+  "exit_code": 0
+}

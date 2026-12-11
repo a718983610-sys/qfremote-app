@@ -1,0 +1,23 @@
+HTTP/1.1 200 OK
+date: Fri, 11 Dec 2026 16:06:12 GMT
+server: envoy
+
+HTTP/2 200 
+accept-ranges: bytes
+cache-control: no-transform,public,max-age=86400
+content-disposition: attachment
+content-length: 390585
+content-security-policy: default-src 'none'
+content-type: application/xml
+etag: "74a8c1f"
+last-modified: Tue, 08 Dec 2026 23:08:36 GMT
+server: envoy
+vary: Accept-Encoding
+x-content-type-options: nosniff
+x-frame-options: SAMEORIGIN
+x-identity-content-length: 390585
+x-xss-protection: 0
+date: Fri, 11 Dec 2026 16:06:12 GMT
+alt-svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+x-envoy-upstream-service-time: 113
+

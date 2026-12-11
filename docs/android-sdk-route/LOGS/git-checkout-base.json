@@ -1,0 +1,13 @@
+{
+  "start_utc": "2026-12-11T16:06:50.252362+00:00",
+  "end_utc": "2026-12-11T16:06:50.633814+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "git",
+    "switch",
+    "--detach",
+    "d0a08ed3a70fccd26eb278b50bace4c266a77e1f"
+  ],
+  "command": "git switch --detach d0a08ed3a70fccd26eb278b50bace4c266a77e1f",
+  "exit_code": 0
+}

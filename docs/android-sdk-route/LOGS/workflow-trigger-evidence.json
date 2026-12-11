@@ -1,0 +1,13 @@
+{
+  "start_utc": "2026-12-11T16:08:03.433517+00:00",
+  "end_utc": "2026-12-11T16:08:03.439331+00:00",
+  "cwd": "/workspace/work/qfremote-app",
+  "argv": [
+    "rg",
+    "-n",
+    "^(on:|  push:|    branches:|    paths:|  workflow_dispatch:)",
+    ".github/workflows"
+  ],
+  "command": "rg -n '^(on:|  push:|    branches:|    paths:|  workflow_dispatch:)' .github/workflows",
+  "exit_code": 0
+}
