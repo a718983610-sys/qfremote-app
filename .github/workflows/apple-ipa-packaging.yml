@@ -2,7 +2,7 @@ name: Apple C3 unsigned IPA packaging
 
 on:
   push:
-    branches: [ci/apple-ipa-packaging]
+    branches: [ci/apple-c3-ipa-continue]
     paths:
       - .github/workflows/apple-ipa-packaging.yml
       - AppleApp/Distribution/verify_unsigned_ipa.py
