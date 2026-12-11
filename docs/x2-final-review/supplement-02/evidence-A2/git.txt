@@ -1,0 +1,11 @@
+a1d0737867b6c6023ae97f6f84006bec8871cc28 d0a08ed3a70fccd26eb278b50bace4c266a77e1f aaed523079dcf7f0d9f65396dc34296208472c1a A2: record pinned Android toolchain and TLS safety stop; no APK
+
+A	docs/a2-build/A2-REPORT.md
+A	docs/a2-build/Check.java
+A	docs/a2-build/MANIFEST.sha256
+A	docs/a2-build/checks.log
+A	docs/a2-build/cli.log
+A	docs/a2-build/flutter.log
+A	docs/a2-build/install.log
+A	docs/a2-build/jdk.log
+A	docs/a2-build/temurin-tls.log

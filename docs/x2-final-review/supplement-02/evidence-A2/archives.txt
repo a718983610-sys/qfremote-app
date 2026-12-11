@@ -1,0 +1,6 @@
+baf7dcc5a3dbba60fe863bf493a6cf203195621f7786eaa5a1bba02cd0d87dd2  /tmp/a2-flutter-locked.tar.xz
+0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4  /tmp/qfr-a2tools/jdk.tar.gz
+2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/qfr-a2tools/cli.zip
+1581444364 /tmp/a2-flutter-locked.tar.xz
+193630735 /tmp/qfr-a2tools/jdk.tar.gz
+153607504 /tmp/qfr-a2tools/cli.zip
