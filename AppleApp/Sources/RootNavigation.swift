@@ -114,6 +114,7 @@ struct SectionScreen: View {
                 if section == .devices { DeviceEntitlementPanel() }
                 if section == .files { SystemIntegrationPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
+                if section == .membership { ActivityMembershipPanel() }
                 if section == .remote { RemotePanel(assembly: dependencies) }
                 if section == .membership {
                     VStack(alignment: .leading, spacing: 8) {

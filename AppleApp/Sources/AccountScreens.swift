@@ -118,3 +118,22 @@ struct LifecyclePanel: View {
         }
     }
 }
+
+struct ActivityMembershipPanel: View {
+    @EnvironmentObject private var model: AccountPresentation
+    var body: some View {
+        let visibility = ActivityAvailability.evaluate(now: Date(), serverOpen: nil)
+        VStack(alignment: .leading, spacing: 6) {
+            if visibility == .ended {
+                Text("活动已结束")
+            } else {
+                Text("普通邀新与星耀创始者：活动状态待服务端核验，未开放入口。")
+            }
+            Text("积分规则：\(Membership.sevenDayProPoints) 积分兑换 7 天 Pro；服务端兑换接口未接入。")
+            if let account = model.account {
+                let paused = account.reconciledDevices(at: Date()).devices.filter { $0.access == .quotaPaused }.count
+                if paused > 0 { Text("超额访问已暂停：\(paused) 台；保留设备记录。恢复 Pro 后仍需重新核验。") }
+            }
+        }.font(.footnote)
+    }
+}
