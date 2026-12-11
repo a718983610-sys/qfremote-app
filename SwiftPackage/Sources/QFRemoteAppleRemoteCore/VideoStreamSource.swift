@@ -75,11 +75,16 @@ public final class ReplayVideoStreamSource: VideoStreamSourceProtocol {
 
     /// 文件源：读取 Annex B .h264 文件，按接入单元切帧。
     /// bytes 为 Annex B 原样（起始码分隔），供 VideoToolboxRealDecoder.decodeAnnexB 使用。
+    /// D02：关键帧只认 IDR（type 5），SPS 不再作关键帧证明；
+    /// 不含 VCL 的单元不生成样本。
     public init(fileURL: URL, frameRate: Double = 60) throws {
         let data = try Data(contentsOf: fileURL)
         let units = AnnexBParser.accessUnits(data)
-        samples = units.enumerated().map { (offset, nals) in
-            let isKey = nals.contains { AnnexBParser.nalUnitType($0) == 5 || AnnexBParser.nalUnitType($0) == 7 }
+        let vclUnits = units.filter { nals in
+            nals.contains(where: { let t = AnnexBParser.nalUnitType($0); return t == 1 || t == 5 })
+        }
+        samples = vclUnits.enumerated().map { (offset, nals) in
+            let isKey = nals.contains { AnnexBParser.nalUnitType($0) == 5 }
             return VideoSample(
                 sequenceNumber: offset,
                 isKeyFrame: isKey,

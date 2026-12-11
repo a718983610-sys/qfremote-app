@@ -190,12 +190,57 @@ final class RealVideoDecoderTests: XCTestCase {
         return (Double(bSum) / n, Double(gSum) / n, Double(rSum) / n)
     }
 
+    // MARK: - P47-E03/E04 诊断记录（D02 补证：编码数量与 NAL／slice／AU 分布）
+    // 以下 print 输出进 CI 日志，供第 7 轮取 E03（sampleBuffer 数量）与
+    // E04（每帧 NAL 类型与数量、各 slice 图像边界信息、AU 数）证据。
+    // 只记录、不改断言口径；原 12／30／3 期望不变。
+
+    /// 记录编码器 sample buffer 数量、每 buffer 的 sampleCount 与 PTS（E03）。
+    static func logSampleBufferCounts(tag: String, encoder: H264TestEncoder) {
+        print("P47-E03 \(tag): sampleBuffers.count=\(encoder.sampleBuffers.count)")
+        for (index, sampleBuffer) in encoder.sampleBuffers.enumerated() {
+            let sampleCount = CMSampleBufferGetNumSamples(sampleBuffer)
+            let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+            print("P47-E03 \(tag): sampleBuffer[\(index)] sampleCount=\(sampleCount) pts=\(pts)")
+        }
+    }
+
+    /// 记录 Annex B 码流的 NAL 分布与 AU 分组（E04）。
+    static func logNALDistribution(tag: String, annexB: Data) {
+        let nals = AnnexBParser.splitNALUnits(annexB)
+        print("P47-E04 \(tag): NAL count=\(nals.count) types=\(nals.map { AnnexBParser.nalUnitType($0) })")
+        var sps: H264SPSInfo? = nil
+        for nal in nals {
+            if AnnexBParser.nalUnitType(nal) == 7, let parsed = AnnexBParser.parseSPS(nal) {
+                sps = parsed.info
+                print("P47-E04 \(tag): SPS id=\(parsed.spsID) log2MaxFrameNumMinus4=\(parsed.info.log2MaxFrameNumMinus4) picOrderCntType=\(parsed.info.picOrderCntType)")
+                break
+            }
+        }
+        let (units, diagnostics) = AnnexBParser.accessUnitsWithDiagnostics(annexB)
+        print("P47-E04 \(tag): accessUnits count=\(units.count) diagnostics=\(diagnostics)")
+        for (index, unit) in units.enumerated() {
+            var sliceInfo: [String] = []
+            for nal in unit where AnnexBParser.nalUnitType(nal) == 1 || AnnexBParser.nalUnitType(nal) == 5 {
+                if let identity = AnnexBParser.slicePictureIdentity(nal, spsInfo: sps) {
+                    sliceInfo.append("type=\(AnnexBParser.nalUnitType(nal)) firstMB=\(identity.firstMBInSlice) isIDR=\(identity.isIDR) frameNum=\(identity.frameNum.map(String.init) ?? "nil") idrPicId=\(identity.idrPicId.map(String.init) ?? "nil")")
+                } else {
+                    sliceInfo.append("type=\(AnnexBParser.nalUnitType(nal)) UNPARSEABLE")
+                }
+            }
+            print("P47-E04 \(tag): AU[\(index)] types=\(unit.map { AnnexBParser.nalUnitType($0) }) slices=[\(sliceInfo.joined(separator: "; "))]")
+        }
+        let legacy = AnnexBParser.legacyAccessUnitsForDiagnostics(annexB)
+        print("P47-E04 \(tag): legacyAccessUnits count=\(legacy.count)")
+    }
+
     // MARK: - 测试
 
     func testRealDecode_RoundTrip_ProducesPixelBuffers() throws {
         let encoder = try H264TestEncoder(width: 64, height: 48)
         try encoder.encode(frames: 12, keyFrameInterval: 10)
         XCTAssertEqual(encoder.sampleBuffers.count, 12, "encoder must emit one sample buffer per frame")
+        Self.logSampleBufferCounts(tag: "RoundTrip12", encoder: encoder)
         guard let formatDescription = encoder.formatDescription else {
             XCTFail("encoder produced no format description")
             return
@@ -237,6 +282,8 @@ final class RealVideoDecoderTests: XCTestCase {
             XCTFail("encoder produced no Annex B data")
             return
         }
+        Self.logSampleBufferCounts(tag: "AnnexB12", encoder: encoder)
+        Self.logNALDistribution(tag: "AnnexB12", annexB: annexB)
         let units = AnnexBParser.accessUnits(annexB)
         XCTAssertEqual(units.count, 12, "one access unit per encoded frame")
         for (index, unit) in units.enumerated() {
@@ -315,6 +362,8 @@ final class RealVideoDecoderTests: XCTestCase {
             XCTFail("encoder produced no Annex B data")
             return
         }
+        Self.logSampleBufferCounts(tag: "Replay30", encoder: encoder)
+        Self.logNALDistribution(tag: "Replay30", annexB: annexB)
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("p47-replay-\(UUID().uuidString).h264")
         try annexB.write(to: tempURL)
