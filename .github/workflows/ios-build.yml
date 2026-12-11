@@ -90,6 +90,10 @@ jobs:
             ${{ runner.temp }}/apple-unsigned-distribution/*.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Isolated simulator launch smoke (iPhone and iPad)
+        if: ${{ always() && steps.appbuild.outcome == 'success' }}
+        run: |
+          python3 AppleApp/Distribution/smoke_simulator.py "$RUNNER_TEMP/apple-p0-derived/Build/Products/Debug-iphonesimulator/QFRemoteApple.app" "$LOG_DIR/simulator" 2>&1 | tee "$LOG_DIR/simulator-launch.log"
       - name: Upload raw evidence
         if: always()
         uses: actions/upload-artifact@v4
