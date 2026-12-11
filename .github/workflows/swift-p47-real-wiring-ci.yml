@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - ci/p47-iphone-real-wiring
+      - ci/p47-d01-followup
 
 concurrency:
   group: swift-p47-real-wiring-ci-${{ github.ref }}
