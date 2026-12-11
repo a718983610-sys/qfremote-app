@@ -209,7 +209,7 @@ final class RealVideoDecoderTests: XCTestCase {
     static func logNALDistribution(tag: String, annexB: Data) {
         let nals = AnnexBParser.splitNALUnits(annexB)
         print("P47-E04 \(tag): NAL count=\(nals.count) types=\(nals.map { AnnexBParser.nalUnitType($0) })")
-        var sps: H264SPSInfo? = nil
+        var sps: AnnexBParser.H264SPSInfo? = nil
         for nal in nals {
             if AnnexBParser.nalUnitType(nal) == 7, let parsed = AnnexBParser.parseSPS(nal) {
                 sps = parsed.info
