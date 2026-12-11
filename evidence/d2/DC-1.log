@@ -1,0 +1,87 @@
+[PASS] DC-01-tokens-loads — TokenStore,extractToken
+[PASS] DC-01-audit-loads — AuditLog,textDetail,keyDetail,mouseDetail,snapshotDetail
+[PASS] DC-01-notify-loads — Outbox
+[PASS] DC-01-replay-loads — SessionReplay
+[PASS] DC-01-bridge-loads — VERSION=1.1.0
+[PASS] DC-02-tokens.js-builtins-only — fs,path,crypto
+[PASS] DC-02-audit.js-builtins-only — fs,path,crypto
+[PASS] DC-02-notify.js-builtins-only — fs,path,crypto
+[PASS] DC-02-replay.js-builtins-only — fs,path,crypto
+[PASS] DC-02-require-bridge.js
+[PASS] DC-02-require-kvm.js
+[PASS] DC-02-require-ws-client.js
+[PASS] DC-02-require-mc-session.js
+[PASS] DC-02-require-frame-assembler.js
+[PASS] DC-02-require-config.js
+[PASS] DC-02-require-connect-session.js
+[PASS] DC-03-bridge-loads-without-tests-dir — bridge loads standalone, VERSION=1.1.0
+[PASS] DC-03-no-test-dir-reference-in-src — none
+[PASS] DC-04-no-prod-paths-or-env-in-new-modules — none
+[PASS] DC-04-fresh-store-knows-no-token
+[PASS] DC-05a-missing-token-file-refuses-all
+[tokens] token file /tmp/dc05b-U7u4RM/tokens.json is not valid JSON; starting with an empty store (fail-closed)
+[PASS] DC-05b-corrupt-token-file-refuses-all
+[PASS] DC-05c-valid-token-verifies
+[PASS] DC-05c-wrong-token-refuses
+[PASS] DC-05c-revoked-token-refuses
+[PASS] DC-05d-replay-rejects-traversal-sessionId
+[PASS] DC-05e-no-ack-waitAck-false — waitedMs=300
+[PASS] DC-05e-ack-unknown-event-null
+[PASS] DC-05e-real-ack-then-waitAck-true
+node:internal/modules/cjs/loader:1580
+  throw err;
+  ^
+
+Error: Cannot find module './replay'
+Require stack:
+- /tmp/dc05f-src-ZXiq8l/src/bridge.js
+- /tmp/dc05f-src-ZXiq8l/[eval]
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at Module._load (node:internal/modules/cjs/loader:1343:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1686:12)
+    at require (node:internal/modules/helpers:157:16)
+    at Object.<anonymous> (/tmp/dc05f-src-ZXiq8l/src/bridge.js:58:27)
+    at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/tmp/dc05f-src-ZXiq8l/src/bridge.js',
+    '/tmp/dc05f-src-ZXiq8l/[eval]'
+  ]
+}
+
+Node.js v24.24.0
+[PASS] DC-05f-missing-replay-module-blocks-bridge-load — Error: Cannot find module './replay'
+[PASS] DC-06a-audit-redacts-token-and-password — file=audit-2026-12-11.jsonl
+[PASS] DC-06a-audit-find-reads-back
+[PASS] DC-06b-textDetail-no-content — {"textChars":3,"textRedacted":true}
+[PASS] DC-06b-keyDetail-shape
+[PASS] DC-06b-mouseDetail-shape
+[PASS] DC-06b-snapshotDetail-shape — {"jpegBytes":8,"jpegSha256":"5f6e4e3752b17008bd78dcc3d72c963ecdc753185a9f7d1b24c9ec99f60991c3"}
+[PASS] DC-06c-replay-clean-close-complete — anchor=dc8ec3cbccb966ae...
+[PASS] DC-06c-replay-headerHash
+[PASS] DC-06c-replay-files-on-disk
+[PASS] DC-06c-replay-cap-truncates-and-marks-incomplete
+[PASS] DC-06d-observe-token-bound-to-session
+[PASS] DC-06d-revoked-observe-token-refuses
+[PASS] DC-06e-replay-purgeOld-removes-stale-keeps-fresh — {"removed":1,"kept":2}
+[PASS] DC-07-no-network-apis-in-new-modules — none
+--- DC-08 src tree ---
+    audit.js 8770B 57347ab2883a8d93...
+    bridge.js 186485B 0422989aeb8d3f29...
+    config.js 11394B e5f3859ea3f80c67...
+    connect-session.js 19111B 582963c76332f5e8...
+    frame-assembler.js 6220B 00b53294b031f601...
+    kvm.js 102391B 60d36c5150e02455...
+    mc-session.js 6847B 09969fd2145c6392...
+    notify.js 7013B 8dd2c02483cbf08d...
+    replay.js 10009B 8094f360692f5680...
+    tokens.js 7913B 710c61fc3795f43a...
+    ws-client.js 21036B b3ab01f440f8c74e...
+[PASS] DC-08-four-new-modules-in-tree
+[PASS] DC-08-bridge-js-untouched-by-this-line — sha=0422989aeb8d3f29... (recorded in DEPENDENCY-CLOSURE.md)
+
+DC checks: 46 PASS, 0 FAIL

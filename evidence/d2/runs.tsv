@@ -1,0 +1,23 @@
+run	command (cwd: server/assistbridge)	exit	stdout+stderr
+DC-1	timeout 240 node tests/dc-checks.cjs	0	DC-1.log
+REAL-1	MG09_REAL_DEPS=1 timeout 240 node tests/test-mg09-wiring.cjs	1	REAL-1.log
+REAL-2	MG09_REAL_DEPS=1 timeout 240 node tests/test-mg09-wiring.cjs	1	REAL-2.log
+final-mg09-rework2-timeout-1	timeout 240 node tests/test-mg09-rework2-timeout.cjs	1	final-mg09-rework2-timeout-1.log
+final-mg09-rework2-timeout-2	timeout 240 node tests/test-mg09-rework2-timeout.cjs	1	final-mg09-rework2-timeout-2.log
+final-mg09-rework3-strict-1	timeout 240 node tests/test-mg09-rework3-strict.cjs	1	final-mg09-rework3-strict-1.log
+final-mg09-rework3-strict-2	timeout 240 node tests/test-mg09-rework3-strict.cjs	1	final-mg09-rework3-strict-2.log
+final-mg09-rework4-1	timeout 240 node tests/test-mg09-rework4.cjs	1	final-mg09-rework4-1.log
+final-mg09-rework4-2	timeout 240 node tests/test-mg09-rework4.cjs	1	final-mg09-rework4-2.log
+g1-parameter-mapping-1	timeout 240 node tests/test-g1-parameter-mapping.cjs	1	g1-parameter-mapping-1.log
+gap-d-crossline-1	timeout 240 node tests/test-gap-d-crossline.cjs	2	gap-d-crossline-1.log
+gap-d-crossline-2	timeout 240 node tests/test-gap-d-crossline.cjs	2	gap-d-crossline-2.log
+mg09-rework2-timeout-1	timeout 240 node tests/test-mg09-rework2-timeout.cjs	1	mg09-rework2-timeout-1.log
+mg09-rework2-timeout-2	timeout 240 node tests/test-mg09-rework2-timeout.cjs	1	mg09-rework2-timeout-2.log
+mg09-rework3-strict-1	timeout 240 node tests/test-mg09-rework3-strict.cjs	2	mg09-rework3-strict-1.log
+mg09-rework3-strict-2	timeout 240 node tests/test-mg09-rework3-strict.cjs	2	mg09-rework3-strict-2.log
+mg09-rework4-1	timeout 240 node tests/test-mg09-rework4.cjs	1	mg09-rework4-1.log
+mg09-rework4-2	timeout 240 node tests/test-mg09-rework4.cjs	1	mg09-rework4-2.log
+mg09-wiring-1	timeout 240 node tests/test-mg09-wiring.cjs	1	mg09-wiring-1.log
+mg09-wiring-2	timeout 240 node tests/test-mg09-wiring.cjs	1	mg09-wiring-2.log
+u6-abort-1	timeout 240 node tests/test-u6-abort.cjs	0	u6-abort-1.log
+u6-abort-2	timeout 240 node tests/test-u6-abort.cjs	0	u6-abort-2.log

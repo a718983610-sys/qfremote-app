@@ -1,0 +1,19 @@
+== §1 配置值（loadConfig 运行时返回值） ==
+PASS maxSessionMs=1800000（30 分钟） — maxSessionMs=1800000
+PASS leaseMaxMs=600000（10 分钟） — leaseMaxMs=600000
+PASS leaseRenewIntervalMs=60000（60 秒） — leaseRenewIntervalMs=60000
+PASS idleTimeoutMs=120000（120 秒） — idleTimeoutMs=120000
+PASS openHardTimeoutMs=90000（90 秒） — openHardTimeoutMs=90000
+PASS frameFreshnessMs=30000（30 秒） — frameFreshnessMs=30000
+PASS refreshVerifyMs=12000（12 秒） — refreshVerifyMs=12000
+PASS DEFAULTS 与 loadConfig 一致 — DEFAULTS.maxSessionMs=1800000
+== §2 传输层常量（KVM／WS 运行时默认值） ==
+PASS RTT 探针间隔=10000（10 秒） — rttIntervalMs=10000
+PASS RTT 应答期限=8000（8 秒） — rttResponseTimeoutMs=8000
+PASS RTT 死亡门默认关闭 — rttDeathEnabled=false
+PASS WS Ping 间隔=15000（15 秒） — DEFAULT_PING_INTERVAL_MS=15000
+PASS WS Pong 应答期限=10000（10 秒） — DEFAULT_PONG_TIMEOUT_MS=10000
+== §3 加载 bridge.js（G-3 四模块缺失，进程内合成桩注入，不写 src 文件） ==
+PASS bridge.js 可加载（Bridge 导出存在） — typeof Bridge=function
+== §4 _tick 后台节拍实测（约 22 秒） ==
+[bridge] server error listen EPERM: operation not permitted /tmp/g1-verify-HNouZI/bridge.sock

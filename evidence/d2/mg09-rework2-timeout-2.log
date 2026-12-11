@@ -1,0 +1,30 @@
+[FAIL] T01-harness — Error: Cannot find module './connect-session'
+[FAIL] T02-harness — Error: Cannot find module './connect-session'
+[FAIL] T03-harness — Error: Cannot find module './connect-session'
+[FAIL] T04-harness — Error: Cannot find module './connect-session'
+[FAIL] T05-harness — Error: Cannot find module './connect-session'
+[FAIL] T06-harness — Error: Cannot find module './connect-session'
+[FAIL] T07-harness — Error: Cannot find module './connect-session'
+[FAIL] T08-harness — Error: Cannot find module './connect-session'
+[FAIL] T09-harness — Error: Cannot find module './connect-session'
+[FAIL] T10-harness — Error: Cannot find module './connect-session'
+[FAIL] T11-harness — Error: Cannot find module './connect-session'
+[FAIL] T12-harness — Error: Cannot find module './connect-session'
+[FAIL] X01-harness — Error: Cannot find module './connect-session'
+
+=== MG09-R2 timeout suite ===
+T01: FAIL
+T02: FAIL
+T03: FAIL
+T04: FAIL
+T05: FAIL
+T06: FAIL
+T07: FAIL
+T08: FAIL
+T09: FAIL
+T10: FAIL
+T11: FAIL
+T12: FAIL
+X01: FAIL
+checks: PASS=0 FAIL=13 total=13
+failed checks: T01-harness, T02-harness, T03-harness, T04-harness, T05-harness, T06-harness, T07-harness, T08-harness, T09-harness, T10-harness, T11-harness, T12-harness, X01-harness

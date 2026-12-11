@@ -1,0 +1,21 @@
+  R01 open wall=4272ms session=sess_6c71a8b27a890dc2 gen=1
+PASS R01 bridge.js 实际调用原 kvm.connect 并传入有效取消信号 (4487 ms)
+  R02 ackTookMs=3002 deadline-ack=6000
+PASS R02 合法 ACK 之前不消耗连接硬期限 (7464 ms)
+  R03 elapsed=1504ms counts={"login":1,"ctrl":1,"relay":1}
+PASS R03 ACK 后实际遵守统一 90 秒期限（短期限等价验证） (3026 ms)
+  R04 elapsed=232ms loginSocketsClosedEarly=1
+PASS R04 HTTP 认证过程取消作用于底层 (236 ms)
+  R05 elapsed=525ms controlUpgradeSeen=1
+PASS R05 WebSocket 建立过程取消作用于底层 (6028 ms)
+  R06b pair-stage cancel ok, late pair ignored
+PASS R06 Relay 配对及首帧等待可实际取消 (3338 ms)
+  R07 deadline elapsed, late result ignored
+PASS R07 超时或撤权后迟到结果不能建立旧会话 (2806 ms)
+  R08 5 cycles, repeating timers baseline=0 final=0
+PASS R08 重复打开及取消不持续累积监听器或定时器 (1858 ms)
+  R09 gen1=1 gen2=2
+PASS R09 失败后合法新会话不消费旧输入及旧租约 (8762 ms)
+  R10 direct require succeeds with real modules (stub-mode bridge still uses test doubles; end-to-end real check is MG09_REAL_DEPS=1 run)
+PASS R10 四个支持模块实际加载、缺失时安全拒绝 (95 ms)
+[bridge] server error listen EPERM: operation not permitted /tmp/mg09w-QJdOXZ/bridge.sock

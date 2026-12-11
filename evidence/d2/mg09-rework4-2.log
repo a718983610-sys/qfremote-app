@@ -1,0 +1,648 @@
+✖ F01-I01-I02-F02-V01-V04-V05-other-device-does-not-release-A (4.382027ms)
+✖ F01-I05-F02-V02-V03-two-unresolved-allow-unrelated-C (2.614574ms)
+✖ F01-I03-I04-I06-F02-V06-V07-old-settlement-scoped-and-monotone (2.345216ms)
+✖ F02-fenced-and-failed-terminal-never-downgraded-by-late-result (5.254706ms)
+✖ F01-capacity-retains-unknown-and-reclaims-only-released (3.439241ms)
+✖ F03-real-opening-six-stages-send-pending (2.416684ms)
+✖ F03-real-opening-six-stages-hard-deadline (2.152425ms)
+✖ F03-real-opening-six-stages-verification (2.441943ms)
+✖ F03-real-opening-six-stages-post-settle (3.084475ms)
+✖ F03-real-opening-six-stages-shared (2.655276ms)
+✖ F03-real-opening-six-stages-late-reject (2.318466ms)
+✖ F03-pre-abort-does-not-enqueue-or-send (2.600773ms)
+✖ F06-V01-tick-deadline-remains-504-not-session-replaced (2.07652ms)
+✖ F06-V02-V03-tick-and-repeat-close-cannot-double-account (2.059284ms)
+✖ F06-V05-same-Bridge-original-health-limit-still-needsReview (2.01056ms)
+✖ F08-502-generation-bind-failed (3.307702ms)
+✖ F08-502-input-channel-missing (4.326773ms)
+✖ F08-502-before-flush-not-installed (5.484383ms)
+✖ F08-502-snapshot-generation-mismatch (3.632533ms)
+✖ F08-502-kvm-connect-failed (3.649008ms)
+✖ F06-V04-old-tick-refresh-result-cannot-touch-new-live-session (3.872005ms)
+✖ F03-full-real-MC-to-refresh-refresh-send (4.46376ms)
+✖ F03-full-real-MC-to-refresh-post-settle (4.126921ms)
+✖ F08-generation-bind-readback-mismatch-second-outlet (3.841609ms)
+✖ F03-send-abort-retains-original-refresh-attempt-identity (3.882141ms)
+✖ F05-controlled-LATE-A-success (5.586748ms)
+✖ F05-controlled-LATE-B-reject (3.86828ms)
+✖ F05-controlled-LATE-C-callbacks (4.294724ms)
+✖ F01-original-resource-identity-survives-reused-sessionId-generation (3.859376ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 0
+ℹ fail 29
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 107.089712
+
+✖ failing tests:
+
+test at tests/test-mg09-rework4.cjs:18:1
+✖ F01-I01-I02-F02-V01-V04-V05-other-device-does-not-release-A (4.382027ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-xexFya/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-xexFya/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-xexFya/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:27:1
+✖ F01-I05-F02-V02-V03-two-unresolved-allow-unrelated-C (2.614574ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-0iy5St/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-0iy5St/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-0iy5St/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:34:1
+✖ F01-I03-I04-I06-F02-V06-V07-old-settlement-scoped-and-monotone (2.345216ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-bvFzNO/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-bvFzNO/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-bvFzNO/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:42:1
+✖ F02-fenced-and-failed-terminal-never-downgraded-by-late-result (5.254706ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-4D3KuQ/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-4D3KuQ/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-4D3KuQ/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:48:1
+✖ F01-capacity-retains-unknown-and-reclaims-only-released (3.439241ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-xQsuki/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-xQsuki/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-xQsuki/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:64:108
+✖ F03-real-opening-six-stages-send-pending (2.416684ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-M48DHS/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-M48DHS/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-M48DHS/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:64:108
+✖ F03-real-opening-six-stages-hard-deadline (2.152425ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-ibmgBy/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-ibmgBy/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-ibmgBy/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:64:108
+✖ F03-real-opening-six-stages-verification (2.441943ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-FB9Hbs/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-FB9Hbs/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-FB9Hbs/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:64:108
+✖ F03-real-opening-six-stages-post-settle (3.084475ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-iPfI9E/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-iPfI9E/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-iPfI9E/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:64:108
+✖ F03-real-opening-six-stages-shared (2.655276ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-NONiNl/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-NONiNl/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-NONiNl/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:64:108
+✖ F03-real-opening-six-stages-late-reject (2.318466ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-c9fhcp/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-c9fhcp/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-c9fhcp/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:79:1
+✖ F03-pre-abort-does-not-enqueue-or-send (2.600773ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-q1xyA0/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-q1xyA0/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-q1xyA0/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:83:1
+✖ F06-V01-tick-deadline-remains-504-not-session-replaced (2.07652ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-5cDu3W/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-5cDu3W/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-5cDu3W/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:88:1
+✖ F06-V02-V03-tick-and-repeat-close-cannot-double-account (2.059284ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-dNAaUQ/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-dNAaUQ/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-dNAaUQ/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:93:1
+✖ F06-V05-same-Bridge-original-health-limit-still-needsReview (2.01056ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-dqIpP6/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-dqIpP6/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-dqIpP6/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:97:153
+✖ F08-502-generation-bind-failed (3.307702ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-jT5koL/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-jT5koL/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-jT5koL/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:97:153
+✖ F08-502-input-channel-missing (4.326773ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-hRQpOT/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-hRQpOT/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-hRQpOT/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:97:153
+✖ F08-502-before-flush-not-installed (5.484383ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-EzdGxL/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-EzdGxL/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-EzdGxL/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:97:153
+✖ F08-502-snapshot-generation-mismatch (3.632533ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-IfJhvR/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-IfJhvR/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-IfJhvR/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:97:153
+✖ F08-502-kvm-connect-failed (3.649008ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-ekCJuq/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-ekCJuq/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-ekCJuq/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:108:1
+✖ F06-V04-old-tick-refresh-result-cannot-touch-new-live-session (3.872005ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-1PmJPg/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-1PmJPg/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-1PmJPg/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:114:51
+✖ F03-full-real-MC-to-refresh-refresh-send (4.46376ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-ULnFmg/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-ULnFmg/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-ULnFmg/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:114:51
+✖ F03-full-real-MC-to-refresh-post-settle (4.126921ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-HBAMIB/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-HBAMIB/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-HBAMIB/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:134:1
+✖ F08-generation-bind-readback-mismatch-second-outlet (3.841609ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-Nt4NBB/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-Nt4NBB/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-Nt4NBB/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:138:1
+✖ F03-send-abort-retains-original-refresh-attempt-identity (3.882141ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-j5xQgM/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-j5xQgM/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-j5xQgM/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:143:58
+✖ F05-controlled-LATE-A-success (5.586748ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-MW7Zh0/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-MW7Zh0/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-MW7Zh0/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:143:58
+✖ F05-controlled-LATE-B-reject (3.86828ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-McxiKM/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-McxiKM/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-McxiKM/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:143:58
+✖ F05-controlled-LATE-C-callbacks (4.294724ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-RbqbYL/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-RbqbYL/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-RbqbYL/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }
+
+test at tests/test-mg09-rework4.cjs:163:1
+✖ F01-original-resource-identity-survives-reused-sessionId-generation (3.859376ms)
+  Error: Cannot find module './connect-session'
+  Require stack:
+  - /tmp/mg09r3-mPSpCL/src/bridge.js
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+  - /workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1343:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1686:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/tmp/mg09r3-mPSpCL/src/bridge.js:48:28)
+      at Module._compile (node:internal/modules/cjs/loader:1941:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/tmp/mg09r3-mPSpCL/src/bridge.js', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework3-strict.cjs', '/workspace/scratch/28dce34a6ef9/ljfollowup/work/d2/server/assistbridge/tests/test-mg09-rework4.cjs' ]
+  }

@@ -1,0 +1,182 @@
+diff --git a/server/assistbridge/src/bridge.js b/server/assistbridge/src/bridge.js
+index 8702fed..6db01cf 100644
+--- a/server/assistbridge/src/bridge.js
++++ b/server/assistbridge/src/bridge.js
+@@ -45,6 +45,7 @@
+ //  - _refreshHealthFromKvm 不动（U-3 生产者属 GAP-B）；门禁第 5 项消费
+ //    sess.transportHealth === 'HEALTHY'，U-3 未补前恒拒，见报告。
+ const http = require('http');
++const { ConnectSession } = require('./connect-session');
+ const net = require('net');
+ const fs = require('fs');
+ const path = require('path');
+@@ -936,7 +937,7 @@ class Bridge {
+             sess._timeline.T03 = connectDeadlineMono;
+             // 每 opening 一个 AbortController：期限到点、会话被关闭／撤销／
+             // 替换时 abort，kvm.connect 全程消费同一 signal。
+-            const openCtl = new AbortController();
++            const openCtl = ConnectSession.cancellation(null);
+             sess._openController = openCtl;
+             // MG-09 rework 2 (REV.2 §3.1/§5.1, dual-layer deadline):
+             // Layer 1 (actual abort, unchanged): the timer aborts the
+diff --git a/server/assistbridge/src/connect-session.js b/server/assistbridge/src/connect-session.js
+index a733231..2bd2511 100644
+--- a/server/assistbridge/src/connect-session.js
++++ b/server/assistbridge/src/connect-session.js
+@@ -61,6 +61,18 @@ function parseVisibleNodes(nodesMsg) {
+ }
+ 
+ class ConnectSession {
++    // Shared cancellation lifecycle; does not establish a transport or confer authority.
++    static cancellation(parent, onCancel = () => {}, mapReason = r => r) {
++        const c = new AbortController();
++        const abort = r => { if (!c.signal.aborted) { try { onCancel(); } finally { c.abort(r); } } };
++        const receive = () => abort(mapReason(parent.reason));
++        if (parent) {
++            if (parent.aborted) receive();
++            else parent.addEventListener('abort', receive, { once: true });
++        }
++        return { signal: c.signal, abort, detach() { if (parent) parent.removeEventListener('abort', receive); } };
++    }
++
+     constructor({ nodeid, creds, base = null, onEvent = null } = {}) {
+         if (!nodeid) throw new Error('ConnectSession: nodeid required');
+         if (!creds || !creds.user || !creds.pass) throw new Error('ConnectSession: creds {user, pass} required');
+@@ -132,12 +144,11 @@ class ConnectSession {
+         if (this._attempt) { await this._cleanupAttempt(this._attempt); this._attempt = null; this.ctrl = null; this.relay = null; }
+ 
+         const external = opts.signal || null;
+-        const controller = new AbortController();
++        const controller = ConnectSession.cancellation(external, undefined, abortError);
+         const attempt = {
+             controller, cleanedUp: false, waiters: new Set(),
+             ctrlPing: null, ctrl: null, relay: null,
+             cookieHeader: '', authCookie: '', relayCookie: '',
+-            onExternalAbort: null,
+         };
+         this._attempt = attempt;
+         this.generation += 1;
+@@ -145,10 +156,6 @@ class ConnectSession {
+         this.paired = false; this.ctrlClosed = false;
+         this._setState('CONNECTING');
+ 
+-        if (external) {
+-            if (external.aborted) { controller.abort(abortError(external.reason)); }
+-            else { attempt.onExternalAbort = () => controller.abort(abortError(external.reason)); external.addEventListener('abort', attempt.onExternalAbort, { once: true }); }
+-        }
+         // abort 瞬间拒绝全部在途等待（authcookie／nodes／配对）：取消必须立即
+         // 生效，不得等等待自身的超时到点才结算。
+         controller.signal.addEventListener('abort', () => {
+@@ -212,14 +219,14 @@ class ConnectSession {
+             this._throwIfAborted(signal);
+ 
+             clearTimeout(deadlineTimer);
+-            if (external && attempt.onExternalAbort) external.removeEventListener('abort', attempt.onExternalAbort);
++            controller.detach();
+             this.paired = true;
+             this._setState('LIVE');
+             this._log('connected', { generation: this.generation, nodesSeen: this.nodesSeen.length });
+             return this;
+         } catch (e) {
+             clearTimeout(deadlineTimer);
+-            if (external && attempt.onExternalAbort) external.removeEventListener('abort', attempt.onExternalAbort);
++            controller.detach();
+             const aborted = isAbortError(e) || signal.aborted;
+             // 取消与失败都走同一全量回收：不得留下半开状态（裁决 §8.3②）。
+             await this._cleanupAttempt(attempt);
+diff --git a/server/assistbridge/src/kvm.js b/server/assistbridge/src/kvm.js
+index 91acc91..d811032 100644
+--- a/server/assistbridge/src/kvm.js
++++ b/server/assistbridge/src/kvm.js
+@@ -70,6 +70,7 @@ function waitOpeningSignal(value, signal) {
+     });
+ }
+ const crypto = require('crypto');
++const { ConnectSession } = require('./connect-session');
+ const mc = require('./mc-session');
+ const wsmod = require('./ws-client');
+ const { performance } = require('perf_hooks');
+@@ -754,8 +755,6 @@ class KvmSession {
+         const base = opts.base || this._base || null;
+         // 本次尝试的内部取消源：外部 signal + 统一期限二者任一触发即
+         // abort。全部底层调用与等待只消费这一个 signal。
+-        const ctl = new AbortController();
+-        const signal = ctl.signal;
+         const remainingMs = () => deadlineMonoMs == null ? Infinity : Math.max(0, deadlineMonoMs - nowMonoMs());
+         const stageBudget = (capMs) => Math.max(0, Math.min(capMs, remainingMs()));
+         const abortError = (reason) => {
+@@ -776,15 +775,12 @@ class KvmSession {
+         // R3：置位须与 ctl.abort 同步（abortConnect），不得等到 connect()
+         // 的 catch 跑 cleanupAttempt() 才置位——桥 R3-01 解耦后 504 先回、
+         // 清理后置，迟到配对信号会在窗口内被接受（接线 R07 实证）。
+-        const abortConnect = (err) => { this._connectDead = true; ctl.abort(err); };
+         this._connectDead = false;
++        const ctl = ConnectSession.cancellation(externalSignal, () => { this._connectDead = true; }, abortError);
++        const signal = ctl.signal;
++        const abortConnect = ctl.abort;
+         this._connectSeq = (this._connectSeq || 0) + 1;
+         const connectSeq = this._connectSeq;
+-        if (externalSignal) {
+-            if (externalSignal.aborted) abortConnect(abortError(externalSignal.reason));
+-            else this._onExternalAbort = () => abortConnect(abortError(externalSignal.reason));
+-        }
+-        if (this._onExternalAbort && externalSignal) externalSignal.addEventListener('abort', this._onExternalAbort, { once: true });
+         let deadlineTimer = null;
+         if (deadlineMonoMs != null) {
+             const d = remainingMs();
+@@ -799,7 +795,7 @@ class KvmSession {
+         // 解除外部 signal 监听、置迟到守卫、清空通道引用。
+         const cleanupAttempt = () => {
+             if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = null; }
+-            if (externalSignal && this._onExternalAbort) { try { externalSignal.removeEventListener('abort', this._onExternalAbort); } catch (e) {} this._onExternalAbort = null; }
++            ctl.detach();
+             this._connectDead = true;
+             if (this.ctrlPing) { clearInterval(this.ctrlPing); this.ctrlPing = null; }
+             this._stopRtt();
+@@ -913,7 +909,7 @@ class KvmSession {
+             // moves capture their creation-time inputEpoch (contract §1.4).
+             this.input = new InputChannel((buf) => this.relay.sendBinary(buf), { throttleMs: this.throttleMs, screenW: this.screenW, screenH: this.screenH, unicodeLE: this.unicodeLE, epochProvider: this._getInputEpoch });
+             if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = null; }
+-            if (externalSignal && this._onExternalAbort) { try { externalSignal.removeEventListener('abort', this._onExternalAbort); } catch (e) {} this._onExternalAbort = null; }
++            ctl.detach();
+             this._log('connected', { screenW: this.screenW, screenH: this.screenH, nodesSeen: this.nodesSeen.length });
+             return this;
+         } catch (e) {
+diff --git a/server/assistbridge/tests/test-gap-d-crossline.cjs b/server/assistbridge/tests/test-gap-d-crossline.cjs
+index 2e97b15..d37c300 100644
+--- a/server/assistbridge/tests/test-gap-d-crossline.cjs
++++ b/server/assistbridge/tests/test-gap-d-crossline.cjs
+@@ -62,6 +62,7 @@ const SUPPORT = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
+ function buildRun(srcDir, supportDir) { // A2: support defaults to srcDir
+     supportDir = supportDir || srcDir;
+     const run = fs.mkdtempSync(path.join(os.tmpdir(), 'gapd-run-'));
++    if (srcDir === CANDIDATE) fs.copyFileSync(path.join(srcDir, 'connect-session.js'), path.join(run, 'connect-session.js'));
+     for (const f of CAND_FILES) fs.copyFileSync(path.join(srcDir, f), path.join(run, f));
+     for (const f of SUPPORT) {
+         const p = path.join(supportDir, f);
+diff --git a/server/assistbridge/tests/test-mg09-rework2-timeout.cjs b/server/assistbridge/tests/test-mg09-rework2-timeout.cjs
+index c4d73a1..eefe90b 100644
+--- a/server/assistbridge/tests/test-mg09-rework2-timeout.cjs
++++ b/server/assistbridge/tests/test-mg09-rework2-timeout.cjs
+@@ -69,7 +69,7 @@ const CANDIDATE = findCandidate();
+ if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); process.exit(2); }
+ 
+ // Real dependency modules (same list as the GAP-D cross-line suite).
+-const CAND_FILES = ['bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
++const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
+ const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/server/assistbridge/tests/test-mg09-rework3-strict.cjs b/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+index a5a0f77..5853b84 100644
+--- a/server/assistbridge/tests/test-mg09-rework3-strict.cjs
++++ b/server/assistbridge/tests/test-mg09-rework3-strict.cjs
+@@ -93,7 +93,7 @@ const CANDIDATE = findCandidate();
+ if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); process.exit(2); }
+ 
+ // Real dependency modules (same list as the GAP-D cross-line suite).
+-const CAND_FILES = ['bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
++const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
+ const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
+ 
+ // ---------------------------------------------------------------------------
