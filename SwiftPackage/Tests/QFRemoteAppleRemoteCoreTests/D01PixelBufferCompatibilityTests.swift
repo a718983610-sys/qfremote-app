@@ -73,17 +73,36 @@ final class D01PixelBufferCompatibilityTests: XCTestCase {
     }
 
     func testIncompatibleFormat_RecordsActualFailureWithoutSuccessCounts() throws {
-        var incompatible: CVPixelBuffer?
+        // CI9 mapped this real IOSurface-backed OneComponent8 on both Apple runners.
+        var oneComponent: CVPixelBuffer?
         let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]]
         let createStatus = CVPixelBufferCreate(kCFAllocatorDefault, 8, 8,
-            kCVPixelFormatType_OneComponent8, attrs as CFDictionary, &incompatible)
+            kCVPixelFormatType_OneComponent8, attrs as CFDictionary, &oneComponent)
         XCTAssertEqual(createStatus, kCVReturnSuccess)
-        let buffer = try XCTUnwrap(incompatible)
+        let buffer = try XCTUnwrap(oneComponent)
         let renderer = try XCTUnwrap(MetalTextureRenderer())
-        print("P47_D01_BUFFER_CASE unsupported_one_component_input")
-        XCTAssertNil(renderer.upload(pixelBuffer: buffer))
-        let diagnostic = try XCTUnwrap(renderer.lastUploadDiagnostic)
-        XCTAssertEqual(diagnostic.pixelFormat, kCVPixelFormatType_OneComponent8)
+        print("P47_D01_BUFFER_CASE mapped_one_component_input")
+        let texture = try XCTUnwrap(renderer.upload(pixelBuffer: buffer))
+        defer { renderer.discardUpload(texture) }
+        let mapped = try XCTUnwrap(renderer.lastUploadDiagnostic)
+        XCTAssertEqual(mapped.pixelFormat, kCVPixelFormatType_OneComponent8)
+        XCTAssertEqual(mapped.cvReturn, kCVReturnSuccess)
+        XCTAssertTrue(mapped.hasCVMetalTexture)
+        XCTAssertTrue(mapped.hasMTLTexture)
+        XCTAssertEqual(mapped.stage, .mapped)
+        XCTAssertEqual(renderer.uploadedCount, 1)
+        XCTAssertEqual(renderer.renderedCount, 0)
+
+        // Exercise the real cache failure separately, using the legacy non-IOSurface input.
+        let legacy = try XCTUnwrap(Self.makeLegacyPixelBuffer(b: 0, g: 0, r: 255))
+        XCTAssertNil(CVPixelBufferGetIOSurface(legacy))
+        let failedRenderer = try XCTUnwrap(MetalTextureRenderer())
+        print("P47_D01_BUFFER_CASE legacy_without_iosurface_failure")
+        XCTAssertNil(failedRenderer.upload(pixelBuffer: legacy))
+        let diagnostic = try XCTUnwrap(failedRenderer.lastUploadDiagnostic)
+        XCTAssertEqual(diagnostic.pixelFormat, kCVPixelFormatType_32BGRA)
+        XCTAssertFalse(diagnostic.hasIOSurface)
+        XCTAssertFalse(diagnostic.hasMTLTexture)
         XCTAssertNotEqual(diagnostic.stage, .mapped)
         if diagnostic.cvReturn != kCVReturnSuccess {
             XCTAssertEqual(diagnostic.stage, .mappingFailed)
@@ -92,8 +111,8 @@ final class D01PixelBufferCompatibilityTests: XCTestCase {
         } else {
             XCTAssertEqual(diagnostic.stage, .metalTextureMissing)
         }
-        XCTAssertEqual(renderer.uploadedCount, 0)
-        XCTAssertEqual(renderer.renderedCount, 0)
+        XCTAssertEqual(failedRenderer.uploadedCount, 0)
+        XCTAssertEqual(failedRenderer.renderedCount, 0)
     }
 
     func testRenderFailure_DoesNotCountAndCanRetryBeforeSubmission() throws {
