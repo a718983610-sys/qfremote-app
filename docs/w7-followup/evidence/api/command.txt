@@ -1,0 +1,1 @@
+node --test --test-reporter=tap server/ext/tests/w7-api-followup.test.js

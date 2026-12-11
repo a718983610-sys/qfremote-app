@@ -406,7 +406,7 @@ async function showAuthor(account) {
 }
 
 async function showMy() {
-  var d = await api('/my');
+  var d = await api('/my');var notices=await api('/my-governance-notices');
   document.getElementById('myStats').textContent = d.stats ? ('帖子 ' + d.stats.posts + ' · 回复 ' + d.stats.replies + ' · 获赞 ' + d.stats.likesReceived + ' · 总浏览 ' + d.stats.viewsReceived) : '';
   var el = document.getElementById('myList');
   var html = (d.posts || []).map(function (p) {
@@ -416,6 +416,8 @@ async function showMy() {
     var head = r.postGone ? '原帖已删除' : ('回复《<span class="link" data-open="' + r.postId + '">' + esc(r.postTitle || '') + '</span>》');
     return '<div class="reply"><div class="meta">' + head + ' · ' + fmt(r.createdAt) + statusTag(r) + ' · <span class="mini" data-delrep2="' + r.id + '">删除</span></div><div class="b">' + esc(r.body.slice(0, 100)) + '</div></div>';
   }).join('');
+  (notices.deletions||[]).forEach(function(n){html+='<div class="reply">管理删除 '+esc(n.type)+' '+esc(n.id)+' · '+fmt(n.at)+' · '+esc(n.reason)+'。账号与违规计数不变；如有异议，请凭内容编号向客服申诉。</div>';});
+  (notices.appeals||[]).forEach(function(n){html+='<div class="reply">申诉 '+esc(n.id)+' · '+esc(n.state)+' · '+esc(n.receipt||'待处理')+'</div>';});
   el.innerHTML = html || '<div class="meta">您尚未发布过帖子。</div>';
   el.querySelectorAll('.post').forEach(function (n) { n.onclick = function () { openPost(n.dataset.id); }; });
   el.querySelectorAll('[data-open]').forEach(function (n) { n.onclick = function () { openPost(n.dataset.open); }; });
@@ -447,6 +449,7 @@ async function showAdmin() {
       '<button class="btn small danger" data-no="' + type + ':' + x.id + '">驳回</button><button class="btn small danger" data-moddelete="' + type + ':' + x.id + '">软删除</button></div></div>';
   }
   var html = '<h3 class="sec">待审帖子（' + (d.pendingPosts || []).length + '）</h3>' + (d.pendingPosts || []).map(function (x) { return item(x, 'post'); }).join('');
+  html += '<h3 class="sec">全部内容</h3>'+(d.allContent||[]).map(function(x){return '<div>'+esc(x.type)+' '+esc(x.id)+' · '+esc(x.author)+' · '+esc(x.status)+(x.deleted?' · 已删除':' <button class="btn small danger" data-moddelete="'+esc(x.type)+':'+esc(x.id)+'">软删除</button>')+'</div>';}).join('');
   html += '<h3 class="sec">待审回复（' + (d.pendingReplies || []).length + '）</h3>' + (d.pendingReplies || []).map(function (x) { return item(x, 'reply'); }).join('');
   html += '<h3 class="sec">封禁连带不可见（' + (d.banHidden || []).length + '）</h3>' + (d.banHidden || []).map(function (x) {
     return '<div class="reply"><div class="meta">' + x.type + ' · ' + esc(x.author) + '</div><div class="b">' + esc((x.title ? x.title + ' ' : '') + x.body) + '</div>' +
@@ -461,7 +464,7 @@ async function showAdmin() {
   el.querySelectorAll('[data-no]').forEach(function (b) { b.onclick = async function () { var p = b.dataset.no.split(':'); await api('/admin/review', { method: 'POST', body: JSON.stringify({ type: p[0], id: p[1], decision: 'reject' }) }); showAdmin(); }; });
   el.querySelectorAll('[data-restore]').forEach(function (b) { b.onclick = async function () { var p = b.dataset.restore.split(':'); await api('/admin/restore', { method: 'POST', body: JSON.stringify({ type: p[0], id: p[1] }) }); showAdmin(); }; });
   el.querySelectorAll('[data-unmute]').forEach(function (b) { b.onclick = async function () { await api('/admin/mute', { method: 'POST', body: JSON.stringify({ username: b.dataset.unmute, mode: 'clear' }) }); showAdmin(); }; });
-  el.querySelectorAll('[data-moddelete]').forEach(function(b){ b.onclick=async function(){if(!confirm('确认软删除此内容？驳回计数将保留。'))return;var p=b.dataset.moddelete.split(':');var r=await api('/admin/delete',{method:'POST',body:JSON.stringify({type:p[0],id:p[1]})});if(!r.ok)alert(r.msg||'删除失败');else showAdmin();};});
+  el.querySelectorAll('[data-moddelete]').forEach(function(b){ b.onclick=async function(){if(!confirm('确认软删除此内容？驳回计数将保留。'))return;var reason=prompt('删除原因（将通知作者）');if(!reason)return;var p=b.dataset.moddelete.split(':');var r=await api('/admin/delete',{method:'POST',body:JSON.stringify({type:p[0],id:p[1],reason:reason})});if(!r.ok)alert(r.msg||'删除失败');else showAdmin();};});
   document.getElementById('adminCard').classList.toggle('hidden');
 }
 

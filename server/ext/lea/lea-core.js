@@ -1528,6 +1528,9 @@ function createLeaCore(opts) {
       const e = new Error('LEA key generation requires muse.execute grant');
       e.code = 'QFR_MUSE_NOT_AUTHORIZED'; throw e;
     }
+    if (selfService && optsGen.scopes !== undefined && (!Array.isArray(optsGen.scopes) || !optsGen.scopes.length)) {
+      throw Object.assign(new Error('explicit scopes must be a nonempty list'), {code:'VALIDATION'});
+    }
     const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length ? optsGen.scopes : ['muse.execute'];
     if (wantScopes.some(x => !['muse.execute', DANGEROUS_SCOPE].includes(x))) {
       const e = new Error('invalid scope'); e.code = 'VALIDATION'; throw e;
@@ -1536,8 +1539,12 @@ function createLeaCore(opts) {
       const e = new Error('dangerous scope requires explicit authorization');
       e.code = 'QFR_SCOPE_DENIED'; e.reason = 'dangerous-scope'; throw e;
     }
-    if (selfService && (!Number.isFinite(optsGen.expires_in_days) || optsGen.expires_in_days <= 0) && optsGen.confirmPermanent !== true) {
-      const e = new Error('choose a positive lifetime or explicitly confirm permanent'); e.code = 'VALIDATION'; throw e;
+    if (selfService) {
+      const days = optsGen.expires_in_days;
+      const permanent = optsGen.confirmPermanent === true;
+      if (permanent ? days !== undefined : (!Number.isSafeInteger(days) || days <= 0 || !Number.isSafeInteger(now() + days * 86400000))) {
+        throw Object.assign(new Error('choose exactly one finite whole-day lifetime or permanent duration'), {code:'VALIDATION'});
+      }
     }
     // DC-A-1：device_scope 为空时不得再发 binding_epoch 0 的死钥——
     // 控制台 UI 生成 Key 从不传 device_id，此前发出的 Key 表面 active、

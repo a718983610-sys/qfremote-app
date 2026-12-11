@@ -1,0 +1,7 @@
+{
+  "argv": [
+    "node",
+    "server/ext/lea/test/test-lea.js"
+  ],
+  "exit_code": 0
+}

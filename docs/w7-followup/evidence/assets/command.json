@@ -1,0 +1,7 @@
+{
+  "argv": [
+    "node",
+    "server/webapp/tests/lint-versioned-assets.mjs"
+  ],
+  "exit_code": 0
+}

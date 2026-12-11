@@ -57,6 +57,9 @@ function createDeletionCoordinator({ dir, owner, authority, now = Date.now }) {
     if (digest(snap) !== p.digest) fail('PLAN_CHANGED');
     const latest = load(); const current = latest.plans[p.id];
     if (current.operationId) return { operationId: current.operationId, already: true };
+    // Concurrent independently issued preflight plans must join the same operation.
+    const existing = Object.values(latest.operations).find(o => o.stableId === p.stableId && o.state !== 'CANCELED');
+    if (existing) { current.operationId = existing.id; save(latest); return { operationId: existing.id, already: true }; }
     const id = crypto.randomUUID();
     latest.operations[id] = { id, stableId: p.stableId, state: 'AUTHORIZATION_REVOCATION_PENDING', operator: actor.user, planId: p.id, reason: String(input.reason).slice(0, 500), authorityBasis: String(input.authorityBasis).slice(0, 500), createdAt: now(), recoveryUntil: input.immediatePersonalDeletion === true ? now() : now() + 7 * DAY, results: {}, irreversible: false };
     current.operationId = id; save(latest);
@@ -103,7 +106,7 @@ function createDeletionCoordinator({ dir, owner, authority, now = Date.now }) {
       if (!o || o.irreversible || now() >= o.recoveryUntil || o.state === 'CANCELED') fail('RESTORE_FORBIDDEN');
       const r = await authority.restore({ stableId: o.stableId, operationId: id, idempotencyKey: id + ':restore', restoreOldAuthorization: false });
       if (!r || r.ok !== true || r.oldAuthorizationRestored !== false || !r.receiptId) fail('RESTORE_UNCONFIRMED');
-      o.state = 'CANCELED'; o.restoredAt = now(); o.restoreReceipt = r.receiptId; save(s); return view(o);
+      const latest = load(); const restored = latest.operations[id]; restored.state = 'CANCELED'; restored.restoredAt = now(); restored.restoreReceipt = r.receiptId; save(latest); return view(restored);
     } finally { busy.delete(id); }
   }
   function view(o) { return { operationId: o.id, state: o.state, results: o.results, recoveryUntil: o.recoveryUntil, failure: o.failure || null }; }

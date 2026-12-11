@@ -876,6 +876,14 @@ function createLeaRoutes(core, channel, deps) {
     if (deviceScope && typeof core.isValidDeviceIdFormat === 'function' && !core.isValidDeviceIdFormat(deviceScope)) {
       return fail(res, 400, ERR.VALIDATION, 'device_id 格式非法。');
     }
+    if (deps.selfServiceAuthorization === true && body.scopes !== undefined &&
+        (!Array.isArray(body.scopes) || !body.scopes.length || body.scopes.some(s => s !== 'muse.execute' && s !== DANGEROUS_SCOPE))) {
+      return fail(res, 400, ERR.VALIDATION, '请选择有效操作范围。');
+    }
+    if (deps.selfServiceAuthorization === true && body.expires_in_days !== undefined &&
+        !Number.isSafeInteger(body.expires_in_days)) {
+      return fail(res, 400, ERR.VALIDATION, '有效天数须为整数。');
+    }
     const scopes = Array.isArray(body.scopes) ? body.scopes.filter((s) => s === 'muse.execute' || s === DANGEROUS_SCOPE) : ['muse.execute'];
     // H06：dangerous scope 须站长先授 dangerous 授权（/grants），自助选即
     // 403；无 muse.execute 授权时生成 Key 亦拒绝（core.generateKey 同拦，

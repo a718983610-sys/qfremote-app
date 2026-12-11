@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "node",
+    "-e",
+    "const fs=require('fs'),vm=require('vm'),cp=require('child_process');for(const f of process.argv.slice(1)){if(f.endsWith('.html')){for(const m of fs.readFileSync(f,'utf8').matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/g))new vm.Script(m[1]);}else cp.execFileSync(process.execPath,['--check',f]);console.log(f,'PASS')}",
+    "server/ext/account-deletion/coordinator.js",
+    "server/ext/account-deletion/http.js",
+    "server/ext/lea/lea-core.js",
+    "server/ext/lea/lea-routes.js",
+    "server/ext/page.js",
+    "server/ext/server.js",
+    "server/ext/tests/w7-api-followup.test.js",
+    "server/ext/tests/w7-deletion-followup.test.js",
+    "server/ext/tests/w7-governance-followup.test.js",
+    "server/forum/forum.html",
+    "server/forum/governance.js",
+    "server/forum/rejection-ledger.js",
+    "server/forum/server.js"
+  ],
+  "exit_code": 0
+}

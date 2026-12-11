@@ -33,6 +33,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const pointsCore = require('./points-core');
 const { adminPageHtml } = require('./page');
+const { createDeletionHttp } = require('./account-deletion/http');
 // ===== 许可核心（阶段 C-2）：单一数据源 /opt/qfremote-license/，本进程为唯一写者 =====
 let _licCoreMod, _licPagesMod;
 try { _licCoreMod = require('./license-core'); _licPagesMod = require('./license-pages'); }
@@ -3234,6 +3235,12 @@ const server = http.createServer(async (req, res) => {
         if (p === '/admin') return forbiddenPage(res);
         return sendJson(res, 403, { ok: false, msg: '只有站长账号可以进行这个操作。' });
       }
+      if (p.startsWith('/admin/api/w7/deletion/')) {
+        // No production data authority is configured. Never fall back to ban/purge.
+        return createDeletionHttp({owner: ADMIN_EMAIL, coordinator: null,
+          authenticate: async () => ({user:auth.user,ownerSession:isAdmin(auth)}),
+          verifyPassword:verifyAccountPassword,readBody:readJsonBody,reply:sendJson})(req,res,p);
+      }
       if (p.startsWith('/admin/api/w7/')) {
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
         const body = await readJsonBody(req);
@@ -3241,7 +3248,7 @@ const server = http.createServer(async (req, res) => {
         if (p === '/admin/api/w7/forum') {
           const allowed = ['list', 'unmute', 'delete', 'decide-appeal', 'correct-rejection'];
           if (!allowed.includes(body.action)) return sendJson(res, 400, { ok: false, code: 'INVALID_ACTION' });
-          const data = { action: body.action, type: body.type, id: body.id, user: body.user, appealId: body.appealId, decision: body.decision, reason: body.reason, operator: auth.user, operatorRole: 'owner-session' };
+          const data = { action: body.action, type: body.type, id: body.id, user: body.user, appealId: body.appealId, evidence:body.evidence, eventId:body.eventId, decision: body.decision, reason: body.reason, operator: auth.user, operatorRole: 'owner-session' };
           const out = await postInternalJson(FORUM_INTERNAL_BASE + '/api/forum/internal/governance', data, 8000);
           return sendJson(res, out && out.ok ? 200 : 503, out || { ok: false, code: 'FORUM_UNAVAILABLE' });
         }

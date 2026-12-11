@@ -1,0 +1,11 @@
+{
+  "argv": [
+    "node",
+    "--test",
+    "server/ext/tests/w7-api-followup.test.js",
+    "server/ext/tests/w7-deletion-followup.test.js",
+    "server/ext/tests/w7-governance-followup.test.js",
+    "server/ext/tests/w7.test.js"
+  ],
+  "exit_code": 0
+}

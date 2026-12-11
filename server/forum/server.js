@@ -551,11 +551,11 @@ function main() {
   }
   // 「官方」徽标只认两个账号：站长本人与官方发布号 qf-official（站长 2026-10-25 15:25 令），其余任何账号不认。
   const isOfficialAuthor = (name) => { const n = String(name || '').toLowerCase(); return n === OWNER_ACCOUNT || n === OFFICIAL_ACCOUNT; };
-  function applyRejection(name, now) {
+  function applyRejection(name, now, type, target) {
     const p = profileOf(name);
-    p.rejectEvents.push(now);
+    require('./rejection-ledger').record(p,type,target,now);
     p.rejectEvents = p.rejectEvents.filter(t => now - t < 30 * 86400000);
-    const n = p.rejectEvents.length;
+    const n = require('./rejection-ledger').active(p,now);
     require('./governance').gradient(p, n, now, isOfficialAuthor(name));
     saveProfiles();
     return { count30d: n, mute: p.mute };
@@ -563,6 +563,7 @@ function main() {
   const muteAppealsFile = path.join(dataDir, 'mute-appeals.json');
   const muteAppeals = loadJson(muteAppealsFile, {});
   const governance = require('./governance').createGovernance({ profiles, posts: postsDb.items, replies: repliesDb.items, appeals: muteAppeals,
+    clearViewHistory:id=>{delete viewsDb[id];saveViews();},
     save: kind => kind === 'profiles' ? saveProfiles() : kind === 'posts' ? savePosts() : kind === 'replies' ? saveReplies() : saveJson(muteAppealsFile, muteAppeals), audit: modlog });
   // firstDone 统一重算（P8 K-04 甲案口径，2026-10-26 主会话裁定）：作者名下已有
   // 「已公开」submission 且当前无「待审」submission 时，才视为新号首审完成（置真）；
@@ -931,7 +932,7 @@ function main() {
     if (out.status === 'pending') pushReviewEvent('post', id, { kind: 'post', author: sess.user, board, title: String(title).slice(0, 40) });
     modlog({ actor: out.status === 'rejected' ? 'machine' : 'user', action: 'post-' + out.status, targetType: 'post', targetId: id, author: sess.user, category: out.category, detail: out.review.detail, snapshot: esc(title + ' ' + body) });
     if (out.status === 'rejected') {
-      const m = applyRejection(sess.user, now);
+      const m = applyRejection(sess.user, now,'post',id);
       return sendJson(res, 200, { ok: false, rejected: true, msg: '本帖未通过审核：内容涉及' + (R.CATEGORIES[out.category] || '违规内容') + '。判定有误可申诉：请联系官方客服，或前往官网留言。', muteCount30d: m.count30d });
     }
     if (out.status === 'pending') return sendJson(res, 200, { ok: true, pending: true, id, msg: '已提交，审核通过后将显示，您可在「我的帖子」中查看状态。' });
@@ -961,7 +962,7 @@ function main() {
     if (out.status === 'pending') pushReviewEvent('reply', id, { kind: 'reply', author: sess.user, postId });
     modlog({ actor: out.status === 'rejected' ? 'machine' : 'user', action: 'reply-' + out.status, targetType: 'reply', targetId: id, author: sess.user, category: out.category, detail: out.review.detail, snapshot: esc(body) });
     if (out.status === 'rejected') {
-      const m = applyRejection(sess.user, now);
+      const m = applyRejection(sess.user, now,'reply',id);
       return sendJson(res, 200, { ok: false, rejected: true, msg: '本回复未通过审核：内容涉及' + (R.CATEGORIES[out.category] || '违规内容') + '。判定有误可申诉：请联系官方客服，或前往官网留言。', muteCount30d: m.count30d });
     }
     if (out.status === 'pending') return sendJson(res, 200, { ok: true, pending: true, id, msg: '已提交，审核通过后将显示。' });
@@ -1084,9 +1085,9 @@ function main() {
     const pendingPosts = Object.values(postsDb.items).filter(x => !x.deleted && x.status === 'pending');
     const pendingReplies = Object.values(repliesDb.items).filter(x => !x.deleted && x.status === 'pending');
     const hidden = [...Object.values(postsDb.items), ...Object.values(repliesDb.items)].filter(x => !x.deleted && x.banHidden);
-    const muted = Object.entries(profiles).filter(([, p]) => isMuted(p, Date.now())).map(([name, p]) => ({ user: name, permanent: p.mute.permanent, until: p.mute.until, rejects30d: p.rejectEvents.filter(t => Date.now() - t < 30 * 86400000).length }));
+    const muted = Object.entries(profiles).filter(([, p]) => isMuted(p, Date.now())).map(([name, p]) => ({ user: name, permanent: p.mute.permanent, until: p.mute.until, rejects30d: require('./rejection-ledger').active(p,Date.now()) }));
     return sendJson(res, 200, {
-      ok: true,
+      ok: true, allContent:governance.list().content.map(x=>({type:x.type,id:x.id,status:x.status,deleted:x.deleted,author:x.author})),
       pendingPosts: pendingPosts.map(x => ({ ...publicPost(x, { isAdmin: true }), body: x.body, reviewDetail: x.reviewDetail, reports: x.reports.length })),
       pendingReplies: pendingReplies.map(x => ({ ...publicReply(x, { isAdmin: true }), reviewDetail: x.reviewDetail, reports: x.reports.length })),
       banHidden: hidden.map(x => ({ type: x.title !== undefined ? 'post' : 'reply', id: x.id, author: x.author, title: x.title || undefined, body: x.body })),
@@ -1105,7 +1106,7 @@ function main() {
       modlog({ actor: adm.reviewer, action: 'review-approve', targetType: type, targetId: it.id, author: it.author, snapshot: esc((it.title || '') + ' ' + it.body) });
     } else if (data.decision === 'reject') {
       it.status = 'rejected'; it.reviewCategory = data.category && R.CATEGORIES[data.category] ? data.category : (it.reviewCategory || 'spam');
-      const m = applyRejection(it.author, now);
+      const m = applyRejection(it.author, now,type,it.id);
       modlog({ actor: adm.reviewer, action: 'review-reject', targetType: type, targetId: it.id, author: it.author, category: it.reviewCategory, detail: 'muteCount30d=' + m.count30d, snapshot: esc((it.title || '') + ' ' + it.body) });
     } else return sendJson(res, 400, { ok: false, msg: 'decision 只许 approve 或 reject。' });
     if (type === 'post') savePosts(); else saveReplies();
@@ -1119,7 +1120,9 @@ function main() {
     const data = await readBody(req);
     const now = Date.now();
     if (action === 'mute') {
-      const p = profileOf(String(data.username || '').toLowerCase());
+      const target=String(data.username||'').toLowerCase();
+      if (isOfficialAuthor(target)) return sendJson(res,403,{ok:false,code:'INDEPENDENT_CASE_REQUIRED'});
+      const p = profileOf(target);
       if (data.mode === 'clear') { p.mute = { until: null, permanent: false }; }
       else if (data.mode === 'permanent') { p.mute.permanent = true; p.mute.until = null; }
       else { p.mute.until = now + (parseInt(data.days, 10) || 7) * 86400000; p.mute.permanent = false; }
@@ -1131,6 +1134,8 @@ function main() {
     const db = type === 'post' ? postsDb : repliesDb;
     const it = db.items[String(data.id || '')];
     if (!it) return sendJson(res, 404, { ok: false, msg: '内容不存在。' });
+    if (isOfficialAuthor(it.author)) return sendJson(res,403,{ok:false,code:'INDEPENDENT_CASE_REQUIRED'});
+    if (action === 'restore' && it.deleted) return sendJson(res,409,{ok:false,code:'DELETED_NOT_RESTORABLE'});
     if (action === 'restore') {
       it.banHidden = false;
       // 恢复后该作者名下已无任何隐藏内容时，「待恢复」标记一并清掉，与事实对齐；
@@ -1139,8 +1144,10 @@ function main() {
       if (!stillHidden && profiles[it.author]) { profiles[it.author].banHiddenOutstanding = false; saveProfiles(); }
       modlog({ actor: adm.reviewer, action: 'restore', targetType: type, targetId: it.id, author: it.author });
     } else if (action === 'delete') {
-      it.deleted = true; it.title = ''; it.body = '';
-      modlog({ actor: adm.reviewer, action: 'delete', targetType: type, targetId: it.id, author: it.author });
+      if(!String(data.reason||'').trim())return sendJson(res,400,{ok:false,code:'REASON_REQUIRED'});
+      require('./governance').softDelete(it,type,data.reason,now);
+      if(type==='post'){delete viewsDb[it.id];saveViews();}
+      modlog({ detail:String(data.reason).trim().slice(0,500),actor: adm.reviewer, action: 'delete', targetType: type, targetId: it.id, author: it.author });
     }
     if (type === 'post') savePosts(); else saveReplies();
     return sendJson(res, 200, { ok: true });
@@ -1340,6 +1347,7 @@ function main() {
         try { return sendJson(res, 200, body.action === 'list' ? governance.list() : governance.apply({ user: body.operator, role: body.operatorRole }, body)); }
         catch (e) { return sendJson(res, 409, { ok: false, code: e.code || 'FORUM_GOVERNANCE_FAILED' }); }
       }
+      if (sub === '/my-governance-notices' && req.method==='GET') return sendJson(res,sess?200:401,sess?governance.notices(sess.user):{ok:false,code:'LOGIN_REQUIRED'});
       if (sub === '/mute-appeals' && req.method === 'POST') {
         const actor = sess;
         if (!actor || !actor.user) return sendJson(res, 401, { ok: false });
