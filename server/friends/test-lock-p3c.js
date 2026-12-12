@@ -45,12 +45,12 @@ function lockedRecord(over) {
   }, over || {}));
 }
 
-// --- A1 暂停常量 ---
-t('A1 暂停常量启用、统一错误码为 lock-remediation-paused',
-  S.isLockRemediationPaused() === true && S.LOCK_REMEDIATION_PAUSE.code === 'lock-remediation-paused'
+// --- A1 暂停常量（2026-12-13 站长令解除，历史码保留） ---
+t('A1 暂停已解除、历史统一错误码与范围保留',
+  S.isLockRemediationPaused() === false && S.LOCK_REMEDIATION_PAUSE.code === 'lock-remediation-paused'
   && S.LOCK_REMEDIATION_PAUSE.scope.indexOf('POST /lock/update') >= 0
   && S.LOCK_REMEDIATION_PAUSE.scope.indexOf('POST /lock/enable') >= 0);
-t('A1b 桥侧导出同一暂停码', BT.LOCK_PAUSE_CODE === 'lock-remediation-paused' && BT.isLockRemediationPaused() === true);
+t('A1b 桥侧导出同一暂停码（enabled=false）', BT.LOCK_PAUSE_CODE === 'lock-remediation-paused' && BT.isLockRemediationPaused() === false);
 
 // --- A2 挑战全绑定 ---
 let _now = NOW;
@@ -152,11 +152,17 @@ t('A5i 按账号吊销只吊销该账号的授权', grants.revokeForAccount('ali
 
 // ================= B. lock-bridge HTTP 级（假 MeshCentral 通道） =================
 // 假设备：node-1（PC-1），机主 alice；状态在 fake 对象里，供断言副作用计数。
-const fake = { locked: true, version: '2.4.5', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null };
+// 2026-12-13 站长令：假通道补齐 arm/update 信封语义，供暂停解除后的真实分支实跑。
+// 真 RSA 设备公钥：enable 会把一次性密码用 devicePublicKey 做 OAEP 加密，
+// 假公钥必须是合法 PEM，否则加密抛错（503），arm 到不了设备。
+const fakeDevKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const fakeDevPubPem = fakeDevKeys.publicKey.export({ type: 'spki', format: 'pem' });
+const fake = { locked: true, version: '2.4.5', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null, pendingArm: null, pendingUpdate: null };
 function fakeStatus() {
   return {
     state: fake.locked ? 'Locked' : 'Off',
     version: fake.version,
+    devicePublicKey: fakeDevPubPem,
     ownerUsername: 'alice',
     updatedAt: new Date().toISOString(),
     lastEvents: fake.events.slice(),
@@ -187,6 +193,8 @@ async function startFakeMc() {
             try {
               const env = JSON.parse(Buffer.from(mm[1], 'base64').toString('utf8'));
               if (env.op === 'disarm') fake.pendingDisarm = env.id;
+              if (env.op === 'arm') fake.pendingArm = env.id;
+              if (env.op === 'update') fake.pendingUpdate = { id: env.id, version: env.update && env.update.version };
             } catch (e) { /* 非信封写入不处理 */ }
           }
           result = '';
@@ -196,6 +204,15 @@ async function startFakeMc() {
             fake.locked = false;
             fake.events.push({ ts: new Date().toISOString(), ev: 'disarm', fields: {} });
             fake.pendingDisarm = null;
+          }
+          if (fake.pendingArm) {
+            fake.locked = true;
+            fake.events.push({ ts: new Date().toISOString(), ev: 'arm', fields: { armId: fake.pendingArm } });
+            fake.pendingArm = null;
+          }
+          if (fake.pendingUpdate) {
+            fake.version = fake.pendingUpdate.version;
+            fake.pendingUpdate = null;
           }
           result = '';
         }
@@ -230,9 +247,12 @@ function makeBridge(mcPort, opts) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-lockp3c-'));
   const keyFile = makeKeyMaterial(tmp);
   const bridgeCfgPath = path.join(tmp, 'bridge-config.json');
-  fs.writeFileSync(bridgeCfgPath, JSON.stringify({
+  const cfg = {
     keyFile, mcUrl: 'ws://127.0.0.1:' + mcPort, svcUser: 'qf-locksvc', svcPass: 'x',
-  }), 'utf8');
+  };
+  if (o.repairBuilds) cfg.repairBuilds = o.repairBuilds;
+  if (o.repairTargets) cfg.repairTargets = o.repairTargets;
+  fs.writeFileSync(bridgeCfgPath, JSON.stringify(cfg), 'utf8');
   const logs = [];
   const bridge = createLockBridge({
     cfg: {},
@@ -293,6 +313,8 @@ function resetScenario(b, fakeLocked) {
   fake.inboxWrites = 0;
   fake.applyCalls = 0;
   fake.pendingDisarm = null;
+  fake.pendingArm = null;
+  fake.pendingUpdate = null;
   scenSeq++;
   const rec = S.createLockRecord({
     device_id: 'node-1', lock_id: 'lock-p3c-' + scenSeq,
@@ -338,75 +360,137 @@ async function disableFlow(b, opts) {
   const warm = await warmup(b1);
   t('B0 假通道就绪：GET /lock/devices → 200 一台机主设备', !!warm && warm.json.devices[0].id === 'node-1' && warm.json.devices[0].lockState === 'LOCKED');
 
-  // ---------- P3-01 十项（裁决 §1.4） ----------
-  // (1) 普通用户 enable 503 且 0 锁定副作用
+  // ---------- P01-unpause（站长令 2026-12-13：暂停解除后的真实行为） ----------
+  // (1) 机主 enable 于已锁设备 → 走真实分支 409 alreadyLocked、0 副作用（不再 503）
   resetScenario(b1);
   let r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('P01-1 普通用户 enable → 503 维护文案、0 副作用', r.status === 503 && r.json && r.json.error === '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。'
+  t('P01-1 机主 enable 于已锁设备 → 409 alreadyLocked、0 副作用', r.status === 409 && r.json && r.json.error === '这台电脑已处于锁定状态。'
     && fake.inboxWrites === 0 && fake.applyCalls === 0 && fake.locked === true);
-  // (2) 站长账号 enable 暂停期仍拒绝
+  // (2) 站长（非机主）enable → 机主核对拒绝 403、0 副作用（先鉴权后机主，不泄露设备状态）
   siteAdminUser = '718983610'; currentUser = '718983610';
   r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
-  t('P01-2 站长账号 enable 暂停期仍拒绝（无白名单例外）', r.status === 503 && fake.inboxWrites === 0 && fake.applyCalls === 0);
+  t('P01-2 站长（非机主）enable → 403 非机主、0 副作用', r.status === 403 && fake.inboxWrites === 0 && fake.applyCalls === 0);
   currentUser = 'alice'; siteAdminUser = null;
-  // (3) 普通用户 update 503 且 0 更新副作用（含空体——守卫在一切处理之前）
+  // (3) 机主 update 真实路径：信封投递＋apply 升版本 → 200（更新地址必须 app.qfremote.top）
   resetScenario(b1);
-  const updBody = { id: 'node-1', update: { version: '9.9.9', url: 'https://example.com/x.zip', sha256: 'a'.repeat(64) } };
+  const updBody = { id: 'node-1', update: { version: '9.9.9', url: 'https://app.qfremote.top/lock/update/x.zip', sha256: 'a'.repeat(64) } };
   r = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  t('P01-3 普通用户 update → 503 统一码 lock-remediation-paused、0 更新副作用',
-    r.status === 503 && r.json && r.json.code === 'lock-remediation-paused' && fake.inboxWrites === 0 && fake.applyCalls === 0 && fake.version === '2.4.5');
+  t('P01-3 机主 update → 200、信封投递与 apply 生效、版本升到 9.9.9',
+    r.status === 200 && r.json && r.json.ok === true && fake.inboxWrites >= 1 && fake.applyCalls >= 1 && fake.version === '9.9.9');
   r = await call(b1, 'POST', '/lock/update', {}, COOKIE_A);
-  t('P01-3b 空体 update 同样 503（守卫先于参数校验）', r.status === 503 && r.json && r.json.code === 'lock-remediation-paused');
-  // (4) 站长账号 update 暂停期仍拒绝
+  t('P01-3b 空体 update → 400 参数校验（守卫已移除，业务校验先跑）', r.status === 400);
+  // (4) 站长（非机主）update → 403 非机主、0 副作用
+  const beforeInboxA = fake.inboxWrites, beforeApplyA = fake.applyCalls;
   siteAdminUser = '718983610'; currentUser = '718983610';
   r = await call(b1, 'POST', '/lock/update', updBody, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
-  t('P01-4 站长账号 update 暂停期仍拒绝（无白名单例外）', r.status === 503 && r.json && r.json.code === 'lock-remediation-paused' && fake.inboxWrites === 0);
+  t('P01-4 站长（非机主）update → 403 非机主、0 新副作用', r.status === 403 && fake.inboxWrites === beforeInboxA && fake.applyCalls === beforeApplyA);
   currentUser = 'alice'; siteAdminUser = null;
-  // (5) 后台更新任务不得绕过暂停：同一 update 重试两次＋静置 1.5 秒，仍 0 副作用
+  // (5) 同版本重试 update → 409 notNewer，不重复投递（业务幂等，无需后台任务）
+  const beforeInbox = fake.inboxWrites, beforeApply = fake.applyCalls;
   r = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
   r = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  await sleep(1500);
-  t('P01-5 重试 update 两次＋静置 1.5 秒仍 0 副作用（无后台任务偷跑）',
-    r.status === 503 && fake.inboxWrites === 0 && fake.applyCalls === 0 && fake.version === '2.4.5');
-  // (6) 旧请求／重试任务不能在暂停状态重新启动危险操作：同上重试＋enable 重试
+  await sleep(500);
+  t('P01-5 同版本 update 重试 → 409 notNewer、0 新副作用',
+    r.status === 409 && fake.inboxWrites === beforeInbox && fake.applyCalls === beforeApply && fake.version === '9.9.9');
+  // (6) enable 重试 → 仍走真实分支 409 alreadyLocked
   r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('P01-6 旧请求重试 enable 仍 503、0 副作用', r.status === 503 && fake.inboxWrites === 0 && fake.applyCalls === 0);
-  // (7) 未授权请求不能因暂停机制泄露敏感信息或获得权限：先鉴权后暂停
+  t('P01-6 enable 重试 → 409 alreadyLocked、0 副作用', r.status === 409 && fake.inboxWrites === beforeInbox && fake.applyCalls === beforeApply);
+  // (7) 未授权请求：先鉴权，401 不泄露信息
   currentUser = null;
   r = await call(b1, 'POST', '/lock/update', updBody, '');
   const r7b = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, '');
   currentUser = 'alice';
-  t('P01-7 未登录 update/enable → 401（不泄露设备存在与否、不给 503 暂停信息）',
-    r.status === 401 && r7b.status === 401 && !(r.json && r.json.code === 'lock-remediation-paused'));
+  t('P01-7 未登录 update/enable → 401（不泄露设备存在与否）', r.status === 401 && r7b.status === 401);
   // (8) 只读诊断正常可用
   r = await call(b1, 'GET', '/lock/devices?force=1', undefined, COOKIE_A);
   t('P01-8 只读诊断 GET /lock/devices 正常可用（200）', r.status === 200 && r.json && Array.isArray(r.json.devices) && r.json.devices.length === 1);
-  // (9) 经授权的安全恢复操作可用：disable／reset 走正常校验、不被暂停拦截
+  // (9) 安全恢复路径不受影响：disable／reset 正常校验
   r = await call(b1, 'POST', '/lock/disable', { id: 'node-1', operationId: 'op-p019' }, COOKIE_A);
-  t('P01-9a 安全恢复路径未被冻结：disable 缺挑战 → 409（不是 503）', r.status === 409 && r.json && r.json.code === 'challenge-required');
+  t('P01-9a disable 缺挑战 → 409（不是 503）', r.status === 409 && r.json && r.json.code === 'challenge-required');
   r = await call(b1, 'POST', '/lock/reset', { id: 'node-1' }, COOKIE_A);
-  t('P01-9b 安全恢复路径未被冻结：reset 缺密码 → 400（不是 503）', r.status === 400);
+  t('P01-9b reset 缺密码 → 400（不是 503）', r.status === 400);
+  // (10) 受控修复：未配置修复清单 → 503 lock-repair-not-configured、0 副作用
   r = await call(b1, 'POST', '/lock/repair', { id: 'node-1' }, COOKIE_A);
-  t('P01-9c 受控修复占位：POST /lock/repair → 503 lock-repair-not-available、0 副作用',
-    r.status === 503 && r.json && r.json.code === 'lock-repair-not-available' && fake.inboxWrites === 0 && fake.applyCalls === 0);
-  // (10) 服务重启后暂停策略仍有效：全新桥实例（新内存表）同样拒绝
+  t('P01-10 修复清单未配置：/lock/repair → 503 lock-repair-not-configured、0 副作用',
+    r.status === 503 && r.json && r.json.code === 'lock-repair-not-configured' && fake.inboxWrites === beforeInbox && fake.applyCalls === beforeApply);
+  // (11) 机主 enable 于未锁设备 → 真实 arm：200、锁定生效（arm 事件回执对账）
+  // 注：先 force=1 刷新设备状态缓存（真实前端同款「重新加载」行为），
+  // 否则 15 秒状态快照仍是旧 Locked，enable 会误走 409 alreadyLocked。
+  resetScenario(b1, false);
+  await call(b1, 'GET', '/lock/devices?force=1', undefined, COOKIE_A);
+  r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
+  t('P01-11 机主 enable 于未锁设备 → 200、arm 信封生效（locked=true）',
+    r.status === 200 && r.json && r.json.ok === true && fake.inboxWrites >= 1 && fake.applyCalls >= 1 && fake.locked === true);
+  // (12) 服务重启后真实行为保持：新桥实例 enable → 409、update → 真实投递（不再 503）
   const { bridge: bRestart, tmp: tmpR } = makeBridge(mcPort);
   currentUser = 'alice';
   const warm2 = await warmup(bRestart);
-  r = await call(bRestart, 'POST', '/lock/update', updBody, COOKIE_A);
-  const r10b = await call(bRestart, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('P01-10 重启后（新桥实例）update/enable 仍 503（暂停写死在代码里）',
-    !!warm2 && r.status === 503 && r.json && r.json.code === 'lock-remediation-paused' && r10b.status === 503);
-  // 暂停审计与守卫原文
+  r = await call(bRestart, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
+  const r12enable = r.status === 409;
+  resetScenario(bRestart);
+  const updBody2 = { id: 'node-1', update: { version: '9.9.10', url: 'https://app.qfremote.top/lock/update/y.zip', sha256: 'b'.repeat(64) } };
+  r = await call(bRestart, 'POST', '/lock/update', updBody2, COOKIE_A);
+  t('P01-12 重启后（新桥实例）enable 409／update 真实投递成功、版本 9.9.10',
+    !!warm2 && r12enable && r.status === 200 && fake.version === '9.9.10' && fake.inboxWrites >= 1);
+  // 守卫原文反证：暂停守卫代码块已移除（不存在原四行 enable 守卫与 deliverEnvelope 第二道拦截）
   const bridgeSrc = fs.readFileSync(path.join(__dirname, 'lock-bridge.js'), 'utf8');
-  t('P01-audit 暂停拒绝记结构化审计（含 op／account／统一码，不含秘密）',
-    logs1.some((l) => l.includes('lock-remediation-paused op=/lock/update account=alice code=lock-remediation-paused'))
-    && logs1.some((l) => l.includes('lock-remediation-paused op=/lock/enable account=alice code=lock-remediation-paused'))
-    && !logs1.some((l) => l.includes('abcd1234')));
-  t('P01-guard 阶段 1 四行 enable 守卫原样保留（逐字一致）',
-    bridgeSrc.includes("// LOCK-P0 pause (2026-11-19, GPT lock-bug ruling s1.1): new privacy-lock activations paused for maintenance.\n      // Only /lock/enable is stopped; /lock/disable, /lock/reset, /lock/devices and normal remote control are unaffected.\n      // Rollback: delete this block, then restart qfremote-friends.service.\n      if (req.method === 'POST' && p === '/lock/enable') { fail(res, 503, '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。'); return true; }"));
-  t('P01-guard2 deliverEnvelope 第二道拦截在位（arm/update 信封到不了设备）',
-    bridgeSrc.includes("if (env && (env.op === 'arm' || env.op === 'update') && lockState.isLockRemediationPaused())"));
+  t('P01-guard 原 enable 503 守卫块已移除', !bridgeSrc.includes("if (req.method === 'POST' && p === '/lock/enable') { fail(res, 503, '隐私锁功能正在维护"));
+  t('P01-guard2 deliverEnvelope 第二道暂停拦截已移除', !bridgeSrc.includes("if (env && (env.op === 'arm' || env.op === 'update') && lockState.isLockRemediationPaused())"));
+  // 审计：不再出现 lock-remediation-paused 拒绝日志；受控修复未配置时记结构化审计
+  t('P01-audit 暂停拒绝日志不再出现；repair 未配置记结构化审计',
+    !logs1.some((l) => l.includes('lock-remediation-paused'))
+    && logs1.some((l) => l.includes('lock-repair-not-configured account=alice code=lock-repair-not-configured')));
+
+  // ---------- P01-repair（受控修复真实路径：清单核验＋机主授权＋目标范围＋审计） ----------
+  const repairBuild = { version: '9.9.20', sha256: 'c'.repeat(64), url: 'https://app.qfremote.top/lock/repair/fix.zip' };
+  const { bridge: bRepair, tmp: tmpRepair, logs: logsRepair } = makeBridge(mcPort, { repairBuilds: [repairBuild] });
+  currentUser = 'alice';
+  const warmR = await warmup(bRepair);
+  // 修复前把设备版本回退到旧版，保证 compareVersions 通过
+  fake.version = '2.4.5';
+  // (r1) 清单内版本＋哈希 → 200，真实投递与 apply 生效、版本升到修复版
+  resetScenario(bRepair);
+  let rr = await call(bRepair, 'POST', '/lock/repair', { id: 'node-1', version: '9.9.20', sha256: 'c'.repeat(64) }, COOKIE_A);
+  t('P01-r1 清单内修复构建 → 200、版本升到 9.9.20、信封真实投递',
+    !!warmR && rr.status === 200 && rr.json && rr.json.ok === true && fake.version === '9.9.20' && fake.inboxWrites >= 1 && fake.applyCalls >= 1);
+  t('P01-r1b 修复成功记结构化审计', logsRepair.some((l) => l.includes('lock-repair 成功：PC-1 -> 9.9.20 by alice')));
+  // (r2) 清单外版本 → 400 lock-repair-bad-build、0 副作用
+  const beforeInbox2 = fake.inboxWrites, beforeApply2 = fake.applyCalls;
+  rr = await call(bRepair, 'POST', '/lock/repair', { id: 'node-1', version: '9.9.21', sha256: 'd'.repeat(64) }, COOKIE_A);
+  t('P01-r2 清单外构建 → 400 lock-repair-bad-build、0 副作用',
+    rr.status === 400 && rr.json && rr.json.code === 'lock-repair-bad-build' && fake.inboxWrites === beforeInbox2 && fake.applyCalls === beforeApply2 && fake.version === '9.9.20');
+  // (r3) 哈希不匹配（版本对、哈希错）→ 400、0 副作用
+  rr = await call(bRepair, 'POST', '/lock/repair', { id: 'node-1', version: '9.9.20', sha256: 'e'.repeat(64) }, COOKIE_A);
+  t('P01-r3 哈希不匹配 → 400 lock-repair-bad-build、0 副作用',
+    rr.status === 400 && rr.json && rr.json.code === 'lock-repair-bad-build' && fake.inboxWrites === beforeInbox2 && fake.applyCalls === beforeApply2);
+  // (r4) 目标范围：配置 repairTargets 不含本设备 → 403 lock-repair-out-of-scope
+  const { bridge: bScope } = makeBridge(mcPort, { repairBuilds: [repairBuild], repairTargets: ['node-OTHER'] });
+  await warmup(bScope);
+  fake.version = '2.4.5';
+  const beforeInbox3 = fake.inboxWrites, beforeApply3 = fake.applyCalls;
+  const scBody = { id: 'node-1', version: '9.9.20', sha256: 'c'.repeat(64) };
+  rr = await call(bScope, 'POST', '/lock/repair', scBody, COOKIE_A);
+  t('P01-r4 目标范围外设备 → 403 lock-repair-out-of-scope、0 副作用',
+    rr.status === 403 && rr.json && rr.json.code === 'lock-repair-out-of-scope' && fake.inboxWrites === beforeInbox3 && fake.applyCalls === beforeApply3);
+  // (r5) 目标范围含本设备 → 放行（真实投递）
+  const { bridge: bScopeOk } = makeBridge(mcPort, { repairBuilds: [repairBuild], repairTargets: ['node-1'] });
+  await warmup(bScopeOk);
+  fake.version = '2.4.5';
+  resetScenario(bScopeOk);
+  rr = await call(bScopeOk, 'POST', '/lock/repair', scBody, COOKIE_A);
+  t('P01-r5 目标范围内设备 → 200、版本升到 9.9.20', rr.status === 200 && fake.version === '9.9.20' && fake.inboxWrites >= 1);
+  // (r6) 站长（非机主）repair → 403 机主核对拒绝（严格授权）
+  siteAdminUser = '718983610'; currentUser = '718983610';
+  fake.version = '2.4.5';
+  const beforeInbox4 = fake.inboxWrites, beforeApply4 = fake.applyCalls;
+  rr = await call(bScopeOk, 'POST', '/lock/repair', scBody, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
+  currentUser = 'alice'; siteAdminUser = null;
+  t('P01-r6 非机主 repair → 403、0 副作用', rr.status === 403 && fake.inboxWrites === beforeInbox4 && fake.applyCalls === beforeApply4);
+  // (r7) 未登录 repair → 401
+  currentUser = null;
+  rr = await call(bScopeOk, 'POST', '/lock/repair', scBody, '');
+  currentUser = 'alice';
+  t('P01-r7 未登录 repair → 401', rr.status === 401);
 
   // ---------- P3-03 十二项（裁决 §3.4） ----------
   // (1) 正常所有者、有效可信会话：不输密码完成授权解锁

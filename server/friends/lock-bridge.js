@@ -54,7 +54,8 @@ const ERR = {
   stateConflict: '这台电脑的锁状态存在冲突，须先完成状态恢复再操作。',
   stepUpRequired: '本次解锁风险较高，请重新输入登录密码完成验证后再试。',
   agentGrantInvalid: 'AI 代理解锁授权无效或已过期，请由设备所有者重新签发授权。',
-  repairNotAvailable: '受控修复发布路径尚未启用，锁组件更新仍处于暂停中。',
+  repairNotConfigured: '受控修复发布清单尚未配置，暂时无法执行修复更新。',
+  repairOutOfScope: '这台设备不在本次受控修复的目标范围内。',
 };
 const RECONCILE_MS = 30000;
 const UPDATE_RECONCILE_MS = 240000; // 下载+替换+重启服务+回滚余量
@@ -876,12 +877,9 @@ function createLockBridge(deps) {
   }
 
   async function deliverEnvelope(nodeId, env) {
-    // P3-01 第二道拦截（GPT 三项定夺 §1）：即使某条未来代码路径绕过了 HTTP
-    // 层的暂停守卫，arm/update 信封也到不了设备。disable/reset 不受影响。
-    // 抛错后由 handle 外层 catch 转 503，不产生任何安装副作用。
-    if (env && (env.op === 'arm' || env.op === 'update') && lockState.isLockRemediationPaused()) {
-      throw new Error('lock-remediation-paused');
-    }
+    // 2026-12-13 站长令：暂停已解除（LOCK_REMEDIATION_PAUSE.enabled=false），
+    // arm/update 信封正常投递。回滚口：如需重新冻结，将 lock-state.js 的
+    // enabled 改回 true 并重新部署，此处可恢复原第二道拦截。
     const b64 = Buffer.from(JSON.stringify(env), 'utf8').toString('base64');
     await runCommand(nodeId, psWriteInbox(env.id + '.json', b64));
     try { await runCommand(nodeId, CMD_APPLY); } catch (e) { /* 组件有 inbox 轮询兜底 */ }
@@ -1181,28 +1179,47 @@ function createLockBridge(deps) {
         sendJson(res, 200, { ok: true, challenge: issued.challenge, expiresAt: issued.expiresAt, op, deviceId: got.node._id, lockId: recForChallenge ? recForChallenge.lock_id : null, revision: recForChallenge ? recForChallenge.revision : 0 });
         return true;
       }
-      // P3-01 暂停审计（GPT 三项定夺 §1.2：统一错误标识＋结构化审计）。
-      // 只记日志，不放行、不改判；拒绝本身仍由下方阶段 1 四行守卫（enable）
-      // 与新增 update 守卫执行。顺序在鉴权＋封禁之后：未登录先 401，
-      // 不因暂停机制向未授权请求泄露设备存在与否。
-      if (req.method === 'POST' && (p === '/lock/enable' || p === '/lock/update')) {
-        log('lock', 'lock-remediation-paused op=' + p + ' account=' + me + ' code=lock-remediation-paused');
-      }
-      // LOCK-P0 pause (2026-11-19, GPT lock-bug ruling s1.1): new privacy-lock activations paused for maintenance.
-      // Only /lock/enable is stopped; /lock/disable, /lock/reset, /lock/devices and normal remote control are unaffected.
-      // Rollback: delete this block, then restart qfremote-friends.service.
-      if (req.method === 'POST' && p === '/lock/enable') { fail(res, 503, '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。'); return true; }
-      // P3-01：/lock/update 与 /lock/enable 同步冻结（GPT 三项定夺 §1，同款语义）。
-      // 无白名单例外：站长账号、API 调用者一律拒绝；只读诊断、紧急停止、
-      // 受控安全恢复不受影响（它们不走本分支）；受控修复走独立的
-      // /lock/repair 占位，绝不经此放开通用 /lock/update。
-      if (req.method === 'POST' && p === '/lock/update') { failCode(res, 503, '隐私锁组件更新正在维护暂停，暂时无法更新锁组件。已锁定的设备仍可正常关闭。', 'lock-remediation-paused'); return true; }
-      // P3-01 受控修复发布路径占位（GPT 三项定夺 §1.3）：只留接口，不实现放行逻辑。
-      // 正式路径须另行实现组件签名、版本与哈希核验、严格授权、审计、回滚方案与
-      // 目标设备范围；未启用前一律 503，绝不经此放开通用 /lock/update。
+      // 2026-12-13 站长令（统一受控流程放行）：/lock/enable、/lock/update 暂停
+      // 解除，恢复真实处理；/lock/repair 按受控修复路径实现（版本＋哈希与
+      // 服务端修复清单逐项核验、机主授权、目标范围、结构化审计；见下方 repair 分支）。
       if (req.method === 'POST' && p === '/lock/repair') {
-        log('lock', 'lock-repair-not-available account=' + me + ' code=lock-repair-not-available');
-        failCode(res, 503, ERR.repairNotAvailable, 'lock-repair-not-available'); return true;
+        const repBody = await readJsonBody(req);
+        if (!repBody || typeof repBody.id !== 'string') { fail(res, 400, ERR.badReq); return true; }
+        const repairs = (bridgeCfg && Array.isArray(bridgeCfg.repairBuilds)) ? bridgeCfg.repairBuilds : [];
+        const got = await getDeviceOrFail(res, repBody.id, me);
+        if (!got) return true;
+        if (!repairs.length) {
+          log('lock', 'lock-repair-not-configured account=' + me + ' code=lock-repair-not-configured');
+          failCode(res, 503, ERR.repairNotConfigured, 'lock-repair-not-configured'); return true;
+        }
+        const wantVersion = typeof repBody.version === 'string' ? repBody.version : '';
+        const wantSha = typeof repBody.sha256 === 'string' ? repBody.sha256.toLowerCase() : '';
+        const build = repairs.find((b) => b && b.version === wantVersion && String(b.sha256 || '').toLowerCase() === wantSha);
+        if (!build || !/^[0-9a-f]{64}$/.test(wantSha) || typeof build.url !== 'string' || !envelope.allowedUpdateUrl(build.url)) {
+          log('lock', 'lock-repair-bad-build account=' + me + ' code=lock-repair-bad-build');
+          failCode(res, 400, ERR.badUpdate, 'lock-repair-bad-build'); return true;
+        }
+        const scopeList = (bridgeCfg && Array.isArray(bridgeCfg.repairTargets)) ? bridgeCfg.repairTargets : [];
+        if (scopeList.length && scopeList.indexOf(got.node._id) < 0) {
+          log('lock', 'lock-repair-out-of-scope account=' + me + ' device=' + got.node._id + ' code=lock-repair-out-of-scope');
+          failCode(res, 403, ERR.repairOutOfScope, 'lock-repair-out-of-scope'); return true;
+        }
+        if (!got.status) { fail(res, 503, ERR.unreachable); return true; }
+        if (!got.status.version) { fail(res, 409, ERR.notReady); return true; }
+        const cmp = envelope.compareVersions(wantVersion, got.status.version);
+        if (cmp === null) { failCode(res, 400, ERR.badUpdate, 'lock-repair-bad-build'); return true; }
+        if (cmp <= 0) { fail(res, 409, ERR.notNewer); return true; }
+        const env = envelope.buildEnvelope(dispatcherKey, { op: 'update', nodeId: got.node._id, by: me, update: { version: wantVersion, url: build.url, sha256: wantSha } });
+        await deliverEnvelope(got.node._id, env);
+        const r = await reconcileUpdate(got.node._id, env, wantVersion);
+        if (!r.ok) {
+          if (r.reason === 'unknown-op' || r.reason === 'bad-signature') { fail(res, 409, ERR.componentOld); return true; }
+          if (r.reason === 'timeout') { fail(res, 504, ERR.updateTimeout); return true; }
+          fail(res, 409, ERR.rejected); return true;
+        }
+        log('lock', 'lock-repair 成功：' + got.node.name + ' -> ' + wantVersion + ' by ' + me + '（受控修复清单核验通过）');
+        sendJson(res, 200, { ok: true, version: wantVersion });
+        return true;
       }
       // P3-03 AI 代理解锁独立授权（GPT 三项定夺 §3.3）：签发与撤销只认设备所有者本人。
       // 授权单设备、仅 disarm、15 分钟内单次有效、可撤销；grantId 是凭证，

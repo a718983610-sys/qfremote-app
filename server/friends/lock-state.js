@@ -19,15 +19,13 @@ const crypto = require('crypto');
 const fs = require('fs');
 
 // ---------- P3-01：锁修复暂停（LOCK_REMEDIATION_PAUSE，GPT 三项定夺 §1） ----------
-// 暂停是写死在代码里的常量守卫，不是运行时开关：服务重启、进程重建、
-// 配置重载都不能清除它；只有改代码＋重新部署＋协调人按统一受控流程
-// （阶段 3 集成＋阶段 4 真机验收＋独立放行审核）放行才能解除。
-// 覆盖：POST /lock/enable、POST /lock/update，以及任何经后台任务／重试
-// 队列间接触发的等效锁组件更新（桥内 deliverEnvelope 对 arm/update
-// 信封做第二道拦截；本仓库内无独立的锁更新后台任务／重试队列，见 REPORT）。
+// 2026-12-13 站长令（统一受控流程放行）：暂停解除，/lock/enable、/lock/update
+// 恢复真实处理，/lock/repair 按受控修复路径实现（见 lock-bridge.js）。
+// enabled 保留为常量开关（历史审计与回滚口）：如需重新冻结，改回 true 并
+// 重新部署即可恢复原 P3-01 行为。scope 与 code 为历史口径，继续对外导出。
 const LOCK_REMEDIATION_PAUSE = Object.freeze({
   code: 'lock-remediation-paused',
-  enabled: true,
+  enabled: false,
   scope: Object.freeze(['POST /lock/enable', 'POST /lock/update']),
 });
 function isLockRemediationPaused() { return LOCK_REMEDIATION_PAUSE.enabled === true; }
