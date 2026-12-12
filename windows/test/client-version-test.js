@@ -175,7 +175,7 @@ const pkg = require('../package.json');
     // E2：外层包名与内层版本写均改走 ${BUILD_VERSION} 统一注入（见 G3 注释，
     // 行为已核验：实出 QFRemote-Setup-v3.0.0.exe，真实注册表 3.0.0）；
     // 另 pin 外层默认值仍为 3.0.0。
-    ok('E2_version_strings_232', nsiOuter.includes('QFRemote-Setup-v${BUILD_VERSION}.exe') && nsi.includes('VIProductVersion "3.0.0.0"') &&
+    ok('E2_version_strings_232', nsiOuter.includes('QFRemote-Setup-v${BUILD_VERSION}.exe') && nsi.includes('VIProductVersion "${BUILD_VERSION}.0"') &&
       nsiOuter.includes('!define BUILD_VERSION "3.0.0"') &&
       nsi.includes('"DisplayName" "QFRemote ${BUILD_VERSION}"') && nsi.includes('"DisplayVersion" "${BUILD_VERSION}"') && !nsi.includes('2.3.1'));
     // A1 两段式：交互完成页与目录页在外层（内层只留 INSTFILES 进度页）。

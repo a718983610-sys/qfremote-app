@@ -427,7 +427,7 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
         && nsi.includes('A1PrintVerifyBadFiles') && nsi.includes('qfr-verify.log'));
       ok('S2a_outer_user', outer.includes('RequestExecutionLevel user'));
       ok('S2b_outer_runas', outer.includes('ExecShell "runas"'));
-      ok('S2c_uac_denied', outer.includes('您拒绝了管理员授权') && outer.includes('未安装任何文件'));
+      ok('S2c_uac_denied', outer.includes('您拒绝了管理员授权') && outer.includes('未安装程序文件'));
       ok('S2d_done_wait_900', outer.includes('QFRSetupAdmin.done') && outer.includes('StrCpy $R8 900'));
       ok('S2e_outer_silent', outer.includes('"/S"') || outer.includes("StrCpy $R2 \"/S\""));
       ok('S2f_outer_no_7z', (() => {

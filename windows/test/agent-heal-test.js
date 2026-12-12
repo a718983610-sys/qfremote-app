@@ -240,7 +240,7 @@ try {
   ok('G3-version-245',
     NSI_OUTER.includes('OutFile "${OUT_DIR}/QFRemote-Setup-v${BUILD_VERSION}.exe"') &&
     NSI.includes('OutFile "${OUT_DIR}/QFRSetupAdmin.exe"') &&
-    NSI.includes('VIProductVersion "3.0.0.0"') &&
+    NSI.includes('VIProductVersion "${BUILD_VERSION}.0"') &&
     NSI.includes('!define BUILD_VERSION "3.0.0"') &&
     NSI.includes('"DisplayVersion" "${BUILD_VERSION}"') &&
     NSI.includes('"DisplayName" "QFRemote ${BUILD_VERSION}"'));
