@@ -299,11 +299,14 @@ function healOutcomeMessage(outcome, code) {
 // 探针，与 main.js 的 unpackedAppPath 同款逻辑（两处各一份，防循环依赖）。
 function unpackedAppPath(p) {
   if (typeof p !== 'string' || !p) return p;
-  const parts = p.split(path.sep);
+  // 两种分隔符都切：Windows 上也可能拿到正斜杠路径（配置/URL 派生），
+  // 只按 path.sep 切会漏映射、原生进程读 asar 路径失败。
+  const sep = p.includes('\\') ? '\\' : '/';
+  const parts = p.split(/[\\/]/);
   const i = parts.indexOf('app.asar');
   if (i < 0) return p;
   parts[i] = 'app.asar.unpacked';
-  return parts.join(path.sep);
+  return parts.join(sep);
 }
 function resolveHealScriptPath(o) {
   const cands = [];

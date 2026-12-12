@@ -55,6 +55,7 @@ app.whenReady().then(async () => {
 
   watchdog.stop();
   result.pass = !!(result.phaseA.recovered && result.phaseA.expectExactlyOneClick && result.phaseB.expectZeroClicks);
+  try { fs.mkdirSync(path.dirname(OUT), { recursive: true }); } catch (e) { /* ignore */ }
   fs.writeFileSync(OUT, JSON.stringify(result, null, 2));
   console.log(JSON.stringify({ pass: result.pass, phaseA: result.phaseA, phaseB: result.phaseB }));
   app.exit(result.pass ? 0 : 1);

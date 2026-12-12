@@ -35,7 +35,13 @@ function releaseGateMissing() {
 }
 
 let electronAvailable = false;
-try { require.resolve('electron'); electronAvailable = true; } catch (e) { electronAvailable = false; }
+let electronBin = null;
+try {
+  // require('electron') 在纯 node 下返回二进制路径字符串；--ignore-scripts
+  // 安装时二进制未下载，路径指向不存在的文件——只 resolve 成功不算可用。
+  const p = require('electron');
+  if (typeof p === 'string' && fs.existsSync(p)) { electronAvailable = true; electronBin = p; }
+} catch (e) { electronAvailable = false; }
 
 const files = fs.readdirSync(DIR)
   .filter((n) => n.endsWith('-test.js') && n !== 'run-all.js')
@@ -62,7 +68,10 @@ for (const file of files) {
     skip++;
     continue;
   }
-  const r = spawnSync(process.execPath, [path.join(DIR, file)], { encoding: 'utf8', timeout: SLOW_TIMEOUT_MS[file] || 120000 });
+  // Electron 测试必须用 electron 二进制跑（node 下 require('electron')
+  // 只是路径字符串，app 为 undefined 必崩）；其余用 node。
+  const runner = ELECTRON_TESTS.has(file) ? electronBin : process.execPath;
+  const r = spawnSync(runner, [path.join(DIR, file)], { encoding: 'utf8', timeout: SLOW_TIMEOUT_MS[file] || 120000 });
   const out = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300);
   if (r.status === 0) { pass++; rows.push({ file, status: 'PASS', note: '' }); }
   else { fail++; rows.push({ file, status: 'FAIL', note: 'exit=' + r.status + ' ' + out }); }

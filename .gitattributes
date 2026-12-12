@@ -1,0 +1,6 @@
+# 行尾钉死 LF：白名单哈希按 LF 字节算，Windows 检出转 CRLF 会让
+# .ps1 哈希与白名单不符、提权拉起被 fail-closed 拦下（真生产风险）；
+# webapp 源码逐字比对同理。blob 本就是 LF，无需 renormalize。
+*.ps1 text eol=lf
+*.nsi text eol=lf
+server/webapp/*.js text eol=lf

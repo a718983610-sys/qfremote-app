@@ -137,9 +137,12 @@ function fileUrlMatchesPath(senderUrl, expectedAbsPath, platform) {
   try { u = new URL(String(senderUrl)); } catch (e) { return false; }
   if (u.protocol !== 'file:') return false;
   if (u.host) return false; // file://host/...（UNC/远程文件）一律拒绝
-  let actual;
-  try { actual = fileURLToPath(u); } catch (e) { return false; }
   const isWin = platform === 'win32';
+  let actual;
+  // 必须按目标平台解析：宿主是 Windows 时 fileURLToPath 默认把 posix
+  // URL 转成反斜杠路径（\home\x\...），与 posix 期望路径永远对不上；
+  // 反之 posix 宿主解析 win32 URL 也错。options.windows 显式指定。
+  try { actual = fileURLToPath(u, { windows: isWin }); } catch (e) { return false; }
   if (isWin && /^\/[A-Za-z]:\//.test(actual)) actual = actual.slice(1);
   const pmod = isWin ? path.win32 : path.posix;
   const norm = (p) => {

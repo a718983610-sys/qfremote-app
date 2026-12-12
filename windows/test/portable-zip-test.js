@@ -60,8 +60,10 @@ try {
   t('A：正常 payload 出包成功', rA.status === 0, rA.stderr + rA.stdout);
   const has7z = !run('7z', ['i']).error;
   const list = has7z ? run('7z', ['l', outZip]) : run('unzip', ['-l', outZip]);
-  const names = list.stdout || '';
-  t('A：产物含 install-mode.txt 与 README-便携版.txt', names.includes('install-mode.txt') && names.includes('README-便携版.txt'), names);
+  // 7z l 在 Windows 上用反斜杠列路径、中文名按控制台代码页输出，
+  // 不能拿正斜杠/中文名硬匹配：统一分隔符，README 改解压后查文件。
+  const names = (list.stdout || '').replace(/\\/g, '/');
+  t('A：产物含 install-mode.txt 与 README', names.includes('install-mode.txt') && /README-[^/\s]*\.txt/.test(names), names);
   t('A：产物含全部 payload 文件', names.includes('QFRemote.exe') && names.includes('resources/app.asar') && names.includes('sub/nested.txt'), names);
   const test7z = has7z ? run('7z', ['t', outZip]) : run('unzip', ['-t', '-q', outZip]);
   t('A：ZIP 完整性校验通过', test7z.status === 0, test7z.stderr);
