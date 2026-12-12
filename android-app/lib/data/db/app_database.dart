@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -20,10 +23,15 @@ class QfDatabase extends _$QfDatabase {
   QfDatabase(super.e);
 
   /// 生产打开：须先调一次（sqlite3_flutter_libs 要求 Android 侧初始化）。
-  static Future<QfDatabase> open() async {
+  static String fileForOwner(String owner) {
+    if (owner.trim().isEmpty) throw ArgumentError('Verified owner is required');
+    return 'devices-${sha256.convert(utf8.encode(owner))}.db';
+  }
+
+  static Future<QfDatabase> open({String? owner}) async {
     await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
     final dir = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dir.path, 'qfremote.db'));
+    final file = File(p.join(dir.path, owner == null ? 'qfremote.db' : fileForOwner(owner)));
     return QfDatabase(NativeDatabase(file));
   }
 

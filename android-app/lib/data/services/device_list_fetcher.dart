@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import '../repositories/device_repository.dart';
 import '../services/api_client.dart';
 import '../../services/points.dart' show ConsoleCookieProvider;
@@ -7,6 +9,12 @@ abstract class DeviceListSource {
   /// 拉一轮服务端设备全量（带 nodeId）。
   /// 返回空列表＝服务端明确说零设备；取数失败抛错。
   Future<List<DeviceInfo>> fetchDevices();
+}
+
+/// Known rows plus proof of whether the response can authorize removals.
+class DeviceInventory extends UnmodifiableListView<DeviceInfo> {
+  final bool complete;
+  DeviceInventory(super.source, {required this.complete});
 }
 
 /// 设备列表取数（第 2 轮 #2：原生设备列表页的生产取数路径）。
@@ -32,12 +40,16 @@ class DeviceListFetcher implements DeviceListSource {
   DeviceListFetcher({
     required this.apiClient,
     required this.cookieProvider,
+    this.expectedOwner,
+    this.onOwnerLost,
     this.timeout = const Duration(seconds: 10),
   });
 
   final QfApiClient apiClient;
   final ConsoleCookieProvider cookieProvider;
   final Duration timeout;
+  final String? expectedOwner;
+  final void Function()? onOwnerLost;
 
   /// 拉一轮服务端设备全量，返回带 nodeId 的 [DeviceInfo] 列表。
   /// 返回空列表＝服务端明确说零设备（调用方可据此做 #8 删除对账）；
@@ -48,11 +60,20 @@ class DeviceListFetcher implements DeviceListSource {
     final headers = <String, String>{
       if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
     };
-    final stats = await apiClient.getJson(
-      '/home/api/stats',
-      headers: headers,
-      timeout: timeout,
-    );
+    late final Map<String, Object?> stats;
+    try {
+      stats = await apiClient.getJson('/home/api/stats', headers: headers, timeout: timeout);
+    } on UnauthorizedException {
+      onOwnerLost?.call();
+      rethrow;
+    }
+    if (expectedOwner != null && stats['user'] != expectedOwner) {
+      onOwnerLost?.call();
+      throw const DeviceListFetchException('设备列表的账号已变更，请重新核实。');
+    }
+    if (stats['ok'] != true) {
+      throw const DeviceListFetchException('设备列表响应尚未核实。');
+    }
     final raw = stats['devices'];
     if (raw == null) {
       // devices 为 null＝服务端没取到节点图（nodesByMesh 为 null），
@@ -71,13 +92,15 @@ class DeviceListFetcher implements DeviceListSource {
       byName.putIfAbsent(name, () => []).add(item);
     }
     final resolved = await Future.wait(
-      byName.keys.map((name) => _resolveName(name)),
+      byName.keys.map((name) => _resolveName(name, headers)),
     );
     final out = <DeviceInfo>[];
     var i = 0;
+    var complete = true;
     for (final name in byName.keys) {
       final candidates = resolved[i++];
       final items = byName[name]!;
+      if (candidates.length != items.length) complete = false;
       // 同名多台时按 online 配对（candidates 自带 online；配不上时按
       // 顺序取未用的 nodeId，配完即止——绝不把一台设备展开成多行）。
       final unused = List<_ResolvedDevice>.from(candidates);
@@ -102,7 +125,8 @@ class DeviceListFetcher implements DeviceListSource {
     }
     // 去重：同一 nodeId 只留一行（先到者为准）。
     final seen = <String>{};
-    return out.where((d) => seen.add(d.nodeId)).toList();
+    final rows = out.where((d) => seen.add(d.nodeId)).toList();
+    return DeviceInventory(rows, complete: complete && rows.length == raw.length);
   }
 
   /// 在未用的候选里挑一个：优先 online 一致的，否则取第一个。
@@ -121,28 +145,32 @@ class DeviceListFetcher implements DeviceListSource {
   /// candidates（带 online，供同名多台时配对）；其他情况
   /// （NOT_FOUND／TIMEOUT／网络错）返回空列表（本轮跳过该设备，
   /// 不删本地旧行）。
-  Future<List<_ResolvedDevice>> _resolveName(String name) async {
+  Future<List<_ResolvedDevice>> _resolveName(
+    String name, Map<String, String> headers,
+  ) async {
+    // Use the same session snapshot as stats for this whole inventory.
     try {
-      final cookie = await cookieProvider();
-      final headers = <String, String>{
-        if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
-      };
       final res = await apiClient.getJson(
         '/api/device/resolve?name=${Uri.encodeQueryComponent(name)}',
         headers: headers,
         timeout: timeout,
       );
-      final nodeId = res['nodeid'] as String?;
-      if (nodeId != null && nodeId.isNotEmpty) {
+      final nodeId = (res['nodeid'] as String?)?.trim();
+      if ((res['ok'] == true || res['code'] == 'OFFLINE') &&
+          nodeId != null && nodeId.isNotEmpty) {
         return [_ResolvedDevice(nodeId, res['online'] as bool? ?? false)];
       }
       final candidates = res['candidates'];
-      if (candidates is List) {
+      if (res['code'] == 'AMBIGUOUS' && candidates is List) {
+        if (candidates.any((c) => c is! Map<String, Object?> ||
+            c['nodeid'] is! String || (c['nodeid'] as String).trim().isEmpty)) {
+          return const [];
+        }
         return candidates
             .whereType<Map<String, Object?>>()
             .map(
               (c) => _ResolvedDevice(
-                c['nodeid'] as String? ?? '',
+                (c['nodeid'] as String).trim(),
                 c['online'] as bool? ?? false,
               ),
             )
@@ -150,6 +178,9 @@ class DeviceListFetcher implements DeviceListSource {
             .toList();
       }
       return const [];
+    } on UnauthorizedException {
+      onOwnerLost?.call();
+      rethrow;
     } catch (_) {
       return const [];
     }

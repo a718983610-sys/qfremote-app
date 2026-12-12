@@ -128,7 +128,7 @@ class UpdateService {
     required String keepDestName,
   }) async {
     try {
-      await for (final ent in destDir.list()) {
+      await for (final ent in destDir.list(followLinks: false)) {
         if (ent is! File) continue;
         final name = ent.path.split(Platform.pathSeparator).last;
         if (name == keepPartName || name == keepDestName) continue;
@@ -145,7 +145,27 @@ class UpdateService {
     } catch (_) {}
   }
 
+  // This app owns one updater isolate. A second attempt must not mutate a
+  // shared partial file between integrity verification and publication.
+  static final Set<String> _activeDownloadDirs = <String>{};
+
   Future<File> downloadApk(
+    ReleaseEntry entry,
+    Directory destDir,
+    void Function(int received, int? total, int? percent) onProgress,
+  ) async {
+    final key = destDir.absolute.path;
+    if (!_activeDownloadDirs.add(key)) {
+      throw const FormatException('已有更新下载正在进行。');
+    }
+    try {
+      return await _downloadApk(entry, destDir, onProgress);
+    } finally {
+      _activeDownloadDirs.remove(key);
+    }
+  }
+
+  Future<File> _downloadApk(
     ReleaseEntry entry,
     Directory destDir,
     void Function(int received, int? total, int? percent) onProgress,
@@ -169,6 +189,10 @@ class UpdateService {
       debugPrint('QFUPDATE legacy .part removed (renamed scheme)');
     }
     final part = File('${destDir.path}/${partFileName(entry)}');
+    final partType = await FileSystemEntity.type(part.path, followLinks: false);
+    if (partType != FileSystemEntityType.notFound && partType != FileSystemEntityType.file) {
+      throw const FormatException('下载临时文件类型异常。');
+    }
     // 残留清理（DC-C 新发现）：旧版 .part 文件名带旧 sha8 前缀，换版本即
     // 不可续传，且此前只删当前条目的过期 .part，旧版残留永久堆积；APK
     // 文件名亦带版本号（QFRemote-vX.Y.Z.apk），旧版整包同样堆积（每份约
@@ -197,74 +221,77 @@ class UpdateService {
     } catch (_) {
       resumed = 0;
     }
-    final client = trustedHttpClient(connectionTimeout: const Duration(seconds: 15));
-    try {
-      final req = await client.getUrl(Uri.parse(entry.url));
-      applyClientVersionHeader(req, version: clientVersion);
-      if (resumed > 0) {
-        req.headers.set(HttpHeaders.rangeHeader, 'bytes=$resumed-');
-      }
-      final res = await req.close().timeout(responseTimeout);
-      if (res.statusCode != 200 && res.statusCode != 206) {
-        throw HttpException('下载失败：HTTP ${res.statusCode}');
-      }
-      if (resumed > 0 && res.statusCode == 200) {
-        // 服务器不支持 Range：回落全量重下
-        debugPrint('QFUPDATE server ignores Range, restart full download');
-        resumed = 0;
-        await _quietDelete(part);
-      }
-      // 进度 total 优先用 Content-Length（续传时加上已收偏移），与
-      // 清单 size 不一致时记日志、最终仍以清单 size 做大小校验。
-      final contentLen = res.contentLength;
-      final total = contentLen > 0 ? contentLen + resumed : entry.size;
-      if (contentLen > 0 && contentLen + resumed != entry.size) {
-        debugPrint(
-            'QFUPDATE total mismatch: contentLength=$contentLen resumed=$resumed entry.size=${entry.size}');
-      }
-      var received = resumed;
-      final sink = part.openWrite(mode: resumed > 0 ? FileMode.append : FileMode.write);
+    if (resumed != entry.size || entry.size <= 0) {
+      final client = trustedHttpClient(connectionTimeout: const Duration(seconds: 15));
       try {
-        // 无新数据超过 stallTimeout 视为连接已死：抛错、保留 .part 供续传，
-        // 不无限挂在「正在下载」
-        await for (final chunk in res.timeout(stallTimeout)) {
-          received += chunk.length;
-          sink.add(chunk);
-          onProgress(
-            received,
-            total,
-            (received * 100 ~/ total).clamp(0, 100),
-          );
+        final req = await client.getUrl(Uri.parse(entry.url));
+        applyClientVersionHeader(req, version: clientVersion);
+        if (resumed > 0) {
+          req.headers.set(HttpHeaders.rangeHeader, 'bytes=$resumed-');
         }
-        await sink.flush();
+        final res = await req.close().timeout(responseTimeout);
+        if (res.statusCode != 200 && res.statusCode != 206) {
+          throw HttpException('下载失败：HTTP ${res.statusCode}');
+        }
+        if (resumed > 0 && res.statusCode == 200) {
+          // 服务器不支持 Range：回落全量重下
+          debugPrint('QFUPDATE server ignores Range, restart full download');
+          resumed = 0;
+          await _quietDelete(part);
+        }
+        // 进度 total 优先用 Content-Length（续传时加上已收偏移），与
+        // 清单 size 不一致时记日志、最终仍以清单 size 做大小校验。
+        final contentLen = res.contentLength;
+        final total = contentLen > 0 ? contentLen + resumed : entry.size;
+        if (contentLen > 0 && contentLen + resumed != entry.size) {
+          debugPrint(
+              'QFUPDATE total mismatch: contentLength=$contentLen resumed=$resumed entry.size=${entry.size}');
+        }
+        var received = resumed;
+        final sink = part.openWrite(mode: resumed > 0 ? FileMode.append : FileMode.write);
+        try {
+          // 无新数据超过 stallTimeout 视为连接已死：抛错、保留 .part 供续传，
+          // 不无限挂在「正在下载」
+          await for (final chunk in res.timeout(stallTimeout)) {
+            received += chunk.length;
+            sink.add(chunk);
+            onProgress(
+              received,
+              total,
+              (received * 100 ~/ total).clamp(0, 100),
+            );
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
+      } catch (e) {
+        // 2.4.5 B17：失败保留 .part（不断流重下），只删已校验失败的文件在
+        // 下面的校验分支处理。VM-03：异常原文只进日志，用户面统一中文。
+        debugPrint('QFUPDATE download error: $e (kept .part for resume)');
+        if (e is HttpException && e.message.startsWith('下载失败：HTTP')) {
+          // 本服务自抛的 HTTP 状态中文提示原样保留，只换异常类型以便展示。
+          throw FormatException(e.message);
+        }
+        // DC-C 新发现（空间误诊）：磁盘写满时抛 FileSystemException，旧版
+        // 统一报成“下载中断，网络不稳定”，用户反复重试也下不完。errno 28
+        // （ENOSPC）即空间不足，单独明示（仍保留 .part 供清理空间后续传）。
+        if (e is FileSystemException && _isNoSpaceLeft(e)) {
+          throw const FormatException('设备剩余空间不足，下载中断，已保留已下载部分，清理空间后重新下载可续传。');
+        }
+        if (e is SocketException ||
+            e is HttpException ||
+            e is TimeoutException ||
+            e is FileSystemException) {
+          throw const FormatException('下载中断，网络不稳定，已保留已下载部分，重新下载可续传。');
+        }
+        throw const FormatException('下载失败，请稍后重试。');
       } finally {
-        await sink.close();
+        client.close(force: true);
       }
-    } catch (e) {
-      // 2.4.5 B17：失败保留 .part（不断流重下），只删已校验失败的文件在
-      // 下面的校验分支处理。VM-03：异常原文只进日志，用户面统一中文。
-      debugPrint('QFUPDATE download error: $e (kept .part for resume)');
-      if (e is HttpException && e.message.startsWith('下载失败：HTTP')) {
-        // 本服务自抛的 HTTP 状态中文提示原样保留，只换异常类型以便展示。
-        throw FormatException(e.message);
-      }
-      // DC-C 新发现（空间误诊）：磁盘写满时抛 FileSystemException，旧版
-      // 统一报成“下载中断，网络不稳定”，用户反复重试也下不完。errno 28
-      // （ENOSPC）即空间不足，单独明示（仍保留 .part 供清理空间后续传）。
-      if (e is FileSystemException && _isNoSpaceLeft(e)) {
-        throw const FormatException('设备剩余空间不足，下载中断，已保留已下载部分，清理空间后重新下载可续传。');
-      }
-      if (e is SocketException ||
-          e is HttpException ||
-          e is TimeoutException ||
-          e is FileSystemException) {
-        throw const FormatException('下载中断，网络不稳定，已保留已下载部分，重新下载可续传。');
-      }
-      throw const FormatException('下载失败，请稍后重试。');
-    } finally {
-      client.close(force: true);
-    }
 
+    }
+    // An exactly-sized part is only a verification candidate, not proof.
     // 核对：大小（必核，清单 size 已在解析层强制必填）＋ SHA256（必核）
     // ——与 Windows 版同一道关。
     try {
@@ -301,11 +328,18 @@ class UpdateService {
         throw const FormatException(
             '签名证书核验未通过（签名指纹与官方证书不一致），已删除该文件，请重新下载。');
       }
-      await part.rename(dest.path);
-      return dest;
+      // Reserve a new app-private directory atomically; rename never replaces
+      // a prior successful download, even if another caller uses this name.
+      final slot = await destDir.createTemp('.verified-');
+      try {
+        return await part.rename('${slot.path}/${entry.fileName}');
+      } catch (_) {
+        try { await slot.delete(); } catch (_) {}
+        rethrow;
+      }
     } catch (e) {
       await _quietDelete(part);
-      await _quietDelete(dest);
+      // Only remove this attempt’s part, never an earlier destination.
       if (e is FormatException && e.message == '文件大小与清单不一致') {
         throw const FormatException('下载不完整（文件大小与清单不一致），已删除，请重新下载。');
       }
