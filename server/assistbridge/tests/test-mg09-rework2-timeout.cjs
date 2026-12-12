@@ -69,7 +69,7 @@ const CANDIDATE = findCandidate();
 if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); process.exit(2); }
 
 // Real dependency modules (same list as the GAP-D cross-line suite).
-const CAND_FILES = ['bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
+const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
 const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 // ---------------------------------------------------------------------------

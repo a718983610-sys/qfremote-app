@@ -61,6 +61,18 @@ function parseVisibleNodes(nodesMsg) {
 }
 
 class ConnectSession {
+    // Shared cancellation lifecycle; does not establish a transport or confer authority.
+    static cancellation(parent, onCancel = () => {}, mapReason = r => r) {
+        const c = new AbortController();
+        const abort = r => { if (!c.signal.aborted) { try { onCancel(); } finally { c.abort(r); } } };
+        const receive = () => abort(mapReason(parent.reason));
+        if (parent) {
+            if (parent.aborted) receive();
+            else parent.addEventListener('abort', receive, { once: true });
+        }
+        return { signal: c.signal, abort, detach() { if (parent) parent.removeEventListener('abort', receive); } };
+    }
+
     constructor({ nodeid, creds, base = null, onEvent = null } = {}) {
         if (!nodeid) throw new Error('ConnectSession: nodeid required');
         if (!creds || !creds.user || !creds.pass) throw new Error('ConnectSession: creds {user, pass} required');
@@ -132,12 +144,11 @@ class ConnectSession {
         if (this._attempt) { await this._cleanupAttempt(this._attempt); this._attempt = null; this.ctrl = null; this.relay = null; }
 
         const external = opts.signal || null;
-        const controller = new AbortController();
+        const controller = ConnectSession.cancellation(external, undefined, abortError);
         const attempt = {
             controller, cleanedUp: false, waiters: new Set(),
             ctrlPing: null, ctrl: null, relay: null,
             cookieHeader: '', authCookie: '', relayCookie: '',
-            onExternalAbort: null,
         };
         this._attempt = attempt;
         this.generation += 1;
@@ -145,10 +156,6 @@ class ConnectSession {
         this.paired = false; this.ctrlClosed = false;
         this._setState('CONNECTING');
 
-        if (external) {
-            if (external.aborted) { controller.abort(abortError(external.reason)); }
-            else { attempt.onExternalAbort = () => controller.abort(abortError(external.reason)); external.addEventListener('abort', attempt.onExternalAbort, { once: true }); }
-        }
         // abort 瞬间拒绝全部在途等待（authcookie／nodes／配对）：取消必须立即
         // 生效，不得等等待自身的超时到点才结算。
         controller.signal.addEventListener('abort', () => {
@@ -212,14 +219,14 @@ class ConnectSession {
             this._throwIfAborted(signal);
 
             clearTimeout(deadlineTimer);
-            if (external && attempt.onExternalAbort) external.removeEventListener('abort', attempt.onExternalAbort);
+            controller.detach();
             this.paired = true;
             this._setState('LIVE');
             this._log('connected', { generation: this.generation, nodesSeen: this.nodesSeen.length });
             return this;
         } catch (e) {
             clearTimeout(deadlineTimer);
-            if (external && attempt.onExternalAbort) external.removeEventListener('abort', attempt.onExternalAbort);
+            controller.detach();
             const aborted = isAbortError(e) || signal.aborted;
             // 取消与失败都走同一全量回收：不得留下半开状态（裁决 §8.3②）。
             await this._cleanupAttempt(attempt);

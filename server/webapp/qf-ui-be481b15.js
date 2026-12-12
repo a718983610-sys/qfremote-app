@@ -326,18 +326,12 @@ function profileCardHtml(p) {
       <p class="hint">头像只支持 PNG、JPG、WebP 或 GIF 图片，大小不超过 200KB；超出时将先在本地压缩再上传。</p></div>
     <div id="pfAvatarOut"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-avatar-upload">上传头像</button><button class="btn sm grey" id="pf-avatar-del">删除头像</button></div>
-    <h3 class="mt-22">审核记录</h3><div id="pfRecords"><div class="skel sk-h40"></div></div>
   </div>`;
 }
 function profileRecordsHtml(records) {
-  const list = (Array.isArray(records) ? records : []).slice(0, 50);
-  if (!list.length) return '<div class="statebox"><b>暂无审核记录</b><p>修改昵称或头像后，审核结果会显示在这里。</p></div>';
-  const kindLabel = k => k === 'avatar' ? '头像' : (k === 'nickname' ? '昵称' : String(k || '资料'));
-  const statusLabel = s => ({ approved: '已通过', rejected: '未通过', pending: '审核中', appealed: '已申诉', appeal_approved: '申诉通过', appeal_rejected: '申诉未通过' }[s] || String(s || ''));
-  return list.map(r => {
-    const canAppeal = r.status === 'rejected' && !r.appealed && !r.appeal && !r.appealStatus;
-    return `<div class="pfrec"><span class="tag">${esc(kindLabel(r.kind))}</span><span class="pfrec-main"><b>${esc(statusLabel(r.status))}</b>${r.category ? `<small>包含${esc(r.category)}</small>` : ''}</span><span class="pfrec-time">${esc(fmtProfileTime(r.createdAt != null ? r.createdAt : r.created_at))}</span>${canAppeal ? `<button class="btn sm ghost" data-appeal="${esc(r.id)}">申诉</button>` : ''}</div>`;
-  }).join('');
+  // 审核记录已从个人资料页下线（站长令 2026-12-12）：不再生成列表/空态/申诉按钮，
+  // 后台留痕与审核流程保留。此函数保留为兼容桩，恒返回空串。
+  return '';
 }
 /* ============================================================
  * W-06：内部组件库＋布局骨架统一（2026-11-15，全进 3.0）

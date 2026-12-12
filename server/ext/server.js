@@ -3450,6 +3450,7 @@ const server = http.createServer(async (req, res) => {
         lic.expireDeadPausedKeys(username, now); // 暂停态死钥同批落账（门二复核 S1 整改）
         const statusText = { unactivated: '未激活', activated: '已激活', expired: '已过期', revoked: '已收回' };
         const slotPc = (k) => (k.slots && Array.isArray(k.slots.pc) ? k.slots.pc.filter(Boolean).length : (k.slots && k.slots.pc ? 1 : 0));
+        const slotMobile = (k) => (k.slots && Array.isArray(k.slots.mobile) ? k.slots.mobile.filter(Boolean).length : (k.slots && k.slots.mobile ? 1 : 0));
         const raw = lic.accountKeys(username).slice().sort((a, b) => {
           const la = (a.lifecycle === 'unactivated' || a.lifecycle === 'activated') ? 0 : 1;
           const lb = (b.lifecycle === 'unactivated' || b.lifecycle === 'activated') ? 0 : 1;
@@ -3460,7 +3461,7 @@ const server = http.createServer(async (req, res) => {
           source: k.source, sourceNote: k.sourceNote || null, lifecycle: k.lifecycle, statusText: statusText[k.lifecycle] || k.lifecycle,
           expiresMs: k.expiresBaseMs ? lic.effectiveExpiry(k, now) : null,
           remainText: lic.remainTextForKey(k, now),
-          slots: { pc: slotPc(k), mobile: k.slots && k.slots.mobile ? 1 : 0 },
+          slots: { pc: slotPc(k), mobile: slotMobile(k) },
           reclaimable: k.lifecycle === 'unactivated' || k.lifecycle === 'activated',
         }));
         return sendJson(res, 200, { ok: true, username, liveCount: keys.filter((k) => k.reclaimable).length, keys });

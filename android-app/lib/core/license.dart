@@ -68,7 +68,8 @@ class LicenseMe {
   final int slotsPc;
   final int slotsMobile;
 
-  /// 名额上限（服务端 slots.pcMax/mobileMax；#26 定版两台电脑＋一部手机，
+  /// 名额上限（服务端 slots.pcMax/mobileMax；站长 2026-12-12 权益统一：
+  /// 普通会员 2 台电脑＋合计 2 台移动设备（Android/iPhone/iPad），Pro 不限，过期降级）
   /// 缺省 2/1 与 Windows 壳 license.js slotMax 同口径）。
   final int slotsPcMax;
   final int slotsMobileMax;
@@ -132,7 +133,7 @@ class LicenseMe {
         slotsPc: slots is Map ? slot(slots['pc']) : 0,
         slotsMobile: slots is Map ? slot(slots['mobile']) : 0,
         slotsPcMax: slots is Map ? slotMax(slots['pcMax'], 2) : 2,
-        slotsMobileMax: slots is Map ? slotMax(slots['mobileMax'], 1) : 1,
+        slotsMobileMax: slots is Map ? slotMax(slots['mobileMax'], 2) : 2,
         trialExpiresMs: asMs(root['trialExpiresMs']),
         keyExpiresMs: asMs(root['keyExpiresMs']),
         webEnabled: root['webEnabled'] == true,

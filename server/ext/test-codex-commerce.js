@@ -121,7 +121,7 @@ test('paid purchase grants web entitlement and preserves order idempotency after
   reloaded.activateKey(again.key, T + 1);
   assert.equal(reloaded.buildStatusView('alice001', T + 1).webEnabled, true);
 });
-test('one activation key binds two PCs and one mobile; repeated binding uses no new slot', t => {
+test('one activation key binds two PCs and two mobiles; repeated binding uses no new slot', t => {
   const { lic } = fixture(t);
   const key = lic.issueKey('alice001', 'd7', 'paid', T);
   assert.equal(lic.bindKey('alice001', key.str, 'fixture-pc-a', 'pc', T + 1).ok, true);
@@ -129,10 +129,11 @@ test('one activation key binds two PCs and one mobile; repeated binding uses no 
   assert.equal(lic.bindKey('alice001', key.str, 'fixture-mobile-a', 'mobile', T + 3).ok, true);
   assert.equal(lic.bindKey('alice001', key.str, 'fixture-pc-a', 'pc', T + 4).already, true);
   assert.equal(lic.bindKey('alice001', key.str, 'fixture-pc-c', 'pc', T + 5).code, 'KEY_BOUND');
-  assert.equal(lic.bindKey('alice001', key.str, 'fixture-mobile-b', 'mobile', T + 6).code, 'KEY_BOUND');
-  const v = lic.buildStatusView('alice001', T + 7);
-  assert.equal(v.slots.pcUsed, 2); assert.equal(v.slots.mobileUsed, 1);
-  assert.equal(lic.activeBansFor('alice001', T + 7).length, 0);
+  assert.equal(lic.bindKey('alice001', key.str, 'fixture-mobile-b', 'mobile', T + 6).ok, true);
+  assert.equal(lic.bindKey('alice001', key.str, 'fixture-mobile-c', 'mobile', T + 7).code, 'KEY_BOUND');
+  const v = lic.buildStatusView('alice001', T + 8);
+  assert.equal(v.slots.pcUsed, 2); assert.equal(v.slots.mobileUsed, 2);
+  assert.equal(lic.activeBansFor('alice001', T + 8).length, 0);
   assert.equal(lic.state().bindAbuse.alice001, undefined);
 });
 test('expired activated key cannot consume a device slot', t => {
