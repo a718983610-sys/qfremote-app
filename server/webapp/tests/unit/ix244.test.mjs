@@ -15,3 +15,12 @@ test('IX244 layer present with cap and session exclusion', () => {
   assert.match(ui, /inert/);
   assert.doesNotMatch(ui, /localStorage\.setItem\('qf-ix/);
 });
+test('IX-03/09/10/11 ported per-view', () => {
+  const app = fs.readFileSync(path.join(dir, assets['app.js']), 'utf8');
+  assert.match(ui, /IX-03/); assert.match(ui, /window\.open\(location\.origin/);
+  assert.match(ui, /IX-11/); assert.match(ui, /cleanUrl/); assert.match(ui, /copyRouteLink/);
+  assert.doesNotMatch(ui, /location\.search/);
+  assert.match(app, /pfEditorPanel/); assert.match(app, /aria-expanded/);
+  assert.match(app, /IX-09/); assert.match(app, /IX-10/);
+  assert.match(app, /defaultValue = val/); assert.match(app, /return !!r\.json\.applied/);
+});
