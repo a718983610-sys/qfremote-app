@@ -918,7 +918,7 @@ function createLicenseCore(opts) {
       // bindAbuse，回执形状与 fail() 一致；save() 保留上方 migrateSlots 与
       // ensureAccount 的结构落盘。
       save();
-      return { ok: false, code: 'KEY_BOUND', msg: '该密钥已被绑定，无法再次绑定。一枚密钥仅可绑定两台电脑与一部手机；如需在其他设备使用，请购买新密钥。异常绑定行为将按《用户协议》相关约定处理。', offense: null, offenseApplied: false };
+      return { ok: false, code: 'KEY_BOUND', msg: '该密钥已被绑定，无法再次绑定。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。异常绑定行为将按《用户协议》相关约定处理。', offense: null, offenseApplied: false };
     }
     slotAdd(rec, slot, dh);
     activateKey(rec, now); // 首次绑定即激活：未起算密钥自此刻起算（裁决批⑥）
@@ -1614,7 +1614,7 @@ function createLicenseCore(opts) {
       statusNote = '到期时间：' + fmtShanghai(timed.endsAt) + '。如对处理结果有异议，可提交申诉。';
     } else {
       const ev = evaluate(username, now, { channel: 'software' });
-      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '软件已升级为一次性付费版本，购买密钥激活后即可使用。'; }
+      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '普通会员套餐为 ¥2／1天、¥6／7天、¥9.9／30天、¥18／永久；购买密钥激活后即可使用。'; }
       else if (ev.code === 'G2') { displayStatus = '试用已到期'; statusNote = '3 天免费试用已到期，购买密钥后即可继续使用。'; }
       else if (ev.code === 'G5') { displayStatus = '密钥已过期'; const exp = primary && primary.expiresBaseMs ? effectiveExpiry(primary, now) : null; statusNote = (exp ? '密钥已于 ' + fmtDateCn(exp) + ' 到期并收回，' : '密钥已到期并收回，') + '购买新密钥后即可继续使用。'; }
     }

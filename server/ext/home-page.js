@@ -533,7 +533,7 @@ document.querySelectorAll('[data-quick]').forEach(function(el){ el.addEventListe
 
 /* ----- 付费与激活行 ----- */
 var LICROWS=[
- ['activate','输入密钥激活',IC.key,'密钥与账号绑定，可开通两台电脑与一部手机'],
+ ['activate','输入密钥激活',IC.key,'密钥与账号绑定；普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准'],
  ['buy','购买激活密钥',IC.crown,'18 元一次性购买永久套餐，另有 1 天 / 7 天 / 30 天套餐'],
  ['redeem','兑换KEY',IC.key,'粘贴密钥兑换激活；福利兑换的密钥可在此一键兑换'],
  ['orders','我的订单',IC.file,'截图付款订单：待支付、审核进度与历史订单'],
@@ -558,12 +558,12 @@ document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListene
     return;
   }
   if(k==='activate'){
-    showDialog('输入密钥激活','<p>如需领取他人转赠的密钥，请把在「查询密钥」页核验后复制的完整密钥串粘贴到下方，提交即完成领取；领取后在电脑端或手机端软件里重新绑定当前设备（两台电脑与一部手机）。</p><input id="dlgClaimKey" type="text" placeholder="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><p>您也可以先核对密钥状态：</p>',[{label:'关闭'},{label:'查看密钥状态',primary:true,onClick:function(){ goto('/license/status'); }},{label:'领取',primary:true,onClick:function(){ var v=(document.getElementById('dlgClaimKey')||{}).value||''; /* 对话框已关闭取不到值时走下方领取框 */ if(!v){ var inp=$('claimKeyInp'); if(inp) inp.focus(); toast('请在「领取转赠密钥」框中粘贴密钥串后领取。'); return; } doClaim(v); }}]);
+    showDialog('输入密钥激活','<p>如需领取他人转赠的密钥，请把在「查询密钥」页核验后复制的完整密钥串粘贴到下方，提交即完成领取；领取后在电脑端或手机端软件里重新绑定当前设备。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。</p><input id="dlgClaimKey" type="text" placeholder="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><p>您也可以先核对密钥状态：</p>',[{label:'关闭'},{label:'查看密钥状态',primary:true,onClick:function(){ goto('/license/status'); }},{label:'领取',primary:true,onClick:function(){ var v=(document.getElementById('dlgClaimKey')||{}).value||''; /* 对话框已关闭取不到值时走下方领取框 */ if(!v){ var inp=$('claimKeyInp'); if(inp) inp.focus(); toast('请在「领取转赠密钥」框中粘贴密钥串后领取。'); return; } doClaim(v); }}]);
     /* 注：对话框按钮点击会先关闭对话框，故上方领取分支以页面领取框为正式落点 */
     var ck=$('claimKeyInp'); if(ck){ ck.scrollIntoView({behavior:'smooth',block:'center'}); }
     return;
   }
-  if(k==='slots'){ var m=window.__qfMe||{}; var s=m.slots||{pc:0,mobile:0}; showDialog('我的设备名额','<p>电脑：'+s.pc+' / '+(s.pcMax||2)+' · 手机：'+s.mobile+' / '+(s.mobileMax||1)+'</p><p>一枚密钥可绑定两台电脑与一部手机；超出名额的设备需另行购买密钥。</p>'); return; }
+  if(k==='slots'){ var m=window.__qfMe||{}; var s=m.slots||{pc:0,mobile:0}; showDialog('我的设备名额','<p>电脑：'+s.pc+' / '+(s.pcMax||2)+' · 手机：'+s.mobile+' / '+(s.mobileMax||1)+'</p><p>普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。若账号未返回额度，上方显示的是默认值，不代表已获额度。</p>'); return; }
   // DS-R23 P2-2：webBy 缺失/未知时只述开通事实，不再断言已付费购买
   if(k==='web'){ var m2=window.__qfMe||{}; var webBody = m2.webEnabled ? (m2.webBy==='trial' ? '您的账号处于免费试用期，网页版已开通，可在任意设备登录使用；试用到期后，网页版需真实付费购买密钥后继续使用。' : (m2.webBy==='paid' ? '您的账号已真实付费购买密钥，网页版已开通，可在任意设备登录使用。' : '您的账号已开通网页版，可在任意设备登录使用。')) : '网页版为真实付费购买密钥后开通的权益。您当前尚未开通，真实付费购买后即可在任意设备登录使用。'; showDialog('网页版权益','<p>'+webBody+'</p>'); return; }
 });});

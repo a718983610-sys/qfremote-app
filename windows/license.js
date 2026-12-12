@@ -183,14 +183,14 @@ function gateCopyFor(d) {
     case 'G1': // L9
       return {
         title: '尚未激活',
-        body: '软件已升级为一次性付费版本，您尚未购买密钥激活。价格为 18 元，一次购买，终生免费更新。',
+        body: '您尚未购买密钥激活。普通会员套餐为 ¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     case 'G2': { // L8
       const when = d.trialExpiresMs != null ? formatDateZh(d.trialExpiresMs) : '';
       return {
         title: '试用已到期',
-        body: '您的 3 天免费试用已于 ' + when + ' 到期。真实付费购买密钥后即可继续使用：两台电脑与一部手机可绑定同一密钥，网页版不限设备使用。',
+        body: '您的 3 天免费试用已于 ' + when + ' 到期。真实付费购买密钥后即可继续使用。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版不限设备使用。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     }
@@ -198,14 +198,14 @@ function gateCopyFor(d) {
       const when = d.keyExpiresMs != null ? formatDateZh(d.keyExpiresMs) : '';
       return {
         title: '密钥已过期',
-        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）：两台电脑与一部手机可绑定同一密钥，网页版不限设备使用。',
+        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版不限设备使用。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     }
     case 'G3': // L10（正文逐字不变；另加「申诉换绑设备」入口，§11.9 定版）
       return {
         title: '设备名额已满',
-        body: '本设备尚未绑定密钥。您的密钥已绑定两台电脑与一部手机，如需在本设备使用，请购买新密钥。',
+        body: '本设备尚未绑定密钥，当前绑定名额已满。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。',
         primary: 'purchase', hasClaimBox: false, hasTransferGuide: false, hasRebind: true
       };
     case 'G4': // L13
