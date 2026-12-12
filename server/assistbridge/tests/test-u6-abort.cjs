@@ -188,16 +188,28 @@ function newSession(base) { return new ConnectSession({ nodeid: NODEID, creds: C
     await test('T5 取消与完成竞态（20 轮不变量）', async () => {
         const mc = await startFakeMc({ nodeid: NODEID });
         try {
-            const pairDelays = [0, 10, 25, 50, 90];
-            const cancelDelays = [0, 5, 15, 35, 70, 110];
+            // 计时锚点（2026-12-12 修复时序假设）：取消延迟不再从 connect() 调用
+            // 起算——旧锚点隐含假设「login→relay 全程基线延迟 < 110 ms」，机器
+            // 负载高时基线本身就超过取消上限，20 轮必然全 CANCELLED、分布断言
+            // 假失败（MG-11 复跑两跑 11/12 即此）。新锚点为服务器收到 tunnel
+            // 消息的时刻，即配对窗口起点：pairDelayMs 固定 250 ms，取消偏移
+            // 跨界分布（0/80/200 在配对完成前、300/500 在完成后，200/300 为
+            // 近界竞态），与配对前的基线延迟无关。产品代码与断言均未改。
+            const cancelDelays = [0, 80, 200, 300, 500];
             let liveCount = 0, cancelledCount = 0;
             for (let i = 0; i < 20; i++) {
-                mc.cfg.pairDelayMs = pairDelays[i % pairDelays.length];
+                mc.cfg.pairDelayMs = 250;
                 const s = newSession(mc.base);
+                const tunnelBefore = mc.stats.tunnelMsgs;
                 const p = s.connect({ timeoutMs: 5000 });
                 p.catch(() => {});
                 const cd = cancelDelays[i % cancelDelays.length];
-                setTimeout(() => { s.cancel('race-' + i); }, cd);
+                (async () => {
+                    const dl = Date.now() + 4000;
+                    while (mc.stats.tunnelMsgs === tunnelBefore && Date.now() < dl) await sleep(1);
+                    if (mc.stats.tunnelMsgs === tunnelBefore) return; // 锚点未达，结算/不变量断言会暴露失败
+                    setTimeout(() => { s.cancel('race-' + i); }, cd);
+                })();
                 await s.settled();
                 if (s.connectState === 'LIVE') {
                     liveCount += 1;
