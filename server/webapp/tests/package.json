@@ -1,0 +1,12 @@
+{
+  "name": "qfremote-webapp-244-regressions",
+  "private": true,
+  "scripts": {
+    "test": "node --test unit/*.test.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "jsdom": "^26.1.0"
+  }
+}

@@ -67,7 +67,8 @@ function showModal(title, bodyHtml, buttons) {
 }
 function closeModal() { $('#modalRoot').innerHTML = ''; }
 function confirmModal(title, text, okLabel, onOk) {
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消' }, { label: okLabel || '确认', primary: true, onClick: onOk }]);
+  const gen = S.sessGen;
+  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消' }, { label: okLabel || '确认', primary: true, onClick: () => { if (gen === S.sessGen && onOk) return onOk(); } }]);
 }
 
 /* ---------------- 接口层：正式失败提示、超时兜底、失败按白名单重试一次 ---------------- */
@@ -199,7 +200,9 @@ function paintIdentity() {
   document.querySelectorAll('[data-my-nick]').forEach(el => { el.textContent = myEffectiveNickname(); });
 }
 async function refreshMyProfile() {
+  const gen = S.sessGen, user = S.user;
   const r = await api('/profile/api/me');
+  if (gen !== S.sessGen || S.auth !== 'in' || S.user !== user) return null;
   if (r.status === 200 && r.json && r.json.ok) {
     MyProfile = r.json; S.profile = r.json;
     if (r.json.effectiveNickname) S.displayName = r.json.effectiveNickname;
@@ -211,12 +214,14 @@ async function refreshMyProfile() {
 }
 function refreshMyProfileLazy() {
   if (S.auth !== 'in' || MyProfile || refreshMyProfileLazy._p) return;
-  refreshMyProfileLazy._p = true;
-  refreshMyProfile().then(() => { refreshMyProfileLazy._p = false; }, () => { refreshMyProfileLazy._p = false; });
+  const flight = refreshMyProfile();
+  refreshMyProfileLazy._p = flight;
+  const done = () => { if (refreshMyProfileLazy._p === flight) refreshMyProfileLazy._p = null; };
+  flight.then(done, done);
 }
 // 统一档案失效（核对 S1）：登出/被踢/会话失效/重新登录四处统一清，
 // 防同页切号后身份区串上一账号的昵称与头像（lazy 守卫见 MyProfile 非空即拦）。
-function clearMyProfile() { MyProfile = null; S.profile = null; }
+function clearMyProfile() { MyProfile = null; S.profile = null; refreshMyProfileLazy._p = null; }
 /* 头像预处理（照 QFClash 网页版 prepareAvatar 定版移植）：≤200KB 且格式
    合规直传；超限 canvas 缩最长边 512px、先填白底再绘图（防透明 PNG 转
    黑底）、JPEG 质量 0.85 起每次 −0.15 递减至 ≤200KB（下限 0.4）；
@@ -337,6 +342,7 @@ function validateLockPw(pw) {
    端点兜底（5 秒缓存＋单飞，不另开浏览器 WS）。 */
 let nodeMapCache = null;
 let nodeMapInflight = null;
+let nodeMapGen = 0;
 let nodeMapSlowInflight = null;
 let nodeMapSlowDeferred = false; // X-05：首屏 deferSlow 后待补的慢源探测（下次非首屏取数时起）
 const NODE_MAP_TTL_MS = 60000;
@@ -403,14 +409,16 @@ function fetchControlNodes(timeoutMs) {
    只在真正需要节点 id 时调用（见 fetchNodeMap 的 deferSlow），设备页首屏不调。 */
 function startSlowProbe() {
   if (nodeMapSlowInflight) return;
+  const gen = nodeMapGen;
   nodeMapSlowInflight = fetchControlNodes(CONTROL_PROBE_MS)
-    .then((grouped) => { applyControlNodes(grouped); refreshDevRowIds(document); })
+    .then((grouped) => { if (gen === nodeMapGen) { applyControlNodes(grouped); refreshDevRowIds(document); } })
     .catch(() => {})
-    .then(() => { nodeMapSlowInflight = null; });
+    .then(() => { if (gen === nodeMapGen) nodeMapSlowInflight = null; });
 }
 async function fetchNodeMap(opts) {
   const force = !!(opts && opts.force);
   const deferSlow = !!(opts && opts.deferSlow);
+  const gen = nodeMapGen;
   // X-05：首屏 defer 过的慢源，在下一次非首屏取数时补起（哪怕本次命中页内缓存
   // 直接返回，也要把 WS 建起来，否则共享设备 id 会一直缺到 TTL 过期）。
   if (!deferSlow && nodeMapSlowDeferred && !nodeMapSlowInflight) { nodeMapSlowDeferred = false; startSlowProbe(); }
@@ -422,6 +430,7 @@ async function fetchNodeMap(opts) {
     try {
       // X-14：force 时 /lock/devices 带 ?force=1，跳过服务端非机主缓存与失败抑制实读一次。
       const lr = await lockApi('GET', force ? '/devices?force=1' : '/devices');
+      if (gen !== nodeMapGen) return ensureNodeMap();
       if (lr.status === 200 && lr.json && Array.isArray(lr.json.devices)) {
         applyLockDevices(lr.json.devices);
         // X-13：服务端回 partial/pending（读路径预算用尽、部分设备未实读）时
@@ -432,6 +441,7 @@ async function fetchNodeMap(opts) {
       else if (lr.networkError) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }
       else { lockStatus = 'unavailable'; lockError = apiErrText(lr, '屏幕锁服务暂未开通网页通道，暂时无法在此管理。请通过软件端管理该设备的屏幕锁。'); }
     } catch (e) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }
+    if (gen !== nodeMapGen) return ensureNodeMap();
     const nm = ensureNodeMap();
     nm.lockStatus = lockStatus; nm.lockError = lockError; nm.at = Date.now();
     // 慢源不阻塞：后台拉控制通道全量 nodes，回来只回填缓存（供后续导航/共享设备用）。
@@ -439,14 +449,14 @@ async function fetchNodeMap(opts) {
     if (deferSlow) nodeMapSlowDeferred = true;
     else startSlowProbe();
     return nm;
-  })().then((v) => { nodeMapInflight = null; return v; },
-            (e) => { nodeMapInflight = null; throw e; });
+  })().then((v) => { if (gen === nodeMapGen) nodeMapInflight = null; return v; },
+            (e) => { if (gen === nodeMapGen) nodeMapInflight = null; throw e; });
   return nodeMapInflight;
 }
 /* raceNodeId（点按 900ms 竞态解析）已随 2.4.0 会话直达整体删除：openSession 的
    解析序＝入口 data-nodeid 数据携带 → nodeIdFor 缓存 → ext /api/device/resolve
    兜底（见会话融合视图段），超时回落原生设备列表的路径不复存在。 */
-function invalidateNodeMap() { nodeMapCache = null; }
+function invalidateNodeMap() { nodeMapGen++; nodeMapCache = null; nodeMapInflight = null; nodeMapSlowInflight = null; nodeMapSlowDeferred = false; }
 
 /* ---------------- 设备间文件发送（N-3 端点组，会话鉴权） ---------------- */
 const FILE_MAX_BYTES = 200 * 1024 * 1024;
@@ -455,6 +465,7 @@ function readFileBase64(file, onProgress) {
     const reader = new FileReader();
     reader.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
     reader.onerror = () => reject(new Error('文件读取失败，请重新选择文件后重试。'));
+    reader.onabort = () => reject(new Error('文件读取已取消，请重新选择文件。'));
     reader.onload = () => {
       const s = String(reader.result || '');
       const i = s.indexOf(',');
@@ -466,22 +477,28 @@ function readFileBase64(file, onProgress) {
 function xhrSendFile(payload, onProgress) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/license/api/files/send', true);
-    xhr.withCredentials = true;
-    xhr.setRequestHeader('Content-Type', 'application/json');
-    // X-04：上传 60 秒无进展即 abort（原无任何超时，弱网可无限挂起）。
-    let lastProgressAt = Date.now();
-    const stallTimer = setInterval(() => {
-      if (Date.now() - lastProgressAt > 60000) { clearInterval(stallTimer); try { xhr.abort(); } catch (e) {} resolve({ status: 0, ok: false, json: null, text: '', networkError: true, stalled: true }); }
-    }, 5000);
-    xhr.upload.onprogress = (e) => { lastProgressAt = Date.now(); if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
-    xhr.onload = () => {
-      clearInterval(stallTimer);
-      let json = null; try { json = JSON.parse(xhr.responseText); } catch (e) {}
-      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json, text: xhr.responseText });
-    };
-    xhr.onerror = () => { clearInterval(stallTimer); resolve({ status: 0, ok: false, json: null, text: '', networkError: true }); };
-    xhr.send(JSON.stringify(payload));
+    let settled = false, stallTimer = null;
+    const finish = (result) => { if (settled) return; settled = true; if (stallTimer !== null) clearInterval(stallTimer); resolve(result); };
+    const failed = (extra) => Object.assign({ status: 0, ok: false, json: null, text: '', networkError: true }, extra);
+    try {
+      xhr.open('POST', '/license/api/files/send', true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      // X-04：上传 60 秒无进展即 abort（原无任何超时，弱网可无限挂起）。
+      let lastProgressAt = Date.now();
+      stallTimer = setInterval(() => {
+        if (Date.now() - lastProgressAt > 60000) { finish(failed({ stalled: true })); try { xhr.abort(); } catch (e) {} }
+      }, 5000);
+      xhr.upload.onprogress = (e) => { lastProgressAt = Date.now(); if (e.lengthComputable && e.total && onProgress) { try { onProgress(e.loaded / e.total); } catch (e2) {} } };
+      xhr.onload = () => {
+        let json = null; try { json = JSON.parse(xhr.responseText); } catch (e) {}
+        finish({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json, text: xhr.responseText });
+      };
+      xhr.onerror = () => finish(failed());
+      xhr.onabort = () => finish(failed({ aborted: true }));
+      xhr.ontimeout = () => finish(failed({ timeout: true }));
+      xhr.send(JSON.stringify(payload));
+    } catch (e) { finish(failed()); }
   });
 }
 async function downloadStagedFile(id, filename, onProgress) {
@@ -498,7 +515,9 @@ async function downloadStagedFile(id, filename, onProgress) {
   } catch (e) { disarm(); throw new Error('下载中断（已收 0 MB），请重试。'); }
   disarm();
   if (!r.ok) throw new Error('下载失败（服务返回 ' + r.status + '），请稍后再试。');
-  const total = Number(r.headers.get('Content-Length') || 0);
+  const encoded = r.headers.get('Content-Encoding');
+  const length = r.headers.get('Content-Length');
+  const total = length !== null && length !== '' && (!encoded || encoded === 'identity') && Number.isSafeInteger(Number(length)) && Number(length) >= 0 ? Number(length) : null;
   let blob;
   if (r.body && r.body.getReader) {
     const reader = r.body.getReader(); const chunks = []; let got = 0;
@@ -511,13 +530,21 @@ async function downloadStagedFile(id, filename, onProgress) {
         chunks.push(part.value); got += part.value.length;
         if (onProgress && total) onProgress(got / total);
       }
+      if (total !== null && got !== total) throw new Error('incomplete-download');
     } catch (e) {
       disarm();
-      try { await reader.cancel(); } catch (e2) {}
+      if (ctl) ctl.abort();
+      try { const p = reader.cancel(); if (p && p.catch) p.catch(() => {}); } catch (e2) {}
       throw new Error('下载中断（已收 ' + (got / 1048576).toFixed(1) + ' MB），请重试。');
-    }
+    } finally { disarm(); try { reader.releaseLock(); } catch (e) {} }
     blob = new Blob(chunks);
-  } else { blob = await r.blob(); if (onProgress) onProgress(1); }
+  } else {
+    try { armStall(); blob = await r.blob(); }
+    catch (e) { throw new Error('下载中断，请重试。'); }
+    finally { disarm(); }
+    if (total !== null && blob.size !== total) throw new Error('下载不完整，请重试。');
+    if (onProgress) onProgress(1);
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename || 'file';
@@ -554,6 +581,14 @@ const S = {
 function cacheSave() {
   if (S.auth !== 'in') return;
   Cache.save({ user: S.user, displayName: S.displayName, isAdmin: S.isAdmin, license: S.license, points: S.points, route: S.route, at: Date.now() });
+}
+function clearAccountData() {
+  renderSeq++;
+  S.displayName = ''; S.isAdmin = false; S.license = null; S.points = null; S.stats = null; S.forumReady = false;
+  clearMyProfile(); invalidateNodeMap();
+  try { teardownSession(); } catch (e) {}
+  try { chatResetAll(); } catch (e) {}
+  try { badgeEpoch++; badgeFlight = null; badgeLastFetch = 0; setFriendBadge(-1); } catch (e) {}
 }
 /* ============================================================
  * 会话中途封禁锁定 / 会话已结束呈现（新增区块）
@@ -628,8 +663,10 @@ const BanLock = {
     if (this.state !== 'locked') return;
     if (this.flight) return;
     this.flight = true;
+    const gen = S.sessGen;
     try {
       const me = await api('/license/api/me');
+      if (gen !== S.sessGen || this.state !== 'locked') return;
       if (me.status === 200 && me.json && me.json.ok) {
         if (me.json.activeBan) {
           const nb = me.json.activeBan;
@@ -663,7 +700,7 @@ const BanLock = {
     } catch (e) {
       if (manual) { try { toast('暂时无法确认账号状态，请稍后再试。', 'warn'); } catch (e2) {} }
     } finally {
-      this.flight = false;
+      if (gen === S.sessGen) this.flight = false;
     }
   },
 
@@ -830,8 +867,9 @@ function sessionDied(source) {
 /* api() 零侵入包装：所有调用自动过一遍信号采集 */
 const apiInnerRaw = api;
 api = async function (path, opts) {
+  const gen = S.sessGen;
   const res = await apiInnerRaw(path, opts);
-  try { noteBanSignal(res, path); } catch (e) { /* 信号采集异常不得影响业务返回 */ }
+  try { if (gen === S.sessGen) noteBanSignal(res, path); } catch (e) { /* 信号采集异常不得影响业务返回 */ }
   return res;
 };
 
@@ -857,10 +895,9 @@ async function checkSessionInner(silent, opts) {
       return false;
     }
     const isNewAuth = S.auth !== 'in' || S.user !== me.json.username;
-    const userSwitched = isNewAuth && !!S.user && S.user !== me.json.username; // DS-R07/S3：检出换账号（他标签切号落到本页）
+    if (isNewAuth) clearAccountData();
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
     if (isNewAuth) S.sessGen++; // DS-R49：仅新建登录身份时递增；同账号周期校验不递增，防误伤在飞心跳
-    if (userSwitched) { try { chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断会话检查 */ } } // DS-R07/S3：身份一变立即清本页聊天态与轮询，不等下一次 chatApi（此处 S.user 已是新身份，重签绑定正确）
     const curGen = S.sessGen;
     if (me.json.activeBan) {
       S.displayName = S.displayName || me.json.username;
@@ -877,7 +914,7 @@ async function checkSessionInner(silent, opts) {
   }
   if (me.status === 401 || me.status === 403) {
     const wasIn = S.auth === 'in';
-    S.auth = 'out'; S.license = null; Cache.clear(); clearMyProfile();
+    S.sessGen++; S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
     if (wasIn) {
       if (!o.noDied) {
         const handled = sessionDied('session');   // 交给统一「会话已结束」落点
@@ -896,22 +933,23 @@ async function checkSessionInner(silent, opts) {
    已在飞时直接复用同一份 promise，不再各开一条服务端 WS 校验；页面不可见时
    跳过本次校验（切回来由下一轮定时器补上），不在后台空打校验。 */
 let checkFlight = null;
+let checkFlightGen = -1;
 async function checkSession(silent, opts) {
-  if (checkFlight) return checkFlight;
+  if (checkFlight && checkFlightGen === S.sessGen) return checkFlight;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !(opts && opts.force)) return S.auth === 'in';
-  checkFlight = checkSessionInner(silent, opts);
-  try { return await checkFlight; }
-  finally { checkFlight = null; }
+  const flight = checkSessionInner(silent, opts);
+  checkFlight = flight; checkFlightGen = S.sessGen;
+  try { return await flight; }
+  finally { if (checkFlight === flight) checkFlight = null; }
 }
-/* 登录页偏好与账密保存（#39）：两个勾选框的状态跨登出、跨重启持久；
- * 「记住账号密码」勾选且登录成功才落盘，取消勾选再次登录即彻底清除。 */
+/* 登录页只记账号；免登录由会话 cookie 处理，密码不写本地存储。 */
 const LoginPrefs = {
   load() { try { return JSON.parse(localStorage.getItem('qf-console-login-prefs') || 'null') || { rem: true, saveCred: false }; } catch (e) { return { rem: true, saveCred: false }; } },
   save(v) { try { localStorage.setItem('qf-console-login-prefs', JSON.stringify(v)); } catch (e) {} }
 };
 const SavedCred = {
-  load() { try { return JSON.parse(localStorage.getItem('qf-console-cred') || 'null'); } catch (e) { return null; } },
-  save(u, p) { try { localStorage.setItem('qf-console-cred', JSON.stringify({ u, p })); } catch (e) {} },
+  load() { try { const v = JSON.parse(localStorage.getItem('qf-console-cred') || 'null'); if (!v || typeof v !== 'object') return null; const safe = { u: typeof v.u === 'string' ? v.u : '' }; localStorage.setItem('qf-console-cred', JSON.stringify(safe)); return safe; } catch (e) { return null; } },
+  save(u) { try { localStorage.setItem('qf-console-cred', JSON.stringify({ u })); } catch (e) {} },
   clear() { try { localStorage.removeItem('qf-console-cred'); } catch (e) {} }
 };
 function parseBanView(str) {
@@ -931,6 +969,7 @@ function parseBanView(str) {
 }
 
 async function doLogin(username, password, remember) {
+  const loginGen = S.sessGen;
   clearMyProfile(); // 核对 S1：新登录先清上一账号档案，防切号串号
   // 登录一律走自家登录垫片 /qf-login（与原生登录页同口径）：垫片负责登录冻结、
   // 许可门与「记住此设备」——带 qfrememberdevice 字段时给会话 cookie 补 30 天
@@ -951,6 +990,7 @@ async function doLogin(username, password, remember) {
     } finally { if (loginTimer) clearTimeout(loginTimer); }
     const loginResult = resp.headers.get('x-qf-login-result');
     if (resp.body) { try { await resp.body.cancel(); } catch (e) {} }
+    if (loginGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
     // 2026-10-26 热修（冻结误报）：密码正确但账号被冻结（B1 当日冻结）时，
     // 垫片回冻结提示页并带 X-QF-Login-Result: frozen——此时根本没有会话
     // 可供 /me 校验，若继续走 /me 必 401 并被误报「账号或密码不正确」。
@@ -972,8 +1012,10 @@ async function doLogin(username, password, remember) {
   // （2026-10-26 热修：垫片许可门吃会话曾让 /me 必 401 并被一律误报）。
   let me = await api('/license/api/me');
   if (!(me.status === 200 && me.json && me.json.ok)) { await new Promise(r => setTimeout(r, 600)); me = await api('/license/api/me'); }
+  if (loginGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
   if (me.status === 200 && me.json && me.json.ok) {
     S.sessGen++; // DS-R49：主动登录成功即新身份代数，旧在飞响应作废
+    clearAccountData();
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
     // P1（2026-11-11）：凭据提交的新登录成功——清本页内登出标记（恢复
     // 心跳校验），并写 freshLogin 标记供 Electron 主进程识别一次真实
@@ -983,6 +1025,7 @@ async function doLogin(username, password, remember) {
     try { sessionStorage.setItem('qfShellFreshLogin', '1'); } catch (e) { /* ignore */ }
     const curGen = S.sessGen; // 批A-A1：捕获本次登录代数，stats 回填前比对（处方同 checkSession）
     const st = await api('/home/api/stats');
+    if (curGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
     if (curGen === S.sessGen && st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || S.user; S.isAdmin = !!st.json.isAdmin; }
     cacheSave();
     // 登录即上报一次积分心跳（与软件端口径一致；响应含强制下线信号时立即处理）
@@ -1011,7 +1054,7 @@ function forceGate(code) {
   S.sessGen++; // DS-R49：强制下线＝登出等价落点，递增代数使其余在飞旧响应作废
   try { teardownSession(); } catch (e) {} // X-01：强制下线先拆会话帧
   BanLock.exit();
-  S.auth = 'out'; Cache.clear(); clearMyProfile();
+  S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
   invalidateNodeMap(); // W1-2：强制下线即清设备映射缓存，防换账号残留
   try { if (typeof chatResetAll === 'function') chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断登出 */ }
   showAuth('gate', { code: code || 'G1' });
@@ -1021,27 +1064,28 @@ async function doLogout() {
   confirmModal('退出登录', '退出后将清除本设备的登录状态与记住标记，再次使用需要重新登录。', '退出登录', async () => {
     BanLock.suppress = true;
     S.sessGen++; // DS-R49：登出即身份代数变化，旧在飞响应作废
+    const gen = S.sessGen;
     try { teardownSession(); } catch (e) {} // X-01：登出请求发出前先拆会话帧，防旧帧又发心跳类请求
     // P1-4a（2026-11-11）：确认的第一时间即写持久登出标记＋内存标记——
     // 必须在 /logout 竞速之前；页面若在登出中途重载，标记已落盘，启动
     // 不复活壳、直接出登录表单。/logout 回来后下面仍会再置一次（幂等）。
     S._manualLogout = true;
     ManualLogout.set();
+    S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
     try {
       BanLock.exit();
       // P1（2026-11-11）：/logout 请求加 8 秒竞速——旧代码 await api('/logout')
       // 最长约 60 秒（30 秒超时×2 次重试）才放行 showAuth；若请求在 Electron
       // 拦截层挂起，登录表单迟迟不出。8 秒内无回包即放行本地登出，不再等它。
-      const lo = await Promise.race([
-        api('/logout'),
-        new Promise((res) => setTimeout(() => res(null), 8000))
-      ]);
+      // Abort the request itself at the deadline; never retry logout under a later session.
+      const lo = await api('/logout', { timeoutMs: 8000, retry: false });
       // 批A-W1-6：结果要查——失败也照常本地登出（既定口径），仅 console.warn 留痕、用户无感（DS 门一裁定 (a)）。
       // 判失败只认网络失败/HTTP 错误：/logout 成功回的是页面而非 JSON，不能以 json.ok 判成败（偏差 DEV-1，送门二验收）。
       if (!lo || lo.networkError || lo.status === 0 || lo.status >= 400) console.warn('退出登录请求未成功，已按本地退出处理。', lo && lo.status);
     } finally {
       BanLock.suppress = false;
     }
+    if (gen !== S.sessGen) return;
     Cache.clear();
     invalidateNodeMap(); // W1-2：主动登出即清设备映射缓存，防换账号残留
     try { if (typeof chatResetAll === 'function') chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断登出 */ }
@@ -1293,7 +1337,7 @@ Views.login = function (root, extra) {
       <div class="field"><label>账号</label><input id="li-user" autocomplete="username" placeholder="请输入账号"></div>
       <div class="field"><label>密码</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="请输入密码"><p class="ferr" id="li-err" hidden></p></div>
       <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:4px 0 6px"><input type="checkbox" id="li-rem" style="accent-color:var(--brand);width:17px;height:17px">记住此设备（30 天内免登录）</label>
-      <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:0 0 14px"><input type="checkbox" id="li-save" style="accent-color:var(--brand);width:17px;height:17px">记住账号密码（下次打开自动填充）</label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:0 0 14px"><input type="checkbox" id="li-save" style="accent-color:var(--brand);width:17px;height:17px">记住账号（下次打开自动填充账号）</label>
       <button class="btn block" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
@@ -1306,11 +1350,12 @@ Views.login = function (root, extra) {
     <button class="txtlink" data-act="go-rebind">申诉换绑设备</button>
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
-  // #39：恢复两个勾选框的上次状态；存有账密时真回填（取消勾选并登录后不再回填）
+  // 读取旧记录时同步清除曾保存的密码，仅回填账号。
+  const savedAccount = SavedCred.load();
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;
   $('#li-save', root).checked = !!prefs0.saveCred;
-  if (prefs0.saveCred) { const sc = SavedCred.load(); if (sc) { $('#li-user', root).value = sc.u || ''; $('#li-pass', root).value = sc.p || ''; } }
+  if (prefs0.saveCred && savedAccount) $('#li-user', root).value = savedAccount.u;
   $('#loginForm', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('#li-btn', root); const err = $('#li-err', root); const fz = $('#li-freeze', root);
@@ -1321,7 +1366,7 @@ Views.login = function (root, extra) {
     const r = await doLogin(uname, $('#li-pass', root).value, remChecked);
     if (r.ok) {
       LoginPrefs.save({ rem: remChecked, saveCred: saveChecked });
-      if (saveChecked) SavedCred.save(uname, $('#li-pass', root).value); else SavedCred.clear();
+      if (saveChecked) SavedCred.save(uname); else SavedCred.clear();
     }
     btn.disabled = false; btn.textContent = '登录';
     if (r.ok) {
@@ -2937,6 +2982,8 @@ function wireSendSheet(view) {
 
 /* ================= 设备 ================= */
 Views.devices = async function (view, param, seq) {
+  const gen = S.sessGen;
+  const stale = () => gen !== S.sessGen || (seq != null && seq !== renderSeq) || !view.isConnected;
   view.innerHTML = `<h1 class="pt">我的设备</h1><p class="psub">设备由站长分配或好友共享给您。在线设备可直接发起远程桌面、文件管理与远程终端。</p>
     <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button></div>
     <div id="devList"><div class="card"><div class="skel" style="height:52px"></div></div></div>
@@ -2953,6 +3000,7 @@ Views.devices = async function (view, param, seq) {
     try { const last = localStorage.getItem('qfLastSessionDevice'); const id = last && nodeIdFor(last); if (id) upgradePreheat(id, 11); } catch (e) {}
   }).catch(() => {});
   const st = await api('/home/api/stats');
+  if (stale()) return;
   if (st.status === 200 && st.json && st.json.ok) S.stats = st.json;
   // X-07：stats 失败（非 200 / ok 假 / 网络失败）且无旧缓存可用时，画网络失败态，
   // 不得画「暂无设备」（失败与真空必须分开，否则用户会以为设备被删了去重装 agent）。
@@ -2964,6 +3012,7 @@ Views.devices = async function (view, param, seq) {
   const mine = (S.stats && S.stats.devices) || [];
   let shared = [];
   const fm = await api('/api/friends/me');
+  if (stale()) return;
   if (fm.status === 200 && fm.json) shared = (fm.json.sharesIn || []).map(s => ({ name: s.meshName || '共享设备组', os: '好友共享 · ' + ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'), group: s.owner || '', online: false, onlineUnknown: true })); // 批A-A2：档位判法对齐好友页与服务端词表 operate/view；X-07：共享行在线态未知，不得写死离线
   const box = $('#devList', view);
   const paint = (tab) => {
@@ -3043,9 +3092,11 @@ function setDevConnState(view, name, online) {
    表单、提交成功才真正上锁；已锁时可关锁（二次确认）或用登录密码重设。 */
 async function initLockPanel(view, deviceName) {
   const body = $('#lockBody', view); if (!body) return;
+  const gen = S.sessGen;
+  const stale = () => gen !== S.sessGen || !body.isConnected;
   let busy = false;
   const nm = await fetchNodeMap();
-  if (!body.isConnected) return;
+  if (stale()) return;
   if (nm.lockStatus === 'needlogin') {
     body.innerHTML = `<div class="statebox"><b>登录状态已失效</b><p>${esc(nm.lockError)}</p></div>`;
     return;
@@ -3072,7 +3123,7 @@ async function initLockPanel(view, deviceName) {
     }
     if (!view.dataset.lockPartialRefetched) {
       view.dataset.lockPartialRefetched = '1';
-      setTimeout(() => { if (view.isConnected) { invalidateNodeMap(); initLockPanel(view, deviceName); } }, 5000);
+      setTimeout(() => { if (!stale()) { invalidateNodeMap(); initLockPanel(view, deviceName); } }, 5000);
     }
   } else {
     if (partialNote) partialNote.remove();
@@ -3112,13 +3163,14 @@ async function initLockPanel(view, deviceName) {
       if (!f.hidden) { const i = $('#lk-pw1', body); if (i) i.focus(); }
     };
     $('#lk-arm-go', body).onclick = async () => {
-      if (busy) return;
+      if (busy || stale()) return;
       const pw = $('#lk-pw1', body).value, pw2 = $('#lk-pw2', body).value;
       const bad = validateLockPw(pw);
       if (bad) { say(`<div class="note err" style="margin:10px 0 0">${esc(bad)}</div>`); return; }
       if (pw !== pw2) { say('<div class="note err" style="margin:10px 0 0">两次输入的密码不一致，请检查后重试。</div>'); return; }
       setBusy(true, '正在开启屏幕锁，请稍候…');
       const r = await lockApi('POST', '/enable', { id: dev.id, password: pw });
+      if (stale()) return;
       $('#lk-pw1', body).value = ''; $('#lk-pw2', body).value = '';
       if (r.json && r.json.ok) { toast('屏幕锁已开启。', 'ok'); refresh(); }
       else { setBusy(false); fail(r, '开启失败，请稍后再试。'); }
@@ -3139,7 +3191,7 @@ async function initLockPanel(view, deviceName) {
   let armed = false, armTimer = null;
   const offBtn = $('#lk-off', body);
   offBtn.onclick = async () => {
-    if (busy) return;
+    if (busy || stale()) return;
     if (!armed) {
       armed = true; offBtn.textContent = '再次点击确认关闭（本次密码立即作废）';
       armTimer = setTimeout(() => { armed = false; offBtn.textContent = '关闭屏幕锁'; }, 3500);
@@ -3148,6 +3200,7 @@ async function initLockPanel(view, deviceName) {
     clearTimeout(armTimer);
     setBusy(true, '正在关闭屏幕锁，请稍候…');
     const r = await lockApi('POST', '/disable', { id: dev.id });
+    if (stale()) return;
     if (r.json && r.json.ok) { toast('屏幕锁已关闭，本次密码已作废。', 'ok'); refresh(); }
     else { setBusy(false); offBtn.textContent = '关闭屏幕锁'; armed = false; fail(r, '关闭失败，请稍后再试。'); }
   };
@@ -3156,7 +3209,7 @@ async function initLockPanel(view, deviceName) {
     if (!f.hidden) { const i = $('#lk-lp', body); if (i) i.focus(); }
   };
   $('#lk-reset-go', body).onclick = async () => {
-    if (busy) return;
+    if (busy || stale()) return;
     const lp = $('#lk-lp', body).value, np = $('#lk-np1', body).value, np2 = $('#lk-np2', body).value;
     if (!lp) { say('<div class="note err" style="margin:10px 0 0">请输入登录密码。</div>'); return; }
     const bad = validateLockPw(np);
@@ -3164,6 +3217,7 @@ async function initLockPanel(view, deviceName) {
     if (np !== np2) { say('<div class="note err" style="margin:10px 0 0">两次输入的密码不一致，请检查后重试。</div>'); return; }
     setBusy(true, '正在重设密码，请稍候…');
     const r = await lockApi('POST', '/reset', { id: dev.id, loginPassword: lp, newPassword: np });
+    if (stale()) return;
     ['#lk-lp', '#lk-np1', '#lk-np2'].forEach(s => { const i = $(s, body); if (i) i.value = ''; });
     if (r.json && r.json.ok) { toast('密码已重设，设备保持锁定状态。', 'ok'); refresh(); }
     else { setBusy(false); fail(r, '重设失败，请稍后再试。'); }
@@ -3174,6 +3228,8 @@ async function initLockPanel(view, deviceName) {
    opts: { fromName } 预选来源设备（远程会话上下文）。 */
 function mountFileSend(container, opts) {
   opts = opts || {};
+  const gen = S.sessGen;
+  const stale = () => gen !== S.sessGen || !container.isConnected;
   container.innerHTML = `
     <div class="field"><label>选择文件（单文件上限 200 MB）</label><input type="file" class="fs-file filepick" id="fsFile"><label for="fsFile" class="btn sm ghost">选择文件</label><div class="hint fs-chosen">尚未选择文件</div></div>
     <div class="grid2">
@@ -3198,6 +3254,7 @@ function mountFileSend(container, opts) {
   let nm = null, sending = false;
   (async () => {
     nm = await fetchNodeMap();
+    if (stale()) return;
     const devs = (S.stats && S.stats.devices) || [];
     const usable = devs.filter(d => nm.byName.has(d.name));
     const optHtml = (list, ph) => (ph ? `<option value="">${ph}</option>` : '') + list.map(d => `<option value="${esc(nm.byName.get(d.name))}">${esc(d.name)}${d.online ? '' : '（离线，暂存待收）'}</option>`).join('');
@@ -3223,7 +3280,7 @@ function mountFileSend(container, opts) {
     }
   })();
   goBtn.onclick = async () => {
-    if (sending) return;
+    if (sending || stale()) return;
     const f = fileIn.files && fileIn.files[0];
     out.innerHTML = '';
     if (!f) { out.innerHTML = '<div class="note warn" style="margin:0">请先选择要发送的文件。</div>'; return; }
@@ -3232,13 +3289,16 @@ function mountFileSend(container, opts) {
     const toNode = toSel.value || (toOpt ? toOpt.value : '');
     if (!toNode) { out.innerHTML = '<div class="note warn" style="margin:0">请选择目标设备。</div>'; return; }
     if (fromSel.value && toNode === fromSel.value) { out.innerHTML = '<div class="note warn" style="margin:0">目标设备不能与来源设备相同，请选择另一台设备。</div>'; return; }
+    const fromNode = fromSel.value || undefined;
     sending = true; goBtn.disabled = true; barWrap.hidden = false; bar.style.width = '0%';
     try {
       note.textContent = '正在读取文件…';
       const b64 = await readFileBase64(f, p => { bar.style.width = Math.round(p * 40) + '%'; });
+      if (stale()) return;
       note.textContent = '正在上传到服务器暂存…';
-      const r = await xhrSendFile({ filename: f.name, toNode, fromNode: fromSel.value || undefined, contentBase64: b64 },
+      const r = await xhrSendFile({ filename: f.name, toNode, fromNode, contentBase64: b64 },
         p => { bar.style.width = (40 + Math.round(p * 60)) + '%'; });
+      if (stale()) return;
       bar.style.width = '100%';
       if (r.json && r.json.ok) {
         const toName = (nm && nm.byId.get(toNode)) || '目标设备';
@@ -3567,6 +3627,7 @@ const CH = {
   lastOutSeq: {},     // with -> 我发出的最后一条消息 seq（仅用于「对方已读」显示）
   pendingEvents: [],  // 已取回但暂无法解密/写入的事件，下轮重放（上限 200）
   historyLoaded: false,
+  drafts: {}, sending: new Set(),
   gen: 0              // 账号态代号：登出/复位时自增，在飞异步据此丢弃迟到结果
 };
 let CHV = null; // { view, hooks } 当前挂载点
@@ -3976,6 +4037,12 @@ function chOpenConversation(withUser) {
     }).catch(() => { if (CH.locked) chShowUnavail(true); });
     return;
   }
+  const previous = CH.currentWith;
+  const currentInput = chEl('chInput');
+  if (previous !== withUser && currentInput) {
+    if (previous && previous !== 'qf-support') CH.drafts[previous] = currentInput.value;
+    currentInput.value = CH.drafts[withUser] || '';
+  }
   CH.currentWith = withUser;
   chShowThreadPane();    // C-12：一切打开会话的路径（含程序化打开）都切对话面
   const isSupport = withUser === 'qf-support';
@@ -4026,16 +4093,19 @@ function chatResetAll() {
   CH.deviceMeta = []; CH.hasSessionCopy = false; CH.convMeta = {};
   CH.convSeenSeq = {}; CH.lastOutSeq = {}; CH.pendingEvents = [];
   CH.historyLoaded = false;
+  CH.drafts = {}; CH.sending = new Set();
   CHV = null;
   if (typeof S !== 'undefined' && S) S._chatStop = null;
   if (typeof qfChatTokenReset === 'function') qfChatTokenReset();
 }
 function chLeaveConversation() {
+  const draftInput = chEl('chInput');
+  if (CH.currentWith && draftInput) CH.drafts[CH.currentWith] = draftInput.value;
   CH.currentWith = '';
   const title = chEl('chWith'); if (title) title.textContent = '选择左侧联系人开始聊天';
   const box = chEl('chMsgs');
   if (box) box.innerHTML = '<div class="statebox"><b>尚未选择会话</b><p>从左侧列表选择联系人即可查看对话。</p></div>';
-  const input = chEl('chInput'); if (input) { input.disabled = true; input.placeholder = '输入消息…'; }
+  const input = chEl('chInput'); if (input) { input.value = ''; input.disabled = true; input.placeholder = '输入消息…'; }
   const send = chEl('chSend'); if (send) send.disabled = true;
   if (CHV && CHV.hooks && CHV.hooks.markActive) CHV.hooks.markActive('');
 }
@@ -4048,7 +4118,8 @@ async function chSendMessage() {
   const input = chEl('chInput'); if (!input) return;
   const text = input.value.trim();
   if (!text) return;
-  input.value = '';
+  if (CH.sending.has(target)) return;
+  CH.sending.add(target);
   const gen0 = CH.gen;
   try {
     const key = await chConvKey(target);
@@ -4058,18 +4129,27 @@ async function chSendMessage() {
     if (gen0 !== CH.gen) return;                    // 期间已登出/换账号：迟到结果不写任何状态
     const m = { id: r.id, with: target, dir: 'out', at: r.at, text };
     await chVaultAppend(r.id, target, 'out', r.at, text);
+    if (gen0 !== CH.gen) return;
+    if (CH.currentWith === target) {
+      if (input.value.trim() === text) input.value = '';
+      CH.drafts[target] = input.value;
+    } else if (CH.drafts[target] && CH.drafts[target].trim() === text) delete CH.drafts[target];
     /* C-04：不再用发送回执提升全局游标（会越过 poll 尚未消费的其他会话
        事件）；回执 seq 只记入本会话的已消费位与「对方已读」判定基准。 */
     if (Number(r.seq) > (CH.convSeenSeq[target] || 0)) CH.convSeenSeq[target] = Number(r.seq) || 0;
     CH.lastOutSeq[target] = Math.max(CH.lastOutSeq[target] || 0, Number(r.seq) || 0);
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { if (gen0 === CH.gen) toast(e.message, 'err'); }
+  finally { if (gen0 === CH.gen) CH.sending.delete(target); }
 }
 async function chRecallMessage(msgId) {
+  const gen = CH.gen;
   confirmModal('撤回消息', '撤回后，您和对方都将看不到这条消息，只会留下一条撤回提示。软件之外的副本（如截图）无法撤回。确定撤回吗？', '撤回', async () => {
+    if (gen !== CH.gen) return;
     try {
       const r = await cq('POST', '/chat/api/recall', { msgId });
+      if (gen !== CH.gen) return;
       const m = CH.history[msgId];
       chRemoveMessageEverywhere(msgId);
       if (m) chAddTrace(chConvKeyOf(m.with), { msgId, by: S.user || '', at: r.at, msgAt: r.msgAt });
@@ -4153,14 +4233,15 @@ async function chPollRound() {
   try { r = await cq('GET', '/chat/api/poll?since=' + CH.lastEventSeq); } catch (e) { return; }
   if (gen0 !== CH.gen || !CHV) return;            // 期间登出/换账号：整批丢弃
   let sawNew = false;
-  const fresh = (r.events || []).slice();
+  const fresh = Array.isArray(r.events) ? r.events : [];
   /* C-04：游标只在本轮「实际取到并即将处理」的位置推进一次。单条处理失败
      不再靠游标原地不动来重试（那会被一条坏事件卡死整条流），而是进
      pendingEvents 下轮重放——消息不会因钥匙未就绪被永久跳过。 */
-  for (const ev of fresh) if (ev.seq > CH.lastEventSeq) CH.lastEventSeq = ev.seq;
+  for (const ev of fresh) if (ev && Number.isSafeInteger(ev.seq) && ev.seq > CH.lastEventSeq) CH.lastEventSeq = ev.seq;
   const bucket = CH.pendingEvents.concat(fresh);
   CH.pendingEvents = [];
   for (const ev of bucket) {
+    if (!ev || !Number.isSafeInteger(ev.seq)) continue;
     if (gen0 !== CH.gen) return;         // 批处理期间登出/换账号：余下事件整批作废（N-3）
     try {
       if (await chHandleEvent(ev)) sawNew = true;
@@ -5120,10 +5201,12 @@ Views.orders = async function (view) {
    - /points/api/welfare：offers 项为 {plan,planName,cost}（文档写作 points，
      实测为 cost）；records 为扣分台账项 {at,kind,delta,balance,note}。 */
 Views.points = async function (view) {
+  const gen = S.sessGen;
   view.innerHTML = `<h1 class="pt">积分与福利中心</h1><p class="psub">积分由服务器计时，每日上限 10 分，账号与设备任一达到上限当日不再计分。</p>
     <div id="ptsBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
   const box = $('#ptsBody', view);
-  const [r, wr, kr] = [await api('/points/api/me'), await api('/points/api/welfare'), await api('/license/api/mykeys')];
+  const [r, wr, kr] = await Promise.all([api('/points/api/me'), api('/points/api/welfare'), api('/license/api/mykeys')]);
+  if (gen !== S.sessGen || !box.isConnected) return;
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看积分与福利。', false); return; }
   if (r.status !== 200 || !r.json || !r.json.ok) { box.innerHTML = stateBox('积分服务暂时不可用', '请稍后重新加载。', true); bindRetry(box, () => Views.points(view)); return; }
   const j = r.json; if (j.points != null) S.points = j;
@@ -5302,6 +5385,8 @@ Views.apikeys = async function (view) {
 
 /* ================= 我的（我的账户） ================= */
 Views.profile = async function (view) {
+  const gen = S.sessGen;
+  const stale = () => gen !== S.sessGen || !view.isConnected;
   const lic = S.license || {};
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
     <div class="card"><div class="dev" style="border:none;padding:0"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b style="font-size:17px" data-my-nick>${esc(myEffectiveNickname())}</b><small style="display:block;color:var(--sub)">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit">编辑资料</button></span></div></div>
@@ -5366,7 +5451,9 @@ Views.profile = async function (view) {
     catch (e) { try { if (out) out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`; } catch (e2) {} }
   };
   const submitProfileFieldInner = async (payload, out, kind) => {
+    if (stale()) return;
     const r = await api('/profile/mod/submit', { method: 'POST', json: payload });
+    if (stale()) return;
     if (r.status === 200 && r.json && r.json.ok) {
       if (r.json.applied) {
         out.innerHTML = `<div class="note ok">${kind === 'nickname' ? (payload.nickname ? '昵称已保存。' : '昵称已清除。') : (payload.avatar ? '头像已更新。' : '头像已删除。')}</div>`;
@@ -5705,6 +5792,7 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
 
 /* ================= 启动 ================= */
 (function boot() {
+  SavedCred.load();
   $('#burgerBtn').innerHTML = ic('menu');
   $('#bellBtn').innerHTML = ic('bell');
   $('#topSearch').innerHTML = ic('search') + '<input id="topSearchIn" placeholder="搜索功能">'; // r13：手机 390px 下搜索框实测仅 111px、原占位「搜索功能或关键词…」需 204px 被夹断；16px 字号不可缩（iOS 聚焦放大），改短占位＋CSS 隐藏 .grow 后搜索框约 212px、占位完整显示
