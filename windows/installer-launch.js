@@ -37,21 +37,25 @@ function buildSilentArgs(installDir) {
 // 以静默方式拉起安装包（detached：安装程序独立于本应用存活，本应用随后
 // 退出交接、放开对自身文件的占用，静默安装才能顺利替换）。
 // opts 可注入 { execPath, installDir, spawn }（单测用）。
-// 返回 { file, args, installDir }；file 为空时返回 null 且不拉起。
+// Promise resolves only when the OS confirms the child started, not when setup finishes.
 function launchInstallerSilent(file, opts) {
+  if (!file) return Promise.resolve(null);
   const o = opts || {};
-  if (!file) return null;
   const installDir = o.installDir || currentInstallDir(o.execPath);
   const args = buildSilentArgs(installDir);
-  const spawnFn = o.spawn || childProcess.spawn;
-  const child = spawnFn(file, args, { detached: true, stdio: 'ignore' });
-  if (child) {
-    // 拉起失败（如文件被删）走异步 error：吞掉不许把主进程带崩，
-    // 调用方该退出的退出、该停留的停留，与既有交接口径一致。
-    if (typeof child.on === 'function') child.on('error', () => {});
-    if (typeof child.unref === 'function') child.unref();
-  }
-  return { file, args, installDir };
+  return new Promise((resolve, reject) => {
+    const child = (o.spawn || childProcess.spawn)(file, args, { detached: true, stdio: 'ignore' });
+    if (!child || typeof child.once !== 'function') {
+      reject(new Error('安装程序未启动。'));
+      return;
+    }
+    // Keep an error listener after startup too: later errors must not crash the parent.
+    child.on('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve({ file, args, installDir });
+    });
+  });
 }
 
 module.exports = { currentInstallDir, buildSilentArgs, launchInstallerSilent };

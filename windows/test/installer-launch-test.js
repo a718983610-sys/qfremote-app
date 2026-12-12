@@ -19,6 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { EventEmitter } = require('events');
 const { currentInstallDir, buildSilentArgs, launchInstallerSilent } = require('../installer-launch');
 
 const OUT = process.env.QFTEST_OUT || '/tmp/qfr230/installer-launch-result.json';
@@ -32,7 +33,7 @@ function segment(src, startMarker, endMarker) {
   return src.slice(a, b > a ? b : undefined);
 }
 
-(() => {
+(async () => {
   try {
     const fakeDir = path.join(os.tmpdir(), 'QFRemoteFakeDir');
     const fakeExe = path.join(fakeDir, 'QFRemote.exe');
@@ -52,9 +53,12 @@ function segment(src, startMarker, endMarker) {
     let unrefCalled = false;
     const fakeSpawn = (file, a, opts) => {
       calls.push({ file, args: a, opts });
-      return { unref: () => { unrefCalled = true; }, on: () => {} };
+      const child = new EventEmitter();
+      child.unref = () => { unrefCalled = true; };
+      process.nextTick(() => child.emit('spawn'));
+      return child;
     };
-    const r = launchInstallerSilent(fakeInstaller, { execPath: fakeExe, spawn: fakeSpawn });
+    const r = await launchInstallerSilent(fakeInstaller, { execPath: fakeExe, spawn: fakeSpawn });
     ok('C1_spawn_args', calls.length === 1 && calls[0].file === fakeInstaller &&
       JSON.stringify(calls[0].args) === JSON.stringify(['/S', '/D=' + fakeDir]),
       { call: calls[0] || null });
@@ -62,12 +66,25 @@ function segment(src, startMarker, endMarker) {
       { opts: calls[0] ? calls[0].opts : null, unrefCalled });
     ok('C3_return_shape', !!r && r.installDir === fakeDir && JSON.stringify(r.args) === JSON.stringify(['/S', '/D=' + fakeDir]),
       { returned: r });
-    const rNull = launchInstallerSilent('', { execPath: fakeExe, spawn: fakeSpawn });
+    const rNull = await launchInstallerSilent('', { execPath: fakeExe, spawn: fakeSpawn });
     ok('C4_empty_file_no_launch', rNull === null && calls.length === 1);
+
+    const bad = new EventEmitter();
+    let badUnref = false;
+    bad.unref = () => { badUnref = true; };
+    const failing = launchInstallerSilent(fakeInstaller, { execPath: fakeExe, spawn: () => bad });
+    process.nextTick(() => bad.emit('error', Object.assign(new Error('missing'), { code: 'ENOENT' })));
+    let rejected = false;
+    try { await failing; } catch (e) { rejected = e.code === 'ENOENT'; }
+    ok('C5_async_failure_not_handoff', rejected && !badUnref);
+    let failedReal = false;
+    try { await launchInstallerSilent(path.join(fs.mkdtempSync(path.join(os.tmpdir(),'qfr-spawn-')), 'no-such-installer')); }
+    catch (e) { failedReal = e.code === 'ENOENT'; }
+    ok('C6_real_missing_executable', failedReal);
 
     // D（仅非 Windows 且 /bin/true 存在时冒烟；参数回带断言与平台无关地校验返回值）
     if (process.platform !== 'win32' && fs.existsSync('/bin/true')) {
-      const rd = launchInstallerSilent('/bin/true', { execPath: fakeExe });
+      const rd = await launchInstallerSilent('/bin/true', { execPath: fakeExe });
       ok('D_real_spawn_smoke', !!rd && JSON.stringify(rd.args) === JSON.stringify(['/S', '/D=' + fakeDir]), { returned: rd });
     } else {
       ok('D_real_spawn_smoke', true, { skipped: 'platform-or-no-true' });

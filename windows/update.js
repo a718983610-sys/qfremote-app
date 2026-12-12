@@ -415,11 +415,13 @@ async function downloadUpdate(manifest, destDir, onProgress, opts) {
   const name = path.basename(u.pathname).replace(/[^\w.\- ]/g, '_') || 'QFRemote-Setup.exe';
   fs.mkdirSync(destDir, { recursive: true });
   const dest = path.join(destDir, name);
-  const part = dest + '.part';
+  const slot = fs.mkdtempSync(path.join(destDir, '.qf-update-'));
+  const part = path.join(slot, 'incoming.part');
+  const cleanSlot = () => { try { fs.unlinkSync(part); } catch {} try { fs.rmdirSync(slot); } catch {} };
   try {
     await downloadToFile(u, part, src, onProgress, opts || {});
   } catch (e) {
-    try { fs.unlinkSync(part); } catch (err) { /* ignore */ }
+    cleanSlot();
     throw e;
   }
   try {
@@ -433,11 +435,20 @@ async function downloadUpdate(manifest, destDir, onProgress, opts) {
     if (st.size !== src.size) throw new Error('文件大小与清单不一致');
     const digest = await sha256File(part);
     if (digest.toLowerCase() !== src.sha256.toLowerCase()) throw new Error('SHA256 校验码不一致');
-    fs.renameSync(part, dest);
-    return { file: dest, sha256: digest, size: st.size };
+    let file = dest;
+    try {
+      // Hard-link creation is no-replace; never unlink an occupied destination.
+      fs.linkSync(part, dest);
+      cleanSlot();
+    } catch (e) {
+      if (!['EEXIST', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EOPNOTSUPP'].includes(e.code)) throw e;
+      file = path.join(slot, name);
+      if (file !== part) fs.renameSync(part, file);
+    }
+    return { file, sha256: digest, size: st.size };
   } catch (e) {
-    try { fs.unlinkSync(part); } catch (err) { /* ignore */ }
-    try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (err) { /* ignore */ }
+    cleanSlot();
+
     if (e.message === '更新清单缺少有效的文件大小（size 必填）') throw new Error('更新清单不完整（缺少文件大小），已删除，请重新下载。');
     if (e.message === '文件大小与清单不一致') throw new Error('下载不完整（文件大小与清单不一致），已删除，请重新下载。');
     if (e.message === 'SHA256 校验码不一致') throw new Error('完整性核对未通过（SHA256 校验码不一致），已删除该文件，请重新下载。');
