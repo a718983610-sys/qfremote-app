@@ -1,0 +1,28 @@
+name: Windows integration2 test
+on:
+  push:
+    branches: ['ci/parent-integration2-20261212']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-test:
+    if: github.repository == 'a718983610-sys/qfremote-app'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install windows dependencies without lifecycle scripts
+        working-directory: windows
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run windows test suite
+        working-directory: windows
+        run: npm test
