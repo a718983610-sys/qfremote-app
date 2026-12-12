@@ -222,6 +222,16 @@ try {
   log({ ev: 'pay-verify-ready' });
 } catch (e) { log({ ev: 'pay-verify-unavailable', err: String(e && e.message || e) }); }
 
+// ===== K2 生产网关（QFR-300：k2-wiring 隔离层接进生产路径）=====
+// A1 隔离：require/实例化失败只让 K2 路由回 503 K2_UNAVAILABLE，
+// ext 其余面不受影响；不静默降级为匿名放行。
+let k2Gateway = null;
+try {
+  const _k2Mod = require('./k2-gateway');
+  k2Gateway = _k2Mod.createK2Gateway({ lic, log, sendJson, readJsonBody, resolveAuth, dataDir: DATA_DIR });
+  log({ ev: 'k2-gateway-ready', available: k2Gateway.available() });
+} catch (e) { log({ ev: 'k2-gateway-unavailable', err: String(e && e.message || e) }); }
+
 // ---------- 全站统一档案（昵称＋头像，2.3.2；设计 v232/profile-avatar-nickname/DESIGN.md） ----------
 // 冻结判定与论坛同口径（冻结位＋站长精确豁免；全权账号源码豁免锁定）；
 // 封禁判定读许可台账现行封禁。判定只在提交时用，展示面不拦。
@@ -2730,6 +2740,11 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!req._cvLogged) recordClientVersion(req, p, auth ? auth.user : null);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+      // ===== K2 生产路径（授权/会话/回复；身份只认控制台会话） =====
+      if (req.method === 'POST' && (p === '/license/api/k2/authorize' || p === '/license/api/k2/session' || p === '/license/api/k2/reply')) {
+        if (!k2Gateway) return sendJson(res, 503, { ok: false, code: 'K2_UNAVAILABLE', msg: 'K2 服务暂时不可用，请稍后再试。' });
+        return k2Gateway.handle(req, res, p);
+      }
       if (req.method === 'GET' && p === '/license/api/me') {
         const fls2 = lic.forceLogoutState ? lic.forceLogoutState(auth.user, now) : null;
         // enforce 与内网 login-check 同口径补填（阶段 D 缺口修复）：enforce＝
