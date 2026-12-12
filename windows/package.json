@@ -29,6 +29,7 @@
       "build-flavor.js",
       "test-policy.js",
       "ipc-trust.js",
+      "theme-catalog.js",
       "view-registry.js",
       "permission-policy.js",
       "sys-programs.js",

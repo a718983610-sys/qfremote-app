@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'frame.dart';
+import 'logout_confirm.dart';
+import 'theme.dart';
+import 'reduced_motion.dart';
+
 /// 主题目录（与服务端 /theme/api/list 同 id；普通黑白核心、Pro 黑金，
 /// Pro 门控与账号保存以服务端为准，本地只存选择并应用深浅）。
 const kThemeCatalog = <(String, String, bool, bool)>[
@@ -12,10 +17,6 @@ const kThemeCatalog = <(String, String, bool, bool)>[
   ('pro-gold-night', 'Pro 金夜', true, true),
 ];
 
-import 'frame.dart';
-import 'logout_confirm.dart';
-import 'theme.dart';
-import 'reduced_motion.dart';
 
 /// 主题选择：跟随系统不是一个 QfThemeMode，用独立枚举表达三态。
 enum ThemeChoice { followSystem, light, dark }
