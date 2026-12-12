@@ -2,6 +2,9 @@ name: Android unsigned APK CI
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ci/android-apk-unsigned-ci
 
 permissions:
   contents: read
