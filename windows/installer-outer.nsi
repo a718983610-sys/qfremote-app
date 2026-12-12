@@ -37,7 +37,7 @@ Icon "icon.ico"
 InstallDir "$LOCALAPPDATA\Programs\QFRemote"
 InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation"
 RequestExecutionLevel user
-VIProductVersion "3.0.0.0"
+VIProductVersion "${BUILD_VERSION}.0"
 VIAddVersionKey /LANG=2052 "ProductName" "QFRemote"
 VIAddVersionKey /LANG=2052 "FileDescription" "QFRemote 远程控制（控制端）"
 VIAddVersionKey /LANG=2052 "FileVersion" "${BUILD_VERSION}"
@@ -122,7 +122,7 @@ waitTimeout:
 FunctionEnd
 
 Section "QFRemote" SEC_MAIN
-  SetOutPath "$INSTDIR"
+  SetOutPath "$PLUGINSDIR"
   Call PassSettingsToAdmin
   ; 内层 exe 随本层下发（$PLUGINSDIR，仅约 150MB，不进 $INSTDIR）。
   File "/oname=$PLUGINSDIR\QFRSetupAdmin.exe" "${STAGING_DIR}/QFRSetupAdmin.exe"
@@ -139,7 +139,7 @@ Section "QFRemote" SEC_MAIN
   ; 参数顺序钉死：[/S] /QFRDONE="<回执>" /QFRLANG=<语言> /D=$INSTDIR
   ; ——/D= 必须末位且路径不加引号（NSIS 口径，含空格的目录靠「末位取
   ; 余下整段」成立）；回执路径可含空格，故加引号，内层 GetOptions 解。
-  StrCpy $R3 '$R2 /QFRDONE="$DoneFile" /QFRLANG=$LANGUAGE /D=$INSTDIR'
+  StrCpy $R3 '$R2 /QFRDONE="$DoneFile" /QFRDESKTOP="$DESKTOP" /QFRPROGRAMS="$SMPROGRAMS" /QFRTEMP="$TEMP" /QFRLANG=$LANGUAGE /D=$INSTDIR'
   ; 已是管理员直接跑（不弹 UAC）；否则 runas（一次标准 UAC）。
   UserInfo::GetAccountType
   Pop $R0
@@ -147,7 +147,12 @@ Section "QFRemote" SEC_MAIN
 runDirect:
   ClearErrors
   ExecWait '"$PLUGINSDIR\QFRSetupAdmin.exe" $R3' $R1
-  Goto waitDone
+  IfErrors execFailed waitDoneDirect
+execFailed:
+  Delete "$DoneFile"
+  MessageBox MB_ICONSTOP|MB_OK "安装程序启动失败，请重新运行安装包。"
+  Abort "内层启动失败。"
+waitDoneDirect:
 runElevated:
   ClearErrors
   ExecShell "runas" "$PLUGINSDIR\QFRSetupAdmin.exe" "$R3" SW_SHOWNORMAL
@@ -156,7 +161,7 @@ runElevated:
 uacDenied:
   ; 用户拒绝 UAC（或提权失败）：内层根本没跑，不留半装状态。
   Delete "$DoneFile"
-  MessageBox MB_ICONSTOP|MB_OK "您拒绝了管理员授权，安装未完成。$\r$\n$\r$\nQFRemote 未安装任何文件。请重新运行安装包，并在系统提示时点「是」。"
+  MessageBox MB_ICONSTOP|MB_OK "您拒绝了管理员授权，安装未完成。$\r$\n$\r$\nQFRemote 未安装程序文件。请重新运行安装包，并在系统提示时点「是」。"
   Abort "用户拒绝管理员授权，安装未完成。"
 waitDone:
   Call WaitAdminDone
@@ -179,4 +184,7 @@ adminMissing:
 installOk:
   DetailPrint "安装完成。"
   Delete "$PLUGINSDIR\QFRSetupAdmin.exe"
+  IfSilent 0 outerDone
+    Exec "$INSTDIR\QFRemote.exe"
+  outerDone:
 SectionEnd
