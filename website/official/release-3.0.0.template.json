@@ -1,0 +1,14 @@
+{
+  "_note": "3.0.0 发版时填实值后部署到 app.qfremote.top/release.json，字段与现行 2.4.4 版一致（含 size）",
+  "version": "3.0.0",
+  "url": "https://app.qfremote.top/dl/QFRemote-Setup-v3.0.0.exe",
+  "sha256": "TODO-正式包SHA256",
+  "size": 0,
+  "minUsable": "3.0.0",
+  "android": {
+    "version": "3.0.0",
+    "url": "https://app.qfremote.top/dl/QFRemote-v3.0.0.apk",
+    "sha256": "TODO-正式包SHA256",
+    "size": 0
+  }
+}
