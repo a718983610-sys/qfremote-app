@@ -4529,7 +4529,7 @@ Views.post = async function (view, param, seq) {
 Views.support = async function (view, _p, _s, opts) {
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
-    <div class="note blue">与智能客服的对话不使用与好友聊天相同的加密方式，内容仅用于客服处理。涉及账号状态时，客服只查询您本人的状态；办理类事项会先核验账号与密码，只核验、不登录。</div>
+    <div class="note blue">与智能客服的对话不使用与好友聊天相同的加密方式，内容仅用于客服处理；通用问题可能经第三方 AI 服务（智谱）生成回复，账号状态类问题不外发、只在本系统内查询。涉及账号状态时，客服只查询您本人的状态；办理类事项会先核验账号与密码，只核验、不登录。</div>
     <div class="card"><h3>智能客服 <span class="tag">AI 通道</span></h3>
     <div id="supMsgs"><div class="skel sk-h40"></div></div>
     <div class="flex-row mb-10" id="supPicks"></div>
@@ -4609,7 +4609,10 @@ const PLANS = [
   { id: 'd1', name: '1 日套餐', price: 2, amt: '2', desc: '自激活起 24 小时有效' },
   { id: 'd7', name: '7 日套餐', price: 6, amt: '6', desc: '自激活起 168 小时有效' },
   { id: 'd30', name: '30 日套餐', price: 9.9, amt: '9.9', desc: '自激活起 720 小时有效' },
-  { id: 'permanent', name: '永久套餐', price: 18, amt: '18', desc: '一次购买，终生免费更新' }
+  { id: 'permanent', name: '永久套餐', price: 18, amt: '18', desc: '一次购买，终生免费更新' },
+  { id: 'pro1', name: 'Pro 1 日', price: 2, amt: '2', desc: 'Pro 设备名额不限，自生效起 24 小时' },
+  { id: 'pro7', name: 'Pro 7 日', price: 6, amt: '6', desc: 'Pro 设备名额不限，自生效起 168 小时' },
+  { id: 'pro30', name: 'Pro 30 日', price: 18, amt: '18', desc: 'Pro 设备名额不限，自生效起 720 小时；不售永久 Pro' }
 ];
 function fmtSecText(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -4656,7 +4659,7 @@ Views.purchase = async function (view, param, _s, opts) {
   let timer = null;
   const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
 
-  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。购买付费密钥后同时开通网页版。点开任一套餐即可在本页付款，付款后提交账单截图等待审核。</p>'}
+  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；Pro 会员设备名额不限，过期降级为普通名额。2000 积分可兑换 7 天 Pro。购买付费密钥后同时开通网页版。点开任一套餐即可在本页付款，付款后提交账单截图等待审核。</p>'}
     ${guest || opts.restricted ? '' : '<p class="mb-14"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
     <div class="planlist" id="purList">${PLANS.map(p => {
@@ -5446,7 +5449,7 @@ Views.profile = async function (view) {
      操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
      有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
   const pfSecActions = {
-    'change-password': () => toast('更改密码将在新控制台账户安全接口开通后在本页办理；当前可在软件端修改。', 'warn'),
+    'change-password': () => showModal('更改密码', '<p>当前暂无自助改密入口（软件端同样没有）。如需改密，请通过智能客服转人工，核验身份后由站长重置并把新密码发给您；重置后请立即登录确认。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
     'feedback': () => navigate('forum'),
@@ -5801,11 +5804,15 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   $('#bellBtn').innerHTML = ic('bell');
   $('#topSearch').innerHTML = ic('search') + '<input id="topSearchIn" placeholder="搜索功能">'; // r13：手机 390px 下搜索框实测仅 111px、原占位「搜索功能或关键词…」需 204px 被夹断；16px 字号不可缩（iOS 聚焦放大），改短占位＋CSS 隐藏 .grow 后搜索框约 212px、占位完整显示
   $('#burgerBtn').addEventListener('click', () => setDrawer(!drawerOpen));
-  $('#bellBtn').addEventListener('click', () => toast('暂无新的通知。版本公告将在论坛官方公告中发布。', 'info'));
+  $('#bellBtn').addEventListener('click', () => navigate('forum')); // 无独立通知中心：铃铛直达论坛公告，不假装有通知列表
   $('#acctChip').addEventListener('click', () => $('#acctMenu').classList.toggle('open'));
   $('#topSearchIn').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     const q = e.target.value.trim();
+    if (!q) return;
+    const ALIAS = { '改密': 'profile', '密码': 'profile', '公告': 'forum', '通知': 'forum', '客服': 'support', '人工': 'support', '购买': 'purchase', '套餐': 'purchase', '密钥': 'purchase', '设备': 'devices', '删除账户': 'profile', '注销': 'profile' };
+    const aliasRoute = Object.keys(ALIAS).find(k => q.includes(k));
+    if (aliasRoute) { navigate(ALIAS[aliasRoute]); return; }
     const hit = MENU34.concat(FUNC).concat(S.isAdmin ? [{ icon: 'gear', label: '站长管理', route: 'admin' }] : []).find(i => i.label.includes(q) || q.includes(i.label));
     if (hit) navigate(hit.route); else toast('未找到相关功能，请从主菜单进入。', 'info');
   });

@@ -26,7 +26,13 @@ const PLANS = {
   d30: { id: 'd30', name: 'QFRemote 30日套餐', price: 9.9, days: 30 },
   d7: { id: 'd7', name: 'QFRemote 7日套餐', price: 6, days: 7 },
   d1: { id: 'd1', name: 'QFRemote 1日套餐', price: 2, days: 1 },
+  // Pro 三档（双余额定稿：1天¥2/7天¥6/30天¥18，不出售永久Pro）
+  pro1: { id: 'pro1', name: 'QFRemote Pro 1日', price: 2, days: 1, pro: true },
+  pro7: { id: 'pro7', name: 'QFRemote Pro 7日', price: 6, days: 7, pro: true },
+  pro30: { id: 'pro30', name: 'QFRemote Pro 30日', price: 18, days: 30, pro: true },
 };
+const PRO_POINTS_COST = 2000; // 2000积分换7天Pro
+const PRO_POINTS_DAYS = 7;
 const KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 大写字母+数字，去易混字符
 const OWNER_EMAIL = 'a718983610@gmail.com';
 
@@ -465,7 +471,7 @@ function createLicenseCore(opts) {
   }
   const registrationTransaction = Symbol('trial registration commit');
   function issueKey(username, planId, source, now, meta, transaction) {
-    const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
+    const plan = PLANS[planId]; if (!plan || plan.pro) throw new Error('bad-plan');
     // DS-R01 B3（license-batch-20261029）：来源三分——paid 付费／free 免费发放／
     // points 积分兑换（福利中心专用）。网页门只认 paid，points 与 free 同落
     // 非付费侧、不开网页；generateUnboundKey 不放行 points（站长生成面无此档）。
@@ -544,7 +550,7 @@ function createLicenseCore(opts) {
   // ledger source 口径，与后台「给账号发放」同一套来源语义）。生成记
   // generatedBy/generatedAt 供站长后台「生成记录」对账，认领后仍保留。
   function generateUnboundKey(planId, source, now, meta) {
-    const plan = PLANS[planId]; if (!plan || planId === 'trial') throw new Error('bad-plan');
+    const plan = PLANS[planId]; if (!plan || planId === 'trial' || plan.pro) throw new Error('bad-plan');
     if (source !== 'paid' && source !== 'free') throw new Error('source-required');
     const actor = (meta && meta.actor) || 'owner-admin';
     const str = genKeyString();
@@ -705,8 +711,8 @@ function createLicenseCore(opts) {
   // 无试用钥（存量/开通未确认残留）时占账号级 trialSlots，口径同 SLOT_CAPS。
   function reserveDeviceSlot(username, deviceHash, platform, now) {
     const slot = platform === 'mobile' ? 'mobile' : 'pc';
-    const cap = SLOT_CAPS[slot] || 1;
     const acct = state.accounts[username];
+    const cap = proState(username, now).proActive ? Infinity : (SLOT_CAPS[slot] || 1);
     const gateKeys = activeKeys(username, now).filter((k) => k.lifecycle === 'activated');
     const trialActive = !!(acct && acct.trial && acct.trial.expiresMs > now);
     if (!gateKeys.length && !trialActive) return { ok: false, code: 'NO_ENTITLEMENT', slot };
@@ -1043,7 +1049,7 @@ function createLicenseCore(opts) {
     const slot = platform === 'mobile' ? 'mobile' : 'pc';
     migrateSlots(rec);
     if (slotHas(rec, slot, dh)) return { ok: true, already: true, slot }; // 本设备重复确认不算失败
-    if (slotCount(rec, slot) >= SLOT_CAPS[slot]) {
+    if (!proState(username, now).proActive && slotCount(rec, slot) >= SLOT_CAPS[slot]) {
       // DS-R01 B4（license-batch-20261029）：槽满提示不是违规——定版「该密钥
       // 已被绑定」只提示、不计 B10 犯次。原实现走 fail() 无条件计 attempts，
       // 正常用户 10 分钟内重试 3 次即被记犯冻号。此处不经 fail()、不动
@@ -1166,6 +1172,37 @@ function createLicenseCore(opts) {
     return state.accounts[username];
   }
 
+  // ---------- Pro 权益（写入方：购买/积分兑换；到期自动降级） ----------
+  function proState(username, now) {
+    const acct = state.accounts[username];
+    const raw = acct ? (acct.proUntil ?? acct.proExpiresMs ?? null) : null;
+    const proUntil = (typeof raw === 'number' && Number.isFinite(raw)) ? raw : null;
+    const proActive = !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
+    return { proActive, proUntil, pcMax: proActive ? null : SLOT_CAPS.pc, mobileMax: proActive ? null : SLOT_CAPS.mobile };
+  }
+  function grantPro(username, planId, source, now, meta) {
+    const plan = PLANS[planId];
+    if (!plan || !plan.pro) throw new Error('bad-pro-plan');
+    ensureAccount(username, now, {});
+    const acct = state.accounts[username];
+    const grantId = (meta && (meta.orderId || meta.redemptionId)) || null;
+    if (!Array.isArray(acct.proGrants)) acct.proGrants = [];
+    if (grantId) {
+      const prior = acct.proGrants.find((g) => g.id === grantId);
+      if (prior) {
+        if (prior.plan !== planId) throw new Error('pro-grant-conflict');
+        return { pro: true, duplicated: true, proUntil: acct.proUntil || null, plan: planId };
+      }
+    }
+    const base = Math.max(now, (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil : now);
+    acct.proUntil = base + plan.days * 86400000;
+    acct.proActive = true;
+    acct.proGrants.push({ id: grantId || ('pro_' + crypto.randomBytes(6).toString('hex')), plan: planId, days: plan.days, source: source || 'paid', at: now, proUntil: acct.proUntil });
+    save();
+    appendLine(bansLog, { ev: 'pro-granted', username, plan: planId, source: source || 'paid', proUntil: acct.proUntil, at: now });
+    return { pro: true, duplicated: false, proUntil: acct.proUntil, plan: planId, key: null };
+  }
+
   // ---------- 订单 / 支付 ----------
   function createOrder(username, planId, now) {
     const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
@@ -1180,7 +1217,7 @@ function createLicenseCore(opts) {
   function simPayCallback(orderId, amount, now) {
     const order = state.orders[orderId];
     if (!order) return { ok: false, code: 'NOT_FOUND' };
-    if (order.status === 'paid' && order.keyId) return { ok: true, duplicated: true }; // 幂等：同单只发一次
+    if (order.status === 'paid' && (order.keyId || (PLANS[order.plan] && PLANS[order.plan].pro))) return { ok: true, duplicated: true }; // 幂等：同单只发一次
     if (Number(amount) !== order.amount) { order.status = 'exception'; save(); return { ok: false, code: 'AMOUNT_MISMATCH' }; }
     let g;
     try {
@@ -1195,8 +1232,8 @@ function createLicenseCore(opts) {
       return { ok: false, code: 'GRANT_FAILED', msg: '支付回调发放失败，请核对订单与套餐。' };
     }
     if (g.alreadyPermanent) { order.status = 'exception'; order.note = 'already-permanent'; save(); return { ok: false, code: 'ALREADY_PERMANENT', msg: '该账号已持有永久套餐，不可重复购买。' }; }
-    order.status = 'paid'; order.paidAt = now; order.keyId = g.key.id; save();
-    return { ok: true, duplicated: false, stacked: !!g.stacked, swapped: !!g.swapped, keyId: g.key.id, maskedKey: maskKey(g.key.str) };
+    order.status = 'paid'; order.paidAt = now; order.keyId = g.key ? g.key.id : null; save();
+    return { ok: true, duplicated: false, stacked: !!g.stacked, swapped: !!g.swapped, keyId: g.key ? g.key.id : null, maskedKey: g.key ? maskKey(g.key.str) : null, pro: !!g.pro, proUntil: g.proUntil || null };
   }
 
   // ---------- 购买发放（16:53 裁决：按天续购叠加、永久不可叠加） ----------
@@ -1208,6 +1245,7 @@ function createLicenseCore(opts) {
   // 发放（零变更），不落记录，以免挡住站长事后处置后的正当重试。
   function grantPurchase(username, planId, source, now, meta) {
     const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
+    if (plan.pro) return grantPro(username, planId, source, now, meta);
     if (planId === 'trial') throw new Error('bad-plan');
     const orderId = (meta && meta.orderId) || null;
     if (orderId) {
@@ -1766,10 +1804,7 @@ function createLicenseCore(opts) {
     // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
     // 只读账号上可能已有的 proUntil/proExpiresMs/proActive 字段，不写账、不改计费；
     // 无字段/已过期一律 proActive=false（过期降级标准图标）。普通 2+2、Pro 不限（null=UNLIMITED）。
-    const proUntilRaw = acct ? (acct.proUntil ?? acct.proExpiresMs ?? null) : null;
-    const proUntil = (typeof proUntilRaw === 'number' && Number.isFinite(proUntilRaw)) ? proUntilRaw : null;
-    const proActive = !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
-    const entitlement = { proActive, proUntil, pcMax: proActive ? null : SLOT_CAPS.pc, mobileMax: proActive ? null : SLOT_CAPS.mobile };
+    const entitlement = proState(username, now);
     return {
       username, projectName: 'QFRemote',
       planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名
@@ -1779,8 +1814,8 @@ function createLicenseCore(opts) {
       // #26 名额形状：新增 pcUsed/pcMax/mobileUsed/mobileMax；旧 pc/mobile
       // 数字字段（＝已用数量）保留，兼容三端按旧形状的渲染（见回报兼容结论）
       slots: primary
-        ? { pc: slotCount(primary, 'pc'), mobile: slotCount(primary, 'mobile'), pcUsed: slotCount(primary, 'pc'), pcMax: SLOT_CAPS.pc, mobileUsed: slotCount(primary, 'mobile'), mobileMax: SLOT_CAPS.mobile }
-        : { pc: 0, mobile: 0, pcUsed: 0, pcMax: SLOT_CAPS.pc, mobileUsed: 0, mobileMax: SLOT_CAPS.mobile },
+        ? { pc: slotCount(primary, 'pc'), mobile: slotCount(primary, 'mobile'), pcUsed: slotCount(primary, 'pc'), pcMax: entitlement.pcMax, mobileUsed: slotCount(primary, 'mobile'), mobileMax: entitlement.mobileMax }
+        : { pc: 0, mobile: 0, pcUsed: 0, pcMax: entitlement.pcMax, mobileUsed: 0, mobileMax: entitlement.mobileMax },
       everBanned: !!(primary && primary.everBanned),
       webEnabled: validPaid || trialInPeriod,
       // 网页版开通依据：'paid' 已激活付费钥、'trial' 账号试用在期、null 未开通。
@@ -1809,7 +1844,7 @@ function createLicenseCore(opts) {
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
     issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
-    grantPurchase, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
+    grantPurchase, grantPro, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, primaryKeyOf, expiredText, remainTextForKey,
     rebindEligibility, rebindEligibilityByHash, executeRebind, executeRebindByHash,
     shadowLog, mirrorStats: () => mirrorPublishStats,
@@ -1821,4 +1856,4 @@ function createLicenseCore(opts) {
   };
 }
 
-module.exports = { createLicenseCore, PLANS, maskKey, dayKey, startOfDayMs, fmtShanghai, sha };
+module.exports = { createLicenseCore, PLANS, PRO_POINTS_COST, PRO_POINTS_DAYS, maskKey, dayKey, startOfDayMs, fmtShanghai, sha };

@@ -211,7 +211,7 @@ class _LicenseSectionState extends State<LicenseSection> {
       '当前套餐：${me?.planName ?? '—'}',
       '密钥：${me?.maskedKey ?? '—'}',
       '剩余时长：${me != null ? licenseRemainText(me, DateTime.now().millisecondsSinceEpoch) : '—'}',
-      '设备名额：电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 1}',
+      '设备名额：电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 2}',
     ].join('\n');
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
@@ -335,9 +335,9 @@ class _LicenseSectionState extends State<LicenseSection> {
                         _kv('剩余时长',
                             me != null ? licenseRemainText(me, nowMs) : '—'),
                         _kv('设备名额',
-                            '电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 1}'),
+                            '电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 2}'),
                         _kv('设备名额（合计）',
-                            '${(me?.slotsPc ?? 0) + (me?.slotsMobile ?? 0)} / ${(me?.slotsPcMax ?? 2) + (me?.slotsMobileMax ?? 1)}'),
+                            '${(me?.slotsPc ?? 0) + (me?.slotsMobile ?? 0)} / ${(me?.slotsPcMax ?? 2) + (me?.slotsMobileMax ?? 2)}'),
                         _kv('网页版权益',
                             (me?.webEnabled ?? false)
                                 ? '已开通'
