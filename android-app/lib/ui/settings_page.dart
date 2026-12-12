@@ -1,4 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 主题目录（与服务端 /theme/api/list 同 id；普通黑白核心、Pro 黑金，
+/// Pro 门控与账号保存以服务端为准，本地只存选择并应用深浅）。
+const kThemeCatalog = <(String, String, bool, bool)>[
+  ('classic', '经典黑白', false, false),
+  ('mono-dark', '纯黑', true, false),
+  ('paper', '纸白', false, false),
+  ('graphite', '石墨灰', true, false),
+  ('pro-black-gold', 'Pro 黑金', true, true),
+  ('pro-gold-night', 'Pro 金夜', true, true),
+];
 
 import 'frame.dart';
 import 'logout_confirm.dart';
@@ -104,6 +116,53 @@ class _SettingsPageState extends State<SettingsPage> {
     widget.onThemeChoice(choice);
   }
 
+  String _themeId = 'classic';
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _themeId = p.getString('theme_id') ?? 'classic');
+    });
+  }
+
+  Future<void> _pickThemeCatalog() async {
+    final p = widget.palette;
+    final picked = await showQfDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusLg)),
+        title: Text('主题', style: TextStyle(color: p.onCard, fontSize: QfScale.fs16, fontWeight: FontWeight.w600)),
+        content: SingleChildScrollView(
+          child: RadioGroup<String>(
+            groupValue: _themeId,
+            onChanged: (v) { if (v != null) Navigator.of(ctx).pop(v); },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final t in kThemeCatalog)
+                  RadioListTile<String>(
+                    value: t.$1,
+                    title: Text(t.$4 ? '${t.$2}（Pro）' : t.$2,
+                        style: TextStyle(color: p.onCard, fontSize: QfScale.fs15)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final entry = kThemeCatalog.firstWhere((t) => t.$1 == picked);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('theme_id', picked);
+    setState(() {
+      _themeId = picked;
+      _theme = entry.$3 ? ThemeChoice.dark : ThemeChoice.light;
+    });
+    widget.onThemeChoice(_theme);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.palette;
@@ -142,6 +201,22 @@ class _SettingsPageState extends State<SettingsPage> {
                       ],
                     ),
                     onTap: _pickTheme,
+                  ),
+                  _row(
+                    title: '主题',
+                    sub: '普通黑白核心 · Pro 黑金（账号保存以服务端为准）',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          kThemeCatalog.firstWhere((t) => t.$1 == _themeId,
+                              orElse: () => kThemeCatalog.first).$2,
+                          style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13),
+                        ),
+                        Icon(Icons.chevron_right, size: 18, color: p.onCardDim),
+                      ],
+                    ),
+                    onTap: _pickThemeCatalog,
                   ),
                   _row(
                     title: '记住此设备',
