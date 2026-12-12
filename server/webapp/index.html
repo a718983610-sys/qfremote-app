@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>QFRemote 控制台</title>
-<link rel="stylesheet" href="app.css?v=244-fix11-20261212">
-<link rel="stylesheet" href="session.css?v=244-fix11-20261212">
+<link rel="stylesheet" href="app.css?v=244-ix-955fe26cca08">
+<link rel="stylesheet" href="session.css?v=244-ix-955fe26cca08">
 <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261026-34">
 </head>
 <body>
@@ -28,7 +28,8 @@
             <span class="acctmenu" id="acctMenu" role="menu" aria-label="账户菜单"></span>
           </span>
         </div>
-        <main id="view" aria-live="polite"></main>
+        <div class="routebar" id="routeBar" aria-label="当前位置与页面操作" hidden></div>
+        <main id="view" aria-live="polite" tabindex="-1"></main>
         <div class="foot">QFRemote · 让远程连接更简单</div>
       </div>
     </div>
@@ -56,6 +57,6 @@
   })();
   </script>
 
-<script src="app.js?v=244-fix11-20261212"></script>
+<script src="app.js?v=244-ix-955fe26cca08"></script>
 </body>
 </html>

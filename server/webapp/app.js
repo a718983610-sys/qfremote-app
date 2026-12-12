@@ -100,6 +100,19 @@ function noteSvcResult(status) {
    同步打开的下一层不会被本层关闭误清（按实例关闭）。 */
 const _modalStack = [];
 let _modalSeq = 0;
+const _modalInert = new Map();
+function syncModalIsolation() {
+  if (_modalStack.length) {
+    Array.from(document.body.children).forEach(el => {
+      if (['modalRoot', 'toasts'].includes(el.id) || ['SCRIPT', 'STYLE', 'LINK'].includes(el.tagName)) return;
+      if (!_modalInert.has(el)) _modalInert.set(el, el.hasAttribute('inert'));
+      el.setAttribute('inert', '');
+    });
+    _modalStack.forEach((m, i) => { if (i === _modalStack.length - 1) m.mask.removeAttribute('inert'); else m.mask.setAttribute('inert', ''); });
+  } else {
+    _modalInert.forEach((was, el) => { if (!was) el.removeAttribute('inert'); }); _modalInert.clear();
+  }
+}
 function _modalFocusables(box) {
   return Array.from(box.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'))
     .filter(el => el.offsetParent !== null || el === document.activeElement);
@@ -110,11 +123,13 @@ function showModal(title, bodyHtml, buttons) {
   const trigger = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   const mask = document.createElement('div');
   mask.className = 'mask'; mask.dataset.modalId = String(id);
-  mask.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle-${id}" tabindex="-1"><h3 id="modalTitle-${id}">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><div class="mops"></div></div>`;
+  mask.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle-${id}" tabindex="-1"><button type="button" class="modal-close" aria-label="关闭对话框">${ic('x')}</button><h3 id="modalTitle-${id}">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><p class="modal-feedback" role="alert" hidden></p><div class="mops"></div></div>`;
   root.appendChild(mask);
   root.dataset.modalId = String(id);
   const inst = { id, mask, trigger, busy: false };
   _modalStack.push(inst);
+  syncModalIsolation();
+  $('.modal-close', mask).onclick = () => { if (!inst.busy) closeModal(id); };
   const ops = $('.mops', mask);
   (buttons || [{ label: '知道了' }]).forEach(b => {
     const btn = document.createElement('button');
@@ -124,15 +139,17 @@ function showModal(title, bodyHtml, buttons) {
       if (inst.busy) return;
       if (!b.onClick) { closeModal(id); return; }
       inst.busy = true;
-      const all = Array.from(mask.querySelectorAll('.mops button'));
+      const all = Array.from(mask.querySelectorAll('.mops button,.modal-close'));
       all.forEach(x => { x.disabled = true; });
       mask.querySelector('.modal').setAttribute('aria-busy', 'true');
+      const feedback = $('.modal-feedback', mask); if (feedback) feedback.hidden = true;
       let keep = !!b.keepOpen;
       try {
         const r = await b.onClick();
         if (r === false) keep = true;
       } catch (e) {
         keep = true;
+        if (feedback) { feedback.textContent = '操作未完成，输入内容已保留，请核对后重试。'; feedback.hidden = false; }
         toast('操作未完成，请核对后重试。', 'err');
       } finally {
         inst.busy = false;
@@ -147,7 +164,7 @@ function showModal(title, bodyHtml, buttons) {
     ops.appendChild(btn);
   });
   const box = mask.querySelector('.modal');
-  const first = _modalFocusables(box).find(el => !el.classList.contains('btn')) || _modalFocusables(box)[0] || box;
+  const first = _modalFocusables(box).find(el => el.matches('input,select,textarea')) || _modalFocusables(box).find(el => !el.classList.contains('modal-close')) || box;
   try { first.focus(); } catch (e) {}
   return { id, mask, root, close: () => closeModal(id) }; // WR02 本次实例引用
 }
@@ -157,6 +174,8 @@ function closeModal(id) {
   const wasTop = idx === _modalStack.length - 1;
   const inst = _modalStack.splice(idx, 1)[0];
   inst.mask.remove();
+  if (_leavePrompt && _leavePrompt.id === inst.id) _leavePrompt = null;
+  syncModalIsolation();
   if (wasTop) {
     const next = _modalStack[_modalStack.length - 1];
     let target = next ? (_modalFocusables(next.mask)[0] || next.mask.querySelector('.modal')) : inst.trigger;
@@ -723,6 +742,7 @@ function cacheSave() {
 }
 function clearAccountData() {
   try { resetNavOverlays(); } catch (e) {}   // D02 身份清理先复位抽屉/账户菜单
+  resetRouteVisits();
   renderSeq++;
   S.displayName = ''; S.isAdmin = false; S.license = null; S.points = null; S.stats = null; S.forumReady = false;
   clearMyProfile(); invalidateNodeMap();
@@ -1391,7 +1411,7 @@ window.addEventListener('focus', () => { refreshFriendBadge(false).catch(() => {
 
 function navBtn(item, activeRoute, cls) {
   const base = cls === undefined ? 'nav' : cls;
-  return `<button class="${base}${item.route === activeRoute ? ' on' : ''}" data-nav="${item.route}" title="${item.label}" aria-label="${item.label}">${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</button>`;
+  return `<a class="${base}${item.route === activeRoute ? ' on' : ''}" href="${routeHref(item.route)}" data-nav="${item.route}" title="${item.label}" aria-label="${item.label}"${item.route === activeRoute ? ' aria-current="page"' : ''}>${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</a>`;
 }
 function menu34Html(activeRoute, cls) {
   return MENU34.map(i => navBtn(i, activeRoute, cls)).join('') +
@@ -1445,15 +1465,17 @@ function renderNavs() {
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
   $('#acctMenu').innerHTML = MENU34.map(i =>
-    `<button type="button" role="menuitem" data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</button>`).join('') +
-    (S.isAdmin ? `<button type="button" role="menuitem" data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></button>` : '') +
+    `<a role="menuitem" data-nav="${i.route}" href="${routeHref(i.route)}" class="${i.route === a ? 'on' : ''}"${i.route === a ? ' aria-current="page"' : ''}>${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</a>`).join('') +
+    (S.isAdmin ? `<a role="menuitem" data-nav="admin" href="#admin" class="${a === 'admin' ? 'on' : ''}"> ${ic('gear')}<span>站长管理</span></a>` : '') +
     `<a role="menuitem" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
     `<button type="button" role="menuitem" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
   $('#bnav').innerHTML = BTABS.map(i => navBtn(i, a, '')).join('');
   $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
   refreshMyProfileLazy();
   document.querySelectorAll('[data-nav]').forEach(el => {
-    el.addEventListener('click', () => {
+    el.addEventListener('click', (e) => {
+      if (el.tagName === 'A' && !plainRouteClick(e)) return;
+      e.preventDefault();
       const r = el.getAttribute('data-nav');
       closeAcctMenu();
       // P0-2（第三轮站长改令）：移动端抽屉内点选后自动收起再切页，桌面保持现状
@@ -1535,7 +1557,7 @@ if (window.matchMedia) {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   // M03：一次 Escape 只关最上层。弹窗 > 账户菜单 > 抽屉；会话浮层打开时交会话监听处理。
-  if (_modalStack.length) { e.preventDefault(); e.stopImmediatePropagation(); closeModal(); return; }
+  if (_modalStack.length) { e.preventDefault(); e.stopImmediatePropagation(); const top = _modalStack[_modalStack.length - 1]; if (!top.busy) closeModal(); return; }
   if (typeof Sess !== 'undefined' && Sess.active && Sess._anySheetOpen && Sess._anySheetOpen()) return;
   const m = $('#acctMenu');
   if (m && m.classList.contains('open')) { e.preventDefault(); closeAcctMenu(); const chip = $('#acctChip'); if (chip) chip.focus({ preventScroll: true }); return; }   // UX-KA 焦点回触发器
@@ -1545,27 +1567,77 @@ document.addEventListener('keydown', (e) => {
 /* ---------------- 路由（同框切换，不整页刷新） ---------------- */
 const Views = {};
 let renderSeq = 0;
-/* UX-KA 返回状态：路由栈 + 每路由滚动/筛选快照（仅内存，换号随页刷新自然清）。
-   快照只收 select 与搜索/筛选类输入，不碰密码/文件/正文草稿。 */
-const _navStack = [];
+/* WEB244-IX：以 history entry 为单位保存浏览位置，区分新跳转、后退与前进。
+   仅内存保留列表状态，不保存密码、付款选择或正文；身份变化整批作废。 */
+try { history.scrollRestoration = 'manual'; } catch (e) {}
 const _routeState = new Map();
 let _renderedKey = null;
-const _routeKey = (r) => r.name + (r.param ? '/' + r.param : '');
+let _visitScope = Math.random().toString(36).slice(2), _visitSeq = 0;
+let _visits = [], _visitIndex = -1, _activeVisit = null;
+let _visitDirection = 'new';
+let _handledLocation = '', _historyRecovery = null, _allowedVisit = null;
+let _leavePrompt = null, _routeLoadTimer = null;
+const _routeKey = (r) => routeHref(r.name, r.param).slice(1);
+function routeHref(name, param) { return '#' + (ROUTES[name] ? name : 'home') + (param != null && param !== '' ? '/' + encodeURIComponent(String(param)) : ''); }
+function plainRouteClick(e) { return !e.defaultPrevented && (e.button == null || e.button === 0) && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey; }
+function resetRouteVisits() {
+  _routeState.clear(); _visits = []; _visitIndex = -1; _activeVisit = null; _renderedKey = null;
+  _visitScope = Math.random().toString(36).slice(2); _historyRecovery = null; _allowedVisit = null; _handledLocation = '';
+  if (_leavePrompt) closeModal(_leavePrompt.id);
+  _leavePrompt = null;
+  if (_routeLoadTimer) clearTimeout(_routeLoadTimer);
+  _routeLoadTimer = null;
+  _visitDirection = 'new';
+}
+function _locationStamp() { const n = history.state && history.state.qfNav; return location.hash + '|' + (n ? n.scope + ':' + n.id : ''); }
+function _visitForLocation() {
+  const n = history.state && history.state.qfNav;
+  return n && n.scope === _visitScope ? _visits.find(v => v.id === n.id) : null;
+}
+function _acceptRouteVisit(key) {
+  let visit = _visitForLocation();
+  const returning = !!(visit && _activeVisit && visit.id !== _activeVisit.id);
+  _visitDirection = returning ? (_visits.indexOf(visit) < _visitIndex ? 'back' : 'forward') : 'new';
+  if (visit && visit.key !== key) { visit.key = key; visit.state = null; }
+  if (!visit) {
+    visit = { id: ++_visitSeq, key, state: null };
+    _visits.splice(_visitIndex + 1); _visits.push(visit);
+    if (_visits.length > 60) _visits.shift();
+    try { history.replaceState(Object.assign({}, history.state || {}, { qfNav: { scope: _visitScope, id: visit.id } }), '', location.href); } catch (e) {}
+  }
+  _visitIndex = _visits.indexOf(visit); _activeVisit = visit;
+  _handledLocation = _locationStamp();
+  return returning;
+}
+function _focusRef(el, view) {
+  if (!el || !view || !view.contains(el)) return null;
+  if (el.id) return { id: el.id };
+  for (const attr of ['data-detail', 'data-post', 'data-tab', 'data-route']) if (el.hasAttribute(attr)) return { attr, value: el.getAttribute(attr) };
+  const link = el.closest('a[href]'); return link && view.contains(link) ? { attr: 'href', value: link.getAttribute('href') } : null;
+}
+function _findFocusRef(ref, view) {
+  if (!ref) return null;
+  if (ref.id) { const el = document.getElementById(ref.id); return el && view.contains(el) ? el : null; }
+  return Array.from(view.querySelectorAll('[' + ref.attr + ']')).find(el => el.getAttribute(ref.attr) === ref.value) || null;
+}
 function _saveRouteState() {
   if (!_renderedKey) return;
   const view = $('#view'); const fields = {};
   if (view) view.querySelectorAll('select[id],input[id]').forEach(el => {
     const t = (el.type || '').toLowerCase();
-    const filterLike = el.tagName === 'SELECT' || t === 'search' ||
-      ((t === 'text' || t === '') && /search|filter|keyword|搜索|筛选|关键词/i.test((el.id || '') + ' ' + (el.placeholder || '')));
+    const filterLike = t === 'search' || ((el.tagName === 'SELECT' || t === 'text' || t === '') && /search|filter|keyword|搜索|筛选|关键词/i.test((el.id || '') + ' ' + (el.placeholder || '')));
     if (filterLike) fields[el.id] = el.value;
   });
-  _routeState.set(_renderedKey, { scrollY: window.scrollY || 0, fields });
+  const tabs = view ? Array.from(view.querySelectorAll('.tabs [data-tab].on')).map(el => el.getAttribute('data-tab')) : [];
+  const state = { scrollY: window.scrollY || 0, fields, tabs, focus: _focusRef(document.activeElement, view) };
+  if (_activeVisit) _activeVisit.state = state;
+  _routeState.set(_renderedKey, state);
   if (_routeState.size > 30) _routeState.delete(_routeState.keys().next().value);
 }
-function _restoreRouteState(key) {
-  const st = _routeState.get(key); if (!st) return false;
+function _restoreRouteState(key, snapshot) {
+  const st = snapshot || _routeState.get(key); if (!st) return false;
   const view = $('#view');
+  if (view) (st.tabs || []).forEach(tab => { const el = Array.from(view.querySelectorAll('.tabs [data-tab]')).find(x => x.getAttribute('data-tab') === tab); if (el && !el.classList.contains('on')) el.click(); });
   if (view) Object.keys(st.fields || {}).forEach(id => {
     const el = document.getElementById(id);
     if (el && view.contains(el) && el.value !== st.fields[id]) {
@@ -1574,12 +1646,109 @@ function _restoreRouteState(key) {
     }
   });
   const y = st.scrollY || 0;
-  window.scrollTo(0, y);
-  requestAnimationFrame(() => { if (_renderedKey === key) window.scrollTo(0, y); });   // 等异步列表撑高后补一次
+  const gen = S.sessGen, seq = renderSeq;
+  const restore = () => {
+    if (gen !== S.sessGen || seq !== renderSeq || _renderedKey !== key) return;
+    const el = view && _findFocusRef(st.focus, view);
+    if (!_modalStack.length && !drawerOpen && !Sess.active) {
+      const target = (el && el.isConnected && !el.closest('[hidden]') && !el.disabled) ? el : (view && view.querySelector('h1'));
+      if (target) { if (target.tagName === 'H1') target.tabIndex = -1; try { target.focus({ preventScroll: true }); } catch (e) {} }
+    }
+    window.scrollTo(0, y);
+  };
+  restore(); requestAnimationFrame(restore);
   return true;
 }
+function routeLeaveReason() {
+  if (QF_FILE_TASKS > 0) return '文件仍在传输。离开后可能中断进度或无法确认结果，请先等待完成；也可以稍后到「我的文件」核对。';
+  const view = $('#view');
+  if (view && Array.from(view.querySelectorAll('textarea,#fo-title,input[data-dirty="1"]')).some(el => !['chInput', 'qfInputField'].includes(el.id) && !el.disabled && (el.dataset.dirty === '1' || el.value.trim()))) return '此页还有未提交的内容。离开后这些内容可能丢失。';
+  if (view && Array.from(view.querySelectorAll('input[type="file"]')).some(el => el.files && el.files.length)) return '此页已选择文件，离开后需要重新选择；尚未提交的内容不会自动上传。';
+  if (Sess.active) return '离开此页会断开当前远控会话。';
+  return '';
+}
+function _confirmRouteLeave(action) {
+  if (_leavePrompt) return;
+  const gen = S.sessGen;
+  _leavePrompt = showModal('离开当前页面？', '<p>' + esc(routeLeaveReason()) + '</p>', [
+    { label: '留在此页' },
+    { label: '仍要离开', primary: true, onClick: () => { _leavePrompt = null; if (gen === S.sessGen) action(); } }
+  ]);
+}
+function routeBack(fallbackName, fallbackParam) {
+  if (_modalStack.length) { const m = _modalStack[_modalStack.length - 1]; if (!m.busy) closeModal(m.id); return; }
+  if (Sess.active && Sess.root && sessionBackChain($('#view'))) return;
+  if (_visitIndex > 0) {
+    if (routeLeaveReason()) _confirmRouteLeave(() => { _allowedVisit = _visits[_visitIndex - 1].id; history.back(); });
+    else history.back();
+    return;
+  }
+  const r = parseRoute(); const parent = fallbackName || routeMeta(r.name).parent || 'home';
+  navigate(parent, fallbackParam);
+}
+function routeForward() {
+  if (_visitIndex >= _visits.length - 1) return;
+  const go = () => { _allowedVisit = _visits[_visitIndex + 1].id; history.forward(); };
+  if (routeLeaveReason()) _confirmRouteLeave(go); else go();
+}
+function _onRouteLocationChange() {
+  if (S.auth !== 'in' || BanLock.active()) return;
+  if (Sess.active && Sess.trapArmed) { if (parseRoute().name !== 'session') return; if (Sess.root && document.contains(Sess.root)) return; }
+  if (_historyRecovery) {
+    const recovery = _historyRecovery;
+    if (_visitForLocation() === _activeVisit && _routeKey(parseRoute()) === _renderedKey) {
+      _historyRecovery = null; _handledLocation = _locationStamp();
+      _confirmRouteLeave(() => {
+        if (recovery.visit) { _allowedVisit = recovery.visit.id; history.go(recovery.delta); }
+        else navigate(recovery.route.name, recovery.route.param, { approved: true });
+      });
+    }
+    return;
+  }
+  if (_handledLocation === _locationStamp()) return;
+  const next = _visitForLocation();
+  if (_renderedKey && (_routeKey(parseRoute()) !== _renderedKey || (next && _activeVisit && next.id !== _activeVisit.id)) && routeLeaveReason() && (!next || next.id !== _allowedVisit)) {
+    const delta = next ? _visits.indexOf(next) - _visitIndex : 1;
+    if (delta) { _historyRecovery = { visit: next, delta, route: parseRoute() }; history.go(-delta); return; }
+  }
+  _allowedVisit = null;
+  render();
+}
+function paintRouteBar() {
+  const bar = $('#routeBar'); if (!bar) return;
+  bar.hidden = S.auth !== 'in' || S.route.name === 'session';
+  if (bar.hidden) return;
+  const r = S.route, meta = routeMeta(r.name);
+  const parents = []; let name = meta.parent, n = 0;
+  while (name && n++ < 8) { parents.unshift(name); name = routeMeta(name).parent; }
+  const crumb = ['home'].concat(parents).filter((v, i, a) => v !== r.name && a.indexOf(v) === i);
+  bar.innerHTML = `<div class="routebar-history"><button type="button" id="routeBack" aria-label="返回上一页" title="返回上一页"${_visitIndex <= 0 && !meta.parent && r.name === 'home' ? ' disabled' : ''}>${ic('back')}</button><button type="button" id="routeForward" aria-label="前进" title="前进"${_visitIndex >= _visits.length - 1 ? ' disabled' : ''}>${ic('chevR')}</button></div>` +
+    `<nav class="breadcrumbs" aria-label="页面路径">${crumb.map(v => `<a href="${routeHref(v)}" data-qf-route="${v}">${esc(routeMeta(v).title)}</a><span aria-hidden="true">/</span>`).join('')}<span aria-current="page" title="${esc(meta.title + (r.param ? ' · ' + r.param : ''))}">${esc(meta.title)}</span></nav>` +
+    `<span id="routeLoading" role="status" hidden></span><button type="button" class="routebar-copy" id="copyRouteLink" aria-label="复制当前页面链接" title="复制当前页面链接">${ic('file')}<span>复制链接</span></button>`;
+  $('#routeBack', bar).onclick = () => routeBack(); $('#routeForward', bar).onclick = routeForward;
+  $('#copyRouteLink', bar).onclick = async () => {
+    const url = location.origin + location.pathname + routeHref(r.name, r.param);
+    try { if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('clipboard-unavailable'); await navigator.clipboard.writeText(url); toast('页面链接已复制。', 'ok'); }
+    catch (e) { showModal('复制页面链接', '<p>请选择下方链接并复制：</p><input class="route-copy-input" aria-label="当前页面链接" readonly value="' + esc(url) + '">', [{ label: '完成' }]); const input = $('#modalRoot .route-copy-input'); if (input) { input.focus(); input.select(); } }
+  };
+}
+function paintNavigationPending(name, pending) {
+  const active = routeNavName(name);
+  document.querySelectorAll('[data-nav]').forEach(el => {
+    const on = pending && el.getAttribute('data-nav') === active;
+    el.classList.toggle('nav-pending', on);
+    if (on) el.setAttribute('aria-busy', 'true'); else el.removeAttribute('aria-busy');
+  });
+}
+document.addEventListener('click', (e) => {
+  const link = e.target.closest && e.target.closest('a[data-qf-route]'); if (!link) return;
+  if (!plainRouteClick(e)) return;
+  e.preventDefault(); e.stopPropagation(); navigate(link.getAttribute('data-qf-route'), link.getAttribute('data-qf-param'));
+}, true);
+window.addEventListener('beforeunload', (e) => { if (S.auth === 'in' && routeLeaveReason()) { e.preventDefault(); e.returnValue = ''; } });
 function navigate(name, param, opts) {
-  const target = '#' + name + (param ? '/' + encodeURIComponent(param) : '');
+  opts = opts || {};
+  const target = routeHref(name, param);
   if (location.hash === target && !(opts && opts.force)) {
     // UX-KA 同路由连点不重建：已渲染同路由只回顶部，不重发请求不丢筛选/草稿；
     // 视图为空（首渲未完成/失败）才补渲。需强制刷新走 render()/opts.force。
@@ -1587,9 +1756,10 @@ function navigate(name, param, opts) {
     if (_renderedKey === _routeKey(parseRoute()) && view && view.children.length) { window.scrollTo(0, 0); return; }
     render(); return;
   }
+  if (!opts.approved && routeLeaveReason()) { _confirmRouteLeave(() => navigate(name, param, Object.assign({}, opts, { approved: true }))); return; }
   _saveRouteState();
   if (location.hash === target) { render(); return; }   // force 同路由：hash 不变不触发 hashchange，手动重渲
-  location.hash = target;
+  try { history.pushState({}, '', target); render(); } catch (e) { location.hash = target; }
 }
 function parseRoute() {
   const h = (location.hash || '#home').slice(1);
@@ -1613,30 +1783,39 @@ async function render() {
   else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid)) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
   if (S.route.name !== 'forum' && S.route.name !== 'post') { forumListMemo = null; forumMemoArmed = false; }
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
-  // UX-KA 返回判定：新路由 == 栈顶前一位即返回（浏览器后退/页内返回钮同口径），恢复其滚动/筛选
   const _key = _routeKey(S.route);
-  const _isBack = _key !== _renderedKey && _navStack.length >= 2 && _navStack[_navStack.length - 2] === _key;
-  if (_key !== _renderedKey) {
-    if (_renderedKey) _saveRouteState();
-    if (_isBack) _navStack.pop();
-    else if (_navStack[_navStack.length - 1] !== _key) { _navStack.push(_key); if (_navStack.length > 30) _navStack.shift(); }
-  }
+  if (_activeVisit && (_key !== _renderedKey || _visitForLocation() !== _activeVisit)) _saveRouteState();
+  const _isReturn = _acceptRouteVisit(_key);
   _renderedKey = _key;
   applyRouteTitle(S.route.name);
   renderNavs();
+  paintRouteBar();
   const view = $('#view');
   const fn = Views[S.route.name] || Views.home;
   view.innerHTML = '';
+  view.setAttribute('aria-busy', 'true');
+  paintNavigationPending(S.route.name, false);
+  if (_routeLoadTimer) clearTimeout(_routeLoadTimer);
+  _routeLoadTimer = setTimeout(() => { if (seq !== renderSeq) return; paintNavigationPending(S.route.name, true); const el = $('#routeLoading'); if (el) { el.hidden = false; el.textContent = '正在打开' + routeMeta(S.route.name).title + '…'; } }, 250);
   try { await fn(view, S.route.param, seq); }
   catch (e) { if (seq === renderSeq) view.innerHTML = stateBox('页面加载失败', '页面组件出现异常，请重新加载。', true), bindRetry(view, render); }
   if (seq === renderSeq) {
-    // UX-KA 返回恢复（论坛 memo 武装时让它自己的恢复生效，不双恢复打架）；前进/刷新回顶部
+    if (_routeLoadTimer) clearTimeout(_routeLoadTimer);
+    _routeLoadTimer = null; view.removeAttribute('aria-busy');
+    paintNavigationPending(S.route.name, false);
+    const loading = $('#routeLoading'); if (loading) loading.hidden = true;
+    // 返回/前进均恢复当前 history entry；论坛已有列表恢复时由它接管。
     const _forumMemo = S.route.name === 'forum' && typeof forumMemoArmed !== 'undefined' && forumMemoArmed;
-    if (!(_isBack && !_forumMemo && _restoreRouteState(_key))) window.scrollTo(0, 0); // R02：旧路由迟到完成不得重置新页面滚动
+    if (!(_isReturn && !_forumMemo && _restoreRouteState(_key, _activeVisit && _activeVisit.state))) {
+      window.scrollTo(0, 0);
+      if (!_modalStack.length && !drawerOpen && !Sess.active) { const h = view.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+    }
+    if (_isReturn && !Sess.active) toast((_visitDirection === 'forward' ? '已前进到' : '已返回') + routeMeta(S.route.name).title + '。', 'info');
   }
   refreshFriendBadge(false).catch(() => {});
 }
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', _onRouteLocationChange);
+window.addEventListener('popstate', () => { if (!Sess.active || !Sess.trapArmed) _onRouteLocationChange(); });
 // 跨标签换账号/登出：其他标签写登出标记或清缓存时，本页立即复查并重绘，不静默切身份
 window.addEventListener('storage', (e) => {
   if (!e || (e.key !== 'qf-console-manual-logout' && e.key !== 'qf-console-cache')) return;
@@ -1942,11 +2121,11 @@ Views.home = async function (view, param, seq) {
   const lic = S.license || {};
   const name = esc(S.displayName || S.user || '');
   view.innerHTML = `
-    <h1 class="pt">首页</h1><p class="psub">${greetWord()}，${name}。这是您的 QFRemote 总览，点开即在当前页面切换，不再整页跳转。</p>
+    <h1 class="pt">首页</h1><p class="psub">${greetWord()}，${name}。这是您的 QFRemote 总览，查看设备状态、账号安全和套餐权益。</p>
     <div id="homeLic">${(!licKnown || !lic.hasKey) ? '<div class="skel" style="height:46px"></div>' : ''}</div>
-    <div class="card"><h3>账户安全</h3><div id="homeSec"><div class="skel" style="height:52px"></div></div></div>
-    <div class="card"><h3>我的设备</h3><div id="homeDev"><div class="skel" style="height:52px"></div></div></div>
-    <div class="card"><h3>付费与激活</h3><div id="homePay"><div class="skel" style="height:52px"></div></div></div>`;
+    <div class="home-grid"><section class="card home-devices"><h3>我的设备</h3><div id="homeDev"><div class="skel" style="height:52px"></div></div></section>
+    <section class="card home-security"><h3>账户安全</h3><div id="homeSec"><div class="skel" style="height:52px"></div></div></section>
+    <section class="card home-pay"><h3>付费与激活</h3><div id="homePay"><div class="skel" style="height:52px"></div></div></section></div>`;
   // 许可条
   const licBox = $('#homeLic', view);
   if (lic.hasKey) {
@@ -2005,7 +2184,9 @@ Views.home = async function (view, param, seq) {
   }
 };
 function rowHtml(icon, t, s, go, anchor) {
-  return `<button class="row" ${go ? `data-go="${go}"` : ''}${anchor ? ` data-anchor="${anchor}"` : ''}><span class="tile">${ic(icon)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="chev">${ic('chevR')}</span></button>`;
+  const linked = go && ROUTES[go] && !anchor;
+  const tag = linked ? 'a' : 'button';
+  return `<${tag} class="row" ${linked ? `href="${routeHref(go)}" data-qf-route="${go}"` : (go ? `data-go="${go}"` : '')}${anchor ? ` data-anchor="${anchor}"` : ''}><span class="tile">${ic(icon)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="chev">${ic('chevR')}</span></${tag}>`;
 }
 /* 说明行专用（无落点、无行级操作）：渲染为普通 div、无箭头，避免「带箭头的
    button 却无点击处理」的死钮外观（P2-036/037/038/039 同族清零口径）。行下方
@@ -2030,7 +2211,7 @@ function devRowHtml(d) {
   const ops = d.online
     ? `<button class="btn sm" data-remote="${esc(d.name)}"${nidAttr}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${nidAttr}>文件管理</button>`
     : ''; // 排版深查批2：离线/未知时 .ops 只留详情按钮——此前 ops 内又放一条状态 pill，与外层 pill 重复（「离线」＋「设备离线时不可连接」并列）；状态由外层 pill 承担。
-  return `<div class="dev" data-devname="${esc(d.name)}"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(d.name)}</b><small>${esc(d.os || '')}${d.group ? ' · 分组：' + esc(d.group) : ''}</small></span>${pill}<span class="ops">${ops}<button class="btn sm grey" data-detail="${esc(d.name)}">详情</button></span></div>`;
+  return `<div class="dev" data-devname="${esc(d.name)}"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(d.name)}</b><small>${esc(d.os || '')}${d.group ? ' · 分组：' + esc(d.group) : ''}</small></span>${pill}<span class="ops${d.online ? '' : ' only-detail'}">${ops}<a class="btn sm grey" href="${routeHref('device', d.name)}" data-qf-route="device" data-qf-param="${esc(d.name)}" data-detail="${esc(d.name)}">详情</a></span></div>`;
 }
 /* 点按反馈：立即置忙＋一句可见文案（本稿唯一新增可见文案，7 字内）＋6s 兜底恢复。
    跳转类（远程桌面/终端）走 CANON 导航，页面会离开，无需回收；导航类（文件/详情）
@@ -2065,7 +2246,7 @@ function bindDevRows(view) {
   view.querySelectorAll('[data-remote]').forEach(el => tap(el, () => openSession('desktop', { name: el.getAttribute('data-remote'), nodeid: el.getAttribute('data-nodeid') }), true));
   view.querySelectorAll('[data-terminal]').forEach(el => tap(el, () => openSession('terminal', { name: el.getAttribute('data-terminal'), nodeid: el.getAttribute('data-nodeid') }), true));
   view.querySelectorAll('[data-files]').forEach(el => tap(el, () => openSession('files', { name: el.getAttribute('data-files'), nodeid: el.getAttribute('data-nodeid') }), true));
-  view.querySelectorAll('[data-detail]').forEach(el => tap(el, () => navigate('device', el.getAttribute('data-detail')), false));
+  view.querySelectorAll('[data-detail]:not(a[data-qf-route])').forEach(el => tap(el, () => navigate('device', el.getAttribute('data-detail')), false));
 }
 
 /* 引擎同源入口（CANON）：会话融合视图的 iframe 与预热框都挂在本站同源的
@@ -3576,9 +3757,10 @@ Views.devices = async function (view, param, seq) {
       const pill = row.querySelector('.pill'), ops = row.querySelector('.ops');
       if (pill) { pill.className = 'pill' + (online === true ? ' ok' : (online === false ? ' off' : '')); pill.textContent = online === true ? '在线' : (online === false ? '离线' : '状态未知'); }
       if (ops) {
+        ops.classList.toggle('only-detail', online !== true);
         const nid = nodeIdFor(name), na = nid ? ` data-nodeid="${esc(nid)}"` : '';
         ops.innerHTML = (online === true ? `<button class="btn sm" data-remote="${esc(name)}"${na}>远程桌面</button><button class="btn sm ghost" data-files="${esc(name)}"${na}>文件管理</button>` : '')
-          + `<button class="btn sm grey" data-detail="${esc(name)}">详情</button>`;
+          + `<a class="btn sm grey" href="${routeHref('device', name)}" data-qf-route="device" data-qf-param="${esc(name)}" data-detail="${esc(name)}">详情</a>`;
         bindDevRows(row);
       }
     });
@@ -3636,11 +3818,11 @@ Views.device = async function (view, name, seq) {
   const d = devs.find(x => x.name === name) || { name, os: '', group: '', online: false };
   // X-08：离线时三行远程入口初始即置灰不可点（原来头部说「不可连接」，下面三行照点不误）。
   const dis = d.online ? '' : ' disabled';
-  view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a data-back>← 返回我的设备</a></p>
+  view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a href="#devices" data-back>← 返回上一页</a></p>
     <div class="card"><div class="dev" style="border:none;padding:0"><span class="devic">${ic('monitor')}</span><span><b style="font-size:17px">${esc(d.name)}</b><small>${esc(d.os || '')} · <span data-devheadstate>${d.online ? '在线' : '离线'}</span> <span data-devtime style="color:var(--sub)"></span></small></span><span class="ops" id="devHeadOps">${d.online ? `<button class="btn" data-remote="${esc(d.name)}">连接远程桌面</button>` : '<span class="pill off">设备离线时不可连接</span>'}</span></div></div>
     <div class="grid2"><div class="card" id="devConnCard"><h3>连接</h3>
       <button class="row" data-remote="${esc(d.name)}"${dis}><span class="tile">${ic('monitor')}</span><span><b>远程桌面</b><small>画面与键鼠控制</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-files="${esc(d.name)}"${dis}><span class="tile">${ic('folder')}</span><span><b>文件管理</b><small>浏览、上传与下载被控端文件</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-terminal="${esc(d.name)}"${dis}><span class="tile">${ic('file')}</span><span><b>远程终端</b><small>命令行会话</small></span><span class="chev">${ic('chevR')}</span></button>
-      <p style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-remote="${esc(d.name)}"${dis}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${dis}>文件管理</button><button class="btn sm grey" data-terminal="${esc(d.name)}"${dis}>远程终端</button></p></div>
+    </div>
     <div class="card"><h3>设备信息</h3><div class="tblwrap fit"><table>
       <tr><th>系统</th><td>${esc(d.os || '—')}</td></tr><tr><th>分组</th><td>${esc(d.group || '默认分组')}</td></tr>
       <tr><th>状态</th><td><span data-devstatus>${d.online ? '在线' : '离线'}</span> <button class="btn sm ghost" id="devRefresh" type="button">刷新状态</button></td></tr><tr><th>共享状态</th><td>以好友页共享设置为准</td></tr><tr><th>屏幕锁</th><td>在本页下方「屏幕锁」面板中管理（仅设备所有者）</td></tr></table></div></div></div>
@@ -3649,7 +3831,7 @@ Views.device = async function (view, name, seq) {
       ${rowHtml('users', '共享给好友', '在好友页选择好友后共享此设备（只看 / 可操作两档）', 'friends')}
       <button class="row" id="goLockPanel"><span class="tile">${ic('lock')}</span><span><b>屏幕锁</b><small>开启后被控端屏幕熄灭，只保留密码输入框；在本页上方「屏幕锁」面板中管理</small></span><span class="chev">${ic('chevR')}</span></button>
     </div>`;
-  $('[data-back]', view).onclick = () => navigate('devices');
+  $('[data-back]', view).onclick = (e) => { if (!plainRouteClick(e)) return; e.preventDefault(); routeBack('devices'); };
   bindDevRows(view);
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   const gl = $('#goLockPanel', view);
@@ -5316,7 +5498,7 @@ Views.post = async function (view, param, seq) {
   let pfScrollTick = false;
   const pfOnScroll = () => { if (!view.isConnected) { window.removeEventListener('scroll', pfOnScroll); return; } if (pfScrollTick) return; pfScrollTick = true; requestAnimationFrame(() => { pfScrollTick = false; if (view.isConnected && S.route.name === 'post') pfSaveScroll(); }); };
   window.addEventListener('scroll', pfOnScroll, { passive: true });
-  if (backBtn) backBtn.onclick = () => { pfSaveScroll(); if (forumListMemo) forumBoard = forumListMemo.board; navigate('forum'); };
+  if (backBtn) backBtn.onclick = () => { pfSaveScroll(); if (forumListMemo) forumBoard = forumListMemo.board; routeBack('forum'); };
   const alive = () => seq === renderSeq && S.route.name === 'post' && S.route.param === id;
   if (!/^p\d+$/.test(id)) {
     $('#pfPost', view).innerHTML = stateBox('帖子不存在或不可见。', '请返回帖子列表查看其他帖子。', false);
@@ -6242,8 +6424,8 @@ Views.profile = async function (view) {
   const stale = () => gen !== S.sessGen || !view.isConnected;
   const lic = S.license || {};
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
-    <div class="card"><div class="dev" style="border:none;padding:0"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b style="font-size:17px" data-my-nick>${esc(myEffectiveNickname())}</b><small style="display:block;color:var(--sub)">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit">编辑资料</button></span></div></div>
-    ${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}
+    <div class="card profile-summary"><div class="dev" style="border:none;padding:0"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b style="font-size:17px" data-my-nick>${esc(myEffectiveNickname())}</b><small style="display:block;color:var(--sub)">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
+    <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
     <div class="card"><a class="row" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="tile">${ic('globe')}</span><span><b>官方网站</b><small>打开 QFRemote 官网（软件下载与版本公告）</small></span><span class="chev">${ic('chevR')}</span></a></div>
     ${S.isAdmin ? `<div class="card"><button class="row" id="pf-admin"><span class="tile">${ic('gear')}</span><span><b>站长管理</b><small>待办、审核与账号管理（仅站长账号可见）</small></span><span class="chev">${ic('chevR')}</span></button></div>` : ''}
     <div class="grid2">
@@ -6271,7 +6453,11 @@ Views.profile = async function (view) {
       ${rowHtml('user', '退出登录', '')}
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复')}
     </div></div>`;
-  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const c = $('#pfProfileCard', view); if (c) c.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); };
+  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => {
+    const panel = $('#pfEditorPanel', view); if (!panel) return;
+    panel.hidden = !panel.hidden; pfEditBtn.setAttribute('aria-expanded', String(!panel.hidden)); pfEditBtn.textContent = panel.hidden ? '编辑资料' : '收起资料';
+    if (!panel.hidden) { panel.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); const input = $('#pfNick', panel); if (input) input.focus({ preventScroll: true }); }
+  };
   /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交（审核记录前端不显示，后台留痕保留） ---- */
   const pfRender = (p) => {
     if (!p) return;
@@ -6279,23 +6465,24 @@ Views.profile = async function (view) {
     const en = $('#pfEffNick', view); if (en) en.textContent = p.effectiveNickname || '';
     const dn = $('#pfDefaultNick', view); if (dn) dn.textContent = '默认昵称：' + (p.defaultNickname || p.username || '');
     const ln = $('#pfLoginName', view); if (ln) ln.textContent = p.username || '';
-    const ni = $('#pfNick', view); if (ni && document.activeElement !== ni && ni.dataset.dirty !== '1') { ni.value = p.nickname || ''; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); } // UX-58 已编辑未保存不被刷新覆盖
+    const ni = $('#pfNick', view); if (ni && document.activeElement !== ni && ni.dataset.dirty !== '1') { ni.value = p.nickname || ''; ni.defaultValue = ni.value; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); } // UX-58 已编辑未保存不被刷新覆盖
   };
   const submitProfileField = async (payload, out, kind) => {
     // 核对 D4 兜底：整体包 try/catch——api() 本身永不 reject，但提交瞬间视图
     // 拆除等非 api 异常也收口到定版繁忙文案，不留未处理 rejection。
-    try { await submitProfileFieldInner(payload, out, kind); }
-    catch (e) { try { if (out) out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`; } catch (e2) {} }
+    try { return await submitProfileFieldInner(payload, out, kind); }
+    catch (e) { try { if (out) out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`; } catch (e2) {} return false; }
   };
   const submitProfileFieldInner = async (payload, out, kind) => {
-    if (stale()) return;
+    if (stale()) return false;
     const r = await api('/profile/mod/submit', { method: 'POST', json: payload });
-    if (stale()) return;
+    if (stale()) return false;
     if (r.status === 200 && r.json && r.json.ok) {
       if (r.json.applied) {
         out.innerHTML = `<div class="note ok">${kind === 'nickname' ? (payload.nickname ? '昵称已保存。' : '昵称已清除。') : (payload.avatar ? '头像已更新。' : '头像已删除。')}</div>`;
         if (r.json.profile) { MyProfile = r.json.profile; S.profile = r.json.profile; if (r.json.profile.effectiveNickname) S.displayName = r.json.profile.effectiveNickname; }
         await refreshMyProfile(); pfRender(MyProfile); paintIdentity();
+        return true;
       } else {
         const cat = (r.json && r.json.category) || '';
         out.innerHTML = `<div class="note err">${esc(kind === 'avatar' ? ('这个头像不能用：包含' + cat + '，请换一个') : ('这个昵称不能用：包含' + cat + '，请换一个'))}</div>`;
@@ -6305,10 +6492,11 @@ Views.profile = async function (view) {
     } else {
       out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`;
     }
+    return false;
   };
   const nickIn = $('#pfNick', view);
   if (nickIn) {
-    nickIn.addEventListener('input', () => { nickIn.dataset.dirty = '1'; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); });
+    nickIn.addEventListener('input', () => { if (nickIn.value !== nickIn.defaultValue) nickIn.dataset.dirty = '1'; else delete nickIn.dataset.dirty; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); });
     nickIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#pf-nick-save', view); if (b) b.click(); } }); // UX-59 回车保存
   }
   /* UX-58 提交中禁用相关按钮防重复提交，完成后恢复 */
@@ -6322,14 +6510,15 @@ Views.profile = async function (view) {
     if (!val) { out.innerHTML = '<div class="note warn">昵称为空。如需恢复默认昵称，请点「清除昵称」。</div>'; return; }
     if (MyProfile && val === (MyProfile.nickname || '')) { out.innerHTML = '<div class="note blue">昵称没有变化，无需保存。</div>'; return; }
     pfBusy([nickSaveBtn, nickClearBtn], true, '保存中…');
-    try { await submitProfileField({ nickname: val }, out, 'nickname'); if (nickIn) delete nickIn.dataset.dirty; }
+    try { const saved = await submitProfileField({ nickname: val }, out, 'nickname'); if (saved && nickIn) { nickIn.defaultValue = val; if (nickIn.value.trim() === val) delete nickIn.dataset.dirty; } }
     finally { pfBusy([nickSaveBtn, nickClearBtn], false); }
   };
   if (nickClearBtn) nickClearBtn.onclick = () => {
     if (nickClearBtn.disabled) return;
     confirmModal('清除昵称', '清除后将显示默认昵称（即登录账号名）。确定清除吗？', '清除', async () => {
       pfBusy([nickClearBtn, nickSaveBtn], true, '清除中…');
-      try { await submitProfileField({ nickname: '' }, $('#pfNickOut', view), 'nickname'); if (nickIn) { nickIn.value = ''; delete nickIn.dataset.dirty; const cc = $('#pfNickCount', view); if (cc) cc.textContent = '0'; } }
+      const previous = nickIn && nickIn.value;
+      try { const saved = await submitProfileField({ nickname: '' }, $('#pfNickOut', view), 'nickname'); if (saved && nickIn) { if (nickIn.value === previous) nickIn.value = ''; nickIn.defaultValue = ''; if (!nickIn.value) delete nickIn.dataset.dirty; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); } }
       finally { pfBusy([nickClearBtn, nickSaveBtn], false); }
     });
   };
@@ -6346,7 +6535,8 @@ Views.profile = async function (view) {
     pfBusy([avatarUpBtn, avatarDelBtn], true, '上传中…');
     try {
       const payload = await prepareAvatar(f);
-      await submitProfileField({ avatar: payload }, out, 'avatar');
+      const saved = await submitProfileField({ avatar: payload }, out, 'avatar');
+      if (saved && avatarFileInput && avatarFileInput.files[0] === f) { avatarFileInput.value = ''; const n = $('#pfAvatarName', view); if (n) n.textContent = '尚未选择图片'; }
     } catch (e) {
       out.innerHTML = `<div class="note err">${esc(e && e.code === 'AVATAR_TOO_LARGE' ? AVATAR_TOO_LARGE_TEXT : PROFILE_BUSY_TEXT)}</div>`;
     } finally { pfBusy([avatarUpBtn, avatarDelBtn], false); }
@@ -6695,29 +6885,36 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   });
   /* UX-KA 搜索建议：输入即出多结果列表供选择（点击/↑↓+Enter），
      多结果时 Enter 不再擅自跳第一条；单结果 Enter 直达；Esc 关列表焦点回输入框。
-     建议池走路由注册表（标题+kw），admin 项仅站长可见。浮层内联样式，不改 CSS 文件。 */
+     建议池包含功能与当前账号设备；Ctrl/Cmd+K 提供最近访问与常用入口。 */
   (function initTopSearch() {
     const input = $('#topSearchIn'), wrap = $('#topSearch');
     if (!input || !wrap) return;
     wrap.style.position = 'relative';
     const list = document.createElement('div');
     list.id = 'topSearchList'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '搜索建议');
-    list.style.cssText = 'position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:90001;background:#fff;color:#16233a;border:1px solid rgba(20,40,80,.14);border-radius:12px;box-shadow:0 14px 36px rgba(11,26,51,.22);overflow:hidden;display:none;max-height:min(60vh,360px);overflow-y:auto';
+    list.className = 'quick-results'; list.style.display = 'none';
     wrap.appendChild(list);
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false');
     input.setAttribute('aria-controls', 'topSearchList'); input.setAttribute('aria-autocomplete', 'list');
-    let items = [], active = -1;
+    input.setAttribute('aria-keyshortcuts', 'Control+k Meta+k');
+    const shortcut = document.createElement('button'); shortcut.type = 'button'; shortcut.className = 'quick-key'; shortcut.textContent = 'Ctrl K'; shortcut.setAttribute('aria-label', '快速跳转（Ctrl 或 Command 加 K）'); wrap.appendChild(shortcut);
+    let items = [], active = -1, quickMode = false;
     const pool = () => Object.keys(ROUTES)
       .filter(r => routeMeta(r).search !== false && (!routeMeta(r).adminOnly || S.isAdmin))
-      .map(r => ({ route: r, label: routeMeta(r).title, kw: routeMeta(r).kw || '' }));
-    const close = () => { list.style.display = 'none'; list.innerHTML = ''; items = []; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+      .map(r => ({ route: r, label: routeMeta(r).title, kw: routeMeta(r).kw || '' }))
+      .concat(((S.stats && S.stats.devices) || []).filter(d => d && typeof d.name === 'string' && d.name).slice(0, 1000).map(d => ({ route: 'device', param: d.name, label: d.name, kw: '设备 电脑 ' + (d.os || ''), group: '设备详情' })));
+    const close = () => { list.style.display = 'none'; list.innerHTML = ''; items = []; active = -1; quickMode = false; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
     const paint = () => {
       list.innerHTML = items.length ? items.map((it, i) =>
-        `<button type="button" role="option" id="topSearchOpt-${i}" aria-selected="${i === active}" data-route="${it.route}" style="display:flex;width:100%;text-align:left;border:0;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;background:${i === active ? '#eaf2ff' : '#fff'};color:#16233a">${esc(it.label)}<small style="margin-left:auto;color:#7a8aa5">${esc(routeMeta(it.route).parent ? routeMeta(routeMeta(it.route).parent).title : '')}</small></button>`).join('')
-        : '<div style="padding:10px 14px;font-size:14px;color:#7a8aa5">未找到相关功能，请从主菜单进入。</div>';
+        `<button type="button" tabindex="-1" role="option" id="topSearchOpt-${i}" aria-selected="${i === active}" data-option="${i}"><span>${esc(it.label)}</span><small>${esc(it.group || (routeMeta(it.route).parent ? routeMeta(routeMeta(it.route).parent).title : '功能'))}</small></button>`).join('')
+        : '<div class="quick-empty">未找到相关功能或设备，请调整关键词。</div>';
       list.style.display = 'block'; input.setAttribute('aria-expanded', 'true');
       if (active >= 0) input.setAttribute('aria-activedescendant', 'topSearchOpt-' + active); else input.removeAttribute('aria-activedescendant');
-      list.querySelectorAll('[data-route]').forEach(b => b.addEventListener('mousedown', (ev) => { ev.preventDefault(); pick(b.getAttribute('data-route')); }));
+      list.querySelectorAll('[data-option]').forEach(b => {
+        b.addEventListener('pointerdown', ev => { if (ev.pointerType === 'mouse' && ev.button === 0) ev.preventDefault(); });
+        b.addEventListener('click', () => pick(items[Number(b.dataset.option)]));
+      });
+      const selected = active >= 0 && document.getElementById('topSearchOpt-' + active); if (selected && selected.scrollIntoView) selected.scrollIntoView({ block: 'nearest' });
     };
     const search = (q) => {
       const all = pool();
@@ -6725,25 +6922,40 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
       items = all.map(it => ({ it, r: rank(it) })).filter(x => x.r < 9).sort((a, b) => a.r - b.r).map(x => x.it).slice(0, 8);
       active = -1; paint();
     };
-    const pick = (route) => { close(); input.value = ''; input.blur(); navigate(route); };
-    input.addEventListener('input', () => { const q = input.value.trim(); if (!q) { close(); return; } search(q); });
+    const pick = (item) => { if (!item) return; close(); input.value = ''; input.blur(); navigate(item.route, item.param); };
+    const quickOpen = () => {
+      if (S.auth !== 'in' || Sess.active || _modalStack.length) return;
+      resetNavOverlays(); input.focus(); input.select(); quickMode = true;
+      const q = input.value.trim(); if (q) { search(q); return; }
+      const recent = _visits.slice(0, _visitIndex + 1).slice().reverse().map(v => { const [r, p] = v.key.split('/'); return { route: r, param: p ? decodeURIComponent(p) : null }; })
+        .filter(v => (routeMeta(v.route).search !== false || v.route === 'device') && (!routeMeta(v.route).adminOnly || S.isAdmin))
+        .map(v => Object.assign(v, { label: v.param || routeMeta(v.route).title, group: '最近访问' }));
+      const seen = new Set(); items = recent.concat(['devices', 'files', 'chat', 'orders', 'profile', 'support'].map(route => ({ route, label: routeMeta(route).title, group: '常用功能' })))
+        .filter(it => { const key = routeHref(it.route, it.param); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 8);
+      active = 0; paint();
+    };
+    shortcut.onclick = quickOpen;
+    document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.key.toLowerCase() === 'k' && S.auth === 'in' && !Sess.active && !_modalStack.length) { e.preventDefault(); quickOpen(); } });
+    input.addEventListener('input', (e) => { if (e.isComposing) return; const q = input.value.trim(); if (!q) { close(); return; } search(q); });
+    input.addEventListener('compositionend', () => { const q = input.value.trim(); if (q) search(q); });
     input.addEventListener('focus', () => { const q = input.value.trim(); if (q) search(q); });
     input.addEventListener('blur', () => setTimeout(close, 120));
     input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') { if (list.style.display !== 'none') { e.preventDefault(); e.stopPropagation(); close(); input.focus(); } return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && items.length) {
         if (!items.length) return;
         e.preventDefault();
-        active = e.key === 'ArrowDown' ? Math.min(active + 1, items.length - 1) : Math.max(active - 1, 0);
+        active = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (active + 1) % items.length : (active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length);
         paint(); return;
       }
       if (e.key !== 'Enter') return;
       const q = input.value.trim();
-      if (!q) { toast('请输入要搜索的功能。', 'info'); return; }   // V01 空搜索不导航
+      if (!q) { if (quickMode && active >= 0) pick(items[active]); else toast('请输入要搜索的功能。', 'info'); return; }
       if (!items.length) search(q);
       if (!items.length) { toast('未找到相关功能，请从主菜单进入。', 'info'); return; }
-      if (active >= 0) { pick(items[active].route); return; }
-      if (items.length === 1) { pick(items[0].route); return; }
+      if (active >= 0) { pick(items[active]); return; }
+      if (items.length === 1) { pick(items[0]); return; }
       active = 0; paint();   // 多结果：高亮第一条等用户确认/选择，不擅自跳转
     });
   })();

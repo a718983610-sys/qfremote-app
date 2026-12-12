@@ -174,8 +174,8 @@ table td:last-child a{display:inline-block;margin-left:var(--sp-2);white-space:n
 .burger{display:grid}
 .top{gap:var(--sp-2);margin:0 calc(-1 * (var(--sp-4) + var(--safe-r))) 0 calc(-1 * (var(--sp-4) + var(--safe-l)));padding-left:calc(var(--sp-4) + var(--safe-l));padding-right:calc(var(--sp-4) + var(--safe-r))}/* r13：手机顶栏通顶通边——此前顶栏缩在 .main 左右 16px 内边距里，左右各留一条底色竖条（站长截图白条根因，抽屉实测在屏外 -318px 并非泄漏）；负边距破出内边距，顶栏贴满屏宽，内容区 16px 内边距保留 */.top .online{display:none}.top .grow{display:none}/* r13：手机顶栏 .grow 占位把搜索框挤到 111px（占位 204px 被夹断）；隐藏后搜索框独占剩余宽 */.uchip b{display:none}
 .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);z-index:var(--z-bnav);padding-left:var(--safe-l);padding-right:var(--safe-r)}
-.bnav button{flex:1;text-align:center;padding:var(--sp-2) 0 calc(var(--sp-3) + var(--safe-b));font-size:var(--fs-11);color:var(--sub);background:none;border:0;line-height:var(--lh-btn);min-height:44px}
-.bnav button.on{color:var(--brand);font-weight:700}.bnav svg{width:21px;height:21px;display:block;margin:0 auto var(--sp-1)}
+.bnav button,.bnav a{flex:1;text-align:center;padding:var(--sp-2) 0 calc(var(--sp-3) + var(--safe-b));font-size:var(--fs-11);color:var(--sub);background:none;border:0;line-height:var(--lh-btn);min-height:44px}
+.bnav button.on,.bnav a.on{color:var(--brand);font-weight:700}.bnav svg{width:21px;height:21px;display:block;margin:0 auto var(--sp-1)}
 .search{flex:1}.authwrap{padding:calc(var(--sp-4) + var(--safe-t)) calc(var(--sp-3) + var(--safe-r)) calc(var(--sp-4) + var(--safe-b)) calc(var(--sp-3) + var(--safe-l))}.auth{width:100%;padding:var(--sp-6) var(--sp-5)}.authlinks{flex-wrap:wrap;gap:var(--sp-2)}
 .viewer iframe{min-height:320px}.framebox iframe{height:560px}
 }
@@ -400,3 +400,80 @@ table th:first-child,table td:first-child{white-space:normal}
   .planitem.open{grid-column:1/-1}
   .chatwrap{grid-template-columns:360px 1fr !important}
 }
+
+/* WEB244-IX：路径/真实历史/快捷跳转。沿用现有颜色、侧栏与移动底栏。 */
+.routebar{display:flex;align-items:center;gap:var(--sp-3);min-width:0;min-height:60px;padding:var(--sp-2) 0;margin-bottom:var(--sp-3);border-bottom:1px solid var(--line);position:relative}
+.nav,.bnav a{position:relative;touch-action:manipulation}
+.nav:active,.acctmenu [data-nav]:active{background:#193C70;color:#fff}
+.bnav a:active{background:var(--tint);color:var(--brand)}
+.nav.nav-pending::after,.bnav a.nav-pending::after{content:'';width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;position:absolute;right:6px;top:8px;animation:nav-pending .8s linear infinite}
+@keyframes nav-pending{to{transform:rotate(360deg)}}
+.routebar-history{display:flex;gap:var(--sp-1);flex:0 0 auto}
+.routebar button{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);min-width:44px;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--sub);font:inherit}
+.routebar button:disabled{opacity:.35;cursor:default}
+.routebar button:hover:not(:disabled){background:var(--tint);border-color:var(--brand)}
+.breadcrumbs{display:flex;align-items:center;gap:var(--sp-2);flex:1;min-width:0;font-size:var(--fs-13);white-space:nowrap}
+.breadcrumbs>a{color:var(--brand);min-height:44px;display:inline-flex;align-items:center;flex:0 0 auto}
+.breadcrumbs>a:hover{text-decoration:underline}
+.breadcrumbs>[aria-current]{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+.routebar-copy{padding:0 var(--sp-3);flex:0 0 auto}
+#routeLoading{position:absolute;right:0;top:100%;z-index:5;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--sub);font-size:var(--fs-12);max-width:100%}
+.route-copy-input{width:100%;padding:var(--sp-3);border:1px solid var(--line);border-radius:10px;font-size:var(--fs-16)}
+#modalRoot .modal{position:relative}
+.modal-close{position:absolute;right:var(--sp-2);top:var(--sp-2);display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:var(--r);background:transparent;color:var(--sub)}
+.modal-close:hover{background:var(--tint);color:var(--tx)}
+.modal-close:disabled{opacity:.4;cursor:wait}
+#modalRoot .modal h3{padding-right:44px}
+.modal-feedback{padding:var(--sp-3);background:var(--errbg);color:var(--err);border-radius:10px;margin-top:var(--sp-3)}
+.quick-results{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:2;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px rgba(11,26,51,.22);max-height:min(60dvh,360px);overflow-y:auto;overscroll-behavior:contain}
+.quick-results button{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:48px;text-align:left;border:0;padding:var(--sp-3) var(--sp-4);font:inherit;font-size:var(--fs-14);background:var(--card);color:var(--tx)}
+.quick-results button>span{min-width:0;overflow-wrap:anywhere}
+.quick-results button[aria-selected=true],.quick-results button:hover{background:var(--tint)}
+.quick-results small{margin-left:auto;flex:0 0 auto;color:var(--sub);font-size:var(--fs-11)}
+.quick-empty{padding:var(--sp-3) var(--sp-4);font-size:var(--fs-13);color:var(--sub)}
+.quick-key{flex:0 0 auto;white-space:nowrap;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:6px;font:inherit;font-size:var(--fs-11);padding:3px 6px;min-height:28px}
+@media(max-width:1023px){.quick-key{display:none}}
+@media(max-width:760px){
+  .routebar{gap:var(--sp-2);min-height:56px;margin-bottom:var(--sp-2)}
+  .routebar-copy{width:44px;padding:0}.routebar-copy span{display:none}
+  .breadcrumbs{font-size:var(--fs-12);gap:var(--sp-1)}
+  .breadcrumbs>a:not(:nth-last-child(3)),.breadcrumbs>a:not(:nth-last-child(3))+span[aria-hidden]{display:none}
+}
+
+/* WEB244-IX：统一表面、留白与操作层级，表单和付款选择保留明确边界。 */
+.card{border-color:rgba(11,43,91,.07);box-shadow:0 2px 8px rgba(11,43,91,.025);margin-bottom:var(--sp-5)}
+.card h3{font-weight:650;letter-spacing:.1px}
+.home-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);margin-bottom:var(--sp-5)}
+.home-grid>.card{margin:0;min-width:0}
+.home-devices{grid-row:1}
+.row:is(a,button){transition:background .15s ease;border-radius:8px}
+.row:is(a,button):not(:disabled):hover{background:var(--hover)}
+.row:is(a,button):not(:disabled):active{background:#DCE9FA}
+.row small{margin-top:var(--sp-1)}
+.btn.grey{background:transparent;border-color:transparent;color:var(--sub)}
+.btn.ghost{background:var(--tint);border-color:transparent}
+.btn.grey:hover,.btn.ghost:hover{background:#E0EBFB}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn.grey:active,.btn.ghost:active{background:#CDDEF6}
+.tabs button{border-color:transparent;background:transparent;color:var(--sub)}
+.tabs button:hover{background:var(--tint);color:var(--brand)}
+.tabs button.on{border-color:transparent;background:#E2EDFD;color:var(--brand)}
+.nav{min-height:44px}
+.routebar{max-width:var(--col);margin-left:auto;margin-right:auto}
+.routebar button:active:not(:disabled){background:#DCE9FA;color:var(--brand)}
+.burger,.iconbtn{border-color:transparent;background:transparent}
+body.drawer-open .burger{border-color:transparent;background:transparent}
+.burger:hover,.iconbtn:hover{background:rgba(255,255,255,.14)}
+#view h1:focus{outline:none}
+@media(min-width:1100px){.home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-devices{grid-column:1/-1;grid-row:1}}
+@media(max-width:760px){.home-grid{gap:var(--sp-4)}.card{margin-bottom:var(--sp-4)}.row{padding-left:var(--sp-1);padding-right:var(--sp-1)}.dev{padding-left:0;padding-right:0}}
+
+/* 编辑区按需展开；离线行只有详情时不为一个文字入口独占整行。 */
+#pfEditorPanel{scroll-margin-top:108px}
+.row:is(a,button){border-radius:0}
+@media(max-width:760px){.dev>.ops.only-detail{flex:0 0 auto;margin-left:auto}}
+
+.dev .ops>a.btn{display:inline-flex;align-items:center;justify-content:center}
+
+.profile-summary .dev>span:nth-child(2){flex:1;min-width:0;overflow-wrap:break-word}
+@media(max-width:760px){.profile-summary .dev>.ops{flex:0 0 auto;margin-left:auto}}
