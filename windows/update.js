@@ -410,6 +410,8 @@ async function downloadUpdate(manifest, destDir, onProgress, opts) {
   }
   if (typeof src.url !== 'string' || !src.url) throw new Error('下载地址缺失，无法下载');
   if (typeof src.sha256 !== 'string' || !src.sha256) throw new Error('下载缺少 SHA256 校验码，无法下载');
+  // size 必填在下载前先验：清单不完整不下载、不落文件（QF-11）。
+  if (typeof src.size !== 'number' || !Number.isFinite(src.size) || src.size <= 0) throw new Error('更新清单不完整（缺少文件大小），已删除，请重新下载。');
   if (!isTrustedUrl(src.url)) throw new Error('下载地址不在信任范围内');
   const u = new URL(src.url);
   const name = path.basename(u.pathname).replace(/[^\w.\- ]/g, '_') || 'QFRemote-Setup.exe';

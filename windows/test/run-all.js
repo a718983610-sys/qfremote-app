@@ -21,6 +21,18 @@ const SKIP_WITH_REASON = { 'logout-test.js': 'work tree 缺 console-skin/custom.
 // 慢测试单独放宽超时：release-gate-test.js（L2 的 RC-06 发版门回归，
 // 含多次 makensis 编译＋全量 gate，需数分钟；默认 120 秒会被杀成 exit=null）。
 const SLOW_TIMEOUT_MS = { 'release-gate-test.js': 600000 };
+// release-gate 需 v4 真实产物＋makensis＋7z（发版机环境）；缺任一记
+// SKIP 并注明，不记 FAIL——产物在位时照常全跑（直跑该测试仍如实 FAIL）。
+const os = require('os');
+function releaseGateMissing() {
+  const { spawnSync: sp } = require('child_process');
+  const v4 = path.join(os.homedir(), 'workspace', 'qfremote', 'local-agent', 'testpkg-3.0.0-r15-rework-v4');
+  const miss = [];
+  if (!fs.existsSync(path.join(v4, 'QFRemote-Setup-v3.0.0-r15-rework-v4.exe'))) miss.push('v4产物');
+  if (sp('makensis', ['-VERSION'], { encoding: 'utf8' }).error) miss.push('makensis');
+  if (sp('7z', ['i'], { encoding: 'utf8' }).error) miss.push('7z');
+  return miss;
+}
 
 let electronAvailable = false;
 try { require.resolve('electron'); electronAvailable = true; } catch (e) { electronAvailable = false; }
@@ -36,6 +48,14 @@ for (const file of files) {
     rows.push({ file, status: 'SKIP', note: '需 Electron（沙箱无 electron 模块，L7 Wine/真机窗口跑）' });
     skip++;
     continue;
+  }
+  if (file === 'release-gate-test.js') {
+    const miss = releaseGateMissing();
+    if (miss.length) {
+      rows.push({ file, status: 'SKIP', note: '缺发版机前置（' + miss.join('/') + '），产物在位时全跑' });
+      skip++;
+      continue;
+    }
   }
   if (SKIP_WITH_REASON[file]) {
     rows.push({ file, status: 'SKIP', note: SKIP_WITH_REASON[file] });
