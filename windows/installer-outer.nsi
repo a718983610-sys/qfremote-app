@@ -153,6 +153,7 @@ execFailed:
   MessageBox MB_ICONSTOP|MB_OK "安装程序启动失败，请重新运行安装包。"
   Abort "内层启动失败。"
 waitDoneDirect:
+  Goto waitDone
 runElevated:
   ClearErrors
   ExecShell "runas" "$PLUGINSDIR\QFRSetupAdmin.exe" "$R3" SW_SHOWNORMAL
