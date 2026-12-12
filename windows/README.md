@@ -134,7 +134,7 @@ Electron 外壳，双击打开就是控制台，免开浏览器、免点证书�
 ## 构建（本机实际出包路线，Linux 沙箱）
 0. `node tools/gen_build_info.js` 生成 build-info.json（版本号＋构建日期，关于面板用）。
 1. `npx electron-builder --win --dir` 出 `dist/win-unpacked`（主程序 PE32+ x64，版本串由此步写入）。
-2. 把 win-unpacked 内容用 7z 打成 `app.7z`，连同 Nsis7z 插件（x86-unicode）放到仓库内 staging `windows/build/installer-work/`（S-017：不再用 /dev/shm）
+2. 把 win-unpacked 内容用 7z 打成 `app.7z`，连同 Nsis7z 插件（**x64-unicode**，543,232 B 定版；x86 老插件解不了非固实+BCJ+LZMA2 字典2^20 画像，2.3.1 坏包根因）放到仓库内 staging `windows/build/installer-work/`（S-017：不再用 /dev/shm）
    （本沙箱对磁盘大文件 mmap 会 SIGBUS，必须走内存盘中转；另注意 /tmp 是 512M tmpfs，
    大文件别往 /tmp 堆，会把更新自测的下载挤爆——v1.0.3 实测踩过）。
    —— 7z 与 makensis 的系统版会被沙箱环境重置弄丢，优先用电缓存里的：
