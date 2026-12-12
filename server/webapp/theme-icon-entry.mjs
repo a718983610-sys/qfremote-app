@@ -1,8 +1,11 @@
-// Theme/Pro icon entry wiring. Real entitlement source not ready yet:
-// reads only server-injected boot data (window.__QF_BOOT__.entitlement);
-// anything missing/unknown safely downgrades to the standard icon.
-// Future real source: dispatch window CustomEvent('qf:entitlement',{detail})
-// on purchase/upgrade/expire; this entry re-applies without reload.
+// Theme/Pro icon entry wiring (real source wired 2026-12-12):
+// boot: window.__QF_BOOT__.entitlement (boot-data.mjs whitelist, from
+// license-core buildStatusView read-only projection); live updates:
+// app checkSessionInner dispatches CustomEvent('qf:entitlement',{detail})
+// after every /license/api/me (login/purchase/activate/redeem), so the
+// icon switches without reload. Missing/expired -> standard (downgrade).
+// Brand slots render dynamically (renderNavs/brandBlock), so a
+// MutationObserver re-applies to late-added [data-theme-icon] nodes.
 import { resolveThemeIcon } from './theme-icon-switch.mjs';
 
 export function entitlementFromBoot(boot) {
@@ -34,6 +37,10 @@ export function initThemeIconEntry(win = globalThis) {
       current = entitlementFromBoot({ entitlement: ev && ev.detail });
       applyThemeIcon(doc, current);
     });
+  }
+  if (doc && doc.body && typeof win.MutationObserver === 'function') {
+    new win.MutationObserver((ms) => { if (ms.some((m) => [...m.addedNodes].some((n) => n.querySelector && (n.matches?.('[data-theme-icon]') || n.querySelector('[data-theme-icon]'))))) applyThemeIcon(doc, current); })
+      .observe(doc.body, { childList: true, subtree: true });
   }
   return () => current;
 }

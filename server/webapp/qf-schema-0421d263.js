@@ -242,7 +242,7 @@ function stateBox(title, text, retryFn) {
   return `<div class="card"><div class="statebox"><b>${esc(title)}</b><p>${esc(text)}</p>${retryFn ? '<button class="btn sm" data-retry="1">重新加载</button>' : ''}</div></div>`;
 }
 function brandBlock() {
-  return `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><rect x="0" y="0" width="240" height="240" rx="56" style="fill:var(--mark-bg)"/><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" style="stroke:var(--mark-fg)" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" style="fill:var(--mark-fg)"/></svg></span><span><b class="brand-name">QFRemote</b><br><small class="brand-sub">REMOTE CONTROL</small></span></div>`;
+  return `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b class="brand-name">QFRemote</b><br><small class="brand-sub">REMOTE CONTROL</small></span></div>`;
 }
 function statusSummary(j) {
   /* P2-031：status/query 的状态字段嵌在 view 下（/me 才是平铺），两形状兼容取数 */

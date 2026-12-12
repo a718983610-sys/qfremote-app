@@ -189,6 +189,9 @@ async function checkSessionInner(silent, opts) {
     const isNewAuth = S.auth !== 'in' || S.user !== me.json.username;
     const userSwitched = isNewAuth && !!S.user && S.user !== me.json.username; // DS-R07/S3：检出换账号（他标签切号落到本页）
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
+    // 主题权益真实接线：/me 的只读 entitlement 派发给 theme-icon-entry，
+    // 购买/激活/兑换后均经 checkSession 回到此处，无需刷新即切 Pro/标准图标；缺失则降级。
+    try { window.dispatchEvent(new CustomEvent('qf:entitlement', { detail: me.json.entitlement || null })); } catch (e) {}
     if (isNewAuth) S.sessGen++; // DS-R49：仅新建登录身份时递增；同账号周期校验不递增，防误伤在飞心跳
     if (userSwitched) { try { chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断会话检查 */ } } // DS-R07/S3：身份一变立即清本页聊天态与轮询，不等下一次 chatApi（此处 S.user 已是新身份，重签绑定正确）
     const curGen = S.sessGen;

@@ -121,6 +121,18 @@ function cleanLicense(src) {
   return Object.keys(out).length ? out : undefined;
 }
 
+// entitlement 只读白名单：proActive/proUntil＋名额上限（null=Pro 不限）；其余丢弃。
+function cleanEntitlement(src) {
+  if (!isPlainObject(src)) return undefined;
+  const cap = (v) => (v === null ? null : cleanNumber(v));
+  const out = pickFields(src, new Set(['proActive', 'proUntil', 'pcMax', 'mobileMax']), {
+    proActive: cleanBool,
+    proUntil: (v) => (v === null ? null : cleanNumber(v)),
+    pcMax: cap, mobileMax: cap,
+  });
+  return Object.keys(out).length ? out : undefined;
+}
+
 function cleanDevice(src) {
   if (!isPlainObject(src)) return undefined;
   const name = cleanString(src.name, 256);
@@ -172,6 +184,10 @@ export function qfBuildBootData(snapshot) {
   if (typeof snapshot.isAdmin === 'boolean') boot.isAdmin = snapshot.isAdmin;
   const license = cleanLicense(snapshot.license);
   if (license !== undefined) boot.license = license;
+  // 主题权益：顶层 entitlement 优先，缺省取 license.entitlement（buildStatusView 投影）。
+  const entitlement = cleanEntitlement(snapshot.entitlement) ||
+    (isPlainObject(snapshot.license) ? cleanEntitlement(snapshot.license.entitlement) : undefined);
+  if (entitlement !== undefined) boot.entitlement = entitlement;
   if (snapshot.theme === 'dark' || snapshot.theme === 'light') boot.theme = snapshot.theme;
   if (Array.isArray(snapshot.devices)) {
     const devices = [];
