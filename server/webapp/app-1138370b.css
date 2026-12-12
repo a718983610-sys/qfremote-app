@@ -785,3 +785,12 @@ body .viewer .sv-input{gap:24px;bottom:calc(var(--float-y) + var(--tools-h) + va
 [data-theme="dark"] .top{background:var(--chrome-bg)}
 [data-theme="dark"] .bnav{background:var(--bnav-bg)}
 [data-theme="dark"] .bnav button.on{color:var(--text-1)}
+
+
+/* Membership disclosure: retain the native details/summary keyboard behavior and marker. */
+.membership-info{margin-block:var(--sp-4);border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--tx)}
+.membership-info>summary{box-sizing:border-box;cursor:pointer;min-block-size:44px;padding:var(--sp-3) var(--sp-4);font-weight:600}
+.membership-info>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.membership-info>dl{margin:0;padding:0 var(--sp-4) var(--sp-4);line-height:var(--lh-body)}
+.membership-info dt{font-weight:600;margin-block-start:var(--sp-3)}
+.membership-info dd{margin:var(--sp-1) 0 0;overflow-wrap:anywhere}
