@@ -1,7 +1,7 @@
 name: Windows installer build + package profile check
 on:
   push:
-    branches: ['ci/parent-winpkg-build-20261212']
+    branches: ['ci/parent-nsis-ci-20261212']
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
       - name: Install makensis / 7z / wine
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq nsis p7zip-full wine64 file
+          sudo apt-get install -y -qq nsis p7zip-full wine64 file python3-pefile
           makensis -VERSION
           7z | head -2
       - name: Install windows dependencies
