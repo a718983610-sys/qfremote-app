@@ -1,0 +1,8 @@
+fixture A temp-write: exit=1 residue=[] PASS
+fixture B read-back: exit=1 out_sha_ok=True PASS
+fixture C replace: exit=1 old_target_intact=True residue=['GATE-MAPPING-V1.2-R26-DRAFT.md'] PASS
+fixture D composite: exit=1 residue=['GATE-MAPPING-V1.2-R26-DRAFT.md', 'GATE-MAPPING-V1.2-R26-DRAFT.md.tmp'] tmp_bytes=8 PASS
+D-case residue note: this round .tmp = 8 B (fixture-written PARTIAL content, fixture-dependent); NOT 150 B (D112 reviewer own v25 measurement, no in-package log) and NOT 147 B (v24 run value in inner REPLAY.tsv)
+fixture E parent-mkdir: exit=1 PASS
+fixture E2 identity-branch mkdir: exit=1 PASS
+F05 fixtures: ALL PASS

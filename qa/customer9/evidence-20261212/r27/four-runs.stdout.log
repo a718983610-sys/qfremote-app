@@ -1,0 +1,5 @@
+v27 full run: exit=0 expected=0 PASS
+v27 isolated run: exit=0 expected=0 PASS
+v27 missing run: exit=2 expected=2 PASS
+v27 corrupt run: exit=1 expected=1 PASS
+four runs: ALL PASS

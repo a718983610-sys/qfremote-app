@@ -1,0 +1,32 @@
+intermediate R3 reproduced OK: 3102d2955e11 …
+intermediate R4 reproduced OK: 4e1e2456277a … (588 lines)
+intermediate R5 reproduced OK: a778863e2d97 … (590 lines)
+intermediate R6 reproduced OK: 708084bdc637 … (592 lines)
+intermediate R7 reproduced OK: 0c75abdf8fc8 … (594 lines)
+intermediate R8 reproduced OK: f45881c73ba3 … (596 lines)
+intermediate R9 reproduced OK: 2183cb4b06b8 … (598 lines)
+intermediate R10 reproduced OK: 6f3edce3b4b8 … (600 lines)
+intermediate R11 reproduced OK: ef7800a3b016 … (602 lines)
+intermediate R12 reproduced OK: d018542a1482 … (604 lines)
+intermediate R13 reproduced OK: 7686d78a783b … (606 lines)
+intermediate R14 reproduced OK: 207904c89563 … (608 lines)
+intermediate R15 reproduced OK: 7cb076b31995 … (610 lines)
+intermediate R16 reproduced OK: a630e04e3325 … (612 lines)
+intermediate R17 reproduced OK: ce894cef22e2 … (614 lines)
+intermediate R18 reproduced OK: 00a67563f344 … (616 lines)
+intermediate R19 reproduced OK: 9b84986ee1f8 … (618 lines)
+intermediate R20 reproduced OK: 1832dfe4e6c6 … (620 lines)
+intermediate R21 reproduced OK: 873193221e50 … (622 lines)
+intermediate R22 reproduced OK: 9073fa8d3d51 … (624 lines)
+intermediate R23 reproduced OK: db89af89cb01 … (626 lines)
+intermediate R24 reproduced OK: b1fd15cba1c8 … (628 lines)
+intermediate R25 reproduced OK: 608eb0f8400c … (630 lines)
+R26 draft SHA: 76eb2e3a26ff354a6da54c1a94c7e8f18a7821abc4acf0c0e274d501250299fb
+R26 draft bytes/lines: 414308 632
+bare G-04 occurrences: 8 (4 lines)
+bare 10:L occurrences: 4 (3 in C-28 history row L88 + 1 in C-35 row L95)
+bare 19 号件 occurrences: 2 (C-28 history row only)
+table B rows: 22 | table C rows: 9
+in-memory checks passed; proceeding to atomic write (OK prints only after read-back)
+OK
+R26 draft written atomically: /tmp/v26-verify-isolated/v12-r26-landing-20261209/GATE-MAPPING-V1.2-R26-DRAFT.md
