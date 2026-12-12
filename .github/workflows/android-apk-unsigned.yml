@@ -114,7 +114,18 @@ jobs:
           if grep -Eq '^(assembleRelease|bundleRelease|packageRelease)([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"; then
             echo 'Unexpected release-producing task without signing input' >&2; exit 1
           fi
-          ./gradlew :app:assembleUnsigned 2>&1 | tee "$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          ./gradlew --console=plain :app:assembleUnsigned 2>&1 | tee "$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          # Verify the final app still ran R8. Every locked Flutter plugin
+          # must have provided a runtime JAR, not a separately shrunk JAR.
+          BUILD_LOG="$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          grep -Eq '^> Task :app:minifyUnsignedWithR8([[:space:]]|$)' "$BUILD_LOG"
+          for module in flutter_inappwebview_android flutter_secure_storage open_filex package_info_plus path_provider_android shared_preferences_android sqlite3_flutter_libs url_launcher_android; do
+            grep -Eq "^> Task :${module}:bundleLibRuntimeToJarUnsigned([[:space:]]|$)" "$BUILD_LOG"
+            if grep -Eq "^> Task :${module}:minifyUnsignedWithR8([[:space:]]|$)" "$BUILD_LOG"; then
+              echo "Unexpected intermediate shrink: $module" >&2
+              exit 1
+            fi
+          done
 
       - name: Verify identity and absence of signatures
         run: |

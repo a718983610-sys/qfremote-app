@@ -108,6 +108,26 @@ gradle.taskGraph.whenReady {
     }
 }
 
+
+// Flutter 3.47.8 copies the app's shrinker setting to newly created library
+// variants. A library must deliver its registered entry point to the final
+// app shrinker, which has the complete graph. Only these locked plugins'
+// unsigned intermediates change; release, debug and application R8 do not.
+val unsignedPluginModules = setOf(
+    ":flutter_inappwebview_android", ":flutter_secure_storage", ":open_filex",
+    ":package_info_plus", ":path_provider_android", ":shared_preferences_android",
+    ":sqlite3_flutter_libs", ":url_launcher_android"
+)
+rootProject.subprojects.filter { it.path in unsignedPluginModules }.forEach { library ->
+    library.pluginManager.withPlugin("com.android.library") {
+        val components = library.extensions.getByType(
+            com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java)
+        components.finalizeDsl { dsl ->
+            dsl.buildTypes.getByName("unsigned").isMinifyEnabled = false
+        }
+    }
+}
+
 flutter {
     source = "../.."
 }
