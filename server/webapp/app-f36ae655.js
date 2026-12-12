@@ -98,7 +98,7 @@ function startSlowProbe() {
   nodeMapSlowInflight = fetchControlNodes(CONTROL_PROBE_MS)
     .then((grouped) => { if (gen0 === nodeMapGen) { applyControlNodes(grouped); refreshDevRowIds(document); } })
     .catch(() => {})
-    .then(() => { nodeMapSlowInflight = null; });
+    .then(() => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; });
 }
 async function fetchNodeMap(opts) {
   const force = !!(opts && opts.force);
@@ -130,6 +130,7 @@ async function fetchNodeMap(opts) {
       else if (lr.networkError) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }
       else { lockStatus = 'unavailable'; lockError = apiErrText(lr, '屏幕锁服务暂未开通网页通道，暂时无法在此管理。请通过软件端管理该设备的屏幕锁。'); }
     } catch (e) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }
+    if (gen0 !== nodeMapGen) return ensureNodeMap();
     const nm = ensureNodeMap();
     nm.lockStatus = lockStatus; nm.lockError = lockError; nm.at = Date.now();
     // 慢源不阻塞：后台拉控制通道全量 nodes，回来只回填缓存（供后续导航/共享设备用）。
@@ -148,7 +149,18 @@ async function fetchNodeMap(opts) {
  * nodeMapInflight 置空使下次调用不再复用旧 promise；慢源待补标记一并
  * 清掉（旧账号的 deferSlow 不得在新账号下补探）。登出/换账号/强制下线
  * 三处调用点共用此函数，一处修全防住。 */
-function invalidateNodeMap() { nodeMapCache = null; nodeMapGen++; nodeMapInflight = null; nodeMapSlowDeferred = false; }
+function invalidateNodeMap() { nodeMapCache = null; nodeMapGen++; nodeMapInflight = null; nodeMapSlowInflight = null; nodeMapSlowDeferred = false; }
+
+function clearAccountData() {
+  renderSeq++;
+  S.displayName = ''; S.isAdmin = false; S.license = null; S.points = null; S.stats = null; S.forumReady = false;
+  clearMyProfile();
+  invalidateNodeMap();
+  try { teardownSession(); } catch (e) {}
+  try { chatResetAll(); } catch (e) {}
+  QFStore.seedDocs({ devices: [], friends: [], chat: {} });
+  QFStore.presence = {}; QFStore._devicesAt = 0;
+}
 
 /* 会话猝死统一落点（R5）：返回是否已接管呈现 */
 function sessionDied(source) {
@@ -185,10 +197,9 @@ async function checkSessionInner(silent, opts) {
       return false;
     }
     const isNewAuth = S.auth !== 'in' || S.user !== me.json.username;
-    const userSwitched = isNewAuth && !!S.user && S.user !== me.json.username; // DS-R07/S3：检出换账号（他标签切号落到本页）
+    if (isNewAuth) clearAccountData();
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
     if (isNewAuth) S.sessGen++; // DS-R49：仅新建登录身份时递增；同账号周期校验不递增，防误伤在飞心跳
-    if (userSwitched) { try { chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断会话检查 */ } } // DS-R07/S3：身份一变立即清本页聊天态与轮询，不等下一次 chatApi（此处 S.user 已是新身份，重签绑定正确）
     const curGen = S.sessGen;
     if (me.json.activeBan) {
       S.displayName = S.displayName || me.json.username;
@@ -205,7 +216,7 @@ async function checkSessionInner(silent, opts) {
   }
   if (me.status === 401 || me.status === 403) {
     const wasIn = S.auth === 'in';
-    S.auth = 'out'; S.license = null; Cache.clear(); clearMyProfile();
+    S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
     if (wasIn) {
       if (!o.noDied) {
         const handled = sessionDied('session');   // 交给统一「会话已结束」落点
@@ -222,6 +233,7 @@ async function checkSessionInner(silent, opts) {
 }
 
 async function doLogin(username, password, remember) {
+  const loginGen = S.sessGen;
   clearMyProfile(); // 核对 S1：新登录先清上一账号档案，防切号串号
   // 登录一律走自家登录垫片 /qf-login（与原生登录页同口径）：垫片负责登录冻结、
   // 许可门与「记住此设备」——带 qfrememberdevice 字段时给会话 cookie 补 30 天
@@ -240,6 +252,7 @@ async function doLogin(username, password, remember) {
     try {
       resp = await fetch('/qf-login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString(), signal: loginCtl ? loginCtl.signal : undefined });
     } finally { if (loginTimer) clearTimeout(loginTimer); }
+    if (loginGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
     const loginResult = resp.headers.get('x-qf-login-result');
     if (resp.body) { try { await resp.body.cancel(); } catch (e) {} }
     // 2026-10-26 热修（冻结误报）：密码正确但账号被冻结（B1 当日冻结）时，
@@ -263,8 +276,10 @@ async function doLogin(username, password, remember) {
   // （2026-10-26 热修：垫片许可门吃会话曾让 /me 必 401 并被一律误报）。
   let me = await api('/license/api/me');
   if (!(me.status === 200 && me.json && me.json.ok)) { await new Promise(r => setTimeout(r, 600)); me = await api('/license/api/me'); }
+  if (loginGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
   if (me.status === 200 && me.json && me.json.ok) {
     S.sessGen++; // DS-R49：主动登录成功即新身份代数，旧在飞响应作废
+    clearAccountData();
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
     // P1（2026-11-11）：凭据提交的新登录成功——清本页内登出标记（恢复
     // 心跳校验），并写 freshLogin 标记供 Electron 主进程识别一次真实
@@ -274,6 +289,7 @@ async function doLogin(username, password, remember) {
     try { sessionStorage.setItem('qfShellFreshLogin', '1'); } catch (e) { /* ignore */ }
     const curGen = S.sessGen; // 批A-A1：捕获本次登录代数，stats 回填前比对（处方同 checkSession）
     const st = await api('/home/api/stats');
+    if (curGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
     if (curGen === S.sessGen && st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || S.user; S.isAdmin = !!st.json.isAdmin; }
     cacheSave();
     // 登录即上报一次积分心跳（与软件端口径一致；响应含强制下线信号时立即处理）
@@ -287,7 +303,7 @@ function forceGate(code) {
   S.sessGen++; // DS-R49：强制下线＝登出等价落点，递增代数使其余在飞旧响应作废
   try { teardownSession(); } catch (e) {} // X-01：强制下线先拆会话帧
   BanLock.exit();
-  S.auth = 'out'; Cache.clear(); clearMyProfile();
+  S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
   invalidateNodeMap(); // W1-2：强制下线即清设备映射缓存，防换账号残留
   try { if (typeof chatResetAll === 'function') chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断登出 */ }
   showAuth('gate', { code: code || 'G1' });
@@ -304,6 +320,7 @@ async function doLogout() {
     // 不复活壳、直接出登录表单。/logout 回来后下面仍会再置一次（幂等）。
     S._manualLogout = true;
     ManualLogout.set();
+    S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
     try {
       BanLock.exit();
       // P1（2026-11-11）：/logout 请求加 8 秒竞速——旧代码 await api('/logout')
@@ -3685,6 +3702,17 @@ function chRenderMessages() {
 function chShowThreadPane() {
   if (CHV && CHV.hooks && CHV.hooks.showThread) CHV.hooks.showThread();
 }
+function chSaveDraft(peer, text, user) {
+  user = user || S.user;
+  if (!peer || peer === 'qf-support' || !user) return;
+  const key = qfAccountStorageKey('chat:' + peer, user);
+  try {
+    const stamp = { user, text, updatedAt: Date.now(), tabId: QFLocal.tabId };
+    const p = text ? QFLocal.save('drafts', key, stamp) : QFLocal.del('drafts', key);
+    if (p && p.catch) p.catch(() => {});
+    if (text) QFLocal.broadcast('draft:chat:' + peer, stamp);
+  } catch (e) {}
+}
 function chOpenConversation(withUser) {
   if (!withUser) return;
   if (CH.locked) {
@@ -3695,6 +3723,8 @@ function chOpenConversation(withUser) {
     }).catch(() => { if (CH.locked) chShowUnavail(true); });
     return;
   }
+  const previous = CH.currentWith;
+  const changed = previous !== withUser;
   CH.currentWith = withUser;
   chShowThreadPane();    // C-12：一切打开会话的路径（含程序化打开）都切对话面
   const isSupport = withUser === 'qf-support';
@@ -3707,13 +3737,17 @@ function chOpenConversation(withUser) {
   const sub = chEl('chSub'); if (sub) sub.textContent = isSupport ? '已迁移至智能客服，本会话只读查看' : '内容经加密传输与保存';
   const banner = chEl('chBanner'); if (banner) banner.hidden = !isSupport;
   const input = chEl('chInput'), send = chEl('chSend');
-  if (input) { input.disabled = isSupport; input.placeholder = isSupport ? '本会话保留只读，请从智能客服咨询' : '输入消息…'; }
+  if (input) {
+    if (changed) { clearTimeout(input._qfDraftTimer); chSaveDraft(previous, input.value); input.value = ''; }
+    input.disabled = isSupport; input.placeholder = isSupport ? '本会话保留只读，请从智能客服咨询' : '输入消息…';
+  }
   if (send) send.disabled = isSupport;
   // W-10：打开会话即恢复本地草稿（断网/刷新不丢）；已有输入内容时不覆盖。
   if (input && !isSupport) {
     try {
-      QFLocal.load('drafts', 'chat:' + withUser).then((d) => {
-        if (d && d.text && CH.currentWith === withUser && input.isConnected && !input.value) input.value = d.text;
+      const gen0 = CH.gen;
+      QFLocal.load('drafts', qfAccountStorageKey('chat:' + withUser, S.user)).then((d) => {
+        if (gen0 === CH.gen && d && d.text && CH.currentWith === withUser && input.isConnected && !input.value) input.value = d.text;
       }).catch(() => {});
     } catch (e) {}
   }
@@ -3791,10 +3825,22 @@ async function chSendMessage() {
     if (gen0 !== CH.gen) return;                    // 期间已登出/换账号：迟到结果不写任何状态
     const m = { id: r.id, with: target, dir: 'out', at: r.at, text, clientMessageId };
     await chVaultAppend(r.id, target, 'out', r.at, text);
-    // W-10：发送成功才清本地草稿（发送失败草稿保留，可重打）。
-    try { const p = QFLocal.del('drafts', 'chat:' + target); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) {}
+    if (gen0 !== CH.gen) return;
     /* F-04：发送成功才清空输入框；用户在发送在飞期间又打了字时不清空（避免误删新输入）。 */
-    if (input.value.trim() === text) input.value = '';
+    if (CH.currentWith === target) {
+      if (input.value.trim() === text) { clearTimeout(input._qfDraftTimer); input.value = ''; }
+      chSaveDraft(target, input.value);
+    } else {
+      // A conversation switch may already have saved a newer draft for this peer.
+      const key = qfAccountStorageKey('chat:' + target, S.user);
+      try {
+        const draft = await QFLocal.load('drafts', key);
+        if (gen0 !== CH.gen) return;
+        if (draft && draft.text && draft.text.trim() === text) {
+          const p = QFLocal.del('drafts', key); if (p && p.catch) p.catch(() => {});
+        }
+      } catch (e) {}
+    }
     /* C-04：不再用发送回执提升全局游标（会越过 poll 尚未消费的其他会话
        事件）；回执 seq 只记入本会话的已消费位与「对方已读」判定基准。 */
     if (Number(r.seq) > (CH.convSeenSeq[target] || 0)) CH.convSeenSeq[target] = Number(r.seq) || 0;
@@ -3802,7 +3848,7 @@ async function chSendMessage() {
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
   } catch (e) { toast(e.message, 'err'); /* F-04：发送失败时文本保留在输入框内，不丢失。 */ }
-  finally { if (CH.sendBusyFor === target) CH.sendBusyFor = ''; }
+  finally { if (gen0 === CH.gen && CH.sendBusyFor === target) CH.sendBusyFor = ''; }
 }
 async function chRecallMessage(msgId) {
   /* 高-5：照抄邻居 chDeleteConversation——gen0 必须在打开确认框之前捕获，
@@ -3892,33 +3938,37 @@ async function chPollOnce() {
 }
 /* S-048/S-053：gap 补齐——按 seq 从 /chat/api/catchup 拉回错过的消息密文，
  * 解密后写入保险库与历史（与 chHandleEvent 同路：已撤回/已删的不复活），
- * 已删 id 直接清历史；最多 10 页，单条失败不卡整批。 */
+ * 已删 id 直接清历史；最多 10 页，失败时保留游标，下轮从已完成的页继续。 */
 async function chCatchUp() {
   let since = CH.lastEventSeq;
   let guard = 0;
+  const gen0 = CH.gen;
   while (guard++ < 10) {
-    const gen0 = CH.gen;
     let r;
-    try { r = await cq('GET', '/chat/api/catchup?since=' + since + '&limit=100'); } catch (e) { return; }
-    if (gen0 !== CH.gen || !r || !r.ok) return;
+    try { r = await cq('GET', '/chat/api/catchup?since=' + since + '&limit=100'); } catch (e) { return false; }
+    if (gen0 !== CH.gen || !r || !r.ok || !Array.isArray(r.messages)) return false;
     (r.deletedIds || []).forEach(id => chRemoveMessageEverywhere(id));
     for (const m of (r.messages || [])) {
       if (!m || !m.id || CH.history[m.id] || CH.removedIds.has(m.id)) continue;
       const other = m.from === (S.user || '') ? m.to : m.from;
       try {
         const key = await chConvKey(other);
-        if (gen0 !== CH.gen) return;
+        if (gen0 !== CH.gen) return false;
         const text = CHC().openMessage(key, m.nonce, m.cipher);
-        if (text === null) continue;
+        if (text === null) return false;
         const dir = m.from === (S.user || '') ? 'out' : 'in';
         await chVaultAppend(m.id, other, dir, m.at, text);
-        if (gen0 !== CH.gen || CH.removedIds.has(m.id) || !CH.history[m.id]) continue;
+        if (gen0 !== CH.gen) return false;
+        if (CH.removedIds.has(m.id) || !CH.history[m.id]) continue;
         if (CH.currentWith === other) chAppendMessageDom(CH.history[m.id]);
-      } catch (e) { /* 单条失败不卡整批补齐 */ }
+      } catch (e) { return false; }
     }
-    if (typeof r.nextSince === 'number') since = Math.max(since, r.nextSince);
-    if (!r.hasMore) break;
+    if (!r.hasMore) return true;
+    if (!Number.isSafeInteger(r.nextSince) || r.nextSince <= since) return false;
+    since = r.nextSince;
+    CH.lastEventSeq = Math.max(CH.lastEventSeq, since);
   }
+  return false;
 }
 async function chPollRound() {
   if (!CHV) return;
@@ -3929,11 +3979,11 @@ async function chPollRound() {
   let sawNew = false;
   /* S-048/S-053：gap=true 说明本轮事件不完整（长离线期间 inbox 已剪枝）——
      先走 catchup 按 seq 补回错过的消息密文，再把游标推到 maxSeq，
-     不得静默跳号；补齐失败时不卡本轮事件处理，下轮再试。
+     不得静默跳号；补齐失败时本轮不推进游标，下轮再试。
      决策走 qf-runtime 的 qfChatSyncPlanPage（S-087 纯逻辑核）。 */
   const plan0 = qfChatSyncPlanPage(r, CH.lastEventSeq);
   if (plan0.needCatchup) {
-    try { await chCatchUp(); } catch (e) { /* 下轮再试 */ }
+    try { if (!await chCatchUp()) return; } catch (e) { return; }
     if (gen0 !== CH.gen || !CHV) return;
     if (plan0.catchupMaxSeq > CH.lastEventSeq) CH.lastEventSeq = plan0.catchupMaxSeq;
   }
@@ -3943,10 +3993,17 @@ async function chPollRound() {
   let plan = plan0;
   while (plan.hasMore && pageGuard++ < 10) {
     if (gen0 !== CH.gen || !CHV) return;
-    try { r = await cq('GET', '/chat/api/poll?since=' + plan.nextSince); } catch (e) { break; }
+    const since = plan.nextSince;
+    try { r = await cq('GET', '/chat/api/poll?since=' + since); } catch (e) { break; }
     if (gen0 !== CH.gen || !CHV) return;
     plan = qfChatSyncPlanPage(r, CH.lastEventSeq);
+    if (plan.needCatchup) {
+      try { if (!await chCatchUp()) return; } catch (e) { return; }
+      if (gen0 !== CH.gen || !CHV) return;
+      CH.lastEventSeq = Math.max(CH.lastEventSeq, plan.catchupMaxSeq);
+    }
     fresh.push(...plan.events);
+    if (plan.nextSince <= since) break;
   }
   /* C-04：游标只在本轮「实际取到并即将处理」的位置推进一次。单条处理失败
      不再靠游标原地不动来重试（那会被一条坏事件卡死整条流），而是进
@@ -4040,19 +4097,10 @@ function mountChatThread(view, hooks) {
     const target = CH.currentWith;
     if (!target || target === 'qf-support') return;
     clearTimeout(input._qfDraftTimer);
+    const gen0 = CH.gen, user = S.user, v = input.value;
     input._qfDraftTimer = setTimeout(() => {
-      const v = input.value;
-      try {
-        if (v) {
-          const stamp = { text: v, updatedAt: Date.now(), tabId: QFLocal.tabId };
-          const p = QFLocal.save('drafts', 'chat:' + target, stamp);
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-          QFLocal.broadcast('draft:chat:' + target, stamp);
-        } else {
-          const p = QFLocal.del('drafts', 'chat:' + target);
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        }
-      } catch (e) {}
+      if (gen0 !== CH.gen || user !== S.user) return;
+      chSaveDraft(target, v, user);
     }, 300);
   };
   const del = chEl('chDel'); if (del) del.onclick = chDeleteConversation;
@@ -5766,21 +5814,24 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   // 注入点在服务端渲染 index.html 的一侧（nginx 静态根目录 /opt/qfremote-webapp
   // 目前为纯静态文件，注入须由发版/部署线加渲染步）。
   const bootData = qfApplyBootData();
+  const savedCache = Cache.load();
+  const cache = bootData && bootData.user ? Object.assign({}, savedCache && savedCache.user === bootData.user ? savedCache : {}, { user: bootData.user }) : savedCache;
   // W-10：启动时先读 IndexedDB 设备快照播种 store（离线先放行），联网后
   // Views.devices 回填新数据；跨标签页的 docs/草稿更新经 QFLocal 广播同步
   // （只接更新的、输入框为空的草稿，不覆盖本页正在打的字）。W-04 的
   // QFNotifier（ETag 条件轮询）同时启动。
   try {
-    QFLocal.load('docs', 'devices').then((snap) => {
-      if (snap && Array.isArray(snap.value) && snap.value.length && !bootData) QFStore.seedDocs({ devices: snap.value });
+    const snapshotUser = cache && cache.user;
+    if (snapshotUser && !ManualLogout.is()) QFLocal.load('docs', qfAccountStorageKey('devices', snapshotUser)).then((snap) => {
+      if (S.user === snapshotUser && snap && snap.user === snapshotUser && Array.isArray(snap.value) && snap.value.length && !bootData) QFStore.seedDocs({ devices: snap.value });
     }).catch(() => {});
     QFLocal.onBroadcast((m) => {
-      if (!m || typeof m.type !== 'string' || !m.payload) return;
+      if (!m || typeof m.type !== 'string' || !m.payload || !S.user || m.payload.user !== S.user) return;
       if (m.type === 'docs:devices' && Array.isArray(m.payload.value)) {
         if ((m.payload.updatedAt || 0) > (QFStore._devicesAt || 0)) {
           QFStore._devicesAt = m.payload.updatedAt;
           QFStore.seedDocs({ devices: m.payload.value });
-          try { const p = QFLocal.save('docs', 'devices', m.payload); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) {}
+          try { const p = QFLocal.save('docs', qfAccountStorageKey('devices', S.user), m.payload); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) {}
         }
       } else if (m.type.indexOf('draft:chat:') === 0) {
         const peer = m.type.slice('draft:chat:'.length);
@@ -5790,7 +5841,6 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     });
     QFNotifier.start();
   } catch (e) {}
-  const cache = Cache.load();
   if (ManualLogout.is()) {
     // P1-4a（2026-11-11）：上次是手动登出（持久标记在）——页面可能在登出
     // 中途重载过，缓存仍在但内存标记已丢；绝不能按缓存复活壳，直接出登录

@@ -515,20 +515,23 @@ function noteBanSignal(res, path) {
 /* api() 零侵入包装：所有调用自动过一遍信号采集 */
 const apiInnerRaw = api;
 api = async function (path, opts) {
+  const gen = S.sessGen;
   const res = await apiInnerRaw(path, opts);
-  try { noteBanSignal(res, path); } catch (e) { /* 信号采集异常不得影响业务返回 */ }
+  try { if (gen === S.sessGen) noteBanSignal(res, path); } catch (e) { /* 信号采集异常不得影响业务返回 */ }
   return res;
 };
 /* X-02：checkSession 单飞——240 秒定时器、60 秒心跳、BanLock 复查三路可并发，
    已在飞时直接复用同一份 promise，不再各开一条服务端 WS 校验；页面不可见时
    跳过本次校验（切回来由下一轮定时器补上），不在后台空打校验。 */
 let checkFlight = null;
+let checkFlightGen = -1;
 async function checkSession(silent, opts) {
-  if (checkFlight) return checkFlight;
+  if (checkFlight && checkFlightGen === S.sessGen) return checkFlight;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !(opts && opts.force)) return S.auth === 'in';
-  checkFlight = QFHooks.checkSessionInner(silent, opts);
-  try { return await checkFlight; }
-  finally { checkFlight = null; }
+  const flight = QFHooks.checkSessionInner(silent, opts);
+  checkFlight = flight; checkFlightGen = S.sessGen;
+  try { return await flight; }
+  finally { if (checkFlight === flight) checkFlight = null; }
 }
 /* 登录页偏好与账号保存（#39）：两个勾选框的状态跨登出、跨重启持久；
  * 「记住账号」勾选且登录成功才落盘账号（严-1：密码永不落盘，见 SavedCred），
@@ -668,29 +671,42 @@ function QFTransport(url, opts) {
     maxAttempts: (typeof opts.maxAttempts === 'number' ? opts.maxAttempts : 5),
     retryIntervalMs: (typeof opts.retryIntervalMs === 'number' ? opts.retryIntervalMs : 5000),
     attempts: 0,
-    _ws: null, _timer: null, _queue: [], _handlers: [], _stateHandlers: [], _manualClose: false,
+    _ws: null, _timer: null, _connectTimer: null, _queue: [], _handlers: [], _stateHandlers: [], _manualClose: false,
     onMessage(fn) { tr._handlers.push(fn); return () => { const i = tr._handlers.indexOf(fn); if (i >= 0) tr._handlers.splice(i, 1); }; },
     onState(fn) { tr._stateHandlers.push(fn); return () => { const i = tr._stateHandlers.indexOf(fn); if (i >= 0) tr._stateHandlers.splice(i, 1); }; },
     _setState(s) { tr.state = s; tr._stateHandlers.slice().forEach((f) => { try { f(s); } catch (e) {} }); },
     connect() {
-      if (tr.state === 'open' || tr.state === 'connecting') return;
+      if (tr._ws || tr.state === 'open' || tr.state === 'connecting') return;
+      if (tr._timer != null) { sched.clearTimeout(tr._timer); tr._timer = null; }
       if (!WS) { tr._setState('failed'); return; }
       tr._manualClose = false;
       tr._setState(tr.attempts > 0 ? 'reconnecting' : 'connecting');
       let ws;
       try { ws = new WS(tr.url); } catch (e) { tr._scheduleRetry(); return; }
       tr._ws = ws;
+      const clearConnectTimer = () => { if (tr._connectTimer != null) { sched.clearTimeout(tr._connectTimer); tr._connectTimer = null; } };
+      tr._connectTimer = sched.setTimeout(() => {
+        if (tr._ws !== ws) return;
+        tr._connectTimer = null; tr._ws = null;
+        try { ws.close(); } catch (e) {}
+        tr._scheduleRetry();
+      }, Number(opts.connectTimeoutMs) > 0 ? Number(opts.connectTimeoutMs) : 15000);
       ws.onopen = () => {
+        if (tr._ws !== ws || tr._manualClose) return;
+        clearConnectTimer();
         tr.attempts = 0;
         tr._setState('open');
         tr._flush();
       };
       ws.onmessage = (ev) => {
+        if (tr._ws !== ws || tr._manualClose) return;
         const data = ev && ev.data !== undefined ? ev.data : ev;
         tr._handlers.slice().forEach((f) => { try { f(data); } catch (e) {} });
       };
       ws.onerror = () => { /* onclose 统一处理重连，避免双算 */ };
       ws.onclose = () => {
+        if (tr._ws !== ws) return;
+        clearConnectTimer();
         tr._ws = null;
         if (tr._manualClose) { tr._setState('closed'); return; }
         if (tr.autoReconnect) tr._scheduleRetry();
@@ -698,6 +714,8 @@ function QFTransport(url, opts) {
       };
     },
     _scheduleRetry() {
+      if (tr._manualClose || tr._timer != null) return;
+      if (!tr.autoReconnect) { tr._setState('failed'); return; }
       if (tr.attempts >= tr.maxAttempts) { tr._setState('failed'); return; }
       tr.attempts++;
       tr._setState('reconnecting');
@@ -706,10 +724,14 @@ function QFTransport(url, opts) {
     _flush() {
       if (tr.state !== 'open' || !tr._ws) return;
       const q = tr._queue; tr._queue = [];
-      q.forEach((s) => { try { tr._ws.send(s); } catch (e) { tr._queue.push(s); } });
+      for (let i = 0; i < q.length; i++) {
+        try { tr._ws.send(q[i]); }
+        catch (e) { tr._queue = q.slice(i).concat(tr._queue); break; }
+      }
     },
     send(data) {
       const s = (typeof data === 'string') ? data : JSON.stringify(data);
+      if (tr._queue.length) { tr._queue.push(s); tr._flush(); return tr._queue.length ? 'queued' : 'sent'; }
       if (tr.state === 'open' && tr._ws) { try { tr._ws.send(s); return 'sent'; } catch (e) {} }
       tr._queue.push(s);
       return 'queued';
@@ -718,6 +740,7 @@ function QFTransport(url, opts) {
     close() {
       tr._manualClose = true;
       if (tr._timer != null) { try { sched.clearTimeout(tr._timer); } catch (e) {} tr._timer = null; }
+      if (tr._connectTimer != null) { sched.clearTimeout(tr._connectTimer); tr._connectTimer = null; }
       if (tr._ws) { try { tr._ws.close(); } catch (e) {} tr._ws = null; }
       tr._setState('closed');
     }
@@ -828,6 +851,7 @@ function QFBus(transport, opts) {
  * 状态/正在输入，只实时同步、永不落盘）。各页只读 store，不各自轮询。
  * docs 写操作带 version/versionNonce（见 reconcileRecords），并经 QFLocal 持久化
  * ＋跨标签页广播；presence 只放内存，setPresence 永不写盘。 */
+function qfAccountStorageKey(key, user) { return user ? JSON.stringify([user, key]) : key; }
 const QFStore = {
   docs: { devices: [], friends: [], chat: {} },
   session: {},
@@ -852,8 +876,8 @@ const QFStore = {
       QFStore.docs[key] = value;
     }
     QFStore._emit('docs', key, QFStore.docs[key]);
-    const stamp = { value: QFStore.docs[key], updatedAt: (typeof meta.updatedAt === 'number' ? meta.updatedAt : Date.now()), tabId: QFLocal.tabId };
-    try { const p = QFLocal.save('docs', key, stamp); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) {}
+    const stamp = { user: S.user || '', value: QFStore.docs[key], updatedAt: (typeof meta.updatedAt === 'number' ? meta.updatedAt : Date.now()), tabId: QFLocal.tabId };
+    try { const p = QFLocal.save('docs', qfAccountStorageKey(key, S.user), stamp); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) {}
     try { QFLocal.broadcast('docs:' + key, stamp); } catch (e) {}
     return QFStore.docs[key];
   },
@@ -1891,6 +1915,7 @@ function QFFileTransfer(opts) {
   const o = opts || {};
   const fetchFn = o.fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
   const sha256Fn = o.sha256Fn || null; // 测试注入；默认用 crypto.subtle
+  const timeoutMs = Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 30000;
   const tf = {
     state: 'idle', transferId: '', stagedId: '', filename: '', size: 0,
     chunkSize: 1048576, totalChunks: 0, received: 0, sentBytes: 0,
@@ -1903,78 +1928,83 @@ function QFFileTransfer(opts) {
       const digest = await crypto.subtle.digest('SHA-256', buf);
       return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     },
-    async _post(path, body) {
+    async _request(path, init) {
       if (!fetchFn) return { ok: false, code: 'NETWORK_ERROR' };
-      let res;
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
       try {
-        res = await fetchFn(path, {
-          method: 'POST', credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        });
-      } catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
-      try { return await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
+        const res = await fetchFn(path, Object.assign({ credentials: 'include' }, init, { signal: ctl ? ctl.signal : undefined }));
+        if (!res) return { ok: false, code: 'NETWORK_ERROR' };
+        if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+        if (res.status === 404) return { ok: false, code: 'NOT_FOUND', status: 404 };
+        const value = await res.json();
+        if (!value || typeof value !== 'object' || Array.isArray(value) || (res.status >= 400 && value.ok)) return { ok: false, code: 'BAD_RESPONSE' };
+        return value;
+      } catch (e) { return { ok: false, code: ctl && ctl.signal.aborted ? 'NETWORK_ERROR' : (e && e.name === 'SyntaxError' ? 'BAD_RESPONSE' : 'NETWORK_ERROR') }; }
+      finally { if (timer) clearTimeout(timer); }
+    },
+    async _post(path, body) {
+      return tf._request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     },
     async _get(path) {
-      if (!fetchFn) return { ok: false, code: 'NETWORK_ERROR' };
-      let res;
-      try { res = await fetchFn(path, { credentials: 'include' }); }
-      catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
-      if (res.status === 404) return { ok: false, code: 'NOT_FOUND', status: 404 };
-      try { return await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
+      return tf._request(path, {});
     },
     /* 上传主流程。onProgress({ received, totalChunks, sentBytes, size, state })。
      * 中断后自动调 missing 续传一次（不断网重传已收分片）；CORRUPT 终态。 */
     async upload(file, toNode, fromNode, onProgress) {
       if (!file || !toNode) return { ok: false, code: 'VALIDATION' };
-      if (tf.state === 'uploading') return { ok: false, code: 'STATE' };
-      tf.state = 'init'; tf.cancelled = false; tf.lastCode = '';
-      tf._file = file; tf._commitRetried = false; // S-061：commit 补传需原文件；只记本单引用，终态即清
-      tf.filename = file.name || 'file'; tf.size = file.size || 0;
-      const emit = () => { try { if (onProgress) onProgress({ received: tf.received, totalChunks: tf.totalChunks, sentBytes: tf.sentBytes, size: tf.size, state: tf.state }); } catch (e) {} };
-      let sha = '';
-      try { sha = await tf.sha256Hex(file); } catch (e) { tf.state = 'failed'; tf.lastCode = 'SHA_ERROR'; tf._file = null; return { ok: false, code: 'SHA_ERROR' }; }
-      const init = await tf._post('/license/api/files/stream/init', {
-        filename: tf.filename, size: tf.size, sha256: sha, toNode, fromNode: fromNode || undefined,
-      });
-      if (!init || !init.ok) { tf.state = 'failed'; tf.lastCode = (init && init.code) || 'NETWORK_ERROR'; tf._file = null; return init || { ok: false, code: 'NETWORK_ERROR' }; }
-      // 客户端须用返回的 chunkSize 切分，不得用自己请求的值（规范 §2.1）。
-      tf.transferId = init.transferId;
-      tf.chunkSize = Number(init.chunkSize) > 0 ? Number(init.chunkSize) : 1048576;
-      tf.totalChunks = Number(init.totalChunks) || Math.ceil(tf.size / tf.chunkSize);
-      tf.state = 'uploading'; tf.received = 0; tf.sentBytes = 0;
-      emit();
-      const sendChunk = (index) => tf._sendChunk(index, emit);
-      for (let i = 0; i < tf.totalChunks; i++) {
-        if (tf.cancelled) { tf.state = 'cancelled'; tf._file = null; return { ok: false, code: 'CANCELLED' }; }
-        const r = await sendChunk(i);
-        if (!r || !r.ok) {
-          // 断网/中断：missing 查缺片续传（规范 §4），不从头重传已收分片。
-          if (r && (r.code === 'NETWORK_ERROR' || r.code === 'BAD_RESPONSE')) {
-            tf.state = 'interrupted'; emit();
-            const miss = await tf._get('/license/api/files/stream/' + encodeURIComponent(tf.transferId) + '/missing');
-            if (miss && miss.ok && Array.isArray(miss.missing)) {
-              tf.state = 'uploading';
-              for (const idx of miss.missing) {
-                if (tf.cancelled) { tf.state = 'cancelled'; tf._file = null; return { ok: false, code: 'CANCELLED' }; }
-                const rr = await sendChunk(idx);
-                if (!rr || !rr.ok) { tf.state = 'failed'; tf.lastCode = (rr && rr.code) || 'NETWORK_ERROR'; tf._file = null; return rr || { ok: false, code: 'NETWORK_ERROR' }; }
+      if (tf._uploadBusy) return { ok: false, code: 'STATE' };
+      tf._uploadBusy = true;
+      try {
+        tf.state = 'init'; tf.cancelled = false; tf.lastCode = '';
+        tf.transferId = ''; tf.stagedId = ''; tf.received = 0; tf.sentBytes = 0;
+        tf._file = file; tf._commitRetried = false; // S-061：commit 补传需原文件；只记本单引用，终态即清
+        tf.filename = file.name || 'file'; tf.size = file.size || 0;
+        const emit = () => { try { if (onProgress) onProgress({ received: tf.received, totalChunks: tf.totalChunks, sentBytes: tf.sentBytes, size: tf.size, state: tf.state }); } catch (e) {} };
+        let sha = '';
+        try { sha = await tf.sha256Hex(file); } catch (e) { tf.state = 'failed'; tf.lastCode = 'SHA_ERROR'; tf._file = null; return { ok: false, code: 'SHA_ERROR' }; }
+        const init = await tf._post('/license/api/files/stream/init', {
+          filename: tf.filename, size: tf.size, sha256: sha, toNode, fromNode: fromNode || undefined,
+        });
+        if (!init || !init.ok) { tf.state = 'failed'; tf.lastCode = (init && init.code) || 'NETWORK_ERROR'; tf._file = null; return init || { ok: false, code: 'NETWORK_ERROR' }; }
+        // 客户端须用返回的 chunkSize 切分，不得用自己请求的值（规范 §2.1）。
+        tf.transferId = init.transferId;
+        tf.chunkSize = Number(init.chunkSize) > 0 ? Number(init.chunkSize) : 1048576;
+        tf.totalChunks = Number(init.totalChunks) || Math.ceil(tf.size / tf.chunkSize);
+        tf.state = 'uploading'; tf.received = 0; tf.sentBytes = 0;
+        emit();
+        const sendChunk = (index) => tf._sendChunk(index, emit);
+        for (let i = 0; i < tf.totalChunks; i++) {
+          if (tf.cancelled) { tf.state = 'cancelled'; tf._file = null; return { ok: false, code: 'CANCELLED' }; }
+          const r = await sendChunk(i);
+          if (tf.cancelled) { tf.state = 'cancelled'; return { ok: false, code: 'CANCELLED' }; }
+          if (!r || !r.ok) {
+            // 断网/中断：missing 查缺片续传（规范 §4），不从头重传已收分片。
+            if (r && (r.code === 'NETWORK_ERROR' || r.code === 'BAD_RESPONSE')) {
+              tf.state = 'interrupted'; emit();
+              const miss = await tf._get('/license/api/files/stream/' + encodeURIComponent(tf.transferId) + '/missing');
+              if (miss && miss.ok && Array.isArray(miss.missing)) {
+                tf.state = 'uploading';
+                for (const idx of miss.missing) {
+                  if (tf.cancelled) { tf.state = 'cancelled'; tf._file = null; return { ok: false, code: 'CANCELLED' }; }
+                  const rr = await sendChunk(idx);
+                  if (!rr || !rr.ok) { tf.state = 'failed'; tf.lastCode = (rr && rr.code) || 'NETWORK_ERROR'; tf._file = null; return rr || { ok: false, code: 'NETWORK_ERROR' }; }
+                }
+                break;
               }
-              break;
             }
+            tf.state = 'failed'; tf.lastCode = (r && r.code) || 'NETWORK_ERROR';
+            tf._file = null;
+            return r || { ok: false, code: 'NETWORK_ERROR' };
           }
-          tf.state = 'failed'; tf.lastCode = (r && r.code) || 'NETWORK_ERROR';
-          tf._file = null;
-          return r || { ok: false, code: 'NETWORK_ERROR' };
         }
-      }
-      const out = await tf.commit(emit);
-      tf._file = null; // 终态清文件引用，不长期持有
-      return out;
+        const out = await tf.commit(emit);
+        tf._file = null; // 终态清文件引用，不长期持有
+        return out;
+      } catch (e) {
+        tf.state = 'failed'; tf.lastCode = 'FILE_READ_ERROR';
+        return { ok: false, code: tf.lastCode };
+      } finally { tf._file = null; tf._uploadBusy = false; }
     },
     /* 单片发送（upload 与 commit 补传共用）：按服务端 chunkSize 切片上传。 */
     async _sendChunk(index, emit) {
@@ -1984,6 +2014,7 @@ function QFFileTransfer(opts) {
       const end = Math.min(start + tf.chunkSize, tf.size);
       const slice = file.slice(start, end);
       const buf = await slice.arrayBuffer();
+      if (tf.cancelled) return { ok: false, code: 'CANCELLED' };
       const bytes = new Uint8Array(buf);
       let b64 = '';
       for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -1991,6 +2022,7 @@ function QFFileTransfer(opts) {
       }
       b64 = btoa(b64);
       const r = await tf._post('/license/api/files/stream/' + encodeURIComponent(tf.transferId) + '/chunk', { index, contentBase64: b64 });
+      if (tf.cancelled) return { ok: false, code: 'CANCELLED' };
       if (r && r.ok) { tf.received = Number(r.received) || tf.received + 1; tf.sentBytes = end; if (emit) emit(); }
       return r;
     },
@@ -1998,6 +2030,7 @@ function QFFileTransfer(opts) {
      * （S-061：服务端重启/淘汰致已 ack 分片丢失本可恢复，旧写法直接判发送
      * 失败）；补传后仍 INCOMPLETE 才判失败；CORRUPT 整单作废。 */
     async commit(emit) {
+      if (tf.cancelled) { tf.state = 'cancelled'; return { ok: false, code: 'CANCELLED' }; }
       if (!tf.transferId) return { ok: false, code: 'VALIDATION' };
       tf.state = 'committing';
       if (emit) emit();
@@ -2030,8 +2063,9 @@ function QFFileTransfer(opts) {
     async cancel() {
       if (tf.state !== 'uploading' && tf.state !== 'interrupted') return { ok: false, code: 'STATE' };
       tf.cancelled = true;
-      const r = await tf._post('/license/api/files/stream/' + encodeURIComponent(tf.transferId) + '/cancel', {});
-      if (r && r.ok) tf.state = 'cancelled';
+      const transferId = tf.transferId;
+      const r = await tf._post('/license/api/files/stream/' + encodeURIComponent(transferId) + '/cancel', {});
+      if (r && r.ok && transferId === tf.transferId && tf.cancelled) tf.state = 'cancelled';
       return r || { ok: false, code: 'NETWORK_ERROR' };
     },
     async missing() {
@@ -2046,46 +2080,69 @@ function QFFileTransfer(opts) {
       let received = 0;
       const chunks = [];
       let attempt = 0;
+      let complete = false;
       while (attempt < 2) {
         attempt++;
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer = null;
+        const arm = () => { if (timer) clearTimeout(timer); if (ctl) timer = setTimeout(() => ctl.abort(), timeoutMs); };
         let res;
+        let reader = null;
+        let finished = false;
         try {
+          arm();
           const headers = received > 0 ? { Range: 'bytes=' + received + '-' } : {};
-          res = await fetchFn(url, { credentials: 'include', headers });
-        } catch (e) {
-          if (received > 0) continue; // 断网续传再试一次
-          return { ok: false, code: 'NETWORK_ERROR' };
-        }
-        if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-        if (res.status === 404) return { ok: false, code: 'NOT_FOUND' };
-        if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
-        if (res.status === 206) {
-          // 区间响应：继续拼装
-        } else if (res.status === 200) {
-          if (received > 0) { received = 0; chunks.length = 0; } // 回落全文件，丢弃已收区间
-        } else {
-          return { ok: false, code: 'BAD_RESPONSE', status: res.status };
-        }
-        const total = Number(res.headers && res.headers.get ? res.headers.get('Content-Length') : 0) || 0;
-        try {
-          const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+          res = await fetchFn(url, { credentials: 'include', headers, signal: ctl ? ctl.signal : undefined });
+          if (!res) return { ok: false, code: 'NETWORK_ERROR' };
+          if (res.status === 404) return { ok: false, code: 'NOT_FOUND' };
+          if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+          const header = (name) => res.headers && res.headers.get ? res.headers.get(name) : null;
+          let expected = null;
+          const length = header('Content-Length');
+          if (length !== null && length !== '' && (!header('Content-Encoding') || header('Content-Encoding') === 'identity')) {
+            const n = Number(length);
+            if (Number.isSafeInteger(n) && n >= 0) expected = received + n;
+          }
+          if (res.status === 206) {
+            const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(header('Content-Range') || '');
+            if (!range || Number(range[1]) !== received || Number(range[2]) < received || Number(range[2]) + 1 !== Number(range[3]) || (expected !== null && expected !== Number(range[3]))) return { ok: false, code: 'BAD_RESPONSE' };
+            expected = Number(range[3]);
+          } else if (res.status === 200) {
+            if (expected !== null) expected -= received;
+            if (received > 0) { received = 0; chunks.length = 0; } // 回落全文件，丢弃已收区间
+          } else {
+            return { ok: false, code: 'BAD_RESPONSE', status: res.status };
+          }
+          reader = res.body && res.body.getReader ? res.body.getReader() : null;
           if (!reader) {
             const buf = await res.arrayBuffer();
             chunks.push(new Uint8Array(buf)); received += buf.byteLength;
           } else {
             for (;;) {
+              arm();
               const part = await reader.read();
               if (part.done) break;
               chunks.push(part.value); received += part.value.length;
-              try { if (onProgress) onProgress({ received, total: total + (res.status === 206 ? received : 0) }); } catch (e) {}
+              try { if (onProgress) onProgress({ received, total: expected === null ? 0 : expected }); } catch (e) {}
             }
           }
+          finished = true;
+          if (expected !== null && received !== expected) throw new Error('incomplete-download');
+          complete = true;
         } catch (e) {
           if (attempt < 2 && received > 0) continue; // 读流中断，Range 续传
           return { ok: false, code: 'NETWORK_ERROR' };
+        } finally {
+          if (timer) clearTimeout(timer);
+          if (ctl && !complete) ctl.abort();
+          if (reader) {
+            if (!finished) { try { const p = reader.cancel(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+            try { reader.releaseLock(); } catch (e) {}
+          } else if (res && res.body && !complete) { try { const p = res.body.cancel(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
         }
         break;
       }
+      if (!complete) return { ok: false, code: 'NETWORK_ERROR' };
       const blob = new Blob(chunks, { type: 'application/octet-stream' });
       return { ok: true, blob, size: received };
     },
