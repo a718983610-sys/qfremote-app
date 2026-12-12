@@ -91,14 +91,27 @@ function main() {
     fs.cpSync(payload, stage, { recursive: true });
     fs.writeFileSync(path.join(stage, 'install-mode.txt'), 'portable\n');
     fs.writeFileSync(path.join(stage, 'README-便携版.txt'), README_PORTABLE);
-    const pack = run('7z', ['a', '-tzip', '-mx=9', out, '*'], { cwd: stage });
-    if (pack.status !== 0) fail('7z 打包失败：' + (pack.stderr || pack.stdout || ''));
-    const test = run('7z', ['t', out]);
-    if (test.status !== 0) fail('7z t 校验失败：' + (test.stderr || test.stdout || ''));
-    const list = run('7z', ['l', out]);
-    if (list.status !== 0 || !list.stdout.includes('install-mode.txt')) fail('产物缺 install-mode.txt，拒绝出包');
+    // 优先 7z（发版机口径）；无 7z 的环境（Linux CI/沙箱）回退系统
+    // zip/unzip，产物同为 ZIP、同样做完整性校验与清单核对。
+    const has7z = !spawnSync('7z', ['i'], { encoding: 'utf8' }).error;
+    if (has7z) {
+      const pack = run('7z', ['a', '-tzip', '-mx=9', out, '*'], { cwd: stage });
+      if (pack.status !== 0) fail('7z 打包失败：' + (pack.stderr || pack.stdout || ''));
+      const test = run('7z', ['t', out]);
+      if (test.status !== 0) fail('7z t 校验失败：' + (test.stderr || test.stdout || ''));
+      const list = run('7z', ['l', out]);
+      if (list.status !== 0 || !list.stdout.includes('install-mode.txt')) fail('产物缺 install-mode.txt，拒绝出包');
+    } else {
+      try { fs.unlinkSync(out); } catch (e) { /* 不存在即可 */ }
+      const pack = run('zip', ['-r', '-9', '-q', out, '.'], { cwd: stage });
+      if (pack.status !== 0) fail('zip 打包失败：' + (pack.stderr || pack.stdout || ''));
+      const test = run('unzip', ['-t', '-q', out]);
+      if (test.status !== 0) fail('unzip -t 校验失败：' + (test.stderr || test.stdout || ''));
+      const list = run('unzip', ['-l', out]);
+      if (list.status !== 0 || !list.stdout.includes('install-mode.txt')) fail('产物缺 install-mode.txt，拒绝出包');
+    }
     const st = fs.statSync(out);
-    console.log('便携包已生成：' + out + '（' + st.size + ' B，SHA-256 ' + sha256File(out) + '，install-mode=portable，7z t 通过）。');
+    console.log('便携包已生成：' + out + '（' + st.size + ' B，SHA-256 ' + sha256File(out) + '，install-mode=portable，完整性校验通过）。');
   } finally {
     try { fs.rmSync(stage, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }

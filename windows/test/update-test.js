@@ -236,8 +236,9 @@ const server = http.createServer((req, res) => {
     const nManifest = Object.assign({}, manifest);
     delete nManifest.size;
     let nErr = null;
-    try { await updater.downloadUpdate(nManifest, destDir, () => {}); } catch (e) { nErr = e.message; }
-    const nLeft = fs.existsSync(path.join(destDir, 'QFRemote-Setup-v9.9.9.exe')) || fs.existsSync(path.join(destDir, 'QFRemote-Setup-v9.9.9.exe.part'));
+    const nDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-upd-n-'));
+    try { await updater.downloadUpdate(nManifest, nDir, () => {}); } catch (e) { nErr = e.message; }
+    const nLeft = fs.readdirSync(nDir).length > 0;
     result.cases.N_sizeRequired = { error: nErr, fileLeft: nLeft, pass: !!nErr && nErr.includes('缺少文件大小') && !nLeft };
 
     // P（D-02）：签名本身有效、但 key_id 不是当前轮换代次 -> 拒绝更新。
