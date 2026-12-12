@@ -20,6 +20,57 @@ class FakeWS {
 }
 FakeWS.instances = [];
 
+test('Transport ignores delayed events from a closed socket after reconnect', () => {
+  FakeWS.instances = [];
+  const ctx = loadWebapp();
+  const sched = new ManualScheduler();
+  const tr = ctx.__qf.QFTransport('wss://example.test', { WebSocketCtor: FakeWS, scheduler: sched, autoReconnect: true });
+  const received = [];
+  tr.onMessage((m) => received.push(m));
+  tr.connect();
+  const old = FakeWS.instances[0];
+  tr.close(); tr.connect();
+  const current = FakeWS.instances[1];
+  current.open(); old.open(); old.receive('stale'); old.drop();
+  assert.equal(tr.state, 'open');
+  assert.equal(tr._ws, current);
+  assert.deepEqual(received, []);
+  assert.equal(sched.pendingCount(), 0);
+  tr.close();
+});
+
+test('Transport times out a silent handshake and cannot open duplicate retry sockets', () => {
+  FakeWS.instances = [];
+  const ctx = loadWebapp();
+  const sched = new ManualScheduler();
+  const tr = ctx.__qf.QFTransport('wss://example.test', { WebSocketCtor: FakeWS, scheduler: sched, autoReconnect: true, connectTimeoutMs: 1000 });
+  tr.connect(); sched.advance(1000);
+  assert.equal(tr.state, 'reconnecting');
+  sched.advance(5000);
+  tr.connect(); tr.connect();
+  assert.equal(FakeWS.instances.length, 2);
+  FakeWS.instances[1].open();
+  assert.equal(sched.pendingCount(), 0);
+  tr.close();
+});
+
+test('Transport preserves reliable message order after a send failure', () => {
+  FakeWS.instances = [];
+  const ctx = loadWebapp();
+  const sched = new ManualScheduler();
+  const tr = ctx.__qf.QFTransport('wss://example.test', { WebSocketCtor: FakeWS, scheduler: sched });
+  tr.send('a'); tr.send('b'); tr.connect();
+  const ws = FakeWS.instances[0];
+  const send = ws.send.bind(ws);
+  let failed = false;
+  ws.send = (s) => { if (!failed) { failed = true; throw Error('send failed'); } send(s); };
+  ws.open();
+  assert.equal(tr.queuedCount(), 2);
+  tr.send('c');
+  assert.deepEqual(ws.sent, ['a', 'b', 'c']);
+  tr.close();
+});
+
 function ctxWithClock() {
   const sched = new ManualScheduler();
   const ctx = loadWebapp({ WebSocket: FakeWS });
