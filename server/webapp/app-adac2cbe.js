@@ -184,6 +184,8 @@ async function checkSessionInner(silent, opts) {
       forceGate(me.json.gateCode || 'G1');
       return false;
     }
+    if (probe) probe.confirmed = true;
+    const previousLicense = S.license;
     const isNewAuth = S.auth !== 'in' || S.user !== me.json.username;
     const userSwitched = isNewAuth && !!S.user && S.user !== me.json.username; // DS-R07/S3：检出换账号（他标签切号落到本页）
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
@@ -196,11 +198,36 @@ async function checkSessionInner(silent, opts) {
       cacheSave();
       return true;
     }
+    const limitedSurface = document.querySelector('#authRoot:not([hidden]) [data-restricted="G5"], #authRoot:not([hidden]) [data-restricted="NO_KEY"]');
+    if ((limitedSurface || restrictedEntry(previousLicense)) && !restrictedEntry(me.json)) {
+      // This transition needs affirmative current web eligibility, not just
+      // a valid login or disappearance of the previous denial.
+      const entitled = me.json.webEnabled === true && me.json.hasKey === true &&
+        me.json.decision && me.json.decision.allow === true;
+      if (!entitled) {
+        S.isAdmin = false; S.stats = null;
+        if (userSwitched) {
+          S.auth = 'out'; S.license = null; Cache.clear(); clearMyProfile();
+          showAuth('login', { notice: '账号已切换，请重新确认网页版资格。' });
+        } else if (restrictedEntry(previousLicense)) {
+          // Incomplete entitlement must not replace the last known restriction.
+          S.license = previousLicense;
+        }
+        return false;
+      }
+    }
+    if (restrictedEntry(me.json)) {
+      S.stats = null; S.isAdmin = false; S.displayName = me.json.username;
+      cacheSave(); presentRestricted(me.json); return true;
+    }
     const st = await api('/home/api/stats', { timeoutMs: 10000 }); // X-02：stats 只是回填展示数据，10 秒不到即用旧值，不必等 30 秒
     if (curGen !== S.sessGen) { try { console.debug('[qf-sess] checkSession /stats 迟到丢弃：gen ' + curGen + ' -> ' + S.sessGen); } catch (e) {} return S.auth === 'in'; } // DS-R49：stats 在飞期间身份已变，旧回填不写入
     if (st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || me.json.username; S.isAdmin = !!st.json.isAdmin; }
     else { S.displayName = me.json.username; }
     cacheSave();
+    if (limitedSurface && !waitingForColdIdentity && !BanLock.active()) {
+      location.hash = '#home'; showShell();
+    }
     return true;
   }
   if (me.status === 401 || me.status === 403) {
@@ -272,6 +299,8 @@ async function doLogin(username, password, remember) {
     S._manualLogout = false;
     ManualLogout.clear(); // P1-4a：凭据提交的新登录成功才清持久登出标记，壳方可再出
     try { sessionStorage.setItem('qfShellFreshLogin', '1'); } catch (e) { /* ignore */ }
+    if (me.json.forceLogout) { forceGate(me.json.gateCode || 'G1'); return { ok: false, msg: '当前设备会话已结束。' }; }
+    if (restrictedEntry(me.json)) { S.stats = null; S.isAdmin = false; S.displayName = me.json.username; cacheSave(); return { ok: true }; }
     const curGen = S.sessGen; // 批A-A1：捕获本次登录代数，stats 回填前比对（处方同 checkSession）
     const st = await api('/home/api/stats');
     if (curGen === S.sessGen && st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || S.user; S.isAdmin = !!st.json.isAdmin; }
@@ -372,8 +401,11 @@ function parseRoute() {
   }
   return { name: name || 'home', param: decodedParam };
 }
+let waitingForColdIdentity = false;
 async function render() {
+  if (waitingForColdIdentity) return;
   if (BanLock.active()) return;   // 锁定 / 会话已结束呈现期间不得渲回主壳
+  if (S.auth === 'in' && presentRestricted(S.license)) return;
   const seq = ++renderSeq;
   S.route = parseRoute();
   if (S.route.name !== 'session') teardownSession();   // 离开会话路由即拆会话（定时器/监听/预热收编框归位）
@@ -402,6 +434,7 @@ function showShell() {
   // 壳翻回来——须等一次真实新登录清标记后才能进壳；此处直接出登录表单，
   // 不留空白页。
   if (S._manualLogout || ManualLogout.is()) { showAuth('login', { notice: '您已退出登录。' }); return; }
+  if (S.auth === 'in' && presentRestricted(S.license)) return;
   $('#authRoot').hidden = true;
   $('#shellRoot').hidden = false;
   var _bf = document.getElementById('bootFail'); if (_bf) _bf.style.display = 'none';   // W4-2 启动兜底隐藏（内联脚本被拦截时的双保险）
@@ -469,6 +502,7 @@ Views.login = function (root, extra) {
       showShell();
       toast('登录成功，欢迎回来。', 'ok');
     } else if (r.frozen && fz) {
+      limitDeniedLogin(root);
       // 账号冻结提示（与垫片冻结弹窗同口径）：写明原因＋申诉入口＋客服指引，
       // 不再让冻结被误显示成「账号或密码不正确」。
       fz.innerHTML = '<div class="note err">该账号今日密码输入错误已超过 5 次，今日不能再试。</div>'
@@ -489,6 +523,7 @@ Views.login = function (root, extra) {
       const lsup = $('#li-lock-support', root);
       if (lsup) lsup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support'); };
     } else if (r.banned && fz) {
+      limitDeniedLogin(root);
       // 2026-10-28 热修（封禁误报）：账号被封禁或非 B1 冻结且密码正确时，
       // 直接画门：标题/状态/期限/事由/申诉/客服/查询密钥入口，不露原始 code。
       const b = r.ban || { mode: 'banned', permanent: false, endsAt: null };
@@ -505,13 +540,11 @@ Views.login = function (root, extra) {
         + '<div class="hint mt-8">如您认为该处理存在疑问，可提交申诉或联系智能客服。</div>'
         + '<button class="btn block mt-10" id="li-ban-appeal" type="button">提交申诉</button>'
         + '<p class="hint mt-8">也可以先咨询<a href="#" id="li-ban-support">智能客服</a>，或在客服中申请转人工。'
-        + ' <a href="#" id="li-ban-status">查询密钥</a></p>';
+        + '</p>';
       fz.hidden = false;
       $('#li-ban-appeal', root).onclick = () => { authTool(root, 'appeal', { user: uname }); const tb = $('#authTools', root); if (tb) tb.scrollIntoView({ block: 'nearest' }); };
       const sup = $('#li-ban-support', root);
       if (sup) sup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support'); };
-      const st = $('#li-ban-status', root);
-      if (st) st.onclick = (ev) => { ev.preventDefault(); authTool(root, 'status', { user: uname }); };
     } else { err.textContent = r.msg; err.hidden = false; }
   });
   root.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', (ev) => {
@@ -561,12 +594,34 @@ function authTool(root, kind, opts) {
   }
 }
 /* 拦截判定：返回 gate 描述或 null（放行进首页） */
+// An authenticated denied entitlement is still a valid identity. An unknown
+// or missing field is never classified as a new customer by this UI helper.
+function limitDeniedLogin(root) {
+  // A denied sign-in is not an authenticated inbox session. Preserve appeal
+  // and support, remove unrelated business navigation from this status page.
+  root.querySelectorAll('[data-act="go-purchase"],[data-act="go-status"],[data-act="go-rebind"],[data-act="go-register"]').forEach(el => { el.hidden = true; });
+}
+function restrictedEntry(me) {
+  if (!me || me.ok !== true || me.forceLogout || me.activeBan || !me.decision || me.decision.allow !== false) return null;
+  if (me.decision.code === 'G5') return 'G5';
+  if (me.decision.code === 'G1' && me.hasKey === false) return 'NO_KEY';
+  return null;
+}
+QFHooks.isRestrictedEntry = () => waitingForColdIdentity || !!restrictedEntry(S.license);
+function presentRestricted(me) {
+  const code = restrictedEntry(me);
+  if (!code) return false;
+  const r = document.getElementById('authRoot');
+  if (r && !r.hidden && r.querySelector('[data-restricted="'+code+'"][data-restricted-generation="'+String(S.sessGen)+'"]')) return true;
+  showAuth('gate', { code, me }); return true;
+}
 function gateFor(me) {
   if (!me || !me.ok) return null;
   if (me.activeBan) return { code: 'BAN', me };
+  const limited = restrictedEntry(me); if (limited) return { code: limited, me };
   const d = me.decision || {};
   if (d.allow === false) {
-    if (d.code === 'G5' || /过期/.test(d.msg || '')) return { code: 'G5', me };
+    if (d.code === 'G5' || (!d.code && /过期/.test(d.msg || ''))) return { code: 'G5', me };
     if (d.code === 'G2') return { code: 'G2', me };
     if (d.code === 'G4') return { code: 'G4', me };
     if (d.code === 'G1') return null; // #46：未激活只限功能、不限登录——落未激活首页（顶部「尚未激活」条，激活/购买入口可用），与启动恢复会话的落点一致
@@ -580,15 +635,17 @@ Views.gate = function (root, extra) {
     G1: { t: '尚未激活', b: '本账号还没有激活密钥。在下方输入密钥即可激活；没有密钥可以先购买，或使用积分兑换的密钥。' },
     G2: { t: '试用已到期', b: '免费试用已经结束。激活有效付费密钥后，即可继续使用网页版；积分兑换、赠送等免费来源密钥不包含网页版权益，无法用于开通网页版。' },
     G4: { t: '网页版尚未开通', b: '网页版需要真实付费购买密钥开通（赠送、活动发放与积分兑换等免费来源密钥不含网页版权益）。您仍可在软件端继续使用，或购买付费密钥后回到网页版。' },
-    G5: { t: '密钥已过期', b: (typeof me.keyExpiresMs === 'number' && me.keyExpiresMs > 0 ? '您的密钥已于 ' + fmtDate(me.keyExpiresMs) + ' 到期。' : '您的密钥已过期。') + '重新购买或兑换新密钥后即可继续使用。' },
+    NO_KEY: { t: '尚未取得激活资格', b: '请先购买密钥取得激活资格，或联系智能客服咨询。' },
+    G5: { t: '密钥已过期', b: (typeof me.keyExpiresMs === 'number' && me.keyExpiresMs > 0 ? '您的密钥已于 ' + fmtDate(me.keyExpiresMs) + ' 到期。' : '您的密钥已过期。') + '您仍可登录本页，仅可续费密钥或联系智能客服。' },
     BAN: { t: '账号已被封禁', b: '封禁事由类别：' + esc((me.activeBan && (me.activeBan.category || me.activeBan.reason)) || '违反平台规则') + '。如有异议，可以提交申诉，审核结果将在申诉进度中显示。' },
     FROZEN: { t: '账号已被冻结', b: '冻结期间暂时无法登录使用，到期后自动解冻；也可以提交申诉提前处理。' }
   }[extra.code] || { t: '暂时无法进入', b: '当前状态下暂时无法进入控制台，请按下方入口处理。' };
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
-    <h1>${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
+    <h1 data-restricted="${esc(extra.code || '')}" data-restricted-generation="${Number(S.sessGen) || 0}">${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
     <div class="note ${extra.code === 'BAN' || extra.code === 'FROZEN' ? 'err' : 'blue'}">${conf.b}</div>
     ${(extra.code === 'BAN' || extra.code === 'FROZEN')
       ? `<button class="btn block" id="gt-appeal">提交申诉</button>`
+      : (extra.code === 'G5' || extra.code === 'NO_KEY') ? `<button type="button" class="btn block" id="gt-buy">${extra.code === 'G5' ? '续费密钥' : '购买密钥'}</button>`
       : `<div class="field"><label>输入激活密钥</label><input id="gt-key" placeholder="粘贴完整密钥串"></div>
          <button class="btn block" id="gt-claim">激活并进入</button>
          <button class="btn block black mt-12" id="gt-buy">购买密钥</button>`}
@@ -604,7 +661,7 @@ Views.gate = function (root, extra) {
     if (r.json && r.json.ok) { toast('激活成功。', 'ok'); if (await checkSession(true)) { location.hash = '#home'; showShell(); } }
     else toast((r.json && r.json.msg) || '激活失败，请核对密钥后重试。', 'err');
   };
-  const buy = $('#gt-buy', root); if (buy) buy.onclick = () => { const b = $('#gt-tools', root); b.innerHTML = ''; Views.purchase(b, null, 0, { guest: S.auth !== 'in' }); };
+  const buy = $('#gt-buy', root); if (buy) buy.onclick = () => { const b = $('#gt-tools', root); b.innerHTML = ''; Views.purchase(b, null, 0, { guest: S.auth !== 'in', restricted: extra.code === 'G5' || extra.code === 'NO_KEY' }); };
   const ap = $('#gt-appeal', root);
   if (ap) ap.onclick = () => { const b = $('#gt-tools', root); b.innerHTML = ''; renderAppeal(b, { user: S.user || '' }); };
   $('#gt-support', root).onclick = () => { const b = $('#gt-tools', root); b.innerHTML = ''; Views.support(b, null, 0, { guest: true }); };
@@ -4587,7 +4644,7 @@ Views.purchase = async function (view, param, _s, opts) {
   const hasPerm = !guest && S.license && /永久/.test(S.license.planName || '');
   // 叠加语境红字提示（站长 2026-10-26 亲令，文案终版逐字）：已激活时效套餐
   // （非试用、非永久、keyExpiresMs 已落点）才显示，位置＝「我的订单」按钮正下方。
-  const stackNote = (!guest && !hasPerm && S.license && S.license.keyPlan !== 'permanent' && S.license.keyExpiresMs && !/试用/.test(S.license.planName || ''))
+  const stackNote = (!opts.restricted && !guest && !hasPerm && S.license && S.license.keyPlan !== 'permanent' && S.license.keyExpiresMs && !/试用/.test(S.license.planName || ''))
     ? '<p class="text-navy fs-13x5 mb-14">购买叠加的用户，购买后请到我的账户中兑换叠加套餐</p>' : '';
   let expanded = null;                 // 当前展开的套餐 id（单开）
   const byPlan = {};                   // planId -> { order, pay }
@@ -4597,7 +4654,7 @@ Views.purchase = async function (view, param, _s, opts) {
   const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
 
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。购买付费密钥后同时开通网页版。点开任一套餐即可在本页付款，付款后提交账单截图等待审核。</p>'}
-    ${guest ? '' : '<p class="mb-14"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
+    ${guest || opts.restricted ? '' : '<p class="mb-14"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
     <div class="planlist" id="purList">${PLANS.map(p => {
       const dis = hasPerm && p.id === 'permanent';
@@ -5811,11 +5868,16 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     S.isAdmin = (bootData && typeof bootData.isAdmin === 'boolean') ? bootData.isAdmin : !!cache.isAdmin;
     if (!bootData || !bootData.license) S.license = cache.license;
     S.points = cache.points;
-    location.hash = '#home';
-    showShell();
-    checkSession(true, { noDied: true }).then(ok => {
-      if (!ok) showAuth('login', { notice: '登录状态已失效，请重新登录。' });
-      else render();
+    // The cache is a display hint, not evidence that a returning account may
+    // view normal business content. Await current /me before drawing a shell.
+    waitingForColdIdentity = true;
+    const probe = {};
+    checkSession(true, { noDied: true, probe }).then(ok => {
+      waitingForColdIdentity = false;
+      if (probe.gated || BanLock.active()) return;
+      if (!ok || !probe.confirmed) { showAuth('login', { notice: '暂时无法确认登录状态，请重新登录或稍后再试。' }); return; }
+      if (presentRestricted(S.license)) return;
+      location.hash = '#home'; showShell();
     });
   } else {
     checkSession(true).then(ok => { if (ok) { location.hash = '#home'; showShell(); } else showAuth('login'); });
