@@ -14,6 +14,9 @@ const { spawn } = require('child_process');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qfext-cv-'));
 const cvFile = path.join(tmp, 'client-versions.jsonl');
+// license-core 现为 fail-closed：缺 state.json 拒绝启动，隔离夹具须显式种空台账
+fs.mkdirSync(path.join(tmp, 'lic'), { recursive: true });
+fs.writeFileSync(path.join(tmp, 'lic', 'state.json'), JSON.stringify({ version: 1, accounts: {}, keys: {}, keyStrHashes: {} }));
 const PORT = 18448;
 const env = Object.assign({}, process.env, {
   QFEXT_BIND: '127.0.0.1',
