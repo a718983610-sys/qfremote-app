@@ -1,0 +1,144 @@
+import { test, expect } from '@playwright/test';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// QFR-300: real hashed browser assets; API fixtures contain fake data only.
+// Block all external browser requests. HTTP backend integration is tested in
+// server/register and server/forum, not claimed by these UI tests.
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let server, base;
+test.beforeAll(async () => {
+  server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
+    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+    const types = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  base = 'http://127.0.0.1:' + server.address().port;
+});
+test.afterAll(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+
+async function fixtures(page, options = {}) {
+  const calls = [], errors = [], external = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const state = { loggedIn: options.loggedIn !== false, orders: [], ...options };
+  if (state.loggedIn) await page.addInitScript(() => localStorage.setItem('qf-console-cache', JSON.stringify({ user: 'fixture-user', displayName: '本地测试用户', isAdmin: false })));
+  await page.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url()), p = url.pathname;
+    if (url.origin !== base) { external.push(url.origin); await route.abort(); return; }
+    if (!(p.includes('/api/') || p === '/api/register' || p === '/qf-login' || p === '/logout')) { await route.continue(); return; }
+    const body = request.postDataJSON(); calls.push({ path: p, method: request.method(), body });
+    let status = 200, data = { ok: true };
+    if (p === '/license/api/me') { status = state.loggedIn ? 200 : 401; data = { ok: state.loggedIn, username: 'fixture-user', planName: 'QFRemote 7日套餐', hasKey: true, webEnabled: true, displayStatus: '正常' }; }
+    else if (p === '/home/api/stats') data = { ok: true, displayName: '本地测试用户', isAdmin: false, devices: state.devices || [{ name: '本地电脑', online: false, os: 'Windows 11', group: '家庭' }] };
+    else if (p === '/lock/devices') data = { devices: [{ id: 'fixture-node', name: '本地电脑', owner: true }] };
+    else if (p === '/api/friends/me') data = { ok: true, friends: [], sharesIn: [] };
+    else if (p === '/api/device/resolve' || p === '/api/device/presence') data = { ok: false, code: 'OFFLINE', nodeid: 'fixture-node', online: false };
+    else if (p === '/license/api/pay/orders') data = { ok: true, orders: state.orders };
+    else if (p.endsWith('/cancel')) { state.orders = state.orders.map(o => ({ ...o, status: 'cancelled', canCancel: false, canDelete: true })); }
+    else if (p === '/api/forum/boards') data = { ok: true, boards: [{ key: 'general', name: '综合讨论' }] };
+    else if (p === '/api/forum/posts') data = request.method() === 'POST' ? { ok: true, pending: true, id: 'p1', msg: '已提交，审核通过后将显示。' } : { ok: true, posts: [] };
+    else if (p === '/support/api/session') data = { ok: true, session: 'fixture-support-session', welcome: '您好，本地客服夹具已就绪。' };
+    else if (p === '/support/api/message') data = { ok: true, replies: [{ text: '请检查本机设备是否在线。' }] };
+    else if (p === '/api/register') data = { ok: true };
+    else if (p === '/qf-login') { state.loggedIn = true; }
+    if (state.reply) { const custom = await state.reply({ p, request, body }); if (custom) { data = custom.data; status = custom.status || 200; } }
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  return { calls, state, errors, external };
+}
+async function open(page, route) {
+  // Cold startup intentionally resets to home (product rule, 2026-10-26).
+  // Exercise in-app hash navigation after the shell has booted.
+  await page.goto(base + '/#home');
+  await expect(page.locator('#view h1').first()).toHaveText('首页');
+  await page.evaluate(name => { location.hash = '#' + name; }, route);
+  await expect(page).toHaveURL(new URL('/#' + route, base).href);
+}
+async function clean(f) { expect(f.errors).toEqual([]); expect(f.external).toEqual([]); }
+
+test('device route shows real fixture rows and switches shared-device tab', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'devices');
+  await expect(page.locator('#devList')).toContainText('本地电脑');
+  await page.locator('[data-tab="shared"]').click();
+  await expect(page.locator('#devList')).toContainText('暂无好友共享的设备');
+  await page.locator('[data-tab="mine"]').click();
+  await expect(page.locator('#devList')).toContainText('本地电脑'); await clean(f);
+});
+test('empty orders route links to purchase and exposes all four plans', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'orders');
+  await expect(page.locator('#ordList')).toContainText('暂无订单');
+  await page.locator('#ordList [data-go="purchase"]').click();
+  await expect(page).toHaveURL(/#purchase$/);
+  await expect(page.locator('[data-plan]')).toHaveCount(4); await clean(f);
+});
+test('cancel order requires confirmation and refreshes the authoritative list', async ({ page }) => {
+  const f = await fixtures(page, { orders: [{ id: 'fixture-order', plan: 'd7', planName: '本地7日套餐', amount: 6, method: 'wechat', status: 'pending_pay', canCancel: true, canContinue: true, remainingSec: 600 }] });
+  await open(page, 'orders');
+  await page.locator('[data-cancel="fixture-order"]').click();
+  expect(f.calls.filter(c => c.path.endsWith('/cancel'))).toHaveLength(0);
+  await page.locator('#modalRoot button').filter({ hasText: '取消订单' }).click();
+  await expect(page.locator('[data-order="fixture-order"]')).toContainText('已取消');
+  expect(f.calls.filter(c => c.path.endsWith('/cancel'))).toHaveLength(1); await clean(f);
+});
+test('forum publishes trimmed draft once and clears the editor after acceptance', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'forum');
+  await expect(page.locator('#foPosts')).toContainText('暂无帖子');
+  await page.locator('#fo-title').fill(' 本地测试标题 '); await page.locator('#fo-body').fill(' 本地测试正文 ');
+  await page.locator('#fo-pub').click();
+  await expect(page.locator('#fo-msg')).toContainText('已提交'); await expect(page.locator('#fo-title')).toHaveValue('');
+  const posts = f.calls.filter(c => c.path === '/api/forum/posts' && c.method === 'POST');
+  expect(posts).toHaveLength(1); expect(posts[0].body).toEqual({ board: 'general', title: '本地测试标题', body: '本地测试正文' }); await clean(f);
+});
+test('support starts a conversation, sends its session token and renders response', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'support');
+  await expect(page.locator('#supMsgs')).toContainText('夹具已就绪');
+  await page.locator('#sup-in').fill('设备连接失败'); await page.locator('#sup-send').click();
+  await expect(page.locator('#supMsgs')).toContainText('请检查本机设备是否在线。');
+  const sent = f.calls.find(c => c.path === '/support/api/message');
+  expect(sent.body).toEqual({ session: 'fixture-support-session', text: '设备连接失败' }); await clean(f);
+});
+test('ordinary account entering admin route sees denial and makes no admin request', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'admin');
+  await expect(page.locator('#view')).toContainText('无权访问');
+  expect(f.calls.filter(c => c.path.startsWith('/admin/'))).toHaveLength(0); await clean(f);
+});
+test('unknown route and malformed percent parameter still render a usable page', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'unknown/%E0%A4%A');
+  await expect(page.locator('#view')).toContainText('本地电脑');
+  await page.locator('#sidebar [data-nav="devices"]').click();
+  await expect(page.locator('#devList')).toContainText('本地电脑'); await clean(f);
+});
+test('registration agreement gates submission; successful registration returns to login', async ({ page }) => {
+  const f = await fixtures(page, { loggedIn: false });
+  await page.goto(base + '/'); await page.locator('[data-act="go-register"]').click();
+  await page.locator('#rg-user').fill('fixture123'); await page.locator('#rg-pass').fill('fixture-password'); await page.locator('#rg-pass2').fill('fixture-password');
+  await page.locator('#rg-btn').click(); await expect(page.locator('#rg-err')).toContainText('请先阅读并同意');
+  expect(f.calls.filter(c => c.path === '/api/register')).toHaveLength(0);
+  await page.locator('#rg-agree').check(); await page.locator('#rg-btn').click();
+  await expect(page.locator('#loginForm')).toBeVisible();
+  expect(f.calls.filter(c => c.path === '/api/register')).toHaveLength(1); await clean(f);
+});
+test('login establishes authenticated shell through actual login form', async ({ page }) => {
+  const f = await fixtures(page, { loggedIn: false });
+  await page.goto(base + '/'); await page.locator('#li-user').fill('fixture-user'); await page.locator('#li-pass').fill('fixture-password');
+  await page.locator('#li-btn').click();
+  await expect(page.locator('#view')).toBeVisible(); await expect(page.locator('#view')).toContainText('本地电脑');
+  expect(f.calls.filter(c => c.path === '/qf-login')).toHaveLength(1); await clean(f);
+});
+test('offline session route renders offline card and leaves no active session frame', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'session/本地电脑');
+  await expect(page.locator('#qfMaskT')).toHaveText('设备当前不在线');
+  await expect(page.locator('#qfMaskD')).toContainText('设备离线时无法建立会话');
+  // The shell keeps a hidden qf-preheat iframe by design. A failed preflight
+  // must not promote it to an active qf-session-frame.
+  await expect(page.locator('iframe.qf-session-frame')).toHaveCount(0);
+  await page.locator('[data-act="mask-back"]').click();
+  await expect(page).toHaveURL(new URL('/#device/本地电脑', base).href);
+  await expect(page.locator('#view h1').first()).toContainText('本地电脑');
+  await expect(page.locator('iframe.qf-session-frame')).toHaveCount(0); await clean(f);
+});
