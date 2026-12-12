@@ -147,9 +147,12 @@ function checkVersions(a, tree) {
   const outer = fs.readFileSync(path.join(tree, 'windows', 'installer-outer.nsi'), 'utf8');
   const m1 = /VIProductVersion\s+"([^"]+)"/.exec(nsi);
   const m2 = /VIProductVersion\s+"([^"]+)"/.exec(outer);
-  if (m1 && m1[1] === want) ok('installer.nsi 自报版本', m1[1]);
+  // ${BUILD_VERSION}.0 亦可：构建时 BUILD_VERSION=--version 传入，
+  // 实际 PE FileVersion 由 checkPeFileVersion 独立核对，不放宽。
+  const wantVar = '${BUILD_VERSION}.0';
+  if (m1 && (m1[1] === want || m1[1] === wantVar)) ok('installer.nsi 自报版本', m1[1]);
   else bad('installer.nsi 自报版本', '实测 ' + (m1 ? m1[1] : '未找到') + '，期望 ' + want);
-  if (m2 && m2[1] === want) ok('installer-outer.nsi 自报版本', m2[1]);
+  if (m2 && (m2[1] === want || m2[1] === wantVar)) ok('installer-outer.nsi 自报版本', m2[1]);
   else bad('installer-outer.nsi 自报版本', '实测 ' + (m2 ? m2[1] : '未找到') + '，期望 ' + want);
   const pkg = JSON.parse(fs.readFileSync(path.join(tree, 'windows', 'package.json'), 'utf8'));
   if (pkg.version === a.version) ok('package.json 版本', pkg.version);

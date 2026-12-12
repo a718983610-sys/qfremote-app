@@ -32,7 +32,6 @@ SetCompress off
 !include "FileFunc.nsh"
 !include "StrFunc.nsh"
 !include "WordFunc.nsh"
-${Using:WordFunc} VersionCompare
 ${Using:StrFunc} StrLoc
 ${Using:StrFunc} StrStr
 ${Using:StrFunc} UnStrStr ; S-019：卸载段用 UnStrStr 判 sc query 输出
@@ -59,6 +58,7 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_ABORTWARNING
+!define MUI_CUSTOMFUNCTION_ABORT QFRUserAbort
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将彻底清除本机上的 QFRemote，包括登录信息、设置、服务、全部数据与残留文件。同时注销本设备在服务端的登记与绑定（付费密钥不受影响）。$\r$\nUninstalling will completely remove QFRemote from this computer, including login info, settings, services, all data and leftover files. This also deregisters this device on the server (paid keys are not affected)."
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -199,7 +199,7 @@ Function .onInstSuccess
 FunctionEnd
 
 ; A1：安装失败（Abort）时写 failed 标记，外层据此报错、不谎报成功。
-Function .onUserAbort
+Function QFRUserAbort
   StrCpy $R0 "failed"
   Call A1WriteDoneFile
 FunctionEnd
@@ -477,7 +477,8 @@ noLeaBackup:
   IfFileExists "$INSTDIR\Uninstall QFRemote.exe" unDirOk unDirBad
 unDirBad:
   Abort "安装目录校验失败，已中止卸载，未删除任何文件。"
-unDirOk: 绝不在此跑：它会注销服务端设备登记、清全部数据
+unDirOk:
+  ; Section "Uninstall" 绝不在此跑：它会注销服务端设备登记、清全部数据
   ; 与注册表，升级时跑它等于把用户数据全删了。
   ; 全新安装时无旧清单，函数静默跳过；旧文件删不掉（仍被占用）即 Abort，
   ; 未解压任何新文件、旧版未动（LEA 备份在 %TEMP% 可供 SEC_A1 回滚）。
@@ -505,9 +506,9 @@ h1PfLeaClean:
   DetailPrint "正在解压程序文件，请稍候…"
   File "/oname=$PLUGINSDIR\app.7z" "${STAGING_DIR}/app.7z"
   Nsis7z::Extract "$PLUGINSDIR\app.7z"
-  IfErrors 0 +2
+  IfErrors 0 +3
     Call A1RestoreOldLea
-  Abort "解压失败，请重新运行安装包。"
+    Abort "解压失败，请重新运行安装包。"
   ; D-04/D-05：写安装方式标记 install-mode.txt=installed，供更新逻辑
   ; （update.js detectInstallMode）按安装方式分流更新策略。便携 ZIP 里
   ; 同名文件为 portable；老版本无此文件时更新逻辑默认按安装版处理。
