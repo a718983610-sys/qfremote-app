@@ -125,7 +125,7 @@ async function main() {
     ok('未登录问本人状态先要求核对', r[0].kind === 'verify-required');
     ok('核对前不泄露任何状态', !r[0].text.includes('已冻结') && !r[0].text.includes('输错 5 次'));
     let v = await engine.verifyIdentity(s, 'frozenuser', 'wrong-password');
-    ok('密码不对核对失败且给通用指引', !v.ok && v.reason === 'mismatch' && v.text.includes('无法查询该账号的状态'));
+    ok('密码不对核对失败且给通用指引', !v.ok && v.reason === 'mismatch' && v.text.includes('无法查询或披露账号信息') && !v.text.includes('已冻结'));
     v = await engine.verifyIdentity(s, 'frozenuser', 'pw-frozen');
     ok('核对通过后自动补答本人状态', v.ok && v.follow && v.follow[0].text.includes('今日已冻结'));
     const s2 = engine.newSession('anon', null); store.putSession(s2);
