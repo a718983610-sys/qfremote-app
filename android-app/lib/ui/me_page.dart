@@ -298,6 +298,22 @@ class _MePageState extends State<MePage> {
                   _section('付费与激活'),
                   widget.licenseSection!,
                 ],
+                _section('会员权益'),
+                _rowCard(
+                  title: '普通与 Pro 权益对比',
+                  chevron: true,
+                  onTap: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (context) => SafeArea(
+                      child: ListView(padding: const EdgeInsets.all(20), children: const [
+                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。')),
+                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('Pro 会员：Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。')),
+                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。')),
+                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。')),
+                      ]),
+                    ),
+                  ),
+                ),
                 _section('账号'),
                 _rowCard(
                   title: '修改密码',
