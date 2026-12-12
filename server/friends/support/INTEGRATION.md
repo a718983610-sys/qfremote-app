@@ -6,7 +6,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `support/kb-data.js` | 知识库数据（39 条：功能 22＋场景 8＋话术 9），审稿包与上线数据同源 |
+| `support/kb-data.js` | 知识库数据（41 条：功能 24＋场景 8＋话术 9），审稿包与上线数据同源 |
 | `support/support.js` | 应答引擎：本地双字组检索、置信三层、候选顺位、双口吻、先查后答、三层门控、核对与锁定 |
 | `support/support-store.js` | 会话/工单 JSON 落盘＋消息与未命中 jsonl 留痕 |
 | `support/status-providers.js` | 本人状态只读适配器（冻结/申诉/封禁/积分/注册邮箱） |
