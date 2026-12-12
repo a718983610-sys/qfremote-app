@@ -62,14 +62,41 @@ public final class SyntheticVideoStreamSource: VideoStreamSourceProtocol {
     }
 }
 
-/// 回放码流源骨架：以事先录制的码流文件回放驱动管线。
-/// 骨架候选、未经编译验证：本类只保留接口形状，真实文件读取在 P47／真机阶段完成。
+/// 回放码流源：以事先录制的码流文件回放驱动管线。
+/// 空源 nextSample() 恒返回 nil（旧行为，保留作兼容）；
+/// 文件源按 Annex B 接入单元切帧（P47 真实接线）。
 public final class ReplayVideoStreamSource: VideoStreamSourceProtocol {
     public let kind: VideoStreamKind = .replay
+    private var samples: [VideoSample] = []
+    private var index = 0
+
+    /// 空源（旧行为）：nextSample() 恒返回 nil。
     public init() {}
+
+    /// 文件源：读取 Annex B .h264 文件，按接入单元切帧。
+    /// bytes 为 Annex B 原样（起始码分隔），供 VideoToolboxRealDecoder.decodeAnnexB 使用。
+    /// D02：关键帧只认 IDR（type 5），SPS 不再作关键帧证明；
+    /// 不含 VCL 的单元不生成样本。
+    public init(fileURL: URL, frameRate: Double = 60) throws {
+        let data = try Data(contentsOf: fileURL)
+        let units = AnnexBParser.accessUnits(data)
+        let vclUnits = units.filter { nals in
+            nals.contains(where: { let t = AnnexBParser.nalUnitType($0); return t == 1 || t == 5 })
+        }
+        samples = vclUnits.enumerated().map { (offset, nals) in
+            let isKey = nals.contains { AnnexBParser.nalUnitType($0) == 5 }
+            return VideoSample(
+                sequenceNumber: offset,
+                isKeyFrame: isKey,
+                bytes: AnnexBParser.joinAnnexB(nals: nals),
+                presentationTimestampSeconds: Double(offset) / frameRate)
+        }
+    }
+
     public func nextSample() -> VideoSample? {
-        // 未接线：回放文件读取在 P47／真机阶段完成。
-        return nil
+        guard index < samples.count else { return nil }
+        defer { index += 1 }
+        return samples[index]
     }
 }
 
