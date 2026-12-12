@@ -75,6 +75,10 @@ android {
             // 产物签名复核。
             signingConfig = signingConfigs.getByName("release")
         }
+        create("unsigned") {
+            initWith(getByName("release"))
+            signingConfig = null
+        }
     }
 }
 
