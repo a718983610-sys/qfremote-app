@@ -55,8 +55,8 @@ function sessionUrl(base, nodeId, mode) {
  * 控制通道 nodes 应答归一（页面与主进程共用同一份实现，见 buildPageLib）。
  * 入参 grouped：{ <分组id>: [节点, ...] }；meshes：{ <分组id>: {name} }（可缺）。
  * 节点字段按 MeshCentral 实际下发取：_id / name / rname / host / conn / pwr / desc。
- * W-30：conn 严格 ===1 才是在线；conn 为真但非 1（如 2=连接中）记 connecting，
- * 在线计数只算 ===1；字段缺失不猜、不冒充。status ∈ online | connecting | offline。
+ * conn 是连接位图，低位为设备 agent 在线；组合值 3 仍包含此位。
+ * 其它非零通道／旧式真值保留 connecting，缺失或非位图不猜在线。status ∈ online | connecting | offline。
  * 本函数必须自包含（不引用模块作用域），因为要被序列化进页面执行。
  */
 function normalizeNodes(grouped, meshes) {
@@ -71,14 +71,16 @@ function normalizeNodes(grouped, meshes) {
     for (const n of arr) {
       if (!n || !n._id) continue;
       const fullId = String(n._id);
+      const mask = Number.isSafeInteger(n.conn) && n.conn >= 0 ? n.conn : 0;
+      const online = (mask % 2) === 1;
       const dev = {
         id: fullId.replace(/^node\/\//, ''),
         fullId,
         name: String(n.name || n.rname || ''),
         host: String(n.host || ''),
         desc: String(n.desc || ''),
-        online: n.conn === 1,
-        status: n.conn === 1 ? 'online' : (n.conn ? 'connecting' : 'offline'),
+        online,
+        status: online ? 'online' : (n.conn ? 'connecting' : 'offline'),
         power: (typeof n.pwr === 'number') ? n.pwr : null
       };
       devices.push(dev);

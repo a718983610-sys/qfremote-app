@@ -127,7 +127,7 @@
 </head>
 <body>
   <div class="head">
-    <div class="tile"><img src="build/icon.png" alt="QFRemote"></div>
+    <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <div class="tt">
       <div class="nm">QFRemote</div>
       <div class="ds">远程控制 · 电脑控制端</div>
@@ -153,7 +153,7 @@
   <!-- 付费与激活（2.3.1）：数据与 /license/api/me 同源，取不到显示诚实错误态 -->
   <div class="card" id="licTrial" style="display:none;">
     <div class="row"><span class="v" id="licTrialText"></span></div>
-    <div class="row"><span class="k" style="line-height:1.6;">试用结束后，电脑与手机需使用激活密钥继续使用；购买密钥后，网页版免费开通，可在任意设备登录使用。</span></div>
+    <div class="row"><span class="k" style="line-height:1.6;">网页远控的商业资格为有效付费普通会员或有效 Pro；还须通过账号、设备与会话的独立授权。仅有普通试用或赠送普通不因此取得网页远控资格。</span></div>
   </div>
   <div class="card" id="licCard">
     <div class="row"><span class="k">当前套餐</span><span class="v" id="licPlan">—</span></div>
@@ -167,7 +167,7 @@
   <div class="res" id="licErr" style="display:none;">许可信息读取失败，请检查网络后重试。<br><button class="btn ghost" id="licRetry" style="width:auto;padding:7px 22px;margin-top:8px;">重试</button></div>
   <div class="keys">
     <div id="licBindBlock">
-    <div class="kr"><span class="kk" style="line-height:1.65;">输入密钥激活：把密钥粘贴到这里，绑定到本机（两台电脑与一部手机）。</span></div>
+    <div class="kr"><span class="kk" style="line-height:1.65;">输入密钥激活：把密钥粘贴到这里，绑定到本机（普通会员最多两台电脑与合计两台移动设备）。</span></div>
     <div style="display:flex;gap:9px;padding:10px 0 4px;">
       <input id="licBindInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
       <button class="btn" id="licBindBtn" style="width:auto;height:36px;padding:0 18px;">绑定本机</button>
@@ -185,6 +185,7 @@
     <div class="kr"><span class="kk" style="line-height:1.65;">设备换绑：请在新设备登录页点击「申诉换绑设备」，提交账号与密码核验；审核通过后将替换同类旧设备。</span></div>
     <div class="kr"><span class="kk" style="line-height:1.65;">封禁/冻结申诉：如设备被封禁或冻结，可在登录页提交申诉，经人工审核后处理。</span></div>
   </div>
+  <details class="membership-info"><summary>普通与 Pro 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt>Pro 会员</dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
   <details class="fp"><summary>硬件指纹</summary><div class="fpv">本机设备码未接入显示接口 —</div></details>
   <div style="text-align:center;"><button class="linkbtn" id="licDiagBtn">查看排障日志（复制诊断信息）</button></div>
   <div class="chk"><button class="btn" id="licBuyBtn">购买密钥</button></div>
@@ -345,9 +346,9 @@
         // D-04：便携版下的 ZIP 不安装，只打开所在文件夹自行解压覆盖。
         // S-010：状态文用 textContent，不用 innerHTML 拼串。
         const portable = s.download && s.download.kind === 'portable-zip';
-        updRes.textContent = portable
+        updRes.textContent = s.error || (portable
           ? '下载完成，完整性核对通过（SHA256 一致）。便携版不自动安装，点「打开下载的便携包」后自行解压覆盖即可。'
-          : '下载完成，完整性核对通过（SHA256 一致），可进行安装。点「安装更新并重启」后将自动安装至当前位置，无需选择文件夹。';
+          : '下载完成，完整性核对通过（SHA256 一致），可进行安装。点「安装更新并重启」后将自动安装至当前位置，无需选择文件夹。');
         dlBtn.style.display = 'none'; openBtn.style.display = ''; openBtn.disabled = false; openBtn.textContent = portable ? '打开下载的便携包' : '安装更新并重启';
         updFill.style.width = '100%';
       } else if (s.phase === 'installing') {

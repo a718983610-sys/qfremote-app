@@ -108,7 +108,7 @@ function setFriendBadge(n) {
 async function refreshFriendBadge(force) {
   if (badgeFlight) return;                                              // 并发去重（force 同样让位）
   if (!force && Date.now() - badgeLastFetch < FR_BADGE_TTL) return;     // 20s 节流
-  if (S.auth !== 'in') { setFriendBadge(-1); return; }
+  if (S.auth !== 'in' || (QFHooks.isRestrictedEntry && QFHooks.isRestrictedEntry())) { setFriendBadge(-1); return; }
   const flight = { epoch: badgeEpoch };
   badgeFlight = flight;
   try {

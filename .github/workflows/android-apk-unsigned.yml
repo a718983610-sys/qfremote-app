@@ -1,0 +1,233 @@
+name: Android unsigned APK CI
+
+on:
+  push:
+    branches:
+      - ci/android-unsigned-gate-r1
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  FLUTTER_VERSION: '3.47.8'
+
+jobs:
+  unsigned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Check isolated runner
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          names = ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy')
+          present = [name for name in names if os.environ.get(name)]
+          assert not present, 'Inherited proxy configuration detected: ' + ', '.join(present)
+          assert not Path('android-app/android/key.properties').exists(), 'Signing configuration must be absent'
+          print('No inherited proxy configuration; no signing configuration')
+          PY
+
+      - name: Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify artifact role policy in isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          policy_dir="$(mktemp -d)"
+          javac -d "$policy_dir" android-app/android/buildSrc/src/main/java/qfremote/build/AppArtifactPolicy.java tools/android-artifact-policy/PolicyCheck.java
+          java -cp "$policy_dir" PolicyCheck
+          python3 tools/android-artifact-policy/signature_entries.py
+
+      - name: Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Validate the single version source
+        run: |
+          node tools/check-release-version.js
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          version = json.loads(Path('version.json').read_text())
+          assert version['version'] == '3.0.0' and version['build'] == 30000
+          with open(os.environ['GITHUB_ENV'], 'a') as target:
+              target.write(f"APP_VERSION={version['version']}\nAPP_BUILD={version['build']}\n")
+              target.write(f"SHORT_SHA={os.environ['GITHUB_SHA'][:7]}\n")
+          PY
+
+      - name: Write build date in Beijing time
+        working-directory: android-app
+        run: |
+          D=$(TZ=Asia/Shanghai date +%F)
+          sed -i "s/const String kBuildDate = '.*';/const String kBuildDate = '$D';/" lib/build_info.dart
+          grep kBuildDate lib/build_info.dart
+
+      - name: Resolve dependencies
+        working-directory: android-app
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: android-app
+        run: flutter analyze
+
+      - name: Unit tests
+        working-directory: android-app
+        run: flutter test
+
+      - name: Update chain tests
+        working-directory: android-app
+        run: flutter test test/updater_chain_test.dart --dart-define=QF_CHAIN_TEST=true --dart-define=QF_RELEASE_URL=http://127.0.0.1:18791/release.json
+
+      - name: Assemble unsigned APK
+        working-directory: android-app/android
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/unsigned-evidence"
+          python3 - <<'PY'
+          import json, os, re, shutil
+          from pathlib import Path
+          root = Path(os.environ['GITHUB_WORKSPACE'])
+          version = json.loads((root / 'version.json').read_text())
+          declared = re.search(r'^version:\s*(\S+)\s*$', (root / 'android-app/pubspec.yaml').read_text(), re.M).group(1)
+          assert declared == f"{version['version']}+{version['build']}"
+          flutter_sdk = Path(shutil.which('flutter')).resolve().parent.parent
+          sdk = Path(os.environ['ANDROID_HOME'])
+          assert flutter_sdk.is_dir() and sdk.is_dir()
+          # Gradle directly invoked: generate local metadata from the validated version source.
+          Path('local.properties').write_text(
+              f"sdk.dir={sdk}\nflutter.sdk={flutter_sdk}\nflutter.buildMode=release\n"
+              f"flutter.versionName={version['version']}\nflutter.versionCode={version['build']}\n")
+          print(f"Gradle version metadata agrees with pubspec.yaml: {declared}")
+          PY
+          set -o pipefail
+          ./gradlew :app:tasks --all --console=plain > "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
+          grep -Eq '^assembleUnsigned([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
+          if grep -Eq '^(assembleRelease|bundleRelease|packageRelease)([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"; then
+            echo 'Unexpected release-producing task without signing input' >&2; exit 1
+          fi
+          ./gradlew --console=plain :app:assembleUnsigned 2>&1 | tee "$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          # Verify the final app still ran R8. Every locked Flutter plugin
+          # must have provided a runtime JAR, not a separately shrunk JAR.
+          BUILD_LOG="$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          grep -Eq '^> Task :app:minifyUnsignedWithR8([[:space:]]|$)' "$BUILD_LOG"
+          for module in flutter_inappwebview_android flutter_secure_storage open_filex package_info_plus path_provider_android shared_preferences_android sqlite3_flutter_libs url_launcher_android; do
+            grep -Eq "^> Task :${module}:bundleLibRuntimeToJarUnsigned([[:space:]]|$)" "$BUILD_LOG"
+            if grep -Eq "^> Task :${module}:minifyUnsignedWithR8([[:space:]]|$)" "$BUILD_LOG"; then
+              echo "Unexpected intermediate shrink: $module" >&2
+              exit 1
+            fi
+          done
+
+      - name: Verify identity and absence of signatures
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/unsigned-evidence"
+          mapfile -t APKS < <(find android-app/build/app/outputs/apk/unsigned -maxdepth 1 -type f -name '*.apk' | sort)
+          test "${#APKS[@]}" -eq 1
+          ARTIFACT="QFRemote-v$APP_VERSION-unsigned-$SHORT_SHA.apk"
+          cp "${APKS[0]}" "$OUT/$ARTIFACT"
+          APK="$OUT/$ARTIFACT"
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)
+          test -n "$BT"
+          AAPT="$ANDROID_HOME/build-tools/$BT/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
+          test -x "$AAPT" && test -x "$APKSIGNER"
+          echo "build-tools: $BT" | tee "$OUT/build-tools.txt"
+          "$AAPT" dump badging "$APK" > "$OUT/aapt-badging.txt" 2>&1
+          cat "$OUT/aapt-badging.txt"
+          export APK
+          python3 - <<'PY' | tee "$OUT/apk-structure.txt"
+          import json, os, re, struct, zipfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'tools/android-artifact-policy')
+          from signature_entries import forbidden_entries
+          apk = Path(os.environ['APK'])
+          badging = (apk.parent / 'aapt-badging.txt').read_text()
+          package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
+          assert package and package.groups() == ('com.qfremote.android', '30000', '3.0.0'), 'APK identity mismatch'
+          with zipfile.ZipFile(apk) as archive:
+              assert archive.testzip() is None
+              entries = [name for name in archive.namelist() if name.upper().startswith('META-INF/')]
+              forbidden = forbidden_entries(archive.namelist())
+              assert not forbidden, f'Signature entries found: {forbidden}'
+          (apk.parent / 'meta-inf.txt').write_text('\n'.join(entries) + '\n')
+          data = apk.read_bytes()
+          # Verify the signing-block footer immediately before the ZIP central directory.
+          end = next((i for i in range(len(data) - 22, max(-1, len(data) - 65558), -1)
+                      if data[i:i+4] == b'PK\x05\x06' and i + 22 + struct.unpack_from('<H', data, i + 20)[0] == len(data)), None)
+          assert end is not None, 'ZIP end record missing'
+          central = struct.unpack_from('<I', data, end + 16)[0]
+          assert central != 0xffffffff and data[central:central+4] == b'PK\x01\x02', 'Unsupported ZIP layout'
+          assert data[max(0, central-16):central] != b'APK Sig Block 42', 'APK signing block found'
+          print(json.dumps({'package': package[1], 'versionCode': int(package[2]), 'versionName': package[3],
+                            'meta_inf_entries': entries, 'signature_entries': forbidden,
+                            'apk_signing_block': False, 'zip_test': 'PASS'}, ensure_ascii=False, indent=2))
+          PY
+          unzip -l "$APK" > "$OUT/unzip-list.txt"
+          set +e
+          "$APKSIGNER" verify --print-certs "$APK" > "$OUT/apksigner-print-certs.txt" 2>&1
+          CERT_RC=$?
+          "$APKSIGNER" verify -v "$APK" > "$OUT/apksigner-verbose.txt" 2>&1
+          VERBOSE_RC=$?
+          set -e
+          printf 'print-certs_exit=%s\nverbose_exit=%s\n' "$CERT_RC" "$VERBOSE_RC" | tee "$OUT/apksigner-exit.txt"
+          cat "$OUT/apksigner-print-certs.txt" "$OUT/apksigner-verbose.txt"
+          test "$CERT_RC" -eq 1 && test "$VERBOSE_RC" -eq 1
+          grep -F 'DOES NOT VERIFY' "$OUT/apksigner-print-certs.txt"
+          grep -F 'DOES NOT VERIFY' "$OUT/apksigner-verbose.txt"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          apk = Path(os.environ['APK'])
+          version = json.loads(Path('version.json').read_text())
+          channel = {'version': version['version'], 'build': version['build'], 'commit': os.environ['GITHUB_SHA'],
+                     'built_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds'),
+                     'channel': 'unsigned', 'artifact': apk.name}
+          (apk.parent / 'build-channel.json').write_text(json.dumps(channel, indent=2) + '\n')
+          identity = {'artifact': apk.name, 'bytes': apk.stat().st_size, 'sha256': hashlib.sha256(apk.read_bytes()).hexdigest()}
+          (apk.parent / 'apk-identity.json').write_text(json.dumps(identity, indent=2) + '\n')
+          print(json.dumps(channel, indent=2))
+          print(json.dumps(identity, indent=2))
+          PY
+
+      - name: Upload verified unsigned artifact
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: QFRemote-v${{ env.APP_VERSION }}-unsigned-${{ env.SHORT_SHA }}-apk
+          path: |
+            unsigned-evidence/*.apk
+            unsigned-evidence/apk-identity.json
+            unsigned-evidence/build-channel.json
+            unsigned-evidence/apk-structure.txt
+            unsigned-evidence/apksigner-exit.txt
+            unsigned-evidence/apksigner-print-certs.txt
+            unsigned-evidence/apksigner-verbose.txt
+            unsigned-evidence/aapt-badging.txt
+            unsigned-evidence/meta-inf.txt
+          if-no-files-found: error
+
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: unsigned-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          # Only safe text diagnostics; never upload an APK on failure.
+          path: |
+            unsigned-evidence/build-tools.txt
+            unsigned-evidence/apksigner-exit.txt
+            unsigned-evidence/apk-structure.txt
+            unsigned-evidence/app-tasks.txt
+          if-no-files-found: ignore

@@ -1,0 +1,29 @@
+name: Windows owner14 ordinary UI smoke
+on:
+  push:
+    branches: ['ci/windows-owner14-smoke']
+
+permissions:
+  contents: read
+
+jobs:
+  ordinary-windows:
+    if: github.repository == 'a718983610-sys/qfremote-app' && github.ref == 'refs/heads/ci/windows-owner14-smoke' && !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify source boundary and dependency hashes
+        run: node windows/test/owner14-windows-ci.cjs --preflight
+      - name: Restore lockfile without lifecycle scripts
+        working-directory: windows
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exercise ordinary renderer and loopback update fixtures
+        run: node windows/test/owner14-windows-ci.cjs --windows-smoke

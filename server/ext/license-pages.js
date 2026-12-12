@@ -43,7 +43,7 @@ function purchasePageHtml(opts) {
     + '<div class="plan" data-plan="d1"><span>QFRemote 1日套餐</span><b>2 元</b></div>'
     + '<div class="drawer" id="drawer-d1" style="display:none"></div>'
     + '<p class="note plan-sub">自激活起 24 小时有效</p></div>'
-    + '<p class="note" style="margin-top:12px">一枚密钥可绑定两台电脑与一部手机；真实付费购买后开通网页版（不限设备登录）。永久套餐一次购买、终生免费更新。</p>';
+    + '<p class="note" style="margin-top:12px">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。真实付费购买后开通网页版（不限设备登录）。永久套餐一次购买、终生免费更新。</p>';
   const permScript = '<script>var sel="permanent";document.querySelectorAll(".plan[data-plan]").forEach(function(el){el.onclick=function(){if(el.style.opacity==="0.45")return;document.querySelectorAll(".plan[data-plan]").forEach(function(x){x.classList.remove("sel")});el.classList.add("sel");sel=el.getAttribute("data-plan");}});'
     + 'fetch("/license/api/me").then(function(r){return r.json()}).then(function(j){if(j.ok&&j.planName==="QFRemote 永久套餐"){var el=document.querySelector("[data-plan=permanent]");if(el){el.style.opacity="0.45";el.title="您已持有永久套餐，不可重复购买";var n=document.createElement("p");n.className="note";n.textContent="您已持有永久套餐，永久档不可重复购买。";document.getElementById("plans").appendChild(n);}}}).catch(function(){});';
   if (shotPay) {

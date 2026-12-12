@@ -50,6 +50,22 @@ t('password_ok_digits_only', S.validatePasswordInput('12345678', '12345678', 'x'
 t('password_mismatch', S.validatePasswordInput('abc12345', 'abc12346', 'x').ok === false);
 t('password_too_short', S.validatePasswordInput('ab12', 'ab12', 'x').ok === false);
 
-out.pass = Object.values(out.cases).every(Boolean);
-console.log(JSON.stringify(out, null, 2));
-process.exit(out.pass ? 0 : 1);
+// F-12 provisioning pending：upsert 幂等、重试成功删记录、失败保留累计
+(async () => {
+  const st = {};
+  const e1 = S.upsertProvisioningPending(st, { username: 'user1234', deviceHash: 'dh1', ip: '1.2.3.4', via: 'self-reg' }, 1000);
+  t('prov_pending_created', e1.status === 'pending' && e1.attempts === 1 && e1.createdAt === 1000);
+  const e2 = S.upsertProvisioningPending(st, { username: 'user1234', deviceHash: '', ip: '', via: 'self-reg' }, 2000);
+  t('prov_pending_upsert_idempotent', Object.keys(st.provisioningPending).length === 1 && e2.createdAt === 1000 && e2.attempts === 2 && e2.deviceHash === 'dh1' && e2.ip === '1.2.3.4');
+  const failRes = await S.retryProvisioningPending(st, async () => null, 3000, 'user1234');
+  t('prov_retry_fail_keeps_pending', failRes[0].ok === false && st.provisioningPending.user1234.attempts === 3);
+  let sent = null;
+  const okRes = await S.retryProvisioningPending(st, async (p) => { sent = p; return { ok: true }; }, 4000);
+  t('prov_retry_ok_clears', okRes[0].ok === true && !st.provisioningPending.user1234 && sent.username === 'user1234' && sent.deviceHash === 'dh1');
+  const missRes = await S.retryProvisioningPending(st, async () => ({ ok: true }), 5000, 'nouser123');
+  t('prov_retry_not_pending', missRes[0].ok === false && missRes[0].code === 'NOT_PENDING');
+
+  out.pass = Object.values(out.cases).every(Boolean);
+  console.log(JSON.stringify(out, null, 2));
+  process.exit(out.pass ? 0 : 1);
+})();

@@ -110,7 +110,10 @@ void main() {
     test('G1 带激活框与转赠指引，主按钮购买', () {
       final c = gateCopyFor(const LicenseDecision(allow: false, code: 'G1'))!;
       expect(c.title, '尚未激活');
-      expect(c.body, contains('尚未购买密钥激活'));
+      expect(c.body, startsWith('您尚未激活。'));
+      for (final tier in ['1 天 2 元', '7 天 6 元', '30 天 9.9 元', '永久 18 元']) {
+        expect(c.body, contains(tier));
+      }
       expect(c.hasClaimBox, isTrue);
       expect(c.hasTransferGuide, isTrue);
       expect(c.primary, GatePrimary.purchase);

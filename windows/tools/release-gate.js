@@ -132,14 +132,10 @@ function checkNsis7z(pluginsDir) {
 function checkApp7z(app7z) {
   if (!fileExists(app7z)) { bad('app.7z 在位', app7z + ' 不存在'); return; }
   const l = run('7z', ['l', '-slt', app7z]);
-  // 注意：7z l -slt 先出档案头（Path/Type/Method/Solid/Blocks），再逐文件；
-  // 档案级 Method/Solid 是全文首个匹配项——不按行数截断取（行数随版本变）。
-  const method = /^Method\s*=\s*(.*)$/m.exec(l.stdout || '');
-  const solid = /^Solid\s*=\s*(.*)$/m.exec(l.stdout || '');
-  const methodOk = method && method[1].includes('LZMA2:20') && method[1].includes('BCJ');
-  const solidOk = solid && solid[1].trim() === '-';
-  if (methodOk && solidOk) ok('app.7z 画像', 'Method ' + method[1].trim() + '、Solid -（非固实＋BCJ＋LZMA2、字典 2^20）');
-  else bad('app.7z 画像', '实测 Method=' + (method ? method[1].trim() : '?') + '、Solid=' + (solid ? solid[1].trim() : '?') + '，期望 Method 含 LZMA2:20 与 BCJ、Solid 为 -');
+  const { checkApp7zListing } = require('./app7z-profile.js');
+  const profile = checkApp7zListing(l.status, l.stdout);
+  if (profile.ok) ok('app.7z 画像', profile.why);
+  else bad('app.7z 画像', profile.why);
   const t = run('7z', ['t', app7z]);
   if (t.status === 0) ok('app.7z 完整性', '7z t exit 0');
   else bad('app.7z 完整性', '7z t exit ' + t.status);

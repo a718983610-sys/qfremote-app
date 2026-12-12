@@ -188,6 +188,7 @@
     if (!/^[a-z0-9]+$/.test(user)) { fieldError('fUser', 'errUser', '账号须为字母与数字的组合，至少 8 位，请检查后重试。'); return; }
     if (!/[a-z]/.test(user)) { fieldError('fUser', 'errUser', '账号须为字母与数字的组合，至少 8 位，请检查后重试。'); return; }
     if (!/[0-9]/.test(user)) { fieldError('fUser', 'errUser', '账号须为字母与数字的组合，至少 8 位，请检查后重试。'); return; }
+    if (pw.length > 64) { fieldError('fPw', 'errPw', '密码最多 64 位，请检查后重试。'); return; }
     if (pw.length < 8) { fieldError('fPw', 'errPw', '密码至少 8 位，请检查后重试。'); return; }
     if (pw !== pw2) { fieldError('fPw2', 'errPw2', '两次输入的密码不一致，请检查后重试。'); return; }
     btn.disabled = true; btn.textContent = '正在注册…';
@@ -198,9 +199,12 @@
         body: JSON.stringify({ username: user, password: pw, password2: pw2 })
       });
       var d = await r.json();
-      if (d.ok) {
+      if (d.ok === true && d.trialActivated === true) {
         show('<span class="ok">注册成功！</span>' + d.msg.replace(/^注册成功。/, ''), 'ok');
         btn.textContent = '注册成功';
+      } else if (d.accountCreated === true || d.ok === true) {
+        show('账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。', 'bad');
+        btn.disabled = true; btn.textContent = '待核对';
       } else {
         show('<span class="bad">' + d.msg + '</span>', 'bad');
         btn.disabled = false; btn.textContent = '注册';

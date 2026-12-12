@@ -354,6 +354,7 @@ void main() {
 
   group('A §2.6 我的页去卡片化：只剩账户 hero 卡', () {
     testWidgets('我的页渲染扁平行，无双统计卡', (tester) async {
+      var logoutCount = 0;
       await tester.pumpWidget(MaterialApp(
         theme: QfTheme.light(),
         home: MePage(
@@ -367,7 +368,7 @@ void main() {
           onOpenSettings: () {},
           onCheckUpdate: () {},
           onAccountAction: () {},
-          onLogout: () {},
+          onLogout: () => logoutCount++,
         ),
       ));
       await tester.pump();
@@ -376,9 +377,22 @@ void main() {
       expect(find.text('使用时长'), findsOneWidget);
       expect(find.text('我的积分'), findsOneWidget);
       expect(find.text('修改密码'), findsOneWidget);
-      expect(find.text('退出账号'), findsOneWidget);
-      // 统计值缺失显示 —，不编 0。
-      expect(find.text('—'), findsWidgets);
+      // 先核对上方统计区，再按用户实际操作滚到惰性列表的退出行。
+      expect(find.text('—'), findsWidgets); // 缺失显示 —，不编 0。
+      final logoutRow = find.text('退出账号');
+      await tester.scrollUntilVisible(logoutRow, 160,
+          scrollable: find.byType(Scrollable));
+      expect(logoutRow, findsOneWidget);
+      await tester.tap(logoutRow);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      expect(find.descendant(of: dialog, matching: find.text('退出')), findsOneWidget);
+      expect(logoutCount, 0); // 仅打开确认框，不得已执行退出。
+      await tester.tap(find.descendant(of: dialog, matching: find.text('取消')));
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(logoutCount, 0);
     });
   });
 

@@ -564,6 +564,8 @@ function parseBanView(str) {
 async function heartbeat() {
   if (S.auth !== 'in') return;
   if (BanLock.active()) return;
+  // Restricted accounts recheck identity/forced logout without earning points.
+  if (QFHooks.isRestrictedEntry && QFHooks.isRestrictedEntry()) { await checkSession(true); return; }
   const gen = S.sessGen; // DS-R49：发起时捕获身份代数
   const r = await api('/points/api/heartbeat', { method: 'POST', json: { client: 'web-console-shadow' } });
   if (gen !== S.sessGen || S.auth !== 'in') return; // DS-R49＋DS-R24 B2：等待期间身份代数变化（含登出后快速重登）或已主动退出登录，迟到响应不再接管呈现、不写积分、不落强制下线（防误踢新会话）

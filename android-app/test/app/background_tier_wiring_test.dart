@@ -234,6 +234,55 @@ void main() {
       expect(c.pendingWakeSignals, isEmpty);
     });
 
+    test('F-06：切后台不停止进行中会话前台服务，回前台不重复起', () async {
+      final fake = _CountingScheduler();
+      final c = BackgroundTierController(
+        scheduler: fake,
+        isLoggedIn: () => true,
+      );
+      await c.onSessionStarted('正在远程会话');
+      expect(fake.starts, 1);
+      expect(c.foregroundServiceActive, isTrue);
+
+      await c.onAppBackgrounded();
+      expect(fake.stops, 0, reason: '切后台绝不停进行中会话的前台服务');
+      expect(c.sessionActive, isTrue);
+      expect(c.foregroundServiceActive, isTrue);
+      expect(fake.activeSession, isTrue);
+
+      await c.onAppResumed();
+      expect(fake.starts, 1, reason: '服务已在跑，回前台不重复起');
+      expect(fake.stops, 0);
+      expect(c.foregroundServiceActive, isTrue);
+
+      // 会话真结束才停（哪怕当时在后台）。
+      await c.onAppBackgrounded();
+      await c.onSessionEnded();
+      expect(fake.stops, 1);
+      expect(c.sessionActive, isFalse);
+      expect(c.foregroundServiceActive, isFalse);
+    });
+
+    test('F-06：前台服务没起成时回前台补起', () async {
+      final fake = _CountingScheduler()..startResult = false;
+      final c = BackgroundTierController(
+        scheduler: fake,
+        isLoggedIn: () => true,
+      );
+      await c.onSessionStarted('正在远程会话');
+      expect(c.sessionActive, isTrue);
+      expect(c.foregroundServiceActive, isFalse);
+      expect(c.lastError, isNotNull);
+
+      await c.onAppBackgrounded();
+      expect(fake.stops, 0);
+      fake.startResult = true;
+      await c.onAppResumed();
+      expect(fake.starts, 2, reason: '回前台应补起没起成的前台服务');
+      expect(c.foregroundServiceActive, isTrue);
+      expect(c.lastError, isNull);
+    });
+
     test('cancelPeriodicSync：清掉调度记录（供退出登录调用）', () async {
       final fake = FakeBackgroundScheduler();
       final c = BackgroundTierController(
@@ -271,4 +320,24 @@ class _FailingScheduler implements BackgroundScheduler {
 
   @override
   Future<void> stopActiveSession() => _fake.stopActiveSession();
+}
+
+/// 计数型调度器：记录前台服务起停次数，可控制起服务成败（F-06）。
+class _CountingScheduler extends FakeBackgroundScheduler {
+  int starts = 0;
+  int stops = 0;
+  bool startResult = true;
+
+  @override
+  Future<bool> startActiveSession(String sessionLabel) async {
+    starts++;
+    activeSession = startResult;
+    return startResult;
+  }
+
+  @override
+  Future<void> stopActiveSession() async {
+    stops++;
+    activeSession = false;
+  }
 }
