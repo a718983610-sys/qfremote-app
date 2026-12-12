@@ -475,6 +475,23 @@ function showAuth(kind, extra) {
 }
 
 /* ================= 未登录区 ================= */
+/* UX-05 深链接（移植自 2.4.4 260ce7b，站长 2026-12-12 批准）：冷启动带明确业务
+   hash 时登录后恢复目标；无 hash/未知/未登录页仍落首页。只认 Views 注册表内
+   业务路由，参数原样保留。捕获于脚本求值期，校验延迟到落点时（Views 已齐）。 */
+const _DEEP_EXCLUDE = { home: 1, login: 1, register: 1, gate: 1 };
+let _pendingDeepLink = (() => {
+  const h = location.hash || '';
+  const name = h.slice(1).split('/')[0];
+  return (name && !_DEEP_EXCLUDE[name]) ? h : null;
+})();
+function _takeDeepLink() {
+  const h = _pendingDeepLink; _pendingDeepLink = null;
+  if (!h) return '#home';
+  const name = h.slice(1).split('/')[0];
+  return (Views && typeof Views[name] === 'function') ? h : '#home';
+}
+function _landAfterLogin() { location.hash = _takeDeepLink(); showShell(); }
+
 Views.login = function (root, extra) {
   extra = extra || {};
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
@@ -518,8 +535,7 @@ Views.login = function (root, extra) {
     if (r.ok) {
       const gate = gateFor(S.license);
       if (gate) { showAuth('gate', gate); return; }
-      location.hash = '#home';           // #32：登录成功默认落点恒为新首页
-      showShell();
+      _landAfterLogin();           // UX-05：有明确深链接恢复目标，无则落首页（原 #32 恒首页）
       toast('登录成功，欢迎回来。', 'ok');
     } else if (r.frozen && fz) {
       limitDeniedLogin(root);
@@ -4763,10 +4779,21 @@ Views.purchase = async function (view, param, _s, opts) {
       return;
     }
     const st = byPlan[planId];
-    if (!st) { dr.innerHTML = '<div class="skel sk-h60"></div><p class="ordnote" style="color:var(--sub)">正在创建订单…</p>'; return; }
+    if (!st) {
+      // UX-52（移植自 2.4.4 260ce7b）：展开只看信息，明确点「购买」才创建订单
+      if (ensureOrderFlights[planId]) { dr.innerHTML = '<div class="skel sk-h60"></div><p class="ordnote" style="color:var(--sub)">正在创建订单…</p>'; return; }
+      dr.innerHTML = `<div class="note blue m-0-0-10"><b>${esc(plan.name)}</b> · ¥${esc(plan.amt)} · ${esc(plan.desc)}。点击购买后创建订单（保留 15 分钟），再扫码付款并提交账单截图审核。仅展开查看不会创建订单。</div>
+        <div class="drawerops"><button class="btn" data-act="buy">购买${esc(plan.name)}</button><button class="btn grey" data-act="leave">收起</button></div>`;
+      const buyBtn = dr.querySelector('[data-act="buy"]');
+      if (buyBtn) buyBtn.onclick = () => { buyBtn.disabled = true; buyBtn.textContent = '正在创建订单…'; ensureOrder(planId); };
+      bindDrawerOps(planId);
+      return;
+    }
     if (st.error) {
       dr.innerHTML = `<div class="note err m-0">${esc(st.error)}</div>
-        <div class="drawerops"><button class="btn grey" data-act="leave">取消</button></div>`;
+        <div class="drawerops"><button class="btn" data-act="buy-retry">重新购买</button><button class="btn grey" data-act="leave">取消</button></div>`;
+      const rb = dr.querySelector('[data-act="buy-retry"]');
+      if (rb) rb.onclick = () => { delete byPlan[planId]; ensureOrder(planId); };
       bindDrawerOps(planId);
       return;
     }
@@ -4941,8 +4968,8 @@ Views.purchase = async function (view, param, _s, opts) {
     if (guest) { renderDrawer(planId); return; }
     if (byPlan[planId] && byPlan[planId].order) { renderDrawer(planId); return; }
     if (ensureOrderFlights[planId]) { renderDrawer(planId); return; } // 批A-W3-F1：在飞期间重复进入只渲染加载态，不二次建单
-    renderDrawer(planId); // 加载态
     ensureOrderFlights[planId] = true;
+    renderDrawer(planId); // 加载态（UX-52 flight 先置位，信息分支据此显创建中）
     try {
       const r = await api('/license/api/pay/orders', { method: 'POST', json: { plan: planId, method: 'wechat' } });
       if (r.json && r.json.ok && r.json.order) byPlan[planId] = { order: r.json.order, pay: r.json.pay || null };
@@ -4960,7 +4987,7 @@ Views.purchase = async function (view, param, _s, opts) {
       const pid = el.getAttribute('data-plan');
       if (expanded === pid) { expanded = null; stopTimer(); paintHeads(); return; }
       expanded = pid; paintHeads();
-      if (guest) renderDrawer(pid); else ensureOrder(pid);
+      renderDrawer(pid); // UX-52：展开只看信息（访客收款码/已建订单/购买入口），不自动建单
     };
   });
 
@@ -5927,6 +5954,7 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
       location.hash = '#home'; showShell();
     });
   } else {
-    checkSession(true).then(ok => { if (ok) { location.hash = '#home'; showShell(); } else showAuth('login'); });
+    checkSession(true).then(ok => { if (ok) _landAfterLogin(); else showAuth('login'); })
+      .catch(() => { if (S.auth !== 'in' && !BanLock.active()) showAuth('login'); }); // P0-J 移植：异常落登录表单不卡加载
   }
 })();

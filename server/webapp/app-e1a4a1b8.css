@@ -803,3 +803,19 @@ body .viewer .sv-input{gap:24px;bottom:calc(var(--float-y) + var(--tools-h) + va
 .card{border-radius:16px}
 .btn:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+
+/* ===== D3 桌面分栏/导航轨（移植自 2.4.4 260ce7b，站长 2026-12-12 批准；3.0 无 .sidenav，适配 .side 直子） ===== */
+@media(min-width:761px) and (max-width:1023px){
+  .side{width:76px;flex-basis:76px;padding:18px 10px 14px;align-items:center}
+  .side .brand{justify-content:center;padding:2px 0 14px}
+  .side .brand>span:last-child,.side .sideidtx,.side .gtitle,.side .sidefoot{display:none}
+  .side .sideid{justify-content:center;padding:8px;width:auto}
+  .side .nav{justify-content:center;padding:11px 0;gap:0;width:100%}
+  .side .nav>span{display:none}
+  .side .nav svg.ic{width:22px;height:22px}
+}
+@media(min-width:1280px){
+  .planlist{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .planitem.open{grid-column:1/-1}
+  .chatwrap{grid-template-columns:360px 1fr}
+}
