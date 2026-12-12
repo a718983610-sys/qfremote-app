@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>QFRemote 控制台</title>
-<link rel="stylesheet" href="app.css?v=20261113-4dc2b187">
+<link rel="stylesheet" href="app.css?v=244-fix5-20261212">
 <link rel="stylesheet" href="session.css?v=20261110-245">
 <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261026-34">
 </head>
@@ -18,14 +18,14 @@
       <aside class="side" id="sidebar"></aside>
       <div class="main">
         <div class="top">
-          <button class="burger" id="burgerBtn" aria-label="打开主菜单"></button>
+          <button class="burger" id="burgerBtn" aria-label="打开主菜单" aria-expanded="false" aria-controls="drawer"></button>
           <div class="search" id="topSearch"></div>
           <div class="grow"></div>
-          <span class="online" id="svcState"><i></i>服务正常</span>
+          <span class="online unknown" id="svcState" role="status" aria-label="服务状态未知"><i></i>服务状态未知</span>
           <button class="iconbtn" id="bellBtn" aria-label="通知"></button>
           <span class="acctwrap">
-            <button class="uchip" id="acctChip"></button>
-            <span class="acctmenu" id="acctMenu"></span>
+            <button class="uchip" id="acctChip" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" aria-label="账户菜单"></button>
+            <span class="acctmenu" id="acctMenu" role="menu" aria-label="账户菜单"></span>
           </span>
         </div>
         <main id="view" aria-live="polite"></main>
@@ -33,12 +33,12 @@
       </div>
     </div>
     <div class="dscrim" id="drawerScrim" aria-hidden="true"></div>
-    <aside class="drawer" id="drawer" aria-hidden="true"></aside>
-    <nav class="bnav" id="bnav"></nav>
+    <aside class="drawer" id="drawer" aria-hidden="true" aria-label="主菜单" inert></aside>
+    <nav class="bnav" id="bnav" aria-label="底部导航"></nav>
   </div>
 
   <!-- 提示层（恒在最上层）与弹窗层 -->
-  <div id="toasts" role="status"></div>
+  <div id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
   <div id="modalRoot"></div>
 
   <!-- 启动兜底（W4-2）：app.js 加载或执行失败时不白页；显根后自动隐藏，10 秒未显根换失败文案 -->
@@ -56,6 +56,6 @@
   })();
   </script>
 
-<script src="app.js?v=244-fix4-c8b320b6"></script>
+<script src="app.js?v=244-fix5-20261212"></script>
 </body>
 </html>
