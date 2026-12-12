@@ -170,7 +170,7 @@ export function loadWebapp(overrides) {
     FileReader: function FileReader() {},
     XMLHttpRequest: function XMLHttpRequest() {},
     Image: function Image() {},
-    MutationObserver: function MutationObserver() {},
+    MutationObserver: function MutationObserver() { this.observe=function(){}; this.disconnect=function(){}; this.takeRecords=function(){return[];}; },
     ResizeObserver: function ResizeObserver() {},
     IntersectionObserver: function IntersectionObserver() {},
     CustomEvent: function CustomEvent() {},
