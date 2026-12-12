@@ -7,8 +7,9 @@
  * 退出码 0=通过；汇总打印 PASS/FAIL/SKIP 三列并以失败数作退出码。
  * SKIP：需 Electron 的测试（watchdog-test、autologin-page-test）在
  * 沙箱（无 electron 模块）下跳过，记 SKIP 不记 FAIL——它们在 L7 的
- * Wine/真机窗口跑；logout-test 因 work tree 缺 console-skin/
- * custom.js（预存缺口，与本轮无关）同样记 SKIP 并注明原因。
+ * Wine/真机窗口跑。logout-test 旧 console-skin/custom.js 缺口已于
+ * 2026-12-13 关闭（改指仓内正本 server/meshcentral/public/scripts/
+ * custom.js），照常全跑，不再 SKIP。
  * 各测试自带 QFTEST_OUT 默认路径，顺序跑不冲突。
  */
 const fs = require('fs');
@@ -17,7 +18,7 @@ const { spawnSync } = require('child_process');
 
 const DIR = __dirname;
 const ELECTRON_TESTS = new Set(['watchdog-test.js', 'autologin-page-test.js']);
-const SKIP_WITH_REASON = { 'logout-test.js': 'work tree 缺 console-skin/custom.js（预存缺口）' };
+const SKIP_WITH_REASON = {};
 // 慢测试单独放宽超时：release-gate-test.js（L2 的 RC-06 发版门回归，
 // 含多次 makensis 编译＋全量 gate，需数分钟；默认 120 秒会被杀成 exit=null）。
 const SLOW_TIMEOUT_MS = { 'release-gate-test.js': 600000 };
