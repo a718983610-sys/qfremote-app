@@ -54,7 +54,7 @@ function parseMe(v) {
   if (!root || root.ok !== true) return null;
   const slots = (root.slots && typeof root.slots === 'object') ? root.slots : {};
   const slot = (x) => (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : 0;
-  const slotMax = (x, dflt) => (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : dflt;
+  const slotMax = (x, dflt) => x === null ? null : ((typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : dflt); // 显式 null=Pro 不限，缺失才回退
   const asNum = (x) => (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : null;
   return {
     username: asStr(root.username),
