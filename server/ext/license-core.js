@@ -128,6 +128,10 @@ function createLicenseCore(opts) {
   const bansLog = path.join(dir, 'bans.jsonl');
   const mailQueue = path.join(dir, 'mail-queue.jsonl');
   const mirrorFile = (opts && opts.mirrorFile) || '/opt/qfremote-friends/data/provider-mirror/license/status.json';
+  // 时间源注入（沙箱测试用假时间轴；生产不传，默认 Date.now）：
+  // writeMirror 内部用同一时钟，保证 save→镜像快照→懒过期联动与调用方
+  // 传入的 now 参数同轴，避免测试里假时间与真实墙钟互相打架。
+  const clock = (opts && typeof opts.clock === 'function') ? opts.clock : Date.now;
   function stateUnavailable(reason) {
     const err = new Error('License ledger unavailable (' + reason + '); no state was initialized or written.');
     err.code = 'LICENSE_STATE_UNAVAILABLE';
@@ -199,7 +203,7 @@ function createLicenseCore(opts) {
   const mirrorPublishStats = { publishFailures: 0, lastPublishError: null }; // DS-R22-2：镜像发布失败可见性（累计失败数＋最近失败），经 mirrorStats() 供 ext overview 带出
   function writeMirror() {
     try {
-      const now = Date.now();
+      const now = clock();
       const out = Object.create(null); // DEV-27（七审 S-2）：镜像映射用无原型对象，'constructor'/'__proto__' 类键名不撞原型链
       for (const u of Object.keys(state.accounts)) {
         const v = buildStatusView(u, now);
@@ -348,19 +352,42 @@ function createLicenseCore(opts) {
     return changed;
   }
   // 联动：link 维 + 暂停计时（纯事件/到期驱动，无人工入口）
+  // 2026-12-13 Pro 双余额细则（补联动）：
+  //   - 联动消耗：Pro 生效期间普通按天钥暂停计时（Pro 覆盖使用，普通余额不烧）；
+  //   - 降级时序：Pro 到期（proUntil 过点后首次观察）恢复普通钥计时，
+  //     暂停区间按同一 pauseStartMs 累计，不重复计、不丢时段；
+  //   - 与封禁冻结共用 timing/pauseStartMs 记账：双暂停叠加只记一段，
+  //     两者都解除才恢复；Pro 暂停起止点另记 proPausedAt 供审计/测试观察。
   function syncAccountLinkage(username, now) {
     const bans = activeBansFor(username, now);
     const hasPerm = bans.some((b) => b.permanent);
     const hasTimed = bans.some((b) => !b.permanent);
+    const frozenByBan = hasTimed && !hasPerm;
     const link = hasPerm || bans.some((b) => isB6B7B9(b.code)) ? 'banned' : (bans.length ? 'frozen' : 'normal'); // F-4：原此处直比 b.code 未归一，与 banLinkOf 口径不一致（潜伏），现统一 isB6B7B9
+    const proOn = proState(username, now).proActive; // 双余额联动：Pro 生效＝普通钥暂停
+    let changed = false;
     for (const k of accountKeys(username)) {
       if (k.lifecycle === 'expired' || k.lifecycle === 'revoked') continue;
-      k.link = hasPerm ? 'banned' : link;
+      const newLink = hasPerm ? 'banned' : link;
+      if (k.link !== newLink) { k.link = newLink; changed = true; }
       if (k.expiresBaseMs) {
-        if (hasTimed && !hasPerm && k.timing === 'active') { k.timing = 'paused'; k.pauseStartMs = now; }
-        else if (!hasTimed && k.timing === 'paused') { k.pausedAccumMs = (k.pausedAccumMs || 0) + (now - (k.pauseStartMs || now)); k.pauseStartMs = null; k.timing = 'active'; }
+        if (k.timing === 'active' && (frozenByBan || proOn)) {
+          k.timing = 'paused'; k.pauseStartMs = now;
+          if (proOn && !frozenByBan) k.proPausedAt = now; else if (!proOn) k.proPausedAt = null;
+          changed = true;
+        } else if (k.timing === 'paused' && !frozenByBan && !proOn) {
+          k.pausedAccumMs = (k.pausedAccumMs || 0) + (now - (k.pauseStartMs || now)); k.pauseStartMs = null; k.timing = 'active';
+          if (k.proPausedAt) { k.proPausedAt = null; changed = true; }
+        } else if (k.timing === 'paused' && frozenByBan && !proOn && k.proPausedAt) {
+          // Pro 已到期但仍被封禁冻结：清除 Pro 标记（降级时序只欠解冻一步）
+          k.proPausedAt = null; changed = true;
+        }
+      } else if (k.proPausedAt) {
+        // 未起算钥不消耗计时，仅清标记（audit 用）
+        k.proPausedAt = null; changed = true;
       }
     }
+    return changed;
   }
   function applyBan(input, now) {
     // input: {targetType, target, code, permanent, days, actor, evidence}
@@ -696,6 +723,9 @@ function createLicenseCore(opts) {
   }
   function lazyExpireKeys(username, now) {
     let changed = false;
+    // 降级时序：Pro 到期（proUntil 过点后首次观察）恢复普通钥计时，
+    // 必须在到期翻转前执行——Pro 暂停期间的钥不因底期过点被误判过期。
+    changed = syncAccountLinkage(username, now) || changed;
     for (const k of accountKeys(username)) {
       if ((k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && k.expiresBaseMs && k.timing !== 'paused' && effectiveExpiry(k, now) <= now) {
         k.lifecycle = 'expired'; k.timing = 'exhausted'; changed = true;
@@ -1201,6 +1231,8 @@ function createLicenseCore(opts) {
     acct.proUntil = base + plan.days * 86400000;
     acct.proActive = true;
     acct.proGrants.push({ id: grantId || ('pro_' + crypto.randomBytes(6).toString('hex')), plan: planId, days: plan.days, source: source || 'paid', at: now, proUntil: acct.proUntil });
+    // 双余额联动：Pro 生效即暂停普通按天钥计时（Pro 覆盖使用，普通余额不烧）
+    syncAccountLinkage(username, now);
     save();
     appendLine(bansLog, { ev: 'pro-granted', username, plan: planId, source: source || 'paid', proUntil: acct.proUntil, at: now });
     return { pro: true, duplicated: false, proUntil: acct.proUntil, plan: planId, key: null };
