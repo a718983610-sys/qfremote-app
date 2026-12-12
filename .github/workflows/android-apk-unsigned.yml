@@ -37,6 +37,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Verify artifact role policy in isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          policy_dir="$(mktemp -d)"
+          javac -d "$policy_dir" android-app/android/buildSrc/src/main/java/qfremote/build/AppArtifactPolicy.java tools/android-artifact-policy/PolicyCheck.java
+          java -cp "$policy_dir" PolicyCheck
+
       - name: Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
