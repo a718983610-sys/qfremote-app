@@ -127,7 +127,7 @@ window.addEventListener('focus', () => { refreshFriendBadge(false).catch(() => {
 
 function navBtn(item, activeRoute, cls) {
   const base = cls === undefined ? 'nav' : cls;
-  return `<button class="${base}${item.route === activeRoute ? ' on' : ''}" data-nav="${item.route}">${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</button>`;
+  return `<button class="${base}${item.route === activeRoute ? ' on' : ''}" data-nav="${item.route}" title="${item.label}" aria-label="${item.label}">${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</button>`;
 }
 function menu34Html(activeRoute, cls) {
   return MENU34.map(i => navBtn(i, activeRoute, cls)).join('') +
