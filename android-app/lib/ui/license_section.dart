@@ -400,7 +400,7 @@ class _LicenseSectionState extends State<LicenseSection> {
                   style: TextStyle(
                       color: p.onCard, fontSize: QfScale.fs15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
-              Text('把密钥粘贴到这里，绑定到本机（两台电脑与一部手机）。',
+              Text('把密钥粘贴到这里，绑定到本机。具体可用名额以账号显示为准。',
                   style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13)),
               const SizedBox(height: 10),
               _keyRow(
