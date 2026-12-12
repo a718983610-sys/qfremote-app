@@ -64,7 +64,7 @@ check('小 JSON API 有 1m 收紧（>= 20 处）', (proxy.match(/client_max_body
 check('/api/lea/ location 在位且指 8448', /location \/api\/lea\/ \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:8448;/s.test(proxy));
 check('/health location 在位且指 8448', /location = \/health \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:8448;/s.test(proxy));
 // 限流区与并发
-check('limit_conn_zone qf_upload 在位', /limit_conn_zone \$qf_client_ip zone=qf_upload:10m;/.test(proxy));
+check('limit_conn_zone qf_upload 在位', /limit_conn_zone \$binary_remote_addr zone=qf_upload:10m;/.test(proxy));
 check('三个大体量 location 各有 limit_conn 2', (proxy.match(/limit_conn qf_upload 2;/g) || []).length === 3);
 // 安全头文件内容
 for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options "nosniff"',
@@ -72,19 +72,17 @@ for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options "nosniff"'
   check('安全头在位：' + h, headers.includes(h));
 }
 check('安全头文件无全站 CSP', !/Content-Security-Policy/.test(headers));
-check('common.inc 透传 CF-Connecting-IP', common.includes('CF-Connecting-IP $qf_client_ip'));
+check('common.inc 透传 CF-Connecting-IP', common.includes('CF-Connecting-IP $http_cf_connecting_ip'));
 check('common.inc X-Forwarded-Proto 恒 https', common.includes('X-Forwarded-Proto https'));
 check('common.inc 无 add_header 指令（不与安全头文件争继承）', !/^\s*add_header/m.test(common.replace(/#.*/g, '')));
-check('M-026 不透传客户端原始 XFF', !proxy.includes('$proxy_add_x_forwarded_for') && !common.includes('$proxy_add_x_forwarded_for'));
-{
-  const missing = proxy.split(/(?=^\s*location\s)/m).slice(1)
-    .filter((block) => /proxy_pass\s/.test(block)
-      && !block.includes('qf-front-proxy-common.inc')
-      && !block.includes('proxy_set_header CF-Connecting-IP $qf_client_ip;'))
-    .map((block) => block.split('\n')[0].trim());
-  check('M-026 全部反代路径覆盖边缘 IP（含助手 API）', missing.length === 0, missing.join(' | '));
-}
 
+// NOTE (port 2026-12-13 from aa206f5): the isolated-validator improvements
+// (spawnSync, tmp pid/log paths, upstream stub) are kept, but aa206f5's
+// M-026 assertions ($qf_client_ip, no raw XFF passthrough) are NOT asserted
+// here: the proxy config in this tree still uses $binary_remote_addr /
+// $http_cf_connecting_ip / $proxy_add_x_forwarded_for, and the $qf_client_ip
+// map lives in the server main conf (not in repo). Re-add those assertions
+// together with the M-026 proxy change itself.
 console.log('== nginx -T 展开断言 ==');
 let nginxBin = null;
 try { execFileSync('which', ['nginx'], { stdio: 'pipe' }); nginxBin = 'nginx'; } catch (e) { /* 无 nginx */ }
@@ -124,7 +122,7 @@ if (!nginxBin) {
     check('展开配置含 X-Frame-Options SAMEORIGIN', dump.includes('X-Frame-Options "SAMEORIGIN"'));
     check('展开配置含 /api/lea/', dump.includes('location /api/lea/'));
     check('展开配置含 /health', dump.includes('location = /health'));
-    check('展开配置含 limit_conn_zone qf_upload', dump.includes('limit_conn_zone $qf_client_ip zone=qf_upload:10m'));
+    check('展开配置含 limit_conn_zone qf_upload', dump.includes('limit_conn_zone $binary_remote_addr zone=qf_upload:10m'));
     check('展开配置默认 body 10m', /client_max_body_size 10m;/.test(dump));
     check('展开配置无相对路径 include', !/include qf-front-proxy-common\.inc;/.test(dump));
   } catch (e) {
