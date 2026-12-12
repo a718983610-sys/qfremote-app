@@ -64,7 +64,7 @@ function parseMe(v) {
     slotsPc: slot(slots.pc),
     slotsMobile: slot(slots.mobile),
     slotsPcMax: slotMax(slots.pcMax, 2),
-    slotsMobileMax: slotMax(slots.mobileMax, 1),
+    slotsMobileMax: slotMax(slots.mobileMax, 2),
     trialExpiresMs: asMs(root.trialExpiresMs),
     keyExpiresMs: asMs(root.keyExpiresMs),
     webEnabled: root.webEnabled === true,

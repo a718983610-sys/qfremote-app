@@ -170,7 +170,7 @@ function statusPageHtml() {
     + '+"<div class=\\"kv\\"><span>创建时间</span><b>"+(v.keyCreatedAt?new Date(v.keyCreatedAt).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"}):"—")+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>状态</span><b>"+esc(v.displayStatus)+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>有效期</span><b>"+esc(v.remainText||(v.keyExpiresMs?("到期："+new Date(v.keyExpiresMs).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})):"—"))+"</b></div>"'
-    + '+"<div class=\\"kv\\"><span>已绑定设备</span><b>电脑 "+v.slots.pc+"/"+(v.slots.pcMax||2)+" · 手机 "+v.slots.mobile+"/"+(v.slots.mobileMax||1)+"</b></div>"'
+    + '+"<div class=\\"kv\\"><span>已绑定设备</span><b>电脑 "+v.slots.pc+"/"+(v.slots.pcMax||2)+" · 手机 "+v.slots.mobile+"/"+(v.slots.mobileMax||2)+"</b></div>"'
     + '+(v.statusNote?"<p class=\\"note\\" style=\\"margin-top:10px\\">"+esc(v.statusNote)+"</p>":"")'
     + '+(v.everBanned?(/封禁|冻结/.test(String(v.displayStatus||""))?"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥存在历史封禁记录，当前仍处于封禁/冻结状态。</p>":"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥存在历史封禁记录，现已恢复使用；历史封禁记录会保留。</p>"):"")'
     + '+"</div>";'

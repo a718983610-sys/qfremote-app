@@ -96,7 +96,7 @@ function gatePageHtml(username, d) {
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G2') {
     title = '试用已到期';
-    text = '您的 3 天免费试用已于 ' + fmtDate(d.trialExpiresMs) + ' 到期。真实付费购买密钥后即可继续使用：两台电脑与一部手机可绑定同一密钥，网页版不限设备使用。';
+    text = '您的 3 天免费试用已于 ' + fmtDate(d.trialExpiresMs) + ' 到期。真实付费购买密钥后即可继续使用：两台电脑与两台移动设备可绑定同一密钥，网页版不限设备使用。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G4') {
     title = '网页版未开通';
@@ -104,11 +104,11 @@ function gatePageHtml(username, d) {
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G5') {
     title = '密钥已过期';
-    text = (d.keyExpiresMs ? '您的密钥已于 ' + fmtDate(d.keyExpiresMs) + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）：两台电脑与一部手机可绑定同一密钥，网页版不限设备使用。';
+    text = (d.keyExpiresMs ? '您的密钥已于 ' + fmtDate(d.keyExpiresMs) + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）：两台电脑与两台移动设备可绑定同一密钥，网页版不限设备使用。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G3') {
     title = '设备名额已满';
-    text = '本设备尚未绑定密钥。您的密钥已绑定两台电脑与一部手机，如需在本设备使用，请购买新密钥。';
+    text = '本设备尚未绑定密钥。您的密钥已绑定两台电脑与两台移动设备，如需在本设备使用，请购买新密钥。';
     btn = '<a class="btn" href="/purchase">前往购买</a>'
       + '<p class="note" style="margin-top:10px">如已更换设备，可由本设备提交换绑申诉，审核通过后以本设备替换同类旧设备：<a href="/license/rebind">申诉换绑设备</a></p>';
   } else {

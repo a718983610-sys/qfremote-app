@@ -33,15 +33,15 @@ server {
     client_max_body_size 10m;
     absolute_redirect off; # P2-010（2026-10-26 巡查）：收口 return 302 一律相对路径，防经隧道生成 http://域名:8080 死链
 
-    # 仅发布经核准的只读协议正文；两条精确路径共用同一文件，缺件返回 404。
+    # 仅发布经核准的只读协议正文；两条精确路径各自独立文件，缺件返回 404。
     location = /terms {
-        alias /opt/qfremote-policy/index.html;
+        alias /opt/qfremote-policy/terms.html;
         default_type text/html;
         add_header Cache-Control "no-store";
         include /etc/nginx/qfremote-proxy-headers.conf;
     }
     location = /privacy {
-        alias /opt/qfremote-policy/index.html;
+        alias /opt/qfremote-policy/privacy.html;
         default_type text/html;
         add_header Cache-Control "no-store";
         include /etc/nginx/qfremote-proxy-headers.conf;

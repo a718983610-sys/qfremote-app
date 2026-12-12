@@ -329,21 +329,21 @@ void main() {
       expect(me.serverRemainText, '未激活（自激活起 24 小时有效）');
     });
 
-    test('新字段缺失时缺省：名额上限 2/1、其余 null', () {
+    test('新字段缺失时缺省：名额上限 2/2、其余 null', () {
       final me = LicenseMe.tryParse(
           '{"ok":true,"slots":{"pc":1,"mobile":0},"hasKey":true}');
       expect(me!.slotsPcMax, 2);
-      expect(me.slotsMobileMax, 1);
+      expect(me.slotsMobileMax, 2);
       expect(me.keyLifecycle, isNull);
       expect(me.keyPlan, isNull);
       expect(me.keyDurationHours, isNull);
       expect(me.serverRemainText, isNull);
     });
 
-    test('slots 整段缺失时上限仍缺省 2/1；服务端给了别的值以服务端为准', () {
+    test('slots 整段缺失时上限仍缺省 2/2；服务端给了别的值以服务端为准', () {
       final noSlots = LicenseMe.tryParse('{"ok":true,"hasKey":true}');
       expect(noSlots!.slotsPcMax, 2);
-      expect(noSlots.slotsMobileMax, 1);
+      expect(noSlots.slotsMobileMax, 2);
       final custom = LicenseMe.tryParse(
           '{"ok":true,"slots":{"pc":0,"mobile":0,"pcMax":3,"mobileMax":2}}');
       expect(custom!.slotsPcMax, 3);

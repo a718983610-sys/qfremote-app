@@ -750,7 +750,7 @@ Views.home = async function (view) {
   pay.innerHTML =
     rowHtml('key', '我的密钥', lic.hasKey ? (esc(lic.planName || '') + ' · ' + esc(lic.maskedKey || '')) : '尚未激活', 'profile') +
     rowHtml('cart', '购买密钥', '1 日 2 元 / 7 日 6 元 / 30 日 9.9 元 / 永久 18 元', 'purchase') +
-    rowHtml('monitor', '设备名额', `电脑 ${lic.slots ? lic.slots.pc : 0} / ${lic.slots && lic.slots.pcMax ? lic.slots.pcMax : 2} · 手机 ${lic.slots ? lic.slots.mobile : 0} / ${lic.slots && lic.slots.mobileMax ? lic.slots.mobileMax : 1} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
+    rowHtml('monitor', '设备名额', `电脑 ${lic.slots ? lic.slots.pc : 0} / ${lic.slots && lic.slots.pcMax ? lic.slots.pcMax : 2} · 手机 ${lic.slots ? lic.slots.mobile : 0} / ${lic.slots && lic.slots.mobileMax ? lic.slots.mobileMax : 2} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
     rowHtml('award', '积分与福利', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   bindDevRows(view);
@@ -5268,7 +5268,7 @@ Views.profile = async function (view) {
   const licStatusCls = /过期|失效|封禁|冻结/.test(lic.displayStatus || '') ? 'err' : ((/试用/.test(lic.displayStatus || '') || /试用/.test(lic.planName || '')) ? 'warn' : (lic.hasKey ? 'ok' : 'off'));
   const licDotCls = licStatusCls === 'err' ? 'dot6 off' : (licStatusCls === 'warn' ? 'dot6 warn' : 'dot6');
   const licPc = lic.slots ? (lic.slots.pc || 0) : 0, licPcMax = (lic.slots && lic.slots.pcMax) || 2;
-  const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = (lic.slots && lic.slots.mobileMax) || 1;
+  const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = (lic.slots && lic.slots.mobileMax) || 2;
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
     <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
     <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
@@ -5330,22 +5330,9 @@ Views.profile = async function (view) {
     const ln = $('#pfLoginName', view); if (ln) ln.textContent = p.username || '';
     const ni = $('#pfNick', view); if (ni && document.activeElement !== ni && ni.dataset.dirty !== '1') { ni.value = p.nickname || ''; ni.defaultValue = ni.value; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); } // IX-10 未保存不被刷新覆盖，defaultValue 为已保存基线
   };
-  const loadPfRecords = async () => {
-    const box = $('#pfRecords', view); if (!box) return;
-    const r = await api('/profile/mod/records');
-    if (r.status === 200 && r.json && r.json.ok) {
-      box.innerHTML = profileRecordsHtml(r.json.records || r.json.list || []);
-      box.querySelectorAll('[data-appeal]').forEach(b => { b.onclick = async () => {
-        const note = prompt('请输入申诉说明（最多 200 字）');
-        if (note == null) return;
-        const t = String(note).trim();
-        if ([...t].length > 200) { toast('申诉说明最多 200 字。', 'err'); return; }
-        const rr = await api('/profile/mod/' + encodeURIComponent(b.getAttribute('data-appeal')) + '/appeal', { method: 'POST', json: { note: t } });
-        if (rr.json && rr.json.ok) { toast('申诉已提交。', 'ok'); loadPfRecords(); }
-        else toast((rr.json && rr.json.msg) || PROFILE_BUSY_TEXT, 'err');
-      }; });
-    } else box.innerHTML = '<div class="statebox"><b>审核记录暂时不可用</b><p>请稍后重新加载本页。</p></div>';
-  };
+  // 审核记录已从个人资料页下线（站长令 2026-12-12）：个人资料页不显示、不拉取
+  // 审核记录；后台留痕与审核流程保留。此处不再请求 /profile/mod/records。
+  const loadPfRecords = async () => {};
   const submitProfileField = async (payload, out, kind) => {
     // 核对 D4 兜底：整体包 try/catch——api() 本身永不 reject，但提交瞬间视图
     // 拆除等非 api 异常也收口到定版繁忙文案，不留未处理 rejection。
@@ -5363,7 +5350,7 @@ Views.profile = async function (view) {
         const cat = (r.json && r.json.category) || '';
         out.innerHTML = `<div class="note err">${esc(kind === 'avatar' ? ('这个头像不能用：包含' + cat + '，请换一个') : ('这个昵称不能用：包含' + cat + '，请换一个'))}</div>`;
       }
-      loadPfRecords(); return !!r.json.applied;
+      return !!r.json.applied;
     } else if (r.status === 400 && r.json && r.json.msg) {
       out.innerHTML = `<div class="note err">${esc(r.json.msg)}</div>`;
     } else {
@@ -5398,7 +5385,6 @@ Views.profile = async function (view) {
   const avatarDelBtn = $('#pf-avatar-del', view);
   if (avatarDelBtn) avatarDelBtn.onclick = async () => { await submitProfileField({ avatar: null }, $('#pfAvatarOut', view), 'avatar'); };
   refreshMyProfile().then(me => pfRender(me));
-  loadPfRecords();
   if (S.isAdmin) { const pa = $('#pf-admin', view); if (pa) pa.onclick = () => navigate('admin'); }
   /* G8 深色切换绑定：开关点按即翻 theme，aria-checked 由 applyTheme 全局同步；
      P0-2 遗留双入口收敛：初绘按有效主题（壳手动优先）＋同步开关只读态。 */

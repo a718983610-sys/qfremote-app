@@ -183,14 +183,14 @@ const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !
     full.keyLifecycle === 'unactivated' && full.keyPlan === 'd1' && full.keyDurationHours === 24 &&
     full.serverRemainText === '未激活（自激活起 24 小时有效）');
   const dflt = lic.parseMe({ ok: true, hasKey: true, slots: { pc: 0, mobile: 0 } });
-  ok('I2_parseMe_defaults', dflt && dflt.slotsPcMax === 2 && dflt.slotsMobileMax === 1 &&
+  ok('I2_parseMe_defaults', dflt && dflt.slotsPcMax === 2 && dflt.slotsMobileMax === 2 &&
     dflt.keyLifecycle === null && dflt.keyPlan === null && dflt.keyDurationHours === null &&
     dflt.serverRemainText === null);
   const emptyRemain = lic.parseMe({ ok: true, remainText: '', slots: {} });
   const nullRemain = lic.parseMe({ ok: true, remainText: null });
   ok('I3_parseMe_remain_empty_null', emptyRemain && emptyRemain.serverRemainText === null &&
     nullRemain && nullRemain.serverRemainText === null &&
-    emptyRemain.slotsPcMax === 2 && emptyRemain.slotsMobileMax === 1);
+    emptyRemain.slotsPcMax === 2 && emptyRemain.slotsMobileMax === 2);
   const customMax = lic.parseMe({ ok: true, slots: { pc: 2, pcMax: 3, mobile: 1, mobileMax: 2 } });
   ok('I4_parseMe_custom_max', customMax && customMax.slotsPcMax === 3 && customMax.slotsMobileMax === 2);
 }

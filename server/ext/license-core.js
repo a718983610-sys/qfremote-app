@@ -53,13 +53,14 @@ function maskKey(str) {
 }
 function sha(s) { return crypto.createHash('sha256').update(String(s)).digest('hex'); }
 
-// ---------- 设备槽位（站长 2026-10-25 21:03 决策 #26 改定：一密钥可绑
-// 两台电脑＋一部手机，原为一台电脑） ----------
-// 存储形状：slots.pc＝设备码哈希数组（数组顺序＝绑定顺序，最早绑的在前），
-// slots.mobile＝单值哈希|null。旧存量 state.json 中 pc 为字符串/null，
-// 加载时由 migrateSlots 无损迁移（字符串→单元素数组、null→空数组）。
-const SLOT_CAPS = { pc: 2, mobile: 1 };
-function emptySlots() { return { pc: [], mobile: null }; }
+// ---------- 设备槽位（站长 2026-12-12 权益统一：普通会员一密钥可绑
+// 两台电脑＋两台移动设备（Android/iPhone/iPad 共 2）；Pro 不限（null=UNLIMITED），
+// 过期降级。原为两台电脑＋一部手机） ----------
+// 存储形状：slots.pc＝设备码哈希数组、slots.mobile＝设备码哈希数组
+// （数组顺序＝绑定顺序，最早绑的在前）。旧存量 state.json 中 pc/mobile
+// 为字符串/null，加载时由 migrateSlots 无损迁移（字符串→单元素数组、null→空数组）。
+const SLOT_CAPS = { pc: 2, mobile: 2 };
+function emptySlots() { return { pc: [], mobile: [] }; }
 function slotList(k, slot) {
   if (!k || !k.slots) return [];
   const v = k.slots[slot];
@@ -76,20 +77,20 @@ function migrateSlots(k) {
   const pc = k.slots.pc;
   if (!Array.isArray(pc)) { k.slots.pc = pc ? [pc] : []; changed = true; }
   else { const f = pc.filter(Boolean); if (f.length !== pc.length) { k.slots.pc = f; changed = true; } }
-  if (Array.isArray(k.slots.mobile)) { k.slots.mobile = k.slots.mobile[0] || null; changed = true; }
-  if (k.slots.mobile === undefined) { k.slots.mobile = null; changed = true; }
+  if (!Array.isArray(k.slots.mobile)) { k.slots.mobile = k.slots.mobile ? [k.slots.mobile] : []; changed = true; }
+  else { const mf = k.slots.mobile.filter(Boolean); if (mf.length !== k.slots.mobile.length) { k.slots.mobile = mf; changed = true; } }
   return changed;
 }
 function slotAdd(k, slot, hash) {
   migrateSlots(k);
-  if (slot === 'mobile') { k.slots.mobile = hash; return; }
+  if (slot === 'mobile') { if (!k.slots.mobile.includes(hash)) k.slots.mobile.push(hash); return; }
   if (!k.slots.pc.includes(hash)) k.slots.pc.push(hash);
 }
 // 换绑替换（#26 红线）：同类槽位中最早绑定的那台被替换，新设备追加到
-// 绑定顺序末尾；mobile 单值直接替换。返回被替换设备的哈希。
+// 绑定顺序末尾；mobile 与 pc 同构（数组）。返回被替换设备的哈希。
 function slotReplaceEarliest(k, slot, hash) {
   migrateSlots(k);
-  if (slot === 'mobile') { const old = k.slots.mobile; k.slots.mobile = hash; return old; }
+  if (slot === 'mobile') { const old = k.slots.mobile.length ? k.slots.mobile[0] : null; k.slots.mobile = k.slots.mobile.slice(1); k.slots.mobile.push(hash); return old; }
   const old = k.slots.pc.length ? k.slots.pc[0] : null;
   k.slots.pc = k.slots.pc.slice(1); k.slots.pc.push(hash);
   return old;
@@ -481,7 +482,7 @@ function createLicenseCore(opts) {
       // 算满 N×24 小时。已激活密钥的既有计时/暂停/叠加口径不变。
       expiresBaseMs: null, activatedAt: null, extraDays: 0,
       pausedAccumMs: 0, pauseStartMs: null, remainingSecAtRecycle: null,
-      slots: { pc: [], mobile: null }, everBanned: false, transferredOnce: false, // #26：pc 哈希数组（容量 2）、mobile 单值（容量 1）
+      slots: { pc: [], mobile: [] }, everBanned: false, transferredOnce: false, // #26 统一：pc/mobile 均为哈希数组（容量各 2，Pro 不限）
       orderId: (meta && meta.orderId) || null, issuedBy: (meta && meta.actor) || 'system',
       revokedReason: null, revokedBanId: null,
     };
@@ -553,7 +554,7 @@ function createLicenseCore(opts) {
       lifecycle: 'unactivated', link: 'normal', timing: 'none',
       expiresBaseMs: null, activatedAt: null, extraDays: 0,
       pausedAccumMs: 0, pauseStartMs: null, remainingSecAtRecycle: null,
-      slots: { pc: [], mobile: null }, everBanned: false, transferredOnce: false,
+      slots: { pc: [], mobile: [] }, everBanned: false, transferredOnce: false,
       orderId: null, issuedBy: actor,
       revokedReason: null, revokedBanId: null,
       unbound: true, generatedBy: actor, generatedAt: now, claimedBy: null, claimedAt: null,
@@ -652,7 +653,7 @@ function createLicenseCore(opts) {
       const wasLifecycle = k.lifecycle;
       k.lifecycle = 'revoked'; k.revokedReason = 'admin-reclaim'; k.revokedBanId = null;
       k.revokedAt = now; k.revokedBy = actor; k.timing = 'exhausted'; k.pauseStartMs = null;
-      k.slots = { pc: [], mobile: null };
+      k.slots = { pc: [], mobile: [] };
       for (const t of state.transfers) {
         if (t.status === 'pending' && t.keyId === k.id) endTransfer(t, 'key-expired', 'key-reclaimed', now);
       }
@@ -722,7 +723,7 @@ function createLicenseCore(opts) {
     if (target) {
       slotAdd(target, slot, deviceHash);
       try { save(); } catch (err) {
-        if (slot === 'mobile') target.slots.mobile = null;
+        if (slot === 'mobile') target.slots.mobile = target.slots.mobile.filter((h) => h !== deviceHash);
         else target.slots.pc = target.slots.pc.filter((h) => h !== deviceHash);
         throw err;
       }
@@ -734,7 +735,7 @@ function createLicenseCore(opts) {
       if (slotCount({ slots: acct.trialSlots }, slot) >= cap) return { ok: false, code: 'G3', slot, trial: true };
       slotAdd({ slots: acct.trialSlots }, slot, deviceHash);
       try { save(); } catch (err) {
-        if (slot === 'mobile') acct.trialSlots.mobile = null;
+        if (slot === 'mobile') acct.trialSlots.mobile = acct.trialSlots.mobile.filter((h) => h !== deviceHash);
         else acct.trialSlots.pc = acct.trialSlots.pc.filter((h) => h !== deviceHash);
         throw err;
       }
@@ -1295,8 +1296,8 @@ function createLicenseCore(opts) {
     }
     const wasActivated = trialKey.convertedWasActivated != null ? !!trialKey.convertedWasActivated : true;
     if (!slotAnyBound(nk)) {
-      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: trialKey.slots.mobile || null };
-      if (inherited.pc.length || inherited.mobile) {
+      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: slotList(trialKey, 'mobile').slice() };
+      if (inherited.pc.length || inherited.mobile.length) {
         nk.slots = inherited;
         appendLine(bansLog, { ev: 'trial-card-swapped', oldKeyId: trialKey.id, newKeyId: nk.id, username, inheritedSlots: { pc: slotCount(trialKey, 'pc'), mobile: slotCount(trialKey, 'mobile') }, at: now, recovered: true });
       }
@@ -1331,7 +1332,7 @@ function createLicenseCore(opts) {
     const trialKey = activeKeys(username, now).find((k) => k.plan === 'trial');
     if (trialKey && source === 'paid') {
       migrateSlots(trialKey);
-      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: trialKey.slots.mobile || null }; // #26：pc 承继整个哈希数组（最多 2 台）
+      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: slotList(trialKey, 'mobile').slice() }; // #26 统一：pc/mobile 均承继整个哈希数组（各最多 2 台）
       const wasActivated = trialKey.lifecycle === 'activated';
       trialKey.lifecycle = 'revoked'; trialKey.revokedReason = 'trial-converted'; trialKey.timing = 'exhausted';
       // 门一 F2：换卡链接与激活快照在 issueKey 之前落位，随其首个 save 一并
@@ -1495,7 +1496,7 @@ function createLicenseCore(opts) {
     if (k.transferredOnce) return { ok: false, code: 'TRANSFER_USED', msg: '该密钥已转赠过一次。' };
     if (k.lifecycle === 'expired' || k.lifecycle === 'revoked' || (k.expiresBaseMs && effectiveExpiry(k, now) <= now)) return { ok: false, code: 'KEY_EXPIRED', msg: '密钥已过期。' };
     // 接受瞬间才转移（17:11 定版）：此刻才改归属、回未激活、清空槽位、置已转赠标记
-    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: null }; // #26：槽位清空＝pc 空数组＋mobile 空值
+    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: [] }; // #26 统一：槽位清空＝pc/mobile 均空数组
     if (k.lifecycle === 'activated') k.lifecycle = 'unactivated';
     t.status = 'done'; t.endReason = 'accepted'; t.decidedAt = now;
     ensureAccount(username, now, {});
@@ -1627,7 +1628,7 @@ function createLicenseCore(opts) {
     if (activeBansFor(pending.from, now).length) return { ok: false, code: 'SENDER_BANNED', msg: '转出账号当前状态异常，该密钥暂时无法领取。' };
     // 领取瞬间才转移（17:11/17:23）：此刻才改归属、回未激活、清空槽位、置已转赠标记
     const fromUser = pending.from;
-    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: null }; // #26：槽位清空＝pc 空数组＋mobile 空值
+    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: [] }; // #26 统一：槽位清空＝pc/mobile 均空数组
     if (k.lifecycle === 'activated') k.lifecycle = 'unactivated';
     pending.status = 'done'; pending.endReason = 'accepted'; pending.decidedAt = now; pending.claimMethod = 'key-string';
     ensureAccount(username, now, {});
@@ -1768,7 +1769,7 @@ function createLicenseCore(opts) {
     const proUntilRaw = acct ? (acct.proUntil ?? acct.proExpiresMs ?? null) : null;
     const proUntil = (typeof proUntilRaw === 'number' && Number.isFinite(proUntilRaw)) ? proUntilRaw : null;
     const proActive = !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
-    const entitlement = { proActive, proUntil, pcMax: proActive ? null : 2, mobileMax: proActive ? null : 2 };
+    const entitlement = { proActive, proUntil, pcMax: proActive ? null : SLOT_CAPS.pc, mobileMax: proActive ? null : SLOT_CAPS.mobile };
     return {
       username, projectName: 'QFRemote',
       planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名

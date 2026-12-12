@@ -39,11 +39,12 @@ test('paid pc: first two devices reserve slots, third is G3, repeat is idempoten
   assert.equal(ev(reopened, 'paiduser1', 'dev-4').code, 'G3');
 });
 
-test('paid mobile: cap 1, second mobile device is G3', (t) => {
+test('paid mobile: cap 2, third mobile device is G3', (t) => {
   const { lic } = fixture(t);
   paidUser(lic, 'paiduser2');
   assert.equal(ev(lic, 'paiduser2', 'phone-1', 'mobile').allow, true);
-  const r = ev(lic, 'paiduser2', 'phone-2', 'mobile');
+  assert.equal(ev(lic, 'paiduser2', 'phone-2', 'mobile').allow, true);
+  const r = ev(lic, 'paiduser2', 'phone-3', 'mobile');
   assert.equal(r.allow, false); assert.equal(r.code, 'G3');
   assert.equal(ev(lic, 'paiduser2', 'phone-1', 'mobile').allow, true);
 });
