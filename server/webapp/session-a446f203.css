@@ -64,7 +64,7 @@
 
   /* 材质（玻璃渐变已删：实色表面＋边框层级；backdrop blur 关）
      S-073：--glass-* 是语义 token（不复制基础字面量，现已用 var 别名指向全局
-     --surface-*/--border/--shadow-none，定性为语义层，保留）。 */
+     --surface-*、--border、--shadow-none，定性为语义层，保留）。 */
   --glass-bg: var(--surface-3);
   --glass-bd: var(--border);
   --glass-inner: var(--shadow-none);
@@ -123,7 +123,7 @@
   --dur-2: var(--d3); /* 列表/弹窗 170ms */
   --dur-3: var(--d4); /* 抽屉 210ms */
   --dur-4: var(--d5); /* 页面 250ms */
-  /* S-073：--ease-*/--safe-*/--font-*/--sp-1 自引用已删（成环后计算值为空、
+  /* S-073：--ease-*、--safe-*、--font-*、--sp-1 自引用已删（成环后计算值为空、
      实为继承 :root 值），删之不改变计算值；--dur-* 是非自引用别名（var(--d2..d5)），保留。 */
 }
 
@@ -1875,8 +1875,9 @@
 /* 正式版补充 3：预热框原地升格（iframe 一换父节点即被浏览器重载，影子 rig 微实测证实，
    故收编不移动节点：永驻 body 的预热框只改类名与几何升格为会话框；会话层在升格期
    转透明让位，暗色画布底由同级背板承担，浮层 chrome 仍在层内居上）。 */
-.qf-session-frame{ position:fixed; z-index:1; border:0; background:transparent; }
-.qf-session-backdrop{ position:fixed; inset:0; z-index:0; background: var(--dark-surface-0); }
+/* 图位补拍实测：帧/背板须压过壳层（side z50/top z60000/bnav z50000），否则会话画面被侧栏顶栏遮挡；仍低于会话层 z80000 的浮层 chrome。 */
+.qf-session-frame{ position:fixed; z-index:62000; border:0; background:transparent; }
+.qf-session-backdrop{ position:fixed; inset:0; z-index:61000; background: var(--dark-surface-0); }
 .qf-session-layer.qf-ext{ background:transparent; }
 .qf-session-layer.qf-ext .viewer{ background:transparent; }
 .qf-session-layer.qf-ext .sv-stage{ background:transparent; }
