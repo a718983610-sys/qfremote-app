@@ -112,3 +112,80 @@ test('switching conversations keeps separate in-memory drafts', async ({ page })
   });
   expect(result).toEqual({ afterSwitch: '', restored: 'draft A', b: 'draft B' });
 });
+
+/* QFR-WEB-244-R02 QA02：真实按钮/键盘交互，不只调用内部导航函数 */
+test('QA drawer: real burger, menu item keeps open, scrim and Escape close at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await signedIn(page);
+  await page.locator('#burgerBtn').click();
+  await expect(page.locator('#drawer')).toHaveClass(/open/);
+  await expect(page.locator('#burgerBtn')).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('#drawer [data-nav="devices"]').click();
+  await expect(page.locator('#view h1')).toContainText('设备');
+  await expect(page.locator('#drawer')).toHaveClass(/open/); // 历史规格：点项不自动收起
+  await page.locator('#drawerScrim').click({ position: { x: 380, y: 400 } });
+  await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+  await page.locator('#burgerBtn').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+  await expect(page.locator('#burgerBtn')).toBeFocused();
+});
+
+test('QA drawer: crossing to desktop width closes drawer without residue (D03/E13)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await signedIn(page);
+  await page.locator('#burgerBtn').click();
+  await expect(page.locator('#drawer')).toHaveClass(/open/);
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+});
+
+test('QA account menu: items readable (not white-on-white) and Escape closes menu first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await signedIn(page);
+  await page.locator('#acctChip').click();
+  const item = page.locator('#acctMenu button, #acctMenu a').first();
+  await expect(item).toBeVisible();
+  const color = await item.evaluate((el) => getComputedStyle(el).color);
+  expect(color).not.toBe('rgb(255, 255, 255)');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#acctMenu')).not.toHaveClass(/open/);
+});
+
+test('QA search: empty and unmatched queries do not navigate (V01)', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 }); await signedIn(page);
+  const before = await page.evaluate(() => location.hash);
+  await page.locator('#topSearchIn').fill('   ');
+  await page.locator('#topSearchIn').press('Enter');
+  await expect(page.locator('#toasts')).toContainText('请输入要搜索的功能');
+  expect(await page.evaluate(() => location.hash)).toBe(before);
+  await page.locator('#topSearchIn').fill('不存在的功能xyz');
+  await page.locator('#topSearchIn').press('Enter');
+  await expect(page.locator('#toasts')).toContainText('未找到相关功能');
+  expect(await page.evaluate(() => location.hash)).toBe(before);
+});
+
+test('QA modal: nested dialogs, real Escape closes only top layer (M03)', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 }); await signedIn(page);
+  await page.evaluate(() => {
+    showModal('一层', '<p>a</p>', [{ label: '下一步', primary: true, onClick: () => showModal('二层', '<p>b</p>', [{ label: '关' }]) }]);
+  });
+  await page.locator('#modalRoot .mops .btn').click();
+  await expect(page.locator('#modalRoot .mask')).toHaveCount(1);
+  await expect(page.locator('#modalRoot .modal h3')).toContainText('二层');
+  await page.evaluate(() => showModal('三层', '<p>c</p>', [{ label: '关' }]));
+  await expect(page.locator('#modalRoot .mask')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modalRoot .mask')).toHaveCount(1);
+  await expect(page.locator('#modalRoot .modal h3')).toContainText('二层');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modalRoot .mask')).toHaveCount(0);
+});
+
+test('QA service state: starts unknown, not fake-healthy (V02)', async ({ page }) => {
+  await page.route('**/api/**', (r) => fulfill(r, { ok: false }, 503));
+  await page.goto(base);
+  // 登录页无顶栏时跳过；有壳时状态不得在未验证前显示服务正常
+  const svc = page.locator('#svcState');
+  if (await svc.count()) await expect(svc).not.toContainText('服务正常');
+});
