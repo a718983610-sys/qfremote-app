@@ -44,6 +44,7 @@ jobs:
           policy_dir="$(mktemp -d)"
           javac -d "$policy_dir" android-app/android/buildSrc/src/main/java/qfremote/build/AppArtifactPolicy.java tools/android-artifact-policy/PolicyCheck.java
           java -cp "$policy_dir" PolicyCheck
+          python3 tools/android-artifact-policy/signature_entries.py
 
       - name: Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -148,6 +149,9 @@ jobs:
           python3 - <<'PY' | tee "$OUT/apk-structure.txt"
           import json, os, re, struct, zipfile
           from pathlib import Path
+          import sys
+          sys.path.insert(0, 'tools/android-artifact-policy')
+          from signature_entries import forbidden_entries
           apk = Path(os.environ['APK'])
           badging = (apk.parent / 'aapt-badging.txt').read_text()
           package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
@@ -155,7 +159,7 @@ jobs:
           with zipfile.ZipFile(apk) as archive:
               assert archive.testzip() is None
               entries = [name for name in archive.namelist() if name.upper().startswith('META-INF/')]
-              forbidden = [name for name in entries if re.search(r'\.(RSA|DSA|EC|SF|MF)$', name, re.I)]
+              forbidden = forbidden_entries(archive.namelist())
               assert not forbidden, f'Signature entries found: {forbidden}'
           (apk.parent / 'meta-inf.txt').write_text('\n'.join(entries) + '\n')
           data = apk.read_bytes()
@@ -209,6 +213,8 @@ jobs:
             unsigned-evidence/build-channel.json
             unsigned-evidence/apk-structure.txt
             unsigned-evidence/apksigner-exit.txt
+            unsigned-evidence/apksigner-print-certs.txt
+            unsigned-evidence/apksigner-verbose.txt
             unsigned-evidence/aapt-badging.txt
             unsigned-evidence/meta-inf.txt
           if-no-files-found: error
