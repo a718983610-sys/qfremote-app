@@ -140,7 +140,7 @@
     </div>
 
     <button class="btn" id="go">注册</button>
-    <div class="agree">注册即代表同意《<a id="lnkTerms" href="/terms#agreement" target="_blank" rel="noopener">用户协议</a>》与《<a id="lnkPrivacy" href="/terms#privacy" target="_blank" rel="noopener">隐私说明</a>》</div>
+    <div class="agree">注册即代表同意《<a id="lnkTerms" href="/terms" target="_blank" rel="noopener">用户协议</a>》与《<a id="lnkPrivacy" href="/privacy" target="_blank" rel="noopener">隐私说明</a>》</div>
     <div class="res" id="res"></div>
     <a class="buykey" href="/purchase" style="display:block;text-align:center;background:#000000;color:#fff;font-size:14px;font-weight:600;border-radius:9px;padding:11px 6px;margin-top:14px;text-decoration:none">购买密钥</a>
     <div style="text-align:center;padding-top:8px"><a class="qk" href="/license/status" style="color:#09090B;font-size:13.5px;text-decoration:none">查询密钥</a></div>
@@ -151,11 +151,11 @@
 </div>
 
 <script>
-  // 协议页在控制台（同源 /terms）；经 8444 直连打开本页时，改指同主机的 8443。
+  // 协议/隐私为独立直达页（同源 /terms、/privacy）；经 8444 直连打开本页时，改指同主机的 8443 同名路径。
   if (location.port === '8444') {
-    var tBase = location.protocol + '//' + location.hostname + ':8443/terms';
-    document.getElementById('lnkTerms').href = tBase + '#agreement';
-    document.getElementById('lnkPrivacy').href = tBase + '#privacy';
+    var pBase = location.protocol + '//' + location.hostname + ':8443';
+    document.getElementById('lnkTerms').href = pBase + '/terms';
+    document.getElementById('lnkPrivacy').href = pBase + '/privacy';
   }
   var res = document.getElementById('res');
   var btn = document.getElementById('go');
