@@ -1330,6 +1330,16 @@ function routeNavName(name) {   // 沿父级链找导航归属（防环）
   return cur || name;
 }
 function applyRouteTitle(name) { try { document.title = routeMeta(name).title + ' · QFRemote 控制台'; } catch (e) {} }
+/* UX-05 深链接（站长 2026-12-12 批准）：冷启动带明确业务 hash 时登录后恢复目标；
+   无 hash/未知/未登录页仍落首页。只认注册表内业务路由，参数原样保留（不含凭据类字段）。 */
+const _DEEP_EXCLUDE = { home: 1, login: 1, register: 1, gate: 1 };
+let _pendingDeepLink = (() => {
+  const h = location.hash || '';
+  const name = h.slice(1).split('/')[0];
+  return (name && ROUTES[name] && !_DEEP_EXCLUDE[name]) ? h : null;
+})();
+function _takeDeepLink() { const h = _pendingDeepLink; _pendingDeepLink = null; return h || '#home'; }
+function _landAfterLogin() { location.hash = _takeDeepLink(); showShell(); }
 /* ===== P7-016 好友申请角标：模块级状态 ===== */
 let friendReqCount = -1;   // -1 未知/隐藏；>=0 最近一次确认的待处理申请数
 let badgeEpoch = 0;        // 角标数据代次，用于丢弃过期回包
@@ -1381,7 +1391,7 @@ window.addEventListener('focus', () => { refreshFriendBadge(false).catch(() => {
 
 function navBtn(item, activeRoute, cls) {
   const base = cls === undefined ? 'nav' : cls;
-  return `<button class="${base}${item.route === activeRoute ? ' on' : ''}" data-nav="${item.route}">${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</button>`;
+  return `<button class="${base}${item.route === activeRoute ? ' on' : ''}" data-nav="${item.route}" title="${item.label}" aria-label="${item.label}">${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</button>`;
 }
 function menu34Html(activeRoute, cls) {
   return MENU34.map(i => navBtn(i, activeRoute, cls)).join('') +
@@ -1712,7 +1722,7 @@ Views.login = function (root, extra) {
     try { r = await doLogin(uname, $('#li-pass', root).value, remChecked); }
     catch (e) { r = { ok: false, msg: '登录未完成，请稍后再试。' }; }
     finally { _restoreEntrances(); }   // P0-1 成功/失败/异常一律恢复全部入口
-    if (!root.isConnected || !document.getElementById('loginForm')) { if (r.ok) { location.hash = '#home'; showShell(); } return; }
+    if (!root.isConnected || !document.getElementById('loginForm')) { if (r.ok) _landAfterLogin(); return; }
     if (r.ok) {
       LoginPrefs.save({ rem: remChecked, saveCred: saveChecked });
       if (saveChecked) SavedCred.save(uname); else SavedCred.clear();
@@ -1721,8 +1731,7 @@ Views.login = function (root, extra) {
     if (r.ok) {
       const gate = gateFor(S.license);
       if (gate) { showAuth('gate', gate); return; }
-      location.hash = '#home';           // #32：登录成功默认落点恒为新首页
-      showShell();
+      _landAfterLogin();           // UX-05：有明确深链接恢复目标，无则落首页
       toast('登录成功，欢迎回来。', 'ok');
     } else if (r.frozen && fz) {
       // 账号冻结提示（与垫片冻结弹窗同口径）：写明原因＋申诉入口＋客服指引，
@@ -5620,7 +5629,7 @@ Views.purchase = async function (view, param, _s, opts) {
   let timer = null;
   const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
 
-  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">一个密钥可绑定两台电脑与一台手机；购买付费密钥后同时开通网页版。点开任一套餐即可在本页付款，付款后提交账单截图等待审核。</p>'}
+  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">一个密钥可绑定两台电脑与一台手机；购买付费密钥后同时开通网页版。点开套餐查看信息，确认后点击购买创建订单，再在本页付款，付款后提交账单截图等待审核。</p>'}
     ${guest ? '' : '<p style="margin-bottom:14px"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
     <div class="planlist" id="purList">${PLANS.map(p => {
@@ -5662,7 +5671,7 @@ Views.purchase = async function (view, param, _s, opts) {
         if (st && st.order && st.order.status === 'pending_pay') {
           st.order = Object.assign({}, st.order, { status: 'expired', statusText: '已过期', remainingSec: 0 });
           renderDrawer(planId);
-          toast('订单已过期，请重新展开套餐创建新订单。', 'warn');
+          toast('订单已过期，请重新点击购买创建新订单。', 'warn');
         }
         return false; // B03：已到期，不再调度
       }
@@ -5684,10 +5693,21 @@ Views.purchase = async function (view, param, _s, opts) {
       return;
     }
     const st = byPlan[planId];
-    if (!st) { dr.innerHTML = '<div class="skel" style="height:60px"></div><p class="ordnote" style="color:var(--sub)">正在创建订单…</p>'; return; }
+    if (!st) {
+      // UX-52（站长批准）：展开只看信息，明确点「购买」才创建订单
+      if (ensureOrderFlights[planId]) { dr.innerHTML = '<div class="skel" style="height:60px"></div><p class="ordnote" style="color:var(--sub)">正在创建订单…</p>'; return; }
+      dr.innerHTML = `<div class="note blue" style="margin:0 0 10px"><b>${esc(plan.name)}</b> · ¥${esc(plan.amt)} · ${esc(plan.desc)}。点击购买后创建订单（保留 15 分钟），再扫码付款并提交账单截图审核。仅展开查看不会创建订单。</div>
+        <div class="drawerops"><button class="btn" data-act="buy">购买${esc(plan.name)}</button><button class="btn grey" data-act="leave">收起</button></div>`;
+      const buyBtn = dr.querySelector('[data-act="buy"]');
+      if (buyBtn) buyBtn.onclick = () => { buyBtn.disabled = true; buyBtn.textContent = '正在创建订单…'; ensureOrder(planId); };
+      bindDrawerOps(planId);
+      return;
+    }
     if (st.error) {
       dr.innerHTML = `<div class="note err" style="margin:0">${esc(st.error)}</div>
-        <div class="drawerops"><button class="btn grey" data-act="leave">取消</button></div>`;
+        <div class="drawerops"><button class="btn" data-act="buy-retry">重新购买</button><button class="btn grey" data-act="leave">取消</button></div>`;
+      const rb = dr.querySelector('[data-act="buy-retry"]');
+      if (rb) rb.onclick = () => { delete byPlan[planId]; ensureOrder(planId); };
       bindDrawerOps(planId);
       return;
     }
@@ -5718,7 +5738,7 @@ Views.purchase = async function (view, param, _s, opts) {
     }
     const deadline = o.payDeadline || (Date.now() + (Number(o.remainingSec) || 0) * 1000);
     if (deadline <= Date.now()) {
-      dr.innerHTML = `<div class="note err" style="margin:0 0 10px">该订单已过期，二维码与提交已停用。请收起后重新展开套餐创建新订单，不要再扫码付款。</div>
+      dr.innerHTML = `<div class="note err" style="margin:0 0 10px">该订单已过期，二维码与提交已停用。请收起后重新点击购买创建新订单，不要再扫码付款。</div>
         <div class="drawerops"><button class="btn grey" data-act="leave">收起</button><button class="btn sm ghost" data-act="orders">查看我的订单</button></div>`;
       bindDrawerOps(planId);
       return;
@@ -5881,8 +5901,8 @@ Views.purchase = async function (view, param, _s, opts) {
       delete byPlan[planId]; // 缓存订单已过期：作废重建，不再展示旧二维码
     }
     if (ensureOrderFlights[planId]) { renderDrawer(planId); return; } // 批A-W3-F1：在飞期间重复进入只渲染加载态，不二次建单
-    renderDrawer(planId); // 加载态
     ensureOrderFlights[planId] = true;
+    renderDrawer(planId); // 加载态（UX-52 flight 先置位，信息分支据此显创建中）
     try {
       const r = await api('/license/api/pay/orders', { method: 'POST', json: { plan: planId, method: 'wechat' } });
       if (r.json && r.json.ok && r.json.order) byPlan[planId] = { order: r.json.order, pay: r.json.pay || null };
@@ -5901,7 +5921,7 @@ Views.purchase = async function (view, param, _s, opts) {
       selectionGen++; // B02：每次展开/收起都推进代次
       if (expanded === pid) { expanded = null; stopTimer(); paintHeads(); return; }
       expanded = pid; stopTimer(); paintHeads(); // B03：切套餐先停旧计时器
-      if (guest) renderDrawer(pid); else ensureOrder(pid);
+      renderDrawer(pid); // UX-52：展开不建单；已有订单直接展示，无订单显示信息+购买钮
     };
   });
 
@@ -6736,11 +6756,10 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     S.auth = 'out'; // 与 doLogout 落点一致：本页即已登出态，不留 'unknown'
     showAuth('login', { notice: '您已退出登录。' });
    } else if (cache && cache.user && cache.at && Date.now() - cache.at < 7*86400000) {
-    // 进门不挡：先按缓存渲染壳，校验在后台进行；冷进入恒落首页，不再恢复上次视图（2026-10-26 站长令）
+    // 进门不挡：先按缓存渲染壳，校验在后台进行；UX-05 明确深链接恢复目标，无链接落首页
     S.auth = 'in'; S.user = cache.user; S.displayName = cache.displayName || cache.user;
     S.isAdmin = false; S.license = null; S.points = null; // 第三批#17 缓存不授信，待 stats 实查
-    location.hash = '#home';
-    showShell();
+    _landAfterLogin();
     const _bootUser = S.user, _bootHadLic = !!S.license, _bootHadStats = !!S.stats;
     checkSession(true, { noDied: true }).then(ok => {
       if (!ok) showAuth('login', { notice: '登录状态已失效，请重新登录。' });
@@ -6752,6 +6771,6 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     // 旧 bootGen 守卫会把本次结果误判迟到，showAuth/showShell 均不执行，永久卡「正在加载控制台」。
     // 改以界面是否已被处置（authRoot/shellRoot 已显，如 gate/login/register/壳）+ 当前 auth 状态判定。
     const _bootSettled = () => { const a = document.getElementById('authRoot'), sh = document.getElementById('shellRoot'); return !!((a && !a.hidden) || (sh && !sh.hidden)); };
-    checkSession(true).then(ok => { if (_bootSettled()) return; if (ok && S.auth === 'in') { location.hash = '#home'; showShell(); } else if (S.auth !== 'in' && !BanLock.active()) showAuth('login'); }).catch(() => { if (!_bootSettled() && S.auth !== 'in' && !BanLock.active()) showAuth('login'); });   // P2-4 异常落登录表单
+    checkSession(true).then(ok => { if (_bootSettled()) return; if (ok && S.auth === 'in') { _landAfterLogin(); } else if (S.auth !== 'in' && !BanLock.active()) showAuth('login'); }).catch(() => { if (!_bootSettled() && S.auth !== 'in' && !BanLock.active()) showAuth('login'); });   // P2-4 异常落登录表单
   }
 })();

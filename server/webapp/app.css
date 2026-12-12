@@ -378,3 +378,25 @@ table th:first-child,table td:first-child{white-space:normal}
 .profile-head{gap:var(--sp-3)}
 .cht-read{white-space:normal;text-align:right}
 }
+
+/* ===== D3 桌面分栏/导航轨（站长 2026-12-12 批准） ===== */
+/* 窄桌面 761–1023：导航轨（图标栏），同一菜单同一选中态，窗口变化不重载业务页 */
+@media(min-width:761px) and (max-width:1023px){
+  .side{width:76px;flex-basis:76px;padding:18px 10px 14px;align-items:center}
+  .side .brand{justify-content:center;padding:2px 0 14px}
+  .side .brand>span:last-child,.side .sideidtx,.side .gtitle,.side .sidefoot{display:none}
+  .side .sideid{justify-content:center;padding:8px}
+  .side .sidenav{align-items:center;width:100%}
+  .side .nav{justify-content:center;padding:11px 0;gap:0}
+  .side .nav>span{display:none}
+  .side .nav svg.ic{width:22px;height:22px}
+  .main{padding-left:calc(var(--sp-5) + var(--safe-l));padding-right:calc(var(--sp-5) + var(--safe-r))}
+  .top{margin-left:calc(-1 * (var(--sp-5) + var(--safe-l)));margin-right:calc(-1 * (var(--sp-5) + var(--safe-r)));padding-left:calc(var(--sp-5) + var(--safe-l));padding-right:calc(var(--sp-5) + var(--safe-r))}
+}
+/* 宽桌面 ≥1280 分栏：套餐双列（展开项通栏）、聊天列表/会话比例、内容列放宽 */
+@media(min-width:1280px){
+  .main{max-width:1320px}
+  .planlist{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .planitem.open{grid-column:1/-1}
+  .chatwrap{grid-template-columns:360px 1fr !important}
+}
