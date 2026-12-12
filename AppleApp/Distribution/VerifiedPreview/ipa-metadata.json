@@ -1,0 +1,17 @@
+{
+  "fileName": "QFRemoteApple-unsigned.ipa",
+  "sizeBytes": 3508241,
+  "sha256": "e9ef2b046b1252c9715e75af063cf3919c375409d8d1fa4438ddae4ea5a28466",
+  "version": "3.0.0",
+  "buildNumber": "1",
+  "minimumSystem": "16.0",
+  "supportedDevices": [
+    "iPhone",
+    "iPad"
+  ],
+  "infoPlistSHA256": "f48adffddc76a2aeed193010130c18fed616e1541801291ccbfec1a36dcc292c",
+  "classification": "UNSIGNED_VALIDATION_CANDIDATE",
+  "altStoreDeviceRecognition": "NOT_RUN",
+  "published": false,
+  "gitCommit": "63740b8c8eac349acabbf4462a4d8b7c4d82d08b"
+}

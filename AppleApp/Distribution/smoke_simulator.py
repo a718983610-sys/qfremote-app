@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Launch installed unsigned simulator builds, never a physical iPhone/iPad."""
+from pathlib import Path
+import json
+import plistlib
+import subprocess
+import sys
+
+app, output = map(Path, sys.argv[1:3])
+output.mkdir(exist_ok=True, parents=True)
+plist = plistlib.loads((app / "Info.plist").read_bytes())
+if "iPhoneSimulator" not in plist.get("CFBundleSupportedPlatforms", []):
+    raise ValueError("smoke requires an iPhoneSimulator product")
+def sim(*args, seconds=150):
+    return subprocess.run(["xcrun", "simctl", *args], check=True, text=True, capture_output=True, timeout=seconds).stdout
+
+devices = json.loads(sim("list", "devices", "available", "-j"))["devices"]
+iphoneos = [r for r in sorted(devices, reverse=True) if ".iOS-" in r]
+available = [d for r in iphoneos for d in devices[r] if d.get("isAvailable")]
+results = {}
+for model in ("iPhone", "iPad"):
+    d = next((d for d in available if d["name"].startswith(model)), None)
+    if d is None:
+        results[model] = {"status": "NOT_RUN", "reason": "no installed simulator device"}
+        continue
+    sim_id = d["udid"]
+    name = d["name"]
+    started = d.get("state") == "Shutdown"
+    try:
+        if started:
+            sim("boot", sim_id)
+        sim("bootstatus", sim_id, "-b", seconds=220)
+        sim("install", sim_id, str(app))
+        launched = sim("launch", "--terminate-running-process", sim_id, plist["CFBundleIdentifier"])
+        screenshot = output / f"{model}-launch.png"
+        sim("io", sim_id, "screenshot", str(screenshot))
+        results[model] = {"status":"LAUNCH_COMMAND_COMPLETED", "simulator":name,
+                          "launch":launched.strip(), "screenshot":screenshot.name,
+                          "note":"No UI assertion or performance measurement."}
+    except (subprocess.SubprocessError, OSError) as error:
+        results[model] = {"status":"FAIL", "simulator":name,
+                          "reason":str(error), "stderr":str(getattr(error, "stderr", "") or "")[-500:]}
+    finally:
+        if started:
+            try: sim("shutdown", sim_id)
+            except (subprocess.SubprocessError, OSError): pass
+with (output / "simulator-launch.json").open("x", encoding="utf-8") as f:
+    json.dump(results, f, indent=2, ensure_ascii=False)
+print(json.dumps(results, indent=2, ensure_ascii=False))
+if not all(x["status"] == "LAUNCH_COMMAND_COMPLETED" for x in results.values()):
+    sys.exit(1)

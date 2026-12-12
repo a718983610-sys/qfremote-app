@@ -1,0 +1,6 @@
+{
+  "plistPath": "Payload/QFRemoteApple.app/Info.plist",
+  "versionKey": "CFBundleShortVersionString",
+  "minimumSystemKey": "MinimumOSVersion",
+  "sourceReference": "APPLE-P8 producer: actual archived top-level iPhoneOS app Info.plist"
+}
