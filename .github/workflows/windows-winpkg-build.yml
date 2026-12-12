@@ -1,0 +1,96 @@
+name: Windows installer build + package profile check
+on:
+  push:
+    branches: ['ci/parent-winpkg-build-20261212']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  winpkg-build:
+    if: github.repository == 'a718983610-sys/qfremote-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install makensis / 7z / wine
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis p7zip-full wine64 file
+          makensis -VERSION
+          7z | head -2
+      - name: Install windows dependencies
+        working-directory: windows
+        run: npm ci --no-audit --no-fund
+      - name: Build win-unpacked payload
+        working-directory: windows
+        run: |
+          node tools/gen_build_info.js
+          npx electron-builder --win --dir --x64
+          ls dist/win-unpacked | head
+          file dist/win-unpacked/QFRemote.exe
+      - name: Fetch nsis7z plugin (electron-builder nsis resources)
+        run: |
+          mkdir -p /tmp/plugins /tmp/nsis-res
+          curl -fsSL -o /tmp/nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+          7z x -y -o/tmp/nsis-res /tmp/nsis.7z >/dev/null
+          find /tmp/nsis-res -name nsis7z.dll -exec ls -l {} \;
+          cp "$(find /tmp/nsis-res -path '*x64-unicode*' -name nsis7z.dll | head -1)" /tmp/plugins/nsis7z.dll
+          ls -l /tmp/plugins/nsis7z.dll
+          sha256sum /tmp/plugins/nsis7z.dll
+      - name: Pack app.7z with release profile
+        run: |
+          python3 windows/tools/gen_file_manifest.py --payload windows/dist/win-unpacked
+          cd windows/dist/win-unpacked
+          7z a -t7z -ms=off -mf=BCJ -m0=LZMA2:d=1m /tmp/app.7z . >/tmp/7z-pack.log
+          tail -5 /tmp/7z-pack.log
+          7z l -slt /tmp/app.7z | head -20
+          7z t /tmp/app.7z | tail -3
+          ls -l /tmp/app.7z; sha256sum /tmp/app.7z
+      - name: Build inner + outer installer
+        run: |
+          mkdir -p /tmp/staging /tmp/out
+          sh windows/tools/build-installer.sh --plugins-dir /tmp/plugins --app-7z /tmp/app.7z --staging-dir /tmp/staging --out-dir /tmp/out --keep-staging 2>&1 | tee /tmp/makensis.log
+          ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
+      - name: Release gate (package profile)
+        run: |
+          node windows/tools/release-gate.js --version 3.0.0 \
+            --exe /tmp/out/QFRemote-Setup-v3.0.0.exe \
+            --inner /tmp/out/QFRSetupAdmin.exe \
+            --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
+            --payload-dir windows/dist/win-unpacked 2>&1 | tee /tmp/release-gate.log
+      - name: Win package profile check (read-only tool)
+        run: |
+          set +e
+          python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out /tmp/winpkg-check.json
+          code=$?; echo "exit=$code"; cat /tmp/winpkg-check.json; exit $code
+      - name: Evidence summary (text only, no exe upload)
+        if: always()
+        run: |
+          {
+            echo "## WINPKG build evidence"
+            echo "- commit: $GITHUB_SHA"
+            makensis -VERSION || true
+            ls -l /tmp/app.7z /tmp/out/*.exe /tmp/plugins/nsis7z.dll 2>/dev/null || true
+            sha256sum /tmp/app.7z /tmp/out/*.exe /tmp/plugins/nsis7z.dll 2>/dev/null || true
+            file /tmp/out/*.exe 2>/dev/null || true
+            echo "### release-gate"; cat /tmp/release-gate.log 2>/dev/null || true
+            echo "### win-package-check"; cat /tmp/winpkg-check.json 2>/dev/null || true
+          } | tee /tmp/evidence.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: winpkg-evidence-text
+          path: |
+            /tmp/evidence.txt
+            /tmp/release-gate.log
+            /tmp/winpkg-check.json
+            /tmp/makensis.log
+          if-no-files-found: ignore
