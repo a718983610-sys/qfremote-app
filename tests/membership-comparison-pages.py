@@ -1,0 +1,109 @@
+"""Read-only contract checks for the three membership information surfaces.
+Run: python3 tests/membership-comparison-pages.py
+No service, account, network, checkout, or payment provider is used.
+"""
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = (ROOT / "server/webapp/index.html").read_text(encoding="utf-8")
+WIN = (ROOT / "windows/about.html").read_text(encoding="utf-8")
+ANDROID = (ROOT / "android-app/lib/ui/me_page.dart").read_text(encoding="utf-8")
+TITLE = "普通与 Pro 权益对比"
+
+
+class Disclosure(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.inside = False
+        self.count = 0
+        self.tags = []
+        self.sections = []
+        self.summary = ""
+        self.label = self.body = self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "details" and values.get("class") == "membership-info":
+            self.count += 1
+            self.inside = True
+        if self.inside:
+            self.tags.append((tag, values))
+            self.current = tag
+            if tag == "dt":
+                self.label = ""
+            if tag == "dd":
+                self.body = ""
+
+    def handle_data(self, data):
+        if not self.inside:
+            return
+        if self.current == "summary":
+            self.summary += data
+        elif self.current == "dt":
+            self.label += data
+        elif self.current == "dd":
+            self.body += data
+
+    def handle_endtag(self, tag):
+        if not self.inside:
+            return
+        if tag == "dd":
+            self.sections.append((self.label, self.body))
+        if tag == "details":
+            self.inside = False
+        self.current = None
+
+
+def html_sections(source):
+    parsed = Disclosure()
+    parsed.feed(source)
+    return parsed
+
+
+class Pages(unittest.TestCase):
+    def setUp(self):
+        self.web, self.win = map(html_sections, (WEB, WIN))
+        self.sheet = ANDROID.split("_section('会员权益'),", 1)[1].split("_section('账号'),", 1)[0]
+        self.text = "".join(body for _, body in self.web.sections)
+
+    def test_three_surfaces_match(self):
+        for view in (self.web, self.win):
+            self.assertEqual(view.count, 1)
+            self.assertEqual(view.summary, TITLE)
+            self.assertEqual([k for k, _ in view.sections], ["普通会员", "Pro 会员", "积分与有效期", "计费与查询"])
+        self.assertEqual(self.web.sections, self.win.sections)
+        self.assertEqual(re.findall(r"SelectableText\('([^']+)'\)", self.sheet),
+                         [k + "：" + body for k, body in self.web.sections])
+        self.assertIn("title: '" + TITLE + "'", self.sheet)
+
+    def test_read_only(self):
+        for tag, attrs in self.web.tags + self.win.tags:
+            self.assertIn(tag, {"details", "summary", "dl", "dt", "dd"})
+            self.assertEqual(attrs, {"class": "membership-info"} if tag == "details" else {})
+        self.assertIn("showModalBottomSheet<void>", self.sheet)
+        self.assertIn("SafeArea", self.sheet)
+        # Modal opens local copy only, not a second checkout, campaign or platform channel.
+        self.assertNotRegex(self.sheet, r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
+
+    def test_prices_and_quota(self):
+        for term in ["¥2／1天", "¥6／7天", "¥9.9／30天", "¥18／永久", "¥2、¥6、¥18", "不出售永久 Pro",
+                     "2 台电脑", "合计 2 台移动设备", "名额不限", "不代表无限并发", "过期超额设备暂停，不删除",
+                     "续费后按当前权益恢复", "双余额正式合同"]:
+            self.assertIn(term, self.text)
+
+    def test_no_unapproved_fulfillment(self):
+        for term in ["2000 积分可兑换 7 天 Pro", "不要求先购买普通会员", "双倍积分正式开放后",
+                     "5000 积分，当前不可兑换", "不发放积分，不受理购买"]:
+            self.assertIn(term, self.text)
+
+    def test_old_copy_removed_from_windows(self):
+        self.assertNotIn("两台电脑与一部手机", WIN)
+        self.assertNotIn("购买密钥后，网页版免费开通，可在任意设备登录使用", WIN)
+        self.assertIn("有效付费普通会员或有效 Pro；还须通过账号、设备与会话的独立授权", WIN)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
