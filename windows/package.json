@@ -15,7 +15,8 @@
   },
   "devDependencies": {
     "electron": "^45.0.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "jsdom": "26.1.0"
   },
   "build": {
     "appId": "com.qfremote.desktop",

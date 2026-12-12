@@ -3322,6 +3322,7 @@ trustedOn('qf-update-download', async (event, opts) => {
 // 软件内更新拉起安装包（软更新与强更共用这一条路，v2.3.0）：
 // 静默直装回当前文件夹——不弹向导、不出现目录页（站长 2026-10-25 10:16 口径，
 // 细节见 installer-launch.js 文件头）。只有网页下载的安装包双击时才走向导。
+let installerLaunchPending = false;
 function launchDownloadedInstaller(file) {
   if (IS_TEST) return false; // TEST 隔离：禁用安装器执行。
   return installerLaunch.launchInstallerSilent(file, { execPath: process.execPath });
@@ -3333,7 +3334,7 @@ function quitForInstaller() {
   try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) { /* ignore */ }
   try { app.exit(0); } catch (e) { try { app.quit(); } catch (e2) { /* ignore */ } }
 }
-trustedOn('qf-update-open', () => {
+trustedOn('qf-update-open', async () => {
   if (IS_TEST) return; // TEST 隔离：禁用更新安装。
   if (!updateState.download || !updateState.download.file) return;
   // D-03：会话中不安装（装了要退应用，会断会话）。
@@ -3347,9 +3348,16 @@ trustedOn('qf-update-open', () => {
     try { shell.showItemInFolder(updateState.download.file); } catch (e) { /* ignore */ }
     return;
   }
-  let launched = null;
-  try { launched = launchDownloadedInstaller(updateState.download.file); } catch (e) { launched = null; }
-  if (!launched) return;
+  if (installerLaunchPending) return;
+  installerLaunchPending = true;
+  try {
+    if (!await launchDownloadedInstaller(updateState.download.file)) { installerLaunchPending = false; return; }
+  } catch (e) {
+    installerLaunchPending = false;
+    updateState = Object.assign({}, updateState, { phase: 'downloaded', error: '安装程序未启动。请确认文件仍可用，然后重新点「安装更新并重启」。' });
+    broadcastUpdate();
+    return;
+  }
   // 静默安装要替换本应用文件，应用不退会锁文件：先给用户一句话，再同强更口径退出交接。
   updateState = Object.assign({}, updateState, { phase: 'installing' });
   broadcastUpdate();
@@ -3459,11 +3467,18 @@ trustedOn('qf-force-download', async () => {
   forceDownloading = false;
   sendForceState();
 });
-trustedOn('qf-force-open', () => {
+trustedOn('qf-force-open', async () => {
   if (forceState.download && forceState.download.file) {
-    let launched = null;
-    try { launched = launchDownloadedInstaller(forceState.download.file); } catch (e) { launched = null; }
-    if (!launched) return;
+    if (installerLaunchPending) return;
+    installerLaunchPending = true;
+    try {
+      if (!await launchDownloadedInstaller(forceState.download.file)) { installerLaunchPending = false; return; }
+    } catch (e) {
+      installerLaunchPending = false;
+      forceState = Object.assign({}, forceState, { phase: 'downloaded', error: '安装程序未启动。请确认文件仍可用，然后重新点「安装更新并重启」。' });
+      sendForceState();
+      return;
+    }
     forceState = Object.assign({}, forceState, { phase: 'installing' });
     sendForceState();
     // 安装程序接手后本应用退出，为的是让安装顺利替换文件——交接，不是闪退
