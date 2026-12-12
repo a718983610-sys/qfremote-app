@@ -32,7 +32,6 @@ SetCompress off
 !include "FileFunc.nsh"
 !include "StrFunc.nsh"
 !include "WordFunc.nsh"
-${Using:WordFunc} VersionCompare
 ${Using:StrFunc} StrLoc
 ${Using:StrFunc} StrStr
 ${Using:StrFunc} UnStrStr ; S-019：卸载段用 UnStrStr 判 sc query 输出
