@@ -1,9 +1,11 @@
 name: Android unsigned APK CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - ci/android-unsigned-gate-r1
+      - ci/parent-integration-20261212
 
 permissions:
   contents: read
