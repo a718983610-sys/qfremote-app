@@ -1762,6 +1762,13 @@ function createLicenseCore(opts) {
     // （acct.trial.expiresMs > now），使 SPA 状态行、服务端首页 licWeb/TrialBar、
     // 智能客服状态答复与实际可登录一致。acct 可能为空，故先判空。
     const trialInPeriod = !!(acct && acct.trial && acct.trial.expiresMs > now);
+    // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
+    // 只读账号上可能已有的 proUntil/proExpiresMs/proActive 字段，不写账、不改计费；
+    // 无字段/已过期一律 proActive=false（过期降级标准图标）。普通 2+2、Pro 不限（null=UNLIMITED）。
+    const proUntilRaw = acct ? (acct.proUntil ?? acct.proExpiresMs ?? null) : null;
+    const proUntil = (typeof proUntilRaw === 'number' && Number.isFinite(proUntilRaw)) ? proUntilRaw : null;
+    const proActive = !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
+    const entitlement = { proActive, proUntil, pcMax: proActive ? null : 2, mobileMax: proActive ? null : 2 };
     return {
       username, projectName: 'QFRemote',
       planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名
@@ -1790,6 +1797,7 @@ function createLicenseCore(opts) {
       keySource: primary ? primary.source : null,
       keyDurationHours: primary && PLANS[primary.plan] && PLANS[primary.plan].days ? PLANS[primary.plan].days * 24 : null,
       remainText: remainTextForKey(primary, now),
+      entitlement,
     };
   }
 

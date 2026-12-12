@@ -18,6 +18,7 @@ store，不另开并行拉取。服务端注入部分由本文件与 `boot-data.
 | `license` | `S.license`（整体赋值） | `buildStatusView`，见下表 |
 | `theme` | 仅 `'dark'`/`'light'` 时 `applyTheme()` | 账号主题偏好（见“主题”一节） |
 | `devices` | `QFStore.seedDocs({ devices })` | `buildHomeStats` 的 devices |
+| `entitlement` | `theme-icon-entry.mjs` 读 `proActive`/`proUntil` 切 Pro/标准图标 | `buildStatusView` 只读投影（`license.entitlement` 亦可）；普通 `pcMax/mobileMax=2/2`，Pro 为 `null`（不限），过期 `proActive=false` 降级 |
 | `presence` | 逐键 `QFStore.setPresence(k, v)`（只放内存，永不落盘） | 在线观测（见下） |
 
 `license` 子字段白名单（只含首屏展示必需项；`S.license` 的其余读取点

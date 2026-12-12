@@ -138,7 +138,7 @@ function menu34Html(activeRoute, cls) {
 function renderNavs() {
   const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
   $('#sidebar').innerHTML =
-    `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><rect x="0" y="0" width="240" height="240" rx="56" style="fill:var(--mark-bg)"/><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" style="stroke:var(--mark-fg)" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" style="fill:var(--mark-fg)"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
+    `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="gtitle">主菜单</div>` +
     MENU34.map(i => navBtn(i, a)).join('') +
@@ -149,7 +149,7 @@ function renderNavs() {
     `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>` +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
   $('#drawer').innerHTML =
-    `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><rect x="0" y="0" width="240" height="240" rx="56" style="fill:var(--mark-bg)"/><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" style="stroke:var(--mark-fg)" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" style="fill:var(--mark-fg)"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
+    `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="gtitle">主菜单</div>` + menu34Html(a, 'nav');
   $('#acctMenu').innerHTML = MENU34.map(i =>
