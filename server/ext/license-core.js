@@ -121,8 +121,48 @@ function createLicenseCore(opts) {
   const bansLog = path.join(dir, 'bans.jsonl');
   const mailQueue = path.join(dir, 'mail-queue.jsonl');
   const mirrorFile = (opts && opts.mirrorFile) || '/opt/qfremote-friends/data/provider-mirror/license/status.json';
-  let state = defaultState();
-  try { const v = JSON.parse(fs.readFileSync(stateFile, 'utf8')); if (v && v.version === 1) state = Object.assign(defaultState(), v); } catch (e) {}
+  function stateUnavailable(reason) {
+    const err = new Error('License ledger unavailable (' + reason + '); no state was initialized or written.');
+    err.code = 'LICENSE_STATE_UNAVAILABLE';
+    return err;
+  }
+  const plainRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  function loadState() {
+    let raw;
+    try { raw = fs.readFileSync(stateFile, 'utf8'); }
+    catch (e) {
+      if (e.code !== 'ENOENT' || !(opts && opts.allowEmptyState === true)) {
+        throw stateUnavailable(e.code === 'ENOENT' ? 'missing' : 'read');
+      }
+      // Only explicit fresh/test provisioning may start empty. Even there,
+      // an existing dangling link or an interrupted prior write is not fresh.
+      try {
+        fs.lstatSync(stateFile);
+        throw stateUnavailable('existing-but-unreadable');
+      } catch (probe) {
+        if (probe.code !== 'ENOENT') throw stateUnavailable('existing-but-unreadable');
+      }
+      let prior = [];
+      try { prior = fs.readdirSync(dir); }
+      catch (probe) { if (probe.code !== 'ENOENT') throw stateUnavailable('directory-read'); }
+      if (prior.some((name) => name.startsWith('state.json.') || ['bans.jsonl', 'mail-queue.jsonl'].includes(name))) {
+        throw stateUnavailable('prior-state-artifacts');
+      }
+      return defaultState();
+    }
+    let saved;
+    try { saved = JSON.parse(raw); }
+    catch (_) { throw stateUnavailable('parse'); }
+    const mapFields = ['accounts', 'keys', 'keyStrHashes', 'orders', 'grantsByOrder', 'deviceAccounts', 'regLedger', 'bindAbuse'];
+    const arrayFields = ['bans', 'deviceReviews', 'transfers', 'shadowEvents', 'audit'];
+    if (!plainRecord(saved) || saved.version !== 1 ||
+        !['accounts', 'keys', 'keyStrHashes'].every((field) => Object.hasOwn(saved, field)) ||
+        !mapFields.every((field) => !Object.hasOwn(saved, field) || plainRecord(saved[field])) ||
+        !arrayFields.every((field) => !Object.hasOwn(saved, field) || Array.isArray(saved[field])) ||
+        !Object.values(saved.keys).every(plainRecord)) throw stateUnavailable('schema');
+    return Object.assign(defaultState(), saved);
+  }
+  let state = loadState();
   // #26 存量迁移：旧 state.json 里 slots.pc 为单值字符串/null 的记录，
   // 加载时无损迁为数组（已绑设备一个不丢），下次 save() 即以新形状落盘。
   for (const k of Object.values(state.keys)) migrateSlots(k);
@@ -422,7 +462,8 @@ function createLicenseCore(opts) {
     }
     throw new Error('key-gen-collision');
   }
-  function issueKey(username, planId, source, now, meta) {
+  const registrationTransaction = Symbol('trial registration commit');
+  function issueKey(username, planId, source, now, meta, transaction) {
     const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
     // DS-R01 B3（license-batch-20261029）：来源三分——paid 付费／free 免费发放／
     // points 积分兑换（福利中心专用）。网页门只认 paid，points 与 free 同落
@@ -444,6 +485,10 @@ function createLicenseCore(opts) {
       orderId: (meta && meta.orderId) || null, issuedBy: (meta && meta.actor) || 'system',
       revokedReason: null, revokedBanId: null,
     };
+    if (source === 'points' && meta && meta.welfareRedemptionId) {
+      rec.welfareRedemptionId = meta.welfareRedemptionId;
+      rec.sourceNote = '积分兑换（免费）';
+    }
     // DS-R39（dsr01-fix-batch-20261029，门一 Q3 裁定「发钥即置 revoked」）：永久封禁
     // 期间发放的钥无法产生可用权益，按「发钥即已回收」落账——revokedReason/
     // revokedBanId/recycledWhileUnactivated 与 applyBan 永封回收同口径；该笔
@@ -465,8 +510,30 @@ function createLicenseCore(opts) {
     const acct2 = state.accounts[username];
     if (acct2 && acct2.transferOutGate) delete acct2.transferOutGate;
     syncAccountLinkage(username, now);
-    save();
+    if (transaction !== registrationTransaction) save();
     return rec;
+  }
+  function lookupWelfareKey(username, id) {
+    const keys = accountKeys(username).filter((k) => k.source === 'points' && k.welfareRedemptionId === id);
+    if (keys.length > 1) throw new Error('welfare grant has conflicting records');
+    return keys[0] || null;
+  }
+  function issueWelfareKey(username, plan, now, id) {
+    if (!/^welfare-[0-9a-f]{32}$/.test(id)) throw new Error('invalid welfare transaction identity');
+    const prior = lookupWelfareKey(username, id);
+    if (prior) {
+      if (prior.plan !== plan) throw new Error('welfare grant has conflicting plan');
+      return prior;
+    }
+    if (activeBansFor(username, now).length) throw new Error('welfare issuance is unavailable');
+    const snapshot = structuredClone(state);
+    try { return issueKey(username, plan, 'points', now, { actor: 'points-welfare', welfareRedemptionId: id }); }
+    catch (e) {
+      // save() can throw only before it commits state.json; mirror publication
+      // is best-effort and handles its own errors. Drop only uncommitted memory.
+      state = snapshot;
+      throw e;
+    }
   }
   // ---------- 站长生成不绑账号钥串（站长 2026-10-26 13:54 令） ----------
   // 与 issueKey 的区别：不绑任何账号（username=null）、不建账号、不联动
@@ -1009,22 +1076,28 @@ function createLicenseCore(opts) {
     return { allow: true };
   }
   function registerSuccess(username, deviceHash, ip, now) {
-    if (deviceHash) state.regLedger.byDevice[deviceHash] = { username, at: now };
-    if (ip) state.regLedger.byIp[ip] = { username, at: now };
-    ensureAccount(username, now, { fromRegister: true });
-    // 定版（站长 17:01）：注册成功即自动发放试用密钥并入账——同 5×5 格式与
-    // 全局唯一规则，来源「免费发放」，状态「已激活」，到期＝注册时刻＋72 小时，
-    // 与试用计时、注册台账在同一落账链里完成（幂等：已有试用钥不重发）。
-    const acct = state.accounts[username];
-    if (!acct.trialKeyId) {
-      const tk = issueKey(username, 'trial', 'free', now, { actor: 'register' });
-      tk.lifecycle = 'activated';
-      tk.activatedAt = now; tk.timing = 'active'; // 试用钥发放即已激活起算（裁决批⑥衔接：试用不起算点另定为注册时刻，照旧）
-      tk.expiresBaseMs = acct.trial ? acct.trial.expiresMs : now + 72 * 3600000;
-      acct.trialKeyId = tk.id;
+    // Same rollback boundary as issueWelfareKey: one atomic state file update.
+    const snapshot = structuredClone(state);
+    try {
+      if (deviceHash) state.regLedger.byDevice[deviceHash] = { username, at: now };
+      if (ip) state.regLedger.byIp[ip] = { username, at: now };
+      ensureAccount(username, now, { fromRegister: true });
+      // 定版（站长 17:01）：注册成功即自动发放试用密钥并入账——同 5×5 格式与
+      // 全局唯一规则，来源「免费发放」，状态「已激活」，到期＝注册时刻＋72 小时，
+      // 与试用计时、注册台账在同一落账链里完成（幂等：已有试用钥不重发）。
+      const acct = state.accounts[username];
+      if (!acct.trialKeyId) {
+        const tk = issueKey(username, 'trial', 'free', now, { actor: 'register' }, registrationTransaction);
+        tk.lifecycle = 'activated';
+        tk.activatedAt = now; tk.timing = 'active'; // 试用钥发放即已激活起算（裁决批⑥衔接：试用不起算点另定为注册时刻，照旧）
+        tk.expiresBaseMs = acct.trial ? acct.trial.expiresMs : now + 72 * 3600000;
+        acct.trialKeyId = tk.id;
+      }
       save();
+    } catch (err) {
+      state = snapshot;
+      throw err;
     }
-    save();
     return state.accounts[username];
   }
 
@@ -1661,7 +1734,7 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, bindKey, registerCheck, registerSuccess,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, bindKey, registerCheck, registerSuccess,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, primaryKeyOf, expiredText, remainTextForKey,

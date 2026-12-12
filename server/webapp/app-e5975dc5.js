@@ -428,14 +428,14 @@ Views.login = function (root, extra) {
     <h1>登录 QFRemote</h1><p class="psub">使用您的账号和密码登录</p>
     ${extra.notice ? `<div class="note blue">${esc(extra.notice)}</div>` : ''}
     <form id="loginForm">
-      <div class="field"><label>账号</label><input id="li-user" autocomplete="username" placeholder="请输入账号"></div>
-      <div class="field"><label>密码</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="请输入密码"><p class="ferr" id="li-err" hidden></p></div>
+      <div class="field"><label for="li-user">账号</label><input id="li-user" autocomplete="username" placeholder="请输入账号"></div>
+      <div class="field"><label for="li-pass">密码</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="请输入密码"><p class="ferr" id="li-err" hidden></p></div>
       <label class="check-row check-row-m46 fs-13x5"><input type="checkbox" id="li-rem">记住此设备（30 天内免登录）</label>
       <label class="check-row check-row-m014 fs-13x5"><input type="checkbox" id="li-save">记住账号（下次打开自动填充账号，密码每次手动输入）</label>
       <button class="btn block" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
-    <div class="authlinks"><a data-act="go-register">注册新账号</a><a data-act="go-support">忘记密码 / 需要帮助</a></div>
+    <div class="authlinks"><a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
     <div class="note blue">账号被冻结或封禁时，登录后将直接显示原因与申诉入口；试用或密钥到期时，将显示到期时间与购买、激活入口。</div>
     <div id="authTools"></div>
     <button class="kf-btn" data-act="go-support"><span class="tile">${ic('headset')}</span>智能客服<small>未登录也可咨询</small><span class="chev">${ic('chevR')}</span></button>
@@ -514,7 +514,8 @@ Views.login = function (root, extra) {
       if (st) st.onclick = (ev) => { ev.preventDefault(); authTool(root, 'status', { user: uname }); };
     } else { err.textContent = r.msg; err.hidden = false; }
   });
-  root.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => {
+  root.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', (ev) => {
+    if (el.tagName === 'A') ev.preventDefault();
     const act = el.getAttribute('data-act');
     if (act === 'go-register') showAuth('register');
     if (act === 'go-support') authTool(root, 'support');
@@ -613,30 +614,31 @@ Views.register = function (root) {
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1>注册新账号</h1><p class="psub">注册成功后自动开通 3 天免费试用（自注册时刻起满 72 小时）</p>
     <form id="regForm">
-      <div class="field"><label>账号</label><input id="rg-user" placeholder="至少 8 位字母与数字组合"><p class="hint">账号注册后不可更改，请谨慎填写。</p></div>
-      <div class="field"><label>设置密码</label><input id="rg-pass" type="password" placeholder="请输入密码"></div>
-      <div class="field"><label>确认密码</label><input id="rg-pass2" type="password" placeholder="请再次输入密码"></div>
+      <div class="field"><label for="rg-user">账号</label><input id="rg-user" autocomplete="username" placeholder="至少 8 位字母与数字组合"><p class="hint">账号注册后不可更改，请谨慎填写。</p></div>
+      <div class="field"><label for="rg-pass">设置密码</label><input id="rg-pass" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请输入密码"></div>
+      <div class="field"><label for="rg-pass2">确认密码</label><input id="rg-pass2" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请再次输入密码"></div>
       <label class="check-row check-row-mb14 fs-13x5"><input type="checkbox" id="rg-agree">我已阅读并同意《用户协议》与《隐私说明》</label>
-      <div class="note err" id="rg-err" hidden></div>
+      <div class="note err" id="rg-err" role="alert" hidden></div>
       <button class="btn block" id="rg-btn" type="submit">注册并开通试用</button>
     </form>
-    <div class="authlinks"><span>已有账号？</span><a data-act="back">返回登录</a></div>
+    <div class="authlinks"><span>已有账号？</span><a href="#back" data-act="back">返回登录</a></div>
     <div class="note warn">同一设备与同一网络地址只能注册一个账号。如提示已注册，请使用原账号登录，或通过申诉处理。</div>
   </div></div>`;
-  $('[data-act="back"]', root).onclick = () => showAuth('login');
+  $('[data-act="back"]', root).onclick = (ev) => { ev.preventDefault(); showAuth('login'); };
   $('#regForm', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('#rg-err', root); err.hidden = true;
     const u = $('#rg-user', root).value.trim(), p1 = $('#rg-pass', root).value, p2 = $('#rg-pass2', root).value;
     const fail = m => { err.textContent = m; err.hidden = false; };
     if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(u)) return fail('账号需为至少 8 位字母与数字组合。');
-    if (!p1 || p1.length < 6) return fail('密码长度不足，请设置至少 6 位密码。');
+    if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。');
     if (p1 !== p2) return fail('两次输入的密码不一致。');
     if (!$('#rg-agree', root).checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。');
     const btn = $('#rg-btn', root); btn.disabled = true; btn.textContent = '注册中…';
     const r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } });
     btn.disabled = false; btn.textContent = '注册并开通试用';
-    if (r.json && r.json.ok) { toast('注册成功，已开通 3 天免费试用，请登录。', 'ok'); showAuth('login', { notice: '注册成功，请使用新账号登录。' }); }
+    if (r.json && r.json.ok === true && r.json.trialActivated === true) { toast('注册成功，已开通 3 天免费试用，请登录。', 'ok'); showAuth('login', { notice: '注册成功，请使用新账号登录。' }); }
+    else if (r.json && (r.json.accountCreated === true || r.json.ok === true)) { btn.disabled = true; fail('账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。'); }
     else fail((r.json && r.json.msg) || '注册未成功，请稍后再试。');
   });
 };

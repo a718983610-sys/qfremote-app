@@ -32,6 +32,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const pointsCore = require('./points-core');
+const { settleWelfare } = require('./points-welfare-settlement');
 const { adminPageHtml } = require('./page');
 // ===== 许可核心（阶段 C-2）：单一数据源 /opt/qfremote-license/，本进程为唯一写者 =====
 let _licCoreMod, _licPagesMod;
@@ -948,8 +949,23 @@ function isAdmin(auth) {
 
 // ---------- 积分数据（data/points.json，原子写） ----------
 let pointsData = { users: {} };
-try { const v = JSON.parse(fs.readFileSync(POINTS_FILE, 'utf8')); if (v && v.users) pointsData = v; } catch (e) {}
+let pointsStorageAvailable = true;
+try {
+  const v = JSON.parse(fs.readFileSync(POINTS_FILE, 'utf8'));
+  if (!v || typeof v.users !== 'object' || v.users === null || Array.isArray(v.users)) throw new Error('bad-points-ledger');
+  pointsData = v;
+} catch (e) {
+  // An unreadable existing ledger can contain an outstanding redemption.
+  // Never replace it with a blank map or accept a new redemption.
+  if (e.code !== 'ENOENT') pointsStorageAvailable = false;
+  else {
+    try {
+      if (fs.lstatSync(POINTS_FILE + '.tmp')) pointsStorageAvailable = false;
+    } catch (probe) { if (probe.code !== 'ENOENT') pointsStorageAvailable = false; }
+  }
+}
 function savePoints() {
+  if (!pointsStorageAvailable) throw new Error('points-ledger-unavailable');
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(POINTS_FILE + '.tmp', JSON.stringify(pointsData, null, 1), { mode: 0o600 });
   fs.renameSync(POINTS_FILE + '.tmp', POINTS_FILE);
@@ -3176,20 +3192,32 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
+      if (!pointsStorageAvailable) return sendJson(res, 503, { ok: false, code: 'WELFARE_PENDING', msg: '积分账本暂不可用，本次未发起扣分。' });
       const body = await readJsonBody(req);
       const plan = String(body.plan || '');
       const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : 0);
       if (!cost) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '兑换档位不正确。' });
       const now = Date.now();
-      let rec = pointsData.users[auth.user];
-      if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; }
-      const spend = pointsCore.earnSpend(rec, cost, '福利兑换 ' + LIC_PLANS[plan].name, now);
-      if (!spend.ok) return sendJson(res, 200, { ok: false, code: spend.code, msg: spend.msg || '兑换失败。', balance: spend.balance });
-      const key = lic.issueKey(auth.user, plan, 'points', now, { actor: 'points-welfare' }); // DS-R01 B3：积分兑换独立来源，不再冒用 free（sourceNote 旁注保留与存量同字）
-      const stK = lic.state(); if (stK.keys[key.id]) { stK.keys[key.id].sourceNote = '积分兑换（免费）'; lic.save(); }
-      try { savePoints(); } catch (e) { log({ ev: 'points-save-error', err: String(e && e.message) }); }
-      log({ ev: 'welfare-redeemed', target: auth.user, plan, keyId: key.id, cost });
-      return sendJson(res, 200, { ok: true, keyId: key.id, maskedKey: licMaskKey(key.str), planName: key.planName, balance: spend.balance, msg: '兑换成功，密钥已进入您的「待兑换」列表，在「兑换KEY」页一键兑换即可激活。' });
+      const username = auth.user;
+      const outcome = settleWelfare({
+        now, username, plan, cost, planName: LIC_PLANS[plan].name,
+        get: () => pointsData.users[username] || null,
+        commit: (rec) => {
+          const old = pointsData.users[username];
+          pointsData.users[username] = rec;
+          try { savePoints(); }
+          catch (err) {
+            if (old) pointsData.users[username] = old;
+            else delete pointsData.users[username];
+            throw err;
+          }
+        },
+        lookup: (id) => lic.lookupWelfareKey(username, id),
+        issue: (id) => lic.issueWelfareKey(username, plan, now, id),
+        mask: licMaskKey,
+      });
+      log({ ev: 'welfare-redeem-settlement', target: username, plan, ok: outcome.ok, code: outcome.code || 'OK' });
+      return sendJson(res, outcome.code === 'WELFARE_PENDING' ? 503 : 200, outcome);
     }
     if (req.method === 'GET' && p === '/points/welfare') {
       const auth = await resolveAuth(req);

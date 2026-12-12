@@ -22,11 +22,8 @@
  *
  * 失败与封禁口径（写死，README 有给人看的版本）：
  *  - 设备 = 来源 IP + 设备 cookie（qfr_did，页面种下）双因子组合键。
- *  - 算一次失败：账号名格式不对；账号名是保留名；密码太短（含两次密码
- *    不一致——页面会先拦，能到服务端的多半是脚本）；账号名已被占用；
- *    建号被服务器以其他原因拒绝。
- *  - 不算失败：封禁期间的尝试（直接拒、不叠加不延长）；被限速的尝试；成功
- *    注册不清空当日计数（按自然日累计）。
+ *  - 算一次失败：账号名格式、保留名或重名。密码格式不符、系统故障不计设备违规；
+ *    所有请求仍受 IP 限速，已有封禁不放行，成功不清空当日计数。
  *  - 同一设备当日累计失败「超过 5 次」（即第 6 次失败）触发封禁，封到次日
  *    0 点（Asia/Shanghai）自动解除；解除在下一次请求时惰性判定并落日志。
  *  - 另有单 IP 限速：10 分钟内 POST 超过 15 次直接 429，与封禁叠加。
@@ -54,7 +51,7 @@ function licInternal(pathname, payload) {
     const r = http.request({ hostname: '127.0.0.1', port: 8448, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-QF-Internal-Secret': secret }, timeout: 5000 }, (resp) => {
       const chunks = [];
       resp.on('data', (c) => chunks.push(c));
-      resp.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { resolve(null); } });
+      resp.on('end', () => { if (resp.statusCode !== 200) return resolve(null); try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { resolve(null); } });
     });
     r.on('timeout', () => { r.destroy(); resolve(null); });
     r.on('error', () => resolve(null));
@@ -254,23 +251,25 @@ function main() {
     const vu = validateUsernameInput(data.username);
     if (!vu.ok) return fail(vu.reserved ? 'username-reserved' : 'username-format', vu.msg);
     const vp = validatePasswordInput(data.password, data.password2, vu.name);
-    if (!vp.ok) return fail('password-weak', vp.msg);
+    if (!vp.ok) { saveState(); return sendJson(res, 200, { ok: false, code: 'PASSWORD_INVALID', msg: vp.msg }); }
 
     const created = await createAccount(vu.name, String(data.password));
     if (!created.ok) {
       if (created.result === 'User already exists') return fail('username-taken', '该账号已被注册', { exact: true });
-      if (created.result === 'Invalid password') return fail('password-weak', '密码至少 8 位，请检查后重试。');
+      if (created.result === 'Invalid password') { saveState(); return sendJson(res, 200, { ok: false, code: 'PASSWORD_INVALID', msg: '密码不符合要求，请修改后重试。' }); }
       if (created.result === 'Invalid username') return fail('username-format', '账号须为字母与数字的组合，至少 8 位，请检查后重试。');
       log({ ev: 'create-error', dev: devTag, ip, user: vu.name, result: created.result });
-      return fail('server', '服务器暂时出现问题，本次注册未成功，请稍后再试。');
+      saveState(); return sendJson(res, 503, { ok: false, msg: '服务器暂时出现问题，本次注册未成功，请稍后再试。' });
     }
 
-    // 成功回写许可台账＋开 3 天试用（仅软件端）；失败不拦注册成功响应。
-    await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: did ? licDeviceHash : '', ip });
-    log({ ev: 'success', dev: devTag, ip, user: vu.name, failsToday: rec.fails });
+    // 账号已建不等于试用入账；未知时禁止诱导重复注册。
+    const receipt = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: did ? licDeviceHash : '', ip });
+    const trialActivated = !!receipt && receipt.ok === true;
+    log({ ev: trialActivated ? 'success' : 'trial-unconfirmed', dev: devTag, ip, user: vu.name, failsToday: rec.fails });
     try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'self-reg' }) + '\n'); } catch (e) {}
     saveState();
-    return sendJson(res, 200, { ok: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录。设备与权限由管理员后续为您分配。' });
+    if (!trialActivated) return sendJson(res, 200, { ok: false, code: 'TRIAL_UNCONFIRMED', accountCreated: true, msg: '账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。' });
+    return sendJson(res, 200, { ok: true, accountCreated: true, trialActivated: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录。设备与权限由管理员后续为您分配。' });
   }
 
   // ===== 站长创建账号（内网口，站长 2026-10-26 15:18 令）=====
