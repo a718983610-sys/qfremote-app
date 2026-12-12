@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -76,6 +76,13 @@ check('common.inc 透传 CF-Connecting-IP', common.includes('CF-Connecting-IP $h
 check('common.inc X-Forwarded-Proto 恒 https', common.includes('X-Forwarded-Proto https'));
 check('common.inc 无 add_header 指令（不与安全头文件争继承）', !/^\s*add_header/m.test(common.replace(/#.*/g, '')));
 
+// NOTE (port 2026-12-13 from aa206f5): the isolated-validator improvements
+// (spawnSync, tmp pid/log paths, upstream stub) are kept, but aa206f5's
+// M-026 assertions ($qf_client_ip, no raw XFF passthrough) are NOT asserted
+// here: the proxy config in this tree still uses $binary_remote_addr /
+// $http_cf_connecting_ip / $proxy_add_x_forwarded_for, and the $qf_client_ip
+// map lives in the server main conf (not in repo). Re-add those assertions
+// together with the M-026 proxy change itself.
 console.log('== nginx -T 展开断言 ==');
 let nginxBin = null;
 try { execFileSync('which', ['nginx'], { stdio: 'pipe' }); nginxBin = 'nginx'; } catch (e) { /* 无 nginx */ }
@@ -85,13 +92,15 @@ if (!nginxBin) {
 } else {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qf-nginx-check-'));
   try {
-    const rewrite = (txt) => txt.replaceAll('/etc/nginx/', tmp + '/');
+    const rewrite = (txt) => txt.replaceAll('/etc/nginx/', tmp + '/').replaceAll('/var/log/nginx/', tmp + '/');
     fs.writeFileSync(path.join(tmp, 'qfremote-proxy'), rewrite(proxy));
     fs.writeFileSync(path.join(tmp, 'qfremote-proxy-headers.conf'), headers);
     fs.writeFileSync(path.join(tmp, 'qf-front-proxy-common.inc'), common);
     fs.writeFileSync(path.join(tmp, 'nginx.conf'),
-      'events {}\nhttp {\n  access_log off;\n  error_log ' + tmp + '/error.log;\n'
+      'pid ' + tmp + '/nginx.pid;\nerror_log ' + tmp + '/error.log;\nevents {}\nhttp {\n  access_log off;\n  error_log ' + tmp + '/error.log;\n'
       + '  client_body_temp_path ' + tmp + '/body;\n  proxy_temp_path ' + tmp + '/proxy;\n'
+      + '  fastcgi_temp_path ' + tmp + '/fastcgi;\n  uwsgi_temp_path ' + tmp + '/uwsgi;\n  scgi_temp_path ' + tmp + '/scgi;\n'
+      + '  upstream qf_spa_upstream { server 127.0.0.1:8082; }\n'
       // 桩 map：$qf_login_upstream 等六个变量的 map 不在仓库文件里，定义在
       // 服务器主 conf（/etc/nginx/nginx.conf）中；此处只为让 -T 能展开
       // 语法，值一律取引擎 8443，不代表线上真实分流值（见 PROXY-CONTRACTS.md）。
@@ -105,8 +114,9 @@ if (!nginxBin) {
     fs.mkdirSync(path.join(tmp, 'body'));
     fs.mkdirSync(path.join(tmp, 'proxy'));
     // -T 的配置 dump 走 stdout，"test is successful" 走 stderr，故合并读取。
-    const dump = execSync('nginx -T -c ' + JSON.stringify(path.join(tmp, 'nginx.conf'))
-      + ' -p ' + JSON.stringify(tmp + '/') + ' 2>&1', { encoding: 'utf8' });
+    const result = spawnSync(nginxBin, ['-T', '-c', path.join(tmp, 'nginx.conf'), '-p', tmp + '/'], { encoding: 'utf8', timeout: 10000 });
+    const dump = (result.stdout || '') + (result.stderr || '');
+    if (result.error || result.status !== 0) throw new Error(dump || String(result.error || 'nginx -T failed'));
     check('-T 通过', /test is successful/.test(dump));
     check('展开配置含 HSTS', dump.includes('Strict-Transport-Security'));
     check('展开配置含 X-Frame-Options SAMEORIGIN', dump.includes('X-Frame-Options "SAMEORIGIN"'));
