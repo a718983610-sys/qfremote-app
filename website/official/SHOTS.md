@@ -19,3 +19,5 @@
 
 - server/webapp/session-*.css：会话背板/帧 z-index 0/1 低于壳层（侧栏 50/顶栏 60000/底栏 50000），桌面宽会话画面被侧栏顶栏遮挡；改为背板 61000/帧 62000（仍低于会话层 80000 浮层）。已跑 bump-version 改 hash 名（session-a446f203.css）并同步 ASSETS.json/index.html。
 - 同文件两处注释内 `--surface-*/`、`--ease-*/` 的 `*/` 提前终止注释，吞掉紧随的 `--glass-bg` 等声明（顶栏/底栏玻璃底透明、黑字压黑底不可见）；已改注释写法恢复。
+
+- 2026-12-13 04:26 CST 手动触发 android-shots（run 49022221923）失败：工作流引用缺失脚本 .github/scripts/fetch-prod-apk.sh（exit 127），未进模拟器。H-03/T-07 仍待修工作流或真机补拍，图位维持 15/17。
