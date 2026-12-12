@@ -70,6 +70,11 @@
   .body-full { font-size:15px; line-height:1.8; white-space:pre-wrap; word-break:break-word; margin-top:10px; color:var(--ink); }
   .reply { background:var(--card); border:1px solid var(--line-soft); border-radius:12px; padding:13px 15px; margin-bottom:10px; }
   .reply .b { white-space:pre-wrap; word-break:break-word; }
+  .reply .children { margin:10px 0 0 14px; padding-left:12px; border-left:2px solid var(--line-soft); }
+  .reply .children .reply { margin-bottom:8px; }
+  .replyto { color:var(--sub); font-size:12.5px; }
+  .inline-reply { margin-top:10px; }
+  .inline-reply textarea { width:100%; box-sizing:border-box; min-height:64px; }
   .tag { display:inline-block; border-radius:6px; padding:1px 7px; font-size:12px; background:var(--brand-soft); color:var(--muted); font-weight:500; margin-left:8px; vertical-align:2px; }
   .tag.off { background:#FF8A1E; color:#fff; font-weight:600; }
   .sortbar { display:flex; gap:8px; align-items:center; margin:0 2px 10px; font-size:13px; color:var(--muted); }
@@ -327,7 +332,7 @@ async function openPost(id) {
     '<div class="body-full">' + esc(p.body) + '</div>' +
     '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="likeBtn">👍 ' + p.likes + (p.liked ? '（已赞）' : '') + '</button>' +
     '<button class="btn small ghost" id="shareBtn">分享 ' + (p.shares || 0) + '</button>' +
-    (me && p.mine ? '<button class="btn small ghost" id="delPostBtn">删除</button>' : '') +
+    (me && p.canDelete ? '<button class="btn small ghost" id="delPostBtn">删除</button>' : '') +
     (me && !p.mine ? '<span class="mini" id="repPost">举报</span>' : '') + '</div>';
   wireAuthors(document.getElementById('detailBody'));
   document.getElementById('likeBtn').onclick = async function () {
@@ -345,17 +350,33 @@ async function openPost(id) {
   var dpb = document.getElementById('delPostBtn');
   if (dpb) dpb.onclick = async function () {
     if (!confirm('确定要删除这篇帖子吗？删除后无法恢复。')) return;
-    var r = await api('/posts/' + id + '/delete-own', { method: 'POST', body: '{}' });
+    var r = await api('/posts/' + id + '/delete', { method: 'POST', body: '{}' });
     if (r.ok) backToList(); else alert(r.msg || '删除失败，请重试。');
   };
   var rp = document.getElementById('repPost');
   if (rp) rp.onclick = async function () { var r = await api('/report', { method: 'POST', body: JSON.stringify({ type: 'post', id: id }) }); alert(r.msg || '举报已提交。'); };
-  document.getElementById('replyList').innerHTML = (d.replies || []).map(function (r) {
-    return '<div class="reply"><div class="meta">' + authorHtml(r) + ' · ' + fmt(r.createdAt) + statusTag(r) +
-      (me && !r.mine ? ' · <span class="mini" data-rep="' + r.id + '">举报</span>' : '') +
-      (me && r.mine ? ' · <span class="mini" data-delrep="' + r.id + '">删除</span>' : '') + '</div>' +
-      '<div class="b" style="font-size:14.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;margin-top:4px">' + esc(r.body) + '</div></div>';
-  }).join('');
+  var replyById = {}, replyChildren = {}, replyRoots = [];
+  (d.replies || []).forEach(function (r) { replyById[r.id] = r; });
+  (d.replies || []).forEach(function (r) {
+    if (r.parentId && replyById[r.parentId]) (replyChildren[r.parentId] = replyChildren[r.parentId] || []).push(r);
+    else replyRoots.push(r);
+  });
+  function renderReply(r, depth) {
+    var head = r.deleted
+      ? '<div class="meta">该评论已删除 · ' + fmt(r.createdAt) + '</div>'
+      : '<div class="meta">' + authorHtml(r) + (r.replyToName ? ' <span class="replyto">回复 ' + esc(r.replyToName) + '</span>' : '') + ' · ' + fmt(r.createdAt) + statusTag(r) +
+        (me ? ' · <span class="mini" data-replyto="' + r.id + '">回复</span>' : '') +
+        (me && !r.mine ? ' · <span class="mini" data-rep="' + r.id + '">举报</span>' : '') +
+        (me && r.canDelete ? ' · <span class="mini" data-delrep="' + r.id + '">删除</span>' : '') + '</div>';
+    var kids = (replyChildren[r.id] || []).map(function (c) { return renderReply(c, Math.min(depth + 1, 3)); }).join('');
+    return '<div class="reply" data-rid="' + r.id + '">' + head +
+      '<div class="b" style="font-size:14.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;margin-top:4px">' + esc(r.body) + '</div>' +
+      '<div class="inline-reply" data-inline="' + r.id + '" style="display:none"><textarea placeholder="回复这条评论（最多 2000 字）"></textarea>' +
+      '<div style="margin-top:8px"><button class="btn small" data-sendreply="' + r.id + '">发送回复</button> <button class="btn small ghost" data-cancelreply="' + r.id + '">取消</button></div>' +
+      '<div class="res" data-inline-res="' + r.id + '"></div></div>' +
+      (kids ? '<div class="children">' + kids + '</div>' : '') + '</div>';
+  }
+  document.getElementById('replyList').innerHTML = replyRoots.map(function (r) { return renderReply(r, 0); }).join('');
   wireAuthors(document.getElementById('replyList'));
   document.querySelectorAll('[data-rep]').forEach(function (n) {
     n.onclick = async function () { var r = await api('/report', { method: 'POST', body: JSON.stringify({ type: 'reply', id: n.dataset.rep }) }); alert(r.msg || '举报已提交。'); };
@@ -363,8 +384,28 @@ async function openPost(id) {
   document.querySelectorAll('[data-delrep]').forEach(function (n) {
     n.onclick = async function () {
       if (!confirm('确定要删除这条回复吗？删除后无法恢复。')) return;
-      var r = await api('/replies/' + n.dataset.delrep + '/delete-own', { method: 'POST', body: '{}' });
+      var r = await api('/replies/' + n.dataset.delrep + '/delete', { method: 'POST', body: '{}' });
       if (r.ok) openPost(id); else alert(r.msg || '删除失败，请重试。');
+    };
+  });
+  document.querySelectorAll('[data-replyto]').forEach(function (n) {
+    n.onclick = function () {
+      document.querySelectorAll('[data-inline]').forEach(function (x) { x.style.display = 'none'; });
+      var box = document.querySelector('[data-inline="' + n.dataset.replyto + '"]');
+      if (box) { box.style.display = ''; var ta = box.querySelector('textarea'); if (ta) ta.focus(); }
+    };
+  });
+  document.querySelectorAll('[data-cancelreply]').forEach(function (n) {
+    n.onclick = function () { var box = document.querySelector('[data-inline="' + n.dataset.cancelreply + '"]'); if (box) box.style.display = 'none'; };
+  });
+  document.querySelectorAll('[data-sendreply]').forEach(function (n) {
+    n.onclick = async function () {
+      var box = document.querySelector('[data-inline="' + n.dataset.sendreply + '"]');
+      var ta = box ? box.querySelector('textarea') : null;
+      var res = document.querySelector('[data-inline-res="' + n.dataset.sendreply + '"]');
+      var r = await api('/posts/' + id + '/replies', { method: 'POST', body: JSON.stringify({ body: ta ? ta.value : '', parentId: n.dataset.sendreply }) });
+      if (r.ok) openPost(id);
+      else if (res) res.innerHTML = '<span class="bad">' + esc(r.msg || '回复失败，请重试。') + '</span>';
     };
   });
   document.getElementById('replyBox').style.display = me ? '' : 'none';
@@ -418,14 +459,14 @@ async function showMy() {
     n.onclick = async function (ev) {
       ev.stopPropagation();
       if (!confirm('确定要删除这篇帖子吗？删除后无法恢复。')) return;
-      var r = await api('/posts/' + n.dataset.delpost + '/delete-own', { method: 'POST', body: '{}' });
+      var r = await api('/posts/' + n.dataset.delpost + '/delete', { method: 'POST', body: '{}' });
       if (r.ok) { showMy(); loadBoards(); loadPosts(); } else alert(r.msg || '删除失败，请重试。');
     };
   });
   el.querySelectorAll('[data-delrep2]').forEach(function (n) {
     n.onclick = async function () {
       if (!confirm('确定要删除这条回复吗？删除后无法恢复。')) return;
-      var r = await api('/replies/' + n.dataset.delrep2 + '/delete-own', { method: 'POST', body: '{}' });
+      var r = await api('/replies/' + n.dataset.delrep2 + '/delete', { method: 'POST', body: '{}' });
       if (r.ok) showMy(); else alert(r.msg || '删除失败，请重试。');
     };
   });
