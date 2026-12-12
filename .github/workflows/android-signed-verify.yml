@@ -4,11 +4,14 @@ name: Android signed build verification (evidence only)
 # 能打出正式签名包。只上传文本证据（包名/版本/证书指纹/字节/SHA），
 # 绝不上传 APK 本体——仓库为公开仓库，正式签名 3.0 包在发版前不得外泄。
 # 密钥只在 runner 内由仓库 Secret 解码，用后即删，不进仓库、不打印。
-# 本 workflow 只允许在本验证分支手动触发；验证完成后应删除本文件关闭
+# 本 workflow 只允许推本验证分支触发；验证完成后应删除本文件关闭
 # Secret 暴露面。正式发布仍走 android.yml release job（main/tag +
 # production environment）。
 on:
-  workflow_dispatch:
+  push:
+    branches: [ci/parent-android-sign-20261212]
+    paths:
+      - '.github/workflows/android-signed-verify.yml'
 
 permissions:
   contents: read
