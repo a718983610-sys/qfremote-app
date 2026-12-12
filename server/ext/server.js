@@ -57,6 +57,16 @@ try { _profileWordsFallback = require('./words-data.json'); } catch (e) { try { 
 const homePageHtml = _homePageMod ? _homePageMod.homePageHtml : null;
 let _themeMod = null;
 try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = require('../ext-svc/theme-core'); } catch (e2) {} }
+// 主题 AI 通道：GLM（OpenAI 兼容）懒加载单例；未配置时 enabled()=false，
+// generate 如实返回 AI_UNAVAILABLE，不编造主题。
+let _themeAi = null;
+function themeAiChannel() {
+  if (!_themeAi) {
+    const { createAiChannel } = require('../friends/support/ai-channel');
+    _themeAi = createAiChannel({});
+  }
+  return _themeAi;
+}
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
 const lic = createLicenseCore({ dir: LIC_DIR });
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
@@ -2388,17 +2398,32 @@ const server = http.createServer(async (req, res) => {
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
       const me = String(auth.user).toLowerCase();
       const proActive = !!(lic.buildStatusView(me, Date.now()).entitlement || {}).proActive;
-      if (req.method === 'GET' && p === '/theme/api/list') return sendJson(res, 200, { ok: true, proActive, themes: themeCore.list(proActive), ...themeCore.viewOf(me, proActive) });
+      if (req.method === 'GET' && p === '/theme/api/list') {
+        const vo = themeCore.viewOf(me, proActive);
+        return sendJson(res, 200, { ok: true, proActive, themes: themeCore.list(proActive).concat(themeCore.aiThemesOf(me, proActive)), ...vo });
+      }
       if (req.method === 'GET' && p === '/theme/api/me') return sendJson(res, 200, { ok: true, proActive, ...themeCore.viewOf(me, proActive) });
       if (req.method === 'POST' && p === '/theme/api/select') {
         const body = await readJsonBody(req);
         const out = themeCore.select(me, body.themeId, proActive);
         return sendJson(res, out.status, out.json);
       }
+      if (req.method === 'POST' && p === '/theme/api/generate') {
+        // AI 生成主题（Pro 专属）：GLM 通道生成配色方案，图标随风格换装
+        const body = await readJsonBody(req, 4096);
+        const out = await themeCore.generate(me, body.prompt, proActive, { ai: themeAiChannel() });
+        return sendJson(res, out.status, out.json);
+      }
       if (req.method === 'POST' && p === '/theme/api/custom') {
         const body = await readJsonBody(req, 1024 * 1024);
         const out = themeCore.uploadCustom(me, body.dataUrl, proActive);
         return sendJson(res, out.status, out.json);
+      }
+      if (req.method === 'GET' && p === '/theme/api/icon.svg') {
+        const svg = themeCore.aiIconSvgFor(me, u.searchParams.get('theme'));
+        if (!svg) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(svg);
       }
       if (req.method === 'GET' && p === '/theme/api/custom/icon') {
         const got = themeCore.readCustomIcon(me);

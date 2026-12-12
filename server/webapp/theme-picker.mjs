@@ -57,17 +57,18 @@ function renderPicker(doc, data) {
   const card = doc.createElement('section');
   card.id = 'qfThemeCard';
   card.className = 'card';
-  card.innerHTML = '<h3>主题</h3><p>普通主题基于黑白核心；Pro 专属黑金。功能图标随主题换装。</p>' +
+  card.innerHTML = '<h3>主题</h3><p>普通主题基于黑白核心；Pro 专属黑金与 AI 生成。功能图标随主题换装。</p>' +
     '<div class="qf-theme-grid">' + data.themes.map((t) =>
       `<button class="qf-theme-card${t.id === data.selected ? ' on' : ''}" data-theme-id="${t.id}" ${t.locked ? 'disabled title="Pro 专属"' : ''}>` +
-      `<div class="qf-theme-sw" style="background:${t.colors.bg}"></div><b>${t.name}</b><br><small>${t.tier === 'pro' ? 'Pro' : '普通'}${t.locked ? ' · 未开通' : ''}</small></button>`).join('') + '</div>' +
-    (data.proActive ? '<p style="margin-top:12px"><label>Pro 自定义图标 <input type="file" id="qfThemeUpload" accept="image/png,image/jpeg"></label><br><small>上传后立即应用。AI 生成主题未接通，当前为上传真链路。</small></p>' : '') +
+      `<div class="qf-theme-sw" style="background:${t.colors.bg}"></div><b>${t.name}</b>${t.tier === 'pro-ai' ? ' ⚡' : ''}<br><small>${t.tier === 'pro' ? 'Pro' : t.tier === 'pro-ai' ? 'AI' : '普通'}${t.locked ? ' · 未开通' : ''}</small></button>`).join('') + '</div>' +
+    (data.proActive ? '<div style="margin-top:12px"><label>Pro 自定义图标 <input type="file" id="qfThemeUpload" accept="image/png,image/jpeg"></label><br><small>上传后立即应用。</small></div>' +
+      '<div style="margin-top:8px;display:flex;gap:6px"><input id="qfThemeAiPrompt" placeholder="描述配色风格，如：深海蓝静谧夜空" style="flex:1"><button id="qfThemeAiBtn">AI 生成</button></div>' : '') +
     '<p id="qfThemeMsg" role="status"></p>';
   view.appendChild(card);
   card.querySelectorAll('[data-theme-id]').forEach((btn) => btn.addEventListener('click', async () => {
     try {
       const j = await api('/theme/api/select', { method: 'POST', body: JSON.stringify({ themeId: btn.getAttribute('data-theme-id') }) });
-      applyTheme(doc, j.theme);
+      applyTheme(doc, { ...j.theme, brandIcon: (j.theme && j.theme.brandIcon && j.theme.brandIcon.startsWith('/')) ? j.theme.brandIcon + '?v=' + Date.now() : j.theme.brandIcon });
       card.querySelectorAll('.qf-theme-card').forEach((c) => c.classList.toggle('on', c === btn));
       doc.getElementById('qfThemeMsg').textContent = '已应用：' + j.theme.name;
     } catch (e) { doc.getElementById('qfThemeMsg').textContent = e.message; }
@@ -81,10 +82,26 @@ function renderPicker(doc, data) {
       try {
         const j = await api('/theme/api/custom', { method: 'POST', body: JSON.stringify({ dataUrl: rd.result }) });
         applyTheme(doc, { ...j.theme, brandIcon: '/theme/api/custom/icon?v=' + Date.now() });
-        doc.getElementById('qfThemeMsg').textContent = '自定义图标已应用（AI 生成未接通）';
+        doc.getElementById('qfThemeMsg').textContent = '自定义图标已应用';
+        loadAndApply(doc).then((nj) => renderPicker(doc, nj)).catch(() => {});
       } catch (e) { doc.getElementById('qfThemeMsg').textContent = e.message; }
     };
     rd.readAsDataURL(f);
+  });
+  const aiBtn = card.querySelector('#qfThemeAiBtn');
+  const aiInput = card.querySelector('#qfThemeAiPrompt');
+  if (aiBtn) aiBtn.addEventListener('click', async () => {
+    const prompt = (aiInput.value || '').trim();
+    const msg = doc.getElementById('qfThemeMsg');
+    if (!prompt) { msg.textContent = '请先描述想要的配色风格。'; return; }
+    aiBtn.disabled = true; msg.textContent = 'AI 正在生成主题…';
+    try {
+      const j = await api('/theme/api/generate', { method: 'POST', body: JSON.stringify({ prompt }) });
+      applyTheme(doc, { ...j.theme, brandIcon: (j.theme.brandIcon || '') + '?v=' + Date.now() });
+      msg.textContent = '已生成并应用：' + j.theme.name;
+      loadAndApply(doc).then((nj) => renderPicker(doc, nj)).catch(() => {});
+    } catch (e) { msg.textContent = e.message; }
+    finally { aiBtn.disabled = false; }
   });
 }
 export function initThemePicker(win = globalThis) {
