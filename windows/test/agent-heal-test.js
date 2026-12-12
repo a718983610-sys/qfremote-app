@@ -241,6 +241,9 @@ try {
     NSI_OUTER.includes('OutFile "${OUT_DIR}/QFRemote-Setup-v${BUILD_VERSION}.exe"') &&
     NSI.includes('OutFile "${OUT_DIR}/QFRSetupAdmin.exe"') &&
     NSI.includes('VIProductVersion "${BUILD_VERSION}.0"') &&
+    !NSI.includes('VIProductVersion "3.0.0.0"') &&
+    !NSI_OUTER.includes('VIProductVersion "3.0.0.0"') &&
+    NSI.includes('!ifndef BUILD_VERSION') &&
     NSI.includes('!define BUILD_VERSION "3.0.0"') &&
     NSI.includes('"DisplayVersion" "${BUILD_VERSION}"') &&
     NSI.includes('"DisplayName" "QFRemote ${BUILD_VERSION}"'));
