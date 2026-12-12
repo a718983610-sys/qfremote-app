@@ -7,8 +7,12 @@
 ; A1（2026-11-13，两段式内层）：本文件是内层 QFRSetupAdmin.exe（admin 级，
 ; 真正释放文件、装 LEA 服务）；外层见 installer-outer.nsi（user 级，只启动＋
 ; 报错，ExecShell runas 起本层）。本层不弹欢迎／目录／完成页（只留 INSTFILES
-; 进度页），目录与语言由外层经 HKCU Software\QFRemote\Setup 交过来；
-; 完成／失败时写 $TEMP\QFRSetupAdmin.done（ok／failed）供外层轮询。
+; 进度页），目录／语言／回执路径由外层经命令行参数交过来（/D=$INSTDIR
+; 末位＋/QFRLANG=＋/QFRDONE="<唯一回执路径>"）；完成／失败时覆写回执
+; 文件（ok／failed）供外层轮询。F-04（跨账号 UAC）：提权到另一管理员
+; 账号时本层 HKCU／$TEMP 是管理员的，故参数优先，绝不先读管理员
+; HKCU Software\QFRemote\Setup 或写管理员 $TEMP\QFRSetupAdmin.done；
+; HKCU／固定回执路径仅作无参数时（直接双击本层、旧外层）的兼容回退。
 ; 首装服务安装：SEC_A1 调 QFRLEA.exe --install-service（C，见 lea_install.h），
 ; 不再走登录后 install-lea.ps1；PS1 只剩 -TasksOnly（USH 登录任务）。
 Unicode true
@@ -64,6 +68,7 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 Var A1HadBackup
 Var A1OldLeaVersion
 Var A1ClearFailed
+Var A1DoneFile
 
 LangString WELCOME_TITLE ${LANG_SIMPCHINESE} "欢迎安装 QFRemote"
 LangString WELCOME_TEXT ${LANG_SIMPCHINESE} "QFRemote 为远程控制软件的电脑控制端。$\r$\n$\r$\n点击「下一步」继续安装。安装完成后，桌面会出现 QFRemote 图标，双击即可打开控制台。"
@@ -76,14 +81,37 @@ Function .onInit
   ; $INSTDIR 且 Nsis7z 对不存在路径静默不解压（装完零载荷、错误标志不置位）。
   ; 显式 InitPluginsDir 后静默与交互两路均已实测解压落地（Wine 复刻 A/B 对照）。
   InitPluginsDir
-  ; A1：外层经 HKCU Software\QFRemote\Setup 交目录与语言（外层目录页
-  ; 选完才起本层；直接双击本层时无此键，用默认目录＋默认语言）。
+  ; F-04：先解析外层透传参数（GetParameters／GetOptions，FileFunc.nsh）。
+  ${GetParameters} $R9
+  ; 回执路径：/QFRDONE="<外层用户 $TEMP 下的唯一回执文件>" 优先；
+  ; 无此参数（直接双击本层、旧外层）才回退本账号 $TEMP 固定路径。
+  ClearErrors
+  ${GetOptions} $R9 "/QFRDONE=" $A1DoneFile
+  IfErrors 0 +2
+    StrCpy $A1DoneFile "$TEMP\QFRSetupAdmin.done"
+  StrCmp $A1DoneFile "" 0 +2
+    StrCpy $A1DoneFile "$TEMP\QFRSetupAdmin.done"
+  ; 安装目录：带 /D= 时 NSIS 已在 .onInit 前把 $INSTDIR 置为外层选定
+  ; 目录（覆盖 InstallDir 与 InstallDirRegKey），此处绝不覆写——跨账号
+  ; 时 HKCU 是管理员的，读它会装错账号目录。仅无 /D= 时走旧回退：
+  ; HKCU Software\QFRemote\Setup 的 InstallDir（同账号旧外层），
+  ; 再无则默认目录（直接双击本层）。
+  ${StrStr} $R8 $R9 " /D="
+  StrCmp $R8 "" 0 instDirDone
+  StrCpy $R7 $R9 3
+  StrCmp $R7 "/D=" instDirDone
   ClearErrors
   ReadRegStr $INSTDIR HKCU "Software\QFRemote\Setup" "InstallDir"
   IfErrors 0 +2
     StrCpy $INSTDIR "$LOCALAPPDATA\Programs\QFRemote"
+instDirDone:
+  ; 语言：/QFRLANG= 优先，无参数才回退 HKCU Setup 的 Lang（同上理由）。
+  ClearErrors
+  ${GetOptions} $R9 "/QFRLANG=" $R0
+  IfErrors 0 langApply
   ClearErrors
   ReadRegStr $R0 HKCU "Software\QFRemote\Setup" "Lang"
+langApply:
   StrCmp $R0 "1033" 0 +2
     StrCpy $LANGUAGE ${LANG_ENGLISH}
   StrCmp $R0 "2052" 0 +2
@@ -96,10 +124,13 @@ Function A1WritePendingRepair
   WriteRegStr HKLM "SOFTWARE\QFR\LEA" "installState" "PendingRepair"
 FunctionEnd
 Function A1WriteDoneFile
-  ; $R0 = ok／failed。FileOpen "w" 覆写旧标记（外层起本层前已删旧文件，
-  ; 此处再覆写一次是纵深防御）。
+  ; $R0 = ok／failed。写 .onInit 定下的回执路径（外层透传的唯一文件，
+  ; 在外层用户 $TEMP 下；无参数时为本账号 $TEMP 固定路径兼容回退）。
+  ; FileOpen "w" 覆写外层的空占位文件。
+  StrCmp $A1DoneFile "" 0 +2
+    StrCpy $A1DoneFile "$TEMP\QFRSetupAdmin.done"
   ClearErrors
-  FileOpen $R1 "$TEMP\QFRSetupAdmin.done" w
+  FileOpen $R1 "$A1DoneFile" w
   IfErrors doneFileEnd
   FileWrite $R1 "$R0"
   FileClose $R1

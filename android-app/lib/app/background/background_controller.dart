@@ -50,6 +50,8 @@ class BackgroundTierController {
   BackgroundScheduler get scheduler => _scheduler;
 
   bool _sessionActive = false;
+  String _sessionLabel = '';
+  int _sessionGeneration = 0;
   bool _foregroundServiceActive = false;
   bool _foreground = true;
   final _periodicScheduled = <String>{};
@@ -101,22 +103,42 @@ class BackgroundTierController {
   /// 进入会话态：起类型明确的前台服务（第三档）。
   Future<void> onSessionStarted(String label) async {
     _sessionActive = true;
+    _sessionLabel = label;
+    final generation = ++_sessionGeneration;
+    await _startForegroundService(generation);
+  }
+
+  Future<void> _startForegroundService(int generation) async {
     try {
-      _foregroundServiceActive = await _scheduler.startActiveSession(label);
+      final started = await _scheduler.startActiveSession(_sessionLabel);
+      if (generation != _sessionGeneration || !_sessionActive) {
+        // 起服务期间会话已真结束：刚起的服务立即停掉，不留孤儿。
+        if (started) {
+          try {
+            await _scheduler.stopActiveSession();
+          } catch (_) {}
+        }
+        return;
+      }
+      _foregroundServiceActive = started;
       if (!_foregroundServiceActive) {
         _lastError = StateError('前台服务启动失败：原生侧未响应');
       } else {
         _lastError = null;
       }
     } catch (e) {
-      _foregroundServiceActive = false;
-      _lastError = e;
+      if (generation == _sessionGeneration && _sessionActive) {
+        _foregroundServiceActive = false;
+        _lastError = e;
+      }
     }
   }
 
   /// 退出会话态：停前台服务，降级回周期同步（第二档）。
+  /// F-06：只有会话真结束才走这里停服务；切后台绝不调用本方法。
   Future<void> onSessionEnded() async {
     _sessionActive = false;
+    ++_sessionGeneration;
     _foregroundServiceActive = false;
     try {
       await _scheduler.stopActiveSession();
@@ -145,14 +167,21 @@ class BackgroundTierController {
 
   /// 切后台：无会话时确保周期同步已调度（会话进行中由前台服务持有，
   /// 不重复调度）。
+  /// F-06：切后台绝不停止进行中会话的前台服务——服务只在会话真
+  /// 结束（[onSessionEnded]）时才停。
   Future<void> onAppBackgrounded() async {
     _foreground = false;
     if (!_sessionActive) await ensurePeriodicSync();
   }
 
   /// 回前台：确保周期同步已调度；有挂起的唤醒信号时拉取一次。
+  /// F-06：会话仍在进行但前台服务此前没起成时，回前台补起；
+  /// 服务已在跑时不重复起。
   Future<void> onAppResumed() async {
     _foreground = true;
+    if (_sessionActive && !_foregroundServiceActive) {
+      await _startForegroundService(_sessionGeneration);
+    }
     await ensurePeriodicSync();
     if (_pendingWakeSignals.isNotEmpty) {
       consumePendingWakeSignals();

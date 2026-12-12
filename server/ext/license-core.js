@@ -695,6 +695,54 @@ function createLicenseCore(opts) {
     if (changed) save();
   }
 
+  // ---------- F-05 名额预留 ----------
+  // 未绑定设备被放行前必须先原子占槽：本模块是单进程单写者，查槽→slotAdd→
+  // save() 全程同步、无 await 间隙，并发请求在事件循环里逐个串行执行，
+  // 不会出现两台设备同时看到空槽、双双放行超额。save() 失败回滚占槽并
+  // 抛错（fail-closed），绝不放行未落盘的预留。已占槽设备重复判定幂等。
+  // 候选＝已激活在效钥（试用钥发放即已激活，同在此列）；账号只有试用窗、
+  // 无试用钥（存量/开通未确认残留）时占账号级 trialSlots，口径同 SLOT_CAPS。
+  function reserveDeviceSlot(username, deviceHash, platform, now) {
+    const slot = platform === 'mobile' ? 'mobile' : 'pc';
+    const cap = SLOT_CAPS[slot] || 1;
+    const acct = state.accounts[username];
+    const gateKeys = activeKeys(username, now).filter((k) => k.lifecycle === 'activated');
+    const trialActive = !!(acct && acct.trial && acct.trial.expiresMs > now);
+    if (!gateKeys.length && !trialActive) return { ok: false, code: 'NO_ENTITLEMENT', slot };
+    // 已占槽（任一在效钥或试用槽）直接幂等放行，不重复占。
+    const boundKey = gateKeys.find((k) => slotHas(k, slot, deviceHash));
+    if (boundKey) return { ok: true, already: true, slot, keyId: boundKey.id };
+    if (acct && acct.trialSlots && slotHas({ slots: acct.trialSlots }, slot, deviceHash)) {
+      return { ok: true, already: true, slot, trial: true };
+    }
+    // 优先占付费/非试用钥的槽，试用钥兜底；同档按创建时间先者。
+    const candidates = gateKeys.slice().sort((a, b) =>
+      ((a.plan === 'trial') - (b.plan === 'trial')) || ((a.createdAt || 0) - (b.createdAt || 0)));
+    const target = candidates.find((k) => slotCount(k, slot) < cap);
+    if (target) {
+      slotAdd(target, slot, deviceHash);
+      try { save(); } catch (err) {
+        if (slot === 'mobile') target.slots.mobile = null;
+        else target.slots.pc = target.slots.pc.filter((h) => h !== deviceHash);
+        throw err;
+      }
+      return { ok: true, reserved: true, slot, keyId: target.id, trial: target.plan === 'trial' };
+    }
+    if (!gateKeys.length && trialActive) {
+      if (!acct.trialSlots) acct.trialSlots = emptySlots();
+      migrateSlots(acct.trialSlots ? { slots: acct.trialSlots } : acct);
+      if (slotCount({ slots: acct.trialSlots }, slot) >= cap) return { ok: false, code: 'G3', slot, trial: true };
+      slotAdd({ slots: acct.trialSlots }, slot, deviceHash);
+      try { save(); } catch (err) {
+        if (slot === 'mobile') acct.trialSlots.mobile = null;
+        else acct.trialSlots.pc = acct.trialSlots.pc.filter((h) => h !== deviceHash);
+        throw err;
+      }
+      return { ok: true, reserved: true, slot, trial: true };
+    }
+    return { ok: false, code: 'G3', slot };
+  }
+
   // ---------- 许可判定（登录门） ----------
   function evaluate(username, now, ctx) {
     ctx = ctx || {};
@@ -792,15 +840,23 @@ function createLicenseCore(opts) {
     // software 渠道
     if (gateKeys.length) {
       if (ctx.deviceCode && ctx.platform) {
-        const mine = gateKeys.find((k) => slotHas(k, ctx.platform, deviceHash));
-        // DS-R31＋#26：名额按容量判——该类槽位「每把在效钥」全部绑满才算
-        // G3（pc 满 2 台、mobile 满 1 台）；原 some 误把「任一把满」当全满。
-        const slotFull = gateKeys.every((k) => slotCount(k, ctx.platform) >= (SLOT_CAPS[ctx.platform] || 1));
-        if (!mine && slotFull) return Object.assign(base, { allow: false, code: 'G3', msgCode: 'L10' });
+        // F-05：未绑定设备放行前原子预留占槽（试用钥同在 gateKeys 内，
+        // 同口径）；每把在效钥该类槽位全满才 G3（DS-R31＋#26 容量口径不变）。
+        const r = reserveDeviceSlot(username, deviceHash, ctx.platform, now);
+        if (!r.ok) return Object.assign(base, { allow: false, code: 'G3', msgCode: 'L10' });
+        return Object.assign(base, { allow: true, code: 'OK', slotReserved: !!r.reserved, slotAlready: !!r.already });
       }
       return Object.assign(base, { allow: true, code: 'OK' });
     }
-    if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
+    if (acct.trial && acct.trial.expiresMs > now) {
+      // F-05 试用同理：只有试用窗、无试用钥时占账号级试用槽，满额 G3。
+      if (ctx.deviceCode && ctx.platform) {
+        const r = reserveDeviceSlot(username, deviceHash, ctx.platform, now);
+        if (!r.ok) return Object.assign(base, { allow: false, code: 'G3', msgCode: 'L10', trial: true, trialExpiresMs: acct.trial.expiresMs });
+        return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs, slotReserved: !!r.reserved, slotAlready: !!r.already });
+      }
+      return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
+    }
     if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
     // 付费钥过期优先判 G5（已付费用户），无付费钥过期才落 G2——两状态严格区分（17:01 定版）
     if (expiredDaily) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
@@ -839,7 +895,15 @@ function createLicenseCore(opts) {
     const suspended = !!(state.deviceReviews.find((r) => r.deviceHash === dh && r.status === 'pending'));
     // 17:29：转赠领取后原主人的软件会话同样走 forceLogout 通道下线
     const gateForce = !!forceLogoutState(username, now);
-    return { deviceHash: dh, accounts: d.accounts.length, banned: !!d.banned, reviewPending: suspended, reviewId: review ? review.id : null, forceLogout: suspended || gateForce, transferOutGate: gateForce };
+    // F-05：上报即预留占槽（与 evaluate 同一原子路径，重复上报幂等）；
+    // 封禁/待审/转赠门下不占槽，无权益（NO_ENTITLEMENT）不占槽——放行与否
+    // 仍由紧随其后的 evaluate 判定，满额时 evaluate 回 G3。
+    let slot = null;
+    if (!suspended && !gateForce && !d.banned && !activeBansFor(username, now).length && !activeDeviceBan(dh, now)) {
+      lazyExpireKeys(username, now);
+      slot = reserveDeviceSlot(username, dh, platform, now);
+    }
+    return { deviceHash: dh, accounts: d.accounts.length, banned: !!d.banned, reviewPending: suspended, reviewId: review ? review.id : null, forceLogout: suspended || gateForce, transferOutGate: gateForce, slotReserved: !!(slot && slot.reserved), slotAlready: !!(slot && slot.already), slotFull: !!(slot && !slot.ok && slot.code === 'G3') };
   }
   // 转赠领取后原主人的强制下线状态（17:29）：标记在领取落盘瞬间置于转出方
   // 账号（transferOutGate），且其名下确无有效密钥、无在期试用时生效；账号
@@ -1734,7 +1798,7 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, bindKey, registerCheck, registerSuccess,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, primaryKeyOf, expiredText, remainTextForKey,

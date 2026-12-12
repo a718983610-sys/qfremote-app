@@ -185,6 +185,59 @@ void main() {
       ]);
     },
   );
+  test(
+    'F-06: backgrounding keeps session notice, only end stops it; resume restores screen',
+    () async {
+      final events = <String>[];
+      final f = VisibleSessionFeedback(
+        screen: (v) async => events.add('screen:$v'),
+        permission: () async => true,
+        startNotice: () async => events.add('notice:on'),
+        stopNotice: () async => events.add('notice:off'),
+      );
+      await f.enter(true);
+      expect(events, ['screen:true', 'notice:on']);
+      expect(f.active, isTrue);
+      expect(f.noticeActive, isTrue);
+
+      f.noteBackgrounded();
+      expect(events, ['screen:true', 'notice:on', 'screen:false'],
+          reason: '切后台只灭常亮，不停前台服务');
+      expect(f.active, isTrue);
+      expect(f.noticeActive, isTrue);
+
+      await f.noteResumed();
+      expect(events.last, 'screen:true', reason: '回前台恢复常亮');
+      expect(events.where((e) => e == 'notice:on'), hasLength(1),
+          reason: '服务一直在跑，不重复起');
+
+      await f.end();
+      expect(events.last, 'notice:off', reason: '会话真结束才停服务');
+      expect(f.active, isFalse);
+      expect(f.noticeActive, isFalse);
+    },
+  );
+  test(
+    'F-06: notice blocked by backgrounding is started on resume, not in background',
+    () async {
+      final events = <String>[];
+      var granted = false;
+      final f = VisibleSessionFeedback(
+        screen: (v) async {},
+        permission: () async => granted,
+        startNotice: () async => events.add('notice:on'),
+        stopNotice: () async => events.add('notice:off'),
+      );
+      await f.enter(false);
+      expect(events, isEmpty);
+      f.noteBackgrounded();
+      granted = true;
+      await f.noteResumed();
+      expect(events, ['notice:on'], reason: '回前台补起没起成的前台服务');
+      await f.end();
+      expect(events, ['notice:on', 'notice:off']);
+    },
+  );
   test('denied or late permission never starts an invisible service', () async {
     final events = <String>[];
     final allow = Completer<bool>();

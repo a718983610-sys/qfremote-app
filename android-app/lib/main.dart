@@ -224,6 +224,69 @@ String pageDownloadFailureText(Object e) {
   return '下载失败，请稍后重试。';
 }
 
+/// F-10 重名下载：页面下载一律先写同目录下的唯一临时 `.part` 文件，
+/// 成功后才原子改名落盘；同名旧文件全程不被截断／覆盖，失败或取消
+/// 只删本次临时文件，旧文件原样保留。临时名带时间戳＋随机数，
+/// 并发下载同名文件也各写各的 `.part`，互不踩踏。
+File pageDownloadPartFile(Directory dir, String name) {
+  final stamp = DateTime.now().microsecondsSinceEpoch;
+  final rand = math.Random.secure().nextInt(1 << 32).toRadixString(16);
+  return File('${dir.path}/.$name.$stamp-$rand.part');
+}
+
+/// 落盘候选名：第 0 个是原名，之后依次 `名 (1).ext`、`名 (2).ext`…
+/// 自动避重名，绝不覆盖已有文件。
+String pageDownloadCandidateName(String name, int index) {
+  if (index <= 0) return name;
+  final dot = name.lastIndexOf('.');
+  final suffix = ' ($index)';
+  if (dot > 0) {
+    var base = name.substring(0, dot);
+    final ext = name.substring(dot);
+    if (base.length > 90) base = base.substring(0, 90);
+    return '$base$suffix$ext';
+  }
+  final base = name.length > 90 ? name.substring(0, 90) : name;
+  return '$base$suffix';
+}
+
+/// F-10：把下完的 `.part` 原子改名到最终名（同目录 rename）。
+/// 先以 exclusive 方式占住候选名再 rename 覆盖自己占的空位：
+/// 已有同名文件（含并发下载刚落盘的）占位必失败，自动换下一个
+/// 候选名，不存在「查到不存在→改名覆盖别人」的竞态窗口。
+/// 改名失败时清掉自己占的空位并抛错，`.part` 留给调用方删除。
+Future<File> commitPageDownloadPart(
+  File part,
+  Directory dir,
+  String name,
+) async {
+  for (var i = 0;; i++) {
+    final dest = File('${dir.path}/${pageDownloadCandidateName(name, i)}');
+    try {
+      await dest.create(exclusive: true);
+    } on FileSystemException {
+      if (await dest.exists()) continue;
+      rethrow;
+    }
+    try {
+      return await part.rename(dest.path);
+    } catch (_) {
+      try {
+        if (await dest.exists()) await dest.delete();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+}
+
+/// F-10：失败／取消时只删本次 `.part` 临时文件，绝不碰同名旧文件。
+Future<void> discardPageDownloadPart(File? part) async {
+  if (part == null) return;
+  try {
+    if (await part.exists()) await part.delete();
+  } catch (_) {}
+}
+
 /// 截图空白判定（B20 返修，纯逻辑可单测）：采样 3×3 九宫格 9 个像素，
 /// 全部同色**且为纯黑或纯白**才判空白。
 /// 旧口径（5 像素全同色即判空白）会把合法均匀画面（纯色壁纸等）误判为
@@ -730,6 +793,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // A-01：回前台确保周期同步已调度；有挂起的唤醒信号时拉取一次。
       final bgTier = _bgTier;
       if (bgTier != null) unawaited(bgTier.onAppResumed());
+      // F-06：会话进行中切后台不结束会话、也不停前台服务（见下方
+      // 切后台分支）；回前台恢复常亮，若前台服务此前没起成（权限
+      // 流程被切后台打断／原生未响应）在此补起。
+      if (_sessionConnecting || _sessionActive) {
+        unawaited(_sessionFeedback.noteResumed());
+        unawaited(_setKeepScreenOnForSession(true));
+      }
       // 第 2 轮 #5：回前台恢复录像上报、探针恢复常速。
       _sessionLayer.noteResumed();
     } else if (!resumed && wasForeground) {
@@ -741,7 +811,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _loginTimer = null;
       _loginLoopStarter?.cancel();
       _loginLoopStarter = null;
-      _clearKeepScreenOn();
+      // F-06：切后台只灭常亮，绝不结束进行中会话的前台服务——
+      // 服务只在会话真结束（退出／失败／登出走 _clearKeepScreenOn）
+      // 时才停；无会话时照旧清理残留状态。
+      if (_sessionConnecting || _sessionActive) {
+        _sessionFeedback.noteBackgrounded();
+      } else {
+        _clearKeepScreenOn();
+      }
       // A-01：切后台且无会话时确保周期同步已调度（有会话时由前台服务持有）。
       final bgTier = _bgTier;
       if (bgTier != null) unawaited(bgTier.onAppBackgrounded());
@@ -4211,12 +4288,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 控制台页面里点到的文件下载：带上 WebView 的会话 Cookie 去下，
   /// 存到本应用的下载目录（与 Windows 版下载行为对齐）。
   /// 2.4.5 B23：下载前读 Content-Length，超过 500MB 或剩余空间不足
-  /// 时先弹确认；下载中显示进度＋取消按钮（取消即关连接＋删文件）；
+  /// 时先弹确认；下载中显示进度＋取消按钮（取消即关连接＋只删临时 .part，
+  /// F-10：先写 .part、成功原子改名避重名，不丢同名旧文件）；
   /// 文件名限 100 字符。
   Future<void> _handlePageDownload(DownloadStartRequest req) async {
     HttpClient? client;
     var cancelled = false;
-    File? targetFile;
+    File? partFile;
     // 进度态：由对话框内的 StatefulBuilder 经 setState 刷新。
     var received = 0;
     var total = -1;
@@ -4312,9 +4390,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       name = name.replaceAll(RegExp(r'[^\w.\- ]'), '_');
       if (name.isEmpty || name == '.' || name == '..') name = 'download.bin';
       if (name.length > 100) name = name.substring(0, 100);
-      final file = File('${dir.path}/$name');
-      targetFile = file;
-      final sink = file.openWrite();
+      // F-10：先写唯一临时 .part，成功后原子改名避重名落盘；
+      // 同名旧文件在下载全程不被截断，取消／失败只删 .part。
+      final part = pageDownloadPartFile(dir, name);
+      partFile = part;
+      final sink = part.openWrite();
       // 进度对话框：进度条＋取消（取消即关连接＋删半截文件）。
       if (mounted) {
         dialogOpen = true;
@@ -4377,15 +4457,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       closeProgressDialog();
       if (cancelled) {
-        try {
-          if (await file.exists()) await file.delete();
-        } catch (_) {}
+        await discardPageDownloadPart(part);
         if (mounted) _snack('已取消下载。');
         return;
       }
+      // F-10：原子改名落盘；同名已存在时自动改成「名 (1).ext」等，
+      // 提示与打开都用实际落盘名。
+      final file = await commitPageDownloadPart(part, dir, name);
+      final savedName = file.path.split('/').last;
       if (mounted) {
         _snack(
-          '已下载：$name',
+          '已下载：$savedName',
           action: SnackBarAction(
             label: '打开',
             onPressed: () => OpenFilex.open(file.path),
@@ -4394,14 +4476,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } catch (e) {
       closeProgressDialog();
-      if (cancelled) return;
+      // F-10：取消（关连接引发的流异常也算）与失败都只删本次
+      // .part，同名旧文件原样保留。
+      await discardPageDownloadPart(partFile);
+      if (cancelled) {
+        if (mounted) _snack('已取消下载。');
+        return;
+      }
       // 异常原文只进日志，用户面统一中文映射（H-5/VM-03 口径）。
       debugPrint('QF page download failed: $e');
-      try {
-        if (targetFile != null && await targetFile.exists()) {
-          await targetFile.delete();
-        }
-      } catch (_) {}
       if (mounted) _snack(pageDownloadFailureText(e));
     } finally {
       client?.close(force: true);

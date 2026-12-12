@@ -123,6 +123,56 @@ function validatePasswordInput(pw, pw2, username) {
   return { ok: true };
 }
 
+// ---------- F-12 试用开通 pending（provisioning） ----------
+// 账号已建、register-success 未确认（许可服务不可达/回执异常）时落一条
+// pending 记录（按 username 幂等 upsert，不重置 createdAt），供内网重试
+// 入口幂等重放 register-success——许可侧 registerSuccess 本身幂等
+// （已有 trialKeyId 不重发、regLedger 同值覆写），重试成功即删记录。
+function upsertProvisioningPending(state, rec, now) {
+  if (!state.provisioningPending) state.provisioningPending = {};
+  const prev = state.provisioningPending[rec.username];
+  const entry = {
+    username: rec.username,
+    deviceHash: rec.deviceHash || (prev && prev.deviceHash) || '',
+    ip: rec.ip || (prev && prev.ip) || '',
+    via: rec.via || (prev && prev.via) || 'self-reg',
+    status: 'pending',
+    attempts: (prev ? prev.attempts || 0 : 0) + 1,
+    createdAt: prev ? prev.createdAt : now,
+    lastAttemptAt: now,
+  };
+  state.provisioningPending[rec.username] = entry;
+  return entry;
+}
+function clearProvisioningPending(state, username) {
+  if (state.provisioningPending && state.provisioningPending[username]) {
+    delete state.provisioningPending[username];
+    return true;
+  }
+  return false;
+}
+// sendFn(payload) -> Promise<receipt|null>；username 给定只重试该条，
+// 否则重试全部 pending。返回逐条结果；失败保留记录并累计 attempts。
+async function retryProvisioningPending(state, sendFn, now, username) {
+  if (!state.provisioningPending) state.provisioningPending = {};
+  const names = username ? [username] : Object.keys(state.provisioningPending);
+  const results = [];
+  for (const name of names) {
+    const entry = state.provisioningPending[name];
+    if (!entry) { results.push({ username: name, ok: false, code: 'NOT_PENDING' }); continue; }
+    const receipt = await sendFn({ username: entry.username, deviceHash: entry.deviceHash || '', ip: entry.ip || '' });
+    if (receipt && receipt.ok === true) {
+      delete state.provisioningPending[name];
+      results.push({ username: name, ok: true, status: 'confirmed' });
+    } else {
+      entry.attempts = (entry.attempts || 0) + 1;
+      entry.lastAttemptAt = now;
+      results.push({ username: name, ok: false, code: 'STILL_UNCONFIRMED', attempts: entry.attempts });
+    }
+  }
+  return results;
+}
+
 // ---------- 主服务 ----------
 function main() {
   const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
@@ -133,6 +183,7 @@ function main() {
   try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { /* 首次运行 */ }
   if (!state.devices) state.devices = {};
   if (!state.ipWindows) state.ipWindows = {};
+  if (!state.provisioningPending) state.provisioningPending = {};
   function saveState() {
     fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
     fs.renameSync(stateFile + '.tmp', stateFile);
@@ -265,10 +316,14 @@ function main() {
     // 账号已建不等于试用入账；未知时禁止诱导重复注册。
     const receipt = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: did ? licDeviceHash : '', ip });
     const trialActivated = !!receipt && receipt.ok === true;
+    // F-12：未确认落 provisioning pending（幂等 upsert），供内网重试入口重放；
+    // 确认成功清掉可能残留的 pending。saveState 在回执前，保证记录先落盘。
+    if (trialActivated) clearProvisioningPending(state, vu.name);
+    else upsertProvisioningPending(state, { username: vu.name, deviceHash: did ? licDeviceHash : '', ip, via: 'self-reg' }, now);
     log({ ev: trialActivated ? 'success' : 'trial-unconfirmed', dev: devTag, ip, user: vu.name, failsToday: rec.fails });
     try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'self-reg' }) + '\n'); } catch (e) {}
     saveState();
-    if (!trialActivated) return sendJson(res, 200, { ok: false, code: 'TRIAL_UNCONFIRMED', accountCreated: true, msg: '账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。' });
+    if (!trialActivated) return sendJson(res, 200, { ok: false, code: 'TRIAL_UNCONFIRMED', accountCreated: true, provisioning: 'pending', msg: '账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。' });
     return sendJson(res, 200, { ok: true, accountCreated: true, trialActivated: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录。设备与权限由管理员后续为您分配。' });
   }
 
@@ -279,24 +334,30 @@ function main() {
   // 许可 regLedger 不落账（站长开户不占「一设备一 IP 一号」名额）。
   // 鉴权与 ext isInternal 同口径：回环来源＋x-qf-internal-secret 与密钥文件一致，
   // 且鉴权在读请求体之前。密码只在请求体内存与 MC 哈希落盘间流转，日志绝不记。
-  async function handleAdminCreate(req, res) {
+  // 内网口共用鉴权（回环＋密钥文件）与读体（ext readJsonBody 同形态：
+  // Buffer 分块收集、超限 drain 后回单次 BAD_BODY，门二 D3/D4/D5）。
+  function internalAuthOk(req) {
     const remote = (req.socket && req.socket.remoteAddress) || '';
     const loop = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
     let secret = '';
     try { secret = fs.readFileSync(LIC_SECRET_FILE, 'utf8').trim(); } catch (e) {}
-    if (!loop || !secret || req.headers['x-qf-internal-secret'] !== secret) {
-      try { req.resume(); } catch (e) {} // 排空请求体再回执，防慢客户端挂住连接（门二 D5）
-      return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH', msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
-    }
-    // 读体与 ext readJsonBody 同形态：Buffer 分块收集（多字节不跨块损坏，门二 D4）、
-    // 超限只停累积继续 drain、不销毁连接，保证回单次明确的 BAD_BODY（门二 D3）。
+    return !!(loop && secret && req.headers['x-qf-internal-secret'] === secret);
+  }
+  async function readInternalJson(req) {
     const chunks = [];
     let total = 0, over = false;
     req.on('data', c => { total += c.length; if (total > 8192) { over = true; return; } chunks.push(c); });
     await new Promise(r => { req.on('end', r); req.on('close', r); });
-    if (over) return sendJson(res, 400, { ok: false, code: 'BAD_BODY', msg: '请求内容不正确，本次创建未完成。' });
-    let data = {};
-    try { data = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, code: 'BAD_BODY', msg: '请求内容不正确，本次创建未完成。' }); }
+    if (over) return null;
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { return null; }
+  }
+  async function handleAdminCreate(req, res) {
+    if (!internalAuthOk(req)) {
+      try { req.resume(); } catch (e) {} // 排空请求体再回执，防慢客户端挂住连接（门二 D5）
+      return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH', msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
+    }
+    const data = await readInternalJson(req);
+    if (!data) return sendJson(res, 400, { ok: false, code: 'BAD_BODY', msg: '请求内容不正确，本次创建未完成。' });
     const operator = String(data.operator || '').slice(0, 80);
     // 显示名预检：可空；非空按 Unicode 码点计 1–32，拒 C0/C1 控制字符、
     // 零宽与双向控制符（防后台列表显示名视觉欺骗；HTML 转义由渲染侧 esc 负责）。
@@ -324,9 +385,32 @@ function main() {
     // 成功回写许可台账＋开 3 天试用（与自助注册同一回写，空 deviceHash/ip 不落注册台账）
     const licRes = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: '', ip: '' });
     const licOk = !!(licRes && licRes.ok);
+    // F-12：站长开户试用未确认同样落 pending，重试入口统一重放。
+    if (licOk) clearProvisioningPending(state, vu.name);
+    else upsertProvisioningPending(state, { username: vu.name, deviceHash: '', ip: '', via: 'admin-create' }, Date.now());
+    saveState();
     try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'admin-create', by: operator }) + '\n'); } catch (e) {}
     log({ ev: 'admin-create', user: vu.name, by: operator, licOk });
-    return sendJson(res, 200, { ok: true, username: vu.name, licOk });
+    return sendJson(res, 200, { ok: true, username: vu.name, licOk, provisioning: licOk ? 'confirmed' : 'pending' });
+  }
+
+  // ===== F-12 provisioning pending 幂等重试（内网口）=====
+  // POST /internal/provisioning/retry {username?}：给定 username 只重试该条，
+  // 省略重试全部 pending；逐条重放 register-success（许可侧幂等），成功删
+  // 记录、失败保留并累计 attempts。鉴权与 admin-create 同口径。
+  async function handleProvisioningRetry(req, res) {
+    if (!internalAuthOk(req)) {
+      try { req.resume(); } catch (e) {}
+      return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH', msg: '重试服务暂时不可用，请稍后再试。' });
+    }
+    const data = await readInternalJson(req);
+    if (!data) return sendJson(res, 400, { ok: false, code: 'BAD_BODY', msg: '请求内容不正确。' });
+    const username = data.username ? String(data.username).trim().toLowerCase() : null;
+    const results = await retryProvisioningPending(state,
+      (payload) => licInternal('/internal/license/register-success', payload), Date.now(), username);
+    saveState();
+    log({ ev: 'provisioning-retry', user: username || '*', results: results.map(r => ({ user: r.username, ok: r.ok })) });
+    return sendJson(res, 200, { ok: true, results, pending: Object.keys(state.provisioningPending).length });
   }
 
   const server = https.createServer({ key: fs.readFileSync(cfg.tlsKey), cert: fs.readFileSync(cfg.tlsCert) }, (req, res) => {
@@ -350,6 +434,7 @@ function main() {
     if (req.method === 'GET' && u.pathname === '/health') return sendJson(res, 200, { ok: true });
     if (req.method === 'POST' && u.pathname === '/api/register') { handleRegister(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     if (req.method === 'POST' && u.pathname === '/internal/admin-create') { handleAdminCreate(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
+    if (req.method === 'POST' && u.pathname === '/internal/provisioning/retry') { handleProvisioningRetry(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('not found');
   });
@@ -359,4 +444,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { shanghaiDayKey, nextShanghaiMidnightMs, rollDay, checkBan, applyFailure, validateUsernameInput, validatePasswordInput };
+module.exports = { shanghaiDayKey, nextShanghaiMidnightMs, rollDay, checkBan, applyFailure, validateUsernameInput, validatePasswordInput, upsertProvisioningPending, clearProvisioningPending, retryProvisioningPending };

@@ -435,6 +435,42 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
         return !code.includes('app.7z') && !code.includes('Nsis7z');
       })());
       ok('S2g_outer_outfile', outer.includes('OutFile "${OUT_DIR}/QFRemote-Setup-v${BUILD_VERSION}.exe"'));
+      // S1n/S1o（F-04 跨账号 UAC）：内层参数优先——/QFRDONE= 回执与
+      // /D= 目录、/QFRLANG= 语言都在读管理员 HKCU 之前定下；HKCU 与
+      // 固定 $TEMP 回执仅作无参数兼容回退（字符串仍在）。
+      ok('S1n_inner_receipt_param_first', (() => {
+        const iParam = nsi.indexOf('${GetOptions} $R9 "/QFRDONE=" $A1DoneFile');
+        const iHkcu = nsi.indexOf('ReadRegStr $INSTDIR HKCU');
+        return iParam > -1 && iHkcu > iParam
+          && nsi.includes('FileOpen $R1 "$A1DoneFile" w')
+          && nsi.includes('StrCpy $A1DoneFile "$TEMP\\QFRSetupAdmin.done"');
+      })());
+      ok('S1o_inner_d_and_lang_param_first', (() => {
+        const iD = nsi.indexOf('StrCmp $R8 "" 0 instDirDone');
+        const iHkcuDir = nsi.indexOf('ReadRegStr $INSTDIR HKCU');
+        const iLang = nsi.indexOf('${GetOptions} $R9 "/QFRLANG=" $R0');
+        const iHkcuLang = nsi.indexOf('ReadRegStr $R0 HKCU');
+        return iD > -1 && iHkcuDir > iD && iLang > -1 && iHkcuLang > iLang;
+      })());
+      // S2h/S2i（F-04）：外层在本用户 $TEMP 唯一生成回执、轮询同一
+      // $DoneFile（等待函数内不再写死固定路径）；参数顺序 /QFRDONE=
+      // →/QFRLANG=→/D=$INSTDIR 末位，直跑与 runas 两路都透传 $R3。
+      ok('S2h_outer_unique_receipt', (() => {
+        const waitFn = outer.slice(outer.indexOf('Function WaitAdminDone'), outer.indexOf('Section "QFRemote" SEC_MAIN'));
+        return outer.includes('GetTempFileName $DoneFile $TEMP')
+          && waitFn.includes('IfFileExists "$DoneFile"')
+          && waitFn.includes('FileOpen $R0 "$DoneFile" r')
+          && !waitFn.includes('QFRSetupAdmin.done');
+      })());
+      ok('S2i_outer_param_order_both_paths', (() => {
+        const line = outer.split('\n').find((l) => l.includes('StrCpy $R3')) || '';
+        const iDone = line.indexOf('/QFRDONE=');
+        const iLang = line.indexOf('/QFRLANG=');
+        const iD = line.indexOf('/D=$INSTDIR');
+        return iDone > -1 && iLang > iDone && iD > iLang && line.trimEnd().endsWith("/D=$INSTDIR'")
+          && outer.includes('ExecWait \'"$PLUGINSDIR\\QFRSetupAdmin.exe" $R3\'')
+          && outer.includes('ExecShell "runas" "$PLUGINSDIR\\QFRSetupAdmin.exe" "$R3"');
+      })());
       ok('S3a_tasksonly_switch', leaPs1.includes('[switch]$TasksOnly'));
       ok('S3b_register_fn', leaPs1.includes('function Register-AllUshTasks'));
       ok('S3c_tasksonly_exit', leaPs1.includes("if ($TasksOnly)") && leaPs1.includes('TasksOnly ok'));

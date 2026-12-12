@@ -65,6 +65,49 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('F-08：部分解析失败显示未更新提示，完整刷新后消失', (tester) async {
+    final source = _InventorySource();
+    final vm = await pumpList(
+      tester,
+      seed: const [DeviceInfo(nodeId: 'n1', name: '客厅电脑', online: true)],
+      fetcher: source,
+    );
+    expect(vm.incomplete, isFalse);
+    expect(find.textContaining('未更新'), findsNothing);
+
+    // 部分设备解析失败：VM 暴露 incomplete，UI 明示未更新。
+    source.complete = false;
+    await vm.refresh();
+    await tester.pump();
+    expect(vm.incomplete, isTrue);
+    expect(find.textContaining('部分设备信息未更新'), findsOneWidget);
+    expect(find.text('客厅电脑'), findsOneWidget,
+        reason: '未更新提示与现有列表并存，不整页报错');
+
+    // 下一轮完整刷新成功：提示清掉。
+    source.complete = true;
+    await vm.refresh();
+    await tester.pump();
+    expect(vm.incomplete, isFalse);
+    expect(find.textContaining('未更新'), findsNothing);
+    vm.dispose();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('F-08：空列表且部分解析失败也显示未更新提示', (tester) async {
+    final source = _InventorySource()
+      ..complete = false
+      ..rows = const [];
+    final vm = await pumpList(tester, fetcher: source);
+    await vm.refresh();
+    await tester.pump();
+    expect(vm.incomplete, isTrue);
+    expect(find.textContaining('部分设备信息未更新'), findsOneWidget);
+    expect(find.text('暂无设备'), findsOneWidget);
+    vm.dispose();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('取数失败出错误页，点重试再次触发 refresh', (tester) async {
     var calls = 0;
     final vm = await pumpList(tester, fetcher: _ThrowingSource(() => calls++));
@@ -104,4 +147,16 @@ class _ThrowingSource implements DeviceListSource {
     onCall();
     throw const DeviceListFetchException('断网');
   }
+}
+
+/// 可切换完整／不完整结果的取数源（F-08）。
+class _InventorySource implements DeviceListSource {
+  bool complete = true;
+  List<DeviceInfo> rows = const [
+    DeviceInfo(nodeId: 'n1', name: '客厅电脑', online: true),
+  ];
+
+  @override
+  Future<List<DeviceInfo>> fetchDevices() async =>
+      DeviceInventory(rows, complete: complete);
 }

@@ -671,7 +671,7 @@ Views.register = function (root) {
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1>注册新账号</h1><p class="psub">注册成功后自动开通 3 天免费试用（自注册时刻起满 72 小时）</p>
     <form id="regForm">
-      <div class="field"><label for="rg-user">账号</label><input id="rg-user" autocomplete="username" placeholder="至少 8 位字母与数字组合"><p class="hint">账号注册后不可更改，请谨慎填写。</p></div>
+      <div class="field"><label for="rg-user">账号</label><input id="rg-user" autocomplete="username" placeholder="8 至 32 位字母与数字组合" maxlength="32"><p class="hint">账号注册后不可更改，请谨慎填写。</p></div>
       <div class="field"><label for="rg-pass">设置密码</label><input id="rg-pass" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请输入密码"></div>
       <div class="field"><label for="rg-pass2">确认密码</label><input id="rg-pass2" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请再次输入密码"></div>
       <label class="check-row check-row-mb14 fs-13x5"><input type="checkbox" id="rg-agree">我已阅读并同意《用户协议》与《隐私说明》</label>
@@ -687,7 +687,7 @@ Views.register = function (root) {
     const err = $('#rg-err', root); err.hidden = true;
     const u = $('#rg-user', root).value.trim(), p1 = $('#rg-pass', root).value, p2 = $('#rg-pass2', root).value;
     const fail = m => { err.textContent = m; err.hidden = false; };
-    if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(u)) return fail('账号需为至少 8 位字母与数字组合。');
+    if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,32}$/.test(u)) return fail('账号需为 8 至 32 位字母与数字组合。');
     if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。');
     if (p1 !== p2) return fail('两次输入的密码不一致。');
     if (!$('#rg-agree', root).checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。');

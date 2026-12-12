@@ -46,6 +46,12 @@ class DeviceListViewModel extends ChangeNotifier {
   int _pendingCount = 0;
   bool _refreshing = false;
 
+  /// F-08：最近一轮刷新是否只拿到部分结果（部分设备解析／resolve
+  /// 失败，[DeviceInventory.complete] 为假）。为真时列表里混有未
+  /// 更新的旧数据，UI 必须明示「未更新」，不许冒充全量最新；
+  /// 下一轮完整刷新成功后才清掉。
+  bool _incomplete = false;
+
   /// 构造时的一次性读是 unawaited 的；若读完前 VM 已 dispose，
   /// 其 notifyListeners 必须静默丢弃（否则 ChangeNotifier 抛错）。
   bool _disposed = false;
@@ -62,6 +68,7 @@ class DeviceListViewModel extends ChangeNotifier {
     _devices = [];
     _pendingCount = 0;
     _error = null;
+    _incomplete = false;
     super.dispose();
   }
 
@@ -72,6 +79,10 @@ class DeviceListViewModel extends ChangeNotifier {
 
   /// 正在向服务端拉取（下拉刷新／首次进入时为真）。
   bool get refreshing => _refreshing;
+
+  /// F-08：最近一轮刷新是否不完整（部分解析失败、列表含未更新
+  /// 的旧数据）。UI 据此显示未更新提示。
+  bool get incomplete => _incomplete;
 
   List<DeviceInfo> get onlineDevices =>
       _devices.where((d) => d.online).toList();
@@ -110,6 +121,9 @@ class DeviceListViewModel extends ChangeNotifier {
     try {
       final infos = await fetch.fetchDevices();
       if (_disposed) return;
+      // F-08：部分解析失败（complete 为假）不只影响删除对账，
+      // 还要暴露给 UI 显示未更新提示；完整一轮才清掉。
+      _incomplete = infos is DeviceInventory && !infos.complete;
       await _runSerialized(() async {
         if (_disposed) return;
         await _repository.refreshFromServer(infos,

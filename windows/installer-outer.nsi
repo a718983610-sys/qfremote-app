@@ -4,10 +4,16 @@
 ;   - 已是管理员：直接 ExecWait 起内层 QFRSetupAdmin.exe（不弹 UAC）。
 ;   - 非管理员：ExecShell runas 起内层（一次标准安装 UAC）。
 ;   - 用户拒绝 UAC：明确提示、不静默成功、不留半装状态（内层根本没跑）。
-;   - 内层完成／失败靠 $TEMP\QFRSetupAdmin.done 标记（ok／failed）判定；
-;     超时（900 秒）未见标记即报错。
-; 目录与语言由本层的欢迎／目录页定，经 HKCU Software\QFRemote\Setup
-; 交给内层（内层 .onInit 读它，不再弹自己的欢迎／目录页）。
+;   - 内层完成／失败靠回执文件标记（ok／failed）判定；超时（900 秒）
+;     未见 ok／failed 即报错。回执路径由本层在本用户 $TEMP 下以
+;     GetTempFileName 唯一生成（空占位文件），经 /QFRDONE= 参数透传内层。
+; 目录与语言由本层的欢迎／目录页定，经命令行参数交给内层：/D=$INSTDIR
+; （NSIS 原生、必须末位）＋/QFRLANG=＋/QFRDONE=（回执，见上）。
+; F-04（跨账号 UAC）：标准用户输入另一管理员账号凭据提权时，内层的
+; HKCU／$TEMP／$LOCALAPPDATA 全是管理员账号的——旧路经 HKCU
+; Software\QFRemote\Setup 交目录、靠管理员 $TEMP\QFRSetupAdmin.done
+; 回执，会装错账号目录且本层在自己 $TEMP 永远等不到回执（假超时）。
+; 参数透传不依赖账号；HKCU 写入保留仅作同账号／旧内层兼容回退。
 ; 静默安装（/S，软件内更新路径）：本层不弹页，内层同样 /S，装完内层
 ; .onInstSuccess 自动重开应用（既有行为）。
 ; 本层不含 app.7z——7z 与全部程序文件都在内层 exe 里（见 installer.nsi）。
@@ -53,6 +59,9 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
+; F-04：本次安装唯一的回执文件路径（本用户 $TEMP 下，参数透传内层）。
+Var DoneFile
+
 LangString WELCOME_TITLE ${LANG_SIMPCHINESE} "欢迎安装 QFRemote"
 LangString WELCOME_TEXT ${LANG_SIMPCHINESE} "QFRemote 为远程控制软件的电脑控制端。$\r$\n$\r$\n点击「下一步」继续安装。安装需要一次管理员授权（标准系统提示），之后无需任何手动操作、无需重启。安装完成后，桌面会出现 QFRemote 图标，双击即可打开控制台。"
 LangString WELCOME_TITLE ${LANG_ENGLISH} "Welcome to QFRemote Setup"
@@ -61,45 +70,53 @@ LangString WELCOME_TEXT ${LANG_ENGLISH} "QFRemote is the desktop controller for 
 Function .onInit
   InitPluginsDir
   !insertmacro MUI_LANGDLL_DISPLAY
-  ; 删掉上次残留的完成标记（内层每次成功／失败都会重写）。
+  ; 删掉上次残留的旧版固定完成标记（兼容旧内层；新路用唯一回执文件，
+  ; 在 Section 里生成，此处先置旧路径作兜底默认值）。
   Delete "$TEMP\QFRSetupAdmin.done"
+  StrCpy $DoneFile "$TEMP\QFRSetupAdmin.done"
 FunctionEnd
 
-; 把目录与语言交给内层（内层 .onInit 读 HKCU Software\QFRemote\Setup）。
+; 兼容回退：目录与语言仍写 HKCU（同账号旧内层读它）；新内层优先读
+; 命令行 /D=／/QFRLANG=／/QFRDONE=，跨账号时不依赖管理员 HKCU。
 Function PassSettingsToAdmin
   WriteRegStr HKCU "Software\QFRemote\Setup" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\QFRemote\Setup" "Lang" "$LANGUAGE"
 FunctionEnd
 
-; 等内层完成标记：$R8=剩余秒数（900），每秒查一次；结果进 $R9：
-; "ok"／"failed"／"timeout"。
+; 等内层完成回执：$DoneFile 为本用户 $TEMP 下的唯一回执文件（起内层前
+; 以 GetTempFileName 建的空占位，内层成功／失败时覆写 ok／failed）。
+; $R8=剩余秒数（900），每秒查一次；结果进 $R9："ok"／"failed"／"timeout"。
+; 空内容／读不到（占位未写、内层正写）不判失败，继续等到超时为止。
 Function WaitAdminDone
   StrCpy $R8 900
+  StrCpy $R9 "timeout"
 waitLoop:
-  IfFileExists "$TEMP\QFRSetupAdmin.done" waitHave
+  IfFileExists "$DoneFile" waitRead waitTick
+waitRead:
+  ClearErrors
+  FileOpen $R0 "$DoneFile" r
+  IfErrors waitTick
+  FileRead $R0 $R9
+  FileClose $R0
+  ; 回执只写 ok／failed 两个词、无换行；按前缀比对是纵深防御
+  ;（万一将来写了换行也不误判）。
+  StrCpy $R1 $R9 2
+  StrCmp $R1 "ok" waitOk
+  StrCpy $R1 $R9 6
+  StrCmp $R1 "failed" waitFailed
+  Goto waitTick
+waitOk:
+  StrCpy $R9 "ok"
+  Return
+waitFailed:
+  StrCpy $R9 "failed"
+  Return
+waitTick:
   IntOp $R8 $R8 - 1
   IntCmp $R8 0 waitTimeout waitSleep waitSleep
 waitSleep:
   Sleep 1000
   Goto waitLoop
-waitHave:
-  ClearErrors
-  FileOpen $R0 "$TEMP\QFRSetupAdmin.done" r
-  IfErrors waitTimeout
-  FileRead $R0 $R9
-  FileClose $R0
-  ; 标记文件只写 ok／failed 两个词、无换行；按前缀比对是纵深防御
-  ;（万一将来写了换行也不误判）。
-  StrCpy $R1 $R9 2
-  StrCmp $R1 "ok" 0 +2
-    StrCpy $R9 "ok"
-    Return
-  StrCpy $R1 $R9 6
-  StrCmp $R1 "failed" 0 +2
-    StrCpy $R9 "failed"
-    Return
-  StrCpy $R9 "timeout"
-  Return
 waitTimeout:
   StrCpy $R9 "timeout"
 FunctionEnd
@@ -115,25 +132,37 @@ Section "QFRemote" SEC_MAIN
   StrCpy $R2 ""
   IfSilent 0 +2
     StrCpy $R2 "/S"
+  ; F-04：唯一回执文件建在本用户 $TEMP（跨账号提权后内层按参数路径
+  ; 覆写它，本层轮询同一路径；管理员自己的 $TEMP 与此无关）。
+  ; GetTempFileName 建空占位文件并保证名字唯一，不与并发／残留回执撞。
+  GetTempFileName $DoneFile $TEMP
+  ; 参数顺序钉死：[/S] /QFRDONE="<回执>" /QFRLANG=<语言> /D=$INSTDIR
+  ; ——/D= 必须末位且路径不加引号（NSIS 口径，含空格的目录靠「末位取
+  ; 余下整段」成立）；回执路径可含空格，故加引号，内层 GetOptions 解。
+  StrCpy $R3 '$R2 /QFRDONE="$DoneFile" /QFRLANG=$LANGUAGE /D=$INSTDIR'
   ; 已是管理员直接跑（不弹 UAC）；否则 runas（一次标准 UAC）。
   UserInfo::GetAccountType
   Pop $R0
   StrCmp $R0 "Admin" runDirect runElevated
 runDirect:
   ClearErrors
-  ExecWait '"$PLUGINSDIR\QFRSetupAdmin.exe" $R2' $R1
+  ExecWait '"$PLUGINSDIR\QFRSetupAdmin.exe" $R3' $R1
   Goto waitDone
 runElevated:
   ClearErrors
-  ExecShell "runas" "$PLUGINSDIR\QFRSetupAdmin.exe" "$R2" SW_SHOWNORMAL
+  ExecShell "runas" "$PLUGINSDIR\QFRSetupAdmin.exe" "$R3" SW_SHOWNORMAL
   IfErrors uacDenied
   Goto waitDone
 uacDenied:
   ; 用户拒绝 UAC（或提权失败）：内层根本没跑，不留半装状态。
+  Delete "$DoneFile"
   MessageBox MB_ICONSTOP|MB_OK "您拒绝了管理员授权，安装未完成。$\r$\n$\r$\nQFRemote 未安装任何文件。请重新运行安装包，并在系统提示时点「是」。"
   Abort "用户拒绝管理员授权，安装未完成。"
 waitDone:
   Call WaitAdminDone
+  ; 回执已读（或已超时）：删唯一回执文件，不在用户 $TEMP 留残留；
+  ; 超时后内层若迟写会重建该文件，内容仅 ok／failed，无害。
+  Delete "$DoneFile"
   StrCmp $R9 "ok" installOk
   StrCmp $R9 "failed" installFailed installTimeout
 installFailed:
