@@ -40,6 +40,10 @@ class QfSettings {
   Future<void> clearTheme() => _prefs.remove(_kTheme);
   Future<void> setTheme(String v) => _prefs.setString(_kTheme, v);
 
+  /// 主题目录 id（与服务端 /theme/api/list 同 id；Pro 门控以服务端为准）。
+  String get themeId => _prefs.getString('theme_id') ?? 'classic';
+  Future<void> setThemeId(String v) => _prefs.setString('theme_id', v);
+
   String? get pendingUpdateVersion => _prefs.getString(_kPendingUpdate);
   Future<void> setPendingUpdateVersion(String? v) async {
     if (v == null) {

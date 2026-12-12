@@ -28,6 +28,7 @@ const crashHandler = require('./crash-handler'); // D-06：崩溃处理（OBS �
 const leaStatus = require('./lea-status'); // S-021：LEA 本机状态查询解析层
 const leaLoginRetry = require('./lea-login-retry'); // V2a 登录通知自动重试（GPT 2026-11-18 定夺问题 2）
 const settingsStore = require('./settings-store'); // D-10：设置分层＋冲突可见＋快照回滚
+const themeCatalog = require('./theme-catalog'); // 主题目录（与服务端 /theme/api/list 同 id）
 const startupStages = require('./startup-stages'); // D-08：分阶段初始化
 const trayManager = require('./tray-manager'); // D-07：托盘专项
 const reconnectTicketMod = require('./reconnect-ticket'); // RC-04 票据恢复层（L1 票据规范 v1）
@@ -3065,6 +3066,16 @@ function cycleThemeMode() {
   applyThemeBroadcast();
 }
 trustedOn('qf-theme-toggle', () => cycleThemeMode());
+// 主题目录入口：控制台主题选择器选定后经此落本机（深浅随目录 mode）；
+// Pro 门控与账号保存以服务端 /theme/api/select 为准，本机只存 id 不冒充权益。
+trustedHandle('qf-theme-catalog-get', () => ({ themes: themeCatalog.THEME_CATALOG, selected: settings.themeId || 'classic' }));
+trustedOn('qf-theme-catalog-set', (event, id) => {
+  const t = themeCatalog.resolveTheme(String(id || ''));
+  settings.themeId = t.id;
+  settings.theme = t.mode;
+  saveSettings();
+  applyThemeBroadcast();
+});
 // 系统深浅变化时，只有 mode 为 system（或无键）才跟随；手动 light/dark 不动。
 // 注册一次（app ready 后），退出时移除，防热重载重复注册。
 let themeUpdatedRegistered = false;

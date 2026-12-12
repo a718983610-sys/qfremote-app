@@ -55,6 +55,8 @@ try { _profileCoreMod = require('./profile-core'); _profileImageMod = require('.
 catch (e) { try { _profileCoreMod = require('../ext-svc/profile-core'); _profileImageMod = require('../ext-svc/profile-imagemod'); _profileReviewMod = require('../ext-svc/profile-review'); } catch (e2) {} }
 try { _profileWordsFallback = require('./words-data.json'); } catch (e) { try { _profileWordsFallback = require('../ext-svc/words-data.json'); } catch (e2) {} }
 const homePageHtml = _homePageMod ? _homePageMod.homePageHtml : null;
+let _themeMod = null;
+try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = require('../ext-svc/theme-core'); } catch (e2) {} }
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
 const lic = createLicenseCore({ dir: LIC_DIR });
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
@@ -101,6 +103,7 @@ const MCDB = process.env.QFEXT_MCDB || '/opt/meshcentral/account-kit/mcdb.js';
 const RENAME_SH = process.env.QFEXT_RENAME_SH || '/opt/meshcentral/account-kit/rename-account.sh';
 
 const payOrders = createOrdersCore({ dir: LIC_DIR, lic, log });
+const themeCore = _themeMod ? _themeMod.createThemeCore({ dataDir: DATA_DIR }) : null;
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -2374,6 +2377,34 @@ const server = http.createServer(async (req, res) => {
         const st = lic.state();
         const masked = Object.values(st.keys).map((k) => ({ id: k.id, username: k.username, plan: k.plan, source: k.source, masked: licMaskKey(k.str), lifecycle: k.lifecycle, link: k.link, timing: k.timing, everBanned: !!k.everBanned, createdAt: k.createdAt }));
         return sendJson(res, 200, { ok: true, mirrorPublish: lic.mirrorStats(), config: cfg, keys: masked, bans: st.bans.slice(-30), orders: Object.values(st.orders).slice(-30), shadowEvents: st.shadowEvents.slice(-30), accounts: st.accounts });
+      }
+      return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+    }
+
+    // ===== 主题（2026-12-13 补做）：列表/选择/保存/Pro自定义上传 =====
+    if (p.startsWith('/theme/api/')) {
+      if (!themeCore) return sendJson(res, 500, { ok: false, msg: '主题模块未加载。' });
+      const auth = await resolveAuth(req);
+      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+      const me = String(auth.user).toLowerCase();
+      const proActive = !!(lic.buildStatusView(me, Date.now()).entitlement || {}).proActive;
+      if (req.method === 'GET' && p === '/theme/api/list') return sendJson(res, 200, { ok: true, proActive, themes: themeCore.list(proActive), ...themeCore.viewOf(me, proActive) });
+      if (req.method === 'GET' && p === '/theme/api/me') return sendJson(res, 200, { ok: true, proActive, ...themeCore.viewOf(me, proActive) });
+      if (req.method === 'POST' && p === '/theme/api/select') {
+        const body = await readJsonBody(req);
+        const out = themeCore.select(me, body.themeId, proActive);
+        return sendJson(res, out.status, out.json);
+      }
+      if (req.method === 'POST' && p === '/theme/api/custom') {
+        const body = await readJsonBody(req, 1024 * 1024);
+        const out = themeCore.uploadCustom(me, body.dataUrl, proActive);
+        return sendJson(res, out.status, out.json);
+      }
+      if (req.method === 'GET' && p === '/theme/api/custom/icon') {
+        const got = themeCore.readCustomIcon(me);
+        if (!got) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+        res.writeHead(200, { 'Content-Type': got.mime, 'Content-Length': got.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(got.bytes);
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
     }
