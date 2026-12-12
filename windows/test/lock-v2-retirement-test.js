@@ -22,7 +22,7 @@ const result = { cases: {}, pass: false };
 const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !!cond }, extra || {}); };
 
 // 裁决 §2.2 提示文案原文（测试内再写一遍原文，两处逐字比对）。
-const PAUSE_NOTICE_EXPECTED = '当前屏幕锁功能因兼容性故障暂停使用。请勿手动运行旧版 QFLockUI.exe。正常远程控制功能不受此项暂停影响。';
+const PAUSE_NOTICE_EXPECTED = '屏幕锁功能已恢复可用。旧版 QFLockUI.exe 已退役，请勿手动运行旧版锁程序。正常远程控制功能不受影响。';
 
 function sha256File(p) {
   return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');

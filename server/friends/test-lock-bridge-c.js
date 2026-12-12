@@ -1,10 +1,11 @@
 'use strict';
 /*
  * C 线 · lock-bridge HTTP 烟囱测试（沙箱实跑，不碰生产服务、不连 MeshCentral）
- * 覆盖：① 暂停守卫 POST /lock/enable 一律 503 维护文案（阶段 1 守卫原样保留）；
- * ② 未登录 401；③ /lock/disable 提交前校验顺序（operationId → 幂等重放 →
- * 挑战缺失／无效），全程不依赖设备在线；④ /lock/devices 读路径在通道
- * 故障时仍 200 回空表。
+ * 覆盖：① enable 真实现（暂停守卫已解除，通道故障时 503 unreachable 而非
+ * 维护文案）；② 未登录 401；③ /lock/disable 提交前校验顺序（operationId →
+ * 幂等重放 → 挑战缺失／无效），全程不依赖设备在线；④ /lock/devices 读路径在
+ * 通道故障时仍 200 回空表；⑤ /lock/repair 站长门与 /lock/update 参数校验
+ * 在设备读取前即执行。
  * 桥配置用临时生成的 Ed25519 调度密钥；mcUrl 指向本地未监听端口，
  * svc 通道必然快速失败（就绪门 ≤400ms），用以模拟设备离线／通道故障。
  * 退出码 0=通过（末尾 process.exit，避开 svc 退避重连定时器）。
@@ -89,10 +90,18 @@ async function call(bridge, method, url, bodyObj) {
   let r = await call(bridge, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' });
   t('C1 未登录 POST /lock/enable → 401', r.status === 401 && r.json && r.json.error === '请先登录。', r);
 
-  // 2. 暂停守卫：已登录也一律 503 维护文案（不走到设备读取）
+  // 2. 暂停守卫已解除：enable 走真实现，通道故障 → 503 unreachable（不是维护文案）
   currentUser = 'alice';
   r = await call(bridge, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' });
-  t('C2 暂停守卫：POST /lock/enable → 503 维护文案', r.status === 503 && r.json && r.json.error === '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。', r);
+  t('C2 enable 真实现：通道故障 → 503 unreachable（不再回维护文案）', r.status === 503 && r.json && r.json.error === '暂时无法连接这台电脑，请确认设备在线后重试。', r);
+
+  // 2b. 站长门：非站长 repair → 403（先于设备读取，不泄露设备存在与否）
+  r = await call(bridge, 'POST', '/lock/repair', { id: 'node-1', loginPassword: 'x', update: { version: '2.6.0', url: 'https://app.qfremote.top/upd.zip', sha256: 'a'.repeat(64) } });
+  t('C2b 非站长 POST /lock/repair → 403（站长门先于设备读取）', r.status === 403 && r.json && r.json.error === '仅站长可执行受控修复。', r);
+
+  // 2c. update 参数校验在设备读取前：空体 → 400 badReq（不再是 503 暂停码）
+  r = await call(bridge, 'POST', '/lock/update', {});
+  t('C2c 空体 POST /lock/update → 400 badReq（真路径参数校验）', r.status === 400 && r.json && r.json.error === '请求内容不正确，请重试。', r);
 
   // 3. disable 缺 operationId → 409 operation-required（设备离线也不影响此判定）
   r = await call(bridge, 'POST', '/lock/disable', { id: 'node-1' });

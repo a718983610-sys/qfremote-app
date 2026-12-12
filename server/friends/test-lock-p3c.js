@@ -45,12 +45,10 @@ function lockedRecord(over) {
   }, over || {}));
 }
 
-// --- A1 暂停常量 ---
-t('A1 暂停常量启用、统一错误码为 lock-remediation-paused',
-  S.isLockRemediationPaused() === true && S.LOCK_REMEDIATION_PAUSE.code === 'lock-remediation-paused'
-  && S.LOCK_REMEDIATION_PAUSE.scope.indexOf('POST /lock/update') >= 0
-  && S.LOCK_REMEDIATION_PAUSE.scope.indexOf('POST /lock/enable') >= 0);
-t('A1b 桥侧导出同一暂停码', BT.LOCK_PAUSE_CODE === 'lock-remediation-paused' && BT.isLockRemediationPaused() === true);
+// --- A1 暂停解除（2026-12-13 站长指令：enable/update 恒 503 改真实现，repair 占位做真） ---
+t('A1 暂停常量已移除：lock-state 不再导出 isLockRemediationPaused/LOCK_REMEDIATION_PAUSE',
+  typeof S.isLockRemediationPaused === 'undefined' && typeof S.LOCK_REMEDIATION_PAUSE === 'undefined');
+t('A1b 桥侧不再导出暂停码', typeof BT.LOCK_PAUSE_CODE === 'undefined' && typeof BT.isLockRemediationPaused === 'undefined');
 
 // --- A2 挑战全绑定 ---
 let _now = NOW;
@@ -152,12 +150,15 @@ t('A5i 按账号吊销只吊销该账号的授权', grants.revokeForAccount('ali
 
 // ================= B. lock-bridge HTTP 级（假 MeshCentral 通道） =================
 // 假设备：node-1（PC-1），机主 alice；状态在 fake 对象里，供断言副作用计数。
-const fake = { locked: true, version: '2.4.5', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null };
+// 2026-12-13 解除暂停后：假设备同步支持 arm/update 信封执行（enable/update/repair 真分支）。
+const fakeDeviceKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'pem' });
+const fake = { locked: true, version: '2.4.5', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null, pendingArm: null, pendingUpdate: null };
 function fakeStatus() {
   return {
     state: fake.locked ? 'Locked' : 'Off',
     version: fake.version,
     ownerUsername: 'alice',
+    devicePublicKey: fakeDeviceKey,
     updatedAt: new Date().toISOString(),
     lastEvents: fake.events.slice(),
   };
@@ -187,11 +188,23 @@ async function startFakeMc() {
             try {
               const env = JSON.parse(Buffer.from(mm[1], 'base64').toString('utf8'));
               if (env.op === 'disarm') fake.pendingDisarm = env.id;
+              else if (env.op === 'arm') fake.pendingArm = env;
+              else if (env.op === 'update') fake.pendingUpdate = env;
             } catch (e) { /* 非信封写入不处理 */ }
           }
           result = '';
         } else if (cmd.includes('qf-lockctl.exe')) {
           fake.applyCalls++;
+          if (fake.pendingArm) {
+            fake.locked = true;
+            fake.events.push({ ts: new Date().toISOString(), ev: 'arm', fields: { armId: fake.pendingArm.id } });
+            fake.pendingArm = null;
+          }
+          if (fake.pendingUpdate) {
+            fake.version = fake.pendingUpdate.update.version;
+            fake.events.push({ ts: new Date().toISOString(), ev: 'update', fields: { id: fake.pendingUpdate.id, version: fake.pendingUpdate.update.version } });
+            fake.pendingUpdate = null;
+          }
           if (fake.pendingDisarm) {
             fake.locked = false;
             fake.events.push({ ts: new Date().toISOString(), ev: 'disarm', fields: {} });
@@ -338,75 +351,86 @@ async function disableFlow(b, opts) {
   const warm = await warmup(b1);
   t('B0 假通道就绪：GET /lock/devices → 200 一台机主设备', !!warm && warm.json.devices[0].id === 'node-1' && warm.json.devices[0].lockState === 'LOCKED');
 
-  // ---------- P3-01 十项（裁决 §1.4） ----------
-  // (1) 普通用户 enable 503 且 0 锁定副作用
-  resetScenario(b1);
-  let r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('P01-1 普通用户 enable → 503 维护文案、0 副作用', r.status === 503 && r.json && r.json.error === '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。'
-    && fake.inboxWrites === 0 && fake.applyCalls === 0 && fake.locked === true);
-  // (2) 站长账号 enable 暂停期仍拒绝
-  siteAdminUser = '718983610'; currentUser = '718983610';
-  r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
-  t('P01-2 站长账号 enable 暂停期仍拒绝（无白名单例外）', r.status === 503 && fake.inboxWrites === 0 && fake.applyCalls === 0);
-  currentUser = 'alice'; siteAdminUser = null;
-  // (3) 普通用户 update 503 且 0 更新副作用（含空体——守卫在一切处理之前）
-  resetScenario(b1);
-  const updBody = { id: 'node-1', update: { version: '9.9.9', url: 'https://example.com/x.zip', sha256: 'a'.repeat(64) } };
-  r = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  t('P01-3 普通用户 update → 503 统一码 lock-remediation-paused、0 更新副作用',
-    r.status === 503 && r.json && r.json.code === 'lock-remediation-paused' && fake.inboxWrites === 0 && fake.applyCalls === 0 && fake.version === '2.4.5');
-  r = await call(b1, 'POST', '/lock/update', {}, COOKIE_A);
-  t('P01-3b 空体 update 同样 503（守卫先于参数校验）', r.status === 503 && r.json && r.json.code === 'lock-remediation-paused');
-  // (4) 站长账号 update 暂停期仍拒绝
-  siteAdminUser = '718983610'; currentUser = '718983610';
-  r = await call(b1, 'POST', '/lock/update', updBody, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
-  t('P01-4 站长账号 update 暂停期仍拒绝（无白名单例外）', r.status === 503 && r.json && r.json.code === 'lock-remediation-paused' && fake.inboxWrites === 0);
-  currentUser = 'alice'; siteAdminUser = null;
-  // (5) 后台更新任务不得绕过暂停：同一 update 重试两次＋静置 1.5 秒，仍 0 副作用
-  r = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  r = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  await sleep(1500);
-  t('P01-5 重试 update 两次＋静置 1.5 秒仍 0 副作用（无后台任务偷跑）',
-    r.status === 503 && fake.inboxWrites === 0 && fake.applyCalls === 0 && fake.version === '2.4.5');
-  // (6) 旧请求／重试任务不能在暂停状态重新启动危险操作：同上重试＋enable 重试
+  // ---------- P3-01 十项（2026-12-13 解除暂停后的真实现验收） ----------
+  let r = null;
+  const GOOD_UPDATE = { version: '2.5.0', url: 'https://app.qfremote.top/qflock/upd.zip', sha256: 'a'.repeat(64) };
+  // (1) 普通用户 enable 走真实现：arm 信封下发＋apply＋arm 事件对账 → 200
+  fake.locked = false; fake.events = []; fake.inboxWrites = 0; fake.applyCalls = 0;
+  const recEn = S.createLockRecord({
+    device_id: 'node-1', lock_id: 'lock-p3c-en', desired_state: 'UNLOCKED', actual_state: 'UNLOCKED', now: Date.now(),
+  });
+  b1._stores.lockRecordStore.upsert(recEn);
   r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('P01-6 旧请求重试 enable 仍 503、0 副作用', r.status === 503 && fake.inboxWrites === 0 && fake.applyCalls === 0);
-  // (7) 未授权请求不能因暂停机制泄露敏感信息或获得权限：先鉴权后暂停
+  t('P01-1 机主 enable → 200（arm 信封真下发、arm 事件对账、设备 Locked）',
+    r.status === 200 && r.json && r.json.ok === true && fake.locked === true
+    && fake.inboxWrites >= 1 && fake.applyCalls >= 1
+    && fake.events.some((e) => e.ev === 'arm' && e.fields && e.fields.armId), r);
+  // (2) 设备已锁定再 enable → 409 alreadyLocked（真路径状态预检）
+  fake.inboxWrites = 0; fake.applyCalls = 0;
+  r = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
+  t('P01-2 已锁定设备 enable → 409 alreadyLocked、0 副作用', r.status === 409 && r.json && r.json.error === '这台电脑已处于锁定状态。' && fake.inboxWrites === 0 && fake.applyCalls === 0);
+  // (3) update 走真实现：update 信封＋版本对账 → 200 且版本变更
+  fake.events = []; fake.inboxWrites = 0; fake.applyCalls = 0;
+  r = await call(b1, 'POST', '/lock/update', { id: 'node-1', update: GOOD_UPDATE }, COOKIE_A);
+  t('P01-3 机主 update → 200 且组件版本升到 2.5.0', r.status === 200 && r.json && r.json.ok === true && r.json.version === '2.5.0' && fake.version === '2.5.0' && fake.applyCalls >= 1, r);
+  fake.inboxWrites = 0; fake.applyCalls = 0;
+  r = await call(b1, 'POST', '/lock/update', {}, COOKIE_A);
+  t('P01-3b 空体 update → 400 badReq（真路径参数校验，0 副作用）', r.status === 400 && r.json && r.json.error === '请求内容不正确，请重试。' && fake.inboxWrites === 0 && fake.applyCalls === 0);
+  // (4) 参数核验：非白名单地址 / 坏哈希 → 400 badUpdate、0 副作用
+  fake.inboxWrites = 0; fake.applyCalls = 0;
+  r = await call(b1, 'POST', '/lock/update', { id: 'node-1', update: { version: '2.6.0', url: 'https://evil.example.com/x.zip', sha256: 'a'.repeat(64) } }, COOKIE_A);
+  const r4b = await call(b1, 'POST', '/lock/update', { id: 'node-1', update: { version: '2.6.0', url: 'https://app.qfremote.top/x.zip', sha256: 'zzz' } }, COOKIE_A);
+  t('P01-4 白名单外地址/坏哈希 → 400 badUpdate、0 副作用', r.status === 400 && r4b.status === 400 && fake.inboxWrites === 0 && fake.applyCalls === 0);
+  // (5) 旧版本号拒绝：非站长 update 不可降级（回滚只能走站长 repair force）
+  r = await call(b1, 'POST', '/lock/update', { id: 'node-1', update: { version: '2.4.0', url: 'https://app.qfremote.top/x.zip', sha256: 'a'.repeat(64) } }, COOKIE_A);
+  t('P01-5 非站长 update 旧版本 → 409 notNewer', r.status === 409 && r.json && r.json.error === '目标版本不比这台电脑现在的组件版本高。');
+  // (6) repair 站长门：普通用户（含机主）→ 403
+  fake.inboxWrites = 0; fake.applyCalls = 0;
+  r = await call(b1, 'POST', '/lock/repair', { id: 'node-1', loginPassword: 'correct-pw', update: GOOD_UPDATE }, COOKIE_A);
+  t('P01-6 非站长 repair → 403、0 副作用', r.status === 403 && r.json && r.json.error === '仅站长可执行受控修复。' && fake.inboxWrites === 0 && fake.applyCalls === 0);
+  // (7) 站长 repair 走真实现：验密＋force 同版重推（回滚口径）
+  siteAdminUser = '718983610'; currentUser = '718983610';
+  fake.inboxWrites = 0; fake.applyCalls = 0; fake.events = [];
+  r = await call(b1, 'POST', '/lock/repair', { id: 'node-1', loginPassword: 'correct-pw', update: { version: '2.5.1', url: 'https://app.qfremote.top/qflock/upd2.zip', sha256: 'b'.repeat(64) } }, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
+  t('P01-7a 站长 repair → 200、版本 2.5.1、回 repairId 与 previousVersion',
+    r.status === 200 && r.json && r.json.ok === true && r.json.version === '2.5.1'
+    && typeof r.json.repairId === 'string' && r.json.previousVersion === '2.5.0' && fake.version === '2.5.1', r);
+  const repairIdFirst = r.json && r.json.repairId;
+  // force 同版重推（回滚＝force 重发旧版；此处演示同版重推）
+  r = await call(b1, 'POST', '/lock/repair', { id: 'node-1', loginPassword: 'correct-pw', force: true, update: { version: '2.5.1', url: 'https://app.qfremote.top/qflock/upd2.zip', sha256: 'b'.repeat(64) } }, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
+  t('P01-7b 站长 repair force 同版重推 → 200、回不同 repairId', r.status === 200 && r.json && r.json.ok === true && typeof r.json.repairId === 'string' && r.json.repairId !== repairIdFirst);
+  r = await call(b1, 'POST', '/lock/repair', { id: 'node-1', loginPassword: 'wrong-pw', update: { version: '2.5.2', url: 'https://app.qfremote.top/qflock/upd3.zip', sha256: 'c'.repeat(64) } }, 'qfr_frd=SESS-ADMIN; xid=X-ADM');
+  t('P01-7c 站长 repair 验密失败 → 403 badLoginPw、不降级', r.status === 403 && r.json && r.json.error === '登录密码不正确，请检查后重试。' && fake.version === '2.5.1');
+  siteAdminUser = null; currentUser = 'alice';
+  // (8) 未登录 → 401（不泄露设备存在与否、不泄露修复能力）
   currentUser = null;
-  r = await call(b1, 'POST', '/lock/update', updBody, '');
-  const r7b = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, '');
+  r = await call(b1, 'POST', '/lock/update', { id: 'node-1', update: GOOD_UPDATE }, '');
+  const r8b = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, '');
+  const r8c = await call(b1, 'POST', '/lock/repair', { id: 'node-1', loginPassword: 'x', update: GOOD_UPDATE }, '');
   currentUser = 'alice';
-  t('P01-7 未登录 update/enable → 401（不泄露设备存在与否、不给 503 暂停信息）',
-    r.status === 401 && r7b.status === 401 && !(r.json && r.json.code === 'lock-remediation-paused'));
-  // (8) 只读诊断正常可用
+  t('P01-8 未登录 update/enable/repair → 401', r.status === 401 && r8b.status === 401 && r8c.status === 401);
+  // (9) 只读诊断正常可用
   r = await call(b1, 'GET', '/lock/devices?force=1', undefined, COOKIE_A);
-  t('P01-8 只读诊断 GET /lock/devices 正常可用（200）', r.status === 200 && r.json && Array.isArray(r.json.devices) && r.json.devices.length === 1);
-  // (9) 经授权的安全恢复操作可用：disable／reset 走正常校验、不被暂停拦截
+  t('P01-9 只读诊断 GET /lock/devices 正常可用（200）', r.status === 200 && r.json && Array.isArray(r.json.devices) && r.json.devices.length === 1);
+  // (10) 安全恢复路径仍正常：disable／reset 走正常校验（与解除暂停无关、不回退）
   r = await call(b1, 'POST', '/lock/disable', { id: 'node-1', operationId: 'op-p019' }, COOKIE_A);
-  t('P01-9a 安全恢复路径未被冻结：disable 缺挑战 → 409（不是 503）', r.status === 409 && r.json && r.json.code === 'challenge-required');
+  t('P01-10a disable 缺挑战 → 409（不是 503）', r.status === 409 && r.json && r.json.code === 'challenge-required');
   r = await call(b1, 'POST', '/lock/reset', { id: 'node-1' }, COOKIE_A);
-  t('P01-9b 安全恢复路径未被冻结：reset 缺密码 → 400（不是 503）', r.status === 400);
-  r = await call(b1, 'POST', '/lock/repair', { id: 'node-1' }, COOKIE_A);
-  t('P01-9c 受控修复占位：POST /lock/repair → 503 lock-repair-not-available、0 副作用',
-    r.status === 503 && r.json && r.json.code === 'lock-repair-not-available' && fake.inboxWrites === 0 && fake.applyCalls === 0);
-  // (10) 服务重启后暂停策略仍有效：全新桥实例（新内存表）同样拒绝
+  t('P01-10b reset 缺密码 → 400（不是 503）', r.status === 400);
+  // (11) 服务重启后（全新桥实例）真实现仍在：update 200、enable 依赖状态
   const { bridge: bRestart, tmp: tmpR } = makeBridge(mcPort);
   currentUser = 'alice';
   const warm2 = await warmup(bRestart);
-  r = await call(bRestart, 'POST', '/lock/update', updBody, COOKIE_A);
-  const r10b = await call(bRestart, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('P01-10 重启后（新桥实例）update/enable 仍 503（暂停写死在代码里）',
-    !!warm2 && r.status === 503 && r.json && r.json.code === 'lock-remediation-paused' && r10b.status === 503);
-  // 暂停审计与守卫原文
+  fake.events = []; fake.inboxWrites = 0; fake.applyCalls = 0;
+  r = await call(bRestart, 'POST', '/lock/update', { id: 'node-1', update: { version: '2.5.2', url: 'https://app.qfremote.top/qflock/upd3.zip', sha256: 'c'.repeat(64) } }, COOKIE_A);
+  t('P01-11 重启后（新桥实例）update 仍真实现（200、版本 2.5.2）', !!warm2 && r.status === 200 && r.json && r.json.version === '2.5.2' && fake.version === '2.5.2', r);
+  // 审计：repair 结构化日志（含 repairId、不含密码原文）
   const bridgeSrc = fs.readFileSync(path.join(__dirname, 'lock-bridge.js'), 'utf8');
-  t('P01-audit 暂停拒绝记结构化审计（含 op／account／统一码，不含秘密）',
-    logs1.some((l) => l.includes('lock-remediation-paused op=/lock/update account=alice code=lock-remediation-paused'))
-    && logs1.some((l) => l.includes('lock-remediation-paused op=/lock/enable account=alice code=lock-remediation-paused'))
-    && !logs1.some((l) => l.includes('abcd1234')));
-  t('P01-guard 阶段 1 四行 enable 守卫原样保留（逐字一致）',
-    bridgeSrc.includes("// LOCK-P0 pause (2026-11-19, GPT lock-bug ruling s1.1): new privacy-lock activations paused for maintenance.\n      // Only /lock/enable is stopped; /lock/disable, /lock/reset, /lock/devices and normal remote control are unaffected.\n      // Rollback: delete this block, then restart qfremote-friends.service.\n      if (req.method === 'POST' && p === '/lock/enable') { fail(res, 503, '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。'); return true; }"));
-  t('P01-guard2 deliverEnvelope 第二道拦截在位（arm/update 信封到不了设备）',
-    bridgeSrc.includes("if (env && (env.op === 'arm' || env.op === 'update') && lockState.isLockRemediationPaused())"));
+  t('P01-audit repair 日志含 repairId 且不落密码原文',
+    logs1.some((l) => l.indexOf('lock-repair 成功') >= 0 && l.indexOf('repairId=repair-') >= 0)
+    && !logs1.some((l) => l.includes('correct-pw') || l.includes('wrong-pw')));
+  t('P01-guard 暂停守卫已删除：桥内不再拦截 arm/update 信封',
+    bridgeSrc.indexOf('lock-remediation-paused') === -1 && bridgeSrc.indexOf('isLockRemediationPaused') === -1);
 
   // ---------- P3-03 十二项（裁决 §3.4） ----------
   // (1) 正常所有者、有效可信会话：不输密码完成授权解锁
