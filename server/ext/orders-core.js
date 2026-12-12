@@ -55,6 +55,10 @@ function createOrdersCore(deps) {
   let store = { seq: 0, orders: {}, orderNos: {}, fakeDaily: {} };
   let healthy = true;
   let loadError = null; // { reason, detail, quarantinePath, at }
+  // V2（方案 B）：到账核验钩子（提交→入队；一审通过→立即台账匹配）。
+  // 由 server.js 显式注入（pay-verify-queue），未注入时零影响。
+  let payVerifyHooks = null;
+  function setPayVerifyHooks(h) { payVerifyHooks = h || null; }
   const STORE_DOWN = { ok: false, code: 'STORE_UNAVAILABLE', msg: '订单服务暂时不可用，请稍后再试。' };
   function storeGuard() { return healthy ? null : STORE_DOWN; }
   function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
@@ -447,6 +451,8 @@ function createOrdersCore(deps) {
     o.status = 'reviewing'; o.stage = 1;
     store.orderNos[orderNo] = { orderId: o.id, username, at: now }; // 提交即登记，防并发同号双兑
     save();
+    // V2（方案 B）钩子：提交→到账核验队列入队（单 choke 点；见 server.js 装配注释）
+    if (payVerifyHooks && payVerifyHooks.onProofSubmitted) { try { payVerifyHooks.onProofSubmitted(o, now); } catch (e) {} }
     log({ ev: 'pay-order-submitted', orderId: o.id, target: username, orderNoTail: orderNo.slice(-4) });
     return { ok: true, order: view(o, now) };
   }
@@ -506,6 +512,8 @@ function createOrdersCore(deps) {
         throw e;
       }
       log({ ev: 'pay-order-review1-approved', orderId: o.id, target: o.username, keyId: o.keyId, actor });
+      // V2（方案 B）钩子：一审通过→立即尝试台账匹配（到账核验单 choke 点）
+      if (payVerifyHooks && payVerifyHooks.onProofMatched) { try { payVerifyHooks.onProofMatched(o, now); } catch (e) {} }
       return { ok: true, stage: 1, issued: true, keyId: o.keyId, order: view(o, now) };
     }
     if (stage === 1 && decision === 'reject') {
@@ -598,7 +606,7 @@ function createOrdersCore(deps) {
     healthy: () => healthy, loadError: () => loadError, // FIX-B1-3：供上层接健康面
     createOrder, listUser, getRaw, view, payViewData, switchMethod,
     cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent,
-    shotPath, reviewHints, settleAll, fakeStatus, reopenForOwner,
+    shotPath, reviewHints, settleAll, fakeStatus, reopenForOwner, setPayVerifyHooks,
   };
 }
 
