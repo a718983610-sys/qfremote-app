@@ -1,14 +1,13 @@
 name: Android unsigned APK CI
 
 on:
-  workflow_dispatch:
   push:
     branches:
-      - ci/android-apk-unsigned-ci
+      - ci/android-unsigned-gate-r1
 
 permissions:
   contents: read
-  actions: write
+  actions: read
 
 env:
   FLUTTER_VERSION: '3.47.8'
@@ -102,7 +101,12 @@ jobs:
           print(f"Gradle version metadata agrees with pubspec.yaml: {declared}")
           PY
           set -o pipefail
-          ./gradlew assembleUnsigned 2>&1 | tee "$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          ./gradlew :app:tasks --all --console=plain > "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
+          grep -Eq '^assembleUnsigned([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
+          if grep -Eq '^(assembleRelease|bundleRelease|packageRelease)([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"; then
+            echo 'Unexpected release-producing task without signing input' >&2; exit 1
+          fi
+          ./gradlew :app:assembleUnsigned 2>&1 | tee "$GITHUB_WORKSPACE/unsigned-evidence/build.log"
 
       - name: Verify identity and absence of signatures
         run: |
@@ -180,7 +184,14 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: QFRemote-v${{ env.APP_VERSION }}-unsigned-${{ env.SHORT_SHA }}-apk
-          path: unsigned-evidence/
+          path: |
+            unsigned-evidence/*.apk
+            unsigned-evidence/apk-identity.json
+            unsigned-evidence/build-channel.json
+            unsigned-evidence/apk-structure.txt
+            unsigned-evidence/apksigner-exit.txt
+            unsigned-evidence/aapt-badging.txt
+            unsigned-evidence/meta-inf.txt
           if-no-files-found: error
 
       - name: Upload failure evidence
@@ -188,5 +199,10 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: unsigned-failure-${{ github.run_id }}-${{ github.run_attempt }}
-          path: unsigned-evidence/
+          # Only safe text diagnostics; never upload an APK on failure.
+          path: |
+            unsigned-evidence/build-tools.txt
+            unsigned-evidence/apksigner-exit.txt
+            unsigned-evidence/apk-structure.txt
+            unsigned-evidence/app-tasks.txt
           if-no-files-found: ignore
