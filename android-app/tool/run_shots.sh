@@ -2,11 +2,12 @@
 # QFRemote 安卓截图 + 看护实测（GitHub Ubuntu 模拟器里跑）。
 # 前置（工作流已完成）：正式包在 prod/、测试 debug 包已编译、夹具服务器已在 8791 端口运行。
 # 产出 shots/*.png 与日志；最后做断言：会话页自动点恰好 1 次、登录页 0 次。
-set -eu
+set -Eeu
 ADB="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}/platform-tools/adb"
 PKG=com.qfremote.android
 mkdir -p shots
 FAIL=0
+trap 'code=$?; echo "shot harness failed at line $LINENO: $BASH_COMMAND (exit=$code)"; "$ADB" shell dumpsys activity activities > shots/activity-on-error.txt 2>&1 || true; exit "$code"' ERR
 
 # 等系统完全开机再动手（冷启动+装包高负载下 Pixel Launcher 容易弹 ANR 框，先稳住）
 "$ADB" wait-for-device
@@ -27,9 +28,13 @@ sleep 2
 
 dismiss_anr() {
   # 兜底：画面上还有「… isn't responding」系统框时，选最宽的 Wait 行点它
-  "$ADB" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  # UI automation may be unavailable during the first Flutter frame. This
+  # optional ANR check must not terminate a successful app launch.
+  if ! "$ADB" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; then
+    return 0
+  fi
   local xml
-  xml=$("$ADB" shell cat /sdcard/ui.xml 2>/dev/null)
+  xml=$("$ADB" shell cat /sdcard/ui.xml 2>/dev/null || true)
   if echo "$xml" | grep -q "isn.t responding"; then
     local best
     best=$(echo "$xml" | tr '>' '\n' | grep 'text="Wait"' | grep -o 'bounds="\[[0-9,]*\]\[[0-9,]*\]"' | \
@@ -49,7 +54,7 @@ shot() { dismiss_anr; "$ADB" exec-out screencap -p > "shots/$1" 2>/dev/null; ech
 ctl() { curl -fsS "http://127.0.0.1:8791/ctl/$1" > /dev/null; }
 launch() {
   "$ADB" shell am force-stop $PKG > /dev/null 2>&1
-  "$ADB" shell am start -n $PKG/$PKG.MainActivity > /dev/null 2>&1
+  "$ADB" shell am start -n $PKG/$PKG.MainActivity >> shots/launch.txt 2>&1
 }
 seed_prefs() {
   "$ADB" shell am force-stop $PKG > /dev/null 2>&1
