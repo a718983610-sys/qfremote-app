@@ -43,7 +43,7 @@ class DeviceListScreen extends StatelessWidget {
         if (devices.isEmpty) {
           return Column(
             children: [
-              if (incompleteBanner != null) incompleteBanner,
+              ?incompleteBanner,
               Expanded(
                 child: QfEmptyState(
                   title: '暂无设备',
@@ -59,7 +59,7 @@ class DeviceListScreen extends StatelessWidget {
         }
         return Column(
           children: [
-            if (incompleteBanner != null) incompleteBanner,
+            ?incompleteBanner,
             if (viewModel.pendingCount > 0)
               QfOfflineBanner(message: '有 ${viewModel.pendingCount} 条改动待同步'),
             if (viewModel.refreshing)
