@@ -270,8 +270,8 @@ function fmtRemain(expMs) {
    {nickname} 或 {avatar:{mime,dataBase64}|null}，200 回
    {ok,kind,applied,reviewId,category,msg?,profile}（机审驳回 applied=false
    且 category 只给大类）；输入校验错误 400 {ok:false,code,msg}（msg 原样
-   回显，不改写）；GET /profile/mod/records（本人近 50 条）；
-   POST /profile/mod/<id>/appeal {note}（说明 ≤200 字，每行至多一次）。
+   回显，不改写）。审核记录与申诉接口后台保留留痕；站长令
+   2026-12-12 个人资料页前端不再显示审核记录列表（不渲染、不拉取）。
    登录账号名与昵称是两套东西：界面分行分称，登录名行文案恒为
    「登录账号名（不可修改，如需变更请联系官方客服）」。 */
 const AVATAR_MAX_BYTES = 200 * 1024;
@@ -352,13 +352,6 @@ async function prepareAvatar(file) {
     return { mime: 'image/jpeg', dataBase64: b64OfBytes(new Uint8Array(await blob.arrayBuffer())) };
   } finally { URL.revokeObjectURL(url); }
 }
-function fmtProfileTime(v) {
-  if (v == null || v === '') return '';
-  const n = Number(v);
-  if (isFinite(n) && n > 0) return fmtDate(n < 1e12 ? n * 1000 : n);
-  const d = new Date(v);
-  return isNaN(d.getTime()) ? String(v) : fmtDate(d.getTime());
-}
 /* 「个人资料」卡（纯渲染函数：Views.profile 与本地 harness 共用同一份）。
    昵称与登录账号名分行分称（C1）：昵称行可编辑，登录名行恒带
    「登录账号名（不可修改，如需变更请联系官方客服）」。 */
@@ -383,20 +376,8 @@ function profileCardHtml(p) {
       <p class="hint">头像只支持 PNG、JPG、WebP 或 GIF 图片，大小不超过 200KB；超出时将先在本地压缩再上传。</p></div>
     <div id="pfAvatarOut"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-avatar-upload">上传头像</button><button class="btn sm grey" id="pf-avatar-del">删除头像</button></div>
-    <h3 style="margin-top:22px">审核记录</h3><div id="pfRecords"><div class="skel" style="height:40px"></div></div>
   </div>`;
 }
-function profileRecordsHtml(records) {
-  const list = (Array.isArray(records) ? records : []).slice(0, 50);
-  if (!list.length) return '<div class="statebox"><b>暂无审核记录</b><p>修改昵称或头像后，审核结果会显示在这里。</p></div>';
-  const kindLabel = k => k === 'avatar' ? '头像' : (k === 'nickname' ? '昵称' : String(k || '资料'));
-  const statusLabel = s => ({ approved: '已通过', rejected: '未通过', pending: '审核中', appealed: '已申诉', appeal_approved: '申诉通过', appeal_rejected: '申诉未通过' }[s] || String(s || ''));
-  return list.map(r => {
-    const canAppeal = r.status === 'rejected' && !r.appealed && !r.appeal && !r.appealStatus;
-    return `<div class="pfrec"><span class="tag">${esc(kindLabel(r.kind))}</span><span class="pfrec-main"><b>${esc(statusLabel(r.status))}</b>${r.category ? `<small>包含${esc(r.category)}</small>` : ''}</span><span class="pfrec-time">${esc(fmtProfileTime(r.createdAt != null ? r.createdAt : r.created_at))}</span>${canAppeal ? `<button class="btn sm ghost" data-appeal="${esc(r.id)}">申诉</button>` : ''}</div>`;
-  }).join('');
-}
-
 /* ---------------- 屏幕锁（隐私锁）桥：与软件端同一条 8445/lock 桥 ----------------
    契约照双壳正本（app-src/lock.js、安卓 LockClient）：同源路径 /lock/*，
    凭控制台会话（xid）鉴权，服务端按账号逐台核对机主；密码只在提交瞬间
@@ -5791,7 +5772,7 @@ Views.profile = async function (view) {
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复')}
     </div></div>`;
   const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const c = $('#pfProfileCard', view); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交、审核记录与申诉 ---- */
+  /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交（审核记录前端不显示，后台留痕保留） ---- */
   const pfRender = (p) => {
     if (!p) return;
     const slot = $('#pfAvatarSlot', view); if (slot) slot.innerHTML = profileAvatarHtml(p, 76);
@@ -5799,22 +5780,6 @@ Views.profile = async function (view) {
     const dn = $('#pfDefaultNick', view); if (dn) dn.textContent = '默认昵称：' + (p.defaultNickname || p.username || '');
     const ln = $('#pfLoginName', view); if (ln) ln.textContent = p.username || '';
     const ni = $('#pfNick', view); if (ni && document.activeElement !== ni) { ni.value = p.nickname || ''; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); }
-  };
-  const loadPfRecords = async () => {
-    const box = $('#pfRecords', view); if (!box) return;
-    const r = await api('/profile/mod/records');
-    if (r.status === 200 && r.json && r.json.ok) {
-      box.innerHTML = profileRecordsHtml(r.json.records || r.json.list || []);
-      box.querySelectorAll('[data-appeal]').forEach(b => { b.onclick = async () => {
-        const note = prompt('请输入申诉说明（最多 200 字）');
-        if (note == null) return;
-        const t = String(note).trim();
-        if ([...t].length > 200) { toast('申诉说明最多 200 字。', 'err'); return; }
-        const rr = await api('/profile/mod/' + encodeURIComponent(b.getAttribute('data-appeal')) + '/appeal', { method: 'POST', json: { note: t } });
-        if (rr.json && rr.json.ok) { toast('申诉已提交。', 'ok'); loadPfRecords(); }
-        else toast((rr.json && rr.json.msg) || PROFILE_BUSY_TEXT, 'err');
-      }; });
-    } else box.innerHTML = '<div class="statebox"><b>审核记录暂时不可用</b><p>请稍后重新加载本页。</p></div>';
   };
   const submitProfileField = async (payload, out, kind) => {
     // 核对 D4 兜底：整体包 try/catch——api() 本身永不 reject，但提交瞬间视图
@@ -5835,7 +5800,6 @@ Views.profile = async function (view) {
         const cat = (r.json && r.json.category) || '';
         out.innerHTML = `<div class="note err">${esc(kind === 'avatar' ? ('这个头像不能用：包含' + cat + '，请换一个') : ('这个昵称不能用：包含' + cat + '，请换一个'))}</div>`;
       }
-      loadPfRecords();
     } else if (r.status === 400 && r.json && r.json.msg) {
       out.innerHTML = `<div class="note err">${esc(r.json.msg)}</div>`;
     } else {
@@ -5869,7 +5833,6 @@ Views.profile = async function (view) {
   const avatarDelBtn = $('#pf-avatar-del', view);
   if (avatarDelBtn) avatarDelBtn.onclick = async () => { await submitProfileField({ avatar: null }, $('#pfAvatarOut', view), 'avatar'); };
   refreshMyProfile().then(me => pfRender(me));
-  loadPfRecords();
   if (S.isAdmin) { const pa = $('#pf-admin', view); if (pa) pa.onclick = () => navigate('admin'); }
   $('#pf-claim', view).onclick = () => onceFlight('transfer-claim', async () => {
     const claimBtn = $('#pf-claim', view);
