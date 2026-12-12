@@ -37,7 +37,20 @@ for model in ("iPhone", "iPad"):
             sim("boot", sim_id)
         sim("bootstatus", sim_id, "-b", seconds=220)
         sim("install", sim_id, str(app))
-        launched = sim("launch", sim_id, plist["CFBundleIdentifier"], seconds=150)
+        # Simulator launch is flaky on CI (run 48835865847: iPhone launch
+        # timed out at 150s while iPad launched in 31s). Retry with a
+        # longer timeout; terminate any half-launched instance between tries.
+        launched = None
+        for attempt in range(3):
+            try:
+                launched = sim("launch", sim_id, plist["CFBundleIdentifier"], seconds=240)
+                break
+            except subprocess.TimeoutExpired:
+                if attempt == 2:
+                    raise
+                try: sim("terminate", sim_id, plist["CFBundleIdentifier"], seconds=60)
+                except (subprocess.SubprocessError, OSError): pass
+                time.sleep(5)
         screenshot = output / f"{model}-launch.png"
         sim("io", sim_id, "screenshot", str(screenshot))
         results[model] = {"status":"LAUNCH_COMMAND_COMPLETED", "simulator":name,
