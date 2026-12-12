@@ -39,9 +39,9 @@ jobs:
       - name: Fetch nsis7z plugin (electron-builder nsis resources)
         run: |
           mkdir -p /tmp/plugins /tmp/nsis-res
-          curl -fsSL -o /tmp/nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+          curl -fsSL -o /tmp/nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
           7z x -y -o/tmp/nsis-res /tmp/nsis.7z >/dev/null
-          find /tmp/nsis-res -name nsis7z.dll -exec ls -l {} \;
+          find /tmp/nsis-res -iname '*.dll' -exec ls -l {} \;
           cp "$(find /tmp/nsis-res -path '*x64-unicode*' -name nsis7z.dll | head -1)" /tmp/plugins/nsis7z.dll
           ls -l /tmp/plugins/nsis7z.dll
           sha256sum /tmp/plugins/nsis7z.dll
