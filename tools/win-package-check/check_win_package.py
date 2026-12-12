@@ -427,7 +427,9 @@ class PackageInspector:
             header = listing["archive"]
             archive_type = header.get("Type", "")
             subtype = header.get("SubType", "")
-            unicode_ok = bool(re.fullmatch(r"NSIS(?:-[0-9.]+)? Unicode", subtype, re.I))
+            # 7-Zip 23.01 reports amd64-unicode as "NSIS-3 Unicode 64-bit";
+            # accept the explicit 64-bit suffix (AMD64 PE is checked separately).
+            unicode_ok = bool(re.fullmatch(r"NSIS(?:-[0-9.]+)? Unicode(?: 64-bit)?", subtype, re.I))
             if archive_type.casefold() != "nsis":
                 nsis_status = FAIL
             elif not pe_ok:
