@@ -56,11 +56,13 @@ jobs:
           ls -l /tmp/app.7z; sha256sum /tmp/app.7z
       - name: Build inner + outer installer
         run: |
+          set -o pipefail
           mkdir -p /tmp/staging /tmp/out
           sh windows/tools/build-installer.sh --plugins-dir /tmp/plugins --app-7z /tmp/app.7z --staging-dir /tmp/staging --out-dir /tmp/out --keep-staging 2>&1 | tee /tmp/makensis.log
           ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
       - name: Release gate (package profile)
         run: |
+          set -o pipefail
           node windows/tools/release-gate.js --version 3.0.0 \
             --exe /tmp/out/QFRemote-Setup-v3.0.0.exe \
             --inner /tmp/out/QFRSetupAdmin.exe \
