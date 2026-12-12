@@ -13,7 +13,9 @@ function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-commerce-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ shadow: false, shotPayEnabled: true }));
-  const lic = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json') });
+  // Only this newly created, isolated ledger may start empty. Restart checks
+  // below deliberately omit fresh mode so missing/corrupt state still fails.
+  const lic = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json'), allowEmptyState: true });
   const orders = () => createOrdersCore({ dir, lic });
   const pay = orders();
   return { dir, lic, pay, orders };
