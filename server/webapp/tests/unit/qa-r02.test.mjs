@@ -1,6 +1,5 @@
 // QFR-WEB-244-R02 QA02 回归：抽屉 / 浮层 / 远控桩。
-// 已知未修缺陷（RC01/RC02/RC07/RC08/WR01/WR02）以 todo 形式保留可执行复现：
-// 修复线合入后去掉 todo 标记即转为正式门禁；当前失败即缺陷仍在的证据，不冒认 PASS。
+// RC01/RC02/RC07/RC08/WR01/WR02 复现用例：修复前以 todo 实证失败，修复合入后已摘 todo 转正式门禁。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, tick } from './load-app.mjs';
@@ -18,6 +17,7 @@ const esc = (w) => w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key
 
 test('QA drawer: open/close syncs aria, inert, scrim, body scroll-lock and burger label', (t) => {
   const { w, run } = loadApp(t); const d = shell(run, w);
+  Object.defineProperty(d.getElementById('burgerBtn'), 'offsetParent', { get: () => d.body }); // jsdom 无布局，模拟移动端汉堡可见
   run('setDrawer(true)');
   assert.equal(run('drawerOpen'), true);
   assert.equal(d.getElementById('drawer').classList.contains('open'), true);
@@ -119,7 +119,7 @@ test('QA modal: Tab trap wraps inside top layer (M01)', (t) => {
   assert.equal(d.querySelector('#modalRoot').contains(d.activeElement), true);
 });
 
-test('QA WR02: QR zoom click closes only its own layer, not the first mask', { todo: 'WR02 未修：openQrZoom 取 root.querySelector(.mask) 首层' }, async (t) => {
+test('QA WR02: QR zoom click closes only its own layer, not the first mask', async (t) => {
   const { w, run } = loadApp(t); const d = shell(run, w);
   run(`showModal('购买','<p>原层</p>',[{label:'关'}]);
        openQrZoom({method:'wechat',amt:'9.9',url:'data:,',planName:'月卡'});`);
@@ -130,15 +130,20 @@ test('QA WR02: QR zoom click closes only its own layer, not the first mask', { t
   assert.match(d.querySelector('#modalRoot .modal h3').textContent, /购买/);
 });
 
-test('QA WR01: points sub-area retry fires while on points route', { todo: 'WR01 未修：S.route 为对象却与字符串比较' }, async (t) => {
+test('QA WR01: points sub-area retry fires while on points route and recovers', async (t) => {
   const { w, run } = loadApp(t); const d = shell(run, w);
-  // 复现 B04 重试接线：S.route={name:'points'} 时点击重试应重跑 Views.points
-  run(`S.route={name:'points'};window.retried=0;Views.points=async()=>{window.retried++;};
-       document.getElementById('view').innerHTML='<div id="ptsBox"><button data-pts-retry>重新加载</button></div>';
-       const box=document.getElementById('ptsBox'), view=document.getElementById('view');
-       box.querySelectorAll('[data-pts-retry]').forEach(b=>{b.onclick=()=>{if(S.route==='points')Views.points(view);};});`);
-  d.querySelector('[data-pts-retry]').click(); await tick();
-  assert.equal(w.retried, 1);
+  run(`S.route={name:'points'};window.calls={};window.welfareOk=false;
+       api=async(p)=>{window.calls[p]=(window.calls[p]||0)+1;
+         if(p==='/points/api/me')return{status:200,json:{ok:true,points:3,earn:{balance:3}}};
+         if(p==='/points/api/welfare')return window.welfareOk?{status:200,json:{ok:true,offers:[],records:[]}}:{status:503,json:{ok:false}};
+         return{status:200,json:{ok:true,keys:[]}};};`);
+  await run(`Views.points(document.getElementById('view'))`);
+  const retry = d.querySelector('[data-pts-retry]');
+  assert.ok(retry, '子区失败应有重试按钮');
+  run('window.welfareOk=true;');
+  retry.click(); await tick(); await tick(); await tick();
+  assert.equal(w.calls['/points/api/welfare'], 2); // 重试真实重跑
+  assert.match(d.getElementById('view').textContent, /暂无可兑换福利/);
 });
 
 /* ---------- 远控桩 RC01/RC02/RC07/RC08 / QA03 ---------- */
@@ -162,14 +167,14 @@ test('QA remote stub: ready message from wrong source/origin/type is ignored', (
   assert.deepEqual([...w.__stages], []);
 });
 
-test('QA RC01: valid ready message advances stage to peer-connecting', { todo: 'RC01 未修：onWebappReadyMessage 引用未定义 myGen' }, (t) => {
+test('QA RC01: valid ready message advances stage to peer-connecting', (t) => {
   const { w, run } = loadApp(t); shell(run, w); sessStub(run, w);
   run(`onWebappReadyMessage({data:{type:'qf-remote-webapp-ready'},source:Sess.frame.contentWindow,origin:location.origin});`);
   assert.equal(run('Sess.webappReady'), true);
   assert.deepEqual([...w.__stages], ['peer-connecting']);
 });
 
-test('QA RC02: restarting sentinel leaves at most one live poller', { todo: 'RC02 未修：startSentinel 代次未接入 tick' }, (t) => {
+test('QA RC02: restarting sentinel leaves at most one live poller', (t) => {
   const timers = [];
   const { w, run } = loadApp(t, { setTimeout: (fn) => { timers.push(fn); return timers.length; } });
   shell(run, w); sessStub(run, w);
@@ -183,7 +188,7 @@ test('QA RC02: restarting sentinel leaves at most one live poller', { todo: 'RC0
   void view;
 });
 
-test('QA RC07: cancelling morph rebuild restores previous kind and selection', { todo: 'RC07 未修：setMorph 先改状态、取消不回滚' }, async (t) => {
+test('QA RC07: cancelling morph rebuild restores previous kind and selection', async (t) => {
   const { w, run } = loadApp(t); const d = shell(run, w); sessStub(run, w);
   run(`Sess.state='connected';Sess.kind='desktop';Sess.vm=11;Sess.linkedVm=11;Sess.morphTries=1;
        Sess.root=document.createElement('div');
@@ -200,7 +205,7 @@ test('QA RC07: cancelling morph rebuild restores previous kind and selection', {
   assert.equal(run(`Sess.root.querySelector('[data-morph="desktop"]').getAttribute('aria-selected')`), 'true');
 });
 
-test('QA RC08: repeated morph failure shows at most one rebuild confirm', { todo: 'RC08 未修：retryPendingMorph 不清 pendingVm/无等待确认态' }, async (t) => {
+test('QA RC08: repeated morph failure shows at most one rebuild confirm', async (t) => {
   const { w, run } = loadApp(t); shell(run, w); sessStub(run, w);
   run(`Sess.state='connected';Sess.kind='terminal';Sess.vm=12;Sess.linkedVm=11;
        Sess.pendingVm=12;Sess.pendingGen=Sess.gen;Sess.morphTries=1;Sess.morphRetryAt=0;

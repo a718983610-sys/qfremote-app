@@ -963,6 +963,7 @@ api = async function (path, opts) {
   return res;
 };
 
+let _lastSessionOkAt = 0;   // P2-1 最近一次成功校验时刻（切前台节流）
 async function checkSessionInner(silent, opts) {
   // P1（2026-11-11）：本页内已显式登出（doLogout 置标记）后，心跳/定时器
   // 不得凭残留会话把 S.auth 翻回 'in'（cookie 若未清干净，/me 仍回 ok，
@@ -998,6 +999,7 @@ async function checkSessionInner(silent, opts) {
     }
     const st = await api('/home/api/stats', { timeoutMs: 10000 }); // X-02：stats 只是回填展示数据，10 秒不到即用旧值，不必等 30 秒
     if (curGen !== S.sessGen) { try { console.debug('[qf-sess] checkSession /stats 迟到丢弃：gen ' + curGen + ' -> ' + S.sessGen); } catch (e) {} return S.auth === 'in'; } // DS-R49：stats 在飞期间身份已变，旧回填不写入
+    _lastSessionOkAt = Date.now();
     if (st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || me.json.username; S.isAdmin = !!st.json.isAdmin; }
     else { S.displayName = me.json.username; S.isAdmin = false; }
     cacheSave();
@@ -1301,21 +1303,36 @@ function menu34Html(activeRoute, cls) {
     (S.isAdmin ? `<div class="gtitle">站长</div>` + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, activeRoute, cls) : '') + websiteNavHtml(cls) +
     `<button class="${cls || 'nav'} red" data-nav="logout">${ic('logout')}<span>登出</span></button>`;
 }
-function renderNavs() {
-  const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
-  // D06：重绘前保存抽屉/侧栏滚动、账户菜单开合与焦点落点，重绘后恢复（抽屉点项不自动关为历史规格）
-  const _dr = $('#drawer'), _sb = $('#sidebar'), _am = $('#acctMenu');
-  const _keep = {
-    drawerScroll: _dr ? (_dr.querySelector('.sidenav') || _dr).scrollTop : 0,
-    sideScroll: _sb ? (_sb.querySelector('.sidenav') || _sb).scrollTop : 0,
-    acctOpen: !!(_am && _am.classList.contains('open')),
+/* P3-4：导航重绘的滚动/开合/焦点保存恢复固化为公共函数（全量重建短期保留） */
+function _saveNavState() {
+  const dr = $('#drawer'), sb = $('#sidebar'), am = $('#acctMenu');
+  const keep = {
+    drawerScroll: dr ? (dr.querySelector('.sidenav') || dr).scrollTop : 0,
+    sideScroll: sb ? (sb.querySelector('.sidenav') || sb).scrollTop : 0,
+    acctOpen: !!(am && am.classList.contains('open')),
     focusNav: null, focusBox: null
   };
-  const _ae = document.activeElement;
-  if (_ae && _ae.getAttribute && _ae.getAttribute('data-nav')) {
-    _keep.focusNav = _ae.getAttribute('data-nav');
-    _keep.focusBox = _ae.closest('#drawer') ? '#drawer' : (_ae.closest('#acctMenu') ? '#acctMenu' : (_ae.closest('#sidebar') ? '#sidebar' : (_ae.closest('#bnav') ? '#bnav' : null)));
+  const ae = document.activeElement;
+  if (ae && ae.getAttribute && ae.getAttribute('data-nav')) {
+    keep.focusNav = ae.getAttribute('data-nav');
+    keep.focusBox = ae.closest('#drawer') ? '#drawer' : (ae.closest('#acctMenu') ? '#acctMenu' : (ae.closest('#sidebar') ? '#sidebar' : (ae.closest('#bnav') ? '#bnav' : null)));
   }
+  return keep;
+}
+function _restoreNavState(keep) {
+  const dr = $('#drawer'), sb = $('#sidebar'), am = $('#acctMenu');
+  const drNav = dr && dr.querySelector('.sidenav'); if (drNav) drNav.scrollTop = keep.drawerScroll;
+  const sbNav = sb && sb.querySelector('.sidenav'); if (sbNav) sbNav.scrollTop = keep.sideScroll;
+  if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
+  if (keep.focusNav && keep.focusBox) {
+    const box = $(keep.focusBox);
+    const tgt = box && box.querySelector('[data-nav="' + keep.focusNav + '"]');
+    if (tgt && (keep.focusBox !== '#drawer' || drawerOpen) && (keep.focusBox !== '#acctMenu' || keep.acctOpen)) tgt.focus({ preventScroll: true });
+  }
+}
+function renderNavs() {
+  const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
+  const _keep = _saveNavState();   // D06/P3-4
   $('#sidebar').innerHTML =
     `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#FFFFFF" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#FFFFFF"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
@@ -1343,19 +1360,13 @@ function renderNavs() {
     el.addEventListener('click', () => {
       const r = el.getAttribute('data-nav');
       closeAcctMenu();
+      // P0-2（第三轮站长改令）：移动端抽屉内点选后自动收起再切页，桌面保持现状
+      if (el.closest('#drawer') && window.matchMedia && window.matchMedia('(max-width:760px)').matches) setDrawer(false, { focus: false, restoreScroll: false });
       if (r === 'logout') { doLogout(); return; }
-      navigate(r);   // 抽屉内点选只换背后视图，按 #35 规格不自动收起抽屉
+      navigate(r);
     });
   });
-  // D06 恢复滚动/开合/焦点
-  const _drNav = _dr && _dr.querySelector('.sidenav'); if (_drNav) _drNav.scrollTop = _keep.drawerScroll;
-  const _sbNav = _sb && _sb.querySelector('.sidenav'); if (_sbNav) _sbNav.scrollTop = _keep.sideScroll;
-  if (_keep.acctOpen && _am) { _am.classList.add('open'); const _chip = $('#acctChip'); if (_chip) _chip.setAttribute('aria-expanded', 'true'); }
-  if (_keep.focusNav && _keep.focusBox) {
-    const _box = $(_keep.focusBox);
-    const _tgt = _box && _box.querySelector('[data-nav="' + _keep.focusNav + '"]');
-    if (_tgt && (_keep.focusBox !== '#drawer' || drawerOpen) && (_keep.focusBox !== '#acctMenu' || _keep.acctOpen)) _tgt.focus({ preventScroll: true });
-  }
+  _restoreNavState(_keep);   // D06/P3-4
 }
 
 /* ---------------- 抽屉（#35：只占一部分 / 点项不收起；点外收起 2026-10-26 站长改令：
@@ -1375,6 +1386,12 @@ function setDrawer(open, opts) {
     d.classList.toggle('open', open);
     d.setAttribute('aria-hidden', open ? 'false' : 'true');
     if ('inert' in d) d.inert = !open;   // D05 关闭态不参与焦点遍历
+    else {   // P3-3 旧浏览器无 inert：关闭态可聚焦元素 tabindex=-1，打开恢复原值
+      d.querySelectorAll('a[href],button,input,select,textarea,[tabindex]').forEach(el => {
+        if (!open) { if (el.dataset.qfTab == null) el.dataset.qfTab = el.getAttribute('tabindex') || ''; el.setAttribute('tabindex', '-1'); }
+        else if (el.dataset.qfTab != null) { if (el.dataset.qfTab === '') el.removeAttribute('tabindex'); else el.setAttribute('tabindex', el.dataset.qfTab); delete el.dataset.qfTab; }
+      });
+    }
   }
   const sc = $('#drawerScrim');
   if (sc) { sc.classList.toggle('on', open); sc.setAttribute('aria-hidden', open ? 'false' : 'true'); }
@@ -1450,6 +1467,10 @@ async function render() {
   if (BanLock.active()) return;   // 锁定 / 会话已结束呈现期间不得渲回主壳
   const seq = ++renderSeq;
   S.route = parseRoute();
+  if (!Views[S.route.name]) {   // P3-2 未知 hash 归一为 #home，URL 回正
+    try { history.replaceState(null, '', '#home'); } catch (e) { location.hash = '#home'; }
+    S.route = { name: 'home', param: null };
+  }
   if (S.route.name !== 'session') teardownSession();   // 离开会话路由即拆会话（定时器/监听/预热收编框归位）
   else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid)) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
   if (S.route.name !== 'forum' && S.route.name !== 'post') { forumListMemo = null; forumMemoArmed = false; }
@@ -1540,10 +1561,15 @@ Views.login = function (root, extra) {
     btn.disabled = true; btn.textContent = '登录中…'; err.hidden = true; if (fz) { fz.hidden = true; fz.innerHTML = ''; }
     const uname = $('#li-user', root).value.trim();
     if (!uname || !$('#li-pass', root).value) { btn.disabled = false; btn.textContent = '登录'; err.textContent = '请输入账号和密码。'; err.hidden = false; return; }
-    root.querySelectorAll('[data-act]').forEach(el => { el.style.pointerEvents = 'none'; el.style.opacity = '.5'; });
+    const _entrances = Array.from(root.querySelectorAll('[data-act]'));
+    _entrances.forEach(el => { el.style.pointerEvents = 'none'; el.style.opacity = '.5'; });   // P0-1 提交期防误点
+    const _restoreEntrances = () => _entrances.forEach(el => { el.style.pointerEvents = ''; el.style.opacity = ''; });
     const remChecked = $('#li-rem', root).checked;
     const saveChecked = $('#li-save', root).checked;
-    const r = await doLogin(uname, $('#li-pass', root).value, remChecked);
+    let r;
+    try { r = await doLogin(uname, $('#li-pass', root).value, remChecked); }
+    catch (e) { r = { ok: false, msg: '登录未完成，请稍后再试。' }; }
+    finally { _restoreEntrances(); }   // P0-1 成功/失败/异常一律恢复全部入口
     if (!root.isConnected || !document.getElementById('loginForm')) { if (r.ok) { location.hash = '#home'; showShell(); } return; }
     if (r.ok) {
       LoginPrefs.save({ rem: remChecked, saveCred: saveChecked });
@@ -1747,7 +1773,10 @@ Views.register = function (root) {
     if (p1 !== p2) return fail('两次输入的密码不一致。');
     if (!$('#rg-agree', root).checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。');
     const btn = $('#rg-btn', root); btn.disabled = true; btn.textContent = '注册中…'; const backLink = $('[data-act="back"]', root); if (backLink) { backLink.style.pointerEvents = 'none'; backLink.style.opacity = '.5'; }
-    const r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } });
+    let r;
+    try { r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } }); }
+    catch (e) { r = {}; }
+    finally { if (backLink) { backLink.style.pointerEvents = ''; backLink.style.opacity = ''; } }   // P0-1 同类：注册失败恢复返回入口
     btn.disabled = false; btn.textContent = '注册并开通试用';
     if (r.json && r.json.ok) { toast('注册成功，已开通 3 天免费试用，请登录。', 'ok'); showAuth('login', { notice: '注册成功，请使用新账号登录。' }); }
     else fail((r.json && r.json.msg) || '网络中断，注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
@@ -1763,7 +1792,7 @@ Views.home = async function (view, param, seq) {
   const name = esc(S.displayName || S.user || '');
   view.innerHTML = `
     <h1 class="pt">首页</h1><p class="psub">${greetWord()}，${name}。这是您的 QFRemote 总览，点开即在当前页面切换，不再整页跳转。</p>
-    <div id="homeLic">${lic.hasKey ? '' : '<div class="skel" style="height:46px"></div>'}</div>
+    <div id="homeLic">${(!licKnown || !lic.hasKey) ? '<div class="skel" style="height:46px"></div>' : ''}</div>
     <div class="card"><h3>账户安全</h3><div id="homeSec"><div class="skel" style="height:52px"></div></div></div>
     <div class="card"><h3>我的设备</h3><div id="homeDev"><div class="skel" style="height:52px"></div></div></div>
     <div class="card"><h3>付费与激活</h3><div id="homePay"><div class="skel" style="height:52px"></div></div></div>`;
@@ -1814,14 +1843,14 @@ Views.home = async function (view, param, seq) {
   bindDevRows(view);
   if (!licKnown || !statsKnown) {
     const retry = $('#homeRetry', view);
-    const refresh = () => {
+    const refresh = (force) => {
       const hadLic = !!S.license, hadStats = !!S.stats;
-      checkSession(true, { force: true }).then(() => {
+      checkSession(true, force ? { force: true } : undefined).then(() => {   // P0-3 自动刷新复用在飞校验，不双发
         if ((seq == null || seq === renderSeq) && S.route.name === 'home' && ((!hadLic && S.license) || (!hadStats && S.stats))) render();
       }).catch(() => {});
     };
-    if (retry) retry.onclick = refresh;
-    refresh();
+    if (retry) retry.onclick = () => refresh(true);
+    refresh(false);
   }
 };
 function rowHtml(icon, t, s, go, anchor) {
@@ -5195,9 +5224,11 @@ Views.support = async function (view, _p, _s, opts) {
     const picksBox = $('#supPicks', view); if (picksBox) picksBox.innerHTML = '';
     if (text) addMsg('me', text, true);
     const r = await api('/support/api/message', { method: 'POST', json: { session: token, text: text || undefined, pick: pick || undefined } });
-    if (r.status === 200 && r.json && r.json.ok) renderReplies(r.json.replies);
-    else addMsg('cs', (r.json && r.json.msg) || '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
-    } finally { supBusy = false; if (sb) sb.disabled = false; if (hb) hb.disabled = false; }
+    if (r.status === 200 && r.json && r.json.ok) { renderReplies(r.json.replies); return true; }
+    addMsg('cs', (r.json && r.json.msg) || '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
+    return false;   // P2-3 调用方据此回填输入
+    } catch (e) { addMsg('cs', '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false); return false; }
+    finally { supBusy = false; if (sb) sb.disabled = false; if (hb) hb.disabled = false; }
   };
   const sess = await api('/support/api/session', { method: 'POST', json: {} });
   if (!view.isConnected || !msgs.isConnected) return;
@@ -5209,7 +5240,7 @@ Views.support = async function (view, _p, _s, opts) {
     if (w && w.picks) setPicks(w.picks);
   } else { addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false); }
   const supSendBtn = $('#sup-send', view), supIn = $('#sup-in', view), supHumanBtn = $('#sup-human', view);
-  if (supSendBtn && supIn) supSendBtn.onclick = () => { const v = supIn.value.trim(); if (v) { supIn.value = ''; send(v); } };
+  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (!ok && !supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
   if (supIn && supSendBtn) supIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') supSendBtn.click(); });
   if (supHumanBtn) supHumanBtn.onclick = () => send('转人工');
 };
@@ -6285,7 +6316,12 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   window.addEventListener('online', () => { svcStateKind = 'unknown'; paintSvcState(); });
   window.addEventListener('offline', () => { svcStateKind = 'offline'; paintSvcState(); });
   svcStateKind = navigator.onLine ? 'unknown' : 'offline'; paintSvcState();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (S.auth === 'in') checkSession(true, { force: true }); else if (!ManualLogout.is() && !BanLock.active()) checkSession(true, { force: true }).then(ok => { if (ok && S.auth === 'in') { location.hash = '#home'; showShell(); } }).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - _lastSessionOkAt < 30000) return;   // P2-1 30 秒内刚校验过不强制重查，定时心跳兜底
+    if (S.auth === 'in') checkSession(true, { force: true });   // 身份未变只回填数据不整壳重绘（checkSessionInner 既有口径）
+    else if (!ManualLogout.is() && !BanLock.active()) checkSession(true, { force: true }).then(ok => { if (ok && S.auth === 'in') { location.hash = '#home'; showShell(); } }).catch(() => {});
+  });
   $('#topSearchIn').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     const q = e.target.value.trim();
@@ -6308,11 +6344,13 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     S.isAdmin = false; S.license = null; S.points = null; // 第三批#17 缓存不授信，待 stats 实查
     location.hash = '#home';
     showShell();
+    const _bootUser = S.user, _bootHadLic = !!S.license, _bootHadStats = !!S.stats;
     checkSession(true, { noDied: true }).then(ok => {
       if (!ok) showAuth('login', { notice: '登录状态已失效，请重新登录。' });
-      else render();
-    });
+      // P0-3 仅数据由空变有或身份变化才补渲染，避免与 showShell 双渲染双发请求
+      else if ((!_bootHadLic && S.license) || (!_bootHadStats && S.stats) || S.user !== _bootUser) render();
+    }).catch(() => showAuth('login'));   // P2-4 异常落登录表单不空白
   } else {
-    const bootGen = S.sessGen; checkSession(true).then(ok => { if (bootGen !== S.sessGen || document.getElementById('loginForm') || document.getElementById('regForm')) return; if (ok) { location.hash = '#home'; showShell(); } else showAuth('login'); });
+    const bootGen = S.sessGen; checkSession(true).then(ok => { if (bootGen !== S.sessGen || document.getElementById('loginForm') || document.getElementById('regForm')) return; if (ok) { location.hash = '#home'; showShell(); } else showAuth('login'); }).catch(() => { if (bootGen === S.sessGen && !document.getElementById('loginForm')) showAuth('login'); });   // P2-4
   }
 })();

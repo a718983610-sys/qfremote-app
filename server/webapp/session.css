@@ -232,9 +232,7 @@
   z-index: var(--z-canvas);
 }
 
-.viewer[data-morph="terminal"] .sv-canvas,
-.viewer[data-morph="files"] .sv-canvas{ display: none; }
-
+/* P3-1：terminal/files 形态画布恒显（正式版补充 2），基稿 display:none 已删，勿恢复 */
 .viewer[data-preview="true"] .sv-canvas{ display: none; }
 
 /* ---------- 3. 悬浮顶栏 ---------- */
