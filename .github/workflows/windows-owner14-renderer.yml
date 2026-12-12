@@ -1,0 +1,39 @@
+name: Windows owner14 isolated Electron renderer
+on:
+  push:
+    branches: ['ci/windows-owner14-renderer']
+permissions:
+  contents: read
+jobs:
+  native-renderer:
+    if: github.repository == 'a718983610-sys/qfremote-app' && github.ref == 'refs/heads/ci/windows-owner14-renderer' && !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify source boundary
+        run: node windows/test/owner14-renderer/run.cjs --windows-preflight
+      - name: Prepare official unmodified Electron 45 x64 runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'qfr-render-runtime.zip'
+          $dist = Join-Path $env:RUNNER_TEMP 'qfr-render-runtime'
+          if ((Test-Path $zip) -or (Test-Path $dist)) { throw 'Unexpected runtime destination' }
+          & curl.exe --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --output $zip 'https://github.com/electron/electron/releases/download/v45.0.0/electron-v45.0.0-win32-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Official runtime download failed' }
+          if ((Get-Item $zip).Length -ne 158223852 -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne 'ae53887a23bb640369c93dbd38c408a2af5c0deb86f2fa76c6c244cb444b7f47') { throw 'Official runtime digest/size mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dist
+      - name: Run native window with synthetic bridge and local renderer assets only
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'qfr-render-runtime/electron.exe'
+          node windows/test/owner14-renderer/run.cjs --windows-render $exe
+          exit $LASTEXITCODE
