@@ -561,6 +561,20 @@ function main() {
   }
 
   // ---- 对账：冻结/封禁（账号消失）联动回收＋关系清理 ----
+  // SECTION16-01（裁决 QFR-300-SECTION16-PRODUCTION-EXECUTION-20261202-001 §4）：无人值守差集清除/修剪已停用。
+  // 单次 users 集合不完整不能证明账号注销，故：①客服差集清除
+  // （purgeAccountsNotIn）一律不执行；②账号“消失”分支的共享回收与
+  // 关系/申请清除一律不执行。冻结账号的合法安全限制（frozen 分支）
+  // 不受影响，正常好友/申请/共享与客服业务保留。
+  const SECTION16_DIFFERENCE_STOP = true;
+  let section16SkipLoggedAt = 0;
+  function section16LogSkip(ev, extra) {
+    if (!SECTION16_DIFFERENCE_STOP) return;
+    const now = Date.now();
+    if (now - section16SkipLoggedAt < 3600000) return;
+    section16SkipLoggedAt = now;
+    try { log(Object.assign({ ev }, extra || {})); } catch (e) {}
+  }
   let reconciling = false;
   async function reconcile() {
     if (reconciling) return;
@@ -578,16 +592,9 @@ function main() {
         if (isGuardName(name) || isOwnerAccount(name)) continue;
         const u = users.get(name);
         if (!u) {
-          // 账号消失（删号/封号）：回收授予给他的共享，清掉他的关系与申请
-          for (const s of state.shares) {
-            if (s.status === 'active' && s.grantee === name) await revokeShare(s, 'grantee-gone');
-            else if (s.status === 'active' && s.owner === name) await revokeShare(s, 'owner-gone');
-          }
-          for (const other of Object.keys(state.friends[name] || {})) unsetFriends(state, name, other);
-          delete state.friends[name];
-          state.requests = state.requests.filter(r => r.from !== name && r.to !== name);
-          log({ ev: 'prune-gone-user', user: name });
-          changed = true;
+          // SECTION16-01：账号不在单次 users 集合中≠已注销（集合可能不完整），
+          // 不回收共享、不清除关系/申请；仅记只读跳过，供后续人工核对。
+          section16LogSkip('prune-gone-user-skipped', { user: name });
         } else if (isFrozenSiteadmin(u.siteadmin)) {
           // 被冻结：回收授予给他的全部共享（解冻不自动恢复）
           for (const s of state.shares) {
@@ -599,14 +606,10 @@ function main() {
           if (state.requests.length !== before) { log({ ev: 'prune-frozen-requests', user: name }); changed = true; }
         }
       }
-      // 智能客服数据随账号消失一并清除（INTEGRATION 待补项在此接线）：清
-      // 会话/工单两表中属于已消失账号的记录，以及 jsonl 留痕中可归属到该
-      // 账号的行（不可归属的行保留）；不依赖好友参与者集合，从未加过好友
-      // 的账号被删/被封同样覆盖。存活集合为空时存储层自动跳过（异常保护）。
-      try {
-        const purged = supportStore.purgeAccountsNotIn(new Set(users.keys()));
-        if (purged && (purged.sessions || purged.tickets || purged.messageLines || purged.unhitLines)) log({ ev: 'support-purge-gone', sessions: purged.sessions, tickets: purged.tickets, messageLines: purged.messageLines, unhitLines: purged.unhitLines });
-      } catch (e) { log({ ev: 'support-purge-error', err: String(e && e.message) }); }
+      // SECTION16-01：客服差集清除已停用（见 reconcile 上方说明），
+      // purgeAccountsNotIn 不再被调用。正常客服业务（查询/会话/消息/
+      // 工单）不受影响；存活集合为空的存储层保护仍保留在原函数内。
+      section16LogSkip('support-purge-skipped', {});
       if (changed) { saveState(); writeFriendsGateFile(); }
     } catch (e) {
       log({ ev: 'reconcile-error', err: String(e && e.message) });
@@ -1172,6 +1175,7 @@ function main() {
     console.log('qfremote-friends listening on ' + (cfg.bind || '0.0.0.0') + ':' + (cfg.port || 8445));
   });
   writeFriendsGateFile();
+  log({ ev: 'section16-q1-stop-active', note: 'SECTION16-01 差集清除/修剪已停用' });
   reconcile().catch(() => {});
   const timer = setInterval(() => { reconcile().catch(() => {}); }, 60000);
   if (timer.unref) timer.unref();
