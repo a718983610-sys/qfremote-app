@@ -31,6 +31,8 @@ SetCompress off
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "StrFunc.nsh"
+!include "WordFunc.nsh"
+${Using:WordFunc} VersionCompare
 ${Using:StrFunc} StrLoc
 ${Using:StrFunc} StrStr
 ${Using:StrFunc} UnStrStr ; S-019：卸载段用 UnStrStr 判 sc query 输出
@@ -42,7 +44,7 @@ Icon "icon.ico"
 InstallDir "$LOCALAPPDATA\Programs\QFRemote"
 InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation"
 RequestExecutionLevel admin
-VIProductVersion "3.0.0.0"
+VIProductVersion "${BUILD_VERSION}.0"
 VIAddVersionKey /LANG=2052 "ProductName" "QFRemote"
 VIAddVersionKey /LANG=2052 "FileDescription" "QFRemote 远程控制（控制端）"
 VIAddVersionKey /LANG=2052 "FileVersion" "${BUILD_VERSION}"
@@ -69,6 +71,9 @@ Var A1HadBackup
 Var A1OldLeaVersion
 Var A1ClearFailed
 Var A1DoneFile
+Var QFRUserDesktop
+Var QFRUserPrograms
+Var QFRUserTemp
 
 LangString WELCOME_TITLE ${LANG_SIMPCHINESE} "欢迎安装 QFRemote"
 LangString WELCOME_TEXT ${LANG_SIMPCHINESE} "QFRemote 为远程控制软件的电脑控制端。$\r$\n$\r$\n点击「下一步」继续安装。安装完成后，桌面会出现 QFRemote 图标，双击即可打开控制台。"
@@ -116,6 +121,26 @@ langApply:
     StrCpy $LANGUAGE ${LANG_ENGLISH}
   StrCmp $R0 "2052" 0 +2
     StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+  ; D1: outer user shell folders (cross-account UAC)
+  StrCpy $QFRUserDesktop $DESKTOP
+  StrCpy $QFRUserPrograms $SMPROGRAMS
+  StrCpy $QFRUserTemp $TEMP
+  ClearErrors
+  ${GetOptions} $R9 "/QFRDESKTOP=" $QFRUserDesktop
+  ClearErrors
+  ${GetOptions} $R9 "/QFRPROGRAMS=" $QFRUserPrograms
+  ClearErrors
+  ${GetOptions} $R9 "/QFRTEMP=" $QFRUserTemp
+  ; D7 downgrade guard
+  ClearErrors
+  ReadRegStr $R0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayVersion"
+  IfErrors downgradeDone
+  StrCmp $R0 "" downgradeDone
+  ${VersionCompare} $R0 "${BUILD_VERSION}" $R1
+  IntCmp $R1 1 0 downgradeDone downgradeDone
+  MessageBox MB_ICONSTOP|MB_OK "已安装更新版本 $R0，不能降级安装 ${BUILD_VERSION}。"
+  Abort
+downgradeDone:
 FunctionEnd
 
 ; A1：写 PendingRepair（HKLM\SOFTWARE\QFR\LEA\installState），供登录时
@@ -131,7 +156,12 @@ Function A1WriteDoneFile
     StrCpy $A1DoneFile "$TEMP\QFRSetupAdmin.done"
   ClearErrors
   FileOpen $R1 "$A1DoneFile" w
+  IfErrors 0 doneFileWrite
+  Sleep 500
+  ClearErrors
+  FileOpen $R1 "$A1DoneFile" w
   IfErrors doneFileEnd
+doneFileWrite:
   FileWrite $R1 "$R0"
   FileClose $R1
 doneFileEnd:
@@ -152,7 +182,7 @@ Function QFRWriteInstallReport
   ${GetTime} "" "L" $0 $1 $2 $3 $4 $5 $6
   ; $0=日 $1=月 $2=年 $3=星期 $4=时 $5=分 $6=秒
   ClearErrors
-  FileOpen $R1 "$TEMP\qf-install-report.json" w
+  FileOpen $R1 "$QFRUserTemp\qf-install-report.json" w
   IfErrors qfrReportEnd
   FileWrite $R1 '{"schema_version":1,"component":"main","status":"$R0","version":"${BUILD_VERSION}","installer":"QFRSetupAdmin","at":"$2-$1-$0 $4:$5:$6"}'
   FileClose $R1
@@ -164,13 +194,15 @@ Function .onInstSuccess
   StrCpy $R0 "ok"
   Call A1WriteDoneFile
   Call QFRWriteInstallReport
-  IfSilent doSilentLaunch instSuccessDone
-  doSilentLaunch:
-    Exec "$INSTDIR\QFRemote.exe"
+  ; D1: do not launch as admin; outer (user level) relaunches on silent update
   instSuccessDone:
 FunctionEnd
 
 ; A1：安装失败（Abort）时写 failed 标记，外层据此报错、不谎报成功。
+Function .onUserAbort
+  StrCpy $R0 "failed"
+  Call A1WriteDoneFile
+FunctionEnd
 Function .onInstFailed
   StrCpy $R0 "failed"
   Call A1WriteDoneFile
@@ -312,6 +344,19 @@ healReturn:
 healEnd:
 FunctionEnd
 
+Function A1RestoreOldLea
+  StrCmp $A1HadBackup "1" 0 restoreDone
+  IfFileExists "$TEMP\QFR-LEA-backup\QFRLEA.exe" 0 restoreDone
+  RMDir /r "$INSTDIR\LEA"
+  CreateDirectory "$INSTDIR\LEA"
+  nsExec::ExecToStack 'cmd /c xcopy "$TEMP\QFR-LEA-backup" "$INSTDIR\LEA" /E /I /Y /Q'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack '"$INSTDIR\LEA\QFRLEA.exe" --install-service --repair'
+  Pop $R0
+  Pop $R1
+restoreDone:
+FunctionEnd
 Section "QFRemote" SEC_MAIN
   SetOutPath "$INSTDIR"
   ; D2 相 C 修复 D3（2026-11-15，大肥鱼 Q-A 共决：a 为主＋b 有界兜底）：
@@ -342,9 +387,8 @@ waitSvcSleep:
   Sleep 1000
   Goto waitSvcStopped
 waitSvcTimeout:
-  DetailPrint "旧服务停止超时，继续检查旧进程…"
-  StrCpy $R8 15
-  Goto waitOldProc
+  Abort "旧服务停止超时，安装已中止，未修改任何文件。请重启后重试。"
+
 svcStopped:
   StrCpy $R8 15
 waitOldProc:
@@ -365,6 +409,9 @@ waitOldProcTimeout:
   Pop $R0
   Pop $R1
   nsExec::ExecToStack 'taskkill /F /IM QFUserHelper.exe'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack 'taskkill /F /IM QFRLEA.exe'
   Pop $R0
   Pop $R1
   StrCpy $R8 10
@@ -405,9 +452,14 @@ waitOldProcDone:
   IfFileExists "$INSTDIR\LEA\QFRLEA.exe" 0 noLeaBackup
   RMDir /r "$TEMP\QFR-LEA-backup"
   CreateDirectory "$TEMP\QFR-LEA-backup"
-  CopyFiles /SILENT "$INSTDIR\LEA\*.*" "$TEMP\QFR-LEA-backup\"
-  IfFileExists "$INSTDIR\LEA\rollback\*.*" 0 +2
-    CopyFiles /SILENT "$INSTDIR\LEA\rollback\*.*" "$TEMP\QFR-LEA-backup\rollback\"
+  nsExec::ExecToStack 'cmd /c xcopy "$INSTDIR\LEA" "$TEMP\QFR-LEA-backup" /E /I /Y /Q'
+  Pop $R0
+  Pop $R1
+  StrCmp $R0 "0" 0 backupFail
+  IfFileExists "$TEMP\QFR-LEA-backup\QFRLEA.exe" backupOk backupFail
+backupFail:
+  Abort "旧版备份失败，安装已中止，未修改旧版文件。"
+backupOk:
   StrCpy $A1HadBackup "1"
   DetailPrint "已备份旧版 LEA（$A1OldLeaVersion）到临时目录"
 noLeaBackup:
@@ -417,12 +469,21 @@ noLeaBackup:
   ; （复用 A1ClearVerifyResidue，只删清单内文件，绝不整目录删），再解压。
   ; 不要在带锁／带旧文件的目录上反复解压重试。
   ; 注意：这里跑的是“卸载段”（停服＋清旧文件），不是整段卸载器——
-  ; Section "Uninstall" 绝不在此跑：它会注销服务端设备登记、清全部数据
+  ; Section "Uninstall"
+  StrCmp $INSTDIR "" unDirBad
+  StrCpy $R0 $INSTDIR 3
+  StrCmp $INSTDIR $R0 unDirBad
+  IfFileExists "$INSTDIR\QFRemote.exe" unDirOk
+  IfFileExists "$INSTDIR\Uninstall QFRemote.exe" unDirOk unDirBad
+unDirBad:
+  Abort "安装目录校验失败，已中止卸载，未删除任何文件。"
+unDirOk: 绝不在此跑：它会注销服务端设备登记、清全部数据
   ; 与注册表，升级时跑它等于把用户数据全删了。
   ; 全新安装时无旧清单，函数静默跳过；旧文件删不掉（仍被占用）即 Abort，
   ; 未解压任何新文件、旧版未动（LEA 备份在 %TEMP% 可供 SEC_A1 回滚）。
   Call A1ClearVerifyResidue
   StrCmp $A1ClearFailed "1" 0 +2
+    Call A1RestoreOldLea
     Abort "旧版文件无法删除（可能仍被占用），安装已中止，未解压新文件。请先退出旧版 QFRemote 后重新运行安装包。"
   ; H1（2026-11-15，v6 必修，FI 调查结论 19:42）：升级安装清理旧全机残留。
   ; 旧版（v2 全机安装）把 LEA 放在 %ProgramFiles%\QFR\LEA，v5 起改走用户级
@@ -438,13 +499,15 @@ noLeaBackup:
   RMDir /r "$PROGRAMFILES\QFR\LEA"
   IfFileExists "$PROGRAMFILES\QFR\LEA\qf-lea-client.exe" 0 h1PfLeaClean
   DetailPrint "旧版全机 LEA 目录无法删除（$PROGRAMFILES\QFR\LEA），安装已中止。"
+  Call A1RestoreOldLea
   Abort "旧版全机安装残留（$PROGRAMFILES\QFR\LEA）无法删除（可能仍被占用），安装已中止，未解压新文件。请先退出旧版 QFRemote 后重新运行安装包。"
 h1PfLeaClean:
   DetailPrint "正在解压程序文件，请稍候…"
   File "/oname=$PLUGINSDIR\app.7z" "${STAGING_DIR}/app.7z"
   Nsis7z::Extract "$PLUGINSDIR\app.7z"
   IfErrors 0 +2
-    Abort "解压失败，请重新运行安装包。"
+    Call A1RestoreOldLea
+  Abort "解压失败，请重新运行安装包。"
   ; D-04/D-05：写安装方式标记 install-mode.txt=installed，供更新逻辑
   ; （update.js detectInstallMode）按安装方式分流更新策略。便携 ZIP 里
   ; 同名文件为 portable；老版本无此文件时更新逻辑默认按安装版处理。
@@ -465,10 +528,10 @@ h1PfLeaClean:
   FileClose $R0
 appManifestEnd:
 
-  CreateShortcut "$DESKTOP\QFRemote.lnk" "$INSTDIR\QFRemote.exe" "" "$INSTDIR\QFRemote.exe" 0
-  CreateDirectory "$SMPROGRAMS\QFRemote"
-  CreateShortcut "$SMPROGRAMS\QFRemote\QFRemote.lnk" "$INSTDIR\QFRemote.exe" "" "$INSTDIR\QFRemote.exe" 0
-  CreateShortcut "$SMPROGRAMS\QFRemote\卸载 QFRemote.lnk" "$INSTDIR\Uninstall QFRemote.exe"
+  CreateShortcut "$QFRUserDesktop\QFRemote.lnk" "$INSTDIR\QFRemote.exe" "" "$INSTDIR\QFRemote.exe" 0
+  CreateDirectory "$QFRUserPrograms\QFRemote"
+  CreateShortcut "$QFRUserPrograms\QFRemote\QFRemote.lnk" "$INSTDIR\QFRemote.exe" "" "$INSTDIR\QFRemote.exe" 0
+  CreateShortcut "$QFRUserPrograms\QFRemote\卸载 QFRemote.lnk" "$INSTDIR\Uninstall QFRemote.exe"
 
   WriteUninstaller "$INSTDIR\Uninstall QFRemote.exe"
 
@@ -481,6 +544,12 @@ appManifestEnd:
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "UninstallString" "$INSTDIR\Uninstall QFRemote.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "Publisher" "QFRemote"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayName" "QFRemote ${BUILD_VERSION}"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayVersion" "${BUILD_VERSION}"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayIcon" "$INSTDIR\QFRemote.exe"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "UninstallString" "$INSTDIR\Uninstall QFRemote.exe"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "Publisher" "QFRemote"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation" "$INSTDIR"
 
   ; 2.4.3 本机 agent 自愈（装后段）：先把提权助手脚本备到临时目录
   ; （仅约 2KB，不随 App 安装），是否执行由预检函数决定。
@@ -549,7 +618,7 @@ clearResidueLoop:
   FileRead $R0 $R1
   IfErrors clearResidueClose
   StrLen $R2 $R1
-  IntCmp $R2 67 clearResidueNext clearResidueParse clearResidueParse
+  IntCmp $R2 67 clearResidueParse clearResidueNext clearResidueParse
 clearResidueParse:
   StrCpy $R3 $R1 "" 66
   ; 去行尾换行（D-01 Wine 实证 2026-11-15）：NSIS FileRead 会保留行尾
@@ -670,7 +739,8 @@ a1VerifyNoManifest:
 a1VerifyFail:
   Call A1WritePendingRepair
   Delete "$PLUGINSDIR\app.7z"
-  Abort "程序文件校验失败（已重试 3 次）。安装未完成，请重新运行安装包；旧版本已保留。校验日志：$TEMP\qfr-verify.log"
+  Call A1RestoreOldLea
+  Abort "程序文件校验失败（已重试 3 次）。安装未完成，已尝试恢复旧版服务，请重新运行安装包；校验日志：$TEMP\qfr-verify.log"
 a1VerifyOk:
   DetailPrint "程序文件校验通过。"
   Delete "$PLUGINSDIR\app.7z"
@@ -698,7 +768,8 @@ a1VerifyOk:
   Abort "新版本地代理服务安装失败，已自动恢复旧版服务。请重新运行安装包重试。"
 a1SvcFail:
   Call A1WritePendingRepair
-  Abort "本地代理服务安装失败。安装未完成，未留半装状态；请重新运行安装包。"
+  Call A1RestoreOldLea
+  Abort "本地代理服务安装失败。安装未完成，已尝试恢复旧版服务；请重新运行安装包。"
 a1SvcOk:
   DetailPrint "本地代理服务已安装并正在运行。"
 
@@ -841,6 +912,7 @@ programDataDone:
   ; 6) 清注册表：卸载键、Setup 键、Run 自启动值、HKLM 两键
   ;    （QFR 键 C 端已清，此处再删一次是兜底）。
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
   DeleteRegKey HKCU "Software\QFRemote\Setup"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "QFRemote"
   DeleteRegKey HKLM "SOFTWARE\QFRemote\LEA"
