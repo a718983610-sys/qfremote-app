@@ -1,0 +1,129 @@
+name: Android signed build verification (evidence only)
+
+# 2026-12-12 正式签名准备验证：证明 CI Secret 签名路径在 3.0 集成树上
+# 能打出正式签名包。只上传文本证据（包名/版本/证书指纹/字节/SHA），
+# 绝不上传 APK 本体——仓库为公开仓库，正式签名 3.0 包在发版前不得外泄。
+# 密钥只在 runner 内由仓库 Secret 解码，用后即删，不进仓库、不打印。
+# 本 workflow 只允许在本验证分支手动触发；验证完成后应删除本文件关闭
+# Secret 暴露面。正式发布仍走 android.yml release job（main/tag +
+# production environment）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  FLUTTER_VERSION: '3.47.8'
+
+jobs:
+  signed-verify:
+    if: github.ref == 'refs/heads/ci/parent-android-sign-20261212'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 读取 version.json 并全值校验
+        run: |
+          node tools/check-release-version.js
+          echo "APP_VERSION=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+
+      - name: 写入构建日期（北京时间）
+        working-directory: android-app
+        run: |
+          D=$(TZ=Asia/Shanghai date +%F)
+          sed -i "s/const String kBuildDate = '.*';/const String kBuildDate = '$D';/" lib/build_info.dart
+          grep kBuildDate lib/build_info.dart
+
+      - name: 放入签名密钥（仓库 Secret 解码，仅 runner 内）
+        working-directory: android-app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_PASSWORD" && test -n "$KEY_ALIAS"
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/qfremote-release.jks
+          umask 077
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=qfremote-release.jks
+          EOF
+          test -s android/app/qfremote-release.jks
+          echo "signing inputs present (values not printed)"
+
+      - name: 拉依赖
+        working-directory: android-app
+        run: flutter pub get
+
+      - name: 静态检查
+        working-directory: android-app
+        run: flutter analyze
+
+      - name: 构建 release APK（正式签名）
+        working-directory: android-app
+        run: flutter build apk --release
+
+      - name: 验包并写文本证据（不上传 APK）
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          mkdir -p "$GITHUB_WORKSPACE/signed-evidence"
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/aapt" dump badging "$APK" > "$GITHUB_WORKSPACE/signed-evidence/aapt-badging.txt"
+          head -3 "$GITHUB_WORKSPACE/signed-evidence/aapt-badging.txt"
+          grep -q "package: name='com.qfremote.android' versionCode='30000' versionName='3.0.0'" "$GITHUB_WORKSPACE/signed-evidence/aapt-badging.txt"
+          bash tools/release_gate.sh verify-apk "$APK" | tee "$GITHUB_WORKSPACE/signed-evidence/verify-apk.txt"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          apk = Path('build/app/outputs/flutter-apk/app-release.apk')
+          evidence = {
+              'channel': 'signed-verify-evidence-only',
+              'version': os.environ['APP_VERSION'],
+              'commit': os.environ['GITHUB_SHA'],
+              'built_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds'),
+              'apk_bytes': apk.stat().st_size,
+              'apk_sha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
+              'apk_uploaded': False,
+          }
+          out = Path(os.environ['GITHUB_WORKSPACE']) / 'signed-evidence' / 'signed-identity.json'
+          out.write_text(json.dumps(evidence, indent=2) + '\n')
+          print(json.dumps(evidence, indent=2))
+          PY
+
+      - name: 上传文本证据
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: QFRemote-v${{ env.APP_VERSION }}-signed-verify-${{ env.SHORT_SHA }}-evidence
+          path: signed-evidence/
+          if-no-files-found: error
+
+      - name: 删除 runner 内签名材料
+        if: always()
+        working-directory: android-app
+        run: rm -f android/app/qfremote-release.jks android/key.properties
