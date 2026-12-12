@@ -57,6 +57,13 @@ try { _profileWordsFallback = require('./words-data.json'); } catch (e) { try { 
 const homePageHtml = _homePageMod ? _homePageMod.homePageHtml : null;
 let _themeMod = null;
 try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = require('../ext-svc/theme-core'); } catch (e2) {} }
+// 自助改密/自助删号（2026-12-13 做真）：纯逻辑与限流在 account-self.js，
+// 写库沿用既有停服窗通道（passmod + apply-pass 脚本）。
+let _selfMod = null;
+try { _selfMod = require('./account-self'); } catch (e) { try { _selfMod = require('../ext-svc/account-self'); } catch (e2) {} }
+const pwLimiter = _selfMod ? _selfMod.createAttemptLimiter({}) : null;
+const delLimiter = _selfMod ? _selfMod.createAttemptLimiter({}) : null;
+const APPLY_PASS = process.env.QFEXT_APPLY_PASS || '/opt/qfremote-loginshim/apply-pass.js';
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
 const lic = createLicenseCore({ dir: LIC_DIR });
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
@@ -1250,6 +1257,57 @@ async function runMcdbOp(action, target, opts) {
   }
 }
 
+// 自助改密写库（2026-12-13 做真）：与 runMcdbOp 同口径的停服窗序列，
+// 复用 loginshim 的 apply-pass.js（root 侧写 meshcentral.db，写前整库备份，
+// 8443 在跑时拒不执行）。spool 由本服务写入 {dataDir}/pwchange-spool/，
+// 明文密码不落盘（哈希在 passmod 层算好）。
+async function runSelfSetPass(spoolFile) {
+  const probeBefore = await probe8443();
+  let started = false;
+  try {
+    await runCmd('systemctl', ['stop', 'qfremote-healthcheck.timer'], 20000);
+    await runCmd('systemctl', ['stop', 'meshcentral'], 60000);
+    const r = await runCmd('sudo', ['-n', 'node', APPLY_PASS, spoolFile], 90000);
+    try {
+      const files = fs.readdirSync(MC_DATA_DIR).filter((f) => f.endsWith('.db')).map((f) => path.join(MC_DATA_DIR, f));
+      if (files.length) await runCmd('chown', ['meshcentral:meshcentral'].concat(files), 20000);
+    } catch (e) { /* 交不回去不拦正事，apply-pass 自带备份 */ }
+    await runCmd('systemctl', ['start', 'meshcentral'], 60000);
+    started = true;
+    await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000);
+    const probeAfter = await waitRecovered();
+    if (r.code !== 0) {
+      const msg = lastLine(r.stderr) || lastLine(r.stdout) || '密码修改未成功，请稍后再试。';
+      log({ ev: 'self-setpass', ok: false, code: r.code, probeBefore, probeAfter });
+      return { ok: false, msg, probeBefore, probeAfter };
+    }
+    log({ ev: 'self-setpass', ok: true, probeBefore, probeAfter });
+    return { ok: true, msg: '密码已修改。', probeBefore, probeAfter };
+  } finally {
+    if (!started) {
+      await runCmd('systemctl', ['start', 'meshcentral'], 60000).catch(() => {});
+      await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000).catch(() => {});
+    }
+  }
+}
+// 自助删号台账回写：deleted 标记 + 时间 + 原因 + 历史行（与 noteLedgerLock 同写形）
+function markLedgerDeleted(username, reason) {
+  try {
+    const ledger = loadLedger();
+    const e = ledger.accounts[username] || (ledger.accounts[username] = { originalName: username, label: '', template: '', createdAt: null, renameCount: 0, history: [], deleted: false, provenance: 'no-ledger-entry' });
+    e.deleted = true;
+    e.deletedAt = new Date().toISOString();
+    if (reason) e.deleteReason = reason;
+    e.history = e.history || [];
+    e.history.push({ ev: 'self-delete', at: new Date().toISOString(), reason: (reason || '').slice(0, 200) });
+    const tmp = LEDGER_FILE + '.tmp-ext-selfdel';
+    fs.writeFileSync(tmp, JSON.stringify(ledger, null, 2));
+    fs.renameSync(tmp, LEDGER_FILE);
+    try { const pw = fs.readFileSync('/etc/passwd', 'utf8').split('\n').find((l) => l.startsWith('meshcentral:')); if (pw) { const f = pw.split(':'); fs.chownSync(LEDGER_FILE, Number(f[2]), Number(f[3])); } } catch (e) {}
+    return { ok: true };
+  } catch (e) { log({ ev: 'ledger-selfdelete-error', target: username, err: String(e && e.message) }); return { ok: false, error: (e && e.code) || 'UNKNOWN' }; }
+}
+
 async function runRenameOp(oldName, newName) {
   const probeBefore = await probe8443();
   const r = await runCmd('/bin/bash', [RENAME_SH, oldName, newName, '--admin-override'], 150000);
@@ -2407,6 +2465,56 @@ const server = http.createServer(async (req, res) => {
         return res.end(got.bytes);
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+    }
+
+    // ===== 自助改密 / 自助删号（2026-12-13 做真：原转人工弹窗改为真接口）=====
+    if (p === '/account/api/password' || p === '/account/api/delete') {
+      if (!_selfMod) return sendJson(res, 500, { ok: false, msg: '自助账号服务模块未加载。' });
+      const auth = await resolveAuth(req);
+      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+      const me = String(auth.user).toLowerCase();
+      const isDelete = p === '/account/api/delete';
+      const limiter = isDelete ? delLimiter : pwLimiter;
+      const gate = limiter.check(me);
+      if (gate.locked) return sendJson(res, 429, { ok: false, code: 'RATE_LIMITED', msg: '尝试次数过多，请 ' + Math.max(1, Math.ceil(gate.retrySec / 60)) + ' 分钟后再试。' });
+      const body = await readJsonBody(req, 4096);
+      if (!passmod) return sendJson(res, 503, { ok: false, code: 'SERVICE_UNAVAILABLE', msg: '账号服务暂不可用，请稍后再试。' });
+      const pwOk = await verifyAccountPassword(me, String(body.password || ''));
+      if (!pwOk) { limiter.onFail(me); return sendJson(res, 403, { ok: false, code: 'BAD_PASSWORD', msg: '当前密码不正确，请核对后重试。' }); }
+      if (isDelete) {
+        if (String(body.confirm || '').trim().toLowerCase() !== me) return sendJson(res, 400, { ok: false, code: 'CONFIRM_MISMATCH', msg: '确认输入与账号名不一致，已取消。' });
+        let userDoc = null;
+        try { userDoc = findDbUser(loadDb(), me); } catch (e) {}
+        const guard = guardCheck(userDoc, me);
+        if (guard) return sendJson(res, 403, { ok: false, code: 'GUARDED', msg: guard });
+        const reason = _selfMod.sanitizeReason(body.reason);
+        const out = await enqueueOp(async () => {
+          try { lic.reclaimAccountKeys(me, Date.now(), { actor: 'self-delete' }); } catch (e) { log({ ev: 'self-delete-reclaim-error', target: me, err: String(e && e.message) }); }
+          const mark = markLedgerDeleted(me, reason);
+          const purge = await runMcdbOp('ban', me); // 数据清除（与保留期清除同通道）
+          if (purge.ok) return purge;
+          if (!mark.ok) return { ok: false, msg: purge.msg || '删除未完成，请稍后再试。' };
+          return { ok: false, msg: '账号标记已写入，但数据清除未完成，请联系站长确认。' };
+        });
+        if (out.ok) { limiter.onSuccess(me); log({ ev: 'self-account-delete', target: me, hasReason: !!reason }); return sendJson(res, 200, { ok: true, msg: '账户已删除，许可密钥已收回。请退出登录。' }); }
+        return sendJson(res, 502, { ok: false, msg: out.msg || '删除未完成，请稍后再试。' });
+      }
+      const v = _selfMod.validateNewPassword(String(body.newPassword || ''));
+      if (!v.ok) return sendJson(res, 400, { ok: false, code: v.code, msg: v.msg });
+      let salted;
+      try {
+        salted = await new Promise((resolve, reject) => { passmod.hash(String(body.newPassword), (err, salt, hash) => (err ? reject(err) : resolve({ salt, hash })), null); });
+      } catch (e) { log({ ev: 'self-pass-hash-error', err: String(e && e.message) }); return sendJson(res, 503, { ok: false, code: 'SERVICE_UNAVAILABLE', msg: '账号服务暂不可用，请稍后再试。' }); }
+      if (!salted || !salted.salt || !salted.hash) { log({ ev: 'self-pass-hash-empty' }); return sendJson(res, 503, { ok: false, code: 'SERVICE_UNAVAILABLE', msg: '账号服务暂不可用，请稍后再试。' }); }
+      const spoolFile = _selfMod.spoolFor(DATA_DIR, crypto.randomBytes(12).toString('hex'));
+      try {
+        fs.mkdirSync(path.dirname(spoolFile), { recursive: true });
+        fs.writeFileSync(spoolFile, JSON.stringify({ username: me, salt: salted.salt, hash: salted.hash }), { mode: 0o600 });
+      } catch (e) { log({ ev: 'self-pass-spool-error', err: String(e && e.message) }); return sendJson(res, 503, { ok: false, code: 'SERVICE_UNAVAILABLE', msg: '账号服务暂不可用，请稍后再试。' }); }
+      const out = await enqueueOp(() => runSelfSetPass(spoolFile));
+      try { fs.unlinkSync(spoolFile); } catch (e) {}
+      if (out.ok) { limiter.onSuccess(me); log({ ev: 'self-pass-change', target: me }); return sendJson(res, 200, { ok: true, msg: '密码已修改。其他设备的登录状态不受影响。' }); }
+      return sendJson(res, 502, { ok: false, msg: out.msg || '密码修改未成功，请稍后再试。' });
     }
 
     // ===== 许可公开页 =====

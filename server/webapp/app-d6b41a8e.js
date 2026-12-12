@@ -5524,13 +5524,34 @@ Views.profile = async function (view) {
      操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
      有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
   const pfSecActions = {
-    'change-password': () => showModal('更改密码', '<p>当前暂无自助改密入口（软件端同样没有）。如需改密，请通过智能客服转人工，核验身份后由站长重置并把新密码发给您；重置后请立即登录确认。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
+    'change-password': () => showModal('更改密码', '<p>请输入当前密码并设置新密码（8–256 位）。修改后，其他设备的登录状态不受影响。</p>'
+      + '<div class="field"><label>当前密码</label><input id="cp-old" type="password" autocomplete="current-password"></div>'
+      + '<div class="field"><label>新密码</label><input id="cp-new" type="password" autocomplete="new-password"></div>'
+      + '<div class="field"><label>再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password"></div>',
+      [{ label: '取消' }, { label: '确认修改', primary: true, onClick: async () => {
+        const oldPw = $('#cp-old').value, n1 = $('#cp-new').value, n2 = $('#cp-new2').value;
+        if (!oldPw) { toast('请输入当前密码。', 'err'); return; }
+        if (n1.length < 8 || n1.length > 256) { toast('新密码长度须为 8–256 位。', 'err'); return; }
+        if (n1 !== n2) { toast('两次输入的新密码不一致。', 'err'); return; }
+        const r = await api('/account/api/password', { method: 'POST', json: { oldPassword: oldPw, newPassword: n1 } });
+        if (r.json && r.json.ok) toast('密码已修改。', 'ok'); else toast((r.json && r.json.msg) || '修改失败，请稍后再试。', 'err');
+      } }]),
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
     'feedback': () => navigate('forum'),
     'check-update': async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     'logout': () => doLogout(),
-    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
+    'delete-account': () => showModal('删除账户', '<p>删除后，账号数据与许可密钥将被清除，此操作不可恢复。请输入账号名 <b>' + esc(S.user) + '</b> 并输入当前密码确认。</p>'
+      + '<div class="field"><label>确认账号名</label><input id="da-confirm" autocomplete="off" placeholder="' + esc(S.user) + '"></div>'
+      + '<div class="field"><label>当前密码</label><input id="da-pw" type="password" autocomplete="current-password"></div>'
+      + '<div class="field"><label>删除原因（选填，便于改进服务）</label><input id="da-reason" maxlength="200"></div>',
+      [{ label: '取消' }, { label: '确认删除', danger: true, onClick: async () => {
+        const confirmText = $('#da-confirm').value.trim();
+        if (confirmText.toLowerCase() !== String(S.user || '').toLowerCase()) { toast('确认输入与账号名不一致，已取消。', 'err'); return; }
+        const r = await api('/account/api/delete', { method: 'POST', json: { password: $('#da-pw').value, confirm: confirmText, reason: $('#da-reason').value } });
+        if (r.json && r.json.ok) { toast('账户已删除。', 'ok'); setTimeout(doLogout, 1200); }
+        else toast((r.json && r.json.msg) || '删除未完成，请稍后再试。', 'err');
+      } }])
   };
   $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
   /* C1：本机助手（API 密钥）卡。桌面端（window.qfLea 在）显示本机链接

@@ -37,11 +37,13 @@ for (const key of ['app.js', 'qf-ui.js']) {
   check(key + ' referenced in index', read('server/webapp/index.html').includes(name));
 }
 const app = read('server/webapp/' + assets.files['app.js']);
-check('change-password explicit entry', app.includes('暂无自助改密入口') && !app.includes('当前可在软件端修改'));
+check('change-password self-service entry', app.includes('/account/api/password') && !app.includes('暂无自助改密入口'));
 check('bell goes forum', app.includes("$('#bellBtn').addEventListener('click', () => navigate('forum'))"));
 check('search aliases', app.includes('ALIAS') && app.includes("'改密': 'profile'"));
 check('support AI disclosure user-facing', app.includes('第三方 AI 服务（智谱）生成回复'));
-check('delete-account honest modal', app.includes('删除账户为不可恢复操作'));
+check('delete-account self-service modal', app.includes('/account/api/delete') && app.includes('删除后，账号数据与许可密钥将被清除'));
+// 服务端真接口存在（自助改密走 passmod+apply-pass 停服窗，自助删号走台账+清除通道）
+check('server self-service endpoints', ext.includes("p === '/account/api/password' || p === '/account/api/delete'") && ext.includes('function runSelfSetPass') && ext.includes('function markLedgerDeleted'));
 
 console.log(`\nP1 quick: ${pass} PASS, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
