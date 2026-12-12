@@ -5270,8 +5270,8 @@ Views.profile = async function (view) {
   const licPc = lic.slots ? (lic.slots.pc || 0) : 0, licPcMax = (lic.slots && lic.slots.pcMax) || 2;
   const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = (lic.slots && lic.slots.mobileMax) || 1;
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
-    <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit">编辑资料</button></span></div></div>
-    ${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}
+    <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
+    <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
     <div class="card"><a class="row row-link" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener"><span class="tile">${ic('globe')}</span><span><b>官方网站</b><small>打开 QFRemote 官网（软件下载与版本公告）</small></span><span class="chev">${ic('chevR')}</span></a></div>
     ${S.isAdmin ? `<div class="card"><button class="row" id="pf-admin"><span class="tile">${ic('gear')}</span><span><b>站长管理</b><small>待办、审核与账号管理（仅站长账号可见）</small></span><span class="chev">${ic('chevR')}</span></button></div>` : ''}
     <div class="grid2">
@@ -5313,7 +5313,7 @@ Views.profile = async function (view) {
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
     <div class="card" id="pf-lea"><h3>本机助手（API 密钥）</h3><div id="pf-lea-body"><div class="skel sk-h40"></div></div></div>`;
-  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const c = $('#pfProfileCard', view); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const panel = $('#pfEditorPanel', view); if (!panel) return; panel.hidden = !panel.hidden; pfEditBtn.setAttribute('aria-expanded', String(!panel.hidden)); pfEditBtn.textContent = panel.hidden ? '编辑资料' : '收起资料'; if (!panel.hidden) { const ni = $('#pfNick', view); if (ni) ni.focus(); } }; // IX-09 按需展开，收起不清空输入
   /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
   const pfDiagBtn = $('#pf-lic-diag', view);
   if (pfDiagBtn) pfDiagBtn.onclick = async () => {
@@ -5328,7 +5328,7 @@ Views.profile = async function (view) {
     const en = $('#pfEffNick', view); if (en) en.textContent = p.effectiveNickname || '';
     const dn = $('#pfDefaultNick', view); if (dn) dn.textContent = '默认昵称：' + (p.defaultNickname || p.username || '');
     const ln = $('#pfLoginName', view); if (ln) ln.textContent = p.username || '';
-    const ni = $('#pfNick', view); if (ni && document.activeElement !== ni) { ni.value = p.nickname || ''; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); }
+    const ni = $('#pfNick', view); if (ni && document.activeElement !== ni && ni.dataset.dirty !== '1') { ni.value = p.nickname || ''; ni.defaultValue = ni.value; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); } // IX-10 未保存不被刷新覆盖，defaultValue 为已保存基线
   };
   const loadPfRecords = async () => {
     const box = $('#pfRecords', view); if (!box) return;
@@ -5349,8 +5349,8 @@ Views.profile = async function (view) {
   const submitProfileField = async (payload, out, kind) => {
     // 核对 D4 兜底：整体包 try/catch——api() 本身永不 reject，但提交瞬间视图
     // 拆除等非 api 异常也收口到定版繁忙文案，不留未处理 rejection。
-    try { await submitProfileFieldInner(payload, out, kind); }
-    catch (e) { try { if (out) out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`; } catch (e2) {} }
+    try { return await submitProfileFieldInner(payload, out, kind); }
+    catch (e) { try { if (out) out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`; } catch (e2) {} return false; }
   };
   const submitProfileFieldInner = async (payload, out, kind) => {
     const r = await api('/profile/mod/submit', { method: 'POST', json: payload });
@@ -5363,23 +5363,24 @@ Views.profile = async function (view) {
         const cat = (r.json && r.json.category) || '';
         out.innerHTML = `<div class="note err">${esc(kind === 'avatar' ? ('这个头像不能用：包含' + cat + '，请换一个') : ('这个昵称不能用：包含' + cat + '，请换一个'))}</div>`;
       }
-      loadPfRecords();
+      loadPfRecords(); return !!r.json.applied;
     } else if (r.status === 400 && r.json && r.json.msg) {
       out.innerHTML = `<div class="note err">${esc(r.json.msg)}</div>`;
     } else {
       out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`;
     }
+    return false;
   };
   const nickIn = $('#pfNick', view);
-  if (nickIn) nickIn.addEventListener('input', () => { const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); });
+  if (nickIn) nickIn.addEventListener('input', () => { const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); if (nickIn.value.trim() !== (nickIn.defaultValue || '')) nickIn.dataset.dirty = '1'; else delete nickIn.dataset.dirty; }); // IX-10
   const nickSaveBtn = $('#pf-nick-save', view);
   if (nickSaveBtn) nickSaveBtn.onclick = async () => {
     const out = $('#pfNickOut', view); const val = $('#pfNick', view).value.trim();
     if ([...val].length > 20) { out.innerHTML = '<div class="note err">昵称最多 20 字</div>'; return; }
-    await submitProfileField({ nickname: val }, out, 'nickname');
+    const saved = await submitProfileField({ nickname: val }, out, 'nickname'); const ni2 = $('#pfNick', view); if (saved && ni2) { ni2.defaultValue = val; if (ni2.value.trim() === val) delete ni2.dataset.dirty; else ni2.dataset.dirty = '1'; } // IX-10 成功才更新基线，请求期间新输入仍未保存
   };
   const nickClearBtn = $('#pf-nick-clear', view);
-  if (nickClearBtn) nickClearBtn.onclick = async () => { await submitProfileField({ nickname: '' }, $('#pfNickOut', view), 'nickname'); };
+  if (nickClearBtn) nickClearBtn.onclick = async () => { const prev = nickIn ? nickIn.value : ''; const saved = await submitProfileField({ nickname: '' }, $('#pfNickOut', view), 'nickname'); if (saved && nickIn) { if (nickIn.value === prev) nickIn.value = ''; nickIn.defaultValue = ''; if (!nickIn.value) delete nickIn.dataset.dirty; else nickIn.dataset.dirty = '1'; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); } }; // IX-10 清除失败保留输入
   const avatarUpBtn = $('#pf-avatar-upload', view);
   const avatarFileInput = $('#pfAvatarFile', view); // r13：选图即回显文件名（原原生控件的「No file chosen」回显随控件隐藏而消失）
   if (avatarFileInput) avatarFileInput.addEventListener('change', () => { const n = $('#pfAvatarName', view); if (n) n.textContent = avatarFileInput.files[0] ? ('已选择：' + avatarFileInput.files[0].name) : '尚未选择图片'; });

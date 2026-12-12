@@ -457,6 +457,7 @@ QFComponents.register('app-shell', {
  * 不存密码、密钥、付款选择、文件内容与正文；上限 60 条。
  * IX-04 抽屉点选收起＋aria-current；IX-05 脏表单离开确认；
  * IX-06 Ctrl/Cmd+K 快捷跳转；IX-07 弹窗背景 inert＋忙态禁关。
+ * IX-03 导航真实链接新标签；IX-11 复制链接净化（只 origin/path/hash）。
  * 会话路由不介入（远控返回链沿用既有约定）。 */
 (function () {
   var CAP = 60;
@@ -547,7 +548,58 @@ QFComponents.register('app-shell', {
     var first = box.querySelector('a'); if (first) first.focus();
     box.addEventListener('keydown', function (e) { if (e.key === 'Escape') box.remove(); });
   }
-  window.QFIX244 = { sanitize: sanitize, cap: CAP,
+  function cleanUrl() { return location.origin + location.pathname + sanitize(location.hash || '#home'); }
+  function routeOf(el) {
+    var r = el.getAttribute('data-go') || el.getAttribute('data-nav') || '';
+    if (!r || r === 'logout' || r.indexOf('__') === 0) return null;
+    return r.replace(/^#/, '');
+  }
+  function wireLinks() {
+    document.querySelectorAll('[data-go],[data-nav]').forEach(function (el) {
+      var r = routeOf(el); if (!r) return;
+      el.setAttribute('data-qf-href', '#' + r);
+      if (el.tagName === 'A' && !el.getAttribute('href')) el.setAttribute('href', '#' + r);
+    });
+  }
+  function copyLink() {
+    var url = cleanUrl();
+    function fallback() {
+      var box = document.createElement('div'); box.className = 'qf-quick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '复制页面链接');
+      box.innerHTML = '<p>请选择下方链接并复制：</p><input class="route-copy-input" aria-label="当前页面链接" readonly style="width:100%">';
+      var input = box.querySelector('input'); input.value = url;
+      var done = document.createElement('button'); done.className = 'btn sm'; done.textContent = '完成';
+      done.onclick = function () { box.remove(); }; box.appendChild(done);
+      document.body.appendChild(box); input.focus(); input.select();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(url).then(function () {}, fallback);
+    else fallback();
+  }
+  function wireCopy() {
+    var top = document.querySelector('#shellRoot .top');
+    if (!top || document.getElementById('copyRouteLink')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'copyRouteLink';
+    b.className = 'iconbtn'; b.setAttribute('aria-label', '复制当前页面链接'); b.title = '复制当前页面链接';
+    b.textContent = '复制链接'; b.onclick = copyLink; top.appendChild(b);
+  }
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('[data-go],[data-nav]'); if (!el) return;
+    var r = routeOf(el); if (!r) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) {
+      e.preventDefault(); e.stopPropagation();
+      window.open(location.origin + location.pathname + '#' + r, '_blank', 'noopener');
+    }
+  }, true);
+  document.addEventListener('auxclick', function (e) {
+    if (e.button !== 1) return;
+    var el = e.target.closest && e.target.closest('[data-go],[data-nav]'); if (!el) return;
+    var r = routeOf(el); if (!r) return;
+    e.preventDefault(); e.stopPropagation();
+    window.open(location.origin + location.pathname + '#' + r, '_blank', 'noopener');
+  }, true);
+  new MutationObserver(function () { wireLinks(); wireCopy(); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  window.QFIX244 = { sanitize: sanitize, cap: CAP, cleanUrl: cleanUrl, copyLink: copyLink,
     entries: function () { return entries.slice(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
