@@ -4609,7 +4609,10 @@ const PLANS = [
   { id: 'd1', name: '1 日套餐', price: 2, amt: '2', desc: '自激活起 24 小时有效' },
   { id: 'd7', name: '7 日套餐', price: 6, amt: '6', desc: '自激活起 168 小时有效' },
   { id: 'd30', name: '30 日套餐', price: 9.9, amt: '9.9', desc: '自激活起 720 小时有效' },
-  { id: 'permanent', name: '永久套餐', price: 18, amt: '18', desc: '一次购买，终生免费更新' }
+  { id: 'permanent', name: '永久套餐', price: 18, amt: '18', desc: '一次购买，终生免费更新' },
+  { id: 'pro1', name: 'Pro 1 日', price: 2, amt: '2', desc: 'Pro 设备名额不限，自生效起 24 小时' },
+  { id: 'pro7', name: 'Pro 7 日', price: 6, amt: '6', desc: 'Pro 设备名额不限，自生效起 168 小时' },
+  { id: 'pro30', name: 'Pro 30 日', price: 18, amt: '18', desc: 'Pro 设备名额不限，自生效起 720 小时；不售永久 Pro' }
 ];
 function fmtSecText(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -4656,7 +4659,7 @@ Views.purchase = async function (view, param, _s, opts) {
   let timer = null;
   const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
 
-  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。购买付费密钥后同时开通网页版。点开任一套餐即可在本页付款，付款后提交账单截图等待审核。</p>'}
+  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；Pro 会员设备名额不限，过期降级为普通名额。2000 积分可兑换 7 天 Pro。购买付费密钥后同时开通网页版。点开任一套餐即可在本页付款，付款后提交账单截图等待审核。</p>'}
     ${guest || opts.restricted ? '' : '<p class="mb-14"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
     <div class="planlist" id="purList">${PLANS.map(p => {

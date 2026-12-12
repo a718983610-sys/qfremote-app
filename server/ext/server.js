@@ -3233,7 +3233,7 @@ const server = http.createServer(async (req, res) => {
       if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; try { savePoints(); } catch (e) {} }
       const ev2 = pointsCore.ensureEarn(rec, now);
       const records = ev2.ledger.filter((x) => x.kind === 'spend').slice(-20).reverse();
-      return sendJson(res, 200, { ok: true, balance: ev2.balance, offers: [{ plan: 'd1', planName: 'QFRemote 1日套餐', cost: 200 }, { plan: 'd7', planName: 'QFRemote 7日套餐', cost: 500 }], records });
+      return sendJson(res, 200, { ok: true, balance: ev2.balance, offers: [{ plan: 'd1', planName: 'QFRemote 1日套餐', cost: 200 }, { plan: 'd7', planName: 'QFRemote 7日套餐', cost: 500 }, { plan: 'pro7', planName: 'QFRemote Pro 7日', cost: 2000 }], records });
     }
     if (req.method === 'POST' && p === '/points/api/welfare/redeem') {
       const auth = await resolveAuth(req);
@@ -3242,8 +3242,26 @@ const server = http.createServer(async (req, res) => {
       if (!pointsStorageAvailable) return sendJson(res, 503, { ok: false, code: 'WELFARE_PENDING', msg: '积分账本暂不可用，本次未发起扣分。' });
       const body = await readJsonBody(req);
       const plan = String(body.plan || '');
-      const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : 0);
+      const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : (plan === 'pro7' ? 2000 : 0));
       if (!cost) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '兑换档位不正确。' });
+      if (plan === 'pro7') {
+        // 2000积分换7天Pro：先扣分落盘，再写Pro权益（幂等redemptionId）；失败退分
+        const now2 = Date.now(); const username2 = auth.user;
+        let rec2 = pointsData.users[username2];
+        if (!rec2) { rec2 = pointsCore.newRecord(now2); pointsData.users[username2] = rec2; }
+        const spent = pointsCore.earnSpend(rec2, cost, '福利兑换 QFRemote Pro 7日', now2);
+        if (!spent.ok) return sendJson(res, 200, spent);
+        try { savePoints(); } catch (e) { rec2.earn.balance += cost; return sendJson(res, 503, { ok: false, code: 'WELFARE_UNAVAILABLE', msg: '积分账本暂不可用，未扣分。' }); }
+        try {
+          const g = lic.grantPro(username2, 'pro7', 'points', now2, { redemptionId: 'points-pro-' + username2 + '-' + now2 });
+          log({ ev: 'welfare-redeem-pro', target: username2, ok: true });
+          return sendJson(res, 200, { ok: true, pro: true, proUntil: g.proUntil, balance: spent.balance, msg: '兑换成功，Pro 已生效 7 天，设备名额不限。' });
+        } catch (e) {
+          rec2.earn.balance += cost;
+          try { savePoints(); } catch (_) {}
+          return sendJson(res, 503, { ok: false, code: 'WELFARE_REFUNDED', msg: 'Pro 发放未完成，积分已退回。' });
+        }
+      }
       const now = Date.now();
       const username = auth.user;
       const outcome = settleWelfare({
