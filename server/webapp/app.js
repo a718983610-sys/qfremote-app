@@ -45,14 +45,29 @@ const $ = (s, r) => (r || document).querySelector(s);
 const fmtDate = ms => { if (!ms) return '—'; const d = new Date(ms); if (isNaN(d.getTime())) return '—'; return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 /* ---------------- 提示层（恒在最上层，z=100000） ---------------- */
+/* UX-61：减动效偏好判定——JS 平滑滚动与 CSS prefers-reduced-motion 同口径 */
+function uxReducedMotion() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+function uxScrollBehavior() { return uxReducedMotion() ? 'auto' : 'smooth'; }
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
   const kind = type || 'info';
   // V06：重复提示合并、同时最多 3 条，容器 pointer-events:none 不挡底层控件
-  box.querySelectorAll('.toast').forEach(el => { if (el.textContent === String(msg) && el.dataset.kind === kind) { clearTimeout(el._toastTimer); el.remove(); } });
+  // UX-KA：同文案同类型不再删旧建新，合并计数 ×N 并重置消失计时，避免连点刷屏闪烁
+  let dup = null;
+  box.querySelectorAll('.toast').forEach(el => { if (el.dataset.msg === String(msg) && el.dataset.kind === kind) dup = el; });
+  if (dup) {
+    const n = (Number(dup.dataset.count) || 1) + 1;
+    dup.dataset.count = String(n);
+    dup.textContent = String(msg) + '（×' + n + '）';
+    clearTimeout(dup._toastTimer);
+    dup.style.opacity = ''; dup.style.transition = '';
+    box.appendChild(dup);   // 移到最新位置
+    dup._toastTimer = setTimeout(() => { dup.style.opacity = '0'; dup.style.transition = 'opacity .3s'; setTimeout(() => dup.remove(), 320); }, kind === 'err' ? 8000 : 4200);
+    return;
+  }
   while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); }
   const t = document.createElement('div');
-  t.className = 'toast ' + kind; t.dataset.kind = kind; t.textContent = msg;
+  t.className = 'toast ' + kind; t.dataset.kind = kind; t.dataset.msg = String(msg); t.dataset.count = '1'; t.textContent = msg;
   if (kind === 'err') t.setAttribute('role', 'alert');
   box.appendChild(t);
   t._toastTimer = setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 320); }, kind === 'err' ? 8000 : 4200);
@@ -144,8 +159,13 @@ function closeModal(id) {
   inst.mask.remove();
   if (wasTop) {
     const next = _modalStack[_modalStack.length - 1];
-    const target = next ? (_modalFocusables(next.mask)[0] || next.mask.querySelector('.modal')) : inst.trigger;
-    if (target && target.isConnected) { try { target.focus(); } catch (e) {} }
+    let target = next ? (_modalFocusables(next.mask)[0] || next.mask.querySelector('.modal')) : inst.trigger;
+    // UX-KA 焦点回触发器：触发器已被重建移除时回落当前导航高亮项/页面标题，不把焦点丢到 body
+    if (!next && (!target || !target.isConnected)) target = document.querySelector('#sidebar [data-nav].on, #bnav [data-nav].on, #view h1, #view .pt');
+    if (target && target.isConnected) {
+      if (!target.hasAttribute('tabindex') && !target.matches('button,a,input,select,textarea')) target.setAttribute('tabindex', '-1');
+      try { target.focus({ preventScroll: true }); } catch (e) {}
+    }
   }
 }
 function closeAllModals() { while (_modalStack.length) closeModal(_modalStack[_modalStack.length - 1].id); const r = $('#modalRoot'); if (r) r.innerHTML = ''; }
@@ -234,13 +254,46 @@ function stateBox(title, text, retryFn) {
   return `<div class="card"><div class="statebox"><b>${esc(title)}</b><p>${esc(text)}</p>${retryFn ? '<button class="btn sm" data-retry="1">重新加载</button>' : ''}</div></div>`;
 }
 function bindRetry(container, fn) { const b = $('[data-retry]', container); if (b) b.onclick = fn; }
-function netFail(container, retryFn) {
-  container.innerHTML = stateBox('网络暂时不可用', '与服务器的连接出现问题，请检查网络后重新加载。您的登录状态不会因此丢失。', true);
+/* UX-KA 错误恢复文案分类：先分清「怎么恢复」再给文案。
+   offline/timeout/network=查网络后重试；auth=重新登录；notfound=回列表；
+   conflict=刷新看最新状态；ratelimit=等一会儿；server=稍后再试；
+   business=服务端业务文案原样（校验/规则类，用户改输入即可）。 */
+function errKind(r) {
+  if (!r) return 'server';
+  const st = Number(r.status) || 0;
+  if (st === 0) return r.timeout ? 'timeout' : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
+  if (st === 401 || st === 403) return 'auth';
+  if (st === 404) return 'notfound';
+  if (st === 409) return 'conflict';
+  if (st === 429) return 'ratelimit';
+  if (st >= 500) return 'server';
+  return 'business';
+}
+const ERR_RECOVERY = {
+  offline: '当前网络已断开，请恢复网络后重新加载。您的登录状态不会因此丢失。',
+  timeout: '请求超时，服务器可能正忙或网络较慢，请稍后重新加载；已填写的内容不会因此丢失。',
+  network: '与服务器的连接出现问题，请检查网络后重新加载。您的登录状态不会因此丢失。',
+  auth: '登录状态已失效，请重新登录后再试。',
+  notfound: '要查看的内容不存在或已被删除，请返回列表重新选择。',
+  conflict: '状态已发生变化，请刷新查看最新状态后再操作，避免重复提交。',
+  ratelimit: '操作太频繁，请稍等一会儿再试。',
+  server: '服务暂时不可用，请稍后再试；若反复出现，可通过智能客服反馈。'
+};
+function netFail(container, retryFn, r) {
+  const kind = r ? errKind(r) : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
+  const title = kind === 'offline' ? '网络已断开' : (kind === 'timeout' ? '请求超时' : '网络暂时不可用');
+  container.innerHTML = stateBox(title, ERR_RECOVERY[kind] || ERR_RECOVERY.network, true);
   bindRetry(container, retryFn);
 }
 function apiErrText(r, fallback) {
-  if (r && r.json && (r.json.error || r.json.msg)) return r.json.error || r.json.msg;
-  return fallback || '服务暂时不可用，请稍后再试。';
+  const kind = errKind(r);
+  // 业务类（4xx 校验/规则）服务端文案最具体，原样用；其余分类给恢复指引，
+  // 调用方给了具体 fallback 时以它为首句、补恢复动作，不再只剩一句「失败」。
+  if (kind === 'business' && r && r.json && (r.json.error || r.json.msg)) return r.json.error || r.json.msg;
+  if (kind === 'auth' && fallback) return fallback;
+  const hint = ERR_RECOVERY[kind];
+  if (fallback && hint && fallback.indexOf(hint) < 0) return fallback.replace(/。?$/, '。') + hint;
+  return hint || fallback || '服务暂时不可用，请稍后再试。';
 }
 function fmtSize(n) {
   n = Number(n) || 0;
@@ -370,16 +423,16 @@ function profileCardHtml(p) {
       <small id="pfDefaultNick">默认昵称：${esc(def)}</small>
       <small>未设置昵称时显示默认昵称（即登录账号名）。</small></span></div>
     <div class="profile-login"><span>登录账号名（不可修改，如需变更请联系官方客服）</span><b id="pfLoginName">${esc(p.username || '')}</b></div>
-    <div class="field"><label for="pfNick">昵称 <span class="pf-count"><span id="pfNickCount">0</span> / 20</span></label>
+    <div class="field"><label for="pfNick">昵称 <span class="pf-count"><span id="pfNickCount">${[...(p.nickname || '')].length}</span> / 20</span></label>
       <input id="pfNick" maxlength="20" value="${esc(p.nickname || '')}" placeholder="请输入昵称" autocomplete="off">
       <p class="hint">昵称最多 20 字；提交后经审核，通过即生效。</p></div>
-    <div id="pfNickOut"></div>
+    <div id="pfNickOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-nick-save">保存昵称</button><button class="btn sm grey" id="pf-nick-clear">清除昵称</button></div>
     <div class="field" style="margin-top:18px"><label for="pfAvatarFile">头像</label>
       <input id="pfAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="filepick">
       <label for="pfAvatarFile" class="btn sm ghost">选择图片</label><span id="pfAvatarName" class="filepick-name">尚未选择图片</span>
       <p class="hint">头像只支持 PNG、JPG、WebP 或 GIF 图片，大小不超过 200KB；超出时将先在本地压缩再上传。</p></div>
-    <div id="pfAvatarOut"></div>
+    <div id="pfAvatarOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-avatar-upload">上传头像</button><button class="btn sm grey" id="pf-avatar-del">删除头像</button></div>
   </div>`;
 }
@@ -1244,6 +1297,39 @@ const BTABS = [
   { icon: 'chat', label: '消息', route: 'chat' },
   { icon: 'user', label: '我的', route: 'profile' }
 ];
+/* UX-KA 路由注册表：标题/父级/搜索词单一出处。
+   title→document.title；parent→导航高亮归属（详情页亮父级）与返回落点；
+   kw→顶栏搜索建议词；search=false 的详情/未登录页不进搜索建议。 */
+const ROUTES = {
+  home:     { title: '首页', parent: null, kw: '首页 主页 概览' },
+  profile:  { title: '我的账户', parent: null, kw: '账户 个人资料 昵称 头像 账号' },
+  files:    { title: '我的文件', parent: null, kw: '文件 传输' },
+  friends:  { title: '好友', parent: null, kw: '好友 申请' },
+  forum:    { title: '论坛', parent: null, kw: '论坛 公告 帖子 反馈' },
+  post:     { title: '帖子详情', parent: 'forum', search: false },
+  apikeys:  { title: 'API 密钥', parent: null, kw: 'api 密钥 key 接口' },
+  devices:  { title: '我的设备', parent: null, kw: '设备 电脑 远程 连接' },
+  device:   { title: '设备详情', parent: 'devices', search: false },
+  remote:   { title: '远程控制', parent: 'devices', search: false },
+  session:  { title: '远程会话', parent: 'devices', search: false },
+  chat:     { title: '聊天', parent: null, kw: '聊天 消息 私信' },
+  support:  { title: '智能客服', parent: null, kw: '客服 帮助 工单 忘记密码' },
+  purchase: { title: '购买密钥', parent: null, kw: '购买 密钥 充值 续费 套餐' },
+  orders:   { title: '我的订单', parent: 'purchase', kw: '订单 支付 记录' },
+  points:   { title: '积分与福利', parent: null, kw: '积分 福利 签到 兑换' },
+  appeal:   { title: '申诉', parent: 'profile', kw: '申诉 解封 换绑' },
+  admin:    { title: '站长管理', parent: null, kw: '站长 管理 后台', adminOnly: true },
+  login:    { title: '登录', parent: null, search: false },
+  register: { title: '注册', parent: null, search: false },
+  gate:     { title: '账户状态', parent: null, search: false }
+};
+function routeMeta(name) { return ROUTES[name] || { title: 'QFRemote', parent: null, search: false }; }
+function routeNavName(name) {   // 沿父级链找导航归属（防环）
+  let cur = name, seen = 0;
+  while (cur && routeMeta(cur).parent && seen++ < 8) cur = routeMeta(cur).parent;
+  return cur || name;
+}
+function applyRouteTitle(name) { try { document.title = routeMeta(name).title + ' · QFRemote 控制台'; } catch (e) {} }
 /* ===== P7-016 好友申请角标：模块级状态 ===== */
 let friendReqCount = -1;   // -1 未知/隐藏；>=0 最近一次确认的待处理申请数
 let badgeEpoch = 0;        // 角标数据代次，用于丢弃过期回包
@@ -1331,7 +1417,7 @@ function _restoreNavState(keep) {
   }
 }
 function renderNavs() {
-  const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
+  const a = routeNavName(S.route.name);   // UX-KA 父级高亮走注册表（post→forum、orders→purchase 等）
   const _keep = _saveNavState();   // D06/P3-4
   $('#sidebar').innerHTML =
     `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#FFFFFF" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#FFFFFF"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
@@ -1442,16 +1528,58 @@ document.addEventListener('keydown', (e) => {
   if (_modalStack.length) { e.preventDefault(); e.stopImmediatePropagation(); closeModal(); return; }
   if (typeof Sess !== 'undefined' && Sess.active && Sess._anySheetOpen && Sess._anySheetOpen()) return;
   const m = $('#acctMenu');
-  if (m && m.classList.contains('open')) { e.preventDefault(); closeAcctMenu(); return; }
+  if (m && m.classList.contains('open')) { e.preventDefault(); closeAcctMenu(); const chip = $('#acctChip'); if (chip) chip.focus({ preventScroll: true }); return; }   // UX-KA 焦点回触发器
   if (drawerOpen) { e.preventDefault(); setDrawer(false); }
 });
 
 /* ---------------- 路由（同框切换，不整页刷新） ---------------- */
 const Views = {};
 let renderSeq = 0;
-function navigate(name, param) {
+/* UX-KA 返回状态：路由栈 + 每路由滚动/筛选快照（仅内存，换号随页刷新自然清）。
+   快照只收 select 与搜索/筛选类输入，不碰密码/文件/正文草稿。 */
+const _navStack = [];
+const _routeState = new Map();
+let _renderedKey = null;
+const _routeKey = (r) => r.name + (r.param ? '/' + r.param : '');
+function _saveRouteState() {
+  if (!_renderedKey) return;
+  const view = $('#view'); const fields = {};
+  if (view) view.querySelectorAll('select[id],input[id]').forEach(el => {
+    const t = (el.type || '').toLowerCase();
+    const filterLike = el.tagName === 'SELECT' || t === 'search' ||
+      ((t === 'text' || t === '') && /search|filter|keyword|搜索|筛选|关键词/i.test((el.id || '') + ' ' + (el.placeholder || '')));
+    if (filterLike) fields[el.id] = el.value;
+  });
+  _routeState.set(_renderedKey, { scrollY: window.scrollY || 0, fields });
+  if (_routeState.size > 30) _routeState.delete(_routeState.keys().next().value);
+}
+function _restoreRouteState(key) {
+  const st = _routeState.get(key); if (!st) return false;
+  const view = $('#view');
+  if (view) Object.keys(st.fields || {}).forEach(id => {
+    const el = document.getElementById(id);
+    if (el && view.contains(el) && el.value !== st.fields[id]) {
+      el.value = st.fields[id];
+      try { el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); } catch (e) {}
+    }
+  });
+  const y = st.scrollY || 0;
+  window.scrollTo(0, y);
+  requestAnimationFrame(() => { if (_renderedKey === key) window.scrollTo(0, y); });   // 等异步列表撑高后补一次
+  return true;
+}
+function navigate(name, param, opts) {
   const target = '#' + name + (param ? '/' + encodeURIComponent(param) : '');
-  if (location.hash === target) { render(); } else { location.hash = target; }
+  if (location.hash === target && !(opts && opts.force)) {
+    // UX-KA 同路由连点不重建：已渲染同路由只回顶部，不重发请求不丢筛选/草稿；
+    // 视图为空（首渲未完成/失败）才补渲。需强制刷新走 render()/opts.force。
+    const view = $('#view');
+    if (_renderedKey === _routeKey(parseRoute()) && view && view.children.length) { window.scrollTo(0, 0); return; }
+    render(); return;
+  }
+  _saveRouteState();
+  if (location.hash === target) { render(); return; }   // force 同路由：hash 不变不触发 hashchange，手动重渲
+  location.hash = target;
 }
 function parseRoute() {
   const h = (location.hash || '#home').slice(1);
@@ -1475,13 +1603,27 @@ async function render() {
   else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid)) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
   if (S.route.name !== 'forum' && S.route.name !== 'post') { forumListMemo = null; forumMemoArmed = false; }
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
+  // UX-KA 返回判定：新路由 == 栈顶前一位即返回（浏览器后退/页内返回钮同口径），恢复其滚动/筛选
+  const _key = _routeKey(S.route);
+  const _isBack = _key !== _renderedKey && _navStack.length >= 2 && _navStack[_navStack.length - 2] === _key;
+  if (_key !== _renderedKey) {
+    if (_renderedKey) _saveRouteState();
+    if (_isBack) _navStack.pop();
+    else if (_navStack[_navStack.length - 1] !== _key) { _navStack.push(_key); if (_navStack.length > 30) _navStack.shift(); }
+  }
+  _renderedKey = _key;
+  applyRouteTitle(S.route.name);
   renderNavs();
   const view = $('#view');
   const fn = Views[S.route.name] || Views.home;
   view.innerHTML = '';
   try { await fn(view, S.route.param, seq); }
   catch (e) { if (seq === renderSeq) view.innerHTML = stateBox('页面加载失败', '页面组件出现异常，请重新加载。', true), bindRetry(view, render); }
-  if (seq === renderSeq) window.scrollTo(0, 0); // R02：旧路由迟到完成不得重置新页面滚动
+  if (seq === renderSeq) {
+    // UX-KA 返回恢复（论坛 memo 武装时让它自己的恢复生效，不双恢复打架）；前进/刷新回顶部
+    const _forumMemo = S.route.name === 'forum' && typeof forumMemoArmed !== 'undefined' && forumMemoArmed;
+    if (!(_isBack && !_forumMemo && _restoreRouteState(_key))) window.scrollTo(0, 0); // R02：旧路由迟到完成不得重置新页面滚动
+  }
   refreshFriendBadge(false).catch(() => {});
 }
 window.addEventListener('hashchange', render);
@@ -1879,7 +2021,7 @@ function devRowHtml(d) {
   const ops = d.online
     ? `<button class="btn sm" data-remote="${esc(d.name)}"${nidAttr}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${nidAttr}>文件管理</button>`
     : ''; // 排版深查批2：离线/未知时 .ops 只留详情按钮——此前 ops 内又放一条状态 pill，与外层 pill 重复（「离线」＋「设备离线时不可连接」并列）；状态由外层 pill 承担。
-  return `<div class="dev"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(d.name)}</b><small>${esc(d.os || '')}${d.group ? ' · 分组：' + esc(d.group) : ''}</small></span>${pill}<span class="ops">${ops}<button class="btn sm grey" data-detail="${esc(d.name)}">详情</button></span></div>`;
+  return `<div class="dev" data-devname="${esc(d.name)}"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(d.name)}</b><small>${esc(d.os || '')}${d.group ? ' · 分组：' + esc(d.group) : ''}</small></span>${pill}<span class="ops">${ops}<button class="btn sm grey" data-detail="${esc(d.name)}">详情</button></span></div>`;
 }
 /* 点按反馈：立即置忙＋一句可见文案（本稿唯一新增可见文案，7 字内）＋6s 兜底恢复。
    跳转类（远程桌面/终端）走 CANON 导航，页面会离开，无需回收；导航类（文件/详情）
@@ -2176,14 +2318,18 @@ const STAGE_TEXT = {
   'webapp-ready': '正在启动控制台…',
   'peer-connecting': '正在连接设备…',
   'video-ready': '正在建立画面通道…',
+  'iframe-load': '正在加载控制台页面…',
 };
+/* UX-28~30 连接阶段步序：文案带「第 n/6 步」，用户能判断卡在哪一步而非只见转圈。 */
+const STAGE_ORDER = ['resolving', 'preflight', 'iframe-attach', 'iframe-load', 'webapp-ready', 'peer-connecting', 'video-ready'];
 function setStage(view, stage) {
   Sess.stage = stage; Sess.stageAt = performance.now(); Sess.lastProgressAt = Sess.stageAt;
   const t = STAGE_TEXT[stage] || '正在建立会话…';
   const b = $('#qfBadgeTxt', view); if (b) b.textContent = t.replace(/…$/, '');
   const c = $('#qfConnecting', view);
   if (c) {
-    const tt = c.querySelector('.sv-connecting__t'); if (tt) tt.textContent = t;
+    const tt = c.querySelector('.sv-connecting__t');
+    if (tt) { const si = STAGE_ORDER.indexOf(stage); tt.textContent = t + (si >= 0 ? '（第 ' + (si + 1) + '/' + STAGE_ORDER.length + ' 步）' : ''); }
     const dev = $('#qfConnDev', view); if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '');
   }
   Sess.stageTextSec = -1;
@@ -2196,7 +2342,8 @@ function refreshStageClock(view) {
   if (sec === Sess.stageTextSec) return;
   Sess.stageTextSec = sec;
   const dev = $('#qfConnDev', view);
-  if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '') + ' · 已用 ' + sec + ' 秒';
+  if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '') + ' · 已用 ' + sec + ' 秒'
+    + (sec >= 12 ? ' · 仍在等待，点左上角返回可取消连接' : '');
 }
 /* 框内引擎会话对象是否与本会话同一台设备（W-05：probeFrame 的 connected 判定
    与 driveConnect 的 stale 判定共用；currentNode 不存在时不作否定，只认有值且不符）。 */
@@ -2268,13 +2415,13 @@ function sessionMarkup(name, kind) {
   }).join('');
   return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-morph="${kind}" data-fs="false">
     <header class="sv-bar"><div class="sv-bar__inner">
-      <button class="sv-iconbtn" data-act="back" aria-label="返回">${ic('back')}</button>
+      <button class="sv-iconbtn" data-act="back" aria-label="返回设备详情（会先确认是否断开）" title="返回设备详情（会先确认是否断开）">${ic('back')}</button>
       <div class="sv-bar__id">
         <span class="sv-title" id="qfTitle">${esc(name || '设备')}</span>
         <span class="sv-badge sv-badge--wait" id="qfBadge" role="status"><i class="sv-badge__dot"></i><span id="qfBadgeTxt">连接中</span></span>
       </div>
-      <button class="sv-iconbtn" data-act="fullscreen" aria-label="全屏">${ic('expand')}</button>
-      <button class="sv-iconbtn sv-iconbtn--line" data-act="disconnect" aria-label="断开连接">${ic('power')}</button>
+      <button class="sv-iconbtn" data-act="fullscreen" aria-label="全屏显示（不断开连接）" title="全屏显示（不断开连接）" aria-pressed="false">${ic('expand')}</button>
+      <button class="sv-iconbtn sv-iconbtn--line" data-act="disconnect" aria-label="断开连接" title="断开连接">${ic('power')}</button>
     </div></header>
     <main class="sv-stage" id="qfStage">
       <div class="sv-wall" aria-hidden="true"><span class="sv-wall__tag">${ic('monitor')}远程画面</span></div>
@@ -2292,6 +2439,7 @@ function sessionMarkup(name, kind) {
         <div class="sv-card__acts">
           <button class="sv-btn sv-btn--primary" data-act="retry">重试</button>
           <button class="sv-btn" data-act="mask-back">返回设备详情</button>
+          <button class="sv-btn" data-act="mask-list">回设备列表</button>
           <button class="sv-btn" data-act="compat" id="qfCompatBtn" hidden>兼容模式打开</button>
         </div>
       </div></div>
@@ -2351,10 +2499,11 @@ function sessionMarkup(name, kind) {
     </div></div>
     <div class="sv-scrim" id="qfScrimConfirm" data-open="false" hidden><div class="sv-sheet" role="dialog" aria-modal="true" aria-labelledby="qfCfTtl">
       <div class="sv-sheet__grab"></div>
-      <div class="sv-sheet__h"><div class="sv-sheet__hd"><h3 class="sv-sheet__ttl" id="qfCfTtl">断开连接？</h3><p class="sv-sheet__sub">会话将被结束，你可以随时从设备详情重新连接。</p></div></div>
+      <div class="sv-sheet__h"><div class="sv-sheet__hd"><h3 class="sv-sheet__ttl" id="qfCfTtl">断开连接？</h3><p class="sv-sheet__sub" id="qfCfSub">会话将被结束，你可以随时从设备详情重新连接。全屏只是放大画面，不会断开。</p></div></div>
       <div class="sv-sheet__f">
-        <button class="sv-btn sv-btn--danger" id="qfDiscGo">断开并返回</button>
-        <button class="sv-btn" data-close="qfScrimConfirm">继续会话</button>
+        <button class="sv-btn sv-btn--danger" id="qfDiscGo">断开并返回设备详情</button>
+        <button class="sv-btn" id="qfDiscList">断开并回设备列表</button>
+        <button class="sv-btn" data-close="qfScrimConfirm" id="qfCfCancel">继续会话（不返回）</button>
       </div>
     </div></div>
   </div></div>`;
@@ -2791,9 +2940,10 @@ function startSentinel(view) {
       if (now - Sess.t0 > 30000) { failStage(view, 'TIMEOUT', 'connecting'); return; }
     } else if (Sess.state === 'connected') {
       if (p === 'lost') { setLost(view); return; }
-      // RC09：探针连续非 connected 超 5 秒不假绿，示确认中；恢复即回已连接（不凭像素判冻结）
+      /* UX 连接质量：无延迟/帧率实测数据，已连接只示中性徽章（不用绿色
+         冒充质量良好）；探针非 connected 超 1.5 秒即示「画面确认中」不假绿。 */
       if (p === 'connected') setBadge(view, '', '已连接');
-      else if (Sess.lastConnectedProbeAt && now - Sess.lastConnectedProbeAt > 5000) setBadge(view, 'retry', '画面确认中');
+      else if (Sess.lastConnectedProbeAt && now - Sess.lastConnectedProbeAt > 1500) setBadge(view, 'retry', '画面确认中');
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
         if (!Sess.blankSince) Sess.blankSince = now;
@@ -2885,6 +3035,7 @@ function setConnected(view) {
   const c = $('#qfConnecting', view); if (c) c.hidden = true;
   const s = $('#qfStrip', view); if (s) s.hidden = true;
   setBadge(view, '', '已连接');
+  const bd = $('#qfBadge', view); if (bd) bd.title = '已连接（连接质量未知：暂无延迟/帧率数据，不以绿色冒充良好）';
   if (Sess.name) { try { localStorage.setItem('qfLastSessionDevice', Sess.name); } catch (e) {} }
   // X-11：连上后若有待办形态切换，重试一次 go()（setMorph 的等待路径）。
   if (Sess.pendingVm && Sess.pendingGen === Sess.gen) {
@@ -2976,7 +3127,21 @@ function showSessionMask(view, code, r) {
 function wireSession(view) {
   const root = Sess.root;
   const SCRIMS = ['qfScrimSend', 'qfScrimSettings', 'qfScrimConfirm'];
-  const openSheet = (id) => { Sess.sheetTrigger = document.activeElement; SCRIMS.forEach(s => { const el = document.getElementById(s); if (!el) return; if (s === id) { el.hidden = false; void el.offsetWidth; el.dataset.open = 'true'; const f = el.querySelector('button:not([disabled]),input,select,textarea'); if (f) try { f.focus(); } catch (e) {} } else { el.dataset.open = 'false'; el.hidden = true; } }); };
+  /* UX-10/31：确认框文案随连接状态变（连接中＝取消连接，已连接＝断开；
+     文件形态明示传输中断）；默认聚焦「继续会话」而非危险按钮，防回车误断。 */
+  const syncConfirmText = () => {
+    const ttl = $('#qfCfTtl', view), sub = $('#qfCfSub', view), go = $('#qfDiscGo', view), lst = $('#qfDiscList', view);
+    const connecting = Sess.state === 'connecting';
+    if (ttl) ttl.textContent = connecting ? '取消连接？' : '断开连接？';
+    if (sub) sub.textContent = (connecting ? '连接尚未建立，取消后回到设备详情，可随时重新连接。' : '会话将被结束，你可以随时从设备详情重新连接。')
+      + (Sess.kind === 'files' && !connecting ? '文件页内正在进行的传输将中断。' : '')
+      + '全屏只是放大画面，不会断开。';
+    if (go) go.textContent = connecting ? '取消连接并返回设备详情' : '断开并返回设备详情';
+    if (lst) lst.textContent = connecting ? '取消连接并回设备列表' : '断开并回设备列表';
+  };
+  const openSheet = (id) => { if (id === 'qfScrimConfirm') syncConfirmText(); Sess.sheetTrigger = document.activeElement; SCRIMS.forEach(s => { const el = document.getElementById(s); if (!el) return; if (s === id) { el.hidden = false; void el.offsetWidth; el.dataset.open = 'true'; const f = id === 'qfScrimConfirm' ? $('#qfCfCancel', view) : el.querySelector('button:not([disabled]),input,select,textarea'); if (f) try { f.focus(); } catch (e) {} } else { el.dataset.open = 'false'; el.hidden = true; } }); };
+  /* UX-10/31：点遮罩空白＝取消（关框留在会话），与 Esc/继续会话同义，绝不等于确认断开。 */
+  SCRIMS.forEach(sid => { const el = document.getElementById(sid); if (el) el.addEventListener('click', (e) => { if (e.target === el) closeSheet(sid); }); });
   const closeSheet = (id) => { const el = document.getElementById(id); if (el) { el.dataset.open = 'false'; el.hidden = true; } if (Sess.sheetTrigger && Sess.sheetTrigger.isConnected) { try { Sess.sheetTrigger.focus(); } catch (e) {} } Sess.sheetTrigger = null; };
   const closeAllSheets = () => SCRIMS.forEach(s => closeSheet(s));
   const anySheetOpen = () => SCRIMS.some(s => { const el = document.getElementById(s); return el && el.dataset.open === 'true'; });
@@ -2992,12 +3157,14 @@ function wireSession(view) {
   act('back').onclick = () => { if (!sessionBackChain(view)) exitSession(); };
   act('retry').onclick = () => retryFromMask(view);
   act('mask-back').onclick = () => exitSession();
+  act('mask-list').onclick = () => exitSession(true);
   act('compat').onclick = () => {
     /* 兼容模式＝用户主动触发的顶层打开（哨兵第 3 级），离开融合视图、事后审计有记 */
     const url = Sess.nodeid ? sessionDeepLink(Sess.nodeid, Sess.vm).replace('&qfm=frame&hide=31', '') : QF_CANON_ORIGIN;
     location.assign(url);
   };
   $('#qfDiscGo', view).onclick = () => exitSession();
+  $('#qfDiscList', view).onclick = () => exitSession(true);
   wireSendSheet(view);
   /* 设定：终端键盘二选项（DS2 §1.3/§4.3；[data-kb="manual"] 机制，D-11） */
   root.querySelectorAll('[data-kbmode]').forEach(o => o.onclick = () => {
@@ -3043,7 +3210,7 @@ function wireSession(view) {
   });
   $('#qfKbBtn', view).onclick = () => { field.focus(); };
   field.addEventListener('focus', () => { if (Sess.kbMode === 'auto') updateKbBtn(view); });
-  /* 返回链（A4 合并）：sheet → 全屏 → 断开确认 → 设备详情（确认已开时再退＝真退出）。
+  /* 返回链：sheet（开着按返回＝取消关闭）→ 全屏 → 断开确认 → 设备详情。
      浏览器返回先于本处理把 URL 改到上一条，链内消化时以 pushState 复位会话 URL
      （伴随的同会话渲染由 render 的活性守卫跳过）；链走完直接 exitSession 收尾。 */
   sessOn(window, 'popstate', () => {
@@ -3055,7 +3222,7 @@ function wireSession(view) {
   sessOn(document, 'fullscreenchange', () => {
     if (!Sess.active) return;
     Sess.fsNative = !!document.fullscreenElement;
-    root.dataset.fs = (Sess.fsNative || Sess.fsImmersive) ? 'true' : 'false';
+    root.dataset.fs = (Sess.fsNative || Sess.fsImmersive) ? 'true' : 'false'; syncFsBtn(view);
     sessDelay(() => syncSessionFrameGeometry(), 60);
   });
   sessOn(window, 'resize', () => { syncSessionFrameGeometry(); applyMorphChrome(view); });
@@ -3101,8 +3268,8 @@ function wireSession(view) {
 function sessionBackChain(view) {
   /* 返回 true＝链内消化（留在会话）；false＝链已走完（应退出到设备详情） */
   if (Sess._anySheetOpen && Sess._anySheetOpen()) {
-    const c = document.getElementById('qfScrimConfirm');
-    if (c && c.dataset.open === 'true') { Sess._closeAllSheets(); return false; }
+    /* UX-10/31 取消语义：确认框开着时按返回＝取消确认、留在会话，
+       与 Esc/点遮罩/「继续会话」一致；真断开只认框内危险按钮。 */
     Sess._closeAllSheets(); return true;
   }
   if (Sess.root && Sess.root.dataset.fs === 'true') { setFs(view, false); return true; }
@@ -3152,16 +3319,23 @@ async function retryFromMaskInner(view) {
   // 无 nodeid 又无 name：无从重试，回设备列表。
   exitSession();
 }
-function exitSession() {
+function exitSession(toList) {
   const name = Sess.name; const closedNodeid = Sess.nodeid;
   teardownSession();
   QF_SESS_CTX = null;
-  /* A4 收尾：当前条目 replaceState 为设备详情（不留会话条目）；历史里更深一层的
-     旧会话条目以 sessionStorage 关闭标记拦截重开（Views.session 入口校验）。 */
+  /* A4 收尾：当前条目 replaceState 为设备详情（toList 时为设备列表，不留会话条目）；
+     历史里更深一层的旧会话条目以 sessionStorage 关闭标记拦截重开（Views.session 入口校验）。 */
   try { sessionStorage.setItem('qfSessClosed', JSON.stringify([name || '', closedNodeid || ''].filter(Boolean))); } catch (e) {}
-  try { history.replaceState(null, '', name ? ('#device/' + encodeURIComponent(name)) : '#devices'); } catch (e) {}
+  try { history.replaceState(null, '', (!toList && name) ? ('#device/' + encodeURIComponent(name)) : '#devices'); } catch (e) {}
   render();
   startSessionPreheat();
+}
+function syncFsBtn(view) {
+  const b = view && view.querySelector('[data-act="fullscreen"]'); if (!b) return;
+  const on = !!(Sess.root && Sess.root.dataset.fs === 'true');
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.setAttribute('aria-label', on ? '退出全屏（不断开连接）' : '全屏显示（不断开连接）');
+  b.title = on ? '退出全屏（不断开连接）' : '全屏显示（不断开连接）';
 }
 function setFs(view, on) {
   const root = Sess.root; if (!root) return;
@@ -3169,17 +3343,17 @@ function setFs(view, on) {
   if (!on) {
     Sess.fsImmersive = false;
     if (document.fullscreenElement) { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); }
-    Sess.fsNative = false; root.dataset.fs = 'false';
+    Sess.fsNative = false; root.dataset.fs = 'false'; syncFsBtn(view);
     sessDelay(() => syncSessionFrameGeometry(), 60);
     return;
   }
-  const enterImmersive = () => { Sess.fsImmersive = true; Sess.fsNative = false; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); };
+  const enterImmersive = () => { Sess.fsImmersive = true; Sess.fsNative = false; root.dataset.fs = 'true'; syncFsBtn(view); sessDelay(() => syncSessionFrameGeometry(), 60); };
   try {
     if (!root.requestFullscreen) { enterImmersive(); toast('当前浏览器不支持原生全屏，已进入沉浸模式，可用退出按钮返回。', 'info'); return; }
     const pr = root.requestFullscreen();
-    if (pr && pr.then) pr.then(() => { Sess.fsNative = true; Sess.fsImmersive = false; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); })
+    if (pr && pr.then) pr.then(() => { Sess.fsNative = true; Sess.fsImmersive = false; root.dataset.fs = 'true'; syncFsBtn(view); sessDelay(() => syncSessionFrameGeometry(), 60); })
       .catch(() => { enterImmersive(); toast('原生全屏被拒绝，已进入沉浸模式，可用退出按钮返回。', 'info'); });
-    else { Sess.fsNative = true; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); }
+    else { Sess.fsNative = true; root.dataset.fs = 'true'; syncFsBtn(view); sessDelay(() => syncSessionFrameGeometry(), 60); }
   } catch (e) { enterImmersive(); }
 }
 function applyMorphChrome(view, focusOnce) {
@@ -3335,7 +3509,7 @@ Views.devices = async function (view, param, seq) {
   const gen = S.sessGen;
   const stale = () => gen !== S.sessGen || (seq != null && seq !== renderSeq) || !view.isConnected;
   view.innerHTML = `<h1 class="pt">我的设备</h1><p class="psub">设备由站长分配或好友共享给您。在线设备可直接发起远程桌面、文件管理与远程终端。</p>
-    <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button></div>
+    <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button><button id="devListRefresh" type="button">刷新状态</button><span id="devListAt" style="color:var(--sub);font-size:12px;align-self:center"></span></div>
     <div id="devList"><div class="card"><div class="skel" style="height:52px"></div></div></div>
     <div class="note blue">可把文件发送到同账号的另一台设备（单文件上限 200 MB，离线暂存 24 小时）：在「我的文件」页选择「发送文件到其他设备」即可。</div>`;
   // 预取：进页面即并行拉节点映射（快源先回、慢源后台回填），不阻塞列表渲染；
@@ -3385,6 +3559,45 @@ Views.devices = async function (view, param, seq) {
   };
   let curTab = 'all';
   paint(curTab);
+  /* UX 设备列表状态局部刷新：只 patch 对应行的 pill/操作钮，不整表重绘
+     （保页签/滚动/已展开状态）；手动按钮 + 30 秒自动一轮，离页自停。 */
+  const patchDevRow = (name, online) => {
+    box.querySelectorAll('.dev[data-devname]').forEach(row => {
+      if (row.getAttribute('data-devname') !== name) return;
+      const pill = row.querySelector('.pill'), ops = row.querySelector('.ops');
+      if (pill) { pill.className = 'pill' + (online === true ? ' ok' : (online === false ? ' off' : '')); pill.textContent = online === true ? '在线' : (online === false ? '离线' : '状态未知'); }
+      if (ops) {
+        const nid = nodeIdFor(name), na = nid ? ` data-nodeid="${esc(nid)}"` : '';
+        ops.innerHTML = (online === true ? `<button class="btn sm" data-remote="${esc(name)}"${na}>远程桌面</button><button class="btn sm ghost" data-files="${esc(name)}"${na}>文件管理</button>` : '')
+          + `<button class="btn sm grey" data-detail="${esc(name)}">详情</button>`;
+        bindDevRows(row);
+      }
+    });
+  };
+  let devRefreshing = false;
+  const refreshDevStates = async () => {
+    if (devRefreshing || stale()) return; devRefreshing = true;
+    const btn = $('#devListRefresh', view); if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
+    try {
+      const r = await api('/home/api/stats');
+      if (!stale() && r.status === 200 && r.json && r.json.ok && Array.isArray(r.json.devices)) {
+        S.stats = r.json;
+        r.json.devices.forEach(d => { const m = mine.find(x => x.name === d.name); if (m) m.online = !!d.online; patchDevRow(d.name, !!d.online); });
+      } else if (!stale()) mine.forEach(d => patchDevRow(d.name, null)); // 取数失败示未知，不沿用旧绿
+      for (const d of shared) {
+        if (stale()) return;
+        const id = d.nodeid || nodeIdFor(d.name); if (!id) continue;
+        try { const pre = await checkPresence(id);
+          if (pre && pre.code === 'ONLINE') { d.online = true; d.onlineUnknown = false; patchDevRow(d.name, true); }
+          else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { d.online = false; d.onlineUnknown = false; patchDevRow(d.name, false); }
+          else patchDevRow(d.name, null);
+        } catch (e) { patchDevRow(d.name, null); }
+      }
+      const at = $('#devListAt', view); if (at && !stale()) at.textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    } finally { devRefreshing = false; const b2 = $('#devListRefresh', view); if (b2) { b2.disabled = false; b2.textContent = '刷新状态'; } }
+  };
+  const _dlr = $('#devListRefresh', view); if (_dlr) _dlr.onclick = () => refreshDevStates();
+  const devTimer = setInterval(() => { if (stale() || S.route.name !== 'devices') { clearInterval(devTimer); return; } refreshDevStates(); }, 30000);
   view.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => {
     view.querySelectorAll('[data-tab]').forEach(x => x.classList.remove('on')); el.classList.add('on'); curTab = el.getAttribute('data-tab'); paint(curTab);
   });
@@ -3404,7 +3617,7 @@ Views.devices = async function (view, param, seq) {
           else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { d.online = false; d.onlineUnknown = false; changed = true; }
         } catch (e) {}
       }
-      if (changed && !stale()) paint(curTab);
+      if (changed && !stale()) shared.forEach(d => patchDevRow(d.name, d.onlineUnknown ? null : !!d.online));
     })();
   }
 };
@@ -3431,7 +3644,7 @@ Views.device = async function (view, name, seq) {
   bindDevRows(view);
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   const gl = $('#goLockPanel', view);
-  if (gl) gl.onclick = () => { const c = $('#lockCard', view); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  if (gl) gl.onclick = () => { const c = $('#lockCard', view); if (c) c.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); };
   initLockPanel(view, d.name);
   // WR07：在线/离线/未知三态统一同步头部、表格、按钮，并可主动刷新
   const refreshDevState = async () => {
@@ -3600,6 +3813,18 @@ async function initLockPanel(view, deviceName) {
 /* 发送文件卡（远程会话与「我的文件」共用同一真功能）：
    选本机文件 → 选同账号目标设备（以节点标识为准）→ 上传暂存 → 正式提示。
    opts: { fromName } 预选来源设备（远程会话上下文）。 */
+/* UX 文件任务离开提示：发送/下载进行中关页或刷新时浏览器弹原生确认，
+   防传输被静默打断；任务计数归零自动解除。SPA 内切页不拦（任务在原页
+   DOM 上，回来可见终态），只拦整页离开。 */
+let QF_FILE_TASKS = 0;
+function fileTaskBegin() {
+  QF_FILE_TASKS++;
+  if (!fileTaskBegin._armed) {
+    fileTaskBegin._armed = true;
+    window.addEventListener('beforeunload', (e) => { if (QF_FILE_TASKS > 0) { e.preventDefault(); e.returnValue = ''; } });
+  }
+}
+function fileTaskEnd() { QF_FILE_TASKS = Math.max(0, QF_FILE_TASKS - 1); }
 function mountFileSend(container, opts) {
   opts = opts || {};
   const gen = S.sessGen;
@@ -3664,19 +3889,22 @@ function mountFileSend(container, opts) {
     if (!toNode) { out.innerHTML = '<div class="note warn" style="margin:0">请选择目标设备。</div>'; return; }
     if (fromSel.value && toNode === fromSel.value) { out.innerHTML = '<div class="note warn" style="margin:0">目标设备不能与来源设备相同，请选择另一台设备。</div>'; return; }
     const fromNode = fromSel.value || undefined;
-    sending = true; goBtn.disabled = true; barWrap.hidden = false; bar.style.width = '0%';
+    sending = true; goBtn.disabled = true; goBtn.textContent = '发送中…（请勿关闭页面）'; barWrap.hidden = false; bar.style.width = '0%';
+    fileTaskBegin();
+    let outcome = '';
     try {
-      note.textContent = '正在读取文件…';
-      const b64 = await readFileBase64(f, p => { bar.style.width = Math.round(p * 40) + '%'; });
-      if (stale()) return;
-      note.textContent = '正在上传到服务器暂存…';
+      note.textContent = '正在读取文件… 0%';
+      const b64 = await readFileBase64(f, p => { const pc = Math.round(p * 40); bar.style.width = pc + '%'; note.textContent = '正在读取文件… ' + pc + '%'; });
+      if (stale()) { fileTaskEnd(); sending = false; return; }
+      note.textContent = '正在上传到服务器暂存… 40%';
       const r = await xhrSendFile({ filename: f.name, toNode, fromNode, contentBase64: b64 },
-        p => { bar.style.width = (40 + Math.round(p * 60)) + '%'; });
-      if (stale()) return;
+        p => { const pc = 40 + Math.round(p * 60); bar.style.width = pc + '%'; note.textContent = '正在上传到服务器暂存… ' + pc + '%（离开页面将中断）'; });
+      if (stale()) { fileTaskEnd(); sending = false; return; }
       bar.style.width = '100%';
       if (r.json && r.json.ok) {
         const toName = (nm && nm.byId.get(toNode)) || '目标设备';
         out.innerHTML = `<div class="note ok" style="margin:0">文件已发送到「${esc(toName)}」的待接收列表，有效期至 ${esc(fmtDate(r.json.expiresAt))}。对方下载完成后，本页「我发出的」将显示已送达。</div>`;
+        outcome = '已发送，等待对方在待接收列表下载。';
         toast('文件已发送。', 'ok');
         fileIn.value = '';
         syncChosen();
@@ -3684,13 +3912,17 @@ function mountFileSend(container, opts) {
         const sentBox = $('#sentList', cb); if (sentBox) loadSentList(cb);
         const inboxBox = $('#inboxList', cb); if (inboxBox) loadInboxList(cb);
       } else {
+        outcome = '发送失败，可修改后重试。';
         out.innerHTML = `<div class="note err" style="margin:0">${esc(apiErrText(r, '发送失败，请稍后再试。'))}</div>`;
       }
     } catch (e) {
+      outcome = '发送失败，可重试。';
       out.innerHTML = `<div class="note err" style="margin:0">${esc((e && e.message) || '发送失败，请稍后再试。')}</div>`;
     }
-    note.textContent = '文件将暂存于服务器（最长 24 小时），目标设备在「我的文件 · 待接收」中下载后即完成送达。';
-    sending = false; goBtn.disabled = false;
+    fileTaskEnd();
+    /* 终态文案保留，不再被通用说明覆盖（原实现成功/失败后 note 一律重置，用户看不出任务结果）。 */
+    note.textContent = outcome || '文件将暂存于服务器（最长 24 小时），目标设备在「我的文件 · 待接收」中下载后即完成送达。';
+    sending = false; goBtn.disabled = false; goBtn.textContent = '发送文件';
     setTimeout(() => { barWrap.hidden = true; }, 600);
   };
 }
@@ -3753,25 +3985,29 @@ async function loadInboxList(root, seq) {
   box.querySelectorAll('[data-dl]').forEach(btn => btn.onclick = async () => {
     const id = btn.getAttribute('data-dl'), fn = btn.getAttribute('data-fn');
     const barEl = box.querySelector('[data-dlbar="' + CSS.escape(id) + '"]');
-    btn.disabled = true; btn.textContent = '下载中…';
+    btn.disabled = true; btn.textContent = '下载中… 0%';
     if (barEl) { barEl.hidden = false; }
+    fileTaskBegin();
     try {
-      await downloadStagedFile(id, fn, p => { if (barEl) barEl.firstElementChild.style.width = Math.round(p * 100) + '%'; });
+      await downloadStagedFile(id, fn, p => { const pc = Math.round(p * 100); if (barEl) barEl.firstElementChild.style.width = pc + '%'; btn.textContent = '下载中… ' + pc + '%'; });
       /* 第二批：浏览器触发下载不等于已保存（iOS 可取消/被拦）。先让用户确认
          已保存，再 ack 标记送达；取消则保留在待接收列表可重试。 */
       const saved = await new Promise(res => {
         showModal('确认已保存', '<p>文件已开始下载。请确认文件已保存到本机，再标记送达；未保存点「还没保存」，文件会保留在待接收列表。</p>',
           [{ label: '还没保存', onClick: () => res(false) }, { label: '已保存，标记送达', primary: true, onClick: () => res(true) }]);
       });
-      if (!saved) { toast('未标记送达，文件保留在待接收列表，可重新下载。', 'info'); btn.disabled = false; btn.textContent = '下载'; if (barEl) barEl.hidden = true; return; }
+      if (!saved) { fileTaskEnd(); toast('未标记送达，文件保留在待接收列表，可重新下载。', 'info'); btn.disabled = false; btn.textContent = '下载'; if (barEl) barEl.hidden = true; return; }
       const ack = await api('/license/api/files/' + encodeURIComponent(id) + '/ack', { method: 'POST', json: {} });
       if (ack.json && ack.json.ok) toast('文件已下载，送达回执已确认。', 'ok');
       else toast('文件已下载，但回执确认未成功，请稍后在待接收列表核对。', 'warn');
     } catch (e) {
+      fileTaskEnd();
       toast((e && e.message) || '下载失败，请稍后再试。', 'err');
       btn.disabled = false; btn.textContent = '下载';
+      if (barEl) barEl.hidden = true;
       return;
     }
+    fileTaskEnd();
     loadInboxList(root, seq);
     const sentBox = $('#sentList', root); if (sentBox) loadSentList(root, seq);
   });
@@ -3790,7 +4026,7 @@ async function loadSentList(root, seq) {
   const stText = { staged: '待接收', delivered: '已送达', expired: '已过期' };
   box.innerHTML = files.map(f => {
     const toName = (f.toNode && f.toNode.indexOf('ctrl:') === 0) ? '这台手机' : ((f.toNode && nm.byId.get(f.toNode)) || '其他设备');
-    const st = stText[f.status] || f.status || '';
+    const st = stText[f.status] || '状态未知';
     return `<div class="dev"><span class="devic">${ic('file')}</span><span><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
   }).join('');
 }
@@ -4016,6 +4252,24 @@ const CH = {
   gen: 0              // 账号态代号：登出/复位时自增，在飞异步据此丢弃迟到结果
 };
 let CHV = null; // { view, hooks } 当前挂载点
+/* UX-46/47 草稿保留：切会话已有内存草稿（chOpenConversation）；补输入即存 +
+   sessionStorage（按登录账号隔离、关标签页即清、登出 chatResetAll 全清），
+   切路由离开再回来、刷新页面后打开同一会话仍恢复。明文仅存本标签页会话存储。 */
+function chDraftKey(peer) { return 'qf-draft:' + (S.user || '') + ':' + peer; }
+function chDraftSave(peer, val) {
+  if (!peer || peer === 'qf-support') return;
+  const v = String(val == null ? '' : val).slice(0, 4000);
+  if (v) CH.drafts[peer] = v; else delete CH.drafts[peer];
+  try { if (v) sessionStorage.setItem(chDraftKey(peer), v); else sessionStorage.removeItem(chDraftKey(peer)); } catch (e) {}
+}
+function chDraftLoad(peer) {
+  if (CH.drafts[peer] != null) return CH.drafts[peer];
+  try { const v = sessionStorage.getItem(chDraftKey(peer)); if (v) { CH.drafts[peer] = v; return v; } } catch (e) {}
+  return '';
+}
+function chDraftClearAll() {
+  try { const ks = []; for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.indexOf('qf-draft:') === 0) ks.push(k); } ks.forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
+}
 let chatBootSeq = 0; // 启动代次：挂载/卸载时自增，迟到的旧 boot 据此收手（N-4）
 const chEl = (id) => CHV ? CHV.view.querySelector('#' + id) : null;
 const CHC = () => window.QFChatCrypto;
@@ -4434,8 +4688,8 @@ function chOpenConversation(withUser) {
   const previous = CH.currentWith;
   const currentInput = chEl('chInput');
   if (previous !== withUser && currentInput) {
-    if (previous && previous !== 'qf-support') CH.drafts[previous] = currentInput.value;
-    currentInput.value = CH.drafts[withUser] || '';
+    if (previous && previous !== 'qf-support') chDraftSave(previous, currentInput.value);
+    currentInput.value = chDraftLoad(withUser);
   }
   CH.currentWith = withUser;
   chShowThreadPane();    // C-12：一切打开会话的路径（含程序化打开）都切对话面
@@ -4487,14 +4741,14 @@ function chatResetAll() {
   CH.deviceMeta = []; CH.hasSessionCopy = false; CH.convMeta = {};
   CH.convSeenSeq = {}; CH.lastOutSeq = {}; CH.pendingEvents = [];
   CH.historyLoaded = false;
-  CH.drafts = {}; CH.sending = new Set(); CH._unlockP = null; CH._recallBusy = new Set(); CH._deleteBusy = false;
+  CH.drafts = {}; chDraftClearAll(); CH.sending = new Set(); CH._unlockP = null; CH._recallBusy = new Set(); CH._deleteBusy = false;
   CHV = null;
   if (typeof S !== 'undefined' && S) S._chatStop = null;
   if (typeof qfChatTokenReset === 'function') qfChatTokenReset();
 }
 function chLeaveConversation() {
   const draftInput = chEl('chInput');
-  if (CH.currentWith && draftInput) CH.drafts[CH.currentWith] = draftInput.value;
+  if (CH.currentWith && draftInput) chDraftSave(CH.currentWith, draftInput.value);
   CH.currentWith = '';
   const title = chEl('chWith'); if (title) title.textContent = '选择左侧联系人开始聊天';
   const box = chEl('chMsgs');
@@ -4526,15 +4780,15 @@ async function chSendMessage() {
     if (gen0 !== CH.gen) return;
     if (CH.currentWith === target) {
       if (input.value.trim() === text) input.value = '';
-      CH.drafts[target] = input.value;
-    } else if (CH.drafts[target] && CH.drafts[target].trim() === text) delete CH.drafts[target];
+      chDraftSave(target, input.value);
+    } else if (chDraftLoad(target).trim() === text) chDraftSave(target, '');
     /* C-04：不再用发送回执提升全局游标（会越过 poll 尚未消费的其他会话
        事件）；回执 seq 只记入本会话的已消费位与「对方已读」判定基准。 */
     if (Number(r.seq) > (CH.convSeenSeq[target] || 0)) CH.convSeenSeq[target] = Number(r.seq) || 0;
     CH.lastOutSeq[target] = Math.max(CH.lastOutSeq[target] || 0, Number(r.seq) || 0);
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
-  } catch (e) { if (gen0 === CH.gen) toast(e.message, 'err'); }
+  } catch (e) { if (gen0 === CH.gen) { chDraftSave(target, input.value); toast((e.message || '发送失败') + ' 内容已保留在输入框，可直接重发。', 'err'); if (CH.currentWith === target) input.focus(); } }
   finally { if (gen0 === CH.gen) CH.sending.delete(target); }
 }
 async function chRecallMessage(msgId) {
@@ -4719,10 +4973,14 @@ async function chHandleEvent(ev) {
 function mountChatThread(view, hooks) {
   chStopPolling();
   CHV = { view, hooks: hooks || {} };
-  S._chatStop = () => { chStopPolling(); CHV = null; chatBootSeq++; };
+  S._chatStop = () => { const di = chEl('chInput'); if (CH.currentWith && di) chDraftSave(CH.currentWith, di.value); chStopPolling(); CHV = null; chatBootSeq++; };
   const send = chEl('chSend'); if (send) send.onclick = chSendMessage;
   const input = chEl('chInput');
-  if (input) input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chSendMessage(); } };
+  if (input) {
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chSendMessage(); } };
+    input.addEventListener('input', () => { if (CH.currentWith) chDraftSave(CH.currentWith, input.value); }); // UX-47 输入即存
+    if (CH.currentWith && CH.currentWith !== 'qf-support' && !input.value) input.value = chDraftLoad(CH.currentWith); // UX-47 重挂恢复
+  }
   const del = chEl('chDel'); if (del) del.onclick = chDeleteConversation;
   const ub = chEl('chUnavailBack');
   if (ub) ub.onclick = () => { chShowUnavail(false); if (CHV && CHV.hooks && CHV.hooks.backToList) CHV.hooks.backToList(); };
@@ -4908,6 +5166,7 @@ Views.chat = async function (view, param, seq) {
 /* ================= 论坛 ================= */
 let forumBoard = null;
 let forumPaintSeq = 0;
+const forumScrollByBoard = {}; // UX-49 各板块列表滚动位置（切板块/进帖返回均恢复）
 Views.forum = async function (view, param, seq) {
   const alive = () => (seq == null || seq === renderSeq) && S.route.name === 'forum' && view.isConnected;
   view.innerHTML = `<h1 class="pt">论坛</h1><p class="psub">使用求助、建议与反馈、官方公告。游客可浏览，登录后发帖；公告帖可评论。</p>
@@ -4943,18 +5202,30 @@ Views.forum = async function (view, param, seq) {
     }
     const posts = pr.json.posts || pr.json.list || [];
     box.innerHTML = `<div class="card"><h3>${esc(board || '帖子')}</h3>${posts.length ? posts.map(p => `<div class="row" data-pid="${esc(p.id || '')}"><span class="tile">${ic('forum')}</span><span><b>${esc(p.title || '')}</b><small>${esc(p.authorName || p.author || p.nickname || '')} · ${esc(p.createdAt ? fmtDate(p.createdAt) : (p.time || ''))} · ${p.replyCount != null ? (Number(p.replyCount) || 0) + ' 条回复' : ''}</small></span>${p.board === 'announcements' ? '<span class="tag">公告</span>' : ''}</div>`).join('') : '<div class="statebox"><b>暂无帖子</b><p>来发布第一篇帖子吧。</p></div>'}</div>`;
-    box.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { forumListMemo = { board, scrollY: window.scrollY }; forumMemoArmed = true; navigate('post', el.getAttribute('data-pid')); });
+    box.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { forumListMemo = { board, scrollY: window.scrollY }; forumScrollByBoard[board] = window.scrollY; forumMemoArmed = true; navigate('post', el.getAttribute('data-pid')); });
     if (forumMemoArmed && forumListMemo && forumListMemo.board === board) {
       const y = forumListMemo.scrollY; forumListMemo = null; forumMemoArmed = false;
+      requestAnimationFrame(() => { if (alive() && board === forumBoard) window.scrollTo(0, y); });
+    } else if (forumScrollByBoard[board] > 0) {
+      const y = forumScrollByBoard[board];
       requestAnimationFrame(() => { if (alive() && board === forumBoard) window.scrollTo(0, y); });
     }
   };
   tabs.querySelectorAll('[data-b]').forEach(el => el.onclick = () => {
+    if (forumBoard) forumScrollByBoard[forumBoard] = window.scrollY; // UX-49 切板块前记位置
     forumBoard = el.getAttribute('data-b');
     tabs.querySelectorAll('[data-b]').forEach(x => x.classList.toggle('on', x === el));
     paintPosts();
   });
   paintPosts();
+  /* UX-51 发帖草稿：切路由/刷新后恢复，发布成功才清除 */
+  try {
+    const fd = JSON.parse(sessionStorage.getItem('qf-forum-draft') || 'null');
+    if (fd) { if (fd.title) $('#fo-title', view).value = fd.title; if (fd.body) $('#fo-body', view).value = fd.body; }
+  } catch (e) {}
+  const foSaveDraft = () => { try { sessionStorage.setItem('qf-forum-draft', JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
+  $('#fo-title', view).addEventListener('input', foSaveDraft);
+  $('#fo-body', view).addEventListener('input', foSaveDraft);
   $('#fo-pub', view).onclick = async () => {
     const msg = $('#fo-msg', view);
     const board = forumBoard;
@@ -4965,7 +5236,8 @@ Views.forum = async function (view, param, seq) {
     const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board, title, body } });
     if (!alive()) return;
     msg.textContent = (r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。'))) || '发布未成功，请稍后再试。';
-    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; paintPosts(); }
+    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; try { sessionStorage.removeItem('qf-forum-draft'); } catch (e) {} paintPosts(); }
+    else if (title || body) msg.textContent += ' 内容已保留，可修改后重新发布。';
   };
 };
 
@@ -5029,7 +5301,13 @@ Views.post = async function (view, param, seq) {
     <div id="pfReplies"></div>
     <div id="pfComposer"><div class="card"><div class="skel" style="height:40px"></div></div></div>`;
   const backBtn = $('#pf-back', view);
-  if (backBtn) backBtn.onclick = () => { if (forumListMemo) forumBoard = forumListMemo.board; navigate('forum'); };
+  /* UX-50 详情阅读位置：按帖记滚动（sessionStorage），离开保存、重进恢复 */
+  const pfScrollKey = 'qf-post-scroll:' + id;
+  const pfSaveScroll = () => { try { sessionStorage.setItem(pfScrollKey, String(window.scrollY)); } catch (e) {} };
+  let pfScrollTick = false;
+  const pfOnScroll = () => { if (!view.isConnected) { window.removeEventListener('scroll', pfOnScroll); return; } if (pfScrollTick) return; pfScrollTick = true; requestAnimationFrame(() => { pfScrollTick = false; if (view.isConnected && S.route.name === 'post') pfSaveScroll(); }); };
+  window.addEventListener('scroll', pfOnScroll, { passive: true });
+  if (backBtn) backBtn.onclick = () => { pfSaveScroll(); if (forumListMemo) forumBoard = forumListMemo.board; navigate('forum'); };
   const alive = () => seq === renderSeq && S.route.name === 'post' && S.route.param === id;
   if (!/^p\d+$/.test(id)) {
     $('#pfPost', view).innerHTML = stateBox('帖子不存在或不可见。', '请返回帖子列表查看其他帖子。', false);
@@ -5078,10 +5356,15 @@ Views.post = async function (view, param, seq) {
     const hint = $('#pf-empty-sub', view);
     const setHint = (on) => { if (hint) hint.hidden = !on; };
     const renderEditor = () => {
+      const prevTa = $('#pf-text', view); // UX-50 重绘前抢救已输入回复
+      let pfDraft = prevTa ? prevTa.value : '';
+      if (!pfDraft) { try { pfDraft = sessionStorage.getItem('qf-reply-draft:' + id) || ''; } catch (e) {} }
       box.innerHTML = `<div class="card"><h3>${replyTarget ? '回复 ' + esc(replyTarget.name || '该评论') : '发表回复'}</h3>${replyTarget ? '<p style="margin:0 0 8px"><button class="btn sm grey" id="pf-cancel-target" type="button">取消回复对象</button></p>' : ''}
         <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
         <button class="btn sm" id="pf-send">发表回复</button> <span id="pf-msg" style="font-size:13px"></span></div>`;
       const btn = $('#pf-send', view), ta = $('#pf-text', view), msg = $('#pf-msg', view);
+      if (pfDraft) ta.value = pfDraft;
+      ta.addEventListener('input', () => { try { if (ta.value) sessionStorage.setItem('qf-reply-draft:' + id, ta.value); else sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} });
       const cancelT = $('#pf-cancel-target', view); if (cancelT) cancelT.onclick = () => { replyTarget = null; paintComposer(); };
       let sending = false;
       btn.onclick = async () => {
@@ -5100,8 +5383,8 @@ Views.post = async function (view, param, seq) {
           }
           if (r.status === 0) { fail('网络暂时不可用，请稍后再试。'); return; }
           const j = r.json || {};
-          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--ok)'; ta.value = ''; replyTarget = null; reloadPost(); paintComposer(); }
-          else fail(j.msg || '提交未成功，请稍后再试。');
+          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--ok)'; ta.value = ''; try { sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} replyTarget = null; reloadPost(); paintComposer(); }
+          else fail((j.msg || '提交未成功，请稍后再试。') + ' 内容已保留，可直接重新发表。');
         } finally { sending = false; btn.disabled = false; ta.disabled = false; }
       };
     };
@@ -5147,6 +5430,7 @@ Views.post = async function (view, param, seq) {
   }
   if (!alive()) return;
   paintMain(det.json.post, det.json.replies || []);
+  try { const py = Number(sessionStorage.getItem(pfScrollKey)) || 0; if (py > 0) requestAnimationFrame(() => { if (alive()) window.scrollTo(0, py); }); } catch (e) {} // UX-50 恢复阅读位置
   sessState = await sessP;
   if (!alive()) return;
   paintComposer();
@@ -5164,13 +5448,16 @@ Views.support = async function (view, _p, _s, opts) {
     <p style="color:var(--sub);font-size:12.5px;margin-top:10px">AI 通道异常时自动切换为知识库问答，不会无响应。转人工后，处理进度在本页同一会话中显示。</p></div>`;
   const msgs = $('#supMsgs', view);
   let token = null;
+  let lastPicks = null; // UX-52 选项发送失败时恢复选项按钮
   const addMsg = (who, text, mine) => {
     const d = document.createElement('div');
     d.className = 'msg' + (mine ? ' me' : '');
     d.innerHTML = mine ? `<div class="bub">${esc(text)}</div><span class="uava">${esc((S.displayName || '我').slice(0, 1))}</span>` : `<span class="uava">客</span><div class="bub">${esc(text)}<small>智能客服 · 自动回复</small></div>`;
     msgs.appendChild(d); d.scrollIntoView({ block: 'nearest' });
+    return d;
   };
   const setPicks = (picks) => {
+    lastPicks = picks || null;
     const box = $('#supPicks', view); if (!box || !view.isConnected) return; box.innerHTML = '';
     (picks || []).forEach(p => {
       const b = document.createElement('button'); b.className = 'btn sm ghost';
@@ -5216,18 +5503,40 @@ Views.support = async function (view, _p, _s, opts) {
     };
   };
   let supBusy = false;
-  const send = async (text, pick) => {
-    if (supBusy) return; supBusy = true;
+  /* UX-52 失败保留：已显示的我的气泡标「发送失败」并给重试钮（重试不重复加气泡）；
+     选项类发送失败恢复选项；输入框回填沿用 P2-3。 */
+  const send = async (text, pick, reuseEl) => {
+    if (supBusy) return false; supBusy = true;
     const sb = $('#sup-send', view), hb = $('#sup-human', view);
     if (sb) sb.disabled = true; if (hb) hb.disabled = true;
+    const picksBefore = lastPicks;
+    let myEl = reuseEl || null;
     try {
     const picksBox = $('#supPicks', view); if (picksBox) picksBox.innerHTML = '';
-    if (text) addMsg('me', text, true);
+    if (text && !myEl) myEl = addMsg('me', text, true);
+    if (myEl) { const old = myEl.querySelector('.sup-fail'); if (old) old.remove(); }
     const r = await api('/support/api/message', { method: 'POST', json: { session: token, text: text || undefined, pick: pick || undefined } });
     if (r.status === 200 && r.json && r.json.ok) { renderReplies(r.json.replies); return true; }
     addMsg('cs', (r.json && r.json.msg) || '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
+    if (myEl && text) {
+      const f = document.createElement('div'); f.className = 'sup-fail';
+      f.innerHTML = '<span>发送失败</span> <button type="button" class="btn sm grey">重新发送</button>';
+      f.querySelector('button').onclick = () => send(text, null, myEl);
+      myEl.appendChild(f);
+    }
+    if (pick && picksBefore) setPicks(picksBefore);
     return false;   // P2-3 调用方据此回填输入
-    } catch (e) { addMsg('cs', '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false); return false; }
+    } catch (e) {
+      addMsg('cs', '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
+      if (myEl && text) {
+        const f = document.createElement('div'); f.className = 'sup-fail';
+        f.innerHTML = '<span>发送失败</span> <button type="button" class="btn sm grey">重新发送</button>';
+        f.querySelector('button').onclick = () => send(text, null, myEl);
+        myEl.appendChild(f);
+      }
+      if (pick && picksBefore) setPicks(picksBefore);
+      return false;
+    }
     finally { supBusy = false; if (sb) sb.disabled = false; if (hb) hb.disabled = false; }
   };
   const sess = await api('/support/api/session', { method: 'POST', json: {} });
@@ -5240,7 +5549,11 @@ Views.support = async function (view, _p, _s, opts) {
     if (w && w.picks) setPicks(w.picks);
   } else { addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false); }
   const supSendBtn = $('#sup-send', view), supIn = $('#sup-in', view), supHumanBtn = $('#sup-human', view);
-  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (!ok && !supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
+  if (supIn) { // UX-53 草稿保留：切路由/刷新回来仍在，发送成功才清除
+    try { const sd = sessionStorage.getItem('qf-support-draft'); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
+    supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem('qf-support-draft', supIn.value); else sessionStorage.removeItem('qf-support-draft'); } catch (e) {} });
+  }
+  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (ok) { try { sessionStorage.removeItem('qf-support-draft'); } catch (e) {} } else if (!supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
   if (supIn && supSendBtn) supIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') supSendBtn.click(); });
   if (supHumanBtn) supHumanBtn.onclick = () => send('转人工');
 };
@@ -5278,9 +5591,17 @@ function openQrZoom(o) {
 /* 订单视图模型统一：只用 N-1 回的字段（id/plan/planName/amount/method/status/
    statusText/payDeadline/remainingSec/canCancel/canContinue/canSubmit/canDelete/
    createdAt/submittedAt/orderNo/keyId），不编造字段。 */
+/* UX-54 状态文案：服务端 statusText 优先；缺失时按状态码中文映射，
+   未知状态显示「状态确认中」，绝不把英文状态码直接给用户看。 */
+const ORDER_STATUS_TEXT = { pending_pay: '待支付', reviewing: '审核中', completed: '已完成', rejected: '审核未通过', cancelled: '已取消', expired: '已过期' };
+function orderStatusText(o) {
+  if (!o) return '状态确认中';
+  if (o.statusText) return o.statusText;
+  return ORDER_STATUS_TEXT[o.status] || '状态确认中';
+}
 function orderPill(o) {
-  const cls = (o.status === 'completed') ? 'ok' : (o.canViewKey ? 'brand' :  (o.status === 'pending_pay' ? 'warn' : (o.status === 'reviewing' ? 'brand' : (o.status === 'rejected' ? 'err' : 'off'))));
-  return `<span class="pill ${cls}">${esc(o.statusText || o.status || '')}</span>`;
+  const cls = (o.status === 'completed') ? 'ok' : (o.canViewKey ? 'brand' :  (o.status === 'pending_pay' ? 'warn' : (o.status === 'reviewing' ? 'brand' : (o.status === 'rejected' || o.status === 'expired' ? 'err' : 'off'))));
+  return `<span class="pill ${cls}">${esc(orderStatusText(o))}</span>`;
 }
 
 Views.purchase = async function (view, param, _s, opts) {
@@ -5389,7 +5710,8 @@ Views.purchase = async function (view, param, _s, opts) {
       return;
     }
     if (o.status !== 'pending_pay') {
-      dr.innerHTML = `<div class="note blue" style="margin:0 0 10px">该订单当前状态：${esc(o.statusText || o.status)}。</div>
+      const stNote = { completed: '订单已完成，密钥已发放，可在「我的订单」查看。', cancelled: '订单已取消，如需购买请重新下单。', rejected: '审核未通过，如有疑问请联系智能客服处理；请勿重复付款。', expired: '订单已过期，请勿再扫码付款；如需购买请重新下单。' }[o.status] || ('该订单当前状态：' + orderStatusText(o) + '，请在「我的订单」查看最新进度。');
+      dr.innerHTML = `<div class="note ${o.status === 'rejected' || o.status === 'expired' ? 'err' : 'blue'}" style="margin:0 0 10px">${esc(stNote)}</div>
         <div class="drawerops"><button class="btn grey" data-act="leave">收起</button><button class="btn sm ghost" data-act="orders">查看我的订单</button></div>`;
       bindDrawerOps(planId);
       return;
@@ -5519,7 +5841,7 @@ Views.purchase = async function (view, param, _s, opts) {
         if (act === 'paid') {
           if (guest || S.auth !== 'in') { if (out) out.innerHTML = '<div class="note warn" style="margin-top:12px">下单前请先登录；没有账号可以先注册（注册即开通 3 天免费试用）。</div>'; return; }
           const sub = dr.querySelector('[data-submit]');
-          if (sub) { sub.hidden = false; sub.style.scrollMarginTop = '132px'; sub.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+          if (sub) { sub.hidden = false; sub.style.scrollMarginTop = '132px'; sub.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); }
           return;
         }
         if (act === 'submit') {
@@ -5637,8 +5959,9 @@ Views.orders = async function (view) {
       ${o.status === 'completed' && o.keyForm !== 'stacked' ? '<p class="ordnote" style="color:var(--ok)">已完成：密钥已发放到本账号，可在下方查看密钥，或在「我的」查看密钥状态。</p>' : ''}
       ${o.status === 'completed' && o.keyForm === 'stacked' ? '<p class="ordnote" style="color:var(--ok)">已完成：本单为叠加购买，所购时长已并入你的密钥。可在下方查看既有密钥，或在「我的」查看密钥状态。</p>' : ''}
       ${o.canViewKey && o.keyForm === 'stacked' ? `<p class="ordnote" style="color:var(--sub)">本单为叠加购买，时长已并入你的密钥${o.keyMasked ? '（' + esc(o.keyMasked) + '）' : ''}${o.keyActivated && o.keyExpiresMs ? '，并入后到期时间：' + esc(fmtDate(o.keyExpiresMs)) : ''}${o.keyActivated === false ? '，该密钥尚未激活，激活时累计时长一并起算' : ''}。</p>` : ''}
-      ${o.status === 'cancelled' ? '<p class="ordnote" style="color:var(--sub)">订单已取消。</p>' : ''}
-      ${o.status === 'rejected' ? '<p class="ordnote" style="color:var(--err)">审核未通过。如有疑问，请联系智能客服处理。</p>' : ''}
+      ${o.status === 'cancelled' ? '<p class="ordnote" style="color:var(--sub)">订单已取消，如需购买请重新下单。</p>' : ''}
+      ${o.status === 'expired' ? '<p class="ordnote" style="color:var(--err)">订单已过期，请勿再扫码付款；如需购买请重新下单。</p>' : ''}
+      ${o.status === 'rejected' ? '<p class="ordnote" style="color:var(--err)">审核未通过。如有疑问，请联系智能客服处理；请勿重复付款。</p>' : ''}
       <p style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
         ${o.canContinue ? `<button class="btn sm" data-cont="${esc(o.id)}">继续支付</button>` : ''}
         ${o.canViewKey ? `<button class="btn sm" data-viewkey="${esc(o.id)}">查看密钥</button>` : ''}
@@ -5648,7 +5971,7 @@ Views.orders = async function (view) {
       ${o.canViewKey && o.keyStr && o.keyForm !== 'stacked' ? `<div id="ordkey-${esc(o.id)}" style="display:none"><div class="note ok" style="margin:0"><div style="font-size:13px;color:var(--sub);margin-bottom:6px">本单密钥（完整串）</div><b style="user-select:all;word-break:break-all;font-size:16px;letter-spacing:.5px">${esc(o.keyStr)}</b><p style="margin-top:10px"><button class="btn sm" data-copykey="${esc(o.id)}">复制密钥</button></p><p style="color:var(--sub);font-size:12.5px;margin-top:8px">复制后到登录激活提示或「兑换 KEY」处粘贴即可激活，激活后开始计时。</p></div></div>` : ''}
       ${o.canViewKey && o.keyStr && o.keyForm === 'stacked' ? `<div id="ordkey-${esc(o.id)}" style="display:none"><div class="note ok" style="margin:0"><div style="font-size:13px;color:var(--sub);margin-bottom:6px">既有密钥（完整串）</div><b style="user-select:all;word-break:break-all;font-size:16px;letter-spacing:.5px">${esc(o.keyStr)}</b><p style="margin-top:10px"><button class="btn sm" data-copykey="${esc(o.id)}">复制密钥</button></p>${o.keyActivated ? '<p style="color:var(--sub);font-size:12.5px;margin-top:8px">该密钥已激活，正在计时，无需再次粘贴激活。</p>' : '<p style="color:var(--sub);font-size:12.5px;margin-top:8px">该密钥尚未激活。复制后到登录激活提示或「兑换 KEY」处粘贴激活，本单时长已并入，激活时一并起算。</p>'}</div></div>` : ''}
     </div>`).join('');
-  box.querySelectorAll('[data-ord-cd]').forEach(el => { let left = Number(el.getAttribute('data-left')) || 0; const cdT = setInterval(() => { if (!el.isConnected) { clearInterval(cdT); return; } left = Math.max(0, left - 1); el.textContent = fmtSecText(left); if (!left) clearInterval(cdT); }, 1000); });
+  box.querySelectorAll('[data-ord-cd]').forEach(el => { let left = Number(el.getAttribute('data-left')) || 0; const cdT = setInterval(() => { if (!el.isConnected) { clearInterval(cdT); return; } left = Math.max(0, left - 1); el.textContent = fmtSecText(left); if (!left) { clearInterval(cdT); const p = el.closest('p'); if (p) p.innerHTML = '支付时间已到，订单即将自动取消；如已付款请勿重复付款，刷新本页查看最新状态。'; } }, 1000); });
   box.querySelectorAll('[data-viewkey]').forEach(el => el.onclick = () => {
     const id = el.getAttribute('data-viewkey');
     const d = document.getElementById('ordkey-' + id);
@@ -5712,11 +6035,12 @@ Views.points = async function (view) {
   if (r.status !== 200 || !r.json || !r.json.ok) { box.innerHTML = stateBox('积分服务暂时不可用', '请稍后重新加载。', true); bindRetry(box, () => Views.points(view)); return; }
   const j = r.json; if (j.points != null) S.points = j;
   const earn = j.earn || {};
-  const balance = earn.balance != null ? earn.balance : (j.points != null ? j.points : 0);
+  /* UX-56：字段缺失＝未知，显示「—」不冒充 0 分（真 0 分仍显示 0） */
+  const balance = earn.balance != null ? earn.balance : (j.points != null ? j.points : null);
   const hours = j.totalSeconds != null ? (j.totalSeconds / 3600).toFixed(1) : '—';
   const checkinDone = !!earn.checkinDone;
-  const todayGranted = earn.todayGranted != null ? earn.todayGranted : 0;
-  const todayCap = earn.todayCap != null ? earn.todayCap : 10;
+  const todayGranted = earn.todayGranted != null ? earn.todayGranted : null;
+  const todayCap = earn.todayCap != null ? earn.todayCap : null;
   // B04：子接口失败与真实空分开——失败只报对应子区，不冒充空福利/空列表。
   const wrOk = !!(wr.json && wr.json.ok);
   const krOk = !!(kr.json && kr.json.ok);
@@ -5725,10 +6049,10 @@ Views.points = async function (view) {
   const mykeys = (krOk && Array.isArray(kr.json.keys)) ? kr.json.keys : [];
   const subFail = (t) => `<div class="statebox"><b>${t}加载失败</b><p>该部分暂时无法加载，您的积分不受影响。</p><button class="btn sm" data-pts-retry="1">重新加载</button></div>`;
   const pendingKeys = mykeys.filter(k => k.canRedeem || k.activated === false || k.lifecycle === 'unactivated');
-  const offerCost = o => (o.cost != null ? o.cost : (o.points != null ? o.points : 0));
+  const offerCost = o => (o.cost != null ? o.cost : (o.points != null ? o.points : null)); // UX-57 成本未知不显 0 分
   const offerName = o => (o.planName || ({d1:'1 日密钥',d7:'7 日密钥',d30:'30 日密钥',permanent:'永久密钥'}[o.plan] || '密钥'));
   box.innerHTML = `
-    <div class="grid2"><div class="card"><h3>我的积分</h3><div class="stat"><div><b id="pt-balance">${esc(String(balance))}</b><span>当前积分</span></div><div><b>${esc(String(hours))}</b><span>累计在线（小时）</span></div><div><b>${esc(String(todayGranted))} / ${esc(String(todayCap))}</b><span>今日已得 / 上限</span></div></div>
+    <div class="grid2"><div class="card"><h3>我的积分</h3><div class="stat"><div><b id="pt-balance">${esc(balance == null ? '—' : String(balance))}</b><span>当前积分${balance == null ? '（暂时无法确认）' : ''}</span></div><div><b>${esc(String(hours))}</b><span>累计在线（小时）</span></div><div><b>${esc(todayGranted == null ? '—' : String(todayGranted))} / ${esc(todayCap == null ? '—' : String(todayCap))}</b><span>今日已得 / 上限</span></div></div>
       <p style="color:var(--sub);font-size:13px;margin-top:10px">${esc(j.displayText || '')}</p></div>
     <div class="card"><h3>赚取积分</h3>
       ${rowActHtml('award', '每日签到', checkinDone ? '今日已签到' : '每天签到得 1 分', `<button class="btn sm" id="pt-sign" ${checkinDone ? 'disabled' : ''}>${checkinDone ? '今日已签到' : '签到'}</button>`)}
@@ -5736,7 +6060,7 @@ Views.points = async function (view) {
       <div id="pt-out" style="margin-top:10px"></div>
     </div></div>
     <div class="card"><h3>福利中心 · 兑换密钥</h3>
-      ${!wrOk ? subFail('福利列表') : (offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', `<button class="btn sm" data-redeem="${esc(o.plan)}" data-cost="${esc(String(offerCost(o)))}">兑换${esc(offerName(o))}</button>`)).join('') : '<div class="statebox"><b>暂无可兑换福利</b><p>当前没有可兑换的密钥福利。</p></div>')}
+      ${!wrOk ? subFail('福利列表') : (offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) == null ? '兑换所需积分暂时无法确认，请稍后重新加载' : offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', `<button class="btn sm" data-redeem="${esc(o.plan)}" data-cost="${esc(offerCost(o) == null ? '' : String(offerCost(o)))}" ${offerCost(o) == null ? 'disabled' : ''}>兑换${esc(offerName(o))}</button>`)).join('') : '<div class="statebox"><b>暂无可兑换福利</b><p>当前没有可兑换的密钥福利。</p></div>')}
       <div class="note warn" style="margin-top:12px">积分兑换的密钥为免费来源，不开通网页版；兑换所得为未激活密钥，自兑换激活时刻起计时。</div>
       <div id="wf-out" style="margin-top:10px"></div></div>
     <div class="card"><h3>待兑换列表</h3><div id="pt-pending">
@@ -5904,7 +6228,7 @@ Views.profile = async function (view) {
     ${S.isAdmin ? `<div class="card"><button class="row" id="pf-admin"><span class="tile">${ic('gear')}</span><span><b>站长管理</b><small>待办、审核与账号管理（仅站长账号可见）</small></span><span class="chev">${ic('chevR')}</span></button></div>` : ''}
     <div class="grid2">
     <div class="card"><h3>兑换 KEY</h3>
-      <div class="field"><label>输入密钥</label><input id="pf-key" placeholder="粘贴完整密钥串"><p class="hint">他人出售的一手未激活密钥、转赠密钥、积分兑换密钥都在这里兑换；兑换即完成归属转移并激活。</p></div>
+      <div class="field"><label for="pf-key">输入密钥</label><input id="pf-key" placeholder="粘贴完整密钥串" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint">他人出售的一手未激活密钥、转赠密钥、积分兑换密钥都在这里兑换；兑换即完成归属转移并激活。</p></div>
       <button class="btn block" id="pf-claim">兑换并激活</button><div id="pf-claim-out" style="margin-top:10px"></div>
       <h4 class="subh">待领取的转赠</h4><div id="pf-transfers"><div class="skel" style="height:40px"></div></div></div>
     <div class="card"><h3>我的密钥（查询密钥）</h3><div class="tblwrap fit"><table>
@@ -5927,7 +6251,7 @@ Views.profile = async function (view) {
       ${rowHtml('user', '退出登录', '')}
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复')}
     </div></div>`;
-  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const c = $('#pfProfileCard', view); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const c = $('#pfProfileCard', view); if (c) c.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); };
   /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交（审核记录前端不显示，后台留痕保留） ---- */
   const pfRender = (p) => {
     if (!p) return;
@@ -5935,7 +6259,7 @@ Views.profile = async function (view) {
     const en = $('#pfEffNick', view); if (en) en.textContent = p.effectiveNickname || '';
     const dn = $('#pfDefaultNick', view); if (dn) dn.textContent = '默认昵称：' + (p.defaultNickname || p.username || '');
     const ln = $('#pfLoginName', view); if (ln) ln.textContent = p.username || '';
-    const ni = $('#pfNick', view); if (ni && document.activeElement !== ni) { ni.value = p.nickname || ''; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); }
+    const ni = $('#pfNick', view); if (ni && document.activeElement !== ni && ni.dataset.dirty !== '1') { ni.value = p.nickname || ''; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...ni.value].length); } // UX-58 已编辑未保存不被刷新覆盖
   };
   const submitProfileField = async (payload, out, kind) => {
     // 核对 D4 兜底：整体包 try/catch——api() 本身永不 reject，但提交瞬间视图
@@ -5963,31 +6287,58 @@ Views.profile = async function (view) {
     }
   };
   const nickIn = $('#pfNick', view);
-  if (nickIn) nickIn.addEventListener('input', () => { const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); });
+  if (nickIn) {
+    nickIn.addEventListener('input', () => { nickIn.dataset.dirty = '1'; const cc = $('#pfNickCount', view); if (cc) cc.textContent = String([...nickIn.value].length); });
+    nickIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#pf-nick-save', view); if (b) b.click(); } }); // UX-59 回车保存
+  }
+  /* UX-58 提交中禁用相关按钮防重复提交，完成后恢复 */
+  const pfBusy = (btns, on, label) => btns.forEach(b => { if (!b) return; if (on) { b.dataset.label = b.textContent; b.disabled = true; if (label && b === btns[0]) b.textContent = label; } else { b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; } });
   const nickSaveBtn = $('#pf-nick-save', view);
+  const nickClearBtn = $('#pf-nick-clear', view);
   if (nickSaveBtn) nickSaveBtn.onclick = async () => {
+    if (nickSaveBtn.disabled) return;
     const out = $('#pfNickOut', view); const val = $('#pfNick', view).value.trim();
     if ([...val].length > 20) { out.innerHTML = '<div class="note err">昵称最多 20 字</div>'; return; }
-    await submitProfileField({ nickname: val }, out, 'nickname');
+    if (!val) { out.innerHTML = '<div class="note warn">昵称为空。如需恢复默认昵称，请点「清除昵称」。</div>'; return; }
+    if (MyProfile && val === (MyProfile.nickname || '')) { out.innerHTML = '<div class="note blue">昵称没有变化，无需保存。</div>'; return; }
+    pfBusy([nickSaveBtn, nickClearBtn], true, '保存中…');
+    try { await submitProfileField({ nickname: val }, out, 'nickname'); if (nickIn) delete nickIn.dataset.dirty; }
+    finally { pfBusy([nickSaveBtn, nickClearBtn], false); }
   };
-  const nickClearBtn = $('#pf-nick-clear', view);
-  if (nickClearBtn) nickClearBtn.onclick = async () => { await submitProfileField({ nickname: '' }, $('#pfNickOut', view), 'nickname'); };
+  if (nickClearBtn) nickClearBtn.onclick = () => {
+    if (nickClearBtn.disabled) return;
+    confirmModal('清除昵称', '清除后将显示默认昵称（即登录账号名）。确定清除吗？', '清除', async () => {
+      pfBusy([nickClearBtn, nickSaveBtn], true, '清除中…');
+      try { await submitProfileField({ nickname: '' }, $('#pfNickOut', view), 'nickname'); if (nickIn) { nickIn.value = ''; delete nickIn.dataset.dirty; const cc = $('#pfNickCount', view); if (cc) cc.textContent = '0'; } }
+      finally { pfBusy([nickClearBtn, nickSaveBtn], false); }
+    });
+  };
   const avatarUpBtn = $('#pf-avatar-upload', view);
   const avatarFileInput = $('#pfAvatarFile', view); // r13：选图即回显文件名（原原生控件的「No file chosen」回显随控件隐藏而消失）
   if (avatarFileInput) avatarFileInput.addEventListener('change', () => { const n = $('#pfAvatarName', view); if (n) n.textContent = avatarFileInput.files[0] ? ('已选择：' + avatarFileInput.files[0].name) : '尚未选择图片'; });
+  const avatarDelBtn = $('#pf-avatar-del', view);
   if (avatarUpBtn) avatarUpBtn.onclick = async () => {
+    if (avatarUpBtn.disabled) return;
     const out = $('#pfAvatarOut', view); const f = $('#pfAvatarFile', view).files[0];
     if (!f) { out.innerHTML = '<div class="note warn">请先选择图片文件。</div>'; return; }
+    if (!avatarFormatOk(f.type)) { out.innerHTML = '<div class="note err">头像只支持 PNG、JPG、WebP 或 GIF 图片，请换一张。</div>'; return; } // UX-59 选错格式即时提示
     out.innerHTML = '<div class="note blue">正在处理…</div>';
+    pfBusy([avatarUpBtn, avatarDelBtn], true, '上传中…');
     try {
       const payload = await prepareAvatar(f);
       await submitProfileField({ avatar: payload }, out, 'avatar');
     } catch (e) {
       out.innerHTML = `<div class="note err">${esc(e && e.code === 'AVATAR_TOO_LARGE' ? AVATAR_TOO_LARGE_TEXT : PROFILE_BUSY_TEXT)}</div>`;
-    }
+    } finally { pfBusy([avatarUpBtn, avatarDelBtn], false); }
   };
-  const avatarDelBtn = $('#pf-avatar-del', view);
-  if (avatarDelBtn) avatarDelBtn.onclick = async () => { await submitProfileField({ avatar: null }, $('#pfAvatarOut', view), 'avatar'); };
+  if (avatarDelBtn) avatarDelBtn.onclick = () => {
+    if (avatarDelBtn.disabled) return;
+    confirmModal('删除头像', '删除后将显示默认头像。确定删除吗？', '删除', async () => {
+      pfBusy([avatarDelBtn, avatarUpBtn], true, '删除中…');
+      try { await submitProfileField({ avatar: null }, $('#pfAvatarOut', view), 'avatar'); }
+      finally { pfBusy([avatarDelBtn, avatarUpBtn], false); }
+    });
+  };
   refreshMyProfile().then(me => pfRender(me));
   if (S.isAdmin) { const pa = $('#pf-admin', view); if (pa) pa.onclick = () => navigate('admin'); }
   $('#pf-claim', view).onclick = () => onceFlight('transfer-claim', async () => {
@@ -6308,10 +6659,10 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   bellBtn.title = '公告（论坛官方公告）';
   bellBtn.setAttribute('aria-label', '公告（论坛官方公告）');
   bellBtn.addEventListener('click', () => {
-    if (S.auth === 'in') { forumBoard = 'announcements'; navigate('forum'); } // WR06 定位官方公告板块（无效时 WR08 回退）
+    if (S.auth === 'in') { forumBoard = 'announcements'; navigate('forum', null, { force: true }); }   // UX-KA 已在论坛时切公告板块须强制重渲，不走同路由不重建 // WR06 定位官方公告板块（无效时 WR08 回退）
     else toast('版本公告在论坛官方公告中发布，登录后可查看。', 'info');
   });
-  $('#acctChip').addEventListener('click', () => { const m = $('#acctMenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#acctChip').setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  $('#acctChip').addEventListener('click', () => { const m = $('#acctMenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#acctChip').setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { const f = m.querySelector('[data-nav],a[href]'); if (f) f.focus({ preventScroll: true }); } });   // UX-KA 浮层打开焦点进首项，Esc 回 chip
   // V02：离线=网络已断开；恢复联网先回未知，等真实请求结果再定正常/异常
   window.addEventListener('online', () => { svcStateKind = 'unknown'; paintSvcState(); });
   window.addEventListener('offline', () => { svcStateKind = 'offline'; paintSvcState(); });
@@ -6322,14 +6673,60 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     if (S.auth === 'in') checkSession(true, { force: true });   // 身份未变只回填数据不整壳重绘（checkSessionInner 既有口径）
     else if (!ManualLogout.is() && !BanLock.active()) checkSession(true, { force: true }).then(ok => { if (ok && S.auth === 'in') { location.hash = '#home'; showShell(); } }).catch(() => {});
   });
-  $('#topSearchIn').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    const q = e.target.value.trim();
-    if (!q) { toast('请输入要搜索的功能。', 'info'); return; }   // V01 空搜索不导航
-    const pool = MENU34.concat(FUNC).concat(S.isAdmin ? [{ icon: 'gear', label: '站长管理', route: 'admin' }] : []);
-    const hit = pool.find(i => i.label === q) || pool.find(i => i.label.startsWith(q)) || pool.find(i => i.label.includes(q) || q.includes(i.label));
-    if (hit) navigate(hit.route); else toast('未找到相关功能，请从主菜单进入。', 'info');
-  });
+  /* UX-KA 搜索建议：输入即出多结果列表供选择（点击/↑↓+Enter），
+     多结果时 Enter 不再擅自跳第一条；单结果 Enter 直达；Esc 关列表焦点回输入框。
+     建议池走路由注册表（标题+kw），admin 项仅站长可见。浮层内联样式，不改 CSS 文件。 */
+  (function initTopSearch() {
+    const input = $('#topSearchIn'), wrap = $('#topSearch');
+    if (!input || !wrap) return;
+    wrap.style.position = 'relative';
+    const list = document.createElement('div');
+    list.id = 'topSearchList'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '搜索建议');
+    list.style.cssText = 'position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:90001;background:#fff;color:#16233a;border:1px solid rgba(20,40,80,.14);border-radius:12px;box-shadow:0 14px 36px rgba(11,26,51,.22);overflow:hidden;display:none;max-height:min(60vh,360px);overflow-y:auto';
+    wrap.appendChild(list);
+    input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-controls', 'topSearchList'); input.setAttribute('aria-autocomplete', 'list');
+    let items = [], active = -1;
+    const pool = () => Object.keys(ROUTES)
+      .filter(r => routeMeta(r).search !== false && (!routeMeta(r).adminOnly || S.isAdmin))
+      .map(r => ({ route: r, label: routeMeta(r).title, kw: routeMeta(r).kw || '' }));
+    const close = () => { list.style.display = 'none'; list.innerHTML = ''; items = []; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const paint = () => {
+      list.innerHTML = items.length ? items.map((it, i) =>
+        `<button type="button" role="option" id="topSearchOpt-${i}" aria-selected="${i === active}" data-route="${it.route}" style="display:flex;width:100%;text-align:left;border:0;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;background:${i === active ? '#eaf2ff' : '#fff'};color:#16233a">${esc(it.label)}<small style="margin-left:auto;color:#7a8aa5">${esc(routeMeta(it.route).parent ? routeMeta(routeMeta(it.route).parent).title : '')}</small></button>`).join('')
+        : '<div style="padding:10px 14px;font-size:14px;color:#7a8aa5">未找到相关功能，请从主菜单进入。</div>';
+      list.style.display = 'block'; input.setAttribute('aria-expanded', 'true');
+      if (active >= 0) input.setAttribute('aria-activedescendant', 'topSearchOpt-' + active); else input.removeAttribute('aria-activedescendant');
+      list.querySelectorAll('[data-route]').forEach(b => b.addEventListener('mousedown', (ev) => { ev.preventDefault(); pick(b.getAttribute('data-route')); }));
+    };
+    const search = (q) => {
+      const all = pool();
+      const rank = (it) => it.label === q ? 0 : it.label.startsWith(q) ? 1 : it.label.includes(q) ? 2 : (it.kw.toLowerCase().includes(q.toLowerCase()) || q.includes(it.label)) ? 3 : 9;
+      items = all.map(it => ({ it, r: rank(it) })).filter(x => x.r < 9).sort((a, b) => a.r - b.r).map(x => x.it).slice(0, 8);
+      active = -1; paint();
+    };
+    const pick = (route) => { close(); input.value = ''; input.blur(); navigate(route); };
+    input.addEventListener('input', () => { const q = input.value.trim(); if (!q) { close(); return; } search(q); });
+    input.addEventListener('focus', () => { const q = input.value.trim(); if (q) search(q); });
+    input.addEventListener('blur', () => setTimeout(close, 120));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { if (list.style.display !== 'none') { e.preventDefault(); e.stopPropagation(); close(); input.focus(); } return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!items.length) return;
+        e.preventDefault();
+        active = e.key === 'ArrowDown' ? Math.min(active + 1, items.length - 1) : Math.max(active - 1, 0);
+        paint(); return;
+      }
+      if (e.key !== 'Enter') return;
+      const q = input.value.trim();
+      if (!q) { toast('请输入要搜索的功能。', 'info'); return; }   // V01 空搜索不导航
+      if (!items.length) search(q);
+      if (!items.length) { toast('未找到相关功能，请从主菜单进入。', 'info'); return; }
+      if (active >= 0) { pick(items[active].route); return; }
+      if (items.length === 1) { pick(items[0].route); return; }
+      active = 0; paint();   // 多结果：高亮第一条等用户确认/选择，不擅自跳转
+    });
+  })();
   const cache = Cache.load();
   if (ManualLogout.is()) {
     // P1-4a（2026-11-11）：上次是手动登出（持久标记在）——页面可能在登出

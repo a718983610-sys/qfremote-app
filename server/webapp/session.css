@@ -1885,3 +1885,30 @@
 .qf-session-layer{ pointer-events:none; }
 .viewer .sv-bar, .viewer .sv-tools, .viewer .sv-input, .viewer .sv-mask{ pointer-events:auto; }
 .qf-session-frame{ pointer-events:auto; }
+
+/* ===== UX-60~64 线C（2026-12-12）：会话层减动效 / 焦点 / 触摸44 / 320 ===== */
+/* UX-61 会话层此前无减动效规则：脉冲/旋转/位移动画一律停 */
+@media (prefers-reduced-motion: reduce){
+.viewer *, .viewer *::before, .viewer *::after{
+  animation-duration:.01ms !important;
+  animation-iteration-count:1 !important;
+  transition-duration:.01ms !important;
+  scroll-behavior:auto !important;
+}
+}
+/* UX-62 会话层焦点可见补全（原仅 .sv-iconbtn） */
+.viewer button:focus-visible,.viewer a:focus-visible,.viewer input:focus-visible,.viewer [tabindex]:focus-visible{
+  outline:2px solid var(--brand,#2470E0);
+  outline-offset:2px;
+}
+/* UX-63 小图标钮触摸目标补到 44px（桌面 36 / 手机 40 均不足） */
+@media (pointer:coarse){
+.viewer{--iconbtn-sm:44px}
+}
+@media (max-width:600px){
+.viewer{--iconbtn-sm:44px}
+}
+/* UX-64 320px：浮距与顶栏内边距再收一档，防横溢 */
+@media (max-width:360px){
+.viewer{--float-x:8px;--float-y:8px;--bar-px:8px;--tools-px:8px}
+}

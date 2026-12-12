@@ -335,3 +335,46 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--brand);outline-offs
 @media (prefers-reduced-motion: reduce){
 *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
 }
+
+/* ===== UX-60~64 线C（2026-12-12）：触摸44 / 焦点可见 / 减动效补强 / 320无横溢 ===== */
+/* UX-63 触摸目标 ≥44px：小按钮与页签原 40px，文字链原无高度 */
+.btn.sm{min-height:44px}
+.tabs button{min-height:44px}
+.authlinks a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-1)}
+.txtlink{min-height:44px}
+.cht-recall{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-1)}
+#pf-reveal{display:inline-flex;align-items:center;min-height:44px}
+label.btn{min-height:44px;line-height:44px;padding-top:0;padding-bottom:0}
+.drawerops .btn,.pf-ops .btn{min-height:44px}
+/* UX-62 焦点可见补全：原仅 button/a；输入类、隐藏文件钮的替身 label、二维码热区 */
+input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+input[type=file].filepick:focus-visible+label.btn{outline:2px solid var(--brand);outline-offset:2px}
+.qrzoom:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:var(--r)}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--brand)}
+/* UX-61 减动效补强：骨架屏直接静止（全局规则已压时长，此处去动画本体） */
+@media (prefers-reduced-motion: reduce){
+.skel{animation:none}
+.planhead .chev{transition:none}
+}
+/* UX-60/64 响应式与 320px 无横溢：长串断行、媒体不撑宽、窄屏收内边距 */
+img,video{max-width:100%}
+.pf-body,.pf-rbody,.cht-bub,.msg .bub,.note,.toast{overflow-wrap:anywhere}
+.sup-fail{display:flex;align-items:center;gap:var(--sp-2);margin-top:var(--sp-2);font-size:var(--fs-12);color:#FFD9D6}
+@media(max-width:400px){
+.card{padding:var(--sp-4)}
+.drawerpay{padding:var(--sp-4)}
+.stat{gap:var(--sp-4)}
+.msg .bub{max-width:85%}
+.auth{padding:var(--sp-5) var(--sp-4)}
+#modalRoot .mask{padding:calc(var(--sp-3) + var(--safe-t)) calc(var(--sp-3) + var(--safe-r)) calc(var(--sp-3) + var(--safe-b)) calc(var(--sp-3) + var(--safe-l))}
+#modalRoot .modal{padding:var(--sp-4)}
+.planhead{flex-wrap:wrap;padding:var(--sp-3) var(--sp-4)}
+.planhead .planprice{font-size:var(--fs-20)}
+.statebox{padding:var(--sp-6) var(--sp-3)}
+.pf-ops .btn{flex:1 1 auto}
+.drawerops .btn{flex:1 1 auto}
+#sup-send,#sup-human{padding-left:var(--sp-3);padding-right:var(--sp-3)}
+table th:first-child,table td:first-child{white-space:normal}
+.profile-head{gap:var(--sp-3)}
+.cht-read{white-space:normal;text-align:right}
+}
