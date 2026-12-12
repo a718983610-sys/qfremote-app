@@ -1,0 +1,18 @@
+file:///workspace/work/p29-android/repo/server/gateway/src/storage.mjs:97
+    } catch { throw new GatewayError('AUDIT_UNAVAILABLE', 503); }
+                    ^
+
+GatewayError: AUDIT_UNAVAILABLE
+    at AuditLog.verify (file:///workspace/work/p29-android/repo/server/gateway/src/storage.mjs:97:21)
+    at new AuditLog (file:///workspace/work/p29-android/repo/server/gateway/src/storage.mjs:80:10)
+    at new Gateway (file:///workspace/work/p29-android/repo/server/gateway/src/gateway.mjs:13:69)
+    at file:///workspace/work/p29-android/repo/server/gateway/tests/joint-contract.mjs:20:13
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  code: 'AUDIT_UNAVAILABLE',
+  status: 503,
+  details: {}
+}
+
+Node.js v24.22.3

@@ -1,0 +1,25 @@
+{
+  "status": "PASS",
+  "assertions": 13,
+  "health": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "mode": "ISOLATED_SYNTHETIC_ONLY"
+    }
+  },
+  "session": {
+    "state": "READY",
+    "confirmationRequired": false
+  },
+  "click": {
+    "state": "EFFECT_VERIFIED",
+    "synthetic": true,
+    "action": "click",
+    "effectCount": 1,
+    "confirmationRequired": false
+  },
+  "exitCode": 0,
+  "listenerStopped": true,
+  "bearer": "REDACTED_NOT_RECORDED"
+}

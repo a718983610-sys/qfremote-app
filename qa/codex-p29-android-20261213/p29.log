@@ -1,0 +1,111 @@
+PASS T1-REST-VALID-CREDENTIAL assertions=16
+PASS T2-MISSING assertions=9
+PASS T2-INVALID assertions=9
+PASS T2-REVOKED assertions=9
+PASS T2-WRONG-DEVICE assertions=9
+PASS T2-EXPIRED assertions=9
+PASS T2-DISABLED assertions=9
+PASS T2-BANNED assertions=9
+PASS T2-MEMBERSHIP assertions=9
+PASS T3-ZERO-CONFIRM-FOUR-CONTROLS assertions=45
+PASS T4-CONTROLLER-CANNOT-MUTATE-AUDIT assertions=12
+PASS T4-TAMPER-row-modify assertions=6
+PASS T4-TAMPER-tail-truncate assertions=6
+PASS T4-TAMPER-head-missing assertions=6
+PASS T4-TAMPER-key-missing assertions=6
+PASS T4-TAMPER-log-directory assertions=6
+PASS T5-MANAGEMENT-REST-UNREACHABLE assertions=17
+PASS T6-REVOCATION-BEFORE-IDLE-RECONNECT-AND-NEW assertions=8
+PASS T6-REVOKED-DURING-RECONNECT assertions=5
+PASS MCP-TOOLS-SHARE-CREDENTIAL-GATE assertions=15
+PASS STORE-CREDENTIAL-missing assertions=5
+PASS STORE-CREDENTIAL-malformed assertions=5
+PASS STORE-CREDENTIAL-structure assertions=5
+PASS STORE-CREDENTIAL-directory assertions=5
+PASS STORE-CREDENTIAL-duplicate-digest assertions=5
+PASS STORE-JOURNAL-FAIL-CLOSED assertions=4
+PASS SEC-CROSS-CREDENTIAL-SESSION-HIJACK assertions=4
+PASS SEC-NO-CLIENT-AUTHORITY-OR-FORWARDING assertions=7
+PASS IDEMPOTENCE-VERIFIED-AND-PAYLOAD-CONFLICT assertions=7
+PASS UNKNOWN-RESULT-NEVER-REPLAYED assertions=10
+PASS PENDING-INTENT-RECOVERY-NO-REPLAY assertions=5
+PASS COMMAND-TIMEOUT-UNKNOWN-NO-RETRY assertions=5
+PASS LIFECYCLE-IDLE-MAX-AND-24H-RELATION assertions=9
+PASS LIFECYCLE-DISCONNECTED-HANDLE-NOT-READY assertions=5
+PASS LIFECYCLE-OFFLINE-BOUNDED-CANCEL assertions=6
+PASS LIFECYCLE-RESTRICTED-AFTER-CONNECT assertions=5
+PASS NET-LOOPBACK-AND-CLOSE assertions=7
+PASS PERF-LOCAL-SYNTHETIC-ONLY assertions=62
+{
+  "cases": 38,
+  "PASS": 38,
+  "FAIL": 0,
+  "assertions": 381,
+  "durationMs": 1812.056875,
+  "groups": {
+    "T1": {
+      "PASS": 1,
+      "FAIL": 0,
+      "assertions": 16
+    },
+    "T2": {
+      "PASS": 8,
+      "FAIL": 0,
+      "assertions": 72
+    },
+    "T3": {
+      "PASS": 1,
+      "FAIL": 0,
+      "assertions": 45
+    },
+    "T4": {
+      "PASS": 6,
+      "FAIL": 0,
+      "assertions": 42
+    },
+    "T5": {
+      "PASS": 1,
+      "FAIL": 0,
+      "assertions": 17
+    },
+    "T6": {
+      "PASS": 2,
+      "FAIL": 0,
+      "assertions": 13
+    },
+    "MCP": {
+      "PASS": 1,
+      "FAIL": 0,
+      "assertions": 15
+    },
+    "FAULT": {
+      "PASS": 6,
+      "FAIL": 0,
+      "assertions": 29
+    },
+    "SEC": {
+      "PASS": 3,
+      "FAIL": 0,
+      "assertions": 18
+    },
+    "IDEMPOTENCE": {
+      "PASS": 4,
+      "FAIL": 0,
+      "assertions": 27
+    },
+    "LIFECYCLE": {
+      "PASS": 4,
+      "FAIL": 0,
+      "assertions": 25
+    },
+    "PERF": {
+      "PASS": 1,
+      "FAIL": 0,
+      "assertions": 62
+    }
+  },
+  "candidateScope": "ISOLATED_SYNTHETIC_ONLY",
+  "realBridgeTested": false,
+  "nativeElevationTested": false,
+  "confirmationPromptsImplemented": 0
+}

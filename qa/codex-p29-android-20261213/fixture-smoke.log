@@ -1,0 +1,2 @@
+PASS real watchdog JS sees disconnected -> one retry -> canvas ready
+PASS root loginpanel exempts visible session-layer retry lure

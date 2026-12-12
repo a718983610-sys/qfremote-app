@@ -1,0 +1,8 @@
+PASS J01 idle timeout agrees
+PASS J02 absolute session timeout agrees
+PASS J03 standby window is 24 hours
+PASS J04 both implementations retain validity gates
+PASS J05 unknown outcome is recorded and not re-dispatched
+PASS J06 bridge late-result guard remains
+PASS J07 no direct code import between gateway and assistbridge
+TOTAL 7 PASS 7 FAIL 0 (CONTRACT_ONLY; original script not supplied)

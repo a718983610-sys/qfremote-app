@@ -1,0 +1,23 @@
+server/gateway/src/bridge-adapter.mjs EXIT=0
+
+server/gateway/src/causal-chain.mjs EXIT=0
+
+server/gateway/src/cli.mjs EXIT=0
+
+server/gateway/src/gateway.mjs EXIT=0
+
+server/gateway/src/http.mjs EXIT=0
+
+server/gateway/src/pe1-adapter.mjs EXIT=0
+
+server/gateway/src/storage.mjs EXIT=0
+
+server/gateway/src/synthetic-adapter.mjs EXIT=0
+
+server/gateway/tests/cli-smoke.mjs EXIT=0
+
+server/gateway/tests/integration-p29.mjs EXIT=0
+
+server/gateway/tests/joint-contract.mjs EXIT=0
+
+server/gateway/tests/run.mjs EXIT=0
