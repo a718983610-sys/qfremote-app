@@ -1,0 +1,20 @@
+ok  - update signingBytes 与 Go 侧逐字一致
+ok  - arm signingBytes 布局不变
+ok  - update 信封字段齐
+ok  - update 信封 TTL 30 分钟
+ok  - update 信封签名可验
+ok  - 篡改 url 后签名失效
+ok  - sha256 格式不对抛错
+ok  - compareVersions 2.0.10>2.0.9
+ok  - compareVersions 同版本=0
+ok  - compareVersions 格式坏=null
+ok  - 白名单：自家域名根路径
+ok  - 白名单：自家域名 /dl/
+ok  - 白名单：显式 443
+ok  - 白名单：http 拒
+ok  - 白名单：旧直连端口拒
+ok  - 白名单：旧 IP 拒
+ok  - 白名单：外站拒
+ok  - 白名单：userinfo 拒
+
+18 passed, 0 failed

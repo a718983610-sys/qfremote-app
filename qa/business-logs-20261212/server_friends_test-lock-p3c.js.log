@@ -1,0 +1,73 @@
+ok  - A1 暂停常量启用、统一错误码为 lock-remediation-paused
+ok  - A1b 桥侧导出同一暂停码
+ok  - A2 挑战签发含 challenge 与过期时间
+ok  - A2b 全绑定一致验证通过且回绑定信息
+ok  - A2c 同一挑战重放失败（已消费）
+ok  - A2d 错锁实例拒绝
+ok  - A2e revision 变化单独报 revision-mismatch
+ok  - A2f 错操作编号拒绝
+ok  - A2g 换会话拒绝（同一账号、不同会话指纹）
+ok  - A2h 绑定失败不消费挑战（原挑战仍可用）
+ok  - A2i 挑战 5 分钟过期后验证失败
+ok  - A2j 未传可选绑定字段的旧调用仍可验证（兼容）
+ok  - A2k 吊销账号后未用挑战失效
+ok  - A2l 按会话吊销只吊销该会话的挑战
+ok  - A3a 正常所有者：normal、不须升级认证
+ok  - A3b 用户开启增强保护：enhanced、须升级认证
+ok  - A3c 锁记录 UNKNOWN：high、须升级认证
+ok  - A3d 锁记录 RECOVERY_REQUIRED：high、须升级认证
+ok  - A3e 增强保护＋高风险叠加仍为 high（不降级）
+ok  - A3f 无记录＋设备侧证据：normal（不因无记录升风险）
+ok  - A4a 文件登记 alice 开启增强保护（大小写不敏感）
+ok  - A4b 未登记账号不开启
+ok  - A4c 文件损坏后保留上次好表、不抛错
+ok  - A4d 文件更新后新表生效
+ok  - A4e 文件缺失＝无人开启（默认关闭）
+ok  - A5a 授权签发含 grantId 与 15 分钟过期
+ok  - A5b 授权验证通过（单次）
+ok  - A5c 同一授权重放失败（已消费）
+ok  - A5d 授权绑定他人账号拒绝
+ok  - A5e 授权绑定他台设备拒绝
+ok  - A5f 授权绑定失败不消费（原授权仍可用）
+ok  - A5g 授权 15 分钟过期后验证失败
+ok  - A5h 仅本人可撤销自己的授权
+ok  - A5i 按账号吊销只吊销该账号的授权
+ok  - B0 假通道就绪：GET /lock/devices → 200 一台机主设备
+ok  - P01-1 普通用户 enable → 503 维护文案、0 副作用
+ok  - P01-2 站长账号 enable 暂停期仍拒绝（无白名单例外）
+ok  - P01-3 普通用户 update → 503 统一码 lock-remediation-paused、0 更新副作用
+ok  - P01-3b 空体 update 同样 503（守卫先于参数校验）
+ok  - P01-4 站长账号 update 暂停期仍拒绝（无白名单例外）
+ok  - P01-5 重试 update 两次＋静置 1.5 秒仍 0 副作用（无后台任务偷跑）
+ok  - P01-6 旧请求重试 enable 仍 503、0 副作用
+ok  - P01-7 未登录 update/enable → 401（不泄露设备存在与否、不给 503 暂停信息）
+ok  - P01-8 只读诊断 GET /lock/devices 正常可用（200）
+ok  - P01-9a 安全恢复路径未被冻结：disable 缺挑战 → 409（不是 503）
+ok  - P01-9b 安全恢复路径未被冻结：reset 缺密码 → 400（不是 503）
+ok  - P01-9c 受控修复占位：POST /lock/repair → 503 lock-repair-not-available、0 副作用
+ok  - P01-10 重启后（新桥实例）update/enable 仍 503（暂停写死在代码里）
+ok  - P01-audit 暂停拒绝记结构化审计（含 op／account／统一码，不含秘密）
+ok  - P01-guard 阶段 1 四行 enable 守卫原样保留（逐字一致）
+ok  - P01-guard2 deliverEnvelope 第二道拦截在位（arm/update 信封到不了设备）
+ok  - P03-1 正常所有者有效会话：不输密码完成授权解锁（200 UNLOCKED，恰一次真实操作）
+ok  - P03-2 未登录解锁 → 401
+ok  - P03-3 非机主无授权：取挑战 403、提交伪造挑战 409
+ok  - P03-4 已消费挑战重放 → 409 challenge-invalid（过期见 A2i 单元）
+ok  - P03-5 挑战绑定其他设备 → 409 challenge-binding-mismatch
+ok  - P03-6 revision 已变化：旧挑战不执行 → 409 revision-stale、设备仍锁定
+ok  - P03-7a 增强保护用户未输密码 → 403 step-up-required、设备仍锁定
+ok  - P03-7b 增强保护用户密码错误 → 403 badLoginPw、不降级
+ok  - P03-7c 增强保护用户密码正确 → 200 解锁
+ok  - P03-8 会话撤销（purgeUser）后重放挑战 → 409 challenge-invalid
+ok  - P03-10a UNKNOWN 记录正常路径解锁 → 403 step-up-required、不清状态、设备仍锁定
+ok  - P03-10b UNKNOWN 记录＋升级认证通过＋设备强证据 → 200 解锁（非“输密码即清状态”）
+ok  - P03-9 高风险无法完成升级认证不得降级（P03-7a/7b/10a 均已证：无密码／错密码皆拒绝）
+ok  - P03-11 并发双击：恰一次 200、恰一次真实操作、事后同编号可查询首次结果
+ok  - P03-12a AI 会话借用 UI 会话挑战 → 409（挑战绑定会话，换会话即失效）
+ok  - P03-12b 机主可签发 AI 解锁授权（单设备、仅 disarm、15 分钟）
+ok  - P03-12c AI 会话持授权＋自己的挑战 → 200 解锁（授权可审计、单次）
+ok  - P03-12d 已撤销授权再用 → 409 agent-grant-invalid
+ok  - P03-12e 非机主签发授权 → 403（签发只认设备所有者）
+ok  - P03-x 挑战响应回 lockId/revision，与服务端记录一致
+
+71 passed, 0 failed

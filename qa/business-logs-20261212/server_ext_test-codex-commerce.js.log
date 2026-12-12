@@ -1,0 +1,64 @@
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+✔ purchase reuses the pending order without extending its deadline (6.578136ms)
+✔ pending payment expires after the 15 minute payment window (1.923107ms)
+✔ payment validation rejects free plans and unsupported payment methods (0.982455ms)
+✔ two reviews deliver one redeemable key, retain it through completion and restart (11.119714ms)
+✔ submitted payment number remains reserved across users and restart (9.70429ms)
+✔ invalid screenshot does not reserve payment number or move order to review (3.023769ms)
+✔ six rejected fake receipts freeze submission until Shanghai midnight (24.995065ms)
+✔ registration records device and IP and opens exactly one software trial (4.513447ms)
+✔ generated activation code is redeemed once and persists ownership (5.27491ms)
+✔ paid purchase grants web entitlement and preserves order idempotency after restart (2.880455ms)
+✔ one activation key binds two PCs and one mobile; repeated binding uses no new slot (4.612795ms)
+✔ expired activated key cannot consume a device slot (61.834154ms)
+✔ paid extension stacks once and retry after restart does not add time again (3.631232ms)
+✔ soft deleting completed order hides it while keeping payment number reserved (3.802589ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 197.108665

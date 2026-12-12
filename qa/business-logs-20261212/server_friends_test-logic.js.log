@@ -1,0 +1,33 @@
+ok  - 首次申请=create
+ok  - 重复申请=already-pending（幂等）
+ok  - 反向申请=auto-accept
+ok  - 成好友双向成立
+ok  - 已是好友再申请=already-friends
+ok  - 自申请=self
+ok  - 拒绝后 30 天内再申请=blocked/cooldown
+ok  - 冷却到期可再申请=create
+ok  - 冷却不拦反方向申请
+ok  - 永久拦截一年後仍 blocked
+ok  - 永久拦截不反咬对方方向
+ok  - 删好友要回收的共享=双向 2 条（不误伤第三人）
+ok  - 删后不是好友
+ok  - 删后双向都申请不了
+ok  - 删后与第三人关系不受影响
+ok  - 申请额度记到 21 次（接口据此拦截第 21 次发起）
+ok  - 搜索额度第 31 次超 30
+ok  - 只看档=12584712
+ok  - 操作档=12584456
+ok  - 两档都不含组管理员位（bit2 数值 2 以外的管理员含义）——rights&4294967295≠全权
+ok  - 只看档含桌面只看位 256，操作档不含
+ok  - 两档都含连接基础位 8、禁终端位 512、禁文件位 1024
+ok  - pairs 导出 2 对、排序去重
+ok  - 客服不在 pairs
+ok  - 守护名单含注册服务/执行账号/客服、站长本人不在内（2026-10-26 定版口径：限制不约束本人）
+ok  - 普通账号不在守护名单
+ok  - execOk 全成功 {success:1} 通过
+ok  - execOk 多组全成功 {success:2, failed:0} 通过
+ok  - execOk 部分失败 {success:1, failed:1} 不通过
+ok  - execOk 全失败 {success:0, failed:1} 不通过
+ok  - execOk 无 success 不通过
+
+结果：31 过 / 0 挂

@@ -1,0 +1,13 @@
+✔ registration keeps normalized account pending when license receipt is unavailable, without auditing password (90.019719ms)
+✔ duplicate account returns exact message and records a failed attempt (21.817726ms)
+✔ invalid registration does not send MeshCentral account creation command (17.563649ms)
+✔ six failures block subsequent valid registration without increasing ban count (59.562213ms)
+✔ registration page establishes device cookie and disables caching (9.89139ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 207.65563

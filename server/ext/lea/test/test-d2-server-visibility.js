@@ -28,6 +28,8 @@ function sorted(a) { return [...a].sort(); }
 
 const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'd2-srv-data-'));
 const tmpLic = fs.mkdtempSync(path.join(os.tmpdir(), 'd2-srv-lic-'));
+// license-core 现为 fail-closed：缺 state.json 拒绝启动，隔离夹具须显式种空台账
+fs.writeFileSync(path.join(tmpLic, 'state.json'), JSON.stringify({ version: 1, accounts: {}, keys: {}, keyStrHashes: {} }));
 
 // ---------- 假 MeshCentral ----------
 const NODES_ALICE = { 'mesh-alice': [

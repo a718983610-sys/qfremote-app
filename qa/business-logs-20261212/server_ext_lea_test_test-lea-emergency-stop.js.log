@@ -1,0 +1,55 @@
+ok  - A1 recoveryTicketSigningBytes 与 C 端规范串逐字一致
+ok  - A2 sync 回执规范串格式
+ok  - A3 signRecoveryTicket 出 ticket_signature
+ok  - A4 verifyRecoveryTicket 往返通过
+ok  - A5 verifyRecoveryTicket 改字段即失败
+ok  - A6 verifyRecoveryTicket 类型错即失败
+ok  - A7 verifyRecoveryTicket 无签名即失败
+ok  - A8 sync 规范串拒绝 synced_at<=0
+ok  - B0 setup：绑定 ACTIVE 且 Key 含 dangerous scope
+ok  - B0 setup：停控前业务准入通过
+ok  - D1 无活动停控时签发拒绝 QFR_LEA_NO_ACTIVE_EMERGENCY_STOP
+ok  - B1 sync 返回回执＋吊销清单
+ok  - B2 sync 只吊销本设备 Key
+ok  - B3 sync 不动他设备 Key
+ok  - B4 sync 后本设备 Key 已吊销
+ok  - B5 sync 后停控记录在位
+ok  - B6 回执签名验签通过
+ok  - B7 回执规范串逐字一致
+ok  - C0 步骤1：停控后仍可发新 Key
+ok  - C1 admit：停控时业务命令拒 403 EMERGENCY_STOPPED
+ok  - C2 admit：停控时只读 sys.info 放行
+ok  - C2b admit：lea.status 不在服务端命令表（设备状态只走本地管道），报未知命令
+ok  - C3 admit：停控时 sys.ping 放行
+ok  - C4 admit：停控时恢复命令放行（授权凭专用票据）
+ok  - C5 admit：停控时 lea.pause 亦拒
+ok  - C6 admit：已吊销 Key 先报 BAD_KEY
+ok  - D2 签发成功且 type 固定
+ok  - D3 recovery_epoch 首次铸造为 1
+ok  - D4 票据 binding_epoch 取服务端绑定
+ok  - D5 票据 grant_epoch 取当前授权代次
+ok  - D6 票据有效期 1h
+ok  - D7 签发的票据验签通过
+ok  - D8 事件不匹配拒绝签发
+ok  - E1 已用记录为 pending
+ok  - E2 recoveryMaxEpoch 含 pending 票据
+ok  - E3 mark 后为 recovered
+ok  - E4 清停控记录成功
+ok  - E5 清记录后 admit 业务恢复通过
+ok  - E6 清记录后签发拒绝（无活动停控）
+ok  - E7 第二次签发代次递进为 2
+ok  - F1 路由 sync 200 且带签名回执
+ok  - F2 路由 sync 吊销本设备 Key
+ok  - F3 路由 sync 后停控记录在位
+ok  - F4 路由 recovery-ticket 200 且票据 type 固定
+ok  - F4b 路由 recovery-ticket auth_context 记 totp
+ok  - F5 路由 recovery-ticket 代次为 1
+ok  - F6 路由 recovery-ticket 密码错 → 401 BAD_PASSWORD
+ok  - F7 路由 recovery-ticket 他人设备 → 403
+ok  - F8 路由 sync 他人设备 → 403
+ok  - F9 路由 recovery-ticket MFA 未通过 → 401 BAD_MFA
+ok  - F11 路由 recovery-ticket 未启用 MFA → 403 MFA_REQUIRED＋注册路径
+ok  - F12 路由 recovery-ticket 冷静期内 → 403 MFA_COOLDOWN
+ok  - F10 路由 sync 未登录 → 401
+
+==== LEA emergency_stop tests: 53 passed, 0 failed ====

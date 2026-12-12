@@ -1,0 +1,16 @@
+✔ disabled AI and missing token fall back without network calls (2.341836ms)
+✔ request carries conversation and primary response is normalized (1.555255ms)
+✔ overloaded primary falls back once to backup (0.510346ms)
+✔ network exceptions do not leak token or upstream error text (0.687472ms)
+✔ empty or malformed model response falls back to backup (0.436275ms)
+✔ concurrent asks are FIFO with at most one request in flight (4.663201ms)
+✔ full queue returns fallback immediately and first request still completes (0.48626ms)
+✔ hot disable takes effect for the next ask (0.442203ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18.630531

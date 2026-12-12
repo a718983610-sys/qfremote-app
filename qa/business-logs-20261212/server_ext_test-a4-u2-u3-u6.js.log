@@ -1,0 +1,37 @@
+ok  - u6:forbidden-keys-31
+ok  - u6:forbidden-keys-has-four
+ok  - u6:forbidden-keys-no-dup
+ok  - u6:forbidden-keys-frozen
+ok  - u6:diag-set-equals-shared
+ok  - u6:diag-scrub-drops-four
+---
+ok  - u6:lea-normal-audit-drops-four
+ok  - u6:lea-fallback-audit-drops-four
+ok  - u6:lea-double-failure-throws
+---
+ok  - u3:bind-without-verifier-refused
+ok  - u3:no-verifier-request-no-session
+ok  - u3:bind-forged-agent-refused
+ok  - u3:bind-ghost-agent-refused
+ok  - u3:bind-legit-ok
+ok  - u3:existing-binding-not-stolen
+ok  - u3:owner-request-forward
+ok  - u3:wrong-agent-not-bound
+ok  - u3:replay-still-rejected
+ok  - u3:reverify-after-revoke-refused
+ok  - u3:binding-survives-transient-reverify-fail
+ok  - u3:bad-reason-rejected
+ok  - u3:rate-limit-rejects
+ok  - u3:cooldown-after-3-rejects
+ok  - u3:recovers-after-cooldown
+ok  - u3:sweep-drops-idle-binding
+ok  - u3:expired-request-no-session
+ok  - u3:rebind-after-expiry-fresh-seq
+ok  - u3:sweep-keeps-live-binding
+ok  - u3:bind-refused-logged
+ok  - u3:reverify-failed-logged
+---
+ok  - u3:client-agent-not-bound-nonretryable
+ok  - u2:client-upgrade-forbidden-message
+---
+TOTAL pass=32 fail=0

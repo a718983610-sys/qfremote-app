@@ -1,0 +1,54 @@
+ok  - K1 A 为 A 的设备创建 Key → 200 且返回明文一次
+ok  - K1 生成的 Key scope 归一后为该设备 id
+ok  - K1 生成的 Key binding_epoch 与当前绑定一致
+ok  - K1 成功创建后台账 Key 数量 +1
+ok  - K2 A 为 B 的设备创建 Key → 403 QFR_SCOPE_DENIED
+ok  - K2 归属拒绝用统一文案
+ok  - K2 归属拒绝不透露设备属于谁
+ok  - K2 归属拒绝不返回明文 Key
+ok  - K2 归属拒绝后台账 Key 数量不增加
+ok  - K3 未知设备 ID → 403（不以 404 区分不存在与非本人设备）
+ok  - K3 未知设备拒绝文案与跨账户拒绝一致
+ok  - K3 未知设备拒绝后台账 Key 数量不增加
+ok  - K4 本人设备绑定确认中 → 409 QFR_LEA_BINDING_PENDING
+ok  - K4 绑定确认中不提前签发（台账不增加）
+ok  - K5 他人为待确认设备创建 Key → 403（不向非归属方透露 PENDING 状态）
+ok  - K5 他人待确认设备拒绝文案为统一归属文案
+ok  - K6 含换行的设备 ID → 400 VALIDATION
+ok  - K6 全空白设备 ID → 400 VALIDATION
+ok  - K6 非法设备 ID 拒绝后台账 Key 数量不增加
+ok  - K7 无审批选 dangerous scope → 403 且为危险授权文案（非归属文案）
+ok  - K8 归属拒绝记 lea-key-create-denied/device-ownership 审计
+ok  - K8 归属拒绝审计不记设备实际归属账号
+ok  - K9 换绑前为 DEV3 建 Key → 200
+ok  - K9 换绑后旧 Key 状态 revoked_by_rebind
+ok  - K9 换绑后旧 Key 准入失败（无法控制该设备）
+ok  - K9 换绑后新归属方为 DEV3 建 Key → 200
+ok  - K10 core 抛 QFR_VISIBILITY_UNAVAILABLE → 路由 503
+ok  - C1 直接调 generateKey 为他人设备 → 抛 QFR_SCOPE_DENIED
+ok  - C2 直接调 generateKey 未知设备 → 抛 QFR_SCOPE_DENIED
+ok  - C3 直接调 generateKey 待确认设备 → 抛 QFR_LEA_BINDING_PENDING
+ok  - C4 直接调 generateKey 非法设备 ID → 抛 VALIDATION
+ok  - C5 旁路拒绝后 Core 台账 Key 数量不增加
+ok  - C6 直接调 generateKey 为本人设备 → 成功且 epoch 与绑定一致
+ok  - C7 自动取唯一设备（PENDING）→ 同样 409（显式与自动取走同一套校验）
+ok  - C8 自动取唯一设备（ACTIVE）→ 成功且 scope 为该设备
+ok  - S1 本人设备离线（nodeOnline false）仍可创建 Key → 200
+ok  - S1 离线设备执行命令 → 503 QFR_LEA_NOT_INSTALLED
+ok  - S1 离线拒绝文案为设备未安装或不在线
+ok  - S2 MeshCentral 通道不可达仍可创建 Key → 200
+ok  - S2 通道不可达时创建的 Key 代次与当前绑定一致
+ok  - S2 通道不可达时执行命令 → 503 QFR_LEA_NOT_INSTALLED
+ok  - S2 通道不可达拒绝文案为下发通道暂时不可达
+ok  - S3 设备已换绑给他人，旧账户创建 → 403 QFR_SCOPE_DENIED
+ok  - S3 换绑后旧账户拒绝文案为统一归属文案
+ok  - S3 换绑后旧账户拒绝后无明文返回且台账不增加
+ok  - S4 建后换绑前：为 DEV1 建 Key → 200
+ok  - S4 创建后换绑：旧 Key 状态 revoked_by_rebind
+ok  - S4 换绑后旧 Key 准入失败
+ok  - S4 换绑后旧账户再创建 → 403
+ok  - S4 换绑回原账户后旧 Key 仍为 revoked_by_rebind（不复活）
+ok  - S4 换绑回原账户后旧 Key 准入仍失败
+ok  - S4 换绑回原账户后新 Key 可建且代次与当前绑定一致
+
+通过 52 / 52；失败 0

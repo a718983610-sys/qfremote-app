@@ -1,0 +1,14 @@
+✔ guest can list boards but cannot create a post or read moderation queue (153.644992ms)
+✔ forum login rejects incorrect credentials and creates session for valid credentials (99.397889ms)
+✔ first post stays private until owner approves it; author and guests see correct state (119.309863ms)
+✔ ordinary member cannot post announcements or use administration (52.025687ms)
+✔ rejected post stays absent from public list (21.085457ms)
+✔ logout revokes the existing forum session immediately (15.62593ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 474.131808

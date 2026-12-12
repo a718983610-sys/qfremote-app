@@ -1,0 +1,31 @@
+{"at":"2026-12-12T11:00:02.198Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+{"at":"2026-12-12T11:00:02.238Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+{"at":"2026-12-12T11:00:02.238Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+{"at":"2026-12-12T11:00:02.238Z","svc":"qfremote-ext","ev":"instant-review-unavailable","err":"Cannot find module './instant-review'\nRequire stack:\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/server.js\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/test-guardcheck.js"}
+{"at":"2026-12-12T11:00:02.240Z","svc":"qfremote-ext","ev":"pay-verify-unavailable","err":"Cannot find module './pay-ledger'\nRequire stack:\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/server.js\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/test-guardcheck.js"}
+{"at":"2026-12-12T11:00:02.247Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+ok  - friends GUARD 非空（名单源）
+ok  - guardCheck 拒绝 friends GUARD 成员 qf-regsvc
+ok  - guardCheck 拒绝大写 QF-REGSVC
+ok  - guardCheck 拒绝 friends GUARD 成员 qf-socialsvc
+ok  - guardCheck 拒绝大写 QF-SOCIALSVC
+ok  - guardCheck 拒绝 friends GUARD 成员 qf-locksvc
+ok  - guardCheck 拒绝大写 QF-LOCKSVC
+ok  - guardCheck 拒绝 friends GUARD 成员 qf-support
+ok  - guardCheck 拒绝大写 QF-SUPPORT
+ok  - guardCheck 拒绝 friends GUARD 成员 qf-official
+ok  - guardCheck 拒绝大写 QF-OFFICIAL
+ok  - guardCheck 拒绝 friends GUARD 成员 admin
+ok  - guardCheck 拒绝大写 ADMIN
+ok  - guardCheck 拒绝 friends GUARD 成员 administrator
+ok  - guardCheck 拒绝大写 ADMINISTRATOR
+ok  - guardCheck 拒绝 friends GUARD 成员 root
+ok  - guardCheck 拒绝大写 ROOT
+ok  - guardCheck 拒绝 friends GUARD 成员 system
+ok  - guardCheck 拒绝大写 SYSTEM
+ok  - guardCheck 拒绝站长账号
+ok  - guardCheck 拒绝全权账号（siteadmin=4294967295）
+ok  - guardCheck 放行普通账号
+ok  - adminGuardCheck 仍只挡 qf-regsvc/qf-socialsvc
+
+23 passed, 0 failed

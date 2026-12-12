@@ -1,0 +1,608 @@
+ok  - Key 格式 qfr_lea_+43 位 base64url
+ok  - key_id 形如 k_+10 字符
+ok  - 台账不存 Key 明文
+ok  - 台账存 salt+hash（无明文可逆字段）
+ok  - 列表不显明文，只显前缀脱敏
+ok  - T04 新 Key prefix 为 16 位 hex 指纹（非明文）
+ok  - T04 台账不含 12 位明文前缀
+ok  - 列表不含明文 Key 字段
+ok  - 无 Bearer → 401
+ok  - 假 Key → 401 QFR_API_KEY_REVOKED
+ok  - 真 Key + 有效时间戳/nonce → 通过
+ok  - 首次 nonce 通过
+ok  - 同一 nonce 重放 → 401 QFR_REPLAY_DETECTED
+ok  - 时间戳超 60s 窗 → 401 QFR_REPLAY_DETECTED
+ok  - 缺 nonce → 401 QFR_REPLAY_DETECTED
+ok  - 绑定+授权齐全 → 准入通过
+ok  - device_id 与 Key 绑定不一致 → 403 QFR_SCOPE_DENIED
+ok  - 账号授权已撤销 → 403 QFR_GRANT_REVOKED
+ok  - 设备未绑定 → 403 QFR_LEA_NOT_BOUND
+ok  - 危险命令无 dangerous scope → 403 QFR_SCOPE_DENIED
+ok  - 未知命令 → 400 VALIDATION
+ok  - 换绑后旧账号 Key 状态 revoked_by_rebind
+ok  - 换绑后旧 Key 再调用 → 401 QFR_API_KEY_REVOKED
+ok  - 换绑回原账号后可生成新 Key
+ok  - 新 Key 可用
+ok  - 吊销单个 Key 成功
+ok  - 吊销后调用 → 401 QFR_API_KEY_REVOKED
+ok  - 一键吊销全部：g3/g4 均被吊销
+ok  - 一键吊销后两 Key 均 revoked
+ok  - 授权在效时准入通过
+ok  - 撤销授权后 → 403 QFR_GRANT_REVOKED
+ok  - H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED
+ok  - H04 whitelist.json 内设备准入通过
+ok  - H04 whitelist.json 外设备 → 403 QFR_DEVICE_NOT_WHITELISTED
+ok  - H04 无白名单配置时 admit 拒绝（fail-closed）
+ok  - 归一化 白名单全形条目＋裸形 deviceId＋全形 scope → 准入通过
+ok  - 归一化 白名单裸形条目＋全形 deviceId＋裸形 scope → 准入通过
+ok  - 归一化 isWhitelisted 裸形命中全形条目
+ok  - 归一化 isWhitelisted 全形命中裸形条目
+ok  - 归一化 空 deviceId 永不在白名单
+ok  - 归一化 裸形为空的 node// 永不在白名单
+ok  - 归一化 退化白名单条目（node//／空串）不放行真设备
+ok  - 归一化 getBinding 全形查到裸形入账的绑定
+ok  - 归一化 getBinding 裸形查到裸形入账的绑定
+ok  - 归一化 裸形 rebind 吊销全形 scope 的旧 Key
+ok  - 归一化 全形 rebind 吊销裸形 scope 的旧 Key
+ok  - H06 无 muse.execute 授权生成 Key → 抛 QFR_MUSE_NOT_AUTHORIZED
+ok  - H06 无 dangerous 授权自选 dangerous scope → 抛 QFR_SCOPE_DENIED
+ok  - H06 站长授 dangerous 后 hasDangerousGrant 为真
+ok  - H06 有 dangerous 授权可生成 dangerous scope Key
+ok  - H06 撤销授权后 dangerous 授权失效
+ok  - H06 重授（不带 dangerous）后 dangerous 仍无
+ok  - H07 同账号重登前旧 Key 准入通过
+ok  - H07 同账号重登服务端绑定仍 ACTIVE 且 epoch 不变
+ok  - H07 同账号重登后旧 Key 准入仍通过
+ok  - 固定测试密钥 signing 模式为 real
+ok  - 信封时间窗 expires-issued = 60s
+ok  - 信封签名可验
+ok  - 篡改命令后验签失败
+ok  - 信封带 signature 字段
+ok  - 信封规范串 v2 与定稿向量字节相等
+ok  - params 键序不同时规范串相同（归一化）
+ok  - stableStringify 递归排序嵌套对象
+ok  - 线上信封 params 子串为 stable 形式
+ok  - buildEnvelope 归一化后签名可验
+ok  - 向量信封签名可验
+ok  - 篡改 params 后验签失败
+ok  - 篡改 account_id 后验签失败
+ok  - 篡改 api_key_id 后验签失败
+ok  - 篡改 timeout_ms 后验签失败
+ok  - 篡改 batch_id 后验签失败
+ok  - 篡改 seq 后验签失败
+ok  - 篡改 device_id 后验签失败
+ok  - 篡改 binding_epoch 后验签失败
+ok  - 篡改 grant_epoch 后验签失败
+ok  - 篡改 idempotency_key 后验签失败
+ok  - 篡改 nonce 后验签失败
+ok  - 篡改 issued_at 后验签失败
+ok  - 篡改 expires_at 后验签失败
+ok  - 无 batch_id 时规范串对应行为空行
+ok  - F02 buildEnvelope 产出 version 2 且含 grant_epoch
+ok  - F02 规范串为 20 行、grant_epoch 在 binding_epoch 之后一行
+ok  - F02 规范串 LF 连接、无结尾换行、无 CR
+ok  - F02 envelopeSigningBytes version 1 抛错
+ok  - F02 envelopeSigningBytes grant_epoch 缺失 抛错
+ok  - F02 envelopeSigningBytes grant_epoch 超安全整数 抛错
+ok  - F02 envelopeSigningBytes grant_epoch 负数 抛错
+ok  - F02 envelopeSigningBytes grant_epoch 非整数 抛错
+ok  - F02 envelopeSigningBytes 未知字段 抛错
+ok  - F02 buildEnvelope grantEpoch 缺失 抛错（不发信封）
+ok  - F02 buildEnvelope grantEpoch 超安全整数 抛错（不发信封）
+ok  - F02 buildEnvelope grantEpoch 负数 抛错（不发信封）
+ok  - F02 buildEnvelope grantEpoch 非整数 抛错（不发信封）
+ok  - F02 buildEnvelope grant_epoch 0 可签（显式 0 为合法表示，准入层再拦）
+ok  - account_id 含换行时 buildEnvelope 抛错（不签名）
+ok  - 票据规范串 v1 与定稿向量字节相等
+ok  - 票据签名可验
+ok  - 票据篡改 grant 翻转 1→0 后验签失败
+ok  - 票据篡改 scopes 加 dangerous 后验签失败
+ok  - 票据篡改 lease_id 更换 后验签失败
+ok  - 票据篡改 expires_at 更换 后验签失败
+ok  - 票据篡改 account 更换 后验签失败
+ok  - 票据篡改 grant_epoch 更换 后验签失败
+ok  - 票据 scopes 未排序时 verifyTicket 失败（格式即拒）
+ok  - 签发票据 scopes 自动排成规范串
+ok  - 签发票据可验
+ok  - 签发票据 lease_id 形如 lease-+16 hex
+ok  - stableStringify 整数键按数值升序在前
+ok  - normalizeParams 后线上 JSON 与 stable JSON 字节相等（整数键）
+ok  - normalizeParams 嵌套整数键与 stable 一致
+ok  - normalizeParams 保留 __proto__ 键
+ok  - 整数键信封签名可验
+ok  - 整数键信封线上 params 子串哈希等于 stable 哈希
+ok  - timeout 缺失时规范串取命令默认值
+ok  - envelopeSigningBytes timeout 0 抛错
+ok  - envelopeSigningBytes timeout 负数 抛错
+ok  - envelopeSigningBytes timeout 超上限 ui.click 60000 抛错
+ok  - envelopeSigningBytes timeout 非整数 抛错
+ok  - envelopeSigningBytes seq 0 抛错
+ok  - envelopeSigningBytes seq 缺失 抛错
+ok  - envelopeSigningBytes version 1（v1 信封不再接受） 抛错
+ok  - envelopeSigningBytes version 3 抛错
+ok  - envelopeSigningBytes 未知命令 抛错
+ok  - envelopeSigningBytes 空 device_id 抛错
+ok  - envelopeSigningBytes 超长 account_id（128 字符） 抛错
+ok  - envelopeSigningBytes 短 request_id 抛错
+ok  - envelopeSigningBytes nonce 含非法字符 抛错
+ok  - 固定密钥两实例 signing 模式为 real
+ok  - 固定密钥实例 A 签名可被实例 B 验签
+ok  - 固定密钥实例 B 篡改后验签失败
+ok  - 固定密钥票据可被另一实例验签
+ok  - ticketSigningBytes scopes 为数组 抛错
+ok  - ticketSigningBytes grant 为 2 抛错
+ok  - ticketSigningBytes grant 为 true 抛错
+ok  - ticketSigningBytes grant 缺失 抛错
+ok  - verifyTicket grant 为 2 返回 false
+ok  - 长 scope token（100 字符）可签可验
+ok  - issueBindingTicket 非法 lease_id 抛错
+ok  - buildEnvelope toJSON 自有函数 抛错
+ok  - buildEnvelope 嵌套 toJSON 抛错
+ok  - buildEnvelope 函数值 抛错
+ok  - buildEnvelope undefined 值 抛错
+ok  - buildEnvelope Symbol 值 抛错
+ok  - buildEnvelope Date 值 抛错
+ok  - buildEnvelope 数组内函数 抛错
+ok  - stableStringify 遇 toJSON 抛错
+ok  - normalizeParams 遇函数值抛错
+ok  - buildEnvelope 数组 params 抛错
+ok  - buildEnvelope 字符串 params 抛错
+ok  - buildEnvelope 数字 params 抛错
+ok  - buildEnvelope params 缺失时取空对象
+ok  - envelopeSigningBytes account 100 汉字（300 字节） 抛错
+ok  - envelopeSigningBytes account 43 汉字（129 字节） 抛错
+ok  - envelopeSigningBytes account 42 汉字（126 字节） 通过
+ok  - envelopeSigningBytes account 127 ASCII 通过
+ok  - ticketSigningBytes lease 200 字符 抛错
+ok  - ticketSigningBytes lease 127 字符 通过
+ok  - ticketSigningBytes scopes 257 字节 抛错
+ok  - ticketSigningBytes scopes 256 字节 通过
+ok  - issueBindingTicket 显式空 leaseId 抛错（不得静默改发）
+ok  - issueBindingTicket 缺省 leaseId 自动生成
+ok  - envelopeSigningBytes seq 超安全整数 抛错
+ok  - envelopeSigningBytes seq 4294967297（安全整数内） 通过
+ok  - envelopeSigningBytes binding_epoch 超安全整数 抛错
+ok  - envelopeSigningBytes issued_at 超安全整数 抛错
+ok  - envelopeSigningBytes seq 4294967297 规范串含原值
+ok  - ticketSigningBytes grant_epoch 超安全整数抛错
+ok  - envelopeSigningBytes timeout_ms null 抛错
+ok  - buildEnvelope timeoutMs null 抛错
+ok  - 幂等未命中返回 null
+ok  - 幂等 RUNNING 可查
+ok  - 幂等 SUCCEEDED 带缓存结果
+ok  - mock 下发成功
+ok  - RC-01 业务下发前先有一次握手下发
+ok  - 下发目标为绑定设备
+ok  - 下发命令含 LEA 客户端路径
+ok  - 下发命令含 dispatch 动词
+ok  - 下发信封 base64 可解出原信封
+ok  - S3：下发命令不含裸 JSON（防 shell 元字符，只走 dispatch+base64）
+ok  - S3：dispatch 的 base64 载荷可被真客户端解码（见 test-lea-realclient.js）
+ok  - 下发超时 5s
+ok  - H21 吊销表只同步一次（本次下发后 pushed_epoch 已追上）
+ok  - 大信封下发成功
+ok  - 大信封走两步（写 inbox + apply）
+ok  - S3：apply 带 inbox 全路径（旧裸文件名会使客户端误发）
+ok  - S3：写 inbox 路径与 apply 路径一致
+ok  - 危险命令失败只尝试 1 次（禁自动重试）
+ok  - 普通命令失败重试 1 次（共 2 次）
+ok  - H15 {ok:false} 判失败
+ok  - H15 {ok:true} 判成功
+ok  - H15 非 JSON 文本判失败
+ok  - H15 空串判失败
+ok  - H15 JSON 数组判失败
+ok  - H15 无 ok 字段的对象判失败
+ok  - H15 ok 非布尔 true 判失败
+ok  - H15 dispatch 回 {ok:false} → 不成功
+ok  - r9 transcript 末行是提示行时仍解析出客户端 JSON
+ok  - r9 transcript 解析结果与客户端 JSON 一致
+ok  - r9 transcript 里 {ok:false} 判失败且带回真实 code
+ok  - r9 只有 banner／提示行、无 JSON 行判失败
+ok  - r9 JSON 数组行被跳过、其后对象行仍被解析
+ok  - r9 dispatch 解析 transcript 成功且只发 1 次
+ok  - r9 dispatch 回客户端失败不重试且透传 code
+ok  - r9 传输异常重试后成功
+ok  - r9 重试轮换 request_id／nonce 但复用同一幂等键（旧信封重发必撞 REPLAY_DETECTED；轮换幂等键会重复执行）
+ok  - r9 回包无 JSON 行不重试（只发 1 次）
+ok  - r9 批量步坏回包不重试（只发 1 次）
+ok  - H11 重启后幂等去重不丢
+ok  - H11 重启后 nonce 防重放不丢
+ok  - H11 落盘文件存在
+ok  - H14 失联 RUNNING job 推进为 UNKNOWN
+ok  - H14 失联 job 的幂等键转 UNKNOWN（重试不再卡 409）
+ok  - H14 新鲜 RUNNING job 不推进
+ok  - 通道无服务账号配置时 status.configured=false
+ok  - T27 nodeOnline conn=1 → true
+ok  - T27 nodeOnline conn=0 → false
+ok  - T27 nodeOnline 无 conn → null（未知，不谎称在线）
+ok  - T27 nodeOnline 不在清单 → false
+ok  - bareNodeId 去 node// 前缀
+ok  - nodeMatchesId 全形／裸形均命中
+ok  - nodeMatchesId 空目标／空节点永不匹配
+ok  - T27 nodeOnline 裸 id → true
+ok  - T27 nodeOnline 裸 id 不在清单 → false
+ok  - T28 回环 mcUrl 仍放宽证书校验
+ok  - T28 回环判定 helper：127.0.0.1/localhost 真、公网/非法假
+ok  - T28 非回环 mcUrl 强制校验证书
+ok  - 路由 execute 200 且带 job_id
+ok  - 同一幂等键重放返回缓存 duplicate
+ok  - 路由 execute 吊销 Key → 401 QFR_API_KEY_REVOKED
+ok  - 路由 execute 设备不一致 → 403 QFR_SCOPE_DENIED
+ok  - 路由 execute 缺 Idempotency-Key → 400
+ok  - 路由 batches 200 且两步完成
+ok  - 批量步 request_id 用 - 连接且合 token 规则
+ok  - 批量步幂等键用 - 连接且含步指纹（FIX1）
+ok  - H13 路由 batches 重复提交返回缓存 duplicate
+ok  - H13 路由 batches 重复提交不重跑步骤
+ok  - H13 步级幂等键已写入 idemSeen
+ok  - H13 含失败步的批次终态 FAILED
+ok  - H13 指纹不一致时不复用步级缓存（全部重跑）
+ok  - H13 指纹一致时复用步级缓存（不重跑）
+ok  - FIX1 已成功批次同键换 steps → 409 指纹错配
+ok  - FIX1 指纹错配不重跑步骤
+ok  - FIX1 单条同键换命令 → 409 指纹错配
+ok  - FIX1 UNKNOWN 换 steps 重试全部重跑
+ok  - FIX1 换 steps 后步级键不再沿用旧键
+ok  - FIX1 危险 UNKNOWN 不自动重试（批次仍 UNKNOWN）
+ok  - FIX1 危险 UNKNOWN 重试不下发任何步骤
+ok  - FIX1 UNKNOWN 换 steps 含危险步 → 409 拒绝自动重试
+ok  - FIX1 该拒绝不下发任何步骤
+ok  - FIX1 单条危险 UNKNOWN 不自动重试 → 409
+ok  - H12 路由 batches 设备离线 → 503
+ok  - H12 路由 batches 通道不可达 → 503
+ok  - 路由 execute 非 token 幂等键 → 400
+ok  - 路由 execute 数组 params → 400
+ok  - 路由 execute 非 token request_id → 400
+ok  - 路由 batches 128 字符基础幂等键 → 400（后缀留长）
+ok  - 路由 batches 113 字符基础幂等键 → 200
+ok  - 路由 batches 114 字符基础幂等键 → 400（FIX1 步指纹后缀）
+ok  - 路由 batches 步 params 数组 → 400
+ok  - 路由 execute timeout_ms=0 → 400
+ok  - 路由 execute timeout_ms 超上限 → 400
+ok  - 路由 execute timeout_ms=5000 → 200
+ok  - 路由 batches 步 timeout_ms=0 → 400
+ok  - 路由 batches 步 timeout_ms 超上限 → 400
+ok  - 路由 execute timeout_ms null → 400
+ok  - 路由 batches 步 timeout_ms null → 400
+ok  - 路由查 job 200
+ok  - 他人 job 查不到 → 404（不泄露存在性）
+ok  - 路由设备状态 200 且 bound/online
+ok  - 路由生成 Key 200 且返回明文一次
+ok  - 路由生成 Key 密码错误 → 401
+ok  - 路由 Key 列表 200 且无明文字段
+ok  - 路由吊销单个 Key 200
+ok  - 路由一键吊销全部 200
+ok  - 吊销前 Key 可调用 execute
+ok  - 路由吊销待验 Key 200
+ok  - 吊销后同一 Key 调 execute → 401 QFR_API_KEY_REVOKED
+ok  - 路由 grants 非站长 → 403
+ok  - 非 LEA 路径返回 false（不拦截既有路由）
+ok  - recordBinding 返回可验签的票据
+ok  - recordBinding 票据 account/device/epoch 一致
+ok  - recordBinding 票据 grant 与当前授权一致
+ok  - recordBinding 票据 lease_id 形如 lease-+16 hex
+ok  - recordBinding 票据 24h 过期
+ok  - 路由 rebind 200 且返回可验签票据
+ok  - H07 rebind 票据含全部九字段
+ok  - T07 授权后生成的 Key 准入通过
+ok  - T07 撤销授权后旧 Key → 403 QFR_GRANT_REVOKED
+ok  - T07 撤销后重授予旧 Key 仍拒绝（不复活）
+ok  - T07 重授予后新生成的 Key 准入通过
+ok  - T07 在效授权上重复 grant 不递增 grant_epoch
+ok  - T07 重复 grant 后在用 Key 仍可准入
+ok  - H22 binding_epoch 0 的 Key 绑定后 → 409 QFR_BINDING_CHANGED
+ok  - H21 吊销后推送台账含该 key_id
+ok  - H21 下发前先同步本机吊销表（写 revoked_keys.txt）
+ok  - H21 同步文件内容为吊销 key_id 全集（每行一个）
+ok  - H21 同步成功后 pushed_epoch 追上 revocation_epoch
+ok  - H21 已同步后下次下发不再重复写吊销表
+ok  - H21 吊销同步失败不拦下发且 pushed_epoch 不动（下次重试）
+ok  - F-01 同步失败时危险命令 script.run 被拒（revocation-sync-failed，不下发）
+ok  - F-01 同步失败时危险命令 file.write 被拒（不下发）
+ok  - F-01 同步失败时非危险命令 sys.info 继续下发
+ok  - F-01 同步失败时 sys.ping 继续下发
+ok  - F-01 同步失败时 sys.reset 继续下发（B1 恢复命令）
+ok  - F-01 同步失败时非危险命令 ui.click 继续下发
+ok  - F-01 同步成功时危险命令 script.run 照常下发
+ok  - F-01 同步成功后 pushed_epoch 追上 revocation_epoch
+ok  - R5 同步失败放行 sys.reset 时记 lea-revocation-sync-degraded-allow（command／generation／reason 齐全）
+ok  - R5 同步失败放行 sys.info 不记 degraded-allow（事件只针对 sys.reset）
+ok  - H21 路由 GET revocations 200 且含已吊销 key_id
+ok  - H21 路由 rebind 200 且带 revocations 快照
+ok  - #1 未知设备 generation 为 0
+ok  - #1 generation 随吊销变更单调 +1
+ok  - #1 pushed_generation 与 pushed_epoch 别名一致
+ok  - #1 H21 推送命令携带 generation 门
+ok  - #1 世代推送内容仍为吊销全集
+ok  - #1 推送成功后 pushed_generation 追上 generation
+ok  - #1 leaRevocationsWriteCmd 缺 generation 即抛错
+ok  - #1 leaRevocationsWriteCmd 负 generation 即抛错
+ok  - #1 leaRevocationsWriteCmd 带 generation 生成带门命令
+ok  - #1 leaRevocationsWriteCmd 含 binding.dat 历史判断
+ok  - #1 leaRevocationsWriteCmd 有历史只写表跳 .gen
+ok  - #1 leaRevocationsWriteCmd 无旧口径抛错文本
+ok  - #1 leaRevocationsWriteCmd 世代损坏仍抛错
+ok  - #1 台账回滚后 getRevocations 的 generation 不回退
+ok  - #1 台账恢复后 generation 仍为原值
+ok  - #1 rebind 回包附带 revocation_generation 且与快照一致
+ok  - 审计日志不含任何已生成 Key 的明文
+ok  - 审计文件已生成
+ok  - H05 路由 rebind 未知设备 → 404
+ok  - H05 路由 rebind 他人设备 → 403
+ok  - H05 路由 rebind 站长换绑他人设备 → 200
+ok  - H05 路由 rebind 已绑自己的设备 → 200
+ok  - H05 路由 rebind 裸 id → 200
+ok  - H05 路由 rebind 裸 id 未知设备 → 404
+ok  - H07 recordBinding 接受 LEA epoch（向前）
+ok  - H07 recordBinding epoch 永不倒退
+ok  - H06 路由生成 dangerous scope Key（无审批）→ 403
+ok  - H06 路由站长授 dangerous → 200 且带 dangerous
+ok  - H06 路由生成 dangerous scope Key（已审批）→ 200
+ok  - T04 旧明文前缀读到即迁移为 16 位 hex 指纹
+ok  - T04 迁移后台账不再含旧明文前缀
+ok  - T04 迁移后列表仍只显指纹脱敏
+ok  - T10 连续生成 20 个 Key 的 key_id 全部唯一
+ok  - T30 路由吊销单个 Key 无密码 → 400
+ok  - T30 路由吊销单个 Key 密码错误 → 401
+ok  - T30 路由吊销单个 Key 密码正确 → 200
+ok  - T21 wrapper 读 LEA_DEGRADED 标记并记明确失败行
+ok  - T21 wrapper 读 install-report.json
+ok  - T21 install-lea.ps1 失败返回 exit 1（5ad5bc6 口径：LEA 段失败非零，wrapper 自身仍 exit 0 不阻塞主程序）
+ok  - T21 main.js 补装后复核 LEA_DEGRADED（lea-degraded／lea-installed 日志）
+ok  - DC-A-1 无 device_scope 且恰绑 1 台 → 自动取该台
+ok  - DC-A-1 自动取设备后 binding_epoch 与绑定一致
+ok  - DC-A-1 自动取设备的 Key 准入通过（不再出生即死）
+ok  - DC-A-1 无绑定设备时生成 Key 拒绝（不发死钥）
+ok  - DC-A-1 绑定多台时生成 Key 须明示 device_id
+ok  - DC-A-1 路由生成 Key 不传 device_id → 200 且自动取唯一绑定设备
+ok  - DC-A-1 路由多设备不传 device_id → 400 明示须选设备
+ok  - DC-A-3 他人 Key 读设备状态 → 403
+ok  - DC-A-3 他人 Key 读吊销快照 → 403
+ok  - DC-A-3 归属账号 Key 读设备状态 → 200
+ok  - DC-A-3 设备域 Key 读本设备状态 → 200
+ok  - 归一化 设备域 Key（裸形 scope）读全形 id 设备状态 → 200
+ok  - 归一化 设备域 Key（全形 scope）读裸形 id 设备状态 → 200
+ok  - DC-A-4 单条缓存不被批量步查到
+ok  - DC-A-4 批量步缓存不被单条查到
+ok  - DC-A-4 旧版无命名空间条目仍可读（升级兼容）
+ok  - DC-A-4 迁移后旧键不再可读（单向迁移）
+ok  - DC-A-4 同键新 EXEC 写入覆盖迁移来的旧条目
+ok  - DC-A-4 同键新 EXEC 写入不被 STEP 查到
+ok  - DC-A-4 单条 dc-a4r-1 执行成功
+ok  - DC-A-4 批量步不复用单条缓存（两步都真执行）
+ok  - DC-A-4 批量 dc-a4b-01 执行成功
+ok  - DC-A-4 单条不复用批量缓存（真执行）
+ok  - DC-A-5 慢步骤批量建 job
+ok  - DC-A-5 在途取消 → 200 CANCELLED
+ok  - DC-A-5 取消后在途步骤失败，job 终态仍为 CANCELLED
+ok  - B1 COMMANDS 有 sys.ping
+ok  - B1 COMMANDS 有 sys.reset
+ok  - B1 sys.ping tier 0 非危险
+ok  - B1 sys.reset tier 0 非危险
+ok  - B1 sys.ping／sys.reset scope 为 muse.execute
+ok  - B1 tier 与 C 端一致（file.write 2／script.run 2／sys.info 0／ui.click 1）
+ok  - B1 DISPATCH_TIMEOUT_MS 为 8000
+ok  - B1 buildEnvelope job_id 缺省即 request_id
+ok  - B1 buildEnvelope sys.ping mode 为 sync
+ok  - B1 buildEnvelope sys.ping deadline 为 min(5000,8000)=5000
+ok  - B1 buildEnvelope script.run mode 为 async
+ok  - B1 buildEnvelope script.run deadline 为 min(30000,120000)=30000
+ok  - B1 buildEnvelope file.write mode 为 sync（tier 2 但不是长命令）
+ok  - B1 buildEnvelope file.write deadline 为 min(10000,120000)=10000（不用 8000 误杀）
+ok  - B1 buildEnvelope 新字段签名可验
+ok  - B1 规范串为 20 行
+ok  - B1 含新字段的信封签名可验
+ok  - B1 篡改 job_id 即验签失败
+ok  - B1 篡改 mode 即验签失败
+ok  - B1 篡改 deadline_ms 即验签失败
+ok  - B1 两行协议：ACK 被跳过、取结果行
+ok  - B1 只有 ACK 时回 acceptedOnly（不把 ACK 当成功）
+ok  - B1 ACK＋timeout JSON 时回 clientResult QFR_LEA_TIMEOUT
+ok  - B1 老单行协议仍兼容
+ok  - B1 通道超时即回 timeout
+ok  - B1 一次超时后健康仍 OK（须连续 2 次才降级）
+ok  - B1 第二次超时仍回 timeout
+ok  - B1 连续 2 次超时即标 DEGRADED
+ok  - B1 DEGRADED 且探测失败即拒下发（notInstalled）
+ok  - B1 探测恢复后下发成功
+ok  - B1 成功后健康回 OK、计数清零
+ok  - B1 in-flight 8 条放行
+ok  - B1 in-flight 第 9 条拒绝
+ok  - B1 in-flight 释放后可再入
+ok  - B1 sweepB1Jobs：UNKNOWN 超 10 秒转 TIMED_OUT
+ok  - B1 sweepB1Jobs：DISPATCH_TIMEOUT 超 10 秒转 TIMED_OUT
+ok  - B1 sweepB1Jobs：未超 10 秒的 UNKNOWN 不动
+ok  - B1 客户端 timeout JSON 即回 clientResult QFR_LEA_TIMEOUT
+ok  - B1 客户端 timeout 记一次健康失败
+ok  - B1 路由通道超时 → 202 DISPATCH_TIMEOUT
+ok  - B1 路由通道超时 job 记 DISPATCH_TIMEOUT
+ok  - B1 路由客户端 timeout → 502 QFR_LEA_TIMEOUT
+ok  - B1 路由客户端 timeout job 记 TIMED_OUT
+ok  - B1 路由只有 ACK（同步）→ 202 UNKNOWN
+ok  - B1 路由只有 ACK（异步）→ 202 RUNNING
+ok  - B1 路由 in-flight 满 → 503 QUEUE_FULL
+ok  - B1 路由 in-flight 释放后下发恢复 200
+ok  - C1 issue 未绑定设备 → QFR_LEA_NOT_BOUND
+ok  - C1 issue 成功返回 sbt_ 票据＋challenge＋5 分钟 TTL
+ok  - C1 票据台账不存票据明文
+ok  - C1 issue 5 秒内重复签发 → QFR_RATE_LIMITED
+ok  - C1 complete 签名错误 → QFR_DEVICE_SIGNATURE_INVALID
+ok  - C1 complete nonce 不一致 → QFR_TICKET_MISMATCH
+ok  - C1 complete 成功返回 Key 明文一次
+ok  - C1 complete Key 默认 90 天
+ok  - C1 complete 记录带 self_bind／设备名／平台
+ok  - C1 complete Key 可用（认证通过）
+ok  - C1 complete 票据重放 → QFR_TICKET_REUSED
+ok  - C1 complete 设备公钥存入绑定记录
+ok  - C1 carol 事前无授权
+ok  - C1 carol complete 后自动建 grant（无 dangerous）
+ok  - C1 complete 过期票据 → QFR_TICKET_EXPIRED
+ok  - C1 status 已链接 → active＋设备名＋有效期
+ok  - C1 status 未链接 → pending
+ok  - C1 listKeys 带设备名／平台／自助标记
+ok  - C1 renew 未到窗口 → QFR_NOT_RENEWABLE
+ok  - C1 renew 窗口内成功延长 90 天
+ok  - C1 renew 签名错误 → QFR_DEVICE_SIGNATURE_INVALID
+ok  - C1 自助吊销控制台 Key → SCOPE_DENIED
+ok  - C1 自助吊销自助 Key 成功
+ok  - C1 吊销后 status 变 revoked
+ok  - C1 吊销后 Key 认证失败
+ok  - C1 路由 issue 200 返回票据
+ok  - C1 路由 complete 200 返回 Key
+ok  - C1 路由 status 200 active
+ok  - C1 路由自助吊销 200
+ok  - C1 路由自助吊销控制台 Key → 403
+ok  - C1 路由 renew 前置 issue 200
+ok  - C1 路由 renew 前置 complete 200
+ok  - C1 路由 renew 200 延长 90 天
+ok  - C1 路由 renew 前置：已吊销 Key 无法续期（须重新链接）
+ok  - DEREG 前置：三台设备自助绑定成功且公钥已存
+ok  - DEREG 签名错误 → 401 QFR_DEVICE_SIGNATURE_INVALID
+ok  - DEREG 签名错误后绑定仍在
+ok  - DEREG 账号不符 → 401
+ok  - DEREG 账号不符后绑定仍在
+ok  - DEREG 路径与 body device 不一致 → 400
+ok  - DEREG 过期时间戳 → 401 QFR_REPLAY_DETECTED
+ok  - DEREG 从未绑定设备 → 401（同码，不区分存在性）
+ok  - DEREG 成功注销 → 200 {ok:true, deregistered:true}
+ok  - DEREG 成功后绑定条目已删
+ok  - DEREG 成功后该设备自助票据已清
+ok  - DEREG 成功后节点删除被调用一次且传裸 id
+ok  - DEREG 成功后记 lea-deregistered 审计
+ok  - DEREG 同一 nonce 重放 → 401 QFR_REPLAY_DETECTED
+ok  - DEREG 重复注销 → 200 幂等成功
+ok  - DEREG 重复注销仍尝试删节点（best-effort）
+ok  - DEREG core 层重复注销 already=true
+ok  - DEREG 后同一把 Key 还在 keys.json
+ok  - DEREG 后同一把 Key 状态仍 active（未删未吊销）
+ok  - DEREG 后全部 Key 一个不少
+ok  - DEREG 后 grant 不变（epoch／在效）
+ok  - DEREG 后另一台设备绑定不动
+ok  - DEREG 后无绑定 Key 不能执行 → 403 QFR_LEA_NOT_BOUND
+ok  - DEREG 后另一台设备 Key 仍可执行
+ok  - DEREG 墓碑含账号＋公钥＋epoch
+ok  - DEREG 墓碑不含 Key 明文
+ok  - DEREG 节点删失败仍 200（卸载不阻断）
+ok  - DEREG 节点删失败后绑定已删
+ok  - DEREG 节点删失败记 lea-deregistered-node-delete-failed 审计
+ok  - DEREG 重新绑定后墓碑已清
+ok  - DEREG 重新绑定后绑定恢复 ACTIVE
+ok  - F04 未配密钥 signing 模式为 disabled
+ok  - F04 未配密钥公钥为空
+ok  - F04 启动日志明确记录 signing_mode=disabled
+ok  - F04 未配密钥 buildEnvelope 直接拒（不签无密钥信封）
+ok  - F04 未配密钥 signTicket 直接拒
+ok  - F04 未配密钥 dispatch 拒绝下发（signingBlocked，不调通道）
+ok  - F04 未配密钥 dispatch 记 lea-dispatch-signing-blocked 审计
+ok  - F04 已配置但加载失败三种坏法均抛错拒绝启动
+ok  - F04 已配置但 PEM 损坏抛错拒绝启动
+ok  - F04 显式开启临时密钥模式为 placeholder-ephemeral
+ok  - F04 显式临时密钥签名可自验
+ok  - F04 显式临时密钥 dispatch 仍拒绝下发（门只放行 real）
+ok  - F04 显式临时密钥 dispatch 记审计
+ok  - F04 真实密钥启动日志记录 signing_mode=real
+ok  - F04 启动日志公钥指纹与 signingInfo 公钥 SHA-256 前 16 位一致
+ok  - F04 启动日志不含公钥原文（只记指纹）
+ok  - RC-01 握手信封为 sys.handshake 且带服务端公钥指纹＋协议版本 2
+ok  - RC-01 握手信封签名可自验
+ok  - RC-01 伪造降级版本（protocol_version=1）签名失效
+ok  - RC-01 篡改公钥指纹签名失效
+ok  - RC-01 两次业务下发只握手一次（缓存命中）
+ok  - RC-01 握手态已缓存且 epochs 一致
+ok  - RC-01 grant epoch 变化即重新握手
+ok  - RC-01 invalidateHandshake 后下一次下发重新握手
+ok  - RC-01 握手失败即拒下发（handshakeBlocked，业务 0 次）
+ok  - RC-01 设备丢握手态后重握重试成功（业务发 2 次）
+ok  - RC-02 在途下发遇吊销即作废（revokedDuringDispatch）
+ok  - RC-02 吊销即取消该 Key 的 PENDING job
+ok  - RC-02 吊销不碰他 Key 的 job
+ok  - RC-02 kick 摘要 5 秒内完成
+ok  - RC-02 路由吊销响应含 kick 且 5 秒内
+ok  - RC-02 离线通道吊销仍 200 且 Key 已吊销
+ok  - RC-04 签名能力非 real 时签发 → QFR_SIGNING_NOT_REAL
+ok  - RC-04 签发：10 字段齐全、TTL 恰好 300、resume/session 格式
+ok  - RC-04 签发：epochs 取自准入（与 Key 绑定／授权代次一致）
+ok  - RC-04 台账只存哈希：无票据明文 resume_id、无签名落盘
+ok  - RC-04 核验成功返回 epochs 与 session
+ok  - RC-04 重放同一票据 → QFR_TICKET_REUSED
+ok  - RC-04 消费后同 session 可再领新票据
+ok  - RC-04 同设备 5 秒内重复签发 → QFR_RATE_LIMITED
+ok  - RC-04 篡改 device_id → QFR_TICKET_INVALID（验签失败）
+ok  - RC-04 未知顶层字段 → QFR_TICKET_INVALID
+ok  - RC-04 TTL 非 300 → QFR_TICKET_INVALID
+ok  - RC-04 坏 session_id 签发 → 400 QFR_VALIDATION
+ok  - RC-04 未知 Key 签发 → QFR_API_KEY_REVOKED
+ok  - RC-04 他人 Key 代签发 → QFR_API_KEY_REVOKED
+ok  - RC-04 未进白名单设备签发 → QFR_DEVICE_NOT_WHITELISTED
+ok  - RC-04 未篡改票据核验成功
+ok  - RC-04 时钟偏差超 60 秒 → QFR_TICKET_INVALID
+ok  - RC-04 过期（>300 秒）→ QFR_TICKET_EXPIRED
+ok  - RC-04 过期条目被清理后核验仍报 QFR_TICKET_EXPIRED
+ok  - RC-04 账号含换行 → QFR_TICKET_INVALID（规范串字段禁控制字符）
+ok  - RC-04 同 session 第 4 张签发后前 3 张均已作废（核验 → INVALID）
+ok  - RC-04 同 session 只有最新一张可核验
+ok  - RC-04 成功消费后同 session 其余票被作废 → INVALID
+ok  - RC-04 直接作废返回作废张数
+ok  - RC-04 实时状态全通过但已作废 → QFR_TICKET_INVALID
+ok  - RC-04 Key 吊销后核验 → QFR_API_KEY_REVOKED
+ok  - RC-04 Key 吊销后台账 voided_at 已置
+ok  - RC-04 同账号 epoch 前进后核验 → QFR_BINDING_CHANGED
+ok  - RC-04 epoch 前进后台账 voided_at 已置
+ok  - RC-04 授权撤销后核验 → QFR_GRANT_REVOKED
+ok  - RC-04 注销后核验 → QFR_BINDING_CHANGED
+ok  - RC-04 注销后台账 voided_at 已置
+ok  - RC-04 路由 issue 控制台会话 → 200 返回票据原文（无 ok 壳）
+ok  - RC-04 路由 issue Bearer → 200 票据原文且 session 回显
+ok  - RC-04 路由 issue 坏 Bearer → 401 不回落控制台
+ok  - RC-04 路由 issue 5 秒内重复 → 429 QFR_RATE_LIMITED
+ok  - RC-04 路由 issue 坏 session_id → 400
+ok  - RC-04 路由 resume → 200 {ok, session, device, epochs}
+ok  - RC-04 路由 resume 重放 → 401 QFR_TICKET_REUSED
+ok  - RC-04 路由 resume 空体 → 401 QFR_TICKET_INVALID
+ok  - RC-04 路由 resume 吊销 Key 的票据 → 401 QFR_API_KEY_REVOKED
+ok  - RC-04 互操作：L3 store 申领成功且服务端票据过 L3 validateTicket
+ok  - RC-04 互操作：L3 store attemptResume 成功、session 一致、票据已消费丢弃
+ok  - 崩溃上报 有效报告 → 200 stored
+ok  - 崩溃上报 落盘文件存在且 0600、含 received_at
+ok  - 崩溃上报 同 report_id 重发 → 200 duplicate、不重写
+ok  - 崩溃上报 缺字段 → 400
+ok  - 崩溃上报 未知字段（含疑似敏感名）→ 400
+ok  - 崩溃上报 非法 report_id → 400
+ok  - 崩溃上报 非法 crash_time → 400
+ok  - 崩溃上报 未来 crash_time → 400
+ok  - 崩溃上报 stack 超 128KB → 400
+ok  - 崩溃上报 请求体超 200KB → 413
+ok  - 崩溃上报 Content-Type 非 JSON → 415
+ok  - 崩溃上报 缺 Content-Type → 415
+ok  - 崩溃上报 数组体 → 400
+ok  - 崩溃上报 GET → 404（无列表／查询口）
+ok  - 崩溃上报 同 IP 第 6 份 → 429 限流，前 5 份 200
+ok  - 崩溃上报 限流后仍 429
+ok  - S-091 XFF 伪造首段不决定限流键（末段 203.0.113.9 计 5×200＋429）
+ok  - S-091 伪造首段 1.2.3.4 单独成桶（不受 203.0.113.9 限流牵连）
+ok  - S-091 CF-Connecting-IP 优先（198.51.100.7 计 5×200＋429）
+ok  - S-091 非回环直连忽略 XFF（socket 203.0.113.50 计 5×200＋429）
+ok  - S-091 直连后回环 XFF 10.0.12.200 另成桶（200）
+ok  - S-091 非法体 21 份后同 IP 合法报告仍 200（非法桶独立）
+ok  - S-091 非法体超 20/小时 → 429（独立桶生效）
+ok  - L-01 未知字段只回固定文案（不回显字段名／值）
+ok  - L-01 缺失字段只回固定文案
+ok  - L-02 非 ISO 时间 "Nov 15 2026" → 400
+ok  - L-02 非 ISO 时间 "2026/11/15" → 400
+ok  - L-02 带时区偏移的 ISO 时间通过
+ok  - L-03 大写 UUID 归一小写落盘
+ok  - L-03 大小写变体二次上报判 duplicate
+ok  - L-04 并发同 report_id 只落一份盘、审计恰一 stored 一 duplicate
+ok  - S-092 落盘堆栈已脱敏（用户名／路径／token 形态均掩码）
+ok  - L-07 超期 .tmp 孤儿随落盘清理
+ok  - L-08 审计写失败回 503（不谎报 200）
+ok  - L-08 审计恢复后上报回 200
+ok  - S-089 同 Key 执行 61 次 → 前 60 个 200、第 61 个 429
+ok  - S-089 限流回 QFR_RATE_LIMITED
+ok  - S-089 批量 21 步 → 400（上限 20）
+ok  - S-083 诊断事件禁键全丢（密码／cookie／token／输入内容）
+ok  - S-083 诊断事件保留 P2-05 字段
+ok  - S-083 session_id 只留 16 位指纹、不存原文
+ok  - S-083 审计禁键过滤保留合法字段
+
+通过 606 / 606；失败 0

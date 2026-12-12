@@ -1,0 +1,73 @@
+ok  - A1 base32 编解码往返
+ok  - A2 RFC6238 向量 T=59
+ok  - A2 RFC6238 向量 T=1111111109
+ok  - A2 RFC6238 向量 T=1234567890
+ok  - A2 RFC6238 向量 T=2000000000
+ok  - A2 RFC6238 向量 T=20000000000
+ok  - A3 当步码验证通过
+ok  - A4 前一步码在窗口内通过
+ok  - A5 后一步码在窗口内通过
+ok  - A6 两步外码拒绝
+ok  - A7 同一计数器重放拒绝
+ok  - A8 错误码拒绝
+ok  - A9 非 6 位码拒绝
+ok  - B0 未注册时状态 none
+ok  - B1 未注册验证 → QFR_MFA_NOT_ENROLLED
+ok  - B2 注册开始返回 secret 与 otpauth URL
+ok  - B3 注册确认错码 → QFR_MFA_BAD_CODE
+ok  - B4 注册确认成功且进冷静期
+ok  - B5 注册后状态 cooling-off
+ok  - B6 冷静期内验证 → QFR_MFA_COOLDOWN
+ok  - B7 已注册后重复注册 → QFR_MFA_ALREADY_ENROLLED
+ok  - B8 冷静期满状态 active
+ok  - B9 冷静期满验证通过
+ok  - B10 同一 TOTP 码重放拒绝
+ok  - B11 验证记录 5 分钟有效
+ok  - B12 验证记录消费成功
+ok  - B13 验证记录重复消费 → QFR_MFA_VERIFICATION_REUSED
+ok  - B14 验证记录过期 → QFR_MFA_VERIFICATION_EXPIRED
+ok  - C0 sync 200 且旧 Key 被吊销
+ok  - C1 未注册时 /mfa/status 报 none
+ok  - C2 未启用 MFA 申请恢复 → 403 MFA_REQUIRED
+ok  - C3 MFA_REQUIRED 带安全注册路径
+ok  - C4 未注册时 /mfa/verify → 403 MFA_REQUIRED
+ok  - D1 注册开始 200 且带 secret
+ok  - D2 注册确认错码 → 401 BAD_MFA
+ok  - D3 注册确认成功且进冷静期
+ok  - D4 刚注册的新 MFA 申请恢复 → 403 MFA_COOLDOWN
+ok  - D5 MFA_COOLDOWN 带剩余时间
+ok  - D6 /mfa/verify 错码 → 401 BAD_MFA
+ok  - D7 /mfa/verify 成功返回单次验证记录
+ok  - D8 无码无验证记录 → 400 MFA_CODE_REQUIRED
+ok  - D9 错码申请恢复 → 401 BAD_MFA
+ok  - D10 凭验证记录签发 200
+ok  - D11 票据 auth_context 记 totp 与验证时间
+ok  - D12 首张票据 recovery_epoch 为 1
+ok  - D13 同一验证记录重用 → 401 BAD_MFA
+ok  - D14 过期验证记录 → 401 BAD_MFA
+ok  - D15 内联验码签发 200 且代次递进为 2
+ok  - F1 只凭密码的 auth_context → QFR_VALIDATION
+ok  - F2 泛化 password+mfa 的 auth_context → QFR_VALIDATION
+ok  - F3 超过 5 分钟的验证 → QFR_VALIDATION
+ok  - F4 未来过远的验证时间 → QFR_VALIDATION
+ok  - G1 停控时新 Key 业务仍拒 EMERGENCY_STOPPED
+ok  - G2 旧 Key 先报 BAD_KEY（已吊销）
+ok  - G3 清停控记录成功（只清对应设备停控）
+ok  - G4 恢复后旧 Key 仍然拒绝
+ok  - G5 恢复后重新授权的新 Key 可按正常权限连接
+ok  - G6 停控已清后签发拒绝（无活动停控）
+ok  - E1 挂失 200 且立案 pending
+ok  - E2 挂失后因素状态 lost
+ok  - E3 挂失后申请恢复 → 403 MFA_LOST
+ok  - E4 挂失后未审批即重新注册 → 403
+ok  - E5 非站长审批 → 403
+ok  - E6 站长批准恢复案件 200
+ok  - E7 批准后可重新注册
+ok  - E8 重新注册确认成功
+ok  - E9 新因素冷静期内仍拒绝恢复
+ok  - E10 冷静期满后新因素可签发恢复票据
+ok  - H1 审计文件含 MFA 注册／验证／签发事件
+ok  - H2 审计不含 secret 与 TOTP 码
+ok  - H3 mfa.json 落盘且 secret 未进路由响应明文之外的文件
+
+==== LEA MFA tests: 71 passed, 0 failed ====

@@ -99,6 +99,8 @@ async function main() {
   const mcdataDir = path.join(tmp, 'mcdata');
   const extDir = path.join(tmp, 'extdir');
   for (const d of [licDir, dataDir, leaDir, mcdataDir, extDir]) fs.mkdirSync(d, { recursive: true });
+  // license-core 现为 fail-closed：缺 state.json 拒绝启动，隔离夹具须显式种空台账
+  fs.writeFileSync(path.join(licDir, 'state.json'), JSON.stringify({ version: 1, accounts: {}, keys: {}, keyStrHashes: {} }));
   writeTestSigningKey(mcdataDir);
 
   // 两个真实登录会话（sessions.json，服务端启动时读入内存）。
@@ -206,7 +208,7 @@ async function main() {
     stopServer();
     await sleep(1000);
     fs.writeFileSync(path.join(licDir, 'state.json'), JSON.stringify({
-      version: 1,
+      version: 1, accounts: {}, keys: {}, keyStrHashes: {},
       bans: [{ id: 'ban-a4-01', status: 'active', targetType: 'account', target: BOB, code: 'B6', permanent: true, createdAt: Date.now() }],
     }), { mode: 0o600 });
     if (!await startServer()) { showServerLogTail(); throw new Error('server did not come up (phase 2)'); }

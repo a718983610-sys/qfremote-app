@@ -1,0 +1,37 @@
+ok  - R9-1 LOCKED+unknown 记 DEGRADED
+ok  - R9-2 UNLOCKED+unknown 不记降级（#9-C2 原 FAIL 点）
+ok  - R9-3 UNLOCKED+failed-degraded 不记降级（#9-C3 原 FAIL 点）
+ok  - R9-4 LOCKING+unknown 记 DEGRADED
+ok  - R9-5 LOCKED+active 清除降级
+ok  - R9-6 LOCKED+failed-degraded 记 DEGRADED
+ok  - R9-7 v2 一致上报 LOCKED+unknown 记 DEGRADED（state 与 actual_state 一致）
+ok  - R7-1 v2 缺 revision 进 RECOVERY_REQUIRED（#7-C2 原缺口）
+ok  - R7-2 v2 带 revision（与服务端一致）不触发 revision-missing
+ok  - R7-3 v1 缺 revision 仍跳过（负向：version 2.4.5 不单独算 v2）
+ok  - R7-4 v2 revision 非数字同样判 revision-missing
+ok  - F2-1 state=Off 但 actual_state=LOCKED → 判 LOCKED（探针 A-1 原缺口）
+ok  - F2-2 state=Locked 但 actual_state=UNLOCKED＋disarm 强证据 → 判 UNLOCKED
+ok  - F2-3 actual_state=LOCKING 直接按设备自报（弱证据）
+ok  - F2-4 actual_state=UNKNOWN → UNKNOWN（不猜 UNLOCKED）
+ok  - F2-5 v1 无 actual_state 回落 state 映射（旧行为不变）
+ok  - F2-6 无记录基线优先读 actual_state
+ok  - F1-1 C：RECOVERY_REQUIRED→LOCKING 合法（原 A4 判非法）
+ok  - F1-2 C：RECOVERY_REQUIRED→UNLOCKING 仍非法（不纳入）
+ok  - F1-3 B：UNLOCKED→RECOVERY_REQUIRED 合法
+ok  - F1-4 B：UNLOCKING→LOCKED 合法
+ok  - F1-5 B：UNKNOWN→UNLOCKING 合法
+ok  - F1-6 双端：LOCKED→UNLOCKED 直达仍禁（须经 UNLOCKING 两步）
+ok  - R3-1 lockId 匹配放行（事件时间早于窗口也放行）
+ok  - R3-2 旧 lockId＋旧时间不放行（负向）
+ok  - R3-3 无时间戳事件不放行（负向：旧谓词 !ev.time 会放行）
+ok  - R3-4 无 lockId 但时间在窗口内仍放行（时间窗口兜底保留）
+ok  - R3-5 设备未 Off 时不放行（负向）
+ok  - R3-6 v2 形事件只有 ts（无 time 键）＋窗口内时间放行
+ok  - R4-1 无 fields＋陈旧 unlock-ok 不作强证据（负向）
+ok  - R4-2 无 fields＋窗口内 unlock-ok 作强证据
+ok  - R4-3 无 fields＋无时间戳 unlock-ok 不作强证据（负向）
+ok  - R6-1 to-unlocked 两步路径同样回填三身份字段（旧 confirmed 分支漏填）
+ok  - R6-2 已有身份字段不被覆盖（负向）
+ok  - R10-1 B 侧 PAUSE_NOTICE 与裁决 §2.2 原文一字不改
+----
+test-lock-p3e: PASS 35 / FAIL 0

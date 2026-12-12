@@ -1,0 +1,1 @@
+SKIP: 真客户端单测需 x86_64-w64-mingw32-gcc + wine64（本机缺 mingw wine64），未跑，不计通过。

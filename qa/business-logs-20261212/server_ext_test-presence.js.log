@@ -1,0 +1,31 @@
+{"at":"2026-12-12T11:00:02.485Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+{"at":"2026-12-12T11:00:02.511Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+{"at":"2026-12-12T11:00:02.512Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+{"at":"2026-12-12T11:00:02.512Z","svc":"qfremote-ext","ev":"instant-review-unavailable","err":"Cannot find module './instant-review'\nRequire stack:\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/server.js\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/test-presence.js"}
+{"at":"2026-12-12T11:00:02.514Z","svc":"qfremote-ext","ev":"pay-verify-unavailable","err":"Cannot find module './pay-ledger'\nRequire stack:\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/server.js\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/test-presence.js"}
+{"at":"2026-12-12T11:00:02.526Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+ok  - 阈值常量 fresh=120s stale=300s
+ok  - 导出齐全
+ok  - flatten：conn=1 在线、agct 透传
+ok  - flatten：conn=0 离线、缺 agct 为 null
+ok  - flatten：重复节点去重
+ok  - ONLINE：code/online/fresh
+ok  - ONLINE：lastAgentPong=观测时刻，age=1s
+ok  - ONLINE：agct 随包透传
+ok  - ONLINE：node// 前缀入参同样命中
+ok  - OFFLINE：code/online/fresh
+ok  - OFFLINE：lastAgentPong 保留上次在线
+ok  - STALE：回包缺失且最后在线 180s 前
+ok  - STALE：lastAgentPong/age 对得上
+ok  - UNKNOWN：回包缺失且最后在线 60s 前
+ok  - NOT_FOUND：无观测无回包
+ok  - TIMEOUT：nodes 取不到
+ok  - 越权隔离：B 查 A 的设备 → NOT_FOUND（不泄露存在性）
+ok  - 越权隔离：presenceObsFor(B) 无记录
+ok  - 越权隔离：A 自己查仍是 UNKNOWN（对照）
+ok  - presenceObsFor：lastAgentPong=观测时刻
+ok  - savePointsSoon：首次立即落盘
+ok  - savePointsSoon：5 秒内后续调用全部延期
+ok  - savePointsSoon：11 秒内落盘恰好 2 次（立即 1 次＋5 秒窗口补写 1 次）
+
+23 passed, 0 failed

@@ -1,0 +1,68 @@
+ok  - 拒绝事件(ev/ts 键)能读到且 reason 映射正确
+ok  - 拒绝事件只认本信封 id
+ok  - 拒绝事件(ev/ts 键、无 reason)映射为空串而非 null
+ok  - 拒绝事件(type/time 旧键)仍能读到
+ok  - arm 事件(ev 键)对账命中
+ok  - arm 事件 armId 不符不对账
+ok  - remote-reset 事件(ev 键)对账命中
+ok  - disarm 事件(只有 ts)经归一化后时间 pred 成立
+ok  - disarm 事件早于 since 不算本次对账
+ok  - disarm 事件(type/time 旧键)仍对账
+ok  - normalizeEvent 补齐 type/time 且保留 ev/ts/fields
+ok  - normalizeEvent 不改写原对象
+ok  - H28 初始不限流
+ok  - H28 第 1 次失败不限流（fails=1）
+ok  - H28 第 2 次失败不限流（fails=2）
+ok  - H28 第 3 次失败不限流（fails=3）
+ok  - H28 第 4 次失败不限流（fails=4）
+ok  - H28 第 5 次失败即上锁
+ok  - H28 锁内 check 返回 locked
+ok  - H28 锁内其他账号不受影响
+ok  - H28 账号大小写不敏感（ALICE 同锁）
+ok  - H28 锁期 14 分钟后仍锁
+ok  - H28 锁期满（15 分钟）后自动释放
+ok  - H28 释放后重新计数（2 次失败不限流）
+ok  - H28 clear 清零（验密成功路径）
+ok  - H28 窗口内首次失败 fails=1
+ok  - H28 窗口外失败重新计数（新窗口首个为 1）
+ok  - H28 新窗口内第 2 次失败计为 2
+ok  - H28 tryBegin 首次占位成功
+ok  - H28 tryBegin 并发同账号占位失败
+ok  - H28 tryBegin 其他账号不受影响
+ok  - H28 end 释放占位后可再占位
+ok  - status 为空时 findRejectedEvent=null、hasEvent=false
+ok  - lastEvents 缺失时同上
+ok  - pin 指纹：同钥不同换行折指纹一致
+ok  - pin 指纹：CRLF／尾换行／多余空白不影响指纹（去全部空白）
+ok  - pin 指纹：空/缺公钥为 null
+ok  - pin 指纹：不同公钥指纹不同
+ok  - pin TOFU 首见为 no-pin
+ok  - pin TOFU 再见一致为 ok
+ok  - pin TOFU 机主被改为 bob 即 owner-mismatch
+ok  - pin TOFU 公钥被换即 key-mismatch
+ok  - pin TOFU 机主大小写不敏感
+ok  - pin TOFU 缺字段不 pin 不判
+ok  - pin TOFU status 为空为 no-pin
+ok  - pin 运维表一致为 ok
+ok  - pin 运维表机主不符为 owner-mismatch
+ok  - pin 运维表公钥不符为 key-mismatch
+ok  - pin 运维表无此台为 no-pin（不挡未登记设备）
+ok  - pin 别名：登记曾用名仍认机主
+ok  - pin 运维表损坏后仍用上次好表
+ok  - pin 运维表更新后新表生效
+ok  - pin 首次加载即损坏不抛错、走 no-pin
+ok  - pin 首次损坏后 TOFU 仍可 pin 并比对
+ok  - pin 首次登记记审计日志
+ok  - pin 首次日志不记明文账号与完整指纹
+ok  - pin 再见一致不再重复记首次日志
+ok  - pin 登记后伪造机主被拒
+ok  - pin 登记后伪造公钥被拒
+ok  - #10 干净回包（纯 Base64）解出 status
+ok  - #10 前后空白/换行不影响提取
+ok  - #10 警告长串在前不误抓（跳过诱饵取真值）
+ok  - #10 诱饵单独出现即读不到（不采信垃圾）
+ok  - #10 折行 Base64 仍能提取（去空白兜底）
+ok  - #10 只有垃圾/空串即 null
+ok  - #10 解出 JSON 但无 state 即 null
+
+66 passed, 0 failed

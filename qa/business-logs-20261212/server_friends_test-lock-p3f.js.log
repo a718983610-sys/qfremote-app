@@ -1,0 +1,37 @@
+ok  - F-00 假通道就绪：GET /lock/devices → 200 两台机主设备
+ok  - F-A1 v2 disarm 事件（lockId 匹配）走完整 disable → 200 UNLOCKED
+ok  - F-A2 v2 unlock-ok 事件走 disable → 200 alreadyUnlocked、0 信封投递
+ok  - F-A3 v2 boot-recovered 事件走 disable → 200 alreadyUnlocked（reason boot-recovered）
+ok  - F-A4 服务端 operationId 去重：同 opId 重提交 → 200 replayed、无第二次投递
+ok  - F-A5 设备端信封去重：同一信封 id 第二次 check → replay＋E_ENVELOPE_REPLAY
+ok  - F-A6 旧 Go 设备无 lockId 事件走时间窗口兜底 → 200 UNLOCKED
+ok  - F-A7 混跑不串扰：node-1 解锁不碰 node-2 记录，两台各自独立落 UNLOCKED
+ok  - F-B1(M-1) applyCorrection 失败时桥不报成功：不回 200 UNLOCKED、不缓存假成功、记录仍 UNLOCKING
+ok  - F-B1b applyCorrection 单元：重放／弱证据／未知态均 ok:false
+ok  - F-B2 超时：设备不响应 → 504、记录 UNKNOWN、op 未缓存
+ok  - F-B3 拒绝：设备拒收信封 → 409、记录 RECOVERY_REQUIRED、op 未缓存
+ok  - F-B4 revision 冲突：提交 revision 与服务端不一致 → 409 revision-stale
+ok  - F-B5 挑战过期：5 分钟后验证 → challenge-expired
+ok  - F-B6 挑战重放：消费过的挑战再提交 → 409（不回放成功）
+ok  - F-B7 会话撤销后重放：purgeUser 后旧挑战提交 → 409
+ok  - F-C1 旧 Go 设备（version 2.0.3、无 actual_state、无 revision）读路径不判 v2 缺 revision
+ok  - F-C2 v2 设备缺 revision → 读路径进 RECOVERY_REQUIRED（revision-missing）
+ok  - F-C3 v2 revision 非数字 → revision-missing（单元级）
+ok  - F-C4 旧设备 status 无 actual_state 字段（version 2.x 不是 v2 判据）
+ok  - F-D1 暂停守卫：普通用户 enable → 503、0 副作用
+ok  - F-D2 暂停守卫：普通用户 update → 503 lock-remediation-paused、0 副作用
+ok  - F-D3 暂停守卫：站长账号 enable/update 暂停期仍拒绝（无白名单例外）
+ok  - F-D4 暂停守卫：重试 update/enable＋静置 1.5 秒仍 0 副作用（无后台任务偷跑）
+ok  - F-D5 暂停守卫：重启（新桥实例）后 enable/update 仍 503，锁记录从文件重载一致
+ok  - F-D6 暂停守卫：只读诊断 GET /lock/devices 正常可用（200）
+ok  - F-E1 未登录 enable/disable → 401
+ok  - F-E2 非机主：取挑战 403、设备列表为空、持机主挑战提交仍拒绝
+ok  - F-E3 伪造挑战 → 409 challenge-invalid
+ok  - F-E4 跨设备挑战 → 409（挑战绑定设备）
+ok  - F-E5 跨会话提交 → 409（挑战绑定会话）
+ok  - F-E6 错操作编号 → 409（挑战绑定操作编号）
+ok  - F-E7 revision 变化后旧挑战提交 → 409 revision-stale
+ok  - F-E8 增强保护：缺登录密码 → 403 step-up-required；带正确密码 → 200
+ok  - F-E9 UNKNOWN 正常路径不直接清状态：缺密码 403、有密码仍 409、记录永不落 UNLOCKED
+----
+test-lock-p3f: PASS 35 / FAIL 0
