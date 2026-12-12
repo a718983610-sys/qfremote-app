@@ -1,0 +1,30 @@
+{
+  "cases": {
+    "daykey_is_shanghai_date": true,
+    "daykey_late_evening": true,
+    "daykey_after_midnight_shanghai": true,
+    "next_midnight_is_next_day_0000_plus08": true,
+    "no_ban_at_5_failures": true,
+    "ban_triggers_on_6th_failure": true,
+    "banned_during_window": true,
+    "ban_auto_releases_next_day": true,
+    "new_day_resets_counter": true,
+    "username_ok": true,
+    "username_too_short": true,
+    "username_no_letter": true,
+    "username_no_digit": true,
+    "username_symbol_rejected": true,
+    "username_space_rejected": true,
+    "username_too_long": true,
+    "password_ok_letters_only": true,
+    "password_ok_digits_only": true,
+    "password_mismatch": true,
+    "password_too_short": true,
+    "prov_pending_created": true,
+    "prov_pending_upsert_idempotent": true,
+    "prov_retry_fail_keeps_pending": true,
+    "prov_retry_ok_clears": true,
+    "prov_retry_not_pending": true
+  },
+  "pass": true
+}

@@ -1,0 +1,19 @@
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+✔ refuses truncated JSON without writing any ledger or mirror (7.507171ms)
+✔ refuses unknown version without writing any ledger or mirror (1.425681ms)
+✔ refuses missing ledger fields without writing any ledger or mirror (1.117428ms)
+✔ refuses malformed typed fields without writing any ledger or mirror (1.606162ms)
+✔ refuses null key element without writing any ledger or mirror (2.905002ms)
+✔ read IO/permission failure cannot initialize or touch valid bytes (2.670259ms)
+✔ missing current ledger requires explicit fresh mode; residue or broken link blocks it (1.843968ms)
+✔ explicit clean fixture can provision and reopen a ledger (22.610175ms)
+✔ legitimate older shape retains existing entitlement and migrates old PC slot in memory (3.126264ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60.024998

@@ -1,0 +1,20 @@
+ok  - QF-16：生成自校验通过（流式 sha256）
+ok  - QF-15：基线 --check 通过
+ok  - QF-16：流式 sha256 与整文件哈希一致
+ok  - QF-15：interop.minVersion 漂移即失败
+ok  - QF-15：interop minVersion 缺失即失败
+ok  - QF-15：缺少 interop 段即失败
+ok  - QF-15：interop 漂移＋--allow-min-usable 仍失败
+ok  - 回归：minUsable 有意不抬＋--allow-min-usable 通过
+ok  - 回归：minUsable 有意不抬、不传标志仍失败
+ok  - 回归：android.minUsable 漂移即失败（QF-14）
+ok  - D-02：签名＋key_id 一致时 --check 通过
+ok  - D-02：签名 key_id 不符即失败
+ok  - D-02：不传 --expect-key-id 时默认 release-1 通过
+ok  - D-02：生成 --key-id release-2 时文档 key_id 如实记录
+ok  - D-04：--zip 生成 portable 段（url/sha256/size 齐全）
+ok  - D-04：含 portable 段＋给 zip 时 --check 通过
+ok  - D-04：含 portable 段却未给 zip 时 --check 失败
+ok  - D-04：zip 内容被改时 --check 失败
+ok  - D-04：文档无 portable 段却给了 zip 时 --check 失败
+{"pass":true,"passed":19,"failed":0}

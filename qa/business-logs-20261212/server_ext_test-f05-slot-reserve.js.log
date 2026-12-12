@@ -1,0 +1,60 @@
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+✔ paid pc: first two devices reserve slots, third is G3, repeat is idempotent, persisted (12.267277ms)
+✔ paid mobile: cap 1, second mobile device is G3 (7.554412ms)
+✔ trial key: same slot reservation and G3 when full (27.84219ms)
+✔ trial window without trial key: account trial slots reserve and cap (7.837096ms)
+✔ reportDevice reserves; evaluate then sees the slot taken (10.424661ms)
+✔ no deviceCode / unactivated key: no reservation (7.658278ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 84.906002

@@ -1,0 +1,14 @@
+✔ legacy points migrate once and spending survives subsequent views (32.59766ms)
+✔ checkin awards once per Shanghai day and recovers at midnight (2.494345ms)
+✔ account daily cap combines checkin and usage across multiple devices (1.246622ms)
+✔ shared device cap applies across accounts (0.879651ms)
+✔ insufficient spending is atomic and leaves ledger unchanged (1.057978ms)
+✔ clock rollback cannot reset checkin or the shared device daily cap (0.871349ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57.238424

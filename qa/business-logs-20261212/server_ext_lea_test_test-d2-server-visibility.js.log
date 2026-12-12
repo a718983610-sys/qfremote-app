@@ -1,0 +1,23 @@
+{"at":"2026-12-12T11:00:14.025Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+{"at":"2026-12-12T11:00:14.098Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/tmp/d2-srv-data-P4EM7x/mc-data/lea-signing-key.b64'"}
+{"at":"2026-12-12T11:00:14.099Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/tmp/d2-srv-data-P4EM7x/mc-data/lea-signing-key.b64'"}
+{"at":"2026-12-12T11:00:14.099Z","svc":"qfremote-ext","ev":"instant-review-unavailable","err":"Cannot find module './instant-review'\nRequire stack:\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/server.js\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/lea/test/test-d2-server-visibility.js"}
+{"at":"2026-12-12T11:00:14.102Z","svc":"qfremote-ext","ev":"pay-verify-unavailable","err":"Cannot find module './pay-ledger'\nRequire stack:\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/server.js\n- /home/hatch/workspace/qfremote/parent-takeover-20261212/wt-business/server/ext/lea/test/test-d2-server-visibility.js"}
+{"at":"2026-12-12T11:00:14.112Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+ok  - 真实 server.js 加载成功（QFEXT_NO_LISTEN=1，不监听）
+ok  - server.js 导出 listVisibleDeviceIds
+ok  - server.js 内 createLeaRoutes deps 注入 listVisibleDeviceIds
+ok  - alice cookie → [srv-dev-1, srv-shared]（去前缀）
+ok  - bob cookie → [srv-dev-2, srv-shared]（去前缀、跨分组去重）
+ok  - 双账户隔离：alice 清单不含 srv-dev-2，bob 清单不含 srv-dev-1
+ok  - 会话 cookie 透传给 MeshCentral 控制通道
+ok  - 同一 cookie 第二次调用走缓存（无新连接，结果一致）
+ok  - 不同 xid 重新取数（新连接；未知会话无节点 → []）
+ok  - 空节点回包 → []（不抛错）
+ok  - 会话被拒（action=close）→ 抛错
+ok  - 无 cookie → 抛错且未开控制通道
+ok  - 无 auth.user → 抛错
+ok  - MeshCentral 8 秒无应答 → 抛错（耗时约 8 秒，不挂起）
+ok  - MeshCentral 不可达（连接被拒）→ 抛错
+
+通过 15 / 15；失败 0

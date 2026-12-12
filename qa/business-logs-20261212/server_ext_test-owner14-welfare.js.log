@@ -1,0 +1,22 @@
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+✔ insufficient points do not write or issue (44.242893ms)
+✔ initial debit persistence failure does not issue or change points (1.493261ms)
+✔ successful grant commits debit and returns only masked key (1.775265ms)
+✔ known failed issuance refunds original debit and records same transaction (1.27884ms)
+✔ refund write failure keeps pending; later reconciliation refunds once without issuing again (1.322836ms)
+✔ settlement write failure after successful issue reconciles the same charged grant (1.182044ms)
+✔ uncertain authoritative lookup does not blindly refund; resolved lookup settles (1.263217ms)
+✔ restarted checkout with durable debit and no committed grant refunds, without issuing (1.050057ms)
+✔ malformed or cross-account pending record cannot cause a refund or new debit (0.786391ms)
+✔ real license write failure rolls back in-memory issuance; attempts against isolated disk are idempotent (12.269651ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 77.609588

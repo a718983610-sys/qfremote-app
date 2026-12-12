@@ -1,0 +1,21 @@
+ok  - U-1 指纹确定性：同输入同值、锁实例／设备不同则不同
+ok  - U-2 带信封存储：lookupEntry 返回完整条目（result＋binding），lookup 只返 result
+ok  - U-3 旧调用兼容：无 binding 存储写出 legacy 条目（binding null），lookup 仍可用
+ok  - U-4 先到先得：同一编号第二次存储返回 false、保留首次信封
+ok  - SEC-00 假通道就绪：GET /lock/devices → 200 两台机主设备
+ok  - SEC-01 非机主真实 opId 重放 → 409、无缓存内容泄露、无第二次操作
+ok  - SEC-02 非机主不存在 opId → 409，且与真实 opId 的拒绝响应逐字节一致（无 HIT/MISS 差异）
+ok  - SEC-03 原机主正常重放 → 200 replayed、lockState 与首次一致、带 completed_at、无第二次操作
+ok  - SEC-05 同账号双击并发：恰一次 200、恰一次真实操作、事后同编号可查询首次结果
+ok  - SEC-06a 相同 opId 换设备重放 → 409 operation-conflict、无缓存内容、目标设备零操作
+ok  - SEC-06b 相同 opId 换锁实例重放 → 409 operation-conflict、服务端记录仍 LOCKED
+ok  - SEC-07 归属转移后原机主重放 → 409、无缓存内容泄露
+ok  - SEC-08 新机主用旧机主 opId 重放 → 409、无缓存内容泄露
+ok  - SEC-09 注销／撤销后重放 → 封禁 403、会话撤销 401，均无缓存内容泄露
+ok  - SEC-10 旧记录缺失主体字段：无挑战重放 → 409 不泄露原文；新挑战走正常流程 → 新鲜结果、非重放
+ok  - SEC-11 归属台账不可用：重放 → 409、不泄露缓存内容（不回退免鉴权）
+ok  - SEC-12 历史 UNLOCKED 重放 → 409，服务端记录仍 LOCKED（新 lock_id）、设备仍锁定、无新操作
+ok  - X-1 台账文件直读（生产默认路径）：disable 200、重放 200 replayed
+ok  - SEC-04 原机主离线重放 → 200 replayed（假 MC 已关，设备不可达仍可重放）
+----
+test-lock-opstore-b: PASS 19 / FAIL 0

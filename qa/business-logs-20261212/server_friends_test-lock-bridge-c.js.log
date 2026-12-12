@@ -1,0 +1,11 @@
+ok  - C1 未登录 POST /lock/enable → 401
+ok  - C2 暂停守卫：POST /lock/enable → 503 维护文案
+ok  - C3 disable 缺 operationId → 409 operation-required
+ok  - C4 disable 缺 challenge → 409 challenge-required
+ok  - C5 disable 伪造 challenge → 409 challenge-invalid
+ok  - C6 通道故障时 GET /lock/challenge → 503 unreachable
+ok  - C7 通道故障时 GET /lock/devices → 200 空表
+ok  - C8 未知路由 → 404
+ok  - C9 本轮未产生锁记录文件（无设备交互即无记录）
+
+9 passed, 0 failed

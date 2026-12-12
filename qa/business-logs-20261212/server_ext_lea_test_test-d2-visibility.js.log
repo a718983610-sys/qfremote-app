@@ -1,0 +1,36 @@
+ok  - A1 rebind 清单内＋绑自己 → 200
+ok  - A2 rebind 清单内＋绑他人 → 403 归属拒绝
+ok  - A3 rebind 清单外 → 403 可见性拒绝
+ok  - A4 rebind 未注入可见性依赖 → 503 QFR_VISIBILITY_UNAVAILABLE
+ok  - A5 rebind 可见性查询抛错 → 503
+ok  - A6 rebind 可见性查询返回非数组 → 503
+ok  - A7 rebind 可见性清单为空 → 403（确认不可见，非 503）
+ok  - A8 rebind 清单内＋未知设备 → 404
+ok  - A9 rebind 裸 id 入参 → 200
+ok  - A10 rebind 清单裸 id＋入参全形 → 200
+ok  - A11 rebind 非站长代绑他人账号 → 403（先于可见性校验）
+ok  - A12 rebind 时 dep 收到会话账号 auth.user=alice
+ok  - A12 rebind 时 dep 收到 req 且 cookie 原样透传
+ok  - A13 审计：可见性 403 记 lea-rebind-denied/not-visible
+ok  - A13 审计：可见性 503 记 lea-rebind-denied/visibility-unavailable
+ok  - A14 rebind 通道不可达 → 503 QFR_VISIBILITY_UNAVAILABLE（不换绑）
+ok  - A14 审计：rebind 503 记 lea-rebind-denied/existence-unverifiable-channel-down
+ok  - B1 归属账号 Key（scope=DEV1）读本设备状态 → 200
+ok  - B2 他人 Key（scope=DEV1，DEV1 绑 alice）读状态 → 403
+ok  - B3 他人 Key（scope=DEV1）读吊销快照 → 403
+ok  - B4 他人 Key（scope=DEV2，DEV2 绑 bob）读状态 → 403
+ok  - B5 归属账号 Key（scope=DEV2）读本设备状态 → 200
+ok  - B6 scope 指向未绑定设备 → 403
+ok  - B7 无 scope 旧 Key＋归属匹配 → 200（兼容分支）
+ok  - B7 无 scope 旧 Key 读他人设备 → 403
+ok  - C1 attestation 清单内 → 200 且 account_id=会话账号
+ok  - C2 attestation 可见但绑他人 → 200（证明≠绑定，不做已绑他人检查）
+ok  - C3 attestation 清单外 → 403
+ok  - C4 attestation 未注入可见性依赖 → 503 QFR_VISIBILITY_UNAVAILABLE
+ok  - C5 attestation body 自报 account_id=bob 被忽略，仍签发 alice
+ok  - C6 attestation bob 会话＋DEV2 清单内 → 200 且 account_id=bob
+ok  - C7 审计：attestation 403 记 denied/not-visible
+ok  - D1 站长换绑他人设备 → 200
+ok  - D1 站长换绑后 bob 在 DEV2 上的旧 Key 被吊销
+
+通过 34 / 34；失败 0
