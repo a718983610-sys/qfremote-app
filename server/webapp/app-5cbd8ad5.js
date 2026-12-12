@@ -783,7 +783,7 @@ Views.home = async function (view) {
   pay.innerHTML =
     rowHtml('key', '我的密钥', lic.hasKey ? (esc(lic.planName || '') + ' · ' + esc(lic.maskedKey || '')) : '尚未激活', 'profile') +
     rowHtml('cart', '购买密钥', '1 日 2 元 / 7 日 6 元 / 30 日 9.9 元 / 永久 18 元', 'purchase') +
-    rowHtml('monitor', '设备名额', `电脑 ${lic.slots ? lic.slots.pc : 0} / ${lic.slots && lic.slots.pcMax ? lic.slots.pcMax : 2} · 手机 ${lic.slots ? lic.slots.mobile : 0} / ${lic.slots && lic.slots.mobileMax ? lic.slots.mobileMax : 2} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
+    rowHtml('monitor', '设备名额', `电脑 ${lic.slots ? lic.slots.pc : 0} / ${slotMaxText(lic.slots,'pcMax')} · 手机 ${lic.slots ? lic.slots.mobile : 0} / ${slotMaxText(lic.slots,'mobileMax')} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
     rowHtml('award', '积分与福利', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   bindDevRows(view);
@@ -5338,6 +5338,14 @@ Views.apikeys = async function (view) {
   };
 };
 
+/* 名额上限显示：服务端显式 null=Pro 不限；字段缺失才回退普通 2（终审改判 2026-12-13） */
+function slotMaxText(slots, key) {
+  if (slots && Object.prototype.hasOwnProperty.call(slots, key)) {
+    if (slots[key] === null) return '不限';
+    if (typeof slots[key] === 'number' && Number.isFinite(slots[key])) return Math.trunc(slots[key]);
+  }
+  return 2;
+}
 /* ================= 我的（我的账户） ================= */
 Views.profile = async function (view) {
   const lic = S.license || {};
@@ -5345,8 +5353,9 @@ Views.profile = async function (view) {
   const licExpiryMs = lic.keyExpiresMs || lic.trialExpiresMs || null;
   const licStatusCls = /过期|失效|封禁|冻结/.test(lic.displayStatus || '') ? 'err' : ((/试用/.test(lic.displayStatus || '') || /试用/.test(lic.planName || '')) ? 'warn' : (lic.hasKey ? 'ok' : 'off'));
   const licDotCls = licStatusCls === 'err' ? 'dot6 off' : (licStatusCls === 'warn' ? 'dot6 warn' : 'dot6');
-  const licPc = lic.slots ? (lic.slots.pc || 0) : 0, licPcMax = (lic.slots && lic.slots.pcMax) || 2;
-  const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = (lic.slots && lic.slots.mobileMax) || 2;
+  const licPc = lic.slots ? (lic.slots.pc || 0) : 0, licPcMax = slotMaxText(lic.slots, 'pcMax');
+  const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = slotMaxText(lic.slots, 'mobileMax');
+  const licSeatMax = (licPcMax === '不限' || licMoMax === '不限') ? '不限' : (licPcMax + licMoMax);
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
     <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
     <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
@@ -5363,7 +5372,7 @@ Views.profile = async function (view) {
       <tr><th>状态</th><td><span class="pill ${licStatusCls}"><span class="${licDotCls}"></span>${esc(lic.displayStatus || '—')}</span>${lic.remainText ? ' · ' + esc(lic.remainText) : ''}</td></tr>
       <tr><th>有效期</th><td>${licExpiryMs ? esc(fmtDate(licExpiryMs)) + '（CST）' : '—'}</td></tr>
       <tr><th>设备名额</th><td>电脑 ${licPc} / ${licPcMax} · 手机 ${licMo} / ${licMoMax}</td></tr>
-      <tr><th>席位（合计）</th><td>${licPc + licMo} / ${licPcMax + licMoMax}</td></tr>
+      <tr><th>席位（合计）</th><td>${licPc + licMo} / ${licSeatMax}</td></tr>
       <tr><th>网页版</th><td>${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}</td></tr>
       ${lic.everBanned ? '<tr><th>标记</th><td>该密钥曾被封禁（申诉恢复后保留此标记，不影响使用）</td></tr>' : ''}
       </table></div>

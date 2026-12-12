@@ -459,7 +459,7 @@
     document.getElementById('licRemain').textContent = me.remainText || '—';
     // 有效期：keyExpiresMs 为真实接口字段（/license/api/me），无则 —；本地时区 YYYY-MM-DD HH:mm
     document.getElementById('licExpire').textContent = (me.keyExpiresMs != null) ? fmtDT(me.keyExpiresMs) : '—';
-    document.getElementById('licSlots').textContent = '电脑 ' + (me.slotsPc || 0) + ' / ' + (me.slotsPcMax != null ? me.slotsPcMax : 2) + ' · 手机 ' + (me.slotsMobile || 0) + ' / ' + (me.slotsMobileMax != null ? me.slotsMobileMax : 1);
+    document.getElementById('licSlots').textContent = '电脑 ' + (me.slotsPc || 0) + ' / ' + (me.slotsPcMax === null ? '不限' : (me.slotsPcMax != null ? me.slotsPcMax : 2)) + ' · 手机 ' + (me.slotsMobile || 0) + ' / ' + (me.slotsMobileMax === null ? '不限' : (me.slotsMobileMax != null ? me.slotsMobileMax : 2));
     document.getElementById('licWeb').textContent = me.webEnabled ? '已开通' : '未开通（真实付费购买后开通）';
     const trial = document.getElementById('licTrial');
     if (me.trialText) { document.getElementById('licTrialText').textContent = me.trialText; trial.style.display = ''; }

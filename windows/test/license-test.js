@@ -193,6 +193,8 @@ const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !
     emptyRemain.slotsPcMax === 2 && emptyRemain.slotsMobileMax === 2);
   const customMax = lic.parseMe({ ok: true, slots: { pc: 2, pcMax: 3, mobile: 1, mobileMax: 2 } });
   ok('I4_parseMe_custom_max', customMax && customMax.slotsPcMax === 3 && customMax.slotsMobileMax === 2);
+  const pro = lic.parseMe({ ok: true, slots: { pc: 5, pcMax: null, mobile: 4, mobileMax: null } });
+  ok('I5_parseMe_pro_unlimited_null', pro && pro.slotsPcMax === null && pro.slotsMobileMax === null);
 }
 
 // ---------- J. licenseRemainText（serverRemainText 优先＋各兜底分支） ----------

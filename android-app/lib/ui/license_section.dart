@@ -5,6 +5,10 @@ import '../core/license.dart';
 import 'license_gate.dart';
 import 'theme.dart';
 
+/// 名额上限显示：null=Pro 不限；me 未加载才回退 2。
+String slotMaxText(LicenseMe? me, int? v) => me == null ? '2' : (v == null ? '不限' : '$v');
+String slotSeatMaxText(LicenseMe? me) => me == null ? '4' : ((me.slotsPcMax == null || me.slotsMobileMax == null) ? '不限' : '${me.slotsPcMax! + me.slotsMobileMax!}');
+
 /// 「付费与激活」区（2.3.1 阶段 D，「我的」原生页内，与网页正本同源展示）：
 /// 数据全走 /license/api/me（同源展示口径与网页首页一致）；取不到数据时
 /// 显示诚实错误态＋重试，绝不填假状态。含：试用提示条（TrialBar）、许可
@@ -211,7 +215,7 @@ class _LicenseSectionState extends State<LicenseSection> {
       '当前套餐：${me?.planName ?? '—'}',
       '密钥：${me?.maskedKey ?? '—'}',
       '剩余时长：${me != null ? licenseRemainText(me, DateTime.now().millisecondsSinceEpoch) : '—'}',
-      '设备名额：电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 2}',
+      '设备名额：电脑 ${me?.slotsPc ?? 0} / ${slotMaxText(me, me?.slotsPcMax)} · 手机 ${me?.slotsMobile ?? 0} / ${slotMaxText(me, me?.slotsMobileMax)}',
     ].join('\n');
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
@@ -335,9 +339,9 @@ class _LicenseSectionState extends State<LicenseSection> {
                         _kv('剩余时长',
                             me != null ? licenseRemainText(me, nowMs) : '—'),
                         _kv('设备名额',
-                            '电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 2}'),
+                            '电脑 ${me?.slotsPc ?? 0} / ${slotMaxText(me, me?.slotsPcMax)} · 手机 ${me?.slotsMobile ?? 0} / ${slotMaxText(me, me?.slotsMobileMax)}'),
                         _kv('设备名额（合计）',
-                            '${(me?.slotsPc ?? 0) + (me?.slotsMobile ?? 0)} / ${(me?.slotsPcMax ?? 2) + (me?.slotsMobileMax ?? 2)}'),
+                            '${(me?.slotsPc ?? 0) + (me?.slotsMobile ?? 0)} / ${slotSeatMaxText(me)}'),
                         _kv('网页版权益',
                             (me?.webEnabled ?? false)
                                 ? '已开通'

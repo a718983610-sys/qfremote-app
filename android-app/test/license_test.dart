@@ -349,6 +349,13 @@ void main() {
       expect(custom!.slotsPcMax, 3);
       expect(custom.slotsMobileMax, 2);
     });
+
+    test('Pro 显式 null 上限解析为不限（null），不回填 2', () {
+      final pro = LicenseMe.tryParse(
+          '{"ok":true,"slots":{"pc":5,"mobile":4,"pcMax":null,"mobileMax":null}}');
+      expect(pro!.slotsPcMax, isNull);
+      expect(pro.slotsMobileMax, isNull);
+    });
   });
 
   group('licenseRemainText 分支（服务端文案优先＋同序兜底）', () {
