@@ -40,6 +40,10 @@ function createOrdersCore(deps) {
   const file = path.join(dir, 'orders-pay.json');
   const shotsDir = path.join(dir, 'order-shots');
   try { fs.mkdirSync(shotsDir, { recursive: true, mode: 0o700 }); } catch (e) {}
+  // V2 到账核验钩子（server.js 装配 pay-verify-queue 时注入）：
+  // onProofSubmitted（提交凭证）、onProofMatched（台账命中标记）
+  let payVerifyHooks = null;
+  function setPayVerifyHooks(h) { payVerifyHooks = h && typeof h === 'object' ? h : null; }
 
   // ===== FIX-B1-3（2026-10-26）：台账加载失败处置 =====
   // 原实现：解析失败或缺 orders/orderNos 时静默回落近空台账，下一次 save()
@@ -448,7 +452,27 @@ function createOrdersCore(deps) {
     store.orderNos[orderNo] = { orderId: o.id, username, at: now }; // 提交即登记，防并发同号双兑
     save();
     log({ ev: 'pay-order-submitted', orderId: o.id, target: username, orderNoTail: orderNo.slice(-4) });
+    // V2 到账核验：凭证提交即入队对账（钩子失败只记日志，不影响提交结果）
+    if (payVerifyHooks && typeof payVerifyHooks.onProofSubmitted === 'function') {
+      try { payVerifyHooks.onProofSubmitted(o, now); } catch (e) { log({ ev: 'pay-hook-submitted-error', orderId: o.id, err: String(e && e.message) }); }
+    }
     return { ok: true, order: view(o, now) };
+  }
+
+  // V2 到账核验：台账命中标记（由 pay-verify-queue 在自动二审通过后调用；
+  // 幂等——已标记再调只回 changed:false，不重复触发钩子）。
+  function noteProofMatched(id, now) {
+    const sg = storeGuard(); if (sg) return sg;
+    const o = getRaw(id);
+    if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
+    if (o.proofMatchedAt) return { ok: true, changed: false };
+    o.proofMatchedAt = now;
+    save();
+    log({ ev: 'pay-proof-matched', orderId: o.id });
+    if (payVerifyHooks && typeof payVerifyHooks.onProofMatched === 'function') {
+      try { payVerifyHooks.onProofMatched(o, now); } catch (e) { log({ ev: 'pay-hook-matched-error', orderId: o.id, err: String(e && e.message) }); }
+    }
+    return { ok: true, changed: true };
   }
 
   // 双审裁定（助手一审与站长二审/后台共用同一入口；防双判：已裁定阶段再裁回 ALREADY_DECIDED）
@@ -599,6 +623,7 @@ function createOrdersCore(deps) {
     createOrder, listUser, getRaw, view, payViewData, switchMethod,
     cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent,
     shotPath, reviewHints, settleAll, fakeStatus, reopenForOwner,
+    setPayVerifyHooks, noteProofMatched, shotsDirOf: () => shotsDir, // V2 到账核验
   };
 }
 
