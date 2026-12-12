@@ -247,8 +247,10 @@ try {
   // A1：app.7z 改由 SEC_A1 校验通过后删（校验失败要从它重放），SEC_MAIN
   // 内解压失败仍是 IfErrors 紧跟、Abort 收尾。注意 SEC_MAIN 开头的 A1
   // 备份块也有一个 IfErrors 0 +2（读旧版本号），故从解压处起找后续那处。
+  // 解压失败分支现为 Call A1RestoreOldLea + Abort 两条，故 IfErrors 0 +3
+  // （+2 会只跳过 Call、Abort 无条件执行，2026-12-12 NSIS CI 实打抓出）。
   const extIdx = secMain.indexOf('Nsis7z::Extract');
-  const errIdx = secMain.indexOf('IfErrors 0 +2', extIdx);
+  const errIdx = secMain.indexOf('IfErrors 0 +3', extIdx);
   ok('G4-iferrors-right-after-extract',
     extIdx >= 0 && errIdx > extIdx &&
     secMain.indexOf('Abort "解压失败，请重新运行安装包。"', errIdx) > errIdx &&
