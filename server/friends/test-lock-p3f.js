@@ -33,15 +33,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ================= 假设备（两台） =================
 // node-1：v2 设备；node-2：旧 Go 设备（version 2.x，仍是 v1 协议）。
+// 真 RSA 设备公钥：enable 会把一次性密码用 devicePublicKey 做 OAEP 加密，
+// 假公钥必须是合法 PEM，否则加密抛错（503），arm 到不了设备。
+const fakeDevKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const fakeDevPubPem = fakeDevKeys.publicKey.export({ type: 'spki', format: 'pem' });
 const devices = {
-  'node-1': { mode: 'v2', version: '2.0.0', locked: true, revision: 1, boot_id: 'boot-1', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null, lockId: null },
-  'node-2': { mode: 'old', version: '2.0.3', locked: true, revision: 1, boot_id: 'boot-1', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null, lockId: null },
+  'node-1': { mode: 'v2', version: '2.0.0', locked: true, revision: 1, boot_id: 'boot-1', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null, pendingArm: null, pendingUpdate: null, lockId: null },
+  'node-2': { mode: 'old', version: '2.0.3', locked: true, revision: 1, boot_id: 'boot-1', events: [], inboxWrites: 0, applyCalls: 0, pendingDisarm: null, pendingArm: null, pendingUpdate: null, lockId: null },
 };
 function fakeStatus(nodeId) {
   const d = devices[nodeId];
   const base = {
     state: d.locked ? 'Locked' : 'Off',
     version: d.version,
+    devicePublicKey: fakeDevPubPem,
     ownerUsername: 'alice',
     updatedAt: new Date().toISOString(),
     lastEvents: d.events.slice(),
@@ -82,6 +87,8 @@ async function startFakeMc() {
             try {
               const env = JSON.parse(Buffer.from(mm[1], 'base64').toString('utf8'));
               if (env.op === 'disarm') d.pendingDisarm = env.id;
+              if (env.op === 'arm') d.pendingArm = env.id;
+              if (env.op === 'update') d.pendingUpdate = { id: env.id, version: env.update && env.update.version };
             } catch (e) { /* 非信封写入不处理 */ }
           }
           result = '';
@@ -104,6 +111,16 @@ async function startFakeMc() {
               d.revision += 2;
               d.events.push({ ts: new Date().toISOString(), ev: 'disarm', fields: { by: 'owner', lockId: d.lockId } });
               d.pendingDisarm = null;
+            }
+            // 2026-12-13 站长令：暂停解除后 arm/update 信封走真实路径，假设备补齐语义。
+            if (d.pendingArm) {
+              d.locked = true;
+              d.events.push({ ts: new Date().toISOString(), ev: 'arm', fields: { armId: d.pendingArm, by: 'owner' } });
+              d.pendingArm = null;
+            }
+            if (d.pendingUpdate) {
+              d.version = d.pendingUpdate.version;
+              d.pendingUpdate = null;
             }
           } else { // old Go：事件只有 {by}，无 lockId（时间窗口兜底）
             if (d.pendingDisarm) {
@@ -217,6 +234,8 @@ function resetScenario(b, nodeId, opts) {
   d.inboxWrites = 0;
   d.applyCalls = 0;
   d.pendingDisarm = null;
+  d.pendingArm = null;
+  d.pendingUpdate = null;
   if (o.boot_id) d.boot_id = o.boot_id;
   scenSeq++;
   const rec = S.createLockRecord({
@@ -464,41 +483,54 @@ async function disableFlow(b, nodeId, opts) {
     !('actual_state' in fakeStatus('node-2')) && fakeStatus('node-2').version.split('.')[0] === '2'
     && ('actual_state' in fakeStatus('node-1')));
 
-  // ================= D. 暂停守卫 =================
-  const updBody = { id: 'node-1', update: { version: '9.9.9', url: 'https://example.com/x.zip', sha256: 'a'.repeat(64) } };
+  // ================= D. 暂停解除后的真实行为（站长令 2026-12-13） =================
+  const updBody = { id: 'node-1', update: { version: '9.9.9', url: 'https://app.qfremote.top/lock/update/x.zip', sha256: 'a'.repeat(64) } };
   resetScenario(b1, 'node-1');
   let dr = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('F-D1 暂停守卫：普通用户 enable → 503、0 副作用',
-    dr.status === 503 && devices['node-1'].inboxWrites === 0 && devices['node-1'].applyCalls === 0 && devices['node-1'].locked === true);
+  t('F-D1 暂停解除：机主 enable 于已锁设备 → 409 alreadyLocked、0 副作用',
+    dr.status === 409 && dr.json && dr.json.error === '这台电脑已处于锁定状态。'
+    && devices['node-1'].inboxWrites === 0 && devices['node-1'].applyCalls === 0 && devices['node-1'].locked === true);
   dr = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  t('F-D2 暂停守卫：普通用户 update → 503 lock-remediation-paused、0 副作用',
-    dr.status === 503 && dr.json && dr.json.code === 'lock-remediation-paused'
-    && devices['node-1'].inboxWrites === 0 && devices['node-1'].applyCalls === 0 && devices['node-1'].version === '2.0.0');
+  t('F-D2 暂停解除：机主 update → 200、信封投递与 apply 生效、版本升到 9.9.9',
+    dr.status === 200 && dr.json && dr.json.ok === true
+    && devices['node-1'].inboxWrites >= 1 && devices['node-1'].applyCalls >= 1 && devices['node-1'].version === '9.9.9');
+  // 机主 enable 于未锁设备 → 真实 arm：200、锁定生效（arm 事件回执对账）
+  // 注：先 force=1 刷新状态缓存（真实前端同款「重新加载」），否则 15 秒
+  // 快照仍是旧 Locked，enable 会误走 409 alreadyLocked。
+  resetScenario(b1, 'node-1', { locked: false });
+  await call(b1, 'GET', '/lock/devices?force=1', undefined, COOKIE_A);
+  dr = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
+  t('F-D2b 暂停解除：机主 enable 于未锁设备 → 200、arm 信封生效（locked=true）',
+    dr.status === 200 && dr.json && dr.json.ok === true
+    && devices['node-1'].inboxWrites >= 1 && devices['node-1'].applyCalls >= 1 && devices['node-1'].locked === true);
+  resetScenario(b1, 'node-1');
   siteAdminUser = '718983610'; currentUser = '718983610';
   dr = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_ADMIN);
-  const d3a = dr.status === 503 && devices['node-1'].inboxWrites === 0;
+  const d3a = dr.status === 403 && devices['node-1'].inboxWrites === 0 && devices['node-1'].applyCalls === 0;
   dr = await call(b1, 'POST', '/lock/update', updBody, COOKIE_ADMIN);
-  const d3b = dr.status === 503 && dr.json && dr.json.code === 'lock-remediation-paused' && devices['node-1'].inboxWrites === 0;
+  const d3b = dr.status === 403 && devices['node-1'].inboxWrites === 0 && devices['node-1'].applyCalls === 0;
   currentUser = 'alice'; siteAdminUser = null;
-  t('F-D3 暂停守卫：站长账号 enable/update 暂停期仍拒绝（无白名单例外）', d3a && d3b);
+  t('F-D3 暂停解除：站长（非机主）enable/update → 403 机主核对拒绝、0 副作用', d3a && d3b);
+  // 同版本重试 update → 409 notNewer，不重复投递；enable 重试 → 409 alreadyLocked。
+  const beforeInbox = devices['node-1'].inboxWrites, beforeApply = devices['node-1'].applyCalls;
   dr = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  dr = await call(b1, 'POST', '/lock/update', updBody, COOKIE_A);
-  await sleep(1500);
+  const d4u = dr.status === 409 && devices['node-1'].inboxWrites === beforeInbox && devices['node-1'].applyCalls === beforeApply;
   dr = await call(b1, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  t('F-D4 暂停守卫：重试 update/enable＋静置 1.5 秒仍 0 副作用（无后台任务偷跑）',
-    dr.status === 503 && devices['node-1'].inboxWrites === 0 && devices['node-1'].applyCalls === 0 && devices['node-1'].locked === true);
-  // D5：重启后仍有效——新桥实例（同一记录文件）enable/update 仍 503，记录从文件重载。
+  const d4e = dr.status === 409 && devices['node-1'].inboxWrites === beforeInbox && devices['node-1'].applyCalls === beforeApply && devices['node-1'].locked === true;
+  t('F-D4 暂停解除：update 同版本重试 409 notNewer／enable 重试 409 alreadyLocked、均 0 新副作用', d4u && d4e);
+  // D5：重启后真实行为保持——新桥实例（同一记录文件）enable 409、update 真实投递成功，记录从文件重载。
   const d5before = recOf(b1, 'node-1');
   const b2 = makeBridge(mcPort, { tmp: tmp1, lockRecordsPath: path.join(tmp1, 'lock-records.json') }).bridge;
   const d5rec = b2._stores.lockRecordStore.get('node-1');
   const d5r1 = await call(b2, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' }, COOKIE_A);
-  const d5r2 = await call(b2, 'POST', '/lock/update', updBody, COOKIE_A);
-  t('F-D5 暂停守卫：重启（新桥实例）后 enable/update 仍 503，锁记录从文件重载一致',
-    d5r1.status === 503 && d5r2.status === 503 && d5r2.json && d5r2.json.code === 'lock-remediation-paused'
+  const d5updBody = { id: 'node-1', update: { version: '9.9.10', url: 'https://app.qfremote.top/lock/update/y.zip', sha256: 'b'.repeat(64) } };
+  const d5r2 = await call(b2, 'POST', '/lock/update', d5updBody, COOKIE_A);
+  t('F-D5 暂停解除：重启（新桥实例）后 enable 409／update 真实投递成功（版本 9.9.10），锁记录从文件重载一致',
+    d5r1.status === 409 && d5r2.status === 200 && devices['node-1'].version === '9.9.10'
     && d5rec && d5rec.lock_id === d5before.lock_id && d5rec.revision === d5before.revision && d5rec.actual_state === d5before.actual_state,
     JSON.stringify({ before: d5before && d5before.actual_state, after: d5rec && d5rec.actual_state }));
   dr = await call(b1, 'GET', '/lock/devices?force=1', undefined, COOKIE_A);
-  t('F-D6 暂停守卫：只读诊断 GET /lock/devices 正常可用（200）', dr.status === 200 && Array.isArray(dr.json.devices));
+  t('F-D6 暂停解除：只读诊断 GET /lock/devices 正常可用（200）', dr.status === 200 && Array.isArray(dr.json.devices));
 
   // ================= E. 鉴权负向 =================
   // E1：未登录 → 401（enable／disable 均不泄露暂停信息）。

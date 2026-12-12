@@ -1,7 +1,7 @@
 'use strict';
 /*
  * C 线 · lock-bridge HTTP 烟囱测试（沙箱实跑，不碰生产服务、不连 MeshCentral）
- * 覆盖：① 暂停守卫 POST /lock/enable 一律 503 维护文案（阶段 1 守卫原样保留）；
+ * 覆盖：① 暂停已解除（站长令 2026-12-13），enable/update 走真实业务路径、不再 503 维护文案；
  * ② 未登录 401；③ /lock/disable 提交前校验顺序（operationId → 幂等重放 →
  * 挑战缺失／无效），全程不依赖设备在线；④ /lock/devices 读路径在通道
  * 故障时仍 200 回空表。
@@ -89,10 +89,11 @@ async function call(bridge, method, url, bodyObj) {
   let r = await call(bridge, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' });
   t('C1 未登录 POST /lock/enable → 401', r.status === 401 && r.json && r.json.error === '请先登录。', r);
 
-  // 2. 暂停守卫：已登录也一律 503 维护文案（不走到设备读取）
+  // 2. 暂停已解除：enable 走真实路径，通道故障时报 503 unreachable（说明已越过原暂停守卫、走到设备读取）
   currentUser = 'alice';
   r = await call(bridge, 'POST', '/lock/enable', { id: 'node-1', password: 'abcd1234' });
-  t('C2 暂停守卫：POST /lock/enable → 503 维护文案', r.status === 503 && r.json && r.json.error === '隐私锁功能正在维护，暂时无法开启新的锁定。已锁定的设备仍可正常关闭。', r);
+  t('C2 暂停解除后 enable 走真实路径：通道故障 → 503 unreachable（非维护文案）',
+    r.status === 503 && r.json && r.json.error === '暂时无法连接这台电脑，请确认设备在线后重试。', r);
 
   // 3. disable 缺 operationId → 409 operation-required（设备离线也不影响此判定）
   r = await call(bridge, 'POST', '/lock/disable', { id: 'node-1' });
