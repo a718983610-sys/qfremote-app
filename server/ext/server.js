@@ -2460,14 +2460,16 @@ const server = http.createServer(async (req, res) => {
     // 品牌付款卡与示例图（#21 资产：pay-cards 终版 8 张＋示例图 v5，部署于 EXT_ASSETS_DIR）
     const cardM = p.match(/^\/license\/pay-cards\/(pay-(?:wechat|alipay)-(?:2|6|9\.9|18)\.png)$/);
     if (req.method === 'GET' && cardM) {
-      const fp = path.join(EXT_ASSETS_DIR, 'pay-cards', cardM[1]);
+      let fp = path.join(EXT_ASSETS_DIR, 'pay-cards', cardM[1]);
+      if (!fs.existsSync(fp)) fp = path.join(__dirname, 'assets', 'pay-cards', cardM[1]); // 仓内资产兜底，部署未同步 EXT_ASSETS_DIR 时不 404
       if (!fs.existsSync(fp)) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
       const buf = fs.readFileSync(fp);
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
       return res.end(buf);
     }
     if (req.method === 'GET' && p === '/license/assets/pay-example.jpg') {
-      const fp = path.join(EXT_ASSETS_DIR, 'pay-example.jpg');
+      let fp = path.join(EXT_ASSETS_DIR, 'pay-example.jpg');
+      if (!fs.existsSync(fp)) fp = path.join(__dirname, 'assets', 'pay-example.jpg'); // 仓内资产兜底（pay-example.jpg 随仓，289,492 B）
       if (!fs.existsSync(fp)) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
       const buf = fs.readFileSync(fp);
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
