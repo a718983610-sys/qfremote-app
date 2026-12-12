@@ -66,8 +66,15 @@ for (const nsi of ['windows/installer.nsi', 'windows/installer-outer.nsi']) {
   try { text = read(nsi); } catch (e) { bad(nsi, '文件缺失'); continue; }
   const m = text.match(/VIProductVersion\s+"([^"]+)"/);
   const expect = ver.version + '.0';
-  if (m && m[1] === expect) ok(nsi + ' VIProductVersion', m[1]);
-  else bad(nsi + ' VIProductVersion', '为 ' + (m ? m[1] : '未解析到') + '，期望 ' + expect);
+  // NSIS 变量展开：VIProductVersion "${BUILD_VERSION}.0" 按文件内
+  // !define BUILD_VERSION "x.y.z" 默认值展开后再比对（注入值由构建统一）。
+  let got = m ? m[1] : null;
+  if (got && got.includes('${BUILD_VERSION}')) {
+    const dm2 = text.match(/!define\s+BUILD_VERSION\s+"([^"]+)"/);
+    if (dm2) got = got.replace('${BUILD_VERSION}', dm2[1]);
+  }
+  if (got === expect) ok(nsi + ' VIProductVersion', got);
+  else bad(nsi + ' VIProductVersion', '为 ' + (got || '未解析到') + '，期望 ' + expect);
 }
 
 // 5. windows/build-info.json（如已生成）
