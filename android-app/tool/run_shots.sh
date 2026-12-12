@@ -2,8 +2,8 @@
 # QFRemote 安卓截图 + 看护实测（GitHub Ubuntu 模拟器里跑）。
 # 前置（工作流已完成）：正式包在 prod/、测试 debug 包已编译、夹具服务器已在 8791 端口运行。
 # 产出 shots/*.png 与日志；最后做断言：会话页自动点恰好 1 次、登录页 0 次。
-set -u
-ADB="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb"
+set -eu
+ADB="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}/platform-tools/adb"
 PKG=com.qfremote.android
 mkdir -p shots
 FAIL=0
@@ -15,6 +15,10 @@ for i in $(seq 1 60); do
   sleep 2
 done
 sleep 8
+# Keep external browser startup UI out of fixture screenshots. The app's
+# debug-only fixture policy still has to keep navigation in the WebView.
+"$ADB" shell am broadcast -a com.android.chrome.SET_COMMAND_LINE --es args --disable-fre > /dev/null 2>&1 || true
+"$ADB" shell pm disable-user --user 0 com.android.chrome > /dev/null 2>&1 || true
 # 关掉「后台应用 ANR 弹窗」并重启一次桌面进程：桌面在开机高负载时 ANR 后，
 # 它的系统框会一直挂在所有截图上（点 Wait 坐标不可靠，直接从源头掐掉）
 "$ADB" shell settings put global anr_show_background_dialogs 0 > /dev/null 2>&1
@@ -42,7 +46,7 @@ dismiss_anr() {
 }
 
 shot() { dismiss_anr; "$ADB" exec-out screencap -p > "shots/$1" 2>/dev/null; echo "shot $1 ($(wc -c < "shots/$1") bytes)"; }
-ctl() { curl -s "http://127.0.0.1:8791/ctl/$1" > /dev/null; }
+ctl() { curl -fsS "http://127.0.0.1:8791/ctl/$1" > /dev/null; }
 launch() {
   "$ADB" shell am force-stop $PKG > /dev/null 2>&1
   "$ADB" shell am start -n $PKG/$PKG.MainActivity > /dev/null 2>&1
@@ -92,6 +96,14 @@ launch; sleep 10; shot 05-login-page.png
 "$ADB" logcat -d > shots/logcat-login.txt 2>/dev/null
 LOGIN_CLICKS=$(grep -c "QFWATCHDOG clicked" shots/logcat-login.txt || true)
 echo "login clicks=$LOGIN_CLICKS"
+curl -fsS "http://127.0.0.1:8791/assertions" > shots/fixture-assertions.json
+python3 - <<'PY'
+import json
+with open('shots/fixture-assertions.json') as stream:
+    counts = json.load(stream)
+assert counts == {"session_clicks": 1, "login_clicks": 0}, counts
+print("fixture DOM click assertions PASS", counts)
+PY
 
 echo "=== P4 更新提醒（会话内只提醒：徽标+一条提示） ==="
 ctl fake-on

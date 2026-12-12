@@ -12,6 +12,8 @@
 ///   直达，不再二次登录。
 library;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 const String kServerHost = 'app.qfremote.top';
 const int kServerPort = 443;
 const String kServerOrigin = 'https://$kServerHost';
@@ -93,9 +95,9 @@ String get kTrustedOrigin {
 
 /// 仅测试用：设置后 WebView 改为加载该地址（看护假页面实测用），
 /// 生产构建没有这个 define，恒为空、功能不生效。
-String get kTestUrl => _testUrlOverride;
+String get kTestUrl => kDebugMode ? _testUrlOverride : '';
 
-bool get kHasTestUrl => _testUrlOverride.isNotEmpty;
+bool get kHasTestUrl => kTestUrl.isNotEmpty;
 
 /// 官方 APK 包名（更新器装前验签的期望值，VM-02）。
 const String kExpectedApkPackageName = 'com.qfremote.android';

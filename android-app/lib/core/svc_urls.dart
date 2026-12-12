@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/probe.dart' show trustedHttpClient;
 
 import 'constants.dart';
+import 'test_fixture.dart';
 
 /// 服务地址单点收口（2.2.0）：所有入口（好友/论坛/注册/积分/管理）只许从这里取地址。
 ///
@@ -16,6 +18,16 @@ import 'constants.dart';
 /// /friends），不走 product.json 的通道地址；SSO 口径不动（与控制台同
 /// WebView、同会话 cookie）。
 class SvcUrls {
+  /// Navigation-only exception for the debug emulator fixture. Service trust
+  /// and logout/cookie ownership continue to use isOwnOrigin.
+  bool isAllowedWebViewNavigation(String? url) =>
+      isOwnOrigin(url) ||
+      isDebugFixtureNavigation(
+        url,
+        debugBuild: kDebugMode,
+        testUrl: kTestUrl,
+      );
+
   SvcUrls._();
 
   static final SvcUrls instance = SvcUrls._();

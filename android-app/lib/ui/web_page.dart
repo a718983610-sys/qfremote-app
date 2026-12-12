@@ -177,7 +177,7 @@ class _ShellWebPageState extends State<ShellWebPage> {
                   return NavigationActionPolicy.CANCEL;
                 }
                 // 外站链接走系统浏览器，不在壳内打开（B19）。
-                if (!SvcUrls.instance.isOwnOrigin(u.toString())) {
+                if (!SvcUrls.instance.isAllowedWebViewNavigation(u.toString())) {
                   unawaited(_openExternal(Uri.parse(u.toString())));
                   return NavigationActionPolicy.CANCEL;
                 }

@@ -67,6 +67,8 @@ jobs:
         working-directory: android-app
         run: |
           flutter pub get
+          flutter analyze --no-pub
+          flutter test test/test_fixture_test.dart test/svc_urls_test.dart test/watchdog_core_test.dart
           flutter build apk --debug \
             --dart-define=QF_TEST_URL=http://10.0.2.2:8791/start.html \
             --dart-define=QF_RELEASE_URL=http://10.0.2.2:8791/release.json

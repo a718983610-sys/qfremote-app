@@ -4,14 +4,17 @@
 <body style="font-family:sans-serif;background:#16283f;color:#dfe9f7;">
   <h3>登录（模拟页，含诱饵元素）</h3>
   <div>状态：<span>已断线</span></div>
-  <p><button id="btn">连接</button></p>
-  <form>
+  <div class="qf-session-layer"><p><button id="btn" data-act="retry">重试</button></p></div>
+  <form id="loginpanel">
     <label>账号 <input type="text"></label><br>
     <label>密码 <input type="password"></label>
   </form>
 <script>
   window.__clicks = 0;
-  document.getElementById('btn').addEventListener('click', function () { window.__clicks++; });
+  document.getElementById('btn').addEventListener('click', function () {
+    window.__clicks++;
+    fetch('/clicked?kind=login').catch(function () {});
+  });
 </script>
 </body>
 </html>

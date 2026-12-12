@@ -1685,7 +1685,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ) async {
     final u = action.request.url;
     if (u != null && (u.scheme == 'http' || u.scheme == 'https')) {
-      if (!SvcUrls.instance.isOwnOrigin(u.toString())) {
+      if (!SvcUrls.instance.isAllowedWebViewNavigation(u.toString())) {
         try {
           await launchUrl(
             Uri.parse(u.toString()),
@@ -1780,7 +1780,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _noteManualLogout();
     }
     if (url.scheme == 'http' || url.scheme == 'https') {
-      if (!SvcUrls.instance.isOwnOrigin(url.toString())) {
+      if (!SvcUrls.instance.isAllowedWebViewNavigation(url.toString())) {
         try {
           await launchUrl(
             Uri.parse(url.toString()),
@@ -5128,9 +5128,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                           if (url.scheme == 'http' ||
                                               url.scheme == 'https') {
                                             // B19：外站链接走系统浏览器，不在壳内打开。
-                                            if (!SvcUrls.instance.isOwnOrigin(
-                                              url.toString(),
-                                            )) {
+                                            if (!SvcUrls.instance
+                                                .isAllowedWebViewNavigation(
+                                                  url.toString(),
+                                                )) {
                                               try {
                                                 await launchUrl(
                                                   Uri.parse(url.toString()),

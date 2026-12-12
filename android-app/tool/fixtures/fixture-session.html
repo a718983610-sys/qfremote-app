@@ -3,16 +3,22 @@
 <head><meta charset="utf-8"><title>模拟：桌面会话</title></head>
 <body style="font-family:sans-serif;background:#16283f;color:#dfe9f7;">
   <h3>远程桌面（模拟页）</h3>
-  <div>状态：<span id="st">已断线</span></div>
-  <p><button id="btn">连接</button></p>
+  <div class="qf-session-layer">
+    <div id="qfMask">状态：<span id="st">已断线</span>
+      <p><button id="btn" data-act="retry">重试</button></p>
+    </div>
+    <canvas id="Desk" width="640" height="360" style="display:none"></canvas>
+  </div>
 <script>
   window.__clicks = 0;
   document.getElementById('btn').addEventListener('click', function () {
     window.__clicks++;
+    fetch('/clicked?kind=session').catch(function () {});
     document.getElementById('st').textContent = '正在连接';
     document.getElementById('btn').style.display = 'none';
     setTimeout(function () {
       document.getElementById('st').textContent = '已连接';
+      document.getElementById('Desk').style.display = 'block';
     }, 900);
   });
 </script>
