@@ -22,7 +22,7 @@ test.afterAll(async () => { await new Promise((r) => server.close(r)); });
 
 const fulfill = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
 async function signedIn(page) {
-  await page.addInitScript(() => localStorage.setItem('qf-console-cache', JSON.stringify({ user: 'test', displayName: 'Test' })));
+  await page.addInitScript(() => localStorage.setItem('qf-console-cache', JSON.stringify({ user: 'test', displayName: 'Test', at: Date.now() })));
   await page.route('**/api/**', (r) => fulfill(r, { ok: false }));
   await page.route('**/license/api/me', (r) => fulfill(r, { ok: true, username: 'test', hasKey: true, webEnabled: true }));
   await page.route('**/home/api/stats', (r) => fulfill(r, { ok: true, displayName: 'Test', isAdmin: false, devices: [] }));
@@ -114,14 +114,16 @@ test('switching conversations keeps separate in-memory drafts', async ({ page })
 });
 
 /* QFR-WEB-244-R02 QA02：真实按钮/键盘交互，不只调用内部导航函数 */
-test('QA drawer: real burger, menu item keeps open, scrim and Escape close at 390px', async ({ page }) => {
+test('QA drawer: real burger, menu item auto-closes, scrim and Escape close at 390px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await signedIn(page);
   await page.locator('#burgerBtn').click();
   await expect(page.locator('#drawer')).toHaveClass(/open/);
   await expect(page.locator('#burgerBtn')).toHaveAttribute('aria-expanded', 'true');
   await page.locator('#drawer [data-nav="devices"]').click();
   await expect(page.locator('#view h1')).toContainText('设备');
-  await expect(page.locator('#drawer')).toHaveClass(/open/); // 历史规格：点项不自动收起
+  await expect(page.locator('#drawer')).not.toHaveClass(/open/); // 第三轮站长改令：移动端点选自动收起
+  await page.locator('#burgerBtn').click();
+  await expect(page.locator('#drawer')).toHaveClass(/open/);
   await page.locator('#drawerScrim').click({ position: { x: 380, y: 400 } });
   await expect(page.locator('#drawer')).not.toHaveClass(/open/);
   await page.locator('#burgerBtn').click();

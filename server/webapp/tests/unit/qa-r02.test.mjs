@@ -40,11 +40,11 @@ test('QA drawer: desktop breakpoint refuses to open (D03)', (t) => {
   assert.equal(run('drawerOpen'), false);
 });
 
-test('QA drawer: menu item click keeps drawer open, outside click closes (historical spec)', (t) => {
+test('QA drawer: inside click does not close via outside handler, outside click closes', (t) => {
   const { w, run } = loadApp(t); const d = shell(run, w);
   run('setDrawer(true)');
   d.querySelector('#drawer [data-nav="devices"]').click();
-  assert.equal(run('drawerOpen'), true); // 点项不自动收起
+  assert.equal(run('drawerOpen'), true); // 桩内无导航处理器；移动端点选自动收起由 e2e 真实点击覆盖
   d.getElementById('view').click();
   assert.equal(run('drawerOpen'), false); // 点正文外侧收起
 });

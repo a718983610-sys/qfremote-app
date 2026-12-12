@@ -6351,6 +6351,10 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
       else if ((!_bootHadLic && S.license) || (!_bootHadStats && S.stats) || S.user !== _bootUser) render();
     }).catch(() => showAuth('login'));   // P2-4 异常落登录表单不空白
   } else {
-    const bootGen = S.sessGen; checkSession(true).then(ok => { if (bootGen !== S.sessGen || document.getElementById('loginForm') || document.getElementById('regForm')) return; if (ok) { location.hash = '#home'; showShell(); } else showAuth('login'); }).catch(() => { if (bootGen === S.sessGen && !document.getElementById('loginForm')) showAuth('login'); });   // P2-4
+    // P0-J：匿名冷启动不得用 sessGen 相等作完成守卫——checkSession 的 401 分支与新建身份成功分支都会 sessGen++，
+    // 旧 bootGen 守卫会把本次结果误判迟到，showAuth/showShell 均不执行，永久卡「正在加载控制台」。
+    // 改以界面是否已被处置（authRoot/shellRoot 已显，如 gate/login/register/壳）+ 当前 auth 状态判定。
+    const _bootSettled = () => { const a = document.getElementById('authRoot'), sh = document.getElementById('shellRoot'); return !!((a && !a.hidden) || (sh && !sh.hidden)); };
+    checkSession(true).then(ok => { if (_bootSettled()) return; if (ok && S.auth === 'in') { location.hash = '#home'; showShell(); } else if (S.auth !== 'in' && !BanLock.active()) showAuth('login'); }).catch(() => { if (!_bootSettled() && S.auth !== 'in' && !BanLock.active()) showAuth('login'); });   // P2-4 异常落登录表单
   }
 })();
