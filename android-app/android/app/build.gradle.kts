@@ -1,3 +1,4 @@
+import qfremote.build.AppArtifactPolicy
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -16,7 +17,7 @@ plugins {
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
 val releaseSigningComplete = keystorePropertiesFile.exists() &&
@@ -24,13 +25,13 @@ val releaseSigningComplete = keystorePropertiesFile.exists() &&
         !keystoreProperties.getProperty(it).isNullOrBlank()
     } && rootProject.file("app").resolve(keystoreProperties.getProperty("storeFile", "")).isFile
 
-gradle.taskGraph.whenReady {
-    if (allTasks.any { it.project == project && it.name.contains("Release") }) {
-        // 无条件抛错门：签名不完整即拒绝构建，任何环境变量都不能绕过。
-        if (!releaseSigningComplete) {
-            throw GradleException("Release signing is missing or incomplete; refusing a debug-signed release artifact. Release builds require a complete release signing configuration (key.properties + keystore); no environment variable can override this.")
-        }
-    }
+// The official release workflow is the only signing-input route. Reject the
+// alternate AGP injected signing inputs; do not resolve or log their values.
+if (listOf("store.file", "store.password", "key.alias", "key.password",
+           "store.type", "v1-enabled", "v2-enabled").any {
+        providers.gradleProperty("android.injected.signing.$it").isPresent
+    }) {
+    throw GradleException("Injected Android signing properties are not accepted.")
 }
 
 android {
@@ -68,12 +69,61 @@ android {
 
     buildTypes {
         release {
-            // 不再回退 debug 签名：release 构建类型只用正式签名。签名不完整时
-            // 上方的 taskGraph 门已抛错、构建失败，不会走到这里。注意不能在
-            // 这里直接 throw——配置期抛错会连 --debug 构建一起毒死；拦截点
-            // 是 taskGraph（仅 Release 任务在图时生效）＋ release-gate 的
-            // 产物签名复核。
+            // No fallback: only the release configuration may be selected.
             signingConfig = signingConfigs.getByName("release")
+        }
+        create("unsigned") {
+            initWith(getByName("release"))
+            signingConfig = null
+            matchingFallbacks.clear()
+            matchingFallbacks.add("release")
+        }
+    }
+}
+
+// Enforce the actual AGP variant, before its output tasks exist. A build
+// with incomplete credentials cannot produce a release APK or bundle, even
+// when invoked via an aggregate, a mixed graph or a task abbreviation.
+androidComponents {
+    beforeVariants(selector().all()) { v ->
+        val type = v.buildType
+        if (type == null) {
+            v.enable = false
+        } else {
+            val declared = android.buildTypes.getByName(type)
+            v.enable = v.enable && AppArtifactPolicy.enabled(
+                v.name, type, v.productFlavors.isNotEmpty(), declared.isDebuggable,
+                declared.signingConfig?.name, releaseSigningComplete)
+        }
+    }
+}
+// A generic packaging command must not appear to build a complete product
+// when the release variant is disabled. An explicitly requested release
+// task cannot exist without its enabled variant.
+gradle.taskGraph.whenReady {
+    if (!releaseSigningComplete && allTasks.any {
+            it.project.path == project.path && AppArtifactPolicy.aggregate(it.name)
+        }) {
+        throw GradleException("Release signing is incomplete; aggregate packaging refused.")
+    }
+}
+
+
+// Flutter 3.47.8 copies the app's shrinker setting to newly created library
+// variants. A library must deliver its registered entry point to the final
+// app shrinker, which has the complete graph. Only these locked plugins'
+// unsigned intermediates change; release, debug and application R8 do not.
+val unsignedPluginModules = setOf(
+    ":flutter_inappwebview_android", ":flutter_secure_storage", ":open_filex",
+    ":package_info_plus", ":path_provider_android", ":shared_preferences_android",
+    ":sqlite3_flutter_libs", ":url_launcher_android"
+)
+rootProject.subprojects.filter { it.path in unsignedPluginModules }.forEach { library ->
+    library.pluginManager.withPlugin("com.android.library") {
+        val components = library.extensions.getByType(
+            com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java)
+        components.finalizeDsl { dsl ->
+            dsl.buildTypes.getByName("unsigned").isMinifyEnabled = false
         }
     }
 }

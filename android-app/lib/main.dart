@@ -15,6 +15,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app/background/background_controller.dart';
 import 'app/boot.dart';
 import 'app/services.dart';
+import 'app/device_account_binding.dart';
+import 'app/permissions/permission_service.dart';
+import 'app/background/visible_session_feedback.dart';
 import 'app/session/session_coordinator.dart';
 import 'app/permissions/notification_permission_flow.dart';
 import 'app/permissions/qf_bridge_permission_service.dart';
@@ -349,7 +352,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Duration? _serverClockOffset;
 
   /// 屏幕常亮当前是否已开（B9）：退出会话/切后台时清。
-  bool _keepScreenOnActive = false;
+  late final _sessionFeedback = VisibleSessionFeedback(
+    screen: (on) async { await NativeChannels.setKeepScreenOn(on); },
+    permission: _ensureSessionNotificationPermission,
+    startNotice: () async {
+      final bg = _bgTier;
+      if (bg != null) { await bg.onSessionStarted('正在远程会话'); }
+      else { await QfBridge.startSessionForeground('正在远程会话'); }
+    },
+    stopNotice: () async {
+      final bg = _bgTier;
+      if (bg != null) { await bg.onSessionEnded(); }
+      else { await QfBridge.stopSessionForeground(); }
+    },
+  );
 
   /// A-03 接线（R1）：会话启动时通知权限申请编排（本轮只提示一次，
   /// 见 notification_permission_flow.dart）。
@@ -458,11 +474,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         cookieProvider: _consoleCookieHeader,
       );
 
-  /// 第 2 轮 #2：原生设备列表 ViewModel（Services 构建成功后创建一次，
-  /// 随 Services 生命周期；退出登录不清——同一库连接由下个账号复用，
-  /// 流会自动吐空列表再吐新账号数据）。
-  /// 为空＝Services 未构建（降级启动），设备槽回落 WebView 控制台。
-  DeviceListViewModel? _deviceListViewModel;
+  late final _deviceAccount = DeviceAccountBinding(
+    open: (owner) => DeviceAccountBinding.openForOwner(owner,
+        _servicesHolder.services?.apiBaseUrl ?? SvcUrls.instance.extOrigin),
+    source: _scopedDeviceSource,
+    changed: () {
+      _devicesLastRefresh = null;
+      if (mounted && !_deviceBindingClosing) setState(() {});
+    },
+  );
+  DeviceListSource _scopedDeviceSource(Services services, String owner) {
+    final epoch = _deviceAccount.epoch;
+    return DeviceListFetcher(apiClient: services.apiClient,
+      cookieProvider: _consoleCookieHeader, expectedOwner: owner,
+      onOwnerLost: () {
+        if (!mounted || epoch != _deviceAccount.epoch) return;
+        _invalidateDeviceAccount();
+        _licenseCheckedThisSession = false;
+        if (_chromeVisible) unawaited(_runLicenseGateCheck());
+      },
+    );
+  }
+
+  bool _deviceBindingClosing = false;
+  DeviceListViewModel? get _deviceListViewModel => _deviceAccount.view;
+
+  void _invalidateDeviceAccount({bool erase = false}) {
+    _devicesShowWeb = false;
+    _devicesLastRefresh = null;
+    unawaited(_deviceAccount.detach(erase: erase).catchError((Object _) {}));
+  }
 
   /// 第 2 轮 #2：设备槽强制显示 WebView（点设备行进会话时置真；WebView
   /// 里的会话路由离开后（_onSessionRouteChanged 的非会话分支）清掉。
@@ -733,8 +774,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _servicesHolder.removeListener(_onServicesChanged);
-    _deviceListViewModel?.dispose();
-    _deviceListViewModel = null;
+    _deviceBindingClosing = true;
+    _invalidateDeviceAccount();
     _watchdog?.stop();
     _sessionTimer?.cancel();
     _bootLoadWatchdog?.cancel();
@@ -899,6 +940,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     } catch (_) {}
     final current = SvcUrls.instance.extOrigin;
+    _deviceAccount.updateBaseUrl(current);
     if (current == services.apiBaseUrl) return;
     try {
       services.rebuildNetwork(baseUrl: current);
@@ -906,23 +948,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  /// 第 2 轮 #2：Services 构建落定后创建原生设备列表 ViewModel（只建
-  /// 一次）。取数器用 Services 的 apiClient＋控制台会话 cookie；
-  /// 写库走 _authChain 串行（见 Services 线交接：否则与退出清库交叉
-  /// 会丢新账号数据）。创建时若已在设备槽且已登录，顺手拉一轮。
+  // A native account cache is never opened by boot or a saved username.
   void _onServicesChanged() {
-    if (_deviceListViewModel != null) return;
-    final services = _servicesHolder.services;
-    if (services == null) return;
-    _deviceListViewModel = services.deviceListViewModel(
-      fetcher: DeviceListFetcher(
-        apiClient: services.apiClient,
-        cookieProvider: _consoleCookieHeader,
-      ),
-    );
-    if (mounted && _slot == AppSlot.devices && _chromeVisible) {
-      unawaited(_maybeRefreshDeviceList());
-    }
+    if (mounted) setState(() {});
   }
 
   /// 第 2 轮 #2：原生设备列表是否显示（盖在设备槽 WebView 上面）。
@@ -930,7 +958,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 会话进行中／点行进会话后（_devicesShowWeb）露出 WebView；
   /// Services 未构建时回落 WebView 控制台。
   bool get _devicesShowNative =>
-      _chromeVisible && _deviceListViewModel != null && !_devicesShowWeb;
+      _chromeVisible && _servicesHolder.services != null && !_devicesShowWeb;
 
   /// 第 2 轮 #2：切进设备槽时节流刷新（60 秒内不重复拉；下拉刷新与
   /// 空态按钮走 ViewModel.refresh()，不受节流限制）。失败不抛，
@@ -1150,10 +1178,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_licenseCheckedThisSession || _licenseCheckBusy) return;
     _licenseCheckedThisSession = true;
     _licenseCheckBusy = true;
+    final deviceGen = _deviceAccount.epoch;
     try {
       _deviceCode ??= await _deviceCodeStore.getOrCreate();
       final report = await _licenseService.deviceReport(_deviceCode!);
-      if (!mounted) return;
+      if (!mounted || deviceGen != _deviceAccount.epoch) return;
       if (report != null) {
         final action = resolveGateAction(
           decision:
@@ -1175,9 +1204,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // ＋重新登录入口），不再只回 null 让调用方显示空白占位。
       final meResult = await _licenseService.fetchLicenseMeResult();
       final me = meResult.me;
-      if (!mounted) return;
+      if (!mounted || deviceGen != _deviceAccount.epoch) return;
       if (meResult.authDead ||
           _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+        _invalidateDeviceAccount();
         _licenseAuthDead = true;
         if (!_licenseErrorSnacked) {
           _licenseErrorSnacked = true;
@@ -1202,6 +1232,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (await _applyGateAction(action)) {
           return;
         }
+        if (mounted && deviceGen == _deviceAccount.epoch &&
+            !meResult.authDead && !_licenseAuthDead &&
+            me.username != null && me.username!.trim().isNotEmpty) {
+          await _deviceAccount.bind(me.username!);
+        }
       }
       if (report == null && me == null && !_licenseErrorSnacked) {
         _licenseErrorSnacked = true;
@@ -1219,6 +1254,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } finally {
       _licenseCheckBusy = false;
+      if (mounted && _chromeVisible && !_licenseCheckedThisSession &&
+          deviceGen != _deviceAccount.epoch && _pendingSubmit == null) {
+        unawaited(_runLicenseGateCheck());
+      }
     }
   }
 
@@ -2002,6 +2041,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final u = m['username']?.toString() ?? '';
         final p = m['password']?.toString() ?? '';
         if (u.isEmpty || p.isEmpty) return;
+        _invalidateDeviceAccount();
+        _licenseCheckedThisSession = false;
         _pendingSubmit = _PendingSubmit(
           username: u,
           password: p,
@@ -2495,6 +2536,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 探针确认掉回登录页：按恢复链裁决下一步，全程盖住不闪登录页。
   /// [fromConsole]：上一拍还在控制台、这一拍掉回登录页（同页跳变也算新一轮）。
   Future<void> _onLoginPageDetected({required bool fromConsole}) async {
+    if (fromConsole) {
+      _invalidateDeviceAccount();
+      _licenseCheckedThisSession = false;
+    }
     // 挂起的提交超过 10 秒还没进控制台 = 这次登录没成：丢弃挂起；
     // 若是自动提交的，置凭据拦截（落盘），防旧密码反复去撞登录冻结。
     // B14：慢网容忍从 6 秒放宽到 10 秒。
@@ -2780,6 +2825,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _clearAuthState() async {
+    _invalidateDeviceAccount(erase: true);
     try {
       await _enqueueAuth(() => _credStore.clearAll());
     } catch (_) {}
@@ -3683,50 +3729,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// A-02：会话进行态同时起类型明确的前台服务（QfSessionService，
   /// specialUse），会话结束即停——后台分级第三档。
   Future<void> _setKeepScreenOnForSession(bool on) async {
-    if (!on) {
-      _clearKeepScreenOn();
-      return;
-    }
-    if (!(_settings?.keepScreenOn ?? true)) return;
-    _keepScreenOnActive = true;
-    await NativeChannels.setKeepScreenOn(true);
-    // A-03 接线（R1）：会话启动时申请通知权限（前台服务通知用）。
-    // 不 await：权限弹窗是用户交互，前台服务须立即起（后台保活不等弹窗），
-    // 流程内部 fail-open，任何一步失败都不挡会话。
-    unawaited(_ensureSessionNotificationPermission());
-    // A-01：会话起前台服务走分级控制器（第三档）；控制器未建时回退
-    // 到原来的直接调用，行为不变。
-    final bgTier = _bgTier;
-    if (bgTier != null) {
-      unawaited(bgTier.onSessionStarted('正在远程会话'));
-    } else {
-      unawaited(QfBridge.startSessionForeground('正在远程会话'));
-    }
+    if (!on) { _clearKeepScreenOn(); return; }
+    // The screen setting is not permission to start a service. Only a
+    // visible, signed-in, ungated session can request its existing notice.
+    if (!_foreground || !mounted || !_chromeVisible || _gateDecision != null) return;
+    await _sessionFeedback.enter(_settings?.keepScreenOn ?? true);
   }
 
-  void _clearKeepScreenOn() {
-    if (!_keepScreenOnActive) return;
-    _keepScreenOnActive = false;
-    unawaited(NativeChannels.setKeepScreenOn(false));
-    // A-01：会话结束停前台服务、降级回周期同步（第二档）；控制器未建
-    // 时回退到原来的直接调用，行为不变。
-    final bgTier = _bgTier;
-    if (bgTier != null) {
-      unawaited(bgTier.onSessionEnded());
-    } else {
-      unawaited(QfBridge.stopSessionForeground());
-    }
-  }
+  void _clearKeepScreenOn() { unawaited(_sessionFeedback.end()); }
 
   /// A-03 接线（R1）：会话启动时确保通知权限（POST_NOTIFICATIONS，
   /// Android 13+ 前台服务通知用）。只在进入会话时调一次提示逻辑
   /// （NotificationPermissionFlow 内记 _prompted），会话中重复进入
   /// （videoReady 再调 _setKeepScreenOnForSession）不重复打扰。
   /// 失败不挡会话：桥接缺失、弹窗异常一律静默跳过。
-  Future<void> _ensureSessionNotificationPermission() async {
-    if (!mounted) return;
+  Future<bool> _ensureSessionNotificationPermission() async {
+    if (!mounted) return false;
     try {
-      await _notificationPermissionFlow.ensure(
+      final outcome = await _notificationPermissionFlow.ensure(
         showRationale: () async {
           if (!mounted) return false;
           final go = await showQfDialog<bool>(
@@ -3784,8 +3804,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await QfBridge.openAppSettings();
         },
       );
+      return mounted && _foreground && outcome == PermissionOutcome.granted;
     } catch (_) {
-      // 权限流程任何异常都不挡会话。
+      return false; // 不启动无可见通知的服务，不影响前台界面。
     }
   }
 
@@ -4477,7 +4498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           keepScreenOn: s.keepScreenOn,
           onToggleKeepScreenOn: (v) async {
             await _settings?.setKeepScreenOn(v);
-            if (!v) _clearKeepScreenOn();
+            _sessionFeedback.setScreenPreference(v);
           },
           currentVersion: _currentVersion,
           onThemeChoice: (choice) async {
@@ -5247,7 +5268,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 Positioned.fill(
                                   child: Container(
                                     color: _palette.pageColor,
-                                    child: DeviceListScreen(
+                                    child: _deviceListViewModel == null
+                                        ? Center(child: TextButton(
+                                            onPressed: () {
+                                              if (_licenseCheckBusy) return;
+                                              _licenseCheckedThisSession = false;
+                                              unawaited(_runLicenseGateCheck());
+                                            },
+                                            child: const Text('核实当前账号的设备列表'),
+                                          ))
+                                        : DeviceListScreen(
                                       viewModel: _deviceListViewModel!,
                                       onOpenDevice: _openDeviceSession,
                                     ),

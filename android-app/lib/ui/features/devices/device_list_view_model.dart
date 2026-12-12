@@ -59,6 +59,9 @@ class DeviceListViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _devices = [];
+    _pendingCount = 0;
+    _error = null;
     super.dispose();
   }
 
@@ -78,7 +81,10 @@ class DeviceListViewModel extends ChangeNotifier {
   /// 从库里一次性读一轮（构造／写操作后调用）。
   Future<void> _load() async {
     try {
-      _devices = await _repository.allDevices();
+      if (_disposed) return;
+      final rows = await _repository.allDevices();
+      if (_disposed) return;
+      _devices = rows;
       _error = null;
     } catch (e) {
       _error = e.toString();
@@ -91,6 +97,7 @@ class DeviceListViewModel extends ChangeNotifier {
   /// 从服务端拉一轮全量写库（含 #8 删除对账）。
   /// 取数失败时留旧列表、置 error（调用方重试）；写库走串行链。
   Future<void> refresh() async {
+    if (_disposed) return;
     final fetch = _fetcher;
     if (fetch == null) {
       _error = '设备同步服务未就绪';
@@ -102,7 +109,13 @@ class DeviceListViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final infos = await fetch.fetchDevices();
-      await _runSerialized(() => _repository.refreshFromServer(infos));
+      if (_disposed) return;
+      await _runSerialized(() async {
+        if (_disposed) return;
+        await _repository.refreshFromServer(infos,
+            complete: infos is! DeviceInventory || infos.complete);
+      });
+      if (_disposed) return;
       _error = null;
       await _load();
       await refreshPendingCount();
@@ -116,26 +129,33 @@ class DeviceListViewModel extends ChangeNotifier {
 
   /// 改名事件入口（写操作先落库回显、再进 outbox）。
   Future<void> rename(String nodeId, String name) async {
-    await _runSerialized(() => _repository.rename(nodeId, name));
+    if (_disposed) return;
+    await _runSerialized(() async { if (!_disposed) await _repository.rename(nodeId, name); });
     await _load();
     await refreshPendingCount();
   }
 
   Future<void> setGroup(String nodeId, String group) async {
-    await _runSerialized(() => _repository.setGroup(nodeId, group));
+    if (_disposed) return;
+    await _runSerialized(() async { if (!_disposed) await _repository.setGroup(nodeId, group); });
     await _load();
     await refreshPendingCount();
   }
 
   Future<DrainResult> syncNow() async {
-    final result = await _repository.drainOutbox();
+    var result = const DrainResult(sent: 0, dead: 0, remaining: 0);
+    if (_disposed) return result;
+    await _runSerialized(() async { if (!_disposed) result = await _repository.drainOutbox(); });
     await _load();
     await refreshPendingCount();
     return result;
   }
 
   Future<void> refreshPendingCount() async {
-    _pendingCount = await _repository.pendingSyncCount();
+    if (_disposed) return;
+    final count = await _repository.pendingSyncCount();
+    if (_disposed) return;
+    _pendingCount = count;
     notifyListeners();
   }
 }

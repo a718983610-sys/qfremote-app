@@ -32,7 +32,8 @@ class DeviceRepository extends ChangeNotifier {
   /// 入参是服务端全量：写完后做删除对账（#8）——本地有、服务端没
   /// 有的干净行删掉；脏行（本地未同步改动）保留。
   /// 调用方只在取数成功后调本方法；取数失败不得拿空列表调（会误删）。
-  Future<void> refreshFromServer(List<DeviceInfo> infos) async {
+  Future<void> refreshFromServer(List<DeviceInfo> infos, {bool complete = true}) async {
+    await _db.transaction(() async {
     for (final info in infos) {
       await _db.upsertDevice(
         DevicesCompanion(
@@ -46,7 +47,8 @@ class DeviceRepository extends ChangeNotifier {
         ),
       );
     }
-    await _db.deleteDevicesNotIn(infos.map((i) => i.nodeId).toSet());
+    if (complete) await _db.deleteDevicesNotIn(infos.map((i) => i.nodeId).toSet());
+    });
     notifyListeners();
   }
 
