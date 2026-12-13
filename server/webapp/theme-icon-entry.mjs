@@ -31,11 +31,23 @@ export function applyThemeIcon(doc, entitlement, now = Date.now()) {
 export function initThemeIconEntry(win = globalThis) {
   const doc = win.document;
   let current = entitlementFromBoot(win.__QF_BOOT__);
-  applyThemeIcon(doc, current);
+  let expiryTimer = null;
+  function refresh() {
+    if (expiryTimer !== null) { win.clearTimeout(expiryTimer); expiryTimer = null; }
+    const now = Date.now();
+    applyThemeIcon(doc, current, now);
+    if (!current?.proActive || current.proUntil == null) return;
+    const delay = Number(current.proUntil) - now;
+    if (Number.isFinite(delay) && delay > 0)
+      expiryTimer = win.setTimeout(refresh, Math.min(delay, 2_147_483_647));
+  }
+  refresh();
   if (typeof win.addEventListener === 'function') {
+    win.addEventListener('pageshow', refresh);
+    doc?.addEventListener?.('visibilitychange', () => { if (!doc.hidden) refresh(); });
     win.addEventListener('qf:entitlement', (ev) => {
       current = entitlementFromBoot({ entitlement: ev && ev.detail });
-      applyThemeIcon(doc, current);
+      refresh();
     });
   }
   if (doc && doc.body && typeof win.MutationObserver === 'function') {
