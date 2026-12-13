@@ -108,6 +108,31 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('短屏大字：未更新提示、空态与同步按钮都能滚动到', (tester) async {
+    tester.view.physicalSize = const Size(320, 120);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final source = _InventorySource()
+      ..complete = false
+      ..rows = const [];
+    final vm = await pumpList(tester, fetcher: source);
+    addTearDown(vm.dispose);
+    await vm.refresh();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('部分设备信息未更新'), findsOneWidget);
+    final action = find.text('立即同步');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(action.hitTestable(), findsOneWidget);
+    source.complete = true;
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(vm.incomplete, isFalse);
+  });
+
   testWidgets('取数失败出错误页，点重试再次触发 refresh', (tester) async {
     var calls = 0;
     final vm = await pumpList(tester, fetcher: _ThrowingSource(() => calls++));

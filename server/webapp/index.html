@@ -14,20 +14,20 @@
 try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'light') { document.documentElement.setAttribute('data-theme', _t); } else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.setAttribute('data-theme', 'dark'); } } catch (e) {}
 </script>
 <link rel="stylesheet" href="qf-tokens-dfccb65a.css">
-<link rel="stylesheet" href="app-b3e44e19.css">
+<link rel="stylesheet" href="app-6582fc74.css">
 <link rel="stylesheet" href="session-48a1d160.css">
 <link rel="icon" type="image/x-icon" href="favicon-6039b948.ico">
 </head>
 <body>
   <!-- 未登录区（登录 / 注册 / 拦截状态：单卡布局，无顶栏） -->
-  <div id="authRoot" hidden></div>
+  <div id="authRoot" role="main" hidden></div>
 
   <!-- 登录区（统一壳：桌面固定边栏 / 移动单行顶栏＋底部导航，视图同框切换） -->
   <div id="shellRoot" hidden>
     <div class="app">
       <aside class="side" id="sidebar"></aside>
       <div class="main">
-        <div class="top">
+        <div class="top" role="banner">
           <button class="burger" id="burgerBtn" aria-label="打开主菜单" aria-expanded="false" aria-controls="drawer"></button>
           <div class="search" id="topSearch"></div>
           <div class="grow"></div>
@@ -39,12 +39,14 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
           </span>
         </div>
         <main id="view" aria-live="polite"></main>
-        <details class="membership-info"><summary>普通与 Pro 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt>Pro 会员</dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
-        <div class="foot">QFRemote 3.0 · 让远程连接更简单</div>
+        <footer>
+          <details class="membership-info"><summary>普通与 Pro 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt>Pro 会员</dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
+          <div class="foot">QFRemote 3.0 · 让远程连接更简单</div>
+        </footer>
       </div>
     </div>
     <div class="dscrim" id="drawerScrim" aria-hidden="true"></div>
-    <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="主菜单" inert></aside>
+    <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="主菜单" inert></aside>
     <nav class="bnav" id="bnav" aria-label="底部导航"></nav>
   </div>
 
@@ -110,9 +112,9 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
 
 <script type="module" src="theme-icon-entry.mjs"></script>
 <script type="module" src="theme-picker.mjs"></script>
-<script src="qf-schema-5fc8558f.js"></script>
+<script src="qf-schema-c5a5385c.js"></script>
 <script src="qf-runtime-8474a249.js"></script>
-<script src="qf-ui-2b2ea563.js"></script>
-<script src="app-3ea9c207.js"></script>
+<script src="qf-ui-be19113f.js"></script>
+<script src="app-f5b51d20.js"></script>
 </body>
 </html>

@@ -83,20 +83,26 @@ class QfAppHeader extends StatelessWidget {
           ),
           // 服务器状态点（点一下立即检测并提示结果）：6px 状态点
           // （A §2.7），热区 48（6＋21×2）。
-          InkWell(
-            onTap: onProbeTap,
-            borderRadius: BorderRadius.circular(QfScale.rPill),
-            child: Padding(
-              padding: const EdgeInsets.all(21),
-              child: Container(
-                width: QfPalette.statusDotSize,
-                height: QfPalette.statusDotSize,
-                // A1 定夺：探针点加 1px 外环（toolbarText 色）——浅色白底上
-                // 黄点对比不足时仍可辨；深色顶栏上白环同理。
-                decoration: BoxDecoration(
-                    color: probeColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: p.toolbarText)),
+          Semantics(
+            button: true,
+            child: Tooltip(
+              message: probeBusy ? '正在检测服务器连接' : '检测服务器连接',
+              child: InkWell(
+                onTap: onProbeTap,
+                borderRadius: BorderRadius.circular(QfScale.rPill),
+                child: Padding(
+                  padding: const EdgeInsets.all(21),
+                  child: Container(
+                    width: QfPalette.statusDotSize,
+                    height: QfPalette.statusDotSize,
+                    // 1px 外环让浅色背景下的黄点也清晰可辨。
+                    decoration: BoxDecoration(
+                      color: probeColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: p.toolbarText),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -203,36 +209,40 @@ class QfTabBar extends StatelessWidget {
     // 选中用 brand；图标 filled/outlined＋字重双编码，pill 不动。
     final color = selected ? palette.brand : palette.textTertiary;
     return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(slot),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // A §3.3：激活 56×32 中性 pill（8%）＋label 600；
-            // 未激活图标三级灰；选中同时有色＋形状（C §1.3）。
-            // B §3.3：tab 切换内容 D2 crossfade、不横向滑动；
-            // press D0 scale .985 由 InkWell 涟漪＋本行无缩放承载
-            // （行级 press 禁弹跳）；指示条语义由 pill 形状承载。
-            Container(
-              width: 56,
-              height: 32,
-              decoration: BoxDecoration(
-                color: selected ? palette.tabPill : null,
-                borderRadius: BorderRadius.circular(QfScale.rPill),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: () => onSelect(slot),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // A §3.3：激活 56×32 中性 pill（8%）＋label 600；
+              // 未激活图标三级灰；选中同时有色＋形状（C §1.3）。
+              // B §3.3：tab 切换内容 D2 crossfade、不横向滑动；
+              // press D0 scale .985 由 InkWell 涟漪＋本行无缩放承载
+              // （行级 press 禁弹跳）；指示条语义由 pill 形状承载。
+              Container(
+                width: 56,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: selected ? palette.tabPill : null,
+                  borderRadius: BorderRadius.circular(QfScale.rPill),
+                ),
+                child: Icon(selected ? iconSelected : icon,
+                    size: 24, color: color),
               ),
-              child: Icon(selected ? iconSelected : icon,
-                  size: 24, color: color),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: QfType.label12(color,
-                  w: selected ? FontWeight.w600 : FontWeight.w500),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: QfType.label12(color,
+                    w: selected ? FontWeight.w600 : FontWeight.w500),
+              ),
+            ],
+          ),
         ),
       ),
     );

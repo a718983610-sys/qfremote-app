@@ -86,6 +86,7 @@
     border-bottom:1px solid var(--line); font-size:14px; }
   .row:last-child { border-bottom:none; }
   .row .k { color:var(--text-2); }
+  .row .k:not(:only-child) { flex:none; }
   .row .v { font-weight:600; font-variant-numeric: tabular-nums; color:var(--text-1); min-width:0; word-break:break-all; text-align:right; }
   .chk { padding:0 24px; margin-top:16px; }
   .btn {
@@ -115,10 +116,14 @@
   #licBindInput, #licClaimInput { background:var(--surface-3); color:var(--text-1); }
   /* C §2.4：许可状态 chip——6px 点 + 文字，不做大面积色底 */
   #licStatus { display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; background:var(--bg3); font-size:12px; line-height:18px; font-weight:500; }
-  #licStatus::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--success); flex:none; }
+  /* 接口仅提供状态文案，不能将“—”或失效状态一律标为绿色成功。 */
+  #licStatus::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--text-3); flex:none; }
   /* C §2.4：硬件指纹默认折叠，不默认全显 */
-  details.fp { margin:16px 24px 0; padding:12px 20px; border:1px solid var(--line); border-radius:12px; background:var(--bg2); font-size:12px; line-height:18px; color:var(--text-2); }
-  details.fp summary { cursor:pointer; font-size:13px; line-height:20px; font-weight:500; color:var(--text-1); }
+  details.fp, details.membership-info { flex:none; margin:16px 24px 0; padding:12px 20px; border:1px solid var(--line); border-radius:12px; background:var(--bg2); font-size:12px; line-height:18px; color:var(--text-2); }
+  details.membership-info dl { margin:0; font-size:13px; line-height:20px; }
+  details.membership-info dt { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); font-weight:600; color:var(--text-1); }
+  details.membership-info dd { margin:4px 0 0; overflow-wrap:anywhere; }
+  details.fp summary, details.membership-info summary { cursor:pointer; font-size:13px; line-height:20px; font-weight:500; color:var(--text-1); }
   details.fp .fpv { font-family:var(--font-mono); font-size:13px; line-height:20px; margin-top:8px; word-break:break-all; }
   .linkbtn { appearance:none; background:none; border:none; cursor:pointer; font-family:inherit; font-size:13px; line-height:20px; color:var(--link); padding:8px 12px; min-height:36px; text-decoration:underline; text-decoration-color:var(--link-underline); }
   .linkbtn:hover { text-decoration-color:var(--link); }
@@ -128,12 +133,12 @@
   .head .x { flex:none; }
   .row { gap:12px; }
   .row .k, .keys .kk, .keys .kv { min-width:0; overflow-wrap:anywhere; }
-  .res, .upd .un { overflow-wrap:anywhere; }
+  .res, .upd .un, .upd .uv { overflow-wrap:anywhere; }
   #licBindInput, #licClaimInput { min-width:0; }
   .license-input-row { flex-wrap:wrap; align-items:stretch; }
   @media(max-width:420px) {
     .head { padding:16px 12px 0; }
-    .card, .keys, .upd, details.fp { margin-left:12px; margin-right:12px; padding-left:12px; padding-right:12px; }
+    .card, .keys, .upd, details.fp, details.membership-info { margin-left:12px; margin-right:12px; padding-left:12px; padding-right:12px; }
     .chk { padding-left:12px; padding-right:12px; }
     .res { margin-left:12px; margin-right:12px; }
     .row { flex-wrap:wrap; align-items:flex-start; }
@@ -153,7 +158,7 @@
       <div class="nm">QFRemote</div>
       <div class="ds">远程控制 · 电脑控制端</div>
     </div>
-    <button class="x" id="close" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <button class="x" id="close" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
 
   <div class="card">
@@ -166,10 +171,10 @@
   </div>
 
   <div class="chk"><button class="btn" id="check">检查服务器状态</button></div>
-  <div class="res" id="res"></div>
+  <div class="res" role="status" id="res"></div>
   <div class="chk"><button class="btn ghost" id="autolaunchBtn" style="display:none;">关闭开机自启</button></div>
   <div class="chk"><button class="btn ghost" id="healRetryBtn">重新尝试修复本机远程服务</button></div>
-  <div class="res" id="healRes"></div>
+  <div class="res" role="status" id="healRes"></div>
 
   <!-- 付费与激活（2.3.1）：数据与 /license/api/me 同源，取不到显示诚实错误态 -->
   <div class="card" id="licTrial" style="display:none;">
@@ -190,17 +195,17 @@
     <div id="licBindBlock">
     <div class="kr"><span class="kk" style="line-height:1.65;">输入密钥激活：把密钥粘贴到这里，绑定到本机（普通会员最多两台电脑与合计两台移动设备）。</span></div>
     <div class="license-input-row" style="display:flex;gap:9px;padding:10px 0 4px;">
-      <input id="licBindInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
+      <input id="licBindInput" aria-label="激活密钥：绑定本机" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
       <button class="btn" id="licBindBtn" style="width:auto;height:36px;padding:0 18px;">绑定本机</button>
     </div>
-    <div class="res" id="licBindOut" style="margin:6px 0 4px;text-align:left;"></div>
+    <div class="res" role="status" id="licBindOut" style="margin:6px 0 4px;text-align:left;"></div>
     </div>
     <div class="kr"><span class="kk" style="line-height:1.65;">领取转赠密钥：如有人向您转赠密钥，先在登录页点「查询密钥」，凭账号和密码核验后复制完整密钥串，再粘贴到这里领取。领取成功后密钥即转入您的账号，原主人一侧同时失效。</span></div>
     <div class="license-input-row" style="display:flex;gap:9px;padding:10px 0 4px;">
-      <input id="licClaimInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
+      <input id="licClaimInput" aria-label="领取转赠密钥" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
       <button class="btn" id="licClaimBtn" style="width:auto;height:36px;padding:0 18px;">领取密钥</button>
     </div>
-    <div class="res" id="licClaimOut" style="margin:6px 0 4px;text-align:left;"></div>
+    <div class="res" role="status" id="licClaimOut" style="margin:6px 0 4px;text-align:left;"></div>
   </div>
   <div class="keys">
     <div class="kr"><span class="kk" style="line-height:1.65;">设备换绑：请在新设备登录页点击「申诉换绑设备」，提交账号与密码核验；审核通过后将替换同类旧设备。</span></div>
@@ -218,7 +223,7 @@
   </div>
   <div class="chk"><button class="btn ghost" id="openReg">注册新账号</button></div>
   <div class="chk"><button class="btn danger" id="logoutBtn">退出登录</button></div>
-  <div class="res" id="updRes"></div>
+  <div class="res" role="status" id="updRes"></div>
 
   <div class="upd" id="updBox">
     <div class="uv" id="updVer">发现新版本</div>

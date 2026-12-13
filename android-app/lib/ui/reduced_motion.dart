@@ -120,6 +120,7 @@ Future<T?> showQfBottomSheet<T>({
   required BuildContext context,
   required QfPalette palette,
   String? title,
+  bool showCloseButton = false,
   required WidgetBuilder builder,
   bool isDismissible = true,
   bool enableDrag = true,
@@ -134,9 +135,7 @@ Future<T?> showQfBottomSheet<T>({
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: false,
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.of(context).size.height * 0.9,
-    ),
+    constraints: const BoxConstraints(maxWidth: 640),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(20),
@@ -153,6 +152,8 @@ Future<T?> showQfBottomSheet<T>({
           )
         : null,
     builder: (ctx) => Container(
+      // 旋转或分屏后按弹层当前窗口重新限高，不能沿用打开时的高度。
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .9),
       decoration: BoxDecoration(
         color: palette.bg4,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -167,8 +168,19 @@ Future<T?> showQfBottomSheet<T>({
           children: [
             const Center(child: QfSheetHandle()),
             const SizedBox(height: 12),
-            if (title != null) ...[
-              Text(title, style: QfType.title20(palette.onCard)),
+            if (title != null || showCloseButton) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title ?? '', style: QfType.title20(palette.onCard)),
+                    ),
+                  ),
+                  if (showCloseButton)
+                    CloseButton(color: palette.onCard),
+                ],
+              ),
               const SizedBox(height: 12),
             ],
             Flexible(child: builder(ctx)),

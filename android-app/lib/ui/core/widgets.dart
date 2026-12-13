@@ -143,7 +143,8 @@ class QfEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(QfSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -178,7 +179,8 @@ class QfErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(QfSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

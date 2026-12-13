@@ -80,8 +80,13 @@ test('Escape 关弹窗：showModal 后按 Esc，弹窗消失且焦点不丢', as
 });
 
 test('Escape 关抽屉：打开后按 Esc，抽屉收起、aria-hidden 回 true', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await openShell(page);
+  // Desktop only exposes the rail; the interactive drawer is mobile-only.
   await page.evaluate(() => window.__qf.setDrawer(true));
+  await expect(page.locator('#drawer.open')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#burgerBtn').click();
   await expect(page.locator('#drawer.open')).toHaveCount(1);
   await expect(page.locator('#drawer')).toHaveAttribute('aria-hidden', 'false');
   await page.keyboard.press('Escape');

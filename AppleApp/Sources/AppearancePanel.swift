@@ -58,15 +58,22 @@ struct AppearancePanel: View {
     let isPro: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("外观", selection: $appearance.preference) {
-                Text("随系统").tag(AppearancePresentation.Preference.system)
-                Text("浅色").tag(AppearancePresentation.Preference.light)
-                Text("深色").tag(AppearancePresentation.Preference.dark)
-            }
-            Picker("主题", selection: $appearance.themeId) {
-                ForEach(AppearancePolicy.catalog.filter { $0.id != "custom" && (!$0.pro || isPro) }, id: \.id) { t in
-                    Text(t.pro ? "\(t.name)（Pro）" : t.name).tag(t.id)
+            PanelHeading("外观") {
+                Picker("外观", selection: $appearance.preference) {
+                    Text("随系统").tag(AppearancePresentation.Preference.system)
+                    Text("浅色").tag(AppearancePresentation.Preference.light)
+                    Text("深色").tag(AppearancePresentation.Preference.dark)
                 }
+                .pickerStyle(.menu)
+            }
+            Divider()
+            PanelHeading("主题") {
+                Picker("主题", selection: $appearance.themeId) {
+                    ForEach(AppearancePolicy.catalog.filter { $0.id != "custom" && (!$0.pro || isPro) }, id: \.id) { t in
+                        Text(t.name).tag(t.id)
+                    }
+                }
+                .pickerStyle(.menu)
             }
             .onAppear { reconcileSelection() }
             .onChange(of: isPro) { _ in reconcileSelection() }
@@ -82,15 +89,19 @@ struct AppearancePanel: View {
             }
             if let issue = appearance.iconIssue {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(issue, systemImage: "exclamationmark.circle")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color.orange)
-                        .accessibilityLabel(issue)
+                    Label {
+                        Text(issue).foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(Color.orange)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .accessibilityLabel(issue)
                     if UIApplication.shared.supportsAlternateIcons {
                         Button("重新尝试") { appearance.retryIconChange() }
-                            .font(.footnote)
+                            .panelButtonStyle()
                     }
                 }
+                .panelCard()
             }
             Text("外观只在本机变化。自定义主题生成、上传、保存及同步均未接入。")
                 .font(.footnote)

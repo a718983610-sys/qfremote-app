@@ -18,6 +18,9 @@
     display:flex; flex-direction:column; align-items:center; text-align:center;
     animation: win-in var(--d5) var(--e-l) both;
   }
+  /* 卡内独立滚动，短窗不挤扁图标、倒计时或操作区。 */
+  .card { min-width:0; overflow-wrap:anywhere; }
+  .card > * { flex:none; max-width:100%; }
   /* W4 M 档：60／圆角 14／padding 4／内图圆角 10（原 48／12／3／9） */
   .tile {
     width:60px; height:60px; border-radius:14px; padding:4px; position:relative; box-sizing:border-box;
@@ -55,10 +58,16 @@
   .btn.secondary { background:var(--bg2); color:var(--text-1); border:1px solid var(--line); }
   .btn.secondary:hover { background:var(--sel-ov); }
   .foot { font-size:12px; line-height:18px; color:var(--text-2); margin-top:16px; }
+  @media(max-width:420px), (max-height:540px) {
+    .card { padding:16px; }
+    .kv .r { padding:6px 0; gap:12px; }
+    .acts { margin-top:12px; gap:8px; }
+    .btn { padding:0 16px; }
+  }
 </style>
 </head>
 <body>
-  <div class="card elev-1">
+  <div class="card elev-1" tabindex="0" role="region" aria-label="连接状态与重试">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"><span class="dot"></span></div>
     <div class="title">暂时连不上服务器</div>
     <div class="desc">连不上服务器，正在重试。<br>网络恢复后将自动回到控制台，无需操作。</div>

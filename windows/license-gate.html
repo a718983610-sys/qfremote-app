@@ -11,7 +11,7 @@
   }
   /* 重做 A §4：撤销六项②深色合并——卡片用 BG2，与页面 BG0 靠 hairline + e1 分离。 */
   body { animation: win-in var(--d5) var(--e-l) both; }
-  .wrap { max-width:480px; margin:0 auto; padding:24px; box-sizing:border-box; }
+  .wrap { overflow-wrap:anywhere; max-width:480px; margin:0 auto; padding:24px; box-sizing:border-box; }
   /* W4 M 档：60／圆角 14／padding 4／内图圆角 10（原 54／3，六档之一） */
   .logo { width:60px; height:60px; border-radius:14px; margin:0 auto; padding:4px;
     background:var(--tile-bg); box-sizing:border-box; }
@@ -27,7 +27,7 @@
   .meta .mk { color:var(--text-2); flex:none; }
   .meta .mv { font-weight:500; text-align:right; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .meta .mv.mono { font-family:var(--font-mono); font-size:13px; line-height:20px; letter-spacing:.02em; }
-  .chip { display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; background:var(--bg3); font-size:12px; line-height:18px; font-weight:500; }
+  .chip { min-width:0; max-width:100%; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; background:var(--bg3); font-size:12px; line-height:18px; font-weight:500; }
   .chip::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--text-3); flex:none; }
   details.fp { margin-top:16px; padding:12px 20px; border:1px solid var(--line); border-radius:12px; background:var(--bg2); font-size:12px; line-height:18px; color:var(--text-2); }
   details.fp summary { cursor:pointer; font-size:13px; line-height:20px; font-weight:500; color:var(--text-1); }
@@ -65,6 +65,11 @@
   .err::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--danger); margin-right:6px; vertical-align:middle; }
   .err:empty::before { display:none; }
   .err:empty { display:none; }
+  @media (max-width:420px) {
+    .wrap { padding:16px; }
+    .card, details.fp { padding-inline:14px; }
+    .meta .mrow { gap:12px; }
+  }
 </style>
 </head>
 <body>

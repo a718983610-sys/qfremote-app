@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/license.dart';
+import 'core/action_row.dart';
 import 'qf_icons.dart';
 import 'theme.dart';
 
@@ -234,8 +235,8 @@ class _LicenseGatePageState extends State<LicenseGatePage> {
               onPressed: widget.onRecheck,
               child: const Text('重新检查状态'),
             )),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
               children: [
                 QfButtonTapTarget(child: TextButton(
                   onPressed: widget.onSupport,
@@ -278,36 +279,37 @@ class TrialBar extends StatelessWidget {
         border: Border.all(color: p.cardBorder),
       ),
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-      child: Row(
-        children: [
-          QfIcon(QfIconKind.clock, size: 20, color: p.brand),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(text,
-                    style: TextStyle(
-                        color: p.onCard, fontSize: QfScale.fs15, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 3),
-                Text('试用结束后，电脑与手机需使用激活密钥继续使用；购买密钥后，网页版免费开通，可在任意设备登录使用。',
-                    style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13, height: 1.45)),
-              ],
+      child: QfActionRow(
+        content: Row(
+          children: [
+            QfIcon(QfIconKind.clock, size: 20, color: p.brand),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(text,
+                      style: TextStyle(
+                          color: p.onCard, fontSize: QfScale.fs15, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text('试用结束后，电脑与手机需使用激活密钥继续使用；购买密钥后，网页版免费开通，可在任意设备登录使用。',
+                      style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13, height: 1.45)),
+                ],
+              ),
             ),
+          ],
+        ),
+        action: QfButtonTapTarget(child: FilledButton(
+          onPressed: onPurchase,
+          style: FilledButton.styleFrom(
+            backgroundColor: p.brand,
+            minimumSize: const Size(0, QfScale.buttonVisualHeight),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(QfScale.rPill)),
           ),
-          const SizedBox(width: 10),
-          QfButtonTapTarget(child: FilledButton(
-            onPressed: onPurchase,
-            style: FilledButton.styleFrom(
-              backgroundColor: p.brand,
-              minimumSize: const Size(0, QfScale.buttonVisualHeight),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(QfScale.rPill)),
-            ),
-            child: const Text('购买密钥', style: TextStyle(fontWeight: FontWeight.w600)),
-          )),
-        ],
+          child: const Text('购买密钥', style: TextStyle(fontWeight: FontWeight.w600)),
+        )),
       ),
     );
   }

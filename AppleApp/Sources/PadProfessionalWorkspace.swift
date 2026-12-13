@@ -16,22 +16,19 @@ struct PadProfessionalWorkspace: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("iPad 工作台").font(.title.bold())
-                Text("本机布局，未接远端。").foregroundStyle(.secondary)
+                Text("目标卡片仅预览本机布局，尚未接入远端会话。").foregroundStyle(.secondary)
                 if verifiedPro {
-                    Picker("本机聚焦", selection: $focus) {
-                        ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
-                    }.pickerStyle(.segmented)
+                    focusPicker
                     if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {
                         ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .top) {
+                            HStack(alignment: .top, spacing: 12) {
                                 slot(.a).frame(minWidth: 220)
                                 slot(.b).frame(minWidth: 220)
                             }
-                            VStack(alignment: .leading) { slot(.a); slot(.b) }
+                            stackedSlots
                         }
                     } else {
-                        VStack(alignment: .leading) { slot(.a); slot(.b) }
+                        stackedSlots
                     }
                 } else {
                     Text("双目标需经服务端确认 Pro；没有可用会话时不会显示在连接中。")
@@ -40,10 +37,32 @@ struct PadProfessionalWorkspace: View {
                 Toggle("显示本机文件面板", isOn: $showsFiles)
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                 if showsFiles { SystemIntegrationPanel() }
-                Text("NOT_IMPLEMENTED：Apple Pencil 标注、真实外接屏输出、系统 PiP、远端键鼠、两个实时被控端。")
+                Text("工作台暂不支持 Apple Pencil 标注、外接屏输出、画中画、远端键鼠或双目标实时连接。")
                     .font(.footnote).foregroundStyle(.secondary)
-            }.padding()
+            }
+            .frame(maxWidth: 900, alignment: .leading)
+            .padding(16)
+            .frame(maxWidth: .infinity)
         }
+        .navigationTitle("iPad 工作台")
+        .navigationBarTitleDisplayMode(.inline)
+        .textFieldStyle(.roundedBorder)
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    @ViewBuilder private var focusPicker: some View {
+        let picker = Picker("本机聚焦", selection: $focus) {
+            ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            PanelHeading("本机聚焦") { picker.pickerStyle(.menu) }
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+
+    private var stackedSlots: some View {
+        VStack(alignment: .leading, spacing: 12) { slot(.a); slot(.b) }
     }
 
     private func slot(_ slot: Slot) -> some View {
@@ -56,14 +75,8 @@ struct PadProfessionalWorkspace: View {
                     .foregroundStyle(Color.primary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(focus == slot && verifiedPro ? Color.primary.opacity(0.65) : Color.secondary.opacity(0.22),
-                              lineWidth: focus == slot && verifiedPro ? 2 : 1)
-                .allowsHitTesting(false)
-        }
+        .panelCard(selected: focus == slot && verifiedPro)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(focus == slot && verifiedPro ? .isSelected : [])
     }
 }

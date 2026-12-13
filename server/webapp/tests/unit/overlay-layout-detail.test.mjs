@@ -10,6 +10,7 @@ const dir = fileURLToPath(new URL('../../', import.meta.url));
 const file = assetFile(dir, 'app.css');
 const css = readFileSync(join(dir, file), 'utf8');
 test('overlay stylesheet content hash and balanced block structure', () => {
+  assert.doesNotMatch(css, /^\s*(?:<{7,}|={7,}|>{7,}|\|{7,})(?:\s|$)/m, 'unresolved merge marker in shipped CSS');
   const hash = createHash('sha256').update(css).digest('hex').slice(0, 8);
   assert.equal(file, 'app-' + hash + '.css');
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');

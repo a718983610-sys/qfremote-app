@@ -7,6 +7,7 @@ import AppleClientServices
 /// assembly 参数保留与 RootNavigation 现有装配兼容，本页不依赖离线信令骨架。
 struct RemotePanel: View {
     let assembly: LiveRemoteAssembly?
+    let paneHeight: CGFloat
     @EnvironmentObject private var account: AccountPresentation
     @State private var devices: [LiveDevice] = []
     @State private var loadingList = false
@@ -25,6 +26,8 @@ struct RemotePanel: View {
                 sessionView(selected)
             } else {
                 deviceListView
+                    .frame(maxWidth: 580, alignment: .leading)
+                    .frame(maxWidth: .infinity)
             }
         }
         .task { await loadDevices() }
@@ -34,10 +37,9 @@ struct RemotePanel: View {
 
     private var deviceListView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("选择设备").font(.headline)
-                Spacer()
+            PanelHeading("选择设备") {
                 Button("刷新") { Task { await loadDevices() } }
+                    .panelButtonStyle()
                     .disabled(loadingList)
             }
             if account.account == nil || credential == nil {
@@ -49,6 +51,7 @@ struct RemotePanel: View {
             } else if let listError {
                 Text(listError).font(.footnote).foregroundStyle(.red)
                 Button("重试") { Task { await loadDevices() } }
+                    .panelButtonStyle()
             } else if loadedOnce && devices.isEmpty {
                 Text("账号下暂无设备。先在电脑上安装并登录 QFRemote，设备上线后点「刷新」。")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -66,50 +69,49 @@ struct RemotePanel: View {
     }
 
     private func deviceRow(_ device: LiveDevice) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "circle.fill")
-                .font(.system(size: 9))
-                .foregroundStyle(device.online ? Color.green : Color.gray)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(device.name).font(.body)
-                let detail = [device.os, device.group].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
+        let state = device.nodeID == nil ? "未解析" : (device.online ? "在线" : "离线")
+        let detail = [device.os, device.group].filter { !$0.isEmpty }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 6) {
+            PanelHeading(device.name) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(device.canConnect ? Color.green : Color.gray)
+                    Text(state).font(.footnote)
+                    if device.canConnect {
+                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
-            Spacer()
-            Text(device.nodeID == nil ? "未解析" : (device.online ? "在线" : "离线"))
-                .font(.footnote)
-                .foregroundStyle(device.canConnect ? Color.green : Color.secondary)
-            if device.canConnect {
-                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
+            if !detail.isEmpty {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
-        .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .opacity(device.canConnect ? 1 : 0.55)
+        .panelCard()
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(device.name)，\(device.online ? "在线" : "离线")")
+        .accessibilityLabel(Text(device.name))
+        .accessibilityValue(Text(detail.isEmpty ? state : "\(state)，\(detail)"))
     }
 
     // MARK: - 远控画面
 
     private func sessionView(_ device: LiveDevice) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(device.name).font(.headline)
-                Spacer()
-                if webLoading { ProgressView() }
-                Button("断开") { disconnect() }
+            PanelHeading(device.name) {
+                HStack(spacing: 8) {
+                    if webLoading { ProgressView().accessibilityLabel("正在加载") }
+                    Button("断开") { disconnect() }
+                        .panelButtonStyle()
+                }
             }
             if let webError {
                 Text(webError).font(.footnote).foregroundStyle(.red)
-                HStack {
+                PanelActions {
                     Button("重试加载") { retrySession() }
                     Button("返回列表") { disconnect() }
                 }
+                .panelButtonStyle()
             }
             if let nodeID = device.nodeID,
                let url = LiveDeviceAPI.sessionURL(nodeID: nodeID),
@@ -117,12 +119,14 @@ struct RemotePanel: View {
                 RemoteWebView(url: url, cookieHeader: cookie, reloadToken: reloadToken,
                               onLoaded: { webLoading = false },
                               onError: { message in webLoading = false; webError = message })
-                    .frame(minHeight: 460)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(160, min(760, paneHeight * 0.68)))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Text("会话凭据已失效，请返回列表刷新或重新登录。")
                     .font(.footnote).foregroundStyle(.red)
                 Button("返回列表") { disconnect() }
+                    .panelButtonStyle()
             }
             Text("触控直接作用于远端画面；断开只关闭本页会话，不影响远端设备。")
                 .font(.caption).foregroundStyle(.secondary)
