@@ -1827,6 +1827,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: const Text('服务器证书异常'),
         content: const Text('服务器证书无效，已停止连接（证书无效），请检查网络或稍后重试。'),
         actions: [
@@ -1897,6 +1898,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return showQfDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: const Text('会话已失败'),
         content: const Text('当前会话已失败，要重试会话还是返回设备列表？'),
         actions: [
@@ -1923,6 +1925,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return showQfDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: const Text('正在建立会话'),
         content: const Text('正在建立远程会话，确定退出吗？'),
         actions: [
@@ -3361,6 +3364,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: const Text('重连失败'),
         content: Text('${failure.displayText}\n\n请重新登录后再次连接。'),
         actions: [
@@ -3620,6 +3624,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: const Text('会话建立失败'),
         content: Text(
           '设备：$device\n错误码：$code\n已耗时：$elapsedSec 秒\n\n请重试会话，或用一键修复检查被控端状态。',
@@ -3711,6 +3716,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: Text(text.title),
         content: Text(text.body),
         actions: [
@@ -3769,6 +3775,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final result = await showQfDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
         title: const Text('一键修复'),
         content: Text(
           '正在为 $device 检查被控端状态。\n\n'
@@ -3832,6 +3839,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           final go = await showQfDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
               title: const Text('通知权限'),
               content: const Text(
                 '开启通知后，会话进行时能在通知栏看到「正在远程会话」，'
@@ -3860,6 +3868,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           final go = await showQfDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
               title: const Text('通知已关闭'),
               content: Text(settingsText),
               actions: [
@@ -3978,6 +3987,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final go = await showQfDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
             title: const Text('需要允许安装未知应用'),
             content: const Text('QFRemote 需要「允许安装未知应用」权限才能安装更新，请在系统设置里开启。'),
             actions: [
@@ -4362,6 +4372,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ? await showQfDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
                   title: const Text('下载大文件'),
                   content: Text(
                     '$sizeText，$spaceText${lowSpace ? '，剩余空间不足以放下该文件' : '，超过 500MB'}，确定要下载吗？',
@@ -4414,6 +4425,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ? (received / total).clamp(0.0, 1.0)
                     : null;
                 return AlertDialog(
+        scrollable: true, // PORT244-FILL2 short-landscape/large-text
                   title: Text('正在下载 $name'),
                   content: Column(
                     mainAxisSize: MainAxisSize.min,

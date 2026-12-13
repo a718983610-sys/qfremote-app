@@ -126,6 +126,7 @@ class _LockPageState extends State<LockPage> {
       final ok = await showQfDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true, // PORT244-FILL2
           backgroundColor: lp.cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusLg), side: BorderSide(color: lp.cardBorder)),
           title: Text('关闭隐私锁', style: TextStyle(color: lp.onCard)),
