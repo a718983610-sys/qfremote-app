@@ -1140,6 +1140,77 @@ function savePoints() {
   fs.writeFileSync(POINTS_FILE + '.tmp', JSON.stringify(pointsData, null, 1), { mode: 0o600 });
   fs.renameSync(POINTS_FILE + '.tmp', POINTS_FILE);
 }
+// 仅积分查询、福利页及签到使用。保留原心跳和兑换结算链；不要让
+// ensureEarn 的旧版迁移逻辑把损坏的余额/流水修成看似可信的零值。
+function pointsSnapshot(username, now, checkin = false) {
+  if (!pointsStorageAvailable) return null;
+  const object = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  const fresh = !Object.hasOwn(pointsData.users, username);
+  const rec = fresh ? pointsCore.newRecord(now) : structuredClone(pointsData.users[username]);
+  if (!object(rec) || !Number.isFinite(rec.totalSeconds) || rec.totalSeconds < 0) return null;
+  if (Object.hasOwn(rec, 'earn')) {
+    const e = rec.earn;
+    if (!object(e) || !count(e.balance) || !object(e.days) || !Array.isArray(e.ledger) ||
+        typeof e.checkinDay !== 'string' || !e.ledger.every(x => object(x) &&
+          typeof x.kind === 'string' && Number.isSafeInteger(x.at) && x.at > 0 && x.at <= 8640000000000000 &&
+          Number.isSafeInteger(x.delta) && (x.kind !== 'spend' || (x.delta < 0 && (x.note == null || typeof x.note === 'string'))))) return null;
+  }
+  const device = (pointsData.devices && pointsData.devices[username]) || ('acct:' + username);
+  const days = pointsData.deviceDays;
+  if (days !== undefined && !object(days)) return null;
+  // earnCheckin/earnView 会更新账号及共享设备两个桶；只拷贝这一台的桶，
+  // 以免失败的签到继续占用当日设备上限，或被后续心跳写回。
+  const staged = days && Object.hasOwn(days, device) ? { [device]: structuredClone(days[device]) } : {};
+  let out, earn;
+  try {
+    if (checkin) out = pointsCore.earnCheckin(rec, device, now, staged);
+    earn = pointsCore.earnView(rec, device, now, (days || checkin) ? staged : undefined);
+  } catch (_) { return null; }
+  if (!count(earn.balance) || !count(earn.todayGranted) || earn.todayGranted > earn.todayCap ||
+      (earn.checkinDone && earn.todayGranted === 0) || !count(earn.deviceGrantedToday) || earn.deviceGrantedToday > earn.todayCap) return null;
+  if (fresh || checkin) {
+    // 同步原子替换之前不发回成功；失败恢复完整旧快照（含首次建档）。
+    const before = pointsData;
+    pointsData = { ...before, users: { ...before.users, [username]: rec } };
+    if (days || checkin) pointsData.deviceDays = { ...days, ...staged };
+    try { savePoints(); }
+    catch (_) {
+      pointsData = before;
+      log({ ev: 'points-save-error', action: checkin ? 'checkin' : 'first-read' });
+      return null;
+    }
+  } else {
+    // PT-D1：与旧读路径一样，在校验完成后保留日高水位和迁移状态。
+    // 否则读到次日后再回拨，签到可能落回前一日，随后又可再签。
+    pointsData.users[username].earn = rec.earn;
+    if (days) days[device] = staged[device];
+  }
+  return { rec, earn, out };
+}
+function pointsUnavailable(res) {
+  return sendJson(res, 503, { ok: false, code: 'POINTS_UNAVAILABLE', msg: '积分账本暂不可用，请稍后重新查询。' });
+}
+function welfareSpends(rec, username) {
+  const ledger = rec.earn.ledger;
+  // 保持旧接口的最近 20 笔支出及原金额；只标注同一笔的确证状态。
+  // 没有退款或待对账凭据不等于已发放。按入账顺序，不按可回拨的时钟。
+  return ledger.filter(x => x.kind === 'spend').slice(-20).reverse().map(x => {
+    const row = { ...x };
+    delete row.welfareState;
+    const id = x.welfareId;
+    if (typeof id !== 'string' || !/^welfare-[0-9a-f]{32}$/.test(id)) return row;
+    const linked = ledger.filter(entry => entry.welfareId === id);
+    const pending = rec.welfarePending;
+    if (linked.length === 1 && pending && pending.id === id && pending.username === username && pending.cost === -x.delta) {
+      row.welfareState = 'pending';
+    } else if (linked.length === 2 && linked[0] === x && linked[1].kind === 'welfare_refund' &&
+               linked[1].delta === -x.delta && (!pending || pending.id !== id)) {
+      row.welfareState = 'refunded';
+    }
+    return row;
+  });
+}
 // X-17：心跳写盘 5 秒合并窗口——同一进程 5 秒内多次心跳只落盘一次，其余的
 // 记一次延时落盘（5 秒窗口一到即补写，不丢分）。只改落盘节奏，不改积分计算
 // 口径。写盘失败时调用方在响应里带 persisted:false，前端下次心跳重带一次。
@@ -3568,41 +3639,31 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
-      // 无心跳记录时先建档再计算：首次打开积分页即显示「已经 1 天」，不再出现 0 天（F 线 ⑥，总线收口落地）
-      let meRec = pointsData.users[auth.user];
-      if (!meRec) {
-        meRec = pointsCore.newRecord(Date.now());
-        pointsData.users[auth.user] = meRec;
-        try { savePoints(); } catch (e) { log({ ev: 'points-save-error', err: String(e && e.message) }); }
-      }
-      const devKey = (pointsData.devices && pointsData.devices[auth.user]) || ('acct:' + auth.user);
-      return sendJson(res, 200, Object.assign({ ok: true }, pointsCore.computeMe(auth.user, meRec, Date.now()), { earn: pointsCore.earnView(meRec, devKey, Date.now(), pointsData.deviceDays) }));
+      const now = Date.now(), snapshot = pointsSnapshot(auth.user, now);
+      if (!snapshot) return pointsUnavailable(res);
+      return sendJson(res, 200, { ok: true, ...pointsCore.computeMe(auth.user, snapshot.rec, now), earn: snapshot.earn });
     }
     // ===== 赚取积分：每日签到（#23） =====
     if (req.method === 'POST' && p === '/points/api/checkin') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
-      const now = Date.now();
-      let rec = pointsData.users[auth.user];
-      if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; }
-      const devKey = (pointsData.devices && pointsData.devices[auth.user]) || ('acct:' + auth.user);
-      const out = pointsCore.earnCheckin(rec, devKey, now, (pointsData.deviceDays = pointsData.deviceDays || {}));
-      try { savePoints(); } catch (e) { log({ ev: 'points-save-error', err: String(e && e.message) }); }
-      log({ ev: 'points-checkin', target: auth.user, ok: !!out.ok });
-      return sendJson(res, 200, Object.assign({}, out, { earn: pointsCore.earnView(rec, devKey, now, pointsData.deviceDays) }));
+      const snapshot = pointsSnapshot(auth.user, Date.now(), true);
+      if (!snapshot) return pointsUnavailable(res);
+      log({ ev: 'points-checkin', target: auth.user, ok: !!snapshot.out.ok });
+      return sendJson(res, 200, { ...snapshot.out, earn: snapshot.earn });
     }
     // ===== 福利中心（#23/#24）：兑换密钥入本人「待兑换」列表，兑换动作在兑换KEY页完成激活 =====
     if (req.method === 'GET' && p === '/points/api/welfare') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
-      const now = Date.now();
-      let rec = pointsData.users[auth.user];
-      if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; try { savePoints(); } catch (e) {} }
-      const ev2 = pointsCore.ensureEarn(rec, now);
-      const records = ev2.ledger.filter((x) => x.kind === 'spend').slice(-20).reverse();
-      return sendJson(res, 200, { ok: true, balance: ev2.balance, offers: [{ plan: 'd1', planName: 'QFRemote 1日套餐', cost: 200 }, { plan: 'd7', planName: 'QFRemote 7日套餐', cost: 500 }, { plan: 'pro7', planName: 'QFRemote Pro 7日', cost: 2000 }], records });
+      const snapshot = pointsSnapshot(auth.user, Date.now());
+      if (!snapshot) return pointsUnavailable(res);
+      const { balance, todayGranted, todayCap, checkinDone } = snapshot.earn;
+      return sendJson(res, 200, { ok: true, balance, summary: { balance, todayGranted, todayCap, checkinDone },
+        offers: [{ plan: 'd1', planName: 'QFRemote 1日套餐', cost: 200 }, { plan: 'd7', planName: 'QFRemote 7日套餐', cost: 500 }, { plan: 'pro7', planName: 'QFRemote Pro 7日', cost: 2000 }],
+        records: welfareSpends(snapshot.rec, auth.user) });
     }
     if (req.method === 'POST' && p === '/points/api/welfare/redeem') {
       const auth = await resolveAuth(req);

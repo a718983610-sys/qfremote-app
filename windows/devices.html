@@ -30,6 +30,10 @@
   .btn-refresh:active { background:var(--press-ov); }
   .layout { display:flex; gap:24px; align-items:flex-start; }
   .list { width:360px; flex:none; min-width:0; }
+  #deviceKeys { margin:0 0 var(--space-3); color:var(--text-2); font-size:12px; line-height:18px; }
+  #groups:empty, #deviceKeys:not(:has(+ #groups .row)) { display:none; }
+  .row, .actions button { scroll-margin-block:var(--space-1); }
+  .detail { scroll-margin-block:var(--space-2); }
   .group-title { font-size:12px; font-weight:500; line-height:18px; color:var(--text-2); margin:0 0 12px; letter-spacing:.04em; }
   .group-title { overflow-wrap:anywhere; }
   .row + .group-title { margin-top:24px; }
@@ -126,7 +130,7 @@
     body { padding:16px; }
     .layout { flex-direction:column; gap:16px; }
     .layout .list, .layout .detail { width:100%; }
-    .layout:has(.detail.show) .list { max-height:40vh; overflow-y:auto; padding:4px; box-sizing:border-box; }
+    .layout:has(.detail.show) .list { max-height:max(68px,40vh); overflow-y:auto; padding:4px; box-sizing:border-box; }
     .detail { flex:none; padding:16px; }
     .detail .dnm { white-space:normal; overflow-wrap:anywhere; }
   }
@@ -147,10 +151,11 @@
   <div class="layout">
     <div class="list">
       <div class="skel" id="skel" aria-hidden="true"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
-      <div id="groups"></div>
+      <p id="deviceKeys">↑ ↓ 移动，回车选择，Tab 查看已选详情，Esc 返回列表</p>
+      <div id="groups" role="toolbar" aria-label="设备列表" aria-orientation="vertical" aria-describedby="deviceKeys"></div>
     </div>
 
-    <div class="detail elev-1" id="detail" role="region" aria-labelledby="dName">
+    <div class="detail elev-1" id="detail" role="region" aria-labelledby="dName" aria-describedby="dGroup dMeta offNote">
       <div class="dnm" id="dName"></div>
       <div class="dmeta" id="dMeta"></div>
       <div class="metrics" id="metrics"></div>
@@ -159,7 +164,7 @@
         <button class="btn-secondary" id="actFiles" disabled>文件管理</button>
         <button class="btn-secondary" id="actTerminal" disabled>终端</button>
       </div>
-      <div class="offnote" id="offNote">这台设备当前不在线，上线后即可连接。</div>
+      <div class="offnote" id="offNote"></div>
       <!-- 缺数据说明（C §4：无数据源的字段显示 —，不编假数字）：页面探针耗时 / 码率 / 编码 /
            分辨率 / WebView 渲染估算 / 最后在线 / 系统版本均不在设备清单接口字段里，见重做报告缺数据清单。 -->
       <div class="missing">页面探针耗时、码率、编码、分辨率、WebView 渲染估算、最后在线未接入本页数据源，显示为 —。</div>
@@ -253,6 +258,7 @@
     if (!els.detail.classList.contains('show')) return;
     if (detailHideTimer !== null) return;
     els.detail.classList.add('leaving');
+    els.detail.tabIndex = -1;
     const reduced = document.documentElement.classList.contains('reduced-motion')
       || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     detailHideTimer = setTimeout(function () {
@@ -268,6 +274,8 @@
     els.detail.classList.remove('show');
     void els.detail.offsetWidth;
     els.detail.classList.add('show');
+    els.detail.tabIndex = 0;
+    els.detail.scrollTop = 0;
   }
 
   function metric(label, value, mono) {
@@ -281,6 +289,21 @@
     return d.status === 'connecting' ? '连接中' : (d.online ? '在线' : '离线');
   }
 
+  // 一组按钮只占一个 Tab 停靠点。上下键仅移动焦点，不选设备、不发指令。
+  els.groups.addEventListener('focusin', e => {
+    if (!e.target.matches('.row')) return;
+    const last = els.groups.querySelector('.row[tabindex="0"]');
+    if (last) last.tabIndex = -1;
+    e.target.tabIndex = 0;
+  });
+  els.detail.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const selected = els.groups.querySelector('.row.sel');
+    if (!selected) return;
+    e.preventDefault();
+    selected.focus();
+  });
+
   function render() {
     els.groups.innerHTML = '';
     if (renderedOnce) els.groups.parentElement.classList.add('done'); // .list.done 才命中 CSS 停播规则
@@ -291,24 +314,27 @@
     // render() 旧代码在 !model 时直接 return，详情面板会被漏掉）。
     if (!model) { els.count.textContent = ''; hideDetailWithExit(); return; }
     els.count.textContent = model.total ? ('共 ' + model.total + ' 台 · 在线 ' + model.onlineCount + ' 台') : '';
-    let rowIndex = 0;
+    const rows = [];
     for (const g of model.groups) {
       if (!g.devices.length) continue;
       const gt = document.createElement('div');
       gt.className = 'group-title';
+      gt.id = 'group-' + rows.length;
       gt.textContent = g.name || '我的设备';
       els.groups.appendChild(gt);
       for (const d of g.devices) {
         const row = document.createElement('div');
+        const rowIndex = rows.length;
+        rows.push(row);
         row.className = 'row' + (d.id === selectedId ? ' sel' : '');
         row.dataset.nodeId = d.id;
-        row.tabIndex = 0;
+        row.tabIndex = (selectedId ? d.id === selectedId : rowIndex === 0) ? 0 : -1;
         row.setAttribute('role', 'button');
+        row.setAttribute('aria-describedby', gt.id);
         row.setAttribute('aria-pressed', String(d.id === selectedId));
         row.setAttribute('aria-controls', 'detail');
         // B §0.3：stagger 22ms/项，最多前 7 项；第 8 项起 0 延迟
         if (rowIndex < 7) row.style.animationDelay = (rowIndex * 22) + 'ms';
-        rowIndex++;
         const dot = document.createElement('span');
         dot.className = 'dot' + (d.online ? ' on' : (d.status === 'connecting' ? ' connecting' : ''));
         const txt = document.createElement('div'); txt.className = 'txt';
@@ -330,7 +356,24 @@
           row.scrollIntoView?.({block:'nearest', inline:'nearest'});
         };
         row.addEventListener('click', select);
-        row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } });
+        row.addEventListener('keydown', e => {
+          if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) select();
+            return;
+          }
+          let next;
+          switch (e.key) {
+            case 'Home': next = 0; break;
+            case 'End': next = rows.length - 1; break;
+            case 'ArrowDown': next = rowIndex + 1; break;
+            case 'ArrowUp': next = rowIndex - 1; break;
+            default: return;
+          }
+          e.preventDefault();
+          rows[next]?.focus();
+        });
         els.groups.appendChild(row);
       }
     }
@@ -355,11 +398,13 @@
       els.metrics.appendChild(metric('主机名', sel.host || '—'));
       els.metrics.appendChild(metric('状态', statusText(sel)));
       els.metrics.appendChild(metric('电源', (sel.power == null) ? '—' : String(sel.power)));
-      els.metrics.appendChild(metric('分组', (grp && grp.name) ? grp.name : '—'));
+      els.metrics.appendChild(metric('分组', (grp && grp.name) ? grp.name : '—')).id = 'dGroup';
       els.metrics.appendChild(metric('页面探针耗时', '—'));
       els.actConnect.disabled = !sel.online;
       els.actFiles.disabled = !sel.online;
       els.actTerminal.disabled = !sel.online;
+      els.offNote.textContent = sel.online ? '' : sel.status === 'connecting'
+        ? '设备连接中，请稍后刷新列表。' : '这台设备当前不在线，请稍后刷新列表。';
       els.offNote.classList.toggle('show', !sel.online);
     }
   }
@@ -393,9 +438,22 @@
     els.groups.innerHTML = '';
     els.skel.classList.add('show');
     showState('正在读取设备列表…', '', false);
-    let res = null;
-    try { res = await qfDevices.list(); } catch (e) { res = null; }
+    // 主进程三轮探针最多约 16 秒。这里只限制本次界面等待，不宣称 IPC 已取消。
+    const expired = Symbol('list-timeout');
+    let res = null, timer;
+    try {
+      res = await Promise.race([
+        qfDevices.list(),
+        new Promise(resolve => { timer = setTimeout(() => resolve(expired), 20000); })
+      ]);
+    } catch (e) { res = null; }
+    finally { clearTimeout(timer); }
     if (seq !== loadSeq) return; // 已被更新的 load()/clear 废止，不覆盖新态
+    if (res === expired) {
+      selectedId = ''; model = null; render();
+      showState('读取设备列表超时', '未收到设备列表。请检查网络后重新读取。', true);
+      return;
+    }
     els.skel.classList.remove('show');
     if (!res || res.ok !== true || res.error || !validList(res.model)) {
       // r12②：未登录不是读取失败——登录交接时任何误触发的 load() 都只

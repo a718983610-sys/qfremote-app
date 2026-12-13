@@ -233,27 +233,150 @@ function rebindPageHtml(opts) {
   return shell('申诉换绑设备', '换绑设备申诉（须由新设备本人提交）', inner);
 }
 
+// The standalone /points/welfare page is reached from /home. Keep balance,
+// check-in and spend history on ONE response and invalidate the whole snapshot
+// on refresh. The only retry here is a GET, never another check-in.
+function welfareReader() {
+  const el = id => document.getElementById(id);
+  const refresh = el('pointsRefresh'), sign = el('chkBtn'), records = el('records');
+  const state = el('pointsState'), out = el('out');
+  let generation = 0, signing = false, hidden = false;
+
+  function clear(message) {
+    state.textContent = message;
+    el('bal').textContent = el('today').textContent = el('chk').textContent = '—';
+    records.textContent = '兑换记录尚未确认。';
+    records.setAttribute('aria-busy', 'true');
+    refresh.disabled = sign.disabled = true;
+  }
+  function valid(s) {
+    const count = v => Number.isSafeInteger(v) && v >= 0;
+    return s && count(s.balance) && count(s.todayGranted) && count(s.todayCap) && s.todayCap > 0 &&
+      s.todayGranted <= s.todayCap && typeof s.checkinDone === 'boolean' && (!s.checkinDone || s.todayGranted > 0);
+  }
+  function isSpend(x) {
+    return x && x.kind === 'spend' && Number.isSafeInteger(x.at) && x.at > 0 &&
+      Number.isFinite(new Date(x.at).getTime()) && Number.isSafeInteger(x.delta) && x.delta < 0 &&
+      (x.note == null || typeof x.note === 'string') &&
+      (x.welfareState === undefined || x.welfareState === 'pending' || x.welfareState === 'refunded');
+  }
+  async function request(url, options) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    if (controller) options.signal = controller.signal;
+    let timer;
+    try {
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => { reject(new Error('timeout')); if (controller) controller.abort(); }, 20000);
+      });
+      const result = fetch(url, options).then(response => {
+        if (response.status !== 200) throw new Error(String(response.status));
+        return response.json();
+      });
+      return await Promise.race([result, timeout]);
+    } finally { clearTimeout(timer); }
+  }
+  async function load() {
+    if (hidden || signing) return;
+    const current = ++generation;
+    clear('正在查询积分与兑换记录…');
+    try {
+      const j = await request('/points/api/welfare', { cache: 'no-store' });
+      if (current !== generation) return;
+      if (!j || j.ok !== true || !valid(j.summary) || j.summary.balance !== j.balance ||
+          !Array.isArray(j.records) || !j.records.every(isSpend)) throw new Error('snapshot');
+      const rows = document.createDocumentFragment();
+      for (const x of j.records) {
+        const row = document.createElement('div'), name = document.createElement('span'), value = document.createElement('b');
+        row.className = 'kv';
+        name.textContent = x.note || '福利兑换';
+        const date = new Date(x.at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
+        const status = x.welfareState === 'refunded' ? ' · 已退回' : x.welfareState === 'pending' ? ' · 待对账' : '';
+        value.textContent = (x.welfareState === 'refunded' ? '原支出 ' : '') + x.delta + ' 分' + status + ' · ' + date;
+        row.append(name, value);
+        rows.append(row);
+      }
+      const s = j.summary;
+      el('bal').textContent = s.balance + ' 分';
+      el('today').textContent = s.todayGranted + ' / ' + s.todayCap + ' 分';
+      el('chk').textContent = s.checkinDone ? '已签到' : '未签到';
+      records.textContent = j.records.length ? '' : '暂无兑换记录。';
+      records.append(rows);
+      sign.disabled = s.checkinDone || s.todayGranted >= s.todayCap;
+      state.textContent = s.todayGranted >= s.todayCap ? '今日积分已达上限。' : '';
+      refresh.textContent = '刷新积分与记录';
+    } catch (error) {
+      if (current !== generation) return;
+      state.textContent = error.message === '401' ? '请重新登录后查看积分。' : '暂时无法确认积分与签到状态，请重新查询。';
+      refresh.textContent = '重新查询';
+    } finally {
+      if (current === generation) {
+        refresh.disabled = false;
+        records.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+  sign.onclick = async () => {
+    if (hidden || signing || sign.disabled) return;
+    const current = ++generation;
+    signing = true;
+    clear('正在提交签到…');
+    out.textContent = '';
+    let text = '签到结果未确认，请先核对今日签到状态。', success = false;
+    try {
+      const j = await request('/points/api/checkin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      });
+      if (j && j.ok === true && valid(j.earn) && j.earn.checkinDone && j.balance === j.earn.balance) {
+        text = '签到成功，+1 分。';
+        success = true;
+      } else if (j && j.ok === false && j.code === 'ALREADY_CHECKED_IN') {
+        text = '今日已签到。';
+      } else if (j && j.ok === false && j.code === 'DAILY_CAP') {
+        text = '今日积分已达上限。';
+      }
+    } catch (_) { /* Read back once; never replay a POST. */ }
+    if (current !== generation) return;
+    signing = false;
+    const notice = document.createElement('div');
+    notice.className = success ? 'ok' : 'note';
+    notice.textContent = text;
+    out.replaceChildren(notice);
+    await load();
+  };
+  refresh.onclick = load;
+  window.addEventListener('pagehide', () => {
+    hidden = true;
+    ++generation;
+    signing = false;
+    out.textContent = '';
+    clear('正在更新积分…');
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) { hidden = false; load(); }
+  });
+  return load;
+}
+
 function welfarePageHtml() {
   const inner = '<h1>福利中心</h1>'
     + '<p>每日签到得 1 分；使用软件每满 1 小时得 1 分（以服务器在线时长计）。每日最多得 10 分（账号与设备分别封顶）。积分可兑换密钥：兑换所得密钥进入「待兑换」列表，在「兑换KEY」页一键兑换后激活计时。积分兑换的密钥为免费来源，不开通网页版。</p>'
     + '<div class="kv"><span>当前积分</span><b id="bal">—</b></div>'
     + '<div class="kv"><span>今日已得</span><b id="today">—</b></div>'
     + '<div class="kv"><span>今日签到</span><b id="chk">—</b></div>'
-    + '<button class="btn" id="chkBtn" type="button">每日签到（+1 分）</button>'
-    + '<div id="out"></div>'
+    + '<style>.btn{min-height:44px}.btn:disabled{opacity:.55;cursor:default}.kv{flex-wrap:wrap;overflow-wrap:anywhere}.kv b{margin-left:auto;word-break:normal}#pointsRefresh{margin-top:8px;background:#F4F4F5;color:#18181B}#pointsState:not(:empty){margin-top:10px}#records{color:#52525B;line-height:1.65;font-size:14px}</style>'
+    + '<div id="pointsState" class="note" role="status">正在查询积分与兑换记录…</div>'
+    + '<button class="btn" id="chkBtn" type="button" disabled>每日签到（+1 分）</button>'
+    + '<button class="btn" id="pointsRefresh" type="button" disabled>刷新积分与记录</button>'
+    + '<div id="out" role="status"></div>'
     + '<h1 style="margin-top:26px">兑换密钥</h1>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote 1日套餐</span><b>200 分</b></div><button class="btn" type="button" data-redeem="d1">兑换 1 日密钥</button></div>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote 7日套餐</span><b>500 分</b></div><button class="btn" type="button" data-redeem="d7">兑换 7 日密钥</button></div>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote Pro 7日</span><b>2000 分</b></div><p class="note">2000 积分兑换 7 天 Pro，兑换后立即生效、设备名额不限；每月限兑 1 次、每年限兑 12 次。积分兑换不计真实付费，不开通网页版远控。</p><button class="btn" type="button" data-redeem="pro7">兑换 7 天 Pro</button></div>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px;opacity:.65"><div class="kv"><span>腾讯月卡</span><b>5000 分</b></div><p class="note">待开放：5000 积分兑换腾讯月卡尚未开放兑换，开放后在此页兑换；当前不可兑换、不扣积分。</p><button class="btn" type="button" disabled aria-disabled="true">待开放</button></div>'
-    + '<h1 style="margin-top:26px">兑换记录</h1><div id="records"><p class="note">正在加载…</p></div>'
+    + '<h1 style="margin-top:26px">兑换记录</h1><p class="note">最近 20 笔积分支出。支出记录不代表权益已发放。</p><div id="records" aria-busy="true"><p class="note">正在加载…</p></div>'
     + '<script>'
     + 'function esc(s){return String(s==null?"":s).replace(/[&<>"\']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c]})}'
-    + 'function load(){fetch("/points/api/welfare").then(function(r){return r.json()}).then(function(j){if(!j.ok)return;'
-    + 'fetch("/points/api/me").then(function(r){return r.json()}).then(function(m){if(m.ok&&m.earn){document.getElementById("bal").textContent=m.earn.balance+" 分";document.getElementById("today").textContent=m.earn.todayGranted+" / "+m.earn.todayCap+" 分";document.getElementById("chk").textContent=m.earn.checkinDone?"已签到":"未签到";}});'
-    + 'var o=document.getElementById("records");if(!j.records.length){o.innerHTML="<p class=\\"note\\">暂无兑换记录。</p>";return;}'
-    + 'var h="";j.records.forEach(function(x){h+="<div class=\\"kv\\"><span>"+esc(x.note||"福利兑换")+"</span><b>"+x.delta+" 分 · "+new Date(x.at).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})+"</b></div>";});o.innerHTML=h;}).catch(function(){});}'
-    + 'document.getElementById("chkBtn").onclick=function(){fetch("/points/api/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json()}).then(function(j){var o=document.getElementById("out");o.innerHTML=j.ok?"<div class=\\"ok\\">签到成功，+1 分。</div>":"<div class=\\"err\\">"+esc(j.msg||"签到失败")+"</div>";load();}).catch(function(){document.getElementById("out").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};'
+    + 'var load = (' + welfareReader.toString() + ')();'
     + 'document.querySelectorAll("[data-redeem]").forEach(function(el){el.onclick=function(){if(!confirm(el.getAttribute("data-redeem")==="pro7"?"确认用 2000 积分兑换 7 天 Pro？兑换后立即生效。":"确认兑换？兑换后密钥进入待兑换列表。"))return;fetch("/points/api/welfare/redeem",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan:el.getAttribute("data-redeem")})}).then(function(r){return r.json()}).then(function(j){var o=document.getElementById("out");o.innerHTML=j.ok?"<div class=\\"ok\\">"+esc(j.msg||"兑换成功")+"</div>":"<div class=\\"err\\">"+esc(j.msg||"兑换失败")+"</div>";load();}).catch(function(){document.getElementById("out").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};});'
     + 'load();'
     + '</' + 'script>';
