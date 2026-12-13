@@ -1,0 +1,204 @@
+name: Windows signed build (payload / inner / outer)
+description: >-
+  Build the Windows installer and Authenticode-sign all three layers
+  (payload QFRemote.exe, inner QFRSetupAdmin.exe, outer setup exe).
+  mode=temporary generates an ephemeral self-signed test certificate inside
+  the runner (no secrets involved, evidence only, exe never uploaded).
+  mode=formal requires the PFX inputs, which the caller job may only obtain
+  from the protected `production` environment after manual approval.
+inputs:
+  mode:
+    description: temporary | formal
+    required: true
+  pfx_b64:
+    description: Base64 PFX (formal mode only; environment secret)
+    required: false
+    default: ''
+  pfx_password:
+    description: PFX password (formal mode only; environment secret)
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+      with:
+        node-version: '24.24.0'
+        package-manager-cache: false
+    - name: Install makensis / 7z / wine / osslsigncode
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq nsis p7zip-full wine64 file python3-pefile osslsigncode openssl
+        makensis -VERSION
+        osslsigncode --version 2>&1 | head -1 || true
+    - name: Prepare signing certificate
+      shell: bash
+      env:
+        SIGN_MODE: ${{ inputs.mode }}
+        PFX_B64: ${{ inputs.pfx_b64 }}
+        PFX_PW: ${{ inputs.pfx_password }}
+      run: |
+        set -euo pipefail
+        umask 077
+        if [ "$SIGN_MODE" = "temporary" ]; then
+          # Ephemeral test certificate: generated in-runner, never stored,
+          # subject is unmistakably not a release identity.
+          PW="$(openssl rand -hex 24)"
+          openssl req -x509 -newkey rsa:3072 -keyout /tmp/sign-key.pem \
+            -out /tmp/sign-cert.pem -days 2 -nodes \
+            -subj "/CN=QFRemote-TEST-DO-NOT-RELEASE/O=QFRemote-TEST" \
+            -addext "extendedKeyUsage=codeSigning" \
+            -addext "keyUsage=digitalSignature" 2>/dev/null
+          openssl pkcs12 -export -out /tmp/sign.pfx \
+            -inkey /tmp/sign-key.pem -in /tmp/sign-cert.pem -passout "pass:$PW"
+          rm -f /tmp/sign-key.pem
+          echo "SIGN_PW=$PW" >> "$GITHUB_ENV"
+          echo "Temporary test certificate fingerprint:"
+          openssl x509 -in /tmp/sign-cert.pem -noout -fingerprint -sha256 -subject
+        elif [ "$SIGN_MODE" = "formal" ]; then
+          if [ -z "$PFX_B64" ] || [ -z "$PFX_PW" ]; then
+            echo "::error::formal mode requires WIN_SIGN_CERT_PFX_B64 / WIN_SIGN_CERT_PASSWORD from the protected production environment"
+            exit 1
+          fi
+          printf '%s' "$PFX_B64" | base64 -d > /tmp/sign.pfx
+          echo "SIGN_PW=$PFX_PW" >> "$GITHUB_ENV"
+          echo "Formal certificate fingerprint (public part only):"
+          openssl pkcs12 -in /tmp/sign.pfx -passin "pass:$PFX_PW" -nokeys -clcerts 2>/dev/null \
+            | openssl x509 -noout -fingerprint -sha256 -subject
+        else
+          echo "::error::unknown mode: $SIGN_MODE"
+          exit 1
+        fi
+    - name: Install windows dependencies
+      shell: bash
+      working-directory: windows
+      run: npm ci --no-audit --no-fund
+    - name: Build win-unpacked payload
+      shell: bash
+      working-directory: windows
+      run: |
+        node tools/gen_build_info.js
+        npx electron-builder --win --dir --x64
+        ls dist/win-unpacked | head
+        file dist/win-unpacked/QFRemote.exe
+    - name: Sign payload QFRemote.exe (layer 1/3)
+      shell: bash
+      run: |
+        set -euo pipefail
+        osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SIGN_PW" -n "QFRemote" -h sha256 \
+          -ts http://timestamp.digicert.com \
+          -in windows/dist/win-unpacked/QFRemote.exe -out /tmp/QFRemote-signed.exe
+        mv /tmp/QFRemote-signed.exe windows/dist/win-unpacked/QFRemote.exe
+        osslsigncode verify -in windows/dist/win-unpacked/QFRemote.exe
+        echo "LAYER1 payload signed+verified"
+    - name: Fetch nsis7z plugin (electron-builder nsis resources)
+      shell: bash
+      run: |
+        mkdir -p /tmp/plugins /tmp/nsis-res
+        curl -fsSL -o /tmp/nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
+        7z x -y -o/tmp/nsis-res /tmp/nsis.7z >/dev/null
+        find /tmp/nsis-res -iname '*.dll' -exec ls -l {} \;
+        cp "$(find /tmp/nsis-res -path '*x64-unicode*' -name nsis7z.dll | head -1)" /tmp/plugins/nsis7z.dll
+        ls -l /tmp/plugins/nsis7z.dll
+        sha256sum /tmp/plugins/nsis7z.dll
+    - name: Pack app.7z with release profile
+      shell: bash
+      run: |
+        python3 windows/tools/gen_file_manifest.py --payload windows/dist/win-unpacked
+        cd windows/dist/win-unpacked
+        7z a -t7z -ms=off -mf=BCJ -m0=LZMA2:d=1m /tmp/app.7z . >/tmp/7z-pack.log
+        tail -5 /tmp/7z-pack.log
+        7z t /tmp/app.7z | tail -3
+        ls -l /tmp/app.7z; sha256sum /tmp/app.7z
+    - name: Build inner installer
+      shell: bash
+      run: |
+        set -o pipefail
+        mkdir -p /tmp/staging /tmp/out
+        sh windows/tools/build-installer.sh --plugins-dir /tmp/plugins --app-7z /tmp/app.7z --staging-dir /tmp/staging --out-dir /tmp/out --keep-staging --skip-outer 2>&1 | tee /tmp/makensis.log
+        ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
+    - name: Sign inner QFRSetupAdmin.exe (layer 2/3, before outer embeds it)
+      shell: bash
+      run: |
+        set -euo pipefail
+        osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SIGN_PW" -n "QFRemote" -h sha256 \
+          -ts http://timestamp.digicert.com \
+          -in /tmp/out/QFRSetupAdmin.exe -out /tmp/inner-signed.exe
+        mv /tmp/inner-signed.exe /tmp/out/QFRSetupAdmin.exe
+        osslsigncode verify -in /tmp/out/QFRSetupAdmin.exe
+        echo "LAYER2 inner signed+verified"
+    - name: Build outer installer (embeds signed inner)
+      shell: bash
+      working-directory: windows
+      run: |
+        set -o pipefail
+        makensis -X"Target amd64-unicode" "-DBUILD_VERSION=3.0.0" "-DSTAGING_DIR=/tmp/out" "-DOUT_DIR=/tmp/out" installer-outer.nsi 2>&1 | tee -a /tmp/makensis.log
+        file /tmp/out/QFRemote-Setup-v3.0.0.exe | grep -q "PE32+.*x86-64"
+        ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
+    - name: Sign outer installer (layer 3/3) + hash
+      shell: bash
+      run: |
+        set -euo pipefail
+        osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SIGN_PW" -n "QFRemote" -h sha256 \
+          -ts http://timestamp.digicert.com \
+          -in /tmp/out/QFRemote-Setup-v3.0.0.exe -out /tmp/outer-signed.exe
+        mv /tmp/outer-signed.exe /tmp/out/QFRemote-Setup-v3.0.0.exe
+        osslsigncode verify -in /tmp/out/QFRemote-Setup-v3.0.0.exe
+        echo "LAYER3 outer signed+verified"
+        ls -l /tmp/out/QFRemote-Setup-v3.0.0.exe; sha256sum /tmp/out/QFRemote-Setup-v3.0.0.exe
+    - name: Release gate (package profile)
+      shell: bash
+      run: |
+        set -o pipefail
+        node windows/tools/release-gate.js --version 3.0.0 \
+          --exe /tmp/out/QFRemote-Setup-v3.0.0.exe \
+          --inner /tmp/out/QFRSetupAdmin.exe \
+          --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
+          --payload-dir windows/dist/win-unpacked 2>&1 | tee /tmp/release-gate.log
+    - name: Win package profile check (read-only tool)
+      shell: bash
+      run: |
+        set +e
+        python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out /tmp/winpkg-check.json
+        code=$?; echo "exit=$code"; cat /tmp/winpkg-check.json; exit $code
+    - name: Evidence summary (text only)
+      if: always()
+      shell: bash
+      env:
+        SIGN_MODE: ${{ inputs.mode }}
+      run: |
+        {
+          echo "## Windows signed build evidence ($SIGN_MODE)"
+          echo "- commit: $GITHUB_SHA"
+          echo "- ref: $GITHUB_REF"
+          if [ "$SIGN_MODE" = "temporary" ]; then
+            echo "- TEMPORARY test certificate only; exe deliberately NOT uploaded; DO NOT RELEASE"
+          fi
+          ls -l /tmp/app.7z /tmp/out/*.exe /tmp/plugins/nsis7z.dll 2>/dev/null || true
+          sha256sum /tmp/app.7z /tmp/out/*.exe /tmp/plugins/nsis7z.dll 2>/dev/null || true
+          file /tmp/out/*.exe 2>/dev/null || true
+          echo "### release-gate"; cat /tmp/release-gate.log 2>/dev/null || true
+          echo "### win-package-check"; cat /tmp/winpkg-check.json 2>/dev/null || true
+        } | tee /tmp/evidence.txt >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      if: always()
+      with:
+        name: windows-signed-${{ inputs.mode }}-evidence-text
+        path: |
+          /tmp/evidence.txt
+          /tmp/release-gate.log
+          /tmp/winpkg-check.json
+          /tmp/makensis.log
+        if-no-files-found: ignore
+    - name: Upload formal signed installer (formal mode only)
+      if: inputs.mode == 'formal'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: QFRemote-Setup-v3.0.0-signed
+        path: /tmp/out/QFRemote-Setup-v3.0.0.exe
+        if-no-files-found: error
+    - name: Remove signing material
+      if: always()
+      shell: bash
+      run: rm -f /tmp/sign.pfx /tmp/sign-cert.pem /tmp/sign-key.pem

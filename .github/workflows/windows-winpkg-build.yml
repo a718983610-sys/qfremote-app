@@ -12,12 +12,9 @@ jobs:
     if: github.repository == 'a718983610-sys/qfremote-app'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      # Self-signed signing (owner decision 2026-12-13): secrets not yet
-      # recorded -> steps below skip automatically, CI stays green.
-      # Record in repo Settings > Secrets and variables > Actions:
-      #   WIN_SIGN_CERT_PFX_B64 / WIN_SIGN_CERT_PASSWORD
-      WIN_SIGN_ENABLED: ${{ secrets.WIN_SIGN_CERT_PFX_B64 != '' }}
+    # Unsigned push CI only. Signing lives in the manual, protected
+    # windows-sign-release.yml workflow; no signing secret is referenced
+    # here, so no branch push can ever trigger a signed build.
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -29,7 +26,7 @@ jobs:
       - name: Install makensis / 7z / wine
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq nsis p7zip-full wine64 file python3-pefile osslsigncode
+          sudo apt-get install -y -qq nsis p7zip-full wine64 file python3-pefile
           makensis -VERSION
           7z | head -2
       - name: Install windows dependencies
@@ -42,19 +39,6 @@ jobs:
           npx electron-builder --win --dir --x64
           ls dist/win-unpacked | head
           file dist/win-unpacked/QFRemote.exe
-      - name: Sign payload QFRemote.exe (self-signed)
-        if: env.WIN_SIGN_ENABLED == 'true'
-        env:
-          PFX_B64: ${{ secrets.WIN_SIGN_CERT_PFX_B64 }}
-          PFX_PW: ${{ secrets.WIN_SIGN_CERT_PASSWORD }}
-        run: |
-          echo "$PFX_B64" | base64 -d > /tmp/sign.pfx
-          osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$PFX_PW" -n "QFRemote" -h sha256 \
-            -ts http://timestamp.digicert.com \
-            -in windows/dist/win-unpacked/QFRemote.exe -out /tmp/QFRemote-signed.exe
-          mv /tmp/QFRemote-signed.exe windows/dist/win-unpacked/QFRemote.exe
-          osslsigncode verify -in windows/dist/win-unpacked/QFRemote.exe
-          rm -f /tmp/sign.pfx
       - name: Fetch nsis7z plugin (electron-builder nsis resources)
         run: |
           mkdir -p /tmp/plugins /tmp/nsis-res
@@ -79,40 +63,13 @@ jobs:
           mkdir -p /tmp/staging /tmp/out
           sh windows/tools/build-installer.sh --plugins-dir /tmp/plugins --app-7z /tmp/app.7z --staging-dir /tmp/staging --out-dir /tmp/out --keep-staging --skip-outer 2>&1 | tee /tmp/makensis.log
           ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
-      - name: Sign inner QFRSetupAdmin.exe (self-signed)
-        if: env.WIN_SIGN_ENABLED == 'true'
-        env:
-          PFX_B64: ${{ secrets.WIN_SIGN_CERT_PFX_B64 }}
-          PFX_PW: ${{ secrets.WIN_SIGN_CERT_PASSWORD }}
-        run: |
-          echo "$PFX_B64" | base64 -d > /tmp/sign.pfx
-          osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$PFX_PW" -n "QFRemote" -h sha256 \
-            -ts http://timestamp.digicert.com \
-            -in /tmp/out/QFRSetupAdmin.exe -out /tmp/inner-signed.exe
-          mv /tmp/inner-signed.exe /tmp/out/QFRSetupAdmin.exe
-          osslsigncode verify -in /tmp/out/QFRSetupAdmin.exe
-          rm -f /tmp/sign.pfx
-      - name: Build outer installer (embeds signed inner when signing enabled)
+      - name: Build outer installer
         working-directory: windows
         run: |
           set -o pipefail
           makensis -X"Target amd64-unicode" "-DBUILD_VERSION=3.0.0" "-DSTAGING_DIR=/tmp/out" "-DOUT_DIR=/tmp/out" installer-outer.nsi 2>&1 | tee -a /tmp/makensis.log
           file /tmp/out/QFRemote-Setup-v3.0.0.exe | grep -q "PE32+.*x86-64"
           ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
-      - name: Sign outer installer (self-signed) + hash
-        if: env.WIN_SIGN_ENABLED == 'true'
-        env:
-          PFX_B64: ${{ secrets.WIN_SIGN_CERT_PFX_B64 }}
-          PFX_PW: ${{ secrets.WIN_SIGN_CERT_PASSWORD }}
-        run: |
-          echo "$PFX_B64" | base64 -d > /tmp/sign.pfx
-          osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$PFX_PW" -n "QFRemote" -h sha256 \
-            -ts http://timestamp.digicert.com \
-            -in /tmp/out/QFRemote-Setup-v3.0.0.exe -out /tmp/outer-signed.exe
-          mv /tmp/outer-signed.exe /tmp/out/QFRemote-Setup-v3.0.0.exe
-          osslsigncode verify -in /tmp/out/QFRemote-Setup-v3.0.0.exe
-          rm -f /tmp/sign.pfx
-          ls -l /tmp/out/QFRemote-Setup-v3.0.0.exe; sha256sum /tmp/out/QFRemote-Setup-v3.0.0.exe
       - name: Release gate (package profile)
         run: |
           set -o pipefail

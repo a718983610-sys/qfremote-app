@@ -1,0 +1,66 @@
+name: Windows signing (manual, protected)
+
+# Signing is deliberately NOT part of push CI (windows-winpkg-build.yml is
+# unsigned). Per reviewer advice 2026-12-13:
+# - temporary-test: manual only, ephemeral in-runner certificate, no secrets
+#   anywhere, proves all three signing layers; exe is never uploaded.
+# - formal-release: manual only, from main/3.0 only, bound to the protected
+#   `production` environment (required reviewer + branch policy already
+#   configured). The formal certificate lives ONLY as production
+#   *environment* secrets -- never as repository secrets -- so no push to
+#   any branch can reach it; a human must approve the deployment first.
+#   Record them in Settings > Environments > production > Environment secrets:
+#     WIN_SIGN_CERT_PFX_B64 / WIN_SIGN_CERT_PASSWORD
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: temporary-test (no secrets) or formal-release (protected)
+        type: choice
+        required: true
+        default: temporary-test
+        options:
+          - temporary-test
+          - formal-release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-signing
+  cancel-in-progress: false
+
+jobs:
+  temporary-test:
+    if: >-
+      github.repository == 'a718983610-sys/qfremote-app' &&
+      inputs.mode == 'temporary-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-signed-build
+        with:
+          mode: temporary
+
+  formal-release:
+    if: >-
+      github.repository == 'a718983610-sys/qfremote-app' &&
+      inputs.mode == 'formal-release' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/3.0')
+    # Protected environment: required-reviewer approval gates secret access;
+    # its branch policy additionally allows only main/3.0 deployments.
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-signed-build
+        with:
+          mode: formal
+          pfx_b64: ${{ secrets.WIN_SIGN_CERT_PFX_B64 }}
+          pfx_password: ${{ secrets.WIN_SIGN_CERT_PASSWORD }}
