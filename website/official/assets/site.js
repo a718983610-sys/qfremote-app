@@ -46,7 +46,42 @@ function goAnchor(id){if(!id)return;const aliases={'auto-reconnect':'remote','gu
 function route(){if(document.body.dataset.mode!=='preview'||location.hash==='#main')return;const m=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);const raw=m?m[1]:'';const key=raw||'home';const page=Object.hasOwn(titles,key)?key:'home';let anchor='';try{anchor=m&&m[2]?decodeURIComponent(m[2]):''}catch(e){}document.querySelectorAll('[data-page]').forEach(x=>x.hidden=x.dataset.page!==page);document.querySelectorAll('[data-nav]').forEach(x=>{if(x.dataset.nav===page)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});document.title=titles[page];menuSet(false);if(anchor)goAnchor(anchor);else window.scrollTo({top:0,behavior:'instant'});}
 if(document.body.dataset.mode==='preview'){window.addEventListener('hashchange',route);route();document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#/"]');if(link&&link.hash===location.hash){e.preventDefault();route();}});}else if(document.body.dataset.mode==='static'){const legacy=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);if(legacy&&Object.hasOwn(titles,legacy[1]||'home')){const k=legacy[1]||'home';const target=k==='home'?'/':'/'+k+'/';location.replace(target+(legacy[2]?'#'+legacy[2]:''));}else{window.addEventListener('hashchange',staticAnchor);staticAnchor();}}else if(document.body.dataset.mode==='topic'){window.addEventListener('hashchange',staticAnchor);staticAnchor();}
 function staticAnchor(){if(!location.hash||location.hash==='#main')return;try{goAnchor(decodeURIComponent(location.hash.slice(1)))}catch(e){}}
-function filterFaq(){if(!search)return;const q=search.value.trim().toLocaleLowerCase();let n=0;document.querySelectorAll('#faq-list details').forEach(d=>{d.hidden=q!==''&&!d.textContent.toLocaleLowerCase().includes(q);if(!d.hidden)n++});const empty=document.getElementById('no-results');if(empty)empty.hidden=n>0;}
-if(search)search.addEventListener('input',filterFaq);
+function faqText(value){return value.normalize('NFKC').toLocaleLowerCase().trim();}
+function filterFaq(){
+  if(!search)return;
+  const query=faqText(search.value);
+  const terms=query?query.split(/\s+/):[];
+  let visible=0;
+  document.querySelectorAll('#faq-list details').forEach(item=>{
+    const text=faqText(item.textContent);
+    item.hidden=!terms.every(term=>text.includes(term));
+    if(!item.hidden)visible++;
+  });
+  const empty=document.getElementById('no-results');
+  if(empty)empty.hidden=visible!==0;
+  const clear=document.getElementById('faq-clear');
+  if(clear)clear.hidden=search.value.length===0;
+  const feedback=document.getElementById('faq-feedback');
+  if(feedback){
+    const message=!query?`已显示全部 ${visible} 条问题。`:visible?`找到 ${visible} 条相关问题。`:'未找到相关问题。';
+    if(feedback.textContent!==message)feedback.textContent=message;
+  }
+}
+if(search){
+  let composing=false;
+  search.addEventListener('compositionstart',()=>{composing=true;});
+  search.addEventListener('compositionend',()=>{composing=false;filterFaq();});
+  search.addEventListener('input',event=>{if(!composing&&!event?.isComposing)filterFaq();});
+  document.getElementById('faq-clear')?.addEventListener('click',()=>{
+    search.value='';
+    search.focus();
+    filterFaq();
+  });
+  const tools=document.getElementById('faq-tools');
+  if(tools){
+    tools.hidden=false;
+    if(search.value)filterFaq();
+  }
+}
 if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash&&link.hash!=='#main')staticAnchor();});
 })();(()=>{document.querySelectorAll('[data-tabs]').forEach(group=>{const tabs=[...group.querySelectorAll('[data-tab]')],panels=[...group.querySelectorAll('[data-panel]')];function select(n,focus=false){tabs.forEach((t,i)=>{t.setAttribute('aria-selected',String(i===n));t.tabIndex=i===n?0:-1;});panels.forEach((p,i)=>p.hidden=i!==n);if(focus)tabs[n].focus();}tabs.forEach((t,i)=>{t.addEventListener('click',()=>select(i));t.addEventListener('keydown',e=>{let n;if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;else return;e.preventDefault();select(n,true);});});function selectAnchor(){let id;try{id=decodeURIComponent(location.hash.slice(1));}catch(e){return false;}if(!id)return false;const target=document.getElementById(id);if(!target)return false;const index=panels.findIndex(p=>p===target||p.contains(target));if(index<0||index>=tabs.length)return false;select(index);return true;}if(!selectAnchor())select(0);window.addEventListener('hashchange',selectAnchor);document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash)selectAnchor();});});})();

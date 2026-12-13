@@ -22,7 +22,8 @@ const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 ok('管理员自封/自冻结拦截接线', server.includes('SELF_BAN_FORBIDDEN') && server.includes('不能封禁或冻结自己的账号'));
 ok('邀请活动路由与活动已结束接线', server.includes("p === '/growth/activity'") && server.includes('活动已结束') && server.includes('QF_GROWTH_LAUNCHED'));
 const home = fs.readFileSync(path.join(__dirname, 'home-page.js'), 'utf8');
-ok('首页名额初始文案2+2无旧0/1', home.includes('电脑 0 / 2 · 手机 0 / 2') && !home.includes('手机 0 / 1'));
+ok('首页分开显示2+2合同名额和未核对的实际用量', home.includes('2 台电脑和合计 2 台移动设备') &&
+  home.includes('正在核对设备名额') && !home.includes('电脑 0 / 2') && !home.includes('手机 0 / 1'));
 const apple = fs.readFileSync(path.join(__dirname, '..', '..', 'AppleApp', 'Sources', 'AccountScreens.swift'), 'utf8');
 ok('苹果端权益对比与三端定稿一致', apple.includes('普通与 Pro 权益对比') && apple.includes('不出售永久 Pro') && apple.includes('2000 积分可兑换 7 天 Pro'));
 console.log('TOTAL', pass, 'PASS');

@@ -9,9 +9,11 @@ import '../core/manifest.dart';
 import '../core/update_policy.dart';
 import '../services/points.dart';
 import '../services/probe.dart';
+import 'core/action_row.dart';
 import 'qf_icons.dart';
-import 'theme.dart';
 import 'reduced_motion.dart';
+import 'theme.dart';
+import 'update_attempt.dart';
 
 /// 关于面板需要的外部能力（由主页注入，面板本身不直接碰 WebView）。
 class AboutDeps {
@@ -66,12 +68,7 @@ class _AboutDialogState extends State<_AboutDialog> {
   ReleaseEntry? _entry;
   String? _updateText;
   bool _checking = false;
-  bool _downloading = false;
-  int _percent = 0;
-  int _received = 0;
-  int? _total;
-  File? _file;
-  String? _downloadError;
+  UpdateAttempt? _attempt;
 
   @override
   void initState() {
@@ -97,63 +94,64 @@ class _AboutDialogState extends State<_AboutDialog> {
     });
   }
 
+  bool get _busy => _checking || _attempt?.pending == true || _attempt?.opening == true;
+
   Future<void> _check() async {
+    if (_busy) return;
+    final previous = _attempt;
     setState(() {
       _checking = true;
       _updateText = null;
+      _entry = null;
+      _attempt = null;
     });
-    final detail = widget.deps.checkUpdateDetail;
-    if (detail != null) {
-      // 四态口径（H-2）：失败/不完整如实显示，绝不冒充「已经是最新版」。
-      final r = await detail();
+    try {
+      final detail = widget.deps.checkUpdateDetail;
+      final AboutUpdateResult result;
+      if (detail != null) {
+        result = await detail();
+      } else {
+        final entry = await widget.deps.checkUpdate();
+        // 旧接口的 null 不足以证明已是最新版。
+        result = entry == null
+            ? AboutUpdateResult.manifestIncomplete()
+            : AboutUpdateResult.available(entry);
+      }
       if (!mounted) return;
       setState(() {
         _checking = false;
-        _entry = r.entry;
-        _updateText = updateCheckText(r);
+        _entry = result.entry;
+        _updateText = updateCheckText(result);
+        if (previous != null && previous.verified != null && previous.matches(result.entry)) {
+          previous.openError = null;
+          _attempt = previous;
+        }
       });
-      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _updateText = '暂时无法确认更新状态，请稍后重试。';
+      });
     }
-    final entry = await widget.deps.checkUpdate();
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _entry = entry;
-      _updateText = entry == null ? '已经是最新版' : '发现新版 v${entry.version}';
-    });
   }
 
   Future<void> _download() async {
     final entry = _entry;
-    if (entry == null) return;
-    setState(() {
-      _downloading = true;
-      _downloadError = null;
-      _percent = 0;
-      _received = 0;
-      _total = null;
-    });
+    if (entry == null || _busy || _attempt?.verified != null) return;
+    final attempt = UpdateAttempt(entry);
+    setState(() => _attempt = attempt);
+    bool current() => mounted && identical(_attempt, attempt) && attempt.pending;
     try {
-      final f = await widget.deps.download(entry, (received, total, percent) {
-        if (!mounted) return;
-        setState(() {
-          _received = received;
-          _total = total;
-          if (percent != null) _percent = percent;
-        });
+      final file = await widget.deps.download(entry, (received, total, _) {
+        if (!current()) return;
+        setState(() => attempt.progress(received, total));
       });
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _file = f;
-        _percent = 100;
-      });
+      if (!current()) return;
+      setState(() => attempt.verified = file);
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _downloadError = e.toString().replaceFirst('FormatException: ', '').replaceFirst('HttpException: ', '');
-      });
+      if (!current()) return;
+      setState(() => attempt.error = UpdateAttempt.failure(e));
     }
   }
 
@@ -196,6 +194,8 @@ class _AboutDialogState extends State<_AboutDialog> {
   Widget build(BuildContext context) {
     final d = widget.deps;
     final p = d.palette;
+    final attempt = _attempt;
+    final error = attempt?.error ?? attempt?.openError;
     final primaryStyle = FilledButton.styleFrom(
       backgroundColor: p.brand,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
@@ -204,6 +204,34 @@ class _AboutDialogState extends State<_AboutDialog> {
       foregroundColor: p.onCard,
       side: BorderSide(color: p.tileBorder),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
+    );
+    final check = MergeSemantics(
+      child: QfButtonTapTarget(child: OutlinedButton.icon(
+        onPressed: _busy ? null : _check,
+        style: ghostStyle,
+        icon: const QfIcon(QfIconKind.download, size: 18),
+        label: Text(_checking ? '检查中…' : '检查更新'),
+      )),
+    );
+    final ready = attempt?.verified != null;
+    final action = MergeSemantics(
+      child: QfButtonTapTarget(child: FilledButton.icon(
+        onPressed: _busy ? null : () {
+          if (!mounted || !identical(_attempt, attempt)) return;
+          if (attempt == null || !ready) {
+            _download();
+            return;
+          }
+          attempt.open(d.openInstaller, () {
+            if (mounted && identical(_attempt, attempt)) setState(() {});
+          });
+        },
+        style: primaryStyle,
+        icon: QfIcon(ready ? QfIconKind.installPhone : QfIconKind.download, size: 18),
+        label: Text(ready
+            ? (attempt!.opening ? '正在打开…' : '打开安装包')
+            : (attempt?.pending == true ? '下载中…' : '下载更新')),
+      )),
     );
     return Dialog(
       backgroundColor: p.cardColor,
@@ -277,7 +305,10 @@ class _AboutDialogState extends State<_AboutDialog> {
               )),
               const SizedBox(height: 16),
               if (_updateText != null) ...[
-                Text(_updateText!, style: TextStyle(color: p.onCard, fontSize: QfScale.fs13)),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_updateText!, style: TextStyle(color: p.onCard, fontSize: QfScale.fs13)),
+                ),
                 const SizedBox(height: 6),
               ],
               if (_entry != null && _entry!.notes.isNotEmpty)
@@ -292,16 +323,14 @@ class _AboutDialogState extends State<_AboutDialog> {
                   child: Text(_entry!.notes,
                       style: TextStyle(color: p.onCard, fontSize: QfScale.fs13, height: 1.5)),
                 ),
-              if (_downloading || _file != null) ...[
+              if (attempt != null && (attempt.pending || ready)) ...[
                 const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: QfLoadingBar(
                     // 总大小未知时给不确定进度，不假装冻在 0%
                     // （reduced motion 下不定条改静止空轨，见 QfLoadingBar）。
-                    value: _file != null
-                        ? 1
-                        : (_total != null && _total! > 0 ? _percent / 100 : null),
+                    value: attempt.percent == null ? null : attempt.percent! / 100,
                     minHeight: 8,
                     // 6 项定夺②：轨道不用 20% 半透明次级字（会渲染出第 7 个
                     // 灰阶），改实色卡片边框（本页已计数）。
@@ -311,52 +340,22 @@ class _AboutDialogState extends State<_AboutDialog> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                    _file != null
-                        ? '下载完成，完整性核对通过'
-                        : (_total != null && _total! > 0
-                            ? '正在下载… $_percent%'
-                            : '正在下载… ${(_received / 1048576).toStringAsFixed(1)} MB'),
-                    style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs12)),
+                  attempt.status,
+                  style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs12),
+                ),
               ],
-              if (_downloadError != null) ...[
+              if (error != null) ...[
                 const SizedBox(height: 8),
-                Text(_downloadError!, style: TextStyle(color: p.danger, fontSize: QfScale.fs13)),
+                Semantics(
+                  liveRegion: true,
+                  child: QfErrorLine(palette: p, text: error),
+                ),
               ],
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: QfButtonTapTarget(child: OutlinedButton.icon(
-                      onPressed: _checking ? null : _check,
-                      style: ghostStyle,
-                      icon: const QfIcon(QfIconKind.download, size: 18),
-                      label: Text(_checking ? '检查中…' : '检查更新'),
-                    )),
-                  ),
-                  if (_entry != null && _file == null) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: QfButtonTapTarget(child: FilledButton.icon(
-                        onPressed: _downloading ? null : _download,
-                        style: primaryStyle,
-                        icon: const QfIcon(QfIconKind.download, size: 18),
-                        label: const Text('下载更新'),
-                      )),
-                    ),
-                  ],
-                  if (_file != null) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: QfButtonTapTarget(child: FilledButton.icon(
-                        onPressed: () => d.openInstaller(_file!),
-                        style: primaryStyle,
-                        icon: const QfIcon(QfIconKind.installPhone, size: 18),
-                        label: const Text('打开安装包'),
-                      )),
-                    ),
-                  ],
-                ],
-              ),
+              if (_entry == null)
+                check
+              else
+                QfActionRow(content: check, action: action),
               const SizedBox(height: 10),
               QfButtonTapTarget(child: OutlinedButton.icon(
                 onPressed: _copyDiag,

@@ -3131,7 +3131,15 @@ const server = http.createServer(async (req, res) => {
         // incoming 只含待接受（密钥过期终结的单不出现，17:14 定版）；
         // outgoing 含我发起的全部近单与终结状态/事由，供转出方看撤销入口与结果。
         const lists = lic.listTransfers(auth.user, now);
-        const mine = lic.accountKeys(auth.user).map((k) => ({ keyId: k.id, planName: k.planName, masked: licMaskKey(k.str), transferredOnce: !!k.transferredOnce, transferable: k.source === 'paid' && !k.transferredOnce && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') }));
+        // listTransfers has already expired old rows. Its outgoing history is
+        // capped at 20; use the full current list to avoid offering a second
+        // transfer of an in-flight key. The write-side check stays authoritative.
+        const pending = new Set(lic.state().transfers.filter((t) => t.from === auth.user && t.status === 'pending').map((t) => t.keyId));
+        const mine = lic.accountKeys(auth.user).map((k) => ({
+          keyId: k.id, planName: k.planName, masked: licMaskKey(k.str), transferredOnce: !!k.transferredOnce,
+          transferable: k.source === 'paid' && !k.transferredOnce && !pending.has(k.id) &&
+            (k.lifecycle === 'unactivated' || k.lifecycle === 'activated')
+        }));
         return sendJson(res, 200, { ok: true, incoming: lists.incoming, outgoing: lists.outgoing, keys: mine });
       }
       if (req.method === 'POST' && p === '/license/api/order') {

@@ -278,7 +278,7 @@ private struct SectionLabel: View {
     @EnvironmentObject private var appearance: AppearancePresentation
 
     var body: some View {
-        let active = appearance.wantsObsidian && account.account?.effectiveTier(at: Date()) == .pro
+        let active = appearance.visible(account, at: Date()).obsidian
         let variants: [AppSection: String] = [.settings: "gearshape.fill", .files: "folder.fill", .membership: "star.fill", .signIn: "person.crop.circle.fill"]
         Label(section.title, systemImage: active ? variants[section, default: section.symbol] : section.symbol)
     }

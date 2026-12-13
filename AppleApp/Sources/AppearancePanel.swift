@@ -5,58 +5,58 @@ import QFRemoteAppleCore
 
 @MainActor final class AppearancePresentation: ObservableObject {
     @Published var settings = LocalAppearanceSettings()
-    @Published private(set) var iconIssue: String?
-    private var switching = false
-    private var previousFailure = false
-    private var pendingTier: MembershipTier = .none
+    @Published private(set) var feedback = AppearanceLifecycle.Feedback.checking
+    @Published private(set) var restoring = true
+    private var lifecycle = AppearanceLifecycle()
+    private weak var boundAccount: AccountPresentation?
+    private var pendingReadback: Task<Void, Never>?
 
-    var wantsObsidian: Bool { settings.obsidian }
-    var scheme: ColorScheme? {
-        switch settings.mode {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
-        }
+    var wantsObsidian: Bool {
+        guard let boundAccount else { return false }
+        return visible(boundAccount, at: Date()).obsidian
     }
 
-    func reconcileIcon(tier: MembershipTier, retry: Bool = false) {
-        if pendingTier != tier || retry { previousFailure = false }
-        pendingTier = tier
-        applyIconIfNeeded()
+    func restored() { if restoring { restoring = false } }
+
+    func review(_ model: AccountPresentation, at now: Date) -> AppearanceReview {
+        AppearanceReview(account: model.account, checking: restoring || model.busy, at: now)
     }
 
-    private func applyIconIfNeeded() {
+    func visible(_ model: AccountPresentation, at now: Date) -> LocalAppearanceSettings {
+        lifecycle.visible(settings, for: review(model, at: now), at: now)
+    }
+
+    func reconcile(_ model: AccountPresentation, active: Bool, retry: Bool = false) {
+        boundAccount = model
+        let now = Date()
         let app = UIApplication.shared
-        guard !switching, app.applicationState == .active else { return }
-        let tier = pendingTier
-        switch AppearancePolicy.iconAction(for: tier, platformAllows: app.supportsAlternateIcons,
-                                           currentIcon: app.alternateIconName, previousFailure: previousFailure) {
-        case .unchanged:
-            previousFailure = false
-            iconIssue = nil
-        case .awaitingRetry:
-            return
-        case .unavailable:
-            previousFailure = false
-            iconIssue = "当前系统不支持更换 App 图标。会员权益不受影响。"
-        case .change(let target):
-            switching = true
-            iconIssue = nil
-            app.setAlternateIconName(target) { error in
-                let failed = error != nil
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.switching = false
-                    if self.pendingTier != tier {
-                        self.applyIconIfNeeded()
-                        return
-                    }
-                    let confirmed = !failed && UIApplication.shared.alternateIconName == target
-                    self.previousFailure = !confirmed
-                    self.iconIssue = confirmed ? nil : "系统未确认更换 App 图标。会员权益不受影响。"
-                }
-            }
+        var choices = settings
+        let snapshot = review(model, at: now)
+        let action = lifecycle.reconcile(snapshot, at: now, choices: &choices,
+            active: active && app.applicationState == .active,
+            supported: app.supportsAlternateIcons, current: app.alternateIconName, retry: retry)
+        if choices != settings { settings = choices }
+        if feedback != lifecycle.feedback { feedback = lifecycle.feedback }
+        guard case let .change(target)? = action, let ticket = lifecycle.requestID else { return }
+        // A missing callback must not leave the settings page spinning indefinitely.
+        // Read the OS state again; a mismatch requires a deliberate manual retry.
+        pendingReadback = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(16)) }
+            catch { return }
+            self?.finish(ticket, accepted: false)
         }
+        app.setAlternateIconName(target) { error in
+            let accepted = error == nil
+            Task { @MainActor [weak self] in self?.finish(ticket, accepted: accepted) }
+        }
+    }
+
+    private func finish(_ ticket: UUID, accepted: Bool) {
+        guard lifecycle.finish(ticket, accepted: accepted, observed: UIApplication.shared.alternateIconName) else { return }
+        pendingReadback?.cancel()
+        pendingReadback = nil
+        // Never use the tier captured when the system prompt was opened.
+        if let boundAccount { reconcile(boundAccount, active: true) }
     }
 }
 
@@ -65,26 +65,36 @@ struct AppearancePanel: View {
     @EnvironmentObject private var account: AccountPresentation
     let isPro: Bool
 
-    private var currentTier: MembershipTier { account.account?.effectiveTier(at: Date()) ?? .none }
-
     var body: some View {
+        let snapshot = appearance.review(account, at: Date())
+        let currentTier = snapshot.tier
         VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) {
             PanelHeading("外观模式") {
-                Picker("外观模式", selection: $appearance.settings.mode) {
+                Picker("外观模式", selection: Binding(
+                    get: { appearance.visible(account, at: Date()).mode },
+                    set: { mode in
+                        guard !snapshot.checking, snapshot == appearance.review(account, at: Date()) else { return }
+                        appearance.settings.mode = mode
+                    }
+                )) {
                     Text("随系统").tag(LocalAppearanceSettings.Mode.system)
                     Text("浅色").tag(LocalAppearanceSettings.Mode.light)
                     Text("深色").tag(LocalAppearanceSettings.Mode.dark)
                 }
                 .pickerStyle(.menu)
                 .frame(minHeight: 44)
+                .disabled(appearance.restoring || account.busy)
                 .accessibilityIdentifier("appearance.mode")
             }
             Divider()
             if isPro && currentTier == .pro {
                 VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
                     Toggle(isOn: Binding(
-                        get: { appearance.wantsObsidian },
-                        set: { appearance.settings.setObsidian($0, tier: currentTier) }
+                        get: { appearance.visible(account, at: Date()).obsidian },
+                        set: { value in
+                            guard snapshot == appearance.review(account, at: Date()) else { return }
+                            appearance.settings.setObsidian(value, tier: currentTier)
+                        }
                     )) {
                         Text("曜石强调色")
                             .fixedSize(horizontal: false, vertical: true)
@@ -96,25 +106,37 @@ struct AppearancePanel: View {
                         .foregroundStyle(Color.qf(.textSecondary))
                 }
                 .panelCard(selected: appearance.wantsObsidian)
-            } else {
+            } else if !appearance.restoring && !account.busy {
                 Label("曜石强调色需要已核验的 Pro 权益。", systemImage: "lock")
                     .font(.footnote)
                     .foregroundStyle(Color.qf(.textSecondary))
                     .accessibilityIdentifier("appearance.obsidianLocked")
             }
-            if let issue = appearance.iconIssue {
+            let feedback: AppearanceLifecycle.Feedback = appearance.restoring || account.busy ? .checking : appearance.feedback
+            if let issue = feedback.message {
+                let waiting = feedback == .checking || feedback == .changing
                 VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
                     Label {
                         Text(issue).foregroundStyle(Color.qf(.textPrimary))
+                            .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: "exclamationmark.circle").foregroundStyle(Color.qf(.warning))
+                        if waiting {
+                            ProgressView().accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "exclamationmark.circle").foregroundStyle(Color.qf(.warning))
+                        }
                     }
                     .font(.footnote.weight(.medium))
                     .accessibilityLabel(issue)
-                    .accessibilityIdentifier("appearance.iconIssue")
-                    if UIApplication.shared.supportsAlternateIcons {
-                        Button("重新尝试") { appearance.reconcileIcon(tier: currentTier, retry: true) }
-                            .panelButtonStyle()
+                    .accessibilityIdentifier(waiting ? "appearance.pending" : "appearance.iconIssue")
+                    if feedback == .retry && UIApplication.shared.supportsAlternateIcons {
+                        Button("重新尝试") {
+                            guard snapshot == appearance.review(account, at: Date()) else { return }
+                            appearance.reconcile(account, active: true, retry: true)
+                        }
+                        .panelButtonStyle()
+                        .accessibilityLabel("重新尝试更换 App 图标")
+                        .accessibilityIdentifier("appearance.retryIcon")
                     }
                 }
                 .panelCard()
