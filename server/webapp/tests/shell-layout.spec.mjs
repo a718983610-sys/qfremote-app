@@ -148,6 +148,28 @@ test('dialog handles close only their own layer and return focus through the sta
   await expect(chip).toBeFocused();
 });
 
+test('short viewport: long modal body scrolls without losing its actions', async ({ page }) => {
+  await page.setViewportSize({width: 390, height: 320});
+  await mount(page);
+  await page.evaluate(() => {
+    showModal('长说明', '<p>' + '测试说明 '.repeat(180) + '</p>', [
+      {label: '完成', onClick: () => true}
+    ]);
+  });
+  const modal = page.locator('#modalRoot .modal');
+  const action = modal.getByRole('button', {name: '完成'});
+  await expect(modal).toBeVisible();
+  await action.scrollIntoViewIfNeeded();
+  const rect = await action.boundingBox();
+  expect(rect).not.toBeNull();
+  expect(rect.x).toBeGreaterThanOrEqual(0);
+  expect(rect.x + rect.width).toBeLessThanOrEqual(391);
+  expect(rect.y).toBeGreaterThanOrEqual(0);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(321);
+  await action.click();
+  await expect(page.locator('#modalRoot .mask')).toHaveCount(0);
+});
+
 test('busy modal ignores Escape until its pending action settles', async ({ page }) => {
   await mount(page);
   await page.evaluate(() => {

@@ -16,12 +16,17 @@ struct AssistantDemoPanel: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 TextField("输入问题", text: $draft, axis: .vertical)
                     .lineLimit(2...5)
+                    .onChange(of: draft) { _ in reply = nil }
                 Button("生成本机演示") {
                     reply = (try? AssistantDemo.answer(String(draft.prefix(600)), locallyAuthorized: consent))?.reply
                 }
                 .panelButtonStyle()
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if let reply { Text(reply).panelCard() }
+                if let reply {
+                    Text(reply)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .panelCard()
+                }
             }
         }
         .onChange(of: consent) { permitted in
