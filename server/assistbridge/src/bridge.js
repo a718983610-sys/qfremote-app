@@ -1137,7 +1137,21 @@ class Bridge {
                 return this._err(res, 409, 'session-replaced', { sessionId });
             }
             if (connectError) {
-                if (connectError.code === 'OPEN_TIMEOUT' || connectError.name === 'AbortError') {
+                // X2-R7 §3.2 (wiring R07): a stage wait whose budget was
+                // capped by this same unified deadline (pair wait,
+                // authcookie/nodes, login/WS, initial-frame wait with
+                // timeoutMs=min(15000, remaining)) can settle a
+                // fraction of a millisecond before the deadline timer
+                // fires and surface as a bare stage timeout
+                // (RELAY_TIMEOUT / NO_FRESH_FRAME / ...). If the
+                // deadline has in fact been reached, that settlement
+                // is the open timeout (504), not a 502 connect
+                // failure; a stage timeout with deadline budget
+                // remaining keeps its 502 classification.
+                const deadlineStageTimeout = monoMs() >= connectDeadlineMono
+                    && (connectError.code === 'NO_FRESH_FRAME' || connectError.code === 'STEP_TIMEOUT'
+                        || /^(RELAY_TIMEOUT|CONTROL_FAIL|HTTP_TIMEOUT|WS_CONNECT_TIMEOUT):/.test(String(connectError.message || '')));
+                if (connectError.code === 'OPEN_TIMEOUT' || connectError.name === 'AbortError' || deadlineStageTimeout) {
                     this.audit.append('session-open-failed', { sessionId, nodeId, reason: 'open-timeout', openMs: monoMs() - ackCompletedMono });
                     // MG-09 rework 3 (R3-01 + R3-08): the HTTP 504 is
                     // settled HERE, independently of the cleanup. The old

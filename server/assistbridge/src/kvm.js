@@ -769,6 +769,21 @@ class KvmSession {
             return e;
         };
         const throwIfAborted = () => { if (signal.aborted) throw abortError(signal.reason); };
+        // X2-R7 §3.2 (wiring R07 flake): every stage budget below is
+        // min(stage cap, remaining unified-deadline budget). When the
+        // unified deadline is the binding cap, a stage timer can wake
+        // a fraction of a millisecond before the bridge/kvm deadline
+        // timers fire (pairDl == deadlineMonoMs, but the sleep expiry
+        // and the deadline timers are computed from floored mono
+        // readings), so the stage threw a bare RELAY_TIMEOUT /
+        // CONTROL_FAIL and the bridge mapped it to 502 instead of the
+        // 504 open-timeout the same instant represents. Classify by
+        // the binding constraint: if the unified deadline has been
+        // reached, the failure IS the open timeout; a stage cap that
+        // fires while deadline budget remains keeps its own error
+        // (e.g. RELAY_TIMEOUT before a 90s deadline stays 502).
+        const stageTimeoutError = (msg) => (deadlineMonoMs != null && remainingMs() <= 0)
+            ? openTimeoutError() : new Error(msg);
         // 迟到结果守卫：本尝试一旦取消／失败／超时即置位；此后到达的
         // 配对信号（'c'）与屏幕尺寸（cmd 7）一律丢弃，不得建立旧会话。
         // 成功连接时复位为 false；下一次 connect 开始时同样复位。
@@ -817,7 +832,7 @@ class KvmSession {
             for (;;) {
                 if (getter()) return;
                 throwIfAborted();
-                if (nowMonoMs() >= dl) throw new Error(timeoutMsg);
+                if (nowMonoMs() >= dl) throw stageTimeoutError(timeoutMsg);
                 await sleep(Math.min(50, Math.max(1, dl - nowMonoMs())));
             }
         };
@@ -826,7 +841,7 @@ class KvmSession {
             const w = { pred, res: null, rej: null, timer: null, settled: false };
             w.res = (v) => { if (w.settled) return; w.settled = true; if (w.timer) clearTimeout(w.timer); const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1); resolve(v); };
             w.rej = (e) => { if (w.settled) return; w.settled = true; if (w.timer) clearTimeout(w.timer); const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1); reject(e); };
-            w.timer = setTimeout(() => w.rej(new Error(timeoutMsg)), stageBudget(capMs));
+            w.timer = setTimeout(() => w.rej(stageTimeoutError(timeoutMsg)), stageBudget(capMs));
             if (w.timer.unref) w.timer.unref();
             const onAbort = () => w.rej(abortError(signal.reason));
             signal.addEventListener('abort', onAbort, { once: true });
@@ -903,8 +918,8 @@ class KvmSession {
                 if (nowMonoMs() >= pairDl) break;
                 await sleep(Math.min(100, Math.max(1, pairDl - nowMonoMs())));
             }
-            if (!this.paired) throw new Error('RELAY_TIMEOUT: agent never paired (device offline?)');
-            if (!this.screenW) throw new Error('RELAY_TIMEOUT: no screen size');
+            if (!this.paired) throw stageTimeoutError('RELAY_TIMEOUT: agent never paired (device offline?)');
+            if (!this.screenW) throw stageTimeoutError('RELAY_TIMEOUT: no screen size');
             // GAP-A: forward the bridge-supplied epoch provider so delayed
             // moves capture their creation-time inputEpoch (contract §1.4).
             this.input = new InputChannel((buf) => this.relay.sendBinary(buf), { throttleMs: this.throttleMs, screenW: this.screenW, screenH: this.screenH, unicodeLE: this.unicodeLE, epochProvider: this._getInputEpoch });
@@ -916,6 +931,16 @@ class KvmSession {
             // 取消／失败一律全量回收：不得留下半开通道、定时器或等待器；
             // 不得让迟到结果在事后建立旧会话。
             cleanupAttempt();
+            // X2-R7 §3.2: login/WS stage timeouts (HTTP_TIMEOUT /
+            // WS_CONNECT_TIMEOUT) run on stageBudget-capped timers and
+            // can likewise beat the deadline timers by <1ms when the
+            // unified deadline is the binding cap; same classification
+            // as stageTimeoutError above.
+            if (deadlineMonoMs != null && remainingMs() <= 0 && e
+                && (e.code === 'STEP_TIMEOUT'
+                    || /^(HTTP_TIMEOUT|WS_CONNECT_TIMEOUT|RELAY_TIMEOUT|CONTROL_FAIL):/.test(String(e.message || '')))) {
+                throw openTimeoutError();
+            }
             throw e;
         }
     }

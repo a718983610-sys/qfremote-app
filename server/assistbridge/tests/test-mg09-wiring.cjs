@@ -482,7 +482,9 @@ async function teardown(ctx) {
             assert.notStrictEqual(sess.id, undefined);
             assert.strictEqual(sess.lease, null, 'new session has no lease from old attempt');
             assert.strictEqual(sess.inputEpoch, 1, 'new session inputEpoch restarts at 1');
-            assert.deepStrictEqual(sess.counters, { mouse: 0, key: 0, text: 0, snapshot: 0 }, 'counters restart at zero');
+            // Full six-counter shape (bridge.js session init): drag/clipboard
+            // added by 补改线3 must also restart at zero (X2-R7 §3.2).
+            assert.deepStrictEqual(sess.counters, { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 }, 'counters restart at zero');
             assert.strictEqual(ctx.mc.stats.controlAccepted, 2, 'exactly one control per attempt');
             assert.strictEqual(ctx.mc.stats.openControl.size, 1, 'exactly one live control socket');
             assert.strictEqual(ctx.mc.stats.openRelay.size, 1, 'exactly one live relay socket');

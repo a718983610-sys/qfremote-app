@@ -69,7 +69,9 @@ const CANDIDATE = findCandidate();
 if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); process.exit(2); }
 
 // Real dependency modules (same list as the GAP-D cross-line suite).
-const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js'];
+// session-channels.js: bridge.js requires ./session-channels (补改线3);
+// omitting it made every copied carrier fail to load (X2-R7 §3.1).
+const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js'];
 const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 // ---------------------------------------------------------------------------
