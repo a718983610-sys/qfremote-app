@@ -10,7 +10,7 @@ SITE = Path(__file__).resolve().parents[2] / "website" / "official"
 SHOTS = SITE / "assets" / "shots"
 ORIGIN = "https://official.invalid"
 PAGES = {"/": ("H", 5), "/features/": ("F", 3), "/download/": ("D", 1), "/3.0/": ("T", 8)}
-VIEWS = ((390, 844), (768, 1024), (1024, 768), (1440, 900))
+VIEWS = ((320, 568), (390, 844), (667, 320), (768, 1024), (1024, 768), (1440, 900))
 
 
 def verify_panels():
@@ -161,4 +161,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     verify_panels()
     verify_layout(args.chromium)
-    print("3/3 source panels; 17 slots x 4 viewports. Not a signoff.")
+    print(f"3/3 source panels; {sum(count for _, count in PAGES.values())} slots x {len(VIEWS)} viewports. Not a signoff.")

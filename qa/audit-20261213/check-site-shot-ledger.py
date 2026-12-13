@@ -20,6 +20,8 @@ class ShotRefs(HTMLParser):
         self.slot = None
         self.in_caption = False
         self.f03_caption = []
+        self.captions = {}
+        self.heading_claims = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -27,6 +29,8 @@ class ShotRefs(HTMLParser):
             self.slot = attrs.get("data-slot")
         if tag == "figcaption":
             self.in_caption = True
+            if self.slot:
+                self.captions.setdefault(self.slot, [])
         if tag != "img":
             return
         path = (attrs.get("src") or "").split("?", 1)[0]
@@ -44,6 +48,10 @@ class ShotRefs(HTMLParser):
         self.refs.append(name)
 
     def handle_data(self, data):
+        if self.slot and self.in_caption:
+            self.captions[self.slot].append(data)
+        elif self.slot and ("实拍" in data or "实际界面" in data):
+            self.heading_claims.append((self.slot, data))
         if self.slot == "F-03":
             if self.in_caption:
                 self.f03_caption.append(data)
@@ -95,6 +103,14 @@ def check():
             expected = "图位 F-03 · 示例数据拼图，不含 Android 画面，非三端同场实拍"
             if F03 not in parser.refs or caption != expected:
                 raise ValueError("missing F-03 disclosure on the features page")
+        if parser.heading_claims:
+            raise ValueError(f"unverified capture claim in figure heading: {parser.heading_claims}")
+        for slot, parts in parser.captions.items():
+            caption = "".join(parts).strip()
+            if slot != "F-03" and "非正式实拍，待独立验收" not in caption:
+                raise ValueError(f"missing candidate provenance disclosure: {slot}")
+        if set(parser.captions) != {name[:4] for name in parser.refs}:
+            raise ValueError(f"missing figure caption: {page}")
         browser_refs.update(parser.refs)
     if browser_refs != Counter(disk):
         raise ValueError("HTML shot references differ from the registered files/counts")

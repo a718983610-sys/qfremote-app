@@ -87,11 +87,12 @@ class Pages(unittest.TestCase):
         self.assertEqual(self.web.sections, self.win.sections)
         entries = re.search(r"const entries = \[(.*?)\];", self.sheet, re.DOTALL)
         self.assertIsNotNone(entries)
+        self.assertRegex(entries.group(1), r"\A(?:\s*'[^'\n]+'\s*,){4}\s*\Z")
         self.assertEqual(re.findall(r"^\s*'([^']+)',\s*$", entries.group(1), re.MULTILINE),
                          [k + "：" + body for k, body in self.web.sections])
         self.assertRegex(self.entry, r"(?s)title: '" + TITLE + r"',(?:(?!_rowCard).)*?onTap: _showComparison,")
         for binding in ("itemCount: entries.length", "final entry = entries[index]",
-                        "SelectableText.rich(", "entry.substring(0, split)", "entry.substring(split)"):
+                        "final split = entry.indexOf('：') + 1", "SelectableText.rich(", "text: entry.substring(0, split)", "TextSpan(text: entry.substring(split))"):
             self.assertIn(binding, self.sheet)
 
     def test_read_only(self):
@@ -103,8 +104,10 @@ class Pages(unittest.TestCase):
         self.assertIn("showModalBottomSheet<T>", self.modal)
         self.assertIn("useSafeArea: true", self.modal)
         self.assertIn("child: SafeArea(", self.modal)
+        self.assertIn("ListView.separated", self.sheet)
+        self.assertIn("Flexible(child: builder(ctx))", self.modal)
         # Modal opens local copy only, not a second checkout, campaign or platform channel.
-        self.assertNotRegex(self.sheet, r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
+        self.assertNotRegex(self.entry + self.sheet + self.modal, r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
 
     def test_prices_and_quota(self):
         for term in ["¥2／1天", "¥6／7天", "¥9.9／30天", "¥18／永久", "¥2、¥6、¥18", "不出售永久 Pro",
