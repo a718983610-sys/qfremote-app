@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/design_tokens.dart';
+import '../core/session_display.dart';
 import '../core/session_perf.dart';
 import 'theme.dart';
 
@@ -21,6 +22,8 @@ class QfSessionTools extends StatefulWidget {
     required this.onSampling,
     required this.onLeave,
     this.onHideKeyboard,
+    this.readDisplay,
+    this.displayEpoch = 0,
   });
 
   final QfPalette palette;
@@ -32,12 +35,14 @@ class QfSessionTools extends StatefulWidget {
   final VoidCallback onSampling;
   final VoidCallback onLeave;
   final VoidCallback? onHideKeyboard;
+  final Future<SessionDisplaySnapshot?> Function()? readDisplay;
+  final int displayEpoch;
 
   @override
   State<QfSessionTools> createState() => QfSessionToolsState();
 }
 
-enum _Panel { closed, tools, leave }
+enum _Panel { closed, tools, display, leave }
 
 class QfSessionToolsState extends State<QfSessionTools> {
   static const _target = kMinInteractiveDimension;
@@ -47,6 +52,16 @@ class QfSessionToolsState extends State<QfSessionTools> {
   Offset? _drag;
   final _trigger = FocusNode(debugLabel: 'session tools');
   final _close = FocusNode(debugLabel: 'close session tools');
+
+  @override
+  void didUpdateWidget(QfSessionTools oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.displayEpoch != oldWidget.displayEpoch ||
+        (_panel == _Panel.display && widget.readDisplay == null)) {
+      _panel = _Panel.closed;
+      _drag = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -79,7 +94,9 @@ class QfSessionToolsState extends State<QfSessionTools> {
 
   /// 系统返回只执行一个本地动作，永远不会直接结束已打开的会话。
   bool handleBack() {
-    if (_panel != _Panel.closed) {
+    if (_panel == _Panel.display) {
+      _show(_Panel.tools);
+    } else if (_panel != _Panel.closed) {
       _show(_Panel.closed);
     } else if (widget.onHideKeyboard != null) {
       widget.onHideKeyboard!();
@@ -202,7 +219,12 @@ class QfSessionToolsState extends State<QfSessionTools> {
   Widget _drawer(BuildContext context, bool wide) {
     final p = widget.palette;
     final leaving = _panel == _Panel.leave;
-    final title = leaving ? '退出当前会话？' : '会话工具';
+    final display = _panel == _Panel.display;
+    final title = leaving
+        ? '退出当前会话？'
+        : display
+        ? '显示与输入状态'
+        : '会话工具';
     void close() => _show(_Panel.closed);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): close},
@@ -248,7 +270,18 @@ class QfSessionToolsState extends State<QfSessionTools> {
                         ),
                       ],
                     ),
-                    if (leaving) ...[
+                    if (display) ...[
+                      _DisplayDetails(
+                        readDisplay: widget.readDisplay!,
+                        keyboardUp: widget.onHideKeyboard != null,
+                        palette: p,
+                      ),
+                      _action(
+                        Icons.arrow_back_rounded,
+                        '返回工具',
+                        () => _show(_Panel.tools),
+                      ),
+                    ] else if (leaving) ...[
                       Padding(
                         padding: const EdgeInsets.all(QfSpacing.sm),
                         child: Text(
@@ -277,6 +310,12 @@ class QfSessionToolsState extends State<QfSessionTools> {
                         widget.fullscreen ? '退出全屏' : '全屏显示',
                         () => _perform(widget.onFullscreen),
                       ),
+                      if (widget.readDisplay != null)
+                        _action(
+                          Icons.monitor_rounded,
+                          '显示与输入状态',
+                          () => _show(_Panel.display),
+                        ),
                       _action(
                         Icons.speed_rounded,
                         widget.perf.quality == SessionQuality.low
@@ -340,6 +379,159 @@ class QfSessionToolsState extends State<QfSessionTools> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A single on-demand read, discarded with the panel, never a polling loop.
+/// Rotation or IME changes invalidate CSS geometry until explicitly refreshed.
+class _DisplayDetails extends StatefulWidget {
+  const _DisplayDetails({
+    required this.readDisplay,
+    required this.palette,
+    required this.keyboardUp,
+  });
+
+  final bool keyboardUp;
+
+  final Future<SessionDisplaySnapshot?> Function() readDisplay;
+  final QfPalette palette;
+
+  @override
+  State<_DisplayDetails> createState() => _DisplayDetailsState();
+}
+
+class _DisplayDetailsState extends State<_DisplayDetails> {
+  Future<SessionDisplaySnapshot?>? _reading;
+  ({Size size, double scale, EdgeInsets keyboard})? _metrics;
+
+  @override
+  void didUpdateWidget(_DisplayDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.keyboardUp != oldWidget.keyboardUp) _reading = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final metrics = (
+      size: MediaQuery.sizeOf(context),
+      scale: MediaQuery.devicePixelRatioOf(context),
+      keyboard: MediaQuery.viewInsetsOf(context),
+    );
+    if (_metrics == null) {
+      _reading = widget.readDisplay();
+    } else if (metrics != _metrics) {
+      _reading = null;
+    }
+    _metrics = metrics;
+  }
+
+  Widget _metric(String label, String value) {
+    final p = widget.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: QfSpacing.xs),
+      child: Text.rich(
+        TextSpan(
+          text: label,
+          style: QfType.body14(p.textSecondary),
+          children: [
+            TextSpan(
+              text: value,
+              style: QfType.tabular(
+                QfType.body14(p.textPrimary, w: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    final metrics = _metrics!;
+    final size = metrics.size;
+    return Padding(
+      padding: const EdgeInsets.all(QfSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _metric('本机窗口 ', '${size.width.round()} × ${size.height.round()} dp'),
+          _metric('本机像素密度 ', '${metrics.scale.toStringAsFixed(2)} px/dp'),
+          Divider(color: p.lineDefault, height: QfSpacing.xl),
+          FutureBuilder<SessionDisplaySnapshot?>(
+            future: _reading,
+            builder: (_, snapshot) {
+              final pending =
+                  snapshot.connectionState == ConnectionState.waiting;
+              final data = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
+              final message = _reading == null
+                  ? '窗口已变化，请重新读取。'
+                  : pending
+                  ? '正在读取当前画布…'
+                  : '当前会话没有可核实的画布数据。';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: data == null
+                        ? Text(message, style: QfType.body14(p.textPrimary))
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _metric(
+                                '画布缓冲区 ',
+                                '${data.width} × ${data.height} px',
+                              ),
+                              _metric(
+                                '页面显示 ',
+                                '${data.cssWidth} × ${data.cssHeight} CSS px',
+                              ),
+                              _metric(
+                                '有效绘图：',
+                                data.pictureObserved ? '已观察到' : '未确认',
+                              ),
+                              _metric('本端输入开关：', switch (data.localInput) {
+                                true => '开启',
+                                false => '未开启或不可用',
+                                null => '未确认',
+                              }),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: QfSpacing.sm),
+                  Text(
+                    '仅显示本次读取结果，不能据此确认远端分辨率、DPI 或输入是否生效。',
+                    style: QfType.meta13(p.textSecondary),
+                  ),
+                  const SizedBox(height: QfSpacing.sm),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, kMinInteractiveDimension),
+                      foregroundColor: p.textPrimary,
+                    ),
+                    onPressed: pending
+                        ? null
+                        : () {
+                            final reading = widget.readDisplay();
+                            setState(() {
+                              _reading = reading;
+                            });
+                          },
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('重新读取'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }

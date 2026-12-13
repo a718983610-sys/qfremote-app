@@ -35,7 +35,7 @@ private struct AppleRoot: View {
                 else { PhoneNavigation() }
             }
             .preferredColorScheme(appearance.scheme)
-            .tint(obsidian ? Color(red: 0.62, green: 0.47, blue: 0.24) : .primary)
+            .tint(obsidian ? Color.qf(.obsidianAccent) : Color.qf(.brand))
             .onChange(of: account.account?.session.accountID) { _ in
                 // Even two Pro accounts must not inherit one another's selections.
                 appearance.settings.reconcile(tier: tier, accountChanged: true)
@@ -55,5 +55,17 @@ private struct AppleRoot: View {
                 if scene == .active { appearance.reconcileIcon(tier: tier) }
             }
         }
+    }
+}
+
+extension Color {
+    /// Resolve at the rendered view's traits, not a cached device-wide appearance.
+    static func qf(_ role: QFDesignTokens.ColorKey) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = role.sRGB(dark: traits.userInterfaceStyle == .dark,
+                                increasedContrast: traits.accessibilityContrast == .high)
+            return UIColor(red: CGFloat(rgb.red), green: CGFloat(rgb.green),
+                           blue: CGFloat(rgb.blue), alpha: 1)
+        })
     }
 }

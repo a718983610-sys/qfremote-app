@@ -6,7 +6,7 @@ name: 设计令牌校验（S-132）
 #   2) 无 DIVERGENT 分歧 token；
 #   3) 基础对比度（WCAG AA 正文 ≥4.5:1）；
 #   4) 九个服务端页面＋网页端构建产物＋Windows 壳＋安卓 theme.dart 代码中无品牌蓝及蓝色系旧值；
-#   5) 生成器产物新鲜：dart design-tokens/generate.dart --check（Dart 常量与 CSS token 层与正本无漂移）；
+#   5) 生成产物与实际入口无漂移：Web、Windows、Android、Apple、服务端静态主题目录；
 #   6) 网页端哈希产物零字面量色值（server/webapp/tests/lint-no-colors.mjs）。
 # 任一项失败即阻塞合并。
 on:
@@ -17,7 +17,13 @@ on:
     paths:
       - 'design-tokens/**'
       - 'tools/check-design-tokens.mjs'
-      - 'server/webapp/qf-tokens-generated.css'
+      - 'server/webapp/index.html'
+      - 'server/webapp/ASSETS.json'
+      - 'server/webapp/theme-picker.mjs'
+      - 'server/ext/theme-core.js'
+      - 'server/ext/theme-palettes.generated.json'
+      - 'android-app/lib/app/design_tokens.dart'
+      - 'AppleApp/Services/Sources/AppleClientServices/GeneratedDesignTokens.swift'
       - 'server/webapp/qf-tokens-*.css'
       - 'server/webapp/tests/lint-no-colors.mjs'
       - 'server/register/register.html'
@@ -42,7 +48,13 @@ on:
     paths:
       - 'design-tokens/**'
       - 'tools/check-design-tokens.mjs'
-      - 'server/webapp/qf-tokens-generated.css'
+      - 'server/webapp/index.html'
+      - 'server/webapp/ASSETS.json'
+      - 'server/webapp/theme-picker.mjs'
+      - 'server/ext/theme-core.js'
+      - 'server/ext/theme-palettes.generated.json'
+      - 'android-app/lib/app/design_tokens.dart'
+      - 'AppleApp/Services/Sources/AppleClientServices/GeneratedDesignTokens.swift'
       - 'server/webapp/qf-tokens-*.css'
       - 'server/webapp/tests/lint-no-colors.mjs'
       - 'server/register/register.html'
@@ -66,9 +78,6 @@ on:
 permissions:
   contents: read
 
-env:
-  FLUTTER_VERSION: '3.47.8'
-
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -82,17 +91,13 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Flutter ${{ env.FLUTTER_VERSION }}（Dart 3.13.7）
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-
       - name: 令牌校验（Schema＋分歧＋对比度＋禁色）
         run: node tools/check-design-tokens.mjs
 
-      - name: 生成器产物新鲜（Dart 常量＋CSS token 层与正本无漂移）
-        run: dart design-tokens/generate.dart --check
+      - name: 生成器产物与实际入口无漂移
+        run: |
+          node design-tokens/generate.mjs --check
+          node --test design-tokens/consumption.test.mjs
 
       - name: 网页端哈希产物零字面量色值
         working-directory: server/webapp

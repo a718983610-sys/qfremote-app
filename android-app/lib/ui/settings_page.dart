@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/theme_session.dart';
 import '../services/settings.dart';
 
+import 'core/text_action.dart';
 import 'frame.dart';
 import 'logout_confirm.dart';
 import 'theme.dart';
@@ -186,7 +187,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
             actions: [
-              TextButton(
+              QfTextAction(
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: Text('取消', style: TextStyle(color: p.brand)),
               ),

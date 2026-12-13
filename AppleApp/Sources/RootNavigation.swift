@@ -1,4 +1,5 @@
 import SwiftUI
+import AppleClientServices
 
 enum AppSection: String, CaseIterable, Hashable, Identifiable {
     case signIn, devices, remote, files, membership, settings, workspace, assistant
@@ -167,6 +168,7 @@ struct PanelHeading<Trailing: View>: View {
     private var heading: some View {
         Text(title)
             .font(.headline)
+            .foregroundStyle(Color.qf(.textPrimary))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
@@ -234,10 +236,10 @@ extension View {
 
     /// Insets, contrast and selection outline shared by touchable and read-only cards.
     func panelCard(selected: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CGFloat(QFDesignTokens.rCard), style: .continuous)
         return self
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
+            .padding(CGFloat(QFDesignTokens.sp3))
             .background(Color.secondary.opacity(0.08), in: shape)
             .overlay {
                 shape.strokeBorder(selected ? Color.primary.opacity(0.65) : Color.secondary.opacity(0.24),

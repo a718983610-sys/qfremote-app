@@ -106,12 +106,12 @@ function contractCase() {
   // var(--radius-1) = 8px（shared.css 头注：标准卡片圆角 8px，定夺 6），非回归。
   // 2026-11-15（陈旧断言修复）：黑白化后 --brand/--bg/--line 已是 B 组黑白值
   // （浅色 --brand:#000000、--line:#E4E4E7、--bg:var(--bg0)/--bg0:#FFFFFF；
-  // 深色 --brand:#FFFFFF、--line:#2E2F34）；旧断言的 #2470e0/#f4f7fb/#dfe7f2
+  // 深色 --brand:#FFFFFF、--line:#27272A（S-132））；旧断言的 #2470e0/#f4f7fb/#dfe7f2
   // 是黑白化前旧值。另加负向守卫：shared.css 内不得再出现品牌蓝 #2470E0。
   const shared = fs.readFileSync(path.join(SRC, 'shared.css'), 'utf8');
   ok('E4_tokens', /<link[^>]*href="shared\.css"/.test(html)
     && /--brand:\s*#000000/i.test(shared) && /--brand:\s*#FFFFFF/i.test(shared)
-    && /--line:\s*#E4E4E7/i.test(shared) && /--line:\s*#2E2F34/i.test(shared)
+    && /--line:\s*#E4E4E7/i.test(shared) && /--line:\s*#27272A/i.test(shared)
     && /--bg:\s*var\(--bg0\)/.test(shared) && /--bg0:\s*#FFFFFF/i.test(shared)
     && !/#2470e0/i.test(shared)
     && /--radius-1:\s*8px/.test(shared)
@@ -226,7 +226,7 @@ function jCase() {
     { clearSends });
   ok('J3_preload_onClear', /onClear/.test(preload) && /qf-devices-clear/.test(preload));
   // J4：必须同时有序号递增与守卫比较——只留比较、删了递增也会绿是旧断言漏洞。
-  ok('J4_clear_handler_seq', /qfDevices\.onClear\(\(\) => \{ loadSeq\+\+; selectedId = ''; model = null; render\(\); hideState\(\); \}\)/.test(html) &&
+  ok('J4_clear_handler_seq', /qfDevices\.onClear\(\(\) => \{ document\.documentElement\.style\.removeProperty\('--qf-account-accent'\); loadSeq\+\+; selectedId = ''; model = null; render\(\); hideState\(\); \}\)/.test(html) &&
     /const seq = \+\+loadSeq;/.test(html) && /if \(seq !== loadSeq\) return;/.test(html));
   // J5：not-logged-in 分支内不得有 showState（静默清态），且清 selectedId。
   const nliBranch = (html.match(/if \(res && res\.reason === 'not-logged-in'\) \{[^}]*\}/) || [''])[0];

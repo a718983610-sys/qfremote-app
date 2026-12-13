@@ -6,7 +6,7 @@
  *  C. isTrustedConsoleOrigin：https 精确 origin 集合、端口、userinfo；
  *  D. assertTrustedSender 端到端（mock event/窗口树）：合法放行矩阵＋
  *     iframe/错文件/错 origin/销毁 sender/宿主已毁/未登记 channel 一律拒绝；
- *  E. 静态覆盖：main.js 69 处注册全走包装器（无裸 ipcMain.handle/on）、
+ *  E. 静态覆盖：main.js 67 处注册全走包装器（无裸 ipcMain.handle/on）、
  *     注册 channel 集与 IPC_CAPABILITIES 键集完全相等、各 preload 的
  *     CAPABILITIES 与其实际 invoke/send 完全一致且与能力表归属一致、
  *     package.json 打包清单含 ipc-trust.js。
@@ -175,8 +175,8 @@ const pkg = JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8'));
   const regHandle = (mainSrc.match(/trustedHandle\('(qf-[^']+)'/g) || []).map((m) => m.match(/'(qf-[^']+)'/)[1]);
   const regOn = (mainSrc.match(/trustedOn\('(qf-[^']+)'/g) || []).map((m) => m.match(/'(qf-[^']+)'/)[1]);
   const registered = regHandle.concat(regOn);
-  ok('E1_registered_38_31', regHandle.length === 38 && regOn.length === 31, { handle: regHandle.length, on: regOn.length });
-  ok('E2_registered_total_69', registered.length === 69 && new Set(registered).size === 69, { total: registered.length, unique: new Set(registered).size });
+  ok('E1_registered_37_30', regHandle.length === 37 && regOn.length === 30, { handle: regHandle.length, on: regOn.length });
+  ok('E2_registered_total_67', registered.length === 67 && new Set(registered).size === 67, { total: registered.length, unique: new Set(registered).size });
   const bareHandle = (mainSrc.match(/ipcMain\.handle\(/g) || []).length;
   const bareOn = (mainSrc.match(/ipcMain\.on\(/g) || []).length;
   ok('E3_no_bare_ipcMain', bareHandle === 1 && bareOn === 1, { handle: bareHandle, on: bareOn });
@@ -185,7 +185,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8'));
   const regSorted = Array.from(new Set(registered)).sort();
   ok('E5_table_eq_registered', JSON.stringify(tableKeys) === JSON.stringify(regSorted),
     { tableOnly: tableKeys.filter((k) => regSorted.indexOf(k) < 0), regOnly: regSorted.filter((k) => tableKeys.indexOf(k) < 0) });
-  ok('E6_table_69_keys', tableKeys.length === 69, { keys: tableKeys.length });
+  ok('E6_table_67_keys', tableKeys.length === 67, { keys: tableKeys.length });
   ok('E7_pkg_files_has_ipc_trust', pkg.build && Array.isArray(pkg.build.files) && pkg.build.files.indexOf('ipc-trust.js') >= 0);
   ok('E8_main_requires_ipc_trust', /require\('\.\/ipc-trust'\)/.test(mainSrc));
 }

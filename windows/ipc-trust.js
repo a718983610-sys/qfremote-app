@@ -124,10 +124,7 @@ const IPC_CAPABILITIES = {
   // S-021：LEA 本机状态查询（about 页诊断区读，只读）。
   'qf-lea-local-status': [{ file: 'about.html' }],
   // P0-2：控制台页初次加载同步主题（只读：mode＋resolved，无任何设置写操作）
-  'qf-theme-state-get': [{ origin: 'console' }],
-  // 主题目录：控制台主题选择器读目录/落本机选择（Pro 门控以服务端为准）
-  'qf-theme-catalog-get': [{ origin: 'console' }],
-  'qf-theme-catalog-set': [{ origin: 'console' }]
+  'qf-theme-state-get': [{ origin: 'console' }]
 };
 
 /* 本地 file: URL 与固定文件绝对路径比对。query/hash 由 URL 解析天然
@@ -265,7 +262,6 @@ function noExtraKeys(o, keys) {
   return Object.keys(o).every((k) => keys.indexOf(k) >= 0);
 }
 const IPC_ARG_SPECS = {
-  'qf-theme-catalog-set': (a) => a.length === 1 && isStr(a[0], 64),
   // 密钥：字符串 ≤512（格式另由 licenseMod.isKeyFormatValid 验）。
   'qf-gate-claim': (a) => a.length === 1 && isStr(a[0], 512),
   'qf-license-bind': (a) => a.length === 1 && isStr(a[0], 512),

@@ -2650,9 +2650,12 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
       const me = String(auth.user).toLowerCase();
-      const proActive = !!(lic.buildStatusView(me, Date.now()).entitlement || {}).proActive;
+      const entitlement = lic.buildStatusView(me, Date.now()).entitlement || {};
+      const proActive = !!entitlement.proActive;
       if (req.method === 'GET' && p === '/theme/api/list') return sendJson(res, 200, { ok: true, proActive, themes: themeCore.list(proActive), ...themeCore.viewOf(me, proActive) });
-      if (req.method === 'GET' && p === '/theme/api/me') return sendJson(res, 200, { ok: true, proActive, ...themeCore.viewOf(me, proActive) });
+      if (req.method === 'GET' && p === '/theme/api/me') return sendJson(res, 200, {
+        ok: true, ...themeCore.viewOf(me, proActive), username: me, proActive, proUntil: entitlement.proUntil ?? null
+      });
       if (req.method === 'POST' && p === '/theme/api/select') {
         const body = await readJsonBody(req);
         const out = themeCore.select(me, body.themeId, proActive);

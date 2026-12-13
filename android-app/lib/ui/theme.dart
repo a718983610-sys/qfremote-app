@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import 'generated_tokens.dart';
+
 /// QF 家族设计语言（三端统一，三端 UI 重构 Q3c 定版，2026-11-13；
 /// 黑白化 2026-11-13 站长令：UI 主色只用黑白灰，品牌蓝 #2470E0 已退役，
 /// 唯一字面量出处见旧 brand——现 brand 为随主题走的实例 token；
@@ -80,29 +82,9 @@ class QfPalette {
   final String catalogId;
   const QfPalette(this.mode, {this.catalogId = 'classic'});
 
-  // 仅覆盖已定稿的目录色，不重新着色图标素材。经典黑白仍用原设计令牌。
-  // 色值来自 server/ext/theme-core.js；custom 只用默认基础色，不伪造上传。
+  // Preserve catalog overrides without maintaining a platform color table.
   ({Color page, Color card, Color text, Color accent})? get _catalog =>
-      switch ((catalogId, isDark)) {
-        ('paper', false) => const (
-          page: Color(0xFFFAF9F6), card: Color(0xFFFFFFFF),
-          text: Color(0xFF1C1C1E), accent: Color(0xFF3A3A3C),
-        ),
-        ('graphite', true) => const (
-          page: Color(0xFF1C1C1E), card: Color(0xFF2C2C2E),
-          text: Color(0xFFF2F2F7), accent: Color(0xFFD1D1D6),
-        ),
-        ('pro-black-gold' || 'custom', true) => const (
-          page: Color(0xFF0A0A0A), card: Color(0xFF161310),
-          text: Color(0xFFF5EAD2), accent: Color(0xFFC9A45C),
-        ),
-        ('pro-gold-night', true) => const (
-          page: Color(0xFF12100C), card: Color(0xFF1E1A13),
-          text: Color(0xFFFFF6E0), accent: Color(0xFFE3C078),
-        ),
-        _ => null,
-      };
-
+      QfDesignTokens.catalog(catalogId, isDark);
 
   bool get isDark => mode == QfThemeMode.dark;
 
@@ -112,7 +94,7 @@ class QfPalette {
   /// 不许再出现 #2470E0 字面量（历史注释除外，见证据报告）。
   /// 必须是实例 getter：深色要白、浅色要黑，静态常量装不下两端。
   Color get brand =>
-      _catalog?.accent ?? (isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000));
+      _catalog?.accent ?? (isDark ? QfDesignTokens.brandDark : QfDesignTokens.brandLight);
 
   /// brand 上的字／图标色：浅色白字 #FFFFFF（对纯黑 21.00:1）、
   /// 深色黑字 #000000（对纯白 21.00:1）。
@@ -129,12 +111,12 @@ class QfPalette {
   /// 查询密钥／申诉换绑等文字链走 link，不走 brand；下划线色见
   /// linkUnderline，调用方必须同时画下划线（光改色不算区分）。
   Color get link =>
-      isDark ? const Color(0xFFFFFFFF) : const Color(0xFF09090B);
+      isDark ? QfDesignTokens.linkDark : QfDesignTokens.linkLight;
 
   /// 链接下划线色（定夺 §3.3）：浅色 #A1A1AA、深色 #52525B；
   /// hover 时下划线变主文字色（#000000／#FFFFFF）。
   Color get linkUnderline =>
-      isDark ? const Color(0xFF52525B) : const Color(0xFFA1A1AA);
+      isDark ? QfDesignTokens.linkUnderlineDark : QfDesignTokens.linkUnderlineLight;
 
   /// link 的 CSS hex 形式，由 link 派生（登录桥文字链用）。
   String get linkCssHex =>
@@ -147,9 +129,9 @@ class QfPalette {
   // ---- Q1b 表面阶梯（定夺 §1.3：深色 #08090A/#111113/#18181B；
   // 浅色 #FFFFFF/#F7F7F8/#EFEFF1，冷中性灰；即兴灰阶已收敛） ----
   Color get surface0 =>
-      _catalog?.page ?? (isDark ? const Color(0xFF08090A) : const Color(0xFFFFFFFF));
+      _catalog?.page ?? (isDark ? QfDesignTokens.surface0Dark : QfDesignTokens.surface0Light);
   Color get surface1 =>
-      _catalog?.card ?? (isDark ? const Color(0xFF111113) : const Color(0xFFF7F7F8));
+      _catalog?.card ?? (isDark ? QfDesignTokens.surface1Dark : QfDesignTokens.surface1Light);
   Color get surface2 =>
       isDark ? const Color(0xFF18181B) : const Color(0xFFEFEFF1);
   Color get surface3 =>
@@ -219,9 +201,7 @@ class QfPalette {
 
   // ---- Q1b 边框（定夺 §1.3：深色 #27272A／强边框 #3F3F46；
   // 浅色 #E4E4E7／强边框 #D4D4D8；1px 发丝线，不用透明度叠白） ----
-  Color get lineDefault => isDark
-      ? const Color(0xFF27272A)
-      : const Color(0xFFE4E4E7);
+  Color get lineDefault => isDark ? QfDesignTokens.lineDefaultDark : QfDesignTokens.lineDefaultLight;
   Color get lineStrong =>
       isDark ? const Color(0xFF3F3F46) : const Color(0xFFD4D4D8);
   Color get lineHover => isDark
@@ -236,9 +216,9 @@ class QfPalette {
   // 浅三级 #71717A 4.83 过线，不动。三级只用于短标签／辅助信息、
   // 禁用于长正文（限制保留）） ----
   Color get textPrimary =>
-      _catalog?.text ?? (isDark ? const Color(0xFFF7F7F8) : const Color(0xFF09090B));
+      _catalog?.text ?? (isDark ? QfDesignTokens.textPrimaryDark : QfDesignTokens.textPrimaryLight);
   Color get textSecondary =>
-      isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+      isDark ? QfDesignTokens.textSecondaryDark : QfDesignTokens.textSecondaryLight;
   Color get textTertiary =>
       isDark ? const Color(0xFF8A8A93) : const Color(0xFF71717A);
   Color get textDisabled =>
@@ -253,18 +233,18 @@ class QfPalette {
   // 实算（深色版对深卡 #111113）：绿 8.28／橙 8.33／红 6.82，均过 4.5:1；
   // 浅色版作正文均不达标（绿 3.30／橙 3.56），故小字只走 onCard ----
   Color get success =>
-      isDark ? const Color(0xFF22C55E) : const Color(0xFF16A34A);
+      isDark ? QfDesignTokens.successDark : QfDesignTokens.successLight;
   Color get danger =>
-      isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+      isDark ? QfDesignTokens.dangerDark : QfDesignTokens.dangerLight;
   Color get warning =>
-      isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
+      isDark ? QfDesignTokens.warningDark : QfDesignTokens.warningLight;
   /// 离线／中性状态色（QfStatusPill 离线点用）：两端同一中性灰 #6B7280，
   /// 仅作非文本状态点（对 pill 浅底 ≥3:1：浅色约 4.6:1、深色约 3.9:1，
   /// 见 theme_tokens_test F1 回归断言）；小字正文不走本色，走 onCard。
   Color get statusOffline => const Color(0xFF6B7280);
   /// 信息色（定夺 §3.1）：不用蓝，用中性灰——深 #D4D4D8、浅 #3F3F46。
   Color get info =>
-      isDark ? const Color(0xFFD4D4D8) : const Color(0xFF3F3F46);
+      isDark ? QfDesignTokens.infoDark : QfDesignTokens.infoLight;
 
   /// 通告条（SnackBar）底色：浅色纯黑 #000000（白字 21.00:1），
   /// 深色卡片 #111113（主文字 17.62:1）。
@@ -410,35 +390,35 @@ class QfPalette {
 class QfScale {
   // S-029：字阶补齐 18／22／26（与网页 token fs-18／fs-22／fs-26 同一套数；
   // 旧 QfScale 缺这三档，与 app.css“同一套数”的自称不符）。
-  static const double fs11 = 11, fs12 = 12, fs13 = 13, fs14 = 14, fs15 = 15,
-      fs16 = 16, fs18 = 18, fs20 = 20, fs22 = 22, fs24 = 24, fs26 = 26,
-      fs29 = 29;
+  static const double fs11 = QfDesignTokens.fs11, fs12 = QfDesignTokens.fs12, fs13 = QfDesignTokens.fs13, fs14 = QfDesignTokens.fs14, fs15 = QfDesignTokens.fs15,
+      fs16 = QfDesignTokens.fs16, fs18 = QfDesignTokens.fs18, fs20 = QfDesignTokens.fs20, fs22 = QfDesignTokens.fs22, fs24 = QfDesignTokens.fs24, fs26 = QfDesignTokens.fs26,
+      fs29 = QfDesignTokens.fs29;
   // S-029：间距补齐 sp8=40（网页 --sp-8:40px；旧 QfScale 只有 sp7=32、
   // sp9=48，缺 40 档）。
-  static const double sp1 = 4, sp2 = 8, sp3 = 12, sp4 = 16, sp5 = 20,
-      sp6 = 24, sp7 = 32, sp8 = 40, sp9 = 48, sp10 = 64;
-  static const double rSmall = 8, rCard = 12, rPill = 999;
+  static const double sp1 = QfDesignTokens.sp1, sp2 = QfDesignTokens.sp2, sp3 = QfDesignTokens.sp3, sp4 = QfDesignTokens.sp4, sp5 = QfDesignTokens.sp5,
+      sp6 = QfDesignTokens.sp6, sp7 = QfDesignTokens.sp7, sp8 = QfDesignTokens.sp8, sp9 = QfDesignTokens.sp9, sp10 = QfDesignTokens.sp10;
+  static const double rSmall = QfDesignTokens.rSmall, rCard = QfDesignTokens.rCard, rPill = QfDesignTokens.rPill;
 
   /// Win/Android 修复 2026-11-14（A3／A6 定夺）：
   /// 底部 tab 项高 64（1px 顶边用 border 绘制，不占内容布局）；
   /// 卡片内边距 16；全屏状态卡内边距 24；列表顶距 12；列表行纵向 8。
-  static const double bottomTabItemHeight = 64;
-  static const double cardPadding = 16;
-  static const double statusCardPadding = 24;
-  static const double listTopGap = 12;
-  static const double listRowVertical = 8;
+  static const double bottomTabItemHeight = QfDesignTokens.sp10;
+  static const double cardPadding = QfDesignTokens.sp4;
+  static const double statusCardPadding = QfDesignTokens.sp6;
+  static const double listTopGap = QfDesignTokens.sp3;
+  static const double listRowVertical = QfDesignTokens.sp2;
 
   /// 圆角档：小浮层 8；Android 标准卡片／按钮／输入框 12；弹窗 16。
-  static const double radiusSm = 8, radiusMd = 12, radiusLg = 16;
+  static const double radiusSm = QfDesignTokens.rSmall, radiusMd = QfDesignTokens.rCard, radiusLg = QfDesignTokens.radiusLg;
   static const double maxReadWidth = 1184, maxCardWidth = 560;
   static const double dialogMaxWidth = 560;
-  static const double minTouch = 44;
+  static const double minTouch = QfDesignTokens.minTouch;
 
   /// 按钮视觉高（黑白化遗留①定夺：按钮／输入框视觉压到 40，触控目标
   /// 另保 ≥44）。只管视觉：主题里 minimumSize 用它；触控由外层
   /// QfButtonTapTarget（44 高点击容器）补足。minTouch 44 不动，
   /// 仍是触控与列表行的下限。
-  static const double buttonVisualHeight = 40;
+  static const double buttonVisualHeight = QfDesignTokens.buttonVisualHeight;
 
   /// 旧字号就近映射到 QfScale 字阶（半档向上，见类注释）。
   static double nearestFontSize(double v) {
@@ -498,13 +478,13 @@ class QfMotion {
   // D2 控件状态/crossfade 140ms，D3 列表行/弹窗进入 170ms，
   // D4 抽屉/空状态 210ms，D5 页面/路由 250ms，D6 大画布 290ms。
   // 退出通用＝进入 ×0.72，夹在 100–190ms（见 exitDurationFor）。
-  static const Duration d0 = Duration(milliseconds: 60);
-  static const Duration d1 = Duration(milliseconds: 110);
-  static const Duration d2 = Duration(milliseconds: 140);
-  static const Duration d3 = Duration(milliseconds: 170);
-  static const Duration d4 = Duration(milliseconds: 210);
-  static const Duration d5 = Duration(milliseconds: 250);
-  static const Duration d6 = Duration(milliseconds: 290);
+  static const Duration d0 = Duration(milliseconds: QfDesignTokens.d0Ms);
+  static const Duration d1 = Duration(milliseconds: QfDesignTokens.d1Ms);
+  static const Duration d2 = Duration(milliseconds: QfDesignTokens.d2Ms);
+  static const Duration d3 = Duration(milliseconds: QfDesignTokens.d3Ms);
+  static const Duration d4 = Duration(milliseconds: QfDesignTokens.d4Ms);
+  static const Duration d5 = Duration(milliseconds: QfDesignTokens.d5Ms);
+  static const Duration d6 = Duration(milliseconds: QfDesignTokens.d6Ms);
 
   /// 对话框退出时长（B §3.3：对话框退出 D2/E-X，130ms±20）。
   /// 不走 exitDurationFor（170×0.72＝122 会落在允差内但不是 B 明示值，
@@ -1256,7 +1236,9 @@ class QfButtonTapTarget extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: _onPressedOf(child),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(
+          vertical: (QfScale.minTouch - QfScale.buttonVisualHeight) / 2,
+        ),
         // Padding 只纵向加 2+2，横向约束原样透传给按钮。
         child: child,
       ),

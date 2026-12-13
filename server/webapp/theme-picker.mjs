@@ -10,13 +10,25 @@ function ensureStyle(doc) {
   s.textContent = `
     html[data-icon-style="soft"] svg.ic{stroke-width:2.2;stroke-linecap:round}
     html[data-icon-style="soft"] .nav svg.ic,html[data-icon-style="soft"] #bnav svg.ic{background:var(--qf-theme-surface,#eee);border-radius:8px;padding:2px}
-    html[data-icon-style="gold"] svg.ic{color:var(--qf-theme-accent,#c9a45c);stroke-width:1.8}
-    html[data-icon-style="gold"] .nav.on svg.ic{filter:drop-shadow(0 0 3px rgba(201,164,92,.7))}
-    .qf-theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:10px}
-    .qf-theme-card{border:1px solid var(--border,#ddd);border-radius:12px;padding:12px;cursor:pointer;text-align:left;background:var(--qf-theme-surface,#fff);color:inherit}
-    .qf-theme-card.on{outline:2px solid var(--qf-theme-accent,#111)}
+    html[data-icon-style="gold"] svg.ic{color:var(--qf-theme-accent,var(--brand));stroke-width:1.8}
+    html[data-icon-style="gold"] .nav.on svg.ic{filter:drop-shadow(0 0 3px var(--qf-theme-accent,var(--brand)))}
+    /* Account colors never override an opposite device/manual brightness. */
+    html[data-theme="light"][data-qf-palette-mode="light"],
+    html[data-theme="dark"][data-qf-palette-mode="dark"]{
+      --bg:var(--qf-theme-bg,var(--bg0));--tx:var(--qf-theme-text,var(--text-1));--navy:var(--tx);
+      --card:var(--qf-theme-surface,var(--surface-1));
+      --brand:var(--qf-theme-accent);--on-brand:var(--qf-theme-on-accent);
+    }
+    .qf-theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:var(--sp-3);margin-top:var(--sp-3)}
+    .qf-theme-card{border:1px solid var(--border);border-radius:var(--r);padding:var(--sp-3);cursor:pointer;text-align:left;background:var(--card);color:inherit;min-width:0;overflow-wrap:anywhere}
+    .qf-theme-card.on,.qf-theme-card:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
     .qf-theme-card[disabled]{opacity:.5;cursor:not-allowed}
-    .qf-theme-sw{height:28px;border-radius:8px;margin-bottom:8px;border:1px solid rgba(128,128,128,.35)}`;
+    .qf-theme-sw{height:28px;border-radius:var(--radius-1);margin-bottom:var(--sp-2);border:1px solid var(--border-strong)}
+    .qf-theme-upload{display:grid;gap:var(--sp-2);margin-top:var(--sp-4);justify-items:start}
+    .qf-theme-file{display:inline-flex;align-items:center;position:relative;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--border-strong);border-radius:var(--radius-1);cursor:pointer}
+    .qf-theme-file:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+    .qf-theme-file input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+    .qf-theme-upload small{color:var(--sub)}`;
   doc.head.appendChild(s);
 }
 // Accept only complete color palettes, never apply partial data from an
@@ -25,19 +37,37 @@ function validTheme(theme) {
   return theme && typeof theme.name === 'string' && typeof theme.id === 'string' &&
     /^[a-z0-9-]+$/.test(theme.id) && ['light','dark'].includes(theme.mode) &&
     ['normal','pro'].includes(theme.tier) &&
-    ['surface','accent','bg'].every(k => /^#[0-9a-f]{6}$/i.test(theme.colors?.[k]));
+    ['surface','accent','bg'].every(k => /^#[0-9a-f]{6}$/i.test(theme.colors?.[k])) &&
+    foreground(theme.colors) !== null;
 }
 function clearTheme(doc) {
   const root = doc.documentElement;
   if (root.hasAttribute('data-qf-theme')) {
     root.removeAttribute('data-qf-theme');
     root.removeAttribute('data-icon-style');
-    for (const color of ['bg','surface','accent']) root.style.removeProperty('--qf-theme-' + color);
+    root.removeAttribute('data-qf-palette-mode');
+    for (const color of ['bg','surface','accent','text','on-accent']) root.style.removeProperty('--qf-theme-' + color);
     doc.defaultView?.applyEffectiveTheme?.();
   }
   // Old releases wrote an unscoped account preference here; it is NOT
   // the device's qf-theme light/dark preference.
   try { doc.defaultView.localStorage.removeItem('qf-theme-id'); } catch (e) {}
+}
+function luminance(hex) {
+  const channels = hex.slice(1).match(/../g).map(pair => parseInt(pair,16) / 255)
+    .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+}
+function foreground({text, bg, surface}) {
+  const levels = [luminance(bg),luminance(surface)];
+  const options = [text,'#ffffff','#000000'].filter(x => /^#[0-9a-f]{6}$/i.test(x ?? ''));
+  return options.find(x => {
+    const ink = luminance(x);
+    return levels.every(y => (Math.max(ink,y) + .05) / (Math.min(ink,y) + .05) >= 4.5);
+  }) ?? null;
+}
+function onAccent(hex) {
+  return luminance(hex) >= Math.sqrt(1.05 * .05) - .05 ? '#000000' : '#ffffff';
 }
 export function applyTheme(doc, theme) {
   if (!validTheme(theme)) return null;
@@ -45,11 +75,16 @@ export function applyTheme(doc, theme) {
   const root = doc.documentElement;
   // Manual host mode keeps priority over the account palette.
   const win = doc.defaultView;
-  if (typeof win?.useAccountThemeMode === 'function') win.useAccountThemeMode(theme.mode);
-  else root.setAttribute('data-theme', theme.mode);
   root.setAttribute('data-qf-theme', theme.id);
   root.setAttribute('data-icon-style', ['soft','gold'].includes(theme.iconStyle) ? theme.iconStyle : 'line');
+  const usesPalette = !['classic','mono-dark'].includes(theme.id);
+  if (usesPalette) root.setAttribute('data-qf-palette-mode', theme.mode);
+  else root.removeAttribute('data-qf-palette-mode');
   for (const color of ['bg','surface','accent']) root.style.setProperty('--qf-theme-' + color, theme.colors[color]);
+  root.style.setProperty('--qf-theme-text', foreground(theme.colors));
+  root.style.setProperty('--qf-theme-on-accent', onAccent(theme.colors.accent));
+  if (typeof win?.useAccountThemeMode === 'function') win.useAccountThemeMode(theme.mode);
+  else root.setAttribute('data-theme', theme.mode);
   // The entitlement entry owns the official full vs core icon selection.
   // Only an explicitly selected custom theme has an account-local override.
   if (theme.id === 'custom' && theme.brandIcon?.startsWith('/theme/api/custom/icon')) {
@@ -83,7 +118,7 @@ function renderPicker(doc, data, current, retry) {
   card.className = 'card';
   card.innerHTML = '<h3>主题</h3><p>普通主题基于黑白核心；Pro 专属黑金。功能图标随主题换装。</p>' +
     '<div class="qf-theme-grid"></div>' +
-    (data.proActive ? '<p style="margin-top:12px"><label>Pro 自定义图标 <input type="file" id="qfThemeUpload" accept="image/png,image/jpeg"></label><br><small>支持 512 KB 以内的 PNG 或 JPEG 图片。</small></p>' : '') +
+    (data.proActive ? '<div class="qf-theme-upload"><span>Pro 自定义图标</span><label class="qf-theme-file">选择主题图片<input type="file" id="qfThemeUpload" accept="image/png,image/jpeg" aria-describedby="qfThemeUploadHint"></label><small id="qfThemeUploadHint">支持 512 KB 以内的 PNG 或 JPEG 图片。</small></div>' : '') +
     '<p id="qfThemeMsg" role="status"></p>';
   view.appendChild(card);
   const msg = card.querySelector('#qfThemeMsg');

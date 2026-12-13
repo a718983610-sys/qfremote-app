@@ -48,7 +48,7 @@
   .list.done .row { animation: none; }
   .row:hover { background: var(--hover-ov); }
   .row:active { transform: scale(.985); }
-  .row.sel { background: var(--sel-ov); box-shadow: inset 2px 0 0 var(--text-1); }
+  .row.sel { background: var(--sel-ov); box-shadow: inset 2px 0 0 var(--qf-account-accent, var(--text-1)); }
   .row:focus-visible { outline:2px solid var(--text-1); outline-offset:2px; }
   .dot { width:6px; height:6px; border-radius:50%; background:var(--text-3); flex:none; }
   .dot.on { background:var(--success); }
@@ -391,10 +391,14 @@
   if (window.qfDevices) {
     qfDevices.onReset(() => { selectedId = ''; model = null; render(); load(); });
     // r12②：登出只清不读——废止在途 load，清模型/计数/报错态，不跑 load()。
-    qfDevices.onClear(() => { loadSeq++; selectedId = ''; model = null; render(); hideState(); });
-    qfDevices.onTheme((t) => {
+    qfDevices.onClear(() => { document.documentElement.style.removeProperty('--qf-account-accent'); loadSeq++; selectedId = ''; model = null; render(); hideState(); });
+    qfDevices.onTheme((t, palette) => {
       if (t === 'dark') document.documentElement.dataset.theme = 'dark';
       else delete document.documentElement.dataset.theme;
+      const style = document.documentElement.style;
+      if (palette && palette.mode === t && /^#[0-9a-f]{6}$/i.test(palette.accent)) {
+        style.setProperty('--qf-account-accent', palette.accent);
+      } else style.removeProperty('--qf-account-accent');
     });
     load().catch(() => {
       showState('设备页没有准备好', '请点「重新读取」再试一次；若反复出现，请重启软件。', true);

@@ -6,15 +6,16 @@
 // 保存：DATA_DIR/theme.json 按账号存选择，自定义图标存 theme-custom/。
 const fs = require('fs');
 const path = require('path');
+const themePalettes = require('./theme-palettes.generated.json');
 
 const THEMES = Object.freeze([
-  { id: 'classic', name: '经典黑白', tier: 'normal', mode: 'light', iconStyle: 'line', colors: { bg: '#ffffff', surface: '#f7f7f8', text: '#111113', accent: '#111113' }, brandIcon: 'assets/theme/icon-standard-1024.png' },
-  { id: 'mono-dark', name: '纯黑', tier: 'normal', mode: 'dark', iconStyle: 'line', colors: { bg: '#08090a', surface: '#111113', text: '#f5f5f7', accent: '#f5f5f7' }, brandIcon: 'assets/theme/icon-standard-1024.png' },
-  { id: 'paper', name: '纸白', tier: 'normal', mode: 'light', iconStyle: 'soft', colors: { bg: '#faf9f6', surface: '#ffffff', text: '#1c1c1e', accent: '#3a3a3c' }, brandIcon: 'assets/theme/icon-standard-1024.png' },
-  { id: 'graphite', name: '石墨灰', tier: 'normal', mode: 'dark', iconStyle: 'soft', colors: { bg: '#1c1c1e', surface: '#2c2c2e', text: '#f2f2f7', accent: '#d1d1d6' }, brandIcon: 'assets/theme/icon-standard-1024.png' },
-  { id: 'pro-black-gold', name: 'Pro 黑金', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { bg: '#0a0a0a', surface: '#161310', text: '#f5ead2', accent: '#c9a45c' }, brandIcon: 'assets/theme/icon-pro-1024.png' },
-  { id: 'pro-gold-night', name: 'Pro 金夜', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { bg: '#12100c', surface: '#1e1a13', text: '#fff6e0', accent: '#e3c078' }, brandIcon: 'assets/theme/icon-pro-1024.png' },
-  { id: 'custom', name: 'Pro 自定义', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { bg: '#0a0a0a', surface: '#161310', text: '#f5ead2', accent: '#c9a45c' }, brandIcon: '/theme/api/custom/icon', custom: true },
+  { id: 'classic', name: '经典黑白', tier: 'normal', mode: 'light', iconStyle: 'line', colors: { ...themePalettes['classic'] }, brandIcon: 'assets/theme/icon-standard-1024.png' },
+  { id: 'mono-dark', name: '纯黑', tier: 'normal', mode: 'dark', iconStyle: 'line', colors: { ...themePalettes['mono-dark'] }, brandIcon: 'assets/theme/icon-standard-1024.png' },
+  { id: 'paper', name: '纸白', tier: 'normal', mode: 'light', iconStyle: 'soft', colors: { ...themePalettes['paper'] }, brandIcon: 'assets/theme/icon-standard-1024.png' },
+  { id: 'graphite', name: '石墨灰', tier: 'normal', mode: 'dark', iconStyle: 'soft', colors: { ...themePalettes['graphite'] }, brandIcon: 'assets/theme/icon-standard-1024.png' },
+  { id: 'pro-black-gold', name: 'Pro 黑金', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { ...themePalettes['pro-black-gold'] }, brandIcon: 'assets/theme/icon-pro-1024.png' },
+  { id: 'pro-gold-night', name: 'Pro 金夜', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { ...themePalettes['pro-gold-night'] }, brandIcon: 'assets/theme/icon-pro-1024.png' },
+  { id: 'custom', name: 'Pro 自定义', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { ...themePalettes['custom'] }, brandIcon: '/theme/api/custom/icon', custom: true },
 ]);
 const byId = (id) => THEMES.find((t) => t.id === id) || null;
 // 商标母本 SHA-256（branding/icon-original-1254.png，圆角透明核心环点不得改）

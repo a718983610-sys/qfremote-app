@@ -14,7 +14,6 @@ struct OfflineRemoteAssembly {
     let authorizationAdapter = CoreSessionAdapter.self
     let quotaAdapter = CoreQuotaAdapter.self
     let membershipAdapter = CoreMembershipAdapter.self
-    let theme: ThemeTokens = .standardLight
 
     init() {
         let offlineChannel = ContractSignalingChannel(sessionId: "p0-offline-unconnected")

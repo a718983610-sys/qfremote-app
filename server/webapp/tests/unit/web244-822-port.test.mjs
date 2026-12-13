@@ -161,5 +161,8 @@ test('822 app stale guards ported (devices/lock/file-send/points/profile/chat/lo
   assert.match(app, /if \(gen !== S\.sessGen \|\| !box\.isConnected\) return;/);
   assert.match(app, /Views\.profile[\s\S]{0,200}const stale = \(\) => gen !== S\.sessGen \|\| !view\.isConnected/);
   assert.match(app, /chLeaveConversation\(\) \{\n  const draftInput = chEl\('chInput'\)/);
-  assert.match(app, /if \(gen0 === CH\.gen\) \{ chSaveDraft\(target, input\.value\); toast/); // d74 UX-47 失败存草稿+保留文案取代裸 toast
+  // 保稿必须发生在第一处 await 之前；失败时共享输入框可能已属于另一会话。
+  const send = app.slice(app.indexOf('async function chSendMessage()'), app.indexOf('async function chRecallMessage'));
+  assert.match(send, /chSaveDraft\(target, raw, owner\);[\s\S]*await chConvKey\(target\)/);
+  assert.doesNotMatch(send, /chSaveDraft\(target, input\.value\)/);
 });

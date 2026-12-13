@@ -1393,33 +1393,49 @@ function setStage(view, stage) {
   const c = $('#qfConnecting', view);
   if (c) {
     const tt = c.querySelector('.sv-connecting__t');
-    if (tt) { const si = STAGE_ORDER.indexOf(stage); tt.textContent = t + (si >= 0 ? '（第 ' + (si + 1) + '/' + STAGE_ORDER.length + ' 步）' : ''); }
-    const idx = QF_STAGE_MAP[stage];
-    const pct = (idx == null) ? null : Math.round(((idx + 1) / QF_STAGE_ORDER.length) * 100);
-    Sess.stagePct = pct;
-    const items = c.querySelectorAll('#qfStages li');
-    items.forEach((li, i) => {
-      const st = li.querySelector('.st-t');
-      li.classList.toggle('done', idx != null && i < idx);
-      li.classList.toggle('now', idx != null && i === idx);
-      if (st) st.textContent = (idx != null && i < idx) ? '完成' : (idx != null && i === idx) ? '进行中' : '等待';
+    const si = STAGE_ORDER.indexOf(stage);
+    if (tt) tt.textContent = t + (si >= 0 ? '（第 ' + (si + 1) + '/' + STAGE_ORDER.length + ' 步）' : '');
+    // 阶段不是完成率。只有亲历的步骤才可标记「已经过」，跳过或回退均不推断成功。
+    c.querySelectorAll('#qfStages li').forEach((li, i) => {
+      const current = i === si;
+      const passed = i < si && (li.classList.contains('now') || li.classList.contains('done'));
+      li.classList.toggle('done', passed);
+      li.classList.toggle('now', current);
+      if (current) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+      li.querySelector('.st-t').textContent = current ? '进行中' : passed ? '已经过' : i < si ? '未报告' : '等待';
     });
-    const dev = $('#qfConnDev', view); if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '') + (pct != null ? ' · ' + pct + '%' : '');
+    const device = c.querySelector('#qfConnTarget');
+    if (device) device.textContent = device.title = '目标设备：' + (Sess.name || Sess.nodeid || '');
   }
   Sess.stageTextSec = -1;
+  refreshStageClock(view);
+  // 解析与预检早于哨兵启动；沿用会话计时器，关闭、失败、重试或换阶段即停。
+  if (c && (stage === 'resolving' || stage === 'preflight')) {
+    const started = Sess.stageAt;
+    sessDelay(function tick() {
+      if (!c.isConnected || c.hidden || Sess.stage !== stage || Sess.stageAt !== started) return;
+      refreshStageClock(view);
+      sessDelay(tick, 1000);
+    }, 1000);
+  }
   try { console.debug('[qf-sess] stage=' + stage); } catch (e) {}
 }
 /* 每秒刷新一次连接中文案里的已耗时（避免每 250ms 密探都写 DOM）。 */
 function refreshStageClock(view) {
-  if (!Sess.active || Sess.state !== 'connecting' || !Sess.t0) return;
-  const sec = Math.floor((performance.now() - (Sess.clickT0 || Sess.t0)) / 1000); // RC06 显示含解析/预检的真实累计
-  if (sec === Sess.stageTextSec) return;
-  Sess.stageTextSec = sec;
-  const dev = $('#qfConnDev', view);
-  if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '') + ' · 已用 ' + sec + ' 秒' + (Sess.stagePct != null ? ' · ' + Sess.stagePct + '%' : '')
-    + (sec >= 12 ? ' · 仍在等待，点左上角返回可取消连接' : '');
-  const now = document.querySelector('#qfStages li.now .st-t');
-  if (now) now.textContent = '进行中 · ' + sec + ' s';
+  const c = $('#qfConnecting', view);
+  if (!Sess.active || !c || c.hidden) return;
+  const time = performance.now();
+  const sec = Math.max(0, Math.floor((time - (Sess.clickT0 || Sess.t0 || Sess.stageAt)) / 1000));
+  const step = Math.max(0, Math.floor((time - Sess.stageAt) / 1000));
+  if (sec === Sess.stageTextSec && step === Sess.phaseTextSec) return;
+  Sess.stageTextSec = sec; Sess.phaseTextSec = step;
+  const elapsed = c.querySelector('#qfConnElapsed');
+  if (elapsed) elapsed.textContent = '已用 ' + sec + ' 秒';
+  const tip = c.querySelector('#qfConnTip');
+  if (tip) tip.hidden = sec < 12;
+  const now = c.querySelector('#qfStages li.now .st-t');
+  if (now) now.textContent = '进行中 · ' + step + ' s';
 }
 /* 框内引擎会话对象是否与本会话同一台设备（W-05：probeFrame 的 connected 判定
    与 driveConnect 的 stale 判定共用；currentNode 不存在时不作否定，只认有值且不符）。 */
@@ -1483,7 +1499,7 @@ function openSession(kind, ctx) {
 
 function sessionMarkup(name, kind) {
   const capRows = QF_CAP_DEFS.map(c =>
-    `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span id="qfCap-${c.key}" class="sv-opt__s" role="status">状态未确认</span><button class="sv-opt__k" data-cap="${c.key}" role="switch" aria-checked="false" aria-describedby="qfCap-${c.key}" aria-label="${esc(c.name)}偏好"></button></div></li>`
+    `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span id="qfCap-${c.key}" class="sv-opt__s" role="status">状态未确认</span><button class="sv-opt__k" data-cap="${c.key}" disabled role="switch" aria-checked="false" aria-describedby="qfCap-${c.key}" aria-label="${esc(c.name)}偏好"></button></div></li>`
   ).join('');
   return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-morph="${kind}" data-fs="false">
     <header class="sv-bar"><div class="sv-bar__inner">
@@ -1499,17 +1515,15 @@ function sessionMarkup(name, kind) {
       <div class="sv-wall" aria-hidden="true"><span class="sv-wall__tag">${ic('monitor')}远程画面</span></div>
       <div class="sv-canvas qf-frame-slot" id="qfFrameSlot" aria-hidden="true"></div>
       <div class="sv-connecting" id="qfConnecting">
-        <p class="sv-connecting__t">正在建立会话…</p>
-        <p class="sv-connecting__d" id="qfConnDev">目标设备：${esc(name || '')}</p>
-        <div class="sv-progress"><div class="sv-progress__bar"></div></div>
-        <ol class="sv-stages" id="qfStages">
-          <li data-stage="init"><span class="st-dot"></span><span>初始化网络</span><span class="st-t">等待</span></li>
-          <li data-stage="resolve"><span class="st-dot"></span><span>解析设备</span><span class="st-t">等待</span></li>
-          <li data-stage="auth"><span class="st-dot"></span><span>鉴权</span><span class="st-t">等待</span></li>
-          <li data-stage="channel"><span class="st-dot"></span><span>建立通道</span><span class="st-t">等待</span></li>
-          <li data-stage="codec"><span class="st-dot"></span><span>协商编码</span><span class="st-t">等待</span></li>
-          <li data-stage="firstframe"><span class="st-dot"></span><span>首帧</span><span class="st-t">等待</span></li>
-        </ol>
+        <div class="sv-connection-card">
+          <p class="sv-connecting__t" id="qfConnStage" role="status">正在建立会话…</p>
+          <p class="sv-connecting__d" id="qfConnDev"><span id="qfConnTarget">目标设备：${esc(name || '')}</span><span id="qfConnElapsed"></span></p>
+          <div class="sv-progress" role="progressbar" aria-labelledby="qfConnStage"><div class="sv-progress__bar"></div></div>
+          <ol class="sv-stages" id="qfStages">${STAGE_ORDER.map(key =>
+            '<li data-stage="' + esc(key) + '"><span class="st-dot"></span><span>' + esc(STAGE_TEXT[key].replace(/^正在/, '').replace(/…$/, '')) +
+            '</span><span class="st-t">等待</span></li>').join('')}</ol>
+          <p id="qfConnTip" hidden>仍在等待，点左上角返回可取消连接</p>
+        </div>
       </div>
       <div class="sv-strip" id="qfStrip" hidden><span class="sv-strip__spin"></span><span class="sv-strip__txt" id="qfStripTxt">连接中断，正在自动重连…</span></div>
       <div class="sv-mask" id="qfMask" role="alertdialog" aria-modal="true" aria-labelledby="qfMaskT" aria-describedby="qfMaskD" tabindex="-1" hidden><div class="sv-card">
@@ -1630,7 +1644,7 @@ function sessApplyCap(key, on) {
 }
 function capStatus(live, saved) {
   if (live) return saved ? '已存偏好，效果未确认' : '状态未确认';
-  return saved ? '已记录偏好、能力未接入' : '未接入';
+  return saved ? '已存偏好，当前客户端未接入' : '当前客户端未接入';
 }
 function wireCapSettings(root) {
   const controls = Array.from(root.querySelectorAll('[data-cap]'));
@@ -1651,15 +1665,15 @@ function wireCapSettings(root) {
     revision++;
     frame = Sess.frame; nav = QF_PRE.navGen; bridge = current; blocked = waiting;
     heading.textContent = blocked ? '会话能力（连接未就绪，不发送设置）' :
-      bridge ? '会话能力（以逐项回执为准）' : '会话能力（未接入，仅记录偏好）';
+      bridge ? '会话能力（以逐项回执为准）' : '会话能力（当前客户端未接入）';
     const prefs = sessCaps();
     for (const o of controls) {
       const saved = prefs[o.dataset.cap];
       clearTimeout(requests.get(o));
       requests.delete(o);
-      o.disabled = blocked;
+      o.disabled = !bridge || blocked;
       o.removeAttribute('aria-busy');
-      o.setAttribute('aria-checked', String(saved === true));
+      o.setAttribute('aria-checked', String(!!bridge && !blocked && saved === true));
       paint(o, blocked ? '连接未就绪' : capStatus(bridge, typeof saved === 'boolean'));
     }
   }
@@ -1667,7 +1681,7 @@ function wireCapSettings(root) {
   for (const o of controls) o.onclick = () => {
     if (root !== Sess.root || !Sess.active || requests.has(o)) return;
     refresh(false);
-    if (blocked) return;
+    if (!bridge || blocked) return;
     const issued = revision;
     const key = o.dataset.cap, on = o.getAttribute('aria-checked') !== 'true';
     const applied = sessApplyCap(key, on);
@@ -1680,10 +1694,10 @@ function wireCapSettings(root) {
         paint(o, on ? '已开启' : '已关闭', on);
         if (!saveSessionPreference(key, on)) toast('会话已确认，但浏览器没有保存偏好。', 'warn');
       } else if (result === 'unsupported') {
-        if (saveSessionPreference(key, on)) {
-          o.setAttribute('aria-checked', String(on));
-          paint(o, capStatus(false, true));
-        } else paint(o, '未接入，偏好保存失败');
+        // A vanished provider cannot accept a change, even a preference.
+        o.disabled = true;
+        o.setAttribute('aria-checked', 'false');
+        paint(o, capStatus(false, typeof sessCaps()[key] === 'boolean'));
       } else {
         paint(o, result === 'failed' ? '未生效，请重试' : '未收到确认');
       }
@@ -2762,6 +2776,7 @@ async function retryFromMaskInner(view) {
   // TIMEOUT 遮罩。重试成功后 Sess.reloaded 复位为 false（恢复完整额度），
   // 不要像原来那样预先把哨兵的一次重载额度消耗掉。
   if ((Sess.maskCode === 'NOT_FOUND' || Sess.maskCode === 'OFFLINE' || Sess.maskCode === 'TIMEOUT' || Sess.maskCode === 'AMBIGUOUS' || /^TIMEOUT_/.test(Sess.maskCode || '') || Sess.maskCode === 'FAIL') && Sess.name && !Sess.nodeid) {
+    setStage(view, 'resolving');
     resolveDeviceId(Sess.name).then(r => {
       if (gen !== Sess.gen || !Sess.active) return;
       if (r && r.ok && r.nodeid) { Sess.nodeid = bareNodeId(r.nodeid); Sess.reloaded = false; buildSessionFrame(view); }
@@ -4126,7 +4141,7 @@ const CH = {
   priv: '', vaultKey: '', pubCache: {}, convKeyCache: {},
   currentWith: '', lastEventSeq: 0, rendered: new Set(),
   removedIds: new Set(),   // 已撤回/已删消息 id：防其 msg 事件迟到重处理时复活（见 chHandleEvent）
-  history: {}, traces: {}, pollTimer: null, pollBusy: false, sendBusyFor: '',
+  history: {}, traces: {}, pollTimer: null, pollBusy: false, sending: new Set(), unconfirmed: new Map(),
   locked: true, pendingWith: '', shellDeviceKey: '', _unlockP: null, _recallBusy: new Set(), _deleteBusy: false,
   deviceMeta: [], hasSessionCopy: false, convMeta: {},
   /* C-04：全局轮询游标 lastEventSeq 只由 chPollOnce 实际消费事件后推进；
@@ -4590,6 +4605,20 @@ function chSaveDraft(peer, text, user) {
     if (text) QFLocal.broadcast('draft:chat:' + peer, stamp);
   } catch (e) {}
 }
+// 读取上一份草稿期间，尚未输入的空框不代表用户删掉了草稿。
+function chFlushDraft(peer, input) {
+  clearTimeout(input._qfDraftTimer);
+  if (!input._qfDraftRead || input.value) chSaveDraft(peer, input.value);
+  input._qfDraftRead = null;
+}
+function chShowUnconfirmed() {
+  const box = chEl('chUnconfirmed'), input = chEl('chInput');
+  if (!box || !input) return;
+  const raw = CH.unconfirmed.get(CH.currentWith);
+  box.hidden = !raw || input.value === raw || !!input._qfDraftRead;
+  box.open = false;
+  box.querySelector('textarea').value = box.hidden ? '' : raw;
+}
 function chOpenConversation(withUser) {
   if (!withUser) return;
   if (CH.locked) {
@@ -4615,19 +4644,25 @@ function chOpenConversation(withUser) {
   const banner = chEl('chBanner'); if (banner) banner.hidden = !isSupport;
   const input = chEl('chInput'), send = chEl('chSend');
   if (input) {
-    if (changed) { clearTimeout(input._qfDraftTimer); chSaveDraft(previous, input.value); input.value = ''; }
+    if (changed) { chFlushDraft(previous, input); input.value = ''; }
     input.disabled = isSupport; input.placeholder = isSupport ? '本会话保留只读，请从智能客服咨询' : '输入消息…';
   }
   if (send) send.disabled = isSupport;
   // W-10：打开会话即恢复本地草稿（断网/刷新不丢）；已有输入内容时不覆盖。
-  if (input && !isSupport) {
-    try {
-      const gen0 = CH.gen;
-      QFLocal.load('drafts', qfAccountStorageKey('chat:' + withUser, S.user)).then((d) => {
-        if (gen0 === CH.gen && d && d.text && CH.currentWith === withUser && input.isConnected && !input.value) input.value = d.text;
-      }).catch(() => {});
-    } catch (e) {}
+  if (input && !isSupport && !input.value) {
+    const gen0 = CH.gen, owner = S.user, ticket = {};
+    input._qfDraftRead = ticket;
+    const restore = d => {
+      if (gen0 !== CH.gen || S.user !== owner || CH.currentWith !== withUser ||
+          input._qfDraftRead !== ticket || !input.isConnected || chEl('chInput') !== input) return;
+      input._qfDraftRead = null;
+      if (d && d.text && !input.value) input.value = d.text;
+      chShowUnconfirmed();
+    };
+    try { QFLocal.load('drafts', qfAccountStorageKey('chat:' + withUser, owner)).then(restore, () => restore(null)); }
+    catch (e) { restore(null); }
   }
+  chShowUnconfirmed();
   const rd = chEl('chRead'); if (rd) rd.textContent = '';
   /* C-04：此处不再用 convMeta.lastSeq 提升全局游标 CH.lastEventSeq——那会把
      其他会话序号更低、尚未被 poll 消费的事件永久跳过（被跳消息不入保险库）。
@@ -4656,7 +4691,7 @@ function chatResetAll() {
   chHideHistoryError();
   CH.priv = ''; CH.vaultKey = '';
   CH.pubCache = {}; CH.convKeyCache = {};
-  CH.currentWith = ''; CH.lastEventSeq = 0; CH.pollBusy = false; CH.sendBusyFor = '';   // 存疑-1：旧轮在飞标志不得带进新账号
+  CH.currentWith = ''; CH.lastEventSeq = 0; CH.pollBusy = false; CH.unconfirmed.clear();   // 存疑-1：旧轮在飞标志不得带进新账号
   CH.rendered = new Set(); CH.removedIds = new Set();
   CH.history = {}; CH.traces = {};
   CH.locked = true; CH.pendingWith = '';
@@ -4671,8 +4706,9 @@ function chatResetAll() {
 }
 function chLeaveConversation() {
   const draftInput = chEl('chInput'); // WEB244 8222058：UX-46 离开会话即存草稿并清空，防串到下一会话
-  if (CH.currentWith && draftInput) { clearTimeout(draftInput._qfDraftTimer); chSaveDraft(CH.currentWith, draftInput.value); }
+  if (CH.currentWith && draftInput) chFlushDraft(CH.currentWith, draftInput);
   CH.currentWith = '';
+  chShowUnconfirmed();
   const title = chEl('chWith'); if (title) title.textContent = '选择左侧联系人开始聊天';
   const box = chEl('chMsgs');
   if (box) box.innerHTML = '<div class="statebox"><b>尚未选择会话</b><p>从左侧列表选择联系人即可查看对话。</p></div>';
@@ -4687,48 +4723,80 @@ async function chSendMessage() {
   const target = CH.currentWith;
   if (!target || target === 'qf-support') return;
   const input = chEl('chInput'); if (!input) return;
-  const text = input.value.trim();
-  if (!text) return;
-  /* F-04：输入框不再提前清空——发送成功后再清，失败时文本保留在框内可直接重发，
-     不依赖 300ms 草稿兜底；同一会话在飞发送未完成时不重复投递（防重复点击双发）。 */
-  if (CH.sendBusyFor === target) return;
-  CH.sendBusyFor = target;
-  const gen0 = CH.gen;
+  const raw = input.value, text = raw.trim();
+  if (!text || CH.sending.has(target)) return;
+  const gen0 = CH.gen, owner = S.user, pending = CH.sending;
+  const valid = () => gen0 === CH.gen && owner === S.user;
+  const activeInput = () => valid() && CH.currentWith === target ? chEl('chInput') : null;
+  pending.add(target);
+  clearTimeout(input._qfDraftTimer);
+  input._qfDraftRead = null;
+  // F-04：在任何 await 之前为原账号及会话保稿。迟到失败绝不拿当前共享输入框回写原会话。
+  chSaveDraft(target, raw, owner);
+  let submitted = false, confirmed = false;
   try {
     const key = await chConvKey(target);
-    if (gen0 !== CH.gen) return;   // 取钥期间已登出/换账号：不得用旧账号钥替新会话投递（N-3）
+    if (!valid()) return;   // 取钥期间已登出/换账号：不得用旧账号钥替新会话投递（N-3）
     const sealed = CHC().sealMessage(key, text);
     /* S-054：每次发送生成一个 clientMessageId 随消息提交（去重与对账用）；
      * 服务端存索引＋按 id 查询由 C-4 的 S-086 落地，契约字段名 clientMessageId。 */
     const clientMessageId = qfNewClientMessageId();
+    submitted = true;
     const r = await cq('POST', '/chat/api/send', { to: target, nonce: sealed.nonce, cipher: sealed.cipher, clientMessageId });
-    if (gen0 !== CH.gen) return;                    // 期间已登出/换账号：迟到结果不写任何状态
+    if (!valid()) return;
+    if (!r || r.ok !== true || typeof r.id !== 'string' || !r.id.trim() ||
+        !Number.isSafeInteger(r.seq) || r.seq <= 0 || !Number.isSafeInteger(r.at) || r.at <= 0 ||
+        (r.clientMessageId !== undefined && r.clientMessageId !== clientMessageId)) {
+      throw new Error('未收到有效发送回执。');
+    }
+    confirmed = true;
     const m = { id: r.id, with: target, dir: 'out', at: r.at, text, clientMessageId };
-    await chVaultAppend(r.id, target, 'out', r.at, text);
-    if (gen0 !== CH.gen) return;
-    /* F-04：发送成功才清空输入框；用户在发送在飞期间又打了字时不清空（避免误删新输入）。 */
-    if (CH.currentWith === target) {
-      if (input.value.trim() === text) { clearTimeout(input._qfDraftTimer); input.value = ''; }
-      chSaveDraft(target, input.value);
-    } else {
-      // A conversation switch may already have saved a newer draft for this peer.
-      const key = qfAccountStorageKey('chat:' + target, S.user);
+    if (CH.unconfirmed.get(target) === raw) CH.unconfirmed.delete(target);
+    // 只清本次原文；在飞期间的新稿（含首尾空格更改）和别的会话完全独立。
+    const current = activeInput();
+    if (current && current.value === raw) {
+      clearTimeout(current._qfDraftTimer);
+      current._qfDraftRead = null;
+      current.value = '';
+      chSaveDraft(target, '', owner);
+    } else if (!current || current._qfDraftRead) {
+      const draftKey = qfAccountStorageKey('chat:' + target, owner);
       try {
-        const draft = await QFLocal.load('drafts', key);
-        if (gen0 !== CH.gen) return;
-        if (draft && draft.text && draft.text.trim() === text) {
-          const p = QFLocal.del('drafts', key); if (p && p.catch) p.catch(() => {});
+        const draft = await QFLocal.load('drafts', draftKey);
+        if (!valid()) return;
+        const now = activeInput();
+        if (draft && draft.text === raw && (!now || now._qfDraftRead || now.value === raw)) {
+          if (now) { now._qfDraftRead = null; if (now.value === raw) now.value = ''; }
+          chSaveDraft(target, '', owner);
         }
       } catch (e) {}
     }
+    chShowUnconfirmed();
+    // 服务端已确认，原稿先结清；保险库或本地渲染失败不能让已发文本再次可投递。
+    await chVaultAppend(r.id, target, 'out', r.at, text);
+    if (!valid()) return;
     /* C-04：不再用发送回执提升全局游标（会越过 poll 尚未消费的其他会话
        事件）；回执 seq 只记入本会话的已消费位与「对方已读」判定基准。 */
     if (Number(r.seq) > (CH.convSeenSeq[target] || 0)) CH.convSeenSeq[target] = Number(r.seq) || 0;
     CH.lastOutSeq[target] = Math.max(CH.lastOutSeq[target] || 0, Number(r.seq) || 0);
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
-  } catch (e) { if (gen0 === CH.gen) { chSaveDraft(target, input.value); toast((e.message || '发送失败') + ' 内容已保留在输入框，可直接重发。', 'err'); if (CH.currentWith === target) input.focus(); } /* F-04/UX-47：发送失败文本保留并存草稿。 */ }
-  finally { if (gen0 === CH.gen && CH.sendBusyFor === target) CH.sendBusyFor = ''; }
+  } catch (e) {
+    if (!valid()) return;
+    if (confirmed) { toast('消息已发送，本地记录未能更新，请刷新会话。', 'warn'); return; }
+    const current = activeInput();
+    // 用户继续编辑时，不覆盖新输入。原稿只在本页当前账号的对应会话内可查看。
+    CH.unconfirmed.set(target, raw);
+    chShowUnconfirmed();
+    if (current && current.value === raw) {
+      toast((e.message || '发送失败') + (submitted
+        ? ' 原文已保留，请先核对会话记录再重发。'
+        : ' 内容已保留在输入框，可直接重发。'), 'err');
+      current.focus();
+    } else {
+      toast('消息发送未确认，请在原会话核对记录和草稿。', 'err');
+    }
+  } finally { pending.delete(target); }
 }
 async function chRecallMessage(msgId) {
   /* 高-5：照抄邻居 chDeleteConversation——gen0 必须在打开确认框之前捕获，
@@ -4975,7 +5043,12 @@ async function chHandleEvent(ev) {
 function mountChatThread(view, hooks) {
   chStopPolling();
   CHV = { view, hooks: hooks || {} };
-  S._chatStop = () => { const di = chEl('chInput'); if (CH.currentWith && di) chSaveDraft(CH.currentWith, di.value); chStopPolling(); CHV = null; chatBootSeq++; }; // UX-47 切路由离开即存草稿
+  S._chatStop = () => {
+    const di = chEl('chInput');
+    if (CH.currentWith && di) chFlushDraft(CH.currentWith, di); // UX-47 切路由离开即存草稿
+    CH.currentWith = ''; // 重挂后的空输入框不属于旧会话。
+    chStopPolling(); CHV = null; chatBootSeq++;
+  };
   const send = chEl('chSend'); if (send) send.onclick = chSendMessage;
   const input = chEl('chInput');
   if (input) input.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chSendMessage(); } }; // S-052：组合输入（IME）中不发送
@@ -4985,12 +5058,16 @@ function mountChatThread(view, hooks) {
     const target = CH.currentWith;
     if (!target || target === 'qf-support') return;
     clearTimeout(input._qfDraftTimer);
+    input._qfDraftRead = null;
+    chShowUnconfirmed();
     const gen0 = CH.gen, user = S.user, v = input.value;
     input._qfDraftTimer = setTimeout(() => {
       if (gen0 !== CH.gen || user !== S.user) return;
       chSaveDraft(target, v, user);
     }, 300);
   };
+  const discard = chEl('chDiscard');
+  if (discard) discard.onclick = () => { CH.unconfirmed.delete(CH.currentWith); chShowUnconfirmed(); };
   const del = chEl('chDel'); if (del) del.onclick = chDeleteConversation;
   const ub = chEl('chUnavailBack');
   if (ub) ub.onclick = () => { chShowUnavail(false); if (CHV && CHV.hooks && CHV.hooks.backToList) CHV.hooks.backToList(); };
@@ -5137,6 +5214,7 @@ Views.chat = async function (view, param, seq) {
       <div class="note warn" id="chBanner" hidden>官方客服已迁移至智能客服，本会话保留只读查看；如需咨询，请使用智能客服。</div>
       <div class="cht-unavail" id="chUnavail" hidden><div class="statebox"><b>聊天暂时无法打开</b><p>系统暂时无法凭您的登录状态打开聊天记录。聊天钥匙由您的登录状态保管，在已登录账号的设备上通常可直接查看记录。如多次尝试仍无法打开，请联系官方客服协助处理。</p><button class="btn sm grey" id="chUnavailBack" type="button">返回会话列表</button></div></div>
       <div class="cht-msgs" id="chMsgs"><div class="statebox"><b>尚未选择会话</b><p>从左侧列表选择联系人即可查看对话。</p></div></div>
+      <details id="chUnconfirmed" hidden><summary>上一条消息发送未确认，查看原稿</summary><textarea aria-label="未确认消息原稿" rows="2" readonly></textarea><button type="button" class="btn sm grey" id="chDiscard">清除原稿</button></details>
       <div class="cht-comp" id="chComp"><textarea id="chInput" rows="2" placeholder="输入消息…" disabled></textarea><button class="btn" id="chSend" disabled>发送</button><button class="btn grey" id="chDel">删除对话</button></div>
     </div>
     <p class="cht-e2e">对话内容经加密传输与保存：聊天钥匙由您的登录状态保管，服务器侧另以加密形式保管一份钥匙副本（由服务器主密钥保护），仅在您本人登录有效时供您的设备取回；打开聊天时在本机静默解锁，不再有单独解锁页；修改或重置密码后，以前的聊天记录仍可正常打开。</p></div></div>`;

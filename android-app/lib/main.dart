@@ -32,6 +32,7 @@ import 'core/renderer_recovery.dart';
 import 'core/session_recovery.dart';
 import 'core/session_stage.dart';
 import 'core/session_perf.dart';
+import 'core/session_display.dart';
 import 'core/slot_lifecycle.dart';
 import 'core/webview_cookie_policy.dart';
 import 'core/chat_device.dart';
@@ -77,6 +78,7 @@ import 'ui/session_tools.dart';
 import 'ui/theme.dart';
 import 'ui/reduced_motion.dart';
 import 'ui/toolbar.dart';
+import 'ui/features/devices/device_list_check_action.dart';
 import 'ui/features/devices/device_list_screen.dart';
 import 'ui/features/devices/device_list_view_model.dart';
 
@@ -4759,7 +4761,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         unawaited(_applySessionQuality());
       },
       onHideKeyboard: imeUp ? _hideSessionKeyboard : null,
+      displayEpoch: _sessionViewEpoch,
+      readDisplay: _readSessionDisplay,
       onLeave: _exitSessionToDevices,
+    );
+  }
+
+  Future<SessionDisplaySnapshot?> _readSessionDisplay() async {
+    final web = _web;
+    if (web == null) return null;
+    final epoch = _sessionViewEpoch;
+    final route = _currentUrl;
+    return readSessionDisplay(
+      route: route,
+      current: () =>
+          mounted &&
+          _foreground &&
+          _showSessionTools &&
+          !_preflightBusy &&
+          _gateDecision == null &&
+          _sessionViewEpoch == epoch &&
+          _currentUrl == route &&
+          identical(_web, web),
+      evaluate: (source) => web.evaluateJavascript(source: source),
     );
   }
 
@@ -5430,14 +5454,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   child: Container(
                                     color: _palette.pageColor,
                                     child: _deviceListViewModel == null
-                                        ? Center(child: TextButton(
+                                        ? DeviceListCheckAction(
                                             onPressed: () {
                                               if (_licenseCheckBusy) return;
                                               _licenseCheckedThisSession = false;
                                               unawaited(_runLicenseGateCheck());
                                             },
-                                            child: const Text('核实当前账号的设备列表'),
-                                          ))
+                                          )
                                         : DeviceListScreen(
                                       viewModel: _deviceListViewModel!,
                                       onOpenDevice: _openDeviceSession,

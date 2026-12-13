@@ -243,9 +243,6 @@ const STAGE_TEXT = {
 };
 /* UX-28~30 连接阶段步序：文案带「第 n/7 步」，用户能判断卡在哪一步而非只见转圈。 */
 const STAGE_ORDER = ['resolving', 'preflight', 'iframe-attach', 'iframe-load', 'webapp-ready', 'peer-connecting', 'video-ready'];
-/* C §2.2 加载阶段（6 阶段，百分比由阶段权重计算，不手写假进度） */
-const QF_STAGE_ORDER = ['init', 'resolve', 'auth', 'channel', 'codec', 'firstframe'];
-const QF_STAGE_MAP = { preflight: 0, resolving: 1, 'iframe-attach': 0, 'iframe-load': 1, 'webapp-ready': 2, 'peer-connecting': 3, 'video-ready': 4 };
 
 /* 设定 sheet 能力项（G4：原生能力一项不丢；驱动桥见 sessApplyCap） */
 const QF_CAP_DEFS = [

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/widgets.dart';
 import 'theme.dart';
 import 'reduced_motion.dart';
 
@@ -101,18 +102,11 @@ class SplashView extends StatelessWidget {
             ],
             if (onCancelRecovery != null) ...[
               const SizedBox(height: 18),
-              QfButtonTapTarget(child: OutlinedButton(
+              QfOutlinedButton(
+                palette: palette,
+                label: '取消恢复，直接登录',
                 onPressed: onCancelRecovery,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: palette.onCard,
-                  // 6 项定夺②：取消钮描边与卡片边框二选一，并入 lineDefault。
-                  side: BorderSide(
-                      color: palette.lineDefault),
-                  minimumSize: const Size(0, QfScale.buttonVisualHeight),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
-                ),
-                child: const Text('取消恢复，直接登录'),
-              )),
+              ),
             ],
             const SizedBox(height: 26),
             Text('v${displayVersion(version)}',
@@ -212,15 +206,11 @@ class OfflineView extends StatelessWidget {
                 style: QfType.tabular(QfType.meta12(palette.textSecondary)),
               ),
               const SizedBox(height: 20),
-              QfButtonTapTarget(child: FilledButton(
+              QfButton(
+                palette: palette,
+                label: '立即重试',
                 onPressed: onRetryNow,
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.brand,
-                  padding: const EdgeInsets.symmetric(horizontal: 30),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
-                ),
-                child: const Text('立即重试'),
-              )),
+              ),
             ],
           ),
         ),

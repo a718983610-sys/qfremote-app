@@ -31,6 +31,7 @@ class DeviceListScreen extends StatelessWidget {
           return QfErrorView(
             message: viewModel.error!,
             onRetry: () => viewModel.refresh(),
+            retrying: viewModel.refreshing,
           );
         }
         final devices = viewModel.devices;
@@ -64,8 +65,10 @@ class DeviceListScreen extends StatelessWidget {
                     title: '暂无设备',
                     hint: '登录后，你的设备会出现在这里。',
                     action: QfOutlinedButton(
-                      label: '立即同步',
-                      onPressed: () => viewModel.refresh(),
+                      label: viewModel.refreshing ? '正在同步…' : '立即同步',
+                      onPressed: viewModel.refreshing
+                          ? null
+                          : () => viewModel.refresh(),
                     ),
                   ),
                 )

@@ -367,3 +367,32 @@ test('theme and full/core icon downgrade together on expiration, including servi
   await expect(page.locator('#qfThemeMsg')).toContainText('暂不可用');
   expect(s.errors).toEqual([]);
 });
+
+test('real Web styles consume Pro palette, respect manual shell light, and clear on expiry',async({page})=>{
+  const pro = {...proTheme,colors:{...proTheme.colors,text:'#f5ead2'}};
+  const s=await fixture(page,proPaid,{themes:st=>st.me.entitlement?.proActive?catalog(pro,true):catalog()});
+  await expect(page.locator('html')).toHaveAttribute('data-qf-palette-mode','dark');
+  await expect(page.locator('body')).toHaveCSS('background-color','rgb(10, 10, 10)');
+  await expect(page.locator('body')).toHaveCSS('color','rgb(245, 234, 210)');
+  await profile(page);
+  await expect(page.locator('#qfThemeCard')).toHaveCSS('background-color','rgb(22, 19, 16)');
+  const themeFile=page.getByLabel('选择主题图片',{exact:true});
+  await expect(themeFile).toHaveJSProperty('type','file');
+  expect((await page.locator('.qf-theme-file').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await themeFile.focus();
+  await expect(page.locator('.qf-theme-file')).toHaveCSS('outline-style','solid');
+  await themeFile.blur();
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#0a0a0a');
+  const themeAttr=mode=>page.evaluate(m=>window.dispatchEvent(new CustomEvent('qf-theme-state',{detail:{mode:m,resolved:m}})),mode);
+  await themeAttr('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await expect(page.locator('body')).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await themeAttr('dark');
+  await expect(page.locator('body')).toHaveCSS('background-color','rgb(10, 10, 10)');
+  s.me=paid;
+  await refresh(page);
+  await expect(page.locator('html')).toHaveAttribute('data-qf-theme','classic');
+  await expect(page.locator('html')).not.toHaveAttribute('data-qf-palette-mode','dark');
+  await expect(page.locator('body')).toHaveCSS('background-color','rgb(8, 9, 10)');
+  expect(s.errors).toEqual([]);
+});

@@ -67,9 +67,11 @@ for (const [width, height] of [[320,578],[390,844],[667,320],[768,810],[1440,900
       expect(misses).toEqual([]);
       await page.locator(settings).click();
       await expect(page.locator('#qfFrame')).toHaveAttribute('inert', '');
-      await page.locator(cap).click();
-      await expect(page.locator(status)).toHaveText('已记录偏好、能力未接入');
-      await expect(page.locator(cap)).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('[data-cap]:disabled')).toHaveCount(7);
+      await expect(page.locator(status)).toHaveText('当前客户端未接入');
+      await expect(page.locator(cap)).toHaveAttribute('aria-checked', 'false');
+      await page.locator(cap).evaluate(el => el.click());
+      expect(await page.evaluate(() => sessCaps().mute)).toBeUndefined();
       expect(await page.locator(sheet).evaluate(el => [...el.querySelectorAll('.sv-sheet__b,.sv-opt__n,.sv-opt__d,.sv-opt__s')]
         .every(n => n.scrollWidth <= n.clientWidth + 1 && n.clientWidth > 0))).toBe(true);
       await page.keyboard.press('Escape');
@@ -231,11 +233,30 @@ test('pending bridge and stale replies never flip a later UI', async ({ page }) 
   await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
 });
 test('unavailable storage never pretends a preference was saved', async ({ page }) => {
-  await page.evaluate(() => { Storage.prototype.setItem = () => { throw Error('unavailable'); }; });
+  await readyCapSession(page);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw Error('unavailable'); };
+    Sess.frame.contentWindow.QFCap = () => true;
+  });
   await page.locator(settings).click();
   await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('未接入，偏好保存失败');
-  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
+  await expect(page.locator(status)).toHaveText('已开启');
+  await expect(page.locator('#toasts')).toContainText('会话已确认，但浏览器没有保存偏好。');
+  expect(await page.evaluate(() => sessCaps().mute)).toBeUndefined();
+});
+test('a missing provider disables the switch and never overwrites an existing preference', async ({ page }) => {
+  await readyCapSession(page);
+  await page.evaluate(() => {
+    localStorage.setItem('qfSessCaps', '{"mute":true}');
+    Sess.frame.contentWindow.QFCap = () => new Promise(done => { window.finishOld = done; });
+  });
+  await page.locator(settings).click();
+  await page.locator(cap).click();
+  await page.evaluate(() => { delete Sess.frame.contentWindow.QFCap; window.finishOld(true); });
+  await expect(page.locator(status)).toHaveText('已存偏好，当前客户端未接入');
+  await expect(page.locator(cap)).toBeDisabled();
+  await expect(page.locator(cap)).toHaveAttribute('aria-checked', 'false');
+  expect(await page.evaluate(() => sessCaps().mute)).toBe(true);
 });
 test('no probe, ambiguous success, policy-only upgrade and network error', async ({ page }) => {
   await page.locator(settings).click();

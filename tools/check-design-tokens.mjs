@@ -23,20 +23,37 @@ const ok = (m) => { console.log(`OK: ${m}`); };
 const tokens = JSON.parse(readFileSync(TOKENS, 'utf8'));
 const schema = JSON.parse(readFileSync(SCHEMA, 'utf8'));
 const HEX6 = /^#[0-9A-Fa-f]{6}$/;
-const needTop = ['version', 'description', 'color', 'fontSize', 'spacing', 'radius', 'motion'];
+const needTop = schema.required;
 for (const k of needTop) if (!(k in tokens)) bad(`tokens.json 缺顶层字段 ${k}`);
-if (typeof tokens.version !== 'number' || tokens.version < 1) bad('version 须为 ≥1 的整数');
-const needColors = ['brand', 'danger', 'info', 'lineDefault', 'link', 'linkUnderline', 'success', 'surface0', 'surface1', 'textPrimary', 'textSecondary', 'warning'];
-for (const k of needColors) {
-  const c = tokens.color && tokens.color[k];
-  if (!c) { bad(`color 缺 ${k}`); continue; }
-  for (const t of ['light', 'dark']) if (!HEX6.test(c[t] || '')) bad(`color.${k}.${t} 不是 6 位十六进制：${c[t]}`);
+for (const k of Object.keys(tokens)) if (!(k in schema.properties)) bad(`未知顶层字段 ${k}`);
+if (!Number.isSafeInteger(tokens.version) || tokens.version < schema.properties.version.minimum) bad('令牌正本版本过低');
+const needColors = schema.properties.color.required;
+for (const k of needColors) if (!(k in (tokens.color || {}))) bad(`color 缺 ${k}`);
+for (const [k,c] of Object.entries(tokens.color || {})) {
+  for (const t of ['light', 'dark']) if (!HEX6.test(c?.[t] || '')) bad(`color.${k}.${t} 不是 6 位十六进制`);
 }
-const needNums = { fontSize: ['fs11', 'fs12', 'fs13', 'fs14', 'fs15', 'fs16', 'fs18', 'fs20', 'fs22', 'fs24', 'fs26', 'fs29'], spacing: ['sp1', 'sp2', 'sp3', 'sp4', 'sp5', 'sp6', 'sp7', 'sp8', 'sp9', 'sp10'], radius: ['rCard', 'rPill', 'rSmall', 'radiusLg'], motion: ['d0Ms', 'd1Ms', 'd2Ms', 'd3Ms', 'd4Ms', 'd5Ms', 'd6Ms'] };
-for (const [sec, keys] of Object.entries(needNums)) {
-  for (const k of keys) if (typeof (tokens[sec] || {})[k] !== 'number') bad(`${sec} 缺数值 ${k}`);
+for (const sec of ['fontSize','spacing','radius','motion','android']) {
+  const ns = tokens[sec] || {};
+  for (const k of schema.properties[sec].required) if (!(k in ns)) bad(`${sec} 缺数值 ${k}`);
+  for (const [k,v] of Object.entries(ns)) {
+    if (!Number.isSafeInteger(v) || v < (sec === 'fontSize' ? 1 : 0)) bad(`${sec}.${k} 不在数值域`);
+  }
 }
-if (tokens.version !== schema.properties.version.minimum && tokens.version < 2) bad('S-132 裁决后 version 须 ≥2');
+for (const plat of ['web','windows']) {
+  for (const mode of ['light','dark']) {
+    const vars = tokens.platformCss?.[plat]?.[mode];
+    if (!vars || typeof vars !== 'object' || Array.isArray(vars) || !Object.keys(vars).length) bad(`缺生产选择器 ${plat}/${mode}`);
+  }
+}
+if (!tokens.catalog?.classic || !tokens.catalog?.['pro-black-gold']) bad('缺标准或黑金目录');
+for (const [key, val] of Object.entries(tokens.catalog || {})) {
+  if (!['light','dark'].includes(val?.mode)) bad(`catalog.${key} 缺亮度策略`);
+  for (const role of ['bg','surface','text','accent']) {
+    const value = val?.[role];
+    if (!HEX6.test(value ?? '') && !/^@color\.[a-zA-Z0-9]+$/.test(value ?? '')) bad(`catalog.${key}.${role} 非法`);
+  }
+}
+if (fail) process.exit(1);
 if (!fail) ok('tokens.json 符合 schema.json 结构');
 
 // ---------- 2) 无 DIVERGENT ----------
@@ -61,6 +78,10 @@ const pairs = [
   ['textSecondary/surface0 dark', C.textSecondary.dark, C.surface0.dark],
   ['link/surface0 light', C.link.light, C.surface0.light],
   ['link/surface0 dark', C.link.dark, C.surface0.dark],
+  ['obsidianAccent/surface0 light', C.obsidianAccent.light, C.surface0.light],
+  ['obsidianAccent/surface1 light', C.obsidianAccent.light, C.surface1.light],
+  ['obsidianAccent/surface0 dark', C.obsidianAccent.dark, C.surface0.dark],
+  ['obsidianAccent/surface1 dark', C.obsidianAccent.dark, C.surface1.dark],
   ['onBrand(white)/brand light', '#FFFFFF', C.brand.light],
   ['onBrand(black)/brand dark', '#000000', C.brand.dark],
 ];
@@ -92,10 +113,11 @@ const SCAN_FILES = [
   'server/friends/chat/chat.html',
   'server/meshcentral/public/scripts/custom.js',
   'server/ext/server.js',
-  'server/webapp/qf-tokens-generated.css',
   'server/webapp/index.html',
   'android-app/lib/ui/theme.dart',
   'android-app/lib/ui/generated_tokens.dart',
+  'server/ext/theme-palettes.generated.json',
+  'AppleApp/Services/Sources/AppleClientServices/GeneratedDesignTokens.swift',
   'windows/console-preload.js',
   'windows/toolbar-preload.js',
   'windows/main.js',

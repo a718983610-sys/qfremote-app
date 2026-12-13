@@ -408,7 +408,7 @@ function scheduleCookieFlush() {
 // （03:27/03:33 阿里真机实测）。此处登出即清（与 processAuthPage 登录
 // 分支同函数、同会话），不再押在一次可能永不发生的页面事件上。
 function handleManualLogout() {
-  clearAboutActivity();
+  clearAccountPresentation();
   openSessionSeq++;
   if (desktopWindow.active()) { disposeDesktopWindow(); viewMgr.markUnloaded('session'); }
   viewMgr.noteLogout();
@@ -611,7 +611,7 @@ async function processAuthPage() {
     if (!det || wc.isDestroyed()) return;
     if (det.state === 'login' || (det.state === 'console' && (det.pending || det.freshLogin ||
         (det.username && det.username !== gateUsername)))) {
-      clearAboutActivity();
+      clearAccountPresentation();
       stopDesktopWindow();
     }
 
@@ -1642,6 +1642,7 @@ function createWindow() {
   const ses = session.fromPartition(testPolicy.consolePartition());
   permissionPolicy.installPermissionPolicy(ses); // S-003：新 session 创建时自动安装
   consoleSes = ses;
+  watchThemeSelection(ses);
   // 会话 cookie 有变动就及时刷盘：崩溃/强退也不丢登录态（自动恢复第一顺位）
   try { ses.cookies.on('changed', () => scheduleCookieFlush()); } catch (e) { /* ignore */ }
   // 手动退出检测（第一路：会话请求拦截，/logout 请求一出就记下）
@@ -1660,7 +1661,7 @@ function createWindow() {
         // r8 登录 #1（2026-11-11）：任何 /qf-login POST 回包都意味着一次凭据提交，
         // 其响应头可能刚下发新会话 cookie——打戳供 processAuthPage 登录分支守门，
         // 500ms/2500ms/8000ms 补跑撞上登录进行中时不得清 cookie（见登录分支守门注释）。
-        try { if (details && details.method === 'POST') { lastLoginPostAt = Date.now(); clearAboutActivity(); stopDesktopWindow(); } } catch (e) { /* ignore */ }
+        try { if (details && details.method === 'POST') { lastLoginPostAt = Date.now(); clearAccountPresentation(); stopDesktopWindow(); } } catch (e) { /* ignore */ }
         try { if (shouldScheduleLoginNotifyCheck(details)) scheduleLoginNotifyCheck(); } catch (e) { /* ignore */ }
         // 只观察不改头：原样透传响应头（部分 Electron 版本上 cb({}) 可能清空头）。
         cb({ responseHeaders: details.responseHeaders });
@@ -1746,6 +1747,7 @@ function createWindow() {
     }
   });
   win.on('closed', () => {
+    clearAccountTheme();
     stopDesktopWindow();
     bootLog('mainWindow.closed');
     desktopToolbarReady = false;
@@ -2259,7 +2261,7 @@ function ensureGateView() {
 }
 function showGate(decision, forced) {
   gateDecision = decision;
-  clearAboutActivity();
+  clearAccountPresentation();
   stopDesktopWindow();
   gateForced = !!forced;
   ensureGateView();
@@ -2334,13 +2336,14 @@ async function runLicenseGateCheck() {
     }
     const me = await fetchLicenseMeRaw();
     if (me) {
-      if (me.username && me.username !== gateUsername) { clearAboutActivity(); stopDesktopWindow(); gateUsername = me.username; }
+      if (me.username && me.username !== gateUsername) { clearAccountPresentation(); stopDesktopWindow(); gateUsername = me.username; }
       const action = licenseMod.resolveGateAction({
         decision: me.decision,
         forceLogoutSignal: me.forceLogout,
         forceLogoutGateCode: me.gateCode
       });
       if (await applyGateAction(action)) return;
+      if (me.username && me.username === gateUsername) void refreshAccountTheme();
     }
     if (!report && !me && !licenseErrorToastShown) {
       licenseErrorToastShown = true;
@@ -2361,7 +2364,7 @@ async function runLicenseGateCheck() {
 async function recheckLicense() {
   const me = await fetchLicenseMeRaw();
   if (!me) return { ok: false, error: '许可信息读取失败，请检查网络后重试。' };
-  if (me.username && me.username !== gateUsername) { clearAboutActivity(); stopDesktopWindow(); gateUsername = me.username; }
+  if (me.username && me.username !== gateUsername) { clearAccountPresentation(); stopDesktopWindow(); gateUsername = me.username; }
   const action = licenseMod.resolveGateAction({
     decision: me.decision,
     forceLogoutSignal: me.forceLogout,
@@ -2369,6 +2372,7 @@ async function recheckLicense() {
   });
   if (action.kind === 'none') {
     hideGate();
+    if (me.username && me.username === gateUsername) void refreshAccountTheme();
     licenseCheckedSession = false;
     return { ok: true };
   }
@@ -2445,6 +2449,10 @@ trustedHandle('qf-gate-logout', async () => {
 // Only the existing About license refresh can trigger this optional, public read.
 // No new renderer request capability and no link carrying an authenticated session.
 let aboutActivitySeq = 0;
+function clearAccountPresentation() {
+  clearAccountTheme();
+  clearAboutActivity();
+}
 function clearAboutActivity() {
   const seq = ++aboutActivitySeq;
   try {
@@ -2819,7 +2827,7 @@ function createDevicesView() {
     if (!String(url).startsWith('file:')) event.preventDefault(); // 本地页不许被导航走
   });
   wc.on('did-navigate', (event, url) => viewMgr.noteNavigate('devices', url));
-  wc.on('did-finish-load', () => viewMgr.markLoaded('devices'));
+  wc.on('did-finish-load', () => { viewMgr.markLoaded('devices'); sendDeviceTheme(); });
   attachShortcuts(wc);
   try { wc.setZoomFactor(currentZoom()); } catch (e) { /* ignore */ }
   wc.loadFile(path.join(__dirname, 'devices.html'), { query: { t: currentTheme() } });
@@ -3361,7 +3369,8 @@ function applyThemeBroadcast() {
     try {
       if (!wc || wc.isDestroyed() || seen.has(wc.id)) continue;
       seen.add(wc.id);
-      wc.send('qf-theme-state', resolved);
+      if (devicesView && wc === devicesView.webContents) sendDeviceTheme();
+      else wc.send('qf-theme-state', resolved);
       wc.send('qf-theme-mode', { mode, resolved });
     } catch (e) { /* ignore */ }
   }
@@ -3376,18 +3385,91 @@ function cycleThemeMode() {
   applyThemeBroadcast();
 }
 trustedOn('qf-theme-toggle', () => cycleThemeMode());
-// 主题目录入口：控制台主题选择器选定后经此落本机（深浅随目录 mode）；
-// Pro 门控与账号保存以服务端 /theme/api/select 为准，本机只存 id 不冒充权益。
-trustedHandle('qf-theme-catalog-get', () => ({ themes: themeCatalog.THEME_CATALOG, selected: settings.themeId || 'classic' }));
-trustedOn('qf-theme-catalog-set', (event, id) => {
-  const t = themeCatalog.resolveTheme(String(id || ''));
-  settings.themeId = t.id;
-  settings.theme = t.mode;
-  saveSettings();
-  // Pro 主题（服务端门控选定）窗口图标换黑金，普通/到期降级回标准。
-  try { const p = path.join(__dirname, 'build', themeCatalog.iconFileForTheme(t.id)); for (const w of BrowserWindow.getAllWindows()) w.setIcon(p); } catch (_) {}
-  applyThemeBroadcast();
-});
+// 主题选择只由 Web 选择器提交；主进程在已登录的当前窗口只读固定的 /me。
+// 不接受渲染器 ID/颜色/URL，不覆盖用户的三态选择，不把账号外观存入全局设置。
+let accountThemeSeq = 0, accountTheme = null, accountThemeTimer = null;
+function accountThemeOwner() {
+  if (IS_TEST || PREVIEW || appQuitting || !win || win.isDestroyed() || !viewMgr.state().loggedIn ||
+      settings.auth.manualLogout || gateDecision || gateForced) return '';
+  return typeof gateUsername === 'string' ? gateUsername : '';
+}
+function deviceThemeAccent() {
+  const a = accountTheme;
+  if (!a || a.owner !== accountThemeOwner() || Date.now() >= a.until) return null;
+  return { mode: a.theme.mode, accent: a.theme.accent };
+}
+function sendDeviceTheme() {
+  try {
+    const wc = devicesView && devicesView.webContents;
+    if (wc && !wc.isDestroyed()) wc.send('qf-theme-state', currentTheme(), deviceThemeAccent());
+  } catch (_) { /* 视图可能正在重建 */ }
+}
+function publishAccountTheme() {
+  sendDeviceTheme();
+  try {
+    const id = deviceThemeAccent() ? accountTheme.theme.id : 'classic';
+    if (win && !win.isDestroyed()) win.setIcon(path.join(__dirname, 'build', themeCatalog.iconFileForTheme(id)));
+  } catch (_) { /* 当前窗口可能已关闭 */ }
+}
+function clearAccountTheme() {
+  ++accountThemeSeq;
+  if (accountThemeTimer) clearTimeout(accountThemeTimer);
+  accountThemeTimer = null;
+  if (accountTheme) { accountTheme = null; publishAccountTheme(); }
+}
+async function refreshAccountTheme() {
+  const owner = accountThemeOwner();
+  if (!owner) return clearAccountTheme();
+  if (accountTheme && accountTheme.owner !== owner) clearAccountTheme();
+  const n = ++accountThemeSeq;
+  // 有限权益按更早到期时刻收回；最长 60 秒，超时先清再读，断网不续。
+  let deadline = Date.now() + 60000;
+  let r;
+  try { r = await extRequest('GET', new URL('/theme/api/me', CONSOLE_URL).href, null, { retries: 0 }); }
+  catch (_) { /* 读取失败不冒充已同步 */ }
+  if (n !== accountThemeSeq) return;
+  const j = r && r.json;
+  const theme = j && themeCatalog.THEME_CATALOG.find(t => t.id === j.selected);
+  if (theme && theme.tier === 'pro' && j.proUntil != null) {
+    if (!Number.isFinite(j.proUntil)) return clearAccountTheme();
+    deadline = Math.min(deadline, j.proUntil);
+  }
+  // 换号时本地标签可能滞后；必须由当前 /me 的服务端本人字段再次确认。
+  if (owner !== accountThemeOwner() || Date.now() >= deadline || !r || r.status !== 200 ||
+      !j || j.ok !== true || j.username !== owner.toLowerCase() || j.storageUnavailable ||
+      !theme || !j.theme || j.theme.id !== theme.id ||
+      j.theme.tier !== theme.tier || j.theme.mode !== theme.mode ||
+      (theme.tier === 'pro' && j.proActive !== true)) return clearAccountTheme();
+  if (accountThemeTimer) clearTimeout(accountThemeTimer);
+  accountThemeTimer = null;
+  accountTheme = { owner, theme, until: theme.tier === 'pro' ? deadline : Infinity };
+  if (theme.tier === 'pro') {
+    const lease = accountTheme;
+    accountThemeTimer = setTimeout(() => {
+      if (accountTheme !== lease) return;
+      clearAccountTheme();
+      if (accountThemeOwner() === owner) void refreshAccountTheme();
+    }, Math.max(0, deadline - Date.now()));
+  }
+  publishAccountTheme();
+}
+function watchThemeSelection(ses) {
+  if (IS_TEST || PREVIEW) return;
+  // 仅以现有选择器的请求完成为刷新信号，不读其内容；/me 不在过滤器内。
+  const origin = new URL(CONSOLE_URL).origin;
+  const urls = ['list', 'select', 'custom'].map(name => origin + '/theme/api/' + name + '*');
+  ses.webRequest.onCompleted({ urls }, d => {
+    if (d.statusCode !== 200 || ![view, homeView].some(v => v && !v.webContents.isDestroyed() &&
+        v.webContents.id === d.webContentsId)) return;
+    let url;
+    try { url = new URL(d.url); } catch (_) { return; }
+    if (url.origin !== origin) return;
+    if ((d.method === 'GET' && url.pathname === '/theme/api/list') ||
+        (d.method === 'POST' && ['/theme/api/select', '/theme/api/custom'].includes(url.pathname))) {
+      void refreshAccountTheme();
+    }
+  });
+}
 // 系统深浅变化时，只有 mode 为 system（或无键）才跟随；手动 light/dark 不动。
 // 注册一次（app ready 后），退出时移除，防热重载重复注册。
 let themeUpdatedRegistered = false;

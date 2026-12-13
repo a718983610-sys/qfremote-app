@@ -68,7 +68,7 @@ struct AppearancePanel: View {
     private var currentTier: MembershipTier { account.account?.effectiveTier(at: Date()) ?? .none }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) {
             PanelHeading("外观模式") {
                 Picker("外观模式", selection: $appearance.settings.mode) {
                     Text("随系统").tag(LocalAppearanceSettings.Mode.system)
@@ -89,19 +89,19 @@ struct AppearancePanel: View {
                 .accessibilityIdentifier("appearance.obsidian")
                 Text("更改应用强调色和部分导航图标的样式，不改变明暗模式。")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.qf(.textSecondary))
             } else {
                 Label("曜石强调色需要已核验的 Pro 权益。", systemImage: "lock")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.qf(.textSecondary))
                     .accessibilityIdentifier("appearance.obsidianLocked")
             }
             if let issue = appearance.iconIssue {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
                     Label {
-                        Text(issue).foregroundStyle(.primary)
+                        Text(issue).foregroundStyle(Color.qf(.textPrimary))
                     } icon: {
-                        Image(systemName: "exclamationmark.circle").foregroundStyle(Color.orange)
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(Color.qf(.warning))
                     }
                     .font(.footnote.weight(.medium))
                     .accessibilityLabel(issue)
@@ -115,10 +115,10 @@ struct AppearancePanel: View {
             }
             Text("外观设置仅在本次使用期间生效，切换账号后会恢复默认。")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.qf(.textSecondary))
             Text("其他预设主题、AI 自定义主题、图片上传、保存和跨设备同步暂不可用。")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.qf(.textSecondary))
                 .accessibilityIdentifier("appearance.customUnavailable")
         }
         .fixedSize(horizontal: false, vertical: true)

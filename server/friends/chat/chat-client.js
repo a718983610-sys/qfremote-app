@@ -582,6 +582,28 @@ async function vaultAppend(msgId, withUser, dir, at, text) {
 }
 
 // ---------- 会话界面 ----------
+// 独立页没有控制台的草稿库。只在本页内存中按账号、联系人分开，绝不新增明文落盘。
+let composer = { owner: '', drafts: new Map(), pending: new Set(), unconfirmed: new Map() };
+function showUnconfirmed() {
+  const box = $('unconfirmed');
+  if (!box) return;
+  const raw = composer.unconfirmed.get(state.currentWith);
+  box.hidden = !raw || $('msgInput').value === raw;
+  box.open = false;
+  box.querySelector('textarea').value = box.hidden ? '' : raw;
+}
+function switchComposer(peer) {
+  const input = $('msgInput');
+  if (composer.owner !== state.user) {
+    composer = { owner: state.user, drafts: new Map(), pending: new Set(), unconfirmed: new Map() };
+  } else if (state.currentWith && state.currentWith !== 'qf-support') {
+    if (input.value) composer.drafts.set(state.currentWith, input.value);
+    else composer.drafts.delete(state.currentWith);
+  }
+  state.currentWith = peer;
+  input.value = composer.drafts.get(peer) || '';
+  showUnconfirmed();
+}
 function openConversation(withUser) {
   if (state.locked) {
     // 先按静默主序尝试（托管副本→设备副本，含壳侧递入设备密钥的短暂
@@ -593,7 +615,7 @@ function openConversation(withUser) {
     }).catch(() => { if (state.locked) show('unavailableView'); });
     return;
   }
-  state.currentWith = withUser;
+  switchComposer(withUser);
   $('chatWith').textContent = withUser === 'qf-support' ? '官方客服' : ((peerViewOf(withUser) || {}).displayName || withUser);
   // 会话头头像与副标题（d05 头部式样；窄宽下由 CSS 隐藏，不改 m05 口径）
   const cav = $('chatAvatar');
@@ -683,23 +705,50 @@ function newClientMessageId() {
   return 'cm-' + hex;
 }
 async function sendMessage() {
-  if (state.currentWith === 'qf-support') return; // 只读会话：不发送（服务端亦拒发）
-  const input = $('msgInput');
-  const text = input.value.trim();
-  if (!text || !state.currentWith) return;
-  input.value = '';
+  const target = state.currentWith, owner = state.user, source = composer;
+  if (!target || target === 'qf-support' || source.pending.has(target)) return;
+  const input = $('msgInput'), raw = input.value, text = raw.trim();
+  if (!text) return;
+  const valid = () => source === composer && owner === state.user;
+  source.pending.add(target);
+  source.drafts.set(target, raw);
+  let confirmed = false;
   try {
-    const key = await convKey(state.currentWith);
+    const key = await convKey(target);
+    if (!valid()) return;
     const sealed = C.sealMessage(key, text);
     const clientMessageId = newClientMessageId(); // S-054：随消息提交
-    const r = await api('POST', '/chat/api/send', { to: state.currentWith, nonce: sealed.nonce, cipher: sealed.cipher, clientMessageId });
-    const m = { id: r.id, with: state.currentWith, dir: 'out', at: r.at, text, clientMessageId };
-    await vaultAppend(r.id, state.currentWith, 'out', r.at, text);
+    const r = await api('POST', '/chat/api/send', { to: target, nonce: sealed.nonce, cipher: sealed.cipher, clientMessageId });
+    if (!valid()) return;
+    if (!r || r.ok !== true || typeof r.id !== 'string' || !r.id.trim() ||
+        !Number.isSafeInteger(r.seq) || r.seq <= 0 || !Number.isSafeInteger(r.at) || r.at <= 0 ||
+        (r.clientMessageId !== undefined && r.clientMessageId !== clientMessageId)) {
+      throw new Error('未收到有效发送回执，请先核对会话记录。');
+    }
+    confirmed = true;
+    const m = { id: r.id, with: target, dir: 'out', at: r.at, text, clientMessageId };
+    if (source.unconfirmed.get(target) === raw) source.unconfirmed.delete(target);
+    if (source.drafts.get(target) === raw) source.drafts.delete(target);
+    if (state.currentWith === target) {
+      if (input.value === raw) input.value = '';
+      showUnconfirmed();
+    }
+    // 发送回执和本地记录是两件事；后者失败不恢复已确认的原稿。
+    await vaultAppend(r.id, target, 'out', r.at, text);
+    if (!valid()) return;
     state.lastEventSeq = Math.max(state.lastEventSeq, r.seq);
-    if (state.currentWith) appendMessageDom(m);
-    markRead();
-    renderFriends().catch(() => {}); // 双栏列表常驻：同步刷新该会话的预览与时间
-  } catch (e) { toast(e.message, 'error'); }
+    if (state.currentWith === target) {
+      appendMessageDom(m);
+      markRead();
+    }
+    renderFriends().catch(() => {});
+  } catch (e) {
+    if (!valid()) return;
+    if (confirmed) { toast('消息已发送，本地记录未能更新，请刷新会话。', 'error'); return; }
+    source.unconfirmed.set(target, raw);
+    showUnconfirmed();
+    toast('消息发送未确认，请在原会话核对记录和草稿。', 'error');
+  } finally { source.pending.delete(target); }
 }
 async function recallMessage(msgId) {
   if (!confirm('撤回后，您和对方都将看不到这条消息，只会留下一条撤回提示。\n软件之外的副本（如截图）无法撤回。确定撤回吗？')) return;
@@ -964,7 +1013,10 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('lgPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lgBtn').click(); });
   const unavailBack = $('unavailBackBtn');
   if (unavailBack) unavailBack.onclick = () => { show('friendsView'); renderFriends().catch(() => {}); };
-  $('backBtn').onclick = () => { state.currentWith = ''; show('friendsView'); renderFriends(); };
+  $('backBtn').onclick = () => { switchComposer(''); show('friendsView'); renderFriends(); };
+  $('msgInput').addEventListener('input', showUnconfirmed);
+  const discard = $('discardUnconfirmed');
+  if (discard) discard.onclick = () => { composer.unconfirmed.delete(state.currentWith); showUnconfirmed(); };
   const cs = $('convSearch');
   if (cs) cs.addEventListener('input', () => renderFriendRows());
   // 窗口宽度跨 900px 阈值时只重排双栏/单栏显示：不重载、不重拉数据，

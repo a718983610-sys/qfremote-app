@@ -135,7 +135,7 @@ async function runAuthPage(opts) {
     LOGIN_POST_QUIET_MS: QUIET_MS,
     oscTripped: false,
     // 登录态路径上不执行、但为防引用缺失一并给桩：
-    clearAboutActivity: () => {}, stopDesktopWindow: () => {}, gateUsername: '',
+    clearAccountPresentation: () => {}, stopDesktopWindow: () => {}, gateUsername: '',
     clearPendingVerify: () => {}, isPendingVerifyFresh: () => false,
     noteLoginLanding: () => false, oscNoticeShown: false, showAuthNotice: () => {},
     silentLoginInFlight: false, silentLoginWithCreds: () => Promise.resolve(false),

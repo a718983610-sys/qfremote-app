@@ -197,8 +197,7 @@
      .sv-stage 不建堆叠上下文，.sv-mask 直接参与 .viewer 层叠，50 > 40，失败时真正
      盖住顶栏/底栏；正常态遮罩带 hidden 且 pointer-events:none，顶栏/底栏仍可点。
      stage 内其余子元素层级不变（wall/canvas 0、connecting 20、strip 30，均 < 40），
-     .sv-connecting 自身带 z-index:20 仍建自己的堆叠上下文，其 z-index:-1 的 ::before
-     不会漏到 .viewer 背景之下。 */
+     .sv-connecting 自身带 z-index:20，卡片随内容在本层排版。 */
   overflow: hidden;
   background: var(--canvas-0);
 }
@@ -505,45 +504,58 @@
   visibility: hidden;
 }
 
-.sv-connecting__t{
-  margin: 0;
-  padding: var(--sp-9) var(--sp-9) 0;
-  font-size: var(--fs-1);
-  font-weight: var(--fw-1);
-  line-height: var(--lh-1);
-  letter-spacing: var(--ls-1);
-  color: var(--on-dark);
-  text-align: center;
-}
-
-.sv-connecting__d{
-  margin: 0;
-  padding: 0 var(--sp-9) var(--sp-9);
-  font-size: var(--fs-4);
-  font-weight: var(--fw-4);
-  line-height: var(--lh-4);
-  letter-spacing: var(--ls-4);
-  color: var(--on-dark-2);
-  text-align: center;
-}
-
-.sv-connecting{
-  /* 卡片化：用伪元素承载卡面，避免破坏既有 DOM */
-}
-
-.sv-connecting::before{
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(360px, calc(100% - 48px));
-  height: 200px;
+.sv-connection-card{
+  box-sizing: border-box;
+  width: min(376px, calc(100% - 24px));
+  padding: var(--sp-5);
   border-radius: var(--r-24);
   background: var(--dark-glass-bg);
   border: 1px solid var(--dark-glass-bd);
   box-shadow: var(--sh-card), var(--dark-glass-inner);
-  z-index: -1;
+  text-align: center;
+  color: var(--on-dark);
+}
+
+.sv-connecting__t{
+  margin: 0;
+  font-size: var(--fs-2);
+  font-weight: var(--fw-1);
+  line-height: var(--lh-2);
+  text-wrap: balance;
+}
+
+.sv-connecting__d, #qfConnTip{
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-4);
+  line-height: var(--lh-4);
+  color: var(--on-dark-2);
+}
+.sv-connecting__d{
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+#qfConnTarget{min-width: 0; overflow: hidden; text-overflow: ellipsis}
+#qfConnElapsed{flex: none; font-variant-numeric: tabular-nums}
+.sv-connection-card .sv-progress{margin-inline: auto}
+.sv-connection-card .sv-stages li{color: var(--on-dark-2)}
+.sv-connection-card .sv-stages li.now{color: var(--on-dark)}
+.sv-connection-card .sv-stages li.now .st-dot{background: currentColor}
+.sv-connection-card .sv-stages .st-t{flex: none}
+@media (max-width: 360px){
+  .sv-connection-card{padding-inline: var(--sp-4)}
+}
+@media (max-height: 595px){
+  /* 短屏保留当前阶段名称、序号和真实用时，不挤占顶部与底部操作区。 */
+  .sv-connection-card .sv-stages{display: none}
+  .sv-connection-card{padding: var(--sp-3)}
+}
+@media (max-height: 360px){
+  .sv-connection-card{padding: var(--sp-2)}
+  .sv-connection-card .sv-progress, #qfConnTip{display: none}
+  .sv-connecting__t{font-size: var(--fs-4); line-height: var(--lh-4)}
+  .sv-connecting__d{margin-top: var(--sp-1)}
 }
 
 .sv-progress{

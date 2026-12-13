@@ -8,63 +8,103 @@ import '../theme.dart';
 /// 主题 token 取，禁止业务代码写死色值。
 /// 黑白化改 token 一处生效，而不是逐屏改色。
 
-/// 主按钮：浅色纯黑底白字、深色纯白底黑字（QfPalette.brand/onBrand）。
+/// 主次操作共用主题字阶与统一命中区，不在各入口手写另一套垂直内边距。
+/// 40 是普通字号的视觉下限，不固定高度；大字和长文案可以换行、增高。
+const _buttonMetrics = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll(
+    Size(QfScale.minTouch, QfScale.buttonVisualHeight),
+  ),
+  visualDensity: VisualDensity.standard,
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  shape: WidgetStatePropertyAll(
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(QfRadius.md)),
+    ),
+  ),
+  padding: WidgetStatePropertyAll(
+    EdgeInsets.symmetric(horizontal: QfSpacing.xl),
+  ),
+);
+
+Widget _actionButton({
+  required String label,
+  required QfPalette palette,
+  required VoidCallback? onPressed,
+  required bool primary,
+}) {
+  final text = Text(
+    label,
+    style: const TextStyle(fontSize: QfTextSize.body),
+    textAlign: TextAlign.center,
+  );
+  final button = primary
+      ? FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: palette.brand,
+            foregroundColor: palette.onBrand,
+            disabledBackgroundColor: palette.lineDefault,
+            disabledForegroundColor: palette.onCardDim,
+          ).merge(_buttonMetrics),
+          child: text,
+        )
+      : OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: palette.onCard,
+            disabledForegroundColor: palette.onCardDim,
+            side: BorderSide(color: palette.lineDefault),
+          ).merge(_buttonMetrics),
+          child: text,
+        );
+  // 边带与本体对读屏也是同一个按钮；禁用时两层都没有点击动作。
+  return MergeSemantics(child: QfButtonTapTarget(child: button));
+}
+
+/// 主操作：实底；目录色由宿主传入，不把黑金等已选主题退回默认色。
 class QfButton extends StatelessWidget {
   const QfButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.enabled = true,
+    this.palette,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool enabled;
+  final QfPalette? palette;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = QfPalette(_modeOf(context));
-    return FilledButton(
-      onPressed: enabled ? onPressed : null,
-      style: FilledButton.styleFrom(
-        backgroundColor: palette.brand,
-        foregroundColor: palette.onBrand,
-        padding: const EdgeInsets.symmetric(
-            horizontal: QfSpacing.xl, vertical: QfSpacing.md),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(QfRadius.md)),
-        ),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: QfTextSize.body)),
-    );
-  }
+  Widget build(BuildContext context) => _actionButton(
+    label: label,
+    palette: palette ?? QfPalette(_modeOf(context)),
+    onPressed: enabled ? onPressed : null,
+    primary: true,
+  );
 }
 
-/// 次按钮：描边样式。
+/// 次操作：保留独立的原生描边交互与禁用状态。
 class QfOutlinedButton extends StatelessWidget {
   const QfOutlinedButton({
     super.key,
     required this.label,
     required this.onPressed,
+    this.palette,
   });
 
   final String label;
   final VoidCallback? onPressed;
+  final QfPalette? palette;
 
   @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(
-            horizontal: QfSpacing.xl, vertical: QfSpacing.md),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(QfRadius.md)),
-        ),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: QfTextSize.body)),
-    );
-  }
+  Widget build(BuildContext context) => _actionButton(
+    label: label,
+    palette: palette ?? QfPalette(_modeOf(context)),
+    onPressed: onPressed,
+    primary: false,
+  );
 }
 
 QfThemeMode _modeOf(BuildContext context) =>
@@ -170,26 +210,39 @@ class QfEmptyState extends StatelessWidget {
 
 /// 错误态（通用件：诚实错误＋重试，不填假状态）。
 class QfErrorView extends StatelessWidget {
-  const QfErrorView(
-      {super.key, required this.message, required this.onRetry});
+  const QfErrorView({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    this.retrying = false,
+  });
 
   final String message;
   final VoidCallback onRetry;
+  final bool retrying;
 
   @override
   Widget build(BuildContext context) {
+    // 透明命中边带占用原留白：保留文字与按钮之间和底部的视觉间距，
+    // 不为扩大触控区再把整张错误卡撑高。
+    const inset = (QfScale.minTouch - QfScale.buttonVisualHeight) / 2;
     return Center(
       child: SingleChildScrollView(
         primary: false,
-        padding: const EdgeInsets.all(QfSpacing.xl),
+        padding: const EdgeInsets.fromLTRB(
+          QfSpacing.xl, QfSpacing.xl, QfSpacing.xl, QfSpacing.xl - inset,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(message,
                 style: const TextStyle(fontSize: QfTextSize.body),
                 textAlign: TextAlign.center),
-            const SizedBox(height: QfSpacing.lg),
-            QfOutlinedButton(label: '重试', onPressed: onRetry),
+            const SizedBox(height: QfSpacing.lg - inset),
+            QfOutlinedButton(
+              label: retrying ? '正在重试…' : '重试',
+              onPressed: retrying ? null : onRetry,
+            ),
           ],
         ),
       ),
