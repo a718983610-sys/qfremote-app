@@ -65,6 +65,16 @@
   .err::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--danger); margin-right:6px; vertical-align:middle; }
   .err:empty::before { display:none; }
   .err:empty { display:none; }
+  .acct,.guide,.err,.out,.meta .mv { overflow-wrap:anywhere; }
+  .meta .mv { overflow:visible; }
+  .btn { min-height:40px; height:auto; padding:8px 12px; box-sizing:border-box; white-space:normal; overflow-wrap:anywhere; }
+  .link { max-width:100%; box-sizing:border-box; white-space:normal; overflow-wrap:anywhere; }
+  @media(max-width:420px) {
+    .wrap { padding:16px; }
+    .card,details.fp { padding:16px; }
+    .meta .mrow { flex-wrap:wrap; gap:4px 12px; }
+    .meta .mv { text-align:left; }
+  }
 </style>
 </head>
 <body>

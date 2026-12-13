@@ -174,6 +174,7 @@ private struct RegisterPanel: View {
 /// 未登录只提示先登录（不建单、不展示可付款二维码）；与网页 Views.purchase 同口径。
 struct PurchasePanel: View {
     @EnvironmentObject var model: AccountPresentation
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedPlan = "d30"
     @State private var method: PayMethod = .wechat
     @State private var busy = false
@@ -201,22 +202,36 @@ struct PurchasePanel: View {
                     selectedPlan = plan.id
                     if !signedIn { message = AccountActionError.notSignedIn.message }
                 } label: {
-                    HStack {
+                    HStack(alignment: .top, spacing: 12) {
                         Image(systemName: selectedPlan == plan.id ? "largecircle.fill.circle" : "circle")
-                        VStack(alignment: .leading) {
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
                             Text("\(plan.name) · ¥\(plan.priceText)")
                             Text(plan.detail).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selectedPlan == plan.id ? .isSelected : [])
             }
-            Picker("支付方式", selection: $method) {
-                ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    Picker("支付方式", selection: $method) {
+                        ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                } else {
+                    Picker("支付方式", selection: $method) {
+                        ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
-            .pickerStyle(.segmented)
             .onChange(of: method) { newMethod in
                 // 已建单后切换方式走 continue 沿用原订单（与网页同口径）。
                 guard signedIn, let order = current?.order, order.isPendingPay else { return }

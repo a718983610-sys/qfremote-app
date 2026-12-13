@@ -16,6 +16,7 @@ import 'package:qfremote/ui/force_update.dart';
 import 'package:qfremote/ui/frame.dart';
 import 'package:qfremote/ui/core/widgets.dart';
 import 'package:qfremote/ui/lock.dart';
+import 'package:qfremote/ui/logout_confirm.dart';
 import 'package:qfremote/ui/me_page.dart';
 import 'package:qfremote/ui/settings_page.dart';
 import 'package:qfremote/ui/overlays.dart';
@@ -67,6 +68,53 @@ AboutDeps _aboutDeps(QfPalette p) => AboutDeps(
     );
 
 void main() {
+  testWidgets('about detail pairs fit narrow large text', (tester) async {
+    _setView(tester, const Size(320, 640));
+    final p = QfPalette(QfThemeMode.dark);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: Builder(builder: (ctx) => Center(child: TextButton(
+          onPressed: () => showQfAboutDialog(ctx, _aboutDeps(p)),
+          child: const Text('打开关于大字号'),
+        ))),
+      ),
+    ))));
+    await tester.tap(find.text('打开关于大字号'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('当前版本'), findsOneWidget);
+    await tester.ensureVisible(find.text('服务器'));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+  });
+
+  testWidgets('logout dialog stays reachable on short landscape at 2x text', (tester) async {
+    _setView(tester, const Size(640, 260));
+    var loggedOut = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: Builder(builder: (ctx) => Center(child: TextButton(
+          onPressed: () => confirmAndLogout(ctx, palette: QfPalette(QfThemeMode.light),
+            onLogout: () => loggedOut = true),
+          child: const Text('打开退出确认'),
+        ))),
+      ),
+    ))));
+    await tester.tap(find.text('打开退出确认'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('取消'));
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(loggedOut, isFalse);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
   testWidgets('short landscape splash retains reachable recovery cancel', (tester) async {
     _setView(tester, const Size(640, 220));
     var cancelled = false;

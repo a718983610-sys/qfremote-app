@@ -167,18 +167,28 @@ class _AboutDialogState extends State<_AboutDialog> {
   Widget _infoRow(QfPalette p, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 76,
-            child: Text(label, style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13)),
-          ),
-          Expanded(
-            child: Text(value,
-                style: TextStyle(color: p.onCard, fontSize: QfScale.fs14, fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final labelText = Text(label,
+            style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13));
+        final valueText = Text(value,
+            softWrap: true,
+            style: TextStyle(color: p.onCard, fontSize: QfScale.fs14, fontWeight: FontWeight.w600));
+        final largeText = MediaQuery.textScalerOf(context).scale(13) > 19.5;
+        if (constraints.maxWidth < 220 || largeText) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [labelText, const SizedBox(height: 4), valueText],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 76, child: labelText),
+            const SizedBox(width: 8),
+            Expanded(child: valueText),
+          ],
+        );
+      }),
     );
   }
 

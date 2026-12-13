@@ -962,3 +962,23 @@ table th:first-child,table td:first-child{white-space:normal}
  .row .ops{margin-left:0;min-width:0;max-width:100%}
  .row .ops .btn,.dev .ops .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Short viewport: keep all drawer controls reachable without shrinking the brand. */
+@media(max-width:760px) and (max-height:480px){
+ .drawer{overflow-y:auto;overscroll-behavior:contain}
+ .drawer .sidenav{flex:0 0 auto;overflow:visible}
+ .drawer .brand{padding-bottom:var(--sp-2)}
+}
+.drawer .drawer-close:focus-visible,.drawer .nav:focus-visible{outline-offset:-2px}
+
+/* Shared state and form presentation: align copy with its own heading/actions. */
+.statebox{min-width:0;overflow-wrap:anywhere}
+.statebox p{margin-inline:0}
+.ev-actions{min-width:0;max-width:100%}
+.ev-actions .btn,.authlinks a{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.auth,.auth .psub,.auth h1,.field .hint,.field .ferr{min-width:0;overflow-wrap:anywhere}
+.authlinks{flex-wrap:wrap;gap:var(--sp-2)}
+.stat>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:400px){
+ .ev-actions .btn{flex:1 1 100%}
+}
