@@ -20,6 +20,6 @@ jobs:
       - name: Check offline visual presentation with Chromium
         run: |
           python3 -m venv "$RUNNER_TEMP/owner-checks-browser"
-          "$RUNNER_TEMP/owner-checks-browser/bin/python" -m pip install playwright==1.62.0
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" -m pip install playwright==1.62.0 Pillow==13.0.0
           "$RUNNER_TEMP/owner-checks-browser/bin/python" -m playwright install --with-deps chromium
           "$RUNNER_TEMP/owner-checks-browser/bin/python" qa/audit-20261213/check-site-shot-render.py
