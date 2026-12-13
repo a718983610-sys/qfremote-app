@@ -12,7 +12,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const lic = read('android-app/lib/core/license.dart');
 check('android ctor mobileMax default 2', lic.includes('this.slotsMobileMax = 2,'));
 const sec = read('android-app/lib/ui/license_section.dart');
-check('android UI fallback mobile 2 x3', (sec.match(/slotsMobileMax \?\? 2/g) || []).length === 3 && !sec.includes('slotsMobileMax ?? 1'));
+// 安卓名额显示：Pro 不限（null=不限，f9a997d），普通走 slotMaxText，不得回退硬编码兜底
+check('android UI pro unlimited slotMaxText', sec.includes("String slotMaxText(LicenseMe? me, int? v) => me == null ? '2' : (v == null ? '不限' : '$v');") && (sec.match(/slotMaxText\(me, me\?\.slotsMobileMax\)/g) || []).length === 2 && !sec.includes('slotsMobileMax ?? 1') && !sec.includes('slotsMobileMax ?? 2'));
 
 // support AI 外发披露统一
 const sup = read('server/friends/support/support.js');
