@@ -31,7 +31,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const pointsCore = require('./points-core');
-const { settleWelfare } = require('./points-welfare-settlement');
+const { settleWelfare, settleProWelfare } = require('./points-welfare-settlement');
 const { adminPageHtml } = require('./page');
 // ===== 许可核心（阶段 C-2）：单一数据源 /opt/qfremote-license/，本进程为唯一写者 =====
 let _licCoreMod, _licPagesMod;
@@ -3582,50 +3582,51 @@ const server = http.createServer(async (req, res) => {
       const plan = String(body.plan || '');
       const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : (plan === 'pro7' ? 2000 : 0));
       if (!cost) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '兑换档位不正确。' });
-      if (plan === 'pro7') {
-        if (lic.proState(auth.user, Date.now()).permanent) {
-          return sendJson(res, 200, { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再兑换限期 Pro，积分未扣除。' });
-        }
-        // 2000积分换7天Pro：先扣分落盘，再写Pro权益（幂等redemptionId）；失败退分
-        const now2 = Date.now(); const username2 = auth.user;
-        let rec2 = pointsData.users[username2];
-        if (!rec2) { rec2 = pointsCore.newRecord(now2); pointsData.users[username2] = rec2; }
-        const gate = pointsCore.proPointsRedeemGate(rec2, now2);
-        if (!gate.ok) return sendJson(res, 200, gate);
-        const spent = pointsCore.earnSpend(rec2, cost, '福利兑换 QFRemote Pro 7日', now2);
-        if (!spent.ok) return sendJson(res, 200, spent);
-        try { savePoints(); } catch (e) { rec2.earn.balance += cost; return sendJson(res, 503, { ok: false, code: 'WELFARE_UNAVAILABLE', msg: '积分账本暂不可用，未扣分。' }); }
-        try {
-          const g = lic.grantPro(username2, 'pro7', 'points', now2, { redemptionId: 'points-pro-' + username2 + '-' + now2 });
-          log({ ev: 'welfare-redeem-pro', target: username2, ok: true });
-          return sendJson(res, 200, { ok: true, pro: true, proUntil: g.proUntil, balance: spent.balance, msg: '兑换成功，Pro 已生效 7 天，设备名额不限。' });
-        } catch (e) {
-          rec2.earn.balance += cost;
-          try { savePoints(); } catch (_) {}
-          return sendJson(res, 503, { ok: false, code: 'WELFARE_REFUNDED', msg: 'Pro 发放未完成，积分已退回。' });
-        }
-      }
       const now = Date.now();
       const username = auth.user;
-      const outcome = settleWelfare({
-        now, username, plan, cost, planName: LIC_PLANS[plan].name,
-        get: () => pointsData.users[username] || null,
-        commit: (rec) => {
-          const old = pointsData.users[username];
-          pointsData.users[username] = rec;
-          try { savePoints(); }
-          catch (err) {
-            if (old) pointsData.users[username] = old;
-            else delete pointsData.users[username];
-            throw err;
-          }
-        },
-        lookup: (id) => lic.lookupWelfareKey(username, id),
-        issue: (id) => lic.issueWelfareKey(username, plan, now, id),
-        mask: licMaskKey,
-      });
-      log({ ev: 'welfare-redeem-settlement', target: username, plan, ok: outcome.ok, code: outcome.code || 'OK' });
-      return sendJson(res, outcome.code === 'WELFARE_PENDING' ? 503 : 200, outcome);
+      // 已有 pending 时本次请求只对账原兑换（不重扣、不重发），档位以 pending 为准；
+      // 永久 Pro 与限兑 gate 只拦新兑换，不挡对账重试。
+      const existing = pointsData.users[username] || null;
+      const pendingPlan = existing && existing.welfarePending ? existing.welfarePending.plan : null;
+      if (pendingPlan && !['d1', 'd7', 'pro7'].includes(pendingPlan)) {
+        return sendJson(res, 503, { ok: false, code: 'WELFARE_PENDING', msg: '兑换正在对账，请稍后重试。此时不会重复扣分。' });
+      }
+      const effectivePlan = pendingPlan || plan;
+      if (!pendingPlan && plan === 'pro7') {
+        if (lic.proState(username, now).permanent) {
+          return sendJson(res, 200, { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再兑换限期 Pro，积分未扣除。' });
+        }
+        const gate = pointsCore.proPointsRedeemGate(existing || pointsCore.newRecord(now), now);
+        if (!gate.ok) return sendJson(res, 200, gate);
+      }
+      const commitPoints = (rec) => {
+        const old = pointsData.users[username];
+        pointsData.users[username] = rec;
+        try { savePoints(); }
+        catch (err) {
+          if (old) pointsData.users[username] = old;
+          else delete pointsData.users[username];
+          throw err;
+        }
+      };
+      const outcome = effectivePlan === 'pro7'
+        ? settleProWelfare({
+          now, username,
+          get: () => pointsData.users[username] || null,
+          commit: commitPoints,
+          lookup: (id) => lic.lookupProGrant(username, id),
+          issue: (id) => lic.grantPro(username, 'pro7', 'points', now, { redemptionId: id }),
+        })
+        : settleWelfare({
+          now, username, plan: effectivePlan, cost: effectivePlan === 'd1' ? 200 : 500, planName: LIC_PLANS[effectivePlan].name,
+          get: () => pointsData.users[username] || null,
+          commit: commitPoints,
+          lookup: (id) => lic.lookupWelfareKey(username, id),
+          issue: (id) => lic.issueWelfareKey(username, effectivePlan, now, id),
+          mask: licMaskKey,
+        });
+      log({ ev: 'welfare-redeem-settlement', target: username, plan: effectivePlan, ok: outcome.ok, code: outcome.code || 'OK' });
+      return sendJson(res, (outcome.code === 'WELFARE_PENDING' || (effectivePlan === 'pro7' && outcome.code === 'WELFARE_REFUNDED')) ? 503 : 200, outcome);
     }
     if (req.method === 'GET' && p === '/points/welfare') {
       const auth = await resolveAuth(req);

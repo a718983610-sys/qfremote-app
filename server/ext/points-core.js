@@ -213,9 +213,16 @@ function proPointsRedeemGate(rec, nowMs) {
   const ledger = (e && Array.isArray(e.ledger)) ? e.ledger : [];
   const monthKey = shanghaiDayKey(nowMs).slice(0, 7);
   const yearKey = monthKey.slice(0, 4);
+  // 已退分的兑换不占限兑名额：spend 与同 welfareId 的 welfare_refund 配对抵消；
+  // pending 中的 spend 尚无退款流水，照常计数，防并发绕限。
+  const refunded = new Set();
+  for (const x of ledger) {
+    if (x && x.kind === 'welfare_refund' && x.welfareId) refunded.add(x.welfareId);
+  }
   let month = 0, year = 0;
   for (const x of ledger) {
     if (!x || x.kind !== 'spend' || x.delta !== -2000 || !String(x.note || '').includes('Pro')) continue;
+    if (x.welfareId && refunded.has(x.welfareId)) continue;
     const k = shanghaiDayKey(x.at);
     if (k.slice(0, 4) === yearKey) year++;
     if (k.slice(0, 7) === monthKey) month++;
