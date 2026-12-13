@@ -1,0 +1,23 @@
+coreSha256 43635608d47b1f0158b3a545644bd0759963a7f37da1358b95c6d494e00536f0
+node v24.24.0 t0 2026-12-13T00:00:00.000Z
+PASS M01/standard-alone {"actual":["activated",172800000,"expired","expired"],"expected":["activated",172800000,"expired","expired"]}
+FAIL M02/pro-is-not-a-standard-pause {"actual":{"timing":"paused","remainingMs":172800000},"expected":{"timing":"active","remainingMs":86400000}}
+PASS M03/pro-seven-day-boundary {"actual":[true,true,false,false],"expected":[true,true,false,false]}
+FAIL M04/standard-not-revived-at-downgrade {"actual":{"atDay2":"activated","atDay7":"activated","expiryMsFromT":777600000},"expected":{"atDay2":"expired","atDay7":"expired","expiryMsFromT":172800000}}
+FAIL M05/observation-invariance {"actual":{"edgeRead":3110400000,"lateRead":3369600000},"expected":{"edgeRead":2505600000,"lateRead":2505600000}}
+PASS M06/freeze-alone {"actual":{"frozen":"B8","thawed":true,"pausedMs":86400000,"expiryMsFromT":2592000000},"expected":{"frozen":"B8","thawed":true,"pausedMs":86400000,"expiryMsFromT":2592000000}}
+FAIL M07/freeze-overlap-pro {"actual":{"frozen":"B8","thawed":true,"pausedMs":604800000,"expiryMsFromT":3110400000},"expected":{"frozen":"B8","thawed":true,"pausedMs":86400000,"expiryMsFromT":2592000000}}
+PASS M08/permanent-pro-retains-term-snapshot {"actual":[true,true,null,345600000],"expected":[true,true,null,345600000]}
+FAIL M09/permanent-pro-not-a-standard-pause {"actual":3196800000,"expected":2505600000}
+PASS M10/downgrade-caps {"actual":[[null,null,null,null],[2,2,2,2],[2,2,2,2]],"expected":[[null,null,null,null],[2,2,2,2],[2,2,2,2]]}
+PASS M11/no-binding-deletion {"actual":{"pc":["p1","p2","p3"],"mobile":["m1","m2","m3"]},"expected":{"pc":["p1","p2","p3"],"mobile":["m1","m2","m3"]}}
+FAIL M12/downgrade-reload-invariance {"actual":3196800000,"expected":3110400000}
+PASS M13/pro-after-spent-standard {"actual":["expired",true,true,false],"expected":["expired",true,true,false]}
+PASS W01/trial {"actual":[false,false,"G4",false,null],"expected":[false,false,"G4",false,null]}
+PASS W02/points-only {"actual":[true,false,"G1",false,null],"expected":[true,false,"G1",false,null]}
+PASS W03/invite-only {"actual":[true,false,"G1",false,null],"expected":[true,false,"G1",false,null]}
+PASS W04/freeze-overrides {"actual":[true,false,"BAN_UNTIL"],"expected":[true,false,"BAN_UNTIL"]}
+M {"checks":13,"passed":7}
+W {"checks":4,"passed":4}
+mirrorNotPublished 17
+TOTAL {"checks":17,"passed":11,"failed":["M02/pro-is-not-a-standard-pause","M04/standard-not-revived-at-downgrade","M05/observation-invariance","M07/freeze-overlap-pro","M09/permanent-pro-not-a-standard-pause","M12/downgrade-reload-invariance"]}
