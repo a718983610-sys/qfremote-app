@@ -219,3 +219,26 @@ test('copy link omits query credentials and offers a selected fallback when clip
   await expect(input).toBeFocused();expect(await input.inputValue()).toBe(base+'/#purchase');
   expect(await input.evaluate(el=>el.selectionStart===0&&el.selectionEnd===el.value.length)).toBe(true);
 });
+
+test('layout 244: drawer close is reachable at 320px and restores focus',async({page})=>{
+  await page.setViewportSize({width:320,height:640});await signedIn(page);
+  await page.locator('#burgerBtn').click();
+  const close=page.locator('#drawer .drawer-close');
+  await expect(close).toBeVisible();
+  const b=await close.boundingBox();expect(b.width).toBeGreaterThanOrEqual(44);expect(b.x+b.width).toBeLessThanOrEqual(320);
+  await close.click();await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+  await expect(page.locator('#burgerBtn')).toBeFocused();
+});
+test('layout 244: short dialog scrolls and long actions remain reachable',async({page})=>{
+  await page.setViewportSize({width:320,height:440});await signedIn(page);
+  await page.evaluate(()=>showModal('长标题'.repeat(8),'<p>'+('长内容 '.repeat(300))+'</p>',[{label:'取消'},{label:'确认并保存本次编辑内容',primary:true}]));
+  const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
+  const action=dialog.getByRole('button',{name:'确认并保存本次编辑内容'});
+  await action.scrollIntoViewIfNeeded();await action.click();await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+test('layout 244: account menu stays in mobile viewport',async({page})=>{
+  await page.setViewportSize({width:320,height:640});await signedIn(page);
+  await page.locator('#acctChip').click();const menu=page.locator('#acctMenu');await expect(menu).toBeVisible();
+  const b=await menu.boundingBox();expect(b.x).toBeGreaterThanOrEqual(0);expect(b.x+b.width).toBeLessThanOrEqual(321);expect(b.width).toBeGreaterThanOrEqual(190);
+});
