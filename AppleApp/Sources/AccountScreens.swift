@@ -180,26 +180,45 @@ private enum DeviceLabels {
     }
 }
 
+/// iPhone / iPad 共享。按余额与会话的实际边界更新；从后台回来不复用旧帧日期。
+private struct VerifiedMembership<Content: View>: View {
+    let account: VerifiedAccount
+    @ViewBuilder let content: (MembershipTier, Date) -> Content
+
+    var body: some View {
+        TimelineView(.explicit(account.membershipReviewDates(from: Date()))) { _ in
+            let now = Date()
+            if let tier = account.displayedMembership(at: now) {
+                content(tier, now)
+            } else {
+                Text("登录已过期，请重新登录后核对会员和设备名额。")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 struct DeviceEntitlementPanel: View {
     @EnvironmentObject var model: AccountPresentation
     var body: some View {
         if let account = model.account {
-            let now = Date()
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("设备绑定名额").font(.headline).accessibilityAddTraits(.isHeader)
-                    Text("电脑：\(DeviceLabels.capacity(account.quota(pool: .computer, at: now)))")
-                    Text("移动设备：\(DeviceLabels.capacity(account.quota(pool: .mobile, at: now)))")
-                    Text("Android、iPhone 和 iPad 共用移动设备名额。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .panelCard()
-                ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(DeviceLabels.platform(device.platform), systemImage: device.access == .active ? "checkmark.circle" : "pause.circle")
-                        Text(DeviceLabels.status(device.access)).font(.footnote).foregroundStyle(.secondary)
+            VerifiedMembership(account: account) { _, now in
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("设备绑定名额").font(.headline).accessibilityAddTraits(.isHeader)
+                        Text("电脑：\(DeviceLabels.capacity(account.quota(pool: .computer, at: now)))")
+                        Text("移动设备：\(DeviceLabels.capacity(account.quota(pool: .mobile, at: now)))")
+                        Text("Android、iPhone 和 iPad 共用移动设备名额。")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    .accessibilityElement(children: .combine)
+                    .panelCard()
+                    ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(DeviceLabels.platform(device.platform), systemImage: device.access == .active ? "checkmark.circle" : "pause.circle")
+                            Text(DeviceLabels.status(device.access)).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                 }
             }
         } else {
@@ -212,10 +231,10 @@ struct LifecyclePanel: View {
     @EnvironmentObject var model: AccountPresentation
     var body: some View {
         if let account = model.account {
-            let now = Date()
-            let tier = account.membership.effectiveTier(at: now)
-            let signing = account.signing.assessed(at: now)
-            Text(tier == .pro ? "会员：Pro" : tier == .standard ? "会员：普通" : "会员：无有效权益")
+            VerifiedMembership(account: account) { tier, _ in
+                Text(tier == .pro ? "会员：Pro" : tier == .standard ? "会员：普通" : "会员：无有效权益")
+            }
+            let signing = account.signing.assessed(at: Date())
             if signing.expectedCanLaunch == false {
                 Text("签名状态不可用，请查看 AltStore 续签指引；会员计时不变。")
             } else if let expiry = signing.expiresAt {

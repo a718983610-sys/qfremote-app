@@ -39,3 +39,22 @@ public struct PointsRedemptionIntent {
     func availability(of activity: ActivityKind) async throws -> Bool
     func redeem(_ intent: PointsRedemptionIntent) async throws -> Membership
 }
+
+public extension VerifiedAccount {
+    /// nil 表示会话不再可核验；不能把它显示成“无有效权益”或零名额。
+    func displayedMembership(at now: Date) -> MembershipTier? {
+        guard case .authenticated = session.evaluated(at: now) else { return nil }
+        return effectiveTier(at: now)
+    }
+
+    /// 只为当前可见快照安排本地重绘，不轮询、不续期、不继承上次权限。
+    func membershipReviewDates(from now: Date) -> [Date] {
+        guard case let .authenticated(_, end) = session.evaluated(at: now) else { return [now] }
+        let ledgers = [membership.standard, membership.pro]
+        let changes = ledgers.compactMap { ledger -> Date? in
+            guard case let .until(date) = ledger.validity, date > now, date < end else { return nil }
+            return date
+        }
+        return [now] + Set(changes).sorted() + [end]
+    }
+}

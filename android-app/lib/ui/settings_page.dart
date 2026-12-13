@@ -254,7 +254,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   _row(
                     title: '主题',
-                    sub: '本机按账号保存 · Pro 到期回到经典黑白',
+                    sub: widget.appearance?.identified == false
+                        ? '账号确认后可选择主题'
+                        : '本机按账号保存 · Pro 到期回到经典黑白',
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -268,6 +270,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                     onTap: _pickThemeCatalog,
                   ),
+                  if (widget.appearance case final session?)
+                    _appearanceReceipt(session),
                   _row(
                     title: '记住此设备',
                     sub: '30 天内不用再登录',
@@ -337,6 +341,38 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _appearanceReceipt(ThemeSession session) {
+    final epoch = session.epoch;
+    final message = switch (session.saveStatus) {
+      AppearanceSaveStatus.ready => null,
+      AppearanceSaveStatus.saving => '正在保存外观…',
+      AppearanceSaveStatus.temporary => '外观仅本次生效，未保存到本机。',
+      AppearanceSaveStatus.failed => session.canRetry
+          ? '外观未保存到本机，仅本次生效。'
+          : '外观未保存到本机，请重新选择可用主题。',
+    };
+    if (message == null) return const SizedBox.shrink();
+    final p = widget.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(message, style: QfType.body14(p.onCard)),
+          ),
+          if (session.canRetry)
+            QfTextAction(
+              onPressed: () => session.retrySave(epoch: epoch),
+              child: Text('重试保存', style: QfType.body14(p.brand)),
+            ),
         ],
       ),
     );
