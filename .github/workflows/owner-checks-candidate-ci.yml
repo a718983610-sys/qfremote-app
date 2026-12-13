@@ -1,0 +1,25 @@
+name: Owner checks first wave (isolated, unsigned)
+on:
+  push:
+    branches: ['fix/laojiang-owner-checks-20261213']
+permissions:
+  contents: read
+jobs:
+  apple:
+    uses: ./.github/workflows/ios-build.yml
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - name: Verify local site paths and photo provenance
+        run: |
+          python3 tools/release/check_website.py
+          python3 qa/audit-20261213/check-site-shot-ledger.py
+      - name: Check offline visual presentation with Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/owner-checks-browser"
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" -m pip install playwright==1.62.0
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" qa/audit-20261213/check-site-shot-render.py

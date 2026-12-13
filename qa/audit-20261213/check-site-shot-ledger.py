@@ -49,6 +49,10 @@ class ShotRefs(HTMLParser):
                 self.f03_caption.append(data)
             elif "实拍" in data or "Android" in data:
                 raise ValueError("F-03 heading must not claim an Android or live capture")
+        elif self.slot in NAMES and "实拍" in data:
+            # The only captured Android frames show the emulator, not a real device.
+            if self.slot not in {"H-03", "T-07"} or "实拍" in data.replace("模拟器实拍", ""):
+                raise ValueError(f"{self.slot}: unqualified capture claim on a preview")
 
     def handle_endtag(self, tag):
         if tag == "figcaption":
