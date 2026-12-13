@@ -123,15 +123,6 @@ struct SectionScreen: View {
                 if section == .membership { ActivityMembershipPanel() }
                 if section == .membership { MembershipComparisonPanel() }
                 if section == .remote { RemotePanel(assembly: dependencies) }
-                if section == .membership {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("普通：1 天 ¥2／7 天 ¥6／30 天 ¥9.9／永久 ¥18")
-                        Text("Pro：1 天 ¥2／7 天 ¥6／30 天 ¥18；无永久 Pro")
-                        Text("2000 积分兑换 7 天 Pro；P0 不开放兑换。")
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
             }
             .frame(maxWidth: 580, alignment: .leading)
             .padding()

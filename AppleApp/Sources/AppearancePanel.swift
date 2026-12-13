@@ -54,19 +54,37 @@ struct AppearancePanel: View {
                 Text("深色").tag(AppearancePresentation.Preference.dark)
             }
             Picker("主题", selection: $appearance.themeId) {
-                ForEach(AppearancePolicy.catalog, id: \.id) { t in
+                ForEach(AppearancePolicy.catalog.filter { $0.id != "custom" && (!$0.pro || isPro) }, id: \.id) { t in
                     Text(t.pro ? "\(t.name)（Pro）" : t.name).tag(t.id)
                 }
             }
+            .onAppear { reconcileSelection() }
+            .onChange(of: isPro) { _ in reconcileSelection() }
             .onChange(of: appearance.themeId) { id in
                 if !AppearancePolicy.allowsTheme(id, tier: isPro ? .pro : .standard) { appearance.themeId = "classic" }
                 else if let t = AppearancePolicy.catalog.first(where: { $0.id == id }) { appearance.preference = t.dark ? .dark : .light }
             }
             if isPro { Toggle("曜石配色", isOn: $appearance.wantsObsidian) }
-            else { Text("曜石配色需要已核验的 Pro 权益。") }
-            if let issue = appearance.iconIssue { Text(issue).foregroundStyle(.secondary) }
+            else {
+                Label("黑金主题与曜石配色需要已核验的 Pro 权益。", systemImage: "lock")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if let issue = appearance.iconIssue {
+                Label(issue, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(issue)
+            }
             Text("外观只在本机变化。自定义主题生成、上传、保存及同步均未接入。")
                 .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func reconcileSelection() {
+        if appearance.themeId == "custom" ||
+            !AppearancePolicy.allowsTheme(appearance.themeId, tier: isPro ? .pro : .standard) {
+            appearance.themeId = "classic"
         }
     }
 }

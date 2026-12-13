@@ -3,6 +3,7 @@ import QFRemoteAppleCore
 
 struct PadProfessionalWorkspace: View {
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var account: AccountPresentation
     @State private var showsFiles = false
     @State private var focus: Slot = .a
@@ -21,7 +22,7 @@ struct PadProfessionalWorkspace: View {
                     Picker("本机聚焦", selection: $focus) {
                         ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
                     }.pickerStyle(.segmented)
-                    if widthClass == .regular {
+                    if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {
                         HStack(alignment: .top) { slot(.a); slot(.b) }
                     } else {
                         VStack(alignment: .leading) { slot(.a); slot(.b) }
@@ -48,5 +49,10 @@ struct PadProfessionalWorkspace: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.secondary.opacity(0.22), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 }
