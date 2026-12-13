@@ -476,15 +476,29 @@ class MyLicenseKey {
       final raw = root['keys'];
       if (raw is! List) return null;
       String asStr(Object? x) => x is String ? x : '';
-      return raw.whereType<Map<String, dynamic>>().map((k) {
-        return MyLicenseKey(
-          keyId: asStr(k['keyId']),
+      // 畸形或重复行不能静默丢弃成“暂无”，更不能作为一键兑换依据。
+      final seen = <String>{};
+      final keys = <MyLicenseKey>[];
+      for (final k in raw) {
+        if (k is! Map<String, dynamic> || k['canRedeem'] is! bool) return null;
+        final id = asStr(k['keyId']);
+        if (id.trim().isEmpty || id != id.trim() || !seen.add(id)) return null;
+        if (k['canRedeem'] == true &&
+            (asStr(k['masked']).trim().isEmpty ||
+                asStr(k['planName']).trim().isEmpty ||
+                (k.containsKey('lifecycle') && k['lifecycle'] != 'unactivated') ||
+                (k.containsKey('activated') && k['activated'] != false))) {
+          return null;
+        }
+        keys.add(MyLicenseKey(
+          keyId: id,
           masked: asStr(k['masked']),
           planName: asStr(k['planName']),
           sourceLabel: asStr(k['sourceLabel']),
           canRedeem: k['canRedeem'] == true,
-        );
-      }).toList();
+        ));
+      }
+      return keys;
     } catch (_) {
       return null;
     }
@@ -503,7 +517,7 @@ class LicenseOpResult {
   static LicenseOpResult? tryParse(String body) {
     try {
       final root = jsonDecode(body);
-      if (root is! Map<String, dynamic>) return null;
+      if (root is! Map<String, dynamic> || root['ok'] is! bool) return null;
       final msg = root['msg'];
       final exp = root['expiredAt'];
       return LicenseOpResult(

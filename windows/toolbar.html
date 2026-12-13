@@ -360,8 +360,10 @@
   function applyThemeMode(mode, resolved) { renderThemeBtn(mode, resolved); }
   // qf-theme-state 只含 resolved：只改解析色，不动档位（否则每次广播都会把图标打回 system）。
   function applyTheme(t) { renderThemeBtn(themeModeCur, t); }
-  qfNav.onThemeState(applyTheme);
-  if (window.qfNav && qfNav.onThemeMode) qfNav.onThemeMode((m) => applyThemeMode(m && m.mode, m && m.resolved));
+  // 各通道独立回填：启动快照只能补齐尚未收到实时广播的字段。
+  const live = new Set();
+  qfNav.onThemeState(t => { live.add('theme'); applyTheme(t); });
+  if (window.qfNav && qfNav.onThemeMode) qfNav.onThemeMode(m => { live.add('theme'); applyThemeMode(m && m.mode, m && m.resolved); });
   /* F7：冷启动先按 ?t= 落主题（与其他页同口径），不等异步 getUiState 回填 */
   try { const _themeQ = new URLSearchParams(location.search).get('t'); if (_themeQ) applyTheme(_themeQ); } catch (e) {}
 
@@ -530,20 +532,33 @@
   }
 
   // ---------- 既有状态同步 ----------
+  function renderTop(on) {
+    if (typeof on !== 'boolean') return;
+    const pin = document.getElementById('pin');
+    pin.classList.toggle('on', on);
+    pin.setAttribute('aria-pressed', String(on));
+    pin.title = on ? '取消窗口置顶（F10）' : '窗口置顶（F10）';
+  }
+  function renderZoom(p) {
+    if (!Number.isFinite(p) || p <= 0) return;
+    document.getElementById('zpct').textContent = p + '%';
+    scheduleOverflow();
+  }
+  qfNav.onZoomState(p => { live.add('zoom'); renderZoom(p); });
+  qfNav.onFsState(on => { live.add('fullscreen'); renderFullscreen(on); });
+  qfNav.onTopState(on => { live.add('top'); renderTop(on); });
   qfNav.getUiState().then(s => {
     if (!s) return;
-    document.getElementById('zpct').textContent = s.zoomPercent + '%';
-    renderFullscreen(!!s.fullScreen);
-    document.getElementById('pin').classList.toggle('on', !!s.alwaysOnTop);
-    // 冷启动用 qf-ui-state 回填 themeMode＋themeResolved，不能只靠 ?t=（只含 resolved）。
-    if (s.themeMode || s.themeResolved) applyThemeMode(s.themeMode, s.themeResolved);
-    else if (s.theme) applyTheme(s.theme);
+    if (!live.has('zoom')) renderZoom(s.zoomPercent);
+    if (!live.has('fullscreen') && typeof s.fullScreen === 'boolean') renderFullscreen(s.fullScreen);
+    if (!live.has('top')) renderTop(s.alwaysOnTop);
+    if (!live.has('theme')) {
+      if (s.themeMode || s.themeResolved) applyThemeMode(s.themeMode, s.themeResolved);
+      else if (s.theme) applyTheme(s.theme);
+    }
     if (s.probe) seedProbe(s.probe);
     scheduleOverflow();
   }).catch(() => {});
-  qfNav.onZoomState(p => { document.getElementById('zpct').textContent = p + '%'; scheduleOverflow(); });
-  qfNav.onFsState(renderFullscreen);
-  qfNav.onTopState(on => { document.getElementById('pin').classList.toggle('on', !!on); });
   // RC-04：重连状态行——主进程发 { state, attempt, maxAttempts } 对象
   // （旧字符串 'reconnecting' 仍兼容）；重连中显示“第 N 次 / 共 5 次”
   // 与取消按钮，到顶/凭据类停手时显示原因、不再自动点。
@@ -600,11 +615,17 @@
   function renderUpdate(s) {
     const show = !!(s && s.manifest && (s.phase === 'available' || s.phase === 'downloaded' || s.phase === 'download-failed'));
     updBadge.classList.toggle('show', show);
-    if (show) updBadgeTx.textContent = s.phase === 'downloaded' ? '新版已下载 v' + s.manifest.version : '有新版 v' + s.manifest.version;
+    if (show) {
+      const downloaded = s.phase === 'downloaded';
+      const failed = s.phase === 'download-failed';
+      updBadgeTx.textContent = (downloaded ? '新版已下载 v' : failed ? '下载失败 v' : '有新版 v') + s.manifest.version;
+      updBadge.title = updBadgeTx.textContent + (downloaded ? '，查看更新详情' : failed ? '，查看原因并重试' : '，查看更新说明并下载');
+      updBadge.setAttribute('aria-label', updBadge.title);
+    }
     scheduleOverflow();
   }
-  qfNav.onUpdateState(renderUpdate);
-  qfNav.getUpdateState().then(renderUpdate).catch(() => {});
+  qfNav.onUpdateState(s => { live.add('update'); renderUpdate(s); });
+  qfNav.getUpdateState().then(s => { if (!live.has('update')) renderUpdate(s); }).catch(() => {});
 
   // ---------- 当前视图高亮（2.3.0 同框集成） ----------
   if (window.qfNav && qfNav.onViewState) {

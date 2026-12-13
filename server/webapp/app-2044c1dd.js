@@ -3330,7 +3330,9 @@ Views.devices = async function (view, param, seq) {
   let shared = [];
   const fm = await api('/api/friends/me');
   if (stale()) return; // 扫表 S7：同上，共享列表回包亦然
-  if (fm.status === 200 && fm.json) shared = (fm.json.sharesIn || []).map(s => ({ name: s.meshName || s.name || '共享设备组', nodeid: bareNodeId(s.nodeid || s.nodeId || s.meshId || s.id || ''), os: '好友共享 · ' + ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'), group: s.owner || '', online: false, onlineUnknown: true })); // 批A-A2：档位判法对齐好友页与服务端词表 operate/view；X-07：共享行在线态未知，不得写死离线
+  const sharedKnown = fm.status === 200 && fm.json?.ok === true && Array.isArray(fm.json.sharesIn) &&
+    fm.json.sharesIn.every(s => s && typeof s.owner === 'string' && s.owner.trim());
+  if (sharedKnown) shared = fm.json.sharesIn.map(s => ({ name: s.meshName || s.name || '共享设备组', nodeid: bareNodeId(s.nodeid || s.nodeId || s.meshId || s.id || ''), os: '好友共享 · ' + ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'), group: s.owner || '', online: false, onlineUnknown: true })); // 批A-A2：档位判法对齐好友页与服务端词表 operate/view；X-07：共享行在线态未知，不得写死离线
   const box = $('#devList', view);
   const paint = (tab) => {
     // 批A-A4：三页签分开渲染——'all' 合并我的与共享；共享行归属读映射字段 group（原误读 d.from 永不显示）
@@ -3347,7 +3349,11 @@ Views.devices = async function (view, param, seq) {
       rows = mineRows.concat(sharedRows);
       emptyHtml = deviceEmptyHtml('未添加设备', '未添加设备。设备上线后，或好友将设备共享给您后，将显示在这里。');
     }
-    box.innerHTML = `<div class="card">${rows.length ? rows.join('') : emptyHtml}</div>`;
+    const sharedUnavailable = tab !== 'mine' && !sharedKnown;
+    const notice = sharedUnavailable ? '<div class="note warn" role="status">暂时无法确认好友共享的设备。 <button type="button" class="btn sm grey" data-retry-shared>重试</button></div>' : '';
+    box.innerHTML = `<div class="card">${notice}${rows.length ? rows.join('') : sharedUnavailable ? '' : emptyHtml}</div>`;
+    const retryShared = $('[data-retry-shared]', box);
+    if (retryShared) retryShared.onclick = () => render();
     box.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
     bindDevRows(box);
   };
@@ -4316,23 +4322,53 @@ Views.friends = async function (view, param, seq) {
     <div class="card"><h3>共享给我的设备组</h3><div id="frIn"><div class="skel sk-h52"></div></div>
       <h3 class="mt-18">我共享出的</h3><div id="frOut"><div class="skel sk-h40"></div></div></div></div>`;
   ensureChatToken(false);
+  const anchor = $('#frList', view), gen = S.sessGen;
+  const live = () => gen === S.sessGen && (seq == null || seq === renderSeq) && anchor.isConnected;
+  const canWrite = () => live() && S.auth === 'in' && !!S.user && S.license?.username === S.user && !QFHooks.isRestrictedEntry();
+  const pending = new Set();
+  const support = '<button class="row" data-support="1"><span class="tile">' + ic('users') +
+    '</span><span><b>官方客服</b><small>智能客服与人工客服的统一入口</small></span><span class="tag">系统</span><span class="chev">' + ic('chevR') + '</span></button>';
+  const validRows = (rows, key) => Array.isArray(rows) && rows.every(row => row && typeof row[key] === 'string' && !!row[key].trim());
+  const update = async (key, url, json, liveButton, button, okText) => {
+    if (!canWrite() || !liveButton() || pending.has(key)) return;
+    pending.add(key);
+    if (button) button.disabled = true;
+    try {
+      const rr = await api(url, { method: 'POST', json });
+      if (!liveButton()) return;
+      if (rr.ok === true && rr.json?.ok === true) {
+        toast(rr.json.msg || okText, 'ok'); paint();
+      } else toast(rr.json?.ok === false && rr.json.msg || '操作未确认，请刷新核对后再试。', 'err');
+    } finally {
+      pending.delete(key);
+      if (button?.isConnected) button.disabled = false;
+    }
+  };
   const paint = async () => {
+    if (!live()) return;
     const myPaint = ++frPaintSeq;
+    const current = () => live() && myPaint === frPaintSeq;
     // 失败分支（catch 与业务失败共用同一渲染，且都不碰角标）
     const failRender = () => {
-      const l = $('#frList', view); if (l) l.innerHTML = QFComponents.render('empty-state',{title:'好友服务暂时不可用', sub:'请稍后重新加载。'});
-      const rq = $('#frReqs', view); if (rq) rq.innerHTML = QFComponents.render('empty-state',{title:'好友申请暂时无法加载', sub:'请稍后重新加载。'});
+      if (!current()) return;
+      anchor.innerHTML = support + '<div class="note err" role="status">好友服务暂时不可用。 <button type="button" class="btn sm grey" data-friends-retry>重试</button></div>';
+      $('[data-support]', anchor).onclick = () => navigate('support');
+      $('[data-friends-retry]', anchor).onclick = paint;
+      $('#frReqs', view).innerHTML = '<div class="note warn" role="status">暂时无法确认好友申请。</div>';
       const c = $('#frReqCnt', view); if (c) { c.hidden = true; c.textContent = ''; }
-      const o = $('#frOutReq', view); if (o) o.innerHTML = '';
-      const i2 = $('#frIn', view); if (i2) i2.innerHTML = '';
-      const u = $('#frOut', view); if (u) u.innerHTML = '';
+      $('#frOutReq', view).innerHTML = '';
+      for (const id of ['#frIn', '#frOut']) $(id, view).innerHTML = '<div class="note warn" role="status">暂时无法确认设备共享。</div>';
     };
     try {
       const r = await api('/api/friends/me');
-      if (myPaint !== frPaintSeq) return;                                // 过期回包直接丢弃
-      if (seq != null && seq !== renderSeq) return;                     // X-09：已离开好友页/已重渲，晚到回包整段丢弃
-      if (r.status !== 200 || !r.json || !Array.isArray(r.json.requestsIn)) { failRender(); return; }
+      if (!current()) return;
       const j = r.json;
+      if (r.status !== 200 || j?.ok !== true || !validRows(j.requestsIn, 'from') ||
+          !validRows(j.requestsOut, 'to') || !validRows(j.friends, 'name') ||
+          !validRows(j.sharesIn, 'owner') || !validRows(j.sharesOut, 'grantee') || !Array.isArray(j.myGroups) ||
+          (typeof j.user === 'string' && S.user && j.user.toLowerCase() !== String(S.user).toLowerCase())) {
+        failRender(); return;
+      }
       const reqN = j.requestsIn.length;
 
       // ---- 角标与标题计数 ----
@@ -4347,12 +4383,16 @@ Views.friends = async function (view, param, seq) {
       j.requestsIn.forEach(q => { rq += `<div class="row"><span class="tile">${ic('user')}</span><span><b>${esc(q.from)}</b><small>请求添加您为好友</small></span><span class="ops"><button class="btn sm" data-acc="${esc(q.from)}">同意</button><button class="btn sm grey" data-rej="${esc(q.from)}">拒绝</button></span></div>`; });
       if (!reqN) rq = QFComponents.render('empty-state',{title:'暂无待处理的好友申请', sub:'有新的好友申请时会显示在这里。'});
       reqBox.innerHTML = rq;
-      reqBox.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { const rr = await api('/api/friends/respond', { method: 'POST', json: { username: b.getAttribute('data-acc'), accept: true } }); if (rr.json && rr.json.ok) { toast((rr.json && rr.json.msg) || '已同意好友申请。', 'ok'); } else toast((rr.json && rr.json.msg) || '操作未成功，请稍后再试。', 'err'); paint(); });
-      reqBox.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { const rr = await api('/api/friends/respond', { method: 'POST', json: { username: b.getAttribute('data-rej'), accept: false } }); if (rr.json && rr.json.ok) { toast((rr.json && rr.json.msg) || '已拒绝好友申请。', 'info'); } else toast((rr.json && rr.json.msg) || '操作未成功，请稍后再试。', 'err'); paint(); });
+      reqBox.querySelectorAll('[data-acc],[data-rej]').forEach(b => b.onclick = () => {
+        const accept = b.hasAttribute('data-acc');
+        const username = b.getAttribute(accept ? 'data-acc' : 'data-rej');
+        return update('respond:' + username, '/api/friends/respond', { username, accept },
+          () => current() && b.isConnected, b, accept ? '已同意好友申请。' : '已拒绝好友申请。');
+      });
 
       // ---- 好友列表（删去 requestsIn 段，其余逐字不变）----
       const list = $('#frList', view);
-      let h = `<button class="row" data-support="1"><span class="tile">${ic('users')}</span><span><b>官方客服</b><small>智能客服与人工客服的统一入口</small></span><span class="tag">系统</span><span class="chev">${ic('chevR')}</span></button>`;
+      let h = support;
       (j.friends || []).forEach(f => { /* MOBILE-FIX 2026-11-14（C-04）：副文案不再写死“好友”。
         有可用数据时显示在线态／备注／角色／最近活跃；无可用数据时直接去掉
         副文案（后端未返这些字段时不编假信息，字段齐了自动显示）。 */
@@ -4368,26 +4408,32 @@ Views.friends = async function (view, param, seq) {
       list.innerHTML = h;
       const sup = $('[data-support]', list); if (sup) sup.onclick = () => navigate('support');
       list.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-        const gen0 = S.sessGen; // 扫表 S14：确认框等待期间换账号，旧账号的好友删除不得发到新账号头上
-        confirmModal('删除好友', '删除后将同时撤销双方的设备共享，确定删除 ' + b.getAttribute('data-del') + ' 吗？', '删除', async () => {
-          if (gen0 !== S.sessGen) return;
-          const r = await api('/api/friends/remove', { method: 'POST', json: { username: b.getAttribute('data-del') } });
-          if (gen0 !== S.sessGen) return;
-          if (r.json && r.json.ok) { toast('已删除好友。', 'ok'); paint(); } else { toast((r.json && r.json.msg) || '删除好友未成功，请稍后再试。', 'err'); }
-        });
-      }); // 批A-A3：查删除结果，失败如实提示且不刷新（DS 门一裁定）
+        if (!current() || !b.isConnected) return;
+        const username = b.getAttribute('data-del');
+        confirmModal('删除好友', '删除后将同时撤销双方的设备共享，确定删除 ' + username + ' 吗？', '删除', () =>
+          update('remove:' + username, '/api/friends/remove', { username }, () => current() && b.isConnected, b, '已删除好友。'));
+      });
       list.querySelectorAll('[data-share]').forEach(b => b.onclick = () => {
-      const groups = (j.myGroups || []);
-      const opts = groups.length ? groups.map(g => `<option value="${esc(g.meshid || g.id || g)}">${esc(g.name || g.meshName || g.meshid || g)}</option>`).join('') : '<option value="">（暂无可共享分组）</option>';
-      showModal('共享设备给 ' + b.getAttribute('data-share'),
-        `<div class="field"><label>设备组</label><select id="sh-g">${opts}</select></div>
-         <div class="field"><label>共享档位</label><select id="sh-t"><option value="B">只看</option><option value="B2">可操作</option></select></div>
-         <p class="text-sub fs-13">共享方随时可撤销；完整控制档不提供共享。</p>`,
-        [{ label: '取消' }, { label: '确认共享', primary: true, onClick: async () => {
-          const r2 = await api('/api/friends/share', { method: 'POST', json: { username: b.getAttribute('data-share'), meshid: $('#sh-g').value, tier: $('#sh-t').value === 'B2' ? 'operate' : 'view' } });
-          if (r2.json && r2.json.ok) { toast('已共享。', 'ok'); paint(); } else toast((r2.json && r2.json.msg) || '共享未成功，请稍后再试。', 'err');
-        } }]);
-    });
+        if (!current() || !b.isConnected) return;
+        const username = b.getAttribute('data-share');
+        const groups = j.myGroups.map(g => ({ id: typeof g === 'string' ? g : g?.meshid || g?.id, name: g?.name || g?.meshName }))
+          .filter(g => typeof g.id === 'string' && g.id.trim());
+        if (!groups.length) { toast('暂无经确认可共享的设备组。', 'warn'); return; }
+        const opts = groups.map(g => `<option value="${esc(g.id)}">${esc(g.name || g.id)}</option>`).join('');
+        const modal = showModal('共享设备给 ' + username,
+          `<div class="field"><label>设备组</label><select data-share-group aria-label="设备组">${opts}</select></div>
+           <div class="field"><label>共享档位</label><select data-share-tier aria-label="共享档位"><option value="B">只看</option><option value="B2">可操作</option></select></div>
+           <p class="text-sub fs-13">共享方随时可撤销；完整控制档不提供共享。</p>`,
+          [{ label: '取消' }, { label: '确认共享', primary: true, onClick: async () => {
+            const stillCurrent = () => current() && b.isConnected && modal.mask.isConnected;
+            if (!stillCurrent()) return;
+            const meshid = $('[data-share-group]', modal.mask)?.value;
+            const tier = $('[data-share-tier]', modal.mask)?.value;
+            if (!groups.some(g => g.id === meshid) || (tier !== 'B' && tier !== 'B2')) return;
+            return update('share:' + username + ':' + meshid, '/api/friends/share', { username, meshid, tier: tier === 'B2' ? 'operate' : 'view' },
+              stillCurrent, b, '已共享。');
+          } }]);
+      });
 
       // ---- 我发送的申请 ----
       const outBox = $('#frOutReq', view);
@@ -4398,20 +4444,44 @@ Views.friends = async function (view, param, seq) {
       // ---- 共享给我的 / 我共享出的（逐字不变）----
       $('#frIn', view).innerHTML = (j.sharesIn || []).length ? j.sharesIn.map(s => rowInfoHtml('monitor', (s.meshName || '共享设备组') + '（来自 ' + (s.owner || '') + '）', ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'))).join('') : QFComponents.render('empty-state',{title:'暂无共享给我的设备组', sub:'好友共享后将显示在这里。'});
       $('#frOut', view).innerHTML = (j.sharesOut || []).length ? j.sharesOut.map(s => `<div class="row"><span class="tile">${ic('monitor')}</span><span><b>${esc(s.meshName || '设备组')}</b><small>共享给 ${esc(s.grantee || '')} · ${(s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'}</small></span><span class="ops"><button class="btn sm grey" data-unshare="${esc(s.grantee || '')}|${esc(s.meshid || '')}">撤销</button></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无共享出的设备组', sub:'在好友列表中点「共享设备」即可共享。'});
-      view.querySelectorAll('[data-unshare]').forEach(b => b.onclick = async () => { const [g, m] = b.getAttribute('data-unshare').split('|'); const ru = await api('/api/friends/unshare', { method: 'POST', json: { username: g, meshid: m } }); if (ru.json && ru.json.ok) { toast('已撤销共享。', 'ok'); } else toast((ru.json && ru.json.msg) || '撤销未成功，请稍后再试。', 'err'); paint(); });
-    } catch (e) {
-      if (myPaint === frPaintSeq) failRender();
+      view.querySelectorAll('[data-unshare]').forEach((b, i) => b.onclick = () => {
+        const row = j.sharesOut[i];
+        if (!row?.meshid || typeof row.meshid !== 'string') return;
+        return update('unshare:' + row.grantee + ':' + row.meshid, '/api/friends/unshare',
+          { username: row.grantee, meshid: row.meshid }, () => current() && b.isConnected, b, '已撤销共享。');
+      });
+    } catch (_) { failRender(); }
+  };
+  const add = $('#fr-add', view), field = $('#fr-q', view), msg = $('#fr-msg', view);
+  add.onclick = async () => {
+    if (!canWrite() || add.disabled) return;
+    const q = field.value.trim();
+    if (!q) { msg.textContent = '请输入对方完整账号。'; return; }
+    const unchanged = () => canWrite() && add.isConnected && field.value.trim() === q;
+    add.disabled = true;
+    msg.textContent = '正在核对账号…';
+    try {
+      const found = await api('/api/friends/search', { method: 'POST', json: { username: q } });
+      if (!unchanged()) return;
+      if (found.ok !== true || found.json?.ok !== true || typeof found.json.found !== 'boolean') {
+        msg.textContent = (found.json?.ok === false && found.json.msg) || '暂时无法核对账号，请稍后重试。';
+        return;
+      }
+      if (!found.json.found) { msg.textContent = '未找到该账号，请核对完整账号。'; return; }
+      if (typeof found.json.name !== 'string' || found.json.name !== q.toLowerCase()) {
+        msg.textContent = '查询结果与输入账号不一致，未发送申请。'; return;
+      }
+      const r = await api('/api/friends/request', { method: 'POST', json: { username: q } });
+      if (!unchanged()) return;
+      const ok = r.ok === true && r.json?.ok === true;
+      msg.textContent = (ok || r.json?.ok === false) && r.json?.msg ||
+        (ok ? '好友申请已发送。' : '发送未确认，请先核对后再试。');
+      if (ok) paint();
+    } finally {
+      if (add.isConnected) add.disabled = false;
     }
   };
-  $('#fr-add', view).onclick = async () => {
-    const q = $('#fr-q', view).value.trim(); const msg = $('#fr-msg', view);
-    if (!q) { msg.textContent = '请输入对方完整账号。'; return; }
-    const s = await api('/api/friends/search', { method: 'POST', json: { username: q } });
-    if (!(s.json && s.json.ok)) { msg.textContent = (s.json && s.json.msg) || '未找到该账号，请核对完整账号。'; return; }
-    const r = await api('/api/friends/request', { method: 'POST', json: { username: q } });
-    msg.textContent = (r.json && r.json.msg) || (r.json && r.json.ok ? '好友申请已发送。' : '发送未成功，请稍后再试。');
-    if (r.json && r.json.ok) paint();
-  };
+  field.addEventListener('input', () => { msg.textContent = ''; });
   paint();
 };
 

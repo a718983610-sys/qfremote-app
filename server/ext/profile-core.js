@@ -243,13 +243,16 @@ function createProfileCore(deps) {
       cacheControl: match ? 'public, max-age=31536000, immutable' : 'no-store',
     };
   }
+  // 头像审核异步完成。每个账号只承认最后一次有效提交；本人删除、站长重置、
+  // 申诉补生效或改名也会使旧结果失效，不能靠秒级时间戳判断先后。
+  const pendingAvatar = new Map();
   // 落头像（内容或删除）：版本戳单调递增（秒，照 QFClash applyAvatarBytes）
   function applyAvatar(username, bytes, mime, nowMs) {
     const rec = ensureRec(username);
     const nowSec = Math.floor(nowMs / 1000);
     const stamp = Math.max(nowSec, (rec.avatarUpdatedAt || 0) + 1);
     if (bytes === null) {
-      try { fs.unlinkSync(avatarPathOf(username)); } catch (e) {}
+      try { fs.unlinkSync(avatarPathOf(username)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       rec.avatarMime = null;
       rec.avatarSha = null;
     } else {
@@ -259,6 +262,7 @@ function createProfileCore(deps) {
       rec.avatarMime = mime;
       rec.avatarSha = sha256Hex(bytes); // F1：与字节同批落台账，启动对账据此识别错位
     }
+    pendingAvatar.delete(username);
     rec.avatarUpdatedAt = stamp;
     rec.updatedAt = nowMs;
     saveProfiles();
@@ -278,7 +282,9 @@ function createProfileCore(deps) {
       const rec = profiles.users[name];
       if (!rec || !rec.avatarMime) continue;
       let bytes = null;
-      try { bytes = fs.readFileSync(avatarPathOf(name)); } catch (e) { bytes = null; }
+      try { bytes = fs.readFileSync(avatarPathOf(name)); } catch (e) {
+        if (e.code !== 'ENOENT') { log({ ev: 'profile-avatar-read-failed', username: name }); continue; }
+      }
       if (!bytes) {
         rec.avatarMime = null; rec.avatarSha = null; dirty = true;
         log({ ev: 'profile-avatar-heal', username: name, why: 'file-missing-cleared' });
@@ -309,13 +315,18 @@ function createProfileCore(deps) {
   function saveModOrThrow() {
     try { saveMod(); } catch (e) { saveMod(); }
   }
-  async function submit(username, body, nowMs) {
+  function submitBlock(username, body) {
     if (!enabled()) return err(403, 'PROFILE_DISABLED', '个人资料功能暂时关闭。');
     const st = accountStatus(username) || {};
     if (st.frozen || st.banned) {
       const what = body && Object.prototype.hasOwnProperty.call(body, 'avatar') && !Object.prototype.hasOwnProperty.call(body, 'nickname') ? '头像' : '昵称';
       return err(403, 'ACCOUNT_RESTRICTED', '您的账号已被冻结或封禁，无法修改' + what + '。申诉请联系官方客服，或前往官网留言。');
     }
+    return null;
+  }
+  async function submit(username, body, nowMs) {
+    const blocked = submitBlock(username, body);
+    if (blocked) return blocked;
     const hasNickname = !!(body && Object.prototype.hasOwnProperty.call(body, 'nickname'));
     const hasAvatar = !!(body && Object.prototype.hasOwnProperty.call(body, 'avatar'));
     if (hasNickname === hasAvatar) return err(400, 'VALIDATION', '一次只能提交一项：昵称或头像');
@@ -330,6 +341,8 @@ function createProfileCore(deps) {
         return { status: 200, json: { ok: true, kind: 'nickname', applied: true, reviewId: null, category: null, cleared: true, profile: viewOf(username) } };
       }
       if ([...nick].length > NICKNAME_MAX) return err(400, 'VALIDATION', '昵称最多 ' + NICKNAME_MAX + ' 字');
+      // 昵称也占用同一日限，不可抢占在途头像已预留的名额。
+      if (todayCount + inflightOf(username) >= submitPerDay) return err(429, 'PROFILE_MOD_DAILY_LIMIT', '今天提交太多次了，请明天再试');
       const verdict = evaluateNickname(nick);
       const row = {
         id: 'pm_' + (++mod.seq), username, kind: 'nickname',
@@ -370,8 +383,20 @@ function createProfileCore(deps) {
     // F4：await 审核前同步预留日限名额（与台账已落行数合并计数）
     if (todayCount + inflightOf(username) >= submitPerDay) return err(429, 'PROFILE_MOD_DAILY_LIMIT', '今天提交太多次了，请明天再试');
     inflightReserve(username);
+    const attempt = Symbol();
+    pendingAvatar.set(username, attempt);
     let verdict;
-    try { verdict = await moderateImage(bytes, mime); } finally { inflightRelease(username); }
+    try {
+      verdict = await moderateImage(bytes, mime);
+      if (pendingAvatar.get(username) !== attempt) {
+        return err(409, 'PROFILE_SUBMIT_SUPERSEDED', '头像提交已失效，请刷新查看最新资料。');
+      }
+    } finally {
+      if (pendingAvatar.get(username) === attempt) pendingAvatar.delete(username);
+      inflightRelease(username);
+    }
+    const changed = submitBlock(username, body);
+    if (changed) return changed;
     if (!verdict.available) { // fail-closed：不落行、不生效、仅审计
       log({ ev: 'profile-mod-review-error', username, kind: 'avatar', why: 'moderator-unavailable' });
       return err(400, 'PROFILE_MOD_UNAVAILABLE', '系统繁忙，请稍后再试');
@@ -388,6 +413,7 @@ function createProfileCore(deps) {
     };
     if (!verdict.usable) { // 驳回才留快照字节（供代审/本人申诉查看）
       row.snapshotFile = row.id + '.img'; row.snapshotMime = mime;
+      row.snapshotSha = sha256Hex(bytes); // 仅内部对账，防止批准的不是原驳回内容
       const tmp = path.join(modAvatarsDir, row.snapshotFile + '.tmp');
       fs.writeFileSync(tmp, bytes, { mode: 0o600 });
       fs.renameSync(tmp, path.join(modAvatarsDir, row.snapshotFile));
@@ -397,7 +423,12 @@ function createProfileCore(deps) {
     if (verdict.usable) {
       const recBefore = recOf(username);
       if (recBefore && recBefore.avatarMime) {
-        try { prevAvatarBytes = fs.readFileSync(avatarPathOf(username)); prevAvatarMime = recBefore.avatarMime; } catch (e) {}
+        try { prevAvatarBytes = fs.readFileSync(avatarPathOf(username)); prevAvatarMime = recBefore.avatarMime; }
+        catch (e) {
+          // 备份不可读时不能继续；否则审核行落盘失败会把原头像当成空值删除。
+          log({ ev: 'profile-mod-backup-failed', username, kind: 'avatar' });
+          return err(500, 'PROFILE_PERSIST_FAILED', '系统繁忙，请稍后再试');
+        }
       }
       applyAvatar(username, bytes, mime, nowMs);
     }
@@ -422,21 +453,24 @@ function createProfileCore(deps) {
     return {
       id: r.id, kind: r.kind, status: r.status, category: r.category,
       nickname: r.kind === 'nickname' ? r.nicknameSnapshot : null,
-      hasSnapshot: !!r.snapshotFile,
+      hasSnapshot: !!r.snapshotFile && !!readSnapshot(r, true).present,
       appealStatus: r.appealStatus, appealReason: r.appealReason,
       appliedAt: r.appliedAt, decidedAt: r.decidedAt, createdAt: r.createdAt,
     };
   }
   function listRecords(username, limit) {
-    return mod.items.filter((x) => x.username === username).slice(-Math.min(50, limit || 50)).reverse().map(reviewView);
+    return mod.items.filter((x) => x.username === username).slice(-Math.min(50, Math.max(1, limit || 50))).reverse().map(reviewView);
   }
   function appeal(username, id, note, nowMs) {
     const row = mod.items.find((x) => x.id === id);
     if (!row || row.username !== username) return err(404, 'NOT_FOUND', '这条审核记录不存在');
     if (row.status !== 'rejected') return err(409, 'PROFILE_APPEAL_NOT_ALLOWED', '这条记录不能申诉');
     if (row.appealStatus !== 'none') return err(409, 'PROFILE_APPEAL_EXISTS', '这条记录已经申诉过了');
-    // F3：头像快照已被超期清理的行不许再申诉（否则批准必因快照缺失失败、行永挂 pending）
-    if (row.kind === 'avatar' && !row.snapshotFile) return err(409, 'PROFILE_SNAPSHOT_GONE', '申诉快照已过期清理，无法申诉，请重新提交');
+    // 入队和批准都核实同一份原件，不因文件名仍在就占掉唯一申诉机会。
+    if (row.kind === 'avatar') {
+      const check = readSnapshot(row);
+      if (check.error) return check.error;
+    }
     const text = String(note || '').trim();
     if ([...text].length > APPEAL_NOTE_MAX) return err(400, 'VALIDATION', '申诉说明最多 ' + APPEAL_NOTE_MAX + ' 字');
     // F2/S4：记下申诉时点的现行值作基线，批准补生效前比对（见 decideAppeal）
@@ -467,11 +501,39 @@ function createProfileCore(deps) {
       .slice(0, Math.min(50, limit || 50))
       .map((r) => Object.assign(reviewView(r), { username: r.username, appealNote: r.appealNote, appealedAt: r.appealedAt }));
   }
+  function snapshotPath(row) {
+    return /^pm_[0-9]+$/.test(row.id) && row.snapshotFile === row.id + '.img'
+      ? path.join(modAvatarsDir, row.snapshotFile) : null;
+  }
+  // 只缓存核对通过的文件元信息，不缓存图片。重复查询列表无需同步读取多张
+  // 大图；真正查看图片、入队和裁定永远重读原件，绝不凭该缓存批准。
+  const verifiedSnapshots = new WeakMap();
+  function readSnapshot(row, presenceOnly = false) {
+    const gone = () => ({ error: err(409, 'PROFILE_SNAPSHOT_GONE', '申诉快照已不存在，请重新提交头像。') });
+    const unavailable = () => ({ error: err(503, 'PROFILE_SNAPSHOT_UNAVAILABLE', '暂时无法核实申诉快照，请稍后再试。') });
+    if (!row.snapshotFile) return gone();
+    const file = snapshotPath(row);
+    if (!file || !AVATAR_MIMES.has(row.snapshotMime)) return unavailable();
+    try {
+      const st = fs.lstatSync(file, { bigint: true });
+      if (!st.isFile() || !st.size || st.size > AVATAR_MAX_BYTES) return unavailable();
+      const version = [st.dev, st.ino, st.size, st.ctimeNs, st.mtimeNs].join(':');
+      if (presenceOnly && verifiedSnapshots.get(row) === version) return { present: true };
+      verifiedSnapshots.delete(row);
+      const bytes = fs.readFileSync(file);
+      // 旧行无摘要，只核对既有格式和大小；绝不把当前字节补签成历史原件。
+      if (bytes.length !== Number(st.size) || sniffImageMime(bytes) !== row.snapshotMime ||
+          (row.snapshotSha !== undefined && sha256Hex(bytes) !== row.snapshotSha)) return unavailable();
+      verifiedSnapshots.set(row, version);
+      return { present: true, snapshot: { bytes, mime: row.snapshotMime } };
+    } catch (e) {
+      verifiedSnapshots.delete(row);
+      return e.code === 'ENOENT' ? gone() : unavailable();
+    }
+  }
   function getSnapshot(id) {
     const row = mod.items.find((x) => x.id === id);
-    if (!row || !row.snapshotFile) return null;
-    try { return { bytes: fs.readFileSync(path.join(modAvatarsDir, row.snapshotFile)), mime: row.snapshotMime || 'application/octet-stream' }; }
-    catch (e) { return null; }
+    return row ? readSnapshot(row).snapshot || null : null;
   }
   // 代审核心（助手接口与站长后台共用一份，照 QFClash reviewProfileAppealCore）
   function decideAppeal(id, decision, reason, actor, nowMs) {
@@ -501,8 +563,9 @@ function createProfileCore(deps) {
       const prevRec = recOf(row.username) ? JSON.parse(JSON.stringify(recOf(row.username))) : null;
       let snap = null;
       if (row.kind === 'avatar') {
-        snap = getSnapshot(row.id);
-        if (!snap) return err(409, 'PROFILE_SNAPSHOT_GONE', '申诉快照已过期清理，无法补生效，请让用户重新提交');
+        const check = readSnapshot(row);
+        if (check.error) return check.error;
+        snap = check.snapshot;
       }
       let prevAvatarBytes = null;
       if (row.kind === 'avatar' && prevRec && prevRec.avatarMime) {
@@ -590,6 +653,7 @@ function createProfileCore(deps) {
   function migrateProfile(oldName, newName) {
     const out = { movedProfile: false, movedAvatar: false, modRows: 0, forumShadow: 'n/a' };
     if (!oldName || !newName || oldName === newName || !NAME_RE.test(newName)) return out;
+    pendingAvatar.delete(oldName); pendingAvatar.delete(newName);
     // F6：先迁审核行并落盘，再迁档案——中途崩溃时行已指向新名，申诉补生效只会
     // 在新名下建档收敛，绝不会把内容写回旧名、给日后同名新注册者留下残留档案。
     for (const row of mod.items) if (row.username === oldName) { row.username = newName; out.modRows += 1; }
@@ -672,17 +736,29 @@ function createProfileCore(deps) {
 
   // ---------- 快照保留期清理（结案/超期 30 天删字节、行保留） ----------
   function cleanupSnapshots(nowMs) {
-    let n = 0;
+    const removed = [];
     for (const row of mod.items) {
       if (!row.snapshotFile) continue;
       const closedAt = row.appealStatus === 'approved' || row.appealStatus === 'rejected' ? (row.decidedAt || 0) : (row.appealStatus === 'none' ? row.createdAt : 0);
       if (closedAt && nowMs - closedAt > SNAPSHOT_RETENTION_MS) {
-        try { fs.unlinkSync(path.join(modAvatarsDir, row.snapshotFile)); } catch (e) {}
-        row.snapshotFile = null; row.snapshotExpired = true; n += 1; // F3：申诉入口据此拦下
+        const file = snapshotPath(row);
+        if (!file) { log({ ev: 'profile-snapshot-invalid', recordId: row.id }); continue; }
+        try { fs.unlinkSync(file); } catch (e) {
+          if (e.code !== 'ENOENT') { log({ ev: 'profile-snapshot-delete-failed', recordId: row.id }); continue; }
+        }
+        verifiedSnapshots.delete(row);
+        removed.push({ row, file: row.snapshotFile });
+        row.snapshotFile = null; row.snapshotExpired = true;
       }
     }
-    if (n) saveMod();
-    return n;
+    if (removed.length) {
+      try { saveModOrThrow(); } catch (e) {
+        // 文件已删但台账未落，恢复待清理指针供下一轮按 ENOENT 补记。
+        for (const entry of removed) { entry.row.snapshotFile = entry.file; delete entry.row.snapshotExpired; }
+        throw e;
+      }
+    }
+    return removed.length;
   }
 
   return {

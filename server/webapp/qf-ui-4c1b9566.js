@@ -249,12 +249,13 @@ async function refreshFriendBadge(force) {
   if (badgeFlight) return;                                              // 并发去重（force 同样让位）
   if (!force && Date.now() - badgeLastFetch < FR_BADGE_TTL) return;     // 20s 节流
   if (S.auth !== 'in' || (QFHooks.isRestrictedEntry && QFHooks.isRestrictedEntry())) { setFriendBadge(-1); return; }
-  const flight = { epoch: badgeEpoch };
+  const flight = { epoch: badgeEpoch, gen: S.sessGen };
   badgeFlight = flight;
   try {
     const r = await api('/api/friends/me');
-    if (r.status === 200 && r.json && Array.isArray(r.json.requestsIn)) {
-      if (flight.epoch === badgeEpoch) setFriendBadge(r.json.requestsIn.length);  // epoch 不符丢弃
+    if (r.status === 200 && r.json?.ok === true && Array.isArray(r.json.requestsIn) &&
+        r.json.requestsIn.every(row => row && typeof row.from === 'string' && row.from.trim())) {
+      if (flight.epoch === badgeEpoch && flight.gen === S.sessGen) setFriendBadge(r.json.requestsIn.length);  // epoch 不符丢弃
     }
   } catch (e) {
     /* 失败永不改角标：保留最近已知真值 */
