@@ -20,9 +20,19 @@ import QFRemoteAppleCore
         }
     }
 
+    func reconcileTheme(tier: MembershipTier) {
+        let resolved = AppearancePolicy.resolvedSelectableTheme(themeId, tier: tier)
+        if resolved != themeId {
+            themeId = resolved
+            preference = .light
+        }
+        if !AppearancePolicy.allowsObsidian(for: tier) && wantsObsidian {
+            wantsObsidian = false
+        }
+    }
+
     func reconcileIcon(tier: MembershipTier) {
-        let app = UIApplication.shared
-        intendedIcon = AppearancePolicy.alternateIcon(for: tier, platformAllows: app.supportsAlternateIcons)
+        intendedIcon = AppearancePolicy.alternateIcon(for: tier, platformAllows: true)
         applyIconIfNeeded()
     }
 
@@ -64,14 +74,14 @@ struct AppearancePanel: View {
                 Text("深色").tag(AppearancePresentation.Preference.dark)
             }
             Picker("主题", selection: $appearance.themeId) {
-                ForEach(AppearancePolicy.catalog.filter { $0.id != "custom" && (!$0.pro || isPro) }, id: \.id) { t in
+                ForEach(AppearancePolicy.selectableThemes(for: isPro ? .pro : .standard), id: \.id) { t in
                     Text(t.pro ? "\(t.name)（Pro）" : t.name).tag(t.id)
                 }
             }
             .onAppear { reconcileSelection() }
             .onChange(of: isPro) { _ in reconcileSelection() }
             .onChange(of: appearance.themeId) { id in
-                if !AppearancePolicy.allowsTheme(id, tier: isPro ? .pro : .standard) { appearance.themeId = "classic" }
+                if AppearancePolicy.resolvedSelectableTheme(id, tier: isPro ? .pro : .standard) != id { reconcileSelection() }
                 else if let t = AppearancePolicy.catalog.first(where: { $0.id == id }) { appearance.preference = t.dark ? .dark : .light }
             }
             if isPro { Toggle("曜石配色", isOn: $appearance.wantsObsidian) }
@@ -99,9 +109,6 @@ struct AppearancePanel: View {
     }
 
     private func reconcileSelection() {
-        if appearance.themeId == "custom" ||
-            !AppearancePolicy.allowsTheme(appearance.themeId, tier: isPro ? .pro : .standard) {
-            appearance.themeId = "classic"
-        }
+        appearance.reconcileTheme(tier: isPro ? .pro : .standard)
     }
 }

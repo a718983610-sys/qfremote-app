@@ -15,6 +15,14 @@ public enum AppearancePolicy {
         .init(id: "pro-gold-night", name: "Pro 金夜", dark: true, pro: true),
         .init(id: "custom", name: "Pro 自定义", dark: true, pro: true),
     ]
+    /// Only locally implemented catalog choices may appear in the native picker.
+    /// Custom generation remains an unimplemented capability, even for Pro.
+    public static func selectableThemes(for tier: MembershipTier) -> [CatalogTheme] {
+        catalog.filter { $0.id != "custom" && allowsTheme($0.id, tier: tier) }
+    }
+    public static func resolvedSelectableTheme(_ id: String, tier: MembershipTier) -> String {
+        selectableThemes(for: tier).contains(where: { $0.id == id }) ? id : "classic"
+    }
     public static func allowsTheme(_ id: String, tier: MembershipTier) -> Bool {
         guard let t = catalog.first(where: { $0.id == id }) else { return false }
         return !t.pro || tier == .pro
