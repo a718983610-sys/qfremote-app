@@ -5886,30 +5886,59 @@ Views.chat = async function (view, param, seq) {
 let forumBoard = null;
 const forumScrollByBoard = {}; // UX-49 各板块列表滚动位置（切板块/进帖返回均恢复）
 let forumPaintSeq = 0;
+const forumWrites = new Set();
+function forumDraftOwner() {
+  return S.auth === 'in' && S.user && S.license?.username === S.user && !QFHooks.isRestrictedEntry() ? S.user : '';
+}
+function forumDraftKey(owner, thread) {
+  // Legacy unscoped drafts have no proven owner and must not be shown to the next account.
+  return owner ? 'qf-forum-draft-v2:' + encodeURIComponent(owner) + ':' + encodeURIComponent(thread) : '';
+}
+function forumDraftRead(key) {
+  if (!key) return null;
+  try { return JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) { return null; }
+}
+function forumDraftWrite(key, value) {
+  if (!key) return;
+  try { if (value == null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
+}
+function forumWriteConfirmed(result, kind) {
+  return result.ok === true && result.json?.ok === true &&
+    typeof result.json.id === 'string' && (kind === 'post' ? /^p\d+$/ : /^r\d+$/).test(result.json.id);
+}
+function forumWriteMessage(result, fallback) {
+  return result.json?.ok === false && result.json.msg || fallback;
+}
 Views.forum = async function (view, param, seq) {
-  const alive = () => (seq == null || seq === renderSeq) && S.route.name === 'forum' && view.isConnected; // WEB244 e5d8f54 R03
+  const owner = forumDraftOwner(), gen = S.sessGen, draftKey = forumDraftKey(owner, 'post');
   view.innerHTML = `<h1 class="pt">论坛</h1><p class="psub">使用求助、建议与反馈、官方公告。游客可浏览，登录后发帖；公告帖可评论。</p>
     <div class="tabs" id="foTabs"><div class="skel sk-h34 sk-w240"></div></div>
     <div id="foPosts"><div class="card"><div class="skel sk-h52"></div></div></div>
     <div class="card"><h3>发布新帖</h3>
       <div class="field"><label>标题</label><input id="fo-title" placeholder="请输入标题"></div>
       <div class="field"><label>内容</label><textarea id="fo-body" rows="3" placeholder="请描述您的问题或建议"></textarea></div>
-      <button class="btn sm" id="fo-pub">发布</button> <span class="text-sub fs-13" id="fo-msg"></span></div>
+      <button class="btn sm" id="fo-pub">发布</button> <span class="text-sub fs-13" id="fo-msg" role="status"></span></div>
     <div class="note warn">帖子与评论先审后发。被禁言时发帖区将直接显示禁言期限与原因。</div>`;
-  /* UX-51 发帖草稿：切路由/切板块/刷新后恢复，发布成功才清除（3.0 切板块整视图重渲，须在 await 前挂） */
-  try {
-    const fd = JSON.parse(sessionStorage.getItem('qf-forum-draft') || 'null');
-    if (fd) { if (fd.title) $('#fo-title', view).value = fd.title; if (fd.body) $('#fo-body', view).value = fd.body; }
-  } catch (e) {}
-  const foSaveDraft = () => { try { sessionStorage.setItem('qf-forum-draft', JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
-  $('#fo-title', view).addEventListener('input', foSaveDraft);
-  $('#fo-body', view).addEventListener('input', foSaveDraft);
+  const titleEl = $('#fo-title', view), bodyEl = $('#fo-body', view), pub = $('#fo-pub', view);
+  const alive = () => gen === S.sessGen && (seq == null || seq === renderSeq) && S.route.name === 'forum' && titleEl.isConnected;
+  const canWrite = () => alive() && !!owner && forumDraftOwner() === owner;
+  const saved = canWrite() ? forumDraftRead(draftKey) : null;
+  if (typeof saved?.title === 'string') titleEl.value = saved.title;
+  if (typeof saved?.body === 'string') bodyEl.value = saved.body;
+  let draftRevision = 0;
+  const foSaveDraft = () => {
+    draftRevision++;
+    if (canWrite()) forumDraftWrite(draftKey, titleEl.value || bodyEl.value ? { title: titleEl.value, body: bodyEl.value } : null);
+  };
+  titleEl.addEventListener('input', foSaveDraft);
+  bodyEl.addEventListener('input', foSaveDraft);
   const boardsR = await api('/api/forum/boards');
   if (!alive()) return;
   const tabs = $('#foTabs', view);
-  if (boardsR.status !== 200 || !boardsR.json || boardsR.json.ok === false) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '板块加载失败，请稍后重新加载。', true); bindRetry(view, () => render()); return; }
-  const boards = boardsR.json.boards || boardsR.json.list || [];
+  const boards = boardsR.json?.boards ?? boardsR.json?.list;
   const boardId = (b) => b.id || b.key || b.name;
+  if (boardsR.status !== 200 || boardsR.json?.ok !== true || !Array.isArray(boards) ||
+      !boards.every(b => b && typeof boardId(b) === 'string' && !!boardId(b).trim())) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '板块加载失败，请稍后重新加载。', true); bindRetry(view, () => render()); return; }
   if (!boards.length) { forumBoard = null; tabs.innerHTML = ''; $('#foPosts', view).innerHTML = '<div class="card"><div class="statebox"><b>暂无可用板块</b><p>论坛板块暂时为空，请稍后再来。</p></div></div>'; return; }
   if (!boards.some(b => boardId(b) === forumBoard)) forumBoard = boardId(boards.find(b => /公告/.test(b.name || b.title || '')) && forumBoard === 'announcements' ? boards.find(b => /公告/.test(b.name || b.title || '')) : boards[0]); // WR08 旧选择失效自动选有效板块
   tabs.innerHTML = boards.map(b => `<button data-b="${esc(b.id || b.key || b.name)}" class="${(b.id || b.key || b.name) === forumBoard ? 'on' : ''}">${esc(b.name || b.title || b.id)}</button>`).join('');
@@ -5923,12 +5952,13 @@ Views.forum = async function (view, param, seq) {
     const pr = await api('/api/forum/posts?board=' + encodeURIComponent(board || ''));
     // R03：旧板块/旧路由回包整段丢弃；接口失败与真实空列表分开
     if (mySeq !== forumPaintSeq || board !== forumBoard || !alive() || !box.isConnected) return;
-    if (pr.status !== 200 || !pr.json || pr.json.ok === false) {
+    const posts = pr.json?.posts ?? pr.json?.list;
+    if (pr.status !== 200 || pr.json?.ok !== true || !Array.isArray(posts) ||
+        !posts.every(p => p && typeof p.id === 'string' && /^p\d+$/.test(p.id))) {
       box.innerHTML = `<div class="card"><div class="statebox"><b>帖子加载失败</b><p>${esc((pr.json && pr.json.msg) || '服务器暂时无法返回帖子列表，请稍后重试。')}</p><button class="btn sm" id="fo-retry">重新加载</button></div></div>`;
       const rb = $('#fo-retry', box); if (rb) rb.onclick = () => paintPosts();
       return;
     }
-    const posts = pr.json.posts || pr.json.list || [];
     /* MOBILE-FIX 2026-11-14（C-01/C-02）：卡标题用版块 name 不用 raw id；
        meta 各段条件拼接、过滤空值，缺 replyCount 时不留悬空“·”，0 回复照常显示。 */
     const boardHit = boards.find(b => (b.id || b.key || b.name) === board) || {};
@@ -5949,18 +5979,34 @@ Views.forum = async function (view, param, seq) {
     paintPosts();
   });
   paintPosts();
-  $('#fo-pub', view).onclick = async () => {
+  pub.onclick = async () => {
     const msg = $('#fo-msg', view);
+    if (!canWrite()) return;
     const board = forumBoard;
-    const title = $('#fo-title', view).value.trim(), body = $('#fo-body', view).value.trim();
-    // 发帖前走一次性 SSO 换论坛会话（与现行口径一致）
-    const so = await api('/api/forum/sso-token', { method: 'POST', json: {} });
-    if (so.json && so.json.loginPath) await api(so.json.loginPath);
-    const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board, title, body } });
-    if (!alive()) return;
-    msg.textContent = (r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。'))) || '发布未成功，请稍后再试。';
-    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; try { sessionStorage.removeItem('qf-forum-draft'); } catch (e) {} paintPosts(); }
-    else if ($('#fo-title', view).value || $('#fo-body', view).value) msg.textContent += ' 内容已保留，可修改后重新发布。';
+    const title = titleEl.value.trim(), body = bodyEl.value.trim(), revision = draftRevision;
+    if (!title || !body) {
+      msg.textContent = '请填写标题和内容。'; (!title ? titleEl : bodyEl).focus(); return;
+    }
+    if (!boards.some(b => boardId(b) === board)) return;
+    if (forumWrites.has(draftKey)) { msg.textContent = '上一条提交尚未确认，请先等结果。'; return; }
+    forumWrites.add(draftKey); pub.disabled = true; msg.textContent = '正在提交…';
+    try {
+      const sameForm = () => canWrite() && forumBoard === board;
+      const session = await forumEnsureSession(null, sameForm, owner);
+      if (!sameForm()) return;
+      if (session.state !== 'live') { msg.textContent = (session.msg || '暂时无法确认论坛会话。') + ' 草稿已保留。'; return; }
+      const result = await forumFetch('/api/forum/posts', { method: 'POST', bounded: true, json: { board, title, body } });
+      if (!canWrite()) return;
+      if (!forumWriteConfirmed(result, 'post')) {
+        msg.textContent = forumWriteMessage(result, '发布未确认，请先刷新核对后再试。') + ' 草稿已保留。';
+        return;
+      }
+      if (draftRevision === revision) {
+        titleEl.value = ''; bodyEl.value = ''; forumDraftWrite(draftKey, null);
+      }
+      msg.textContent = result.json.msg || '已提交，审核通过后显示。';
+      if (forumBoard === board) paintPosts();
+    } finally { forumWrites.delete(draftKey); if (pub.isConnected) pub.disabled = false; }
   };
 };
 
@@ -5971,39 +6017,50 @@ let postReloadSeq = 0;         // 详情整帖重拉序号（防乱序覆盖）
 
 /* 论坛写操作单次请求助手：与 api() 同形、同 init，唯不自动重试——
    发帖/回帖非幂等，网络异常自动重试会重复落库（服务端无幂等键）。 */
-async function forumFetch(path, opts) {
-  opts = opts || {};
-  const init = { credentials: 'include', method: opts.method || 'GET', headers: {} };
+async function forumFetch(path, opts = {}) {
+  const ctl = opts.bounded ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), API_TIMEOUT_MS) : null;
+  const init = { credentials: opts.anonymous && (!opts.method || opts.method === 'GET') ? 'omit' : 'include',
+    method: opts.method || 'GET', headers: {} };
+  if (ctl) init.signal = ctl.signal;
   if (opts.json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.json); }
   if (opts.headers) Object.assign(init.headers, opts.headers);
   try {
     const r = await fetch(path, init);
     const text = await r.text();
-    let json = null; try { json = JSON.parse(text); } catch (e) { /* 非 JSON 响应按文本处理 */ }
+    let json = null; try { json = JSON.parse(text); } catch (_) {}
     return { status: r.status, ok: r.ok, json, text };
   } catch (e) { return { status: 0, ok: false, json: null, text: '', networkError: e }; }
+  finally { clearTimeout(timer); }
 }
 
-/* 论坛会话建立（与发帖流同一对调用）。返回：
-   {state:'live', me} 已登录（me 含 muted/accountStatus）｜
-   {state:'notice', msg} 只读提示（msg 为服务端原文，可为 null）｜
-   {state:'open'} 网络不定态（显示侧 fail-open，终裁在提交回执）。
-   onCookieReady 在 sso-login 落 cookie 后回调，详情 GET 须带会话先行。 */
-async function forumEnsureSession(onCookieReady) {
-  const done = () => { if (onCookieReady) onCookieReady(); };
-  const so = await api('/api/forum/sso-token', { method: 'POST', json: {} });
-  if (so.status === 0) { done(); return { state: 'open' }; }
-  if (!so.json || !so.json.ok) {
-    done();
-    if (so.json && so.json.msg) return { state: 'notice', msg: so.json.msg };
-    return { state: 'open' };
-  }
-  if (so.json.loginPath) await api(so.json.loginPath);
-  done();
+async function forumCookieReady(current = () => true) {
+  if (!current()) return { ok: false };
+  const so = await api('/api/forum/sso-token', { method: 'POST', json: {}, retry: false });
+  if (!current()) return { ok: false };
+  if (!so.ok || so.json?.ok !== true) return { ok: false, msg: so.json?.ok === false ? so.json.msg : null };
+  const loginPath = so.json.loginPath;
+  if (!loginPath) return { ok: true };
+  let url;
+  try { url = new URL(loginPath, location.origin); } catch (_) { return { ok: false }; }
+  if (url.origin !== location.origin || url.pathname !== '/api/forum/sso-login' || !url.searchParams.get('token')) return { ok: false };
+  const login = await api(url.pathname + url.search, { retry: false });
+  return { ok: current() && login.ok === true };
+}
+
+/* A forum cookie may belong to the previous console user. Only a matching
+ * forum identity may open or submit anything under the signed-in context. */
+async function forumEnsureSession(onCookieReady, current = () => true, expectedOwner = forumDraftOwner()) {
+  if (!current() || !expectedOwner) { if (onCookieReady) onCookieReady(); return { state: 'open' }; }
+  const ready = await forumCookieReady(current);
+  if (onCookieReady) onCookieReady();
+  if (!current()) return { state: 'open' };
+  if (!ready.ok) return ready.msg ? { state: 'notice', msg: ready.msg } : { state: 'open' };
   const me = await api('/api/forum/me');
-  if (me.status === 0) return { state: 'open' };
-  if (me.json && me.json.user) return { state: 'live', me: me.json };
-  return { state: 'notice', msg: null };
+  if (!current() || me.status === 0) return { state: 'open' };
+  if (me.ok === true && me.json?.ok === true && typeof me.json.user === 'string' &&
+      me.json.user.toLowerCase() === expectedOwner.toLowerCase()) return { state: 'live', me: me.json };
+  return { state: 'notice', msg: '无法确认论坛登录身份，请稍后重试。' };
 }
 
 function pfStatusTags(x) {
@@ -6018,7 +6075,8 @@ function pfAuthor(x) {
 }
 
 Views.post = async function (view, param, seq) {
-  const id = String(param || '');
+  const id = String(param || ''), gen = S.sessGen, owner = forumDraftOwner();
+  const draftKey = forumDraftKey(owner, 'reply:' + id);
   view.innerHTML = `<div class="pf-backrow"><button class="btn ghost sm" id="pf-back">← 返回</button></div>
     <div id="pfPost"><div class="card"><div class="skel sk-h52"></div></div></div>
     <div id="pfReplies"></div>
@@ -6031,7 +6089,8 @@ Views.post = async function (view, param, seq) {
   const pfOnScroll = () => { if (!view.isConnected) { window.removeEventListener('scroll', pfOnScroll); return; } if (pfScrollTick) return; pfScrollTick = true; requestAnimationFrame(() => { pfScrollTick = false; if (view.isConnected && S.route.name === 'post') pfSaveScroll(); }); };
   window.addEventListener('scroll', pfOnScroll, { passive: true });
   if (backBtn) backBtn.onclick = () => { pfSaveScroll(); if (forumListMemo) forumBoard = forumListMemo.board; navigate('forum'); };
-  const alive = () => seq === renderSeq && S.route.name === 'post' && S.route.param === id;
+  const alive = () => gen === S.sessGen && seq === renderSeq && S.route.name === 'post' && S.route.param === id && backBtn.isConnected;
+  const canWrite = () => alive() && !!owner && forumDraftOwner() === owner;
   if (!/^p\d+$/.test(id)) {
     $('#pfPost', view).innerHTML = stateBox('帖子不存在或不可见。', '请返回帖子列表查看其他帖子。', false);
     $('#pfComposer', view).innerHTML = '';
@@ -6039,7 +6098,7 @@ Views.post = async function (view, param, seq) {
   }
   let sessState = null;
   let boardNames = null;
-  let replyTarget = null; // WR09 楼中楼回复对象 {id,name}
+  let replyTarget = null, replyRevision = 0;
   const paintMain = (post, replies) => {
     const boardName = (boardNames && boardNames[post.board]) || post.board || '';
     $('#pfPost', view).innerHTML = `<div class="card"><h2 class="pf-title">${esc(post.title || '')} ${pfStatusTags(post)}</h2>
@@ -6067,7 +6126,7 @@ Views.post = async function (view, param, seq) {
   };
   const reloadPost = async () => {
     const my = ++postReloadSeq;
-    const det = await api('/api/forum/posts/' + encodeURIComponent(id));
+    const det = await forumFetch('/api/forum/posts/' + encodeURIComponent(id), { anonymous: sessState?.state !== 'live', bounded: true });
     if (my !== postReloadSeq || !alive() || det.status !== 200 || !det.json || !det.json.ok) return;
     paintMain(det.json.post, det.json.replies || []);
     const items = view.querySelectorAll('.pf-reply');
@@ -6079,34 +6138,40 @@ Views.post = async function (view, param, seq) {
     const setHint = (on) => { if (hint) hint.hidden = !on; };
     const renderEditor = () => {
       const prevTa = $('#pf-text', view); // UX-50 重绘前抢救已输入回复
-      let pfDraft = prevTa ? prevTa.value : '';
-      if (!pfDraft) { try { pfDraft = sessionStorage.getItem('qf-reply-draft:' + id) || ''; } catch (e) {} }
+      const saved = canWrite() ? forumDraftRead(draftKey) : null;
+      const pfDraft = prevTa ? prevTa.value : typeof saved?.body === 'string' ? saved.body : '';
       box.innerHTML = `<div class="card"><h3>${replyTarget ? '回复 ' + esc(replyTarget.name || '该评论') : '发表回复'}</h3>${replyTarget ? '<p class="mb-10"><button class="btn sm grey" id="pf-cancel-target" type="button">取消回复对象</button></p>' : ''}
         <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
-        <button class="btn sm" id="pf-send">发表回复</button> <span class="fs-13" id="pf-msg"></span></div>`;
+        <button class="btn sm" id="pf-send">发表回复</button> <span class="fs-13" id="pf-msg" role="status"></span></div>`;
       const btn = $('#pf-send', view), ta = $('#pf-text', view), msg = $('#pf-msg', view);
       if (pfDraft) ta.value = pfDraft;
-      ta.addEventListener('input', () => { try { if (ta.value) sessionStorage.setItem('qf-reply-draft:' + id, ta.value); else sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} });
-      let sending = false;
+      ta.addEventListener('input', () => { replyRevision++; if (canWrite()) forumDraftWrite(draftKey, ta.value ? { body: ta.value } : null); });
       btn.onclick = async () => {
-        if (sending) return;
-        const body = (ta.value || '').trim();
-        if (!body) { msg.textContent = '请填写回复内容，长度为 1 至 2000 字。'; msg.style.color = 'var(--tx)'; return; }
-        sending = true; btn.disabled = true; ta.disabled = true; msg.textContent = '';
-        const fail = (text) => { msg.textContent = text; msg.style.color = 'var(--tx)'; };
+        if (!canWrite() || !ta.isConnected) return;
+        const body = ta.value.trim(), revision = replyRevision, parentId = replyTarget?.id;
+        if (!body || body.length > 2000) { msg.textContent = '请填写回复内容，长度为 1 至 2000 字。'; ta.focus(); return; }
+        if (forumWrites.has(draftKey)) { msg.textContent = '上一条回复尚未确认，请先等结果。'; return; }
+        forumWrites.add(draftKey); btn.disabled = true; msg.textContent = '正在提交…';
+        const currentEditor = () => canWrite() && ta.isConnected && replyTarget?.id === parentId;
+        const endpoint = '/api/forum/posts/' + encodeURIComponent(id) + '/replies';
+        const submitted = parentId ? { body, parentId } : { body };
         try {
-          let r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/replies', { method: 'POST', json: replyTarget ? { body, parentId: replyTarget.id } : { body } });
-          if (r.status === 401) {
-            // 无会话 401 发生在服务端落库之前（路由闸门），重交换后可安全单次重提
-            const re = await forumEnsureSession();
-            if (re.state === 'live') { sessState = re; r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/replies', { method: 'POST', json: replyTarget ? { body, parentId: replyTarget.id } : { body } }); }
-            else { fail(re.state === 'notice' ? (re.msg || '登录后可回复。') : '网络暂时不可用，请稍后再试。'); return; }
+          const ready = await forumEnsureSession(null, currentEditor, owner);
+          if (!currentEditor()) return;
+          if (ready.state !== 'live') { msg.textContent = (ready.msg || '无法确认论坛会话。') + ' 草稿已保留。'; return; }
+          sessState = ready;
+          const result = await forumFetch(endpoint, { method: 'POST', bounded: true, json: submitted });
+          if (!currentEditor()) return;
+          if (!forumWriteConfirmed(result, 'reply')) {
+            msg.textContent = forumWriteMessage(result, '回复未确认，请先刷新核对后再试。') + ' 草稿已保留。';
+            return;
           }
-          if (r.status === 0) { fail('网络暂时不可用，请稍后再试。'); return; }
-          const j = r.json || {};
-          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--tx)'; ta.value = ''; try { sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} replyTarget = null; reloadPost(); paintComposer(); }
-          else fail((j.msg || '提交未成功，请稍后再试。') + ' 内容已保留，可直接重新发表。');
-        } finally { sending = false; btn.disabled = false; ta.disabled = false; }
+          if (replyRevision === revision) {
+            ta.value = ''; forumDraftWrite(draftKey, null);
+          }
+          msg.textContent = result.json.msg || '已提交，审核通过后显示。';
+          reloadPost();
+        } finally { forumWrites.delete(draftKey); if (btn.isConnected) btn.disabled = false; }
       };
     };
     if (!sessState || sessState.state === 'open') { renderEditor(); setHint(true); return; }
@@ -6124,12 +6189,11 @@ Views.post = async function (view, param, seq) {
     }
     renderEditor(); setHint(true);
   };
-  // 会话先行落 cookie，详情 GET 随即带会话发（作者可见自己的待审内容）
-  let detResolve;
-  const detP = new Promise(r => { detResolve = r; });
-  const sessP = forumEnsureSession(() => { api('/api/forum/posts/' + encodeURIComponent(id)).then(detResolve); });
+  // Until the forum session is confirmed, request the public view without cookies.
   const boardsP = api('/api/forum/boards');
-  const det = await detP;
+  sessState = await forumEnsureSession(null, alive, owner);
+  if (!alive()) return;
+  const det = await forumFetch('/api/forum/posts/' + encodeURIComponent(id), { anonymous: sessState.state !== 'live', bounded: true });
   if (!alive()) return;
   if (det.status === 0) {
     $('#pfPost', view).innerHTML = stateBox('网络暂时不可用', '与服务器的连接出现问题，请检查网络后重新加载。', true);
@@ -6152,8 +6216,6 @@ Views.post = async function (view, param, seq) {
   if (!alive()) return;
   paintMain(det.json.post, det.json.replies || []);
   try { const py = Number(sessionStorage.getItem(pfScrollKey)) || 0; if (py > 0) requestAnimationFrame(() => { if (alive()) window.scrollTo(0, py); }); } catch (e) {} // UX-50 恢复阅读位置
-  sessState = await sessP;
-  if (!alive()) return;
   paintComposer();
 };
 

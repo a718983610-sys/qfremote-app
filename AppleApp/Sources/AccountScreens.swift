@@ -360,15 +360,10 @@ private struct PublicInvitePanel: View {
     @EnvironmentObject private var model: AccountPresentation
     @Environment(\.scenePhase) private var scene
     @State private var activity = PublicInvitePresentation()
-    @State private var explanation: Explanation?
-
-    private struct Explanation: Identifiable {
-        let url: URL
-        var id: URL { url }
-    }
 
     var body: some View {
         let ticket = activity.generation
+        let expiry = activity.expiry
         VStack(alignment: .leading, spacing: 8) {
             Text("普通邀新与星耀创始者").font(.headline).accessibilityAddTraits(.isHeader)
             switch activity.phase {
@@ -380,7 +375,9 @@ private struct PublicInvitePanel: View {
                     Text("正在核对活动状态…")
                 }
             case .unavailable:
-                Text("暂时无法确认活动状态，请稍后重试。")
+                Label("暂时无法确认活动状态，请稍后重试。", systemImage: "exclamationmark.circle")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("invite.unavailable")
             case .notLaunched:
                 Text("活动尚未开放。")
             case .ended:
@@ -388,6 +385,8 @@ private struct PublicInvitePanel: View {
             case .open:
                 Text("活动已开放，截止至北京时间 2030 年 1 月 1 日（含当天）。")
                 Text("官网仅提供活动说明，不显示个人邀请码或邀请进度。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("说明页最多显示 1 分钟，切到后台或活动结束时会关闭。")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { activity.requestExplanation() } label: {
                     Label("查看官网活动说明", systemImage: "arrow.up.right")
@@ -407,34 +406,42 @@ private struct PublicInvitePanel: View {
         .fixedSize(horizontal: false, vertical: true)
         .panelCard()
         .task(id: ticket) { await check(ticket) }
-        .onChange(of: model.account?.session) { _ in
-            explanation = nil
-            activity.reset()
-        }
+        .task(id: expiry) { await expireWhenDue(expiry) }
+        .onChange(of: model.account?.session) { _ in activity.reset() }
         .onChange(of: scene) { _ in activity.reset() }
-        .onDisappear { activity.reset() }
-        .sheet(item: $explanation, onDismiss: { activity.reset() }) { item in
+        .onDisappear {
+            // A full-screen sheet can hide its presenter. Keep its own expiry running.
+            if activity.explanation == nil { activity.reset() }
+        }
+        .sheet(item: Binding(get: { activity.explanation }, set: { item in
+            if item == nil { activity.dismissExplanation(ticket, at: Date()) }
+        })) { item in
             OfficialSafari(url: item.url)
+                .task(id: expiry) { await expireWhenDue(expiry) }
         }
     }
 
     @MainActor private func check(_ ticket: UUID) async {
-        guard !Task.isCancelled, scene == .active, explanation == nil,
+        guard !Task.isCancelled, scene == .active, activity.explanation == nil,
               activity.begin(ticket, at: Date()) else { return }
         let priorSession = model.account?.session
         let result = await PublicInviteActivity.fetch()
         guard !Task.isCancelled, scene == .active, activity.generation == ticket,
               priorSession == model.account?.session else { return }
-        if let url = activity.finish(result, ticket: ticket, at: Date()) {
-            explanation = Explanation(url: url)
-            return
+        activity.finish(result, ticket: ticket, at: Date())
+    }
+
+    // A one-shot local deadline, never a background request or an automatic recheck.
+    @MainActor private func expireWhenDue(_ expiry: PublicInvitePresentation.Expiry?) async {
+        guard let expiry else { return }
+        while !Task.isCancelled, activity.expiry == expiry {
+            let remaining = expiry.date.timeIntervalSinceNow
+            guard remaining > 0 else {
+                activity.expireIfDue(expiry, at: Date())
+                return
+            }
+            do { try await Task.sleep(for: .seconds(remaining)) }
+            catch { return }
         }
-        // Never poll in the background. A displayed status expires without reusing it.
-        guard activity.phase != .ended, let deadline = ActivityAvailability.endExclusive else { return }
-        let interval = min(60, max(0, deadline.timeIntervalSinceNow))
-        do { try await Task.sleep(for: .seconds(interval)) }
-        catch { return }
-        guard !Task.isCancelled else { return }
-        activity.expire(ticket, at: Date())
     }
 }

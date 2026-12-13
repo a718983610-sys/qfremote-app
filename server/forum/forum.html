@@ -96,6 +96,8 @@
   .btn { border:1px solid var(--brand); cursor:pointer; font-family:inherit; font-size:15px; font-weight:600; color:#fff; height:44px; padding:0 22px; border-radius:10px; background:var(--brand); transition:filter .15s; }
   .btn:hover { filter:brightness(1.06); }
   .btn:disabled { opacity:.55; cursor:default; }
+  .read-error { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 0; color:var(--ink); font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+  .read-error .btn { min-height:44px; }
   .btn.small { height:34px; padding:0 14px; font-size:13px; border-radius:8px; }
   .btn.ghost { background:var(--card); border:1px solid var(--line); color:var(--ink); font-weight:500; }
   .btn.ghost:hover { border-color:#D4D4D8; background:var(--hover); filter:none; }
@@ -246,9 +248,26 @@ function wireAuthors(root) {
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function fmt(t) { return new Date(t).toLocaleString('zh-CN', { hour12: false }); }
 async function api(path, opts) {
-  var r = await fetch(API + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
-  return r.json();
+  var controller = new AbortController(), timer = setTimeout(function () { controller.abort(); }, 20000);
+  var unavailable = { ok: false, msg: opts && opts.method === 'POST' ? '未能确认操作结果，请刷新核对后再操作。' : '暂时无法加载，请稍后重试。' };
+  try {
+    var r = await fetch(API + path, Object.assign({ headers: { 'Content-Type': 'application/json' }, signal: controller.signal }, opts || {}));
+    var d = await r.json();
+    if (!d || typeof d.ok !== 'boolean' || (!r.ok && d.ok)) return unavailable;
+    return d;
+  } catch (e) { return unavailable; }
+  finally { clearTimeout(timer); }
 }
+function readError(el, message, retry) {
+  el.innerHTML = '<div class="read-error"><span role="alert">' + esc(message) + '</span><button class="btn small ghost">重新加载</button></div>';
+  el.querySelector('button').onclick = retry;
+}
+var boardSeq = 0, listSeq = 0, mySeq = 0, queueSeq = 0, queueBusy = false;
+function validPost(x) {
+  return x && /^p[1-9]\d*$/.test(x.id) && typeof x.body === 'string' && typeof x.title === 'string';
+}
+function validReply(x) { return x && /^r[1-9]\d*$/.test(x.id) && typeof x.body === 'string'; }
+function rows(xs, valid) { return Array.isArray(xs) && xs.every(valid); }
 function statusTag(p) {
   var s = '';
   if (p.status === 'pending') s += '<span class="tag pend">待审核</span>';
@@ -264,6 +283,8 @@ function syncNewCard() { document.getElementById('newCard').classList.toggle('hi
 
 async function loadMe() {
   var d = await api('/me');
+  var box = document.getElementById('meBox');
+  if (!d.ok) { readError(box, '暂时无法确认登录状态。', loadMe); return; }
   if (!d.user) {
     // 已登录软件/控制台时凭控制台会话直接进，不再输第二次密码；
     // 没有控制台会话（或已手动退出论坛）就安静停在未登录态。
@@ -273,7 +294,6 @@ async function loadMe() {
     } catch (e) { /* 保持未登录态 */ }
   }
   me = d.user ? d : null;
-  var box = document.getElementById('meBox');
   if (me) {
     box.innerHTML = (me.avatarUrl ? '<img class="author-avatar" src="' + esc(me.avatarUrl) + '" alt="">' : '') + '<span>已登录：' + esc(me.displayName || me.user) + (me.official ? '<span class="tag off">官方</span>' : '') + (me.isAdmin ? '（站长）' : '') + '</span>' +
       (me.muted ? '<span class="tag rej">论坛禁言中</span>' : '') +
@@ -281,8 +301,12 @@ async function loadMe() {
       (me.isAdmin ? '<button class="btn small ghost" id="admBtn">复核队列</button>' : '') +
       '<button class="btn small ghost" id="outBtn">退出</button>';
     document.getElementById('outBtn').onclick = async function () { await api('/logout', { method: 'POST', body: '{}' }); location.reload(); };
-    document.getElementById('myBtn').onclick = showMy;
-    if (me.isAdmin) document.getElementById('admBtn').onclick = showAdmin;
+    document.getElementById('myBtn').onclick = function () {
+      if (!document.getElementById('myCard').classList.toggle('hidden')) showMy();
+    };
+    if (me.isAdmin) document.getElementById('admBtn').onclick = function () {
+      if (!document.getElementById('adminCard').classList.toggle('hidden') && !queueBusy) showAdmin();
+    };
     document.getElementById('loginCard').classList.add('hidden');
     syncNewCard();
   } else {
@@ -293,11 +317,17 @@ async function loadMe() {
 }
 
 async function loadBoards() {
+  var seq = ++boardSeq, el = document.getElementById('boards');
   var d = await api('/boards');
-  boards = d.boards || [];
-  var el = document.getElementById('boards');
+  if (seq !== boardSeq) return;
+  if (!d.ok || !rows(d.boards, function (b) { return b && typeof b.key === 'string' && typeof b.name === 'string' && Number.isSafeInteger(b.count); }) || !d.boards.length) {
+    document.getElementById('boardDesc').textContent = '';
+    readError(el, '板块信息暂不可用。', loadBoards);
+    return;
+  }
+  boards = d.boards;
   el.innerHTML = boards.map(function (b) {
-    return '<button class="board' + (b.key === curBoard ? ' on' : '') + '" data-k="' + b.key + '">' + esc(b.name) + '<span class="cnt">' + b.count + '</span></button>';
+    return '<button class="board' + (b.key === curBoard ? ' on' : '') + '" data-k="' + esc(b.key) + '">' + esc(b.name) + '<span class="cnt">' + b.count + '</span></button>';
   }).join('');
   el.querySelectorAll('.board').forEach(function (btn) {
     btn.onclick = function () { curBoard = btn.dataset.k; page = 1; loadBoards(); loadPosts(); };
@@ -308,9 +338,22 @@ async function loadBoards() {
 }
 
 async function loadPosts() {
+  var seq = ++listSeq, el = document.getElementById('postList');
+  var info = document.getElementById('pageInfo'), prev = document.getElementById('prevPage'), next = document.getElementById('nextPage');
+  info.textContent = '';
+  prev.disabled = next.disabled = true;
+  el.textContent = '正在加载帖子…';
   var d = await api('/posts?board=' + encodeURIComponent(curBoard) + '&page=' + page + (sortMode === 'hot' ? '&sort=hot' : ''));
-  var el = document.getElementById('postList');
-  if (!d.posts || !d.posts.length) { el.innerHTML = '<div class="meta" style="padding:14px 2px">本板块暂无帖子。</div>'; }
+  if (seq !== listSeq) return;
+  prev.disabled = page <= 1;
+  if (!d.ok || !rows(d.posts, validPost) || d.page !== page || !Number.isSafeInteger(d.total) || d.total < 0 ||
+      d.posts.length !== Math.min(20, Math.max(0, d.total - (page - 1) * 20))) {
+    readError(el, d.ok ? '帖子列表尚未确认。' : d.msg || '帖子列表暂不可用。', loadPosts);
+    return;
+  }
+  if (page > 1 && !d.posts.length) { page = Math.max(1, Math.ceil(d.total / 20)); return loadPosts(); }
+  next.disabled = page * 20 >= d.total;
+  if (!d.posts.length) { el.innerHTML = '<div class="meta" style="padding:14px 2px">本板块暂无帖子。</div>'; }
   else el.innerHTML = d.posts.map(function (p) {
     return '<div class="post" data-id="' + p.id + '"><div class="main"><div class="t">' + esc(p.title) + statusTag(p) + '</div>' +
       '<div class="meta">' + authorHtml(p) + ' · ' + fmt(p.createdAt) + ' · 浏览 ' + p.views + ' · 赞 ' + p.likes + '</div>' +
@@ -324,7 +367,7 @@ async function loadPosts() {
 
 async function openPost(id) {
   var d = await api('/posts/' + id);
-  if (!d.ok) { alert(d.msg || '帖子打开失败，请重试。'); return; }
+  if (!d.ok || !validPost(d.post) || d.post.id !== id || !rows(d.replies, validReply)) { alert(d.msg || '帖子打开失败，请重试。'); return; }
   curPost = d.post;
   document.getElementById('listCard').classList.add('hidden');
   document.getElementById('newCard').classList.add('hidden');
@@ -359,7 +402,7 @@ async function openPost(id) {
     if (r.ok) backToList(); else alert(r.msg || '删除失败，请重试。');
   };
   var rp = document.getElementById('repPost');
-  if (rp) rp.onclick = async function () { var r = await api('/report', { method: 'POST', body: JSON.stringify({ type: 'post', id: id }) }); alert(r.msg || '举报已提交。'); };
+  if (rp) rp.onclick = async function () { var r = await api('/report', { method: 'POST', body: JSON.stringify({ type: 'post', id: id }) }); alert(r.msg || (r.ok ? '举报已提交。' : '举报结果未确认。')); };
   var replyById = {}, replyChildren = {}, replyRoots = [];
   (d.replies || []).forEach(function (r) { replyById[r.id] = r; });
   (d.replies || []).forEach(function (r) {
@@ -384,7 +427,7 @@ async function openPost(id) {
   document.getElementById('replyList').innerHTML = replyRoots.map(function (r) { return renderReply(r, 0); }).join('');
   wireAuthors(document.getElementById('replyList'));
   document.querySelectorAll('[data-rep]').forEach(function (n) {
-    n.onclick = async function () { var r = await api('/report', { method: 'POST', body: JSON.stringify({ type: 'reply', id: n.dataset.rep }) }); alert(r.msg || '举报已提交。'); };
+    n.onclick = async function () { var r = await api('/report', { method: 'POST', body: JSON.stringify({ type: 'reply', id: n.dataset.rep }) }); alert(r.msg || (r.ok ? '举报已提交。' : '举报结果未确认。')); };
   });
   document.querySelectorAll('[data-delrep]').forEach(function (n) {
     n.onclick = async function () {
@@ -409,7 +452,7 @@ async function openPost(id) {
       var ta = box ? box.querySelector('textarea') : null;
       var res = document.querySelector('[data-inline-res="' + n.dataset.sendreply + '"]');
       var r = await api('/posts/' + id + '/replies', { method: 'POST', body: JSON.stringify({ body: ta ? ta.value : '', parentId: n.dataset.sendreply }) });
-      if (r.ok) openPost(id);
+      if (r.ok && /^r[1-9]\d*$/.test(r.id)) openPost(id);
       else if (res) res.innerHTML = '<span class="bad">' + esc(r.msg || '回复失败，请重试。') + '</span>';
     };
   });
@@ -426,7 +469,7 @@ function backToList() {
 
 async function showAuthor(account) {
   var d = await api('/users/' + encodeURIComponent(account));
-  if (!d.ok) { alert(d.msg || '作者主页打开失败，请重试。'); return; }
+  if (!d.ok || !d.user || !d.user.stats || !rows(d.posts, validPost)) { alert(d.msg || '作者主页打开失败，请重试。'); return; }
   var usr = d.user;
   document.getElementById('authorBody').innerHTML =
     '<div class="t" style="font-size:18px;font-weight:700">' + (usr.avatarUrl ? '<img class="author-avatar" style="width:28px;height:28px" src="' + esc(usr.avatarUrl) + '" alt="">' : '<span class="author-avatar-ph" style="width:28px;height:28px" aria-hidden="true"></span>') + esc(usr.name) + (usr.official ? '<span class="tag off">官方</span>' : '') + '</div>' +
@@ -447,9 +490,17 @@ async function showAuthor(account) {
 }
 
 async function showMy() {
+  var seq = ++mySeq, el = document.getElementById('myList');
+  document.getElementById('myStats').textContent = '';
+  el.textContent = '正在加载我的帖子与回复…';
   var d = await api('/my');
+  if (seq !== mySeq) return;
+  if (!d.ok || !d.stats || !rows(d.posts, validPost) || !rows(d.replies, validReply) ||
+      d.posts.length !== Math.min(20, d.totalPosts) || d.replies.length !== Math.min(20, d.totalReplies)) {
+    readError(el, '我的帖子与回复暂不可用。', showMy);
+    return;
+  }
   document.getElementById('myStats').textContent = d.stats ? ('帖子 ' + d.stats.posts + ' · 回复 ' + d.stats.replies + ' · 获赞 ' + d.stats.likesReceived + ' · 总浏览 ' + d.stats.viewsReceived) : '';
-  var el = document.getElementById('myList');
   var html = (d.posts || []).map(function (p) {
     return '<div class="post" data-id="' + p.id + '"><div class="t">' + esc(p.title) + statusTag(p) + '</div><div class="meta">' + fmt(p.createdAt) + (p.status === 'pending' ? ' · 已提交，审核通过后显示' : '') + (p.status === 'rejected' ? ' · 未通过审核：内容涉及违规类别。如认为判定有误，可通过页脚所列渠道申诉' : '') + ' · <span class="mini" data-delpost="' + p.id + '">删除</span></div></div>';
   }).join('');
@@ -475,12 +526,19 @@ async function showMy() {
       if (r.ok) showMy(); else alert(r.msg || '删除失败，请重试。');
     };
   });
-  document.getElementById('myCard').classList.toggle('hidden');
 }
 
 async function showAdmin() {
+  var seq = ++queueSeq, el = document.getElementById('adminBody');
+  el.textContent = '正在加载复核队列…';
   var d = await api('/admin/queue');
-  var el = document.getElementById('adminBody');
+  if (seq !== queueSeq) return;
+  if (!d.ok || !rows(d.pendingPosts, validPost) || !rows(d.pendingReplies, validReply) ||
+      !rows(d.banHidden, function (x) { return x && (x.type === 'post' ? validPost(x) : x.type === 'reply' && validReply(x)); }) ||
+      !rows(d.muted, function (m) { return m && typeof m.user === 'string' && m.user; })) {
+    readError(el, '复核队列暂不可用，待审数量未确认。', showAdmin);
+    return;
+  }
   function item(x, type) {
     return '<div class="reply"><div class="meta">' + type + ' · ' + esc(x.author) + ' · ' + fmt(x.createdAt) + ' · 举报 ' + (x.reports || 0) + ' · 机审：' + esc(x.reviewDetail || '') + '</div>' +
       (x.title ? '<div class="t">' + esc(x.title) + '</div>' : '') + '<div class="b">' + esc(x.body) + '</div>' +
@@ -498,11 +556,29 @@ async function showAdmin() {
       '<div class="row" style="margin-top:8px"><button class="btn small ghost" data-unmute="' + esc(m.user) + '">解除禁言</button></div></div>';
   }).join('');
   el.innerHTML = html || '<div class="meta">队列为空。</div>';
-  el.querySelectorAll('[data-ok]').forEach(function (b) { b.onclick = async function () { var p = b.dataset.ok.split(':'); await api('/admin/review', { method: 'POST', body: JSON.stringify({ type: p[0], id: p[1], decision: 'approve' }) }); showAdmin(); }; });
-  el.querySelectorAll('[data-no]').forEach(function (b) { b.onclick = async function () { var p = b.dataset.no.split(':'); await api('/admin/review', { method: 'POST', body: JSON.stringify({ type: p[0], id: p[1], decision: 'reject' }) }); showAdmin(); }; });
-  el.querySelectorAll('[data-restore]').forEach(function (b) { b.onclick = async function () { var p = b.dataset.restore.split(':'); await api('/admin/restore', { method: 'POST', body: JSON.stringify({ type: p[0], id: p[1] }) }); showAdmin(); }; });
-  el.querySelectorAll('[data-unmute]').forEach(function (b) { b.onclick = async function () { await api('/admin/mute', { method: 'POST', body: JSON.stringify({ username: b.dataset.unmute, mode: 'clear' }) }); showAdmin(); }; });
-  document.getElementById('adminCard').classList.toggle('hidden');
+  el.querySelectorAll('[data-ok],[data-no],[data-restore],[data-unmute]').forEach(function (b) {
+    b.onclick = async function () {
+      if (queueBusy || seq !== queueSeq) return;
+      var key = b.dataset, p = (key.ok || key.no || key.restore || '').split(':');
+      var route = key.unmute ? '/admin/mute' : key.restore ? '/admin/restore' : '/admin/review';
+      var body = key.unmute ? { username: key.unmute, mode: 'clear' } : { type: p[0], id: p[1] };
+      if (key.ok || key.no) body.decision = key.ok ? 'approve' : 'reject';
+      queueBusy = true;
+      el.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+      b.textContent = '正在提交…';
+      var r = await api(route, { method: 'POST', body: JSON.stringify(body) });
+      queueBusy = false;
+      if (seq !== queueSeq) return;
+      var confirmed = key.unmute ? r.username === key.unmute && r.mute && r.mute.permanent === false && r.mute.until === null :
+        r.id === body.id && r.type === body.type && (key.restore ? r.banHidden === false : r.status === (key.ok ? 'published' : 'rejected'));
+      if (!r.ok || !confirmed) {
+        readError(el, '操作结果未确认，请重新加载队列核对。', showAdmin);
+        return;
+      }
+      showAdmin();
+      loadBoards(); loadPosts();
+    };
+  });
 }
 
 document.getElementById('backBtn').onclick = backToList;
@@ -517,7 +593,11 @@ document.querySelectorAll('#sortBar .board').forEach(function (b) {
 document.getElementById('modlogBtn').onclick = async function () {
   var d = await api('/admin/modlog?page=1&pageSize=100');
   var el = document.getElementById('modlogBody');
-  if (!d.ok) { el.innerHTML = '<div class="meta">' + esc(d.msg || '日志加载失败，请重试。') + '</div>'; return; }
+  if (!d.ok || !rows(d.entries, function (e) { return e && typeof e.action === 'string'; }) ||
+      !Number.isSafeInteger(d.total) || d.entries.length !== Math.min(d.total, 100)) {
+    readError(el, '审核日志暂不可用。', document.getElementById('modlogBtn').onclick);
+    return;
+  }
   el.innerHTML = (d.entries || []).map(function (e) {
     return '<div class="reply"><div class="meta">' + esc(e.at || '') + ' · ' + esc(e.actor || '') + ' · ' + esc(e.action || '') +
       (e.targetId ? ' · ' + esc(e.targetType || '') + ' ' + esc(e.targetId) : '') + (e.author ? ' · 作者 ' + esc(e.author) : '') + (e.category ? ' · 类别 ' + esc(e.category) : '') + '</div>' +
@@ -537,7 +617,7 @@ document.getElementById('loginBtn').onclick = async function () {
 document.getElementById('postBtn').onclick = async function () {
   var res = document.getElementById('postRes');
   var r = await api('/posts', { method: 'POST', body: JSON.stringify({ board: curBoard, title: document.getElementById('nTitle').value, body: document.getElementById('nBody').value }) });
-  if (r.ok) {
+  if (r.ok && /^p[1-9]\d*$/.test(r.id)) {
     res.innerHTML = '<span class="ok">' + esc(r.msg) + '</span>';
     document.getElementById('nTitle').value = ''; document.getElementById('nBody').value = '';
     loadBoards(); loadPosts();
@@ -547,7 +627,7 @@ document.getElementById('replyBtn').onclick = async function () {
   if (!curPost) return;
   var res = document.getElementById('replyRes');
   var r = await api('/posts/' + curPost.id + '/replies', { method: 'POST', body: JSON.stringify({ body: document.getElementById('rBody').value }) });
-  if (r.ok) { res.innerHTML = '<span class="ok">' + esc(r.msg) + '</span>'; document.getElementById('rBody').value = ''; openPost(curPost.id); }
+  if (r.ok && /^r[1-9]\d*$/.test(r.id)) { res.innerHTML = '<span class="ok">' + esc(r.msg) + '</span>'; document.getElementById('rBody').value = ''; openPost(curPost.id); }
   else res.innerHTML = '<span class="bad">' + esc(r.msg || '回复失败，请重试。') + '</span>';
 };
 

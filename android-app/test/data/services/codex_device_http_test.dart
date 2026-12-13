@@ -142,4 +142,30 @@ void main() {
       );
     },
   );
+  test('精确设备快照只读一次；旧、缺、非布尔新鲜度不能标在线', () async {
+    devices = [
+      {'name': '甲', 'nodeid': 'a', 'online': true, 'stale': false},
+      {'name': '甲', 'nodeid': 'b', 'online': true, 'stale': true},
+      {'name': '丙', 'nodeid': 'c', 'online': true},
+      {'name': '丁', 'nodeid': 'd', 'online': true, 'stale': 0},
+      {'name': '戊', 'nodeid': 'e', 'online': false, 'stale': false},
+    ];
+    final rows = await fetcher.fetchDevices() as DeviceInventory;
+    expect(rows.complete, isTrue);
+    expect(rows, hasLength(5));
+    expect(rows.confirmedIds, {'a', 'e'});
+    expect(requests.single['path'], '/home/api/stats');
+    expect(requests.single['cookie'], 'xid=fixture-session');
+  });
+
+  test('旧版无标识时仅可查阅，不把按名解析当作状态证明和删除依据', () async {
+    final rows = await fetcher.fetchDevices() as DeviceInventory;
+    expect(rows.single.name, '本机 A & B');
+    expect(rows.confirmedIds, isEmpty);
+    expect(rows.complete, isFalse);
+    devices = [];
+    final empty = await fetcher.fetchDevices() as DeviceInventory;
+    expect(empty.complete, isTrue);
+    expect(empty, isEmpty);
+  });
 }

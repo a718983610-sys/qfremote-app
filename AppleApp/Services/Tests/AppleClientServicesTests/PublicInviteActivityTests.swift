@@ -162,4 +162,102 @@ final class PublicInviteActivityTests: XCTestCase {
         XCTAssertFalse(ui.begin(after, at: cutoff))
         XCTAssertEqual(ui.phase, .ended)
     }
+
+    func testLateReplyCannotOpenExplanationEvenIfTimerHasNotRun() {
+        var ui = PublicInvitePresentation()
+        let first = ui.generation
+        XCTAssertTrue(ui.begin(first, at: beforeEnd))
+        XCTAssertNil(ui.finish(.open, ticket: first, at: beforeEnd))
+        ui.requestExplanation()
+        let next = ui.generation
+        XCTAssertTrue(ui.begin(next, at: beforeEnd))
+        XCTAssertNil(ui.finish(.open, ticket: next, at: beforeEnd.addingTimeInterval(16)))
+        XCTAssertEqual(ui.phase, .unavailable)
+    }
+
+    private func requestSheet(at date: Date) -> PublicInvitePresentation {
+        var ui = PublicInvitePresentation()
+        let initial = ui.generation
+        XCTAssertTrue(ui.begin(initial, at: date))
+        XCTAssertNil(ui.finish(.open, ticket: initial, at: date))
+        XCTAssertNil(ui.explanation)
+        ui.requestExplanation()
+        let recheck = ui.generation
+        XCTAssertTrue(ui.begin(recheck, at: date))
+        return ui
+    }
+
+    func testCurrentLoadingTimeoutIsIndependentOfTransportAndDropsLateOpen() throws {
+        var ui = requestSheet(at: beforeEnd)
+        let timeout = try XCTUnwrap(ui.expiry)
+        XCTAssertEqual(timeout.date, beforeEnd.addingTimeInterval(16))
+        ui.expireIfDue(timeout, at: beforeEnd.addingTimeInterval(15))
+        XCTAssertEqual(ui.phase, .loading)
+        let ticket = ui.generation
+        ui.expireIfDue(timeout, at: timeout.date)
+        XCTAssertEqual(ui.phase, .unavailable)
+        XCTAssertNil(ui.expiry)
+        XCTAssertNil(ui.finish(.open, ticket: ticket, at: timeout.date))
+        XCTAssertNil(ui.explanation)
+    }
+
+    func testSheetAndStatusExpireTogetherWithoutAutomaticRecheck() throws {
+        var ui = requestSheet(at: beforeEnd)
+        let timeout = try XCTUnwrap(ui.expiry)
+        let ticket = ui.generation
+        let reply = beforeEnd.addingTimeInterval(1)
+        XCTAssertNotNil(ui.finish(.open, ticket: ticket, at: reply))
+        let deadline = try XCTUnwrap(ui.expiry)
+        XCTAssertEqual(deadline.date, reply.addingTimeInterval(60))
+        ui.expireIfDue(timeout, at: timeout.date)
+        ui.expireIfDue(deadline, at: deadline.date.addingTimeInterval(-1))
+        XCTAssertEqual(ui.explanation?.id, ticket)
+        XCTAssertEqual(ui.explanation?.url, PublicInviteActivity.explanationURL)
+        ui.expireIfDue(deadline, at: deadline.date)
+        XCTAssertNil(ui.explanation)
+        XCTAssertNil(ui.expiry)
+        XCTAssertEqual(ui.phase, .unknown)
+        XCTAssertEqual(ui.generation, ticket)
+    }
+
+    func testBeijingCutoffClosesLoadingAndAlreadyShownSheet() throws {
+        let cutoff = try XCTUnwrap(ActivityAvailability.endExclusive)
+        let start = cutoff.addingTimeInterval(-1)
+        for showSheet in [false, true] {
+            var ui = requestSheet(at: start)
+            let ticket = ui.generation
+            if showSheet { XCTAssertNotNil(ui.finish(.open, ticket: ticket, at: start)) }
+            let deadline = try XCTUnwrap(ui.expiry)
+            XCTAssertEqual(deadline.date, cutoff)
+            ui.expireIfDue(deadline, at: cutoff)
+            ui.dismissExplanation(ticket, at: cutoff)
+            XCTAssertEqual(ui.phase, .ended)
+            XCTAssertNil(ui.explanation)
+            XCTAssertNil(ui.expiry)
+            XCTAssertNil(ui.finish(.open, ticket: ticket, at: cutoff))
+        }
+    }
+
+    func testResetClearsSheetAndOldDismissalAndTimerCannotInvalidateNewSheet() throws {
+        var ui = requestSheet(at: beforeEnd)
+        let previous = ui.generation
+        XCTAssertNotNil(ui.finish(.open, ticket: previous, at: beforeEnd))
+        let old = try XCTUnwrap(ui.expiry)
+        ui.reset()
+        XCTAssertNil(ui.expiry)
+        XCTAssertNil(ui.explanation)
+        let fresh = ui.generation
+        XCTAssertTrue(ui.begin(fresh, at: beforeEnd))
+        XCTAssertNil(ui.finish(.open, ticket: fresh, at: beforeEnd))
+        ui.requestExplanation()
+        let next = ui.generation
+        XCTAssertTrue(ui.begin(next, at: beforeEnd))
+        XCTAssertNotNil(ui.finish(.open, ticket: next, at: beforeEnd))
+        ui.expireIfDue(old, at: old.date)
+        ui.dismissExplanation(previous, at: beforeEnd)
+        XCTAssertEqual(ui.explanation?.id, next)
+        ui.dismissExplanation(next, at: beforeEnd)
+        XCTAssertNil(ui.explanation)
+        XCTAssertEqual(ui.phase, .unknown)
+    }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/device_repository.dart';
 import '../../../data/repositories/sync_repository.dart';
+import '../../../data/services/api_client.dart';
 import '../../../data/services/device_list_fetcher.dart';
 
 /// 设备列表 ViewModel（A-05 五层 MVVM 的 ViewModel 层）：
@@ -45,6 +46,17 @@ class DeviceListViewModel extends ChangeNotifier {
   String? _error;
   int _pendingCount = 0;
   bool _refreshing = false;
+  Set<String> _confirmedIds = const {};
+  int _readVersion = 0;
+
+  // 数据库中的在线位只是缓存。已接取数器的页面还要看到本轮的状态证据。
+  bool hasCurrentStatus(DeviceInfo device) =>
+      !_disposed && !_refreshing && _error == null &&
+      (_fetcher == null || _confirmedIds.contains(device.nodeId));
+
+  // 旧控件的点击可能晚于刷新或账号解绑，事件交付前再核对当前行实例。
+  bool canOpen(DeviceInfo device) =>
+      device.online && hasCurrentStatus(device) && _devices.contains(device);
 
   /// F-08：最近一轮刷新是否只拿到部分结果（部分设备解析／resolve
   /// 失败，[DeviceInventory.complete] 为假）。为真时列表里混有未
@@ -66,6 +78,7 @@ class DeviceListViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _devices = [];
+    _confirmedIds = const {};
     _pendingCount = 0;
     _error = null;
     _incomplete = false;
@@ -85,23 +98,27 @@ class DeviceListViewModel extends ChangeNotifier {
   bool get incomplete => _incomplete;
 
   List<DeviceInfo> get onlineDevices =>
-      _devices.where((d) => d.online).toList();
+      _devices.where((d) => d.online && hasCurrentStatus(d)).toList();
   List<DeviceInfo> get offlineDevices =>
-      _devices.where((d) => !d.online).toList();
+      _devices.where((d) => !d.online && hasCurrentStatus(d)).toList();
 
   /// 从库里一次性读一轮（构造／写操作后调用）。
   Future<void> _load() async {
+    if (_disposed) return;
+    final version = ++_readVersion;
     try {
-      if (_disposed) return;
       final rows = await _repository.allDevices();
-      if (_disposed) return;
+      if (_disposed || version != _readVersion) return;
       _devices = rows;
       _error = null;
-    } catch (e) {
-      _error = e.toString();
+    } catch (_) {
+      if (_disposed || version != _readVersion) return;
+      _error = '无法读取本机设备列表，请重试。';
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (!_disposed && version == _readVersion) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -109,13 +126,17 @@ class DeviceListViewModel extends ChangeNotifier {
   /// 取数失败时留旧列表、置 error（调用方重试）；写库走串行链。
   Future<void> refresh() async {
     if (_disposed) return;
+    if (_refreshing) return;
+    // 初次缓存读取有可能迟于网络失败，不能把失败覆盖成可操作的旧行。
+    ++_readVersion;
+    _confirmedIds = const {};
     final fetch = _fetcher;
     if (fetch == null) {
+      _loading = false;
       _error = '设备同步服务未就绪';
       notifyListeners();
       return;
     }
-    if (_refreshing) return;
     _refreshing = true;
     notifyListeners();
     try {
@@ -133,9 +154,19 @@ class DeviceListViewModel extends ChangeNotifier {
       _error = null;
       await _load();
       await refreshPendingCount();
+      if (_disposed || _error != null) return;
+      if (infos is DeviceInventory) _confirmedIds = infos.confirmedIds;
     } catch (e) {
-      _error = e.toString();
+      if (_disposed) return;
+      _error = switch (e) {
+        UnauthorizedException() => '登录状态已失效，请重新登录。',
+        TimeoutException() => '同步设备超时，请检查网络后重试。',
+        FormatException() => '设备列表响应异常，请稍后重试。',
+        DeviceListFetchException() => e.message,
+        _ => '设备列表同步失败，请稍后重试。',
+      };
     } finally {
+      _loading = false;
       _refreshing = false;
       notifyListeners();
     }

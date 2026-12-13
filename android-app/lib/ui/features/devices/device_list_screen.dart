@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/design_tokens.dart';
 import '../../../data/repositories/device_repository.dart';
 import '../../core/widgets.dart';
 import '../../reduced_motion.dart';
@@ -36,6 +37,10 @@ class DeviceListScreen extends StatelessWidget {
           );
         }
         final devices = viewModel.devices;
+        final seen = <String>{};
+        final repeated = {
+          for (final d in devices) if (!seen.add(d.name)) d.name,
+        };
         // F-08：部分解析失败时明示未更新——列表（含空态）可能不是
         // 最新状态，不许静默冒充全量刷新成功。
         // 提示与内容共用滚动范围。短屏大字时，多行提示也不会占掉
@@ -50,6 +55,11 @@ class DeviceListScreen extends StatelessWidget {
                   child: QfOfflineBanner(
                     message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
                   ),
+                )
+              else if (!viewModel.refreshing &&
+                  devices.any((d) => !viewModel.hasCurrentStatus(d)))
+                const SliverToBoxAdapter(
+                  child: QfOfflineBanner(message: '部分设备状态待核实，请下拉刷新。'),
                 ),
               if (viewModel.pendingCount > 0)
                 SliverToBoxAdapter(
@@ -84,6 +94,7 @@ class DeviceListScreen extends StatelessWidget {
                   itemCount: devices.length,
                   itemBuilder: (context, i) => _DeviceRow(
                     device: devices[i],
+                    disambiguate: repeated.contains(devices[i].name),
                     viewModel: viewModel,
                     onOpenDevice: onOpenDevice,
                   ),
@@ -99,25 +110,53 @@ class DeviceListScreen extends StatelessWidget {
 class _DeviceRow extends StatelessWidget {
   const _DeviceRow({
     required this.device,
+    required this.disambiguate,
     required this.viewModel,
     this.onOpenDevice,
   });
 
   final DeviceInfo device;
+  final bool disambiguate;
   final DeviceListViewModel viewModel;
   final void Function(DeviceInfo device)? onOpenDevice;
 
   @override
   Widget build(BuildContext context) {
-    final onTap = onOpenDevice == null ? null : () => onOpenDevice!(device);
-    return ListTile(
-      title: Text(device.name),
-      subtitle: Text(device.os.isEmpty ? device.nodeId : device.os),
-      trailing: QfStatusPill(
-        status: device.online ? QfStatus.online : QfStatus.offline,
-        label: device.online ? '在线' : '离线',
-      ),
-      onTap: onTap,
+    final current = viewModel.hasCurrentStatus(device);
+    final canTap = current && device.online && onOpenDevice != null;
+    final status = QfStatusPill(
+      status: !current
+          ? QfStatus.warning
+          : device.online ? QfStatus.online : QfStatus.offline,
+      label: !current ? '待核实' : device.online ? '在线' : '离线',
     );
+    final details = [
+      if (device.groupName.isNotEmpty) device.groupName,
+      if (device.os.isNotEmpty) device.os,
+    ].join(' · ');
+    final body = MediaQuery.textScalerOf(context).scale(QfTextSize.body);
+    return LayoutBuilder(builder: (context, bounds) {
+      // 至少为名称保留一行正文空间；窄窗/大字将状态移到整行信息下。
+      final stack = bounds.maxWidth < body * 20 + QfSpacing.xxl;
+      return ListTile(
+        title: Text(device.name),
+        subtitle: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (details.isNotEmpty) Text(details),
+            if (disambiguate || details.isEmpty) Text('标识：${device.nodeId}'),
+            if (stack) ...[
+              const SizedBox(height: QfSpacing.xs),
+              Align(alignment: AlignmentDirectional.centerStart, child: status),
+            ],
+          ],
+        ),
+        trailing: stack ? null : status,
+        onTap: canTap ? () {
+          if (viewModel.canOpen(device)) onOpenDevice!(device);
+        } : null,
+      );
+    });
   }
 }
