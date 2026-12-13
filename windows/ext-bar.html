@@ -7,38 +7,70 @@
   html, body { height:100%; overflow:hidden; }
   body {
     background:var(--surface-3); color:var(--text-1); box-sizing:border-box;
-    border-bottom:1px solid var(--line);
+    /* 宿主固定 40px；内描边让 32px 按钮四周完整留出 4px 焦点环。 */
+    box-shadow:inset 0 -1px var(--line);
     display:flex; align-items:center; gap:10px; padding:0 12px;
     -webkit-user-select:none; user-select:none;
   }
   button {
     appearance:none; border:1px solid var(--btn-line); background:var(--bg2); color:var(--text-1);
-    border-radius:8px; cursor:pointer; font-family:inherit; font-size:13px; line-height:20px;
+    border-radius:var(--radius-1); cursor:pointer; font-family:inherit; font-size:13px; line-height:20px;
     height:32px; padding:0 12px; display:flex; align-items:center; gap:6px; flex:none;
     transition: background var(--d1) var(--e-c), transform var(--d0) var(--e-s);
   }
-  button:active { transform: scale(.985); }
-  button:disabled { color: var(--text-disabled); }
-  button:hover { background:var(--hover-ov); }
-  .title { font-size:14px; font-weight:600; line-height:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  button:enabled:active { transform:scale(.985); }
+  button:disabled { color:var(--text-disabled); }
+  button:enabled:hover { background:var(--hover-ov); }
+  .title, .status { line-height:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .title { font-size:14px; font-weight:600; flex:1; }
+  .status { font-size:13px; color:var(--text-2); }
+  /* 空状态仍保留在无障碍树中，失败消息到达时可播报。 */
+  .status:empty { position:absolute; width:1px; height:1px; clip-path:inset(50%); }
+  @media (max-width:260px) {
+    body { padding:0 var(--space-2); gap:var(--space-2); }
+    button { width:36px; justify-content:center; padding:0; }
+    button span, body:has(.status:not(:empty)) .title { display:none; }
+    .status { line-height:16px; white-space:normal; text-wrap:balance; }
+  }
 </style>
 </head>
 <body>
-  <button id="back" title="返回上一面"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>返回</button>
+  <button id="back" title="返回 QFRemote" aria-label="返回" aria-describedby="backStatus" disabled>
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    <span>返回</span>
+  </button>
   <span class="title" id="title">网页</span>
+  <span class="status" id="backStatus" role="status"></span>
 <script>
   const q = new URLSearchParams(location.search);
   if (q.get('t') === 'dark') document.documentElement.dataset.theme = 'dark';
   const titleEl = document.getElementById('title');
-  if (q.get('title')) titleEl.textContent = q.get('title');
-  if (window.qfExtBar) {
-    qfExtBar.onState((s) => { if (s && s.title) titleEl.textContent = s.title; });
-    qfExtBar.onTheme((t) => {
-      if (t === 'dark') document.documentElement.dataset.theme = 'dark';
-      else delete document.documentElement.dataset.theme;
-    });
+  const back = document.getElementById('back');
+  const statusEl = document.getElementById('backStatus');
+  const bridge = window.qfExtBar;
+  back.disabled = typeof bridge?.back !== 'function';
+  function showPage(value) {
+    const title = (typeof value === 'string' && value.trim()) || '网页';
+    titleEl.textContent = title;
+    titleEl.title = title;
+    document.title = title + ' · QFRemote';
+    statusEl.textContent = back.disabled ? '返回不可用' : '';
   }
-  document.getElementById('back').addEventListener('click', () => { if (window.qfExtBar) qfExtBar.back(); });
+  showPage(q.get('title'));
+  back.addEventListener('keydown', event => {
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
+  });
+  back.addEventListener('click', () => {
+    // back 是单向 send，没有成功回执。失败留在本页，不走 history 或外部链接。
+    statusEl.textContent = '';
+    try { bridge.back(); }
+    catch { statusEl.textContent = '返回失败，请重试'; }
+  });
+  if (typeof bridge?.onState === 'function') bridge.onState(state => showPage(state?.title));
+  if (typeof bridge?.onTheme === 'function') bridge.onTheme(t => {
+    if (t === 'dark') document.documentElement.dataset.theme = 'dark';
+    else delete document.documentElement.dataset.theme;
+  });
 </script>
 </body>
 </html>

@@ -2271,6 +2271,8 @@ const server = http.createServer(async (req, res) => {
           const r = (lic.state().deviceReviews || []).find((x) => x.id === ev.refId);
           if (r) detail.review = { id: r.id, accounts: r.accounts, platform: r.platform, status: r.status, createdAt: r.createdAt, evidence: r.evidence };
         } else if (ev.type === 'profile_mod') {
+          const unavailable = profileCore?.reviewLedgerFailure();
+          if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
           if (profileCore) detail.profileMod = profileCore.getRecordView(ev.refId);
         } else if (ev.type === 'growth' && growthLedger) {
           detail.growth = growthLedger.adminOverview(nowA);
@@ -2294,6 +2296,8 @@ const server = http.createServer(async (req, res) => {
       // 资料申诉快照：助手核验被驳回的昵称/头像原文（头像按审核时快照 MIME 回）
       const pmShotM = p.match(/^\/assistant-api\/profile-mod\/([^/]+)\/snapshot$/);
       if (req.method === 'GET' && pmShotM) {
+        const unavailable = profileCore?.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
         const snapId = decSeg(pmShotM[1]);
         const snap = (profileCore && snapId !== null) ? profileCore.getSnapshot(snapId) : null;
         if (!snap) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
@@ -2752,7 +2756,11 @@ const server = http.createServer(async (req, res) => {
         const out = await profileCore.submit(me, body, Date.now());
         return sendJson(res, out.status, out.json);
       }
-      if (req.method === 'GET' && p === '/profile/mod/records') return sendJson(res, 200, { ok: true, records: profileCore.listRecords(me, Number(u.searchParams.get('limit')) || 50) });
+      if (req.method === 'GET' && p === '/profile/mod/records') {
+        const unavailable = profileCore.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
+        return sendJson(res, 200, { ok: true, records: profileCore.listRecords(me, Number(u.searchParams.get('limit')) || 50) });
+      }
       const apM = p.match(/^\/profile\/mod\/([^/]+)\/appeal$/);
       if (req.method === 'POST' && apM) {
         const body = await readJsonBody(req);
@@ -4336,6 +4344,8 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/admin/api/profile-appeals') {
         if (!profileCore) return sendJson(res, 500, { ok: false, msg: '个人资料功能模块未加载。' });
+        const unavailable = profileCore.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
         return sendJson(res, 200, { ok: true, appeals: profileCore.pendingAppeals(50) });
       }
       if (req.method === 'POST' && p === '/admin/api/profile-appeals/decide') {
@@ -4346,6 +4356,8 @@ const server = http.createServer(async (req, res) => {
       }
       const admSnapM = p.match(/^\/admin\/api\/profile-mod\/([^/]+)\/snapshot$/);
       if (req.method === 'GET' && admSnapM) {
+        const unavailable = profileCore?.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
         const admSnapId = decSeg(admSnapM[1]);
         const snap = (profileCore && admSnapId !== null) ? profileCore.getSnapshot(admSnapId) : null;
         if (!snap) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });

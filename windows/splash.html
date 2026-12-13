@@ -2,17 +2,19 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<title>正在启动 QFRemote</title>
 <link rel="stylesheet" href="shared.css">
 <style>
-  html, body { height:100%; overflow:hidden; }
+  html { height:100%; }
   body {
     background: var(--bg);
-    display:flex; align-items:center; justify-content:center;
+    display:flex; flex-direction:column; align-items:center; gap:var(--space-2);
+    min-height:100%; box-sizing:border-box; padding:var(--space-3);
+    text-align:center; overflow-wrap:anywhere;
     -webkit-user-select:none; user-select:none; color:var(--text-1);
-    position:relative;
   }
   /* 重做 A §2.1：删装饰轨道环——启动页只留 Logo + 名称 + 2px 进度线。 */
-  .col { display:flex; flex-direction:column; align-items:center; animation: win-in var(--d5) var(--e-l) both; }
+  .col { display:flex; flex-direction:column; align-items:center; width:100%; margin:auto; animation: win-in var(--d5) var(--e-l) both; }
   .tile {
     width:88px; height:88px; border-radius:14px; padding:5px; background:var(--tile-bg);
     box-sizing:border-box;
@@ -20,12 +22,27 @@
   .tile img { width:100%; height:100%; border-radius:10px; display:block; }
   .name { font-size:24px; font-weight:600; line-height:32px; letter-spacing:1.2px; margin-top:16px; }
   .tag { font-size:12px; font-weight:500; line-height:18px; color:var(--text-2); margin-top:8px; letter-spacing:5px; }
-  .bar { width:160px; height:2px; border-radius:999px; background:var(--line); margin-top:24px; overflow:hidden; }
+  .bar { width:min(160px,100%); height:2px; border-radius:var(--radius-full); background:var(--line); margin-top:24px; overflow:hidden; }
   .bar i { display:block; height:100%; width:40px; border-radius:999px;
     background: var(--brand);
     animation: load-indet 900ms linear infinite; }
-  .hint { font-size:12px; color:var(--text-2); margin-top:12px; }
-  .ver { position:absolute; bottom:12px; left:0; right:0; text-align:center; font-size:12px; color:var(--text-2); letter-spacing:.6px; }
+  .hint { font-size:12px; line-height:18px; color:var(--text-2); margin-top:12px; }
+  /* createSplash 会按工作区缩小窗口。版本行参与布局，不能盖住启动提示。 */
+  .ver { max-width:100%; font-size:12px; line-height:16px; color:var(--text-2); letter-spacing:.6px; }
+  .ver:empty { display:none; }
+  @media (max-height:280px) {
+    body { padding:var(--space-2); }
+    .name, .bar { margin-top:var(--space-2); }
+    .tag, .hint { margin-top:var(--space-1); }
+  }
+  @media (max-height:230px), (max-width:190px) {
+    .tile { width:60px; height:60px; padding:4px; }
+    .name { font-size:18px; line-height:24px; }
+    .tag { display:none; }
+  }
+  html.paused .bar i { animation-play-state:paused; }
+  /* 减动时不把停住的色块误读成 25% 进度。 */
+  @media (prefers-reduced-motion:reduce) { .bar i { display:none; } }
   /* 深色主题（与工具栏联动，黑底白字） */
   html[data-theme="dark"] .bar { background: var(--line-strong); }
 
@@ -36,8 +53,8 @@
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <div class="name">QFRemote</div>
     <div class="tag">远程控制</div>
-    <div class="bar"><i></i></div>
-    <div class="hint">正在连接服务器…</div>
+    <div class="bar" role="progressbar" aria-label="正在启动"><i></i></div>
+    <div class="hint" role="status">正在启动…</div>
   </div>
   <div class="ver" id="ver"></div>
 <script>
@@ -45,6 +62,11 @@
   if (q0.get('t') === 'dark') document.documentElement.dataset.theme = 'dark';
   const v = q0.get('v');
   if (v) document.getElementById('ver').textContent = 'QFRemote v' + v.replace(/\.0$/, '');
+  // 本页只收到版本和主题，没有网络阶段回执。只提示等待，不推断连接或超时。
+  setTimeout(() => { document.querySelector('.hint').textContent = '启动较慢，请稍候…'; }, 8000);
+  function syncMotion() { document.documentElement.classList.toggle('paused', document.hidden); }
+  document.addEventListener('visibilitychange', syncMotion);
+  syncMotion();
 </script>
 </body>
 </html>

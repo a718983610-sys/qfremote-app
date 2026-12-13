@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/services/public_invite_activity.dart';
 import 'package:qfremote/ui/me_page.dart';
@@ -336,6 +337,131 @@ void main() {
     expect(network.opened, 3);
     expect(find.text('查看活动说明'), findsOneWidget);
     expect(find.textContaining('不自动延期'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('说明可收起且读屏能辨认展开状态，收起不取数、再次查看重新核对', (t) async {
+    network.queue('open');
+    network.queue('open');
+    network.queue('not_launched');
+    await t.pumpWidget(app());
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('查看活动说明'));
+    await t.pumpAndSettle();
+    expect(
+      t.getSemantics(find.text('查看活动说明')),
+      isSemantics(
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: false,
+      ),
+    );
+    await press(t, '查看活动说明');
+    expect(
+      t.getSemantics(find.text('收起活动说明')),
+      isSemantics(
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: true,
+      ),
+    );
+    await press(t, '收起活动说明');
+    expect(find.textContaining('不自动延期'), findsNothing);
+    expect(network.opened, 2);
+    await press(t, '查看活动说明');
+    expect(network.opened, 3);
+    expect(find.text('活动尚未开放。'), findsOneWidget);
+    expect(find.textContaining('不自动延期'), findsNothing);
+    expect(find.text('收起活动说明'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('说明核对中可撤销，立即关连接；迟到的开放回执不覆盖新结果', (t) async {
+    network.queue('open');
+    final pending = network.delay();
+    network.queue('not_launched');
+    await t.pumpWidget(app());
+    await t.pumpAndSettle();
+    await press(t, '查看活动说明');
+    expect(find.text('正在核对活动状态…'), findsOneWidget);
+    expect(find.text('刷新活动状态'), findsNothing);
+    expect(find.textContaining('不自动延期'), findsNothing);
+    await press(t, '取消核对');
+    expect(network.closed, 2);
+    expect(find.text('已取消核对，请刷新活动状态。'), findsOneWidget);
+    expect(find.text('查看活动说明'), findsNothing);
+    await press(t, '刷新活动状态');
+    pending.complete(InviteResponse('open'));
+    await t.pumpAndSettle();
+    expect(find.text('活动尚未开放。'), findsOneWidget);
+    expect(find.textContaining('不自动延期'), findsNothing);
+    expect(network.opened, 3);
+    await close(t);
+  });
+
+  testWidgets('核对中键盘焦点不跳到账号操作，回车可以原位展开与收起', (t) async {
+    network.queue('open');
+    final pending = network.delay();
+    await t.pumpWidget(app());
+    await t.pumpAndSettle();
+    final view = find.text('查看活动说明');
+    await t.ensureVisible(view);
+    final focus = Focus.of(t.element(view))..requestFocus();
+    await t.pumpAndSettle();
+    expect(focus.hasPrimaryFocus, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(find.text('取消核对'), findsOneWidget);
+    pending.complete(InviteResponse('open'));
+    await t.pumpAndSettle();
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(find.textContaining('不自动延期'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(find.textContaining('不自动延期'), findsNothing);
+    expect(network.opened, 2);
+    await close(t);
+  });
+
+  testWidgets('已展开说明过期后提示刷新，不轮询，停留到截止点也移除操作', (t) async {
+    clock = cutoff.subtract(const Duration(seconds: 65));
+    network.queue('open');
+    network.queue('open');
+    await t.pumpWidget(app());
+    await t.pumpAndSettle();
+    await press(t, '查看活动说明');
+    clock = clock.add(const Duration(minutes: 1));
+    await t.pump(const Duration(minutes: 1));
+    expect(find.textContaining('不自动延期'), findsNothing);
+    expect(find.text('上次核对结果已失效，请刷新活动状态。'), findsOneWidget);
+    expect(find.text('刷新活动状态'), findsOneWidget);
+    clock = cutoff;
+    await t.pump(const Duration(seconds: 5));
+    expect(find.text('活动已结束'), findsOneWidget);
+    expect(find.text('刷新活动状态'), findsNothing);
+    expect(network.opened, 2);
+    await close(t);
+  });
+
+  testWidgets('取消首次核对后停留到截止点，迟到结果无法恢复入口', (t) async {
+    clock = cutoff.subtract(const Duration(seconds: 6));
+    final pending = network.delay();
+    await t.pumpWidget(app());
+    await t.pumpAndSettle();
+    await press(t, '取消核对');
+    expect(network.closed, 1);
+    expect(find.text('刷新活动状态'), findsOneWidget);
+    clock = cutoff;
+    await t.pump(const Duration(seconds: 6));
+    pending.complete(InviteResponse('open'));
+    await t.pumpAndSettle();
+    expect(find.text('活动已结束'), findsOneWidget);
+    expect(find.text('刷新活动状态'), findsNothing);
+    expect(network.opened, 1);
     await close(t);
   });
 }

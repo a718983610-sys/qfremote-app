@@ -149,8 +149,45 @@ function createProfileCore(deps) {
   }
   let profiles = loadJson(profilesFile, { users: {} });
   if (!profiles.users) profiles.users = {};
-  let mod = loadJson(modFile, { seq: 0, items: [] });
-  if (!Array.isArray(mod.items)) mod.items = [];
+  // The review ledger is also the source of record IDs and pending decisions.
+  // Never manufacture a writable blank ledger after a failed read. Older
+  // versions may already have quarantined it, so an absent live file alone is
+  // not proof this is a clean startup. Preserve all operator recovery inputs.
+  function loadReviewLedger() {
+    let raw;
+    try { raw = fs.readFileSync(modFile, 'utf8'); }
+    catch (e) {
+      if (e?.code !== 'ENOENT') return unavailableReviewLedger('read-failed');
+      try {
+        const base = path.basename(modFile);
+        const siblings = fs.readdirSync(dataDir);
+        if (siblings.some(name => name.startsWith(base + '.corrupt-') || name === base + '.tmp') ||
+            fs.readdirSync(modAvatarsDir).length) return unavailableReviewLedger('prior-data');
+      } catch (_) { return unavailableReviewLedger('presence-unknown'); }
+      return { seq:0, items:[] };
+    }
+    try {
+      const value = JSON.parse(raw);
+      if (!value || !Number.isSafeInteger(value.seq) || value.seq < 0 || value.seq === Number.MAX_SAFE_INTEGER || !Array.isArray(value.items)) {
+        return unavailableReviewLedger('invalid-structure');
+      }
+      const ids = new Set();
+      for (const row of value.items) {
+        const match = typeof row?.id === 'string' && /^pm_([1-9][0-9]*)$/.exec(row.id);
+        if (!match || ids.has(row.id) || Number(match[1]) > value.seq) return unavailableReviewLedger('invalid-record-index');
+        ids.add(row.id);
+      }
+      return value;
+    } catch (_) { return unavailableReviewLedger('invalid-json'); }
+  }
+  function unavailableReviewLedger(reason) {
+    try { log({ ev:'profile-review-ledger-unavailable', reason }); } catch (_) {}
+    return null;
+  }
+  const mod = loadReviewLedger();
+  function reviewLedgerFailure() {
+    return mod ? null : err(503, 'PROFILE_LEDGER_UNAVAILABLE', '资料审核台账暂不可用，请稍后重试。');
+  }
   // ---------- 启动对账（F1 修复）：头像字节与台账戳/摘要对齐 ----------
   // applyAvatar 是「先换文件、后写台账」两次写：进程在两步之间被杀会留下
   // 文件已是新图、台账仍是旧戳——旧版本 URL 会命中 immutable 吐新图。
@@ -160,7 +197,10 @@ function createProfileCore(deps) {
   // 本段必须在 avatarPathOf 定义之后执行（见下方 setNicknameDirect 后）。
   function sha256Hex(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
   const saveProfiles = () => saveJson(profilesFile, profiles);
-  const saveMod = () => saveJson(modFile, mod);
+  const saveMod = () => {
+    if (!mod) throw Object.assign(new Error('profile review ledger unavailable'), {code:'PROFILE_LEDGER_UNAVAILABLE'});
+    return saveJson(modFile, mod);
+  };
 
   // ---------- 词库（热读论坛现行 words 文件；读不到回落打包兜底） ----------
   // F8 修复：文件删除/损坏时必须真回落兜底词库，不许沿用上次编译结果；
@@ -330,6 +370,8 @@ function createProfileCore(deps) {
     const hasNickname = !!(body && Object.prototype.hasOwnProperty.call(body, 'nickname'));
     const hasAvatar = !!(body && Object.prototype.hasOwnProperty.call(body, 'avatar'));
     if (hasNickname === hasAvatar) return err(400, 'VALIDATION', '一次只能提交一项：昵称或头像');
+    const unavailable = reviewLedgerFailure();
+    if (unavailable) return unavailable;
     const dayStart = shanghaiDayStartMs(nowMs);
     const todayCount = mod.items.filter((x) => x.username === username && x.createdAt >= dayStart).length;
     if (todayCount >= submitPerDay) return err(429, 'PROFILE_MOD_DAILY_LIMIT', '今天提交太多次了，请明天再试');
@@ -763,8 +805,21 @@ function createProfileCore(deps) {
 
   return {
     enabled, viewOf, readAvatar,
-    submit, listRecords, appeal, pendingAppeals, getRecordView, getSnapshot, decideAppeal,
-    adminReset, migrateProfile, importNicknames, cleanupSnapshots,
+    reviewLedgerFailure,
+    submit,
+    listRecords: (...args) => mod ? listRecords(...args) : null,
+    appeal: (...args) => reviewLedgerFailure() || appeal(...args),
+    pendingAppeals: (...args) => mod ? pendingAppeals(...args) : null,
+    getRecordView: (...args) => mod ? getRecordView(...args) : null,
+    getSnapshot: (...args) => mod ? getSnapshot(...args) : null,
+    decideAppeal: (...args) => reviewLedgerFailure() || decideAppeal(...args),
+    adminReset,
+    migrateProfile: (...args) => {
+      if (!mod) throw Object.assign(new Error('profile review ledger unavailable'), {code:'PROFILE_LEDGER_UNAVAILABLE'});
+      return migrateProfile(...args);
+    },
+    importNicknames,
+    cleanupSnapshots: (...args) => mod ? cleanupSnapshots(...args) : 0,
     evaluateNickname,
     _files: { profilesFile, modFile, avatarsDir, modAvatarsDir },
   };

@@ -178,6 +178,27 @@ struct AccountPanel: View {
     }
 }
 
+private extension AccountWebDestination {
+    var symbol: String {
+        switch self {
+        case .register: return "person.badge.plus"
+        case .purchase: return "key"
+        case .recovery: return "person.crop.circle.badge.questionmark"
+        case .support: return "bubble.left.and.bubble.right"
+        case .terms: return "doc.text"
+        case .privacy: return "hand.raised"
+        }
+    }
+
+    var webHint: String {
+        switch self {
+        case .support: return "打开官方网页客服，无需先登录 App"
+        case .terms, .privacy: return "打开官方网页查看正文"
+        default: return "打开 QFRemote 官方网页，可能需要另行登录"
+        }
+    }
+}
+
 /// Both entry points use the same fixed destinations. Returning from Safari never
 /// signs in a new user or grants membership; only revalidate an existing account.
 private struct OfficialAccountLinks: View {
@@ -187,44 +208,96 @@ private struct OfficialAccountLinks: View {
     @State private var webDestination: AccountWebDestination?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp1)) {
             ForEach(destinations) { destination in
+                if destination == .support {
+                    Divider()
+                    Text("客服与协议").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("未登录也可打开网页客服。请勿在聊天中发送密码、完整密钥或未打码的截图。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button {
                     beforeOpening()
                     webDestination = destination
                 } label: {
-                    HStack(spacing: 8) {
-                        Text("前往官网\(destination.title)").fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: CGFloat(QFDesignTokens.sp2)) {
+                        Label(destination.title, systemImage: destination.symbol)
+                            .labelStyle(.titleAndIcon)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.right").accessibilityHidden(true)
+                        Image(systemName: "arrow.up.right").font(.footnote)
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
-                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(model.busy)
-                .accessibilityHint("打开 QFRemote 官方网页，可能需要另行登录")
+                .accessibilityLabel(Text(destination.title))
+                .accessibilityHint(Text(destination.webHint))
                 .accessibilityIdentifier("account.website.\(destination.id)")
             }
         }
         .sheet(item: $webDestination, onDismiss: {
             if model.account != nil { Task { await model.refresh() } }
         }) { destination in
-            if let url = destination.url {
-                OfficialSafari(url: url)
-            } else {
-                VStack(spacing: 16) {
-                    Text("暂时无法打开官方网页。")
-                    Button("关闭") { webDestination = nil }.panelButtonStyle()
-                }.padding()
+            OfficialAccountPage(destination: destination) { webDestination = nil }
+        }
+    }
+}
+
+/// The failure belongs to this presentation, not the next link. A successful
+/// browser load is not evidence of a reply, an account change or a policy version.
+private struct OfficialAccountPage: View {
+    let destination: AccountWebDestination
+    let close: () -> Void
+    @State private var failed = false
+
+    var body: some View {
+        if let url = destination.url, !failed {
+            OfficialSafari(url: url, onFailure: { failed = true }, onFinish: close)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) {
+                    Label("未能打开网页：\(destination.title)", systemImage: "exclamationmark.circle")
+                        .font(.headline).accessibilityAddTraits(.isHeader)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("请检查网络，关闭后重新打开此入口。")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("关闭", action: close).panelButtonStyle()
+                }
+                .panelCard()
+                .padding()
             }
+            .accessibilityIdentifier("account.website.loadFailed")
         }
     }
 }
 
 private struct OfficialSafari: UIViewControllerRepresentable {
     let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    var onFailure: (() -> Void)? = nil
+    var onFinish: (() -> Void)? = nil
+
+    final class Coordinator: NSObject, SFSafariViewControllerDelegate {
+        let page: OfficialSafari
+        init(_ page: OfficialSafari) { self.page = page }
+        func safariViewController(_ controller: SFSafariViewController, didCompleteInitialLoad success: Bool) {
+            if !success { page.onFailure?() }
+        }
+        func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+            page.onFinish?()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: url)
+        if onFailure != nil || onFinish != nil { controller.delegate = context.coordinator }
+        return controller
+    }
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
