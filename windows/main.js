@@ -2854,8 +2854,11 @@ function createSessionView() {
     if (!isTargetUrl(url)) event.preventDefault(); // 会话页不许导航去外站/旧入口
   });
   wc.on('did-navigate', (event, url) => viewMgr.noteNavigate('session', url));
+  wc.on('did-start-loading', () => { if (sessionCtx) setSessionState('connecting'); });
+  wc.on('render-process-gone', () => { if (sessionCtx) setSessionState('lost'); });
   wc.on('did-finish-load', () => {
     viewMgr.markLoaded('session');
+    if (sessionCtx) setSessionState(wc.getURL().includes('offline.html') ? 'lost' : 'connected');
     // 录像埋点：会话页加载完成记一条 frame-marker（录制中才发）。
     try { sessionWiring.reportFrameMarker(); } catch (e) { /* ignore */ }
   });
@@ -2868,6 +2871,7 @@ function createSessionView() {
   });
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
+    if (sessionCtx) setSessionState('failed');
     viewMgr.markUnloaded('session');
     // W-21：会话视图整页失败时载入本地断线友好页（带「立即重试」，
     // 顶栏仍可点返回回设备列表），不再留空白死页。
@@ -2885,9 +2889,22 @@ function createSessionView() {
   return v;
 }
 
+function sendSessionBarState() {
+  if (!sessionBarView || sessionBarView.webContents.isDestroyed() || !sessionCtx) return;
+  sessionBarView.webContents.send('qf-sessionbar-state', {
+    title: sessionCtx.name || '远程会话',
+    mode: devicesMod.MODE_LABELS[sessionCtx.mode] || '',
+    state: sessionCtx.state || 'connecting'
+  });
+}
+function setSessionState(state) {
+  if (!sessionCtx) return;
+  sessionCtx.state = state;
+  sendSessionBarState();
+}
 function ensureSessionBarView(title, modeLabel) {
   if (sessionBarView && !sessionBarView.webContents.isDestroyed()) {
-    sessionBarView.webContents.send('qf-sessionbar-state', { title, mode: modeLabel });
+    sessionBarView.webContents.send('qf-sessionbar-state', { title, mode: modeLabel, state: sessionCtx && sessionCtx.state ? sessionCtx.state : 'connecting' });
     return sessionBarView;
   }
   if (!win || win.isDestroyed()) return null;
@@ -2904,6 +2921,7 @@ function ensureSessionBarView(title, modeLabel) {
   sessionBarView.webContents.loadFile(path.join(__dirname, 'session-bar.html'), {
     query: { t: currentTheme(), title: title || '', mode: modeLabel || '' }
   });
+  sessionBarView.webContents.once('did-finish-load', () => sendSessionBarState());
   layout();
   return sessionBarView;
 }
@@ -2945,7 +2963,7 @@ async function openSession(nodeId, name, mode) {
   const url = devicesMod.sessionUrl(base, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
-  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url };
+  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url, state: 'connecting' };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
   // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
   // 会话层接线：画质探针测量采样＋录像 start（策略 off 不录）。
@@ -2980,6 +2998,7 @@ function closeSession({ stay = false } = {}) {
   sessionRelayOrigin = '';
   // RC-03/07/08/09/10：会话解绑（停探针、尝试结束录制 best-effort、清绑定）。
   try { qfProtocol.unbindSession('session-close'); } catch (e) { /* ignore */ }
+  setSessionState('lost');
   sessionCtx = null;
   if (detached) disposeDesktopWindow();
   if (sessionView && !sessionView.webContents.isDestroyed()) {

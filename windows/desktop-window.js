@@ -55,7 +55,7 @@ function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dock
   }
   function state(r, detached) {
     r.bar.webContents.send('qf-sessionbar-state', {
-      title: r.context.name || '远程桌面', mode: '远程桌面', detached,
+      title: r.context.name || '远程桌面', mode: '远程桌面', detached, state: r.context.state || 'connecting',
       maximized: detached && r.host.isMaximized(), fullScreen: detached && r.host.isFullScreen()
     });
   }
