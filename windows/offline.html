@@ -57,6 +57,8 @@
   .btn:active { transform: scale(.985); }
   .btn.secondary { background:var(--bg2); color:var(--text-1); border:1px solid var(--line); }
   .btn.secondary:hover { background:var(--sel-ov); }
+  .btn:disabled { cursor:default; opacity:.65; transform:none; }
+  .copy-status { font-size:13px; line-height:20px; color:var(--text-2); min-height:20px; margin-top:4px; overflow-wrap:anywhere; }
   .foot { font-size:12px; line-height:18px; color:var(--text-2); margin-top:16px; }
   @media(max-width:420px), (max-height:540px) {
     .card { padding:16px; }
@@ -70,18 +72,22 @@
   .card { width:min(400px,100%); flex:none; margin:auto; min-width:0; }
   .title,.desc,.count,.foot,.kv .v { overflow-wrap:anywhere; }
   .acts { max-width:100%; }
-  .btn { min-height:36px; height:auto; max-width:100%; padding-block:6px; white-space:normal; overflow-wrap:anywhere; }
+  .btn { box-sizing:border-box; min-height:36px; height:auto; max-width:100%; padding-block:6px; white-space:normal; overflow-wrap:anywhere; scroll-margin-block:8px; }
   @media(max-width:420px) {
     .card { padding:20px; }
     .kv .r { flex-wrap:wrap; gap:4px 12px; }
     .kv .v { text-align:left; }
+  }
+  @media(max-width:360px) {
+    .acts { width:100%; }
+    .acts .btn { flex:1 1 100%; }
   }
 </style>
 </head>
 <body>
   <div class="card elev-1" tabindex="0" role="region" aria-label="连接状态与重试">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"><span class="dot"></span></div>
-    <div class="title">暂时连不上服务器</div>
+    <div class="title" role="heading" aria-level="1">暂时连不上服务器</div>
     <div class="desc">连不上服务器，正在重试。<br>网络恢复后将自动回到控制台，无需操作。</div>
     <div class="kv">
       <div class="r"><span class="k">错误码</span><span class="v mono" id="errCode">—</span></div>
@@ -94,6 +100,7 @@
       <a class="btn" id="retry" href="#">立即重试</a>
       <button class="btn secondary" id="copyBtn" type="button">复制日志</button>
     </div>
+    <div class="copy-status" id="copyStatus" role="status" aria-atomic="true"></div>
     <div class="foot">长时间连不上，请检查本机网络后重试。</div>
   </div>
 <script>
@@ -119,13 +126,29 @@
   btn.setAttribute('href', target);
   function go() { location.href = target; }
   btn.addEventListener('click', function (e) { e.preventDefault(); go(); });
-  document.getElementById('copyBtn').addEventListener('click', function () {
+  var copyButton = document.getElementById('copyBtn');
+  var copyStatus = document.getElementById('copyStatus');
+  var copyTimer = null;
+  copyButton.addEventListener('click', async function () {
+    if (copyButton.disabled) return;
+    if (copyTimer !== null) { clearTimeout(copyTimer); copyTimer = null; }
+    copyButton.disabled = true;
+    copyStatus.textContent = '正在复制…';
     var text = 'QFRemote 断线日志\n时间：' + fmtDT(new Date()) + '\n错误码：' + (q.get('code') || '—')
       + '\n目标：' + target + '\n已尝试自动重试：' + attempts + ' 次';
-    var b = document.getElementById('copyBtn');
-    function done(ok) { b.textContent = ok ? '已复制' : '复制失败'; setTimeout(function () { b.textContent = '复制日志'; }, 2000); }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-    else done(false);
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw Error('clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      copyStatus.textContent = '已复制日志';
+    } catch (_) {
+      copyStatus.textContent = '复制失败，请重试。';
+    } finally {
+      copyButton.disabled = false;
+      copyTimer = setTimeout(function () {
+        copyStatus.textContent = '';
+        copyTimer = null;
+      }, 2000);
+    }
   });
   var left = delay;
   function render() {
