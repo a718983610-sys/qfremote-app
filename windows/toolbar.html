@@ -178,6 +178,68 @@
     body.compact .status-short { display:none; }
     .winbtn { min-width:34px; }
   }
+  /* 远程桌面：复用本地工具栏，避免 52 + 40 的双层标题；不覆盖远程画面。 */
+  #desktopTitle, #desktopTools, #desktopLeave, #desktopFocusLabel, #desktopPinTools { display:none; }
+  body.desktop { height:100%; gap:6px; padding-left:10px; }
+  body.desktop .brand { margin-right:2px; }
+  body.desktop .brand > span:last-child { display:none; }
+  body.desktop #desktopTitle { display:flex; align-items:center; min-width:0; flex:1; gap:10px; }
+  #desktopTitle bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-size:14px; line-height:20px; font-weight:600; }
+  #desktopTitle .kind { color:var(--text-2); font-size:12px; white-space:nowrap; flex:none; }
+  #desktopTitle .readout { padding-left:10px; border-left:1px solid var(--line); -webkit-app-region:no-drag; }
+  body.desktop.tools-open #desktopPinTools { display:flex; }
+  #desktopPinTools[aria-pressed="true"] { background:var(--sel-ov); border-color:var(--line-strong); }
+  @media(max-width:1180px) { #desktopNetwork { display:none; } }
+  @media(max-width:980px) { #desktopTitle .kind:first-of-type { display:none; } }
+  @media(max-width:860px) { #desktopInput { display:none; } }
+  body.desktop #desktopTools, body.desktop #desktopLeave { display:flex; }
+  body.desktop #desktopLeave { gap:0; border-color:var(--btn-line); margin-right:6px; }
+  body.desktop #desktopLeave:hover { color:var(--danger); }
+  body.desktop #desktopFocusLabel { display:inline; }
+  body.desktop #fs.on { box-shadow:none; }
+  body.desktop #status { margin:0; padding:3px 7px; gap:6px; }
+  body.desktop #statusTx { display:none; }
+  body.desktop #statusShort { display:inline; }
+  body.desktop #toast { max-width:45%; top:50%; transform:translate(-50%, -50%); box-sizing:border-box; }
+  body.desktop #toastTx { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  body.desktop:not(.tools-open) > :not(.brand, #desktopTitle, #desktopTools, #desktopLeave, #status, #pin, #fs, .winbtn, #toast) { display:none !important; }
+  body.desktop:not(.tools-open) #status { order:1; }
+  body.desktop:not(.tools-open) :is(#desktopTools, #pin, #fs) { order:2; }
+  body.desktop:not(.tools-open) #desktopLeave { order:3; }
+  body.desktop:not(.tools-open) .winbtn { order:4; }
+  body.desktop.tools-open { gap:3px; padding-left:6px; }
+  body.desktop.tools-open #desktopTitle, body.desktop.tools-open #navHome,
+  body.desktop.tools-open #desktopFocusLabel,
+  body.desktop.tools-open .al-tx, body.desktop.tools-open #updBadgeTx,
+  body.desktop.tools-open #adminBtn > span, body.desktop.tools-open #navHomePage > span,
+  body.desktop.tools-open #navFriends > span { display:none !important; }
+  body.desktop.tools-open .grp { gap:2px; }
+  body.desktop.tools-open .sep { margin:0 2px; }
+  body.desktop.tools-open .al { padding:5px; gap:0; }
+  body.desktop.tools-open #updBadge { margin:0; padding:0 8px; }
+  body.desktop.focus-mode .brand .tile { width:28px; height:28px; }
+  body.desktop.focus-mode button { height:28px; }
+  body.desktop.focus-mode button:focus-visible { outline-offset:1px; }
+  @media(max-width:1200px) {
+    body.desktop .winbtn { min-width:36px; }
+    body.desktop.tools-open .sep, body.desktop.tools-open .brand { display:none; }
+  }
+  @media(max-width:1050px) {
+    body.desktop.tools-open { gap:2px; }
+    body.desktop.tools-open #desktopLeave { margin-right:0; }
+    body.desktop.tools-open button { padding-inline:4px; }
+  }
+  @media(max-width:920px) {
+    body.desktop.tools-open { gap:1px; padding-inline:4px; }
+    body.desktop.tools-open .grp { gap:1px; }
+    body.desktop.tools-open #desktopToolsLabel, body.desktop.tools-open #desktopLeaveTail { display:none; }
+    body.desktop.tools-open #status { padding-inline:4px; gap:4px; }
+    body.desktop.tools-open .winbtn { min-width:32px; }
+  }
+  @media(max-width:860px) {
+    body.desktop.tools-open #statusShort { display:none; }
+  }
 </style>
 </head>
 <body>
@@ -185,6 +247,20 @@
     <span class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt=""></span>
     <span><div class="nm">QFRemote</div><div class="ver" id="ver"></div></span>
   </span>
+
+  <span id="desktopTitle">
+    <bdi id="desktopName" dir="auto"></bdi><span class="kind">远程桌面</span>
+    <span class="kind readout" id="desktopNetwork" title="仅为服务器探活，不代表远端首帧、延迟或带宽">服务器检测中</span>
+    <span class="kind readout" id="desktopInput" title="仅显示本机键盘焦点；点击会话内容可移回会话页"></span>
+  </span>
+  <button id="desktopTools" aria-expanded="false" title="显示应用工具栏">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>
+    <span id="desktopToolsLabel">工具栏</span>
+  </button>
+  <button id="desktopPinTools" aria-label="固定工具栏" aria-pressed="false" title="固定工具栏，不自动收起">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M7 7h1m3 0h1"/></svg>
+  </button>
+  <button id="desktopLeave" aria-label="断开并返回" title="断开当前会话并返回设备列表">断开<span id="desktopLeaveTail">并返回</span></button>
 
   <span class="grp">
     <button onclick="qfNav.go('back')" title="后退" aria-label="后退"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
@@ -230,7 +306,7 @@
 
   <label class="al" title="Windows 登录后自动启动 QFRemote"><input type="checkbox" id="al" aria-label="开机自启"><span class="al-tx">开机自启</span></label>
   <button id="pin" onclick="qfNav.toggleTop()" title="窗口置顶（F10）：开启后 QFRemote 窗口始终位于最前" aria-label="窗口置顶"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-.7 6.5 2.7 2.7v1.3H7v-1.3l2.7-2.7z"/><path d="M12 14v7"/></svg></button>
-  <button id="fs" onclick="qfNav.toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button id="fs" onclick="qfNav.toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="desktopFocusLabel"></span></button>
 
   <span class="sep"></span>
 
@@ -298,6 +374,9 @@
   }
   function renderProbe(p) {
     lastProbe = p;
+    const network = document.getElementById('desktopNetwork');
+    network.textContent = p.state === 'checking' || !p.at ? '服务器检测中' : (p.ok ? '服务器可达' : '服务器不可达');
+    network.title = probeText(p) + '；仅为服务器探活，不代表远端首帧、延迟或带宽';
     probeBtn.classList.toggle('ok', p.state === 'ok');
     probeBtn.classList.toggle('bad', p.state === 'bad');
     const text = probeText(p);
@@ -342,11 +421,95 @@
     toastTimer = setTimeout(hideToast, 4500);
   });
 
+  // 桌面会话只切换本地显示。沿用“主页”已有的断开路径和窗口全屏路径，
+  // 不从网页向本地桥增加任何命令，不把页面加载状态写成远程已连。
+  const deskTools = document.getElementById('desktopTools');
+  const deskLeave = document.getElementById('desktopLeave');
+  const deskName = document.getElementById('desktopName');
+  const deskFs = document.getElementById('fs');
+  const deskPinTools = document.getElementById('desktopPinTools');
+  let toolsTimer = null;
+  let windowFullscreen = false;
+  function pinTools(pinned) {
+    deskPinTools.setAttribute('aria-pressed', String(pinned));
+    deskPinTools.title = pinned ? '取消固定工具栏' : '固定工具栏，不自动收起';
+  }
+  function armToolsTimer() {
+    clearTimeout(toolsTimer);
+    if (!document.body.classList.contains('tools-open') || deskPinTools.getAttribute('aria-pressed') === 'true') return;
+    toolsTimer = setTimeout(() => {
+      if (document.hasFocus() && document.activeElement?.matches(':focus-visible')) return;
+      setDeskTools(false);
+    }, 2500);
+  }
+  deskPinTools.addEventListener('click', () => {
+    pinTools(deskPinTools.getAttribute('aria-pressed') !== 'true');
+    armToolsTimer();
+  });
+  document.addEventListener('pointermove', () => {
+    if (document.body.classList.contains('tools-open')) armToolsTimer();
+  });
+  window.addEventListener('blur', armToolsTimer);
+  function renderFullscreen(on) {
+    windowFullscreen = !!on;
+    const desktop = document.body.classList.contains('desktop');
+    const pressed = desktop ? document.body.classList.contains('focus-mode') : windowFullscreen;
+    const label = desktop ? (pressed ? '退出专注' : '会话专注') : (pressed ? '退出全屏' : '全屏');
+    deskFs.classList.toggle('on', pressed);
+    deskFs.setAttribute('aria-pressed', String(pressed));
+    deskFs.setAttribute('aria-label', label);
+    deskFs.title = desktop
+      ? (pressed ? '退出专注（Esc 或 F11），不切断会话' : '本机全屏并精简会话栏（F11），不改变远端分辨率')
+      : label + '（F11）';
+    document.getElementById('desktopFocusLabel').textContent = desktop ? label : '';
+  }
+  function setDeskTools(open) {
+    document.body.classList.toggle('tools-open', open);
+    deskTools.setAttribute('aria-expanded', String(open));
+    if (!open) pinTools(false);
+    armToolsTimer();
+    deskTools.title = open ? '收起应用工具栏' : '显示应用工具栏';
+    deskTools.setAttribute('aria-label', deskTools.title);
+    document.getElementById('desktopToolsLabel').textContent = open ? '收起' : '工具栏';
+    scheduleOverflow();
+  }
+  deskTools.addEventListener('click', () => {
+    setDeskTools(!document.body.classList.contains('tools-open'));
+  });
+  deskLeave.addEventListener('click', () => {
+    if (document.body.classList.contains('desktop')) qfNav.go('home');
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && document.body.classList.contains('tools-open')) {
+      event.preventDefault();
+      setDeskTools(false);
+      deskTools.focus({preventScroll:true});
+    }
+  });
+  function setDesktopChrome(desktop) {
+    const active = !!desktop;
+    const focused = !!(desktop && desktop.focus);
+    const name = active ? String(desktop.title || '远程桌面') : '';
+    const change = name !== deskName.textContent || focused !== document.body.classList.contains('focus-mode');
+    const prev = document.activeElement;
+    document.body.classList.toggle('desktop', active);
+    document.body.classList.toggle('focus-mode', focused);
+    deskName.textContent = name;
+    deskName.title = name;
+    document.getElementById('desktopInput').textContent = !active ? '' : (desktop.inputHere ? '焦点：会话页' : '焦点：本机');
+    if (change || !active) setDeskTools(false);
+    renderFullscreen(windowFullscreen);
+    if (prev && prev !== document.body && !prev.getClientRects().length) {
+      (active ? deskTools : document.getElementById('navHome')).focus({preventScroll:true});
+    }
+    scheduleOverflow();
+  }
+
   // ---------- 既有状态同步 ----------
   qfNav.getUiState().then(s => {
     if (!s) return;
     document.getElementById('zpct').textContent = s.zoomPercent + '%';
-    document.getElementById('fs').classList.toggle('on', !!s.fullScreen);
+    renderFullscreen(!!s.fullScreen);
     document.getElementById('pin').classList.toggle('on', !!s.alwaysOnTop);
     // 冷启动用 qf-ui-state 回填 themeMode＋themeResolved，不能只靠 ?t=（只含 resolved）。
     if (s.themeMode || s.themeResolved) applyThemeMode(s.themeMode, s.themeResolved);
@@ -355,7 +518,7 @@
     scheduleOverflow();
   }).catch(() => {});
   qfNav.onZoomState(p => { document.getElementById('zpct').textContent = p + '%'; scheduleOverflow(); });
-  qfNav.onFsState(on => { document.getElementById('fs').classList.toggle('on', !!on); });
+  qfNav.onFsState(renderFullscreen);
   qfNav.onTopState(on => { document.getElementById('pin').classList.toggle('on', !!on); });
   // RC-04：重连状态行——主进程发 { state, attempt, maxAttempts } 对象
   // （旧字符串 'reconnecting' 仍兼容）；重连中显示“第 N 次 / 共 5 次”
@@ -421,7 +584,8 @@
 
   // ---------- 当前视图高亮（2.3.0 同框集成） ----------
   if (window.qfNav && qfNav.onViewState) {
-    qfNav.onViewState((k) => {
+    qfNav.onViewState((k, desktop) => {
+      setDesktopChrome(k === 'session' ? desktop : null);
       document.getElementById('navHome').classList.toggle('on', k === 'console' || k === 'devices' || k === 'session');
       document.getElementById('navHomePage').classList.toggle('on', k === 'home');
       document.getElementById('navFriends').classList.toggle('on', k === 'friends' || k === 'chat');
@@ -496,6 +660,12 @@
     moreBtn.style.display = overflowInMenu.size ? '' : 'none';
   }
   function applyOverflow() {
+    if (document.body.classList.contains('desktop') && !document.body.classList.contains('tools-open')) {
+      // 仅收起时归位；展开与非会话沿用原有量测、优先级和焦点恢复。
+      for (const id of OVERFLOW_ORDER) moveToToolbar(id);
+      syncMore();
+      return;
+    }
     const focused = document.activeElement || document.body;
     const width = document.body.clientWidth;
     const density = document.body.classList;

@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('qfNav', {
   openAbout: () => ipcRenderer.send('qf-about-open'),
   // v2.2.0：站长管理入口（默认隐藏，main 判定站长后才显示）
   openAdmin: () => ipcRenderer.send('qf-admin-open'),
-  onViewState: (cb) => ipcRenderer.on('qf-view-state', (e, k) => cb(k)),
+  onViewState: (cb) => ipcRenderer.on('qf-view-state', (e, k, desktop) => cb(k, desktop)),
   onAdminState: (cb) => ipcRenderer.on('qf-admin-state', (e, on) => cb(on)),
   // v1.0.3：软件内更新徽标
   getUpdateState: () => ipcRenderer.invoke('qf-update-get'),

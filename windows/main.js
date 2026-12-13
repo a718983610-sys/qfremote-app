@@ -966,6 +966,40 @@ let devicesView = null;
 let sessionView = null;
 let sessionBarView = null;
 const SESSION_BAR_HEIGHT = 40;
+// 桌面会话使用同一个本地标题栏。仅在工具栏完成加载后取代备用会话栏；
+// 文件、终端、许可页与网页返回栏保留各自原来的布局。
+const DESKTOP_CHROME_HEIGHT = 44;
+const DESKTOP_FOCUS_HEIGHT = 36;
+let desktopToolbarReady = false;
+let desktopFocus = null; // { context, ownsFullscreen }，仅本机视图状态，不持久化
+function desktopChromeActive() {
+  return !!(desktopToolbarReady && win && !win.isDestroyed() && toolbarView && !toolbarView.webContents.isDestroyed() &&
+    sessionView && !sessionView.webContents.isDestroyed() &&
+    sessionCtx && sessionCtx.mode === 'desktop' && activeKey() === 'session' &&
+    !browsingExt && !gateDecision);
+}
+function desktopChromeState() {
+  if (!desktopChromeActive()) return null;
+  // 本地工具栏只收显示名、显示模式及焦点；不传节点、深链、认证或连接数据。
+  const inputHere = win.isFocused() && sessionView.webContents.isFocused();
+  return { title: sessionCtx.name || '远程桌面', focus: !!desktopFocus, inputHere };
+}
+function exitDesktopFocus(restoreWindow = true) {
+  const previous = desktopFocus;
+  desktopFocus = null;
+  if (previous && previous.ownsFullscreen && restoreWindow && win && !win.isDestroyed()) {
+    try { if (win.isFullScreen()) win.setFullScreen(false); } catch (e) { /* 不阻塞切页 */ }
+  }
+}
+function refreshDesktopChrome() {
+  layout();
+  broadcastViewState();
+}
+function focusDesktopContent() {
+  if (desktopChromeActive() && win.isFocused()) {
+    try { sessionView.webContents.focus(); } catch (e) { /* 视图正在关闭 */ }
+  }
+}
 let sessionCtx = null;      // { nodeId, name, mode } 当前会话，null=无会话
 let devicesLanded = false;   // 本次登录已自动落过设备页（每会话一次）
 // 许可拦截面与壳内网页返回栏（2.3.1）：本地页视图，盖在内容区之上。
@@ -991,7 +1025,7 @@ function activeWc() {
 }
 function broadcastViewState() {
   if (toolbarView && !toolbarView.webContents.isDestroyed()) {
-    toolbarView.webContents.send('qf-view-state', activeKey());
+    toolbarView.webContents.send('qf-view-state', activeKey(), desktopChromeState());
   }
 }
 let failStreak = 0;
@@ -1000,7 +1034,9 @@ let watchdog = null;
 function layout() {
   if (!win || !view || !toolbarView) return;
   const { width, height } = win.getContentBounds();
-  toolbarView.setBounds({ x: 0, y: 0, width, height: TOOLBAR_HEIGHT });
+  const desktop = desktopChromeActive();
+  const top = desktop ? (desktopFocus ? DESKTOP_FOCUS_HEIGHT : DESKTOP_CHROME_HEIGHT) : TOOLBAR_HEIGHT;
+  toolbarView.setBounds({ x: 0, y: 0, width, height: top });
   const rect = { x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) };
   view.setBounds(rect);
   for (const k of Object.keys(socialViews)) {
@@ -1018,7 +1054,8 @@ function layout() {
     try { sessionBarView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: SESSION_BAR_HEIGHT }); } catch (e) { /* ignore */ }
   }
   if (sessionView) {
-    const sr = { x: 0, y: TOOLBAR_HEIGHT + SESSION_BAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT - SESSION_BAR_HEIGHT) };
+    const y = desktop ? top : TOOLBAR_HEIGHT + SESSION_BAR_HEIGHT;
+    const sr = { x: 0, y, width, height: Math.max(0, height - y) };
     try { sessionView.setBounds(sr); } catch (e) { /* ignore */ }
   }
   if (extBarView) {
@@ -1032,6 +1069,7 @@ function applyViewVisibility() {
   // 壳内网页模式（购买/查询/申诉/客服）：首页视图＋返回栏在最上，拦截面暂隐
   // 拦截面（gateDecision 在位）：盖住全部内容视图，工具栏（窗口控制）保留可用
   const showGate = !!gateDecision && !browsingExt;
+  if (desktopFocus && (!desktopChromeActive() || desktopFocus.context !== sessionCtx)) exitDesktopFocus();
   try { view.setVisible(!browsingExt && !showGate && k === 'console'); } catch (e) { /* ignore */ }
   for (const key of Object.keys(socialViews)) {
     if (socialViews[key]) { try { socialViews[key].setVisible(!browsingExt && !showGate && key === k); } catch (e) { /* ignore */ } }
@@ -1039,9 +1077,11 @@ function applyViewVisibility() {
   if (homeView) { try { homeView.setVisible(browsingExt || (!showGate && k === 'home')); } catch (e) { /* ignore */ } }
   if (devicesView) { try { devicesView.setVisible(!browsingExt && !showGate && k === 'devices'); } catch (e) { /* ignore */ } }
   if (sessionView) { try { sessionView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
-  if (sessionBarView) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
+  if (sessionBarView) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session' && !desktopChromeActive()); } catch (e) { /* ignore */ } }
   if (extBarView) { try { extBarView.setVisible(browsingExt); } catch (e) { /* ignore */ } }
   if (gateView) { try { gateView.setVisible(showGate); } catch (e) { /* ignore */ } }
+  // 许可或外部页面可遮盖会话而不改变 activeKey；同步恢复/清除桌面标题及几何。
+  if (k === 'session') refreshDesktopChrome();
 }
 
 // 渲染进程崩溃看护（W-03③）：挂在控制台视图 view.webContents 上
@@ -1397,11 +1437,26 @@ function zoomStep(action) {
 
 // ---------- 全屏 / 置顶 ----------
 function broadcastFs() {
-  if (toolbarView && win) toolbarView.webContents.send('qf-fs-state', win.isFullScreen());
+  if (!win || win.isDestroyed()) return;
+  if (desktopFocus && !win.isFullScreen()) {
+    exitDesktopFocus(false);
+    refreshDesktopChrome();
+  }
+  if (toolbarView && !toolbarView.webContents.isDestroyed()) toolbarView.webContents.send('qf-fs-state', win.isFullScreen());
 }
 function toggleFullscreen() {
-  if (!win) return;
-  win.setFullScreen(!win.isFullScreen());
+  if (!win || win.isDestroyed()) return;
+  if (!desktopChromeActive()) { win.setFullScreen(!win.isFullScreen()); return; }
+  if (desktopFocus) exitDesktopFocus();
+  else {
+    const ownsFullscreen = !win.isFullScreen();
+    desktopFocus = { context: sessionCtx, ownsFullscreen };
+    if (ownsFullscreen) {
+      try { win.setFullScreen(true); } catch (e) { exitDesktopFocus(false); }
+    }
+  }
+  refreshDesktopChrome();
+  focusDesktopContent();
 }
 function broadcastTop() {
   if (toolbarView && win) toolbarView.webContents.send('qf-top-state', win.isAlwaysOnTop());
@@ -1422,7 +1477,15 @@ function toggleTop() {
 function attachShortcuts(wc) {
   wc.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F11') { toggleFullscreen(); event.preventDefault(); return; }
+    if (input.key === 'F11') { if (!input.isAutoRepeat) toggleFullscreen(); event.preventDefault(); return; }
+    // 只在用户主动进入专注时，本地 Esc 退出专注；普通会话和组合键不截取。
+    if (input.key === 'Escape' && desktopFocus && sessionView && desktopChromeActive() &&
+        !input.control && !input.meta && !input.alt && !input.shift &&
+        (wc === sessionView.webContents || wc === toolbarView.webContents)) {
+      event.preventDefault();
+      if (!input.isAutoRepeat) toggleFullscreen();
+      return;
+    }
     if (input.key === 'F5') { const awc = activeWc(); if (awc) awc.reload(); event.preventDefault(); return; }
     if (input.key === 'F9') { doScreenshot(); event.preventDefault(); return; }
     if (input.key === 'F10') { toggleTop(); event.preventDefault(); return; }
@@ -1488,8 +1551,21 @@ function createWindow() {
       backgroundThrottling: false
     }
   });
+  desktopToolbarReady = false;
+  const chromeOwner = toolbarView;
+  toolbarView.webContents.on('did-finish-load', () => {
+    if (toolbarView !== chromeOwner) return;
+    desktopToolbarReady = true;
+    broadcastAdmin();
+    applyViewVisibility();
+    broadcastViewState();
+  });
+  toolbarView.webContents.on('render-process-gone', () => {
+    if (toolbarView !== chromeOwner) return;
+    desktopToolbarReady = false;
+    applyViewVisibility();
+  });
   toolbarView.webContents.loadFile(path.join(__dirname, 'toolbar.html'), { query: { t: currentTheme() } });
-  toolbarView.webContents.on('did-finish-load', () => broadcastAdmin());
   win.contentView.addChildView(toolbarView);
   viewRegistry.register('toolbar', toolbarView, { parent: win.contentView }); // S-001
 
@@ -1567,6 +1643,8 @@ function createWindow() {
 
   win.on('resize', () => { layout(); persistBounds(); });
   win.on('move', persistBounds);
+  win.on('focus', () => { if (desktopChromeActive()) broadcastViewState(); });
+  win.on('blur', () => { if (desktopChromeActive()) broadcastViewState(); });
   win.on('maximize', persistBounds);
   win.on('unmaximize', persistBounds);
   win.on('enter-full-screen', broadcastFs);
@@ -1598,6 +1676,8 @@ function createWindow() {
   });
   win.on('closed', () => {
     bootLog('mainWindow.closed');
+    desktopToolbarReady = false;
+    exitDesktopFocus(false);
     // W-22：主窗关闭后停掉看护/探活/积分心跳定时器，不空转；变量置空以便重建窗时重起。
     try { if (watchdog) { watchdog.stop(); watchdog = null; } } catch (e) { /* ignore */ }
     if (probeTimer) { clearInterval(probeTimer); probeTimer = null; }
@@ -2642,6 +2722,12 @@ function createSessionView() {
   win.contentView.addChildView(v);
   sessionView = v;
   viewRegistry.register('session', v, { parent: win.contentView }); // S-001
+  // 仅显示本机焦点，不监听/转发远端内容，也不抢回用户已经移出的焦点。
+  const syncDesktopFocus = () => {
+    if (sessionView === v && desktopChromeActive()) broadcastViewState();
+  };
+  v.webContents.on('focus', syncDesktopFocus);
+  v.webContents.on('blur', syncDesktopFocus);
   viewMgr.markCreated('session');
   const wc = v.webContents;
   wc.setWindowOpenHandler(({ url }) => {
@@ -2761,10 +2847,12 @@ async function openSession(nodeId, name, mode) {
   }
   if (!win.isVisible()) win.show();
   win.focus();
+  focusDesktopContent();
 }
 
 // 断开会话并返回：卸载会话页（relay 随页关闭真正断开），回设备页。
 function closeSession() {
+  const returnFocus = desktopChromeActive() && win.isFocused();
   openSessionSeq++; // 作废在途选路结果，防关会话后又被打开
   // 会话层接线停采样；探针停＋录制 end 由 unbindSession 做。
   try { sessionWiring.stop(); } catch (e) { /* ignore */ }
@@ -2778,6 +2866,10 @@ function closeSession() {
   viewMgr.markUnloaded('session');
   if (viewMgr.state().loggedIn) showView('devices');
   else showView('console');
+  if (returnFocus && activeKey() === 'devices' && !gateDecision && !browsingExt &&
+      devicesView && !devicesView.webContents.isDestroyed()) {
+    try { devicesView.webContents.focus(); } catch (e) { /* 视图正在关闭 */ }
+  }
 }
 
 // 设备清单：探针在控制台视图的同源上下文里执行（自带登录会话，与网页

@@ -1322,7 +1322,7 @@ function QFSessionSM(opts) {
   const sm = {
     state: 'CONNECTING',
     enteredAt: (typeof opts.now === 'number' ? opts.now : 0),
-    _stableConnected: 0, // 'connected' 连续观测次数（INPUT_READY→HEALTHY 须 ≥2）
+    _stableConnected: 0, // 同拍连接和辅助就绪信号连续观测次数（INPUT_READY→HEALTHY 须 ≥2）
     _move(next, nowMs) { sm.state = next; sm.enteredAt = nowMs; sm._stableConnected = 0; },
     reset(nowMs) { sm.state = 'CONNECTING'; sm.enteredAt = nowMs; sm._stableConnected = 0; return sm; },
     /* observe(probe, engine, nowMs)：probe 是 probeFrame() 返回值；
@@ -1330,13 +1330,20 @@ function QFSessionSM(opts) {
      * 返回 { healthy: true } 或 null（无事）。 */
     observe(probe, engine, nowMs) {
       const now = (typeof nowMs === 'number' ? nowMs : 0);
-      const inputReady = !!(engine && engine.inputReady);
-      if (sm.state === 'HEALTHY') return { healthy: true };
+      const inputReady = !!engine && engine.inputReady === true;
+      // Never carry a positive sample across a gap. Keep the original stage
+      // deadline while waiting; flapping input must not renew its time budget.
+      const ready = probe === 'connected' && inputReady;
+      if (sm.state === 'HEALTHY') {
+        if (ready) return { healthy: true };
+        sm._move('INPUT_READY', now);
+      }
+      if (!ready) sm._stableConnected = 0;
       // 强信号可连跳：'connected' 本身即含传输就绪＋远端认证＋首帧三重证据。
       if (probe === 'connected') {
-        if (sm.state === 'CONNECTING' || sm.state === 'TRANSPORT_READY' || sm.state === 'REMOTE_AUTHENTICATED' || sm.state === 'VIDEO_FIRST_FRAME') sm._move('VIDEO_FIRST_FRAME', now);
+        if (sm.state === 'CONNECTING' || sm.state === 'TRANSPORT_READY' || sm.state === 'REMOTE_AUTHENTICATED') sm._move('VIDEO_FIRST_FRAME', now);
         if (sm.state === 'VIDEO_FIRST_FRAME' && inputReady) sm._move('INPUT_READY', now);
-        if (sm.state === 'INPUT_READY') {
+        if (sm.state === 'INPUT_READY' && ready) {
           sm._stableConnected++;
           if (sm._stableConnected >= 2) { sm._move('HEALTHY', now); return { healthy: true }; }
         }

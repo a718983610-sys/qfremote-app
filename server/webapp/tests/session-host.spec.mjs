@@ -1,0 +1,231 @@
+// QFRemote 3.0 session UI. No credentials or remote engine: use the actual view
+// entry with no device parameter, then mount a body-level, inert srcdoc sample.
+import { test, expect } from '@playwright/test';
+const site = new URL('../index.html', import.meta.url).href;
+const fs = '[data-act="fullscreen"]', exit = '[data-act="exit-fullscreen"]';
+const settings = '[data-act="settings"]', cap = '[data-cap="mute"]';
+const status = '#qfCap-mute', sheet = '#qfScrimSettings';
+async function setup(page) {
+  await page.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+  await page.goto(site);
+  await page.waitForSelector('.authwrap');
+  await page.evaluate(async () => {
+    document.getElementById('authRoot').hidden = true;
+    document.getElementById('shellRoot').hidden = false;
+    document.getElementById('bootFail').style.display = 'none';
+    const view = document.getElementById('view');
+    view.classList.add('view-session');
+    await Views.session(view, '');
+    if (Sess.maskCode !== 'NOT_FOUND') throw Error('fixture must not resolve any device');
+    history.replaceState(null, '', '#session/local-view');
+    document.getElementById('qfMask').hidden = true;
+    document.getElementById('qfConnecting').hidden = true;
+    const bd = document.createElement('div');
+    bd.className = 'qf-session-backdrop'; bd.id = 'qfSessBackdrop';
+    const f = document.createElement('iframe');
+    f.id = 'qfFrame'; f.className = 'qf-session-frame';
+    f.srcdoc = '<main>Local frame sample</main>';
+    await new Promise(done => { f.onload = () => done(); document.body.append(bd, f); });
+    window.localSample = { frame: f, doc: f.contentDocument, loads: 0 };
+    f.onload = () => { window.localSample.loads++; };
+    Sess.frame = f;
+    syncSessionFrameGeometry();
+  });
+}
+async function intact(page) {
+  expect(await page.evaluate(() => {
+    const f = window.localSample.frame;
+    return f === Sess.frame && f.parentNode === document.body &&
+      f.contentDocument === window.localSample.doc && window.localSample.loads === 0 &&
+      document.elementFromPoint(innerWidth / 2, innerHeight / 2) === f;
+  })).toBe(true);
+}
+test.beforeEach(async ({ page }) => setup(page));
+for (const [width, height] of [[320,578],[390,844],[667,320],[768,810],[1440,900]]) {
+  test.describe(width + 'x' + height, () => {
+    test.use({ viewport: { width, height } });
+    test('real Chromium fullscreen contains the same body-frame, then restores focus', async ({ page }) => {
+      const toggle = page.locator(fs);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      expect(await page.evaluate(() => document.fullscreenElement?.contains(Sess.frame))).toBe(true);
+      await intact(page);
+      const out = page.locator(width <= 600 ? exit : fs);
+      await expect(out).toBeFocused();
+      expect(await out.evaluate(el => el.offsetHeight)).toBeGreaterThanOrEqual(44);
+      await out.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await expect(toggle).toBeFocused();
+      expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+      await intact(page);
+    });
+    test('tools fit; settings remain legible and release iframe focus on Escape', async ({ page }) => {
+      const misses = await page.evaluate(() => [...document.querySelectorAll('.sv-tools button,.sv-bar button')].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.x < 0 || r.y < 0 || r.right > innerWidth || r.bottom > innerHeight || r.width < 44 || r.height < 44;
+      }).map(el => el.dataset.act || el.dataset.morph));
+      expect(misses).toEqual([]);
+      await page.locator(settings).click();
+      await expect(page.locator('#qfFrame')).toHaveAttribute('inert', '');
+      await page.locator(cap).click();
+      await expect(page.locator(status)).toHaveText('已记录偏好、能力未接入');
+      await expect(page.locator(cap)).toHaveAttribute('aria-checked', 'true');
+      expect(await page.locator(sheet).evaluate(el => [...el.querySelectorAll('.sv-sheet__b,.sv-opt__n,.sv-opt__d,.sv-opt__s')]
+        .every(n => n.scrollWidth <= n.clientWidth + 1 && n.clientWidth > 0))).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(page.locator(sheet)).toBeHidden();
+      await expect(page.locator('#qfFrame')).not.toHaveAttribute('inert', '');
+      await expect(page.locator(settings)).toBeFocused();
+      await intact(page);
+    });
+  });
+}
+for (const mode of ['reject', 'absent']) {
+  test('native ' + mode + ' falls back to immersion; Back consumes sheet before immersion', async ({ page }) => {
+    await page.evaluate(mode => {
+      document.documentElement.requestFullscreen = mode === 'absent' ? undefined : () => Promise.reject(new Error('denied'));
+    }, mode);
+    await page.locator(fs).click();
+    await expect(page.locator(fs)).toHaveAttribute('aria-label', /退出沉浸模式/);
+    expect(await page.evaluate(() => Sess.fsImmersive && !Sess.fsNative)).toBe(true);
+    await intact(page);
+    await page.locator('[data-act="disconnect"]').click();
+    await expect(page.locator('#qfCfCancel')).toBeFocused();
+    await page.evaluate(() => sessionBackChain(document.getElementById('view')));
+    await expect(page.locator('#qfScrimConfirm')).toBeHidden();
+    await expect(page.locator(fs)).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator(fs)).toHaveAttribute('aria-pressed', 'false');
+    await intact(page);
+  });
+}
+test('native browser exit and unrelated fullscreen are not mistaken for session ownership', async ({ page }) => {
+  await page.locator(fs).click();
+  await expect(page.locator(fs)).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.locator(fs)).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(() => document.documentElement.requestFullscreen());
+  await expect(page.locator(fs)).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(() => teardownSession());
+  expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+});
+test('late denial after teardown does not enter immersion', async ({ page }) => {
+  await page.evaluate(() => {
+    document.documentElement.requestFullscreen = () => new Promise((_, reject) => { window.deny = reject; });
+  });
+  await page.locator(fs).click();
+  await page.evaluate(() => { teardownSession(); window.deny(new Error('denied')); });
+  expect(await page.evaluate(() => !Sess.active && !Sess.fsImmersive && !Sess.fsNative)).toBe(true);
+  await expect(page.locator('#qfViewer')).toHaveAttribute('data-fs', 'false');
+});
+test('preferences cannot masquerade as an applied effect; false, void, reject and true', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('qfSessCaps', '{"mute":true}');
+    const results = [() => false, () => undefined, () => Promise.reject(Error('fixture')), () => Promise.resolve(true)];
+    Sess.frame.contentWindow.QFCap = () => results.shift()();
+  });
+  await page.locator(settings).click();
+  await expect(page.locator(status)).toHaveText('已存偏好，效果未确认');
+  for (const label of ['未生效，请重试','未收到确认','未生效，请重试']) {
+    await page.locator(cap).click();
+    await expect(page.locator(status)).toHaveText(label);
+    await expect(page.locator(cap)).toHaveAttribute('aria-checked','true');
+  }
+  await page.locator(cap).click();
+  await expect(page.locator(status)).toHaveText('已关闭');
+  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
+});
+test('pending bridge and stale replies never flip a later UI', async ({ page }) => {
+  await page.evaluate(() => {
+    Sess.frame.contentWindow.QFCap = () => new Promise(resolve => { window.finishSample = resolve; });
+  });
+  await page.locator(settings).click();
+  await page.locator(cap).click();
+  await expect(page.locator(cap)).toBeDisabled();
+  await expect(page.locator(status)).toHaveText('等待确认');
+  await page.evaluate(() => { Sess.capUI.refresh(true); window.finishSample(true); });
+  await expect(page.locator(status)).toHaveText('状态未确认');
+  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
+});
+test('unavailable storage never pretends a preference was saved', async ({ page }) => {
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw Error('unavailable'); }; });
+  await page.locator(settings).click();
+  await page.locator(cap).click();
+  await expect(page.locator(status)).toHaveText('未接入，偏好保存失败');
+  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
+});
+test('no probe, ambiguous success, policy-only upgrade and network error', async ({ page }) => {
+  await page.locator(settings).click();
+  const button = page.locator('#qfQualityUpgrade');
+  await expect(button).toBeDisabled();
+  await expect(page.locator('#qfQualityTier')).toHaveText('暂无可确认的画质策略');
+  await page.evaluate(() => {
+    const results = [{ok:true},{ok:true,decision:'upgrade-to',decisionId:'sample',to:'clear'},{ok:false,code:'NETWORK_ERROR'}];
+    Sess.qualityCtl = {running:true,tier:'balanced',upgrade:async function () {
+      const result = results.shift(); if (result.to) this.tier = result.to; return result;
+    }};
+    Sess.refreshQuality();
+  });
+  await button.click();
+  await expect(page.locator('#toasts')).toContainText('未收到有效的画质升档确认');
+  await button.click();
+  await expect(page.locator('#qfQualityTier')).toContainText('策略档位：清晰');
+  await expect(page.locator('#toasts')).toContainText('实际清晰度以画面为准');
+  await button.click();
+  await expect(page.locator('#toasts')).toContainText('网络异常');
+});
+test('browser shortcut boundary and active-session unload protection', async ({ page }) => {
+  expect(await page.evaluate(() => {
+    const check = () => !window.dispatchEvent(new Event('beforeunload', { cancelable:true }));
+    const protectedStatuses = ['connected','connecting','lost','failed'].map(state => { Sess.state = state; return check(); });
+    const nativeKey = document.dispatchEvent(new KeyboardEvent('keydown', {key:'k',ctrlKey:true,cancelable:true,bubbles:true}));
+    teardownSession();
+    return [protectedStatuses, nativeKey, !document.querySelector('#qfQuickJump'), check()];
+  })).toEqual([[true,true,true,false],true,true,false]);
+});
+test('badge stops claiming a connection after a gap and waits for two fresh samples', async ({ page }) => {
+  expect(await page.evaluate(() => {
+    const view = document.getElementById('view');
+    Sess.sm = QFSessionSM({now:0});
+    return [['connected',true],['connected',true],['connected',false],['blank',false],['connected',true],['connected',true]].map(([signal,input], i) => {
+      updateSessionReadiness(view, signal, input, i + 1);
+      return document.getElementById('qfBadgeTxt').textContent;
+    });
+  })).toEqual(['画面确认中','会话已连接','输入待确认','画面确认中','画面确认中','会话已连接']);
+});
+test('short-screen failure takes focus, exposes only true facts and keeps actions reachable', async ({ page }) => {
+  await page.setViewportSize({width:667,height:320});
+  await page.locator(settings).click();
+  await page.evaluate(() => {
+    Sess.nodeid = 'private-device-sample';
+    showSessionMask(document.getElementById('view'), 'TIMEOUT_INPUT_READY',
+      {stage:'input-ready', elapsedMs:21100, connectN:2});
+  });
+  const mask = page.locator('#qfMask');
+  await expect(mask).toBeFocused();
+  await expect(page.locator(sheet)).toBeHidden();
+  await expect(page.locator('#qfFrame')).toHaveAttribute('inert','');
+  await expect(mask).toContainText('TIMEOUT_INPUT_READY');
+  await expect(mask).toContainText('本次连接累计 21 秒');
+  await expect(mask).toContainText('已尝试连接 2 次');
+  await expect(mask).not.toContainText('private-device-sample');
+  await expect(mask).not.toContainText('已自动重载');
+  await expect(page.locator('#qfMaskT')).toBeInViewport();
+  const copy = page.locator('[data-act="copy-log"]');
+  await copy.focus();
+  await expect(copy).toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-act="retry"]')).toBeFocused();
+});
+test('a global dialog consumes Escape before the session sheet', async ({ page }) => {
+  await page.locator(settings).click();
+  await page.evaluate(() => { showModal('Local dialog', '<p>Sample</p>'); });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modalRoot .mask')).toHaveCount(0);
+  await expect(page.locator(sheet)).toBeVisible();
+  await expect(page.locator('#qfFrame')).toHaveAttribute('inert','');
+  await page.keyboard.press('Escape');
+  await expect(page.locator(sheet)).toBeHidden();
+  await expect(page.locator(settings)).toBeFocused();
+});

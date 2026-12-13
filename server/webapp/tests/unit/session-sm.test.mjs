@@ -80,3 +80,33 @@ test('S-075 reset 回到 CONNECTING；阶段名映射覆盖 input-ready', () => 
   assert.equal(Q.QF_SESSION_SM_STAGE_NAMES.HEALTHY, 'video-ready');
   assert.equal(Q.QF_SESSION_SM_STATES.join(','), 'CONNECTING,TRANSPORT_READY,REMOTE_AUTHENTICATED,VIDEO_FIRST_FRAME,INPUT_READY,HEALTHY'); // 跨 vm 沙箱：join 比对，deepEqual 会被 realm 原型绊住
 });
+
+test('S-075 duplicate positives may not straddle a missing signal or an unrelated observation', () => {
+  const yes = { inputReady: true };
+  for (const [probe, inputReady] of [
+    ['connected',false], ['blank',false], ['videopending',false], ['binding',true],
+    ['lost',false], ['reject',false], ['connected','false']
+  ]) {
+    const sm = Q.QFSessionSM({ now:0 });
+    assert.equal(sm.observe('connected', yes, 10), null);
+    assert.equal(sm.observe(probe, { inputReady }, 20), null, probe);
+    assert.notEqual(sm.state, 'HEALTHY');
+    assert.equal(sm.observe('connected', yes, 30), null);
+    assertHealthy(sm.observe('connected', yes, 40));
+    assert.equal(sm.observe(probe, { inputReady }, 50), null);
+    assert.notEqual(sm.state, 'HEALTHY');
+    assert.equal(sm.observe('connected', yes, 60), null);
+    assertHealthy(sm.observe('connected', yes, 70));
+  }
+});
+test('S-075 interrupted samples and repeated wait signals do not extend the stage deadline', () => {
+  const sm = Q.QFSessionSM({ now:0 });
+  sm.observe('connected', {inputReady:false}, 100);
+  sm.observe('connected', {inputReady:false}, 500);
+  assert.equal(sm.enteredAt, 100);
+  sm.observe('connected', {inputReady:true}, 1000);
+  sm.observe('blank', {}, 2000);
+  sm.observe('connected', {inputReady:true}, 3000);
+  assert.equal(sm.enteredAt,1000);
+  assertFailed(sm.checkTimeout(21001), 'TIMEOUT_INPUT_READY', 'INPUT_READY');
+});

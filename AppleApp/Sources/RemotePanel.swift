@@ -1,36 +1,42 @@
 import SwiftUI
+import UIKit
+import Combine
 import WebKit
 import AppleClientServices
+import QFRemoteAppleCore
 
 /// 远控页：登录后拉真设备列表（/home/api/stats + resolve），点选在线设备后
 /// WKWebView 加载同源会话深链出画面，触控直达 WebView（引擎原生处理）。
 /// assembly 参数保留与 RootNavigation 现有装配兼容，本页不依赖离线信令骨架。
 struct RemotePanel: View {
     let assembly: LiveRemoteAssembly?
-    let paneHeight: CGFloat
     @EnvironmentObject private var account: AccountPresentation
     @State private var devices: [LiveDevice] = []
     @State private var loadingList = false
     @State private var listError: String?
     @State private var loadedOnce = false
     @State private var selected: LiveDevice?
-    @State private var webLoading = false
-    @State private var webError: String?
-    @State private var reloadToken = 0
 
     @MainActor private var credential: ShortCredential? { account.coordinator.currentCredential() }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let selected {
-                sessionView(selected)
-            } else {
-                deviceListView
-                    .frame(maxWidth: 580, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-            }
+        ScrollView {
+            deviceListView
+                .frame(maxWidth: 580, alignment: .leading)
+                .padding(16)
+                .frame(maxWidth: .infinity)
         }
         .task { await loadDevices() }
+        .onChange(of: account.account?.session) { _ in
+            selected = nil
+            devices = []
+            loadedOnce = false
+            listError = nil
+        }
+        .onChange(of: credential?.expiresAt) { _ in selected = nil }
+        .fullScreenCover(item: $selected) { device in
+            RemoteSessionPage(device: device)
+        }
     }
 
     // MARK: - 设备列表
@@ -42,10 +48,10 @@ struct RemotePanel: View {
                     .panelButtonStyle()
                     .disabled(loadingList)
             }
-            if account.account == nil || credential == nil {
+            if account.account == nil || credential?.isUsable(at: Date()) != true {
                 Text("请先在「登录」页登录，登录后这里显示你账号下的真实设备。")
                     .font(.footnote).foregroundStyle(.secondary)
-            } else if loadingList && devices.isEmpty {
+            } else if loadingList {
                 HStack(spacing: 8) { ProgressView(); Text("正在拉取设备列表…") }
                     .font(.footnote).foregroundStyle(.secondary)
             } else if let listError {
@@ -55,13 +61,12 @@ struct RemotePanel: View {
             } else if loadedOnce && devices.isEmpty {
                 Text("账号下暂无设备。先在电脑上安装并登录 QFRemote，设备上线后点「刷新」。")
                     .font(.footnote).foregroundStyle(.secondary)
-            }
-            ForEach(devices) { device in
-                Button { connect(device) } label: { deviceRow(device) }
-                    .buttonStyle(.plain)
-                    .disabled(!device.canConnect)
-            }
-            if !devices.isEmpty {
+            } else if loadedOnce {
+                ForEach(devices) { device in
+                    Button { connect(device) } label: { deviceRow(device) }
+                        .buttonStyle(.plain)
+                        .disabled(!device.canConnect)
+                }
                 Text("离线或未解析到节点号的设备不可连接；点在线设备进入远控画面。")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -94,77 +99,235 @@ struct RemotePanel: View {
         .accessibilityValue(Text(detail.isEmpty ? state : "\(state)，\(detail)"))
     }
 
-    // MARK: - 远控画面
-
-    private func sessionView(_ device: LiveDevice) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PanelHeading(device.name) {
-                HStack(spacing: 8) {
-                    if webLoading { ProgressView().accessibilityLabel("正在加载") }
-                    Button("断开") { disconnect() }
-                        .panelButtonStyle()
-                }
-            }
-            if let webError {
-                Text(webError).font(.footnote).foregroundStyle(.red)
-                PanelActions {
-                    Button("重试加载") { retrySession() }
-                    Button("返回列表") { disconnect() }
-                }
-                .panelButtonStyle()
-            }
-            if let nodeID = device.nodeID,
-               let url = LiveDeviceAPI.sessionURL(nodeID: nodeID),
-               let cookie = credential?.bearer {
-                RemoteWebView(url: url, cookieHeader: cookie, reloadToken: reloadToken,
-                              onLoaded: { webLoading = false },
-                              onError: { message in webLoading = false; webError = message })
-                    .frame(maxWidth: .infinity)
-                    .frame(height: max(160, min(760, paneHeight * 0.68)))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            } else {
-                Text("会话凭据已失效，请返回列表刷新或重新登录。")
-                    .font(.footnote).foregroundStyle(.red)
-                Button("返回列表") { disconnect() }
-                    .panelButtonStyle()
-            }
-            Text("触控直接作用于远端画面；断开只关闭本页会话，不影响远端设备。")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
     // MARK: - 动作
 
     @MainActor private func loadDevices() async {
-        guard !loadingList, let cookie = credential?.bearer else { return }
+        guard !loadingList, account.account != nil, let current = credential,
+              current.isUsable(at: Date()) else { return }
+        let cookie = current.bearer
         loadingList = true
         defer { loadingList = false }
         do {
-            devices = try await LiveDeviceAPI().fetchDevices(cookie: cookie)
+            let incoming = try await LiveDeviceAPI().fetchDevices(cookie: cookie)
+            guard !Task.isCancelled, account.account != nil, credential?.bearer == cookie else { return }
+            devices = incoming
             listError = nil
             loadedOnce = true
         } catch {
+            guard !Task.isCancelled, account.account != nil, credential?.bearer == cookie else { return }
+            devices = []
             listError = "设备列表拉取失败（网络或会话问题），未显示旧数据冒充。请检查网络后重试；仍失败请重新登录。"
         }
     }
 
     private func connect(_ device: LiveDevice) {
-        guard device.canConnect else { return }
-        webError = nil
-        webLoading = true
+        guard device.canConnect, account.account != nil, credential?.isUsable(at: Date()) == true else { return }
         selected = device
     }
+}
 
-    private func retrySession() {
-        webError = nil
-        webLoading = true
-        reloadToken += 1
+/// A separate presentation, not a child of the device list's ScrollView or its width limit.
+/// The cover is presented once per selection. Chrome changes never re-parent the WKWebView.
+private struct RemoteSessionPage: View {
+    let device: LiveDevice
+    @EnvironmentObject private var account: AccountPresentation
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var display = SessionDisplayState()
+    @State private var keyboardVisible = false
+    @State private var keyboardDismissals = 0
+
+    @MainActor private var credential: ShortCredential? { account.coordinator.currentCredential() }
+
+    var body: some View {
+        GeometryReader { pane in
+            let side = display.usesSideRail(isPad: UIDevice.current.userInterfaceIdiom == .pad,
+                                            width: Double(pane.size.width), height: Double(pane.size.height),
+                                            accessibilitySize: dynamicTypeSize.isAccessibilitySize)
+            sessionSurface
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .leading, spacing: 0) {
+                    if side { sideRail }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if !side && !display.isImmersive { toolbar }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if display.isImmersive { restoreButton }
+                }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .statusBarHidden(display.isImmersive)
+        .persistentSystemOverlays(display.isImmersive ? .hidden : .automatic)
+        .task(id: credential?.expiresAt) {
+            // The local presentation must not survive the existing credential deadline.
+            guard let expiry = credential?.expiresAt else { dismiss(); return }
+            let remaining = expiry.timeIntervalSinceNow
+            if remaining > 0 {
+                do { try await Task.sleep(for: .seconds(remaining)) }
+                catch { return }
+            }
+            if !Task.isCancelled && credential?.isUsable(at: Date()) != true { dismiss() }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active && (account.account == nil || credential?.isUsable(at: Date()) != true) {
+                dismiss()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            keyboardVisible = false
+        }
+        .interactiveDismissDisabled()
+        .accessibilityAction(.escape) {
+            if display.shouldDismissOnEscape() { dismiss() }
+        }
     }
 
-    private func disconnect() {
-        selected = nil
-        webError = nil
-        webLoading = false
+    @ViewBuilder private var sessionSurface: some View {
+        if account.account != nil, let nodeID = device.nodeID,
+           let url = LiveDeviceAPI.sessionURL(nodeID: nodeID),
+           let credential, credential.isUsable(at: Date()) {
+            // This is the only web surface. Rotation and toolbar changes merely resize it.
+            RemoteWebView(url: url, cookieHeader: credential.bearer, reloadToken: display.reloadToken,
+                          keyboardDismissals: keyboardDismissals,
+                          onLoaded: { display.didLoadPage() },
+                          onError: { display.didFail($0) })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(!showingError)
+                .accessibilityHidden(showingError)
+                .overlay {
+                    switch display.phase {
+                    case .loading:
+                        ProgressView("正在加载会话页面…")
+                            .padding()
+                            .background(Color(uiColor: .systemBackground),
+                                        in: RoundedRectangle(cornerRadius: 12))
+                            .allowsHitTesting(false)
+                    case .failure(let message):
+                        issue(message, canRetry: true)
+                    case .pageLoaded:
+                        EmptyView()
+                    }
+                }
+        } else {
+            issue("会话凭据已失效，请返回列表刷新或重新登录。", canRetry: false)
+        }
+    }
+
+    private var showingError: Bool {
+        if case .failure = display.phase { return true }
+        return false
+    }
+
+    private func toggleImmersion() {
+        display.toggleImmersion()
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        if keyboardVisible {
+            Button { keyboardDismissals += 1 } label: {
+                Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("remote.hideKeyboard")
+        }
+        if !showingError {
+            Button(action: toggleImmersion) {
+                Label("进入全屏", systemImage: "arrow.up.left.and.arrow.down.right")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("隐藏工具栏。点右上角按钮可退出全屏。")
+            .accessibilityIdentifier("remote.enterImmersive")
+        }
+        Button { dismiss() } label: {
+            Label("断开并返回", systemImage: "xmark.circle")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("断开并返回设备列表")
+        .accessibilityHint("只关闭本页会话，不影响远端设备。")
+        .accessibilityIdentifier("remote.disconnect")
+    }
+
+    private var sideRail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("当前设备").font(.caption).foregroundStyle(.secondary)
+                Text(device.name).font(.headline).accessibilityAddTraits(.isHeader)
+                if !device.os.isEmpty { Text(device.os).font(.subheadline) }
+                if !device.group.isEmpty { Text(device.group).font(.subheadline) }
+                Divider()
+                controls
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+        .frame(width: 200)
+        .background(Color(uiColor: .systemBackground))
+        .overlay(alignment: .trailing) { Divider().allowsHitTesting(false) }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            Text(device.name)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            controls.labelStyle(.iconOnly).font(.system(size: 20, weight: .medium))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .background(Color(uiColor: .systemBackground))
+        .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
+    }
+
+    private var restoreButton: some View {
+        Button(action: toggleImmersion) {
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Color.black.opacity(0.78), in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("退出全屏")
+        .accessibilityHint("恢复会话工具栏，不会断开。")
+        .accessibilityIdentifier("remote.leaveImmersive")
+        .padding(6)
+    }
+
+    private func issue(_ message: String, canRetry: Bool) -> some View {
+        // Only the failure text and recovery controls scroll, never the interactive canvas.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("会话页面不可用", systemImage: "exclamationmark.circle")
+                    .font(.headline).accessibilityAddTraits(.isHeader)
+                Text(message).fixedSize(horizontal: false, vertical: true)
+                if canRetry {
+                    Button("重试加载") { display.retry() }
+                        .accessibilityIdentifier("remote.retry")
+                }
+                Button("返回设备列表") { dismiss() }
+            }
+            .panelButtonStyle()
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground))
     }
 }
 
@@ -174,10 +337,19 @@ private struct RemoteWebView: UIViewRepresentable {
     let url: URL
     let cookieHeader: String
     let reloadToken: Int
+    let keyboardDismissals: Int
     let onLoaded: () -> Void
     let onError: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onLoaded: onLoaded, onError: onError) }
+
+    // Fit the viewport, not the unknown remote desktop. Leave media aspect and
+    // input coordinates to the existing engine; never crop or transform its pixels here.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height,
+              width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -188,6 +360,8 @@ private struct RemoteWebView: UIViewRepresentable {
         webView.allowsBackForwardNavigationGestures = false
         webView.scrollView.isScrollEnabled = false
         webView.scrollView.bounces = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        context.coordinator.lastKeyboardDismissals = keyboardDismissals
         context.coordinator.lastReloadToken = reloadToken
         load(webView)
         return webView
@@ -196,6 +370,10 @@ private struct RemoteWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onLoaded = onLoaded
         context.coordinator.onError = onError
+        if context.coordinator.lastKeyboardDismissals != keyboardDismissals {
+            context.coordinator.lastKeyboardDismissals = keyboardDismissals
+            webView.endEditing(true)
+        }
         if context.coordinator.lastReloadToken != reloadToken {
             context.coordinator.lastReloadToken = reloadToken
             load(webView)
@@ -203,14 +381,21 @@ private struct RemoteWebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
-        webView.stopLoading()
         webView.navigationDelegate = nil
+        coordinator.onError = { _ in }
+        coordinator.onLoaded = {}
+        webView.endEditing(true)
+        webView.stopLoading()
+        // Replace the old document locally so its media and page timers can be released.
+        webView.loadHTMLString("<!doctype html><title></title>", baseURL: nil)
     }
 
     private func load(_ webView: WKWebView) {
         let pairs = LiveDeviceAPI.cookiePairs(cookieHeader)
         guard !pairs.isEmpty else {
-            DispatchQueue.main.async { onError("会话凭据为空，无法建立远控会话，请重新登录。") }
+            DispatchQueue.main.async { [weak webView] in
+                (webView?.navigationDelegate as? Coordinator)?.onError("会话凭据为空，无法建立远控会话，请重新登录。")
+            }
             return
         }
         let store = webView.configuration.websiteDataStore.httpCookieStore
@@ -227,13 +412,19 @@ private struct RemoteWebView: UIViewRepresentable {
             store.setCookie(cookie) { group.leave() }
         }
         let request = URLRequest(url: url)
-        group.notify(queue: .main) { webView.load(request) }
+        let requestedReload = reloadToken
+        group.notify(queue: .main) { [weak webView] in
+            guard let webView, let owner = webView.navigationDelegate as? Coordinator,
+                  owner.lastReloadToken == requestedReload else { return }
+            webView.load(request)
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var onLoaded: () -> Void
         var onError: (String) -> Void
         var lastReloadToken = 0
+        var lastKeyboardDismissals = 0
 
         init(onLoaded: @escaping () -> Void, onError: @escaping (String) -> Void) {
             self.onLoaded = onLoaded

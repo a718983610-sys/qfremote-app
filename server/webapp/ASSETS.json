@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-13T09:34:46.913Z",
+  "generatedAt": "2026-12-13T09:40:52.934Z",
   "files": {
     "qf-schema.js": "qf-schema-c5a5385c.js",
-    "qf-runtime.js": "qf-runtime-8474a249.js",
+    "qf-runtime.js": "qf-runtime-7893d4a5.js",
     "qf-ui.js": "qf-ui-7791e290.js",
-    "app.js": "app-f5b51d20.js",
+    "app.js": "app-59756ff9.js",
     "qf-tokens.css": "qf-tokens-dfccb65a.css",
     "app.css": "app-60658a4b.css",
-    "session.css": "session-48a1d160.css",
+    "session.css": "session-8f163648.css",
     "favicon.ico": "favicon-6039b948.ico"
   }
 }

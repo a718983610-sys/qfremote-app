@@ -81,6 +81,27 @@ class QfSettings {
   Future<void> setCredentialBlocked(bool v) =>
       _prefs.setBool(_kCredentialBlocked, v);
 
+  // 设备级 UI 偏好，只保存两端停靠位和相对高度；不关联用户、设备或会话。
+  static const _kToolDock = 'session_tool_dock_v1';
+  ({bool right, double fraction}) get sessionToolDock {
+    const fallback = (right: true, fraction: .36);
+    final raw = _prefs.get(_kToolDock);
+    if (raw is! String) return fallback;
+    final parts = raw.split(':');
+    if (parts.length != 2 || !const {'L', 'R'}.contains(parts[0])) {
+      return fallback;
+    }
+    final y = double.tryParse(parts[1]);
+    if (y == null || !y.isFinite || y < 0 || y > 1) return fallback;
+    return (right: parts[0] == 'R', fraction: y);
+  }
+
+  Future<void> setSessionToolDock(bool right, double fraction) async {
+    if (!fraction.isFinite) return;
+    final y = fraction.clamp(0.0, 1.0).toStringAsFixed(4);
+    await _prefs.setString(_kToolDock, "${right ? 'R' : 'L'}:$y");
+  }
+
   bool get keepScreenOn => _prefs.getBool(_kKeepScreenOn) ?? true;
   Future<void> setKeepScreenOn(bool v) => _prefs.setBool(_kKeepScreenOn, v);
 

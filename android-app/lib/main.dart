@@ -70,6 +70,7 @@ import 'ui/frame.dart';
 import 'ui/me_page.dart';
 import 'ui/web_page.dart';
 import 'ui/settings_page.dart';
+import 'ui/session_tools.dart';
 import 'ui/theme.dart';
 import 'ui/reduced_motion.dart';
 import 'ui/toolbar.dart';
@@ -385,6 +386,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 会话进行态（video-ready 后）才为真：HUD 只在此时可见。
   bool _sessionActive = false;
+  int _sessionViewEpoch = 0;
+  final _sessionTools = GlobalKey<QfSessionToolsState>();
+
+  bool get _showSessionTools =>
+      _sessionActive && _chromeVisible && _slot == AppSlot.devices &&
+      !_devicesShowNative && !_offline && !_reconnecting && !_http404 &&
+      !_splashVisible && !_recoveryCover &&
+      !_rendererRecovery.isRecovering(AppSlot.devices);
 
   /// A-01 后台分级控制器：周期同步＋唤醒信号＋前台会话走同一接线点；
   /// 会话起停与生命周期钩子经它分流（见 _setKeepScreenOnForSession、
@@ -804,6 +813,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 第 2 轮 #5：回前台恢复录像上报、探针恢复常速。
       _sessionLayer.noteResumed();
     } else if (!resumed && wasForeground) {
+      _sessionTools.currentState?.dismiss();
       // B8：切后台暂停看护与登录探针（后台 evaluateJavascript 空转耗电
       // 且排队），退出会话常亮；回前台时重建。
       _watchdog?.stop();
@@ -1059,7 +1069,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// WebView 未就绪时留在列表（fail-open，不弹错）。
   Future<void> _openDeviceSession(DeviceInfo device) async {
     final web = _web;
-    if (web == null) return;
+    if (web == null) {
+      if (mounted) _snack('设备页面尚未就绪，请稍后重试。');
+      return;
+    }
     if (mounted) setState(() => _devicesShowWeb = true);
     try {
       await web.loadUrl(
@@ -1069,7 +1082,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         ),
       );
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted || !identical(web, _web) || !_devicesShowWeb ||
+          _sessionConnecting || _sessionActive) {
+        return;
+      }
+      setState(() => _devicesShowWeb = false);
+      _snack('无法打开设备页面，请重试。');
+    }
   }
 
   /// 第 2 轮 #2：401 单飞登出回调（QfApiClient.onUnauthorized，
@@ -1867,10 +1887,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (_sessionConnecting) {
+      final epoch = _sessionViewEpoch;
       final leave = await _confirmLeaveConnecting();
-      if (leave != true) return;
-      _stopSessionWatcher();
-      _clearKeepScreenOn();
+      if (leave != true || !mounted || epoch != _sessionViewEpoch) return;
+      _exitSessionToDevices();
+      return;
     }
     final can = switch (_slot) {
       AppSlot.home => _homeCanGoBack,
@@ -2060,9 +2081,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 登录逻辑只认控制台根页面（同源、根路径）；好友/论坛/注册等页面不介入。
   bool get _isConsolePage {
     if (kHasTestUrl) return false;
-    final uri = Uri.tryParse(_currentUrl);
-    if (uri == null) return false;
-    return uri.origin == kServerOrigin && (uri.path.isEmpty || uri.path == '/');
+    // 冷启或回前台可能仍是空地址／about:blank；Uri.origin 此时会抛异常。
+    // 复用已有同源根路径判定；无有效源一律不是控制台页。
+    return isConsoleMainFrame(_currentUrl);
   }
 
   /// 主 frame 导航切换时重建本地授权上下文（F-07）：主 frame 离开
@@ -2864,8 +2885,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _stepWaitUntil = null;
     _awaitingRestoreLoad = false;
     _failureSnackShown = false;
+    _sessionViewEpoch++;
+    _preflightFor = null;
+    _preflightBusy = false;
     _stopSessionWatcher();
     _clearKeepScreenOn();
+    if (_fullscreen) unawaited(_toggleFullscreen());
     debugPrint('QFLOGIN manual logout: clearing auth state');
     // 框架复位：落设备槽（登录页所在，SUP-P0-06；此前写回首页槽会把人
     // 晾在空白槽上）、收起顶栏/标签、槽位账本作废（不残留上个账号页面）；
@@ -3131,9 +3156,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _onSessionRouteChanged(String url) {
     final route = parseSessionRoute(url);
     if (route == null) {
-      if (_sessionConnecting || _sessionFailed) {
-        _stopSessionWatcher();
-        _exitSessionCleanup();
+      if (_sessionActive || _sessionConnecting || _sessionFailed ||
+          _reconnecting || _preflightFor != null) {
+        _leaveSessionSurface();
       }
       // 第 2 轮 #2：离开会话路由 → 设备槽回到原生列表（退出会话回列表、
       // 会话失败卡关掉、冷启重载控制台都走这里）。
@@ -3143,7 +3168,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     final nodeid = bareNodeId(route.nodeid);
-    if (_sessionConnecting && _sessionNodeid == nodeid) return;
+    if ((_sessionConnecting || _sessionActive) && _sessionNodeid == nodeid) {
+      return;
+    }
     if (_sessionFailed && _sessionNodeid == nodeid && _sessionCardShowing) {
       return;
     }
@@ -3154,6 +3181,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 不进「正在建立会话…」。通过才启动阶段 watcher；失败按三级分级出卡。
   Future<void> _runPreflight(String nodeid) async {
     if (_preflightBusy && _preflightFor == nodeid) return;
+    final epoch = ++_sessionViewEpoch;
     _preflightBusy = true;
     _preflightFor = nodeid;
     final startedAt = DateTime.now();
@@ -3173,8 +3201,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {
       timedOut = true;
     }
+    if (!mounted || epoch != _sessionViewEpoch) return;
     _preflightBusy = false;
-    if (!mounted) return;
     if (presence?.serverTime != null) {
       _serverClockOffset = presence!.serverTime!.difference(DateTime.now());
       // B22 返修：预检跑过、服务端时间到手后，用服务端时间重算一次
@@ -3204,7 +3232,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 失败时 fail-open（不挡既有 WebView 会话路）；会话地址不在
       // 宣告列表内或列表耗尽时阻断，不建 watcher。
       final gate = await _sessionLayer.checkRelayGate();
-      if (!mounted) return;
+      if (!mounted || epoch != _sessionViewEpoch) return;
       if (gate.blocked) {
         unawaited(
           _sessionLog.log(
@@ -3272,14 +3300,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await existing.rollIfNeeded();
       return;
     }
+    final epoch = _sessionViewEpoch;
     await _reconnectSession?.stop();
+    if (!mounted || epoch != _sessionViewEpoch || !_sessionActive) return;
     // late final：onHandshakeRedo 闭包里要比对 manager 身份（世代守卫），
     // 须先声明再在构造参数里引用（构造完成时才赋值，闭包运行时已就绪）。
     late final ReconnectSession session;
     session = ReconnectSession(
       transport: HttpReconnectTransport(cookieHeader: _consoleCookieHeader),
       onAttempt: (statusText) {
-        if (!mounted) return;
+        if (!mounted || !identical(_reconnectSession, session)) return;
         setState(() {
           _reconnecting = true;
           _reconnectStatus = statusText;
@@ -3300,15 +3330,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // 队列可清（远程输入全在页面内）。
       },
       onRestored: () {
-        if (!mounted) return;
+        if (!mounted || !identical(_reconnectSession, session)) return;
         setState(() {
           _reconnecting = false;
           _reconnectFailure = null;
         });
-        _snack('已恢复连接');
+        _snack('重连流程已继续，请确认画面和输入状态');
       },
       onCredentialFailure: (f) {
-        if (!mounted) return;
+        if (!mounted || !identical(_reconnectSession, session)) return;
         setState(() {
           _reconnecting = false;
           _reconnectFailure = f;
@@ -3436,7 +3466,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 会话进行态一拍性能采样：探针往返耗时＋rAF 帧数记进 tracker，
   /// HUD 与诊断据此刷新；求值 5 秒超时按本拍跳过。
   Future<void> _perfTick() async {
-    if (!mounted || _web == null || !_sessionActive) return;
+    if (!mounted || _web == null || !_sessionActive || !_foreground) return;
+    final epoch = _sessionViewEpoch;
     final sw = Stopwatch()..start();
     try {
       final r = await _web!
@@ -3450,6 +3481,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (decoded is String) s = decoded;
         } catch (_) {}
       }
+      if (!mounted || epoch != _sessionViewEpoch || !_sessionActive || !_foreground) return;
       final reading = SessionProbeReading.parse(s);
       _perfTracker.recordProbe(
         rttMs: sw.elapsedMilliseconds,
@@ -3495,6 +3527,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     SessionProbeReading? reading;
+    final epoch = _sessionViewEpoch;
     // A8：记探针往返耗时（Dart→页面求值一来一回）与 rAF 帧数进 HUD。
     final probeSw = Stopwatch()..start();
     try {
@@ -3502,6 +3535,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .evaluateJavascript(source: kSessionStateJs)
           .timeout(const Duration(seconds: 5));
       probeSw.stop();
+      if (!mounted || epoch != _sessionViewEpoch || !_sessionConnecting) return;
       var s = r?.toString() ?? '';
       if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
         try {
@@ -3517,7 +3551,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {
       reading = null;
     }
-    if (reading != null && mounted && _sessionConnecting) {
+    if (!mounted || epoch != _sessionViewEpoch) return;
+    if (reading != null && _sessionConnecting) {
       _onSessionStageReached(mapSessionProbe(reading));
     }
     if (!_sessionConnecting) return;
@@ -3567,7 +3602,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
         final secs = (elapsedMs / 1000).toStringAsFixed(1);
         _lastSessionSummary =
-            '${_sessionDeviceName ?? _sessionNodeid ?? '设备'} · video-ready · $secs秒 · 成功';
+            '${_sessionDeviceName ?? _sessionNodeid ?? '设备'} · video-ready · $secs秒 · 页面报告画面就绪，远端输入未验证';
         if (mounted) setState(() {});
         // A8：会话进行态关闭双指缩放（远程桌面自带缩放，避免手势抢占）。
         _applySessionZoom(true);
@@ -3694,12 +3729,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// 退出会话回设备列表（失败卡/返回键共用）。
-  void _exitSessionToDevices() {
+  // 会话页自行退出、系统返回和抽屉退出必须走同一收尾。不要把
+  // videoReady 后的 active 漏掉，也不把尝试重连当成一次真正的离开。
+  void _leaveSessionSurface() {
+    _sessionViewEpoch++;
+    _preflightFor = null;
+    _preflightBusy = false;
     _stopSessionWatcher();
     _exitSessionCleanup();
-    // RC-04：显式退出会话即作废票据（退出≠断线，不保留恢复）。
+    _sessionNodeid = null;
+    _sessionDeviceName = null;
+    _devicesShowWeb = false;
+    _perfTracker.reset();
+    if (_fullscreen) unawaited(_toggleFullscreen());
     unawaited(_stopReconnectSession());
+  }
+
+  /// 退出会话回设备列表（失败卡/返回键共用）。
+  void _exitSessionToDevices() {
+    _leaveSessionSurface();
     _web?.loadUrl(urlRequest: URLRequest(url: WebUri(_startUrl)));
     _activateSlot(AppSlot.devices);
   }
@@ -4658,6 +4706,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildSessionTools({required bool imeUp}) {
+    return QfSessionTools(
+      key: _sessionTools,
+      palette: _palette,
+      perf: _perfTracker,
+      fullscreen: _fullscreen,
+      initialDock: _settings?.sessionToolDock ?? (right: true, fraction: .36),
+      onDock: (right, fraction) {
+        unawaited(_settings?.setSessionToolDock(right, fraction)
+            .catchError((Object _) {}));
+      },
+      onFullscreen: _toggleFullscreen,
+      onSampling: () {
+        setState(() {
+          _perfTracker.quality = _perfTracker.quality == SessionQuality.low
+              ? SessionQuality.normal
+              : SessionQuality.low;
+        });
+        unawaited(_applySessionQuality());
+      },
+      onHideKeyboard: imeUp ? _hideSessionKeyboard : null,
+      onLeave: _exitSessionToDevices,
+    );
+  }
+
+  Future<void> _hideSessionKeyboard() async {
+    try {
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    } on PlatformException {
+      if (mounted && _showSessionTools) _snack('请使用系统返回键收起键盘');
+    }
+  }
+
   Future<void> _toggleFullscreen() async {
     final next = !_fullscreen;
     setState(() => _fullscreen = next);
@@ -4891,20 +4972,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // A-07：三档断点＋页面形态集中判定（全 App 只用这里的两个函数，
     // 不要各页面自己算断点）。
     final kind = layoutKindForWidth(MediaQuery.sizeOf(context).width);
-    final form = resolvePageForm(kind, inSession: _fullscreen);
+    final sessionTools = _showSessionTools;
+    // Scaffold 已根据 IME 缩小正文。键盘开启时让出顶/底栏，避免横屏
+    // 只剩几像素；复用原 IndexedStack，绝不重载 WebView 或注入按键。
+    final imeUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final cleanView = _fullscreen || (sessionTools && imeUp);
+    final form = resolvePageForm(kind, inSession: cleanView);
 
     // A-07：返回键接 SystemBackGate——对话框/抽屉先消费（独立路由
     // 天然先于壳处理），再走历史回退，耗尽后走原 _handleSystemBack
     // （页内后退→回设备槽→退出）。
     return SystemBackGate(
       history: _navHistory,
+      onIntercept: () {
+        if (_slot != AppSlot.devices || !_chromeVisible) return false;
+        if (_reconnecting) return true;
+        if (sessionTools) return _sessionTools.currentState?.handleBack() ?? false;
+        if (_sessionConnecting || _sessionFailed) {
+          unawaited(_handleSystemBack());
+          return true;
+        }
+        return false;
+      },
       onFallback: _handleSystemBack,
       child: Scaffold(
         backgroundColor: _palette.pageColor,
         body: SafeArea(
           // 框架在位时顶/底 inset 由顶栏与标签栏自己处理；无框架（登录页）时整页避让
-          top: !_chromeVisible && !_fullscreen,
-          bottom: !_chromeVisible && !_fullscreen,
+          top: (!_chromeVisible || cleanView) && !_fullscreen,
+          bottom: (!_chromeVisible || cleanView) && !_fullscreen,
           child: Stack(
             children: [
               QfAdaptiveShell(
@@ -5263,75 +5359,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     onScrollChanged: (controller, x, y) =>
                                         _onSlotScroll(y),
                                   ),
-                                  // A8：会话进行态性能 HUD（WebView 渲染估算/页面探针
-                                  // 耗时/输入→回显延迟/探针采样，口径见 session_perf.dart；
-                                  // 点「降采样」切档，点「标准采样」切回；半透明小条，不挡远程操作
-                                  // 主区，须真机确认遮挡与可读性）。
-                                  if (_sessionActive)
-                                    Positioned(
-                                      left: 10,
-                                      top: 10,
-                                      child: Material(
-                                        color: Colors.black54,
-                                        borderRadius: BorderRadius.circular(
-                                          QfScale.radiusMd,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                _perfTracker.hudText(),
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: QfScale.fs11,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              // A6：切换字改白色加粗（探针色在浅色桌面上
-                                              // 对比不足）；触摸区包到 44（整条 HUD 高随之 44，
-                                              // 定夺 Android 触控最小 44px）。
-                                              GestureDetector(
-                                                onTap: () {
-                                                  setState(() {
-                                                    _perfTracker.quality =
-                                                        _perfTracker.quality ==
-                                                            SessionQuality.low
-                                                        ? SessionQuality.normal
-                                                        : SessionQuality.low;
-                                                  });
-                                                  unawaited(
-                                                    _applySessionQuality(),
-                                                  );
-                                                },
-                                                child: Container(
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minWidth: 48,
-                                                        minHeight: 48,
-                                                      ),
-                                                  alignment: Alignment.center,
-                                                  child: Text(
-                                                    _perfTracker.quality ==
-                                                            SessionQuality.low
-                                                        ? '标准采样'
-                                                        : '降采样',
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: QfScale.fs11,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
+                                  // 仅真实前台设备槽进入进行态后才挂载。收起时
+                                  // 除工具球本身外，不拦截 WebView 的鼠标与触摸。
+                                  if (sessionTools)
+                                    Positioned.fill(
+                                      child: _buildSessionTools(imeUp: imeUp),
                                     ),
                                   // S-027/R-05：恢复中轻提示（不弹系统对话框、
                                   // 不阻断其它槽）；恢复成功提示消失，失败达上限
@@ -5589,7 +5621,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   onSelect: _activateSlot,
                 ),
               ),
-              if (_fullscreen)
+              if (_fullscreen && !sessionTools)
                 Positioned(
                   right: 14,
                   bottom: 18,
@@ -5630,39 +5662,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     color: Colors.black54,
                     child: SafeArea(
                       child: Center(
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 28),
-                          padding: const EdgeInsets.fromLTRB(26, 30, 26, 26),
-                          decoration: BoxDecoration(
-                            color: _palette.cardColor,
-                            borderRadius: BorderRadius.circular(
-                              QfScale.radiusMd,
+                        child: SingleChildScrollView(
+                          primary: false,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 28),
+                            padding: const EdgeInsets.fromLTRB(26, 30, 26, 26),
+                            decoration: BoxDecoration(
+                              color: _palette.cardColor,
+                              borderRadius: BorderRadius.circular(
+                                QfScale.radiusMd,
+                              ),
+                              border: Border.all(color: _palette.cardBorder),
+                              boxShadow: _palette.cardShadow,
                             ),
-                            border: Border.all(color: _palette.cardBorder),
-                            boxShadow: _palette.cardShadow,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _reconnectStatus.isEmpty
-                                    ? '正在重连…'
-                                    : _reconnectStatus,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _reconnectStatus.isEmpty
+                                      ? '正在重连…'
+                                      : _reconnectStatus,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text('重连期间不接收任何操作，恢复后自动继续。'),
-                              const SizedBox(height: 18),
-                              QfButtonTapTarget(
-                                child: FilledButton(
-                                  onPressed: () => _reconnectSession?.cancel(),
-                                  child: const Text('取消重连'),
+                                const SizedBox(height: 8),
+                                const Text('重连期间不接收任何操作，恢复后自动继续。'),
+                                const SizedBox(height: 18),
+                                QfButtonTapTarget(
+                                  child: FilledButton(
+                                    onPressed: () => _reconnectSession?.cancel(),
+                                    child: const Text('取消重连'),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

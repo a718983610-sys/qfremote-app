@@ -1073,6 +1073,7 @@ const Sess = {
   attemptGen: 0, attemptState: 'idle', clickT0: 0, lastProgressAt: 0, sentinelTimer: null,
   effKind: 'desktop', effVm: 11, morphPrev: null, morphAwaitConfirm: false,
   retryBusy: false, sendGen: 0, sendBusy: false, fsNative: false, fsImmersive: false,
+  fsCtl: null, capUI: null, layers: null, refreshQuality: null,
   lastProbe: '', lastProbeAt: 0, lastConnectedProbeAt: 0, sheetTrigger: null,
 };
 let QF_SESS_CTX = null;
@@ -1106,6 +1107,10 @@ function stopSentinel() {
   if (Sess.sentinelTimer) { clearTimeout(Sess.sentinelTimer); Sess.sentinelTimer = null; }
 }
 function teardownSession(forceDestroy) {
+  if (Sess.fsCtl) Sess.fsCtl.dispose();
+  if (Sess.capUI) Sess.capUI.dispose();
+  if (Sess.layers) Sess.layers.dispose();
+  Sess.fsCtl = Sess.capUI = Sess.layers = Sess.refreshQuality = Sess.sheetTrigger = null;
   Sess.gen++; Sess.attemptGen++; stopSentinel();
   Sess.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
   Sess.timers = [];
@@ -1169,19 +1174,23 @@ function sessStartL5Clients(view) {
   // RC-09：画质探针（RTT/丢包/抖动由探针自身往返实测；decodeLag/pendingFrames
   // 取 FEC 接收器待解块数——帧流在 iframe 内，取不到的观测值不填、不伪造）。
   try {
-    Sess.qualityCtl = QFQualityProbe({
+    const quality = Sess.qualityCtl = QFQualityProbe({
       sessionId, agentId, idr: Sess.idrCtl,
       collect: () => {
         const q = (Sess.fecCtl && Sess.fecCtl.blocks) ? Sess.fecCtl.blocks.size : 0;
         return { pendingFrames: q };
       },
-      onTierChange: (from, to, split) => {
+      onTierChange: (from, to, split, decision) => {
+        if (quality !== Sess.qualityCtl || !Sess.active) return;
         try { setQualityTierUI(to); } catch (e) {}
         try { if (Sess.fecCtl) Sess.fecCtl.resetOnKeyframe(); } catch (e) {} // 清旧参考帧
         try { if (Sess.recCtl) Sess.recCtl.sendEvent({ type: 'quality-change', at: Date.now(), from, to }); } catch (e) {}
-        try { toast(t('quality.autoDown'), 'warn'); } catch (e) {}
+        if (decision && decision.decision === 'downgrade-to' &&
+            QF_QUALITY_TIERS.includes(to) && QF_QUALITY_TIERS.indexOf(to) < QF_QUALITY_TIERS.indexOf(from))
+          toast('网络状态变化，画质策略已下调。', 'warn');
       },
       onBackpressure: (level, action) => {
+        if (quality !== Sess.qualityCtl || !Sess.active) return;
         // 背压执行（QF-QUALITY-1 §5）：L1 降帧率 / L2 降分辨率码率的编码器侧
         // 动作在网页端无法直接执行（画面在 iframe 内）——只记级别、更新画质
         // 行状态，不擅自降档；L3 丢弃到关键帧：清本地参考帧＋受控 IDR。
@@ -1194,6 +1203,7 @@ function sessStartL5Clients(view) {
       },
     });
     Sess.qualityCtl.start();
+    if (Sess.refreshQuality) Sess.refreshQuality();
   } catch (e) {}
   // RC-10：录制控制（sessionId 传桌面会话 id 以便关联；POLICY_OFF 默认不录，
   // 不发事件、不提示）。真实输入/剪贴板/关键帧捕获埋点在上游，待落地后接线。
@@ -1205,6 +1215,7 @@ function sessStartL5Clients(view) {
 function sessStopL5Clients() {
   try { if (Sess.qualityCtl) Sess.qualityCtl.stop(); } catch (e) {}
   Sess.qualityCtl = null;
+  if (Sess.refreshQuality) Sess.refreshQuality();
   try { if (Sess.recCtl && Sess.recCtl.state === 'recording') Sess.recCtl.end().catch(() => {}); } catch (e) {}
   Sess.recCtl = null;
   try { if (Sess.fecCtl) Sess.fecCtl.stop(); } catch (e) {}
@@ -1216,11 +1227,12 @@ function sessStopL5Clients() {
 /* 画质设定行更新（设置抽屉内）：当前档位名＋背压级别。 */
 function setQualityTierUI(tier) {
   const el = document.getElementById('qfQualityTier');
-  if (el) { try { el.textContent = t('quality.tier.' + tier); } catch (e) { el.textContent = tier || ''; } }
+  if (el) el.textContent = QF_QUALITY_TIERS.includes(tier) ?
+    ('策略档位：' + t('quality.tier.' + tier)) : '暂无可确认的画质策略';
 }
 function setQualityBpUI(level, action) {
   const el = document.getElementById('qfQualityBp');
-  if (el) el.textContent = level ? ('背压 ' + level + (action ? ' · ' + action : '')) : '';
+  if (el) el.textContent = level ? (' · 网络压力 ' + level + (action ? ' · 建议：' + action : '')) : '';
 }
 
 /* ---------- presence 预检与阶段文案（W-01/W-02/W-12 共用） ---------- */
@@ -1402,19 +1414,9 @@ function openSession(kind, ctx) {
 }
 
 function sessionMarkup(name, kind) {
-  const capLive = capBridgeLive();
-  const capRows = QF_CAP_DEFS.map(c => {
-    const on = sessCapOn(c.key);
-    const hasPref = typeof sessCaps()[c.key] === 'boolean';
-    // X-12（2026-11-14 Q1(a) 新口径）：桥死期开关仍可操作、只记偏好，不置
-    // aria-disabled（该属性与可点击矛盾）；aria-checked 反映已记录偏好，
-    // 无记录偏好且桥死期时 aria-checked 为 false（不以 def 回落为 ON）；
-    // 能力状态由状态文本另行表达：live 时「已开启/已关闭」，死期有记录偏好
-    // 时「已记录偏好、能力未接入」，死期无记录偏好时 plain「未接入」。
-    const capTxt = capLive ? (on ? '已开启' : '已关闭') : (hasPref ? '已记录偏好、能力未接入' : '未接入');
-    const ariaChecked = (capLive || hasPref) ? on : false;
-    return `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span class="sv-opt__s${capLive && on ? ' sv-opt__s--ok' : ''}">${capTxt}</span><button class="sv-opt__k" data-cap="${c.key}" role="switch" aria-checked="${ariaChecked ? 'true' : 'false'}" aria-label="${esc(c.name)}开关"></button></div></li>`;
-  }).join('');
+  const capRows = QF_CAP_DEFS.map(c =>
+    `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span id="qfCap-${c.key}" class="sv-opt__s" role="status">状态未确认</span><button class="sv-opt__k" data-cap="${c.key}" role="switch" aria-checked="false" aria-describedby="qfCap-${c.key}" aria-label="${esc(c.name)}偏好"></button></div></li>`
+  ).join('');
   return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-morph="${kind}" data-fs="false">
     <header class="sv-bar"><div class="sv-bar__inner">
       <button class="sv-iconbtn" data-act="back" aria-label="返回设备详情（会先确认是否断开）" title="返回设备详情（会先确认是否断开）">${ic('back')}</button>
@@ -1442,7 +1444,7 @@ function sessionMarkup(name, kind) {
         </ol>
       </div>
       <div class="sv-strip" id="qfStrip" hidden><span class="sv-strip__spin"></span><span class="sv-strip__txt" id="qfStripTxt">连接中断，正在自动重连…</span></div>
-      <div class="sv-mask" id="qfMask" hidden><div class="sv-card">
+      <div class="sv-mask" id="qfMask" role="alertdialog" aria-modal="true" aria-labelledby="qfMaskT" aria-describedby="qfMaskD" tabindex="-1" hidden><div class="sv-card">
         <h2 class="sv-card__t" id="qfMaskT">无法建立会话</h2>
         <p class="sv-card__d" id="qfMaskD"></p>
         <p class="sv-mask-meta" id="qfMaskMeta"></p>
@@ -1500,17 +1502,19 @@ function sessionMarkup(name, kind) {
       <div class="sv-sheet__grab"></div>
       <div class="sv-sheet__h"><div class="sv-sheet__hd"><h3 class="sv-sheet__ttl" id="qfSetTtl">设定</h3></div><button class="sv-sheet__x" data-close="qfScrimSettings" aria-label="关闭">${ic('x')}</button></div>
       <div class="sv-sheet__b">
-        <p class="sv-sheet__lbl">终端键盘</p>
-        <ul class="sv-opts">
+        <p class="sv-sheet__lbl" id="qfKbHeading">终端键盘</p>
+        <ul class="sv-opts" role="radiogroup" aria-labelledby="qfKbHeading">
           <li><button class="sv-opt" data-kbmode="auto" role="radio" aria-checked="${Sess.kbMode !== 'manual'}"><span class="sv-opt__ic">${ic('keyboard')}</span><span class="sv-opt__tx"><span class="sv-opt__n">自动弹出</span><span class="sv-opt__d">点输入行即唤起键盘</span></span><span class="sv-opt__r"></span></button></li>
           <li><button class="sv-opt" data-kbmode="manual" role="radio" aria-checked="${Sess.kbMode === 'manual'}"><span class="sv-opt__ic">${ic('keyboard')}</span><span class="sv-opt__tx"><span class="sv-opt__n">仅点按召唤</span><span class="sv-opt__d">点键盘按钮才唤起，输入行键盘钮实底常亮</span></span><span class="sv-opt__r"></span></button></li>
         </ul>
-        <p class="sv-sheet__lbl">${capLive ? '会话能力（全部保留，按新样式重排）' : '会话能力（未接入，仅记录偏好）'}</p>
-        <ul class="sv-opts">${capRows}</ul>
-        <p class="sv-sheet__lbl">画质</p>
-        <p class="sv-sheet__sub"><span id="qfQualityTier">${t('quality.tier.balanced')}</span><span id="qfQualityBp"></span></p>
-        <button class="sv-btn" id="qfQualityUpgrade">${t('quality.upgrade')}</button>
-        <p class="sv-sheet__sub">网络差时自动降档，恢复后需手动升档；升档须最近 20 秒网络持续健康。</p>
+        <p class="sv-sheet__lbl" id="qfCapHeading">会话能力</p>
+        <ul class="sv-opts" aria-labelledby="qfCapHeading">${capRows}</ul>
+        <p class="sv-sheet__lbl">画质策略</p>
+        <p class="sv-sheet__sub" role="status"><span id="qfQualityTier">暂无可确认的画质策略</span><span id="qfQualityBp"></span></p>
+        <button class="sv-btn" id="qfQualityUpgrade" disabled>申请提升画质档位</button>
+        <p class="sv-sheet__sub">升档需网络持续健康 20 秒。策略档位不是实测分辨率或帧率。</p>
+        <p class="sv-sheet__lbl">浏览器操作</p>
+        <p class="sv-sheet__sub">全屏不可用时改用页面内沉浸模式。按 Esc 或点退出按钮返回，不会断开。系统和浏览器保留的快捷键可能仍在本机生效。</p>
       </div>
     </div></div>
     <div class="sv-scrim" id="qfScrimConfirm" data-open="false" hidden><div class="sv-sheet" role="dialog" aria-modal="true" aria-labelledby="qfCfTtl">
@@ -1525,34 +1529,107 @@ function sessionMarkup(name, kind) {
   </div></div>`;
 }
 function sessCaps() {
-  try { return JSON.parse(localStorage.getItem('qfSessCaps') || '{}'); } catch (e) { return {}; }
+  try {
+    const saved = JSON.parse(localStorage.getItem('qfSessCaps') || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch (e) { return {}; }
 }
-function sessCapOn(key) {
-  const c = sessCaps();
-  if (typeof c[key] === 'boolean') return c[key];
-  const d = QF_CAP_DEFS.find(x => x.key === key);
-  return d ? d.def : false;
+function saveSessionPreference(key, on) {
+  try {
+    const prefs = sessCaps();
+    prefs[key] = on;
+    localStorage.setItem('qfSessCaps', JSON.stringify(prefs));
+    return sessCaps()[key] === on;
+  } catch (e) { return false; }
 }
-/* 能力驱动桥：优先引擎未来钩子 QFCap(key,on)；其次原生设定对话框控件（选择器映射
-   待翻牌日按 phase-0 SELECTORS 纪律实捕后填 QF_CAP_NATIVE_MAP）；都不可用时仅记录
-   本地偏好，不假报已生效（DS P1-2）：桥死期状态字三态——有记录偏好时
-   「已记录偏好、能力未接入」，无记录偏好时「未接入」；桥活期为「已开启／已关闭」。 */
-const QF_CAP_NATIVE_MAP = {};
-/* 桥接实况（静态判定）：映射表为空期间桥死期，能力行按有无记录偏好分
-   「已记录偏好、能力未接入」／「未接入」两档展示；开关点击时死期只记偏好
-   （状态字改「已记录偏好、能力未接入」），活期以 sessApplyCap 的真实返回
-   值决定是否翻转状态字（回 false 时不翻、不改、不记）。 */
-function capBridgeLive() { try { const w = Sess.frame && Sess.frame.contentWindow; if (w && typeof w.QFCap === 'function') return true; } catch (e) {} return Object.keys(QF_CAP_NATIVE_MAP).length > 0; }
+/* RC13: the presence of a bridge is not an acknowledgement. No guessed
+   selectors, synthetic clicks, new commands or automatic preference replay. */
+function capBridgeLive() {
+  try { return typeof Sess.frame?.contentWindow?.QFCap === 'function'; }
+  catch (e) { return false; }
+}
 function sessApplyCap(key, on) {
-  // RC13 三态：'applied' 生效 / 'unsupported' 未接入 / 'failed' 桥在但执行失败
+  const outcome = r => r === true ? 'applied' : r === false ? 'failed' : 'unconfirmed';
   try {
     const w = Sess.frame && Sess.frame.contentWindow;
-    if (w && typeof w.QFCap === 'function') { const r = w.QFCap(key, on); return r === false ? 'failed' : 'applied'; }
-    const doc = Sess.frame && Sess.frame.contentDocument;
-    const sel = QF_CAP_NATIVE_MAP[key];
-    if (doc && sel) { const el = doc.querySelector(sel); if (el) { el.click(); return 'applied'; } return 'failed'; }
+    if (!w || typeof w.QFCap !== 'function') return 'unsupported';
+    const r = w.QFCap(key, on);
+    return r && typeof r.then === 'function' ?
+      Promise.resolve(r).then(outcome, () => 'failed') : outcome(r);
   } catch (e) { return 'failed'; }
-  return 'unsupported';
+}
+function capStatus(live, saved) {
+  if (live) return saved ? '已存偏好，效果未确认' : '状态未确认';
+  return saved ? '已记录偏好、能力未接入' : '未接入';
+}
+function wireCapSettings(root) {
+  const controls = Array.from(root.querySelectorAll('[data-cap]'));
+  const heading = root.querySelector('#qfCapHeading');
+  const requests = new Map();
+  let frame, nav, live;
+  function paint(o, label, confirmed) {
+    const chip = o.parentElement.querySelector('.sv-opt__s');
+    chip.textContent = label;
+    chip.classList.toggle('sv-opt__s--ok', !!confirmed);
+  }
+  function refresh(force) {
+    const available = capBridgeLive();
+    if (!force && frame === Sess.frame && nav === QF_PRE.navGen && live === available) return;
+    frame = Sess.frame; nav = QF_PRE.navGen; live = available;
+    heading.textContent = live ? '会话能力（以逐项回执为准）' : '会话能力（未接入，仅记录偏好）';
+    const prefs = sessCaps();
+    for (const o of controls) {
+      const saved = prefs[o.dataset.cap];
+      clearTimeout(requests.get(o));
+      requests.delete(o);
+      o.disabled = false;
+      o.removeAttribute('aria-busy');
+      o.setAttribute('aria-checked', String(saved === true));
+      paint(o, capStatus(live, typeof saved === 'boolean'));
+    }
+  }
+  refresh(true);
+  for (const o of controls) o.onclick = () => {
+    if (root !== Sess.root || !Sess.active || requests.has(o)) return;
+    refresh(false);
+    const key = o.dataset.cap, on = o.getAttribute('aria-checked') !== 'true';
+    const applied = sessApplyCap(key, on);
+    const complete = result => {
+      if (result === 'applied') {
+        o.setAttribute('aria-checked', String(on));
+        paint(o, on ? '已开启' : '已关闭', on);
+        if (!saveSessionPreference(key, on)) toast('会话已确认，但浏览器没有保存偏好。', 'warn');
+      } else if (result === 'unsupported') {
+        if (saveSessionPreference(key, on)) {
+          o.setAttribute('aria-checked', String(on));
+          paint(o, capStatus(false, true));
+        } else paint(o, '未接入，偏好保存失败');
+      } else {
+        paint(o, result === 'failed' ? '未生效，请重试' : '未收到确认');
+      }
+    };
+    if (!applied || typeof applied.then !== 'function') { complete(applied); return; }
+    o.disabled = true;
+    o.setAttribute('aria-busy', 'true');
+    paint(o, '等待确认');
+    const settle = result => {
+      if (requests.get(o) !== timer) return;
+      clearTimeout(timer);
+      requests.delete(o);
+      if (root !== Sess.root || !Sess.active || !o.isConnected) return;
+      o.disabled = false;
+      o.removeAttribute('aria-busy');
+      if (frame !== Sess.frame || nav !== QF_PRE.navGen || live !== capBridgeLive()) {
+        refresh(true);
+        return;
+      }
+      complete(result);
+    };
+    const timer = setTimeout(() => settle('unconfirmed'), 8000);
+    requests.set(o, timer);
+    applied.then(settle, () => settle('failed'));
+  };
+  return { refresh, dispose() { requests.forEach(t => clearTimeout(t)); requests.clear(); } };
 }
 
 /* ---------- 会话视图 ---------- */
@@ -1726,6 +1803,8 @@ async function buildSessionFrame(view, preflightResult) {
   f.id = 'qfFrame'; f.title = '远程画面'; f.setAttribute('aria-label', '远程画面');
   f.removeAttribute('aria-hidden'); f.tabIndex = 0;
   Sess.frame = f; Sess.adopted = true;
+  if (Sess.layers) Sess.layers.sync();
+  if (Sess.capUI) Sess.capUI.refresh(true);
   /* 顶层 URL 规范化：本会话路由应恒为当前会话（防引擎内部历史回卷，条 12） */
   try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
   syncSessionFrameGeometry();
@@ -1747,6 +1826,7 @@ function onFrameLoad(view, gen) {
   // 直接调用方传的世代——复用分支同步调用时 gen 即当前 Sess.gen）。
   if (gen != null && gen !== Sess.gen) return;
   if (!Sess.active) return;
+  if (Sess.capUI) Sess.capUI.refresh(true);
   injectFrameGuard();
   injectFrameReady(); // §5.1：往框内插 ready 探针脚本（同源才插得进，跨域降级见该函数）
   if (Sess.stage === 'iframe-attach') setStage(view, 'iframe-load');
@@ -1969,10 +2049,8 @@ function startSentinel(view) {
       if (now - Sess.t0 > 30000) { failStage(view, 'TIMEOUT', 'connecting'); return; }
     } else if (Sess.state === 'connected') {
       if (p === 'lost') { setLost(view); return; }
-      /* UX 连接质量：无延迟/帧率实测数据，已连接只示中性徽章（不用绿色
-         冒充质量良好）；探针非 connected 超 1.5 秒即示「画面确认中」不假绿。 */
-      if (p === 'connected') { Sess.lastConnectedProbeAt = now; setBadge(view, '', '已连接'); }
-      else if (Sess.lastConnectedProbeAt && now - Sess.lastConnectedProbeAt > 1500) setBadge(view, 'retry', '画面确认中');
+      // A status sample is not proof of decoded motion or actual remote input.
+      updateSessionReadiness(view, p, sessInputReady(), now);
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
         if (!Sess.blankSince) Sess.blankSince = now;
@@ -2046,9 +2124,15 @@ function probeFrame() {
   if (desk || doc.querySelector('#p11')) return 'binding';
   return 'blank';
 }
+function updateSessionReadiness(view, probe, available, now) {
+  const sample = Sess.sm && Sess.sm.observe(probe, { inputReady: available }, now);
+  if (sample && sample.healthy) setBadge(view, '', '会话已连接');
+  else setBadge(view, 'retry', probe === 'connected' && !available ? '输入待确认' : '画面确认中');
+}
 function setBadge(view, kind, txt) {
   const b = $('#qfBadge', view); if (!b) return;
   b.className = 'sv-badge' + (kind ? ' sv-badge--' + kind : '');
+  b.title = txt === '会话已连接' ? '会话信号已确认，连接质量未知，实际画面和输入效果仍需核实。' : txt;
   const t = $('#qfBadgeTxt', view); if (t) t.textContent = txt;
 }
 function setConnected(view) {
@@ -2074,8 +2158,7 @@ function setConnected(view) {
   }
   const c = $('#qfConnecting', view); if (c) c.hidden = true;
   const s = $('#qfStrip', view); if (s) s.hidden = true;
-  setBadge(view, '', '已连接');
-  const bd = $('#qfBadge', view); if (bd) bd.title = '已连接（连接质量未知：暂无延迟/帧率数据，不以绿色冒充良好）';
+  setBadge(view, '', '会话已连接');
   /* L5 客户端启动：IDR join、画质探针、FEC 接收器、录制（RC-03/09/10）。 */
   try { sessStartL5Clients(view); } catch (e) {}
   if (Sess.name) { try { localStorage.setItem('qfLastSessionDevice', Sess.name); } catch (e) {} }
@@ -2164,7 +2247,7 @@ function showSessionMask(view, code, r) {
   if (/^(FAIL|TIMEOUT)/.test(code)) { Sess.lastFailCode = code; Sess.lastFailNodeid = Sess.nodeid; Sess.lastFailVm = Sess.vm; }
   if (code === 'REJECT') {
     T.textContent = '无法建立会话';
-    D.textContent = '你没有这台设备的远程控制权限，请联系设备管理员为你开通。';
+    D.textContent = '会话请求未获确认，请核对登录状态和设备授权。';
     if (back) back.className = 'sv-btn sv-btn--primary';
     if (retry) retry.className = 'sv-btn';
   } else if (code === 'OFFLINE') {
@@ -2197,7 +2280,7 @@ function showSessionMask(view, code, r) {
     const secs = (r && typeof r.elapsedMs === 'number') ? Math.round(r.elapsedMs / 1000) : null;
     const stageCn = { 'iframe-attach': '加载会话框', 'iframe-load': '加载控制台页面', 'webapp-ready': '启动控制台', 'peer-connecting': '连接设备', 'video-ready': '建立画面通道', 'input-ready': '确认输入可用', preflight: '检查设备在线状态' }[stageName] || '建立连接';
     T.textContent = '连接超时';
-    D.textContent = '在「' + stageCn + '」阶段等待' + (secs != null ? '超过 ' + secs + ' 秒' : '') + '仍未完成'
+    D.textContent = '「' + stageCn + '」尚未完成' + (secs != null ? '（本次连接累计 ' + secs + ' 秒）' : '')
       + (code === 'TIMEOUT_PEER_CONNECTING' ? '：设备可能离线或 agent 未响应，请确认设备在线后重试。' : '，请检查网络后重试。')
       + '（诊断码：' + code + '）';
     if (compat) compat.hidden = false;
@@ -2225,7 +2308,7 @@ function showSessionMask(view, code, r) {
     D.textContent = (detail.length ? detail.join('，') + '。' : '') + '请检查网络与设备状态后重试。（诊断码：FAIL）';
     if (compat) compat.hidden = false;
   }
-  /* C §2.5 错误页：错误码＋发生时间＋会话 ID＋已尝试步骤（真实计数，不编） */
+  /* C §2.5：仅记录可核实的错误与步骤，不把设备标识当作会话 ID 复制。 */
   const meta = $('#qfMaskMeta', view);
   if (meta) {
     const d = new Date();
@@ -2234,9 +2317,11 @@ function showSessionMask(view, code, r) {
     if (r && typeof r.connectN === 'number') tried.push('已尝试连接 ' + r.connectN + ' 次');
     if (r && r.reloaded) tried.push('已自动重载 1 次');
     if (r && r.stage) tried.push('卡在「' + (r.stage || '') + '」阶段');
-    meta.textContent = '错误码 ' + code + ' · 发生时间 ' + ts + ' · 会话 ID ' + (Sess.nodeid || '—') + (tried.length ? ' · ' + tried.join('；') : '');
+    meta.textContent = '错误码 ' + code + ' · 发生时间 ' + ts + (tried.length ? ' · ' + tried.join('；') : '');
   }
+  if (Sess._anySheetOpen && Sess._anySheetOpen()) Sess._closeAllSheets();
   m.hidden = false;
+  if (!document.querySelector('#modalRoot .mask')) m.focus({ preventScroll: true });
 }
 
 /* ---------- 会话内交互 ---------- */
@@ -2262,10 +2347,43 @@ function wireSession(view) {
   const closeAllSheets = () => SCRIMS.forEach(s => closeSheet(s));
   const anySheetOpen = () => SCRIMS.some(s => { const el = document.getElementById(s); return el && el.dataset.open === 'true'; });
   Sess._closeAllSheets = closeAllSheets; Sess._anySheetOpen = anySheetOpen;
+  // The active iframe is a body sibling: a dialog inside the viewer cannot
+  // trap its focus by itself. Release only inert attributes this layer owns.
+  let blockedFrame = null;
+  const restoreFrame = () => {
+    if (blockedFrame) blockedFrame.removeAttribute('inert');
+    blockedFrame = null;
+  };
+  const syncLayers = () => {
+    const frame = Sess.frame;
+    const mask = root.querySelector('#qfMask');
+    const cover = anySheetOpen() || (mask && !mask.hidden) || document.querySelector('#modalRoot .mask');
+    if (frame !== blockedFrame || !cover) restoreFrame();
+    if (cover && frame && !frame.hasAttribute('inert')) {
+      frame.setAttribute('inert', '');
+      blockedFrame = frame;
+    }
+  };
+  const layerObserver = new MutationObserver(syncLayers);
+  const modal = document.getElementById('modalRoot');
+  if (modal) layerObserver.observe(modal, { childList: true });
+  layerObserver.observe(root, { subtree: true, attributes: true, attributeFilter: ['hidden', 'data-open'] });
+  Sess.layers = { sync: syncLayers, dispose() { layerObserver.disconnect(); restoreFrame(); } };
+  sessOn(window, 'beforeunload', e => {
+    if (!Sess.active || Sess.root !== root || !['connecting', 'connected', 'lost'].includes(Sess.state)) return;
+    // Native confirmation depends on prior interaction and browser policy.
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  Sess.capUI = wireCapSettings(root);
   root.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeSheet(b.getAttribute('data-close')));
   root.querySelectorAll('.sv-seg__btn').forEach(b => b.onclick = () => setMorph(view, b.getAttribute('data-morph')));
   const act = (n) => root.querySelector('[data-act="' + n + '"]');
-  act('settings').onclick = () => openSheet('qfScrimSettings');
+  act('settings').onclick = () => {
+    Sess.capUI.refresh(false);
+    refreshQuality();
+    openSheet('qfScrimSettings');
+  };
   act('send-to-phone').onclick = () => { resetSendSheet(view); openSheet('qfScrimSend'); };
   act('fullscreen').onclick = () => setFs(view, root.dataset.fs !== 'true');
   act('exit-fullscreen').onclick = () => setFs(view, false);
@@ -2275,18 +2393,39 @@ function wireSession(view) {
   /* RC-09 手动升档（QF-QUALITY-1 §4.2）：仅在健康时可点，拒绝时展示服务端
      code 对应的原因；升档后 10s 观察窗内被降回记一次乒乓（服务端判定）。 */
   const qUp = $('#qfQualityUpgrade', view);
-  if (qUp) qUp.onclick = async () => {
-    if (!Sess.qualityCtl) { toast(t('quality.noHealthWindow'), 'warn'); return; }
+  function refreshQuality() {
+    const ctl = Sess.qualityCtl;
+    qUp.disabled = !ctl || !ctl.running || qUp.hasAttribute('aria-busy');
+    setQualityTierUI(ctl && ctl.running && ctl.tier);
+    if (!ctl || !ctl.running) setQualityBpUI('');
+  }
+  Sess.refreshQuality = refreshQuality;
+  refreshQuality();
+  qUp.onclick = async () => {
+    const ctl = Sess.qualityCtl;
+    if (!ctl || !ctl.running || qUp.disabled) return;
+    const previous = ctl.tier;
     qUp.disabled = true;
+    qUp.setAttribute('aria-busy', 'true');
     try {
-      const r = await Sess.qualityCtl.upgrade();
-      if (r && r.ok) { setQualityTierUI(Sess.qualityCtl.tier); toast(t('quality.upgraded'), 'ok'); }
-      else if (r) {
-        const msg = { AT_TOP: t('quality.atTop'), NOT_HEALTHY: t('quality.notHealthy'), NO_HEALTH_WINDOW: t('quality.noHealthWindow'), PINGPONG_COOLDOWN: t('quality.pingpong') }[r.code];
-        toast(msg || (r.msg || r.code || ''), 'warn');
+      const r = await ctl.upgrade();
+      if (root !== Sess.root || ctl !== Sess.qualityCtl || !ctl.running) return;
+      if (r && r.ok === true && r.decision === 'upgrade-to' && r.decisionId &&
+          r.to === ctl.tier && QF_QUALITY_TIERS.includes(previous) &&
+          QF_QUALITY_TIERS.indexOf(ctl.tier) > QF_QUALITY_TIERS.indexOf(previous)) {
+        toast('画质策略已升档，实际清晰度以画面为准。', 'info');
+      } else {
+        const msg = { AT_TOP: t('quality.atTop'), NOT_HEALTHY: t('quality.notHealthy'),
+          NO_HEALTH_WINDOW: t('quality.noHealthWindow'), PINGPONG_COOLDOWN: t('quality.pingpong'),
+          NETWORK_ERROR: '网络异常，未能确认升档。', L5_UNAVAILABLE: '画质服务暂不可用。' }[r && r.code];
+        toast(msg || '未收到有效的画质升档确认。', 'warn');
       }
-    } catch (e) { toast(t('quality.noHealthWindow'), 'warn'); }
-    qUp.disabled = false;
+    } catch (e) {
+      if (root === Sess.root && ctl === Sess.qualityCtl) toast('画质请求失败，请稍后再试。', 'warn');
+    } finally {
+      qUp.removeAttribute('aria-busy');
+      if (root === Sess.root) refreshQuality();
+    }
   };
   /* MOBILE-FIX 2026-11-14（F-02）：mask-back（失败遮罩里的“返回设备详情”）
      保持直接退出，不另弹确认——它是显式安全出口：遮罩只在会话未能建立时
@@ -2298,7 +2437,7 @@ function wireSession(view) {
   if (copyLog) copyLog.onclick = async () => {
     const meta = $('#qfMaskMeta', view);
     const txt = 'QFRemote 诊断日志\n' + (meta ? meta.textContent : '') + '\n' + ($('#qfMaskD', view) ? $('#qfMaskD', view).textContent : '');
-    try { await navigator.clipboard.writeText(txt); toast('诊断日志已复制，包含会话 ID 与错误码。', 'ok'); /* C §5.1 */
+    try { await navigator.clipboard.writeText(txt); toast('诊断日志已复制，包含错误码与发生时间。', 'ok'); /* C §5.1 */
     } catch (e) { toast('复制失败，请手动记录错误码。', 'warn'); }
   };
   act('compat').onclick = () => {
@@ -2312,37 +2451,11 @@ function wireSession(view) {
   /* 设定：终端键盘二选项（DS2 §1.3/§4.3；[data-kb="manual"] 机制，D-11） */
   root.querySelectorAll('[data-kbmode]').forEach(o => o.onclick = () => {
     Sess.kbMode = o.getAttribute('data-kbmode');
-    try { localStorage.setItem('qfKbMode', Sess.kbMode); } catch (e) {}
+    try { localStorage.setItem('qfKbMode', Sess.kbMode); } catch (e) { toast('键盘偏好仅在本次会话生效。', 'info'); }
     root.querySelectorAll('[data-kbmode]').forEach(x => x.setAttribute('aria-checked', x === o ? 'true' : 'false'));
     updateKbBtn(view);
   });
   updateKbBtn(view);
-  /* 设定：能力开关（偏好持久化＋驱动桥尝试）。DS P1-2：先问驱动桥；
-桥未接入时只记偏好，状态字示「已记录偏好、能力未接入」，绝不置「已开启/已关闭」生效态；
-桥已接入时 sessApplyCap 返回 false 不翻 aria-checked、不改状态字、不记偏好。 */
-  root.querySelectorAll('[data-cap]').forEach(o => o.onclick = () => {
-    const key = o.getAttribute('data-cap');
-    const on = o.getAttribute('aria-checked') !== 'true';
-    // X-12（2026-11-14 Q1(a)）：桥未接入时只记偏好，aria-checked 反映已记录
-    // 偏好故随之翻转，状态 chip 改为「已记录偏好、能力未接入」（去掉 --ok 类），
-    // 并 toast 明示暂不生效。
-    if (!capBridgeLive()) {
-      const c0 = sessCaps(); c0[key] = on;
-      try { localStorage.setItem('qfSessCaps', JSON.stringify(c0)); } catch (e) {}
-      o.setAttribute('aria-checked', on ? 'true' : 'false');
-      const chip0 = o.parentElement.querySelector('.sv-opt__s');
-      if (chip0) { chip0.textContent = '已记录偏好、能力未接入'; chip0.classList.remove('sv-opt__s--ok'); }
-      toast('该能力尚未接入引擎，开关仅记录偏好，暂不生效。', 'info');
-      return;
-    }
-    const applied = sessApplyCap(key, on);
-    if (applied !== 'applied') { toast(applied === 'failed' ? '该能力生效失败，请重连后再试。' : '该能力尚未接入引擎，开关仅记录偏好，暂不生效。', 'warn'); return; } // RC13
-    o.setAttribute('aria-checked', on ? 'true' : 'false');
-    const c = sessCaps(); c[key] = on;
-    try { localStorage.setItem('qfSessCaps', JSON.stringify(c)); } catch (e) {}
-    const chip = o.parentElement.querySelector('.sv-opt__s');
-    if (chip) { chip.textContent = on ? '已开启' : '已关闭'; chip.classList.toggle('sv-opt__s--ok', on); }
-  });
   /* 终端输入行（bp-form 820 以下、终端形态显示；DS2 §4.3 软键盘 dvh 锁高在下方视口监听） */
   const form = $('#qfInput', view), field = $('#qfInputField', view);
   field.addEventListener('compositionstart', () => { field._qfComposing = true; });
@@ -2367,13 +2480,7 @@ function wireSession(view) {
       history.pushState({ qfSessTrap: 1 }, '', '#session/' + encodeURIComponent(Sess.name || Sess.nodeid));
     } else { Sess.trapArmed = false; exitSession(); }
   });
-  sessOn(document, 'fullscreenchange', () => {
-    if (!Sess.active) return;
-    Sess.fsNative = !!document.fullscreenElement;
-    root.dataset.fs = (Sess.fsNative || Sess.fsImmersive) ? 'true' : 'false';
-    sessDelay(() => syncSessionFrameGeometry(), 60);
-    syncFsBtn(view);
-  });
+  Sess.fsCtl = wireSessionFullscreen(view);
   sessOn(window, 'resize', () => { syncSessionFrameGeometry(); applyMorphChrome(view); });
   sessOn(window, 'orientationchange', () => sessDelay(() => { syncSessionFrameGeometry(); applyMorphChrome(view); }, 120));
   /* §5.1：webapp-ready 探针消息监听（验 source 与 origin，见 onWebappReadyMessage）；
@@ -2384,8 +2491,9 @@ function wireSession(view) {
     // RC15：全局 modal 在上层时先交全局层，远控 sheet 不抢 Escape/Tab（3.0 单层 modal 以 #modalRoot 内容判定）
     const modalRoot = document.getElementById('modalRoot');
     if (modalRoot && modalRoot.querySelector('.mask')) return;
-    if (e.key === 'Tab' && anySheetOpen()) {
-      const open = SCRIMS.map(id => document.getElementById(id)).find(el => el && el.dataset.open === 'true');
+    const errorLayer = root.querySelector('#qfMask:not([hidden])');
+    if (e.key === 'Tab' && (anySheetOpen() || errorLayer)) {
+      const open = SCRIMS.map(id => document.getElementById(id)).find(el => el && el.dataset.open === 'true') || errorLayer;
       if (open) {
         const items = Array.from(open.querySelectorAll('button:not([disabled]),input:not([disabled]),select,textarea,a[href]')).filter(el => el.offsetParent !== null);
         if (items.length) {
@@ -2398,7 +2506,7 @@ function wireSession(view) {
     }
     if (e.key !== 'Escape') return;
     if (anySheetOpen()) { closeAllSheets(); return; }
-    if (root.dataset.fs === 'true') setFs(view, false);
+    if (root.dataset.fs === 'true' || Sess.fsCtl.pending()) setFs(view, false);
   });
   /* 软键盘弹出时以 visualViewport 高度锁定会话层（dvh 锁高，DS2 §4.3） */
   if (window.visualViewport) {
@@ -2425,7 +2533,7 @@ function sessionBackChain(view) {
     if (c && c.dataset.open === 'true') { Sess._closeAllSheets(); return true; }
     Sess._closeAllSheets(); return true;
   }
-  if (Sess.root && Sess.root.dataset.fs === 'true') { setFs(view, false); return true; }
+  if (Sess.root && (Sess.root.dataset.fs === 'true' || Sess.fsCtl?.pending())) { setFs(view, false); return true; }
   const c = document.getElementById('qfScrimConfirm');
   if (c) { /* UX-10/31：返回链开确认框与点断开钮同文案/同默认焦点 */
     const ttl = document.getElementById('qfCfTtl'), go = document.getElementById('qfDiscGo'), lst = document.getElementById('qfDiscList'), sub = document.getElementById('qfCfSub');
@@ -2493,31 +2601,112 @@ function exitSession(toList) {
   startSessionPreheat();
 }
 function syncFsBtn(view) {
-  const b = view && view.querySelector('[data-act="fullscreen"]'); if (!b) return;
-  const on = !!(Sess.root && Sess.root.dataset.fs === 'true');
-  b.setAttribute('aria-pressed', on ? 'true' : 'false');
-  b.setAttribute('aria-label', on ? '退出全屏（不断开连接）' : '全屏显示（不断开连接）');
-  b.title = on ? '退出全屏（不断开连接）' : '全屏显示（不断开连接）';
+  const button = view.querySelector('[data-act="fullscreen"]');
+  const exit = view.querySelector('[data-act="exit-fullscreen"]');
+  const on = Sess.root.dataset.fs === 'true';
+  const label = Sess.fsImmersive ? '退出沉浸模式' : '退出全屏';
+  button.setAttribute('aria-pressed', String(on));
+  button.title = (on ? label : '全屏显示') + '（不断开连接）';
+  button.setAttribute('aria-label', button.title);
+  exit.setAttribute('aria-label', label);
+  exit.title = label;
+}
+/* RC10. The preheated iframe remains a sibling of the shell under <body>:
+   moving or cloning it would reload the session. Fullscreen their common host,
+   never the transparent viewer by itself. Only release requests we own. */
+function wireSessionFullscreen(view) {
+  const root = Sess.root, host = document.documentElement;
+  const toggle = root.querySelector('[data-act="fullscreen"]');
+  const exit = root.querySelector('[data-act="exit-fullscreen"]');
+  const mobile = window.matchMedia('(max-width:600px)');
+  let owned = false, entering = false, leaving = false, wanted = false;
+  let returnTo = null, disposed = false;
+  const current = () => !disposed && Sess.active && Sess.root === root && root.isConnected;
+  const native = () => owned && document.fullscreenElement === host;
+  const focus = el => { if (el && el.isConnected) el.focus({ preventScroll: true }); };
+  function paint(immersive) {
+    if (!current()) return;
+    const previous = root.dataset.fs === 'true';
+    Sess.fsNative = native();
+    Sess.fsImmersive = !Sess.fsNative && immersive;
+    const on = Sess.fsNative || Sess.fsImmersive;
+    root.dataset.fs = String(on);
+    syncFsBtn(view);
+    if (on && !previous && document.activeElement !== Sess.frame) focus(mobile.matches ? exit : toggle);
+    if (!on && previous) {
+      if (document.activeElement !== Sess.frame && !Sess._anySheetOpen()) {
+        focus(returnTo && returnTo.isConnected && returnTo.getClientRects().length ? returnTo : toggle);
+      }
+      returnTo = null;
+    }
+    syncSessionFrameGeometry();
+    sessDelay(syncSessionFrameGeometry, 60);
+  }
+  function leave() {
+    wanted = false;
+    if (!native()) {
+      if (!entering) owned = false;
+      paint(false);
+      return;
+    }
+    if (leaving) return;
+    leaving = true;
+    const settle = () => {
+      leaving = false;
+      if (!native()) owned = false;
+      if (!current()) return;
+      paint(false);
+      if (native()) toast('浏览器尚未退出全屏，请再试一次或按 Esc。', 'warn');
+    };
+    try { Promise.resolve(document.exitFullscreen()).then(settle, settle); }
+    catch (e) { settle(); }
+  }
+  function enter() {
+    if (!current() || entering || leaving || root.dataset.fs === 'true') return;
+    wanted = true;
+    returnTo = root.contains(document.activeElement) ? document.activeElement : toggle;
+    if (document.fullscreenElement || !host.requestFullscreen || !document.exitFullscreen || document.fullscreenEnabled === false) {
+      paint(true);
+      toast('当前使用应用内沉浸模式，可用退出按钮返回。', 'info');
+      return;
+    }
+    owned = entering = true;
+    const settle = () => {
+      entering = false;
+      if (!current() || !wanted) {
+        // A late resolution may only undo this request, not another viewer's.
+        if (native() && !(Sess.root && Sess.root !== root && Sess.fsCtl && Sess.fsCtl.owns())) leave();
+        else owned = false;
+        return;
+      }
+      if (native()) { paint(false); return; }
+      owned = false;
+      paint(true);
+      toast('原生全屏未开启，已切换为应用内沉浸模式。', 'info');
+    };
+    try { Promise.resolve(host.requestFullscreen()).then(settle, settle); }
+    catch (e) { settle(); }
+  }
+  sessOn(document, 'fullscreenchange', () => {
+    if (!current() || !owned) return;
+    if (native()) {
+      if (wanted) paint(false); else leave();
+    } else if (!entering || Sess.fsNative) {
+      owned = wanted = false;
+      paint(false);
+    }
+  });
+  sessOn(window, 'resize', () => {
+    if (!current() || root.dataset.fs !== 'true') return;
+    const active = document.activeElement;
+    if (active === toggle || active === exit || active === document.body) focus(mobile.matches ? exit : toggle);
+  });
+  return { enter, leave, owns: () => owned, pending: () => entering && wanted,
+    dispose() { disposed = true; leave(); } };
 }
 function setFs(view, on) {
-  const root = Sess.root; if (!root) return;
-  // RC10：原生全屏对 root（工具栏同层可见），失败/不支持回退应用内沉浸，dataset.fs 只示有效状态
-  if (!on) {
-    Sess.fsImmersive = false;
-    if (document.fullscreenElement) { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); }
-    Sess.fsNative = false; root.dataset.fs = 'false';
-    sessDelay(() => syncSessionFrameGeometry(), 60);
-    return;
-  }
-  const enterImmersive = () => { Sess.fsImmersive = true; Sess.fsNative = false; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); };
-  syncFsBtn(view);
-  try {
-    if (!root.requestFullscreen) { enterImmersive(); toast('当前浏览器不支持原生全屏，已进入沉浸模式，可用退出按钮返回。', 'info'); return; }
-    const pr = root.requestFullscreen();
-    if (pr && pr.then) pr.then(() => { Sess.fsNative = true; Sess.fsImmersive = false; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); })
-      .catch(() => { enterImmersive(); toast('原生全屏被拒绝，已进入沉浸模式，可用退出按钮返回。', 'info'); });
-    else { Sess.fsNative = true; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); }
-  } catch (e) { enterImmersive(); }
+  if (!Sess.fsCtl || !view || !view.contains(Sess.root)) return;
+  if (on) Sess.fsCtl.enter(); else Sess.fsCtl.leave();
 }
 function applyMorphChrome(view, focusOnce) {
   const form = $('#qfInput', view);

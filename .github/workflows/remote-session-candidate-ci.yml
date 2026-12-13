@@ -1,0 +1,44 @@
+name: Remote session candidate compile and offline test
+on:
+  push:
+    branches: ['fix/laojiang-remote-session-table-20261213']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apple:
+    uses: ./.github/workflows/ios-build.yml
+  android:
+    uses: ./.github/workflows/android-apk-unsigned.yml
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - working-directory: windows
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - working-directory: windows
+        run: |
+          node --check main.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/session-wiring-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/desktop-chrome-test.js
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - working-directory: server/webapp/tests
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false && npm test
+      - name: Local browser session regression, no product accounts
+        working-directory: server/webapp/tests
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/playwright test session-host.spec.mjs shell-layout.spec.mjs --workers=2

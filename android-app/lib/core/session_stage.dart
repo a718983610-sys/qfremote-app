@@ -79,18 +79,32 @@ String bareNodeId(String nodeid) =>
 /// 会话状态探针脚本（兜底读数；网页侧 qfSessionStage handler 就绪时优先
 /// 用 handler 打点，本脚本只作 handler 未就绪时的 1 秒轮询）。
 /// 回传 JSON 字符串：frameExists/frameReady(QF_PRE.ready)/winReady
-/// (QF_PRE.winReady)/sessState/deskStatus/canvasW/canvasH/fps。
-/// fps 口径（A8）：顶层文档 requestAnimationFrame 自上拍以来的计数，
-/// 即 WebView 渲染帧率估算，不是中继出帧率；首拍为 0（计数器刚启动）。
+/// (QF_PRE.winReady)/sessState/deskStatus/canvasW/canvasH/rafCount/sampleMs。
+/// 顶层 WebView 的帧计数与单调时钟同拍取样。首拍、后台恢复和长间隔
+/// 都只建立新基准，不把 2 秒档的帧数冒充每秒帧率。
 const String kSessionStateJs = r'''(function () {
-  var out = {frameExists:false, frameReady:false, winReady:false, sessState:'', deskStatus:'', canvasW:0, canvasH:0, fps:0};
+  var out = {frameExists:false, frameReady:false, winReady:false, sessState:'', deskStatus:'', canvasW:0, canvasH:0};
   try {
     var fc = window.__qfFps;
-    if (!fc) {
-      fc = window.__qfFps = {n:0};
-      (function loop(){ fc.n++; requestAnimationFrame(loop); })();
+    var now = performance.now();
+    if (document.hidden || typeof requestAnimationFrame !== 'function') {
+      window.__qfFps = null;
+    } else if (!fc || !fc.running) {
+      fc = window.__qfFps = {n:0, at:now, running:true};
+      requestAnimationFrame(function loop() {
+        if (window.__qfFps !== fc || document.hidden || performance.now() - fc.at > 5000) {
+          fc.running = false;
+          return;
+        }
+        fc.n++;
+        requestAnimationFrame(loop);
+      });
+    } else if (now > fc.at && now - fc.at <= 5000) {
+      out.rafCount = fc.n;
+      out.sampleMs = now - fc.at;
     }
-    out.fps = fc.n; fc.n = 0;
+    if (fc) { fc.n = 0; fc.at = now; }
+  } catch (e) {}
   try {
     var pre = window.QF_PRE || null;
     if (pre) { out.frameExists = !!pre.frame; out.frameReady = !!pre.ready; out.winReady = !!pre.winReady; }
@@ -124,8 +138,16 @@ class SessionProbeReading {
   final int canvasW;
   final int canvasH;
 
-  /// 最近一拍 rAF 帧数（WebView 渲染帧率估算，见 kSessionStateJs）。
-  final int fps;
+  /// 顶层页面的 rAF 估值，不是远端出帧率。没有有效样本时不显示 0。
+  final int? fps;
+
+  static int? _estimateFps(Object? count, Object? sampleMs) {
+    if (count is! int || count < 0 || sampleMs is! num ||
+        !sampleMs.isFinite || sampleMs < 100 || sampleMs > 5000) {
+      return null;
+    }
+    return (count * 1000.0 / sampleMs).round();
+  }
 
   const SessionProbeReading({
     required this.frameExists,
@@ -135,7 +157,7 @@ class SessionProbeReading {
     required this.deskStatus,
     required this.canvasW,
     required this.canvasH,
-    this.fps = 0,
+    this.fps,
   });
 
   static SessionProbeReading? parse(String raw) {
@@ -155,7 +177,7 @@ class SessionProbeReading {
         deskStatus: v['deskStatus'] is String ? v['deskStatus'] as String : '',
         canvasW: v['canvasW'] is int ? v['canvasW'] as int : 0,
         canvasH: v['canvasH'] is int ? v['canvasH'] as int : 0,
-        fps: v['fps'] is int ? v['fps'] as int : 0,
+        fps: _estimateFps(v['rafCount'], v['sampleMs']),
       );
     } catch (_) {
       return null;
