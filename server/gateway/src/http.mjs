@@ -9,8 +9,12 @@ export const TOOLS = Object.freeze([
   { name: 'computer_status', description: '读取当前会话四层状态。', inputSchema: objectSchema({ sessionId: text }, ['sessionId']) },
   { name: 'computer_reconnect', description: '有界重建连接，不重放旧输入。', inputSchema: objectSchema({ sessionId: text }, ['sessionId']) },
   { name: 'computer_close', description: '结束当前控制连接，不撤销授权关系。', inputSchema: objectSchema({ sessionId: text }, ['sessionId']) },
-  ...['click', 'input', 'elevate', 'reboot'].map(action => ({ name: `computer_${action}`, description: `仅合成设备控制 ${action}；不提供管理 API。`,
-    inputSchema: objectSchema({ sessionId: text, requestId: text, arguments: objectSchema(action === 'click' ? { x: { type: 'integer' }, y: { type: 'integer' } } : action === 'input' ? { text } : {}, action === 'click' ? ['x', 'y'] : action === 'input' ? ['text'] : []) }, ['sessionId', 'requestId', 'arguments']) }))
+  ...['click', 'input', 'elevate', 'reboot', 'drag', 'clipboard_set', 'clipboard_get'].map(action => ({ name: `computer_${action}`, description: `仅合成设备控制 ${action}；不提供管理 API。`,
+    inputSchema: objectSchema({ sessionId: text, requestId: text, arguments: objectSchema(
+      action === 'click' ? { x: { type: 'integer' }, y: { type: 'integer' } }
+      : action === 'input' || action === 'clipboard_set' ? { text }
+      : action === 'drag' ? { fromX: { type: 'integer' }, fromY: { type: 'integer' }, toX: { type: 'integer' }, toY: { type: 'integer' }, button: text, steps: { type: 'integer' } }
+      : {}, action === 'click' ? ['x', 'y'] : action === 'input' || action === 'clipboard_set' ? ['text'] : action === 'drag' ? ['fromX', 'fromY', 'toX', 'toY'] : []) }, ['sessionId', 'requestId', 'arguments']) }))
 ]);
 async function body(req) {
   let size = 0, chunks = [];

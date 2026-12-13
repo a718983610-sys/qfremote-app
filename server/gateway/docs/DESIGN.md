@@ -23,3 +23,8 @@ REST + MCP JSON-RPC tools 子集，协议适配不授予新权限，MCP与REST�
 ## 已知输入边界
 
 包外MANIFEST.md未随消息提供；三份依据身份已核对3/3。02为核读注记，03为节选，全文缺失不得外推。OPS-09与authorize四态、会员权益分配、GAP-D接口/原生提权/真实设备、跨进程分布式幂等、生产OAuth/TLS/审计外锚均留合入前清单，不在本包自行定稿。
+
+## 补改线3 增补（2026-12-13，基准 integration10 @1c444aa）
+
+- API即权限衔接：Gateway 可选注入 entitlement（PE1 authorize 四态 EntitlementGate）；注入后 connect/action 派发前过门，DENY/UNKNOWN/UNAVAILABLE fail-closed 零派发，ALLOW 审计留痕；未注入保持合成原型行为。凭证校验仍是唯一门、门后零二次确认（confirmationRequired 恒 false），撤权/停用/封禁逐次校验即断。
+- 控制语义新增 drag/clipboard_set/clipboard_get（原生拖拽+双向纯文本剪贴板进 API/MCP 面，工具数 8→11）；音频采集/播放真机 NOT_RUN，不进动作面防假报。真实 PE1 引擎接线、真实 Bridge/设备仍属合入前资格步骤，未声称完成。
