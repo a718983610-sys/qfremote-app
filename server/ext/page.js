@@ -81,6 +81,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <a href="#bans" data-nav="bans">封禁台账</a>
     <a href="#devices" data-nav="devices">设备异常<span class="cnt" id="cnt-devices" style="display:none"></span></a>
     <a href="#support" data-nav="support">客服收件箱<span class="cnt" id="cnt-support" style="display:none"></span></a>
+    <a href="#forum" data-nav="forum">论坛禁言<span class="cnt" id="cnt-forum" style="display:none"></span></a>
     <a href="#api" data-nav="api">站长 API</a>
   </div></nav>
   </div></div>
@@ -185,6 +186,14 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <h2>付款订单审核</h2>
     <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即发钥；二审由站长核对实际到账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
     <div id="payOrders"><p class="empty">正在加载…</p></div>
+  </div>
+  </section>
+
+  <section class="view" data-view="forum">
+  <div class="card">
+    <h2>论坛禁言管理</h2>
+    <p class="hint">与论坛同一队列同一数据源。解除禁言只清禁言状态，30 天内驳回计数保留，再被驳回梯度会重新禁言；账号解封不自动清除论坛禁言。待审帖子与评论请在论坛审核队列处理。</p>
+    <div id="forumMute"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -897,6 +906,33 @@ loadUsers();
 loadAppeals();
 loadProfileAppeals();
 loadSupportInbox();
+/* 论坛禁言原生入口（2026-12-13 补改线5）：先经 SSO 建立论坛站长会话，
+   再读同一队列 /api/forum/admin/queue 的 muted，解封调同一 /admin/mute。 */
+function loadForumMute(){
+  api('/api/forum/sso-token', {}).then(function(so){
+    var p = (so && so.loginPath) ? api(so.loginPath) : Promise.resolve(null);
+    return p.then(function(){ return api('/api/forum/admin/queue'); });
+  }).then(function(r){
+    if (!r || r.ok === false || !Array.isArray(r.muted)) { failBox('forumMute', (r && r.msg) || '禁言名单加载失败，请重试，不要当作无人禁言。', loadForumMute); return; }
+    setPill('forum', r.muted.length);
+    if (!r.muted.length) { $('forumMute').innerHTML = '<p class="empty">当前无人被禁言。</p>'; return; }
+    $('forumMute').innerHTML = r.muted.map(function(m){
+      var until = m.permanent ? '永久禁言' : ('禁言到 ' + (m.until ? new Date(m.until).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—'));
+      return '<div class="row"><div class="who"><div class="name">' + esc(m.user) + '</div><div class="meta">30 天驳回 ' + esc(m.rejects30d) + ' 次 · ' + esc(until) + '</div></div><button class="btn" data-unmute="' + esc(m.user) + '">解除禁言</button></div>';
+    }).join('');
+    var btns = $('forumMute').querySelectorAll('[data-unmute]');
+    for (var i = 0; i < btns.length; i++) btns[i].onclick = function(){
+      var u = this.getAttribute('data-unmute');
+      showModal('解除论坛禁言', '确定解除账号 ' + u + ' 的论坛禁言吗？只清禁言状态，30 天内驳回计数保留。', { okText: '解除禁言', onOk: function(){
+        api('/api/forum/admin/mute', { username: u, mode: 'clear' }).then(function(r2){
+          if (r2 && r2.ok) { toast('已解除禁言：' + u); loadForumMute(); }
+          else toast((r2 && r2.msg) || '解除未成功，请稍后再试。');
+        }).catch(function(){ toast('解除未成功，请稍后再试。'); });
+      }});
+    };
+  }).catch(function(){ failBox('forumMute', '禁言名单加载失败，请重试，不要当作无人禁言。', loadForumMute); });
+}
+loadForumMute();
 loadLicense();
 loadGenerated();
 loadPayOrders();
@@ -905,7 +941,7 @@ loadAssistantApi();
 /* 分视图路由（站长 2026-10-26 13:25 令：功能拆开，一个页面只放一个功能）：
    hash 决定当前视图，刷新与直达都落在本视图；兼容旧锚点——控制台内嵌站长页
    跳转所用的 #users / #lic-user / #lic-overview / #payOrders / #appeals 在此映射。 */
-var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'api': 'api', 'assistantApi': 'api' };
+var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'forum': 'forum', 'forumMute': 'forum', 'api': 'api', 'assistantApi': 'api' };
 function applyView(){
   var h = (location.hash || '').replace(/^#/, '');
   var v = VIEW_ALIAS[h] || 'users';

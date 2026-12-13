@@ -6489,11 +6489,32 @@ Views.admin = async function (view, param, seq) {
       ${rowHtml('key', '生成密钥（不绑账号）', '生成不绑账号的密钥串，复制交付对方，首个兑换的账号即归属', '__admin', 'genkey')}
       ${rowHtml('shield', '封禁与冻结台账', '含设备封禁与异常登录复核', '__admin', 'lic-overview')}</div>
     <div class="card"><h3>内容与服务审核</h3>
-      ${rowHtml('forum', '论坛审核', '待审帖子与评论、禁言管理（与论坛同一队列）', 'forum')}
+      ${rowHtml('forum', '论坛审核', '待审帖子与评论（与论坛同一队列）；禁言解封见下方原生入口', 'forum')}
       ${rowHtml('headset', '客服收件箱', '人工工单回复与关闭', 'support')}
-      ${rowHtml('cart', '订单台账', '订单号全局唯一登记，一号一钥', '__admin', 'payOrders')}</div></div>
+      ${rowHtml('cart', '订单台账', '订单号全局唯一登记，一号一钥', '__admin', 'payOrders')}
+      ${rowHtml('shield', '登录申诉', '冻结/封禁申诉裁定', '__admin', 'appeals')}
+      ${rowHtml('users', '换绑申诉', '换绑设备申诉裁定', '__admin', 'rebind')}
+      ${rowHtml('shield', '设备异常', '异常登录待复核', '__admin', 'devices')}
+      ${rowHtml('users', '资料申诉', '昵称/头像审核申诉裁定', '__admin', 'orders')}
+      ${rowHtml('key', '站长 API', '助手令牌与事件队列', '__admin', 'api')}</div></div>
+    <div class="card"><h3>论坛禁言管理（原生入口）</h3><p class="text-sub fs-13x5">与论坛同一队列同一数据源；解除禁言只清禁言状态，30 天内驳回计数保留，再被驳回梯度会重新禁言。账号解封不自动清除论坛禁言。</p><div id="admForumMute"><div class="skel sk-h60"></div></div></div>
     <div class="note err">危险操作口径：封禁、回收密钥等操作执行前二次确认，执行后在台账留痕，界面可查。界面用词统一使用「封禁」。</div>`;
   box.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => { const g = el.getAttribute('data-go'); if (g === '__admin') { const an = el.getAttribute('data-anchor'); location.href = '/admin' + (an ? '#' + an : ''); } else { navigate(g); } }));
+  /* 论坛解禁原生入口（2026-12-13 补改线5）：站长管理内直接看禁言名单并解封，
+     不再只跳转论坛页。数据源＝论坛 /admin/queue 的 muted（同一队列），
+     解封调同一 /admin/mute {mode:'clear'}；先经 SSO 建立论坛站长会话。 */
+  const paintMute = async () => {
+    const el = $('#admForumMute', box); if (!el) return;
+    await forumEnsureSession();
+    if (!el.isConnected || S.route.name !== 'admin') return;
+    const q = await api('/api/forum/admin/queue', { retry: false });
+    if (!el.isConnected || S.route.name !== 'admin') return;
+    if (q.status !== 200 || !q.json || q.json.ok === false) { el.innerHTML = '<div class="statebox"><b>禁言名单加载失败</b><p>' + esc((q.json && q.json.msg) || '论坛管理队列暂时不可用，请刷新重试，不要当作无人禁言。') + '</p><button class="btn sm" id="admMuteRetry">重新加载</button></div>'; const rb = $('#admMuteRetry', el); if (rb) rb.onclick = paintMute; return; }
+    const muted = (q.json.muted || []).filter(Boolean);
+    el.innerHTML = muted.length ? muted.map(m => `<div class="row"><span class="tile">${ic('shield')}</span><span><b>${esc(m.user || '')}</b><small>30 天驳回 ${esc(String(m.rejects30d == null ? '—' : m.rejects30d))} 次 · ${m.permanent ? '永久禁言' : '禁言到 ' + (m.until ? fmtDate(m.until) : '—')}</small></span><button class="btn sm" data-unmute="${esc(m.user || '')}">解除禁言</button></div>`).join('') : '<div class="statebox"><b>当前无人被禁言</b><p>论坛梯度禁言出现时将列在这里，可直接解除。</p></div>';
+    el.querySelectorAll('[data-unmute]').forEach(b => b.onclick = () => { const u = b.getAttribute('data-unmute'); confirmModal('解除论坛禁言', '确定解除账号 ' + u + ' 的论坛禁言吗？只清禁言状态，30 天内驳回计数保留。', '解除禁言', async () => { const r = await forumFetch('/api/forum/admin/mute', { method: 'POST', json: { username: u, mode: 'clear' } }); if (r.json && r.json.ok) { toast('已解除禁言：' + u, 'ok'); paintMute(); } else toast((r.json && r.json.msg) || '解除未成功，请稍后再试。', 'err'); }); });
+  };
+  paintMute();
 };
 
 /* 走查/调试钩子（只暴露无副作用的界面动作） */
