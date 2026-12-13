@@ -54,6 +54,55 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('窄宽双倍字号：长设备名与状态纵排且行仍可点', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const name = '办公室长名称测试设备一二三四五六七八九十';
+    const detail = '测试设备系统版本';
+    DeviceInfo? tapped;
+    final vm = await pumpList(
+      tester,
+      seed: const [
+        DeviceInfo(nodeId: 'fixture-row', name: name, os: detail, online: true),
+      ],
+      onOpenDevice: (device) => tapped = device,
+    );
+    addTearDown(vm.dispose);
+    await tester.pumpAndSettle();
+    final title = find.text(name);
+    final subtitle = find.text(detail);
+    final status = find.text('在线');
+    expect(MediaQuery.textScalerOf(tester.element(title)).scale(16), 32);
+    expect(tester.getRect(subtitle).bottom, lessThanOrEqualTo(tester.getRect(status).top));
+    expect(tester.getRect(title).right, lessThanOrEqualTo(320));
+    expect(tester.getRect(status).right, lessThanOrEqualTo(320));
+    await tester.ensureVisible(status);
+    await tester.pumpAndSettle();
+    expect(status.hitTestable(), findsOneWidget);
+    await tester.tap(status);
+    await tester.pump();
+    expect(tapped?.nodeId, 'fixture-row');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('宽屏标准字号：设备状态仍位于名称右侧', (tester) async {
+    tester.view.physicalSize = const Size(800, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final vm = await pumpList(tester, seed: const [
+      DeviceInfo(nodeId: 'fixture-wide', name: '测试设备', online: false),
+    ]);
+    addTearDown(vm.dispose);
+    await tester.pumpAndSettle();
+    final row = tester.widget<ListTile>(find.byType(ListTile));
+    expect(row.trailing, isNotNull);
+    expect(find.text('离线'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('空态点“立即同步”触发 refresh', (tester) async {
     var calls = 0;
     final vm = await pumpList(tester, fetcher: _CountingSource(() => calls++));
