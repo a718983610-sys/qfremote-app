@@ -691,6 +691,37 @@ async function setLockBit(username, locking, opts) {
   const out = await enqueueOp(() => runMcdbOp(locking ? 'freeze' : 'unfreeze', String(username).toLowerCase(), opts.adminOverride ? { adminOverride: true } : undefined));
   return Object.assign({}, out, { via: 'mcdb' });
 }
+// 强制下线回执文案（X2 第七轮 §2 末修复）：已做动作与未确认结果分开
+// 呈现。executeClaimForceLogout 内部三步（撤销已知 xid、清本站会话、
+// 在线网页 WS 关闭推送）任一步未确认，文案不得宣称「已强制下线」：
+// webPush.pushed=false（推送失败/护栏跳过）、closed-restore-unconfirmed
+// （已推送关闭但权限位恢复未确认）、already-locked（未执行关闭推送）
+// 与顶层 error/null 均如实报未确认。detail 只透传内部代码，异常原文
+// （可能含服务器路径）不进文案。
+function forceLogoutFeedback(exec) {
+  if (!exec || exec.error) {
+    return '注意：强制下线未确认完成，已登录会话可能仍可用，请重试收回或封禁。';
+  }
+  const done = '已撤销已知登录凭证 ' + (Number(exec.revokedXids) || 0) + ' 条、清除本站会话 ' + (Number(exec.extSessionsCleared) || 0) + ' 条';
+  const wp = exec.webPush || {};
+  const detail = /^[a-z0-9][a-z0-9-]{0,63}$/.test(String(wp.detail || '')) ? String(wp.detail) : '原因未明';
+  if (wp.pushed === true && wp.detail === 'closed-and-restored') {
+    return done + '，并已推送关闭在线网页会话、账号权限位已恢复。';
+  }
+  if (wp.pushed === true && wp.detail === 'closed-restore-unconfirmed') {
+    return done + '，并已推送关闭在线网页会话；但账号权限位恢复未确认（可能仍处于锁定状态），请核查后重试恢复。';
+  }
+  if (wp.pushed === true && wp.detail === 'already-locked') {
+    return done + '；在线账号已处于锁定状态，未执行关闭推送，已登录网页会话的最终状态未确认。';
+  }
+  if (wp.pushed === true) {
+    return done + '，并已推送关闭在线网页会话（' + detail + '）；账号权限位恢复状态未确认，请核查。';
+  }
+  if (wp.detail === 'skipped-guarded-admin') {
+    return done + '；在线网页会话关闭推送因护栏跳过，已登录网页会话可能仍可用，未确认下线。';
+  }
+  return done + '；但在线网页会话关闭推送未成功（' + detail + '），已登录网页会话可能仍可用，未确认下线，请重试收回或封禁。';
+}
 // 领取成功后的强制下线执行（三路同步落地，结果只写服务日志与响应，
 // 许可台账的完整事件已由许可核心在领取落盘时记下，不在此另起事件）：
 async function executeClaimForceLogout(fromUser) {
@@ -2948,7 +2979,7 @@ const server = http.createServer(async (req, res) => {
           const gateAfterClaim = lic.forceLogoutState ? lic.forceLogoutState(out.from, Date.now()) : null;
           if (gateAfterClaim) {
             try { fl = await executeClaimForceLogout(out.from); } catch (e) { log({ ev: 'transfer-force-logout-error', target: out.from, err: String((e && e.message) || e) }); }
-            return sendJson(res, 200, Object.assign({}, out, { forceLogoutExec: fl, msg: '领取成功，密钥已转入您的账号，原主人一侧该密钥已失效，其在线会话已强制下线。登录后在软件端重新绑定即可使用。' }));
+            return sendJson(res, 200, Object.assign({}, out, { forceLogoutExec: fl, msg: '领取成功，密钥已转入您的账号，原主人一侧该密钥已失效。' + forceLogoutFeedback(fl) + '登录后在软件端重新绑定即可使用。' }));
           }
           return sendJson(res, 200, Object.assign({}, out, { forceLogoutExec: { skipped: 'sender-retains-other-valid-key' }, msg: '领取成功，密钥已转入您的账号，原主人一侧该密钥已失效。登录后在软件端重新绑定即可使用。' }));
         }
@@ -3918,7 +3949,7 @@ const server = http.createServer(async (req, res) => {
         // 回执带释放名额数：与台账 key-admin-reclaimed 的 releasedSlots 同源
         // （同为逐钥 releasedSlots 之和，C-05 口径），站长在回执即可核对。
         const relTot = r.reclaimed.reduce((a, x) => ({ pc: a.pc + ((x.releasedSlots && x.releasedSlots.pc) || 0), mobile: a.mobile + ((x.releasedSlots && x.releasedSlots.mobile) || 0) }), { pc: 0, mobile: 0 });
-        const flTxt = forceLogoutExec && !forceLogoutExec.error ? '已强制下线已登录会话。' : '注意：强制下线未成功（' + ((forceLogoutExec && forceLogoutExec.error) || '原因未明') + '），已登录会话可能仍可用，请重试收回或封禁。';
+        const flTxt = forceLogoutFeedback(forceLogoutExec);
         const trialTxt = r.trialEnded ? '试用已同步结束。' : '';
         const proTxt = r.proUntil ? 'Pro 独立权益仍在（至 ' + new Date(r.proUntil).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) + '），未随普通密钥收回清零。' : '';
         return sendJson(res, 200, { ok: true, msg: '已收回「' + username + '」名下的 ' + r.reclaimed.length + ' 把密钥，立即失效，账号回到未激活状态。' + trialTxt + flTxt + proTxt + '释放设备名额：电脑 ' + relTot.pc + ' · 手机 ' + relTot.mobile + '。', reclaimed: r.reclaimed, trialEnded: !!r.trialEnded, proUntil: r.proUntil || null, forceLogoutExec });
@@ -4358,4 +4389,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned };
+module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned, forceLogoutFeedback };
