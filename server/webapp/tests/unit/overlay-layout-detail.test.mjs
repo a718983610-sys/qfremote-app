@@ -39,3 +39,16 @@ test('compact action groups and account popup do not inherit a tiny chip width',
   assert.match(css, /\.acctmenu\{[^}]*width:max-content;[^}]*min-width:min\(196px,calc\(100vw/);
   assert.match(css, /\.row \.ops\{margin-left:0;min-width:0;max-width:100%\}/);
 });
+
+test('overlay lifecycle: cancel both toast timers and close only the owning modal', () => {
+  const ui = readFileSync(join(dir, assetFile(dir, 'qf-ui.js')), 'utf8');
+  assert.match(ui, /clearTimeout\(el\._toastTimer\);\s*clearTimeout\(el\._toastRemoveTimer\)/);
+  assert.match(ui, /close: \(\) => closeModal\(id\)/);
+  assert.match(ui, /e\.defaultPrevented \|\| e\.key !== 'Tab' \|\| !drawerOpen \|\| _modalStack\.length/);
+  assert.match(css, /@media\(max-width:760px\) and \(max-height:480px\)\{\s*\.drawer\{overflow-y:auto/);
+});
+
+test('recovery surface long messages and actions wrap', () => {
+  assert.match(css, /\.statebox\{min-width:0;overflow-wrap:anywhere\}/);
+  assert.match(css, /\.statebox \.btn\{max-width:100%;white-space:normal;overflow-wrap:anywhere\}/);
+});

@@ -62,10 +62,14 @@
   button:active { background:var(--press-ov); transform: scale(.985); }
   button.primary { background:var(--brand); color:var(--on-brand); border-color:var(--brand); }
   button.primary:hover { background:var(--brand-press); }
+  .stage .nm { min-width:0; overflow-wrap:anywhere; }
+  .stage .st { color:var(--text-2); }
+  .note { color:var(--text-2); }
+  .timeout .acts { flex-wrap:wrap; }
 </style>
 </head>
-<body>
-  <div class="col">
+<body class="qf-status-surface">
+  <div class="col qf-status-content">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <div class="name">QFRemote</div>
     <div class="bar" role="progressbar" aria-label="正在启动"><i></i></div>

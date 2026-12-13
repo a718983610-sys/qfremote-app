@@ -260,3 +260,14 @@ select:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
 html.reduced-motion *, html.reduced-motion *::before, html.reduced-motion *::after {
   animation: none !important; transition: none !important;
 }
+
+/* Shared status surfaces: center when space permits, scroll from the top when not.
+   Applies only to the explicitly opted-in standalone status pages. */
+html:has(> body.qf-status-surface) { height:100%; overflow-y:auto; }
+body.qf-status-surface { box-sizing:border-box; height:auto; min-height:100%; overflow:visible;
+  padding:16px; display:flex; flex-direction:column; justify-content:flex-start; align-items:center; }
+body.qf-status-surface > .qf-status-content { flex:none; box-sizing:border-box;
+  max-width:100%; min-width:0; margin-block:auto; overflow-wrap:anywhere; }
+body.qf-status-surface .acts { flex-wrap:wrap; max-width:100%; }
+body.qf-status-surface .acts > * { box-sizing:border-box; min-height:36px; height:auto;
+  max-width:100%; padding-block:6px; white-space:normal; overflow-wrap:anywhere; }

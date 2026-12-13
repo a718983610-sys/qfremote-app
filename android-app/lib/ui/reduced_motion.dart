@@ -394,7 +394,9 @@ class QfStageLoading extends StatelessWidget {
         ],
         if (onRetry != null || onCopyLog != null) ...[
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               if (onRetry != null)
                 QfButtonTapTarget(
@@ -403,9 +405,7 @@ class QfStageLoading extends StatelessWidget {
                     child: const Text('重试'),
                   ),
                 ),
-              if (onRetry != null && onCopyLog != null)
-                const SizedBox(width: 8),
-              if (onCopyLog != null)
+               if (onCopyLog != null)
                 QfButtonTapTarget(
                   child: TextButton(
                     onPressed: onCopyLog,

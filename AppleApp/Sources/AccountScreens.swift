@@ -174,6 +174,7 @@ private struct RegisterPanel: View {
 /// 未登录只提示先登录（不建单、不展示可付款二维码）；与网页 Views.purchase 同口径。
 struct PurchasePanel: View {
     @EnvironmentObject var model: AccountPresentation
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedPlan = "d30"
     @State private var method: PayMethod = .wechat
     @State private var busy = false
@@ -213,10 +214,19 @@ struct PurchasePanel: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selectedPlan == plan.id ? .isSelected : [])
             }
-            Picker("支付方式", selection: $method) {
-                ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    Picker("支付方式", selection: $method) {
+                        ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                } else {
+                    Picker("支付方式", selection: $method) {
+                        ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
-            .pickerStyle(.segmented)
             .onChange(of: method) { newMethod in
                 // 已建单后切换方式走 continue 沿用原订单（与网页同口径）。
                 guard signedIn, let order = current?.order, order.isPendingPay else { return }
@@ -230,10 +240,16 @@ struct PurchasePanel: View {
             if let current { orderCard(current) }
             if signedIn {
                 Divider()
-                HStack {
-                    Text("我的订单").font(.subheadline.bold())
-                    Spacer()
-                    Button("刷新") { Task { await loadOrders() } }.disabled(busy)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text("我的订单").font(.subheadline.bold()).fixedSize()
+                        Spacer(minLength: 12)
+                        Button("刷新") { Task { await loadOrders() } }.disabled(busy).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("我的订单").font(.subheadline.bold())
+                        Button("刷新") { Task { await loadOrders() } }.disabled(busy)
+                    }
                 }
                 Text("待支付订单可在 15 分钟内继续支付，超时自动取消。")
                     .font(.footnote).foregroundStyle(.secondary)

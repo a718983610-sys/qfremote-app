@@ -55,10 +55,16 @@
   .btn.secondary { background:var(--bg2); color:var(--text-1); border:1px solid var(--line); }
   .btn.secondary:hover { background:var(--sel-ov); }
   .foot { font-size:12px; line-height:18px; color:var(--text-2); margin-top:16px; }
+  .kv .v { overflow:visible; overflow-wrap:anywhere; }
+  @media(max-width:420px) {
+    .card { padding:16px; }
+    .kv .r { flex-wrap:wrap; gap:4px 12px; }
+    .kv .v { text-align:left; }
+  }
 </style>
 </head>
-<body>
-  <div class="card elev-1">
+<body class="qf-status-surface">
+  <div class="card elev-1 qf-status-content">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"><span class="dot"></span></div>
     <div class="title">暂时连不上服务器</div>
     <div class="desc">连不上服务器，正在重试。<br>网络恢复后将自动回到控制台，无需操作。</div>

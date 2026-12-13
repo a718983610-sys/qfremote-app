@@ -22,6 +22,27 @@ void main() {
     );
   }
 
+  testWidgets('recovery actions wrap under large text and narrow width', (tester) async {
+    var retried = false;
+    var copied = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2), disableAnimations: true),
+        child: Center(child: SizedBox(width: 180, child: QfStageLoading(
+          palette: QfPalette(QfThemeMode.light),
+          stages: const [QfStage('等待服务恢复', QfStageState.waiting)],
+          onRetry: () => retried = true,
+          onCopyLog: () => copied = true,
+        ))),
+      ),
+    ))));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('重试'));
+    await tester.tap(find.text('复制日志'));
+    expect(retried, isTrue);
+    expect(copied, isTrue);
+  });
+
   group('QfMotion.resolve / isReducedMotion', () {
     testWidgets('开启时归零，关闭时原值', (tester) async {
       var sawReduced = false;
