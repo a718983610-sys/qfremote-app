@@ -3327,9 +3327,9 @@ async function loadInboxList(root, seq) {
     const inv = f._ctrl && !QF_INVITE_REJECTED.has(f.id) && /^qf-invite-([A-Za-z0-9_-]+)\.json$/.exec(f.filename || '');
     if (inv) {
       const targetName = nm.byId.get(inv[1]) || '远程设备';
-      return `<div class="dev"><span class="devic">${ic('phone')}</span><span><b>会话邀请：${esc(targetName)}</b><small>来自 ${esc(fromName)} · 发送到这台手机 · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-open-invite="${esc(f.id)}" data-inv-node="${esc(inv[1])}">打开会话</button></span></div>`;
+      return `<div class="dev"><span class="devic">${ic('phone')}</span><span class="devtx"><b>会话邀请：${esc(targetName)}</b><small>来自 ${esc(fromName)} · 发送到这台手机 · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-open-invite="${esc(f.id)}" data-inv-node="${esc(inv[1])}">打开会话</button></span></div>`;
     }
-    return `<div class="dev"><span class="devic">${ic('file')}</span><span><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 来自 ${esc(fromName)} · 接收到 ${esc(f._toName)} · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}">下载</button></span><div class="bar basis-full" data-dlbar="${esc(f.id)}" hidden><i style="width:0%"></i></div></div>`;
+    return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 来自 ${esc(fromName)} · 接收到 ${esc(f._toName)} · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}">下载</button></span><div class="bar basis-full" data-dlbar="${esc(f.id)}" hidden><i style="width:0%"></i></div></div>`;
   }).join('');
   box.querySelectorAll('[data-open-invite]').forEach(btn => btn.onclick = async () => {
     const id = btn.getAttribute('data-open-invite'), nodeid = bareNodeId(btn.getAttribute('data-inv-node') || '');
@@ -3406,7 +3406,7 @@ async function loadSentList(root, seq) {
   box.innerHTML = files.map(f => {
     const toName = (f.toNode && f.toNode.indexOf('ctrl:') === 0) ? '这台手机' : ((f.toNode && nm.byId.get(f.toNode)) || '其他设备');
     const st = stText[f.status] || '状态未知';
-    return `<div class="dev"><span class="devic">${ic('file')}</span><span><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
+    return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
   }).join('');
 }
 Views.files = async function (view, name, seq) {
@@ -3438,7 +3438,7 @@ async function mountAuditList(root, seq) {
   if (!r.audit.length) { box.innerHTML = '<div class="statebox"><b>' + esc(t('files.noAudit')) + '</b></div>'; return; }
   const pill = { completed: 'ok', failed: 'err', cancelled: 'warn' };
   const txt = { completed: t('files.auditCompleted'), failed: t('files.auditFailed'), cancelled: t('files.auditCancelled') };
-  box.innerHTML = r.audit.map(a => `<div class="dev"><span class="devic">${ic('file')}</span><span><b>${esc(a.filename || '')}</b><small>${esc(fmtSize(a.size || 0))} · ${esc(fmtDate(a.startedAt))}${a.reason ? ' · ' + esc(a.reason) : ''}</small></span><span class="ops"><span class="pill ${pill[a.result] || ''}">${esc(txt[a.result] || a.result || '')}</span></span></div>`).join('');
+  box.innerHTML = r.audit.map(a => `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(a.filename || '')}</b><small>${esc(fmtSize(a.size || 0))} · ${esc(fmtDate(a.startedAt))}${a.reason ? ' · ' + esc(a.reason) : ''}</small></span><span class="ops"><span class="pill ${pill[a.result] || ''}">${esc(txt[a.result] || a.result || '')}</span></span></div>`).join('');
 }
 /* RC-10 录像列表＋回放器（QF-REC-1 §5）：列表、加载、播放、seek、变速、
  * 边下边播、隐私提示。回放的是事件流（光标轨迹＋档位标记），不是视频画面。 */
@@ -3450,7 +3450,7 @@ async function mountRecList(root, seq) {
   if (stale()) return;
   if (!r || !r.ok || !Array.isArray(r.recordings)) { box.innerHTML = '<div class="statebox"><b>录像列表暂时不可用</b><p>请稍后重新加载。</p></div>'; return; }
   if (!r.recordings.length) { box.innerHTML = '<div class="statebox"><b>' + esc(t('rec.noRecordings')) + '</b></div>'; return; }
-  box.innerHTML = r.recordings.map(v => `<div class="dev"><span class="devic">${ic('monitor')}</span><span><b>${esc(v.sessionId || '')}</b><small>${esc(v.deviceId || '')} · ${esc(v.tier || '')} · ${esc(fmtDate(v.startedAt))} · ${esc(fmtSize(v.bytes || 0))}</small></span><span class="ops"><button class="btn sm" data-rec-play="${esc(v.sessionId)}">${esc(t('rec.play'))}</button></span></div>`).join('');
+  box.innerHTML = r.recordings.map(v => `<div class="dev"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(v.sessionId || '')}</b><small>${esc(v.deviceId || '')} · ${esc(v.tier || '')} · ${esc(fmtDate(v.startedAt))} · ${esc(fmtSize(v.bytes || 0))}</small></span><span class="ops"><button class="btn sm" data-rec-play="${esc(v.sessionId)}">${esc(t('rec.play'))}</button></span></div>`).join('');
   box.querySelectorAll('[data-rec-play]').forEach(btn => btn.onclick = () => mountRecPlayer(root, btn.getAttribute('data-rec-play')));
 }
 function mountRecPlayer(root, sessionId) {
