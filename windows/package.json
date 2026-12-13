@@ -33,6 +33,7 @@
       "theme-accents.generated.json",
       "view-registry.js",
       "desktop-window.js",
+      "session-state.js",
       "permission-policy.js",
       "sys-programs.js",
       "crash-handler.js",

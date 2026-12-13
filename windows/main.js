@@ -6,7 +6,8 @@ const https = require('https');
 const http = require('http');
 const svcUrlsMod = require('./svc-urls');
 const viewsMod = require('./views');
-const { createWatchdog } = require('./watchdog');
+const { createWatchdog, SESSION_DETECT_JS } = require('./watchdog');
+const sessionStateMod = require('./session-state'); // 顶栏状态真值判定（假已连修复）
 const updater = require('./update');
 const agentHeal = require('./agent-heal');
 const sysHelper = require('./sys-helper');
@@ -2866,7 +2867,9 @@ function createSessionView() {
   wc.on('render-process-gone', () => { if (sessionCtx) setSessionState('lost'); });
   wc.on('did-finish-load', () => {
     viewMgr.markLoaded('session');
-    if (sessionCtx) setSessionState(wc.getURL().includes('offline.html') ? 'lost' : 'connected');
+    // 载入完成不是远控已连：桌面保持 connecting 等严格探针 ok，
+    // 非桌面只报中性 loaded，offline 页报 lost（session-state.js）。
+    if (sessionCtx) setSessionState(sessionStateMod.stateOnPageEvent({ mode: sessionCtx.mode, event: 'finish-load', url: wc.getURL() }));
     // 录像埋点：会话页加载完成记一条 frame-marker（录制中才发）。
     try { sessionWiring.reportFrameMarker(); } catch (e) { /* ignore */ }
   });
@@ -2906,9 +2909,42 @@ function sendSessionBarState() {
   });
 }
 function setSessionState(state) {
-  if (!sessionCtx) return;
+  if (!sessionCtx || !state) return;
+  if (state === 'connecting' && sessionCtx.state !== 'connecting') {
+    sessionCtx.connectingSince = Date.now();
+    sessionCtx.badStreak = 0;
+  }
+  if (state === 'connected') sessionCtx.badStreak = 0;
   sessionCtx.state = state;
   sendSessionBarState();
+}
+// 会话期真值轮询：每 2 秒在会话页跑严格探针（watchdog 同判据＋页面
+// node），经 session-state 判定后才翻 connected/降级/超时 failed。
+// 独立窗口透传同一 sessionCtx.state，自动跟随真值。
+let sessionStateTimer = null;
+function stopSessionStatePoll() {
+  if (sessionStateTimer) { clearInterval(sessionStateTimer); sessionStateTimer = null; }
+}
+function startSessionStatePoll(ctx) {
+  stopSessionStatePoll();
+  sessionStateTimer = setInterval(async () => {
+    if (!ctx || sessionCtx !== ctx || !sessionView || sessionView.webContents.isDestroyed()) {
+      if (sessionCtx !== ctx) stopSessionStatePoll();
+      return;
+    }
+    let probe = null;
+    try { probe = await sessionView.webContents.executeJavaScript(SESSION_DETECT_JS, true); } catch (e) { probe = null; }
+    if (sessionCtx !== ctx) return; // 异步期间会话已换/已关，旧拍作废
+    const next = sessionStateMod.nextSessionState({
+      mode: ctx.mode, current: ctx.state,
+      detect: probe && probe.state, pageNodeId: probe && probe.nodeId,
+      expectedNodeId: ctx.nodeId, badStreak: ctx.badStreak || 0,
+      connectingSince: ctx.connectingSince || 0, now: Date.now()
+    });
+    ctx.badStreak = next.badStreak;
+    if (next.state !== ctx.state) setSessionState(next.state);
+  }, 2000);
+  if (sessionStateTimer.unref) sessionStateTimer.unref();
 }
 function ensureSessionBarView(title, modeLabel) {
   if (sessionBarView && !sessionBarView.webContents.isDestroyed()) {
@@ -2971,7 +3007,7 @@ async function openSession(nodeId, name, mode) {
   const url = devicesMod.sessionUrl(base, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
-  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting' };
+  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting', connectingSince: Date.now(), badStreak: 0 };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
   // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
   // 会话层接线：画质探针测量采样＋录像 start（策略 off 不录）。
@@ -2983,6 +3019,7 @@ async function openSession(nodeId, name, mode) {
     } else bootLog('qfprotocol.bind-skip', 'no-session-id');
   } catch (e) { bootLog('qfprotocol.bind-throw', e && e.message || String(e)); }
   createSessionView();
+  if (typeof startSessionStatePoll === 'function') startSessionStatePoll(sessionCtx);
   ensureSessionBarView(sessionCtx.name || '远程会话', devicesMod.MODE_LABELS[mode] || '');
   viewMgr.switchTo('session');
   applyViewVisibility();
@@ -3006,6 +3043,7 @@ function closeSession({ stay = false } = {}) {
   sessionRelayOrigin = '';
   // RC-03/07/08/09/10：会话解绑（停探针、尝试结束录制 best-effort、清绑定）。
   try { qfProtocol.unbindSession('session-close'); } catch (e) { /* ignore */ }
+  if (typeof stopSessionStatePoll === 'function') stopSessionStatePoll();
   setSessionState('lost');
   sessionCtx = null;
   if (detached) disposeDesktopWindow();

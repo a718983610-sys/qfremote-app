@@ -302,4 +302,12 @@ function createWatchdog(getWebContents, options) {
   };
 }
 
-module.exports = { createWatchdog, DETECT_JS, CLICK_JS };
+// 会话顶栏真值探针：同一套严格 DETECT 分类，另回页面 node id，
+// 供主进程核对「连的是不是会话目标机」（session-state.js 判定）。
+const SESSION_DETECT_JS = `(function () {
+  var state = ${DETECT_JS};
+  var cn = window.currentNode, d = window.desktop;
+  return { state: state, nodeId: (cn && cn._id) || (d && d.nodeid) || '' };
+})()`;
+
+module.exports = { createWatchdog, DETECT_JS, CLICK_JS, SESSION_DETECT_JS };
