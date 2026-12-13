@@ -288,11 +288,6 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
       <div class="grid2" id="acctActions"></div>
     </section>
 
-    <section class="sect" style="margin-top:26px" aria-label="登录设备">
-      <h2 class="stitle">登录设备</h2>
-      <div id="loginDevices"><p class="empty">正在读取登录设备…</p></div>
-    </section>
-
     <section class="sect" aria-label="我的设备">
       <div style="display:flex;align-items:center"><h2 class="stitle" style="margin:0">我的设备</h2><a class="go" data-goto="/">管理设备 ›</a></div>
       <div class="groups" id="devGroups" style="margin-top:14px"></div>
@@ -760,26 +755,7 @@ function allDevicesFiltered(q){
 }
 
 bindGoto(document);
-/* ----- 登录设备（QFClash 内嵌登录记录，2.0.3 更新 3） ----- */
-function loadLoginDevices(){
-  api('/home/api/login-devices').then(function(j){
-    var box=$('loginDevices'); if(!box) return;
-    if(j.networkError){ box.innerHTML='<p class="empty">登录设备读取失败，请稍后再试。</p>'; return; }
-    if(!j.ok||!j.devices||!j.devices.length){ box.innerHTML='<p class="empty">暂无其他设备的登录记录。</p>'; return; }
-    box.innerHTML=j.devices.map(function(d){
-      var t=new Date(d.loginAt);
-      var ts=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
-      return '<div class="row"><span class="tile">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.label)+'</b><small>登录时间：'+ts+'</small></span><button type="button" class="btn ghost" data-revoke="'+esc(d.id)+'">下线</button></div>';
-    }).join('');
-    box.querySelectorAll('[data-revoke]').forEach(function(el){ el.addEventListener('click',function(){
-      var id=el.getAttribute('data-revoke');
-      showDialog('下线这台设备','<p>下线后，该设备上的 QFClash 需要重新登录 QFRemote 账号。</p>',[{label:'取消'},{label:'确认下线',primary:true,onClick:function(){
-        api('/home/api/login-devices/revoke',{id:id}).then(function(r){ toast(r.ok?'已下线。':'下线未成功，请稍后再试。'); loadLoginDevices(); }).catch(function(){ toast('下线未成功，请稍后再试。'); });
-      }}]);
-    });});
-  }).catch(function(){ var box=$('loginDevices'); if(box) box.innerHTML='<p class="empty">登录设备读取失败，请稍后再试。</p>'; });
-}
-loadMe(); loadStats(); loadTransfers(); checkUpdate(false); loadLoginDevices();
+loadMe(); loadStats(); loadTransfers(); checkUpdate(false);
 })();
 </` + 'script></body></html>';
 }

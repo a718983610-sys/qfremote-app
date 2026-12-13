@@ -71,11 +71,16 @@ test('unactivated purchase remains G1', async t => {
 });
 test('activated paid license permits existing software and web channels without exposing raw key', async t => {
   const f = fixture(t); const key = f.paid();
-  for (const channel of ['software', 'web', 'qfclash']) {
+  for (const channel of ['software', 'web']) {
     const result = await f.wiring.authorize(f.alice, { channel });
     assert.equal(result.allowed, true); assert.equal(result.code, 'OK');
     assert.equal(JSON.stringify(result).includes(key.str), false);
   }
+});
+test('deleted qfclash channel is rejected as bad request', async t => {
+  const f = fixture(t); f.paid();
+  const result = await f.wiring.authorize(f.alice, { channel: 'qfclash' });
+  assert.equal(result.available, false); assert.equal(result.allowed, false); assert.equal(result.code, 'BAD_REQUEST');
 });
 test('free-source license grants software but not paid-only web entitlement', async t => {
   const f = fixture(t); f.paid('alice001', 'points');

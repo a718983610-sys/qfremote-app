@@ -990,31 +990,6 @@ function saveSessions() {
     fs.renameSync(SESSIONS_FILE + '.tmp', SESSIONS_FILE);
   } catch (e) { log({ ev: 'sessions-save-error', err: String(e && e.message) }); }
 }
-// ---------- QFClash 内嵌登录记录（2.0.3 更新 3） ----------
-// 登录垫片在带 qfr_src=qfclash 标记的 /qf-login 成功时经内网接口记一笔；
-// 个人中心「登录设备」据此显示「在QFClash应用登录中」＋登录时间，下线时
-// 标记 revoked 并经 mcForceCloseUserSessions 终止该账号控制台会话。
-const QFCLASH_LOGINS_FILE = path.join(DATA_DIR, 'qfclash-logins.json');
-let qfclashLogins = [];
-try { const v = JSON.parse(fs.readFileSync(QFCLASH_LOGINS_FILE, 'utf8')); if (Array.isArray(v)) qfclashLogins = v; } catch (e) {}
-function saveQfclashLogins() {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(QFCLASH_LOGINS_FILE + '.tmp', JSON.stringify(qfclashLogins), { mode: 0o600 });
-    fs.renameSync(QFCLASH_LOGINS_FILE + '.tmp', QFCLASH_LOGINS_FILE);
-  } catch (e) { log({ ev: 'qfclash-logins-save-error', err: String(e && e.message) }); }
-}
-function noteQfclashLogin(user, ua, xidHash) {
-  // DS-R02-③：记录该次登录的 xid 哈希（与 validateCache 键同构造 sha256(xid+'.'+xid.sig)，不存明文），
-  // 使撤销可按条靶向；loginshim 未上报哈希的旧记录落 null，撤销时回落全账号口径（保持旧行为）。
-  qfclashLogins.push({ id: crypto.randomBytes(8).toString('hex'), user, at: Date.now(), ua: String(ua || '').slice(0, 120), xidHash: /^[0-9a-f]{64}$/.test(String(xidHash || '')) ? String(xidHash) : null, revokedAt: 0 });
-  const mine = qfclashLogins.filter((r) => r.user === user);
-  if (mine.length > 20) {
-    const drop = mine.slice(0, mine.length - 20).map((r) => r.id);
-    qfclashLogins = qfclashLogins.filter((r) => !drop.includes(r.id));
-  }
-  saveQfclashLogins();
-}
 function issueSession(res, auth) {
   const tok = crypto.randomBytes(32).toString('hex');
   const hash = crypto.createHash('sha256').update(tok).digest('hex');
@@ -2324,20 +2299,13 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/internal/license/login-check') {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        const d = lic.evaluate(username, now, { channel: body.channel === 'web' ? 'web' : (body.channel === 'qfclash' ? 'qfclash' : 'software'), deviceCode: body.deviceCode || null, platform: body.platform || null });
+        const d = lic.evaluate(username, now, { channel: body.channel === 'web' ? 'web' : 'software', deviceCode: body.deviceCode || null, platform: body.platform || null });
         d.enforce = licEnforce(cfg, username);
         if (!d.allow && cfg.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username, code: d.code, channel: body.channel || 'software' });
         if (!d.allow) lic.save();
         // ⑥删号冷静期标记（附加字段，不改 allow 判定：撤销入口须可达）
         const delGate = accountSelfService ? accountSelfService.deletionGate(username) : { deletionPending: false };
         return sendJson(res, 200, Object.assign({ ok: true }, d, delGate));
-      }
-      if (req.method === 'POST' && p === '/internal/license/qfclash-login-note') {
-        const username = String(body.username || '').trim().toLowerCase();
-        if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        noteQfclashLogin(username, body.ua || '', body.xidHash || null);
-        log({ ev: 'qfclash-login-note', target: username });
-        return sendJson(res, 200, { ok: true });
       }
       if (req.method === 'POST' && p === '/internal/license/ban-event') {
         const username = String(body.username || '').trim().toLowerCase();
@@ -2901,18 +2869,6 @@ const server = http.createServer(async (req, res) => {
         if (!decisionMe.allow) lic.save();
         return sendJson(res, 200, Object.assign({ ok: true }, lic.buildStatusView(auth.user, now), { decision: decisionMe }, fls2 ? { forceLogout: true, gateCode: 'G1' } : {}));
       }
-      if (req.method === 'GET' && p === '/license/api/qfclash-access') {
-        // QFClash 内嵌渠道准入（2.0.3 更新 3）：按 qfclash 渠道判许可——
-        // 有效密钥/试用在期放行进控制台，未激活/过期回 G 类码供客户端
-        // 自动打开购买页；不判槽位、不记绑定（evaluate 内已隔离）。
-        const cfgQc = lic.readConfig();
-        const decisionQc = lic.evaluate(auth.user, now, { channel: 'qfclash' });
-        decisionQc.enforce = licEnforce(cfgQc, auth.user);
-        if (!decisionQc.allow && cfgQc.shadow && !decisionQc.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: decisionQc.code, channel: 'qfclash' });
-        if (!decisionQc.allow) lic.save();
-        const viewQc = lic.buildStatusView(auth.user, now);
-        return sendJson(res, 200, { ok: true, allow: decisionQc.allow, code: decisionQc.code, msgCode: decisionQc.msgCode || null, keyExpiresMs: decisionQc.keyExpiresMs || null, trialExpiresMs: decisionQc.trialExpiresMs || null, planName: viewQc.planName, displayStatus: viewQc.displayStatus, webEnabled: viewQc.webEnabled });
-      }
       if (req.method === 'POST' && p === '/license/api/device-report') {
         const body = await readJsonBody(req);
         const deviceCode = String(body.deviceCode || '').trim();
@@ -3317,6 +3273,7 @@ const server = http.createServer(async (req, res) => {
       const nodesByMesh = await mcFetchNodesBudgeted(req.headers.cookie, clientIpFromReq(req), auth.user, 8000);
       return sendJson(res, 200, resolvePresence(nodesByMesh, String(qid).trim(), Date.now(), auth.user));
     }
+<<<<<<< HEAD
     // ===== 删除设备（用户面接线 deleteNode，2026-12-13 详版实查 D）=====
     // 后端 lea-channel.deleteNode 此前只有卸载注销（设备签名）一条路，用户
     // 在控制台无删除入口。本端点：会话鉴权＋封禁门→以本人可见清单校验
@@ -3380,6 +3337,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+=======
+>>>>>>> fix/gap-fix-1-20261213
     // ===== 一次性令牌（双挂路由，总装裁定 2026-10-25：安卓用 /admin/api/sso-token，原 brief 用 /points/api/sso-token，同一处理、都回 {token}） =====
     if (req.method === 'POST' && (p === '/points/api/sso-token' || p === '/admin/api/sso-token')) {
       const auth = await resolveAuth(req);
@@ -4169,4 +4128,8 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
+<<<<<<< HEAD
 module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, noteQfclashLogin, qfclashLogins: () => qfclashLogins, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDelete };
+=======
+module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds };
+>>>>>>> fix/gap-fix-1-20261213

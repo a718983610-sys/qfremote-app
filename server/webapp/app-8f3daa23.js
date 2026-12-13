@@ -330,6 +330,7 @@ async function doLogin(username, password, remember) {
     // 新登录（仅 doLogin 写；checkSession 冷启恢复与缓存恢复不写）。
     S._manualLogout = false;
     ManualLogout.clear(); // P1-4a：凭据提交的新登录成功才清持久登出标记，壳方可再出
+    try { localStorage.removeItem('qfManualLogout'); } catch (e) { /* ignore */ } // 与 MeshCentral 登录页共享的手动退出标记，真实新登录后清除
     try { sessionStorage.setItem('qfShellFreshLogin', '1'); } catch (e) { /* ignore */ }
     if (me.json.forceLogout) { forceGate(me.json.gateCode || 'G1'); return { ok: false, msg: '当前设备会话已结束。' }; }
     if (restrictedEntry(me.json)) { S.stats = null; S.isAdmin = false; S.displayName = me.json.username; cacheSave(); return { ok: true }; }
@@ -366,6 +367,7 @@ async function doLogout() {
     // 不复活壳、直接出登录表单。/logout 回来后下面仍会再置一次（幂等）。
     S._manualLogout = true;
     ManualLogout.set();
+    try { localStorage.setItem('qfManualLogout', '1'); localStorage.removeItem('qfCredPass'); } catch (e) { /* ignore */ } // 共享退出标记：MeshCentral 登录页据此不自动回填密码/不程序化提交；旧明文密码副本顺手清
     S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
     showAuth('login', { notice: '您已退出登录。' }); // 立即落登录页，不等 /logout，旧壳不可再操作
     try {
