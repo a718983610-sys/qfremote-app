@@ -31,6 +31,7 @@
 * 不透传底层异常 message）。
 */
 const fs = require('fs');
+const { surfaceEnabled } = require('../../ext/ai-switch');
 
 const DEFAULT_CONFIG_PATH = '/opt/qfremote-ext/ai-config.json';
 const DEFAULT_KEY_PATH = '/opt/qfremote-ext/glm-api-key.txt';
@@ -64,7 +65,7 @@ else if (d.config && typeof d.config === 'object') raw = d.config;
 else { try { raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));} catch (e) { raw = null;}}
 const c = raw && typeof raw === 'object'? raw: {};
 return {
-enabled: c.enabled === true,
+enabled: surfaceEnabled(c, 'support'),
 baseUrl: String(c.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, ''),
 models: (Array.isArray(c.models) && c.models.length? c.models: DEFAULT_MODELS).map(m => String(m)).filter(Boolean),
 timeoutMs: posInt(d.timeoutMs!= null? d.timeoutMs: c.timeoutMs, DEFAULT_TIMEOUT_MS),
