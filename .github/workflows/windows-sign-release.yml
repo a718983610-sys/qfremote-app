@@ -12,14 +12,6 @@ name: Windows signing (manual, protected)
 #   Record them in Settings > Environments > production > Environment secrets:
 #     WIN_SIGN_CERT_PFX_B64 / WIN_SIGN_CERT_PASSWORD
 on:
-  # TEMPORARY verification trigger (this branch only, temporary-test job
-  # only, no secrets): workflow_dispatch cannot be API-triggered until the
-  # workflow lands on the default branch. Remove before merge.
-  push:
-    branches: ['fix/win-selfsign-20261213']
-    paths:
-      - '.github/workflows/windows-sign-release.yml'
-      - '.github/actions/windows-signed-build/action.yml'
   workflow_dispatch:
     inputs:
       mode:
@@ -42,7 +34,7 @@ jobs:
   temporary-test:
     if: >-
       github.repository == 'a718983610-sys/qfremote-app' &&
-      (inputs.mode == 'temporary-test' || github.event_name == 'push')
+      inputs.mode == 'temporary-test'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
