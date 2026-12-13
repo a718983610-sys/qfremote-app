@@ -67,6 +67,32 @@ function tmpdir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-d10-')); }
   fs.rmSync(emptyDir, { recursive: true, force: true });
 }
 
+// ---------- C6 mixed-layer chronology and same-tick uniqueness ----------
+{
+  const dir = tmpdir();
+  const snaps = path.join(dir, store.SNAPSHOTS_DIR);
+  fs.mkdirSync(snaps);
+  // A lexicographic sort of whole filenames incorrectly places every account
+  // snapshot ahead of machine snapshots, even when the account copy is newer.
+  for (let i = 0; i < 12; i++) {
+    const name = store.MACHINE_FILE + '.2020-01-01T00-00-' + String(i).padStart(2, '0') + '-000Z.bak';
+    fs.writeFileSync(path.join(snaps, name), '{}');
+  }
+  const recent = store.ACCOUNT_FILE + '.2021-01-01T00-00-00-000Z.bak';
+  fs.writeFileSync(path.join(snaps, recent), '{}');
+  const unrelated = path.join(snaps, 'unrelated.bak');
+  fs.writeFileSync(unrelated, 'keep');
+  fs.writeFileSync(path.join(dir, store.MACHINE_FILE), '{}');
+  store.snapshotFile(dir, store.MACHINE_FILE);
+  const remaining = store.listSnapshots(dir).map((p) => path.basename(p));
+  ok('C6_mixed_layers_keep_recent', remaining.includes(recent) && !remaining.includes(store.MACHINE_FILE + '.2020-01-01T00-00-00-000Z.bak') && remaining.length === store.MAX_SNAPSHOTS);
+  ok('C7_unrelated_backup_untouched', fs.existsSync(unrelated));
+  const first = store.snapshotFile(dir, store.MACHINE_FILE);
+  const second = store.snapshotFile(dir, store.MACHINE_FILE);
+  ok('C8_distinct_snapshot_paths', !!first && !!second && first !== second && fs.existsSync(first) && fs.existsSync(second));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // ---------- D main.js 静态逐项验收 ----------
 {
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');

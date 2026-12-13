@@ -70,7 +70,7 @@ Future<T?> showQfDialog<T>({
   final reduced = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context, rootNavigator: useRootNavigator).push<T>(
     QfDialogRoute<T>(
-      pageBuilder: (ctx, _, _) => builder(ctx),
+      pageBuilder: (ctx, _, _) => SafeArea(child: builder(ctx)),
       barrierDismissible: barrierDismissible,
       barrierColor: barrierColor ??
           Theme.of(context).dialogTheme.barrierColor ??
@@ -79,7 +79,7 @@ Future<T?> showQfDialog<T>({
           MaterialLocalizations.of(context).modalBarrierDismissLabel,
       reduced: reduced,
       transitionBuilder: reduced
-          ? (_, _, _, child) => child
+          ? (_, animation, _, child) => FadeTransition(opacity: animation, child: child)
           : (ctx, animation, _, child) {
               final curved = CurvedAnimation(
                 parent: animation,
@@ -132,6 +132,7 @@ Future<T?> showQfBottomSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: false,
     constraints: BoxConstraints(
       maxHeight: MediaQuery.of(context).size.height * 0.9,
