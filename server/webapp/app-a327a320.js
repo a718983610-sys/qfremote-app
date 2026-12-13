@@ -6663,32 +6663,71 @@ Views.points = async function (view) {
   const box = $('#ptsBody', view);
   const [r, wr, kr] = await Promise.all([api('/points/api/me'), api('/points/api/welfare'), api('/license/api/mykeys')]);
   if (gen !== S.sessGen || !box.isConnected) return;
-  if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看积分与福利。', false); return; }
-  if (r.status !== 200 || !r.json || !r.json.ok) { box.innerHTML = stateBox('积分服务暂时不可用', '请稍后重新加载。', true); bindRetry(box, () => Views.points(view)); return; }
-  const j = r.json; if (j.points != null) S.points = j;
-  const earn = j.earn || {};
-  /* UX-56：字段缺失＝未知，显示「—」不冒充 0 分（真 0 分仍显示 0） */
-  const balance = earn.balance != null ? earn.balance : (j.points != null ? j.points : null);
-  const hours = j.totalSeconds != null ? (j.totalSeconds / 3600).toFixed(1) : '—';
-  const checkinDone = !!earn.checkinDone;
-  const todayGranted = earn.todayGranted != null ? earn.todayGranted : null;
-  const todayCap = earn.todayCap != null ? earn.todayCap : null;
-  // WEB244 e5d8f54 B04：子接口失败与真实空分开——失败只报对应子区，不冒充空福利/空列表。
-  const wrOk = !!(wr.json && wr.json.ok);
-  const krOk = !!(kr.json && kr.json.ok);
-  const offers = (wrOk && Array.isArray(wr.json.offers)) ? wr.json.offers.filter(Boolean) : [];
-  const records = (wrOk && Array.isArray(wr.json.records)) ? wr.json.records : [];
-  const mykeys = (krOk && Array.isArray(kr.json.keys)) ? kr.json.keys : [];
+  const ownRead = value => value.status === 200 && value.json?.ok === true;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const objectRow = row => row && typeof row === 'object' && !Array.isArray(row);
+  const j = r.json;
+  if (r.status === 401 || r.status === 403) {
+    S.points = null;
+    box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看积分与福利。', false); return;
+  }
+  if (!ownRead(r) || j.persisted === false || j.forceLogout === true || (j.user != null && j.user !== S.user)) {
+    S.points = null;
+    box.innerHTML = stateBox('积分服务暂时不可用', '请稍后重新加载。', true);
+    bindRetry(box, () => Views.points(view)); return;
+  }
+  const earn = objectRow(j.earn) ? j.earn : {};
+  // UX-56：字段缺失＝未知，保留真实的 0。
+  // Neither string coercion nor a conflicting duplicate
+  // balance can establish a readback. Only the current account owns this cache.
+  const reportedBalances = [j.points, earn.balance].filter(value => value != null);
+  const balance = reportedBalances.length && reportedBalances.every(value => count(value) && value === reportedBalances[0])
+    ? reportedBalances[0] : null;
+  S.points = balance == null ? null : {...j, balance, points:balance};
+  const hours = count(j.totalSeconds) ? (j.totalSeconds / 3600).toFixed(1) : '—';
+  const checkinDone = earn.checkinDone === true;
+  const checkinKnown = typeof earn.checkinDone === 'boolean';
+  const todayCap = count(earn.todayCap) ? earn.todayCap : null;
+  const todayGranted = count(earn.todayGranted) && (todayCap == null || earn.todayGranted <= todayCap) ? earn.todayGranted : null;
+  const nextPoint = count(earn.nextPointInSec) ? Math.ceil(earn.nextPointInSec / 60) : null;
+  const isPending = key => key.canRedeem === true || key.activated === false || key.lifecycle === 'unactivated';
+  const confirmKeyRow = key => {
+    if (!objectRow(key) || typeof key.keyId !== 'string' || !key.keyId.trim() ||
+        (key.canRedeem != null && typeof key.canRedeem !== 'boolean') ||
+        (key.activated != null && typeof key.activated !== 'boolean') ||
+        (key.lifecycle != null && (typeof key.lifecycle !== 'string' || !key.lifecycle.trim()))) return false;
+    const receipts = [typeof key.canRedeem === 'boolean' ? key.canRedeem : null,
+      typeof key.activated === 'boolean' ? !key.activated : null,
+      typeof key.lifecycle === 'string' && key.lifecycle ? key.lifecycle === 'unactivated' : null].filter(value => value !== null);
+    return receipts.length > 0 && receipts.every(value => value === receipts[0]);
+  };
+  // Keep the three read sections independent; an invalid list is not an empty one.
+  const offersOk = ownRead(wr) && Array.isArray(wr.json.offers) &&
+    wr.json.offers.every(o => objectRow(o) && typeof o.plan === 'string' && o.plan.trim()) &&
+    new Set(wr.json.offers.map(o => o.plan)).size === wr.json.offers.length;
+  const recordsOk = ownRead(wr) && Array.isArray(wr.json.records) &&
+    wr.json.records.every(row => objectRow(row) && Number.isSafeInteger(row.delta) && row.delta < 0 &&
+      count(row.at) && row.at > 0 && row.at <= 8640000000000000);
+  const keysOk = ownRead(kr) && Array.isArray(kr.json.keys) && kr.json.keys.every(confirmKeyRow) &&
+    new Set(kr.json.keys.map(key => key.keyId)).size === kr.json.keys.length;
+  const offers = offersOk ? wr.json.offers : [];
+  const records = recordsOk ? wr.json.records : [];
+  const pendingKeys = keysOk ? kr.json.keys.filter(isPending) : [];
   const subFail = title => QFComponents.render('empty-state', {
     title:title+'加载失败', sub:'该部分暂时无法加载，您的积分不受影响。',
     actions:[{label:'重新加载',attrs:{'data-pts-retry':'1'}}]
   });
-  const pendingKeys = mykeys.filter(k => k.canRedeem || k.activated === false || k.lifecycle === 'unactivated');
-  const offerCost = o => (o.cost != null ? o.cost : (o.points != null ? o.points : null)); // UX-57 成本未知不显 0 分
-  const offerName = o => (o.planName || ({d1:'1 日密钥',d7:'7 日密钥',d30:'30 日密钥',permanent:'永久密钥'}[o.plan] || '密钥'));
+  const offerCost = o => {
+    const costs = [o.cost, o.points].filter(value => value != null);
+    return costs.length && costs.every(value => count(value) && value === costs[0]) ? costs[0] : null;
+  };
+  const offerName = o => typeof o.planName === 'string' && o.planName.trim() ? o.planName
+    : ({d1:'1 日密钥',d7:'7 日密钥',pro7:'7 日 Pro',d30:'30 日密钥',permanent:'永久密钥'}[o.plan] || '密钥');
+  const welfareStatus = row => row.welfareState === 'refunded' ? '积分已退回'
+    : row.welfareState === 'pending' ? '兑换结果待核对' : '仅记录扣分';
   box.innerHTML = `
     <div class="grid2">${QFComponents.render('stat-card', {
-      heading:'我的积分', note:j.displayText,
+      heading:'我的积分', note:typeof j.displayText === 'string' ? j.displayText : '',
       metrics:[
         {valueId:'pt-balance',value:balance,label:'当前积分'+(balance == null ? '（暂时无法确认）' : '')},
         {value:hours,label:'累计在线（小时）'},
@@ -6696,12 +6735,12 @@ Views.points = async function (view) {
       ]
     })}
     <div class="card"><h3>赚取积分</h3>
-      ${rowActHtml('award', '每日签到', checkinDone ? '今日已签到' : '每天签到得 1 分', `<button class="btn sm" id="pt-sign" ${checkinDone ? 'disabled' : ''}>${checkinDone ? '今日已签到' : '签到'}</button>`)}
-      ${rowActHtml('refresh', '使用软件计时', '软件与服务器保持在线满 1 小时得 1 分', earn.nextPointInSec != null ? `<span class="tag">距下一分约 ${Math.max(0, Math.ceil((Number(earn.nextPointInSec)||0) / 60))} 分钟</span>` : '')}
+      ${rowActHtml('award', '每日签到', checkinKnown ? (checkinDone ? '今日已签到' : '每天签到得 1 分') : '签到状态暂不可确认', `<button class="btn sm" id="pt-sign" ${!checkinKnown || checkinDone ? 'disabled' : ''}>${!checkinKnown ? '状态待核对' : checkinDone ? '今日已签到' : '签到'}</button>`)}
+      ${rowActHtml('refresh', '使用软件计时', '软件与服务器保持在线满 1 小时得 1 分', nextPoint != null ? `<span class="tag">距下一分约 ${nextPoint} 分钟</span>` : '')}
       <div class="mt-10" id="pt-out"></div>
     </div></div>
     <div class="card"><h3>福利中心 · 兑换密钥</h3>
-      ${!wrOk ? subFail('福利列表') : (offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) == null ? '兑换所需积分暂时无法确认，请稍后重新加载' : offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', QFComponents.render('button', {
+      ${!offersOk ? subFail('福利列表') : (offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) == null ? '兑换所需积分暂时无法确认，请稍后重新加载' : offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', QFComponents.render('button', {
         size:'sm',label:'兑换'+offerName(o),
         attrs:{type:'button','data-redeem':o.plan,'data-cost':offerCost(o) ?? '',...(offerCost(o) == null ? {disabled:true} : {})}
       }))).join('') : QFComponents.render('empty-state',{title:'暂无可兑换福利', sub:'当前没有可兑换的密钥福利。'}))}
@@ -6709,10 +6748,10 @@ Views.points = async function (view) {
       <div class="note warn mt-12">积分兑换的密钥为免费来源，不开通网页版；兑换所得为未激活密钥，自兑换激活时刻起计时。</div>
       <div class="mt-10" id="wf-out"></div></div>
     <div class="card"><h3>待兑换列表</h3><div id="pt-pending">
-      ${!krOk ? subFail('待兑换列表') : (pendingKeys.length ? pendingKeys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.planName || '密钥')}</b><small>${esc(k.masked || '')} · 来源：${esc(k.sourceLabel || '')} · ${esc(k.expiresText || '未激活，激活后起算')}</small></span><span class="ops"><button class="btn sm" data-keyredeem="${esc(k.keyId)}">兑换并激活</button></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无待兑换密钥', sub:'用积分兑换的密钥将显示在这里，兑换并激活后开始计时。'}))}
+      ${!keysOk ? subFail('待兑换列表') : (pendingKeys.length ? pendingKeys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.planName || '密钥')}</b><small>${esc(k.masked || '')} · 来源：${esc(k.sourceLabel || '')} · ${esc(k.expiresText || '未激活，激活后起算')}</small></span><span class="ops"><button class="btn sm" data-keyredeem="${esc(k.keyId)}">兑换并激活</button></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无待兑换密钥', sub:'用积分兑换的密钥将显示在这里，兑换并激活后开始计时。'}))}
     </div></div>
     <div class="card"><h3>兑换记录</h3>
-      ${!wrOk ? subFail('兑换记录') : (records.length ? '<div class="tblwrap"><table><tr><th>项目</th><th>积分变化</th><th>时间</th></tr>' + records.map(x => `<tr><td>${esc(x.note || '福利兑换')}</td><td>${esc(String(x.delta != null ? x.delta : ''))}</td><td>${x.at ? fmtDate(x.at) : ''}</td></tr>`).join('') + '</table></div>' : QFComponents.render('empty-state',{title:'暂无兑换记录', sub:'在福利中心兑换密钥后，记录将显示在这里。'}))}
+      ${!recordsOk ? subFail('兑换记录') : (records.length ? '<div class="tblwrap"><table><tr><th>项目</th><th>积分变化</th><th>时间</th></tr>' + records.map(x => `<tr><td>${esc(x.note || '福利兑换')}<br><small class="sub" data-welfare-state>${welfareStatus(x)}</small></td><td>${esc(String(x.delta != null ? x.delta : ''))}</td><td>${x.at ? fmtDate(x.at) : ''}</td></tr>`).join('') + '</table></div>' : QFComponents.render('empty-state',{title:'暂无兑换记录', sub:'在福利中心兑换密钥后，记录将显示在这里。'}))}
     </div>`;
   box.querySelectorAll('[data-pts-retry]').forEach(b => { b.onclick = () => { if (S.route.name === 'points') Views.points(view); }; }); // B04 子区重试
   const ptOut = $('#pt-out', box);

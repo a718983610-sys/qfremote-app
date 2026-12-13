@@ -208,6 +208,56 @@ struct DeviceEntitlementPanel: View {
     }
 }
 
+/// Available offline, including before login. Only a verified deadline can
+/// schedule a warning; the disclosure never requests or performs a renewal.
+private struct SigningGuide: View {
+    let lifecycle: SigningLifecycle?
+    @Environment(\.scenePhase) private var scene
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+            if scene == .active, let lifecycle, lifecycle.expiresAt != nil || lifecycle.lastFailure != nil {
+                TimelineView(.explicit(SigningGuidance.reviewDates(for: lifecycle, from: Date()))) { _ in
+                    let guidance = SigningGuidance(lifecycle, at: Date())
+                    VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                        if let reminder = guidance.reminder {
+                            Label(reminder, systemImage: "clock")
+                                .font(.subheadline).fontWeight(.semibold)
+                                .accessibilityIdentifier("signing.reminder")
+                        }
+                        if let failure = guidance.failure {
+                            Label(failure, systemImage: "exclamationmark.circle")
+                                .font(.footnote)
+                                .accessibilityIdentifier("signing.lastFailure")
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                    Text("免费签名通常为 7 天，实际到期时间请在 AltStore Classic 中确认。续签不会延长会员有效期。")
+                    Text("1. 在电脑上打开 AltServer，保持 iPhone 或 iPad 与电脑连接。")
+                    Text("2. 在 AltStore Classic 中找到 QFRemote，按提示刷新，再核对新的到期时间。")
+                    Text("请在自己的设备上完成验证，不要向他人提供 Apple 账户密码或验证码。")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                Label("AltStore 续签指引", systemImage: "calendar")
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("signing.guide")
+        }
+        .multilineTextAlignment(.leading)
+        .panelCard()
+    }
+}
+
 struct LifecyclePanel: View {
     @EnvironmentObject var model: AccountPresentation
     var body: some View {
@@ -224,6 +274,7 @@ struct LifecyclePanel: View {
         } else {
             Text("会员：未核验；签名：未核验。两套有效期独立。")
         }
+        SigningGuide(lifecycle: model.account?.signing)
     }
 }
 
