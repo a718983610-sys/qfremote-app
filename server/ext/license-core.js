@@ -382,39 +382,33 @@ function createLicenseCore(opts) {
     return changed;
   }
   // 联动：link 维 + 暂停计时（纯事件/到期驱动，无人工入口）
-  // 2026-12-13 Pro 双余额细则（补联动）：
-  //   - 联动消耗：Pro 生效期间普通按天钥暂停计时（Pro 覆盖使用，普通余额不烧）；
-  //   - 降级时序：Pro 到期（proUntil 过点后首次观察）恢复普通钥计时，
-  //     暂停区间按同一 pauseStartMs 累计，不重复计、不丢时段；
-  //   - 与封禁冻结共用 timing/pauseStartMs 记账：双暂停叠加只记一段，
-  //     两者都解除才恢复；Pro 暂停起止点另记 proPausedAt 供审计/测试观察。
+  // K2 裁决登记（2026-12-13，按双余额正式合同第三章第 4 点）：
+  //   - 普通与 Pro 为独立余额，升级/持有 Pro 本身不是普通时间暂停事件，
+  //     普通按天钥依自身合同继续计时，Pro 到期不复活已到期普通钥；
+  //   - 仅冻结/限期封禁暂停普通计时，解冻时把暂停区间累计进
+  //     pausedAccumMs，且恢复动作本身必须标记 changed 落盘（M12 重载一致）；
+  //   - 存量旧版 Pro 暂停（proPausedAt）首次观察即恢复：已暂停时长照旧
+  //     累计保留，不自动改写存量到期点，此后不再因 Pro 暂停。
   function syncAccountLinkage(username, now) {
     const bans = activeBansFor(username, now);
     const hasPerm = bans.some((b) => b.permanent);
     const hasTimed = bans.some((b) => !b.permanent);
     const frozenByBan = hasTimed && !hasPerm;
     const link = hasPerm || bans.some((b) => isB6B7B9(b.code)) ? 'banned' : (bans.length ? 'frozen' : 'normal'); // F-4：原此处直比 b.code 未归一，与 banLinkOf 口径不一致（潜伏），现统一 isB6B7B9
-    const proOn = proState(username, now).proActive; // 双余额联动：Pro 生效＝普通钥暂停
     let changed = false;
     for (const k of accountKeys(username)) {
       if (k.lifecycle === 'expired' || k.lifecycle === 'revoked') continue;
       const newLink = hasPerm ? 'banned' : link;
       if (k.link !== newLink) { k.link = newLink; changed = true; }
+      if (k.proPausedAt) { k.proPausedAt = null; changed = true; }
       if (k.expiresBaseMs) {
-        if (k.timing === 'active' && (frozenByBan || proOn)) {
+        if (k.timing === 'active' && frozenByBan) {
           k.timing = 'paused'; k.pauseStartMs = now;
-          if (proOn && !frozenByBan) k.proPausedAt = now; else if (!proOn) k.proPausedAt = null;
           changed = true;
-        } else if (k.timing === 'paused' && !frozenByBan && !proOn) {
+        } else if (k.timing === 'paused' && !frozenByBan) {
           k.pausedAccumMs = (k.pausedAccumMs || 0) + (now - (k.pauseStartMs || now)); k.pauseStartMs = null; k.timing = 'active';
-          if (k.proPausedAt) { k.proPausedAt = null; changed = true; }
-        } else if (k.timing === 'paused' && frozenByBan && !proOn && k.proPausedAt) {
-          // Pro 已到期但仍被封禁冻结：清除 Pro 标记（降级时序只欠解冻一步）
-          k.proPausedAt = null; changed = true;
+          changed = true;
         }
-      } else if (k.proPausedAt) {
-        // 未起算钥不消耗计时，仅清标记（audit 用）
-        k.proPausedAt = null; changed = true;
       }
     }
     return changed;
@@ -760,8 +754,8 @@ function createLicenseCore(opts) {
   }
   function lazyExpireKeys(username, now) {
     let changed = false;
-    // 降级时序：Pro 到期（proUntil 过点后首次观察）恢复普通钥计时，
-    // 必须在到期翻转前执行——Pro 暂停期间的钥不因底期过点被误判过期。
+    // 先同步冻结暂停/解冻恢复（及存量旧版 Pro 暂停恢复），再做到期翻转；
+    // Pro 本身不暂停普通计时，普通钥到期不因 Pro 在效而延后。
     changed = syncAccountLinkage(username, now) || changed;
     for (const k of accountKeys(username)) {
       if ((k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && k.expiresBaseMs && k.timing !== 'paused' && effectiveExpiry(k, now) <= now) {
@@ -1273,7 +1267,7 @@ function createLicenseCore(opts) {
     acct.proActive = true;
     rec.proUntil = acct.proUntil;
     acct.proGrants.push(rec);
-    // 双余额联动：Pro 生效即暂停普通按天钥计时（Pro 覆盖使用，普通余额不烧）
+    // 双余额独立计时：发 Pro 不暂停普通钥；此处仅同步冻结联动与存量旧暂停恢复
     syncAccountLinkage(username, now);
     save();
     appendLine(bansLog, { ev: 'pro-granted', username, plan: planId, days, source: rec.source, proUntil: acct.proUntil, at: now });
