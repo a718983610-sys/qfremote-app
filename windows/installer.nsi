@@ -359,6 +359,33 @@ restoreDone:
 FunctionEnd
 Section "QFRemote" SEC_MAIN
   SetOutPath "$INSTDIR"
+  ; P0（2026-12-13 真机线）：目录校验必须在停旧服务/杀旧进程之前。
+  ; 全新安装目录（不存在或为空）放行；已有旧版 exe/卸载器放行（升级）；
+  ; 非空且无旧版标记的外来目录中止——此时旧版进程与文件均未动。
+  StrCmp $INSTDIR "" unDirBad
+  StrCpy $R0 $INSTDIR 3
+  StrCmp $INSTDIR $R0 unDirBad
+  IfFileExists "$INSTDIR\QFRemote.exe" unDirOk
+  IfFileExists "$INSTDIR\Uninstall QFRemote.exe" unDirOk
+  FindFirst $R3 $R4 "$INSTDIR\*.*"
+  StrCmp $R4 "" unDirFresh
+unDirScan:
+  StrCmp $R4 "." unDirNext
+  StrCmp $R4 ".." unDirNext
+  FindClose $R3
+  Goto unDirBad
+unDirNext:
+  FindNext $R3 $R4
+  StrCmp $R4 "" unDirFreshClose
+  Goto unDirScan
+unDirFreshClose:
+  FindClose $R3
+unDirFresh:
+  DetailPrint "全新安装目录，继续安装。"
+  Goto unDirOk
+unDirBad:
+  Abort "安装目录校验失败：所选目录非空且不是 QFRemote 旧版目录，已中止，未修改任何文件。"
+unDirOk:
   ; D2 相 C 修复 D3（2026-11-15，大肥鱼 Q-A 共决：a 为主＋b 有界兜底）：
   ; 解压前先停旧 QFRLEA 服务、等旧进程退出；超时 Abort，不许带锁继续。
   ; 顺序：① sc stop QFRLEA，等 STOPPED 最多 15 秒（服务不存在即已停）；
@@ -470,14 +497,7 @@ noLeaBackup:
   ; 不要在带锁／带旧文件的目录上反复解压重试。
   ; 注意：这里跑的是“卸载段”（停服＋清旧文件），不是整段卸载器——
   ; Section "Uninstall"
-  StrCmp $INSTDIR "" unDirBad
-  StrCpy $R0 $INSTDIR 3
-  StrCmp $INSTDIR $R0 unDirBad
-  IfFileExists "$INSTDIR\QFRemote.exe" unDirOk
-  IfFileExists "$INSTDIR\Uninstall QFRemote.exe" unDirOk unDirBad
-unDirBad:
-  Abort "安装目录校验失败，已中止卸载，未删除任何文件。"
-unDirOk:
+  ; 目录校验已前置到 SEC_MAIN 起始（停服/杀进程之前），此处不再重复。
   ; Section "Uninstall" 绝不在此跑：它会注销服务端设备登记、清全部数据
   ; 与注册表，升级时跑它等于把用户数据全删了。
   ; 全新安装时无旧清单，函数静默跳过；旧文件删不掉（仍被占用）即 Abort，
