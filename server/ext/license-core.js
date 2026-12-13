@@ -786,6 +786,10 @@ function createLicenseCore(opts) {
   // ---------- 许可判定（登录门） ----------
   function evaluate(username, now, ctx) {
     ctx = ctx || {};
+    // QFClash 已全删（2026-11-05 站长令）：渠道只剩 web/software，
+    // 任何其他 channel 值（含残留的 qfclash）一律按 software 口径判，
+    // 不再有免槽位/免绑定的内嵌渠道分支。
+    ctx = Object.assign({}, ctx, { channel: ctx.channel === 'web' ? 'web' : 'software' });
     const cfg = readConfig();
     expireBans(now); lazyExpireKeys(username, now);
     ensureAccount(username, now, {});
@@ -842,7 +846,7 @@ function createLicenseCore(opts) {
       const paidValid = gateKeys.some((k) => k.source === 'paid');
       if (paidValid) return Object.assign(base, { allow: true, code: 'OK' });
       // 2026-10-28 站长令：撤销「试用期不能用网页版」——试用在期账号可登录网页版控制台。
-      // 判据与 software/qfclash 完全同口径：只认账号试用窗 acct.trial.expiresMs > now，
+      // 判据与 software 完全同口径：只认账号试用窗 acct.trial.expiresMs > now，
       // 不看试用钥的 lifecycle/source；返回形状也与两渠道一致（allow/trial/trialExpiresMs）。
       // 位置：必须排在 pendingKeys(G1) 与 expiredDaily(G5) 之前，与 software 分支的
       // 「gateKeys → 试用 → pendingKeys → expiredDaily → expiredTrial」顺序对齐；否则
@@ -856,7 +860,7 @@ function createLicenseCore(opts) {
       // 红线（试用到期照旧硬拦）落点单列 G2：G4 文案已改为只针对免费来源钥
       // （赠送/活动发放/积分兑换），不能再承接「试用到期」，否则会把用户的试用钥
       // 说成赠送/活动钥，并丢掉到期时间与「购买后继续」引导。
-      // 边界：用 <= now 判过期，与 software/qfclash 等号口径一致，且不依赖 lazyExpireKeys
+      // 边界：用 <= now 判过期，与 software 等号口径一致，且不依赖 lazyExpireKeys
       // 何时把试用钥翻成 expired；名下仍有非试用已激活钥（如赠送钥）时不下 G2，让其落 G4
       // 走「免费来源钥不含网页版」文案。
       const hasActivatedNonTrial = gateKeys.some((k) => k.plan !== 'trial');
@@ -865,17 +869,6 @@ function createLicenseCore(opts) {
       // 免费来源持钥者走 G4。
       if (!hasAnyKey && !acct.trial) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
       return Object.assign(base, { allow: false, code: 'G4', msgCode: 'L13' });
-    }
-    // QFClash 内嵌渠道（QFClash 2.0.3 更新 3）：与 software 同口径判许可
-    // （有效密钥或试用在期即放行），但永不带 deviceCode——不判槽位、
-    // 不记设备绑定、不触发设备类风控；封禁台账在上方已先判。
-    if (ctx.channel === 'qfclash') {
-      if (gateKeys.length) return Object.assign(base, { allow: true, code: 'OK' });
-      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
-      if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
-      if (expiredDaily) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
-      if (trialOver) return Object.assign(base, { allow: false, code: 'G2', msgCode: 'L8', trialExpiresMs: g2TrialExpiresMs(trialWinExp) });
-      return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
     }
     // software 渠道
     if (gateKeys.length) {

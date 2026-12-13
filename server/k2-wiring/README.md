@@ -61,7 +61,7 @@ resolvePrincipal 返回 `{username}`，缺失、异常或非法身份均拒绝�
 
 | 方法 | 输入／结果 | 边界 |
 | --- | --- | --- |
-| authorize | context + `{channel, deviceCode?, platform?}`；返回 available/allowed/code 与裁剪后的裁决 | channel 只认 software/web/qfclash；可选设备两项必须同时存在、只用于 software；platform 只认 pc/mobile |
+| authorize | context + `{channel, deviceCode?, platform?}`；返回 available/allowed/code 与裁剪后的裁决 | channel 只认 software/web（QFClash 已全删）；可选设备两项必须同时存在、只用于 software；platform 只认 pc/mobile |
 | openSession | context + `{channel}`；成功返回随机 sessionId 与 entitlement | 每次先问权益引擎；创建 user 会话并把身份／渠道写入 store；不接受硬件字段、不保存设备码 |
 | reply | context + `{sessionId,text}`；成功返回 source、messages、当次 entitlement | 只认当前身份所属的 K2 会话；每次重新裁决，调用现有客服引擎；同会话并发返回 SESSION_BUSY |
 

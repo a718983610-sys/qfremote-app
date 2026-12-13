@@ -2,7 +2,7 @@
 // Opt-in composition only. No listener, production path, credential read or ledger opener.
 const { createEngine } = require('../friends/support/support');
 
-const CHANNELS = new Set(['software', 'web', 'qfclash']);
+const CHANNELS = new Set(['software', 'web']);
 const DENIALS = new Set(['G1', 'G2', 'G3', 'G4', 'G5', 'BAN_PERM', 'BAN_UNTIL', 'DEVICE_BANNED', 'DEVICE_REVIEW']);
 const fail = code => ({ ok: false, code });
 const validUser = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && value === value.trim() && !/[\x00-\x1f\x7f]/.test(value);
