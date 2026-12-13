@@ -487,6 +487,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// B2 返修：主框 404 时为真，根 Stack 盖「页面不存在（HTTP 404）」卡
   /// ＋重试按钮，不静默展示服务端 404 页；下次导航/加载成功即清。
   bool _http404 = false;
+  int _missingPageRevision = 0;
+  (InAppWebViewController, String)? _missingPageLoad;
   bool _sessionCheckScheduled = false;
   int _offlineIdx = 0;
   int _offlineSecondsLeft = 0;
@@ -5277,7 +5279,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                         },
                                     onLoadStart: (controller, url) {
                                       _mainFrameFailed = false;
-                                      _http404 = false;
+                                      // 发起导航不是成功。保留错误卡，等本次主框加载结束。
+                                      if (_http404 && identical(controller, _web)) {
+                                        _missingPageLoad = url == null
+                                            ? null
+                                            : (controller, url.toString());
+                                      }
                                       _startBootLoadWatchdog();
                                       if (url != null) {
                                         _currentUrl = url.toString();
@@ -5288,8 +5295,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                         _filledThisLoad = false;
                                       }
                                     },
-                                    onLoadStop: (controller, url) =>
-                                        _onPageLoaded(),
+                                    onLoadStop: (controller, url) {
+                                      if (mounted &&
+                                          _http404 &&
+                                          !_mainFrameFailed &&
+                                          identical(controller, _web) &&
+                                          url != null &&
+                                          _missingPageLoad == (controller, url.toString())) {
+                                        setState(() {
+                                          _missingPageLoad = null;
+                                          _http404 = false;
+                                        });
+                                      }
+                                      unawaited(_onPageLoaded());
+                                    },
                                     onReceivedError:
                                         (controller, request, error) {
                                           _bootLoadWatchdog?.cancel();
@@ -5310,6 +5329,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     // 离线卡，见 B7）。
                                     onReceivedHttpError:
                                         (controller, request, response) {
+                                          if (response.statusCode == 404 &&
+                                              _web != null &&
+                                              !identical(controller, _web)) {
+                                            return;
+                                          }
                                           _bootLoadWatchdog?.cancel();
                                           _bootLoadWatchdog = null;
                                           if (request.isForMainFrame != true) {
@@ -5319,7 +5343,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                           if (code == 404) {
                                             _mainFrameFailed = true;
                                             if (mounted) {
-                                              setState(() => _http404 = true);
+                                              setState(() {
+                                                _missingPageLoad = null;
+                                                _missingPageRevision++;
+                                                _http404 = true;
+                                              });
                                             }
                                           } else if (code != null &&
                                               code >= 500) {
@@ -5695,73 +5723,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 Positioned.fill(
                   child: ReconnectOverlay(palette: _palette, session: session),
                 ),
-              // B2 返修：主框 404 卡——「页面不存在（HTTP 404）」＋重试
-              // 按钮（与 ≥500 离线卡同款式：白卡＋主按钮，不展示服务端
-              // 404 页原文）；点重试清标记并重载当前页。
+              // 每次主框 404 单独计轮，旧重试的回执不能覆盖新一轮失败。
               if (_http404 && !_offline)
                 Positioned.fill(
-                  child: Container(
-                    color: _palette.pageColor,
-                    child: SafeArea(
-                      child: Center(
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 28),
-                          padding: const EdgeInsets.fromLTRB(26, 30, 26, 26),
-                          decoration: BoxDecoration(
-                            color: _palette.cardColor,
-                            borderRadius: BorderRadius.circular(
-                              QfScale.radiusMd,
-                            ),
-                            border: Border.all(color: _palette.cardBorder),
-                            boxShadow: _palette.cardShadow,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '页面不存在（HTTP 404）',
-                                style: TextStyle(
-                                  color: _palette.onCard,
-                                  fontSize: QfScale.fs16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '要打开的页面不存在或已被删除，请检查地址后重试。',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: _palette.onCardDim,
-                                  fontSize: QfScale.fs13,
-                                  height: 1.5,
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-                              QfButtonTapTarget(
-                                child: FilledButton(
-                                  onPressed: () {
-                                    setState(() => _http404 = false);
-                                    _web?.reload();
-                                  },
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _palette.brand,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 30,
-                                      vertical: 12,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(
-                                        QfScale.radiusMd,
-                                      ),
-                                    ),
-                                  ),
-                                  child: const Text('重试'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                  child: PageNotFoundView(
+                    key: ValueKey(_missingPageRevision),
+                    palette: _palette,
+                    // 只按既有入口重开，不重放出错页的表单、参数或请求头。
+                    onRetry: () => _web?.loadUrl(
+                      urlRequest: URLRequest(url: WebUri(_startUrl), method: 'GET'),
                     ),
                   ),
                 ),

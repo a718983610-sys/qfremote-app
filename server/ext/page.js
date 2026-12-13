@@ -195,7 +195,11 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   <div class="card">
     <h2>论坛禁言管理</h2>
     <p class="hint">与论坛同一队列同一数据源。解除禁言只清禁言状态，30 天内驳回计数保留，再被驳回梯度会重新禁言；账号解封不自动清除论坛禁言。待审帖子与评论请在论坛审核队列处理。</p>
-    <div id="forumMute"><p class="empty">正在加载…</p></div>
+    <div class="row" style="border:0">
+      <span class="who meta" id="forumMuteState" role="status" aria-live="polite" aria-atomic="true"></span>
+      <button id="forumMuteRefresh" type="button" class="btn ghost" aria-controls="forumMute">刷新名单</button>
+    </div>
+    <div id="forumMute" aria-busy="true"></div>
   </div>
   </section>
 
@@ -957,17 +961,98 @@ loadProfileAppeals();
 loadSupportInbox();
 /* 论坛禁言原生入口（2026-12-13 补改线5）：先经 SSO 建立论坛站长会话，
    再读同一队列 /api/forum/admin/queue 的 muted，解封调同一 /admin/mute。 */
-function loadForumMute(){
-  api('/api/forum/sso-token', {}).then(function(so){
-    var p = (so && so.loginPath) ? api(so.loginPath) : Promise.resolve(null);
-    return p.then(function(){ return api('/api/forum/admin/queue'); });
-  }).then(function(r){
-    if (!r || r.ok === false || !Array.isArray(r.muted)) { failBox('forumMute', (r && r.msg) || '禁言名单加载失败，请重试，不要当作无人禁言。', loadForumMute); return; }
-    setPill('forum', r.muted.length);
-    if (!r.muted.length) { $('forumMute').innerHTML = '<p class="empty">当前无人被禁言。</p>'; return; }
-    $('forumMute').innerHTML = r.muted.map(function(m){
-      var until = m.permanent ? '永久禁言' : ('禁言到 ' + (m.until ? new Date(m.until).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—'));
-      return '<div class="row"><div class="who"><div class="name">' + esc(m.user) + '</div><div class="meta">30 天驳回 ' + esc(m.rejects30d) + ' 次 · ' + esc(until) + '</div></div><button class="btn" data-unmute="' + esc(m.user) + '">解除禁言</button></div>';
+var forumMuteRead = 0, forumMuteTimer = null, forumMuteTick = null;
+function forumMuteUnavailable(text){
+  clearTimeout(forumMuteTimer);
+  forumMuteTick = null;
+  setPill('forum', 0);
+  $('forumMute').textContent = '';
+  $('forumMute').setAttribute('aria-busy', 'false');
+  $('forumMuteState').textContent = text;
+  $('forumMuteRefresh').textContent = '重新加载';
+  $('forumMuteRefresh').disabled = false;
+}
+// 该只读投影需要 HTTP 状态和旧版服务的 Date 响应头；不改通用 api 或写入回执。
+async function readForumMute(){
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timeout, deadline = new Promise(function(resolve, reject){
+    timeout = setTimeout(function(){
+      reject(new Error('timeout'));
+      if (ctl) ctl.abort();
+    }, API_TIMEOUT_MS);
+  });
+  var previousTick = performance.now(), previousWall = Date.now();
+  try {
+    var request = fetch('/api/forum/admin/queue', { cache:'no-store', signal:ctl ? ctl.signal : undefined });
+    var res = await Promise.race([request, deadline]);
+    if (res.status === 401 || res.status === 403) throw new Error('reopen');
+    if (res.status !== 200 || res.redirected) throw new Error('queue');
+    var r = await Promise.race([res.json(), deadline]);
+    if (!r || r.ok !== true || !Array.isArray(r.muted)) throw new Error('queue');
+    // 旧服务只有秒级 HTTP Date；取该秒末尾作保守上界。不以本机绝对时钟替代。
+    var asOf = r.mutedAsOf;
+    if (asOf === undefined) {
+      var header = res.headers.get('Date'), parsed = Date.parse(header);
+      if (Number.isFinite(parsed) && new Date(parsed).toUTCString() === header) asOf = parsed + 999;
+    }
+    function millis(n){ return Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000; }
+    if (r.mutedAsOf !== undefined && !millis(asOf)) throw new Error('clock');
+    var seen = new Set(), next = Infinity;
+    r.muted.forEach(function(m){
+      if (!m || typeof m.user !== 'string' || !m.user || m.user.trim() !== m.user || seen.has(m.user.toLowerCase()) ||
+          typeof m.permanent !== 'boolean' || !Number.isSafeInteger(m.rejects30d) || m.rejects30d < 0 ||
+          (m.until !== null && !millis(m.until))) throw new Error('row');
+      seen.add(m.user.toLowerCase());
+      if (!m.permanent) {
+        if (!millis(m.until)) throw new Error('deadline');
+        if (!millis(asOf)) throw new Error('clock');
+        next = Math.min(next, m.until - asOf);
+      }
+    });
+    // 从发起查询开始逐段扣时。休眠/时钟前跳只会提前要求核对，回拨不能延寿。
+    return { rows:r.muted, remaining:function(){
+      var tick = performance.now(), wall = Date.now();
+      next -= Math.max(tick - previousTick, wall - previousWall, 0);
+      previousTick = tick; previousWall = wall;
+      return next;
+    } };
+  } finally { clearTimeout(timeout); }
+}
+$('forumMuteRefresh').onclick = function(){ loadForumMute(true); };
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && forumMuteTick) forumMuteTick(); });
+window.addEventListener('pageshow', function(){ if (forumMuteTick) forumMuteTick(); });
+function loadForumMute(readOnly){
+  var seq = ++forumMuteRead;
+  clearTimeout(forumMuteTimer);
+  forumMuteTick = null;
+  setPill('forum', 0);
+  $('forumMute').textContent = '';
+  $('forumMute').setAttribute('aria-busy','true');
+  $('forumMuteState').textContent = '正在核对禁言名单…';
+  $('forumMuteRefresh').disabled = true;
+  var ready = readOnly === true ? Promise.resolve() : api('/api/forum/sso-token', {}).then(function(so){
+    return (so && so.loginPath) ? api(so.loginPath) : null;
+  });
+  return ready.then(function(){ if (seq === forumMuteRead) return readForumMute(); }).then(function(snapshot){
+    if (seq !== forumMuteRead) return;
+    forumMuteTick = function(){
+      if (seq !== forumMuteRead) return;
+      clearTimeout(forumMuteTimer);
+      var ms = snapshot.remaining();
+      if (ms <= 0) { forumMuteUnavailable('禁言期限可能已到，请刷新核对最新状态。'); return; }
+      if (isFinite(ms)) forumMuteTimer = setTimeout(forumMuteTick, Math.min(2147483647, Math.ceil(ms)));
+    };
+    forumMuteTick();
+    if (!forumMuteTick) return;
+    var rows = snapshot.rows;
+    $('forumMuteRefresh').disabled = false;
+    $('forumMuteRefresh').textContent = '刷新名单';
+    $('forumMuteState').textContent = rows.length ? '查询时共 ' + rows.length + ' 人被禁言' : '查询时无人被禁言。';
+    $('forumMute').setAttribute('aria-busy', 'false');
+    setPill('forum', rows.length);
+    $('forumMute').innerHTML = rows.map(function(m){
+      var until = m.permanent ? '永久禁言' : ('禁言到 ' + fmtTime(m.until) + '（北京时间）');
+      return '<div class="row"><div class="who" style="min-width:0;overflow-wrap:anywhere"><div class="name">' + esc(m.user) + '</div><div class="meta">30 天驳回 ' + esc(m.rejects30d) + ' 次 · ' + esc(until) + '</div></div><button class="btn" data-unmute="' + esc(m.user) + '">解除禁言</button></div>';
     }).join('');
     var btns = $('forumMute').querySelectorAll('[data-unmute]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = function(){
@@ -979,7 +1064,13 @@ function loadForumMute(){
         }).catch(function(){ toast('解除未成功，请稍后再试。'); });
       }});
     };
-  }).catch(function(){ failBox('forumMute', '禁言名单加载失败，请重试，不要当作无人禁言。', loadForumMute); });
+  }).catch(function(e){
+    if (seq !== forumMuteRead) return;
+    if (e && e.message === 'timeout') forumMuteUnavailable('读取禁言名单超时，请重新加载。');
+    else if (e && e.message === 'clock') forumMuteUnavailable('缺少有效的服务端时间，暂时无法确认禁言名单。');
+    else if (e && e.message === 'reopen') forumMuteUnavailable('请重新打开站长管理页，核对论坛登录状态。');
+    else forumMuteUnavailable('暂时无法确认禁言名单，请重新加载。');
+  });
 }
 loadForumMute();
 loadLicense();
