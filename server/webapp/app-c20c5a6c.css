@@ -954,3 +954,5 @@ table th:first-child,table td:first-child{white-space:normal}
  #modalRoot .modal h3{margin-bottom:var(--sp-3)}
  #modalRoot .mops{margin-top:var(--sp-3)}
 }
+
+.toast.info{border-left-color:var(--brand)}

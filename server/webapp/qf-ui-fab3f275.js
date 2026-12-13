@@ -12,7 +12,8 @@ function uxReducedMotion() { try { return !!(window.matchMedia && window.matchMe
 function uxScrollBehavior() { return uxReducedMotion() ? 'auto' : 'smooth'; }
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
-  const kind = type || 'info';
+  const kind = ['ok', 'info', 'warn', 'err'].includes(type) ? type : 'info';
+  const toastMs = kind === 'err' ? 8000 : kind === 'warn' ? 6000 : 4000;
   // UX-KA：同文案同类型不再删旧建新，合并计数 ×N 并重置消失计时，避免连点刷屏闪烁
   let dup = null;
   box.querySelectorAll('.toast').forEach(el => { if (el.dataset.msg === String(msg) && el.dataset.kind === kind) dup = el; });
@@ -23,16 +24,17 @@ function toast(msg, type) {
     clearTimeout(dup._toastTimer);
     dup.classList.remove('leaving');
     box.appendChild(dup);   // 移到最新位置
-    dup._toastTimer = setTimeout(() => { dup.classList.add('leaving'); setTimeout(() => dup.remove(), 120); }, kind === 'err' ? 8000 : 4000);
+    dup._toastTimer = setTimeout(() => { dup.classList.add('leaving'); setTimeout(() => dup.remove(), 120); }, toastMs);
     return;
   }
   while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); } /* C §1.1：最多 3 条 */
   const t = document.createElement('div');
   t.className = 'toast ' + kind; t.dataset.kind = kind; t.dataset.msg = String(msg); t.dataset.count = '1'; t.textContent = msg;
   t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  t.setAttribute('aria-label', ({ ok: '成功', info: '提示', warn: '警告', err: '错误' })[kind] + '：' + String(msg));
   t.onclick = () => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); };
   box.appendChild(t);
-  t._toastTimer = setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, kind === 'err' ? 8000 : 4000); /* C §1.1：时长 4s（err 8s）；B §3.1：退出 D1/E-Q */
+  t._toastTimer = setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, toastMs); /* 四级时长：ok/info 4s、warn 6s、err 8s；B §3.1：退出 D1/E-Q */
 }
 /* WEB244 e5d8f54 V02 服务状态：只认真实请求/探活结果，不把 navigator.onLine 当服务健康。
    unknown=尚未验证 / ok=最近请求到达服务 / bad=5xx 或请求失败 / offline=浏览器离线。

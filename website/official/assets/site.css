@@ -32,3 +32,7 @@ body{overflow-wrap:break-word}h1{font-weight:900;line-height:1.1;letter-spacing:
 .support-shortcuts a{min-width:0;overflow-wrap:anywhere}
 .toast{box-sizing:border-box;overflow-wrap:anywhere;text-align:center}
 @media(max-width:340px){.support-shortcuts{grid-template-columns:minmax(0,1fr)}}
+
+/* Feedback levels: success/info/warning/error (colour + role + duration). */
+.toast{border-left:4px solid var(--accent)}
+.toast--ok{border-left-color:#16a34a}.toast--info{border-left-color:#2563eb}.toast--warn{border-left-color:#ea580c}.toast--err{border-left-color:#dc2626}

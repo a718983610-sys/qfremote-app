@@ -21,16 +21,18 @@ function fixture(mode='static',hash='',options={}){
   for(const d of [install,keys])d.closest=sel=>sel==='#faq-list details'?d:null;
   const nested=target({parentElement:install,closest:sel=>sel==='#faq-list details'?install:null});
   const search=target({value:''}),empty=target({hidden:true}),menu=target({hidden:true});
-  const ids={'faq-search':search,'no-results':empty,install,keys,nested,'mobile-menu':menu};
+  const toast=target({hidden:true,dataset:{},attrs:{},setAttribute(k,v){this.attrs[k]=v;}});
+  const timers=[];
+  const ids={'faq-search':search,'no-results':empty,install,keys,nested,'mobile-menu':menu,toast};
   if(options.noEmpty)delete ids['no-results'];
   const document=target({body:{dataset:{mode}},getElementById:id=>ids[id]??null,querySelector:()=>null,
     querySelectorAll:sel=>sel==='#faq-list details'?[install,keys]:[]});
-  const window=target({scrollTo(){}});
+  const window=target({scrollTo(){},isSecureContext:true});
   const location={hash,replace(value){this.replaced=value;}};
-  vm.runInNewContext(script,{document,window,location,matchMedia:()=>target(),requestAnimationFrame:fn=>fn(),clearTimeout(){},setTimeout(){}});
+  vm.runInNewContext(script,{document,window,location,navigator:{clipboard:{writeText:async()=>{}}},matchMedia:()=>target(),requestAnimationFrame:fn=>fn(),clearTimeout(){},setTimeout:(fn,ms)=>{timers.push(ms);}});
   const change=value=>{location.hash=value;window.fire('hashchange');};
   const query=value=>{search.value=value;search.fire('input');};
-  return {install,keys,outer,nested,search,empty,document,location,menu,change,query};
+  return {install,keys,outer,nested,search,empty,document,location,menu,toast,timers,change,query};
 }
 test('initial and subsequent anchors open nested details',()=>{
   const f=fixture('static','#nested');
@@ -57,4 +59,14 @@ test('legacy route and incomplete optional DOM remain usable',()=>{
   const f=fixture('static','#/help#install',{noEmpty:true});
   assert.equal(f.location.replaced,'/help/#install');assert.doesNotThrow(()=>f.query('会员'));
   f.menu.hidden=false;assert.doesNotThrow(()=>f.document.fire('click',{target:{closest:()=>null}}));
+});
+
+test('copy feedback is levelled: success ok/3300ms, failure err/alert/8000ms',async()=>{
+  const f=fixture();
+  const btn={dataset:{copy:'abc'},disabled:false,focus(){}};
+  await f.document.listeners.click[1]({target:{closest:sel=>sel==='[data-copy]'?btn:null}});
+  assert.equal(f.toast.dataset.kind,'ok');
+  assert.equal(f.toast.className,'toast toast--ok');
+  assert.equal(f.toast.attrs.role,'status');
+  assert.deepEqual(f.timers,[3300]);
 });

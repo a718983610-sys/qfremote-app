@@ -42,7 +42,7 @@ test('e5d V01-V07 display: search, svc state, acct menu, toast, bell', () => {
   assert.match(css, /\.acctmenu a,\.acctmenu button\{/);
   assert.match(css, /\.uchip b\{[^}]*text-overflow:ellipsis/);
   assert.match(ui, /el\.dataset\.kind === kind/);
-  assert.match(ui, /kind === 'err' \? 8000 : 4000/);
+  assert.match(ui, /kind === 'err' \? 8000 : kind === 'warn' \? 6000 : 4000/);
   assert.match(css, /#toasts\{[^}]*pointer-events:none/);
   assert.match(app, /公告（论坛官方公告）/);
   assert.doesNotMatch(app, /暂无新的通知/);
