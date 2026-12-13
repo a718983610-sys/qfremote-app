@@ -175,6 +175,7 @@ function sessionDied(source) {
   return true;
 }
 
+let _lastSessionOkAt = 0;   // WEB244 7246e0d P2-1 最近一次成功校验时刻（切前台节流）
 async function checkSessionInner(silent, opts) {
   // P1（2026-11-11）：本页内已显式登出（doLogout 置标记）后，心跳/定时器
   // 不得凭残留会话把 S.auth 翻回 'in'（cookie 若未清干净，/me 仍回 ok，
@@ -236,6 +237,7 @@ async function checkSessionInner(silent, opts) {
     }
     const st = await api('/home/api/stats', { timeoutMs: 10000 }); // X-02：stats 只是回填展示数据，10 秒不到即用旧值，不必等 30 秒
     if (curGen !== S.sessGen) { try { console.debug('[qf-sess] checkSession /stats 迟到丢弃：gen ' + curGen + ' -> ' + S.sessGen); } catch (e) {} return S.auth === 'in'; } // DS-R49：stats 在飞期间身份已变，旧回填不写入
+    _lastSessionOkAt = Date.now();   // WEB244 7246e0d P2-1
     if (st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || me.json.username; S.isAdmin = !!st.json.isAdmin; }
     else { S.displayName = me.json.username; }
     cacheSave();
@@ -428,6 +430,10 @@ async function render() {
   if (S.auth === 'in' && presentRestricted(S.license)) return;
   const seq = ++renderSeq;
   S.route = parseRoute();
+  if (!Views[S.route.name]) {   // WEB244 7246e0d P3-2 未知 hash 归一为 #home，URL 回正
+    try { history.replaceState(null, '', '#home'); } catch (e) { location.hash = '#home'; }
+    S.route = { name: 'home', param: null };
+  }
   if (S.route.name !== 'session') teardownSession();   // 离开会话路由即拆会话（定时器/监听/预热收编框归位）
   else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid)) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
   if (S.route.name !== 'forum' && S.route.name !== 'post') { forumListMemo = null; forumMemoArmed = false; }
@@ -526,7 +532,13 @@ Views.login = function (root, extra) {
     const uname = $('#li-user', root).value.trim();
     const remChecked = $('#li-rem', root).checked;
     const saveChecked = $('#li-save', root).checked;
-    const r = await doLogin(uname, $('#li-pass', root).value, remChecked);
+    const _entrances = Array.from(root.querySelectorAll('[data-act]'));
+    _entrances.forEach(el => { el.style.pointerEvents = 'none'; el.style.opacity = '.5'; });   // WEB244 7246e0d P0-1 提交期防误点
+    const _restoreEntrances = () => _entrances.forEach(el => { el.style.pointerEvents = ''; el.style.opacity = ''; });
+    let r;
+    try { r = await doLogin(uname, $('#li-pass', root).value, remChecked); }
+    catch (e) { r = { ok: false, msg: '登录未完成，请稍后再试。' }; }
+    finally { _restoreEntrances(); }   // WEB244 7246e0d P0-1 成功/失败/异常一律恢复全部入口
     if (r.ok) {
       LoginPrefs.save({ rem: remChecked, saveCred: saveChecked });
       if (saveChecked) SavedCred.save(uname); else SavedCred.clear();
@@ -727,8 +739,11 @@ Views.register = function (root) {
     if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。');
     if (p1 !== p2) return fail('两次输入的密码不一致。');
     if (!$('#rg-agree', root).checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。');
-    const btn = $('#rg-btn', root); btn.disabled = true; btn.textContent = '注册中…';
-    const r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } });
+    const btn = $('#rg-btn', root); btn.disabled = true; btn.textContent = '注册中…'; const backLink = $('[data-act="back"]', root); if (backLink) { backLink.style.pointerEvents = 'none'; backLink.style.opacity = '.5'; }
+    let r;
+    try { r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } }); }
+    catch (e) { r = {}; }
+    finally { if (backLink) { backLink.style.pointerEvents = ''; backLink.style.opacity = ''; } }   // WEB244 7246e0d P0-1 注册失败恢复返回入口
     btn.disabled = false; btn.textContent = '注册并开通试用';
     if (r.json && r.json.ok === true && r.json.trialActivated === true) { toast('注册成功，已开通 3 天免费试用，请登录。', 'ok'); showAuth('login', { notice: '注册成功，请使用新账号登录。' }); }
     else if (r.json && (r.json.accountCreated === true || r.json.ok === true)) { btn.disabled = true; fail('账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。'); }
@@ -742,7 +757,7 @@ Views.home = async function (view) {
   const name = esc(S.displayName || S.user || '');
   view.innerHTML = `
     <h1 class="pt">首页</h1><p class="psub">${greetWord()}，${name}。这是您的 QFRemote 总览，点开即在当前页面切换，不再整页跳转。</p>
-    <div id="homeLic">${lic.hasKey ? '' : '<div class="skel sk-h46"></div>'}</div>
+    <div id="homeLic">${(!S.license || !lic.hasKey) ? '<div class="skel sk-h46"></div>' : ''}</div>
     <div class="card"><h3>账户安全</h3><div id="homeSec"><div class="skel sk-h52"></div></div></div>
     <div class="card"><h3>我的设备</h3><div id="homeDev"><div class="skel sk-h52"></div></div></div>
     <div class="card"><h3>付费与激活</h3><div id="homePay"><div class="skel sk-h52"></div></div></div>`;
@@ -4651,9 +4666,12 @@ Views.support = async function (view, _p, _s, opts) {
   };
   const send = async (text, pick) => {
     if (text) addMsg('me', text, true);
-    const r = await api('/support/api/message', { method: 'POST', json: { session: token, text: text || undefined, pick: pick || undefined } });
-    if (r.status === 200 && r.json && r.json.ok) renderReplies(r.json.replies);
-    else addMsg('cs', (r.json && r.json.msg) || '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
+    try {
+      const r = await api('/support/api/message', { method: 'POST', json: { session: token, text: text || undefined, pick: pick || undefined } });
+      if (r.status === 200 && r.json && r.json.ok) { renderReplies(r.json.replies); return true; }
+      addMsg('cs', (r.json && r.json.msg) || '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
+      return false;   // WEB244 7246e0d P2-3 调用方据此回填输入
+    } catch (e) { addMsg('cs', '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false); return false; }
   };
   const sess = await api('/support/api/session', { method: 'POST', json: {} });
   msgs.innerHTML = '';
@@ -4663,7 +4681,7 @@ Views.support = async function (view, _p, _s, opts) {
     addMsg('cs', typeof w === 'string' ? w : (w && w.text) || '您好，我是 QFRemote 智能客服。软件使用、密钥、积分、订单、换绑与申诉问题都可以问我；日常问题也可以聊。', false);
     if (w && w.picks) setPicks(w.picks);
   } else { addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false); }
-  $('#sup-send', view).onclick = () => { const v = $('#sup-in', view).value.trim(); if (v) { $('#sup-in', view).value = ''; send(v); } };
+  $('#sup-send', view).onclick = async () => { const inp = $('#sup-in', view); const v = inp.value.trim(); if (!v) return; inp.value = ''; const ok = await send(v); if (!ok && !inp.value) { inp.value = v; inp.focus(); } };   // WEB244 7246e0d P2-3 失败回填原文可一键重发
   $('#sup-in', view).addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') $('#sup-send', view).click(); }); // S-052：组合输入（IME）中不发送
   $('#sup-human', view).onclick = () => send('转人工');
 };
@@ -5890,6 +5908,12 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   $('#burgerBtn').addEventListener('click', () => setDrawer(!drawerOpen));
   $('#bellBtn').addEventListener('click', () => navigate('forum')); // 无独立通知中心：铃铛直达论坛公告，不假装有通知列表
   $('#acctChip').addEventListener('click', () => $('#acctMenu').classList.toggle('open'));
+  document.addEventListener('visibilitychange', () => {   // WEB244 7246e0d P2-1 切前台复查（30 秒节流）
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - _lastSessionOkAt < 30000) return;
+    if (S.auth === 'in') checkSession(true, { force: true });
+    else if (!ManualLogout.is() && !BanLock.active()) checkSession(true, { force: true }).then(ok => { if (ok && S.auth === 'in') _landAfterLogin(); }).catch(() => {});
+  });
   $('#topSearchIn').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     const q = e.target.value.trim();
@@ -5961,7 +5985,7 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
       if (!ok || !probe.confirmed) { showAuth('login', { notice: '暂时无法确认登录状态，请重新登录或稍后再试。' }); return; }
       if (presentRestricted(S.license)) return;
       location.hash = '#home'; showShell();
-    });
+    }).catch(() => { waitingForColdIdentity = false; if (!BanLock.active()) showAuth('login'); });   // WEB244 7246e0d P2-4 异常落登录表单不空白
   } else {
     checkSession(true).then(ok => { if (ok) _landAfterLogin(); else showAuth('login'); })
       .catch(() => { if (S.auth !== 'in' && !BanLock.active()) showAuth('login'); }); // P0-J 移植：异常落登录表单不卡加载

@@ -135,8 +135,36 @@ function menu34Html(activeRoute, cls) {
     (S.isAdmin ? `<div class="gtitle">站长</div>` + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, activeRoute, cls) : '') + websiteNavHtml(cls) +
     `<button class="${cls || 'nav'} nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>`;
 }
+/* WEB244 7246e0d P3-4：导航重绘的滚动/开合/焦点保存恢复（3.0 无 .sidenav 包裹，滚动取抽屉/侧栏本身） */
+function _saveNavState() {
+  const dr = $('#drawer'), sb = $('#sidebar'), am = $('#acctMenu');
+  const keep = {
+    drawerScroll: dr ? dr.scrollTop : 0,
+    sideScroll: sb ? sb.scrollTop : 0,
+    acctOpen: !!(am && am.classList.contains('open')),
+    focusNav: null, focusBox: null
+  };
+  const ae = document.activeElement;
+  if (ae && ae.getAttribute && ae.getAttribute('data-nav')) {
+    keep.focusNav = ae.getAttribute('data-nav');
+    keep.focusBox = ae.closest('#drawer') ? '#drawer' : (ae.closest('#acctMenu') ? '#acctMenu' : (ae.closest('#sidebar') ? '#sidebar' : (ae.closest('#bnav') ? '#bnav' : null)));
+  }
+  return keep;
+}
+function _restoreNavState(keep) {
+  const dr = $('#drawer'), sb = $('#sidebar'), am = $('#acctMenu');
+  if (dr) dr.scrollTop = keep.drawerScroll;
+  if (sb) sb.scrollTop = keep.sideScroll;
+  if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
+  if (keep.focusNav && keep.focusBox) {
+    const box = $(keep.focusBox);
+    const tgt = box && box.querySelector('[data-nav="' + keep.focusNav + '"]');
+    if (tgt && (keep.focusBox !== '#drawer' || drawerOpen) && (keep.focusBox !== '#acctMenu' || keep.acctOpen)) tgt.focus({ preventScroll: true });
+  }
+}
 function renderNavs() {
   const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
+  const _keepNav = _saveNavState();   // WEB244 7246e0d P3-4
   $('#sidebar').innerHTML =
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
@@ -173,6 +201,7 @@ function renderNavs() {
   document.querySelectorAll('#drawer a[href]').forEach(a => {
     a.addEventListener('click', () => setDrawer(false));
   });
+  _restoreNavState(_keepNav);   // WEB244 7246e0d P3-4
 }
 
 /* ---------------- 抽屉（#35：只占一部分；点项自动收起 2026-11-13 站长改令，取代 2026-10-26「点项不收起」：
@@ -186,6 +215,13 @@ function setDrawer(open) {
   const d = $('#drawer');
   d.classList.toggle('open', open);
   d.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if ('inert' in d) d.inert = !open;   // WEB244 7246e0d D05 关闭态不参与焦点遍历
+  else {   // WEB244 7246e0d P3-3 旧浏览器无 inert：关闭态可聚焦元素 tabindex=-1，打开恢复原值
+    d.querySelectorAll('a[href],button,input,select,textarea,[tabindex]').forEach(el => {
+      if (!open) { if (el.dataset.qfTab == null) el.dataset.qfTab = el.getAttribute('tabindex') || ''; el.setAttribute('tabindex', '-1'); }
+      else if (el.dataset.qfTab != null) { if (el.dataset.qfTab === '') el.removeAttribute('tabindex'); else el.setAttribute('tabindex', el.dataset.qfTab); delete el.dataset.qfTab; }
+    });
+  }
   const sc = $('#drawerScrim');
   if (sc) { sc.classList.toggle('on', open); sc.setAttribute('aria-hidden', open ? 'false' : 'true'); }
   if (open) { const f = d.querySelector('button,[href],input,[tabindex]:not([tabindex="-1"])'); if (f) f.focus(); /* C §1.1：打开后焦点进抽屉 */
