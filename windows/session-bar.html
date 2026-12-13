@@ -14,6 +14,7 @@
   .dot { width:6px; height:6px; border-radius:50%; background:var(--text-2); flex:none; }
   .dot[data-state="connected"] { background:var(--success); }
   .dot[data-state="connecting"] { background:var(--warning, #d97706); }
+  .dot[data-state="loaded"] { background:var(--text-2); }
   .dot[data-state="failed"], .dot[data-state="lost"] { background:var(--danger, #dc2626); }
   .title { font-size:14px; font-weight:600; line-height:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .mode { font-size:12px; line-height:18px; color:var(--text-2); white-space:nowrap; }
@@ -83,10 +84,10 @@
       el('max').setAttribute('aria-label', el('max').title);
       el('maxIcon').setAttribute('d', s.maximized ? 'M2 4h8v8H2z M4 4V2h8v8h-2' : 'M2 2h10v10H2z');
       if (typeof s.mode === 'string') modeEl.textContent = s.mode;
-      const st = ['connecting','connected','lost','failed'].includes(s.state) ? s.state : 'connecting';
+      const st = ['connecting','connected','loaded','lost','failed'].includes(s.state) ? s.state : 'connecting';
       const dot = document.getElementById('dot');
       dot.dataset.state = st;
-      dot.setAttribute('aria-label', {connecting:'连接中',connected:'已连接',lost:'连接已断开',failed:'连接失败'}[st]);
+      dot.setAttribute('aria-label', {connecting:'连接中',connected:'已连接',loaded:'页面已载入',lost:'连接已断开',failed:'连接失败'}[st]);
     });
     qfSessionBar.onTheme((t) => {
       if (t === 'dark') document.documentElement.dataset.theme = 'dark';
