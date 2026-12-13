@@ -100,14 +100,31 @@ class _DeviceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onTap = onOpenDevice == null ? null : () => onOpenDevice!(device);
-    return ListTile(
-      title: Text(device.name),
-      subtitle: Text(device.os.isEmpty ? device.nodeId : device.os),
-      trailing: QfStatusPill(
-        status: device.online ? QfStatus.online : QfStatus.offline,
-        label: device.online ? '在线' : '离线',
-      ),
-      onTap: onTap,
+    final detail = device.os.isEmpty ? device.nodeId : device.os;
+    final status = QfStatusPill(
+      status: device.online ? QfStatus.online : QfStatus.offline,
+      label: device.online ? '在线' : '离线',
     );
+    return LayoutBuilder(builder: (context, constraints) {
+      final em = MediaQuery.textScalerOf(context).scale(16);
+      // The pane width, not the display width, determines whether the
+      // status can sit beside the name without squeezing it.
+      final stacked = constraints.maxWidth < 18 * em;
+      return ListTile(
+        title: Text(device.name, softWrap: true),
+        subtitle: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(detail, softWrap: true),
+                  const SizedBox(height: 6),
+                  status,
+                ],
+              )
+            : Text(detail, softWrap: true),
+        trailing: stacked ? null : status,
+        onTap: onTap,
+      );
+    });
   }
 }
