@@ -310,7 +310,13 @@ function createOrdersCore(deps) {
   function createOrder(username, planId, method, now) {
     const sg = storeGuard(); if (sg) return sg; // FIX-B1-3
     const plan = planOf(planId);
-    if (!plan || planId === 'trial') return { ok: false, code: 'VALIDATION', msg: '套餐不正确。' };
+    if (!plan || planId === 'trial' || plan.rewardOnly) return { ok: false, code: 'VALIDATION', msg: '套餐不正确。' };
+    // 买 Pro 前置校验（会员合同 RF-Q09）：首次付费 Pro 须有效付费普通会员；
+    // 永久 Pro 已拥有不再开放限期购买。下单即拦，不让用户付款后才发现。
+    if (plan.pro && lic && typeof lic.proPurchaseGate === 'function') {
+      const gate = lic.proPurchaseGate(username, now);
+      if (!gate.ok) return gate;
+    }
     if (method !== 'wechat' && method !== 'alipay') return { ok: false, code: 'VALIDATION', msg: '请选择支付方式。' };
     if (!cfg().enabled) return { ok: false, code: 'CHANNEL_CLOSED', msg: '付款通道暂未开放。' };
     // 影子纪律（与全站一致）：影子期本通道只对测试名单开放，现网用户不受影响

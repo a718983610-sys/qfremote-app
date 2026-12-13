@@ -18,11 +18,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const EVENT_TYPES = ['order', 'appeal', 'rebind', 'device_review', 'forum', 'support', 'profile_mod'];
+const EVENT_TYPES = ['order', 'appeal', 'rebind', 'device_review', 'forum', 'support', 'profile_mod', 'growth'];
 const TYPE_NAMES = {
   order: '付款订单', appeal: '申诉', rebind: '换绑申请',
   device_review: '设备异常待复核', forum: '论坛待审', support: '客服工单',
-  profile_mod: '资料申诉',
+  profile_mod: '资料申诉', growth: '邀请活动审核',
 };
 const MAX_EVENTS = 3000;
 
