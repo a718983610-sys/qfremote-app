@@ -31,12 +31,13 @@ function ensureStyle(doc) {
     .qf-theme-card{border:1px solid var(--border);border-radius:var(--r);padding:var(--sp-3);cursor:pointer;text-align:left;background:var(--card);color:inherit;min-width:0;overflow-wrap:anywhere}
     .qf-theme-card.on,.qf-theme-card:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
     .qf-theme-card[disabled]{opacity:.5;cursor:not-allowed}
+    .qf-theme-card[aria-disabled="true"],.qf-theme-file:has(input[aria-disabled="true"]){cursor:wait}
     .qf-theme-sw{display:flex;align-items:center;gap:var(--sp-1);height:32px;padding:var(--sp-1) var(--sp-2);border-radius:var(--radius-1);margin-bottom:var(--sp-2);border:1px solid var(--border-strong)}
     .qf-theme-sw::before,.qf-theme-sw::after{content:"";height:12px;border-radius:var(--r-pill)}
     .qf-theme-sw::before{background:var(--sw-surface);flex:1;box-shadow:inset 0 0 0 1px var(--border-strong)}
     .qf-theme-sw::after{background:var(--sw-accent);width:26%;min-width:10px}
     .qf-theme-card.on:focus-visible{outline-offset:4px}
-    .qf-theme-card:not(:disabled):active{background:var(--state-pressed)}
+    .qf-theme-card:not(:disabled,[aria-disabled="true"]):active{background:var(--state-pressed)}
     .qf-theme-upload{display:grid;gap:var(--sp-2);margin-top:var(--sp-4);justify-items:start}
     .qf-theme-file{display:inline-flex;align-items:center;position:relative;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--border-strong);border-radius:var(--radius-1);cursor:pointer}
     .qf-theme-file:focus-within{outline:2px solid var(--brand);outline-offset:2px}
@@ -107,7 +108,12 @@ export function applyTheme(doc, theme) {
   return theme;
 }
 async function api(path, opts) {
-  const r = await fetch(path, { credentials: 'same-origin', cache:'no-store', headers: { 'Content-Type': 'application/json' }, ...opts });
+  let r;
+  try {
+    r = await fetch(path, { credentials:'same-origin', cache:'no-store', headers:{ 'Content-Type':'application/json' }, ...opts });
+  } catch (_) {
+    throw new Error('主题服务暂不可用，请稍后重试。');
+  }
   const j = await r.json().catch(() => null);
   if (!r.ok || j?.ok !== true || j.storageUnavailable || !validTheme(j.theme) || j.selected !== j.theme.id) {
     throw new Error(j?.msg || '主题暂不可用，请稍后重试。');
@@ -115,7 +121,21 @@ async function api(path, opts) {
   return j;
 }
 export async function loadAndApply(doc = document, current = () => true, pro = false) {
-  const j = await api('/theme/api/list');
+  const controller = new AbortController();
+  let timer, j;
+  try {
+    j = await Promise.race([
+      api('/theme/api/list', { signal:controller.signal }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('读取主题超时，请重新加载。'));
+          controller.abort();
+        }, 12000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
   if (!current()) return null;
   if (!Array.isArray(j.themes) || !j.themes.length || !j.themes.every(validTheme)) throw new Error('主题列表暂不可用。');
   const proActive = pro && j.proActive === true;
@@ -123,7 +143,7 @@ export async function loadAndApply(doc = document, current = () => true, pro = f
   applyTheme(doc, j.theme);
   return { ...j, proActive };
 }
-function renderPicker(doc, data, current, retry) {
+function renderPicker(doc, data, current, retry, operation) {
   const view = doc.getElementById('view');
   if (!view?.querySelector('#pf-theme-toggle') || doc.getElementById('qfThemeCard') || !current()) return;
   const card = doc.createElement('section');
@@ -136,21 +156,46 @@ function renderPicker(doc, data, current, retry) {
   view.appendChild(card);
   const msg = card.querySelector('#qfThemeMsg');
   const grid = card.querySelector('.qf-theme-grid');
+  if (data.loading) {
+    card.dataset.phase = 'loading';
+    msg.textContent = '正在读取主题…';
+    return card;
+  }
   if (data.error) {
     msg.textContent = data.error;
     const btn = doc.createElement('button');
     btn.type = 'button'; btn.className = 'btn'; btn.textContent = '重新加载主题';
-    btn.onclick = () => { if (current()) retry(); };
+    btn.onclick = () => { if (current()) retry(doc.activeElement === btn); };
     grid.appendChild(btn);
-    return;
+    return card;
   }
-  let busy = false;
+  const paint = () => {
+    if (!card.isConnected || !current()) return;
+    msg.textContent = operation.message;
+    for (const c of card.querySelectorAll('button, input')) {
+      if (operation.saving && !c.disabled) c.setAttribute('aria-disabled','true');
+      else c.removeAttribute('aria-disabled');
+    }
+    for (const c of card.querySelectorAll('[data-theme-id]')) {
+      const selected = c.dataset.themeId === data.selected;
+      c.classList.toggle('on', selected);
+      c.setAttribute('aria-pressed', String(selected));
+    }
+  };
+  operation.paint = paint;
+  function feedback(text) {
+    operation.message = text;
+    operation.paint?.();
+  }
   async function save(id, body) {
-    if (busy || !current() || !card.isConnected) return;
-    busy = true;
-    const controls = Array.from(card.querySelectorAll('button:enabled, input:enabled'));
-    controls.forEach(c => { c.disabled = true; });
-    msg.textContent = '正在保存…';
+    if (operation.saving || !current() || !card.isConnected) return;
+    operation.saving = true;
+    feedback('正在保存…');
+    // A slow write is not a failed write. Do not issue another save or
+    // claim that the old or new theme was stored while its receipt is pending.
+    const slow = setTimeout(() => {
+      if (current()) feedback('保存结果尚未确认，请稍候。');
+    }, 12000);
     try {
       const j = await api(body ? '/theme/api/custom' : '/theme/api/select', { method:'POST', body:JSON.stringify(body || {themeId:id}) });
       if (!current()) return;
@@ -158,16 +203,13 @@ function renderPicker(doc, data, current, retry) {
       if (body) j.theme.brandIcon = '/theme/api/custom/icon?v=' + Date.now();
       data.theme = j.theme; data.selected = id;
       applyTheme(doc, j.theme);
-      doc.querySelectorAll('#qfThemeCard [data-theme-id]').forEach(c => {
-        c.classList.toggle('on', c.dataset.themeId === id);
-        c.setAttribute('aria-pressed', String(c.dataset.themeId === id));
-      });
-      msg.textContent = '已应用：' + j.theme.name;
+      feedback('已应用：' + j.theme.name);
     } catch (e) {
-      if (current()) msg.textContent = e.message || '主题未能保存。';
+      if (current()) feedback(e.message || '主题未能保存。');
     } finally {
-      busy = false;
-      controls.forEach(c => { c.disabled = false; });
+      clearTimeout(slow);
+      operation.saving = false;
+      operation.paint?.();
     }
   }
   for (const t of data.themes) {
@@ -190,15 +232,24 @@ function renderPicker(doc, data, current, retry) {
     grid.appendChild(btn);
   }
   const up = card.querySelector('#qfThemeUpload');
-  if (up) up.addEventListener('change', () => {
-    const f = up.files?.[0];
-    if (!f || !current()) return;
-    if (!['image/png','image/jpeg'].includes(f.type) || f.size > 512 * 1024) { msg.textContent = '请选择 512 KB 以内的 PNG 或 JPEG 图片。'; return; }
-    const rd = new FileReader();
-    rd.onload = () => save('custom', {dataUrl:rd.result});
-    rd.onerror = () => { if (current()) msg.textContent = '无法读取这张图片。'; };
-    rd.readAsDataURL(f);
-  });
+  if (up) {
+    let fileTurn = 0;
+    up.addEventListener('click', event => { if (operation.saving) event.preventDefault(); });
+    up.addEventListener('change', () => {
+      const turn = ++fileTurn;
+      const f = up.files?.[0];
+      if (!f || operation.saving || !current()) return;
+      if (!['image/png','image/jpeg'].includes(f.type) || f.size > 512 * 1024) { feedback('请选择 512 KB 以内的 PNG 或 JPEG 图片。'); return; }
+      const rd = new FileReader();
+      rd.onload = () => { if (turn === fileTurn) save('custom', {dataUrl:rd.result}); };
+      rd.onerror = () => {
+        if (turn === fileTurn && current() && card.isConnected && !operation.saving) feedback('无法读取这张图片。');
+      };
+      rd.readAsDataURL(f);
+    });
+  }
+  paint();
+  return card;
 }
 export function initThemePicker(win = globalThis) {
   const doc = win.document;
@@ -206,7 +257,7 @@ export function initThemePicker(win = globalThis) {
   const proNow = context => context?.entitlement?.proActive === true &&
     (context.entitlement.proUntil == null || Number(context.entitlement.proUntil) > Date.now());
   let data = null, generation, previousPro = false, seq = 0, present;
-  function refresh(force = false) {
+  function refresh(force = false, focusRetry = false) {
     const ctx = snapshot(), pro = proNow(ctx);
     if (!force && ctx && generation === ctx.generation && previousPro === pro && !data?.error) return;
     const turn = ++seq;
@@ -217,10 +268,30 @@ export function initThemePicker(win = globalThis) {
     clearTheme(doc);
     if (!ctx) return;
     const current = () => turn === seq && snapshot()?.generation === ctx.generation && proNow(snapshot()) === pro;
-    present = () => { if (data && current()) renderPicker(doc, data, current, () => refresh(true)); };
+    const operation = { saving:false, message:'', paint:null };
+    const finishRead = next => {
+      if (!current()) return;
+      const pending = doc.querySelector('#qfThemeCard[data-phase="loading"]');
+      const restoreFocus = pending?.contains(doc.activeElement);
+      pending?.remove();
+      data = next;
+      const card = present();
+      if (restoreFocus) {
+        const selected = card?.querySelector('button[aria-pressed="true"]:enabled');
+        (selected || card?.querySelector('button:enabled'))?.focus();
+      }
+    };
+    present = () => data && current() ? renderPicker(doc, data, current,
+      focus => refresh(true, focus), operation) : null;
+    data = { loading:true };
+    const pendingStatus = present()?.querySelector('#qfThemeMsg');
+    if (focusRetry && pendingStatus) {
+      pendingStatus.tabIndex = -1;
+      pendingStatus.focus();
+    }
     loadAndApply(doc, current, pro).then(j => {
-      if (j && current()) { data = j; present(); }
-    }).catch(e => { if (current()) { data = { error: e.message || '主题暂不可用。' }; present(); } });
+      if (j) finishRead(j);
+    }).catch(e => finishRead({ error:e.message || '主题暂不可用。' }));
   }
   win.addEventListener('qf:theme-context', ev => {
     if (ev.detail) refresh();
