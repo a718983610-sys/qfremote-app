@@ -49,7 +49,7 @@ const mainJs = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 {
   const at = mainJs.indexOf("ses.webRequest.onHeadersReceived({ urls: ['*://' + ALLOWED_HOST + '/qf-login*'] }");
   const body = at >= 0 ? mainJs.slice(at, at + 1200) : '';
-  const stamp = body.includes("if (details && details.method === 'POST') lastLoginPostAt = Date.now();");
+  const stamp = /if \(details && details\.method === 'POST'\)\s*\{?[^}]*lastLoginPostAt = Date\.now\(\);/.test(body);
   ok('R1_login_post_stamps_time', stamp, {});
 }
 // R2：handleManualLogout 归零打戳。
@@ -135,6 +135,7 @@ async function runAuthPage(opts) {
     LOGIN_POST_QUIET_MS: QUIET_MS,
     oscTripped: false,
     // 登录态路径上不执行、但为防引用缺失一并给桩：
+    clearAboutActivity: () => {}, stopDesktopWindow: () => {}, gateUsername: '',
     clearPendingVerify: () => {}, isPendingVerifyFresh: () => false,
     noteLoginLanding: () => false, oscNoticeShown: false, showAuthNotice: () => {},
     silentLoginInFlight: false, silentLoginWithCreds: () => Promise.resolve(false),

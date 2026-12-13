@@ -171,7 +171,7 @@ const pkg = require('../package.json');
     const nsi = src('installer.nsi');
     // A1 两段式：对外安装包名在外层 OutFile，版本字符串与卸载注册表写在内层。
     const nsiOuter = src('installer-outer.nsi');
-    ok('E1_oninstsuccess_silent_exec', nsi.includes('Function .onInstSuccess') && nsi.includes('IfSilent') && nsi.includes('Exec "$INSTDIR\\QFRemote.exe"'));
+    ok('E1_oninstsuccess_silent_exec', nsi.includes('Function .onInstSuccess') && nsiOuter.includes('IfSilent') && nsiOuter.includes('Exec "$INSTDIR\\QFRemote.exe"') && !nsi.includes('Exec "$INSTDIR\\QFRemote.exe"'));
     // E2：外层包名与内层版本写均改走 ${BUILD_VERSION} 统一注入（见 G3 注释，
     // 行为已核验：实出 QFRemote-Setup-v3.0.0.exe，真实注册表 3.0.0）；
     // 另 pin 外层默认值仍为 3.0.0。
