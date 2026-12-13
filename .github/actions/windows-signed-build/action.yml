@@ -45,6 +45,7 @@ runs:
           # Ephemeral test certificate: generated in-runner, never stored,
           # subject is unmistakably not a release identity.
           PW="$(openssl rand -hex 24)"
+          echo "::add-mask::$PW"
           openssl req -x509 -newkey rsa:3072 -keyout /tmp/sign-key.pem \
             -out /tmp/sign-cert.pem -days 2 -nodes \
             -subj "/CN=QFRemote-TEST-DO-NOT-RELEASE/O=QFRemote-TEST" \
@@ -62,10 +63,13 @@ runs:
             exit 1
           fi
           printf '%s' "$PFX_B64" | base64 -d > /tmp/sign.pfx
+          echo "::add-mask::$PFX_PW"
           echo "SIGN_PW=$PFX_PW" >> "$GITHUB_ENV"
+          # Public cert only, used as the verify trust anchor below.
+          openssl pkcs12 -in /tmp/sign.pfx -passin "pass:$PFX_PW" -nokeys -clcerts \
+            -out /tmp/sign-cert.pem 2>/dev/null
           echo "Formal certificate fingerprint (public part only):"
-          openssl pkcs12 -in /tmp/sign.pfx -passin "pass:$PFX_PW" -nokeys -clcerts 2>/dev/null \
-            | openssl x509 -noout -fingerprint -sha256 -subject
+          openssl x509 -in /tmp/sign-cert.pem -noout -fingerprint -sha256 -subject
         else
           echo "::error::unknown mode: $SIGN_MODE"
           exit 1
@@ -90,7 +94,7 @@ runs:
           -ts http://timestamp.digicert.com \
           -in windows/dist/win-unpacked/QFRemote.exe -out /tmp/QFRemote-signed.exe
         mv /tmp/QFRemote-signed.exe windows/dist/win-unpacked/QFRemote.exe
-        osslsigncode verify -in windows/dist/win-unpacked/QFRemote.exe
+        osslsigncode verify -CAfile /tmp/sign-cert.pem -in windows/dist/win-unpacked/QFRemote.exe
         echo "LAYER1 payload signed+verified"
     - name: Fetch nsis7z plugin (electron-builder nsis resources)
       shell: bash
@@ -126,7 +130,7 @@ runs:
           -ts http://timestamp.digicert.com \
           -in /tmp/out/QFRSetupAdmin.exe -out /tmp/inner-signed.exe
         mv /tmp/inner-signed.exe /tmp/out/QFRSetupAdmin.exe
-        osslsigncode verify -in /tmp/out/QFRSetupAdmin.exe
+        osslsigncode verify -CAfile /tmp/sign-cert.pem -in /tmp/out/QFRSetupAdmin.exe
         echo "LAYER2 inner signed+verified"
     - name: Build outer installer (embeds signed inner)
       shell: bash
@@ -144,7 +148,7 @@ runs:
           -ts http://timestamp.digicert.com \
           -in /tmp/out/QFRemote-Setup-v3.0.0.exe -out /tmp/outer-signed.exe
         mv /tmp/outer-signed.exe /tmp/out/QFRemote-Setup-v3.0.0.exe
-        osslsigncode verify -in /tmp/out/QFRemote-Setup-v3.0.0.exe
+        osslsigncode verify -CAfile /tmp/sign-cert.pem -in /tmp/out/QFRemote-Setup-v3.0.0.exe
         echo "LAYER3 outer signed+verified"
         ls -l /tmp/out/QFRemote-Setup-v3.0.0.exe; sha256sum /tmp/out/QFRemote-Setup-v3.0.0.exe
     - name: Release gate (package profile)
