@@ -1,8 +1,8 @@
 // 3.0 entitlement contract (K2.md item 2): ordinary pc2+mobile2 (iPad in
 // mobile pool), Pro UNLIMITED; Pro expiry over quota -> excess paused,
-// earliest legally-acquired bindings stay active. NOTE: production
-// license-core SLOT_CAPS is pc2/mobile1 (2.4.4 contract) - divergence is
-// intentional here and must be reconciled at real wiring, not silently.
+// earliest legally-acquired bindings stay active. The current candidate
+// license-core agrees on pc2/mobile2; alignment.test.mjs pins that contract.
+// This isolated face does not establish production or real expiry acceptance.
 export const CAPS_30 = Object.freeze({ pc: 2, mobile: 2 });
 export function authorizeBind({ pro, bindings, kind }) {
   if (!['pc', 'mobile'].includes(kind)) return { ok: false, reason: 'BAD_KIND' };

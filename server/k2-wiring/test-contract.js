@@ -102,7 +102,7 @@ test('ban takes precedence over paid membership', async t => {
   f.core.applyBan({ targetType: 'account', target: 'alice001', code: 'B9', permanent: true }, NOW);
   assert.equal((await f.wiring.authorize(f.alice, { channel: 'software' })).code, 'BAN_PERM');
 });
-test('real authority reserves two PC slots and one mobile, repeat uses no extra slot', async t => {
+test('real authority reserves ordinary two PC and two mobile slots, repeats use no extra slot', async t => {
   const f = fixture(t); f.paid();
   const ask = (deviceCode, platform) => f.wiring.authorize(f.alice, { channel: 'software', deviceCode, platform });
   assert.equal((await ask('fixture-pc-a', 'pc')).allowed, true);
@@ -110,7 +110,24 @@ test('real authority reserves two PC slots and one mobile, repeat uses no extra 
   assert.equal((await ask('fixture-pc-a', 'pc')).slotAlready, true);
   assert.equal((await ask('fixture-pc-c', 'pc')).code, 'G3');
   assert.equal((await ask('fixture-mobile-a', 'mobile')).allowed, true);
-  assert.equal((await ask('fixture-mobile-b', 'mobile')).code, 'G3');
+  assert.equal((await ask('fixture-mobile-b', 'mobile')).allowed, true);
+  assert.equal((await ask('fixture-mobile-a', 'mobile')).slotAlready, true);
+  assert.equal((await ask('fixture-mobile-c', 'mobile')).code, 'G3');
+});
+test('existing Pro authority permits more than ordinary caps and reports unlimited slots', async t => {
+  const f = fixture(t); f.paid();
+  // Existing isolated ledger API; no new plan, payment or production route.
+  f.core.grantPro('alice001', 'pro7', 'paid', NOW, { orderId: 'synthetic-k2-pro' });
+  for (const platform of ['pc', 'mobile']) {
+    for (let i = 0; i < 5; i++) {
+      const result = await f.wiring.authorize(f.alice, { channel: 'software', deviceCode: `fixture-pro-${platform}-${i}`, platform });
+      assert.equal(result.allowed, true, `${platform} slot ${i + 1}`);
+    }
+  }
+  const view = f.core.buildStatusView('alice001', NOW);
+  assert.equal(view.entitlement.proActive, true);
+  assert.equal(view.slots.pcMax, null);
+  assert.equal(view.slots.mobileMax, null);
 });
 test('unsupported channel, Pro and incomplete/ambiguous device context cannot fall through', async t => {
   const f = fixture(t); f.paid();

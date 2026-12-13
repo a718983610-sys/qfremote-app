@@ -15,19 +15,21 @@ import { AiAdapter } from './ai-adapter.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-test('alignment: entitlement caps divergence is pinned (3.0 2+2 vs license-core pc2/mobile1)', () => {
+test('alignment: ordinary 2+2 and Pro UNLIMITED agree with the current license-core contract', () => {
   const src = fs.readFileSync(path.join(ROOT, 'server/ext/license-core.js'), 'utf8');
   const m = src.match(/const SLOT_CAPS = \{ pc: (\d+), mobile: (\d+) \}/);
   assert.ok(m, 'SLOT_CAPS literal must stay findable for this pin');
   const core = { pc: Number(m[1]), mobile: Number(m[2]) };
-  // pc agrees today; mobile deliberately differs (2.4.4 contract in core,
-  // 3.0 contract in qa face). Real wiring must reconcile by ruling, and
-  // this test must be updated in the same change - never silently.
-  assert.equal(core.pc, CAPS_30.pc);
-  assert.deepEqual({ core, qa: { ...CAPS_30 } }, { core: { pc: 2, mobile: 1 }, qa: { pc: 2, mobile: 2 } });
+  // X2R4-FIX: the current core already implements ordinary 2+2.
+  // Keep a strict cross-surface check instead of pinning the obsolete 2+1.
+  assert.deepEqual(core, { ...CAPS_30 });
+  assert.deepEqual(core, { pc: 2, mobile: 2 });
   const oneMobile = [{ kind: 'mobile', status: 'active' }];
   assert.equal(authorizeBind({ pro: false, bindings: oneMobile, kind: 'mobile' }).ok, true,
-    'qa face allows 2nd mobile; core would refuse - divergence is real');
+    'ordinary second mobile remains within the shared cap');
+  const fullMobile = [...oneMobile, { kind: 'mobile', status: 'active' }];
+  assert.equal(authorizeBind({ pro: false, bindings: fullMobile, kind: 'mobile' }).reason, 'QUOTA_FULL');
+  assert.deepEqual(authorizeBind({ pro: true, bindings: fullMobile, kind: 'mobile' }), { ok: true, cap: 'UNLIMITED' });
 });
 
 test('alignment: server wiring re-authorizes every request (no cached grant), like OPS-09 face', async () => {
