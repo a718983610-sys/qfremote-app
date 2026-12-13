@@ -542,7 +542,7 @@ QFComponents.register('app-shell', {
     var first = box.querySelector('a'); if (first) first.focus();
     box.addEventListener('keydown', function (e) { if (e.key === 'Escape') box.remove(); });
   }
-  function cleanUrl() { return location.origin + location.pathname + sanitize(location.hash || '#home'); }
+  function cleanUrl() { return location.origin + location.pathname + (sanitize(location.hash || '#home') || '#home'); }
   function routeOf(el) {
     var r = el.getAttribute('data-go') || el.getAttribute('data-nav') || '';
     if (!r || r === 'logout' || r.indexOf('__') === 0) return null;
