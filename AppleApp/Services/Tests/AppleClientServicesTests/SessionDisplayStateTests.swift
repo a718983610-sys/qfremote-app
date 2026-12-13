@@ -2,6 +2,51 @@ import XCTest
 import AppleClientServices
 
 final class SessionDisplayStateTests: XCTestCase {
+    func testMainDocumentRejectsHTTPErrorNoContentAndUnsupportedResponse() {
+        for status in [400, 401, 403, 404, 429, 500, 503, 599] {
+            XCTAssertEqual(SessionPageIssue.response(isMainFrame: true, status: status,
+                                                     canDisplay: true), .http(status))
+        }
+        for status in [204, 205] {
+            XCTAssertEqual(SessionPageIssue.response(isMainFrame: true, status: status,
+                                                     canDisplay: false), .emptyDocument)
+        }
+        XCTAssertEqual(SessionPageIssue.response(isMainFrame: true, status: 200,
+                                                 canDisplay: false), .unsupportedDocument)
+        XCTAssertTrue(SessionPageIssue.http(503).message.contains("503"))
+        XCTAssertTrue(SessionPageIssue.http(403).message.contains("权限"))
+    }
+
+    func testSubframeFailureCannotReplaceTheSessionAndNormalResponsesDoNotImplyConnection() {
+        for status in [nil, 200, 204, 404, 503] as [Int?] {
+            XCTAssertNil(SessionPageIssue.response(isMainFrame: false, status: status, canDisplay: false))
+            XCTAssertNil(SessionPageIssue.response(isMainFrame: false, status: status, canDisplay: true))
+        }
+        for status in [nil, 200, 206, 302, 304] as [Int?] {
+            XCTAssertNil(SessionPageIssue.response(isMainFrame: true, status: status, canDisplay: true))
+        }
+    }
+
+    func testProcessLossOrHTTPErrorExitsImmersionWithoutAutomaticRetry() {
+        for issue in [SessionPageIssue.processTerminated, .http(503), .emptyDocument, .unsupportedDocument] {
+            var state = SessionDisplayState()
+            state.didLoadPage()
+            state.toggleImmersion()
+            state.didFail(issue.message)
+            state.didFail("取消后到达的通用错误")
+            state.didLoadPage()
+            XCTAssertEqual(state.phase, .failure(issue.message))
+            XCTAssertFalse(state.isImmersive)
+            XCTAssertEqual(state.reloadToken, 0)
+            state.retry()
+            state.retry()
+            XCTAssertEqual(state.phase, .loading)
+            XCTAssertEqual(state.reloadToken, 1)
+            state.didLoadPage()
+            XCTAssertEqual(state.phase, .pageLoaded)
+        }
+    }
+
     func testToggleWhileLoadingDoesNotRequestReload() {
         var state = SessionDisplayState()
         XCTAssertEqual(state.phase, .loading)

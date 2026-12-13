@@ -1299,6 +1299,11 @@ function createLicenseCore(opts) {
     const acct = state.accounts[username];
     const perm = permanentProOf(acct);
     if (!perm) return { ok: false, code: 'NO_PERMANENT_PRO' };
+    const expectedGrantId = meta?.expectedGrantId;
+    if (expectedGrantId !== undefined
+        && (typeof expectedGrantId !== 'string' || !expectedGrantId || perm.grantId !== expectedGrantId)) {
+      return { ok: false, code: 'PERMANENT_GRANT_MISMATCH' };
+    }
     const remainingMs = Number(perm.pausedLimitedProRemainingMs) || 0;
     perm.status = 'revoked'; perm.revokedAt = now; perm.revokeReason = String(reason || 'correction');
     perm.revokedBy = (meta && meta.actor) || 'admin';

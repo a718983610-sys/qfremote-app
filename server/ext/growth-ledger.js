@@ -398,7 +398,11 @@ function createGrowthLedger(deps) {
     }
     if (decision === 'revoke') {
       if (!String(reason || '').trim()) return { ok: false, code: 'VALIDATION', msg: '撤销须写明纠错事由。' };
-      const out = lic.revokePermanentPro(username, String(reason).slice(0, 500), now, { actor: actor || 'admin' });
+      // The activity review may touch only this activity's grant, never an independent entitlement.
+      const out = lic.revokePermanentPro(username, String(reason).slice(0, 500), now, {
+        actor: actor || 'admin', expectedGrantId: 'growth:permanent:' + username,
+      });
+      if (!out.ok) return { ok: false, code: out.code, msg: '无法核对该活动发放的永久 Pro，终审仍待处理，未更改权益。' };
       e.finalReview = 'revoked'; e.status = 'revoked'; e.finalReviewedAt = now; e.finalReviewedBy = actor || 'admin';
       audit({ ev: 'permanent-pro-final-revoked', username, reason: String(reason).slice(0, 200), by: e.finalReviewedBy }, now);
       save();

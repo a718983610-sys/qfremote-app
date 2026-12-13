@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = (ROOT / "server/webapp/index.html").read_text(encoding="utf-8")
 WIN = (ROOT / "windows/about.html").read_text(encoding="utf-8")
 ANDROID = (ROOT / "android-app/lib/ui/me_page.dart").read_text(encoding="utf-8")
+ANDROID_MODAL = (ROOT / "android-app/lib/ui/reduced_motion.dart").read_text(encoding="utf-8")
 TITLE = "普通与 Pro 权益对比"
 
 
@@ -26,7 +27,8 @@ class Disclosure(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
-        if tag == "details" and values.get("class") == "membership-info":
+        # Windows uses the same CSS class on the separate invitation entry.
+        if tag == "details" and values.get("class") == "membership-info" and values.get("id") != "inviteActivity":
             self.count += 1
             self.inside = True
         if self.inside:
@@ -66,8 +68,16 @@ def html_sections(source):
 class Pages(unittest.TestCase):
     def setUp(self):
         self.web, self.win = map(html_sections, (WEB, WIN))
-        self.sheet = ANDROID.split("_section('会员权益'),", 1)[1].split("_section('账号'),", 1)[0]
+        self.entry = ANDROID.split("_section('会员权益'),", 1)[1].split("_section('账号'),", 1)[0]
+        self.sheet = self.dart_block(ANDROID, "  void _showComparison() {", "  }")
+        self.modal = self.dart_block(ANDROID_MODAL, "Future<T?> showQfBottomSheet<T>({", "}")
         self.text = "".join(body for _, body in self.web.sections)
+
+    def dart_block(self, source, opening, closing):
+        match = re.search(r"^" + re.escape(opening) + r".*?^" + re.escape(closing) + r"$",
+                          source, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(match, opening)
+        return match.group()
 
     def test_three_surfaces_match(self):
         for view in (self.web, self.win):
@@ -75,16 +85,24 @@ class Pages(unittest.TestCase):
             self.assertEqual(view.summary, TITLE)
             self.assertEqual([k for k, _ in view.sections], ["普通会员", "Pro 会员", "积分与有效期", "计费与查询"])
         self.assertEqual(self.web.sections, self.win.sections)
-        self.assertEqual(re.findall(r"SelectableText\('([^']+)'\)", self.sheet),
+        entries = re.search(r"const entries = \[(.*?)\];", self.sheet, re.DOTALL)
+        self.assertIsNotNone(entries)
+        self.assertEqual(re.findall(r"^\s*'([^']+)',\s*$", entries.group(1), re.MULTILINE),
                          [k + "：" + body for k, body in self.web.sections])
-        self.assertIn("title: '" + TITLE + "'", self.sheet)
+        self.assertRegex(self.entry, r"(?s)title: '" + TITLE + r"',(?:(?!_rowCard).)*?onTap: _showComparison,")
+        for binding in ("itemCount: entries.length", "final entry = entries[index]",
+                        "SelectableText.rich(", "entry.substring(0, split)", "entry.substring(split)"):
+            self.assertIn(binding, self.sheet)
 
     def test_read_only(self):
         for tag, attrs in self.web.tags + self.win.tags:
             self.assertIn(tag, {"details", "summary", "dl", "dt", "dd"})
             self.assertEqual(attrs, {"class": "membership-info"} if tag == "details" else {})
-        self.assertIn("showModalBottomSheet<void>", self.sheet)
-        self.assertIn("SafeArea", self.sheet)
+        self.assertIn("showQfBottomSheet<void>", self.sheet)
+        self.assertIn("showCloseButton: true", self.sheet)
+        self.assertIn("showModalBottomSheet<T>", self.modal)
+        self.assertIn("useSafeArea: true", self.modal)
+        self.assertIn("child: SafeArea(", self.modal)
         # Modal opens local copy only, not a second checkout, campaign or platform channel.
         self.assertNotRegex(self.sheet, r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
 

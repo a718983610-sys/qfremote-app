@@ -229,3 +229,61 @@ test('a global dialog consumes Escape before the session sheet', async ({ page }
   await expect(page.locator(sheet)).toBeHidden();
   await expect(page.locator(settings)).toBeFocused();
 });
+
+for (const source of ['back', 'disconnect', 'history']) {
+  test('exit confirmation preserves the session and returns focus from ' + source, async ({ page }) => {
+    await page.evaluate(() => { Sess.state = 'connected'; Sess.kind = 'files'; });
+    const back = page.locator('.sv-bar [data-act="back"]');
+    const opener = source === 'history' ? back : page.locator('.sv-bar [data-act="' + source + '"]');
+    if (source === 'history') {
+      await page.locator('#qfFrame').focus();
+      await page.evaluate(() => {
+        Sess.name = 'local-view';
+        history.pushState({ qfSessTrap: 1 }, '', location.href);
+        history.back();
+      });
+    } else await opener.click();
+    await expect(page.locator('#qfCfCancel')).toBeFocused();
+    await expect(page.locator('#qfFrame')).toHaveAttribute('inert', '');
+    await expect(page.locator('#qfCfSub')).toContainText('传输将中断');
+    await expect(page.locator('#qfCfSub')).not.toContainText('浏览器返回也会结束会话');
+    await expect(page.locator('#qfScrimConfirm [role=dialog]')).toHaveAttribute('aria-describedby', 'qfCfSub');
+    if (source === 'history') await page.evaluate(() => history.back());
+    else if (source === 'disconnect') await page.locator('#qfCfCancel').click();
+    else await page.keyboard.press('Escape');
+    await expect(page.locator('#qfScrimConfirm')).toBeHidden();
+    await expect(page.locator('#qfFrame')).not.toHaveAttribute('inert', '');
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => Sess.active && Sess.state === 'connected')).toBe(true);
+    await intact(page);
+  });
+}
+for (const [width, height, state] of [[667,320,'connecting'],[320,250,'connected'],[768,360,'connected']]) {
+  test('exit confirmation keeps all enlarged actions and warnings reachable at ' + width + 'x' + height, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(s => {
+      Sess.state = s; Sess.kind = 'files';
+      for (const el of document.querySelectorAll('#qfScrimConfirm h3, #qfScrimConfirm p, #qfScrimConfirm button'))
+        el.style.fontSize = el.tagName === 'H3' ? '26px' : '22px';
+    }, state);
+    await page.locator('.sv-bar [data-act="disconnect"]').click();
+    await expect(page.locator('#qfCfCancel')).toBeFocused();
+    await expect(page.locator('#qfCfTtl')).toHaveText(state === 'connecting' ? '取消连接？' : '断开连接？');
+    const dialog = page.locator('#qfScrimConfirm [role=dialog]');
+    expect(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1 || getComputedStyle(el).overflowY === 'auto')).toBe(true);
+    for (const id of ['qfCfTtl','qfCfSub','qfDiscGo','qfDiscList','qfCfCancel']) {
+      const item = page.locator('#' + id);
+      await item.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+      expect(await item.evaluate(el => {
+        const r = el.getBoundingClientRect(), b = el.closest('[role=dialog]').getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+        return el.contains(hit) && r.left >= b.left - 1 && r.right <= b.right + 1 &&
+          el.scrollWidth <= el.clientWidth + 1 && (el.tagName !== 'BUTTON' ||
+          (r.height >= 44 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && el.scrollHeight <= el.clientHeight + 1));
+      }), id).toBe(true);
+    }
+    await page.locator('#qfCfCancel').click();
+    await intact(page);
+  });
+}

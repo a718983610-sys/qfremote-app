@@ -26,7 +26,7 @@ function block(start, end = '\n});') {
   return main.slice(i, j + end.length);
 }
 const code = [
-  ...['desktopWindowAllowed','disposeDesktopWindow','stopDesktopWindow','openDesktopWindow','dockDesktopWindow',
+  ...['rememberDesktopWindow','desktopWindowAllowed','disposeDesktopWindow','stopDesktopWindow','openDesktopWindow','dockDesktopWindow',
     'desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent',
     'broadcastViewState','layout','applyViewVisibility','attachShortcuts','activeKey','activeWc','showView',
     'openSession','closeSession','showGate','handleManualLogout','ticketResumeBeforeReconnect','openLockWindow',
@@ -60,6 +60,7 @@ function fixture() {
     isVisible() { return !!this.visible; }
     hide() { this.visible = false; this.emit('hide'); }
     getBounds() { return this.bounds; }
+    getNormalBounds() { return this.normalBounds || this.bounds; }
     getContentBounds() { return this.bounds; }
     isDestroyed() { return !!this.dead; }
     close() { let prevent=false; this.emit('close', {preventDefault(){prevent=true;}}); if (!prevent) this.destroy(); }
@@ -105,7 +106,7 @@ function fixture() {
     TOOLBAR_HEIGHT:52,SESSION_BAR_HEIGHT:40,DESKTOP_FOCUS_HEIGHT:36,DESKTOP_CHROME_HEIGHT:44,
     trustedOn:(name,cb)=>{handlers[name]=cb;}, sessionWiring:{stop:()=>events.push('stop')},
     qfProtocol:{unbindSession:why=>events.push(why)}, bootLog:noop, ensureGateView:noop, sendGateState:noop,
-    app:new EventEmitter(),powerMonitor:new EventEmitter(),BrowserWindow:Host, PREVIEW:false, flushConsoleCookies:noop,
+    app:new EventEmitter(),powerMonitor:new EventEmitter(),BrowserWindow:Host, PREVIEW:false, IS_TEST:false, flushConsoleCookies:noop,
     reconnectTicketStore:{hasUsableTicket:()=>true,attemptResume:async()=>({kind:'credential'}),stopSession:noop},
     notifyLeaLogout:later,terminateSubSessions:later,credStore:{clear:noop,has:()=>false},settings:{auth:{}},
     saveSettings:noop,reloadSocialViewsToStart:noop,recoverConsoleViewAfterLogout:noop,
@@ -115,7 +116,7 @@ function fixture() {
     notifyLeaLogin:later,currentGateUsername:()=>s.gateUsername,refreshReconnectTicketAfterLogin:later,schedulePreload:noop
   };
   const host = createDesktopWindow({BaseWindow:Host,registry,barHeight:40,isAllowed:r=>s.desktopWindowAllowed(r),
-    endSession:()=>s.closeSession(),dockSession:()=>s.dockDesktopWindow()});
+    endSession:()=>s.closeSession(),dockSession:()=>s.dockDesktopWindow(),savePlacement:p=>s.rememberDesktopWindow(p)});
   s.desktopWindow = host;
   vm.runInNewContext(code, s);
   s.attachShortcuts(page.webContents);
@@ -181,6 +182,80 @@ async function run() {
       !f.registry.has('session')&&!f.registry.has('sessionBar')&&!f.registry.has('desktopWindow') &&
       f.page.webContents.closed===1 && f.bar.webContents.closed===1 && f.events.join(',')===expected);
   }
+  // P1-07: simulate closing the host, a clean application restart and changed monitors.
+  const savedHost = fixture();
+  let saves = 0;
+  savedHost.s.saveSettings = () => { saves++; };
+  const left = { x:-1536, y:-30, width:1536, height:864 };
+  const primary = { x:0, y:0, width:1080, height:680 };
+  const fit = areas => (width,height,point) => {
+    const workArea = areas.find(a => point.x >= a.x && point.x < a.x+a.width &&
+      point.y >= a.y && point.y < a.y+a.height) || primary;
+    return {width:Math.min(width,workArea.width),height:Math.min(height,workArea.height),workArea};
+  };
+  savedHost.pop();
+  const moved = savedHost.hosts[1];
+  moved.normalBounds = {x:-1400,y:20,width:900,height:600,extra:'not persistent'};
+  moved.bounds = left;
+  moved.emit('resize'); moved.maximize(); moved.emit('move');
+  check('geometry writes do not run on each motion', saves===0);
+  savedHost.command('dock');
+  const saved = savedHost.s.settings.desktopWindowBounds;
+  check('dock saves the normal frame and maximized state once', saves===1 && saved &&
+    saved.x===-1400 && saved.y===20 && saved.width===900 && saved.height===600 && saved.maximized===true);
+  check('only local geometry, not device or session metadata, is retained',
+    Object.keys(saved).sort().join(',')==='height,maximized,width,x,y' &&
+    !('desktopWindowBounds' in require('../settings-store').splitLayers(savedHost.s.settings).account));
+  savedHost.s.rememberDesktopWindow({...saved});
+  check('identical geometry does not churn setting snapshots', saves===1);
+  const launch = (bounds,areas,overrides={}) => {
+    const f=fixture();
+    f.s.settings.desktopWindowBounds=bounds;
+    f.s.clampSizeToWorkArea=fit(areas);
+    Object.assign(f.s,overrides); f.pop();
+    return f;
+  };
+  const fresh=launch(JSON.parse(JSON.stringify(saved)),[primary,left]), restored=fresh.hosts[1];
+  check('clean restart restores left monitor frame without reopening or navigating',
+    restored.opts.x===-1400 && restored.opts.y===20 && restored.opts.width===900 && restored.opts.height===600 &&
+    restored.isMaximized() && !restored.isFullScreen() && !fresh.events.length);
+  const unplugged=launch(saved,[primary]).hosts[1];
+  check('removed monitor falls back to centered owner, not an offscreen maximize',
+    unplugged.opts.x===0 && unplugged.opts.y===0 && !unplugged.isMaximized() &&
+    unplugged.opts.width===1080 && unplugged.opts.height===680);
+  const smaller={x:0,y:0,width:570,height:370};
+  const scaled=launch({x:-30,y:-50,width:970,height:720},[smaller]).hosts[1].opts;
+  check('smaller DPI work area clamps size, minimum and position',
+    scaled.x===0 && scaled.y===0 && scaled.width===570 && scaled.height===370 && scaled.minWidth===570 && scaled.minHeight===370);
+  const clipped=launch({x:650,y:260,width:740,height:511},[primary]).hosts[1].opts;
+  check('partially clipped saved geometry remains fully accessible',clipped.x===340&&clipped.y===169);
+  for(const bad of [{...saved,x:Infinity},{...saved,width:0},{...saved,y:'2'},{...saved,width:1e20},null]) {
+    const w=launch(bad,[primary,left]).hosts[1];
+    check('invalid geometry falls back without throwing: '+JSON.stringify(bad),
+      w.opts.x===0 && w.opts.y===0 && w.opts.width===1080 && !w.isMaximized());
+  }
+  for(const mode of ['PREVIEW','IS_TEST']) {
+    const f=launch(saved,[primary,left],{[mode]:true});
+    const w=f.hosts[1]; w.close();
+    check(mode+' ignores and cannot replace remembered work area', w.opts.x===0 && f.s.settings.desktopWindowBounds===saved);
+  }
+  const full=launch(saved,[primary,left]);
+  full.hosts[1].normalBounds={x:105,y:15,width:750,height:470};
+  full.command('fullscreen'); full.hosts[1].close();
+  check('native close from fullscreen persists only the normal frame',
+    full.s.settings.desktopWindowBounds.width===750 && !full.s.settings.desktopWindowBounds.maximized &&
+    !full.host.active() && full.registry.size()===0);
+  const minimized=launch(saved,[primary,left]);
+  minimized.hosts[1].normalBounds={x:5,y:8,width:760,height:460};
+  minimized.hosts[1].bounds={x:-32000,y:-32000,width:0,height:0};
+  minimized.command('min'); minimized.hosts[1].close();
+  check('minimized frame never replaces the normal position',
+    minimized.s.settings.desktopWindowBounds.x===5 && minimized.s.settings.desktopWindowBounds.y===8);
+  const interrupted=launch(saved,[primary,left]);
+  interrupted.s.saveSettings=()=>{throw new Error('fixture: unavailable settings');};
+  interrupted.hosts[1].close();
+  check('storage failure does not prevent closing the detached window',
+    !interrupted.host.active() && interrupted.registry.size()===0 && interrupted.events.join(',')==='stop,session-close');
   const inactive=fixture();inactive.pop();inactive.hosts[1].minimize();inactive.hosts[1].close();
   check('background close does not steal focus', !inactive.owner.isFocused()&&!inactive.s.devicesView.webContents.focuses);
   check('module is included in release files',require('../package.json').build.files.includes('desktop-window.js'));

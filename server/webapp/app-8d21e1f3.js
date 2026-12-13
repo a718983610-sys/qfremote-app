@@ -1584,9 +1584,9 @@ function sessionMarkup(name, kind) {
         <p class="sv-sheet__sub">全屏不可用时改用页面内沉浸模式。按 Esc 或点退出按钮返回，不会断开。系统和浏览器保留的快捷键可能仍在本机生效。</p>
       </div>
     </div></div>
-    <div class="sv-scrim" id="qfScrimConfirm" data-open="false" hidden><div class="sv-sheet" role="dialog" aria-modal="true" aria-labelledby="qfCfTtl">
+    <div class="sv-scrim" id="qfScrimConfirm" data-open="false" hidden><div class="sv-sheet" role="dialog" aria-modal="true" aria-labelledby="qfCfTtl" aria-describedby="qfCfSub">
       <div class="sv-sheet__grab"></div>
-      <div class="sv-sheet__h"><div class="sv-sheet__hd"><h3 class="sv-sheet__ttl" id="qfCfTtl">断开连接？</h3><p class="sv-sheet__sub" id="qfCfSub">断开后会话将被结束，点底部导航或浏览器返回也会结束会话；你可以随时从设备详情重新连接。全屏只是放大画面，不会断开。</p></div></div>
+      <div class="sv-sheet__h"><div class="sv-sheet__hd"><h3 class="sv-sheet__ttl" id="qfCfTtl">断开连接？</h3><p class="sv-sheet__sub" id="qfCfSub">断开后可从设备详情重新连接。选择“继续会话”即可回到当前画面。全屏只是放大画面，不会断开。</p></div></div>
       <div class="sv-sheet__f">
         <button class="sv-btn sv-btn--danger" id="qfDiscGo">断开并返回设备详情</button>
         <button class="sv-btn" id="qfDiscList">断开并回设备列表</button>
@@ -2401,14 +2401,35 @@ function wireSession(view) {
     const ttl = $('#qfCfTtl', view), sub = $('#qfCfSub', view), go = $('#qfDiscGo', view), lst = $('#qfDiscList', view);
     const connecting = Sess.state === 'connecting';
     if (ttl) ttl.textContent = connecting ? '取消连接？' : '断开连接？';
-    if (sub) sub.textContent = (connecting ? '连接尚未建立，取消后回到设备详情，可随时重新连接。' : '断开后会话将被结束，点底部导航或浏览器返回也会结束会话；你可以随时从设备详情重新连接。')
+    if (sub) sub.textContent = (connecting ? '连接尚未建立，取消后可重新连接。' : '断开后可从设备详情重新连接。选择“继续会话”即可回到当前画面。')
       + (Sess.kind === 'files' && !connecting ? '文件页内正在进行的传输将中断。' : '')
       + '全屏只是放大画面，不会断开。';
     if (go) go.textContent = connecting ? '取消连接并返回设备详情' : '断开并返回设备详情';
     if (lst) lst.textContent = connecting ? '取消连接并回设备列表' : '断开并回设备列表';
   };
-  const openSheet = (id) => { if (id === 'qfScrimConfirm') syncConfirmText(); Sess.sheetTrigger = document.activeElement; SCRIMS.forEach(s => { const el = document.getElementById(s); if (!el) return; if (s === id) { el.hidden = false; void el.offsetWidth; el.dataset.open = 'true'; const f = id === 'qfScrimConfirm' ? $('#qfCfCancel', view) : el.querySelector('button:not([disabled]),input,select,textarea'); if (f) try { f.focus(); } catch (e) {} } else { el.dataset.open = 'false'; el.hidden = true; } }); };
-  const closeSheet = (id) => { const el = document.getElementById(id); if (el) { el.dataset.open = 'false'; el.hidden = true; } if (Sess.sheetTrigger && Sess.sheetTrigger.isConnected) { try { Sess.sheetTrigger.focus(); } catch (e) {} } Sess.sheetTrigger = null; };
+  const openSheet = (id, trigger = document.activeElement) => {
+    if (id === 'qfScrimConfirm') syncConfirmText();
+    Sess.sheetTrigger = trigger;
+    SCRIMS.forEach(s => {
+      const el = root.querySelector('#' + s);
+      if (!el) return;
+      if (s !== id) { el.dataset.open = 'false'; el.hidden = true; return; }
+      el.hidden = false;
+      void el.offsetWidth;
+      el.dataset.open = 'true';
+      const f = id === 'qfScrimConfirm' ? $('#qfCfCancel', view) : el.querySelector('button:not([disabled]),input,select,textarea');
+      if (f) try { f.focus(); } catch (e) {}
+    });
+  };
+  const closeSheet = (id) => {
+    const el = root.querySelector('#' + id);
+    if (!el || el.dataset.open !== 'true') return;
+    el.dataset.open = 'false';
+    el.hidden = true;
+    const trigger = Sess.sheetTrigger;
+    Sess.sheetTrigger = null;
+    if (trigger && trigger.isConnected) try { trigger.focus({ preventScroll: true }); } catch (e) {}
+  };
   /* UX-10/31：点遮罩空白＝取消（关框留在会话），与 Esc/继续会话同义，绝不等于确认断开。 */
   SCRIMS.forEach(sid => { const el = document.getElementById(sid); if (el) el.addEventListener('click', (e) => { if (e.target === el) closeSheet(sid); }); });
   const closeAllSheets = () => SCRIMS.forEach(s => closeSheet(s));
@@ -2435,7 +2456,15 @@ function wireSession(view) {
   const modal = document.getElementById('modalRoot');
   if (modal) layerObserver.observe(modal, { childList: true });
   layerObserver.observe(root, { subtree: true, attributes: true, attributeFilter: ['hidden', 'data-open'] });
-  Sess.layers = { sync: syncLayers, dispose() { layerObserver.disconnect(); restoreFrame(); } };
+  Sess.layers = {
+    sync: syncLayers,
+    // History navigation may start inside the frame. Give keyboard focus
+    // back to a local control, never to the remote surface or document body.
+    confirmExit(trigger) {
+      openSheet('qfScrimConfirm', trigger || root.querySelector('[data-act="back"]'));
+    },
+    dispose() { layerObserver.disconnect(); restoreFrame(); }
+  };
   sessOn(window, 'beforeunload', e => {
     if (!Sess.active || Sess.root !== root || !['connecting', 'connected', 'lost'].includes(Sess.state)) return;
     // Native confirmation depends on prior interaction and browser policy.
@@ -2454,8 +2483,8 @@ function wireSession(view) {
   act('send-to-phone').onclick = () => { resetSendSheet(view); openSheet('qfScrimSend'); };
   act('fullscreen').onclick = () => setFs(view, root.dataset.fs !== 'true');
   act('exit-fullscreen').onclick = () => setFs(view, false);
-  act('disconnect').onclick = () => openSheet('qfScrimConfirm');
-  act('back').onclick = () => { if (!sessionBackChain(view)) exitSession(); };
+  act('disconnect').onclick = e => Sess.layers.confirmExit(e.currentTarget);
+  act('back').onclick = e => { if (!sessionBackChain(view, e.currentTarget)) exitSession(); };
   act('retry').onclick = () => retryFromMask(view);
   /* RC-09 手动升档（QF-QUALITY-1 §4.2）：仅在健康时可点，拒绝时展示服务端
      code 对应的原因；升档后 10s 观察窗内被降回记一次乒乓（服务端判定）。 */
@@ -2538,7 +2567,7 @@ function wireSession(view) {
   });
   $('#qfKbBtn', view).onclick = () => { field.focus(); };
   field.addEventListener('focus', () => { if (Sess.kbMode === 'auto') updateKbBtn(view); });
-  /* 返回链（A4 合并）：sheet → 全屏 → 断开确认 → 设备详情（确认已开时再退＝真退出）。
+  /* 返回链（A4 合并）：sheet → 全屏 → 断开确认；再次返回取消确认，留在会话。
      浏览器返回先于本处理把 URL 改到上一条，链内消化时以 pushState 复位会话 URL
      （伴随的同会话渲染由 render 的活性守卫跳过）；链走完直接 exitSession 收尾。 */
   sessOn(window, 'popstate', () => {
@@ -2590,28 +2619,12 @@ function wireSession(view) {
   }
   applyMorphChrome(view);
 }
-function sessionBackChain(view) {
-  /* 返回 true＝链内消化（留在会话）；false＝链已走完（应退出到设备详情） */
-  if (Sess._anySheetOpen && Sess._anySheetOpen()) {
-    const c = document.getElementById('qfScrimConfirm');
-    /* MOBILE-FIX 2026-11-14（F-02）：确认单已开时再按返回＝关闭确认单、留在
-       会话里（即“继续会话”），拦截并消费这次返回；旧写法此处 return false
-       直接退出会话，第二次返回绕过了确认（大肥鱼：若真实会话复现应升 P1）。 */
-    if (c && c.dataset.open === 'true') { Sess._closeAllSheets(); return true; }
-    Sess._closeAllSheets(); return true;
-  }
+function sessionBackChain(view, trigger) {
+  // Even a second Back only dismisses the sheet. Disconnect requires
+  // selecting one of the two explicit actions, not a history traversal.
+  if (Sess._anySheetOpen && Sess._anySheetOpen()) { Sess._closeAllSheets(); return true; }
   if (Sess.root && (Sess.root.dataset.fs === 'true' || Sess.fsCtl?.pending())) { setFs(view, false); return true; }
-  const c = document.getElementById('qfScrimConfirm');
-  if (c) { /* UX-10/31：返回链开确认框与点断开钮同文案/同默认焦点 */
-    const ttl = document.getElementById('qfCfTtl'), go = document.getElementById('qfDiscGo'), lst = document.getElementById('qfDiscList'), sub = document.getElementById('qfCfSub');
-    const connecting = Sess.state === 'connecting';
-    if (ttl) ttl.textContent = connecting ? '取消连接？' : '断开连接？';
-    if (sub) sub.textContent = (connecting ? '连接尚未建立，取消后回到设备详情，可随时重新连接。' : '断开后会话将被结束，点底部导航或浏览器返回也会结束会话；你可以随时从设备详情重新连接。') + (Sess.kind === 'files' && !connecting ? '文件页内正在进行的传输将中断。' : '') + '全屏只是放大画面，不会断开。';
-    if (go) go.textContent = connecting ? '取消连接并返回设备详情' : '断开并返回设备详情';
-    if (lst) lst.textContent = connecting ? '取消连接并回设备列表' : '断开并回设备列表';
-    c.hidden = false; void c.offsetWidth; c.dataset.open = 'true';
-    const cf = document.getElementById('qfCfCancel'); if (cf) try { cf.focus(); } catch (e) {}
-  }
+  if (Sess.layers && view.contains(Sess.root)) Sess.layers.confirmExit(trigger);
   return true;
 }
 async function retryFromMask(view) {

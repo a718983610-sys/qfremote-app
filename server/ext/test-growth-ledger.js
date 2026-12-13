@@ -81,6 +81,17 @@ function register(lic, u, now) { lic.registerSuccess(u, 'dev-' + u, 'ip-' + u, n
     && lic.proState('inviter', T0 + DAY).pcMax === null);
   ok('领取后进终审队列', events.some((e) => e.refId === 'final-review:inviter'));
   ok('重复领取幂等', growth.claimPermanentPro('inviter', T0 + DAY).duplicated === true);
+  // An independently issued entitlement replacing the growth grant must not be revoked by this review.
+  const displaced = lic.revokePermanentPro('inviter', 'test-only replacement', T0 + DAY + 1, { actor: 'fixture' });
+  assert(displaced.ok);
+  lic.grantPermanentPro('inviter', 'admin', T0 + DAY + 2, { grantId: 'owner-independent-entitlement' });
+  const guarded = growth.decideFinalReview('inviter', 'revoke', 'incorrect activity qualification', T0 + DAY + 3, 'owner');
+  ok('活动终审不能撤销独立永久权益', guarded.ok === false && guarded.code === 'PERMANENT_GRANT_MISMATCH'
+    && lic.proState('inviter', T0 + DAY + 3).permanent === true
+    && growth.viewOf('inviter', T0 + DAY + 3).eligibility.finalReview === 'pending');
+  assert(lic.revokePermanentPro('inviter', 'test cleanup', T0 + DAY + 4, { actor: 'fixture' }).ok);
+  lic.grantPermanentPro('inviter', 'invite', T0 + DAY + 5, { grantId: 'growth:permanent:inviter' });
+
   ok('终审通过关闭', growth.decideFinalReview('inviter', 'approve', null, T0 + 2 * DAY, 'owner').ok);
   ok('终审后不可重复裁', growth.decideFinalReview('inviter', 'approve', null, T0 + 2 * DAY, 'owner').ok === false);
 
@@ -156,6 +167,21 @@ function register(lic, u, now) { lic.registerSuccess(u, 'dev-' + u, 'ip-' + u, n
   ok('平台责任延长领取窗', decided.ok && decided.applied.extendClaimDays.extendedDeadlineMs > T0 + 32 * DAY);
   ok('延长后可领取', growth.claimPermanentPro('inv3', T0 + 33 * DAY).ok
     && lic.proState('inv3', T0 + 33 * DAY).permanent === true);
+  // A matching grant may be revoked, and the paid limited balance survives.
+  const claimAt = T0 + 33 * DAY;
+  const paidAt = claimAt - 1;
+  assert(lic.revokePermanentPro('inv3', 'load recovery fixture', claimAt, { actor: 'fixture' }).ok);
+  lic.grantProDays('inv3', 7, 'paid', paidAt, { grantId: 'paid-preserved' });
+  const paidUntil = lic.proState('inv3', paidAt).proUntil;
+  const missing = growth.decideFinalReview('inv3', 'revoke', 'test missing grant', claimAt, 'owner');
+  ok('许可账本查不到发放时不假报终审关闭', !missing.ok && missing.code === 'NO_PERMANENT_PRO'
+    && growth.viewOf('inv3', claimAt).eligibility.finalReview === 'pending');
+  lic.grantPermanentPro('inv3', 'invite', claimAt, { grantId: 'growth:permanent:inv3' });
+  const revokeAt = claimAt + DAY;
+  const reviewed = growth.decideFinalReview('inv3', 'revoke', 'invalid evidence', revokeAt, 'owner');
+  ok('匹配活动发放才撤销且恢复付费余量', reviewed.ok === true && reviewed.finalReview === 'revoked'
+    && lic.proState('inv3', revokeAt).permanent === false
+    && lic.proState('inv3', revokeAt).proUntil === revokeAt + (paidUntil - claimAt));
   ok('案件不可重复裁', growth.decideCase(cs.case.id, 'approve', {}, T0 + 34 * DAY, 'owner').code === 'ALREADY_DECIDED');
   // 活动结束后：新绑定/新确认拒绝，售后仍可建案
   const after = Date.parse('2030-01-02T00:00:00+08:00');

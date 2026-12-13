@@ -106,7 +106,9 @@ app.whenReady().then(async () => {
   let navigations=0, ends=0, docks=0;
   page.webContents.on('did-start-loading',()=>{navigations++;});
   const context={mode:'desktop',name:'Offline fixture'};
+  const placements = [];
   const controller = createDesktopWindow({BaseWindow, registry, barHeight:40,
+    savePlacement(p){placements.push(p);},
     isAllowed:r=>r.owner===owner && r.page===page && r.bar===bar && r.context===context,
     endSession(){ends++;controller.release(false);},
     dockSession(){
@@ -148,16 +150,23 @@ app.whenReady().then(async () => {
   controller.focus();await until(()=>first.isFocused()&&!first.isMinimized(),'restore');
   await click('full');await until(()=>first.isFullScreen()&&!owner.isFullScreen(),'host fullscreen only');
   await click('full');await until(()=>!first.isFullScreen(),'exit fullscreen');
+  const beforeDock = first.getNormalBounds();
   await click('dock');await until(()=>docks===1&&first.isDestroyed()&&owner.isFocused()&&page.webContents.isFocused(),'dock and restore owner focus');
   assert.equal(await page.webContents.executeJavaScript('document.querySelector("#same").value'),'kept');
   assert.equal(navigations,0);assert.equal(ends,0);
+  assert.equal(placements.length,1);
+  assert.deepEqual(placements[0],{...beforeDock,maximized:false});
   const second=await mount();
   // BaseWindow teardown clears a WebContentsView's getter. Retain the native
   // objects themselves so the test still verifies that closing destroyed both.
   const pageContents=page.webContents, barContents=bar.webContents;
   assert.ok(pageContents && barContents && !pageContents.isDestroyed() && !barContents.isDestroyed());
+  const beforeClose=second.getNormalBounds();
   second.close();
   await until(()=>ends===1&&registry.size()===0&&second.isDestroyed()&&pageContents.isDestroyed()&&barContents.isDestroyed(),'native close and dispose once');
+  assert.equal(placements.length,2);
+  assert.deepEqual(placements[1],{...beforeClose,maximized:false});
+  result.normalFramesSaved=placements.length;
   assert.equal(result.networkAttempts,0);
   assert.equal(result.frames.length,2);
   assert.equal(result.tests.length,16);

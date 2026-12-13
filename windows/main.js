@@ -978,8 +978,17 @@ const SESSION_BAR_HEIGHT = 40;
 // never change. The secondary host has no content of its own and no alternate login path.
 const desktopWindow = require('./desktop-window').createDesktopWindow({
   BaseWindow, registry: viewRegistry, barHeight: SESSION_BAR_HEIGHT,
-  isAllowed: desktopWindowAllowed, endSession: () => closeSession(), dockSession: dockDesktopWindow
+  isAllowed: desktopWindowAllowed, endSession: () => closeSession(), dockSession: dockDesktopWindow,
+  savePlacement: rememberDesktopWindow
 });
+function rememberDesktopWindow(bounds) {
+  if (PREVIEW || IS_TEST) return;
+  // settings-store defaults unlisted preferences to the local machine layer.
+  const old = settings.desktopWindowBounds;
+  if (old && Object.keys(bounds).every(k => old[k] === bounds[k])) return;
+  settings.desktopWindowBounds = bounds;
+  saveSettings();
+}
 function desktopWindowAllowed({ owner, page, bar, context }) {
   return owner === win && page === sessionView && bar === sessionBarView && context === sessionCtx &&
     context.mode === 'desktop' && viewMgr.state().loggedIn && !appQuitting && !gateDecision &&
@@ -999,16 +1008,11 @@ function stopDesktopWindow() {
 }
 function openDesktopWindow() {
   if (!desktopChromeActive() || desktopFocus || !win.isFocused() || !sessionBarView) return;
-  const b = win.getBounds();
-  const size = clampSizeToWorkArea(1280, 800, { x: b.x + Math.floor(b.width / 2), y: b.y + Math.floor(b.height / 2) });
-  const { width, height, workArea: area } = size;
-  const options = { width, height, minWidth: Math.min(width, 640), minHeight: Math.min(height, 420),
-    backgroundColor: windowBgColor(), icon: path.join(__dirname, 'build', 'icon.png') };
-  if (area) {
-    options.x = area.x + Math.floor((area.width - width) / 2);
-    options.y = area.y + Math.floor((area.height - height) / 2);
-  }
-  if (!desktopWindow.mount({ owner: win, page: sessionView, bar: sessionBarView, context: sessionCtx, options })) {
+  const { options, maximized } = desktopWindow.placement(win.getBounds(),
+    PREVIEW || IS_TEST ? null : settings.desktopWindowBounds, clampSizeToWorkArea);
+  options.backgroundColor = windowBgColor();
+  options.icon = path.join(__dirname, 'build', 'icon.png');
+  if (!desktopWindow.mount({ owner: win, page: sessionView, bar: sessionBarView, context: sessionCtx, options, maximized })) {
     toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: '独立窗口未打开，请检查会话或稍后重试' });
     return;
   }

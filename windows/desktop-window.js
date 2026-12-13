@@ -1,8 +1,34 @@
 'use strict';
 
-// Only a local host. No new WebContents, navigation, storage, protocol, permissions or input injection.
+// Only local window geometry in device-independent pixels. Never persist a page, title,
+// device, URL or authorization, and never restore a session, fullscreen or minimization.
+function validFrame(b) {
+  return b && [b.x,b.y,b.width,b.height].every(n => Number.isInteger(n) && Math.abs(n) < 1000000) &&
+    b.width > 0 && b.height > 0;
+}
+function placement(owner, saved, fit) {
+  const middle = b => ({x:b.x + Math.floor(b.width / 2), y:b.y + Math.floor(b.height / 2)});
+  const ref = validFrame(saved) && middle(saved);
+  const previous = ref && fit(Math.max(saved.width,640), Math.max(saved.height,420), ref);
+  const a = previous && previous.workArea;
+  // getDisplayNearestPoint also returns a display for a disconnected monitor.
+  // Only restore the old coordinates if their center is still on a real work area.
+  const restore = a && ref.x >= a.x && ref.x < a.x + a.width && ref.y >= a.y && ref.y < a.y + a.height;
+  const { width, height, workArea } = restore ? previous : fit(1280,800,middle(owner));
+  const options = { width, height, minWidth:Math.min(width,640), minHeight:Math.min(height,420) };
+  if (workArea) {
+    const axis = (key,space,size) => workArea[key] + (restore
+      ? Math.min(space - size, Math.max(0, saved[key] - workArea[key]))
+      : Math.floor((space - size)/2));
+    options.x = axis('x',workArea.width,width);
+    options.y = axis('y',workArea.height,height);
+  }
+  return { options, maximized: !!restore && saved.maximized === true };
+}
+
+// Only a local host. No new WebContents, navigation, protocol, permissions or input injection.
 // The app supplies the already-open page, local bar and normal session shutdown callbacks.
-function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dockSession, barHeight }) {
+function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dockSession, barHeight, savePlacement }) {
   let current = null;
   const active = () => current !== null;
   const owns = wc => !!current && (wc === current.page.webContents || wc === current.bar.webContents);
@@ -41,6 +67,17 @@ function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dock
     const keep = dock && allowed(r);
     current = null; // ignore stale native events, including synchronous 'closed' from destroy()
     for (const remove of r.listeners) remove();
+    // Save once per successful mount, never synchronously on every move/resize.
+    // Read the normal frame before hiding; a failed settings write must not block disposal.
+    if (r.mounted && savePlacement && !r.host.isDestroyed()) {
+      try {
+        const b = r.host.getNormalBounds();
+        if (validFrame(b)) {
+          const { x, y, width, height } = b;
+          savePlacement({x, y, width, height, maximized: !r.host.isFullScreen() && r.host.isMaximized()});
+        }
+      } catch (_) { /* geometry is optional */ }
+    }
     try { if (!r.host.isDestroyed()) r.host.hide(); } catch (_) { /* continue disposal */ }
     let returned = false;
     if (keep) {
@@ -61,7 +98,7 @@ function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dock
     registry.unregister('desktopWindow');
     return returned;
   }
-  function mount({ owner, page, bar, context, options }) {
+  function mount({ owner, page, bar, context, options, maximized = false }) {
     if (current || !context || context.mode !== 'desktop' || !page || !bar ||
         owner.isDestroyed() || !owner.isVisible() || !owner.isFocused() ||
         page.webContents.isDestroyed() || bar.webContents.isDestroyed() ||
@@ -108,6 +145,10 @@ function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dock
       bar.setVisible(true);
       page.setVisible(true);
       host.show();
+      if (current === r && maximized) {
+        try { host.maximize(); } catch (_) { /* keep the normal frame */ }
+      }
+      r.mounted = current === r;
       if (current === r && host.isFocused()) page.webContents.focus();
       return current === r;
     } catch (_) {
@@ -150,7 +191,7 @@ function createDesktopWindow({ BaseWindow, registry, isAllowed, endSession, dock
     }
     return true; // never run a shortcut against the other window
   }
-  return { active, owns, focused, mount, release, focus, command, key };
+  return { active, owns, focused, mount, release, focus, command, key, placement };
 }
 
 module.exports = { createDesktopWindow };

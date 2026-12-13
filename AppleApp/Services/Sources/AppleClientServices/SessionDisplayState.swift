@@ -1,3 +1,39 @@
+/// WebKit can finish navigating to an HTTP error page without issuing a load error.
+/// Only the main document can invalidate the whole surface; never infer a live session.
+public enum SessionPageIssue: Equatable, Sendable {
+    case http(Int)
+    case emptyDocument
+    case unsupportedDocument
+    case processTerminated
+
+    public static func response(isMainFrame: Bool, status: Int?, canDisplay: Bool) -> Self? {
+        guard isMainFrame else { return nil }
+        if let status {
+            switch status {
+            case 204, 205: return .emptyDocument
+            case 400...599: return .http(status)
+            default: break
+            }
+        }
+        return canDisplay ? nil : .unsupportedDocument
+    }
+
+    public var message: String {
+        switch self {
+        case .http(401), .http(403):
+            return "会话页面访问被拒绝，请返回设备列表核对账号及访问权限。"
+        case .http(let status):
+            return "会话页面暂时不可用（HTTP \(status)），请稍后重试。"
+        case .emptyDocument:
+            return "服务未返回会话画面，请重试加载。"
+        case .unsupportedDocument:
+            return "无法显示服务返回的页面，请返回设备列表或重试。"
+        case .processTerminated:
+            return "会话页面进程已停止，请重试加载或返回设备列表。"
+        }
+    }
+}
+
 /// Presentation only: a loaded page is not evidence of a connected device or a first frame.
 /// Resizing does not participate in this state, and only an explicit retry requests a reload.
 public struct SessionDisplayState: Equatable, Sendable {
@@ -31,6 +67,9 @@ public struct SessionDisplayState: Equatable, Sendable {
     }
 
     public mutating func didFail(_ message: String) {
+        // Cancelling a rejected navigation can produce a second, generic delegate error.
+        // Preserve the actionable first cause until the user explicitly retries.
+        if case .failure = phase { return }
         phase = .failure(message)
         isImmersive = false
     }

@@ -448,6 +448,26 @@ private struct RemoteWebView: UIViewRepresentable {
             }
         }
 
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            let issue = SessionPageIssue.response(
+                isMainFrame: navigationResponse.isForMainFrame,
+                status: (navigationResponse.response as? HTTPURLResponse)?.statusCode,
+                canDisplay: navigationResponse.canShowMIMEType
+            )
+            guard let issue else {
+                decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+                return
+            }
+            onError(issue.message)
+            decisionHandler(.cancel)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            // No silent reconnect or replay. The existing error surface offers a manual retry.
+            onError(SessionPageIssue.processTerminated.message)
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             onLoaded()
         }
