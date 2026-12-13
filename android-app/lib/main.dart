@@ -67,6 +67,7 @@ import 'ui/license_gate.dart';
 import 'ui/license_section.dart';
 import 'ui/lock.dart';
 import 'ui/overlays.dart';
+import 'ui/reconnect_overlay.dart';
 import 'ui/frame.dart';
 import 'ui/me_page.dart';
 import 'ui/public_invite_panel.dart';
@@ -414,10 +415,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ReconnectSession? _reconnectSession;
 
   /// 票据重连循环进行中（浮层盖住 WebView＝输入短路丢弃，见 build 根 Stack）。
-  bool _reconnecting = false;
-
-  /// 重连浮层文案（“正在重连（第 N 次 / 共 5 次）”，由 controller.onAttempt 推）。
-  String _reconnectStatus = '';
+  bool get _reconnecting => _reconnectSession?.isReconnecting ?? false;
 
   /// 最近一次凭据类重连失败（1 次即停，浮层外另弹原因＋“重新登录”卡）。
   ReconnectFailure? _reconnectFailure;
@@ -899,6 +897,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _loginTimer?.cancel();
     _loginLoopStarter?.cancel();
     _perfTimer?.cancel();
+    final reconnect = _reconnectSession;
+    _reconnectSession = null;
+    unawaited(reconnect?.stop());
     // B12：释放各槽页面资源（WebView 控制器随 widget 销毁，本处只清页面）。
     unawaited(
       _homeWeb?.loadUrl(urlRequest: URLRequest(url: WebUri('about:blank'))),
@@ -3349,12 +3350,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     late final ReconnectSession session;
     session = ReconnectSession(
       transport: HttpReconnectTransport(cookieHeader: _consoleCookieHeader),
-      onAttempt: (statusText) {
+      onStateChanged: () {
         if (!mounted || !identical(_reconnectSession, session)) return;
-        setState(() {
-          _reconnecting = true;
-          _reconnectStatus = statusText;
-        });
+        setState(() {}); // 显示状态只读当前 session，网络耗尽与取消也会重建。
       },
       onHandshakeRedo: (_) async {
         // 恢复成功后重做“握手”等价动作：重走 preflight 全链路重建会话。
@@ -3372,18 +3370,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       },
       onRestored: () {
         if (!mounted || !identical(_reconnectSession, session)) return;
-        setState(() {
-          _reconnecting = false;
-          _reconnectFailure = null;
-        });
+        _reconnectFailure = null;
         _snack('重连流程已继续，请确认画面和输入状态');
       },
       onCredentialFailure: (f) {
         if (!mounted || !identical(_reconnectSession, session)) return;
-        setState(() {
-          _reconnecting = false;
-          _reconnectFailure = f;
-        });
+        _reconnectFailure = f;
       },
     );
     _reconnectSession = session;
@@ -3398,7 +3390,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final session = _reconnectSession;
     _reconnectSession = null;
     _reconnectFailure = null;
-    if (mounted) setState(() => _reconnecting = false);
+    if (mounted && session != null) setState(() {});
     await session?.stop();
   }
 
@@ -3407,11 +3399,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// false＝无票据或网络耗尽，落回通用失败卡（手动重试入口）。
   Future<bool> _tryReconnectSession() async {
     final session = _reconnectSession;
-    if (session == null || _reconnecting) return false;
-    if (!await session.hasLiveTicket) return false;
+    if (session == null) return false;
+    if (_reconnecting) return true;
+    final epoch = _sessionViewEpoch;
+    final available = await session.hasLiveTicket;
+    if (!mounted ||
+        epoch != _sessionViewEpoch ||
+        !identical(_reconnectSession, session) ||
+        _reconnecting) {
+      return true;
+    }
+    if (!available) return false;
     _reconnectFailure = null;
     final ok = await session.reconnect();
-    if (!identical(_reconnectSession, session)) return true;
+    if (!mounted ||
+        epoch != _sessionViewEpoch ||
+        !identical(_reconnectSession, session)) {
+      return true;
+    }
     if (ok) return true;
     if (_reconnectFailure != null) {
       unawaited(_showReconnectCredentialCard(_reconnectFailure!));
@@ -3422,8 +3427,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// RC-04：先试票据重连，不成就弹通用失败卡（手动重试入口）。
   Future<void> _runReconnectOrShowCard(String code, int elapsedSec) async {
+    final epoch = _sessionViewEpoch;
     if (await _tryReconnectSession()) return;
-    if (!mounted) return;
+    if (!mounted || !_sessionFailed || epoch != _sessionViewEpoch) return;
     await _showSessionFailureCard(code, elapsedSec);
   }
 
@@ -5697,55 +5703,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     },
                   ),
                 ),
-              // RC-04：票据重连进行中浮层（盖住 WebView＝输入短路丢弃；
-              // 显示第 N 次／共 5 次＋取消按钮；取消即停，不再自动重连）。
-              if (_reconnecting)
+              // RC-04：仅当前轮进行中时遮挡内容，不依赖另一个可滞留的 UI 标志。
+              if (_reconnectSession case final session? when session.isReconnecting)
                 Positioned.fill(
-                  child: Container(
-                    color: Colors.black54,
-                    child: SafeArea(
-                      child: Center(
-                        child: SingleChildScrollView(
-                          primary: false,
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 28),
-                            padding: const EdgeInsets.fromLTRB(26, 30, 26, 26),
-                            decoration: BoxDecoration(
-                              color: _palette.cardColor,
-                              borderRadius: BorderRadius.circular(
-                                QfScale.radiusMd,
-                              ),
-                              border: Border.all(color: _palette.cardBorder),
-                              boxShadow: _palette.cardShadow,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  _reconnectStatus.isEmpty
-                                      ? '正在重连…'
-                                      : _reconnectStatus,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text('重连期间不接收任何操作，恢复后自动继续。'),
-                                const SizedBox(height: 18),
-                                QfButtonTapTarget(
-                                  child: FilledButton(
-                                    onPressed: () => _reconnectSession?.cancel(),
-                                    child: const Text('取消重连'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: ReconnectOverlay(palette: _palette, session: session),
                 ),
               // B2 返修：主框 404 卡——「页面不存在（HTTP 404）」＋重试
               // 按钮（与 ≥500 离线卡同款式：白卡＋主按钮，不展示服务端

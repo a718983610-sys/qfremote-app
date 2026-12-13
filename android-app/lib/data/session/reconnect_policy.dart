@@ -312,10 +312,34 @@ class ReconnectPolicy {
   /// 记录一次尝试（调用方在每次重试前调，含首次重连）。
   void recordAttempt() => _attempts++;
 
-  void cancel() => _cancelled = true;
+  int _round = 0;
+  Timer? _delayTimer;
+  Completer<void>? _delay;
+
+  // 取消不仅要阻止下一轮，也要释放正在等待的 5 秒计时器。
+  void _endDelay() {
+    _delayTimer?.cancel();
+    _delayTimer = null;
+    final pending = _delay;
+    _delay = null;
+    pending?.complete();
+  }
+
+  Future<void> _waitForRetry() {
+    final pending = _delay = Completer<void>();
+    _delayTimer = Timer(retryInterval, _endDelay);
+    return pending.future;
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _endDelay();
+  }
 
   /// 5 次耗尽后用户手动点“重试”才再来一轮（§5.2）。
   void reset() {
+    _round++;
+    _endDelay();
     _attempts = 0;
     _cancelled = false;
   }
@@ -575,8 +599,11 @@ class ReconnectController {
   /// 界面；5 次耗尽时给用户手动“重试”按钮，点后调 [retryManually]）。
   Future<bool> reconnect(String sessionId) async {
     policy.reset();
-    while (true) {
+    final round = policy._round;
+    bool stopped() => policy.cancelled || round != policy._round;
+    while (!stopped()) {
       final ticket = await store.take(sessionId);
+      if (stopped()) return false;
       if (ticket == null) {
         // 无票据（过期／未申领）：走完整登录恢复，本轮不再试。
         onCredentialFailure?.call(
@@ -586,25 +613,31 @@ class ReconnectController {
       }
       policy.recordAttempt();
       onAttempt?.call(policy.attempts);
+      if (stopped()) return false;
       final ResumeResult result;
       try {
         result = await transport.resume(ticket);
       } on ReconnectFailure catch (f) {
+        if (stopped()) return false;
         if (f.isCredentialFailure) {
           onCredentialFailure?.call(f);
           return false;
         }
         if (!policy.shouldRetry(f)) return false;
-        await Future<void>.delayed(ReconnectPolicy.retryInterval);
+        await policy._waitForRetry();
         continue;
       } on Exception catch (e) {
+        if (stopped()) return false;
         // F6：传输层漏出的非 ReconnectFailure 异常统一转网络失败，
         // 不得穿出 reconnect()；按纯网络错误走重试循环。
         final f = ReconnectFailure.network('resume 失败：$e');
         if (!policy.shouldRetry(f)) return false;
-        await Future<void>.delayed(ReconnectPolicy.retryInterval);
+        await policy._waitForRetry();
         continue;
       }
+      // 换轮后忽略旧结果。同一轮在途成功则仍须走原有本地清理，
+      // 取消仅阻止后续回调，不能让已消费的记录留到下次。
+      if (round != policy._round) return false;
       // F6：比对响应与票据（session_id／device_id／binding_epoch／
       // grant_epoch）；不一致拒绝且不消费票据（票据仍可走完整登录恢复，
       // 服务端单次性以服务端台账为准，重试时票据已消费会报 TICKET_REUSED）。
@@ -612,6 +645,7 @@ class ReconnectController {
           result.deviceId != ticket.deviceId ||
           result.bindingEpoch != ticket.bindingEpoch ||
           result.grantEpoch != ticket.grantEpoch) {
+        if (stopped()) return false;
         onCredentialFailure?.call(
           const ReconnectFailure(
             ReconnectErrorCode.ticketInvalid,
@@ -626,12 +660,17 @@ class ReconnectController {
       } else {
         await store.invalidate(sessionId);
       }
+      if (stopped()) return false;
       await onHandshakeRedo?.call(result);
+      if (stopped()) return false;
       await onQueryUnknownJobs?.call(sessionId);
+      if (stopped()) return false;
       onClearDiscardedInput?.call();
+      if (stopped()) return false;
       onRestored?.call();
       return true;
     }
+    return false;
   }
 
   /// 5 次耗尽后用户手动点“重试”再来一轮（§5.2）。

@@ -16,6 +16,8 @@
  *  H. 背压：L1/L2/L3 执行动作；仅自报堆积（hint-only）不擅自降档；
  *     L3 走受控 IDR（reason=loss）。
  *  I. 探针定时发送与升档入口提示。
+ *  J. 无执行器、拒绝及仅客户端 ACK 均不构成编码器实效证明。
+ *  K. 异步执行器时限、解绑与回执隔离。
  * 本测试的假服务端直接用服务端 quality-core.js 原模块（同一判定逻辑），
  * 客户端只走 HTTP 形状。结果写 JSON 到 QFTEST_OUT，退出码 0=通过。
  */
@@ -147,6 +149,8 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     ok('D6_ack-sent', r2.executed && r2.executed.ok === true && r2.executed.ack && r2.executed.ack.ok === true && r2.executed.ack.kind === 'downgrade');
     ok('D7_tier-now-balanced', client.getTier() === 'balanced' && client.getUiState().pendingAck === null);
     ok('D8_fec-10pct-unmapped-kept', logs.some((l) => l.indexOf('fec-repair-unmapped') >= 0) && client.getAppliedFecTier() === 'high');
+    ok('D12_adapter-acceptance-is-not-readback', r2.executed.executionScope === 'adapter-accepted' &&
+      r2.executed.encoderApplied === null && client.getUiState().encoderApplied === null);
     // 再降一档到 smooth：注意服务端 severeStreak 在降档后不清零，下一个
     // 严重样本（距上次降档已 4s ≥ 3s 最小间隔）即再次降档。
     clock.add(4000);
@@ -250,6 +254,7 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     for (let i = 0; i < 5; i++) { await client.submitProbe(healthyProbe()); clock.add(4000); }
     const up = await client.requestUpgrade();
     ok('G1_upgrade-healthy-window', up.ok === true && up.tier === 'clear' && up.executed && up.executed.ok === true);
+    ok('G9_upgrade_policy-only', up.ok && up.executionScope === 'policy-only' && up.encoderApplied === null);
     // AT_TOP。
     const up2 = await client.requestUpgrade(); // clear → original
     ok('G2_upgrade-to-original', up2.ok === true && up2.tier === 'original');
@@ -351,6 +356,232 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     ok('I5_cannot-upgrade-unhealthy', hint2.can === false);
     client.stopProbing();
     ok('I6_stopProbing_clears', client.getUiState().probing === false);
+  }
+
+  // ---------- J. 回执、策略、执行器接受与实际生效不可互代 ----------
+  {
+    const clock = makeClock(1790000000000);
+    const srv = makeFakeServer(clock);
+    // 与 main.js 相同的聚合入口：无参数执行器；网络只走本文件的内存服务。
+    const proto = require('../qf-protocol').createQfProtocolClients({
+      request: srv.request, requestRaw: async () => { throw new Error('unexpected download'); },
+      baseUrl: 'https://fixture.invalid', nowMs: clock.now
+    });
+    proto.bindSession({ sessionId: 'local-policy', agentId: 'fixture' });
+    await proto.quality.submitProbe(severeProbe());
+    clock.add(1000);
+    const result = await proto.quality.submitProbe(severeProbe());
+    const { executed } = result;
+    const state = proto.quality.getUiState();
+    const noReadback = (s) => Object.values(s.appliedParams).every((part) => !Object.keys(part).length);
+    ok('J1_no-encoder_does-not-report-applied-values', noReadback(state));
+    ok('J2_client-ack-is-not-encoder-proof', executed.ack.ok && executed.ack.receiptType === 'client-ack' &&
+      executed.ack.encoderApplied === null && executed.ack.tier === 'smooth');
+    ok('J3_no-encoder_policy-only', result.encoderApplied === null && executed.ok &&
+      executed.executionScope === 'policy-only' && executed.encoderApplied === null &&
+      state.encoderApplied === null && state.lastDecision.executionScope === 'policy-only' &&
+      state.lastDecision.requestedChanges.hot.targetKbps === 800 &&
+      state.lastDecision.requestedChanges.reconfig.resolutionScale === 0.5);
+    const bp = await proto.quality.executeBackpressure({ level: 'L2' });
+    ok('J4_backpressure_is-a-request', bp.ok && bp.executionScope === 'policy-only' &&
+      bp.encoderApplied === null && noReadback(proto.quality.getUiState()));
+    proto.unbindSession();
+    const unbound = proto.quality.getUiState();
+    ok('J5_no-leftover-readback', !unbound.lastDecision && !unbound.lastBackpressure && noReadback(unbound));
+
+    const decision = result.decision;
+    for (const [label, adapter] of [
+      ['missing-result', () => undefined], ['object', () => ({ ok: true })],
+      ['async-false', async () => false], ['throw', () => { throw new Error('rejected'); }],
+      ['async-rejection', () => { const result = Promise.reject(new Error('adapter')); result.catch(() => {}); return result; }],
+      ['partial', (kind) => kind === 'hot']
+    ]) {
+      let calls = 0;
+      const q = qualityMod.createQualityClient({ baseUrl: 'https://fixture.invalid', sessionId: 'local-' + label,
+        request: async () => { calls++; return { status: 404 }; }, applyParams: adapter, nowMs: clock.now });
+      const applied = await q.executeDecision(decision).catch(() => null);
+      ok('J6_adapter-' + label + '_cannot-confirm', applied && applied.ok === false && applied.kind === 'apply-failed' &&
+        calls === 0 && q.getTier() === 'balanced' && q.getAppliedFecTier() === 'high' && !q.getUiState().lastDecision);
+    }
+    const rejects = qualityMod.createQualityClient({ baseUrl: 'https://fixture.invalid', sessionId: 'local-reject',
+      request: srv.request, applyParams: () => false, nowMs: clock.now });
+    for (const level of ['L1', 'L2']) {
+      const rejected = await rejects.executeBackpressure({ level });
+      ok('J7_' + level + '_rejection-is-not-success', !rejected.ok && rejected.kind === 'apply-failed');
+    }
+    // /quality/ack 即便多给字段也不能升级为独立编码器回读。
+    const extra = qualityMod.createQualityClient({ baseUrl: 'https://fixture.invalid', sessionId: 'local-extra',
+      request: async () => ({ status: 200, json: { ok: true, kind: 'upgrade', tier: 'clear',
+        receiptType: 'client-ack', encoderApplied: true } }), nowMs: clock.now });
+    const ack = await extra.sendAck('qd_1');
+    ok('J8_unverified-claim-not-forwarded', ack.ok && ack.receiptType === 'client-ack' && ack.encoderApplied === null);
+
+    // 真正等待执行器结果，不能拿到 Promise 就提交；决策值不能被本地
+    // 执行器改写。这里的接受仍只是内存桩，不能用作真编码器验收。
+    const acceptedKinds = [];
+    let finishHot;
+    const hotReady = new Promise((resolve) => { finishHot = resolve; });
+    const local = qualityMod.createQualityClient({ baseUrl: 'https://fixture.invalid', sessionId: 'local-async',
+      request: async () => { acceptedKinds.push('ack'); return { status: 200, json: { ok: true, tier: 'smooth', kind: 'downgrade' } }; },
+      applyParams: async (kind, params) => {
+        acceptedKinds.push(kind);
+        if (kind === 'hot') { params.targetKbps = 1; return hotReady; }
+        return true;
+      }, nowMs: clock.now });
+    const change = local.executeDecision(JSON.parse(JSON.stringify(decision)));
+    const waiting = acceptedKinds.join(',') === 'hot' && local.getTier() === 'balanced';
+    finishHot(true);
+    const done = await change;
+    ok('J9_wait-for-explicit-acceptance', waiting && done.ok && done.executionScope === 'adapter-accepted' &&
+      done.encoderApplied === null && acceptedKinds.join(',') === 'hot,reconfig,ack');
+    ok('J10_request-not-overwritten-by-adapter', local.getUiState().lastDecision?.requestedChanges?.hot.targetKbps === 800);
+
+    let release;
+    const blocked = new Promise((resolve) => { release = resolve; });
+    const order = [];
+    const delayed = qualityMod.createQualityClient({ baseUrl: 'https://fixture.invalid', sessionId: 'local-old',
+      request: async (method, url) => {
+        order.push(url.endsWith('/probe') ? 'probe' : 'other');
+        return { status: 200, json: { ok: true, decision, backpressure: { level: 'L1' } } };
+      }, applyParams: (kind) => { order.push(kind); return blocked; }, nowMs: clock.now });
+    const old = delayed.submitProbe(severeProbe());
+    await Promise.resolve(); // 让旧请求进入 hot，尚未接受
+    delayed.unbind();
+    delayed.bind({ sessionId: 'local-new' });
+    release(true);
+    const stale = await old;
+    ok('J11_ignore-late-executor-and-old-backpressure', !stale.ok && stale.kind === 'superseded' &&
+      order.join(',') === 'probe,hot' && delayed.getTier() === 'balanced' && !delayed.getUiState().lastDecision);
+
+    const rebind = qualityMod.createQualityClient({ baseUrl: 'https://fixture.invalid', sessionId: 'local-bp',
+      request: srv.request, applyParams: async () => true, nowMs: clock.now });
+    const pending = rebind.executeBackpressure({ level: 'L1' });
+    rebind.unbind();
+    const abandoned = await pending;
+    ok('J12_backpressure-no-late-success', !abandoned.ok && abandoned.kind === 'superseded');
+  }
+
+  // ---------- K. 执行器共用一个决策窗口；切换绑定时隔离旧回执 ----------
+  {
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    const accepted = { status: 200, json: { ok: true, kind: 'downgrade', tier: 'smooth' } };
+    const decision = { decision: 'downgrade-to', decisionId: 'qd_1', to: 'smooth',
+      hot: { targetKbps: 800 }, reconfig: { resolutionScale: 0.5 } };
+    const options = { baseUrl: 'https://fixture.invalid', sessionId: 'local-A' };
+    for (const mode of ['shared-budget', 'shorter-window', 'backpressure', 'unbind']) {
+      const clock = makeClock(1790000000000);
+      const t = makeTimer();
+      let release, outcome, calls = 0;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const q = qualityMod.createQualityClient({ ...options, timer: t.timer, nowMs: clock.now,
+        request: async () => { calls++; return accepted; },
+        applyParams: (kind) => {
+          if (kind === 'hot' && mode === 'shared-budget') { clock.add(4000); return true; }
+          return gate;
+        } });
+      const pending = (mode === 'backpressure' ? q.executeBackpressure({ level: 'L2' }) :
+        q.executeDecision({ ...decision, mustAckByMs: clock.now() + (mode === 'shorter-window' ? 37 : 9000) }))
+        .then((result) => { outcome = result; });
+      await tick();
+      const timerId = t.timers.findIndex((item) => !item.cleared);
+      const wait = mode === 'shared-budget' ? 1001 : mode === 'shorter-window' ? 38 : 5001;
+      if (mode === 'unbind') q.unbind();
+      else { clock.add(wait); t.fire(timerId); }
+      await tick();
+      const closed = outcome && !outcome.ok && outcome.kind === (mode === 'unbind' ? 'superseded' : 'apply-failed');
+      release(true);
+      await pending;
+      ok('K1_' + mode, closed && t.timers[timerId]?.ms === wait && t.timers.every((item) => item.cleared) &&
+        !calls && q.getTier() === 'balanced' && !q.getUiState().lastDecision);
+    }
+    const clock = makeClock(1790000000000);
+    const atLimit = qualityMod.createQualityClient({ ...options, nowMs: clock.now,
+      request: async () => accepted, applyParams: async (kind) => { if (kind === 'hot') clock.add(37); return true; } });
+    const inclusive = await atLimit.executeDecision({ ...decision, mustAckByMs: clock.now() + 37 });
+    ok('K2_at-exact-deadline', inclusive.ok && inclusive.ack.ok && inclusive.encoderApplied === null);
+
+    const t = makeTimer();
+    const sent = [];
+    const pendingAck = qualityMod.createQualityClient({ ...options, timer: t.timer,
+      request: async (method, url, body) => {
+        sent.push(body.sessionId + ':' + body.decisionId);
+        if (body.sessionId === 'local-A') throw new Error('offline');
+        return accepted;
+      } });
+    await pendingAck.executeDecision(decision);
+    pendingAck.bind({ sessionId: 'local-B' });
+    const cleared = !pendingAck.getUiState().pendingAck && t.timers.every((item) => item.cleared);
+    await pendingAck.executeDecision({ ...decision, decisionId: 'qd_2' });
+    ok('K3_no-prior-receipt-on-new-binding', cleared && sent.join(',') === 'local-A:qd_1,local-B:qd_2');
+
+    const expired = { status: 200, json: { ok: false, code: 'ACK_EXPIRED' } };
+    const terminal = qualityMod.createQualityClient({ ...options,
+      request: async (method, url, body) => body.sessionId === 'local-A' ? expired : accepted });
+    await terminal.sendAck('qd_1');
+    terminal.bind({ sessionId: 'local-B' });
+    const fresh = await terminal.sendAck('qd_1');
+    ok('K4_terminal-map-is-per-binding', fresh.ok);
+
+    let resume;
+    const oldAck = new Promise((resolve) => { resume = resolve; });
+    let offline = true;
+    const lateAck = qualityMod.createQualityClient({ ...options, timer: makeTimer().timer,
+      request: async (method, url, body) => {
+        if (body.sessionId === 'local-A') return oldAck;
+        if (offline) throw new Error('offline');
+        return accepted;
+      } });
+    const prior = lateAck.executeDecision(decision);
+    await tick();
+    lateAck.bind({ sessionId: 'local-B' });
+    await lateAck.executeDecision(decision);
+    resume(expired);
+    await prior;
+    offline = false;
+    const retained = lateAck.getUiState().pendingAck?.decisionId === 'qd_1';
+    const receipt = await lateAck.sendAck('qd_1');
+    ok('K5_late-ack-cannot-consume-new-ordinal', retained && receipt.ok && !lateAck.getUiState().pendingAck);
+
+    for (const kind of ['probe', 'upgrade']) {
+      let complete, adapters = 0;
+      const delayed = new Promise((resolve) => { complete = resolve; });
+      const q = qualityMod.createQualityClient({ ...options, applyParams: () => { adapters++; return true; },
+        request: async (method, url) => url.endsWith('/ack') ? accepted : delayed });
+      const result = kind === 'probe' ? q.submitProbe(severeProbe()) : q.requestUpgrade();
+      q.bind({ sessionId: 'local-B' });
+      complete({ status: 200, json: kind === 'probe' ? { ok: true, decision } :
+        { ...decision, ok: true, decision: 'upgrade-to', to: 'clear' } });
+      const stale = await result;
+      ok('K6_late-' + kind + '-ignored', !stale.ok && stale.kind === 'superseded' && !adapters && q.getTier() === 'balanced');
+    }
+
+    const sampler = makeTimer();
+    let releaseProbe;
+    const probeWait = new Promise((resolve) => { releaseProbe = resolve; });
+    const probing = qualityMod.createQualityClient({ ...options, timer: sampler.timer,
+      request: async () => ({ status: 200, json: { ok: true, decision } }), applyParams: () => probeWait });
+    probing.startProbing(healthyProbe);
+    sampler.fire(0);
+    await tick();
+    probing.unbind();
+    releaseProbe(true);
+    await tick();
+    ok('K7_stopped-probe-cannot-rearm-on-cancellation', !probing.getUiState().probing &&
+      sampler.timers.slice(1).every((item) => item.cleared));
+
+    const next = qualityMod.createQualityClient({ ...options, request: async () => accepted });
+    await next.submitProbe(healthyProbe());
+    await next.executeDecision({ ...decision, hot: { fecRepairPercent: 5 } });
+    next.bind({ sessionId: 'local-B' });
+    const empty = next.getUiState();
+    ok('K8_previous-tier-not-readback-for-new-binding', empty.tier === 'balanced' && empty.appliedFecTier === 'high' &&
+      !empty.lastDecision && !empty.lastProbeHealthy && !empty.canUpgrade.can);
+
+    let lateAttempts = 0;
+    const outdated = qualityMod.createQualityClient({ ...options, request: async () => accepted,
+      applyParams: () => { lateAttempts++; return true; } });
+    const tooLate = await outdated.executeDecision({ ...decision, mustAckByMs: 0 });
+    ok('K9_no-adapter-after-explicit-deadline', !tooLate.ok && !lateAttempts);
   }
 
   const failed = Object.keys(result.cases).filter((k) => !result.cases[k].pass);

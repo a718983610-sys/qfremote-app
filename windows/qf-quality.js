@@ -31,7 +31,9 @@
  * sweepAcks 只记 quality-ack-timeout 并清除待 ACK 项，不重发决策；
  * 客户端不得等服务端重发，须自己在 mustAckByMs 前 ACK）。
  * 网络恢复后不自动升档（须用户手动升档，见 requestUpgrade）。
- * 档位切换不重连会话。
+ * 档位切换不重连会话。tier 是策略档位，执行成功仅表示接收策略或
+ * 本地执行器接受了参数，不是被控端编码器回读。没有独立回读时
+ * encoderApplied 始终为 null；客户端 ACK 不得提升为硬件生效。
  *
  * 背压（规范 §5）：L1 reduce-fps → L2 reduce-resolution-bitrate →
  * L3 drop-to-keyframe＋受控 IDR（reason=loss，进 QF-VIDEO-1 限流）。
@@ -131,19 +133,37 @@ function createQualityClient(opts) {
   // idrSender：qf-idr.js 实例（L3 缺省接线时由 qf-protocol.js 注入；
   // 未注入时 needsIdr 的 IDR 发不出去——记日志、不静默当作已发）。
   const idrSender = o.idrSender || null;
-  // applyParams(kind, params)：编码器参数执行器（agent 侧/渲染层注入；
-  // 未注入时只记本地已应用参数，不碰编码器、不假装已生效）。
-  // 返回 true=执行成功，false=执行失败（编码器拒绝重配）。
-  const applyParams = typeof o.applyParams === 'function'
-    ? o.applyParams
-    : (kind, params) => { appliedParams[kind] = Object.assign({}, appliedParams[kind], params); return true; };
+  // 保留原布尔执行器契约；异步结果须等待明确的 true。无执行器时
+  // 仅记录策略，不将请求值写成已应用值，不新增任何下发通道。
+  const applyParams = typeof o.applyParams === 'function' ? o.applyParams : null;
+  const adapterStops = new Set();
+  async function adapterAccepts(kind, params, deadline) {
+    const remaining = deadline - nowMs();
+    if (remaining < 0) return false;
+    let stop, timerId;
+    try {
+      const expired = new Promise((resolve) => {
+        stop = () => resolve(false);
+        adapterStops.add(stop);
+        timerId = timer.setTimeout(stop, Math.min(ACK_TIMEOUT_MS, remaining) + 1);
+      });
+      const accepted = await Promise.race([expired, applyParams(kind, { ...params })]);
+      return accepted === true && nowMs() <= deadline;
+    } catch (e) { return false; }
+    finally {
+      adapterStops.delete(stop);
+      if (timerId != null) timer.clearTimeout(timerId);
+    }
+  }
+  function superseded() { return { ok: false, kind: 'superseded', encoderApplied: null }; }
   const onClearReferenceFrames = typeof o.onClearReferenceFrames === 'function' ? o.onClearReferenceFrames : () => {};
   const onDropToKeyframe = typeof o.onDropToKeyframe === 'function' ? o.onDropToKeyframe : () => {};
   const onTierChange = typeof o.onTierChange === 'function' ? o.onTierChange : () => {};
 
   let sessionId = typeof o.sessionId === 'string' ? o.sessionId : '';
   let tier = TIERS.indexOf(o.initialTier) >= 0 ? o.initialTier : DEFAULT_TIER;
-  let appliedParams = { hot: {}, reconfig: {}, backpressure: {} };
+  let bindingRevision = 0; // 每次换绑独立计数，防同号旧回执影响新绑定。
+  let decisionRevision = 0; // 新决策或绑定变化时，作废仍在等待执行器的旧结果。
   // F-WIN-05（2026-11-15）：初始档 balanced 的 fecRepairPercent=10 在
   // fecTierForRepairPercent 里无映射（规范 §6.1 待定），初始化回落
   // 'high'（k=10/m=2，20% 保护）与档位表宣称的 10% 不符——初始化
@@ -160,6 +180,7 @@ function createQualityClient(opts) {
   let lastDecision = null;
   let lastUpgradeError = null; // { code, message, retryAfterMs }
   let probeTimer = null;
+  let probeRevision = 0;
   let hidden = false;
 
   function errorCodeOf(json) {
@@ -191,6 +212,7 @@ function createQualityClient(opts) {
   }
 
   async function sendAck(decisionId) {
+    const binding = bindingRevision;
     if (!decisionId || terminalAcks.has(decisionId)) {
       const code = terminalAcks.get(decisionId) || 'UNKNOWN_DECISION';
       return { ok: false, kind: code === 'ACK_EXPIRED' ? 'expired' : 'unknown-decision', code };
@@ -201,6 +223,7 @@ function createQualityClient(opts) {
     } catch (e) {
       return { ok: false, kind: 'network' };
     }
+    if (binding !== bindingRevision) return superseded();
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
     if (status === 503 && json && json.code === 'L5_UNAVAILABLE') return { ok: false, kind: 'unavailable', code: 'L5_UNAVAILABLE' };
@@ -209,7 +232,9 @@ function createQualityClient(opts) {
         clearPendingAckTimeout();
         pendingAck = null;
       }
-      return { ok: true, tier: json.tier, kind: json.kind, rttMs: json.rttMs };
+      // 此端点仅回客户端 ACK，不能从响应附加字段推断编码器读数。
+      return { ok: true, tier: json.tier, kind: json.kind, rttMs: json.rttMs,
+        receiptType: 'client-ack', encoderApplied: null };
     }
     const code = errorCodeOf(json);
     if (code === 'UNKNOWN_DECISION' || code === 'ACK_EXPIRED') {
@@ -231,20 +256,31 @@ function createQualityClient(opts) {
     if (!d || (d.decision !== 'downgrade-to' && d.decision !== 'upgrade-to')) {
       return { ok: false, kind: 'bad-decision' };
     }
+    // 两段共用一次预算，最多 5 秒，且不得超出服务端提供的截止点。
+    const budgetEnd = nowMs() + ACK_TIMEOUT_MS;
+    const deadline = Math.min(budgetEnd, d.mustAckByMs == null ? budgetEnd : Number(d.mustAckByMs));
+    if (!Number.isFinite(deadline)) return { ok: false, kind: 'bad-decision' };
+    const revision = ++decisionRevision;
     // 收到新决策前先把旧决策的 ACK 发掉，不得堆积多个未 ACK 决策。
     if (pendingAck && pendingAck.decisionId !== d.decisionId) {
       await sendAck(pendingAck.decisionId);
+      if (revision !== decisionRevision) return superseded();
     }
     const from = tier;
     const to = TIERS.indexOf(d.to) >= 0 ? d.to : tier;
     const hot = (d.hot && typeof d.hot === 'object') ? d.hot : {};
     const reconfig = (d.reconfig && typeof d.reconfig === 'object') ? d.reconfig : {};
-    // hot 参数：下一关键帧/块边界生效。
-    if (Object.keys(hot).length) {
-      if (applyParams('hot', hot) === false) {
-        log('quality.apply-failed kind=hot tier=' + from);
-        return { ok: false, kind: 'apply-failed', tier: from };
+    // 先热调再重配；两步均获接受后才更新本地策略（含 FEC 映射）。
+    let executionScope = 'policy-only';
+    for (const [kind, params] of [['hot', hot], ['reconfig', reconfig]]) {
+      if (!applyParams || !Object.keys(params).length) continue;
+      const accepted = await adapterAccepts(kind, params, deadline);
+      if (revision !== decisionRevision) return superseded();
+      if (!accepted) {
+        log('quality.apply-failed kind=' + kind + ' tier=' + from);
+        return { ok: false, kind: 'apply-failed', tier: from, encoderApplied: null };
       }
+      executionScope = 'adapter-accepted';
     }
     // fecRepairPercent 中间值映射待定（规范 §6.1）：10%/15% 不发明 (k,m)。
     if (Number.isFinite(Number(hot.fecRepairPercent))) {
@@ -252,16 +288,10 @@ function createQualityClient(opts) {
       if (mapped.ok) appliedFecTier = mapped.tier;
       else log('quality.fec-repair-unmapped pct=' + hot.fecRepairPercent + ' keep=' + appliedFecTier);
     }
-    // reconfig 参数：编码器重配；needsIdr 时发 IDR 并清旧参考帧。
-    if (Object.keys(reconfig).length) {
-      if (applyParams('reconfig', reconfig) === false) {
-        log('quality.apply-failed kind=reconfig tier=' + from);
-        return { ok: false, kind: 'apply-failed', tier: from };
-      }
-    }
     tier = to;
     lastSwitchAt = nowMs();
-    lastDecision = { decision: d.decision, decisionId: d.decisionId, from, to, at: lastSwitchAt };
+    lastDecision = { decision: d.decision, decisionId: d.decisionId, from, to, at: lastSwitchAt,
+      executionScope, encoderApplied: null, requestedChanges: { hot: { ...hot }, reconfig: { ...reconfig } } };
     if (d.needsIdr) {
       try { onClearReferenceFrames({ from, to }); } catch (e) { /* ignore */ }
       if (idrSender && typeof idrSender.sendQualityChange === 'function') {
@@ -271,15 +301,18 @@ function createQualityClient(opts) {
         log('quality.idr-missing-sender needsIdr=true');
       }
     }
-    try { onTierChange({ from, to, decision: d.decision }); } catch (e) { /* ignore */ }
+    if (revision !== decisionRevision) return superseded();
+    try { onTierChange({ from, to, decision: d.decision, executionScope, encoderApplied: null }); } catch (e) { /* ignore */ }
+    if (revision !== decisionRevision) return superseded();
     // 执行完成后 5s 内 ACK（mustAckByMs 为准）。
     if (d.decisionId) {
-      pendingAck = { decisionId: d.decisionId, mustAckByMs: Number(d.mustAckByMs) || nowMs() + ACK_TIMEOUT_MS, kind: d.decision === 'downgrade-to' ? 'downgrade' : 'upgrade', timer: null };
+      pendingAck = { decisionId: d.decisionId, mustAckByMs: deadline, kind: d.decision === 'downgrade-to' ? 'downgrade' : 'upgrade', timer: null };
       armAckTimeout();
       const ackRes = await sendAck(d.decisionId);
-      return { ok: true, tier, ack: ackRes };
+      if (revision !== decisionRevision) return superseded();
+      return { ok: true, tier, executionScope, encoderApplied: null, ack: ackRes };
     }
-    return { ok: true, tier };
+    return { ok: true, tier, executionScope, encoderApplied: null };
   }
 
   // 背压执行（规范 §5）：L1 降帧率 → L2 降分辨率/码率 → L3 丢弃到
@@ -287,21 +320,22 @@ function createQualityClient(opts) {
   async function executeBackpressure(bp) {
     lastBackpressure = bp || null;
     if (!bp || !bp.level) return { ok: true, kind: 'none' };
-    if (bp.level === 'L1') {
-      applyParams('backpressure', { action: 'reduce-fps' });
-      return { ok: true, kind: 'L1', action: 'reduce-fps' };
-    }
-    if (bp.level === 'L2') {
-      // 降分辨率/码率：按档位表下一档的 resolutionScale / targetKbps 执行。
+    if (bp.level === 'L1' || bp.level === 'L2') {
+      const revision = decisionRevision;
       const idx = TIERS.indexOf(tier);
       const lower = idx > 0 ? TIERS[idx - 1] : tier;
-      const params = {
+      const params = bp.level === 'L1' ? { action: 'reduce-fps' } : {
         action: 'reduce-resolution-bitrate',
         resolutionScale: DEFAULT_TIER_TABLE[lower].resolutionScale,
         targetKbps: DEFAULT_TIER_TABLE[lower].targetKbps
       };
-      applyParams('backpressure', params);
-      return { ok: true, kind: 'L2', action: 'reduce-resolution-bitrate', params };
+      if (applyParams) {
+        const accepted = await adapterAccepts('backpressure', params, nowMs() + ACK_TIMEOUT_MS);
+        if (revision !== decisionRevision || lastBackpressure !== bp) return superseded();
+        if (!accepted) return { ok: false, kind: 'apply-failed', encoderApplied: null };
+      }
+      return { ok: true, kind: bp.level, action: params.action, params, encoderApplied: null,
+        executionScope: applyParams ? 'adapter-accepted' : 'policy-only' };
     }
     if (bp.level === 'L3') {
       try { onDropToKeyframe({}); } catch (e) { /* ignore */ }
@@ -319,6 +353,7 @@ function createQualityClient(opts) {
   // 探针发送（规范 §2）：只上报观测值，不带密钥/grants/签名材料。
   // lossPct 是观看端下行丢包（不取上下行平均）。
   async function submitProbe(probe, serverSignal) {
+    const binding = bindingRevision;
     if (!sessionId) return { ok: false, kind: 'no-session' };
     const v = validateProbe(probe);
     if (!v.ok) return { ok: false, kind: 'probe-incomplete', reason: v.reason };
@@ -333,18 +368,21 @@ function createQualityClient(opts) {
     } catch (e) {
       return { ok: false, kind: 'network' };
     }
+    if (binding !== bindingRevision) return superseded();
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
     if (status === 503 && json && json.code === 'L5_UNAVAILABLE') return { ok: false, kind: 'unavailable', code: 'L5_UNAVAILABLE' };
     if (status !== 200 || !json || json.ok !== true) {
       return { ok: false, kind: 'rejected', code: errorCodeOf(json) };
     }
-    const out = { ok: true, tier, decision: json.decision || null, backpressure: json.backpressure || null };
+    const out = { ok: true, tier, encoderApplied: null, decision: json.decision || null, backpressure: json.backpressure || null };
     if (json.decision && json.decision.decision) {
       // 有决策时：先把 tier 复位到决策的 from（服务端 tier 已是决策后的
       // 值；执行失败时须保持旧档位，不得先采纳新档位——见 E 组回归）。
       if (TIERS.indexOf(json.decision.from) >= 0) tier = json.decision.from;
       out.executed = await executeDecision(json.decision);
+      // 旧执行器迟到时，同一响应附带的背压也不能带入下一次绑定。
+      if (out.executed.kind === 'superseded') return { ...out, ok: false, kind: 'superseded' };
       out.tier = tier;
     } else if (TIERS.indexOf(json.tier) >= 0) {
       tier = json.tier;
@@ -358,6 +396,7 @@ function createQualityClient(opts) {
 
   // 手动升档（规范 §4.2）：一次只升一档；拒绝时展示服务端 code 对应的原因。
   async function requestUpgrade() {
+    const binding = bindingRevision;
     if (!sessionId) return { ok: false, kind: 'no-session' };
     let res;
     try {
@@ -365,6 +404,7 @@ function createQualityClient(opts) {
     } catch (e) {
       return { ok: false, kind: 'network' };
     }
+    if (binding !== bindingRevision) return superseded();
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
     if (status === 503 && json && json.code === 'L5_UNAVAILABLE') return { ok: false, kind: 'unavailable', code: 'L5_UNAVAILABLE' };
@@ -373,10 +413,11 @@ function createQualityClient(opts) {
       const executed = await executeDecision(json);
       // S-016（R-W2）：执行失败不得顶层 ok:true 藏起来——executed.ok===false
       // 时透传失败（网页端 upgrade() 同款修法），调用方据此展示失败、不升档。
+      if (executed && executed.kind === 'superseded') return superseded();
       if (executed && executed.ok === false) {
         return { ok: false, kind: 'apply-failed', code: executed.code || 'APPLY_FAILED', tier, decision: json, executed };
       }
-      return { ok: true, tier, decision: json, executed };
+      return { ok: true, tier, decision: json, executed, executionScope: executed.executionScope, encoderApplied: null };
     }
     const code = errorCodeOf(json);
     lastUpgradeError = {
@@ -399,13 +440,17 @@ function createQualityClient(opts) {
   function startProbing(measureFn) {
     if (typeof measureFn !== 'function') throw new Error('qf-quality: measureFn 注入缺失');
     stopProbing();
+    const run = probeRevision;
     const tick = async () => {
+      if (run !== probeRevision) return;
       probeTimer = null;
       let probe = null;
       try { probe = measureFn(); } catch (e) { probe = null; }
       if (probe) {
         try { await submitProbe(probe); } catch (e) { /* ignore */ }
       }
+      // 等待本地执行器时可能已解绑；旧轮次不得复活探针。
+      if (run !== probeRevision) return;
       probeTimer = timer.setTimeout(tick, currentIntervalMs());
       if (probeTimer && typeof probeTimer.unref === 'function') { try { probeTimer.unref(); } catch (e) { /* ignore */ } }
     };
@@ -413,6 +458,7 @@ function createQualityClient(opts) {
     if (probeTimer && typeof probeTimer.unref === 'function') { try { probeTimer.unref(); } catch (e) { /* ignore */ } }
   }
   function stopProbing() {
+    probeRevision++;
     if (probeTimer !== null && probeTimer !== undefined) {
       try { timer.clearTimeout(probeTimer); } catch (e) { /* ignore */ }
       probeTimer = null;
@@ -422,18 +468,38 @@ function createQualityClient(opts) {
   }
   function setHidden(v) { hidden = !!v; }
 
+  function resetReceiptState() {
+    bindingRevision++;
+    decisionRevision++;
+    for (const stop of adapterStops) stop();
+    adapterStops.clear();
+    clearPendingAckTimeout();
+    pendingAck = null;
+    terminalAcks.clear();
+    lastDecision = null;
+    lastBackpressure = null;
+    lastUpgradeError = null;
+    lastSwitchAt = lastProbeAt = 0;
+    lastProbeHealthy = false;
+  }
+  function resetTier(initialTier) {
+    tier = initialTier;
+    const mapped = fecMod.fecTierForRepairPercent(DEFAULT_TIER_TABLE[tier].fecRepairPercent);
+    appliedFecTier = mapped.ok ? mapped.tier : 'high';
+  }
   function bind(ids) {
-    if (ids && typeof ids.sessionId === 'string') sessionId = ids.sessionId;
-    if (ids && typeof ids.initialTier === 'string' && TIERS.indexOf(ids.initialTier) >= 0) tier = ids.initialTier;
+    if (ids && typeof ids.sessionId === 'string' && ids.sessionId !== sessionId) {
+      if (sessionId) { stopProbing(); resetTier(DEFAULT_TIER); }
+      resetReceiptState();
+      sessionId = ids.sessionId;
+    }
+    if (ids && typeof ids.initialTier === 'string' && TIERS.indexOf(ids.initialTier) >= 0) resetTier(ids.initialTier);
   }
   function unbind() {
     stopProbing();
+    resetReceiptState();
     sessionId = '';
-    tier = DEFAULT_TIER;
-    pendingAck = null;
-    lastDecision = null;
-    lastUpgradeError = null;
-    lastBackpressure = null;
+    resetTier(DEFAULT_TIER);
   }
 
   // 手动升档入口提示（规范 §7）：仅在健康时可点——本地最近一次探针
@@ -449,9 +515,11 @@ function createQualityClient(opts) {
     return {
       tier,
       appliedFecTier,
-      appliedParams: JSON.parse(JSON.stringify(appliedParams)),
+      // 保留原对象形状。未接到独立回读，不在这里回填请求的目标值。
+      appliedParams: { hot: {}, reconfig: {}, backpressure: {} },
+      encoderApplied: null,
       pendingAck: pendingAck ? { decisionId: pendingAck.decisionId, mustAckByMs: pendingAck.mustAckByMs, kind: pendingAck.kind } : null,
-      lastDecision,
+      lastDecision: lastDecision && JSON.parse(JSON.stringify(lastDecision)),
       lastBackpressure,
       lastUpgradeError,
       lastProbeHealthy,

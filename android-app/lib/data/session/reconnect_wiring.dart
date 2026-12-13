@@ -30,6 +30,7 @@ class ReconnectSession {
     ReconnectTicketStore? store,
     ReconnectPolicy? policy,
     this.onAttempt,
+    this.onStateChanged,
     this.onRestored,
     this.onCredentialFailure,
     this.onHandshakeRedo,
@@ -47,8 +48,8 @@ class ReconnectSession {
       onRestored: onRestored,
       onCredentialFailure: onCredentialFailure,
       onAttempt: (attempt) {
-        _reconnecting = true;
         onAttempt?.call(_controller.policy.statusText);
+        onStateChanged?.call();
       },
     );
   }
@@ -59,6 +60,9 @@ class ReconnectSession {
   /// 每次重试发起时回调（参数为 policy.statusText，即
   /// “正在重连（第 N 次 / 共 5 次）”，生产浮层直接显示）。
   final void Function(String statusText)? onAttempt;
+
+  /// 让界面从当前管理器读状态，失败、取消、耗尽时也通知，不另存一份忙碌标志。
+  final VoidCallback? onStateChanged;
 
   /// 恢复成功后回调（钩子顺序：握手重建 → 状态查询 → 清输入 → 本回调）。
   final void Function()? onRestored;
@@ -93,8 +97,15 @@ class ReconnectSession {
   /// 是否正在重连循环内。
   bool get isReconnecting => _reconnecting;
 
-  /// 当前重连状态文案（policy.statusText）。
-  String get statusText => _controller.policy.statusText;
+  bool get isCancelling => _reconnecting && _controller.policy.cancelled;
+
+  String get statusText {
+    if (!_reconnecting) return '';
+    if (isCancelling) return '正在取消重连…';
+    return _controller.policy.attempts == 0
+        ? '正在重连…'
+        : _controller.policy.statusText;
+  }
 
   /// 是否持有在效票据（过期取不到；不消费——只做接线点的存在性判断）。
   Future<bool> get hasLiveTicket async {
@@ -111,19 +122,24 @@ class ReconnectSession {
     if (_sessionId != null && _deviceId == deviceId) {
       return rollIfNeeded();
     }
-    _sessionId = generateSessionId();
+    final sessionId = _sessionId = generateSessionId();
     _deviceId = deviceId;
     bool ok = false;
     try {
       await _controller.issueOnSessionStart(
         deviceId: deviceId,
-        sessionId: _sessionId!,
+        sessionId: sessionId,
       );
       ok = true;
     } catch (e) {
       // fail-open：申领失败不挡会话（无 cookie／无在用 Key／网络不通
       // 都只记日志；日志只记 session_id，不记票据明文）。
       debugPrint('QFRC04 issue failed device=$deviceId: $e');
+    }
+    // 申领在途时可能已经退出，迟到的结果不能重启周期任务。
+    if (_sessionId != sessionId) {
+      await _store.invalidate(sessionId);
+      return false;
     }
     _rollTimer?.cancel();
     _rollTimer = Timer.periodic(rollInterval, (_) {
@@ -143,6 +159,10 @@ class ReconnectSession {
         deviceId: deviceId,
         sessionId: sessionId,
       );
+      if (_sessionId != sessionId) {
+        await _store.invalidate(sessionId);
+        return false;
+      }
       return ticket != null;
     } catch (e) {
       debugPrint('QFRC04 roll failed session=$sessionId: $e');
@@ -155,10 +175,11 @@ class ReconnectSession {
   /// 供同一 session 下次断线再用）；false＝本轮未恢复。
   Future<bool> reconnect() async {
     final sessionId = _sessionId;
-    if (sessionId == null) return false;
+    if (sessionId == null || _reconnecting) return false;
     _reconnecting = true;
     try {
       final ok = await _controller.reconnect(sessionId);
+      if (sessionId != _sessionId || isCancelling) return false;
       if (ok) {
         // 定夺 A：恢复成功后为同一 session 再领一张新票（不阻塞返回，
         // 补领失败只记日志，下次续领节拍再试）。
@@ -166,23 +187,33 @@ class ReconnectSession {
       }
       return ok;
     } finally {
-      _reconnecting = false;
+      if (sessionId == _sessionId) {
+        _reconnecting = false;
+        onStateChanged?.call();
+      }
     }
   }
 
   /// 用户点“取消”：停止重连循环（当前在途请求跑完即停，不再发起下次）。
-  void cancel() => _controller.policy.cancel();
+  void cancel() {
+    if (!_reconnecting || isCancelling) return;
+    _controller.policy.cancel();
+    onStateChanged?.call();
+  }
 
   /// 显式结束会话：停续领定时器、作废内存票据、清 session 身份。
   /// 注意：重试 preflight 不调它（跨重试要保留同一张票据）；只在显式
   /// 退出会话／退出登录时调。
   Future<void> stop() async {
+    _controller.policy.cancel();
+    final wasReconnecting = _reconnecting;
     _rollTimer?.cancel();
     _rollTimer = null;
     _reconnecting = false;
     final sessionId = _sessionId;
     _sessionId = null;
     _deviceId = null;
+    if (wasReconnecting) onStateChanged?.call();
     if (sessionId != null) {
       await _store.invalidate(sessionId);
     }

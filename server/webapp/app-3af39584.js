@@ -1170,6 +1170,7 @@ function sessDelay(fn, ms) {
   return t;
 }
 function stopSentinel() {
+  releaseDesktopPaint();
   sentinelGen++;
   if (Sess.sentinelTimer) { clearTimeout(Sess.sentinelTimer); Sess.sentinelTimer = null; }
 }
@@ -1903,6 +1904,7 @@ function onFrameLoad(view, gen) {
   if (!Sess.active) return;
   if (Sess.capUI) Sess.capUI.refresh(true);
   injectFrameGuard();
+  if (Sess.sentinelTimer) desktopDrawn();
   injectFrameReady(); // §5.1：往框内插 ready 探针脚本（同源才插得进，跨域降级见该函数）
   if (Sess.stage === 'iframe-attach') setStage(view, 'iframe-load');
   sessDelay(() => driveConnect(), 700);
@@ -2046,7 +2048,8 @@ function startSentinel(view) {
   stopSentinel(); // RC02 重建/重试先取消上一轮，任一时刻至多一条有效轮询
   const myGen = ++sentinelGen;
   const mySessGen = Sess.gen;
-  let tickN = 0;
+  let tickN = 0, transportSamples = 0;
+  desktopDrawn();
   const tick = () => {
     if (myGen !== sentinelGen || mySessGen !== Sess.gen || !Sess.active || !Sess.frame) return;
     tickN++;
@@ -2072,6 +2075,14 @@ function startSentinel(view) {
       }
     } catch (e) {}
     const p = probeFrame();
+    // Keep the two-sample transport threshold for manual access. Only the
+    // independent evidence below can advance desktop VIDEO_FIRST_FRAME.
+    const desktop = Sess.vm === 11;
+    const drawn = desktopDrawn();
+    const readyProbe = desktop && p === 'connected' && !drawn ? 'videopending' : p;
+    const input = sessInputReady();
+    transportSamples = desktop && p === 'connected' ? Math.min(2, transportSamples + 1) : 0;
+    const canShow = () => desktop ? transportSamples >= 2 : p === 'connected' && (!Sess.sm || Sess.sm.state === 'HEALTHY');
     const now = performance.now();
     if (p !== Sess.lastProbe) { Sess.lastProbe = p; Sess.lastProgressAt = now; }
     Sess.lastProbeAt = now;
@@ -2079,16 +2090,13 @@ function startSentinel(view) {
     if (p === 'reject') { Sess.state = 'failed'; showSessionMask(view, 'REJECT', null); return; }
     if (Sess.state === 'connecting') {
       refreshStageClock(view);
-      /* S-075：每 tick 把探针信号喂给连接状态机（QFSessionSM，qf-runtime.js）：
-         只有状态机走到 HEALTHY（video 首帧＋input 通道双达标且稳定一周期）
-         才显「已连接」；INPUT_READY 段 20 秒未达标即落 TIMEOUT_INPUT_READY。
-         其余各段的超时仍由下方 W-02 阶段阶梯执行（与状态机同预算、同码）。 */
+      // The shell can show a usable manual view even when no observer is available.
       if (Sess.sm) {
-        Sess.sm.observe(p, { inputReady: sessInputReady() }, now);
+        Sess.sm.observe(readyProbe, { inputReady: input }, now);
         const to = Sess.sm.checkTimeout(now);
         if (to && to.failed && to.failed.state === 'INPUT_READY') { failStage(view, 'TIMEOUT_INPUT_READY', 'input-ready'); return; }
       }
-      if (p === 'connected') { if (!Sess.sm || Sess.sm.state === 'HEALTHY') { setConnected(view); return; } /* 未 HEALTHY：等状态机走完 input 段，不提前显已连接 */ }
+      if (canShow()) { setConnected(view, readyProbe, input); return; }
       if (p === 'videopending') {
         if (Sess.stage !== 'video-ready') setStage(view, 'video-ready');
         else if (now - Sess.stageAt > 20000) { failStage(view, 'TIMEOUT_VIDEO_READY', 'video-ready'); return; }
@@ -2125,7 +2133,7 @@ function startSentinel(view) {
     } else if (Sess.state === 'connected') {
       if (p === 'lost') { setLost(view); return; }
       // A status sample is not proof of decoded motion or actual remote input.
-      updateSessionReadiness(view, p, sessInputReady(), now);
+      updateSessionReadiness(view, readyProbe, input, now);
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
         if (!Sess.blankSince) Sess.blankSince = now;
@@ -2133,8 +2141,8 @@ function startSentinel(view) {
       } else Sess.blankSince = 0;
     } else if (Sess.state === 'lost') {
       /* S-075：lost 态同样喂状态机（重连恢复须再走一遍 input 段才显已连接）。 */
-      if (Sess.sm) Sess.sm.observe(p, { inputReady: sessInputReady() }, now);
-      if (p === 'connected') { if (!Sess.sm || Sess.sm.state === 'HEALTHY') { setConnected(view); return; } }
+      if (Sess.sm) Sess.sm.observe(readyProbe, { inputReady: input }, now);
+      if (canShow()) { setConnected(view, readyProbe, input); return; }
       if (p === 'reject') { Sess.state = 'failed'; showSessionMask(view, 'REJECT', null); return; }
       // RC-04：重连由 QFReconnect 控制器驱动（setLost 起，5 次/5 秒/凭据即停/
       // 取消停循环）；哨兵只负责探针与终态判定，不再无限 driveConnect、不再
@@ -2143,13 +2151,106 @@ function startSentinel(view) {
   };
   Sess.sentinelTimer = setTimeout(tick, 250);
 }
-/* S-075：input 通道是否就位——引擎会话对象在位且 currentNode 是本台。 */
+/* S-075 desktop evidence: the legacy status/size probe still owns transport
+   and manual view access. It is not a draw receipt or an input receipt.
+   MeshCentral 1.3.1 resets its tile counters on drain and FirstDraw on
+   resize. Observe only a free renderer notification; never wrap drawImage,
+   read canvas pixels, inspect the tile payload or issue a test operation. */
+let desktopPaint = null;
+function invalidateDesktopPaint(p) {
+  if (p.drawn && Sess.vm === 11 && Sess.sm === p.sm) p.sm?.reset(performance.now());
+  p.drawn = false;
+  p.epoch++;
+}
+function releaseDesktopPaint() {
+  const p = desktopPaint;
+  desktopPaint = null;
+  if (!p) return;
+  p.observer?.disconnect();
+  try { p.release?.(); } catch (e) {}
+}
+function desktopBound(w, desk) {
+  const d = w?.desktop, m = d?.m, cn = w?.currentNode;
+  return !!Sess.nodeid && !!cn && bareNodeId(cn._id || cn.id || cn.nodeid) === Sess.nodeid &&
+    bareNodeId(d?.nodeid) === Sess.nodeid && d.State === 3 && m?.State === 3 &&
+    desk instanceof w.HTMLCanvasElement && m.CanvasId === desk && m.Canvas?.canvas === desk;
+}
+function desktopDrawn() {
+  try {
+    const frame = Sess.frame, doc = frame?.contentDocument, w = frame?.contentWindow;
+    const status = doc?.getElementById('deskstatus'), desk = doc?.getElementById('Desk');
+    const query = new URLSearchParams(w?.location.search);
+    if (!Sess.active || Sess.vm !== 11 || !status || !desk || query.get('node') !== Sess.nodeid ||
+        query.get('qfm') !== 'frame') { releaseDesktopPaint(); return false; }
+    let p = desktopPaint;
+    if (!p || p.desk !== desk || p.status !== status || p.nav !== QF_PRE.navGen || p.gen !== Sess.gen || p.sm !== Sess.sm) {
+      releaseDesktopPaint();
+      p = desktopPaint = {desk, status, nav:QF_PRE.navGen, gen:Sess.gen, sm:Sess.sm, drawn:false, epoch:0};
+      // Arm on status changes as well as polls: a static desktop might send
+      // just one picture between ticks. Width/height assignment clears it.
+      p.observer = new MutationObserver(changes => {
+        if (desktopPaint !== p) return;
+        if (changes.some(r => r.target === desk)) invalidateDesktopPaint(p);
+        desktopDrawn();
+      });
+      p.observer.observe(status, {childList:true, characterData:true, subtree:true});
+      p.observer.observe(desk, {attributes:true, attributeFilter:['width','height']});
+    }
+    const d = w.desktop, m = d?.m;
+    const linked = desktopBound(w, desk) && m.protocol === 2 && Array.isArray(m.PendingOperations) &&
+      typeof m.DoPendingOperations === 'function' && /^\s*(?:connected\b|已连接)/i.test(status.textContent);
+    if (p.release && (!linked || p.engine !== d || p.renderer !== m || m.onPreDrawImage !== p.listener)) p.release();
+    if (!linked) return false;
+    if (!p.release) {
+      if (m.onPreDrawImage != null) return false; // never displace another subscriber
+      const own = Object.prototype.hasOwnProperty.call(m, 'onPreDrawImage'), prior = m.onPreDrawImage;
+      p.engine = d; p.renderer = m;
+      const listener = p.listener = () => {
+        try {
+          if (desktopPaint !== p || p.listener !== listener || m.onPreDrawImage !== listener) return;
+          const changes = p.observer.takeRecords();
+          if (changes.some(r => r.target === desk)) invalidateDesktopPaint(p);
+          if (changes.some(r => r.target !== desk)) desktopDrawn();
+          if (p.drawn || p.listener !== listener || w.desktop !== d || d.m !== m) return;
+          // Pre-draw also fires on copy, cancellation and decode failure.
+          // Only a picture removed from the queue *after* drawImage returned
+          // has had its payload slot deleted by this renderer.
+          const op = m.PendingOperations.find(row => row?.[0] === m.TilesDrawn + 1);
+          if (op?.[1] !== 2 || !(2 in op)) return;
+          const epoch = p.epoch;
+          queueMicrotask(() => {
+            try {
+              if (desktopPaint === p && p.listener === listener && epoch === p.epoch &&
+                  !(2 in op) && !m.PendingOperations.includes(op) && w.desktop === d && d.m === m &&
+                  desktopBound(w, desk) && !m.Canvas.isContextLost?.()) p.drawn = true;
+            } catch (e) {}
+          });
+        } catch (e) {} // telemetry must never interrupt a render
+      };
+      p.release = () => {
+        invalidateDesktopPaint(p);
+        p.listener = p.engine = p.renderer = p.release = null;
+        if (m.onPreDrawImage === listener) {
+          if (own) m.onPreDrawImage = prior; else delete m.onPreDrawImage;
+        }
+      };
+      m.onPreDrawImage = listener;
+    }
+    return p.drawn && desk.clientWidth > 0 && desk.clientHeight > 0 && !m.Canvas.isContextLost?.();
+  } catch (e) { releaseDesktopPaint(); return false; }
+}
+/* Local input readiness only: no simulated key, click or remote acknowledgement. */
 function sessInputReady() {
   try {
     const w = Sess.frame && Sess.frame.contentWindow;
     if (!w) return false;
-    const hasEngine = Sess.vm === 11 ? !!w.desktop : Sess.vm === 12 ? !!w.terminal : !!w.files;
-    return hasEngine && frameNodeMatches(w);
+    if (Sess.vm !== 11) return !!(Sess.vm === 12 ? w.terminal : w.files) && frameNodeMatches(w);
+    const doc = Sess.frame.contentDocument, toggle = doc.getElementById('DeskControl');
+    const group = doc.getElementById('DeskControlSpan');
+    return desktopBound(w, doc.getElementById('Desk')) && w.xxcurrentView === 11 &&
+      !w.xxdialogMode && w.desktop.m.stopInput === false &&
+      !!group && !group.hidden && group.style.display !== 'none' && group.contains(toggle) &&
+      toggle.type === 'checkbox' && toggle.checked === true && !toggle.hidden && !toggle.matches(':disabled');
   } catch (e) { return false; }
 }
 function probeFrame() {
@@ -2201,17 +2302,22 @@ function probeFrame() {
 }
 function updateSessionReadiness(view, probe, available, now) {
   const sample = Sess.sm && Sess.sm.observe(probe, { inputReady: available }, now);
-  if (sample && sample.healthy) setBadge(view, '', '会话已连接');
+  paintSessionReadiness(view, probe, available, sample?.healthy);
+}
+function paintSessionReadiness(view, probe, available, healthy) {
+  if (healthy) setBadge(view, '', '会话已连接');
   else setBadge(view, 'retry', probe === 'connected' && !available ? '输入待确认' : '画面确认中');
 }
 function setBadge(view, kind, txt) {
   if (Sess.capUI) Sess.capUI.refresh(false);
   const b = $('#qfBadge', view); if (!b) return;
   b.className = 'sv-badge' + (kind ? ' sv-badge--' + kind : '');
-  b.title = txt === '会话已连接' ? '会话信号已确认，连接质量未知，实际画面和输入效果仍需核实。' : txt;
+  b.title = txt === '会话已连接' ? '会话信号已确认，连接质量未知，实际画面和输入效果仍需核实。' :
+    txt === '画面确认中' ? '尚未确认本次会话的画面绘制和输入状态。' :
+    txt === '输入待确认' ? '已收到画面信号，输入是否可用尚未确认。' : txt;
   const t = $('#qfBadgeTxt', view); if (t) t.textContent = txt;
 }
-function setConnected(view) {
+function setConnected(view, probe, available) {
   Sess.state = 'connected'; sessAttempt('connected'); Sess.lastConnectedProbeAt = performance.now();
   Sess.stage = 'video-ready';
   Sess.connectMs = Math.round(performance.now() - Sess.t0);
@@ -2224,7 +2330,7 @@ function setConnected(view) {
   const wasReconnected = !!Sess._restoredByReconnect;
   Sess._restoredByReconnect = false;
   if (Sess.reconnectCtl) { try { Sess.reconnectCtl.stop('restored', ''); } catch (e) {} Sess.reconnectCtl = null; }
-  if (wasReconnected) { try { toast(t('reconnect.restored'), 'ok'); } catch (e) {} }
+  if (wasReconnected && Sess.sm?.state === 'HEALTHY') { try { toast(t('reconnect.restored'), 'ok'); } catch (e) {} }
   if (Sess.nodeid) {
     try {
       const ctl = QFReconnect({ deviceId: bareNodeId(Sess.nodeid), sessionId: Sess.resumeId || (Sess.resumeId = qfNewSessionId()) });
@@ -2234,7 +2340,7 @@ function setConnected(view) {
   }
   const c = $('#qfConnecting', view); if (c) c.hidden = true;
   const s = $('#qfStrip', view); if (s) s.hidden = true;
-  setBadge(view, '', '会话已连接');
+  paintSessionReadiness(view, probe, available, Sess.sm?.state === 'HEALTHY');
   /* L5 客户端启动：IDR join、画质探针、FEC 接收器、录制（RC-03/09/10）。 */
   try { sessStartL5Clients(view); } catch (e) {}
   if (Sess.name) { try { localStorage.setItem('qfLastSessionDevice', Sess.name); } catch (e) {} }
@@ -2247,6 +2353,7 @@ function setConnected(view) {
 function setLost(view) {
   if (Sess.state !== 'lost') { Sess.lostSince = performance.now(); Sess.reconnectN = 0; Sess.lastLostTry = 0; }
   Sess.state = 'lost';
+  if (desktopPaint) invalidateDesktopPaint(desktopPaint);
   if (Sess.sm) Sess.sm.reset(performance.now()); // S-075：掉线即重建状态机，恢复须再走完 input 段
   Sess.discN++;
   const s = $('#qfStrip', view); if (s) s.hidden = false;
