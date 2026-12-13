@@ -16,7 +16,7 @@ test('2.4.4 modal actions wrap and body scrolls',()=>{
   assert.match(css,/#modalRoot \.modal\{display:block;overflow-y:auto/);
 });
 test('2.4.4 asset markers match and toast cancels both timers',()=>{
-  assert.equal((html.match(/244-layout-20261213/g)||[]).length,3);
+  assert.equal((html.match(/244-merged-20261213/g)||[]).length,3);
   assert.match(js,/clearTimeout\(el\._toastTimer\);\s*clearTimeout\(el\._toastRemoveTimer\)/);
   assert.match(js,/el\._toastRemoveTimer = setTimeout/);
 });
