@@ -7,6 +7,7 @@ if (process.platform !== 'win32' || !process.versions.electron) {
 }
 const { app, session, BaseWindow, WebContentsView, ipcMain, Menu } = require('electron');
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -14,9 +15,11 @@ const { createViewRegistry } = require('../view-registry');
 const { createDesktopWindow } = require('../desktop-window');
 const trust = require('../ipc-trust');
 const root = path.resolve(__dirname, '..');
-const result = { os: process.platform, electron: process.versions.electron, tests: [], networkAttempts: 0 };
+const result = { os: process.platform, electron: process.versions.electron, tests: [], networkAttempts: 0, frames: [], captureAttempts: [] };
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'qf-window-fixture-')));
 app.commandLine.appendSwitch('disable-background-networking');
+// CI's virtual display may not have a working GPU. This is the offline fixture only.
+app.disableHardwareAcceleration();
 app.enableSandbox();
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, name) {
@@ -25,6 +28,45 @@ async function until(fn, name) {
     await wait(40);
   }
   throw new Error('timeout: '+name);
+}
+// A visible BaseWindow is not proof that a reparented WebContentsView has a
+// compositor surface. Wait for actual layout and paint, then require real pixels.
+async function captureBar(host, bar) {
+  const wc = bar.webContents;
+  result.stage = 'bar-render-ready';
+  const ready = await wc.executeJavaScript(`(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const dock=document.querySelector('#dock'), back=document.querySelector('#back');
+    return !document.hidden && document.body.classList.contains('detached') &&
+      dock.getBoundingClientRect().width>0 && back.getBoundingClientRect().width>0;
+  })()`);
+  assert.ok(ready, 'local bar controls not rendered');
+  const {width,height} = bar.getBounds();
+  assert.ok(width>0 && height===40, 'unexpected native bar bounds');
+  for (let attempt=1; attempt<=5; attempt++) {
+    result.stage = 'bar-capture';
+    await wait(200*attempt);
+    assert.ok(!host.isDestroyed() && host.isVisible() && !wc.isDestroyed(), 'host closed during paint');
+    const row = { mount: result.frames.length+1, attempt };
+    result.captureAttempts.push(row);
+    let image;
+    try {
+      image = await wc.capturePage({x:0,y:0,width,height});
+    } catch (err) {
+      row.error = err.message;
+      if (!/UnknownVizError/.test(err.message) || attempt===5) throw err;
+      continue;
+    }
+    if (image.isEmpty()) { row.error = 'empty frame'; continue; }
+    const size = image.getSize(), bytes = image.toBitmap(), shades = new Set();
+    for (let i=0;i<bytes.length;i+=4) shades.add(Math.floor((bytes[i]+bytes[i+1]+bytes[i+2])/12));
+    if (size.width<8 || size.height<8 || shades.size<8) { row.error = 'flat or undersized frame'; continue; }
+    result.frames.push({...size,tones:shades.size,pngSha256:createHash('sha256').update(image.toPNG()).digest('hex')});
+    result.stage = 'bar-painted';
+    return;
+  }
+  throw new Error('no non-flat native bar frame');
 }
 function finish(error) {
   if (error) result.error = error.message;
@@ -89,7 +131,7 @@ app.whenReady().then(async () => {
     assert.equal(page.webContents.session,guest);
     assert.equal(page.webContents.id,pageID);assert.equal(bar.webContents.id,barID);
     assert.equal(page.getBounds().y,40);
-    assert.ok(!(await bar.webContents.capturePage()).isEmpty());
+    await captureBar(w,bar);
     result.tests.push('same two views, original partition and painted local bar');
     return w;
   }
@@ -113,5 +155,8 @@ app.whenReady().then(async () => {
   second.close();
   await until(()=>ends===1&&registry.size()===0&&second.isDestroyed()&&page.webContents.isDestroyed()&&bar.webContents.isDestroyed(),'native close and dispose once');
   assert.equal(result.networkAttempts,0);
+  assert.equal(result.frames.length,2);
+  assert.equal(result.tests.length,16);
+  result.stage = 'complete';
   finish();
 }).catch(finish);
