@@ -198,8 +198,8 @@ function createRecordingCore(deps) {
   }
 
   function listRecordings(username) {
-    let names = [];
-    try { names = fs.readdirSync(recDir); } catch (e) { return []; }
+    // 不可读取不同于可读取且为空；由调用层显示暂不可用。
+    const names = fs.readdirSync(recDir);
     const out = [];
     for (const name of names) {
       if (!name.endsWith('.meta.json')) continue;

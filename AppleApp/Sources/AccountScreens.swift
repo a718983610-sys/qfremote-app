@@ -6,43 +6,50 @@ import QFRemoteAppleCore
 
 @MainActor final class AccountPresentation: ObservableObject {
     @Published private(set) var account: VerifiedAccount?
-    @Published private(set) var status = ""
-    @Published private(set) var busy = false
+    @Published private(set) var feedback = AccountFormFeedback.idle
+    var busy: Bool { feedback.busy }
     let coordinator: AccountCoordinator
     var configured: Bool { coordinator.canAuthenticate }
 
     init(coordinator: AccountCoordinator) { self.coordinator = coordinator }
 
-    func signIn(_ username: String, _ password: String) async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            try await coordinator.signIn(username: username, password: password)
-            status = ""
-        } catch {
-            status = "登录未完成。请确认服务可用后再试。"
+    // Reserve the shared form before the first suspension. Never reread a view's
+    // editable username after the button or keyboard captured the password.
+    func signIn(_ username: String, _ password: String) {
+        guard configured, account == nil, !busy,
+              AccountFormFeedback.nextField(username: username, hasPassword: !password.isEmpty) == nil else { return }
+        feedback = .pending(.signIn)
+        Task {
+            do {
+                try await coordinator.signIn(username: username, password: password)
+                account = coordinator.account
+                feedback = .idle
+            } catch {
+                account = nil
+                feedback = .failed(.signIn)
+            }
         }
-        account = coordinator.account
     }
 
     func refresh() async {
         guard configured, !busy else { return }
-        busy = true
+        feedback = .pending(.refresh)
         account = nil
-        defer { busy = false }
-        do { try await coordinator.revalidate(); status = "" }
-        catch { status = "未能重新验证账号状态；不会使用旧授权。" }
-        account = coordinator.account
+        do {
+            try await coordinator.revalidate()
+            account = coordinator.account
+            feedback = .idle
+        } catch { feedback = .failed(.refresh) }
     }
 
     func signOut() async {
         guard !busy else { return }
-        busy = true
-        defer { busy = false }
+        feedback = .pending(.signOut)
         account = nil
-        do { try await coordinator.signOut(); status = "已清除本机会话。" }
-        catch { status = "登出未获完整确认，当前不再授权；请重新检查本机和服务端会话。" }
+        do {
+            try await coordinator.signOut()
+            feedback = .signedOut
+        } catch { feedback = .failed(.signOut) }
     }
 }
 
@@ -51,39 +58,104 @@ struct AccountPanel: View {
     @State private var username = ""
     @State private var password = ""
     @State private var website = false
+    @FocusState private var focusedField: AccountFormFeedback.Field?
+    @AccessibilityFocusState private var feedbackFocused: Bool
+
+    private var missingField: AccountFormFeedback.Field? {
+        AccountFormFeedback.nextField(username: username, hasPassword: !password.isEmpty)
+    }
+
+    private func clearEntry() {
+        focusedField = nil
+        password = ""
+    }
+
+    private func submit() {
+        guard !model.busy else { return }
+        if let missingField {
+            focusedField = missingField
+            return
+        }
+        model.signIn(username, password)
+        clearEntry()
+    }
+
+    private var signInForm: some View {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) {
+            Text("账号登录").font(.headline).accessibilityAddTraits(.isHeader)
+            TextField("账号", text: $username)
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focusedField, equals: .username)
+                .submitLabel(.next)
+                .onSubmit {
+                    focusedField = AccountFormFeedback.nextField(username: username,
+                        hasPassword: !password.isEmpty, fromUsername: true)
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("account.username")
+            SecureField("密码", text: $password)
+                .textContentType(.password)
+                .focused($focusedField, equals: .password)
+                .submitLabel(.go)
+                .onSubmit { submit() }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("account.password")
+            Button("登录", action: submit)
+                .panelButtonStyle()
+                .disabled(missingField != nil)
+                .accessibilityIdentifier("account.signIn")
+        }
+        .disabled(model.busy)
+    }
+
+    private var feedback: some View {
+        Group {
+            if let message = model.feedback.message {
+                Label {
+                    Text(message)
+                        .foregroundStyle(Color.qf(.textPrimary))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    if model.busy {
+                        ProgressView().accessibilityHidden(true)
+                    } else {
+                        Image(systemName: model.feedback.isFailure ? "exclamationmark.circle" : "checkmark.circle")
+                            .foregroundStyle(Color.qf(model.feedback.isFailure ? .danger : .success))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .font(.callout)
+                .multilineTextAlignment(.leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityFocused($feedbackFocused)
+                .accessibilityIdentifier("account.feedback")
+            }
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) {
             if model.account != nil {
                 Button("退出登录") { Task { await model.signOut() } }
                     .panelButtonStyle().disabled(model.busy)
             } else if model.configured {
-                Text("账号登录").font(.headline).accessibilityAddTraits(.isHeader)
-                TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("密码", text: $password).textContentType(.password)
-                Button("登录") {
-                    let entered = password
-                    password = ""
-                    Task { await model.signIn(username, entered) }
-                }
-                .panelButtonStyle()
-                .disabled(model.busy || username.isEmpty || password.isEmpty)
+                if !model.feedback.hidesEntry { signInForm }
             } else {
                 Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
-            if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
+            feedback
             VStack(alignment: .leading, spacing: 6) {
                 Text("在官网办理").font(.headline).accessibilityAddTraits(.isHeader)
                 Text("注册、购买密钥和付款都在官网完成。网页可能需要另行登录，App 不会将密码或登录凭据传给网页。")
                     .font(.footnote).foregroundStyle(.secondary)
-                OfficialAccountLinks(destinations: AccountWebDestination.allCases) {
-                    password = ""
-                }
+                OfficialAccountLinks(destinations: AccountWebDestination.allCases, beforeOpening: clearEntry)
             }
             .panelCard()
             Divider()
             Button {
-                password = ""
+                clearEntry()
                 website = true
             } label: {
                 Label("打开 QFRemote 官网", systemImage: "arrow.up.right")
@@ -93,6 +165,11 @@ struct AccountPanel: View {
             Text("可在官网查看协议正文或咨询客服。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+        .onChange(of: model.feedback) { next in
+            if next.busy { clearEntry() }
+            feedbackFocused = next.isFailure || next == .signedOut
+        }
+        .onDisappear(perform: clearEntry)
         .sheet(isPresented: $website, onDismiss: {
             if model.account != nil { Task { await model.refresh() } }
         }) {

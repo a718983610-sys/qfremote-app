@@ -129,10 +129,13 @@
   const primaryBtn = document.getElementById('primaryBtn');
   const errEl = document.getElementById('err');
   let state = null;
+  const readError = '许可信息读取失败，请检查网络后重试。';
 
   function render(s) {
-    if (!s || !s.copy) return;
+    if (!s || !s.copy) { errEl.textContent = readError; return; }
+    const firstPaint = !state;
     state = s;
+    errEl.textContent = '';
     titleEl.textContent = s.copy.title;
     acctEl.textContent = s.username ? '当前账号：' + s.username : '';
     document.getElementById('metaAcct').textContent = s.username || '—';
@@ -142,7 +145,9 @@
       guideEl.style.display = s.guideText ? '' : 'none';
     } else guideEl.style.display = 'none';
     claimBox.style.display = s.copy.hasClaimBox ? '' : 'none';
-    if (s.copy.hasClaimBox) setTimeout(() => { try { claimInput.focus(); } catch (e) {} }, 60);
+    // The host also pushes on did-finish-load and recheck. Never move keyboard
+    // users back up the page after they have reached help, recheck or logout.
+    if (firstPaint && s.copy.hasClaimBox && document.activeElement === document.body) claimInput.focus();
     if (s.copy.primary === 'purchase') { primaryBtn.textContent = '前往购买'; primaryBtn.style.display = ''; }
     else if (s.copy.primary === 'appeal') { primaryBtn.textContent = '提交申诉'; primaryBtn.style.display = ''; }
     else primaryBtn.style.display = 'none';
@@ -151,8 +156,10 @@
   document.getElementById('rebindBtn').addEventListener('click', () => { if (window.qfGate) qfGate.open('rebind'); });
   if (window.qfGate) {
     qfGate.onState(render);
-    qfGate.getState().then(render).catch(() => {});
-  }
+    // A host notification can overtake the initial snapshot.
+    qfGate.getState().then(s => { if (!state) render(s); })
+      .catch(() => { if (!state) errEl.textContent = readError; });
+  } else errEl.textContent = readError;
 
   let claimBusy = false;
   async function submitClaim() {
@@ -182,13 +189,28 @@
     else if (state.copy.primary === 'appeal') qfGate.open('appeal');
   });
   document.getElementById('supportBtn').addEventListener('click', () => { if (window.qfGate) qfGate.open('support'); });
-  document.getElementById('recheckBtn').addEventListener('click', async () => {
-    if (!window.qfGate) return;
+  const recheckBtn = document.getElementById('recheckBtn');
+  recheckBtn.addEventListener('click', async () => {
+    if (recheckBtn.getAttribute('aria-busy') === 'true') return;
+    const requestedState = state;
+    // Keep the focused button in the tab order while rejecting repeat clicks.
+    recheckBtn.setAttribute('aria-busy', 'true');
+    recheckBtn.setAttribute('aria-disabled', 'true');
+    recheckBtn.textContent = '正在检查…';
     errEl.textContent = '';
     try {
       const r = await qfGate.recheck();
-      if (r && !r.ok && r.error) errEl.textContent = r.error;
-    } catch (e) { errEl.textContent = '许可信息读取失败，请检查网络后重试。'; }
+      if (state !== requestedState) return;
+      if (!r || r.ok !== true || r.error) {
+        errEl.textContent = r && r.ok === false && typeof r.error === 'string' && r.error.trim() ? r.error : readError;
+      }
+    } catch (e) {
+      if (state === requestedState) errEl.textContent = readError;
+    } finally {
+      recheckBtn.removeAttribute('aria-busy');
+      recheckBtn.removeAttribute('aria-disabled');
+      recheckBtn.textContent = '重新检查状态';
+    }
   });
   document.getElementById('logoutBtn').addEventListener('click', async () => {
     try { await qfGate.logout(); } catch (e) { /* 主进程确认框取消时无动作 */ }

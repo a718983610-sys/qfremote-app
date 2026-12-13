@@ -2413,36 +2413,41 @@ function QFRecording(opts) {
       if (r && r.ok) rec.state = 'ended';
       return r || { ok: false, code: 'NETWORK_ERROR' };
     },
-    async list() {
+    async _read(path, asText = false) {
       if (!fetchFn) return { ok: false, code: 'NETWORK_ERROR' };
-      let res;
-      try { res = await fetchFn('/license/api/recordings', { credentials: 'include' }); }
-      catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
-      try { return await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
+      const ctl = new AbortController();
+      const incoming = o.signal;
+      if (incoming?.aborted) return { ok: false, code: 'CANCELLED' };
+      const relayAbort = () => ctl.abort();
+      incoming?.addEventListener('abort', relayAbort, { once: true });
+      const timer = setTimeout(() => ctl.abort(), Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 30000);
+      try {
+        const res = await fetchFn(path, { credentials: 'include', signal: ctl.signal, redirect: 'error' });
+        if (!res) return { ok: false, code: 'NETWORK_ERROR' };
+        if (res.status === 404 || res.status === 403) return { ok: false, code: 'NOT_FOUND' }; // 存在性与权限不分
+        if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+        if (res.status !== 200 || /^text\/html(?:;|$)/i.test(res.headers?.get?.('Content-Type') || '')) {
+          return { ok: false, code: 'BAD_RESPONSE', status: res.status };
+        }
+        if (asText) return { ok: true, text: await res.text() };
+        const value = await res.json();
+        return value && typeof value === 'object' && !Array.isArray(value) && typeof value.ok === 'boolean'
+          ? value : { ok: false, code: 'BAD_RESPONSE' };
+      } catch (e) {
+        return { ok: false, code: incoming?.aborted ? 'CANCELLED' : e?.name === 'SyntaxError' ? 'BAD_RESPONSE' : 'NETWORK_ERROR' };
+      } finally {
+        clearTimeout(timer);
+        incoming?.removeEventListener('abort', relayAbort);
+      }
     },
+    async list() { return rec._read('/license/api/recordings'); },
     async getIndex(sessionId) {
-      if (!sessionId || !fetchFn) return { ok: false, code: 'VALIDATION' };
-      let res;
-      try { res = await fetchFn('/license/api/recordings/' + encodeURIComponent(sessionId) + '/index', { credentials: 'include' }); }
-      catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 404) return { ok: false, code: 'NOT_FOUND' }; // 无权限与不存在同一响应，不区分解读（规范 §4.2）
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
-      try { return await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
+      if (!sessionId) return { ok: false, code: 'VALIDATION' };
+      return rec._read('/license/api/recordings/' + encodeURIComponent(sessionId) + '/index');
     },
     async downloadBytes(sessionId) {
-      if (!sessionId || !fetchFn) return { ok: false, code: 'VALIDATION' };
-      let res;
-      try { res = await fetchFn('/license/api/recordings/' + encodeURIComponent(sessionId) + '/download', { credentials: 'include' }); }
-      catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 404) return { ok: false, code: 'NOT_FOUND' };
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
-      if (!res.ok) return { ok: false, code: 'BAD_RESPONSE', status: res.status };
-      const text = await res.text(); // 录像下载不支持 Range（规范 §2.6），整文件下载
-      return { ok: true, text };
+      if (!sessionId) return { ok: false, code: 'VALIDATION' };
+      return rec._read('/license/api/recordings/' + encodeURIComponent(sessionId) + '/download', true);
     },
   };
   return rec;
