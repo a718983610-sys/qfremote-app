@@ -41,6 +41,7 @@ async function fixtures(page, options = {}) {
     else if (p === '/license/api/pay/orders') data = { ok: true, orders: state.orders };
     else if (p.endsWith('/cancel')) { state.orders = state.orders.map(o => ({ ...o, status: 'cancelled', canCancel: false, canDelete: true })); }
     else if (p === '/api/forum/boards') data = { ok: true, boards: [{ key: 'general', name: '综合讨论' }] };
+    else if (p === '/api/forum/me') data = { ok: true, user: 'fixture-user' };
     else if (p === '/api/forum/posts') data = request.method() === 'POST' ? { ok: true, pending: true, id: 'p1', msg: '已提交，审核通过后将显示。' } : { ok: true, posts: [] };
     else if (p === '/support/api/session') data = { ok: true, session: 'fixture-support-session', welcome: '您好，本地客服夹具已就绪。' };
     else if (p === '/support/api/message') data = { ok: true, replies: [{ text: '请检查本机设备是否在线。' }] };

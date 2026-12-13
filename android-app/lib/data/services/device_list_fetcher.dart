@@ -14,28 +14,17 @@ abstract class DeviceListSource {
 /// Known rows plus proof of whether the response can authorize removals.
 class DeviceInventory extends UnmodifiableListView<DeviceInfo> {
   final bool complete;
-  DeviceInventory(super.source, {required this.complete});
+  // Only evidence from this exact stats response. Never persisted with cache.
+  final Set<String> confirmedIds;
+  DeviceInventory(super.source, {
+    required this.complete,
+    this.confirmedIds = const {},
+  });
 }
 
-/// 设备列表取数（第 2 轮 #2：原生设备列表页的生产取数路径）。
-///
-/// 只用已有的服务端端点，不发明新接口：
-/// - `GET /home/api/stats`（cookie 会话鉴权）：回包 `devices` 数组，
-///   每项只有 name/os/group/online/stale/lastAgentPong，没有 nodeId
-///   （服务端有意不回 id——见 server.js `buildHomeStats`）。
-/// - `GET /api/device/resolve?name=<设备名>`：按名查裸 nodeId（服务端
-///   已有兜底端点，专治 name→nodeid 竞态）。ok／OFFLINE 都带 nodeid；
-///   AMBIGUOUS 时 candidates 里带全部 nodeId；NOT_FOUND／TIMEOUT 则
-///   该设备本轮跳过（本地旧行保留，不误删）。
-///
-/// 失败语义（fail-open 分层）：
-/// - stats 取数失败（网络错／非 200／devices 不是数组／devices 为 null）
-///   直接抛错——调用方留旧列表、不写库（绝不拿失败的空结果去触发 #8
-///   删除对账误删全表）。
-/// - 单个设备 resolve 失败：只跳过该设备，不影响其他设备与整轮刷新。
-/// - 同名设备：同名只 resolve 一次（按名去重并发），AMBIGUOUS 时
-///   candidates 全量落库（同名设备靠 nodeId 区分行；os/group 取 stats
-///   项的值，无法逐台区分时以先到者为准，改名后刷新即纠正）。
+/// /home/api/stats 已带账号内的逐行 nodeid 和 stale。同名、同在线状态
+/// 不能证明是同一台设备。旧版整包无标识时保留按名查阅兼容，但其结果
+/// 不作为已核实状态，也不能据此进入会话。失败与部分成功均不能清库。
 class DeviceListFetcher implements DeviceListSource {
   DeviceListFetcher({
     required this.apiClient,
@@ -83,6 +72,10 @@ class DeviceListFetcher implements DeviceListSource {
     if (raw is! List) {
       throw const DeviceListFetchException('设备列表响应格式异常。');
     }
+    // 不以另一轮按名查询补齐混合快照，否则同名设备会串行。
+    if (raw.any((row) => row is Map && row.containsKey('nodeid'))) {
+      return _identifiedInventory(raw);
+    }
     // 按名去重：同名设备只 resolve 一次。
     final byName = <String, List<Map<String, Object?>>>{};
     for (final item in raw) {
@@ -96,13 +89,10 @@ class DeviceListFetcher implements DeviceListSource {
     );
     final out = <DeviceInfo>[];
     var i = 0;
-    var complete = true;
     for (final name in byName.keys) {
       final candidates = resolved[i++];
       final items = byName[name]!;
-      if (candidates.length != items.length) complete = false;
-      // 同名多台时按 online 配对（candidates 自带 online；配不上时按
-      // 顺序取未用的 nodeId，配完即止——绝不把一台设备展开成多行）。
+      // 旧版只供查阅。同名同状态无法区分，不按候选顺序猜测。
       final unused = List<_ResolvedDevice>.from(candidates);
       for (final item in items) {
         final os = item['os'] as String? ?? '';
@@ -126,19 +116,72 @@ class DeviceListFetcher implements DeviceListSource {
     // 去重：同一 nodeId 只留一行（先到者为准）。
     final seen = <String>{};
     final rows = out.where((d) => seen.add(d.nodeId)).toList();
-    return DeviceInventory(rows, complete: complete && rows.length == raw.length);
+    // 仅明确空清单能对账删除；按名补出的非空清单不是完整身份快照。
+    return DeviceInventory(rows, complete: raw.isEmpty);
   }
 
-  /// 在未用的候选里挑一个：优先 online 一致的，否则取第一个。
+  static final _invalidId = RegExp(r'[^A-Za-z0-9@$_-]');
+
+  static DeviceInventory _identifiedInventory(List<Object?> raw) {
+    final rows = <String, DeviceInfo>{};
+    final confirmed = <String>{};
+    final conflicts = <String>{};
+    for (final item in raw) {
+      if (item is! Map<String, Object?>) continue;
+      final id = item['nodeid'];
+      if (id is! String || id.isEmpty || _invalidId.hasMatch(id)) continue;
+      final name = item['name'];
+      final online = item['online'];
+      final os = item['os'] ?? '';
+      final group = item['group'] ?? '';
+      if (name is! String || name.trim().isEmpty || online is! bool ||
+          os is! String || group is! String) {
+        conflicts.add(id);
+        continue;
+      }
+      final current = !online || item['stale'] == false;
+      final prior = rows[id];
+      if (prior != null) {
+        // 同一节点可能来自多个分组。关键字段冲突时不能按第一条决定。
+        if (prior.name != name.trim() || prior.os != os ||
+            prior.online != online || current != confirmed.contains(id)) {
+          conflicts.add(id);
+        }
+        continue;
+      }
+      rows[id] = DeviceInfo(
+        nodeId: id,
+        name: name.trim(),
+        os: os,
+        groupName: group,
+        online: online,
+        lastSeen: _parseLastSeen(item['lastAgentPong']),
+      );
+      if (current) confirmed.add(id);
+    }
+    for (final id in conflicts) {
+      rows.remove(id);
+      confirmed.remove(id);
+    }
+    return DeviceInventory(
+      rows.values.toList(),
+      complete: rows.length == raw.length,
+      confirmedIds: Set.unmodifiable(confirmed),
+    );
+  }
+
+  /// 单条可展示；多条只接受唯一相符状态。
   /// 挑完即移除——一个 nodeId 一轮只认一个 stats 项。
   static _ResolvedDevice? _pickCandidate(
     List<_ResolvedDevice> unused,
     bool online,
   ) {
-    var idx = unused.indexWhere((c) => c.online == online);
-    idx = idx >= 0 ? idx : (unused.isEmpty ? -1 : 0);
-    if (idx < 0) return null;
-    return unused.removeAt(idx);
+    if (unused.length == 1) return unused.removeLast();
+    final matching = unused.where((c) => c.online == online);
+    if (matching.length != 1) return null;
+    final match = matching.single;
+    unused.remove(match);
+    return match;
   }
 
   /// 按名查 nodeId：ok／OFFLINE 取 nodeid；AMBIGUOUS 取全部
@@ -189,7 +232,7 @@ class DeviceListFetcher implements DeviceListSource {
   /// stats 的 lastAgentPong 是毫秒 epoch（服务端最后一次亲眼见到它
   /// 在线）；没有则 lastSeen 为空。
   static DateTime? _parseLastSeen(Object? value) {
-    if (value is num) {
+    if (value is num && value.isFinite && value <= 8640000000000000) {
       final ms = value.toInt();
       if (ms <= 0) return null;
       return DateTime.fromMillisecondsSinceEpoch(ms);

@@ -71,7 +71,8 @@ test('d7432ba UX-49/50/51 forum scroll, post scroll, drafts', () => {
   assert.match(app, /const forumScrollByBoard = \{\}/);
   assert.match(app, /qf-forum-draft/);
   assert.match(app, /qf-post-scroll:/);
-  assert.match(app, /qf-reply-draft:/);
+  assert.match(app, /qf-forum-draft-v2:' \+ encodeURIComponent\(owner\)/);
+  assert.match(app, /forumDraftKey\(owner, 'reply:' \+ id\)/);
 });
 test('d7432ba UX-52/53 support fail retry, picks restore, draft', () => {
   assert.match(app, /let lastPicks = null/);

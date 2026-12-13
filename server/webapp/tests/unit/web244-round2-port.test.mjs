@@ -88,7 +88,8 @@ test('WR02/WR03/WR05/WR06/WR07/WR08/WR09 markers', () => {
   assert.match(app, /WR08 旧选择失效/);
   assert.match(app, /暂无可用板块/);
   assert.match(app, /data-reply-to/);
-  assert.match(app, /parentId: replyTarget\.id/);
+  assert.match(app, /parentId = replyTarget\?\.id/);
+  assert.match(app, /const submitted = parentId \? \{ body, parentId \} : \{ body \}/);
   assert.match(app, /data-del-post/);
   assert.match(css, /\.acctmenu\{display:none;position:absolute;max-height:calc\(100dvh - 84px\)/);
 });

@@ -193,7 +193,7 @@ function loadJson(file, fallback) {
   // F-2（发版前全量审 P3）：原实现解析失败静默回退 fallback，下一次 save 即
   // 覆盖损坏原件。改与 events-core 隔离口径对齐并按 DS 门一收紧：ENOENT
   // （首跑无文件）才静默回退；解析失败先改名隔离 .corrupt-* 留痕再回退
-  // （七库一律隔离，含可再生的 wordsDb，保留现场）；非 ENOENT 读错误与隔离
+  // （帖子/回复另走 readContent，禁止隔离后重置；其余库含可再生的 wordsDb 留痕）；非 ENOENT 读错误与隔离
   // 改名失败一律抛错硬停，禁止以空数据启动后写回覆盖唯一原件。
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); }
@@ -213,6 +213,27 @@ function loadJson(file, fallback) {
     console.error(JSON.stringify({ ev: 'forum-store-corrupt-isolated', file, corrupt }));
     return fallback;
   }
+}
+// 帖子/回复是业务正本，不能在重启或定时对账时用空库覆盖坏档。
+// 两库只有一起缺失且没有旧隔离件/未完成写入时，才可走首次初始化。
+function readContent(file, prefix) {
+  let raw;
+  try { raw = fs.readFileSync(file, 'utf8'); }
+  catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    const name = path.basename(file);
+    if (fs.readdirSync(path.dirname(file)).some(x => x === name + '.tmp' || x.startsWith(name + '.corrupt-'))) throw new Error('recovery required');
+    return null;
+  }
+  const db = JSON.parse(raw);
+  if (!db || !Number.isSafeInteger(db.seq) || db.seq < 0 || !db.items || typeof db.items !== 'object' || Array.isArray(db.items)) throw new Error('invalid content index');
+  for (const [id, item] of Object.entries(db.items)) {
+    const seq = Number(id.slice(1));
+    if (!Number.isSafeInteger(seq) || seq < 1 || seq > db.seq || id !== prefix + seq || !item || item.id !== id ||
+        typeof item.author !== 'string' || !item.author || typeof item.body !== 'string' || !Array.isArray(item.reports) ||
+        (prefix === 'p' ? !Array.isArray(item.likes) : !/^p[1-9]\d*$/.test(item.postId))) throw new Error('invalid content item');
+  }
+  return db;
 }
 function saveJson(file, obj) {
   fs.writeFileSync(file + '.tmp', JSON.stringify(obj));
@@ -340,19 +361,36 @@ function main() {
     views: path.join(dataDir, 'views.json'),
     shares: path.join(dataDir, 'shares.json')
   };
-  let postsDb = loadJson(files.posts, { seq: 0, items: {} });
-  let repliesDb = loadJson(files.replies, { seq: 0, items: {} });
+  let postsDb, repliesDb, contentBlocked = false;
+  function blockContent(reason) {
+    contentBlocked = true; // 修复后重启；不能仅因文件又可读就放行旧内存快照
+    console.error(JSON.stringify({ ev: 'forum-content-unavailable', reason }));
+  }
+  function contentUnavailable(res) {
+    return sendJson(res, 503, { ok: false, code: 'DB_NOT_READY', msg: '论坛数据暂不可用，请稍后重新加载。' });
+  }
+  try {
+    postsDb = readContent(files.posts, 'p');
+    repliesDb = readContent(files.replies, 'r');
+    if (!!postsDb !== !!repliesDb) throw new Error('incomplete content store');
+    if (!postsDb) {
+      // 首次启动也可能对账离线；先建齐两库，避免只发帖后重启误入单库缺失态。
+      postsDb = { seq: 0, items: {} }; repliesDb = { seq: 0, items: {} };
+      saveJson(files.posts, postsDb); saveJson(files.replies, repliesDb);
+    }
+  } catch (e) { blockContent('load'); }
   let profiles = loadJson(files.profiles, {});
   let sessions = loadJson(files.sessions, {});
   let wordsDb = loadJson(files.words, null);
   if (!wordsDb) { wordsDb = JSON.parse(JSON.stringify(WORDS_SEED)); saveJson(files.words, wordsDb); }
 
   // B 设计 4.1/S1 就绪闸：posts/replies 两库文件独立 read+parse 成功才为真，闸假时每次调用先懒重试。
-  // 单独 parse 而不用 loadJson（loadJson 失败会给默认值、无法判定成功）；结构不含 items 同样视为未就绪，
+  // 首次初始化仍需等两库真正落盘；结构不含 items 同样视为未就绪，
   // 防止坏文件被当成空库导致 exists 全量 false → 误销账。
   let forumDbReady = false;
   let forumDbCheckAt = 0;
   function checkForumDbReady() {
+    if (contentBlocked) return false;
     if (forumDbReady) return true;
     const nowCk = Date.now();
     if (nowCk - forumDbCheckAt < 1000) return false; // 门二 F4：未就绪重试节流，避免每次请求都同步重读两库
@@ -371,10 +409,16 @@ function main() {
   let sharesDb = loadJson(files.shares, { byPost: {}, byActor: {} });
   if (!sharesDb.byPost) sharesDb.byPost = {};
   if (!sharesDb.byActor) sharesDb.byActor = {};
-  for (const it of Object.values(postsDb.items)) { if (typeof it.shares !== 'number') it.shares = 0; }
+  if (!contentBlocked) for (const it of Object.values(postsDb.items)) { if (typeof it.shares !== 'number') it.shares = 0; }
 
-  const savePosts = () => saveJson(files.posts, postsDb);
-  const saveReplies = () => saveJson(files.replies, repliesDb);
+  function saveContent(file, db) {
+    // 写失败后内存可能已变，阻止后续读、后台对账或在途请求将未确认的修改带入下一次落盘。
+    if (contentBlocked) throw new Error('content unavailable');
+    try { saveJson(file, db); }
+    catch (e) { blockContent(path.basename(file)); throw e; }
+  }
+  const savePosts = () => saveContent(files.posts, postsDb);
+  const saveReplies = () => saveContent(files.replies, repliesDb);
   const saveProfiles = () => saveJson(files.profiles, profiles);
   const saveSessions = () => saveJson(files.sessions, sessions);
   const saveViews = () => saveJson(files.views, viewsDb);
@@ -587,6 +631,7 @@ function main() {
   let lastUsers = null; // Map name -> {siteadmin, creation, _id}
   let _syncRunning = false;
   async function syncAccounts(actor) {
+    if (contentBlocked) return { ok: false, code: 'DB_NOT_READY' };
     if (_syncRunning) return { ok: false, skipped: 'running' }; // DEV-18/G-03：防定时器与手动触发重叠
     _syncRunning = true;
     try { return await syncAccountsImpl(actor); } finally { _syncRunning = false; }
@@ -1072,18 +1117,23 @@ function main() {
   function adminModlog(req, res, u) {
     const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10));
     const pageSize = Math.min(200, Math.max(1, parseInt(u.searchParams.get('pageSize') || '50', 10)));
-    let entries = [];
+    let entries = [], fd;
     try {
-      const st = fs.statSync(logFile);
+      fd = fs.openSync(logFile, 'r');
+      const st = fs.fstatSync(fd);
       const readSize = Math.min(st.size, 4 * 1024 * 1024);
-      const fd = fs.openSync(logFile, 'r');
       const buf = Buffer.alloc(readSize);
-      fs.readSync(fd, buf, 0, readSize, st.size - readSize);
-      fs.closeSync(fd);
-      const lines = buf.toString('utf8').split('\n').filter(Boolean);
-      if (st.size > readSize && lines.length) lines.shift(); // 尾部截断的首行可能不完整，丢弃
-      entries = lines.map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean).reverse();
-    } catch (e) { /* 日志文件尚不存在时按空处理 */ }
+      if (fs.readSync(fd, buf, 0, readSize, st.size - readSize) !== readSize) throw new Error('short read');
+      const lines = buf.toString('utf8').split('\n');
+      if (st.size > readSize) lines.shift(); // 仅略过截断的首行
+      entries = lines.filter(Boolean).map(line => {
+        const e = JSON.parse(line);
+        if (!e || typeof e.action !== 'string') throw new Error('bad log row');
+        return e;
+      }).reverse();
+    } catch (e) {
+      if (e.code !== 'ENOENT') return sendJson(res, 503, { ok: false, code: 'LOG_UNAVAILABLE', msg: '审核日志暂不可读，请稍后重试。' });
+    } finally { if (fd !== undefined) fs.closeSync(fd); }
     return sendJson(res, 200, { ok: true, total: entries.length, page, pageSize, entries: entries.slice((page - 1) * pageSize, page * pageSize) });
   }
 
@@ -1107,51 +1157,55 @@ function main() {
     const db = type === 'post' ? postsDb : repliesDb;
     const it = db.items[String(data.id || '')];
     if (!it || it.deleted) return sendJson(res, 404, { ok: false, msg: '内容不存在。' });
-    const now = Date.now();
     if (data.decision === 'approve') {
       it.status = 'published'; it.reviewCategory = null;
-      modlog({ actor: adm.reviewer, action: 'review-approve', targetType: type, targetId: it.id, author: it.author, snapshot: esc((it.title || '') + ' ' + it.body) });
     } else if (data.decision === 'reject') {
       it.status = 'rejected'; it.reviewCategory = data.category && R.CATEGORIES[data.category] ? data.category : (it.reviewCategory || 'spam');
-      const m = applyRejection(it.author, now);
-      modlog({ actor: adm.reviewer, action: 'review-reject', targetType: type, targetId: it.id, author: it.author, category: it.reviewCategory, detail: 'muteCount30d=' + m.count30d, snapshot: esc((it.title || '') + ' ' + it.body) });
     } else return sendJson(res, 400, { ok: false, msg: 'decision 只许 approve 或 reject。' });
+    // 内容写失败时不能先扣一次驳回计数或写成功日志。
     if (type === 'post') savePosts(); else saveReplies();
+    const audit = { actor: adm.reviewer, action: 'review-' + data.decision, targetType: type, targetId: it.id, author: it.author, snapshot: esc((it.title || '') + ' ' + it.body) };
+    if (data.decision === 'reject') {
+      audit.category = it.reviewCategory;
+      audit.detail = 'muteCount30d=' + applyRejection(it.author, Date.now()).count30d;
+    }
+    modlog(audit);
     // 裁定落定后统一重算作者 firstDone（甲案口径，函数注记见 recomputeFirstDone）：
     // 先落内容状态、后落档案，approve/reject 两路都到这一处。
     recomputeFirstDone(it.author);
     resolveReviewEvent(type, it.id, adm.reviewer, data.decision);
-    return sendJson(res, 200, { ok: true, status: it.status });
+    return sendJson(res, 200, { ok: true, type, id: it.id, status: it.status });
   }
   async function adminAction(req, res, adm, action) {
     const data = await readBody(req);
     const now = Date.now();
     if (action === 'mute') {
-      const p = profileOf(String(data.username || '').toLowerCase());
+      const username = String(data.username || '').toLowerCase();
+      const p = profileOf(username), before = { ...p.mute };
       if (data.mode === 'clear') { p.mute = { until: null, permanent: false }; }
       else if (data.mode === 'permanent') { p.mute.permanent = true; p.mute.until = null; }
       else { p.mute.until = now + (parseInt(data.days, 10) || 7) * 86400000; p.mute.permanent = false; }
-      saveProfiles();
-      modlog({ actor: adm.reviewer, action: 'mute-' + data.mode, author: String(data.username || '').toLowerCase(), detail: JSON.stringify(p.mute) });
-      return sendJson(res, 200, { ok: true, mute: p.mute });
+      try { saveProfiles(); } catch (e) { p.mute = before; throw e; }
+      modlog({ actor: adm.reviewer, action: 'mute-' + data.mode, author: username, detail: JSON.stringify(p.mute) });
+      return sendJson(res, 200, { ok: true, username, mute: p.mute });
     }
     const type = data.type === 'reply' ? 'reply' : 'post';
     const db = type === 'post' ? postsDb : repliesDb;
     const it = db.items[String(data.id || '')];
     if (!it) return sendJson(res, 404, { ok: false, msg: '内容不存在。' });
+    if (action === 'restore') it.banHidden = false;
+    else if (action === 'delete') { it.deleted = true; it.title = ''; it.body = ''; }
+    if (type === 'post') savePosts(); else saveReplies();
     if (action === 'restore') {
-      it.banHidden = false;
       // 恢复后该作者名下已无任何隐藏内容时，「待恢复」标记一并清掉，与事实对齐；
       // 仍有隐藏内容的保持标记不动（原语义不变）。
       const stillHidden = Object.values(postsDb.items).some(x => x.author === it.author && x.banHidden) || Object.values(repliesDb.items).some(x => x.author === it.author && x.banHidden);
       if (!stillHidden && profiles[it.author]) { profiles[it.author].banHiddenOutstanding = false; saveProfiles(); }
       modlog({ actor: adm.reviewer, action: 'restore', targetType: type, targetId: it.id, author: it.author });
     } else if (action === 'delete') {
-      it.deleted = true; it.title = ''; it.body = '';
       modlog({ actor: adm.reviewer, action: 'delete', targetType: type, targetId: it.id, author: it.author });
     }
-    if (type === 'post') savePosts(); else saveReplies();
-    return sendJson(res, 200, { ok: true });
+    return sendJson(res, 200, { ok: true, type, id: it.id, banHidden: it.banHidden === true });
   }
   async function adminWords(req, res, adm) {
     const data = await readBody(req);
@@ -1189,7 +1243,7 @@ function main() {
         res.writeHead(200, pageHeadersOf(req));
         return res.end(PAGE);
       }
-      if (req.method === 'GET' && pn === '/health') return sendJson(res, 200, { ok: true });
+      if (req.method === 'GET' && pn === '/health') return contentBlocked ? contentUnavailable(res) : sendJson(res, 200, { ok: true });
       if (pn === '/api/feedback') {
         if (req.method === 'OPTIONS') return feedback.handleOptions(req, res);
         if (req.method === 'POST') return feedback.handlePost(req, res);
@@ -1256,6 +1310,8 @@ function main() {
         const myView = extViewOf(sess.user);
         return sendJson(res, 200, { ok: true, user: sess.user, isAdmin: sess.isAdmin, nickname: (myView && myView.nickname) || p.nickname || '', avatarUrl: authorAvatarUrlOf(sess.user), displayName: displayNameOf(sess.user), official: isOfficialAuthor(sess.user), muted: isMuted(p, Date.now()) ? { permanent: p.mute.permanent, until: p.mute.until } : null, accountStatus: p.accountStatus });
       }
+      // 仅停内容接口。独立官网留言、退出、内部清会话及管理员鉴权保持原路径。
+      if (contentBlocked && !sub.startsWith('/internal/') && !sub.startsWith('/admin/')) return contentUnavailable(res);
       if (req.method === 'GET' && sub === '/boards') {
         const counts = {};
         for (const b of BOARDS) counts[b.key] = Object.values(postsDb.items).filter(x => x.board === b.key && postVisible(x, sess)).length;
@@ -1303,9 +1359,9 @@ function main() {
       if (!sess && !sub.startsWith('/admin') && !sub.startsWith('/internal')) {
         return sendJson(res, 401, { ok: false, msg: '请先登录后再操作。' });
       }
-      if (req.method === 'POST' && sub === '/posts') return handleCreatePost(req, res, sess);
+      if (req.method === 'POST' && sub === '/posts') return await handleCreatePost(req, res, sess);
       const replyMatch = pn.match(/^\/api\/forum\/posts\/(p\d+)\/replies$/);
-      if (req.method === 'POST' && replyMatch) return handleCreateReply(req, res, sess, replyMatch[1]);
+      if (req.method === 'POST' && replyMatch) return await handleCreateReply(req, res, sess, replyMatch[1]);
       const likeMatch = pn.match(/^\/api\/forum\/posts\/(p\d+)\/like$/);
       if (req.method === 'POST' && likeMatch) {
         const post = postsDb.items[likeMatch[1]];
@@ -1315,7 +1371,7 @@ function main() {
         savePosts();
         return sendJson(res, 200, { ok: true, likes: post.likes.length, liked: i < 0 });
       }
-      if (req.method === 'POST' && sub === '/report') return handleReport(req, res, sess);
+      if (req.method === 'POST' && sub === '/report') return await handleReport(req, res, sess);
       // 补齐：删自己的帖子/回复、设置昵称
       const delPostMatch = pn.match(/^\/api\/forum\/posts\/(p\d+)\/delete(?:-own)?$/);
       if (req.method === 'POST' && delPostMatch) return handleDeleteOwn(req, res, sess, 'post', delPostMatch[1]);
@@ -1386,7 +1442,7 @@ function main() {
         const idOnly = rawRef.includes(':') ? rawRef.split(':').slice(1).join(':') : rawRef;
         const decision = data.action === 'approve' ? 'approve' : (data.action === 'reject' ? 'reject' : '');
         if (!decision || !idOnly) return sendJson(res, 400, { ok: false, msg: '参数不正确。' });
-        return adminReview(req, res, { reviewer: String(data.actor || '助手接口') }, { type: kind, id: idOnly, decision, category: data.category });
+        return await adminReview(req, res, { reviewer: String(data.actor || '助手接口') }, { type: kind, id: idOnly, decision, category: data.category });
       }
       // 内部只读存在性探测（B 设计 4.1）：供 ext 自动销账判据，与 adminReview 不存在判据同义，只读、不写 modlog。
       if (req.method === 'POST' && sub === '/internal/exists') {
@@ -1412,11 +1468,12 @@ function main() {
       if (sub.startsWith('/admin')) {
         const adm = isAdminReq(req);
         if (!adm) return sendJson(res, 401, { ok: false, msg: '需要站长身份。' });
+        if (contentBlocked && sub !== '/admin/modlog') return contentUnavailable(res);
         if (req.method === 'GET' && sub === '/admin/queue') return adminQueue(res);
-        if (req.method === 'POST' && sub === '/admin/review') return adminReview(req, res, adm);
-        if (req.method === 'POST' && sub === '/admin/restore') return adminAction(req, res, adm, 'restore');
-        if (req.method === 'POST' && sub === '/admin/delete') return adminAction(req, res, adm, 'delete');
-        if (req.method === 'POST' && sub === '/admin/mute') return adminAction(req, res, adm, 'mute');
+        if (req.method === 'POST' && sub === '/admin/review') return await adminReview(req, res, adm);
+        if (req.method === 'POST' && sub === '/admin/restore') return await adminAction(req, res, adm, 'restore');
+        if (req.method === 'POST' && sub === '/admin/delete') return await adminAction(req, res, adm, 'delete');
+        if (req.method === 'POST' && sub === '/admin/mute') return await adminAction(req, res, adm, 'mute');
         if ((req.method === 'GET' || req.method === 'POST') && sub === '/admin/words') return adminWords(req, res, adm);
         if (req.method === 'GET' && sub === '/admin/modlog') return adminModlog(req, res, u);
         if (req.method === 'POST' && sub === '/admin/sync') { const r = await syncAccounts(adm.reviewer); return sendJson(res, r.ok ? 200 : 502, r); }
@@ -1424,15 +1481,20 @@ function main() {
       }
       return sendJson(res, 404, { ok: false, msg: '接口不存在。' });
     } catch (e) {
-      try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e2) {}
+      try {
+        if (contentBlocked) return contentUnavailable(res);
+        sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' });
+      } catch (e2) {}
     }
   });
   server.listen(cfg.port || 8446, cfg.bind || '127.0.0.1', () => {
     console.log('qfremote-forum listening on ' + (cfg.bind || '127.0.0.1') + ':' + (cfg.port || 8446));
   });
   // 启动对账一次 + 每 5 分钟
-  syncAccounts('system').then(r => console.log('initial sync:', JSON.stringify(r)));
-  setInterval(() => { syncAccounts('system').catch(() => {}); }, cfg.syncIntervalMs || 300000);
+  if (!contentBlocked) {
+    syncAccounts('system').then(r => console.log('initial sync:', JSON.stringify(r))).catch(() => console.error('forum initial sync failed'));
+    setInterval(() => { syncAccounts('system').catch(() => {}); }, cfg.syncIntervalMs || 300000);
+  }
 }
 
 if (require.main === module) main();
