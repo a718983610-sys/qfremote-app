@@ -11,6 +11,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkThemeBindings } from './check-theme-bindings.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TOKENS = join(ROOT, 'design-tokens', 'tokens.json');
@@ -144,5 +145,12 @@ for (const rel of [...SCAN_FILES, ...webappHashes]) {
 }
 if (!hits) ok('禁色扫描：0 命中');
 
+// S-132: verify real manifest-selected stylesheet and mode-specific token
+// bindings, Windows shared shell and generated Dart, not mere substring hits.
+try {
+  const bindingErrors = checkThemeBindings(ROOT);
+  for (const error of bindingErrors) bad(error);
+  if (!bindingErrors.length) ok('S-132 深浅主题实际令牌绑定与生成物一致（限定映射）');
+} catch (error) { bad('令牌绑定检查无法完成：'+error.message); }
 if (fail) { console.log(`FAIL: 共 ${fail} 项`); process.exit(1); }
 console.log('OK: 设计令牌校验全部通过');

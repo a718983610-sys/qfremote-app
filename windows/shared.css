@@ -21,9 +21,9 @@
   --bg3: #E8E8EB;
   --bg4: #DFDFE3;
   --bg5: #D6D6DB;
-  /* 文字灰 4 级（浅色）：主 #111113 / 次 #4B4B55 / 三级 #6E6E78 / 禁用 #A1A1AA */
-  --text-1: #111113;
-  --text-2: #4B4B55;
+  /* 文字灰 4 级（浅色）：主 #09090B / 次 #52525B / 三级 #6E6E78 / 禁用 #A1A1AA */
+  --text-1: #09090B;
+  --text-2: #52525B;
   --text-3: #6E6E78;
   --text-disabled: #A1A1AA;
   /* 分割线（浅色） */
@@ -50,7 +50,7 @@
   --brand-rgb: 0, 0, 0;
   --brand-press: #18181B;
   --on-brand: #FFFFFF;
-  --link: #111113;
+  --link: #09090B;
   --link-underline: #A1A1AA;
   --on-status: #FFFFFF;
 
@@ -127,12 +127,12 @@ html[data-theme="dark"] {
   --bg3: #17181A;
   --bg4: #1F2023;
   --bg5: #27272A;
-  /* 文字灰 4 级（深色）：主 #F5F5F7 / 次 #B9B9C2 / 三级 #8A8A93（六项定夺①）/ 禁用 #5A5B64 */
-  --text-1: #F5F5F7;
-  --text-2: #B9B9C2;
+  /* 文字灰 4 级（深色）：主 #F7F7F8 / 次 #A1A1AA / 三级 #8A8A93（六项定夺①）/ 禁用 #5A5B64 */
+  --text-1: #F7F7F8;
+  --text-2: #A1A1AA;
   --text-3: #8A8A93;
   --text-disabled: #5A5B64;
-  --line: #2E2F34;
+  --line: #27272A;
   --line-strong: #3F3F46;
 
   --bg: var(--bg0);
@@ -153,7 +153,7 @@ html[data-theme="dark"] {
   --brand-press: #EFEFF1;
   --on-brand: #000000;
   --link: #FFFFFF;
-  --link-underline: #5A5B64;
+  --link-underline: #52525B;
   --success: #22C55E;
   --success-rgb: 34, 197, 94;
   --danger: #F87171;
@@ -215,7 +215,7 @@ a:hover { text-decoration-color: var(--link); }
 html[data-theme="dark"] .tile img:where(:not([data-qfr-brand="standard-a"][src="build/icon.png"])),
 html[data-theme="dark"] .logo img:where(:not([data-qfr-brand="standard-a"][src="build/icon.png"])) { filter: invert(1); }
 
-/* ---------- 焦点环（A §2.5）：2px 实线 + 2px offset；深色 #F5F5F7 / 浅色 #111113 ---------- */
+/* ---------- 焦点环（A §2.5）：2px 实线 + 2px offset；深色 #F7F7F8 / 浅色 #09090B ---------- */
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
 select:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
   outline: 2px solid var(--text-1);
