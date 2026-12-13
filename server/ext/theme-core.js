@@ -1,7 +1,8 @@
 'use strict';
 // 主题功能核心（2026-12-13 补做，深查 P0-2）。
 // 目录：普通多款基于黑白核心（核心环点不变，只换底板/配色/功能图标风格）；
-// Pro 专属黑金两款；Pro 自定义（上传图标真链路，AI 生成未接通如实标注）。
+// Pro 专属黑金两款；Pro 自定义（上传图标真链路）；AI 生成主题（theme-ai-core 落 ai-custom，
+// 核心商标环点不变、到期降级经典）。
 // 保存：DATA_DIR/theme.json 按账号存选择，自定义图标存 theme-custom/。
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +17,16 @@ const THEMES = Object.freeze([
   { id: 'custom', name: 'Pro 自定义', tier: 'pro', mode: 'dark', iconStyle: 'gold', colors: { bg: '#0a0a0a', surface: '#161310', text: '#f5ead2', accent: '#c9a45c' }, brandIcon: '/theme/api/custom/icon', custom: true },
 ]);
 const byId = (id) => THEMES.find((t) => t.id === id) || null;
+// 商标母本 SHA-256（branding/icon-original-1254.png，圆角透明核心环点不得改）
+const CORE_MARK_SHA256 = '627441453dc1a71813bd82b0917f3f3d1db2e43c24f8b2af49168c5f49893e85';
+const AI_THEME_ID = 'ai-custom';
+// 解析（含每账号 AI 生成主题）；ai-custom 不进静态目录 list，权益矩阵口径不变。
+function resolveTheme(rec, id) {
+  if (id === AI_THEME_ID && rec && rec.aiTheme) {
+    return { ...rec.aiTheme, id: AI_THEME_ID, tier: 'pro', custom: true, aiGenerated: true };
+  }
+  return byId(id);
+}
 
 function createThemeCore({ dataDir }) {
   const file = path.join(dataDir, 'theme.json');
@@ -32,13 +43,18 @@ function createThemeCore({ dataDir }) {
   }
   function viewOf(username, proActive) {
     const rec = load().users[String(username).toLowerCase()] || {};
-    let selected = byId(rec.themeId) ? rec.themeId : 'classic';
-    // Pro 过期降级：选了 Pro 主题但权益失效 -> 回经典（与图标降级同口径）
-    if (byId(selected).tier === 'pro' && !proActive) selected = 'classic';
-    return { selected, theme: byId(selected), hasCustomIcon: !!rec.customIcon, aiGenerated: false, aiNote: 'AI 生成主题未接通；自定义为上传图标真链路' };
+    let selected = resolveTheme(rec, rec.themeId) ? rec.themeId : 'classic';
+    // Pro 过期降级：选了 Pro 主题（含 AI 生成）但权益失效 -> 回经典，生成主题保留、续费恢复原选择
+    if (resolveTheme(rec, selected).tier === 'pro' && !proActive) selected = 'classic';
+    return {
+      selected, theme: resolveTheme(rec, selected), hasCustomIcon: !!rec.customIcon,
+      hasAiTheme: !!rec.aiTheme, aiGenerated: selected === AI_THEME_ID,
+      aiNote: rec.aiTheme ? 'AI 生成主题已生成' : 'AI 生成主题接口就绪，真实通道待接；自定义为上传图标真链路',
+    };
   }
   function select(username, themeId, proActive) {
-    const t = byId(String(themeId || ''));
+    const rec = load().users[String(username).toLowerCase()] || {};
+    const t = resolveTheme(rec, String(themeId || ''));
     if (!t) return { status: 400, json: { ok: false, code: 'THEME_NOT_FOUND', msg: '主题不存在。' } };
     if (t.tier === 'pro' && !proActive) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: '该主题为 Pro 专属。' } };
     const state = load();
@@ -73,6 +89,29 @@ function createThemeCore({ dataDir }) {
       return { bytes, mime: rec.customIcon === 'png' ? 'image/png' : 'image/jpeg' };
     } catch (e) { return null; }
   }
-  return { THEMES, list, viewOf, select, uploadCustom, readCustomIcon };
+  // AI 生成结果落目录：只存配色/模式/功能图标风格，brandIcon 强制标准商标图标，
+  // 核心环点哈希必须与母本一致，否则拒绝（红线，AI 不得改核心标）。
+  function applyAiTheme(username, def, proActive) {
+    if (!proActive) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: 'AI 生成主题为 Pro 专属。' } };
+    if (!def || def.coreMarkHash !== CORE_MARK_SHA256) {
+      return { status: 400, json: { ok: false, code: 'CORE_MARK_VIOLATION', msg: '核心商标环点校验未通过。' } };
+    }
+    const u = String(username).toLowerCase();
+    const state = load();
+    state.users[u] = {
+      ...(state.users[u] || {}), themeId: AI_THEME_ID, updatedAt: Date.now(),
+      aiTheme: {
+        name: String(def.name || 'AI 自定义').slice(0, 24),
+        mode: def.mode === 'light' ? 'light' : 'dark',
+        iconStyle: String(def.iconStyle || 'line'),
+        colors: { ...def.colors },
+        brandIcon: 'assets/theme/icon-standard-1024.png',
+        coreMarkHash: CORE_MARK_SHA256, generatedAt: Date.now(),
+      },
+    };
+    save(state);
+    return { status: 200, json: { ok: true, ...viewOf(u, proActive) } };
+  }
+  return { THEMES, list, viewOf, select, uploadCustom, readCustomIcon, applyAiTheme };
 }
-module.exports = { createThemeCore, THEMES };
+module.exports = { createThemeCore, THEMES, CORE_MARK_SHA256, AI_THEME_ID };

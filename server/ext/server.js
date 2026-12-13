@@ -57,6 +57,8 @@ try { _profileWordsFallback = require('./words-data.json'); } catch (e) { try { 
 const homePageHtml = _homePageMod ? _homePageMod.homePageHtml : null;
 let _themeMod = null;
 try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = require('../ext-svc/theme-core'); } catch (e2) {} }
+let _themeAiMod = null;
+try { _themeAiMod = require('./theme-ai-core'); } catch (e) { try { _themeAiMod = require('../ext-svc/theme-ai-core'); } catch (e2) {} }
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
 const lic = createLicenseCore({ dir: LIC_DIR });
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
@@ -104,6 +106,13 @@ const RENAME_SH = process.env.QFEXT_RENAME_SH || '/opt/meshcentral/account-kit/r
 
 const payOrders = createOrdersCore({ dir: LIC_DIR, lic, log });
 const themeCore = _themeMod ? _themeMod.createThemeCore({ dataDir: DATA_DIR }) : null;
+// 主题 AI 生成：真实通道经环境变量注入（endpoint+密钥），未配置如实未接通，不冒充。
+const themeAiCore = (_themeAiMod && themeCore) ? _themeAiMod.createThemeAiCore({
+  dataDir: DATA_DIR, themeCore,
+  adapter: (process.env.QF_THEME_AI_ENDPOINT && process.env.QF_THEME_AI_API_KEY)
+    ? _themeAiMod.createHttpAdapter({ endpoint: process.env.QF_THEME_AI_ENDPOINT, apiKey: process.env.QF_THEME_AI_API_KEY })
+    : _themeAiMod.createUnavailableAdapter(),
+}) : null;
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -2409,6 +2418,20 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req, 1024 * 1024);
         const out = themeCore.uploadCustom(me, body.dataUrl, proActive);
         return sendJson(res, out.status, out.json);
+      }
+      if (p.startsWith('/theme/api/ai/')) {
+        if (!themeAiCore) return sendJson(res, 500, { ok: false, msg: '主题 AI 模块未加载。' });
+        if (req.method === 'GET' && p === '/theme/api/ai/me') return sendJson(res, 200, { ok: true, ...themeAiCore.status(me, proActive) });
+        if (req.method === 'GET' && p === '/theme/api/ai/job') {
+          const out = themeAiCore.getJob(me, u.searchParams.get('id'));
+          return sendJson(res, out.status, out.json);
+        }
+        if (req.method === 'POST' && p === '/theme/api/ai/generate') {
+          const body = await readJsonBody(req, 3 * 1024 * 1024);
+          const out = themeAiCore.submit(me, { dataUrl: body.dataUrl, prompt: body.prompt }, proActive);
+          return sendJson(res, out.status, out.json);
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
       }
       if (req.method === 'GET' && p === '/theme/api/custom/icon') {
         const got = themeCore.readCustomIcon(me);
