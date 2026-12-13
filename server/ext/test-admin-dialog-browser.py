@@ -104,6 +104,14 @@ class AdminDialog(unittest.TestCase):
         expect(error).to_be_hidden()
 
     def test_long_preview_keeps_header_and_both_buttons_usable_at_200_percent(self):
+        # A repeated preview may finish after the button click. Keep the local
+        # fixture response async so this exercises reopening, not stale DOM text.
+        self.page.evaluate("""() => {
+            const send = window.fetch.bind(window);
+            window.fetch = (path, options) => send(path, options).then(response =>
+                path === "/admin/api/license/reclaim-preview" ?
+                    new Promise(resolve => setTimeout(() => resolve(response), 180)) : response);
+        }""")
         for index, (width, height, text_px) in enumerate([
             (320, 250, 32), (350, 285, 32), (844, 350, 32), (1024, 780, 16),
         ], 1):
@@ -112,12 +120,18 @@ class AdminDialog(unittest.TestCase):
                 self.page.add_style_tag(content=f"html {{ font-size: {text_px}px; }}")
                 trigger = self.page.locator('[data-act="reclaim"]')
                 trigger.click()
+                # Equal text can still belong to the just-closed dialog. Wait
+                # for this async preview to open a new visible native dialog.
+                expect(self.page.get_by_role("dialog", name="收回密钥")).to_be_visible()
                 expect(self.page.locator("#m-title")).to_have_text("收回密钥")
                 expect(self.page.locator("#m-text")).to_contain_text("FIXTURE-ONLY-16")
                 self.assertEqual(self.preview_requests, index)
                 self.assertIn("danger", self.page.locator("#m-ok").get_attribute("class").split())
                 for target in ("#m-title", "#m-cancel", "#m-ok"):
-                    b = self.page.locator(target).bounding_box()
+                    control = self.page.locator(target)
+                    expect(control).to_be_visible()
+                    b = control.bounding_box()
+                    self.assertIsNotNone(b, target)
                     self.assertTrue(0 <= b["x"] and b["x"] + b["width"] <= width, (target, b))
                     self.assertTrue(0 <= b["y"] and b["y"] + b["height"] <= height, (target, b))
                 scroller = self.page.locator(".modal-body")
