@@ -211,9 +211,9 @@ a {
 }
 a:hover { text-decoration-color: var(--link); }
 
-/* ---------- Logo 单色化：icon.png 为白底黑标定稿（SHA 2278d206…）；深色下反色即黑底白标 ---------- */
-html[data-theme="dark"] .tile img,
-html[data-theme="dark"] .logo img { filter: invert(1); }
+/* Keep the dark UI-icon filter, but never invert the marked frozen Standard A image. */
+html[data-theme="dark"] .tile img:where(:not([data-qfr-brand="standard-a"][src="build/icon.png"])),
+html[data-theme="dark"] .logo img:where(:not([data-qfr-brand="standard-a"][src="build/icon.png"])) { filter: invert(1); }
 
 /* ---------- 焦点环（A §2.5）：2px 实线 + 2px offset；深色 #F5F5F7 / 浅色 #111113 ---------- */
 button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
