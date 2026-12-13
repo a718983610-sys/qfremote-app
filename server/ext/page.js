@@ -38,14 +38,20 @@ h1{font-size:21px;color:#111113;margin:6px 2px 2px}
 .owner-row{opacity:.55}
 .empty{font-size:14px;color:#4B4B55;line-height:1.8;padding:8px 0}
 .appeal-desc{font-size:13.5px;color:#111113;line-height:1.7;white-space:pre-wrap;word-break:break-all}
-.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.56);/* 六项②：遮罩与主站 token --overlay-scrim 对齐 */display:none;align-items:center;justify-content:center;z-index:99;padding:16px}
-.modal{background:#fff;border-radius:14px;max-width:92vw;width:440px;padding:22px 20px}
-.modal h3{margin:0 0 8px;font-size:16px;color:#111113}
-.modal p{font-size:14px;line-height:1.8;color:#111113;margin:6px 0}
+.modal{position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 24px));max-width:none;max-height:min(38rem,calc(100vh - 24px));max-height:min(38rem,calc(100dvh - 24px));padding:0;border:1px solid #E4E4E7;border-radius:14px;background:#fff;color:#111113;overflow:hidden}
+.modal[open]{display:flex;flex-direction:column}
+.modal::backdrop{background:rgba(0,0,0,.56)}
+.modal h3{flex:none;margin:0;padding:14px 16px 8px;font-size:1rem;line-height:1.3;overflow-wrap:anywhere}
+.modal-body{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding:8px 0;padding:0 16px 10px}
+.modal p{font-size:.875rem;line-height:1.55;margin:6px 0;overflow-wrap:anywhere}
 #m-text{white-space:pre-line}
-.modal input{box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:11px;font-size:15px;margin-top:8px;min-height:44px}
-.modal .btns{display:flex;gap:8px;margin-top:16px}
-.modal .btns .btn{flex:1}
+.modal input{width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:8px 10px;font-size:.9375rem;margin-top:8px;min-height:44px}
+.modal input[aria-invalid="true"]{border-color:#DC2626}
+.modal #m-error{color:#B42318}
+.modal .btns{flex:none;display:flex;gap:8px;padding:10px 16px 12px;border-top:1px solid #E4E4E7}
+.modal .btns .btn{flex:1 1 0;min-width:0;overflow-wrap:anywhere;font-size:.875rem;line-height:1.25}
+.modal :focus-visible{outline:2px solid #111113;outline-offset:2px}
+@media(max-height:340px){.modal h3{padding-top:8px}.modal .btns{padding-top:6px;padding-bottom:7px}}
 .newpass{font-size:19px;font-weight:700;color:#111113;background:#F7F7F8;border:1px solid #E4E4E7;border-radius:9px;padding:12px;text-align:center;word-break:break-all;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#111113;color:#fff;font-size:14px;border-radius:9px;padding:11px 18px;display:none;z-index:100;max-width:90vw;text-align:center;line-height:1.6}
 .stickyhead{position:sticky;top:0;z-index:60;background:#FFFFFF}
@@ -207,19 +213,20 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   </section>
 </div>
 
-<div class="modal-mask" id="mask">
-  <div class="modal">
-    <h3 id="m-title">请确认</h3>
+<dialog class="modal" id="mask" aria-labelledby="m-title" aria-describedby="m-text">
+  <h3 id="m-title">请确认</h3>
+  <div class="modal-body" id="m-body">
     <p id="m-text"></p>
-    <input id="m-input" type="text" style="display:none">
+    <input id="m-input" type="text" aria-label="补充说明" aria-errormessage="m-error" style="display:none">
+    <p id="m-error" role="alert" hidden></p>
     <div class="newpass" id="m-pass" style="display:none"></div>
-    <div class="btns">
-      <button class="btn ghost" id="m-cancel" type="button">取消</button>
-      <button class="btn" id="m-ok" type="button">确定</button>
-    </div>
   </div>
-</div>
-<div class="toast" id="toast"></div>
+  <div class="btns">
+    <button class="btn ghost" id="m-cancel" type="button">取消</button>
+    <button class="btn" id="m-ok" type="button">确定</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 var $ = function(id){ return document.getElementById(id); };
@@ -261,23 +268,60 @@ function failBox(id, msg, retryFn){
 }
 var modalCb = null;
 var modalValidate = null;
+var modalPreviousFocus = null;
+function clearModalError(){
+  $('m-error').hidden = true;
+  $('m-error').textContent = '';
+  $('m-input').removeAttribute('aria-invalid');
+}
 function showModal(title, text, opt){
   opt = opt || {};
+  var mask = $('mask');
+  if (!mask.open) modalPreviousFocus = document.activeElement;
   $('m-title').textContent = title;
   $('m-text').textContent = text;
   var inp = $('m-input'); inp.style.display = opt.input ? 'block' : 'none'; inp.value = opt.inputValue || ''; inp.placeholder = opt.inputPlaceholder || '';
+  inp.setAttribute('aria-label', opt.inputPlaceholder || '补充说明');
+  clearModalError();
   var pw = $('m-pass'); if (opt.passText) { pw.style.display = 'block'; pw.textContent = opt.passText; } else { pw.style.display = 'none'; pw.textContent = ''; }
   $('m-cancel').textContent = opt.cancelText || '取消';
   $('m-ok').textContent = opt.okText || '确定';
+  $('m-ok').classList.toggle('danger', opt.danger === true);
   $('m-ok').style.display = opt.hideOk ? 'none' : 'block';
   modalCb = opt.onOk || null;
   modalValidate = (typeof opt.validate === 'function') ? opt.validate : null;
-  $('mask').style.display = 'flex';
-  if (opt.input) setTimeout(function(){ inp.focus(); }, 60);
+  if (!mask.open) mask.showModal();
+  $('m-body').scrollTop = 0;
+  (opt.input ? inp : $('m-cancel')).focus();
 }
-function hideModal(){ $('mask').style.display = 'none'; modalCb = null; modalValidate = null; }
+function hideModal(){
+  $('mask').close();
+  modalCb = null; modalValidate = null;
+  clearModalError();
+  $('m-input').value = '';
+  $('m-pass').textContent = '';
+  var previous = modalPreviousFocus;
+  modalPreviousFocus = null;
+  if (previous && previous.isConnected) previous.focus({ preventScroll: true });
+}
+$('mask').addEventListener('cancel', function(e){ e.preventDefault(); hideModal(); });
+$('m-input').addEventListener('input', clearModalError);
 $('m-cancel').onclick = hideModal;
-$('m-ok').onclick = function(){ var cb = modalCb; var v = $('m-input').value; if (modalValidate) { var err = modalValidate(v); if (err) { toast(err); return; } } hideModal(); if (cb) cb(v); };
+$('m-ok').onclick = function(){
+  var cb = modalCb, input = $('m-input'), v = input.value;
+  if (modalValidate) {
+    var err = modalValidate(v);
+    if (err) {
+      var feedback = $('m-error');
+      feedback.hidden = false; feedback.textContent = err;
+      if (input.style.display !== 'none') { input.setAttribute('aria-invalid', 'true'); input.focus(); }
+      feedback.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+  }
+  hideModal();
+  if (cb) cb(v);
+};
 
 function setPill(view, n){
   var el = $('cnt-' + view);
@@ -385,7 +429,7 @@ function onUserAction(){
       var text = '将收回「' + u + '」名下的全部密钥（共 ' + live.length + ' 把）：\\n' + lines.join('\\n')
         + (dead ? '\\n（另有 ' + dead + ' 把密钥已失效，不在本次收回范围。）' : '')
         + '\\n\\n收回后：以上密钥立即失效，绑定的设备名额全部释放，网页版随之关闭，账号回到未激活状态。\\n收回不可恢复，密钥串将归档、永不再用。账号本身不会被冻结，仍可登录并重新购买。';
-      showModal('收回密钥', text, { okText: '确认收回', onOk: function(){
+      showModal('收回密钥', text, { danger: true, okText: '确认收回', onOk: function(){
         api('/admin/api/license/reclaim', { username: u }).then(function(r2){
           if (!r2.ok) { showModal('操作未成功', r2.msg || '收回未成功，请稍后再试。', { okText: '知道了', cancelText: '关闭' }); return; }
           toast(r2.msg || '已收回。');
@@ -418,7 +462,7 @@ function onUserAction(){
     resetpass: '确定要给「' + u + '」重置密码吗？会生成一个新密码，只显示一次，请转发给对方。' + RESTART_NOTE,
     ban: '封禁将禁用「' + u + '」的账号，数据保留，对方可以申诉；不再删除账号。确定要封禁吗？' + RESTART_NOTE_MAY
   };
-  showModal(titles[act], texts[act], { okText: '确定', onOk: function(){ doOp('/admin/api/' + act, { username: u }); } });
+  showModal(titles[act], texts[act], { danger: act === 'ban', okText: '确定', onOk: function(){ doOp('/admin/api/' + act, { username: u }); } });
 }
 
 function doOp(path, body){

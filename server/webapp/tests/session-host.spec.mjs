@@ -1,13 +1,14 @@
 // QFRemote 3.0 session UI. No credentials or remote engine: use the actual view
 // entry with no device parameter, then mount a body-level, inert srcdoc sample.
 import { test, expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 const site = new URL('../index.html', import.meta.url).href;
 const fs = '[data-act="fullscreen"]', exit = '[data-act="exit-fullscreen"]';
 const settings = '[data-act="settings"]', cap = '[data-cap="mute"]';
 const status = '#qfCap-mute', sheet = '#qfScrimSettings';
-async function setup(page) {
-  await page.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
-  await page.goto(site);
+async function setup(page, url = site) {
+  if (url === site) await page.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+  await page.goto(url);
   await page.waitForSelector('.authwrap');
   await page.evaluate(async () => {
     document.getElementById('authRoot').hidden = true;
@@ -162,7 +163,10 @@ test('no probe, ambiguous success, policy-only upgrade and network error', async
   await expect(page.locator('#qfQualityTier')).toHaveText('暂无可确认的画质策略');
   await page.evaluate(() => {
     const results = [{ok:true},{ok:true,decision:'upgrade-to',decisionId:'sample',to:'clear'},{ok:false,code:'NETWORK_ERROR'}];
-    Sess.qualityCtl = {running:true,tier:'balanced',upgrade:async function () {
+    Sess.state = 'connected';
+    Sess.sm = QFSessionSM();
+    for (let n=1;n<=2;n++) Sess.sm.observe('connected', {inputReady:true}, n);
+    Sess.qualityCtl = {running:true,tier:'balanced',policyFresh:()=>true,upgrade:async function () {
       const result = results.shift(); if (result.to) this.tier = result.to; return result;
     }};
     Sess.refreshQuality();
@@ -270,6 +274,8 @@ for (const [width, height, state] of [[667,320,'connecting'],[320,250,'connected
     await page.locator('.sv-bar [data-act="disconnect"]').click();
     await expect(page.locator('#qfCfCancel')).toBeFocused();
     await expect(page.locator('#qfCfTtl')).toHaveText(state === 'connecting' ? '取消连接？' : '断开连接？');
+    // The safe initial focus must not scroll the question off the top.
+    await expect(page.locator('#qfCfTtl')).toBeInViewport({ ratio: 0.98 });
     const dialog = page.locator('#qfScrimConfirm [role=dialog]');
     expect(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1 || getComputedStyle(el).overflowY === 'auto')).toBe(true);
     for (const id of ['qfCfTtl','qfCfSub','qfDiscGo','qfDiscList','qfCfCancel']) {
@@ -287,3 +293,139 @@ for (const [width, height, state] of [[667,320,'connecting'],[320,250,'connected
     await intact(page);
   });
 }
+
+// Controlled HTTP responses only; no remote engine, account, or real input.
+// Drive the actual sentinel, browser fetch, session badge and settings drawer.
+async function qualityFixture(page) {
+  const origin = 'https://quality.fixture.invalid';
+  const f = { requests: [], errors: [], outside: [] };
+  page.on('pageerror', err => f.errors.push(err.message));
+  await page.routeWebSocket('**/*', () => {});
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url()), p = url.pathname;
+    if (url.origin !== origin) { f.outside.push(url.origin); return route.abort(); }
+    if (p === '/license/api/session/probe') { f.requests.push(route); return; }
+    if (p === '/frame') return route.fulfill({ contentType:'text/html',
+      body:'<span id="deskstatus">Connected</span><canvas id="Desk" width="0" height="0"></canvas>' });
+    if (p === '/' || /^\/[\w.-]+\.(js|css|ico|png)$/.test(p))
+      return route.fulfill({ path:fileURLToPath(new URL('../' + (p === '/' ? 'index.html' : p.slice(1)), import.meta.url)) });
+    return route.fulfill({ status:404, json:{ok:false} });
+  });
+  await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await setup(page, origin);
+  await page.evaluate(async () => {
+    const frame = Sess.frame;
+    await new Promise(done => {
+      frame.onload = () => done();
+      frame.removeAttribute('srcdoc');
+      frame.src = '/frame?node=&qfm=frame';
+    });
+    frame.contentWindow.desktop = {}; // presence marker, no methods
+    Sess.vm = 11; Sess.nodeid = ''; Sess.sm = QFSessionSM();
+    Sess.state = 'connecting'; Sess.t0 = performance.now();
+    startSentinel(document.getElementById('view'));
+  });
+  const tick = () => page.clock.runFor(250);
+  await tick();
+  expect(await page.evaluate(() => probeFrame())).toBe('videopending');
+  expect(f.requests).toHaveLength(0);
+  await page.evaluate(() => {
+    const c = Sess.frame.contentDocument.getElementById('Desk');
+    c.width = 640; c.height = 480;
+  });
+  await tick();
+  expect(f.requests).toHaveLength(0);
+  await tick();
+  await expect.poll(() => f.requests.length).toBe(1);
+  await expect(page.locator('#qfBadgeTxt')).toHaveText('会话已连接');
+  return f;
+}
+const qualityTier = '#qfQualityTier', qualityUp = '#qfQualityUpgrade', bp = '#qfQualityBp';
+const hold = {ok:true,tier:'clear',decision:{decision:null,reason:'hold'},backpressure:{level:'L2',action:'reduce-resolution-bitrate'}};
+async function unavailable(page) {
+  await expect(page.locator(qualityTier)).toHaveText('暂无可确认的画质策略', {timeout:1500});
+  await expect(page.locator(qualityUp)).toBeDisabled();
+  await expect(page.locator(bp)).toBeEmpty();
+}
+test('quality feedback requires current HTTP evidence and a ready frame, then expires', async ({page}) => {
+  const f = await qualityFixture(page);
+  await unavailable(page);
+  await f.requests[0].fulfill({status:503,json:{ok:false}});
+  await page.clock.runFor(1000);
+  await expect.poll(() => f.requests.length).toBe(2);
+  await unavailable(page);
+  await f.requests[1].fulfill({json:hold});
+  await expect(page.locator(qualityTier)).toHaveText('策略档位：清晰');
+  await expect(page.locator(qualityUp)).toBeEnabled();
+  await expect(page.locator(bp)).toContainText('L2');
+  await page.evaluate(() => { Sess.frame.contentDocument.getElementById('Desk').width = 0; });
+  await page.clock.runFor(250);
+  await expect(page.locator('#qfBadgeTxt')).toHaveText('画面确认中');
+  await unavailable(page);
+  await page.evaluate(() => { Sess.frame.contentDocument.getElementById('Desk').width = 640; });
+  await page.clock.runFor(250);
+  await unavailable(page);
+  await page.clock.runFor(250);
+  await expect(page.locator(qualityUp)).toBeEnabled();
+  await page.clock.fastForward(10001);
+  await unavailable(page);
+  expect([f.errors, f.outside]).toEqual([[],[]]);
+});
+test('quality probe stops on loss and terminal failure; late results cannot revive it', async ({page}) => {
+  const f = await qualityFixture(page);
+  await page.evaluate(() => {
+    window.oldQuality = Sess.qualityCtl;
+    Sess.frame.contentDocument.getElementById('deskstatus').textContent = 'Disconnected';
+  });
+  await page.clock.runFor(250);
+  await expect(page.locator('#qfBadgeTxt')).toHaveText('重连中');
+  expect(await page.evaluate(() => oldQuality.running)).toBe(false);
+  await unavailable(page);
+  await page.clock.runFor(1100);
+  expect(f.requests).toHaveLength(1);
+  await page.evaluate(() => { Sess.frame.contentDocument.getElementById('deskstatus').textContent = 'Connected'; });
+  await page.clock.runFor(500);
+  await expect.poll(() => f.requests.length).toBe(2);
+  await f.requests[0].fulfill({json:hold});
+  await unavailable(page);
+  await f.requests[1].fulfill({json:{...hold,tier:'smooth',backpressure:{level:null}}});
+  await expect(page.locator(qualityTier)).toHaveText('策略档位：流畅');
+  await expect(page.locator(bp)).toBeEmpty();
+  await page.evaluate(() => { Sess.state = 'failed'; showSessionMask(document.getElementById('view'), 'FAIL', null); });
+  await expect(page.locator('#qfBadgeTxt')).not.toHaveText('会话已连接');
+  await unavailable(page);
+  await page.clock.runFor(2000);
+  expect(f.requests).toHaveLength(2);
+  expect([f.errors, f.outside]).toEqual([[],[]]);
+});
+test('settings icons and enlarged policy feedback stay readable across rotation', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:320,height:578});
+  const f = await qualityFixture(page);
+  await f.requests[0].fulfill({json:hold});
+  await expect(page.locator(bp)).toContainText('建议：降低分辨率和码率');
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('#qfScrimSettings [role=status],#qfQualityUpgrade'))
+      Object.assign(el.style, {fontSize:'28px',lineHeight:'1.4'});
+  });
+  await page.locator(settings).click();
+  await page.clock.runFor(200);
+  const close = page.getByRole('button', {name:'关闭',exact:true}).and(page.locator(sheet + ' .sv-sheet__x'));
+  for (const [width,height] of [[320,578],[667,320],[320,250]]) {
+    await page.setViewportSize({width,height});
+    for (const el of [page.locator(qualityTier).locator('..'),page.locator(qualityUp),close]) {
+      await el.evaluate(n => n.scrollIntoView({block:'center'}));
+      expect(await el.evaluate(n => {
+        const b = n.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width/2, b.top + b.height/2);
+        return n.contains(hit) && b.top >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1 &&
+          n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1 &&
+          (n.tagName !== 'BUTTON' || (b.height >= 44 && b.width >= 44));
+      }), 'viewport ' + width + 'x' + height + ' ' + await el.evaluate(n => n.id || n.className)).toBe(true);
+    }
+    await expect(close.locator('svg')).toBeVisible();
+  }
+  await close.click();
+  await expect(page.locator(settings)).toBeFocused();
+  expect([f.errors, f.outside]).toEqual([[],[]]);
+});

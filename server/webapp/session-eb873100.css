@@ -1980,9 +1980,20 @@
 #qfMask .sv-card{margin:auto;min-width:0;flex:none;overflow-wrap:anywhere}
 #qfMask .sv-btn,#qfScrimSettings .sv-btn{min-height:44px;max-width:100%;white-space:normal}
 
+/* Large text must enlarge the action instead of escaping its fixed-height box. */
+#qfScrimSettings #qfQualityUpgrade{
+  height:auto;min-height:48px;padding-block:var(--sp-3);overflow-wrap:anywhere
+}
+#qfScrimSettings [role=status]{overflow-wrap:anywhere}
+
 /* The confirmation has no .sv-sheet__b scroll body. Let warnings and
    actions share one scrollport, including in short landscape with big text. */
-#qfScrimConfirm .sv-sheet{overflow-y:auto;overscroll-behavior:contain}
+#qfScrimConfirm .sv-sheet{
+  overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:calc(var(--fs-1) * 1.5)
+}
+/* Initial focus stays on Continue. Keep the question in view even if
+   the browser scrolls the final action into a short visual viewport. */
+#qfCfTtl{position:sticky;top:0;background:var(--sheet-bg)}
 #qfScrimConfirm .sv-sheet__f .sv-btn{
   min-width:0;min-height:48px;height:auto;white-space:normal;overflow-wrap:anywhere;
   padding:var(--sp-3) var(--sp-4)

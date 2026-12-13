@@ -2,7 +2,7 @@
 /* QFRemote 许可相关页面（购买页 / 账户状态查询页），自包含单页，风格随阶段 B 令牌：
  * 底 #F7F7F8、卡片白底圆角 14 边 #E4E4E7、主色纯黑 #000000、标题纯黑 #000000
  * （2026-11-18 黑白收口，品牌蓝已退役）。 */
-function shell(title, sub, inner) {
+function shell(title, sub, inner, pageCss = '') {
   return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + title + ' · QFRemote</title><style>'
@@ -21,6 +21,7 @@ function shell(title, sub, inner) {
     + '.plan-sub{margin:6px 2px 0}.drawer{border:1px solid #000000;border-top:0;border-radius:0 0 10px 10px;padding:4px 14px 16px;background:#FFFFFF}'
     + '.payseg{display:flex;gap:8px;margin-top:12px}.payopt{flex:1;text-align:center;border:1px solid #E4E4E7;border-radius:10px;padding:10px 8px;cursor:pointer;background:#fff;font-size:14px;color:#000000;font-family:inherit}.payopt.sel{border-color:#000000;background:#EFEFF1;color:#000000;font-weight:600}'
     + '.paycard{margin-top:10px;text-align:center;border:1px solid #E4E4E7;border-radius:10px;padding:10px 8px;background:#fff}.paycard img{display:block;width:100%;max-width:180px;margin:8px auto 4px;border:1px solid #E4E4E7;border-radius:8px}.paycard .pc-name{font-size:14px;color:#000000;font-weight:600}'
+    + pageCss
     + '</style></head><body><div class="wrap"><div class="brand">QFRemote</div><p class="sub">' + sub + '</p>'
     + '<div class="card">' + inner + '</div>'
     + '<p class="note" style="text-align:center;margin-top:18px"><a href="/" style="color:#09090B">返回登录页</a> · <a href="/support" style="color:#09090B">智能客服</a></p>'
@@ -146,11 +147,37 @@ function ordersPageHtml() {
 }
 
 function statusPageHtml() {
+  const statusCss = `
+    .card h1:first-child{font-size:1.125rem}
+    .card h1:first-child+p,label[for^="q-"]{font-size:.875rem}
+    #q-user,#q-pass,#qBtn{font-size:1rem}
+    #account-state,#out{overflow-wrap:anywhere}
+    #account-state:not(:empty){margin-top:16px;font-size:.9375rem;line-height:1.6}
+    #account-state strong{display:flex;align-items:flex-start;gap:8px;font-size:1rem;line-height:1.5}
+    #account-state svg{width:1.25em;height:1.25em;flex:none;margin-top:.125em}
+    #account-state>span{display:block;margin-top:4px;font-size:.875rem;line-height:1.7;text-wrap:balance}
+    #account-state .unit{white-space:nowrap}
+    #account-state[data-state="restricted"],#account-state[data-state="error"]{
+      padding:12px 14px;border-radius:10px;border:1px solid #da8984;color:#991e19;background:#fff6f5
+    }
+    #account-state[data-state="pending"]{color:#52525b}
+    #out{container-type:inline-size}
+    #out .kv{font-size:.875rem;line-height:1.6;gap:4px 12px}
+    #out .kv>span{color:#52525b}
+    #out .kv b{min-width:0;word-break:normal}
+    #out .note,#out .eye{font-size:.875rem}
+    #out .slots{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:flex-end}
+    @container (max-width:18rem){
+      #out .kv{flex-direction:column}
+      #out .kv b{text-align:start}
+      #out .slots{justify-content:flex-start}
+    }`;
   const inner = '<h1>账户状态查询</h1>'
     + '<p>输入账号与密码，查询本人账户与密钥状态（本站身份核验只使用账号密码）。本页只是查询，不会登录账号。</p>'
     + '<label for="q-user">账号</label><input id="q-user" type="text" maxlength="64" autocomplete="username">'
     + '<label for="q-pass">账号密码</label><input id="q-pass" type="password" maxlength="256" autocomplete="current-password">'
     + '<button class="btn" id="qBtn" type="button">查询</button>'
+    + '<div id="account-state" role="status" aria-atomic="true" aria-label="账号状态"></div>'
     + '<div id="out"></div>'
     + '<h1 style="margin-top:26px">待领取转赠</h1>'
     + '<p>如有他人向您转赠密钥，可在此凭账号密码核验后查看并复制完整密钥串（核验只用于本次查看，不会登录账号）。复制后，去登录时在拦截页的「请输入 QFRemote 激活密钥」框里粘贴提交即可完成领取；已经能登录的，也可在软件或网页首页「付费与激活」区的激活密钥输入框粘贴领取。领取完成的那一刻，密钥才转入您的账号，原主人一侧同时失效；不领取就不会转移，对方也可随时撤销。</p>'
@@ -159,27 +186,80 @@ function statusPageHtml() {
     + '<div id="tout"></div>'
     + '<script>'
     + 'function esc(s){return String(s==null?"":s).replace(/[&<>"\']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c]})}'
-    + 'var curUser="";'
-    + 'document.getElementById("qBtn").onclick=function(){var u=document.getElementById("q-user").value.trim(),pw=document.getElementById("q-pass").value;curUser=u;'
-    + 'fetch("/license/api/status/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,password:pw})}).then(function(r){return r.json()}).then(function(j){var o=document.getElementById("out");'
-    + 'if(!j.ok){o.innerHTML="<div class=\\"err\\">"+esc(j.msg||"查询失败")+"</div>";return;}'
+    + `
+var queryVersion = 0;
+var queryUser = document.getElementById("q-user");
+var accountState = document.getElementById("account-state");
+function statusMessage(kind, message) {
+  accountState.dataset.state = kind;
+  accountState.textContent = message;
+}
+function slotSummary(slots, kind) {
+  // A present null limit means unlimited. Only older, missing limits default to two.
+  var used = slots[kind + "Used"], max = slots[kind + "Max"];
+  if (used === undefined) used = slots[kind];
+  function count(n) { return Number.isSafeInteger(n) && n >= 0 ? n : "—"; }
+  return count(used) + "/" + (max === null ? "不限" : max === undefined ? 2 : count(max));
+}
+function renderAccountStatus(view) {
+  // History is not a current restriction or a promise of restored access.
+  // The server owns the status, deadline and reasons; never infer from the device clock.
+  var title = view.displayStatus;
+  var restricted = !!view.activeBan || /^已(封禁|冻结)/.test(title);
+  if (view.activeBan && title === "正常") title = "账号受限";
+  var icon = restricted ? '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.5h.01"/></svg>' : '';
+  var note = esc(view.statusNote).replace(/（永久）|到期时间：|原因类别：/g, '<span class="unit">$&</span>');
+  if (restricted) note = note.replace(/。(?=.)/, "。</span><span>");
+  accountState.dataset.state = restricted ? "restricted" : "current";
+  accountState.innerHTML = "<strong>" + icon + esc(title) + "</strong>" +
+    (note ? "<span>" + note + "</span>" : "");
+}
+queryUser.addEventListener("input", function () {
+  queryVersion++;
+  statusMessage("", "");
+  document.getElementById("out").textContent = "";
+});
+document.getElementById("qBtn").onclick = function () {
+  var version = ++queryVersion;
+  var u = queryUser.value.trim(), pw = document.getElementById("q-pass").value;
+  var o = document.getElementById("out");
+  o.textContent = "";
+  statusMessage("pending", "正在查询账号状态…");
+  fetch("/license/api/status/query", {method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({username:u, password:pw})}).then(function (r) {
+      if (!r.ok) throw new Error("status unavailable");
+      return r.json();
+    }).then(function (j) {
+      if (version !== queryVersion) return;
+      if (!j || j.ok !== true || !j.view || !j.view.slots ||
+          typeof j.view.displayStatus !== "string" || !j.view.displayStatus.trim()) {
+        statusMessage("error", (j && j.ok === false && j.msg) || "暂时无法确认账号状态，请稍后重新查询。");
+        return;
+      }
+      var curUser = u;
+      renderAccountStatus(j.view);
+`
     + 'var v=j.view;var h="<div style=\\"margin-top:16px\\">"'
     + '+"<div class=\\"kv\\"><span>项目名称</span><b>QFRemote</b></div>"'
     + '+"<div class=\\"kv\\"><span>密钥名称</span><b>"+esc(v.planName)+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>密钥 ID</span><b><span id=\\"keyMask\\">"+esc(v.maskedKey)+"</span>"+(v.hasKey?"<span class=\\"eye\\" id=\\"eyeBtn\\">查看完整密钥</span>":"")+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>创建时间</span><b>"+(v.keyCreatedAt?new Date(v.keyCreatedAt).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"}):"—")+"</b></div>"'
-    + '+"<div class=\\"kv\\"><span>状态</span><b>"+esc(v.displayStatus)+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>有效期</span><b>"+esc(v.remainText||(v.keyExpiresMs?("到期："+new Date(v.keyExpiresMs).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})):"—"))+"</b></div>"'
-    + '+"<div class=\\"kv\\"><span>已绑定设备</span><b>电脑 "+v.slots.pc+"/"+(v.slots.pcMax||2)+" · 手机 "+v.slots.mobile+"/"+(v.slots.mobileMax||2)+"</b></div>"'
-    + '+(v.statusNote?"<p class=\\"note\\" style=\\"margin-top:10px\\">"+esc(v.statusNote)+"</p>":"")'
-    + '+(v.everBanned?(/封禁|冻结/.test(String(v.displayStatus||""))?"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥存在历史封禁记录，当前仍处于封禁/冻结状态。</p>":"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥存在历史封禁记录，现已恢复使用；历史封禁记录会保留。</p>"):"")'
+    + '+"<div class=\\"kv\\"><span>已绑定设备</span><b class=\\"slots\\"><span>电脑 "+slotSummary(v.slots,"pc")+"</span><span>移动设备 "+slotSummary(v.slots,"mobile")+"</span></b></div>"'
+    + '+(v.everBanned?"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥的历史封禁记录会保留。</p>":"")'
     + '+"</div>";'
     + 'if(j.appeals&&j.appeals.length){h+="<div style=\\"margin-top:14px\\"><p style=\\"margin:0 0 6px\\"><b style=\\"color:#000000\\">申诉记录</b></p>";j.appeals.forEach(function(a){h+="<div class=\\"kv\\"><span>"+esc(a.id)+" · "+esc(a.statusText)+"</span><b>"+esc(a.reasonCode||"")+"</b></div>";if(a.desc){h+="<p class=\\"note\\">申诉说明："+esc(a.desc)+"</p>";}});h+="</div>";}'
     + 'if(j.payOrders&&j.payOrders.length){h+="<div style=\\"margin-top:14px\\"><p style=\\"margin:0 0 6px\\"><b style=\\"color:#000000\\">购买记录</b></p>";j.payOrders.forEach(function(x){h+="<div class=\\"kv\\"><span>"+esc(x.planName)+" · "+esc(x.statusText)+"</span><b>"+x.amount+" 元</b></div>";});h+="</div>";}'
     + 'if(j.redemptions&&j.redemptions.length){h+="<div style=\\"margin-top:14px\\"><p style=\\"margin:0 0 6px\\"><b style=\\"color:#000000\\">积分兑换记录</b></p>";j.redemptions.forEach(function(x){h+="<div class=\\"kv\\"><span>"+esc(x.note||"福利中心兑换")+"</span><b>"+new Date(x.at).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})+"</b></div>";});h+="</div>";}'
     + 'o.innerHTML=h;'
     + 'var eb=document.getElementById("eyeBtn");if(eb){eb.onclick=function(){var pw=prompt("请输入账号密码，验证后显示完整密钥：");if(!pw)return;fetch("/license/api/status/reveal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:curUser,password:pw})}).then(function(r){return r.json()}).then(function(j2){if(j2.ok){document.getElementById("keyMask").textContent=j2.key;}else{alert(j2.msg||"验证失败");}}).catch(function(){alert("网络异常，请稍后再试。");});};}'
-    + '}).catch(function(){document.getElementById("out").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};'
+    + `
+    }).catch(function () {
+      if (version !== queryVersion) return;
+      o.textContent = "";
+      statusMessage("error", "暂时无法确认账号状态，请稍后重新查询。");
+    });
+};`
     + 'document.getElementById("tBtn").onclick=function(){var u=document.getElementById("q-user").value.trim(),pw=document.getElementById("t-pass").value;'
     + 'fetch("/license/api/status/transfers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,password:pw})}).then(function(r){return r.json()}).then(function(j){var o=document.getElementById("tout");'
     + 'if(!j.ok){o.innerHTML="<div class=\\"err\\">"+esc(j.msg||"核验失败")+"</div>";return;}'
@@ -192,7 +272,7 @@ function statusPageHtml() {
     + 'o.querySelectorAll("[data-copy]").forEach(function(el){el.onclick=function(){var s=el.getAttribute("data-copy");function done(){el.textContent="已复制";setTimeout(function(){el.textContent="复制";},1600);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).then(done).catch(function(){window.prompt("请手动复制完整密钥串：",s);});}else{window.prompt("请手动复制完整密钥串：",s);}};});'
     + '}).catch(function(){document.getElementById("tout").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};'
     + '</' + 'script>';
-  return shell('账户状态查询', '未登录也可查询本人状态', inner);
+  return shell('账户状态查询', '未登录也可查询本人状态', inner, statusCss);
 }
 
 function rebindPageHtml(opts) {

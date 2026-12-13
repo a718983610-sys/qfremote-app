@@ -1814,9 +1814,22 @@ function QFQualityProbe(opts) {
   const collect = typeof o.collect === 'function' ? o.collect : function () { return null; };
   const onTierChange = typeof o.onTierChange === 'function' ? o.onTierChange : function () {};
   const onBackpressure = typeof o.onBackpressure === 'function' ? o.onBackpressure : function () {};
+  // A running loop or its seed tier is not a confirmed policy. Bound display
+  // evidence to two slowest (hidden-page) intervals, measured from dispatch.
+  const policyTTL = 10000;
+  let policyUntil = 0, expiry = null, sequence = 0, settled = 0, generation = 0;
+  function publishPolicy(until, pressure) {
+    if (expiry !== null) sched.clearTimeout(expiry);
+    policyUntil = until;
+    probe.policyPressure = pressure || null;
+    expiry = until ? sched.setTimeout(() => publishPolicy(0), Math.max(0, until - sched.now())) : null;
+    try { if (o.onPolicyStatus) o.onPolicyStatus(); } catch (e) {}
+  }
   const idr = o.idr || null; // QFIdrRequester：needsIdr 时发 reason=quality-change
   const probe = {
     sessionId: o.sessionId || '', tier: QF_QUALITY_DEFAULT_TIER,
+    policyPressure: null,
+    policyFresh() { return probe.running && policyUntil > sched.now(); },
     timer: null, running: false, hidden: false,
     lastProbeAt: 0, lastBadAt: 0, tierChangedAt: 0,
     pendingAck: null, // { decisionId, mustAckByMs }：须先发掉旧 ACK，不得堆积
@@ -1861,6 +1874,9 @@ function QFQualityProbe(opts) {
     },
     stop() {
       probe.running = false;
+      generation++;
+      settled = ++sequence;
+      publishPolicy(0);
       if (probe.timer) { sched.clearTimeout(probe.timer); probe.timer = null; }
       if (probe._visFn && typeof document !== 'undefined' && document.removeEventListener) {
         try { document.removeEventListener('visibilitychange', probe._visFn); } catch (e) {}
@@ -1874,6 +1890,11 @@ function QFQualityProbe(opts) {
      * probe-incomplete（样本不入库），客户端不伪造数值。 */
     async sendOnce() {
       if (!fetchFn || !probe.sessionId) return null;
+      const ticket = ++sequence;
+      const reject = code => {
+        if (ticket > settled) { settled = ticket; publishPolicy(0); }
+        return { ok: false, code };
+      };
       const sample = collect() || {};
       // 客户端侧先校验值域（规范 §6.5：不得依赖服务端清洗）。
       const body = { sessionId: probe.sessionId, tier: probe.tier, probe: {} };
@@ -1908,28 +1929,40 @@ function QFQualityProbe(opts) {
           body: JSON.stringify(body),
         });
       } catch (e) {
+        if (ticket < settled) return null;
         probe._window.push({ at: sched.now(), ok: false });
-        return { ok: false, code: 'NETWORK_ERROR' };
+        return reject('NETWORK_ERROR');
       }
+      if (ticket < settled) return null;
       const dt = sched.now() - t0; // 本次探针往返实测，供下次探针的 rttMs/jitterMs 用
       probe._lastRttMs = dt;
       probe._rtts = (probe._rtts || []).concat([dt]).slice(-10);
       probe._window.push({ at: sched.now(), ok: !!res && res.status !== 0 });
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+      if (!res) return reject('NETWORK_ERROR');
+      if (res.status === 503) return reject('L5_UNAVAILABLE');
+      if (res.status !== 200) return reject('BAD_RESPONSE');
       let j = null;
-      try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
-      if (!j || typeof j !== 'object') return { ok: false, code: 'BAD_RESPONSE' };
+      try { j = await res.json(); } catch (e) { return reject('BAD_RESPONSE'); }
+      if (ticket < settled) return null;
+      if (!j || j.ok !== true || !QF_QUALITY_TIERS.includes(j.tier)) return reject((j && j.code) || 'BAD_RESPONSE');
+      if (sched.now() - t0 >= policyTTL) return reject('STALE_PROBE');
+      settled = ticket;
       if (j.backpressure && j.backpressure.level) {
         try { onBackpressure(j.backpressure.level, j.backpressure.action, j.backpressure); } catch (e) {}
       }
       const d = j.decision;
+      let confirmed = d && d.decision === null && d.reason === 'hold';
       if (d && d.decision === 'downgrade-to') {
         // 决策自带 from/to：先执行决策（from 取决策值），再以响应 tier 为准；
         // 不可在决策前用 j.tier 覆盖 probe.tier，否则 from 丢失。
-        await probe._applyDecision(d, 'downgrade');
-      } else if (typeof j.tier === 'string' && QF_QUALITY_TIER_TABLE[j.tier]) {
+        const applied = await probe._applyDecision(d, 'downgrade');
+        confirmed = applied.ok;
+      } else if (confirmed) {
         probe.tier = j.tier;
+      }
+      if (ticket === settled) {
+        confirmed = confirmed && j.tier === probe.tier && sched.now() < t0 + policyTTL;
+        publishPolicy(confirmed ? t0 + policyTTL : 0, confirmed && j.backpressure);
       }
       return j;
     },
@@ -1985,6 +2018,7 @@ function QFQualityProbe(opts) {
     },
     /* 手动升档（规范 §4.2）：一次只升一档；拒绝码原样返回，调用方展示原因。 */
     async upgrade() {
+      const current = generation;
       if (!fetchFn || !probe.sessionId) return { ok: false, code: 'VALIDATION' };
       let res;
       try {
@@ -1998,6 +2032,7 @@ function QFQualityProbe(opts) {
       if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
       let j = null;
       try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
+      if (current !== generation) return { ok: false, code: 'ABORTED' };
       if (j && j.ok && j.decision === 'upgrade-to') {
         // R-W2（2026-11-15）：决策未真正执行时不得回 ok:true——调用方凭 ok
         // 弹“已提升画质”；执行被丢弃时回明确复合状态，不伪造成功。

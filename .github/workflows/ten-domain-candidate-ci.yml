@@ -1,7 +1,7 @@
 name: QFRemote 3.0 integration candidate (offline checks and unsigned builds)
 on:
   push:
-    branches: ['fix/laojiang-3.0-ten-domain-rollup-20261213']
+    branches: ['fix/laojiang-3.0-ten-domain-rollup-20261213', 'fix/laojiang-remaining-ui-20261213']
 permissions:
   contents: read
   actions: read
@@ -33,6 +33,10 @@ jobs:
           node test/desktop-window-test.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node test/about-activity-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/devices-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test test/devices-refresh-test.cjs
       - name: Prepare official unmodified Electron 45 x64 runtime
         shell: pwsh
         run: |
@@ -90,6 +94,8 @@ jobs:
           "$RUNNER_TEMP/owner-checks-browser/bin/python" -m pip install playwright==1.62.0 Pillow==13.0.0
           "$RUNNER_TEMP/owner-checks-browser/bin/python" -m playwright install --with-deps chromium
           "$RUNNER_TEMP/owner-checks-browser/bin/python" qa/audit-20261213/check-site-shot-render.py
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" server/ext/test-admin-dialog-browser.py
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" server/ext/test-account-status-browser.py
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

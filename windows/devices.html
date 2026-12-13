@@ -26,7 +26,12 @@
     height:36px; padding:0 14px; font-size:14px; line-height:22px;
     background:var(--bg2); color:var(--text-1); border:1px solid var(--line);
   }
-  .btn-refresh:hover { background:var(--sel-ov); }
+  button .glyph {
+    width:16px; height:16px; flex:none; fill:none; stroke:currentColor;
+    stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
+  }
+  .btn-refresh:disabled { background:var(--bg2); color:var(--text-2); }
+  .btn-refresh:hover:not(:disabled) { background:var(--sel-ov); }
   .btn-refresh:active { background:var(--press-ov); }
   .layout { display:flex; gap:24px; align-items:flex-start; }
   .list { width:360px; flex:none; min-width:0; }
@@ -72,7 +77,7 @@
   .metrics .v { font-size:20px; line-height:28px; font-weight:500; margin-top:4px; font-variant-numeric: tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } /* F-Win3：按 A §3.2 恢复 20/28；长值靠末省略截断 */
   .metrics .v.mono { font-family:var(--font-mono); font-size:20px; line-height:28px; white-space:normal; overflow:visible; text-overflow:clip; word-break:break-all; } /* F-Win3：设备 ID 长串 20px 下不断行会溢出，改换行全显 */
   .metrics .v .dot { display:inline-block; vertical-align:middle; margin-right:6px; }
-  .actions { display:flex; gap:12px; margin-top:24px; flex-wrap:wrap; }
+  .actions { display:flex; gap:12px; margin:16px 0; flex-wrap:wrap; }
   .btn-primary {
     height:36px; padding:0 22px; font-size:14px; line-height:22px; font-weight:600;
     background:var(--brand); color:var(--on-brand); border:1px solid var(--brand);
@@ -124,8 +129,29 @@
     .detail .dnm { white-space:normal; overflow-wrap:anywhere; }
   }
   @media(max-width:420px) {
+    .head { display:grid; grid-template-columns:minmax(0,1fr) auto; row-gap:4px; }
+    .head .spacer { display:none; }
+    .head .count { grid-column:1; }
+    #refreshBtn { grid-column:2; grid-row:1 / span 2; }
     .metrics { grid-template-columns:minmax(0,1fr); gap:12px; }
-    .actions button { flex:1 1 100%; }
+    .actions { gap:8px; }
+    .actions button { flex:1 1 auto; padding-inline:10px; }
+  }
+  @media(max-height:520px) {
+    .head { margin-bottom:12px; }
+    .actions { margin:12px 0; gap:8px; }
+    .actions button { padding-inline:10px; }
+  }
+  @media(max-width:340px) {
+    .actions button { padding-inline:6px; }
+  }
+  @media(max-width:760px) and (max-height:520px) {
+    .layout { gap:12px; }
+    /* 分组标题、上下留白加两行设备；更矮的视口留一行，避免截半行。 */
+    .layout:has(.detail.show) .list { max-height:150px; }
+  }
+  @media(max-width:760px) and (max-height:359px) {
+    .layout:has(.detail.show) .list { max-height:94px; }
   }
 </style>
 </head>
@@ -134,7 +160,10 @@
     <h1>我的设备</h1>
     <span class="count" id="count" role="status"></span>
     <span class="spacer"></span>
-    <button class="btn-refresh" id="refreshBtn">刷新</button>
+    <button class="btn-refresh" id="refreshBtn" aria-controls="groups">
+      <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6.3M20 5v6h-6"/></svg>
+      <span id="refreshLabel">刷新</span>
+    </button>
   </div>
 
   <div class="layout">
@@ -145,14 +174,21 @@
 
     <div class="detail elev-1" id="detail" role="region" aria-labelledby="dName">
       <div class="dnm" id="dName"></div>
-      <div class="dmeta" id="dMeta"></div>
-      <div class="metrics" id="metrics"></div>
+      <!-- 先呈现设备名和常用操作，避免长主机描述、设备 ID 把入口挤到短屏之外。 -->
       <div class="actions">
-        <button class="btn-primary" id="actConnect">连接</button>
-        <button class="btn-secondary" id="actFiles">文件管理</button>
-        <button class="btn-secondary" id="actTerminal">终端</button>
+        <button class="btn-primary" id="actConnect">
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span>连接</span>
+        </button>
+        <button class="btn-secondary" id="actFiles">
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 11h18"/></svg><span>文件管理</span>
+        </button>
+        <button class="btn-secondary" id="actTerminal">
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><span>终端</span>
+        </button>
       </div>
       <div class="offnote" id="offNote">这台设备当前不在线，上线后即可连接。</div>
+      <div class="dmeta" id="dMeta"></div>
+      <div class="metrics" id="metrics"></div>
       <!-- 缺数据说明（C §4：无数据源的字段显示 —，不编假数字）：页面探针耗时 / 码率 / 编码 /
            分辨率 / WebView 渲染估算 / 最后在线 / 系统版本均不在设备清单接口字段里，见重做报告缺数据清单。 -->
       <div class="missing">页面探针耗时、码率、编码、分辨率、WebView 渲染估算、最后在线未接入本页数据源，显示为 —。</div>
@@ -172,6 +208,8 @@
 
   const els = {
     groups: document.getElementById('groups'),
+    refreshBtn: document.getElementById('refreshBtn'),
+    refreshLabel: document.getElementById('refreshLabel'),
     skel: document.getElementById('skel'),
     count: document.getElementById('count'),
     detail: document.getElementById('detail'),
@@ -269,7 +307,14 @@
     return d.status === 'connecting' ? '连接中' : (d.online ? '在线' : '离线');
   }
 
+  function setLoading(busy) {
+    els.refreshBtn.disabled = busy;
+    els.refreshLabel.textContent = busy ? '刷新中…' : '刷新';
+    els.groups.setAttribute('aria-busy', String(busy));
+  }
+
   function render() {
+    setLoading(false);
     els.groups.innerHTML = '';
     if (renderedOnce) els.groups.parentElement.classList.add('done'); // .list.done 才命中 CSS 停播规则
     renderedOnce = true;
@@ -355,6 +400,12 @@
   async function load() {
     const seq = ++loadSeq;
     hideState();
+    // 仅保留选中 ID；新结果返回前旧在线状态和入口均不可复用。
+    model = null;
+    els.count.textContent = '';
+    els.actConnect.disabled = els.actFiles.disabled = els.actTerminal.disabled = true;
+    hideDetailWithExit();
+    setLoading(true);
     els.groups.innerHTML = '';
     els.skel.classList.add('show');
     showState('正在读取设备列表…', '', false);
@@ -377,7 +428,7 @@
     render();
   }
 
-  document.getElementById('refreshBtn').addEventListener('click', load);
+  els.refreshBtn.addEventListener('click', load);
   els.retryBtn.addEventListener('click', load);
   function openMode(mode) {
     const sel = findDevice(selectedId);

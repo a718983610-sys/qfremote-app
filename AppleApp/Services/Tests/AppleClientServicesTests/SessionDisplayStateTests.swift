@@ -2,6 +2,87 @@ import XCTest
 import AppleClientServices
 
 final class SessionDisplayStateTests: XCTestCase {
+    func testToolbarReservesRoomForControlsAndKeepsLargeTypeOffShortCanvas() {
+        var state = SessionDisplayState()
+        state.didLoadPage()
+        XCTAssertEqual(state.toolbarLayout(width: 390, height: 844, accessibilitySize: true), .stacked)
+        XCTAssertEqual(state.toolbarLayout(width: 844, height: 310, accessibilitySize: true), .actionsOnly)
+        XCTAssertEqual(state.toolbarLayout(width: 1024, height: 359, accessibilitySize: true), .actionsOnly)
+        XCTAssertEqual(state.toolbarLayout(width: 1024, height: 360, accessibilitySize: true), .stacked)
+        XCTAssertEqual(state.toolbarLayout(width: .nan, height: 600, accessibilitySize: false), .actionsOnly)
+        XCTAssertEqual(state.toolbarLayout(width: 230, height: 480, accessibilitySize: false), .actionsOnly)
+        XCTAssertEqual(state.toolbarLayout(width: 300, height: 400, accessibilitySize: false), .inline)
+        state.keyboardChanged(visible: true)
+        XCTAssertEqual(state.toolbarLayout(width: 300, height: 400, accessibilitySize: false), .stacked)
+        XCTAssertEqual(state.toolbarLayout(width: 300, height: 210, accessibilitySize: false), .actionsOnly)
+        XCTAssertEqual(state.toolbarLayout(width: 320, height: 210, accessibilitySize: false), .inline)
+        state.toggleImmersion()
+        state.dismissLocalKeyboard()
+        XCTAssertTrue(state.isImmersive)
+        XCTAssertFalse(state.keyboardVisible)
+        XCTAssertEqual(state.phase, .pageLoaded)
+        XCTAssertEqual(state.reloadToken, 0)
+    }
+
+    func testFailureAndRetryKeepPriorDocumentInertUntilNewPageLoads() {
+        var state = SessionDisplayState()
+        XCTAssertFalse(state.acceptsLocalInput)
+        state.didLoadPage()
+        state.keyboardChanged(visible: true)
+        XCTAssertTrue(state.keyboardVisible)
+        state.didFail("主文档不可用")
+        XCTAssertFalse(state.keyboardVisible)
+        XCTAssertFalse(state.acceptsLocalInput)
+        XCTAssertEqual(state.keyboardDismissals, 1)
+        state.didFail("随后的取消")
+        XCTAssertEqual(state.keyboardDismissals, 1)
+        state.retry()
+        XCTAssertFalse(state.acceptsLocalInput)
+        state.keyboardChanged(visible: true)
+        XCTAssertFalse(state.keyboardVisible)
+        XCTAssertEqual(state.keyboardDismissals, 2)
+        XCTAssertEqual(state.reloadToken, 1)
+        state.didLoadPage()
+        XCTAssertTrue(state.acceptsLocalInput)
+        XCTAssertFalse(state.keyboardVisible)
+    }
+
+    func testInactiveThenBackgroundReleasesFocusOnceEvenWithPhysicalKeyboard() {
+        var state = SessionDisplayState()
+        state.didLoadPage()
+        state.toggleImmersion()
+        XCTAssertFalse(state.keyboardVisible)
+        state.setSceneActive(false)
+        state.setSceneActive(false)
+        XCTAssertEqual(state.keyboardDismissals, 1)
+        XCTAssertFalse(state.acceptsLocalInput)
+        state.setSceneActive(true)
+        XCTAssertTrue(state.acceptsLocalInput)
+        XCTAssertFalse(state.keyboardVisible)
+        XCTAssertTrue(state.isImmersive)
+        XCTAssertEqual(state.phase, .pageLoaded)
+        XCTAssertEqual(state.reloadToken, 0)
+    }
+
+    func testPageFinishingInBackgroundCannotReopenLocalEditor() {
+        var state = SessionDisplayState()
+        state.setSceneActive(false)
+        state.didLoadPage()
+        state.keyboardChanged(visible: true)
+        XCTAssertFalse(state.acceptsLocalInput)
+        XCTAssertFalse(state.keyboardVisible)
+        state.setSceneActive(true)
+        XCTAssertTrue(state.acceptsLocalInput)
+        XCTAssertFalse(state.keyboardVisible)
+        state.keyboardChanged(visible: true)
+        XCTAssertTrue(state.keyboardVisible)
+        state.dismissLocalKeyboard()
+        state.keyboardChanged(visible: false)
+        XCTAssertFalse(state.keyboardVisible)
+        XCTAssertEqual(state.keyboardDismissals, 3)
+        XCTAssertEqual(state.reloadToken, 0)
+    }
+
     func testMainDocumentRejectsHTTPErrorNoContentAndUnsupportedResponse() {
         for status in [400, 401, 403, 404, 429, 500, 503, 599] {
             XCTAssertEqual(SessionPageIssue.response(isMainFrame: true, status: status,
