@@ -134,9 +134,42 @@ async function api(path, opts) {
   try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(0); } catch (e) {}   // V02 请求失败
   return { status: 0, ok: false, json: null, text: '', networkError: lastErr, timeout: !!(lastErr && lastErr.message === 'timeout') };
 }
+/* UX-KA 错误恢复文案分类（移植自 2.4.4 d7432ba）：先分清「怎么恢复」再给文案。
+   offline/timeout/network=查网络后重试；auth=重新登录；notfound=回列表；
+   conflict=刷新看最新状态；ratelimit=等一会儿；server=稍后再试；
+   business=服务端业务文案原样（校验/规则类，用户改输入即可）。 */
+function errKind(r) {
+  if (!r) return 'server';
+  const st = Number(r.status) || 0;
+  if (st === 0) return r.timeout ? 'timeout' : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
+  if (st === 401 || st === 403) return 'auth';
+  if (st === 404) return 'notfound';
+  if (st === 409) return 'conflict';
+  if (st === 429) return 'ratelimit';
+  if (st >= 500) return 'server';
+  return 'business';
+}
+const ERR_RECOVERY = {
+  offline: '当前网络已断开，请恢复网络后重新加载。您的登录状态不会因此丢失。',
+  timeout: '请求超时，服务器可能正忙或网络较慢，请稍后重新加载；已填写的内容不会因此丢失。',
+  network: '与服务器的连接出现问题，请检查网络后重新加载。您的登录状态不会因此丢失。',
+  auth: '登录状态已失效，请重新登录后再试。',
+  notfound: '要查看的内容不存在或已被删除，请返回列表重新选择。',
+  conflict: '状态已发生变化，请刷新查看最新状态后再操作，避免重复提交。',
+  ratelimit: '操作太频繁，请稍等一会儿再试。',
+  server: '服务暂时不可用，请稍后再试；若反复出现，可通过智能客服反馈。'
+};
 function apiErrText(r, fallback) {
-  if (r && r.json && (r.json.error || r.json.msg)) return r.json.error || r.json.msg;
-  return fallback || '服务暂时不可用，请稍后再试。';
+  const kind = errKind(r);
+  // 业务类（4xx 校验/规则）服务端文案最具体，原样用；其余分类给恢复指引，
+  // 调用方给了具体 fallback 时以它为首句、补恢复动作，不再只剩一句「失败」。
+  if (kind === 'business' && r && r.json && (r.json.error || r.json.msg)) return r.json.error || r.json.msg;
+  if (kind === 'auth' && fallback) return fallback;
+  // 3.0 适配：服务端给了具体错误文案（如锁服务 504「暂时无法连接这台电脑」）时保留原文再补恢复指引，不被通用文案吞掉
+  if (r && r.json && (r.json.error || r.json.msg)) { const t = r.json.error || r.json.msg; const h = ERR_RECOVERY[kind]; return (h && t.indexOf(h) < 0) ? t.replace(/。?$/, '。') + h : t; }
+  const hint = ERR_RECOVERY[kind];
+  if (fallback && hint && fallback.indexOf(hint) < 0) return fallback.replace(/。?$/, '。') + hint;
+  return hint || fallback || '服务暂时不可用，请稍后再试。';
 }
 async function lockApi(method, route, body) {
   const timeoutMs = LOCK_TIMEOUTS[route] || 15000;

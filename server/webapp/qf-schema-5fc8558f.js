@@ -157,6 +157,39 @@ const FUNC = [
   { icon: 'cart', label: '购买密钥', route: 'purchase' },
   { icon: 'award', label: '积分与福利', route: 'points' }
 ];
+/* UX-KA 路由注册表（移植自 2.4.4 d7432ba，3.0 改名 QF_ROUTES 避 qf-ui 局部 ROUTES）：
+   title→document.title；parent→导航高亮归属（详情页亮父级）与返回落点；
+   kw→顶栏搜索建议词；search=false 的详情/未登录页不进搜索建议。 */
+const QF_ROUTES = {
+  home:     { title: '首页', parent: null, kw: '首页 主页 概览' },
+  profile:  { title: '我的账户', parent: null, kw: '账户 个人资料 昵称 头像 账号 改密 密码 删除账户 注销' },
+  files:    { title: '我的文件', parent: null, kw: '文件 传输' },
+  friends:  { title: '好友', parent: null, kw: '好友 申请' },
+  forum:    { title: '论坛', parent: null, kw: '论坛 公告 通知 帖子 反馈' },
+  post:     { title: '帖子详情', parent: 'forum', search: false },
+  apikeys:  { title: 'API 密钥', parent: null, kw: 'api 密钥 key 接口' },
+  devices:  { title: '我的设备', parent: null, kw: '设备 电脑 远程 连接' },
+  device:   { title: '设备详情', parent: 'devices', search: false },
+  remote:   { title: '远程控制', parent: 'devices', search: false },
+  session:  { title: '远程会话', parent: 'devices', search: false },
+  chat:     { title: '聊天', parent: null, kw: '聊天 消息 私信' },
+  support:  { title: '智能客服', parent: null, kw: '客服 帮助 工单 忘记密码 人工' },
+  purchase: { title: '购买密钥', parent: null, kw: '购买 密钥 充值 续费 套餐' },
+  orders:   { title: '我的订单', parent: 'purchase', kw: '订单 支付 记录' },
+  points:   { title: '积分与福利', parent: null, kw: '积分 福利 签到 兑换' },
+  appeal:   { title: '申诉', parent: 'profile', kw: '申诉 解封 换绑' },
+  admin:    { title: '站长管理', parent: null, kw: '站长 管理 后台', adminOnly: true },
+  login:    { title: '登录', parent: null, search: false },
+  register: { title: '注册', parent: null, search: false },
+  gate:     { title: '账户状态', parent: null, search: false }
+};
+function routeMeta(name) { return QF_ROUTES[name] || { title: 'QFRemote', parent: null, search: false }; }
+function routeNavName(name) {   // 沿父级链找导航归属（防环）
+  let cur = name, seen = 0;
+  while (cur && routeMeta(cur).parent && seen++ < 8) cur = routeMeta(cur).parent;
+  return cur || name;
+}
+function applyRouteTitle(name) { try { document.title = routeMeta(name).title + ' · QFRemote 控制台'; } catch (e) {} }
 const BTABS = [
   { icon: 'home', label: '首页', route: 'home' },
   { icon: 'monitor', label: '设备', route: 'devices' },
@@ -205,7 +238,10 @@ const STAGE_TEXT = {
   'webapp-ready': '正在启动控制台…',
   'peer-connecting': '正在连接设备…',
   'video-ready': '正在建立画面通道…',
+  'iframe-load': '正在加载控制台页面…',
 };
+/* UX-28~30 连接阶段步序：文案带「第 n/7 步」，用户能判断卡在哪一步而非只见转圈。 */
+const STAGE_ORDER = ['resolving', 'preflight', 'iframe-attach', 'iframe-load', 'webapp-ready', 'peer-connecting', 'video-ready'];
 /* C §2.2 加载阶段（6 阶段，百分比由阶段权重计算，不手写假进度） */
 const QF_STAGE_ORDER = ['init', 'resolve', 'auth', 'channel', 'codec', 'firstframe'];
 const QF_STAGE_MAP = { preflight: 0, resolving: 1, 'iframe-attach': 0, 'iframe-load': 1, 'webapp-ready': 2, 'peer-connecting': 3, 'video-ready': 4 };

@@ -7,18 +7,32 @@
 /* G8-end */
 
 /* ---------------- 提示层（恒在最上层，z=100000） ---------------- */
+/* UX-61：减动效偏好判定——JS 平滑滚动与 CSS prefers-reduced-motion 同口径 */
+function uxReducedMotion() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+function uxScrollBehavior() { return uxReducedMotion() ? 'auto' : 'smooth'; }
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
   const kind = type || 'info';
-  // WEB244 e5d8f54 V06：重复提示合并、同时最多 3 条；容器 pointer-events:none 不挡底层控件（toast 本身保留点按关闭）
-  box.querySelectorAll('.toast').forEach(el => { if (el.textContent === String(msg) && el.dataset.kind === kind) { clearTimeout(el._toastTimer); el.remove(); } });
-  while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); }
+  // UX-KA：同文案同类型不再删旧建新，合并计数 ×N 并重置消失计时，避免连点刷屏闪烁
+  let dup = null;
+  box.querySelectorAll('.toast').forEach(el => { if (el.dataset.msg === String(msg) && el.dataset.kind === kind) dup = el; });
+  if (dup) {
+    const n = (Number(dup.dataset.count) || 1) + 1;
+    dup.dataset.count = String(n);
+    dup.textContent = String(msg) + '（×' + n + '）';
+    clearTimeout(dup._toastTimer);
+    dup.classList.remove('leaving');
+    box.appendChild(dup);   // 移到最新位置
+    dup._toastTimer = setTimeout(() => { dup.classList.add('leaving'); setTimeout(() => dup.remove(), 120); }, kind === 'err' ? 8000 : 4000);
+    return;
+  }
+  while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); } /* C §1.1：最多 3 条 */
   const t = document.createElement('div');
-  t.className = 'toast ' + kind; t.dataset.kind = kind; t.textContent = msg;
+  t.className = 'toast ' + kind; t.dataset.kind = kind; t.dataset.msg = String(msg); t.dataset.count = '1'; t.textContent = msg;
   t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
-  t.onclick = () => { clearTimeout(t._toastTimer); t.classList.add('leaving'); setTimeout(() => t.remove(), 120); };
+  t.onclick = () => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); };
   box.appendChild(t);
-  t._toastTimer = setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, kind === 'err' ? 8000 : 4000); /* V06：错误提示停留 8s，其余沿 3.0 的 4s */
+  t._toastTimer = setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, kind === 'err' ? 8000 : 4000); /* C §1.1：时长 4s（err 8s）；B §3.1：退出 D1/E-Q */
 }
 /* WEB244 e5d8f54 V02 服务状态：只认真实请求/探活结果，不把 navigator.onLine 当服务健康。
    unknown=尚未验证 / ok=最近请求到达服务 / bad=5xx 或请求失败 / offline=浏览器离线。
@@ -150,8 +164,10 @@ function deviceEmptyHtml(title, sub) {
     <p class="ev-meta">设备由站长分配或好友共享；被控端安装并上线后会出现在这里。</p>
     <div class="ev-actions"><button class="btn sm" data-go="purchase">购买密钥</button><button class="btn sm ghost" data-go="devices">重新加载</button></div></div>`;
 }
-function netFail(container, retryFn) {
-  container.innerHTML = stateBox('网络暂时不可用', '与服务器的连接出现问题，请检查网络后重新加载。您的登录状态不会因此丢失。', true);
+function netFail(container, retryFn, r) {
+  const kind = r ? errKind(r) : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
+  const title = kind === 'offline' ? '网络已断开' : (kind === 'timeout' ? '请求超时' : '网络暂时不可用');
+  container.innerHTML = stateBox(title, ERR_RECOVERY[kind] || ERR_RECOVERY.network, true);
   bindRetry(container, retryFn);
 }
 /* ===== P7-016 好友申请角标：模块级状态 ===== */
@@ -241,7 +257,7 @@ function _restoreNavState(keep) {
   }
 }
 function renderNavs() {
-  const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
+  const a = routeNavName(S.route.name);   // UX-KA 父级高亮走注册表（post→forum、orders→purchase 等）
   const _keepNav = _saveNavState();   // WEB244 7246e0d P3-4
   $('#sidebar').innerHTML =
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
@@ -469,16 +485,16 @@ function profileCardHtml(p) {
       <small id="pfDefaultNick">默认昵称：${esc(def)}</small>
       <small>未设置昵称时显示默认昵称（即登录账号名）。</small></span></div>
     <div class="profile-login"><span>登录账号名（不可修改，如需变更请联系官方客服）</span><b id="pfLoginName">${esc(p.username || '')}</b></div>
-    <div class="field"><label for="pfNick">昵称 <span class="pf-count"><span id="pfNickCount">0</span> / 20</span></label>
+    <div class="field"><label for="pfNick">昵称 <span class="pf-count"><span id="pfNickCount">${[...(p.nickname || '')].length}</span> / 20</span></label>
       <input id="pfNick" maxlength="20" value="${esc(p.nickname || '')}" placeholder="请输入昵称" autocomplete="off">
       <p class="hint">昵称最多 20 字；提交后经审核，通过即生效。</p></div>
-    <div id="pfNickOut"></div>
+    <div id="pfNickOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-nick-save">保存昵称</button><button class="btn sm grey" id="pf-nick-clear">清除昵称</button></div>
     <div class="field mt-18"><label for="pfAvatarFile">头像</label>
       <input id="pfAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="filepick">
       <label for="pfAvatarFile" class="btn sm ghost">选择图片</label><span id="pfAvatarName" class="filepick-name">尚未选择图片</span>
       <p class="hint">头像只支持 PNG、JPG、WebP 或 GIF 图片，大小不超过 200KB；超出时将先在本地压缩再上传。</p></div>
-    <div id="pfAvatarOut"></div>
+    <div id="pfAvatarOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-avatar-upload">上传头像</button><button class="btn sm grey" id="pf-avatar-del">删除头像</button></div>
   </div>`;
 }
