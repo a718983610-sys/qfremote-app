@@ -51,9 +51,9 @@ class QfAppHeader extends StatelessWidget {
             : null,
       ),
       padding: EdgeInsets.only(left: 12 + insets.left, right: 12 + insets.right, top: topInset),
-      child: SizedBox(
-        // A §3.3：顶栏高 56px＋状态栏。
-        height: 56,
+      child: ConstrainedBox(
+        // A §3.3：顶栏基准高 56px＋状态栏；大字号时随标题增高不截断（R01）。
+        constraints: const BoxConstraints(minHeight: 56),
         child: Row(
         children: [
           Container(
@@ -75,7 +75,7 @@ class QfAppHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               // A §3.3：标题 20/28/600；字重只用 400/500/600（A §2.2）。
               style: QfType.title20(p.toolbarText),
@@ -264,10 +264,10 @@ class QfPageHeader extends StatelessWidget {
       color: palette.toolbarColor,
       child: SafeArea(
         bottom: false,
-        child: SizedBox(
-          // A §3.3：顶栏高 56px＋状态栏；标题 20/28/600，1 行末省略；
-          // 返回/操作热区 48×48（IconButton 默认 48 命中区）。
-          height: 56,
+        child: ConstrainedBox(
+          // A §3.3：顶栏基准高 56px＋状态栏；大字号随标题增高（R01），
+          // 标题最多 2 行。返回/操作热区不小于 48（R02 防挤压见下）。
+          constraints: const BoxConstraints(minHeight: 56),
           child: Row(
             children: [
               IconButton(
@@ -276,25 +276,40 @@ class QfPageHeader extends StatelessWidget {
                     size: 20, color: p.toolbarIcon),
                 onPressed: onBack,
               ),
+              // R02：标题占剩余宽度的 2/3、右侧操作最多 1/3，
+              // 大字号/长操作文案不能把标题挤没。
               Expanded(
+                flex: 2,
                 child: Text(
                   title,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: QfType.title20(p.toolbarText),
                 ),
               ),
               if (rightText != null)
-                GestureDetector(
-                  onTap: onRightTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-                    child: Text(
-                      rightText!,
-                      // A1 定夺：右侧小字走 toolbarText 实色（与标题同 token）；
-                      // 旧实色白只在黑顶栏上成立，浅色白顶栏上会隐形。
-                      style: TextStyle(
-                          color: p.toolbarText, fontSize: QfScale.fs13),
+                Flexible(
+                  flex: 1,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onRightTap,
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 12),
+                        child: Text(
+                          rightText!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          // A1 定夺：右侧小字走 toolbarText 实色（与标题同 token）；
+                          // 旧实色白只在黑顶栏上成立，浅色白顶栏上会隐形。
+                          style: TextStyle(
+                              color: p.toolbarText, fontSize: QfScale.fs13),
+                        ),
+                      ),
                     ),
                   ),
                 ),

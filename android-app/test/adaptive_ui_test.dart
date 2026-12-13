@@ -85,6 +85,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('R01/R02 page header grows at 2x text and right action cannot squeeze title', (tester) async {
+    _setView(tester, const Size(320, 640));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: Column(children: [
+          QfPageHeader(
+            palette: QfPalette(QfThemeMode.light),
+            title: '隐私锁与设备管理设置',
+            rightText: '保存并同步全部设置',
+            onRightTap: () {},
+            onBack: () {},
+          ),
+          QfAppHeader(
+            palette: QfPalette(QfThemeMode.light),
+            title: '我的设备与连接状态',
+            probeColor: QfPalette.probeOk,
+            probeBusy: false,
+            hasUpdate: true,
+            showAdmin: true,
+            onProbeTap: () {},
+            onUpdateTap: () {},
+            onMenuAction: (_) {},
+          ),
+        ]),
+      ),
+    ))));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // R01: headers grow past the fixed 56dp baseline instead of clipping.
+    expect(tester.getSize(find.byType(QfPageHeader)).height, greaterThan(56));
+    expect(tester.getSize(find.byType(QfAppHeader)).height, greaterThan(56));
+    // R02: at 320dp/2x the title keeps at least the right action's width.
+    final titleWidth = tester.getSize(find.text('隐私锁与设备管理设置')).width;
+    final rightWidth = tester.getSize(find.text('保存并同步全部设置')).width;
+    expect(titleWidth, greaterThanOrEqualTo(rightWidth));
+  });
+
   testWidgets('status pill wraps in a constrained large-text layout', (tester) async {
     _setView(tester, const Size(320, 640));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
