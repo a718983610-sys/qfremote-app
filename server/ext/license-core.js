@@ -283,6 +283,22 @@ function createLicenseCore(opts) {
       }
     }
   }
+  // 站长绑定发放「发放并立即激活」（2026-12-13 方案A）：仅激活该账号名下
+  // 指定钥；已激活幂等、已收回/过期跳过不误激活。落盘并回生命周期与到期点。
+  function activateIssuedKey(username, keyId, now, meta) {
+    const k = state.keys[keyId];
+    if (!k || k.username !== username) return { ok: false, code: 'KEY_NOT_FOUND', lifecycle: null, expiresMs: null };
+    if (k.lifecycle === 'revoked' || k.lifecycle === 'expired') {
+      return { ok: false, code: 'KEY_NOT_ACTIVATABLE', lifecycle: k.lifecycle, expiresMs: k.expiresBaseMs ? effectiveExpiry(k, now) : null };
+    }
+    const was = k.lifecycle;
+    if (was === 'unactivated') {
+      activateKey(k, now);
+      appendLine(bansLog, { ev: 'key-admin-activated-on-issue', username, keyId: k.id, plan: k.plan, by: (meta && meta.actor) || 'owner-admin', at: now });
+      save();
+    }
+    return { ok: true, activated: was === 'unactivated', alreadyActivated: was === 'activated', lifecycle: k.lifecycle, expiresMs: k.expiresBaseMs ? effectiveExpiry(k, now) : null };
+  }
   // 「密钥已过期」提示带到期日期（裁决批①）：G5/L14 与粘贴领取过期分支共用
   function expiredText(k, now) {
     const exp = k && k.expiresBaseMs ? effectiveExpiry(k, now) : null;
@@ -665,8 +681,10 @@ function createLicenseCore(opts) {
   // payment-fraud} 且 revokedBanId===ban.id，本路 reason 不同且
   // revokedBanId 恒 null，任何现行解封/改判/申诉路径都碰不到。
   // 该钥名下 pending 转赠（含待领取）随钥死同步以 endTransfer 终结
-  // （与 expireTransfers 对死钥的终态同款）。不建封禁记录、不动账号
-  // 维试用窗（acct.trial）、不碰 keyStrHashes（退役串归档永不再生成）。
+  // （与 expireTransfers 对死钥的终态同款）。不建封禁记录、不碰
+  // keyStrHashes。2026-12-13 修复：收回同步结束账号维试用窗并清试用
+  // 槽，否则试用在期账号收回后仍可登录（站长实测）。Pro 为独立权益，
+  // 不随普通密钥收回清零，回执明示 proUntil 供站长核对。
   function reclaimAccountKeys(username, now, meta) {
     const acct = state.accounts[username];
     if (!acct) return { ok: false, code: 'ACCOUNT_NOT_FOUND', msg: '该账号没有许可记录，无需收回。' };
@@ -676,7 +694,8 @@ function createLicenseCore(opts) {
     lazyExpireKeys(username, now);
     expireDeadPausedKeys(username, now); // 暂停态死钥同批落账（门二复核 S1 整改）
     const targets = accountKeys(username).filter((k) => k.lifecycle === 'unactivated' || k.lifecycle === 'activated');
-    if (!targets.length) return { ok: false, code: 'NO_LIVE_KEYS', msg: '该账号名下没有可收回的密钥。' };
+    const trialWasActive = !!(acct.trial && acct.trial.expiresMs > now);
+    if (!targets.length && !trialWasActive) return { ok: false, code: 'NO_LIVE_KEYS', msg: '该账号名下没有可收回的密钥。' };
     const reclaimed = [];
     for (const k of targets) {
       const releasedSlots = { pc: slotCount(k, 'pc'), mobile: slotCount(k, 'mobile') };
@@ -703,9 +722,13 @@ function createLicenseCore(opts) {
     // 台账汇总释放数与回执同源（逐钥 releasedSlots 之和），兑现设计 §一
     // 「释放数写进回执与台账」（写码参与对照 C-05 采纳；§四清单已回填）。
     const releasedTotal = reclaimed.reduce((a, x) => ({ pc: a.pc + x.releasedSlots.pc, mobile: a.mobile + x.releasedSlots.mobile }), { pc: 0, mobile: 0 });
-    appendLine(bansLog, { ev: 'key-admin-reclaimed', username, keyIds: reclaimed.map((r) => r.keyId), plans: reclaimed.map((r) => r.plan), releasedSlots: releasedTotal, by: actor, at: now });
+    let trialEnded = false;
+    if (trialWasActive) { acct.trial.expiresMs = now; acct.trial.endedByReclaimAt = now; trialEnded = true; }
+    if (acct.trialSlots) acct.trialSlots = emptySlots();
+    const proUntil = (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil : null;
+    appendLine(bansLog, { ev: 'key-admin-reclaimed', username, keyIds: reclaimed.map((r) => r.keyId), plans: reclaimed.map((r) => r.plan), releasedSlots: releasedTotal, trialEnded, proUntil, by: actor, at: now });
     save();
-    return { ok: true, username, reclaimed };
+    return { ok: true, username, reclaimed, trialEnded, proUntil };
   }
   // 暂停态死钥落账：冻结/封禁的联动暂停（syncAccountLinkage）不先落到期，
   // 钥在名义到期之后才被暂停时，到期点滑动公式下其剩余恒 ≤0、永不复活；
@@ -2051,7 +2074,7 @@ function createLicenseCore(opts) {
     issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, grantPro, grantProDays, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
-    activateKey, primaryKeyOf, expiredText, remainTextForKey,
+    activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,
     rebindEligibility, rebindEligibilityByHash, executeRebind, executeRebindByHash,
     shadowLog, mirrorStats: () => mirrorPublishStats,
     getBan: (id) => state.bans.find((b) => b.id === id) || null,

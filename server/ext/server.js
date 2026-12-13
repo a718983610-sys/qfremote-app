@@ -3823,12 +3823,20 @@ const server = http.createServer(async (req, res) => {
           const g = lic.grantPurchase(username, plan, body.source, Date.now(), { actor: auth.user, orderId });
           if (g.alreadyPermanent) return sendJson(res, 400, { ok: false, code: 'ALREADY_PERMANENT', msg: '该账号已持有永久套餐，不可重复发放/购买永久档。' });
           const rec2 = g.key;
-          log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec2.id });
-          return sendJson(res, 200, { ok: true, msg: '密钥已发放到 ' + username + '（' + rec2.planName + '，来源：付费购买入账）。', keyId: rec2.id, maskedKey: licMaskKey(rec2.str) });
+          const act2 = body.activateNow === false ? null : lic.activateIssuedKey(username, rec2.id, Date.now(), { actor: auth.user });
+          const life2 = act2 ? act2.lifecycle : rec2.lifecycle;
+          const exp2 = act2 && act2.expiresMs ? '，计时至 ' + new Date(act2.expiresMs).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
+          const state2 = life2 === 'activated' ? '已发放并激活' + exp2 : (life2 === 'revoked' ? '已发放但因封禁处于已收回状态，未激活' : '已发放，未激活，用户兑换后起算');
+          log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec2.id, lifecycle: life2, activateNow: body.activateNow !== false });
+          return sendJson(res, 200, { ok: true, msg: '密钥' + state2 + '：' + username + '（' + rec2.planName + '，来源：付费购买入账）。', keyId: rec2.id, maskedKey: licMaskKey(rec2.str), lifecycle: life2, expiresMs: act2 ? act2.expiresMs : null });
         }
         const rec = lic.issueKey(username, plan, body.source, Date.now(), { actor: auth.user, orderId });
-        log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec.id });
-        return sendJson(res, 200, { ok: true, msg: '密钥已发放到 ' + username + '（' + rec.planName + '，来源：' + (body.source === 'paid' ? '付费购买入账' : (body.source === 'points' ? '积分兑换' : '免费发放')) + '）。', keyId: rec.id, maskedKey: licMaskKey(rec.str) });
+        const act = body.activateNow === false ? null : lic.activateIssuedKey(username, rec.id, Date.now(), { actor: auth.user });
+        const life = act ? act.lifecycle : rec.lifecycle;
+        const expTxt = act && act.expiresMs ? '，计时至 ' + new Date(act.expiresMs).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
+        const stateTxt = life === 'activated' ? '已发放并激活' + expTxt : (life === 'revoked' ? '已发放但因封禁处于已收回状态，未激活' : '已发放，未激活，用户兑换后起算');
+        log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec.id, lifecycle: life, activateNow: body.activateNow !== false });
+        return sendJson(res, 200, { ok: true, msg: '密钥' + stateTxt + '：' + username + '（' + rec.planName + '，来源：免费发放）。', keyId: rec.id, maskedKey: licMaskKey(rec.str), lifecycle: life, expiresMs: act ? act.expiresMs : null });
       }
       // ===== 许可：站长生成不绑账号钥串（站长 2026-10-26 13:54 令）=====
       // 与「给账号发放」分开：生成钥不绑任何账号，入许可台账为未激活，
@@ -3901,11 +3909,19 @@ const server = http.createServer(async (req, res) => {
         if (guard) return sendJson(res, 400, { ok: false, msg: guard });
         const r = lic.reclaimAccountKeys(username, Date.now(), { actor: auth.user });
         if (!r.ok) return sendJson(res, 400, { ok: false, code: r.code, msg: r.msg });
-        log({ ev: 'admin-reclaim-keys', target: username, keyIds: r.reclaimed.map((x) => x.keyId), by: auth.user });
+        // 2026-12-13 修复：收回同步强制下线已登录会话（同转赠口径），
+        // 否则已打开网页版继续可用。失败明示回执，不假报。
+        let forceLogoutExec = null;
+        try { forceLogoutExec = await executeClaimForceLogout(username); }
+        catch (e) { forceLogoutExec = { error: String((e && e.message) || e) }; log({ ev: 'admin-reclaim-force-logout-error', target: username, err: forceLogoutExec.error }); }
+        log({ ev: 'admin-reclaim-keys', target: username, keyIds: r.reclaimed.map((x) => x.keyId), trialEnded: !!r.trialEnded, forceLogoutExec, by: auth.user });
         // 回执带释放名额数：与台账 key-admin-reclaimed 的 releasedSlots 同源
         // （同为逐钥 releasedSlots 之和，C-05 口径），站长在回执即可核对。
         const relTot = r.reclaimed.reduce((a, x) => ({ pc: a.pc + ((x.releasedSlots && x.releasedSlots.pc) || 0), mobile: a.mobile + ((x.releasedSlots && x.releasedSlots.mobile) || 0) }), { pc: 0, mobile: 0 });
-        return sendJson(res, 200, { ok: true, msg: '已收回「' + username + '」名下的 ' + r.reclaimed.length + ' 把密钥，立即失效，账号回到未激活状态。释放设备名额：电脑 ' + relTot.pc + ' · 手机 ' + relTot.mobile + '。', reclaimed: r.reclaimed });
+        const flTxt = forceLogoutExec && !forceLogoutExec.error ? '已强制下线已登录会话。' : '注意：强制下线未成功（' + ((forceLogoutExec && forceLogoutExec.error) || '原因未明') + '），已登录会话可能仍可用，请重试收回或封禁。';
+        const trialTxt = r.trialEnded ? '试用已同步结束。' : '';
+        const proTxt = r.proUntil ? 'Pro 独立权益仍在（至 ' + new Date(r.proUntil).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) + '），未随普通密钥收回清零。' : '';
+        return sendJson(res, 200, { ok: true, msg: '已收回「' + username + '」名下的 ' + r.reclaimed.length + ' 把密钥，立即失效，账号回到未激活状态。' + trialTxt + flTxt + proTxt + '释放设备名额：电脑 ' + relTot.pc + ' · 手机 ' + relTot.mobile + '。', reclaimed: r.reclaimed, trialEnded: !!r.trialEnded, proUntil: r.proUntil || null, forceLogoutExec });
       }
       if (req.method === 'POST' && p === '/admin/api/license/review-decide') {
         const body = await readJsonBody(req);

@@ -116,7 +116,8 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <div class="row"><div class="who"><div class="meta">套餐</div><select id="lic-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
       <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="paid"> 付费购买入账（开通网页版）</label>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不开通网页版）</label></div>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不开通网页版）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="checkbox" id="lic-activate-now" checked> 发放并立即激活（默认勾选，发放即开始计时；取消则未激活、用户兑换后起算）</label></div>
     <button class="btn" id="lic-issue-btn" type="button">发放密钥</button></div>
     <div id="lic-keys"><p class="empty">正在加载许可概览…</p></div>
   </div>
@@ -699,8 +700,9 @@ $('lic-issue-btn').onclick = function(){
   var licSel = $('lic-plan');
   var licPlanLabel = plan;
   if (licSel && licSel.selectedIndex > -1 && licSel.options[licSel.selectedIndex]) licPlanLabel = licSel.options[licSel.selectedIndex].textContent;
-  showModal('发放密钥', '确定给「' + u + '」发放 ' + licPlanLabel + ' 密钥吗？来源：' + (src.value === 'paid' ? '付费购买入账（开通网页版）' : '免费发放（不开通网页版）') + '。', { okText: '确认发放', onOk: function(){
-    api('/admin/api/license/issue', { username: u, plan: plan, source: src.value }).then(function(r){ toast(r.msg || (r.ok ? '已发放。' : '发放未成功。')); if (r.ok) loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+  var actNow = $('lic-activate-now') ? $('lic-activate-now').checked : true;
+  showModal('发放密钥', '确定给「' + u + '」发放 ' + licPlanLabel + ' 密钥吗？来源：' + (src.value === 'paid' ? '付费购买入账（开通网页版）' : '免费发放（不开通网页版）') + '。' + (actNow ? '发放并立即激活，发放即开始计时。' : '不立即激活，用户兑换后起算。'), { okText: '确认发放', onOk: function(){
+    api('/admin/api/license/issue', { username: u, plan: plan, source: src.value, activateNow: actNow }).then(function(r){ toast(r.msg || (r.ok ? '已发放。' : '发放未成功。')); if (r.ok) loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
   }});
 };
 
