@@ -25,6 +25,9 @@ class QfBridge {
     }
   }
 
+  static Future<bool> setProIcon(bool pro) async =>
+      (await invoke<bool>('icon.setPro', {'pro': pro})) ?? false;
+
   // ---- screen（会话常亮）----
   static Future<bool> setKeepScreenOn(bool on) async {
     final r = await invoke<bool>('screen.setKeepScreenOn', {'on': on});

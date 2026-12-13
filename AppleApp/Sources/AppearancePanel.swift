@@ -7,6 +7,7 @@ import QFRemoteAppleCore
     enum Preference: String, CaseIterable { case system, light, dark }
     @Published var preference: Preference = .system
     @Published var wantsObsidian = false
+    @Published var themeId = "classic"
     @Published private(set) var iconIssue: String?
     private var switching = false
     private var intendedIcon: String?
@@ -51,6 +52,15 @@ struct AppearancePanel: View {
                 Text("随系统").tag(AppearancePresentation.Preference.system)
                 Text("浅色").tag(AppearancePresentation.Preference.light)
                 Text("深色").tag(AppearancePresentation.Preference.dark)
+            }
+            Picker("主题", selection: $appearance.themeId) {
+                ForEach(AppearancePolicy.catalog, id: \.id) { t in
+                    Text(t.pro ? "\(t.name)（Pro）" : t.name).tag(t.id)
+                }
+            }
+            .onChange(of: appearance.themeId) { id in
+                if !AppearancePolicy.allowsTheme(id, tier: isPro ? .pro : .standard) { appearance.themeId = "classic" }
+                else if let t = AppearancePolicy.catalog.first(where: { $0.id == id }) { appearance.preference = t.dark ? .dark : .light }
             }
             if isPro { Toggle("曜石配色", isOn: $appearance.wantsObsidian) }
             else { Text("曜石配色需要已核验的 Pro 权益。") }

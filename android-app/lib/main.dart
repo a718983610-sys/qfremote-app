@@ -454,6 +454,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 入口，不再显示空白占位；成功拉取后清掉。
   bool _meAuthDead = false;
   bool _licenseAuthDead = false;
+  bool _proActive = false;
   int _updateCheckRetries = 0; // B16：会话内更新检查失败重试（上限 3）
   Timer? _updateCheckRetryTimer;
   bool _gateRecheckDone = false; // B16：弱网放行后只重跑一次更新门
@@ -1281,6 +1282,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // ＋重新登录入口），不再只回 null 让调用方显示空白占位。
       final meResult = await _licenseService.fetchLicenseMeResult();
       final me = meResult.me;
+      if (me != null) _proActive = me.proActiveAt(DateTime.now().millisecondsSinceEpoch); unawaited(QfBridge.setProIcon(_proActive));
       if (!mounted || deviceGen != _deviceAccount.epoch) return;
       if (meResult.authDead ||
           _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
@@ -1417,6 +1419,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _recheckLicense() async {
     final result = await _licenseService.fetchLicenseMeResult();
     final me = result.me;
+    if (me != null) _proActive = me.proActiveAt(DateTime.now().millisecondsSinceEpoch); unawaited(QfBridge.setProIcon(_proActive));
     if (!mounted) return;
     // B7 返修：401/403 时明确报「登录已过期」，不再与网络失败混为一谈。
     if (result.authDead ||
@@ -4584,6 +4587,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _sessionFeedback.setScreenPreference(v);
           },
           currentVersion: _currentVersion,
+          isPro: _proActive,
           onThemeChoice: (choice) async {
             final settings = _settings;
             if (settings == null) return;

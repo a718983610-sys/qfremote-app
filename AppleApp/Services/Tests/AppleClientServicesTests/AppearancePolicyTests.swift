@@ -9,4 +9,10 @@ final class AppearancePolicyTests: XCTestCase {
         XCTAssertNil(AppearancePolicy.alternateIcon(for: .none, platformAllows: true))
         XCTAssertFalse(AppearancePolicy.allowsObsidian(for: .standard))
     }
+    func testCatalog() {
+        XCTAssertEqual(AppearancePolicy.catalog.count, 7)
+        XCTAssertFalse(AppearancePolicy.allowsTheme("custom", tier: .standard))
+        XCTAssertTrue(AppearancePolicy.allowsTheme("custom", tier: .pro))
+        XCTAssertTrue(AppearancePolicy.allowsTheme("classic", tier: .none))
+    }
 }

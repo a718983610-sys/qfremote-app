@@ -15,6 +15,7 @@ const kThemeCatalog = <(String, String, bool, bool)>[
   ('graphite', '石墨灰', true, false),
   ('pro-black-gold', 'Pro 黑金', true, true),
   ('pro-gold-night', 'Pro 金夜', true, true),
+  ('custom', 'Pro 自定义', true, true),
 ];
 
 
@@ -43,6 +44,7 @@ class SettingsPage extends StatefulWidget {
 
   /// 正式「退出登录」入口（追加十）：确认后走主框架手动退出收口。
   final VoidCallback onLogout;
+  final bool isPro;
 
   const SettingsPage({
     super.key,
@@ -59,6 +61,7 @@ class SettingsPage extends StatefulWidget {
     required this.onCheckUpdate,
     required this.onOpenTerms,
     required this.onLogout,
+    this.isPro = false,
   });
 
   @override
@@ -143,6 +146,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 for (final t in kThemeCatalog)
                   RadioListTile<String>(
+                    enabled: !t.$4 || widget.isPro,
                     value: t.$1,
                     title: Text(t.$4 ? '${t.$2}（Pro）' : t.$2,
                         style: TextStyle(color: p.onCard, fontSize: QfScale.fs15)),
@@ -154,6 +158,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (picked == null) return;
+    if (!widget.isPro && kThemeCatalog.any((t) => t.$1 == picked && t.$4)) return;
     final entry = kThemeCatalog.firstWhere((t) => t.$1 == picked);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('theme_id', picked);
