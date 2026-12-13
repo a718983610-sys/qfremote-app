@@ -34,3 +34,8 @@ test('modal body scrolls independently, actions wrap and short screens fall back
   assert.match(css, /\.card\{border-radius:var\(--r\)\}/);
   assert.match(css, /#toasts \.toast\{[^}]*overflow-wrap:anywhere/);
 });
+
+test('compact action groups and account popup do not inherit a tiny chip width', () => {
+  assert.match(css, /\.acctmenu\{[^}]*width:max-content;[^}]*min-width:min\(196px,calc\(100vw/);
+  assert.match(css, /\.row \.ops\{margin-left:0;min-width:0;max-width:100%\}/);
+});

@@ -8,6 +8,15 @@ import AppleClientServices
 /// 剪贴板回填须用户点按并确认覆盖，不静默写 UIPasteboard。
 struct SystemIntegrationPanel: View {
     @EnvironmentObject private var account: AccountPresentation
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var actionLayout: AnyLayout {
+        if widthClass != .regular || dynamicTypeSize.isAccessibilitySize {
+            return AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        }
+        return AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    }
     private let api = LiveTransferAPI()
 
     @State private var devices: [TransferDevice] = []
@@ -131,7 +140,7 @@ struct SystemIntegrationPanel: View {
             }
             TextField("要发送的文字", text: $clipboardDraft, axis: .vertical)
                 .lineLimit(2...5)
-            HStack {
+            actionLayout {
                 Button(busy ? "发送中…" : "发送文字到所选设备") { Task { await sendClipboard() } }
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty
                               || clipboardDraft.isEmpty)
@@ -166,9 +175,10 @@ struct SystemIntegrationPanel: View {
     private func inboxRow(_ item: TransferFileItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.isClipboard ? "剪贴板文字（\(item.filename)）" : item.filename)
+                .fixedSize(horizontal: false, vertical: true)
             Text("\(Self.sizeText(item.size)) · 来自 \(deviceName(for: item.fromNode)) · 接收到 \(deviceName(for: item.toNode))\(expiryText(item))")
                 .font(.footnote).foregroundStyle(.secondary)
-            HStack {
+            actionLayout {
                 if item.isClipboard {
                     Button("拉取到本机剪贴板") { Task { await pullClipboard(item) } }
                         .disabled(busy || loading || !loggedIn)

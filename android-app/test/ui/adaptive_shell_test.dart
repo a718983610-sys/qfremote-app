@@ -89,6 +89,26 @@ void main() {
   });
 
   group('QfAdaptiveShell 三档切态', () {
+    testWidgets('short landscape keeps rail scrollable', (tester) async {
+      await _pumpShell(tester, size: const Size(640, 260),
+        kind: QfLayoutKind.medium, form: QfPageForm.twoPane,
+        history: NavHistoryController());
+      expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).scrollable, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('large text grows the bottom bar without overflow', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+        MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+          child: Align(alignment: Alignment.bottomCenter, child: QfTabBar(
+            palette: _palette, active: AppSlot.home, onSelect: (_) {})))))));
+      expect(tester.getSize(find.byType(QfTabBar)).height, greaterThan(64));
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('compact 单栏：底部栏＋顶栏，内容占满余宽', (tester) async {
       await _pumpShell(
         tester,

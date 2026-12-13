@@ -123,6 +123,27 @@
   .linkbtn { appearance:none; background:none; border:none; cursor:pointer; font-family:inherit; font-size:13px; line-height:20px; color:var(--link); padding:8px 12px; min-height:36px; text-decoration:underline; text-decoration-color:var(--link-underline); }
   .linkbtn:hover { text-decoration-color:var(--link); }
   html[data-theme="dark"] #licBindInput, html[data-theme="dark"] #licClaimInput { border-color:var(--line) !important; }
+  /* Narrow Electron windows / effective viewport at high display scaling. */
+  .head .tt { min-width:0; overflow-wrap:anywhere; }
+  .head .x { flex:none; }
+  .row { gap:12px; }
+  .row .k, .keys .kk, .keys .kv { min-width:0; overflow-wrap:anywhere; }
+  .res, .upd .un { overflow-wrap:anywhere; }
+  #licBindInput, #licClaimInput { min-width:0; }
+  .license-input-row { flex-wrap:wrap; align-items:stretch; }
+  @media(max-width:420px) {
+    .head { padding:16px 12px 0; }
+    .card, .keys, .upd, details.fp { margin-left:12px; margin-right:12px; padding-left:12px; padding-right:12px; }
+    .chk { padding-left:12px; padding-right:12px; }
+    .res { margin-left:12px; margin-right:12px; }
+    .row { flex-wrap:wrap; align-items:flex-start; }
+    .row .v { max-width:100%; text-align:left; }
+    .license-input-row { flex-direction:column; }
+    #licBindInput, #licClaimInput { flex:none !important; width:100%; }
+    #licBindBtn, #licClaimBtn { width:100% !important; }
+    .urow { flex-wrap:wrap; }
+    .urow .btn { flex:1 1 100%; }
+  }
 </style>
 </head>
 <body>
@@ -168,14 +189,14 @@
   <div class="keys">
     <div id="licBindBlock">
     <div class="kr"><span class="kk" style="line-height:1.65;">输入密钥激活：把密钥粘贴到这里，绑定到本机（普通会员最多两台电脑与合计两台移动设备）。</span></div>
-    <div style="display:flex;gap:9px;padding:10px 0 4px;">
+    <div class="license-input-row" style="display:flex;gap:9px;padding:10px 0 4px;">
       <input id="licBindInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
       <button class="btn" id="licBindBtn" style="width:auto;height:36px;padding:0 18px;">绑定本机</button>
     </div>
     <div class="res" id="licBindOut" style="margin:6px 0 4px;text-align:left;"></div>
     </div>
     <div class="kr"><span class="kk" style="line-height:1.65;">领取转赠密钥：如有人向您转赠密钥，先在登录页点「查询密钥」，凭账号和密码核验后复制完整密钥串，再粘贴到这里领取。领取成功后密钥即转入您的账号，原主人一侧同时失效。</span></div>
-    <div style="display:flex;gap:9px;padding:10px 0 4px;">
+    <div class="license-input-row" style="display:flex;gap:9px;padding:10px 0 4px;">
       <input id="licClaimInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入 QFRemote 激活密钥" style="flex:1;box-sizing:border-box;font-family:inherit;font-size:14px;height:36px;padding:8px 12px;border-radius:var(--radius-1);border:1px solid var(--line);text-transform:uppercase;">
       <button class="btn" id="licClaimBtn" style="width:auto;height:36px;padding:0 18px;">领取密钥</button>
     </div>

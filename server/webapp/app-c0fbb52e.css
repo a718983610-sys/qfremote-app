@@ -935,7 +935,7 @@ table th:first-child,table td:first-child{white-space:normal}
 #modalRoot .mops .btn{max-width:100%;min-width:44px;min-height:44px;
   white-space:normal;overflow-wrap:anywhere}
 #modalRoot .modal[aria-busy="true"] .mops .btn:disabled{cursor:wait}
-.acctmenu{max-width:calc(100vw - var(--safe-l) - var(--safe-r) - var(--sp-6));min-width:min(196px,100%);overflow-wrap:anywhere}
+.acctmenu{box-sizing:border-box;width:max-content;max-width:calc(100vw - var(--safe-l) - var(--safe-r) - var(--sp-6));min-width:min(196px,calc(100vw - var(--safe-l) - var(--safe-r) - var(--sp-6)));overflow-wrap:anywhere}
 #toasts{bottom:calc(24px + var(--safe-b));right:calc(24px + var(--safe-r));
   max-width:calc(100vw - var(--safe-l) - var(--safe-r) - 48px)}
 #toasts .toast{box-sizing:border-box;max-width:100%;min-width:0;overflow-wrap:anywhere;
@@ -953,4 +953,12 @@ table th:first-child,table td:first-child{white-space:normal}
  #modalRoot .mbody{overflow:visible}
  #modalRoot .modal h3{margin-bottom:var(--sp-3)}
  #modalRoot .mops{margin-top:var(--sp-3)}
+}
+
+/* Compact account chip is not the width reference for its floating menu. */
+.acctmenu a>span,.acctmenu button>span{min-width:0;overflow-wrap:anywhere}
+.acctmenu a>svg,.acctmenu button>svg{flex-shrink:0}
+@media(max-width:400px){
+ .row .ops{margin-left:0;min-width:0;max-width:100%}
+ .row .ops .btn,.dev .ops .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }

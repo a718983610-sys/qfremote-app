@@ -39,7 +39,8 @@ class QfAppHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 顶栏向上覆盖状态栏区域（框架不再外包 SafeArea，顶栏自己吃顶部 inset）
-    final topInset = MediaQuery.of(context).padding.top;
+    final insets = MediaQuery.paddingOf(context);
+    final topInset = insets.top;
     final p = palette;
     return AnimatedContainer(
       duration: QfMotion.resolve(context, QfMotion.d1),
@@ -49,7 +50,7 @@ class QfAppHeader extends StatelessWidget {
             ? Border(bottom: BorderSide(color: palette.toolbarBorder))
             : null,
       ),
-      padding: EdgeInsets.only(left: 12, right: 12, top: topInset),
+      padding: EdgeInsets.only(left: 12 + insets.left, right: 12 + insets.right, top: topInset),
       child: SizedBox(
         // A §3.3：顶栏高 56px＋状态栏。
         height: 56,
@@ -170,16 +171,20 @@ class QfTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = palette;
     // 底部吃手势导航条 inset：标签内容不被压，底色带延伸到屏幕底边
-    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final insets = MediaQuery.paddingOf(context);
+    final bottomInset = insets.bottom;
+    // Keep the 64dp baseline; grow for system font scaling instead of clipping labels.
+    final extraHeight = (MediaQuery.textScalerOf(context).scale(12) - 12)
+        .clamp(0.0, double.infinity).toDouble() * 2;
     return Container(
       // A3 定夺：项高 64 固定 token；1px 顶边用 border 绘制，不占内容布局；
       // 内部 Column 居中，不再用 63+1 / 上下 6/7 拼魔数凑高。
-      height: QfScale.bottomTabItemHeight + bottomInset,
+      height: QfScale.bottomTabItemHeight + bottomInset + extraHeight,
       decoration: BoxDecoration(
         color: p.cardColor,
         border: Border(top: BorderSide(color: p.cardBorder)),
       ),
-      padding: EdgeInsets.only(bottom: bottomInset),
+      padding: EdgeInsets.only(bottom: bottomInset, left: insets.left, right: insets.right),
       child: Row(
         children: [
           _tab(AppSlot.home, Icons.home, Icons.home_outlined, '首页'),
@@ -221,6 +226,9 @@ class QfTabBar extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: QfType.label12(color,
                   w: selected ? FontWeight.w600 : FontWeight.w500),
             ),

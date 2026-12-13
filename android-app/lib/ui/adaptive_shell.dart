@@ -185,6 +185,7 @@ class _QfAdaptiveShellState extends State<QfAdaptiveShell> {
     final selectedIndex = _railSlots.indexOf(widget.active);
     return NavigationRail(
       extended: extended,
+      scrollable: true,
       selectedIndex: selectedIndex < 0 ? null : selectedIndex,
       onDestinationSelected: (index) =>
           widget.onSelect(_railSlots[index], recordHistory: true),

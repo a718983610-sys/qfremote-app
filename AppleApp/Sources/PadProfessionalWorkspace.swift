@@ -23,7 +23,13 @@ struct PadProfessionalWorkspace: View {
                         ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
                     }.pickerStyle(.segmented)
                     if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {
-                        HStack(alignment: .top) { slot(.a); slot(.b) }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top) {
+                                slot(.a).frame(minWidth: 220)
+                                slot(.b).frame(minWidth: 220)
+                            }
+                            VStack(alignment: .leading) { slot(.a); slot(.b) }
+                        }
                     } else {
                         VStack(alignment: .leading) { slot(.a); slot(.b) }
                     }
