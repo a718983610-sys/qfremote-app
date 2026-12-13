@@ -152,8 +152,12 @@ app.whenReady().then(async () => {
   assert.equal(await page.webContents.executeJavaScript('document.querySelector("#same").value'),'kept');
   assert.equal(navigations,0);assert.equal(ends,0);
   const second=await mount();
+  // BaseWindow teardown clears a WebContentsView's getter. Retain the native
+  // objects themselves so the test still verifies that closing destroyed both.
+  const pageContents=page.webContents, barContents=bar.webContents;
+  assert.ok(pageContents && barContents && !pageContents.isDestroyed() && !barContents.isDestroyed());
   second.close();
-  await until(()=>ends===1&&registry.size()===0&&second.isDestroyed()&&page.webContents.isDestroyed()&&bar.webContents.isDestroyed(),'native close and dispose once');
+  await until(()=>ends===1&&registry.size()===0&&second.isDestroyed()&&pageContents.isDestroyed()&&barContents.isDestroyed(),'native close and dispose once');
   assert.equal(result.networkAttempts,0);
   assert.equal(result.frames.length,2);
   assert.equal(result.tests.length,16);
