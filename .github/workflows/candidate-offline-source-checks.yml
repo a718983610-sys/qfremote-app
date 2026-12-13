@@ -1,0 +1,46 @@
+name: Candidate isolated source checks (not release acceptance)
+on:
+  push:
+    branches: [ci/laojiang-all-repo-20261213]
+permissions:
+  contents: read
+jobs:
+  offline-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - name: Install locked parser only (no project scripts)
+        working-directory: tools/ci/source-lint-deps
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Four offline source lints
+        shell: bash
+        run: |
+          export NODE_PATH="$GITHUB_WORKSPACE/tools/ci/source-lint-deps/node_modules"
+          for lint in no-colors no-cycles no-hardcoded-i18n versioned-assets; do
+            node "server/webapp/tests/lint-${lint}.mjs"
+          done
+      - name: Windows theme catalog (plain data, not installation)
+        run: node windows/test/theme-catalog-test.js
+      - name: Missing Windows receipt must be rejected (negative control only)
+        shell: bash
+        run: |
+          rc=0
+          env -i PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 tools/release/windows_receipt_gate.py >"$RUNNER_TEMP/negative.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/negative.log"
+          test "$rc" = 1
+          grep -Fx 'WINDOWS EVIDENCE BLOCKED: no matching independently pinned acceptance record' "$RUNNER_TEMP/negative.log"
+  apple-source-syntax:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - name: Swift syntax only (no product link, install or signing)
+        shell: bash
+        run: |
+          cd SwiftPackage/Sources/QFRemoteAppleRemoteCore
+          xcrun swiftc -frontend -parse RemoteVideoStreamSource.swift VideoStreamSource.swift

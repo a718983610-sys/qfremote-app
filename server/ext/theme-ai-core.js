@@ -148,7 +148,8 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now }) {
   }
   function pub(j) {
     if (!j) return null;
-    const { user, ...rest } = j;
+    // The uploaded source image is private worker input, never a public job field.
+    const { user, _image, ...rest } = j;
     return { ...rest, functionIcons: j.theme ? functionIconMap(j.theme.iconStyle) : undefined };
   }
   async function run(jobId) {

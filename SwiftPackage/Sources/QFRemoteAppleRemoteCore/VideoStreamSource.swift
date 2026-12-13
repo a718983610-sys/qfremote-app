@@ -99,14 +99,3 @@ public final class ReplayVideoStreamSource: VideoStreamSourceProtocol {
         return samples[index]
     }
 }
-
-/// 真实码流源骨架：将来真实被控端码流共用 SyntheticVideoStreamSource 的同一入口接口。
-/// 骨架候选、未经编译验证：本类只保留接口形状，不连接任何真实被控端、真实桥服务。
-public final class RemoteVideoStreamSource: VideoStreamSourceProtocol {
-    public let kind: VideoStreamKind = .remote
-    public init() {}
-    public func nextSample() -> VideoSample? {
-        // 未接线：真实码流源在 P47／真机阶段完成。
-        return nil
-    }
-}

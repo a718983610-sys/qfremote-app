@@ -9,6 +9,7 @@ const app = fs.readFileSync(path.join(dir, assets['app.js']), 'utf8');
 const ui = fs.readFileSync(path.join(dir, assets['qf-ui.js']), 'utf8');
 const runtime = fs.readFileSync(path.join(dir, assets['qf-runtime.js']), 'utf8');
 const css = fs.readFileSync(path.join(dir, assets['app.css']), 'utf8');
+const zh = JSON.parse(fs.readFileSync(path.join(dir, 'locales/zh-CN.json'), 'utf8'));
 const index = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 
 test('e5d D01-D06 drawer: sidenav scroll, reset, desktop ban, click close, focus', () => {
@@ -31,7 +32,8 @@ test('e5d V01-V07 display: search, svc state, acct menu, toast, bell', () => {
   assert.match(app, /请输入要搜索的功能/);
   assert.match(app, /function initTopSearch\(\)/); // d74 UX-KA 搜索建议取代 V01 单跳（精确/前缀在建议池排序内）
   assert.match(ui, /function noteSvcResult\(status\)/);
-  assert.match(ui, /服务状态未知/);
+  assert.ok(ui.includes("unknown: [t('service.unknown')"));
+  assert.equal(zh['service.unknown'], '服务状态未知');
   assert.match(runtime, /QFHooks\.noteSvcResult\(r\.status\)/);
   assert.match(runtime, /QFHooks\.noteSvcResult\(0\)/);
   assert.match(index, /online unknown" id="svcState" role="status"/);
@@ -59,7 +61,8 @@ test('e5d M01-M03 modal stack, async keep, escape topmost', () => {
   assert.match(ui, /const _modalStack = \[\]/);
   assert.match(ui, /aria-labelledby="modalTitle-\$\{id\}"/);
   assert.match(ui, /if \(r === false\) keep = true/);
-  assert.match(ui, /操作未完成，请核对后重试/);
+  assert.ok(ui.includes("toast(t('modal.failure'), 'err')"));
+  assert.equal(zh['modal.failure'], '操作未完成，请核对后重试。');
   assert.match(ui, /function closeAllModals\(\)/);
   assert.match(runtime, /QFHooks\.closeAllModals\(\)/);
   assert.match(app, /M03：一次 Escape 只关最上层/);

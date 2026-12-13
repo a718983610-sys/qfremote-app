@@ -10,11 +10,11 @@
  * （fail-closed：不生效、不落驳回行、回「系统繁忙，请稍后再试」，
  * 严禁文本管线冒充——QFClash B4 定版同款红线）。
  *
- * 配置：ai-config.json（与智能客服同一文件）{ enabled, timeoutMs,
+ * 配置：ai-config.json（与智能客服同一文件）{ enabled, imageModEnabled?, timeoutMs,
  * visionModel? }；钥文件 glm-api-key.txt（0600，只在服务器本机读，
  * 绝不进任何接口响应与日志）。路径可用 env 覆盖：
  * QFPROFILE_AI_CONFIG / QFPROFILE_GLM_KEY。visionModel 缺省
- * glm-4v-flash。
+ * glm-4v-flash。imageModEnabled 显式配置时独立裁决头像审核；旧配置缺此字段才沿用 enabled。
  */
 const fs = require('fs');
 
@@ -69,7 +69,13 @@ function createGlmImageModerator(opts) {
   return async function glmImageModerator({ bytes, mime }) {
     if (!fetchImpl) throw new Error('imagemod: no fetch available');
     const { cfg, key } = load();
+<<<<<<< HEAD
     if (!cfg || !require('./ai-switch').surfaceEnabled(cfg, 'imageMod') || !key) throw new Error('imagemod: ai channel disabled or key missing');
+=======
+    // 独立开关仅认布尔 true；显式关闭时不能被客服开关重新打开。
+    const enabled = cfg && (Object.hasOwn(cfg, 'imageModEnabled') ? cfg.imageModEnabled : cfg.enabled);
+    if (enabled !== true || !key) throw new Error('imagemod: image moderation disabled or key missing');
+>>>>>>> origin/ci/laojiang-all-repo-20261213
     const model = cfg.visionModel || DEFAULT_VISION_MODEL;
     const timeoutMs = Math.max(3000, Number(cfg.timeoutMs) || 12000);
     const ctrl = new AbortController();

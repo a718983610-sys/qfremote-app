@@ -16,6 +16,8 @@ def verify(m, files, goal):
   errors=[]
   if not isinstance(r,dict):
    out[name]={'status':'FAIL','reasons':['missing platform manifest']}; continue
+  # The distribution template requires removal of this marker, not falsifying its value.
+  if '_pending' in m or '_pending' in r:errors.append('pending template is not a finalized manifest')
   if r.get('version')!=goal:errors.append('version differs from pinned release target')
   n=r.get('size'); h=r.get('sha256'); url=r.get('url')
   if type(n) is not int or n<=0:errors.append('size must be a positive integer')
@@ -35,6 +37,8 @@ def verify(m, files, goal):
  return out
 def main():
  k=argparse.ArgumentParser();k.add_argument('manifest',type=Path);k.add_argument('--goal',required=True);k.add_argument('--windows',type=Path);k.add_argument('--android',type=Path)
- a=k.parse_args();j=json.loads(a.manifest.read_bytes());j=j.get('read',{}).get('selected_release_fields',j);o=verify(j,{'windows':a.windows,'android':a.android},a.goal)
+ a=k.parse_args();doc=json.loads(a.manifest.read_bytes());j=doc.get('read',{}).get('selected_release_fields',doc)
+ if '_pending' in doc:j={**j,'_pending':doc['_pending']}
+ o=verify(j,{'windows':a.windows,'android':a.android},a.goal)
  print(json.dumps(o,indent=2,ensure_ascii=False));return 0 if all(x['status']=='PASS_ARTIFACT_IDENTITY_ONLY' for x in o.values()) else 2
 if __name__=='__main__':raise SystemExit(main())
