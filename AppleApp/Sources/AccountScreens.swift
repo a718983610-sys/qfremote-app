@@ -63,6 +63,7 @@ struct AccountPanel: View {
     @State private var password = ""
     @State private var website = false
     @State private var showRegister = false
+    @State private var webDestination: AccountWebDestination?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -82,8 +83,16 @@ struct AccountPanel: View {
                     Button("注册新账号（注册即开通 3 天免费试用）") { showRegister = true }
                 }
             } else {
-                Text("NOT_IMPLEMENTED · 尚未配置原生登录接口，此构建不收集密码。").font(.footnote)
+                Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
+            ForEach(AccountWebDestination.allCases) { destination in
+                Button(destination.title) {
+                    password = ""
+                    webDestination = destination
+                }
+            }
+            Text("这些操作在 QFRemote 官方网页完成。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
+                .font(.footnote)
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
             Divider()
             PurchasePanel()
@@ -95,6 +104,15 @@ struct AccountPanel: View {
         }
         .sheet(isPresented: $website, onDismiss: { Task { await model.refresh() } }) {
             if let url = URL(string: "https://qfremote.top") { OfficialSafari(url: url) }
+        }
+        .sheet(item: $webDestination, onDismiss: {
+            if model.account != nil { Task { await model.refresh() } }
+        }) { destination in
+            if let url = destination.url {
+                OfficialSafari(url: url)
+            } else {
+                Text("暂时无法打开官方网页。")
+            }
         }
     }
 }

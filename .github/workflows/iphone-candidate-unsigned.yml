@@ -1,0 +1,66 @@
+name: iPhone isolated unsigned build
+on:
+  push:
+    branches: [ci/laojiang-iphone-build-check-20261213]
+permissions:
+  contents: read
+jobs:
+  unsigned-iphone:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Record candidate and toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/iphone-evidence"
+          {
+            git rev-parse HEAD
+            xcodebuild -version
+            swift --version
+            python3 AppleApp/Distribution/check_apple_version.py
+          } 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/identity.log"
+      - name: Official web link contract
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test --package-path AppleApp/Services --filter AccountWebDestinationTests 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/account-links.log"
+      - name: Build unsigned iOS simulator app
+        id: simulator
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/iphone-simulator" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/simulator-build.log"
+      - name: Archive unsigned iOS device app
+        if: ${{ always() && steps.simulator.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/QFRemoteApple.xcarchive" SKIP_INSTALL=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/device-archive.log"
+          mkdir -p "$RUNNER_TEMP/iphone-package/Payload"
+          ditto "$RUNNER_TEMP/QFRemoteApple.xcarchive/Products/Applications/QFRemoteApple.app" "$RUNNER_TEMP/iphone-package/Payload/QFRemoteApple.app"
+          cd "$RUNNER_TEMP/iphone-package"
+          ditto -c -k --norsrc --keepParent Payload QFRemoteApple-unsigned.ipa
+          python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/measure_unsigned_ipa.py" QFRemoteApple-unsigned.ipa . "$GITHUB_SHA"
+          mv QFRemoteApple-unsigned.ipa ipa-metadata.json "$RUNNER_TEMP/iphone-evidence/"
+      - name: Upload build logs and unsigned candidate if created
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: iphone-unsigned-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/iphone-evidence/
+          if-no-files-found: error
