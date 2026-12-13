@@ -148,7 +148,7 @@ await test('T6-REVOKED-DURING-RECONNECT', 'T6', () => fixture(async f => {
 await test('MCP-TOOLS-SHARE-CREDENTIAL-GATE', 'MCP', () => fixture(async f => {
   const call = (id, method, params, token) => f.request('POST', '/mcp', { jsonrpc: '2.0', id, method, params }, token);
   eq((await call(1, 'initialize', {})).value.result.protocolVersion, '2025-03-26');
-  const list = (await call(2, 'tools/list', {})).value.result.tools; eq(list.length, 8); eq(list, TOOLS);
+  const list = (await call(2, 'tools/list', {})).value.result.tools; eq(list.length, 11) // 补改线3 新增 drag/clipboard_set/clipboard_get 三工具; eq(list, TOOLS);
   const invalid = await call(3, 'tools/call', { name: 'computer_connect', arguments: { deviceId: 'synthetic-device' } }, null); eq(invalid.value.error.message, 'CREDENTIAL_MISSING');
   const sid = (await call(4, 'tools/call', { name: 'computer_connect', arguments: { deviceId: 'synthetic-device' } })).value.result.structuredContent.sessionId; ok(sid);
   const r = await call(5, 'tools/call', { name: 'computer_input', arguments: { sessionId: sid, requestId: 'mcp-input', arguments: { text: 'MCP synthetic' } } }); eq(r.value.result.structuredContent.state, 'EFFECT_VERIFIED'); eq(r.value.result.isError, false);
