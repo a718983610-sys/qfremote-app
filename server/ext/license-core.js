@@ -1241,6 +1241,13 @@ function createLicenseCore(opts) {
   // 永久 Pro 生效期间限期余额暂停保全（会员合同第三章）：只记 retained
   // 流水、不推进 proUntil；永久撤销时按保全剩余恢复（见 revokePermanentPro）。
   function grantProDays(username, days, source, now, meta) {
+    // 与 issueWelfareKey 同款回滚边界：save() 抛错时内存不留未落盘权益，
+    // 避免上层退分后内存里 Pro 仍生效、重启后又消失的账实不一致。
+    const snapshot = structuredClone(state);
+    try { return grantProDaysInner(username, days, source, now, meta); }
+    catch (e) { state = snapshot; throw e; }
+  }
+  function grantProDaysInner(username, days, source, now, meta) {
     if (!Number.isFinite(days) || days <= 0) throw new Error('bad-pro-days');
     ensureAccount(username, now, {});
     const acct = state.accounts[username];
@@ -1277,6 +1284,15 @@ function createLicenseCore(opts) {
     const plan = PLANS[planId];
     if (!plan || !plan.pro) throw new Error('bad-pro-plan');
     return grantProDays(username, plan.days, source, now, Object.assign({}, meta, { plan: planId }));
+  }
+  // 积分兑换 Pro 的权威回查：按 welfareId（即发放时 redemptionId）查 proGrants。
+  function lookupProGrant(username, id) {
+    const acct = state.accounts[username];
+    const grants = (acct && Array.isArray(acct.proGrants)) ? acct.proGrants.filter((g) => g.id === id) : [];
+    if (grants.length > 1) throw new Error('pro grant has conflicting records');
+    if (!grants.length) return null;
+    const g = grants[0];
+    return { id: g.id, welfareRedemptionId: g.id, username, plan: g.plan || null, days: g.days, source: g.source, proUntil: g.proUntil ?? null, retained: !!g.retained };
   }
   // 永久 Pro 发放（活动领取/管理员合法授予）：手动领取路径调用，不自动发放。
   // 幂等：已有有效永久 Pro 直接回 duplicated；限期剩余保全待撤销时恢复。
@@ -2101,7 +2117,7 @@ function createLicenseCore(opts) {
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
     issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
-    grantPurchase, grantPro, grantProDays, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
+    grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,
     rebindEligibility, rebindEligibilityByHash, executeRebind, executeRebindByHash,
     shadowLog, mirrorStats: () => mirrorPublishStats,
