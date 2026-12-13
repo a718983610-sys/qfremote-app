@@ -847,16 +847,12 @@ function createLicenseCore(opts) {
     if (ctx.channel === 'web') {
       const paidValid = gateKeys.some((k) => k.source === 'paid');
       if (paidValid) return Object.assign(base, { allow: true, code: 'OK' });
-      // 2026-10-28 站长令：撤销「试用期不能用网页版」——试用在期账号可登录网页版控制台。
-      // 判据与 software 完全同口径：只认账号试用窗 acct.trial.expiresMs > now，
-      // 不看试用钥的 lifecycle/source；返回形状也与两渠道一致（allow/trial/trialExpiresMs）。
-      // 位置：必须排在 pendingKeys(G1) 与 expiredDaily(G5) 之前，与 software 分支的
-      // 「gateKeys → 试用 → pendingKeys → expiredDaily → expiredTrial」顺序对齐；否则
-      // 试用期内买了钥但未激活的用户会被 G1 拦在网页版外（软件端却可用）。此处放行依据是
-      // 试用窗，不是未激活钥，不与 DS-R01「门控只认已激活钥」冲突。
-      // 红线校验：封禁门在上方渠道分支之前，未移动；免费来源钥/积分兑换钥本身不产生放行
-      // （无试用窗即落到下方 G4）；试用到期照旧硬拦（见下方 G2 落点）。
-      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
+      // 最新口径（详版 M-L51/55，2026-12-13 翻门）：试用 3 天仅 Win/Android，
+      // 网页版远控须真实付费权益；2026-10-28 试用网页放行旧令明确废止。
+      // 试用在期走 G4「网页版尚未开通」（非 G2 试用已到期）；积分 Pro/免费
+      // 来源钥不计真实付费，同样不满足 Web 资格。存量试用网页登录上线后
+      // 将被拦，属预期翻门（回滚=恢复本段试用放行 + webEnabled 试用项）。
+      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: false, code: 'G4', msgCode: 'L13', trial: true, trialExpiresMs: acct.trial.expiresMs });
       if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
       if (expiredDaily && !gateKeys.length) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
       // 红线（试用到期照旧硬拦）落点单列 G2：G4 文案已改为只针对免费来源钥
@@ -2011,10 +2007,8 @@ function createLicenseCore(opts) {
     // DS-R01 P0 修复：网页开通只认已激活付费钥（未激活付费钥不再开通网页版，
     // 与 evaluate web 渠道同口径；原实现用 activeKeys 含未激活钥，与门控同漏）。
     const validPaid = activeKeys(username, now).some((k) => k.source === 'paid' && k.lifecycle === 'activated');
-    // 2026-10-28 站长令：试用在期同样开通网页版。判据与 evaluate web 分支逐字同口径
-    // （acct.trial.expiresMs > now），使 SPA 状态行、服务端首页 licWeb/TrialBar、
-    // 智能客服状态答复与实际可登录一致。acct 可能为空，故先判空。
-    const trialInPeriod = !!(acct && acct.trial && acct.trial.expiresMs > now);
+    // 最新口径（M-L51/55 翻门）：试用不开通网页版，webEnabled 只认真实付费，
+    // 与 evaluate web 分支同口径，避免状态行/客服答复与实际可登录不一致。
     // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
     // 只读账号上可能已有的 proUntil/proExpiresMs/proActive 字段，不写账、不改计费；
     // 无字段/已过期一律 proActive=false（过期降级标准图标）。普通 2+2、Pro 不限（null=UNLIMITED）。
@@ -2031,11 +2025,9 @@ function createLicenseCore(opts) {
         ? { pc: slotCount(primary, 'pc'), mobile: slotCount(primary, 'mobile'), pcUsed: slotCount(primary, 'pc'), pcMax: entitlement.pcMax, mobileUsed: slotCount(primary, 'mobile'), mobileMax: entitlement.mobileMax }
         : { pc: 0, mobile: 0, pcUsed: 0, pcMax: entitlement.pcMax, mobileUsed: 0, mobileMax: entitlement.mobileMax },
       everBanned: !!(primary && primary.everBanned),
-      webEnabled: validPaid || trialInPeriod,
-      // 网页版开通依据：'paid' 已激活付费钥、'trial' 账号试用在期、null 未开通。
-      // 供展示/客服文案区分「付费开通」与「试用期内开通」；旧消费端忽略即可。
-      // 许可镜像（writeMirror）主循环与封禁补齐已同步纳入此字段，消费端可读取。
-      webBy: validPaid ? 'paid' : (trialInPeriod ? 'trial' : null),
+      webEnabled: validPaid,
+      // 网页版开通依据：'paid' 已激活付费钥、null 未开通（试用不算）。
+      webBy: validPaid ? 'paid' : null,
       trialExpiresMs: acct && acct.trial ? acct.trial.expiresMs : null,
       keyExpiresMs: primary && primary.expiresBaseMs ? effectiveExpiry(primary, now) : null,
       activeBan: activeBanRec ? { code: activeBanRec.code, permanent: !!activeBanRec.permanent, endsAt: activeBanRec.endsAt, id: activeBanRec.id } : null,
