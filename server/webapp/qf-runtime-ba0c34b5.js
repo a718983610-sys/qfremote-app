@@ -120,6 +120,7 @@ async function api(path, opts) {
     if (ctl) { init.signal = ctl.signal; timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, timeoutMs); }
     try {
       const r = await fetch(path, init);
+      try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(r.status); } catch (e) {}   // WEB244 e5d8f54 V02 真实请求结果驱动服务状态
       const text = await r.text();
       let json = null; try { json = JSON.parse(text); } catch (e) { /* 非 JSON 响应按文本处理 */ }
       return { status: r.status, ok: r.ok, json, text };
@@ -130,6 +131,7 @@ async function api(path, opts) {
       if (timer) clearTimeout(timer);
     }
   }
+  try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(0); } catch (e) {}   // V02 请求失败
   return { status: 0, ok: false, json: null, text: '', networkError: lastErr, timeout: !!(lastErr && lastErr.message === 'timeout') };
 }
 function apiErrText(r, fallback) {
@@ -302,6 +304,8 @@ const BanLock = {
     this.data = ban || null;
     try { QFHooks.teardownSession(true); } catch (e) {}
     try { closeModal(); } catch (e) {}
+    try { if (QFHooks.closeAllModals) QFHooks.closeAllModals(); } catch (e) {}   // WEB244 e5d8f54 M02 锁定清全部弹窗层
+    try { if (QFHooks.resetNavOverlays) QFHooks.resetNavOverlays(); } catch (e) {}   // D02 锁定转换复位导航浮层
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
     this.paint();
     this.startTimer();
@@ -316,6 +320,8 @@ const BanLock = {
     S.auth = 'out'; S.user = null; S.displayName = ''; S.stats = null; S.license = null; S.points = null; S.isAdmin = false; try { clearMyProfile(); closeModal(); badgeEpoch++; setFriendBadge(-1); } catch (e) {} // DS-R24 B3
     try { Cache.clear(); } catch (e) {}
     try { QFHooks.invalidateNodeMap(); } catch (e) {} // W1-2：会话结束即清设备映射缓存，防换账号残留上一账号设备清单
+    try { if (QFHooks.closeAllModals) QFHooks.closeAllModals(); } catch (e) {}   // M02 会话结束清全部弹窗层
+    try { if (QFHooks.resetNavOverlays) QFHooks.resetNavOverlays(); } catch (e) {}   // D02 会话结束复位导航浮层
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
     this.paint();
   },

@@ -158,6 +158,7 @@ async function fetchNodeMap(opts) {
 function invalidateNodeMap() { nodeMapCache = null; nodeMapGen++; nodeMapInflight = null; nodeMapSlowInflight = null; nodeMapSlowDeferred = false; }
 
 function clearAccountData() {
+  try { resetNavOverlays(); } catch (e) {}   // WEB244 e5d8f54 D02 身份清理先复位抽屉/账户菜单
   renderSeq++;
   S.displayName = ''; S.isAdmin = false; S.license = null; S.points = null; S.stats = null; S.forumReady = false;
   clearMyProfile();
@@ -414,7 +415,15 @@ async function doLogout() {
     });
   });
 }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setDrawer(false); closeAcctMenu(); closeModal(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  // WEB244 e5d8f54 M03：一次 Escape 只关最上层。弹窗 > 账户菜单 > 抽屉；会话浮层打开时交会话监听处理。
+  if (_modalStack.length) { e.preventDefault(); e.stopImmediatePropagation(); closeModal(); return; }
+  if (typeof Sess !== 'undefined' && Sess.active && Sess._anySheetOpen && Sess._anySheetOpen()) return;
+  const m = $('#acctMenu');
+  if (m && m.classList.contains('open')) { e.preventDefault(); closeAcctMenu(); return; }
+  if (drawerOpen) { e.preventDefault(); setDrawer(false); }
+});
 
 /* ---------------- 路由（同框切换，不整页刷新） ---------------- */
 const Views = {};
@@ -458,7 +467,7 @@ async function render() {
   view.innerHTML = '';
   try { await fn(view, S.route.param, seq); }
   catch (e) { if (seq === renderSeq) view.innerHTML = stateBox('页面加载失败', '页面组件出现异常，请重新加载。', true), bindRetry(view, render); }
-  window.scrollTo(0, 0);
+  if (seq === renderSeq) window.scrollTo(0, 0); // WEB244 e5d8f54 R02：旧路由迟到完成不得重置新页面滚动
   refreshFriendBadge(false).catch(() => {});
 }
 window.addEventListener('hashchange', render);
@@ -480,6 +489,7 @@ function showShell() {
   // 不留空白页。
   if (S._manualLogout || ManualLogout.is()) { showAuth('login', { notice: '您已退出登录。' }); return; }
   if (S.auth === 'in' && presentRestricted(S.license)) return;
+  resetNavOverlays();   // WEB244 e5d8f54 D02 进壳恒从抽屉关闭开始
   $('#authRoot').hidden = true;
   $('#shellRoot').hidden = false;
   var _bf = document.getElementById('bootFail'); if (_bf) _bf.style.display = 'none';   // W4-2 启动兜底隐藏（内联脚本被拦截时的双保险）
@@ -488,6 +498,7 @@ function showShell() {
   startSessionPreheat();   // 登录即预热引擎源（phase-0 E8 承重项，会话打开时收编加速）
 }
 function showAuth(kind, extra) {
+  resetNavOverlays();   // WEB244 e5d8f54 D02 壳隐藏即复位抽屉/遮罩/body 类/焦点状态
   $('#shellRoot').hidden = true;
   const root = $('#authRoot');
   root.hidden = false;
@@ -787,7 +798,10 @@ Views.register = function (root) {
 };
 
 /* ================= 首页（登录落点，#32） ================= */
-Views.home = async function (view) {
+Views.home = async function (view, param, seq) {
+  // WEB244 e5d8f54 R04：未加载/失败与真实未激活、真实空分开；缓存壳阶段不闪现确定状态
+  const licKnown = !!S.license;
+  const statsKnown = !!S.stats;
   const lic = S.license || {};
   const name = esc(S.displayName || S.user || '');
   view.innerHTML = `
@@ -810,6 +824,8 @@ Views.home = async function (view) {
     else if (!trial && lic.keyExpiresMs) entries = '<button class="btn sm ghost" data-go="purchase">购买叠加</button>';
     else entries = '<button class="btn sm" data-go="profile">输入密钥激活</button> <button class="btn sm ghost" data-go="purchase">购买密钥</button>';
     licBox.innerHTML = `<div class="note ${trial ? 'blue' : 'ok'}"><b>${esc(lic.planName || '已激活')}</b> · ${esc(stateTxt)}${lic.remainText ? ' · ' + esc(lic.remainText) : (lic.keyExpiresMs ? ' · 到期：' + fmtDate(lic.keyExpiresMs) : '')}${lic.webEnabled ? '' : ' · 网页版购买付费密钥后开通'}${entries ? `<span class="note-ops">${entries}</span>` : ''}</div>`;
+  } else if (!licKnown) {
+    licBox.innerHTML = `<div class="note blue"><b>权益状态确认中</b>　正在向服务器确认您的套餐与激活状态，确认完成前不显示确定结论。<span class="note-ops"><button class="btn sm ghost" id="homeRetry">重新确认</button></span></div>`;
   } else {
     licBox.innerHTML = `<div class="note warn"><b>尚未激活</b>　输入密钥激活后即可使用全部功能；没有密钥可以购买，或用积分兑换。<span class="note-ops"><button class="btn sm" data-go="profile">输入密钥激活</button><button class="btn sm ghost" data-go="purchase">购买密钥</button></span></div>`;
   }
@@ -819,24 +835,37 @@ Views.home = async function (view) {
   const sec = $('#homeSec', view);
   const last = S.stats && S.stats.lastLoginMs ? fmtDate(S.stats.lastLoginMs) : '—';
   sec.innerHTML =
-    rowHtml('shield', '账号状态', (lic.displayStatus || '正常') + (lic.everBanned ? ' · 该密钥曾被封禁（已恢复）' : ''), 'profile') +
+    rowHtml('shield', '账号状态', (!licKnown ? '状态确认中' : (lic.displayStatus || '正常')) + (lic.everBanned ? ' · 该密钥曾被封禁（已恢复）' : ''), 'profile') +
     rowHtml('lock', '更改密码', '在「我的 · 账号与安全」中修改', 'profile') +
     rowHtml('file', '最近登录', last + ' · 本设备', 'profile');
   // 设备
   const devBox = $('#homeDev', view);
   const devs = (S.stats && S.stats.devices) || [];
-  devBox.innerHTML = devs.length ? devs.map(d => devRowHtml(d)).join('') + `<button class="txtlink cardmore" data-go="devices">查看全部设备</button>`
-    : deviceEmptyHtml('未添加设备', '未添加设备。被控端安装并上线后会出现在这里。');
+  devBox.innerHTML = !statsKnown
+    ? `<div class="statebox"><b>设备状态确认中</b><p>正在确认您的设备列表，确认完成前不显示暂无设备。</p></div>`
+    : (devs.length ? devs.map(d => devRowHtml(d)).join('') + `<button class="txtlink cardmore" data-go="devices">查看全部设备</button>`
+    : deviceEmptyHtml('未添加设备', '未添加设备。被控端安装并上线后会出现在这里。'));
   // 付费与激活
   const pay = $('#homePay', view);
   const pts = S.points && (S.points.balance != null ? S.points.balance : (S.points.points != null ? S.points.points : null));
   pay.innerHTML =
-    rowHtml('key', '我的密钥', lic.hasKey ? ((lic.planName || '') + ' · ' + (lic.maskedKey || '')) : '尚未激活', 'profile') +
+    rowHtml('key', '我的密钥', !licKnown ? '状态确认中' : (lic.hasKey ? (esc(lic.planName || '') + ' · ' + esc(lic.maskedKey || '')) : '尚未激活'), 'profile') +
     rowHtml('cart', '购买密钥', '1 日 2 元 / 7 日 6 元 / 30 日 9.9 元 / 永久 18 元', 'purchase') +
-    rowHtml('monitor', '设备名额', `电脑 ${lic.slots ? (Number(lic.slots.pc) || 0) : 0} / ${slotMaxText(lic.slots,'pcMax')} · 手机 ${lic.slots ? (Number(lic.slots.mobile) || 0) : 0} / ${slotMaxText(lic.slots,'mobileMax')} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
+    rowHtml('monitor', '设备名额', !licKnown ? '名额确认中' : `电脑 ${lic.slots ? Number(lic.slots.pc) || 0 : 0} / ${slotMaxText(lic.slots,'pcMax')} · 手机 ${lic.slots ? Number(lic.slots.mobile) || 0 : 0} / ${slotMaxText(lic.slots,'mobileMax')} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
     rowHtml('award', '积分与福利', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   bindDevRows(view);
+  if (!licKnown || !statsKnown) {
+    const retry = $('#homeRetry', view);
+    const refresh = () => {
+      const hadLic = !!S.license, hadStats = !!S.stats;
+      checkSession(true, { force: true }).then(() => {
+        if ((seq == null || seq === renderSeq) && S.route.name === 'home' && ((!hadLic && S.license) || (!hadStats && S.stats))) render();
+      }).catch(() => {});
+    };
+    if (retry) retry.onclick = refresh;
+    refresh();
+  }
 };
 function devRowHtml(d) {
   /* 2.4.0 数据携带解析：渲染时能查到节点 id 就直接盖进按钮（data-nodeid），
@@ -4432,10 +4461,13 @@ window.qfShellUnlock = async function (password) {
 };
 
 /* ================= 聊天（会话列表与对话区均为控制台原生组件） ================= */
-Views.chat = async function (view) {
+Views.chat = async function (view, param, seq) {
   /* DS-R07/S3 补修：挂载前先同步当前控制台身份（他标签切号时本页 S.user 可能尚未更新），
      把「本页尚未检出切号」的旧票窗口压到近零；同步后若已被踢/锁定则不再挂载。 */
+  const chatGen = S.sessGen;
   await checkSession(true).catch(() => {});
+  // WEB244 e5d8f54 R01：迟到回包不得覆盖新路由/新身份
+  if ((seq != null && seq !== renderSeq) || S.route.name !== 'chat' || chatGen !== S.sessGen) return;
   if (BanLock.active() || !S.auth) {
     /* F-03：提前返回前先给提示——render() 已清空视图，不写内容会留空白页。 */
     view.innerHTML = '<h1 class="pt">聊天</h1><div class="statebox"><b>聊天暂时无法打开</b><p>请先登录账号；如账号被锁定或会话已结束，请稍后再试。</p></div>';
@@ -4459,7 +4491,7 @@ Views.chat = async function (view) {
     const mySeq = ++paintSeq;
     if (!view.isConnected) return;
     const r = await chatApi('/chat/api/friends');
-    if (!view.isConnected || mySeq !== paintSeq) return;
+    if (!view.isConnected || mySeq !== paintSeq || (seq != null && seq !== renderSeq) || S.route.name !== 'chat') return; // R01
     if (r.status === 200 && r.json) {
       const arr = (r.json.peers && r.json.peers.length) ? r.json.peers : (r.json.friends || r.json.list || (Array.isArray(r.json) ? r.json : []));
       const meta = CH.convMeta || {};
@@ -4505,7 +4537,9 @@ Views.chat = async function (view) {
 
 /* ================= 论坛 ================= */
 let forumBoard = null;
-Views.forum = async function (view) {
+let forumPaintSeq = 0;
+Views.forum = async function (view, param, seq) {
+  const alive = () => (seq == null || seq === renderSeq) && S.route.name === 'forum' && view.isConnected; // WEB244 e5d8f54 R03
   view.innerHTML = `<h1 class="pt">论坛</h1><p class="psub">使用求助、建议与反馈、官方公告。游客可浏览，登录后发帖；公告帖可评论。</p>
     <div class="tabs" id="foTabs"><div class="skel sk-h34 sk-w240"></div></div>
     <div id="foPosts"><div class="card"><div class="skel sk-h52"></div></div></div>
@@ -4515,34 +4549,53 @@ Views.forum = async function (view) {
       <button class="btn sm" id="fo-pub">发布</button> <span class="text-sub fs-13" id="fo-msg"></span></div>
     <div class="note warn">帖子与评论先审后发。被禁言时发帖区将直接显示禁言期限与原因。</div>`;
   const boardsR = await api('/api/forum/boards');
+  if (!alive()) return;
   const tabs = $('#foTabs', view);
-  if (boardsR.status !== 200 || !boardsR.json) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '请稍后重新加载。', true); bindRetry(view, () => Views.forum(view)); return; }
+  if (boardsR.status !== 200 || !boardsR.json || boardsR.json.ok === false) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '板块加载失败，请稍后重新加载。', true); bindRetry(view, () => render()); return; }
   const boards = boardsR.json.boards || boardsR.json.list || [];
   if (!forumBoard && boards.length) forumBoard = boards[0].id || boards[0].key || boards[0].name;
   tabs.innerHTML = boards.map(b => `<button data-b="${esc(b.id || b.key || b.name)}" class="${(b.id || b.key || b.name) === forumBoard ? 'on' : ''}">${esc(b.name || b.title || b.id)}</button>`).join('');
-  tabs.querySelectorAll('[data-b]').forEach(el => el.onclick = () => { forumBoard = el.getAttribute('data-b'); Views.forum(view); });
   const paintPosts = async () => {
+    const mySeq = ++forumPaintSeq;
+    const board = forumBoard;
     const box = $('#foPosts', view);
-    const pr = await api('/api/forum/posts?board=' + encodeURIComponent(forumBoard || ''));
-    const posts = (pr.json && (pr.json.posts || pr.json.list)) || [];
+    if (!box) return;
+    box.innerHTML = '<div class="card"><div class="skel sk-h52"></div></div>';
+    const pr = await api('/api/forum/posts?board=' + encodeURIComponent(board || ''));
+    // R03：旧板块/旧路由回包整段丢弃；接口失败与真实空列表分开
+    if (mySeq !== forumPaintSeq || board !== forumBoard || !alive() || !box.isConnected) return;
+    if (pr.status !== 200 || !pr.json || pr.json.ok === false) {
+      box.innerHTML = `<div class="card"><div class="statebox"><b>帖子加载失败</b><p>${esc((pr.json && pr.json.msg) || '服务器暂时无法返回帖子列表，请稍后重试。')}</p><button class="btn sm" id="fo-retry">重新加载</button></div></div>`;
+      const rb = $('#fo-retry', box); if (rb) rb.onclick = () => paintPosts();
+      return;
+    }
+    const posts = pr.json.posts || pr.json.list || [];
     /* MOBILE-FIX 2026-11-14（C-01/C-02）：卡标题用版块 name 不用 raw id；
        meta 各段条件拼接、过滤空值，缺 replyCount 时不留悬空“·”，0 回复照常显示。 */
-    const boardHit = boards.find(b => (b.id || b.key || b.name) === forumBoard) || {};
-    const boardName = boardHit.name || boardHit.title || forumBoard || '帖子';
+    const boardHit = boards.find(b => (b.id || b.key || b.name) === board) || {};
+    const boardName = boardHit.name || boardHit.title || board || '帖子';
     box.innerHTML = `<div class="card"><h3>${esc(boardName)}</h3>${posts.length ? posts.map(p => { const metaParts = [(p.authorName || p.author || p.nickname || ''), (p.createdAt ? fmtDate(p.createdAt) : (p.time || ''))].filter(Boolean); if (p.replyCount != null) metaParts.push(p.replyCount + ' 条回复'); return `<div class="row" data-pid="${esc(p.id || '')}"><span class="tile">${ic('forum')}</span><span><b>${esc(p.title || '')}</b><small>${esc(metaParts.join(' · '))}</small></span>${p.board === 'announcements' ? '<span class="tag">公告</span>' : ''}</div>`; }).join('') : '<div class="statebox"><b>暂无帖子</b><p>来发布第一篇帖子吧。</p></div>'}</div>`;
-    box.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { forumListMemo = { board: forumBoard, scrollY: window.scrollY }; forumMemoArmed = true; navigate('post', el.getAttribute('data-pid')); });
-    if (forumMemoArmed && forumListMemo && forumListMemo.board === forumBoard) {
+    box.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { forumListMemo = { board, scrollY: window.scrollY }; forumMemoArmed = true; navigate('post', el.getAttribute('data-pid')); });
+    if (forumMemoArmed && forumListMemo && forumListMemo.board === board) {
       const y = forumListMemo.scrollY; forumListMemo = null; forumMemoArmed = false;
-      requestAnimationFrame(() => window.scrollTo(0, y));
+      requestAnimationFrame(() => { if (alive() && board === forumBoard) window.scrollTo(0, y); });
     }
   };
+  tabs.querySelectorAll('[data-b]').forEach(el => el.onclick = () => {
+    forumBoard = el.getAttribute('data-b');
+    tabs.querySelectorAll('[data-b]').forEach(x => x.classList.toggle('on', x === el));
+    paintPosts();
+  });
   paintPosts();
   $('#fo-pub', view).onclick = async () => {
     const msg = $('#fo-msg', view);
+    const board = forumBoard;
+    const title = $('#fo-title', view).value.trim(), body = $('#fo-body', view).value.trim();
     // 发帖前走一次性 SSO 换论坛会话（与现行口径一致）
     const so = await api('/api/forum/sso-token', { method: 'POST', json: {} });
     if (so.json && so.json.loginPath) await api(so.json.loginPath);
-    const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board: forumBoard, title: $('#fo-title', view).value.trim(), body: $('#fo-body', view).value.trim() } });
+    const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board, title, body } });
+    if (!alive()) return;
     msg.textContent = (r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。'))) || '发布未成功，请稍后再试。';
     if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; paintPosts(); }
   };
@@ -4856,6 +4909,7 @@ Views.purchase = async function (view, param, _s, opts) {
   const stackNote = (!opts.restricted && !guest && !hasPerm && S.license && S.license.keyPlan !== 'permanent' && S.license.keyExpiresMs && !/试用/.test(S.license.planName || ''))
     ? '<p class="text-navy fs-13x5 mb-14">购买叠加的用户，购买后请到我的账户中兑换叠加套餐</p>' : '';
   let expanded = null;                 // 当前展开的套餐 id（单开）
+  let selectionGen = 0;                // WEB244 e5d8f54 B02：用户选择代次，继续支付旧回包不得抢占新选择
   const byPlan = {};                   // planId -> { order, pay }
   const ensureOrderFlights = {};       // 批A-W3-F1：planId -> true（建单在飞守卫，防收起再展开重复建单）
   const guestMethod = {};              // 游客态各套餐选中的支付方式（页签切换仅换展示，无订单）
@@ -4892,9 +4946,10 @@ Views.purchase = async function (view, param, _s, opts) {
   }
   function startTimer(planId, deadlineMs) {
     stopTimer();
+    if (!Number.isFinite(deadlineMs)) return; // WEB244 e5d8f54 B03：无效期限不建计时器
     const tick = () => {
       const el = view.querySelector('[data-cd="' + planId + '"]');
-      if (!el || !el.isConnected || expanded !== planId) { stopTimer(); return; }
+      if (!el || !el.isConnected || expanded !== planId) { stopTimer(); return false; }
       const left = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
       el.textContent = fmtSecText(left);
       if (left <= 0) {
@@ -4905,10 +4960,12 @@ Views.purchase = async function (view, param, _s, opts) {
           renderDrawer(planId);
           toast('订单已过期，请重新展开套餐创建新订单。', 'warn');
         }
+        return false; // B03：已到期，不再调度
       }
+      return true;
     };
-    tick();
-    timer = setInterval(tick, 1000);
+    // B03：先首 tick 判定，仍需倒计时才建 interval——初始已到期/无节点时不留多余 interval。
+    if (tick()) timer = setInterval(tick, 1000);
   }
 
   function renderDrawer(planId) {
@@ -5154,21 +5211,27 @@ Views.purchase = async function (view, param, _s, opts) {
   view.querySelectorAll('[data-plan]').forEach(el => {
     el.onclick = () => {
       const pid = el.getAttribute('data-plan');
+      selectionGen++; // B02：每次展开/收起都推进代次
       if (expanded === pid) { expanded = null; stopTimer(); paintHeads(); return; }
-      expanded = pid; paintHeads();
+      expanded = pid; stopTimer(); paintHeads(); // B03：切套餐先停旧计时器
       renderDrawer(pid); // UX-52：展开只看信息（访客收款码/已建订单/购买入口），不自动建单
     };
   });
 
   // 从「我的订单 · 继续支付」进入：param 为订单 id，先 continue 取支付数据再展开对应套餐
   if (param && !guest) {
+    const myGen = selectionGen; // B02：记录发起时代次
     const r = await api('/license/api/pay/orders/' + encodeURIComponent(param) + '/continue', { method: 'POST', json: {} });
     if (r.json && r.json.ok && r.json.pay) {
       const pay = r.json.pay;
       const planId = pay.plan;
       if (planId && PLANS.some(p => p.id === planId)) {
         byPlan[planId] = { order: { id: pay.orderId, plan: pay.plan, planName: pay.planName, amount: pay.amount, method: pay.method, status: pay.status || 'pending_pay', statusText: '待支付', remainingSec: pay.remainingSec, payDeadline: Date.now() + (Number(pay.remainingSec) || 0) * 1000, canCancel: true, canContinue: true, canSubmit: true, canDelete: false }, pay };
-        expanded = planId; paintHeads(); renderDrawer(planId);
+        if (myGen !== selectionGen || !view.isConnected) {
+          // B02：等待期间用户已改选/收起或已离开本页——订单事实已缓存，
+          // 不抢占当前选择、不重绘；用户展开该套餐或去「我的订单」仍可继续。
+          if (view.isConnected) toast('继续支付的订单已就绪，可在「我的订单」中继续支付。', 'info');
+        } else { expanded = planId; paintHeads(); renderDrawer(planId); }
       }
     } else if (r.json) toast(apiErrText(r, '该订单当前不能继续支付。'), 'warn');
     else toast('网络暂时不可用，请检查网络后重试。', 'err'); // 批A-W3-F3：网络失败（json 为空）不再静默
@@ -5296,9 +5359,13 @@ Views.points = async function (view) {
   const checkinDone = !!earn.checkinDone;
   const todayGranted = earn.todayGranted != null ? earn.todayGranted : 0;
   const todayCap = earn.todayCap != null ? earn.todayCap : 10;
-  const offers = (wr.json && wr.json.ok && Array.isArray(wr.json.offers)) ? wr.json.offers.filter(Boolean) : [];
-  const records = (wr.json && wr.json.ok && Array.isArray(wr.json.records)) ? wr.json.records : [];
-  const mykeys = (kr.json && kr.json.ok && Array.isArray(kr.json.keys)) ? kr.json.keys : [];
+  // WEB244 e5d8f54 B04：子接口失败与真实空分开——失败只报对应子区，不冒充空福利/空列表。
+  const wrOk = !!(wr.json && wr.json.ok);
+  const krOk = !!(kr.json && kr.json.ok);
+  const offers = (wrOk && Array.isArray(wr.json.offers)) ? wr.json.offers.filter(Boolean) : [];
+  const records = (wrOk && Array.isArray(wr.json.records)) ? wr.json.records : [];
+  const mykeys = (krOk && Array.isArray(kr.json.keys)) ? kr.json.keys : [];
+  const subFail = (t) => `<div class="statebox"><b>${t}加载失败</b><p>该部分暂时无法加载，您的积分不受影响。</p><button class="btn sm" data-pts-retry="1">重新加载</button></div>`;
   const pendingKeys = mykeys.filter(k => k.canRedeem || k.activated === false || k.lifecycle === 'unactivated');
   const offerCost = o => (o.cost != null ? o.cost : (o.points != null ? o.points : 0));
   const offerName = o => (o.planName || ({d1:'1 日密钥',d7:'7 日密钥',d30:'30 日密钥',permanent:'永久密钥'}[o.plan] || '密钥'));
@@ -5311,15 +5378,16 @@ Views.points = async function (view) {
       <div class="mt-10" id="pt-out"></div>
     </div></div>
     <div class="card"><h3>福利中心 · 兑换密钥</h3>
-      ${offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', `<button class="btn sm" data-redeem="${esc(o.plan)}" data-cost="${esc(String(offerCost(o)))}">兑换${esc(offerName(o))}</button>`)).join('') : '<div class="statebox"><b>福利兑换暂时不可用</b><p>请稍后重新加载。</p></div>'}
+      ${!wrOk ? subFail('福利列表') : (offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', `<button class="btn sm" data-redeem="${esc(o.plan)}" data-cost="${esc(String(offerCost(o)))}">兑换${esc(offerName(o))}</button>`)).join('') : '<div class="statebox"><b>暂无可兑换福利</b><p>当前没有可兑换的密钥福利。</p></div>')}
       <div class="note warn mt-12">积分兑换的密钥为免费来源，不开通网页版；兑换所得为未激活密钥，自兑换激活时刻起计时。</div>
       <div class="mt-10" id="wf-out"></div></div>
     <div class="card"><h3>待兑换列表</h3><div id="pt-pending">
-      ${pendingKeys.length ? pendingKeys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.planName || '密钥')}</b><small>${esc(k.masked || '')} · 来源：${esc(k.sourceLabel || '')} · ${esc(k.expiresText || '未激活，激活后起算')}</small></span><span class="ops"><button class="btn sm" data-keyredeem="${esc(k.keyId)}">兑换并激活</button></span></div>`).join('') : '<div class="statebox"><b>暂无待兑换密钥</b><p>用积分兑换的密钥将显示在这里，兑换并激活后开始计时。</p></div>'}
+      ${!krOk ? subFail('待兑换列表') : (pendingKeys.length ? pendingKeys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.planName || '密钥')}</b><small>${esc(k.masked || '')} · 来源：${esc(k.sourceLabel || '')} · ${esc(k.expiresText || '未激活，激活后起算')}</small></span><span class="ops"><button class="btn sm" data-keyredeem="${esc(k.keyId)}">兑换并激活</button></span></div>`).join('') : '<div class="statebox"><b>暂无待兑换密钥</b><p>用积分兑换的密钥将显示在这里，兑换并激活后开始计时。</p></div>')}
     </div></div>
     <div class="card"><h3>兑换记录</h3>
-      ${records.length ? '<div class="tblwrap"><table><tr><th>项目</th><th>积分变化</th><th>时间</th></tr>' + records.map(x => `<tr><td>${esc(x.note || '福利兑换')}</td><td>${esc(String(x.delta != null ? x.delta : ''))}</td><td>${x.at ? fmtDate(x.at) : ''}</td></tr>`).join('') + '</table></div>' : '<div class="statebox"><b>暂无兑换记录</b><p>在福利中心兑换密钥后，记录将显示在这里。</p></div>'}
+      ${!wrOk ? subFail('兑换记录') : (records.length ? '<div class="tblwrap"><table><tr><th>项目</th><th>积分变化</th><th>时间</th></tr>' + records.map(x => `<tr><td>${esc(x.note || '福利兑换')}</td><td>${esc(String(x.delta != null ? x.delta : ''))}</td><td>${x.at ? fmtDate(x.at) : ''}</td></tr>`).join('') + '</table></div>' : '<div class="statebox"><b>暂无兑换记录</b><p>在福利中心兑换密钥后，记录将显示在这里。</p></div>')}
     </div>`;
+  box.querySelectorAll('[data-pts-retry]').forEach(b => { b.onclick = () => { if (S.route.name === 'points') Views.points(view); }; }); // B04 子区重试
   const ptOut = $('#pt-out', box);
   const signBtn = $('#pt-sign', box);
   if (signBtn) signBtn.onclick = async () => {
@@ -5994,7 +6062,7 @@ Views.appeal = function (view) {
 };
 
 /* ================= 站长管理 ================= */
-Views.admin = async function (view) {
+Views.admin = async function (view, param, seq) {
   if (!S.isAdmin) {
     view.innerHTML = `<h1 class="pt">站长管理</h1><div class="card"><div class="statebox"><b>无权访问</b><p>本页仅站长账号可见。当前账号没有站长权限，相关入口不会出现在导航中。</p></div></div>`;
     return;
@@ -6008,6 +6076,9 @@ Views.admin = async function (view) {
      最坏 5×60 秒骨架屏才渲染，与 /admin 页「正在加载…」卡死同族。现并行
      拉取、单次尝试（retry:false），最坏 30 秒出结果；api() 本身永不抛，
      下游已按 json 缺失兜底，Promise.all 安全。 */
+  // WEB244 e5d8f54 R05：请求前保存本次容器与路由代次，迟到回包不找新容器
+  const box = $('#admBody', view);
+  const admGen = S.sessGen;
   const [ov, ap, as, us, od] = await Promise.all([
     api('/admin/api/license/overview', { retry: false }),
     api('/admin/api/appeals', { retry: false }),
@@ -6015,8 +6086,10 @@ Views.admin = async function (view) {
     api('/admin/api/users', { retry: false }),
     api('/admin/api/orders', { retry: false }),
   ]);
-  const box = $('#admBody', view);
-  const admErrs = [['概览',ov],['申诉',ap],['助手队列',as],['用户',us],['订单',od]].filter(x=>!(x[1].status===200&&x[1].json&&x[1].json.ok!==false)).map(x=>x[0]);
+  if (!box || !box.isConnected || (seq != null && seq !== renderSeq) || S.route.name !== 'admin' || admGen !== S.sessGen) return;
+  const okOf = r => r.status === 200 && r.json && r.json.ok !== false;
+  const numOrUnknown = (ok, n) => ok ? String(n) : '—';
+  const admErrs = [['概览',ov],['申诉',ap],['助手队列',as],['用户',us],['订单',od]].filter(x=>!okOf(x[1])).map(x=>x[0]);
   const admErrHtml = admErrs.length ? `<div class="note err" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），下方对应数字不可信，请刷新重试，不要当作暂无待办。</div>` : '';
   const oj = ov.json || {};
   const appeals = ((ap.json && ap.json.pending) || []).filter(Boolean);
@@ -6029,17 +6102,17 @@ Views.admin = async function (view) {
   const dayStr = ts => new Date(ts).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
   const todayOrders = orderList.filter(x => x.createdAt && dayStr(x.createdAt) === dayStr(Date.now())).length;
   const pendAnomaly = (oj.deviceReviews || []).filter(x => x.status === 'pending').length;
-  const tokText = tok.status === 'active' ? '已启用' : (tok.status === 'revoked' ? '已吊销' : '未生成');
+  const tokText = !okOf(as) ? '未知' : (tok.status === 'active' ? '已启用' : (tok.status === 'revoked' ? '已吊销' : '未生成'));
   const cntNames = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单' };
-  const cntLine = Object.keys(cntNames).map(k => cntNames[k] + ' ' + (counts[k] || 0)).join(' · ');
+  const cntLine = Object.keys(cntNames).map(k => cntNames[k] + ' ' + numOrUnknown(okOf(as), counts[k] || 0)).join(' · ');
   const doneHtml = recentDone.slice(0, 5).map(e => `<div class="text-sub fs-13 mt-6">${esc(cntNames[e.type] || e.type || '')} · ${esc(e.refId || '')} · ${esc(e.handledBy || '')} · ${esc(e.result || '')}${e.handledAt ? ' · ' + fmtDate(e.handledAt) : ''}</div>`).join('');
   box.innerHTML = admErrHtml + `
     <div class="grid3">
-      <div class="card"><h3>待处理</h3><div class="stat"><div><b>${esc(String(pendReview))}</b><span>新订单待一审</span></div><div><b>${esc(String(appeals.length))}</b><span>申诉待裁定</span></div><div><b>${esc(String(counts.support || 0))}</b><span>客服求助</span></div></div></div>
-      <div class="card"><h3>今日概览</h3><div class="stat"><div><b>${esc(String(userCount))}</b><span>注册账号</span></div><div><b>${esc(String(todayOrders))}</b><span>今日订单</span></div><div><b>${esc(String(pendAnomaly))}</b><span>异常登录待复核</span></div></div></div>
+      <div class="card"><h3>待处理</h3><div class="stat"><div><b>${esc(numOrUnknown(okOf(od), pendReview))}</b><span>新订单待一审</span></div><div><b>${esc(numOrUnknown(okOf(ap), appeals.length))}</b><span>申诉待裁定</span></div><div><b>${esc(numOrUnknown(okOf(as), counts.support || 0))}</b><span>客服求助</span></div></div></div>
+      <div class="card"><h3>今日概览</h3><div class="stat"><div><b>${esc(numOrUnknown(okOf(us), userCount))}</b><span>注册账号</span></div><div><b>${esc(numOrUnknown(okOf(od), todayOrders))}</b><span>今日订单</span></div><div><b>${esc(numOrUnknown(okOf(ov), pendAnomaly))}</b><span>异常登录待复核</span></div></div></div>
       <div class="card"><h3>站长 API</h3><p class="text-sub fs-13x5">助手事件接口：新订单、新申诉、异常登录、客服求助、换绑与论坛待审统一入队，助手经接口先审，疑难上交站长。</p><div class="mt-10 fs-13x5">令牌状态：<b>${esc(tokText)}</b>${tok.createdAt ? ' · 生成于 ' + fmtDate(tok.createdAt) : ''}${tok.lastUsedAt ? ' · 最近调用 ' + fmtDate(tok.lastUsedAt) : ' · 尚无调用'}</div><div class="fs-13x5 mt-6">待处理：${esc(cntLine)}</div>${doneHtml}</div>
     </div>
-    <div class="card"><h3>待办队列（申诉）</h3>${appeals.length ? '<div class="tblwrap"><table><tr><th>类型</th><th>账号</th><th>内容</th><th>时间</th></tr>' + appeals.slice(0, 10).map(a => `<tr class="cursor-pointer" data-go="__admin" data-anchor="appeals"><td><span class="tag">${esc(a.type === 'rebind' ? '换绑设备' : (a.type || '申诉'))}</span></td><td>${esc(a.username || a.user || '')}</td><td>${esc(a.desc || a.reason || '')}</td><td>${a.createdAt ? fmtDate(a.createdAt) : ''}</td></tr>`).join('') + '</table></div>' : '<div class="statebox"><b>暂无待办申诉</b><p>新的申诉、换绑与异常登录复核将汇总到这里，并同步进入站长 API 事件队列。</p></div>'}</div>
+    <div class="card"><h3>待办队列（申诉）</h3>${!okOf(ap) ? '<div class="statebox"><b>申诉队列加载失败</b><p>暂时无法确认待办申诉，请刷新重试，不要当作暂无待办。</p></div>' : (appeals.length ? '<div class="tblwrap"><table><tr><th>类型</th><th>账号</th><th>内容</th><th>时间</th></tr>' + appeals.slice(0, 10).map(a => `<tr class="cursor-pointer" data-go="__admin" data-anchor="appeals"><td><span class="tag">${esc(a.type === 'rebind' ? '换绑设备' : (a.type || '申诉'))}</span></td><td>${esc(a.username || a.user || '')}</td><td>${esc(a.desc || a.reason || '')}</td><td>${a.createdAt ? fmtDate(a.createdAt) : ''}</td></tr>`).join('') + '</table></div>' : '<div class="statebox"><b>暂无待办申诉</b><p>新的申诉、换绑与异常登录复核将汇总到这里，并同步进入站长 API 事件队列。</p></div>')}</div>
     <div class="grid2"><div class="card"><h3>账号管理</h3>
       ${rowHtml('users', '用户列表与搜索', '改名、改密、冻结、封禁（危险操作均需二次确认并留痕）', '__admin', 'users')}
       ${rowHtml('users', '创建账号', '站长手动开户：填账号与初始密码，创建即发 3 天试用', '__admin', 'create')}
@@ -6069,6 +6142,7 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   QFHooks.renderAppeal = (box, opts) => { if (typeof renderAppeal === 'function') renderAppeal(box, opts); };
   QFHooks.showSupportGuest = (box) => { if (Views && typeof Views.support === 'function') Views.support(box, null, 0, { guest: true }); };
   QFHooks.navigate = navigate;
+  QFHooks.noteSvcResult = noteSvcResult; QFHooks.closeAllModals = closeAllModals; QFHooks.resetNavOverlays = resetNavOverlays; // WEB244 e5d8f54 V02/M02/D02
   applyEffectiveTheme(); // P0-2（2026-11-17）：接管后按有效主题落 theme（壳手动优先，见 qf-runtime.js）；旧 applyTheme(getTheme()) 绕过壳手动，登录瞬间会把工具栏已切的手动主题闪回本机偏好，须等 getThemeState 异步纠正。首屏防闪白另由 index.html 内联脚本负责。
   // P0-2：壳内运行时向主进程取一次初始主题并订阅推送（工具栏手动模式须立即同步内容页；
   // 纯浏览器下 window.qfLea 不存在，走偏好/系统两层，不受影响）
@@ -6076,12 +6150,21 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   try { if (window.qfLea && typeof window.qfLea.getThemeState === 'function') { window.qfLea.getThemeState().then((s) => { if (s) onShellTheme(s.resolved, s.mode); }).catch(() => {}); } } catch (e) {}
   $('#burgerBtn').innerHTML = ic('menu');
   $('#bellBtn').innerHTML = ic('bell');
-  $('#topSearch').innerHTML = ic('search') + '<input id="topSearchIn" placeholder="搜索功能">'; // r13：手机 390px 下搜索框实测仅 111px、原占位「搜索功能或关键词…」需 204px 被夹断；16px 字号不可缩（iOS 聚焦放大），改短占位＋CSS 隐藏 .grow 后搜索框约 212px、占位完整显示
+  $('#topSearch').innerHTML = ic('search') + '<input id="topSearchIn" placeholder="搜索功能" aria-label="搜索功能">'; // r13：手机 390px 下搜索框实测仅 111px、原占位「搜索功能或关键词…」需 204px 被夹断；16px 字号不可缩（iOS 聚焦放大），改短占位＋CSS 隐藏 .grow 后搜索框约 212px、占位完整显示
   $('#burgerBtn').addEventListener('click', () => setDrawer(!drawerOpen));
-  $('#bellBtn').addEventListener('click', () => navigate('forum')); // 无独立通知中心：铃铛直达论坛公告，不假装有通知列表
-  $('#acctChip').addEventListener('click', () => $('#acctMenu').classList.toggle('open'));
-  const svcUpd = () => { const el = $('#svcState'); if (el) el.innerHTML = '<i></i>' + (navigator.onLine ? '服务正常' : '网络已断开'); };
-  window.addEventListener('online', svcUpd); window.addEventListener('offline', svcUpd); svcUpd();
+  // WEB244 e5d8f54 V07：无通知中心合同——铃铛只作公告入口，不恒定谎报「暂无新通知」。
+  const bellBtn = $('#bellBtn');
+  bellBtn.title = '公告（论坛官方公告）';
+  bellBtn.setAttribute('aria-label', '公告（论坛官方公告）');
+  bellBtn.addEventListener('click', () => {
+    if (S.auth === 'in') navigate('forum');
+    else toast('版本公告在论坛官方公告中发布，登录后可查看。', 'info');
+  });
+  $('#acctChip').addEventListener('click', () => { const m = $('#acctMenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#acctChip').setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  // V02：离线=网络已断开；恢复联网先回未知，等真实请求/探活结果再定正常/异常
+  window.addEventListener('online', () => { svcStateKind = 'unknown'; paintSvcState(); });
+  window.addEventListener('offline', () => { svcStateKind = 'offline'; paintSvcState(); });
+  svcStateKind = navigator.onLine ? 'unknown' : 'offline'; paintSvcState();
   document.addEventListener('visibilitychange', () => {   // WEB244 7246e0d P2-1 切前台复查（30 秒节流）
     if (document.visibilityState !== 'visible') return;
     if (Date.now() - _lastSessionOkAt < 30000) return;
@@ -6091,11 +6174,12 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   $('#topSearchIn').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     const q = e.target.value.trim();
-    if (!q) return;
+    if (!q) { toast('请输入要搜索的功能。', 'info'); return; }   // WEB244 e5d8f54 V01 空搜索不导航
     const ALIAS = { '改密': 'profile', '密码': 'profile', '公告': 'forum', '通知': 'forum', '客服': 'support', '人工': 'support', '购买': 'purchase', '套餐': 'purchase', '密钥': 'purchase', '设备': 'devices', '删除账户': 'profile', '注销': 'profile' };
     const aliasRoute = Object.keys(ALIAS).find(k => q.includes(k));
     if (aliasRoute) { navigate(ALIAS[aliasRoute]); return; }
-    const hit = MENU34.concat(FUNC).concat(S.isAdmin ? [{ icon: 'gear', label: '站长管理', route: 'admin' }] : []).find(i => i.label.includes(q) || q.includes(i.label));
+    const pool = MENU34.concat(FUNC).concat(S.isAdmin ? [{ icon: 'gear', label: '站长管理', route: 'admin' }] : []);
+    const hit = pool.find(i => i.label === q) || pool.find(i => i.label.startsWith(q)) || pool.find(i => i.label.includes(q) || q.includes(i.label)); // V01 精确/前缀优先
     if (hit) navigate(hit.route); else toast('未找到相关功能，请从主菜单进入。', 'info');
   });
   // W-04：首屏 boot data——服务端在 index.html 里注入 window.__QF_BOOT__
