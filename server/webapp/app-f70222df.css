@@ -819,3 +819,15 @@ body .viewer .sv-input{gap:24px;bottom:calc(var(--float-y) + var(--tools-h) + va
   .planitem.open{grid-column:1/-1}
   .chatwrap{grid-template-columns:360px 1fr}
 }
+
+/* Port 7b5f078: preserve the 3.0 theme and keep the drawer toggle reachable. */
+@media (max-width:760px){
+  body.drawer-open .top{
+    z-index:calc(var(--z-drawer) + 1);
+    background:linear-gradient(to right,transparent min(300px,84vw),var(--chrome-bg) min(300px,84vw));
+    pointer-events:none;
+  }
+  body.drawer-open .top :is(#burgerBtn,#bellBtn,#acctChip,.acctmenu){pointer-events:auto}
+  body.drawer-open .top .search{visibility:hidden}
+  body.drawer-open .drawer .brand{margin-inline-start:56px}
+}
