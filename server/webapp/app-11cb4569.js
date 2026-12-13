@@ -6310,6 +6310,139 @@ function refreshSlotText() {
     document.querySelectorAll('[data-slot-seat]').forEach((el) => { el.textContent = (pc + mo) + ' / ' + seatMax; });
   } catch (e) {}
 }
+// W-061 / 063 / 064 / 072. This is a public status read in the signed-in
+// profile, not a personal invite lookup. There is deliberately no route URL
+// in the DOM or stored launch grant. A click requires a second fresh proof.
+function mountProfileActivity(view) {
+  const card = view.querySelector('#pf-activity');
+  const shell = document.getElementById('shellRoot');
+  const owner = S.user, generation = S.sessGen;
+  const cutoff = Date.parse('2030-01-02T00:00:00+08:00');
+  const eligible = () => card?.isConnected && shell && !shell.hidden && owner &&
+    S.user === owner && S.sessGen === generation && S.auth === 'in' &&
+    S.license?.username === owner && !S.license.forceLogout && !QFHooks.isRestrictedEntry() &&
+    S.route.name === 'profile' && parseRoute().name === 'profile';
+  if (!eligible()) return;
+  card.innerHTML = rowActHtml('users', t('activity.title'), t('activity.checking'), '');
+  const status = card.querySelector('small'), ops = card.querySelector('.ops');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-atomic', 'true');
+  status.id = 'pf-activity-status';
+  status.tabIndex = -1;
+  card.hidden = false;
+  let turn = 0, timer, request, suspended = false, closed = false;
+  function cancel() {
+    ++turn;
+    clearTimeout(timer);
+    request?.abort();
+    request = null;
+  }
+  function stop() {
+    cancel();
+    observer.disconnect();
+    document.removeEventListener('visibilitychange', visible);
+    window.removeEventListener('pagehide', pause);
+    window.removeEventListener('pageshow', restore);
+    card.remove();
+  }
+  function paint(message, action) {
+    const wasFocused = ops.contains(document.activeElement) || document.activeElement === status;
+    status.textContent = message;
+    ops.replaceChildren();
+    ops.hidden = !action;
+    if (!action) {
+      if (wasFocused && !suspended) status.focus({preventScroll:true});
+      return;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn ghost';
+    btn.id = 'pf-activity-' + action;
+    btn.textContent = action === 'enter' ? t('activity.details') : t('activity.retry');
+    btn.setAttribute('aria-describedby', status.id);
+    btn.onclick = () => refresh(action === 'enter');
+    ops.appendChild(btn);
+    if (wasFocused) btn.focus({preventScroll:true});
+  }
+  function end() {
+    cancel();
+    closed = true;
+    paint(t('activity.ended'));
+  }
+  function pause() {
+    suspended = true;
+    cancel();
+    paint(closed ? t('activity.ended') : t('activity.checking'));
+  }
+  function visible() {
+    if (document.hidden) { pause(); return; }
+    if (suspended) { suspended = false; refresh(false); }
+  }
+  function restore(ev) { if (ev.persisted) visible(); }
+  const observer = new MutationObserver(() => { if (!eligible()) stop(); });
+  observer.observe(view, { childList:true });
+  observer.observe(shell, { attributes:true, attributeFilter:['hidden'] });
+  document.addEventListener('visibilitychange', visible);
+  window.addEventListener('pagehide', pause);
+  window.addEventListener('pageshow', restore);
+  async function refresh(enter) {
+    if (!eligible()) { stop(); return; }
+    if (document.hidden || suspended) { pause(); return; }
+    if (closed || Date.now() >= cutoff) { end(); return; }
+    cancel();
+    const token = turn;
+    const valid = () => token === turn && !suspended && !document.hidden && eligible();
+    const unavailable = () => {
+      if (!valid()) return;
+      if (Date.now() >= cutoff) { end(); return; }
+      cancel();
+      paint(t('activity.unavailable'), 'retry');
+    };
+    paint(t('activity.checking'));
+    const start = performance.now();
+    timer = setTimeout(unavailable, Math.min(8000, cutoff - Date.now()));
+    try {
+      request = new AbortController();
+      const r = await fetch('/growth/api/activity', {
+        method:'GET', mode:'same-origin', credentials:'omit', cache:'no-store',
+        referrerPolicy:'no-referrer', redirect:'error', signal:request.signal
+      });
+      if (!valid()) return;
+      if (r.status !== 200 || r.redirected || Number(r.headers.get('Age') || 0) !== 0) { unavailable(); return; }
+      const data = await r.json();
+      if (!valid()) return;
+      if (data?.ok !== true || !['not_launched','open','ended'].includes(data.state) ||
+          data.entranceVisible !== (data.state === 'open') || data.endInclusive !== '2030-01-01' ||
+          data.automaticExtension !== false) { unavailable(); return; }
+      const elapsed = performance.now() - start;
+      const serverTime = Date.parse(r.headers.get('Date'));
+      const now = Math.max(Date.now(), Number.isFinite(serverTime) ? serverTime + elapsed : 0);
+      if (data.state === 'ended' || now >= cutoff) { end(); return; }
+      if (elapsed >= 8000 || !Number.isFinite(now)) { unavailable(); return; }
+      clearTimeout(timer);
+      request = null;
+      if (data.state === 'open' && enter) {
+        // Stay on the same origin and never consume a server-supplied URL.
+        const link = document.createElement('a');
+        link.href = '/growth/activity';
+        link.target = '_self';
+        link.rel = 'noreferrer';
+        link.click();
+      }
+      const open = data.state === 'open';
+      paint(open ? t('activity.open') : t('activity.pending'), open ? 'enter' : null);
+      const remaining = cutoff - now;
+      // Long timers overflow on web engines. Renew the view only while visible.
+      timer = setTimeout(() => {
+        if (!valid()) return;
+        if (remaining <= 60000 || Date.now() >= cutoff) end();
+        else refresh(false);
+      }, Math.min(60000, remaining));
+    } catch (e) { unavailable(); }
+  }
+  refresh(false);
+}
+
 /* ================= 我的（我的账户） ================= */
 Views.profile = async function (view) {
   const gen = S.sessGen; // WEB244 8222058
@@ -6326,6 +6459,7 @@ Views.profile = async function (view) {
     <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
     <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
     <div class="card"><a class="row row-link" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener"><span class="tile">${ic('globe')}</span><span><b>官方网站</b><small>打开 QFRemote 官网（软件下载与版本公告）</small></span><span class="chev">${ic('chevR')}</span></a></div>
+    <div class="card" id="pf-activity" hidden></div>
     ${S.isAdmin ? `<div class="card"><button class="row" id="pf-admin"><span class="tile">${ic('gear')}</span><span><b>站长管理</b><small>待办、审核与账号管理（仅站长账号可见）</small></span><span class="chev">${ic('chevR')}</span></button></div>` : ''}
     <div class="grid2">
     <div class="card"><h3>兑换 KEY</h3>
@@ -6366,6 +6500,7 @@ Views.profile = async function (view) {
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
     <div class="card" id="pf-lea"><h3>本机助手（API 密钥）</h3><div id="pf-lea-body"><div class="skel sk-h40"></div></div></div>`;
+  mountProfileActivity(view);
   const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const panel = $('#pfEditorPanel', view); if (!panel) return; panel.hidden = !panel.hidden; pfEditBtn.setAttribute('aria-expanded', String(!panel.hidden)); pfEditBtn.textContent = panel.hidden ? '编辑资料' : '收起资料'; if (!panel.hidden) { const ni = $('#pfNick', view); if (ni) ni.focus(); } }; // IX-09 按需展开，收起不清空输入
   /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
   const pfDiagBtn = $('#pf-lic-diag', view);

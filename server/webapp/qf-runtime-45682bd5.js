@@ -654,6 +654,14 @@ setInterval(() => { if (S.auth === 'in' && !BanLock.active()) checkSession(true)
  * 旧代码的硬编码中文保持原样（ grandfathered，基线见 tests/i18n-baseline.json，
  * lint 只许新代码零新增）。en 包拉取失败时回落中文，不报 key。 */
 const QF_I18N_ZH = {
+  'activity.title': '邀请活动',
+  'activity.checking': '正在确认活动状态…',
+  'activity.unavailable': '暂时无法确认活动状态。',
+  'activity.retry': '重新检查',
+  'activity.pending': '活动暂未开放。',
+  'activity.open': '普通邀新与星耀创始者活动进行中，至 2030-01-01（北京时间，含当天）。',
+  'activity.ended': '活动已结束',
+  'activity.details': '查看活动说明',
   'account.stillLimited': '账号仍受限，请查看当前状态。',
   'account.freezeTitle': '账号已被冻结',
   'account.limited': '账号暂时受限',

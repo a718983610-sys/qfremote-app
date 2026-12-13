@@ -49,6 +49,9 @@ class MePage extends StatefulWidget {
   /// 「付费与激活」区（2.3.1 阶段 D 注入；为空时整区不出现）。
   final Widget? licenseSection;
 
+  /// 仅由已核验且当前可见的原生“我的”槽注入，不在后台槽预取。
+  final Widget? publicInvite;
+
   /// 「官网」带字行（收编 P1 补 X-02；为空时整行不出现）。
   final VoidCallback? onOpenWebsite;
 
@@ -83,6 +86,7 @@ class MePage extends StatefulWidget {
     required this.onAccountAction,
     required this.onLogout,
     this.licenseSection,
+    this.publicInvite,
     this.onOpenWebsite,
     this.onOpenApiKeys,
     this.fetchLeaKeys,
@@ -317,6 +321,10 @@ class _MePageState extends State<MePage> {
                   last: true,
                   onTap: _showComparison,
                 ),
+                if (!widget.authDead && widget.publicInvite != null) ...[
+                  const SizedBox(height: 12),
+                  _card(child: widget.publicInvite!),
+                ],
                 _section('账号'),
                 _rowCard(
                   title: '修改密码',

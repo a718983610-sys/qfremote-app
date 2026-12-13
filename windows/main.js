@@ -408,6 +408,7 @@ function scheduleCookieFlush() {
 // （03:27/03:33 阿里真机实测）。此处登出即清（与 processAuthPage 登录
 // 分支同函数、同会话），不再押在一次可能永不发生的页面事件上。
 function handleManualLogout() {
+  clearAboutActivity();
   openSessionSeq++;
   if (desktopWindow.active()) { disposeDesktopWindow(); viewMgr.markUnloaded('session'); }
   viewMgr.noteLogout();
@@ -609,7 +610,10 @@ async function processAuthPage() {
     try { det = await wc.executeJavaScript(autologinMod.DETECT_JS, true); } catch (e) { return; }
     if (!det || wc.isDestroyed()) return;
     if (det.state === 'login' || (det.state === 'console' && (det.pending || det.freshLogin ||
-        (det.username && det.username !== gateUsername)))) stopDesktopWindow();
+        (det.username && det.username !== gateUsername)))) {
+      clearAboutActivity();
+      stopDesktopWindow();
+    }
 
     // 先裁定上一次静默登录的 pendingVerify。
     // 手动退出/用户清框优先，不能误判为假成功。
@@ -1652,7 +1656,7 @@ function createWindow() {
         // r8 登录 #1（2026-11-11）：任何 /qf-login POST 回包都意味着一次凭据提交，
         // 其响应头可能刚下发新会话 cookie——打戳供 processAuthPage 登录分支守门，
         // 500ms/2500ms/8000ms 补跑撞上登录进行中时不得清 cookie（见登录分支守门注释）。
-        try { if (details && details.method === 'POST') { lastLoginPostAt = Date.now(); stopDesktopWindow(); } } catch (e) { /* ignore */ }
+        try { if (details && details.method === 'POST') { lastLoginPostAt = Date.now(); clearAboutActivity(); stopDesktopWindow(); } } catch (e) { /* ignore */ }
         try { if (shouldScheduleLoginNotifyCheck(details)) scheduleLoginNotifyCheck(); } catch (e) { /* ignore */ }
         // 只观察不改头：原样透传响应头（部分 Electron 版本上 cb({}) 可能清空头）。
         cb({ responseHeaders: details.responseHeaders });
@@ -2251,6 +2255,7 @@ function ensureGateView() {
 }
 function showGate(decision, forced) {
   gateDecision = decision;
+  clearAboutActivity();
   stopDesktopWindow();
   gateForced = !!forced;
   ensureGateView();
@@ -2325,7 +2330,7 @@ async function runLicenseGateCheck() {
     }
     const me = await fetchLicenseMeRaw();
     if (me) {
-      if (me.username) { if (me.username !== gateUsername) stopDesktopWindow(); gateUsername = me.username; }
+      if (me.username && me.username !== gateUsername) { clearAboutActivity(); stopDesktopWindow(); gateUsername = me.username; }
       const action = licenseMod.resolveGateAction({
         decision: me.decision,
         forceLogoutSignal: me.forceLogout,
@@ -2352,7 +2357,7 @@ async function runLicenseGateCheck() {
 async function recheckLicense() {
   const me = await fetchLicenseMeRaw();
   if (!me) return { ok: false, error: '许可信息读取失败，请检查网络后重试。' };
-  if (me.username) { if (me.username !== gateUsername) stopDesktopWindow(); gateUsername = me.username; }
+  if (me.username && me.username !== gateUsername) { clearAboutActivity(); stopDesktopWindow(); gateUsername = me.username; }
   const action = licenseMod.resolveGateAction({
     decision: me.decision,
     forceLogoutSignal: me.forceLogout,
@@ -2433,12 +2438,51 @@ trustedHandle('qf-gate-logout', async () => {
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }
   return { ok: true };
 });
+// Only the existing About license refresh can trigger this optional, public read.
+// No new renderer request capability and no link carrying an authenticated session.
+let aboutActivitySeq = 0;
+function clearAboutActivity() {
+  const seq = ++aboutActivitySeq;
+  try {
+    if (aboutWin && !aboutWin.isDestroyed()) aboutWin.webContents.send('qf-about-activity', null);
+  } catch (_) { /* About may be closing */ }
+  return seq;
+}
+async function publishAboutActivity(sender, me, seq) {
+  const d = me && me.decision;
+  if (!d || d.allow !== true || d.code !== 'OK' || d.banCode || d.forceLogout || me.forceLogout ||
+      me.displayStatus !== '正常' || !me.username) return;
+  const cutoff = Date.parse('2030-01-02T00:00:00+08:00');
+  if (me.hasKey && me.keyLifecycle !== 'activated') return;
+  const memberUntil = me.hasKey ? (me.keyPlan === 'permanent' ? cutoff : me.keyExpiresMs) : me.trialExpiresMs;
+  if (!Number.isFinite(memberUntil)) return;
+  // The owner may close the public activity before the published end date.
+  // Start the one-minute freshness bound before the GET, not after the response.
+  const until = Math.min(cutoff, memberUntil, Date.now() + 60000);
+  const current = () => seq === aboutActivitySeq && !IS_TEST && !PREVIEW && !appQuitting &&
+    !!aboutWin && !aboutWin.isDestroyed() && aboutWin.webContents === sender && !sender.isDestroyed() &&
+    viewMgr.state().loggedIn && !settings.auth.manualLogout && !gateDecision && !gateForced &&
+    me.username === gateUsername && Date.now() < until &&
+    ipcTrust.fileUrlMatchesPath(sender.getURL(), path.join(__dirname, 'about.html'), process.platform);
+  if (!current()) return;
+  const r = await extRequest('GET', new URL('/growth/api/activity', CONSOLE_URL).href, null, { noCookie: true, retries: 0 });
+  const j = r && r.json;
+  if (!current() || !r || r.status !== 200 || !j || j.ok !== true || j.state !== 'open' ||
+      j.entranceVisible !== true || j.endInclusive !== '2030-01-01' ||
+      j.automaticExtension !== false || j.directAccessText !== null) return;
+  // No user, server copy or URL is forwarded. The local panel has no claim/bind action.
+  sender.send('qf-about-activity', until);
+}
+
 // 关于页「付费与激活」区（与 /license/api/me 同源数据；取不到回 null，
 // 页面显示诚实错误态，不填假状态）
-trustedHandle('qf-license-me', async () => {
+trustedHandle('qf-license-me', async (event) => {
+  const seq = clearAboutActivity();
   try {
     const me = await fetchLicenseMe();
     if (!me) return null;
+    // Public status must not delay, replace or mutate the license result.
+    publishAboutActivity(event.sender, me, seq).catch(() => {});
     const now = Date.now();
     return Object.assign({}, me, {
       trialText: licenseMod.trialBarText(me, now),

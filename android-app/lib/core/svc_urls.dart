@@ -32,6 +32,9 @@ class SvcUrls {
 
   static final SvcUrls instance = SvcUrls._();
 
+  /// 公开活动唯一只读地址，固定同源，不从配置、缓存或 WebView 取值。
+  static final Uri publicInviteStatus = Uri.parse('$kServerOrigin/growth/api/activity');
+
   static const _kForum = 'svc_forum_url';
   static const _kRegister = 'svc_register_url';
   static const _kPoints = 'svc_points_url';

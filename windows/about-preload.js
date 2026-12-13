@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('qfAbout', {
   getPoints: () => ipcRenderer.invoke('qf-points-me'),
   // v2.3.1：付费与激活（许可概览与 /license/api/me 同源；取不到返回 null）
   getLicense: () => ipcRenderer.invoke('qf-license-me'),
+  onActivity: (cb) => ipcRenderer.on('qf-about-activity', (_event, until) => cb(until)),
   bindLicense: (key) => ipcRenderer.invoke('qf-license-bind', key),
   claimLicense: (key) => ipcRenderer.invoke('qf-license-claim', key),
   openLicense: (target) => ipcRenderer.send('qf-license-open', target)

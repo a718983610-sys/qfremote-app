@@ -3,6 +3,16 @@ import 'package:qfremote/core/renderer_recovery.dart';
 import 'package:qfremote/core/slot_nav.dart';
 
 void main() {
+  test('底栏切到原生“我的”不需要 WebView 恢复，也不改变其他槽的恢复标记', () {
+    final t = RendererRecoveryTracker();
+    t.noteGone(AppSlot.forum, didCrash: false, isForeground: false);
+    for (final slot in AppSlot.values) {
+      expect(t.needsRecovery(slot), slot == AppSlot.forum);
+    }
+    expect(t.needsRecovery(AppSlot.me), isFalse);
+    expect(t.beginDeferredRebuild(AppSlot.forum), isTrue);
+  });
+
   group('S-027/R-02：每槽一个代次，过期回调一律丢弃', () {
     test('重建即递增代次；各槽代次独立', () {
       final t = RendererRecoveryTracker();

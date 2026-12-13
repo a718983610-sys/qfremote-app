@@ -119,7 +119,9 @@ class RendererRecoveryTracker {
 
   bool isRecovering(AppSlot slot) => _states[slot]!.recovering;
 
-  bool needsRecovery(AppSlot slot) => _states[slot]!.needsRecovery;
+  // 所有底栏切换都会先询问是否恢复；原生“我的”不持有 WebView。
+  bool needsRecovery(AppSlot slot) =>
+      slot != AppSlot.me && _states[slot]!.needsRecovery;
 
   /// onRenderProcessGone 入口（R-03/R-05/R-08）。
   ///

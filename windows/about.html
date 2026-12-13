@@ -212,6 +212,12 @@
     <div class="kr"><span class="kk" style="line-height:1.65;">封禁/冻结申诉：如设备被封禁或冻结，可在登录页提交申诉，经人工审核后处理。</span></div>
   </div>
   <details class="membership-info"><summary>普通与 Pro 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt>Pro 会员</dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
+  <div style="text-align:center;"><button class="linkbtn" type="button" id="licRefresh">刷新会员信息</button></div>
+  <details class="membership-info" id="inviteActivity" hidden>
+    <summary>邀请活动 · 进行中</summary>
+    <dl><dt>普通邀新与星耀创始者</dt><dd>活动截至 2030 年 1 月 1 日（北京时间，含当天）。</dd>
+    <dt>活动状态说明</dt><dd>公开状态最多显示 1 分钟，点「刷新会员信息」可重新查询。查看说明不会生成邀请码、绑定邀请关系或领取奖励。</dd></dl>
+  </details>
   <details class="fp"><summary>硬件指纹</summary><div class="fpv">本机设备码未接入显示接口 —</div></details>
   <div style="text-align:center;"><button class="linkbtn" id="licDiagBtn">查看排障日志（复制诊断信息）</button></div>
   <div class="chk"><button class="btn" id="licBuyBtn">购买密钥</button></div>
@@ -500,10 +506,48 @@
     if (me.trialText) { document.getElementById('licTrialText').textContent = me.trialText; trial.style.display = ''; }
     else trial.style.display = 'none';
   }
-  async function loadLicense() {
-    if (!qfAbout.getLicense) return;
-    try { renderLicense(await qfAbout.getLicense()); } catch (e) { renderLicense(null); }
+  // The main process supplies only a validated upper bound, never promotional HTML.
+  const activityInfo = document.getElementById('inviteActivity');
+  let activityTimer = null, activityUntil = 0;
+  function hideInviteActivity() {
+    clearTimeout(activityTimer);
+    activityUntil = 0;
+    activityInfo.open = false;
+    activityInfo.hidden = true;
   }
+  function showInviteActivity(until) {
+    const now = Date.now();
+    if (!Number.isFinite(until) || until <= now || until > now + 60000 ||
+        until > Date.parse('2030-01-02T00:00:00+08:00')) return hideInviteActivity();
+    clearTimeout(activityTimer);
+    activityUntil = until;
+    activityInfo.hidden = false;
+    activityTimer = setTimeout(hideInviteActivity, until - now);
+  }
+  // A minimized window may have suspended timers. Never poll on focus or resume.
+  function checkActivityAge() {
+    if (activityUntil && Date.now() >= activityUntil) hideInviteActivity();
+  }
+  document.addEventListener('visibilitychange', checkActivityAge);
+  window.addEventListener('focus', checkActivityAge);
+  if (qfAbout.onActivity) qfAbout.onActivity(showInviteActivity);
+  const licRefresh = document.getElementById('licRefresh');
+  let licenseRequest = 0;
+  async function loadLicense() {
+    hideInviteActivity();
+    if (!qfAbout.getLicense) return;
+    const request = ++licenseRequest;
+    licRefresh.disabled = true;
+    try {
+      const me = await qfAbout.getLicense();
+      if (request === licenseRequest) renderLicense(me);
+    } catch (e) {
+      if (request === licenseRequest) renderLicense(null);
+    } finally {
+      if (request === licenseRequest) licRefresh.disabled = false;
+    }
+  }
+  licRefresh.addEventListener('click', loadLicense);
   loadLicense();
   document.getElementById('licRetry').addEventListener('click', loadLicense);
   let licBindBusy = false;

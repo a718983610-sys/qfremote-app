@@ -69,6 +69,7 @@ import 'ui/lock.dart';
 import 'ui/overlays.dart';
 import 'ui/frame.dart';
 import 'ui/me_page.dart';
+import 'ui/public_invite_panel.dart';
 import 'ui/web_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/session_tools.dart';
@@ -324,10 +325,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-/// Tab 槽栈（F-A2 返工）：IndexedStack 的薄壳，只为把 GlobalKey
-/// 托管的栈作为 AnimatedSwitcher 的 child——key 变化时 AnimatedSwitcher
-/// 认为 child 换了而播 crossfade，但 IndexedStack element 本身
-/// （含 5 个 WebView 的控制器与页面状态）只建一次、不复制。
+/// Tab 切换时只挂载当前淡入层。栈的 GlobalKey 保留 5 个 WebView
+/// 的控制器和页面状态，不允许旧层再同时挂载一次相同的栈。
 class _SlotStack extends StatelessWidget {
   final GlobalKey stackKey;
   final int index;
@@ -389,6 +388,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _sessionActive = false;
   int _sessionViewEpoch = 0;
   final _sessionTools = GlobalKey<QfSessionToolsState>();
+
+  bool get _showInviteStatus =>
+      _slot == AppSlot.me && _chromeVisible && _appearance.identified &&
+      !_meAuthDead && !_licenseAuthDead && _gateDecision == null &&
+      _pendingSubmit == null && !_offline && !_http404 &&
+      !_splashVisible && !_recoveryCover;
 
   bool get _showSessionTools =>
       _sessionActive && _chromeVisible && _slot == AppSlot.devices &&
@@ -638,8 +643,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // ListView 的 ScrollNotification 共用 _onSlotScroll 入口；
   // 只有状态翻转时才 setState，避免滚动每帧重建。
   bool _scrolled = false;
-  // F-A2 返工：Tab crossfade 期间新旧 AnimatedSwitcher child 共用
-  // 同一个 IndexedStack element（见 build 内注释），不复制 WebView。
+  // 槽切换和横竖屏布局变化时保留同一个 IndexedStack，不复制 WebView。
   final _slotStackKey = GlobalKey();
   void _onSlotScroll(int y) {
     final scrolled = y > 8;
@@ -5065,14 +5069,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ],
                 ),
                 content:
-                    // F-A2 返工：Tab 切换内容 D2/E-C crossfade（B §3.3）。
-                    // AnimatedSwitcher 的 child 以前台槽为 key；槽内 5 个
-                    // WebView 由 _slotStackKey 托管的 IndexedStack 只建一次，
-                    // 新旧 child 共用同一个 IndexedStack element——crossfade
-                    // 期间不复制 WebView（复制会重建控制器、重载页面），
-                    // 效果为新内容 D2/E-C 淡入；reduced motion 时 80ms
-                    // opacity（B §6.3 tab 行）。
+                    // 只淡入当前层（D2/E-C，减少动画 80ms）。默认布局
+                    // 会把旧层也堆在栈上，使同一 GlobalKey 在两处挂载。
                     AnimatedSwitcher(
+                      layoutBuilder: (current, _) =>
+                          current ?? const SizedBox.shrink(),
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? QfMotion.reducedOpacity
                           : QfMotion.d2,
@@ -5535,7 +5536,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           // 登录后靠这次重建补拉真实数据，不留旧账号残影。
                           NotificationListener<ScrollNotification>(
                             onNotification: (n) {
-                              _onSlotScroll(n.metrics.pixels.round());
+                              // 列表高度变化会在布局中触发滚动通知；此时
+                              // 不能 setState，也不能改到别的前台槽顶栏。
+                              if (_slot == AppSlot.me &&
+                                  n.depth == 0 &&
+                                  n.metrics.axis == Axis.vertical) {
+                                final y = n.metrics.pixels.round();
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted &&
+                                      _slot == AppSlot.me &&
+                                      _chromeVisible) {
+                                    _onSlotScroll(y);
+                                  }
+                                });
+                              }
                               return false;
                             },
                             child: MePage(
@@ -5554,6 +5568,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               // B7 返修：积分拉取遇 401/403 时「我的」页显示
                               // 「登录已过期，请重新登录」＋重新登录入口。
                               authDead: _meAuthDead,
+                              publicInvite: _showInviteStatus
+                                  ? PublicInvitePanel(
+                                      key: ValueKey<int>(_appearance.epoch),
+                                      palette: _palette,
+                                      now: _serverNow,
+                                      version: _currentVersion,
+                                    )
+                                  : null,
                               onRelogin: _reloginAfterAuthDead,
                               fetchProfile: () => _extService.fetchProfile(),
                               fetchProfileAvatar: (info) =>

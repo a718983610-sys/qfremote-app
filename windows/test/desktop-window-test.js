@@ -94,7 +94,7 @@ function fixture() {
   registry.register('session', page, {parent:owner.contentView});
   registry.register('sessionBar', bar, {parent:owner.contentView});
   const s = {
-    win:owner, viewMgr, viewRegistry:registry, sessionView:page, sessionBarView:bar,
+    clearAboutActivity:noop, win:owner, viewMgr, viewRegistry:registry, sessionView:page, sessionBarView:bar,
     path, __dirname:dirname, process:{platform:process.platform}, ipcTrust, socialViews:{},
     clampSizeToWorkArea:()=>({width:1000,height:700,workArea:{x:-1000,y:0,width:1000,height:700}}),
     windowBgColor:()=> '#101010', windowBackgroundMaterial:noop, currentTheme:()=> 'dark',

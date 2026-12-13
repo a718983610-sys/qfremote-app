@@ -503,6 +503,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .row.sel,.chatlist .row.act{background:var(--state-selected);box-shadow:inset 3px 0 0 var(--text-1)}
 .row b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The event's availability and inclusive deadline must not be truncated. */
+#pf-activity .row>span:nth-child(2){min-width:0}
+#pf-activity-status{white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip}
 .row small.path,.path-mid{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
 .dev{min-height:56px}
 .dev b{font-size:14px;line-height:20px;font-weight:500}
