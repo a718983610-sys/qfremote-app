@@ -7,7 +7,7 @@ import QFRemoteAppleCore
 @MainActor
 struct QFRemoteAppleApp: App {
     @StateObject private var account = AccountPresentation(coordinator: AccountCoordinator(
-        api: UnconfiguredNativeAccountAPI(), vault: KeychainVault(service: "top.qfremote.apple.p0.session")
+        api: LiveNativeAccountAPI(deviceID: UIDevice.current.identifierForVendor?.uuidString ?? ""), vault: KeychainVault(service: "top.qfremote.apple.p0.session")
     ))
     @StateObject private var appearance = AppearancePresentation()
 

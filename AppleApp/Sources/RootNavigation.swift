@@ -97,7 +97,7 @@ struct PadWorkspace: View {
 struct SectionScreen: View {
     let section: AppSection
     @EnvironmentObject private var account: AccountPresentation
-    @State private var dependencies: OfflineRemoteAssembly?
+    @State private var dependencies: LiveRemoteAssembly?
 
     var body: some View {
         ScrollView {
@@ -139,7 +139,7 @@ struct SectionScreen: View {
         .navigationTitle(section.title)
         .onAppear {
             if section == .remote && dependencies == nil {
-                dependencies = OfflineRemoteAssembly()
+                dependencies = LiveRemoteAssembly()
             }
         }
     }

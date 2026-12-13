@@ -4,7 +4,7 @@ import QFRemoteAppleRemoteCore
 import AppleClientServices
 
 struct RemotePanel: View {
-    let assembly: OfflineRemoteAssembly?
+    let assembly: LiveRemoteAssembly?
     @State private var inputMode = "触控"
     @EnvironmentObject private var account: AccountPresentation
 
@@ -24,7 +24,7 @@ struct RemotePanel: View {
             .frame(minHeight: 150, idealHeight: 180)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .accessibilityElement(children: .combine)
-            Text(account.account == nil ? "连接需要先验证账号和设备；当前无原生服务合同。" : "连接仍需已授权的远端会话及首帧证据。").font(.footnote)
+            Text(account.account == nil ? "连接需要先验证账号和设备。" : (assembly?.isLive == true ? "真实信令已配置；连接仍需已授权的远端会话及首帧证据。" : "信令端点未配置，当前为离线回退，不伪连接。")).font(.footnote)
             Picker("本地输入偏好", selection: $inputMode) {
                 Text("触控").tag("触控")
                 Text("键鼠").tag("键鼠")
