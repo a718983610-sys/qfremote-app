@@ -2455,12 +2455,13 @@ const server = http.createServer(async (req, res) => {
         }
         const pending = reviewEvents.list(0, { status: 'pending', limit: 200 }).events;
         const out = reviewSchedule.claimRound(nowI, String(bodyI.actor || 'scheduler'), pending.map((e) => e.id), { force: bodyI.force === true });
-        if (!out.ok) return sendJson(res, 409, out);
+        if (!out.ok) return sendJson(res, out.code === 'REVIEW_SCHEDULE_UNAVAILABLE' ? 503 : 409, out);
         return sendJson(res, 200, { ok: true, round: out.round, tasks: pending });
       }
       if (req.method === 'POST' && p === '/internal/review/round-complete') {
         if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
-        return sendJson(res, 200, reviewSchedule.completeRound(String(bodyI.roundId || ''), bodyI.result || null, nowI, String(bodyI.actor || 'scheduler')));
+        const out = reviewSchedule.completeRound(String(bodyI.roundId || ''), bodyI.result || null, nowI, String(bodyI.actor || 'scheduler'));
+        return sendJson(res, out.code === 'REVIEW_SCHEDULE_UNAVAILABLE' ? 503 : 200, out);
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
     }

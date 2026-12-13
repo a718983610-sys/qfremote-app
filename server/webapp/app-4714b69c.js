@@ -3930,6 +3930,51 @@ function mountFileSend(container, opts) {
     setTimeout(() => { barWrap.hidden = true; }, 600);
   };
 }
+/* A transport failure is not evidence that the attached invite is bad.
+   Read the small invite envelope only; a reserved filename is not a reason
+   to buffer an ordinary file in the browser. */
+async function readSessionInvite(id) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), API_TIMEOUT_MS);
+  const maxBytes = 8192;
+  let reader;
+  try {
+    const response = await fetch('/license/api/files/' + encodeURIComponent(id) + '/download',
+      { credentials: 'include', signal: ctl.signal, redirect: 'error' });
+    if (response.status !== 200 || /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') || '')) {
+      return { state: 'unavailable' };
+    }
+    reader = response.body?.getReader();
+    if (!reader) return { state: 'unavailable' };
+    if (Number(response.headers.get('Content-Length')) > maxBytes) return { state: 'invalid' };
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let bytes = 0, text = '';
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      bytes += part.value.byteLength;
+      if (bytes > maxBytes) return { state: 'invalid' };
+      try { text += decoder.decode(part.value, { stream: true }); } catch (_) { return { state: 'invalid' }; }
+    }
+    try {
+      const value = JSON.parse(text + decoder.decode());
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return { state: 'invalid' };
+      const legalKinds = ['desktop', 'terminal', 'files'];
+      const vmType = typeof value.vm;
+      const vm = (vmType === 'number' || vmType === 'string') && /^1[123]$/.test(String(value.vm)) ? Number(value.vm) : null;
+      return { state: 'read', payload: { kind: value.kind, nodeid: value.nodeid, from: value.from, vm,
+        kind2: legalKinds.includes(value.kind2) ? value.kind2 : null,
+        mode: legalKinds.includes(value.mode) ? value.mode : null } };
+    } catch (_) { return { state: 'invalid' }; }
+  } catch (_) {
+    return { state: 'unavailable' };
+  } finally {
+    clearTimeout(timer);
+    // Cancel without waiting on a server that has not finished its body.
+    if (reader) { reader.cancel().catch(() => {}); reader.releaseLock(); }
+    else ctl.abort();
+  }
+}
 let inboxSeq = 0, sentSeq = 0;
 async function loadInboxList(root, seq, { force = false } = {}) {
   const box = $('#inboxList', root); if (!box) return;
@@ -3986,12 +4031,18 @@ async function loadInboxList(root, seq, { force = false } = {}) {
     btn.disabled = true; btn.textContent = '校验中…';
     /* DS P2-5：ack 前先取回载荷校验——kind/nodeid/from 须与文件名一致，
        只凭文件名不认邀请；不合法按普通文件处理（登记后重渲为下载行）。 */
-    let payload = null;
-    try {
-      const resp = await fetch('/license/api/files/' + encodeURIComponent(id) + '/download', { credentials: 'include' });
-      if (resp.ok) payload = JSON.parse(await resp.text());
-    } catch (e) { payload = null; }
-    const valid = !!payload && payload.kind === 'session' && bareNodeId(payload.nodeid || '') === nodeid && typeof payload.from === 'string' && !!payload.from;
+    const inviteGen = S.sessGen;
+    const result = await readSessionInvite(id);
+    if (inviteGen !== S.sessGen || stale() || !box.contains(btn)) return;
+    if (result.state === 'unavailable') {
+      btn.disabled = false; btn.textContent = '打开会话';
+      toast('暂时无法读取会话邀请，未打开。请刷新列表或稍后重试。', 'err');
+      return;
+    }
+    const payload = result.payload;
+    const valid = result.state === 'read' && !!payload && payload.kind === 'session' &&
+      typeof payload.nodeid === 'string' && !!nodeid && bareNodeId(payload.nodeid) === nodeid &&
+      typeof payload.from === 'string' && !!payload.from.trim();
     if (!valid) {
       QF_INVITE_REJECTED.add(id);
       toast('这条会话邀请的内容校验未通过，已按普通文件处理。', 'warn');

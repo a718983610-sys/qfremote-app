@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -54,19 +55,24 @@ class QfSettings {
   String _appearanceKey(String owner) =>
       'appearance_v2.${sha256.convert(utf8.encode(owner))}';
 
-  String? appearanceFor(String owner) {
-    final value = _prefs.get(_appearanceKey(owner));
-    return value is String ? value : null;
+  // 插件会先写进程缓存、再等平台回执。相同实例的所有读者共用已确认值；
+  // 只隔离外观键，不用全局 reload 覆盖其他正在写入的设置。
+  static final _appearances = Expando<Map<String, _AppearanceWrites>>();
+
+  _AppearanceWrites _appearance(String owner) {
+    final key = _appearanceKey(owner);
+    final records = _appearances[_prefs] ??= {};
+    return records.putIfAbsent(key, () => _AppearanceWrites(_prefs, key));
   }
 
+  String? appearanceFor(String owner) => _appearance(owner).confirmed;
+
+  ({String choice, Future<bool> result})? pendingAppearance(String owner) =>
+      _appearance(owner).pending;
+
   // 只存单个目录 id 或手动模式，不落盘姓名、会员或到期时间。
-  Future<void> saveAppearance(String owner, String choice) async {
-    try {
-      await _prefs.setString(_appearanceKey(owner), choice);
-    } catch (_) {
-      // 持久层不可用时仍可用本次内存选择。
-    }
-  }
+  Future<bool> saveAppearance(String owner, String choice) =>
+      _appearance(owner).save(choice);
 
   String? get pendingUpdateVersion => _prefs.getString(_kPendingUpdate);
   Future<void> setPendingUpdateVersion(String? v) async {
@@ -142,6 +148,42 @@ class QfSettings {
     await _prefs.remove(_kRememberPassword);
     await _prefs.remove(_kCredentialBlocked);
     await _prefs.remove(_kLastUsername);
+  }
+}
+
+/// 同一账号串行落盘，避免慢写覆盖后选的主题；不同账号互不等待。
+class _AppearanceWrites {
+  _AppearanceWrites(this.prefs, this.key) {
+    final prior = prefs.get(key);
+    if (prior is String) confirmed = prior;
+  }
+
+  final SharedPreferences prefs;
+  final String key;
+  String? confirmed;
+  ({String choice, Future<bool> result})? pending;
+
+  Future<bool> save(String choice) {
+    final previous = pending?.result;
+    Future<bool> write() async {
+      if (previous != null) await previous;
+      try {
+        if (await prefs.setString(key, choice)) {
+          confirmed = choice;
+          return true;
+        }
+      } catch (_) {
+        // 拒写和异常都不能把插件的预写值当作下次登录的偏好。
+      }
+      return false;
+    }
+
+    final result = write();
+    pending = (choice: choice, result: result);
+    unawaited(result.then((_) {
+      if (identical(pending?.result, result)) pending = null;
+    }));
+    return result;
   }
 }
 

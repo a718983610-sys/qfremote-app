@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import QFRemoteAppleCore
 
 /// 真实账号 API（2026-12-13 父线接手豆包①）。
@@ -73,7 +76,9 @@ import QFRemoteAppleCore
     }
 
     private func fetchMe(cookieHeader: String, credential: ShortCredential) async throws -> VerifiedAccount {
-        var request = URLRequest(url: baseURL.appendingPathComponent("license/api/me"))
+        var request = URLRequest(url: baseURL.appendingPathComponent("license/api/me"),
+                                 cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await session.data(for: request)
@@ -83,42 +88,60 @@ import QFRemoteAppleCore
         return try Self.mapMe(data: data, credential: credential, now: Date())
     }
 
-    /// /license/api/me → VerifiedAccount 纯映射（可单测）。
-    /// 字段以 license-core buildStatusView 为准；缺字段一律保守（无权益/未核验），不猜。
+    /// buildStatusView 是权益快照，不是授权决定。用强类型区分布尔、时间戳和空值；
+    /// 数字 1 不能当作已激活，损坏的到期日也不能当作无期限。
+    private struct Status: Decodable {
+        let ok: Bool
+        let username: String
+        let forceLogout: Bool?
+        let hasKey: Bool?
+        let keyLifecycle, keyPlan: String?
+        let keyDurationHours, keyExpiresMs, trialExpiresMs: Double?
+        let entitlement: Entitlement?
+
+        struct Entitlement: Decodable {
+            let proActive: Bool
+            let proUntil: Double?
+
+            private enum CodingKeys: CodingKey { case proActive, proUntil }
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: CodingKeys.self)
+                proActive = try fields.decode(Bool.self, forKey: .proActive)
+                // proState 对存量及活动长期权益明确下发 null。缺字段不是 null。
+                proUntil = try fields.decode(Double?.self, forKey: .proUntil)
+            }
+        }
+    }
+
     public static func mapMe(data: Data, credential: ShortCredential, now: Date) throws -> VerifiedAccount {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              root["ok"] as? Bool == true,
-              let username = root["username"] as? String, !username.isEmpty else {
+        guard let status = try? JSONDecoder().decode(Status.self, from: data),
+              status.ok, !status.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ClientServiceError.invalidResponse
         }
-        if root["forceLogout"] as? Bool == true { throw ClientServiceError.unavailable }
-        let entitlement = root["entitlement"] as? [String: Any] ?? [:]
-        let proActive = entitlement["proActive"] as? Bool ?? false
-        let proUntilMs = (entitlement["proUntil"] as? NSNumber)?.doubleValue
-        let keyExpiresMs = (root["keyExpiresMs"] as? NSNumber)?.doubleValue
-        let trialExpiresMs = (root["trialExpiresMs"] as? NSNumber)?.doubleValue
-        let hasKey = root["hasKey"] as? Bool ?? false
+        if status.forceLogout == true { throw ClientServiceError.unavailable }
 
+        let activated = status.hasKey == true && status.keyLifecycle == "activated"
         let standard: MembershipLedger
-        if hasKey, keyExpiresMs == nil, (root["keyDurationHours"] == nil || root["keyDurationHours"] is NSNull) {
+        if activated, status.keyPlan == "permanent", status.keyExpiresMs == nil, status.keyDurationHours == nil {
             standard = MembershipLedger(validity: .permanent, source: .paid)
-        } else if let ms = keyExpiresMs, ms > now.timeIntervalSince1970 * 1000 {
-            standard = MembershipLedger(validity: .until(Date(timeIntervalSince1970: ms / 1000)), source: .paid)
-        } else if let ms = trialExpiresMs, ms > now.timeIntervalSince1970 * 1000 {
+        } else if activated, let plan = status.keyPlan, ["d1", "d7", "d30", "trial", "reward3"].contains(plan),
+                  let ms = status.keyExpiresMs, ms > now.timeIntervalSince1970 * 1000 {
+            let source: EntitlementSource = plan == "trial" || plan == "reward3" ? .activity : .paid
+            standard = MembershipLedger(validity: .until(Date(timeIntervalSince1970: ms / 1000)), source: source)
+        } else if let ms = status.trialExpiresMs, ms > now.timeIntervalSince1970 * 1000 {
             standard = MembershipLedger(validity: .until(Date(timeIntervalSince1970: ms / 1000)), source: .activity)
         } else {
             standard = MembershipLedger()
         }
-        let pro: MembershipLedger
-        if proActive, let ms = proUntilMs, ms > now.timeIntervalSince1970 * 1000 {
-            pro = MembershipLedger(validity: .until(Date(timeIntervalSince1970: ms / 1000)), source: .paid)
-        } else if proActive {
-            // proActive 真但无到期点：不编造永久 Pro，按当前凭据期封顶登记。
-            pro = MembershipLedger(validity: .until(credential.expiresAt), source: .unknown)
-        } else {
-            pro = MembershipLedger()
+
+        var pro = MembershipLedger()
+        if let entitlement = status.entitlement, entitlement.proActive {
+            // 跨到期边界的回包不能把已结束的 Pro 续到会话末尾。
+            // 只有服务端明确给出 null 才以本次会话为上限；不推断购买来源。
+            let expiry = entitlement.proUntil.map { Date(timeIntervalSince1970: $0 / 1000) } ?? credential.expiresAt
+            if expiry > now { pro = MembershipLedger(validity: .until(expiry), source: .unknown) }
         }
-        let session = try AccountSession.signedIn(accountID: username, expiresAt: credential.expiresAt)
+        let session = try AccountSession.signedIn(accountID: status.username, expiresAt: credential.expiresAt)
         // 服务端 me 不回设备清单：registry 空、eligible 空，不冒充已核实设备。
         let registry = try DeviceRegistry(devices: [], retentionOrder: [])
         return VerifiedAccount(session: session,

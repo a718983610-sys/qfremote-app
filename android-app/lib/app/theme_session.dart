@@ -16,6 +16,8 @@ const kThemeCatalog = <(String, String, bool, bool)>[
   ('custom', 'Pro 自定义', true, true),
 ];
 
+enum AppearanceSaveStatus { ready, saving, failed, temporary }
+
 /// 仅管理本机外观，不授予会员资格、不代替服务端许可门。
 /// 只接受当前 /me 的身份；既不读提交框账号，也不把权益写入本机缓存。
 class ThemeSession extends ChangeNotifier {
@@ -37,6 +39,9 @@ class ThemeSession extends ChangeNotifier {
   bool _disposed = false;
   int _epoch = 0;
   int _request = 0;
+  int _write = 0;
+  AppearanceSaveStatus _saveStatus = AppearanceSaveStatus.ready;
+  AppearanceSaveStatus get saveStatus => _saveStatus;
   bool? _icon;
   bool _applyingIcon = false;
 
@@ -93,7 +98,11 @@ class ThemeSession extends ChangeNotifier {
     if (user != _owner) {
       ++_epoch;
       _owner = user;
-      _choice = settings()?.appearanceFor(user);
+      final store = settings();
+      final pending = store?.pendingAppearance(user);
+      _choice = pending?.choice ?? store?.appearanceFor(user);
+      _saveStatus = AppearanceSaveStatus.ready;
+      if (pending != null) _watch(pending.result);
     }
     _pro = me.proActiveAt(nowMs());
     _until = _pro ? me.proUntilMs : null;
@@ -107,6 +116,7 @@ class ThemeSession extends ChangeNotifier {
     ++_request;
     ++_epoch;
     _owner = null;
+    _saveStatus = AppearanceSaveStatus.ready;
     _choice = null;
     _pro = false;
     _until = null;
@@ -156,10 +166,39 @@ class ThemeSession extends ChangeNotifier {
   void _save(String value) {
     _choice = value;
     final owner = _owner;
-    if (owner != null) {
-      unawaited(settings()?.saveAppearance(owner, value));
+    final store = settings();
+    if (owner == null || store == null) {
+      ++_write;
+      _saveStatus = AppearanceSaveStatus.temporary;
+    } else {
+      _watch(store.saveAppearance(owner, value));
     }
     notifyListeners();
+  }
+
+  void _watch(Future<bool> receipt) {
+    final ticket = ++_write;
+    final account = _epoch;
+    _saveStatus = AppearanceSaveStatus.saving;
+    unawaited(receipt.then((ok) {
+      if (_disposed || ticket != _write || account != _epoch) return;
+      _saveStatus = ok ? AppearanceSaveStatus.ready : AppearanceSaveStatus.failed;
+      notifyListeners();
+    }));
+  }
+
+  bool get canRetry => _saveStatus == AppearanceSaveStatus.failed &&
+      identified && (_entry?.$4 != true || isPro);
+
+  void retrySave({required int epoch}) {
+    if (_disposed || epoch != _epoch || !canRetry) return;
+    final choice = _choice;
+    if (choice == null) return;
+    if (_entry != null) {
+      select(choice, epoch: epoch);
+    } else {
+      setMode(choice, epoch: epoch);
+    }
   }
 
   /// 原生回执串行处理；上一次完成时如已换号，再补最新状态。

@@ -72,16 +72,38 @@ function createReviewSchedule(deps) {
   let store = { runs: {} }; // roundId -> {claimedAt, claimedBy, taskIds, completedAt, result}
   try {
     const v = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (v && typeof v.runs === 'object') store = v;
+    // 除首次启动外，不能把损坏的防重记录当成空轮次，否则下次认领会覆盖原件。
+    if (!v || !v.runs || typeof v.runs !== 'object' || Array.isArray(v.runs) ||
+        !Object.entries(v.runs).every(([id, run]) => run &&
+          Number.isSafeInteger(run.claimedAt) && currentRound(run.claimedAt).roundId === id &&
+          typeof run.claimedBy === 'string' && Array.isArray(run.taskIds) &&
+          (run.completedAt === null || Number.isSafeInteger(run.completedAt)))) {
+      throw new Error('review-rounds-invalid');
+    }
+    store = v;
   } catch (e) {
-    if (!(e && e.code === 'ENOENT')) log({ ev: 'review-rounds-load-error', err: String((e && e.message) || e) });
+    if (!e || e.code !== 'ENOENT') {
+      log({ ev: 'review-rounds-load-error', code: e && e.code || 'INVALID_DATA' });
+      // server.js 已将初始化失败映射成内网和后台一致的 503。
+      throw new Error('review-rounds-unavailable');
+    }
   }
-  function save() {
-    const keys = Object.keys(store.runs).sort();
-    if (keys.length > 120) for (const k of keys.slice(0, keys.length - 120)) delete store.runs[k];
+  // 单写者：新轮次、完成回执、历史裁剪都只动候选快照。改名成功后再发布给读者。
+  function persistRun(roundId, run) {
+    const next = { ...store, runs: { ...store.runs, [roundId]: run } };
+    const keys = Object.keys(next.runs).sort();
+    if (keys.length > 120) for (const k of keys.slice(0, keys.length - 120)) delete next.runs[k];
     const tmp = file + '.tmp-' + process.pid;
-    fs.writeFileSync(tmp, JSON.stringify(store, null, 1), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(next, null, 1), { mode: 0o600 });
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch (_) {}
+      log({ ev: 'review-rounds-save-error', roundId, code: e && e.code || 'WRITE_FAILED' });
+      return { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE', msg: '审核轮次未保存，请稍后重试。' };
+    }
+    store = next;
+    return null;
   }
   // 认领一轮批次：同轮只认领一次（新旧计划/重复触发不重复执行同一
   // 审核任务）；任务身份保留为 events 队列原 id/refId，只登记不改写。
@@ -92,7 +114,8 @@ function createReviewSchedule(deps) {
     if (existing && existing.completedAt && !(opts && opts.force)) {
       return { ok: false, code: 'ROUND_ALREADY_RUN', round, run: existing, msg: '本轮审核已执行，不重复执行同一批任务。' };
     }
-    if (existing && !existing.completedAt && existing.claimedBy !== actor && !(opts && opts.force)) {
+    // 相同调度者也可能并行触发或因响应丢失重试，不能重新派发同一批任务。
+    if (existing && !existing.completedAt && !(opts && opts.force)) {
       return { ok: false, code: 'ROUND_CLAIMED', round, run: existing, msg: '本轮审核已被认领处理中。' };
     }
     const run = {
@@ -100,17 +123,18 @@ function createReviewSchedule(deps) {
       taskIds: Array.isArray(taskIds) ? taskIds.slice(0, 500) : [],
       completedAt: null, result: null, forced: !!(opts && opts.force),
     };
-    store.runs[round.roundId] = run;
-    save();
+    const failure = persistRun(round.roundId, run);
+    if (failure) return failure;
     log({ ev: 'review-round-claimed', roundId: round.roundId, by: run.claimedBy, tasks: run.taskIds.length, forced: run.forced });
     return { ok: true, round, run };
   }
   function completeRound(roundId, result, now, actor) {
-    const run = store.runs[roundId];
-    if (!run) return { ok: false, code: 'ROUND_NOT_CLAIMED' };
-    if (run.completedAt) return { ok: true, duplicated: true, run };
-    run.completedAt = now; run.result = result || null; run.completedBy = actor || run.claimedBy;
-    save();
+    if (!Object.hasOwn(store.runs, roundId)) return { ok: false, code: 'ROUND_NOT_CLAIMED' };
+    const previous = store.runs[roundId];
+    if (previous.completedAt) return { ok: true, duplicated: true, run: previous };
+    const run = { ...previous, completedAt: now, result: result || null, completedBy: actor || previous.claimedBy };
+    const failure = persistRun(roundId, run);
+    if (failure) return failure;
     log({ ev: 'review-round-completed', roundId, by: run.completedBy });
     return { ok: true, run };
   }
