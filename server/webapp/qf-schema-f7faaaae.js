@@ -244,10 +244,10 @@ const STAGE_TEXT = {
 /* UX-28~30 连接阶段步序：文案带「第 n/7 步」，用户能判断卡在哪一步而非只见转圈。 */
 const STAGE_ORDER = ['resolving', 'preflight', 'iframe-attach', 'iframe-load', 'webapp-ready', 'peer-connecting', 'video-ready'];
 
-/* 设定 sheet 能力项（G4：原生能力一项不丢；驱动桥见 sessApplyCap） */
+/* 设定列表仅描述能力，不能用默认值推断本次会话状态。 */
 const QF_CAP_DEFS = [
-  { key: 'lock', name: '键鼠锁定', desc: '锁定被控端本地键鼠', icon: 'lock', def: true },
-  { key: 'mute', name: '静音', desc: '关闭会话声音', icon: 'mute', def: false },
+  { key: 'lock', name: '键鼠锁定', desc: '限制电脑旁的键鼠操作，不等于屏幕锁', icon: 'lock', def: true },
+  { key: 'mute', name: '静音', desc: '仅关闭本次会话的声音，不改电脑系统音量', icon: 'mute', def: false },
   { key: 'bell', name: '通知', desc: '被控端通知转发', icon: 'bell', def: true },
   { key: 'lang', name: '语言（输入法）', desc: '远端输入法切换', icon: 'globe', def: true },
   { key: 'reg', name: '注册表', desc: '远程注册表编辑', icon: 'file', def: false },

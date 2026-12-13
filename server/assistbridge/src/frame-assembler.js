@@ -2,7 +2,7 @@
 // Frame assembler for the assistant control bridge (P4, view-only).
 //
 // Snapshot model (honest, no fabrication):
-//   - The agent's (0,0) tile IS the full-screen JPEG (q50, native size).
+//   - The (0,0) tile was a full-screen JPEG in the scoped sample.
 //     VERIFIED against recorded live tiles (ruling §11.1; see
 //     IMPLEMENTATION-REPORT.md §3): in two independent live-proven
 //     sessions the (0,0) tiles decode to full-screen JPEG dimensions
@@ -12,9 +12,9 @@
 //     The claim is therefore VERIFIED_SCOPED, not assumed.
 //   - maxw/q query params are accepted and validated (480–2560 / 30–90 per
 //     DESIGN §5) but the frame is returned at the agent's native size and
-//     quality; the response headers state the ACTUAL width/height/quality so
-//     no caller can mistake it for a rescaled frame. Rescale/re-encode is a
-//     deferred P4 item (needs a JPEG codec on the server).
+//     quality. The JPEG header can identify encoded dimensions and table
+//     values, NOT the encoder's quality slider or applied policy. Rescale/
+//     re-encode is deferred (needs a JPEG codec on the server).
 //   - frameComplete is only true when a (0,0) frame exists AND the tile
 //     stream has been quiet >= quietMs. Anything else returns the latest
 //     frame with frameComplete=false — never a fabricated frame.
@@ -46,6 +46,66 @@ function zoneOf(x, y, screenW, screenH) {
 
 function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 
+// Read only the existing frame header, not pixels or EXIF. Restrict the
+// observation to 8-bit baseline, one scan, all components. No decode, no
+// JPEG quality estimate, no inferred bitrate/FPS, no control-plane ACK.
+function jpegParameters(snap) {
+    const b = snap.jpeg;
+    if (snap.frameComplete !== true || snap.frameFresh !== true || snap.stale !== false ||
+        !Number.isSafeInteger(snap.sessionGeneration) || snap.sessionGeneration < 1 ||
+        !Buffer.isBuffer(b) || b.length < 8 || b.readUInt16BE(0) !== 0xffd8 ||
+        b.readUInt16BE(b.length - 2) !== 0xffd9) return null;
+    const limit = Math.min(b.length - 2, 65536);
+    const tables = new Map(), components = new Map();
+    let width, height, p = 2;
+    for (let i = 0; i < 128 && p + 4 <= limit; i++) {
+        if (b[p++] !== 0xff) return null;
+        const marker = b[p++];
+        const length = b.readUInt16BE(p), start = p + 2;
+        p += length;
+        if (length < 2 || p > limit) return null;
+        if (marker === 0xdb) { // DQT: selector + 64 nonzero 8-bit coefficients.
+            if (start === p || (p - start) % 65) return null;
+            for (let j = start; j < p; j += 65) {
+                const id = b[j];
+                if (id > 3 || tables.has(id) || b.subarray(j + 1, j + 65).includes(0)) return null;
+                tables.set(id, b.subarray(j, j + 65));
+            }
+        } else if (marker === 0xc0) { // SOF0: do not mistake a delta tile for the full display.
+            if (components.size || length < 11 || b[start] !== 8) return null;
+            height = b.readUInt16BE(start + 1); width = b.readUInt16BE(start + 3);
+            const n = b[start + 5];
+            if (!width || !height || width !== snap.width || height !== snap.height ||
+                (n !== 1 && n !== 3) || length !== 8 + 3 * n) return null;
+            for (let j = start + 6; j < p; j += 3) {
+                const h = b[j + 1] >> 4, v = b[j + 1] & 15;
+                if (components.has(b[j]) || h < 1 || h > 4 || v < 1 || v > 4) return null;
+                components.set(b[j], b[j + 2]);
+            }
+        } else if (marker === 0xda) { // SOS: every component must use a known table.
+            if (!components.size || length !== 6 + 2 * components.size || b[start] !== components.size ||
+                b[p - 3] !== 0 || b[p - 2] !== 63 || b[p - 1] !== 0 || p >= b.length - 2) return null;
+            const used = new Set();
+            for (let j = start + 1; j < p - 3; j += 2) {
+                const id = components.get(b[j]);
+                if (!tables.has(id)) return null;
+                used.add(id);
+                components.delete(b[j]);
+            }
+            const selected = [...used].sort().map(id => tables.get(id));
+            return {
+                'X-Bridge-Encoded-Width': String(width),
+                'X-Bridge-Encoded-Height': String(height),
+                'X-Bridge-Jpeg-Dqt-DC': selected.map(t => t[0] + ':' + t[1]).join(','),
+                'X-Bridge-Jpeg-Dqt-Sha256': sha256(Buffer.concat(selected)),
+            };
+        } else if (!(marker >= 0xe0 && marker <= 0xef) && ![0xfe, 0xdd, 0xc4].includes(marker)) {
+            return null; // Only skip APP, COM, DRI and DHT. Unknown formats stay unreported.
+        }
+    }
+    return null;
+}
+
 // Build a snapshot record from a KVM session's snapshot() output.
 // Returns the HTTP response shape: { status, headers, jpeg }.
 // If no frame exists yet: status 'no-frame', jpeg null.
@@ -61,6 +121,7 @@ function snapshotResponse(snap, { maxw, q } = {}) {
     // old frameComplete field — even when the cached frame is
     // structurally complete.
     const effectiveComplete = !!(snap.frameComplete && snap.frameFresh);
+    const parameters = jpegParameters(snap);
     const headers = {
         'X-Bridge-Frame-Complete': String(effectiveComplete),
         'X-Bridge-Frame-Fresh': String(!!snap.frameFresh),
@@ -76,8 +137,10 @@ function snapshotResponse(snap, { maxw, q } = {}) {
         'X-Bridge-Session-Generation': snap.sessionGeneration != null ? String(snap.sessionGeneration) : '',
         'X-Bridge-Frame-Width': String(snap.width || 0),
         'X-Bridge-Frame-Height': String(snap.height || 0),
-        // Actuals, not requested values: the agent's native frame.
-        'X-Bridge-Frame-Quality': '50',
+        // q50 in the outbound compression request is not a measured value.
+        'X-Bridge-Frame-Quality': 'unknown',
+        'X-Bridge-Frame-Parameters': parameters ? 'jpeg-sof0-dqt' : 'unavailable',
+        ...parameters,
         'X-Bridge-Frame-Scaled': 'false',
         'X-Bridge-Frame-Sha256': snap.jpeg ? sha256(snap.jpeg) : '',
         'X-Bridge-Frame-Bytes': snap.jpeg ? String(snap.jpeg.length) : '0',

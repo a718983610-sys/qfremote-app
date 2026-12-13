@@ -166,6 +166,18 @@ async function main() {
     r = await ack(tokB, 'a4-s1', 'qd_nope');
     t('u2:bob-ack-alice-session-forbidden', r.json && r.json.ok === false && r.json.code === 'FORBIDDEN', r.json);
 
+    // RC-09：观看端只上报自身样本；同一 HTTP 请求内的队列数字不构成第二个观测源。
+    const pressure = { rttMs: 80, lossPct: 0.5, jitterMs: 10, lossSamples: 100, pendingFrames: 40 };
+    for (let i = 1; i <= 3; i++) {
+      r = await httpReq('POST', '/license/api/session/probe', tokA, {
+        sessionId: 'a4-pressure', probe: pressure, serverSignal: { queueBytes: 614400, sendBlockedMs: 550 },
+      });
+      const advice = r.json && r.json.backpressure;
+      t('rc09:client-pressure-sample-' + i, r.status === 200 && !!advice && r.json.ok &&
+        advice.level === (i === 3 ? 'L1' : null) && advice.encoderApplied === null &&
+        advice.executionScope === 'policy-only', r.json);
+    }
+
     r = await idr(tokA, 'a4-s1', 'node//' + ALICE_DEV, 1, 'join');
     t('u3:alice-idr-own-agent-forward', r.json && r.json.decision === 'forward', r.json);
     r = await idr(tokB, 'a4-s1', BOB_DEV, 1, 'join');

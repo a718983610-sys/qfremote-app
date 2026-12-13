@@ -6,10 +6,10 @@ struct AssistantDemoPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Label("在线助手暂不可用", systemImage: "bubble.left")
+                Label("本机演示 · 在线助手未接入", systemImage: "bubble.left")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text("此版本尚未接入在线 AI，不能发送问题或代你操作设备。")
+                Text("这里只提供内置帮助，不会发送问题、申请设备授权或代你操作设备。")
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -19,7 +19,7 @@ struct AssistantDemoPanel: View {
 
             Text("本机帮助").font(.headline).accessibilityAddTraits(.isHeader)
             DisclosureGroup {
-                Text("在「远控」页刷新设备列表。只有在线且已识别的设备可选。看不到设备时，请核对两端登录的账号和设备的网络状态。")
+                Text("在「远控」页刷新设备列表。只有身份和在线状态都已确认的设备可选。看不到设备时，请核对两端登录的账号和设备的网络状态。")
                     .fixedSize(horizontal: false, vertical: true)
             } label: {
                 Text("为什么找不到设备？")

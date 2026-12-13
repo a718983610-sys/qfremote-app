@@ -284,11 +284,154 @@ test('manual tools: monitor options are engine-owned; changing selection and a s
   await page.evaluate(()=>{const m=fixture.w.desktop.m; m.displays={...m.displays};});
   await tick(page);
   await expect(page.locator('[data-tool-feedback]')).toContainText('引擎报告已选显示器 2');
+  await expect(page.locator('[data-tool-feedback]')).toContainText('等待新画面');
+  await expect(page.locator(action('combo'))).toBeDisabled();
+  await page.evaluate(()=>fixture.paint());
+  await tick(page,2);
+  await expect(page.locator(action('combo'))).toBeEnabled();
   await page.locator('[data-monitor-choice]').selectOption('65535');
   await page.locator(action('monitor')).click();
   await page.clock.runFor(6200);
   await expect(page.locator('[data-tool-feedback]')).toContainText('未收到');
   expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2],'readback',['select',65535],'readback']);
+});
+async function selectSecond(page) {
+  await setupTools(page);
+  await page.locator('[data-monitor-choice]').selectOption('2');
+  await page.locator(action('monitor')).click();
+}
+async function secondReport(page) {
+  await page.evaluate(()=>{
+    const m=fixture.w.desktop.m;
+    m.selectedDisplay=2;
+    m.displays={...m.displays};
+  });
+  await tick(page);
+}
+async function waitingForDisplay(page) {
+  expect((await state(page)).sm).not.toBe('HEALTHY');
+  expect((await state(page)).text).toBe('画面确认中');
+  await expect(page.locator(action('combo'))).toBeDisabled();
+  await expect(page.locator('[data-display-info]')).not.toContainText('640 × 360');
+}
+test('display change: a list, old picture, cancelled or copied tile do not qualify; a new completed draw does',async({page})=>{
+  await selectSecond(page);
+  await waitingForDisplay(page);
+  await page.evaluate(()=>{fixture.paint();});
+  await tick(page,2);
+  await secondReport(page);
+  await page.evaluate(()=>{for (const kind of ['skip','copy','aborted']) fixture.paint(kind);});
+  await tick(page,2);
+  await waitingForDisplay(page);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('等待新画面');
+  await page.evaluate(()=>fixture.paint());
+  await tick(page);
+  expect((await state(page)).sm).not.toBe('HEALTHY');
+  await tick(page);
+  expect((await state(page)).sm).toBe('HEALTHY');
+  await expect(page.locator(action('combo'))).toBeEnabled();
+  await expect(page.locator('[data-tool-feedback]')).toContainText('新绘制');
+  await expect(page.locator('[data-tool-feedback]')).not.toContainText('切换成功');
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2],'readback']);
+});
+test('display change: queued old tile completed after target list cannot verify a new surface',async({page})=>{
+  await selectSecond(page);
+  await page.evaluate(()=>{
+    const m=fixture.w.desktop.m;
+    m.PendingOperations.push([++m.tilesReceived,2,fixture.desk]);
+  });
+  await secondReport(page);
+  await page.evaluate(()=>{
+    const m=fixture.w.desktop.m;
+    m.onPreDrawImage();
+    const old=m.PendingOperations.shift();delete old[2];
+    m.TilesDrawn=m.tilesReceived=0;
+  });
+  await tick(page,2);await waitingForDisplay(page);
+  await page.evaluate(()=>fixture.paint());await tick(page,2);
+  await expect(page.locator(action('combo'))).toBeEnabled();
+});
+test('display change: closing and reopening settings does not remove the barrier or replay the choice',async({page})=>{
+  await selectSecond(page);
+  await page.locator('[data-close="qfScrimSettings"]').click();
+  await expect(page.locator('#qfFrame')).toHaveAttribute('inert','');
+  await tick(page,2);
+  await secondReport(page);
+  await page.locator(openTools).click();
+  await waitingForDisplay(page);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('等待新画面');
+  await page.clock.runFor(6200);
+  await waitingForDisplay(page);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('未收到');
+  await secondReport(page);
+  await page.evaluate(()=>fixture.paint());await page.clock.runFor(1800);
+  await expect(page.locator('[data-tool-feedback]')).not.toContainText('新绘制');
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2],'readback']);
+});
+test('display change: changing selected id on a previously mismatched reply is not a fresh reply',async({page})=>{
+  await selectSecond(page);
+  await page.evaluate(()=>{const m=fixture.w.desktop.m;m.displays={...m.displays};});
+  await tick(page);
+  await page.evaluate(()=>{fixture.w.desktop.m.selectedDisplay=2;fixture.paint();});
+  await tick(page,2);await waitingForDisplay(page);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('等待显示器回读');
+  await secondReport(page);
+  await page.evaluate(()=>fixture.paint());await tick(page,2);
+  await expect(page.locator(action('combo'))).toBeEnabled();
+});
+for (const reason of ['different-target','different-renderer','revoked','account-change','old-navigation','attempt-change','lost']) {
+  test('display change: late list or draw cannot settle after '+reason,async({page})=>{
+    await selectSecond(page);await secondReport(page);
+    await page.evaluate(reason=>{
+      const {w,doc}=fixture;
+      const m=w.desktop.m;
+      if (reason==='different-target') w.currentNode._id='node//other';
+      if (reason==='different-renderer') w.desktop.m={...fixture.renderer(),displays:m.displays,selectedDisplay:2};
+      if (reason==='revoked') w.GetNodeRights=()=>256;
+      if (reason==='account-change') S.sessGen++;
+      if (reason==='old-navigation') QF_PRE.navGen++;
+      if (reason==='attempt-change') Sess.attemptGen++;
+      if (reason==='lost') doc.querySelector('#deskstatus').textContent='Disconnected';
+      fixture.paint('picture',m);
+    },reason);
+    await tick(page,2);
+    await expect(page.locator('[data-tool-feedback]')).not.toContainText('新绘制');
+    await expect(page.locator('[data-tool-feedback]')).not.toContainText('引擎报告已选');
+    await expect(page.locator(action('combo'))).toBeDisabled();
+    expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2],'readback']);
+  });
+}
+test('display change: no follow-up read when the initial action synchronously loses its connection', async({page})=>{
+  await setupTools(page);
+  await page.evaluate(()=>{
+    fixture.w.desktop.m.SetDisplay=id=>{
+      fixture.calls.push(['select',id]);
+      fixture.doc.querySelector('#deskstatus').textContent='Disconnected';
+    };
+  });
+  await page.locator('[data-monitor-choice]').selectOption('2');
+  await page.locator(action('monitor')).click();
+  await tick(page);
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2]]);
+  await expect(page.locator(action('combo'))).toBeDisabled();
+});
+test('display change: stale success does not survive clearing the canvas',async({page})=>{
+  await selectSecond(page);await secondReport(page);
+  await page.evaluate(()=>fixture.paint());await tick(page,2);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('新绘制');
+  await page.evaluate(()=>{fixture.desk.width=fixture.desk.width;});
+  await tick(page);
+  await waitingForDisplay(page);
+  await expect(page.locator('[data-tool-feedback]')).not.toContainText('新绘制');
+});
+test('native selected display change also invalidates a settled picture without opening settings',async({page})=>{
+  await setupTools(page);
+  await page.locator('[data-close="qfScrimSettings"]').click();
+  await page.evaluate(()=>{fixture.w.desktop.m.selectedDisplay=2;});
+  await tick(page,2);await pending(page);
+  await page.evaluate(()=>fixture.paint());await tick(page,2);
+  await healthy(page);
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([]);
 });
 test('manual tools: input and combination keys hand focus to the original controls; clipboard is an empty dialog only',async({page})=>{
   await setupTools(page);

@@ -1,26 +1,33 @@
 import Foundation
 
-/// 真设备清单与远控深链（与安卓 device_list_fetcher 同口径）：
-/// - GET /home/api/stats（Cookie）回 {ok,user,devices:[{name,os,group,online}]}，无 nodeId。
-/// - GET /api/device/resolve?name= 回 {ok,nodeid,online}／{code:OFFLINE,nodeid}／
-///   {code:AMBIGUOUS,candidates:[{nodeid,online}]}；其余 code 视为未解析。
-/// - 远控深链同网页 sessionDeepLink：/console-engine/?node=<bare>&viewmode=11&qfm=frame&hide=31
-///   （viewmode 桌面=11，webapp qf-schema 与 windows/devices.js 实证）。
+/// /home/api/stats returns an account-scoped nodeid and an explicit freshness bit.
+/// A same-name or same-status match is not evidence of identity. Legacy resolve
+/// DTOs remain readable for diagnostics; the session path never guesses a target.
 public struct LiveDevice: Equatable, Identifiable, Sendable {
     public let id: String
     public let name: String
     public let os: String
     public let group: String
     public let online: Bool
-    /// 裸 nodeId；resolve 未成功时为 nil（行保留展示、不可连接，不静默丢设备）。
     public let nodeID: String?
+    /// nil means no freshness evidence, not a fresh observation.
+    public let stale: Bool?
 
-    public init(id: String, name: String, os: String, group: String, online: Bool, nodeID: String?) {
+    public init(id: String, name: String, os: String, group: String, online: Bool, nodeID: String?, stale: Bool? = nil) {
         self.id = id; self.name = name; self.os = os; self.group = group
-        self.online = online; self.nodeID = nodeID
+        self.online = online; self.nodeID = nodeID; self.stale = stale
     }
 
-    public var canConnect: Bool { online && nodeID != nil }
+    public var canConnect: Bool {
+        guard let nodeID, LiveDeviceAPI.validNodeID(nodeID) == nodeID else { return false }
+        return online && stale == false
+    }
+
+    public var availabilityText: String {
+        guard nodeID != nil else { return "标识待确认" }
+        if !online { return "离线" }
+        return stale == false ? "在线" : "状态待刷新"
+    }
 }
 
 public struct LiveStatsItem: Equatable, Sendable {
@@ -28,8 +35,12 @@ public struct LiveStatsItem: Equatable, Sendable {
     public let os: String
     public let group: String
     public let online: Bool
-    public init(name: String, os: String, group: String, online: Bool) {
+    public let nodeID: String?
+    public let stale: Bool?
+    public init(name: String, os: String, group: String, online: Bool,
+                nodeID: String? = nil, stale: Bool? = nil) {
         self.name = name; self.os = os; self.group = group; self.online = online
+        self.nodeID = nodeID; self.stale = stale
     }
 }
 
@@ -66,50 +77,52 @@ public struct LiveDeviceAPI: Sendable {
     public let http: LiveHTTP
     public init(http: LiveHTTP = LiveHTTP()) { self.http = http }
 
-    /// 拉真列表：stats 失败抛错（不拿空列表冒充零设备）；单个 resolve 失败只让该行不可连。
-    public func fetchDevices(cookie: String) async throws -> [LiveDevice] {
-        let (data, response) = try await http.request("/home/api/stats", cookie: cookie)
-        guard response.statusCode == 200 else { throw ClientServiceError.unavailable }
-        let items = try Self.parseStats(data)
-        let names = Self.uniqueNames(items)
-        var resolved: [String: LiveResolveResult] = [:]
-        await withTaskGroup(of: (String, LiveResolveResult).self) { group in
-            for name in names {
-                group.addTask { [http] in
-                    (name, await Self.resolve(name: name, cookie: cookie, http: http))
-                }
-            }
-            for await (name, result) in group { resolved[name] = result }
-        }
-        return Self.pair(items: items, resolvedByName: resolved)
+    public func fetchDevices(cookie: String, expectedUser: String) async throws -> [LiveDevice] {
+        let data = try await readEntry("/home/api/stats", cookie: cookie)
+        return try Self.devices(data, expectedUser: expectedUser)
     }
 
-    private static func resolve(name: String, cookie: String, http: LiveHTTP) async -> LiveResolveResult {
-        do {
-            let (data, response) = try await http.request(resolvePath(name: name), cookie: cookie)
-            guard response.statusCode == 200 else { return .unresolved }
-            return try parseResolve(data)
-        } catch {
-            return .unresolved
+    static func devices(_ data: Data, expectedUser: String) throws -> [LiveDevice] {
+        pair(items: try parseStats(data, expectedUser: expectedUser))
+    }
+
+    private struct Stats: Decodable {
+        let ok: Bool
+        let user: String?
+        let devices: [Row]
+        struct Row: Decodable {
+            let nodeid, name, os, group: String?
+            let online, stale: Bool?
         }
     }
 
-    // MARK: - 纯映射（可单测）
-
-    public static func parseStats(_ data: Data) throws -> [LiveStatsItem] {
-        let root = try LiveHTTP.jsonObject(data)
-        guard root["ok"] as? Bool == true else { throw ClientServiceError.invalidResponse }
-        // devices 为 null＝服务端没取到节点图，不是零设备：抛错，不按空列表处理。
-        guard let raw = root["devices"] as? [Any] else { throw ClientServiceError.invalidResponse }
-        return raw.compactMap { entry in
-            guard let item = entry as? [String: Any],
-                  let name = (item["name"] as? String)?.trimmingCharacters(in: .whitespaces),
+    public static func parseStats(_ data: Data, expectedUser: String? = nil) throws -> [LiveStatsItem] {
+        // Codable keeps 1/0 from bridging to true/false. A null snapshot is not an empty list.
+        guard let root = try? JSONDecoder().decode(Stats.self, from: data), root.ok else {
+            throw RemoteEntryIssue.unverified
+        }
+        if let expectedUser, expectedUser.isEmpty || root.user != expectedUser {
+            throw RemoteEntryIssue.accountChanged
+        }
+        let items: [LiveStatsItem] = root.devices.compactMap { row in
+            guard let name = row.name?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !name.isEmpty else { return nil }
-            return LiveStatsItem(name: name,
-                                 os: item["os"] as? String ?? "",
-                                 group: item["group"] as? String ?? "",
-                                 online: item["online"] as? Bool ?? false)
+            return LiveStatsItem(name: name, os: row.os ?? "", group: row.group ?? "",
+                                 online: row.online == true, nodeID: row.nodeid.flatMap(validNodeID),
+                                 stale: row.stale)
         }
+        // Never treat a malformed snapshot as "no devices" or ignore conflicting unnamed rows.
+        if expectedUser != nil && items.count != root.devices.count { throw RemoteEntryIssue.unverified }
+        return items
+    }
+
+    static func validNodeID(_ raw: String) -> String? {
+        let bare = LiveHTTP.bareNodeID(raw)
+        // Mesh node IDs use a URL-safe alphabet including $ and @. No second prefix,
+        // path, whitespace or encoded separators may survive normalisation.
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@$-_")
+        guard !bare.isEmpty, bare.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        return bare
     }
 
     public static func parseResolve(_ data: Data) throws -> LiveResolveResult {
@@ -137,40 +150,27 @@ public struct LiveDeviceAPI: Sendable {
         }
     }
 
-    public static func uniqueNames(_ items: [LiveStatsItem]) -> [String] {
-        var seen = Set<String>()
-        return items.compactMap { seen.insert($0.name).inserted ? $0.name : nil }
-    }
-
-    /// 同名配对（安卓同口径）：优先 online 一致的候选，否则取第一个未用候选；
-    /// 一个 nodeId 一轮只认一个 stats 项；同一 nodeId 只留一行。
-    public static func pair(items: [LiveStatsItem],
-                            resolvedByName: [String: LiveResolveResult]) -> [LiveDevice] {
-        var unusedByName: [String: [LiveResolveCandidate]] = [:]
-        for (name, result) in resolvedByName { unusedByName[name] = result.candidates }
-        var seenNodeIDs = Set<String>()
-        var unresolvedCount: [String: Int] = [:]
-        var out: [LiveDevice] = []
+    /// Only use the identifier on this exact row. Repeated groups may report the
+    /// same node. Conflicting reports must never be resolved by "first row wins".
+    public static func pair(items: [LiveStatsItem]) -> [LiveDevice] {
+        var first: [String: LiveStatsItem] = [:]
+        var conflicting = Set<String>()
         for item in items {
-            var unused = unusedByName[item.name] ?? []
-            let pickIndex = unused.firstIndex(where: { $0.online == item.online }) ?? (unused.isEmpty ? nil : 0)
-            var nodeID: String?
-            if let pickIndex {
-                nodeID = unused.remove(at: pickIndex).nodeID
-                unusedByName[item.name] = unused
-            }
-            if let nodeID {
-                guard seenNodeIDs.insert(nodeID).inserted else { continue }
-                out.append(LiveDevice(id: nodeID, name: item.name, os: item.os,
-                                      group: item.group, online: item.online, nodeID: nodeID))
-            } else {
-                let occurrence = unresolvedCount[item.name, default: 0]
-                unresolvedCount[item.name] = occurrence + 1
-                out.append(LiveDevice(id: "unresolved-\(item.name)-\(occurrence)", name: item.name,
-                                      os: item.os, group: item.group, online: item.online, nodeID: nil))
-            }
+            guard let id = item.nodeID else { continue }
+            if let other = first[id] {
+                if other.name != item.name || other.online != item.online ||
+                    other.stale != item.stale || other.os != item.os {
+                    conflicting.insert(id)
+                }
+            } else { first[id] = item }
         }
-        return out
+        var seen = Set<String>()
+        return items.enumerated().compactMap { index, item in
+            if let node = item.nodeID, !seen.insert(node).inserted { return nil }
+            let node = item.nodeID.flatMap { conflicting.contains($0) ? nil : $0 }
+            return LiveDevice(id: node ?? "unresolved:\(index)", name: item.name, os: item.os,
+                              group: item.group, online: item.online, nodeID: node, stale: item.stale)
+        }
     }
 
     public static func resolvePath(name: String) -> String {
@@ -183,8 +183,8 @@ public struct LiveDeviceAPI: Sendable {
     /// 远控深链（桌面 viewmode=11）；nodeId 剥 node// 前缀，空 id 返回 nil 不拼坏链。
     public static func sessionURL(nodeID: String, viewMode: Int = 11,
                                   baseURL: URL = URL(string: "https://app.qfremote.top")!) -> URL? {
-        let bare = LiveHTTP.bareNodeID(nodeID.trimmingCharacters(in: .whitespaces))
-        guard !bare.isEmpty, baseURL.scheme == "https", let host = baseURL.host else { return nil }
+        guard let bare = validNodeID(nodeID), RemoteEntryCheck.sameOrigin(baseURL),
+              let host = baseURL.host else { return nil }
         // 与网页 encodeURIComponent 同口径（nodeId 含 $ 等字符须转义）。
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")

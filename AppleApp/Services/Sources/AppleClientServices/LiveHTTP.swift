@@ -1,4 +1,16 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private final class NoRemoteEntryRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
 
 /// 真服务 HTTP helper：同源 app.qfremote.top，Cookie 鉴权与网页/安卓一致。
 public struct LiveHTTP: Sendable {
@@ -6,7 +18,8 @@ public struct LiveHTTP: Sendable {
     public init(baseURL: URL = URL(string: "https://app.qfremote.top")!) { self.baseURL = baseURL }
 
     public func request(_ path: String, method: String = "GET", cookie: String? = nil,
-                        json: [String: Any]? = nil, timeout: TimeInterval = 15) async throws -> (Data, HTTPURLResponse) {
+                        json: [String: Any]? = nil, timeout: TimeInterval = 15,
+                        requireDirectResponse: Bool = false) async throws -> (Data, HTTPURLResponse) {
         guard baseURL.scheme == "https", let url = URL(string: path, relativeTo: baseURL) else {
             throw ClientServiceError.unavailable
         }
@@ -21,8 +34,16 @@ public struct LiveHTTP: Sendable {
         }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
-        let (data, response) = try await URLSession(configuration: config).data(for: req)
-        guard let http = response as? HTTPURLResponse else { throw ClientServiceError.invalidResponse }
+        if requireDirectResponse {
+            config.urlCache = nil
+            config.httpCookieStorage = nil
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+        }
+        let client = URLSession(configuration: config)
+        defer { client.finishTasksAndInvalidate() }
+        let (data, response) = try await client.data(for: req, delegate: requireDirectResponse ? NoRemoteEntryRedirect() : nil)
+        guard let http = response as? HTTPURLResponse,
+              !requireDirectResponse || http.url == url.absoluteURL else { throw ClientServiceError.invalidResponse }
         return (data, http)
     }
 

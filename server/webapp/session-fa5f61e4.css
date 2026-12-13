@@ -1977,6 +1977,10 @@
 #qfScrimSettings .sv-opt__ic{grid-row:1/3}
 #qfScrimSettings .sv-opt__s{grid-column:2;justify-self:start;max-width:100%}
 #qfScrimSettings .sv-opt__k{grid-area:1/3/3/4}
+/* No session readback: use a neutral dash, not a knob in the “off” position. */
+#qfScrimSettings [data-cap]:disabled:not([aria-checked])::after{
+  width:var(--sp-6);height:2px;margin:auto;background:currentColor;box-shadow:none;border-radius:var(--r-full)
+}
 #qfScrimSettings .sv-opt__k:disabled,#qfQualityUpgrade:disabled{cursor:not-allowed;opacity:.65}
 @media(max-height:420px){
   #qfViewer .sv-scrim{padding:var(--sp-3) var(--sp-4)}

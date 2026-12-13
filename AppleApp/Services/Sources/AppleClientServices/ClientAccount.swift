@@ -87,6 +87,9 @@ public struct UnconfiguredNativeAccountAPI: NativeAccountAPI {
     private let api: any NativeAccountAPI
     private let vault: any CredentialVault
     private var generation = UUID()
+    /// Opaque local identity. Revalidating or signing back in invalidates pending UI work,
+    /// even for the same account and deadline. Never use a credential as a SwiftUI identity.
+    public var sessionGeneration: UUID { generation }
     private var credential: ShortCredential?
     public private(set) var account: VerifiedAccount?
     public var canAuthenticate: Bool { api.isConfigured }

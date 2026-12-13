@@ -352,7 +352,7 @@ function createQualityClient(opts) {
 
   // 探针发送（规范 §2）：只上报观测值，不带密钥/grants/签名材料。
   // lossPct 是观看端下行丢包（不取上下行平均）。
-  async function submitProbe(probe, serverSignal) {
+  async function submitProbe(probe) {
     const binding = bindingRevision;
     if (!sessionId) return { ok: false, kind: 'no-session' };
     const v = validateProbe(probe);
@@ -361,7 +361,7 @@ function createQualityClient(opts) {
     lastProbeHealthy = isHealthyProbe(probe);
     lastProbeAt = nowMs();
     const body = { sessionId, tier, probe };
-    if (serverSignal && typeof serverSignal === 'object') body.serverSignal = serverSignal;
+    // 观看端不能代媒体发送端上报独立队列测量。
     let res;
     try {
       res = await request('POST', baseUrl + PROBE_PATH, body);

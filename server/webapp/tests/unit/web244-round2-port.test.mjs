@@ -12,12 +12,15 @@ const ui = fs.readFileSync(path.join(dir, assets['qf-ui.js']), 'utf8');
 const css = fs.readFileSync(path.join(dir, assets['app.css']), 'utf8');
 const index = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 
-test('RC13 sessApplyCap tri-state', () => {
+test('RC13: lock and mute cannot trust frame globals or stored client preferences', () => {
   const ctx = loadApp();
-  assert.equal(ctx.run(`Sess.frame=null; sessApplyCap('x', true)`), 'unsupported');
-  assert.equal(ctx.run(`Sess.frame={contentWindow:{QFCap:()=>false},contentDocument:null}; sessApplyCap('x', true)`), 'failed');
-  assert.equal(ctx.run(`Sess.frame={contentWindow:{QFCap:()=>true},contentDocument:null}; sessApplyCap('x', true)`), 'applied');
-  assert.equal(ctx.run(`Sess.frame={contentWindow:{QFCap:()=>{throw Error('boom')}},contentDocument:null}; sessApplyCap('x', true)`), 'failed');
+  ctx.run(`Sess.frame={ contentWindow:{ get QFCap(){throw Error('untrusted')} } };`);
+  assert.doesNotMatch(app, /\bQFCap\b|\bqfSessCaps\b/);
+  const markup = ctx.run("sessionMarkup('fixture', 'desktop')");
+  for (const key of ['lock', 'mute', 'bell', 'lang', 'reg', 'apps', 'events']) {
+    assert.ok(markup.includes('data-cap="' + key + '" disabled'));
+    assert.ok(markup.includes('id="qfCap-' + key + '" class="sv-opt__s" role="status">当前客户端未接入'));
+  }
 });
 
 test('RC01 ready message bound to connecting attempt', () => {

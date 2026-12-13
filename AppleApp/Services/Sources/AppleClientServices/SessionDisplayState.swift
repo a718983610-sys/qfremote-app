@@ -8,14 +8,12 @@ public enum SessionPageIssue: Equatable, Sendable {
 
     public static func response(isMainFrame: Bool, status: Int?, canDisplay: Bool) -> Self? {
         guard isMainFrame else { return nil }
-        if let status {
-            switch status {
-            case 204, 205: return .emptyDocument
-            case 400...599: return .http(status)
-            default: break
-            }
+        guard let status else { return .unsupportedDocument }
+        switch status {
+        case 204, 205: return .emptyDocument
+        case 200: return canDisplay ? nil : .unsupportedDocument
+        default: return .http(status)
         }
-        return canDisplay ? nil : .unsupportedDocument
     }
 
     public var message: String {
@@ -46,6 +44,24 @@ public struct SessionDisplayState: Equatable, Sendable {
     public private(set) var phase: Phase = .loading
     public private(set) var isImmersive = false
     public private(set) var reloadToken = 0
+    public private(set) var isRetired = false
+    public private(set) var entryChecked = false
+
+    public func accepts(_ attempt: Int) -> Bool {
+        if case .failure = phase { return false }
+        return !isRetired && reloadToken == attempt
+    }
+
+    public mutating func didCheckEntry(attempt: Int) {
+        guard accepts(attempt), phase == .loading else { return }
+        entryChecked = true
+    }
+
+    public mutating func retire() {
+        isRetired = true
+        entryChecked = false
+        isImmersive = false
+    }
 
     public init() {}
 
@@ -57,25 +73,26 @@ public struct SessionDisplayState: Equatable, Sendable {
     }
 
     public mutating func toggleImmersion() {
-        if case .failure = phase { return }
+        guard accepts(reloadToken) else { return }
         isImmersive.toggle()
     }
 
-    public mutating func didLoadPage() {
-        guard case .loading = phase else { return }
+    public mutating func didLoadPage(attempt: Int) {
+        guard accepts(attempt), entryChecked, phase == .loading else { return }
         phase = .pageLoaded
     }
 
-    public mutating func didFail(_ message: String) {
+    public mutating func didFail(_ message: String, attempt: Int) {
         // Cancelling a rejected navigation can produce a second, generic delegate error.
         // Preserve the actionable first cause until the user explicitly retries.
-        if case .failure = phase { return }
+        guard accepts(attempt) else { return }
+        entryChecked = false
         phase = .failure(message)
         isImmersive = false
     }
 
     public mutating func retry() {
-        guard case .failure = phase else { return }
+        guard !isRetired, case .failure = phase else { return }
         phase = .loading
         reloadToken += 1
     }
