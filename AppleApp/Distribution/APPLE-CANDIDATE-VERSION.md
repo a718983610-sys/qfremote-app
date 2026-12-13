@@ -1,0 +1,9 @@
+# Apple 候选版本与历史预览
+唯一来源是仓库根 version.json；MARKETING_VERSION 原样镜像 version，Apple build 从整数 n 分解为 floor(n/10000).floor(n/100)%100.n%100（三组整数，后两组各取两位后去前导零）。例如 30000 → 3.0.0，30001 → 3.0.1，30100 → 3.1.0。本方案支持 10000 至 99999999，不允许溢出或静默截断；同一市场版本内每个不同发行构建仍须递增。参考 [Apple CFBundleVersion](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)。这一保守编码兼容传统四位/两位/两位限制。
+
+更新正本时，同时更新 Xcode app target 的 Debug 和 Release 两处镜像。仓库根运行：
+- python3 AppleApp/Distribution/check_apple_version.py（仅源码检查，不代替构建）
+- python3 AppleApp/Distribution/test_apple_version.py（独立临时目录、合成 plist 和模拟归档，无签名或设备操作）
+- 在对应源码提交下运行既有 measure_unsigned_ipa.py：登记实际候选字节前必须匹配同版本和 build；仍需外部验真来源、提交和签名。
+
+VerifiedPreview/ 是只读历史快照：旧 build 1 保持原数字，不随当前候选重贴标签，不是下载许可。当前新构建、有效签名、iPhone/iPad 实装及续签均须分别取得同批证据；不得把源码校验、模拟归档或旧包当作其回执。

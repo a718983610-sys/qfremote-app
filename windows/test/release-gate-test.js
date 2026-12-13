@@ -1,7 +1,7 @@
 'use strict';
 /*
  * RC-06 发版门回归自检（3.0.0，全进 3.0）：
- *   正向：v4 真实产物（外层／内层 exe、app.7z、payload、nsis7z.dll
+ *   正向：固定候选实物（外层／内层 exe、app.7z、payload、nsis7z.dll
  *   源文件）走 gate 全绿；另一次全量跑 release.json 签名＋key_id 一致。
  *   反向：故意改错任一项画像（nsis7z 大小／哈希、app.7z 固实、
  *   版本号、安装器目标 x86、makensis 日志无 amd64 行、签名 key_id
@@ -9,7 +9,7 @@
  *   小夹具的探针 exe 无版本资源，PE FileVersion 项会附带失败——
  *   断言只认目标项关键字，不认“仅该项失败”，故不影响判定。
  * 运行：node windows/test/release-gate-test.js（退出码 0=通过）。
- * 注意：正向用例读 v4 真实产物（只读不写）；反向用例只改临时副本。
+ * 注意：正向用例读 固定候选实物（只读不写）；反向用例只改临时副本。
  */
 const { spawnSync } = require('child_process');
 const crypto = require('crypto');
@@ -21,8 +21,8 @@ const TREE = path.resolve(__dirname, '..', '..');
 const GATE = path.join(TREE, 'windows', 'tools', 'release-gate.js');
 const MRJ = path.join(TREE, 'server', 'ext', 'make-release-json.js');
 const GEN = path.join(TREE, 'windows', 'tools', 'gen_file_manifest.py');
-const V4 = path.join(os.homedir(), 'workspace', 'qfremote', 'local-agent', 'testpkg-3.0.0-r15-rework-v4');
-const DLL_SRC = path.join(os.homedir(), 'workspace', 'qfremote', 'auto-maintain', '20261107-hotfix-242', 'winbuild', 'extract241', 'nsis7z.dll');
+const candidate = require('./candidate-inputs').inputs(TREE);
+const DLL_SRC = candidate.dll;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-gate-'));
 let passed = 0, failed = 0;
@@ -78,23 +78,9 @@ function gateArgs(fx, overrides) {
 }
 
 try {
-  // 0. 前置：v4 真实产物与 nsis7z 源文件在位（缺失即环境问题，如实报）。
-  const pre = ['QFRemote-Setup-v3.0.0-r15-rework-v4.exe', 'QFRSetupAdmin-v4.exe', 'app300r15-rework-v4.7z'].every((f) => fs.existsSync(path.join(V4, f)))
-    && fs.existsSync(path.join(V4, 'payload300r15-rework-v4', 'file-manifest.txt'))
-    && fs.existsSync(DLL_SRC);
-  t('前置：v4 真实产物与 nsis7z 源文件在位', pre);
-  if (!pre) throw new Error('v4 产物缺失，无法跑门测试');
-
-  // 1. 正向：v4 真实产物全绿（全量，约 2 分钟）。
-  const v4fx = {
-    exe: path.join(V4, 'QFRemote-Setup-v3.0.0-r15-rework-v4.exe'),
-    inner: path.join(V4, 'QFRSetupAdmin-v4.exe'),
-    pluginsDir: pluginsDirWith(DLL_SRC),
-    app7z: path.join(V4, 'app300r15-rework-v4.7z'),
-    payloadDir: path.join(V4, 'payload300r15-rework-v4')
-  };
+  const v4fx = {exe:candidate.exe, inner:candidate.inner, pluginsDir:pluginsDirWith(DLL_SRC), app7z:candidate.app7z, payloadDir:candidate.payloadDir};
   const r1 = runGate(gateArgs(v4fx));
-  t('正向：v4 真实产物走 gate 全绿', r1.status === 0, r1.stdout + r1.stderr);
+  t('正向：固定候选实物走 gate 全绿', r1.status === 0, r1.stdout + r1.stderr);
 
   const fx = smallFixtures();
 

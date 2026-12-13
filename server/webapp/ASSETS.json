@@ -3,10 +3,10 @@
   "files": {
     "qf-schema.js": "qf-schema-0421d263.js",
     "qf-runtime.js": "qf-runtime-93f9ce26.js",
-    "qf-ui.js": "qf-ui-3e795941.js",
+    "qf-ui.js": "qf-ui-a283dfca.js",
     "app.js": "app-5cbd8ad5.js",
     "qf-tokens.css": "qf-tokens-dfccb65a.css",
-    "app.css": "app-e1a4a1b8.css",
+    "app.css": "app-e9626afe.css",
     "session.css": "session-a446f203.css",
     "favicon.ico": "favicon-6039b948.ico"
   }

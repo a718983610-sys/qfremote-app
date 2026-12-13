@@ -27,7 +27,7 @@ function showModal(title, bodyHtml, buttons) {
   (buttons || [{ label: '知道了' }]).forEach(b => {
     const btn = document.createElement('button');
     btn.className = 'btn' + (b.danger ? ' danger solid' : (b.primary ? '' : ' grey')); btn.textContent = b.label;
-    btn.onclick = () => { if (b.onClick) b.onClick(); closeModal(); };
+    btn.onclick = () => { const original = btn.closest('.modal'); if (b.onClick) b.onClick(); if (original && root.contains(original)) closeModal(); };
     ops.appendChild(btn);
   });
   const primary = ops.querySelector('.btn:not(.grey)') || ops.querySelector('.btn');
@@ -37,7 +37,7 @@ function showModal(title, bodyHtml, buttons) {
 function closeModal() {
   const root = $('#modalRoot'); if (!root || !root.innerHTML) return;
   const m = root.querySelector('.modal');
-  if (m) { m.classList.add('closing'); setTimeout(() => { root.innerHTML = ''; }, 130); /* B §3.1：退出 D2/E-X 130ms */
+  if (m) { m.classList.add('closing'); setTimeout(() => { if (m.parentNode && root.contains(m)) m.parentNode.remove(); }, 130); /* B §3.1：退出 D2/E-X 130ms */
   } else root.innerHTML = '';
   if (modalLastFocus && document.contains(modalLastFocus)) { try { modalLastFocus.focus(); } catch (e) {} modalLastFocus = null; }
 }
@@ -136,6 +136,10 @@ function menu34Html(activeRoute, cls) {
     `<button class="${cls || 'nav'} nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>`;
 }
 function renderNavs() {
+  const drawerNode = $('#drawer');
+  const oldScroll = drawerNode.scrollTop;
+  const oldFocus = drawerNode.contains(document.activeElement) ? document.activeElement : null;
+  const oldNav = oldFocus && oldFocus.getAttribute('data-nav');
   const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
   $('#sidebar').innerHTML =
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
@@ -148,10 +152,20 @@ function renderNavs() {
     `<div class="sp"></div>` + websiteNavHtml('nav') +
     `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>` +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
-  $('#drawer').innerHTML =
+  drawerNode.innerHTML =
+    '<button type="button" class="btn grey drawer-close" data-close-drawer>关闭菜单</button>' +
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="gtitle">主菜单</div>` + menu34Html(a, 'nav');
+  const closeDrawerButton = drawerNode.querySelector('[data-close-drawer]');
+  closeDrawerButton.onclick = () => setDrawer(false);
+  if (drawerOpen) {
+    if (oldFocus) {
+      const target = Array.from(drawerNode.querySelectorAll('[data-nav]')).find(el => oldNav && el.getAttribute('data-nav') === oldNav);
+      (target || closeDrawerButton).focus({preventScroll:true});
+    }
+    drawerNode.scrollTop = oldScroll;
+  }
   $('#acctMenu').innerHTML = MENU34.map(i =>
     `<a data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</a>`).join('') +
     (S.isAdmin ? `<a data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></a>` : '') +
@@ -182,6 +196,8 @@ let drawerLastFocus = null;
 function setDrawer(open) {
   if (open && !drawerOpen) drawerLastFocus = document.activeElement;
   drawerOpen = open;
+  const toggle = $('#burgerBtn');
+  if (toggle) { toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '关闭主菜单' : '打开主菜单'); }
   document.body.classList.toggle('drawer-open', open); // 抽屉打开态挂载（2026-11-11：顶栏已常驻品牌蓝，本类仅保留作抽屉打开态兜底）
   const d = $('#drawer');
   d.classList.toggle('open', open);
@@ -210,6 +226,7 @@ document.addEventListener('pointerdown', (e) => {
   const m = $('#acctMenu');
   if (m && m.classList.contains('open') && !e.target.closest('.acctwrap')) closeAcctMenu();
 });
+window.addEventListener('popstate', () => { if (drawerOpen) setDrawer(false); });
 const drawerScrimEl = $('#drawerScrim');
 if (drawerScrimEl) drawerScrimEl.addEventListener('click', () => setDrawer(false));
 /* MOBILE-FIX 2026-11-14（F-01）：行操作改为显式 data-action 绑定，

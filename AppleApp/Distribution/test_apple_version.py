@@ -1,0 +1,78 @@
+"""Run with python3 test_apple_version.py; fixtures are metadata, not real IPAs."""
+import json
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from check_apple_version import ROOT, verify, version_pair
+
+
+class VersionContract(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        self.project = Path('AppleApp/QFRemoteApple.xcodeproj/project.pbxproj')
+        self.info = Path('AppleApp/Resources/Info.plist')
+        for name in (self.project, self.info, Path('version.json')):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, self.root / name)
+
+    def test_canonical_source(self):
+        self.assertEqual(verify(self.root), version_pair(self.root))
+
+    def test_mapping_and_limits(self):
+        for build, expected in [(30001,'3.0.1'),(30099,'3.0.99'),(30100,'3.1.0'),(39999,'3.99.99'),(40000,'4.0.0'),(99999999,'9999.99.99')]:
+            (self.root/'version.json').write_text(json.dumps({'version':'4.2.7','build':build}))
+            self.assertEqual(version_pair(self.root), ('4.2.7',expected))
+        for bad in (9999,100000000,True,30000.0,'30000'):
+            (self.root/'version.json').write_text(json.dumps({'version':'3.0.0','build':bad}))
+            with self.assertRaises(ValueError):
+                version_pair(self.root)
+
+    def test_split_target_mismatch(self):
+        p = self.root / self.project
+        p.write_text(p.read_text().replace('CURRENT_PROJECT_VERSION = ' + version_pair(self.root)[1] + ';', 'CURRENT_PROJECT_VERSION = 1;', 1))
+        with self.assertRaises(ValueError):
+            verify(self.root)
+
+    def test_plist_literal_fails(self):
+        p = self.root / self.info
+        p.write_text(p.read_text().replace('$(CURRENT_PROJECT_VERSION)','1'))
+        with self.assertRaises(ValueError):
+            verify(self.root)
+
+    def measure_fixture(self, ver, build, expect):
+        package = self.root / 'metadata-fixture.ipa'
+        out = self.root / 'result'
+        p = dict(CFBundleSupportedPlatforms=['iPhoneOS'], CFBundleExecutable='FixtureMarker', UIDeviceFamily=[1,2],
+                 CFBundleShortVersionString=ver, CFBundleVersion=build, MinimumOSVersion='16.0')
+        with zipfile.ZipFile(package,'w') as z:
+            z.writestr('Payload/F.app/Info.plist',plistlib.dumps(p,fmt=plistlib.FMT_BINARY))
+            z.writestr('Payload/F.app/FixtureMarker', b'INERT-FIXTURE-NOT-EXECUTABLE')
+        result = subprocess.run([sys.executable, str(ROOT/'AppleApp/Distribution/measure_unsigned_ipa.py'), str(package), str(out), 'synthetic-test-only'],cwd=self.root, capture_output=True)
+        self.assertEqual(result.returncode == 0, expect, result.stderr.decode())
+        self.assertEqual(out.exists(),expect)
+        if expect:
+            data = json.loads((out/'ipa-metadata.json').read_text())
+            self.assertEqual((data['version'],data['buildNumber']), (ver,build))
+            self.assertFalse(data['published'])
+            self.assertEqual(data['altStoreDeviceRecognition'],'NOT_RUN')
+
+    def test_actual_measurement_entry_correct(self):
+        self.measure_fixture(*version_pair(ROOT), True)
+
+    def test_actual_measurement_entry_old_preview(self):
+        self.measure_fixture(version_pair(ROOT)[0], '1', False)
+
+    def test_actual_measurement_entry_wrong_marketing(self):
+        self.measure_fixture('0.0.0', version_pair(ROOT)[1], False)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
