@@ -138,11 +138,12 @@ struct SystemIntegrationPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.isClipboard ? "剪贴板文字" : item.filename)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("\(Self.sizeText(item.size)) · 发送到 \(deviceName(for: item.toNode)) · \(item.statusText)")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    sentDetails(item)
                 }
+                .accessibilityElement(children: .combine)
                 .panelCard()
             }
+            earlierSentRows(sentItems)
 
             Divider()
             Text("剪贴板").font(.headline).accessibilityAddTraits(.isHeader)
@@ -186,6 +187,62 @@ struct SystemIntegrationPanel: View {
         }
     }
 
+    // The server sends the newest 30 records. Keep ten visible by default
+    // without discarding older entries or re-fetching when a disclosure opens.
+    @ViewBuilder
+    private func earlierSentRows(_ items: [TransferFileItem]?) -> some View {
+        if let items, items.count > 10 {
+            let earlier = items.dropFirst(10)
+            DisclosureGroup {
+                ForEach(earlier) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.isClipboard ? "剪贴板文字" : item.filename)
+                            .fixedSize(horizontal: false, vertical: true)
+                        sentDetails(item)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .panelCard()
+                }
+            } label: {
+                Text("更早的发出记录（\(earlier.count) 件）")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("files.sent.earlier")
+        }
+    }
+
+    private func sentDetails(_ item: TransferFileItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(item.statusText, systemImage: recordSymbol(item.recordState))
+                .font(.subheadline)
+            Text("\(Self.sizeText(item.size)) · 发送到 \(deviceName(for: item.toNode))")
+                .font(.footnote).foregroundStyle(.secondary)
+            if item.recordState == .unverified {
+                Text("请刷新核对记录，不要重复发送。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if let sent = item.createdAt {
+                Text("发出于 \(sent.formatted(date: .numeric, time: .shortened))")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if item.recordState == .delivered, let acknowledged = item.deliveredAt {
+                Text("回执于 \(acknowledged.formatted(date: .numeric, time: .shortened))")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func recordSymbol(_ state: TransferRecordState) -> String {
+        switch state {
+        case .staged: return "tray"
+        case .requested: return "clock"
+        case .delivered: return "checkmark.circle"
+        case .expired: return "clock.arrow.circlepath"
+        case .unverified: return "questionmark.circle"
+        }
+    }
+
     @ViewBuilder
     private func inboxRow(_ item: TransferFileItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -193,6 +250,13 @@ struct SystemIntegrationPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(Self.sizeText(item.size)) · 来自 \(deviceName(for: item.fromNode)) · 接收到 \(deviceName(for: item.toNode))\(expiryText(item))")
                 .font(.footnote).foregroundStyle(.secondary)
+            if item.recordState == .unverified {
+                Text("这条记录的状态尚未确认，请刷新核对。")
+                    .font(.footnote).fixedSize(horizontal: false, vertical: true)
+            } else if item.recordState == .requested && downloaded[item.id] == nil {
+                Text("有下载请求记录，不代表已保存。请先核对本机内容。")
+                    .font(.footnote).fixedSize(horizontal: false, vertical: true)
+            }
             PanelActions {
                 if item.isClipboard {
                     Button("拉取到本机剪贴板") { Task { await pullClipboard(item) } }
@@ -206,8 +270,10 @@ struct SystemIntegrationPanel: View {
                         Label("分享/保存", systemImage: "square.and.arrow.up")
                     }
                 }
-                if downloaded[item.id] != nil || item.downloadedAt != nil {
+                if item.canConfirmSaved(hasLocalDownload: downloaded[item.id] != nil) {
                     Button("已保存，标记送达") { Task { await ack(itemID: item.id) } }
+                        .accessibilityLabel(Text("已保存，标记送达：\(item.filename)"))
+                        .accessibilityHint(Text("仅在已保存后确认。送达后不能再次下载。"))
                         .disabled(busy || loading || !loggedIn)
                 }
             }

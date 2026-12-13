@@ -66,14 +66,9 @@ public struct TransferFileItem: Identifiable, Equatable, Sendable {
     /// 跨设备剪贴板文件（qf-clipboard-<ts>.txt），与普通文件同通道。
     public var isClipboard: Bool { LiveTransferAPI.isClipboardFilename(filename) }
 
-    public var statusText: String {
-        switch status {
-        case "staged": return "待接收"
-        case "delivered": return "已送达"
-        case "expired": return "已过期"
-        default: return "状态未知"
-        }
-    }
+    // Keep a malformed optional time distinct from a genuinely absent legacy field.
+    var invalidTimestamp = false
+    public var statusText: String { recordState.rawValue }
 }
 
 public struct TransferLimits: Equatable, Sendable {
@@ -309,17 +304,22 @@ public struct LiveTransferAPI: Sendable {
 
     public static func mapFileItem(_ row: [String: Any]) -> TransferFileItem? {
         guard let id = row["id"] as? String, !id.isEmpty else { return nil }
-        return TransferFileItem(
+        var item = TransferFileItem(
             id: id,
             filename: row["filename"] as? String ?? "file",
-            size: (row["size"] as? NSNumber)?.int64Value ?? 0,
+            size: positiveInteger(row["size"]) ?? 0,
             fromNode: row["fromNode"] as? String ?? "",
             toNode: row["toNode"] as? String ?? "",
             status: row["status"] as? String ?? "",
-            createdAt: date(fromMs: row["createdAt"]),
-            expiresAt: date(fromMs: row["expiresAt"]),
-            deliveredAt: date(fromMs: row["deliveredAt"]),
-            downloadedAt: date(fromMs: row["downloadedAt"]))
+            createdAt: recordDate(row["createdAt"]),
+            expiresAt: recordDate(row["expiresAt"]),
+            deliveredAt: recordDate(row["deliveredAt"]),
+            downloadedAt: recordDate(row["downloadedAt"]))
+        item.invalidTimestamp = ["deliveredAt", "downloadedAt"].contains { key in
+            guard let value = row[key], !(value is NSNull) else { return false }
+            return recordDate(value) == nil
+        }
+        return item
     }
 
     public static func mapSendReceipt(data: Data) throws -> TransferSendReceipt {

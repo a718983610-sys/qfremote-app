@@ -60,6 +60,12 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .adminnav a.on{background:#111113;color:#fff}
 .adminnav .cnt{min-width:20px;text-align:center;font-size:11.5px;line-height:1.6;border-radius:10px;padding:0 6px;background:#DC2626;color:#fff}
 .adminnav a.on .cnt{background:#fff;color:#DC2626}
+.profile-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.profile-head h2{margin:0}
+#profileAppeals .who{min-width:0;flex-basis:260px}
+#profileAppeals .meta{margin-top:4px}
+#profileAppeals .appeal-desc{margin-top:4px}
+#profileAppeals .preview{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:3px}
 .view{display:none}
 .view.on{display:block}
 .foldhead{cursor:pointer}
@@ -76,6 +82,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <a href="#license" data-nav="license">密钥发放</a>
     <a href="#genkey" data-nav="genkey">生成密钥（不绑账号）</a>
     <a href="#orders" data-nav="orders">付款订单审核<span class="cnt" id="cnt-orders" style="display:none"></span></a>
+    <a href="#profileAppeals" data-nav="profileAppeals">资料申诉<span class="cnt" id="cnt-profileAppeals" style="display:none"></span></a>
     <a href="#appeals" data-nav="appeals">登录申诉<span class="cnt" id="cnt-appeals" style="display:none"></span></a>
     <a href="#rebind" data-nav="rebind">换绑申诉<span class="cnt" id="cnt-rebind" style="display:none"></span></a>
     <a href="#bans" data-nav="bans">封禁台账</a>
@@ -177,13 +184,19 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   </div>
   </section>
 
-  <section class="view" data-view="orders">
+  <section class="view" data-view="profileAppeals">
   <div class="card">
-    <h2>资料申诉待审</h2>
-    <p class="hint">昵称或头像被自动审核驳回后，用户可申诉一次。通过后原内容立即生效；驳回须写明原因，用户可见。头像申诉可点「看原图」核验。</p>
-    <div id="profileAppeals"><p class="empty">正在加载…</p></div>
+    <div class="profile-head">
+      <h2>资料申诉待审</h2>
+      <button class="btn ghost" type="button" id="profileRefresh" aria-controls="profileAppeals">刷新列表</button>
+    </div>
+    <p class="hint">昵称或头像被自动审核驳回后，用户可申诉一次。请先核对原文或原图，驳回理由会向用户展示。</p>
+    <p class="hint" id="profileState" role="status">正在读取资料申诉…</p>
+    <div id="profileAppeals"></div>
   </div>
+  </section>
 
+  <section class="view" data-view="orders">
   <div class="card">
     <h2>付款订单审核</h2>
     <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即发钥；二审由站长核对实际到账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
@@ -498,26 +511,81 @@ function appealRow(a, pending){
   }
   return h + '</div>';
 }
+// pendingAppeals 返回 nickname / category；详情接口才另有 snapshotText。
+// 快照缺失不等于一条空昵称，也不能把未知类型归作昵称。
 function profileAppealRow(a){
-  var kind = a.kind === 'avatar' ? '头像' : '昵称';
-  var content = a.kind === 'avatar'
-    ? '<a href="/admin/api/profile-mod/' + encodeURIComponent(a.id) + '/snapshot" target="_blank" rel="noopener">看原图</a>'
-    : '「' + esc(a.snapshotText || '') + '」';
-  var h = '<div class="row"><div class="who"><div class="login">' + esc(a.username) + ' · ' + kind + '申诉</div>'
-    + '<div class="meta">提交内容：' + content + '<br>驳回原因：' + esc(a.message || '') + (a.appealNote ? '<br>申诉说明：' + esc(a.appealNote) : '') + '</div></div>'
-    + '<button class="btn" data-pmappeal-act="approve" data-id="' + esc(a.id) + '">通过</button>'
+  var avatar = a.kind === 'avatar';
+  var nick = a.nickname == null ? a.snapshotText : a.nickname;
+  var readable = avatar ? a.hasSnapshot === true :
+    typeof nick === 'string' && nick.trim() && (a.snapshotText == null || a.snapshotText === nick);
+  var content = !readable ? (avatar ? '头像原图暂不可用' : '昵称原文暂无法确认') :
+    avatar ? '<a class="preview" href="/admin/api/profile-mod/' + encodeURIComponent(a.id) + '/snapshot" target="_blank" rel="noopener">看原图</a>'
+      : '「' + esc(nick) + '」';
+  var h = '<div class="row"><div class="who"><div class="login">' + esc(a.username) + ' · ' + (avatar ? '头像' : '昵称') + '申诉</div>'
+    + '<div class="meta">' + esc(a.id) + ' · 申诉时间：' + esc(fmtTime(a.appealedAt) || '未提供') + '</div>'
+    + '<div class="appeal-desc">提交内容：' + content + '</div>'
+    + '<div class="meta">驳回类别：' + esc(a.category || '未提供') + '</div>'
+    + (a.appealNote ? '<div class="appeal-desc">申诉说明：' + esc(a.appealNote) + '</div>' : '') + '</div>';
+  if (!readable) return h + '<span class="tag">请刷新后核对原件</span></div>';
+  return h + '<button class="btn" data-pmappeal-act="approve" data-id="' + esc(a.id) + '">通过</button>'
     + '<button class="btn danger" data-pmappeal-act="reject" data-id="' + esc(a.id) + '">驳回</button></div>';
-  return h;
 }
-function loadProfileAppeals(){
-  api('/admin/api/profile-appeals').then(function(r){
-    if (!r.ok) { failBox('profileAppeals', r.msg || '加载失败。', loadProfileAppeals); return; }
-    if (!Array.isArray(r.appeals)) { failBox('profileAppeals', '资料申诉返回的数据格式不正确，请重新加载。', loadProfileAppeals); return; }
-    $('profileAppeals').innerHTML = r.appeals.length ? r.appeals.map(profileAppealRow).join('') : '<p class="empty">现在没有待审的资料申诉。</p>';
-    var btns = document.querySelectorAll('#profileAppeals button[data-pmappeal-act]');
+function validProfileAppeals(list){
+  var seen = new Set();
+  return Array.isArray(list) && list.length <= 50 && list.every(function(a){
+    if (!a || typeof a.id !== 'string' || !a.id.trim() || seen.has(a.id)
+        || typeof a.username !== 'string' || !a.username.trim()
+        || (a.kind !== 'nickname' && a.kind !== 'avatar')
+        || a.status !== 'rejected' || a.appealStatus !== 'pending'
+        || (a.category != null && typeof a.category !== 'string')
+        || (a.appealNote != null && typeof a.appealNote !== 'string')
+        || (a.appealedAt != null && (!Number.isSafeInteger(a.appealedAt) || a.appealedAt <= 0 || a.appealedAt > 8640000000000000))) return false;
+    seen.add(a.id);
+    return true;
+  });
+}
+var profileRead = 0;
+var profileController;
+async function loadProfileAppeals(){
+  var request = ++profileRead;
+  if (profileController) profileController.abort();
+  var ctl = profileController = typeof AbortController === 'function' ? new AbortController() : null;
+  var box = $('profileAppeals'), state = $('profileState'), refresh = $('profileRefresh');
+  setPill('profileAppeals', 0);
+  box.textContent = '';
+  state.textContent = '正在读取资料申诉…';
+  refresh.textContent = '刷新列表';
+  // 超时覆盖正文读取；旧请求即使延迟返回也不替换新列表。
+  var timer;
+  try {
+    var deadline = new Promise(function(_, reject){
+      timer = setTimeout(function(){ reject(new Error('timeout')); if (ctl) ctl.abort(); }, API_TIMEOUT_MS);
+    });
+    var result = fetch('/admin/api/profile-appeals', { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function(res){
+      if (res.status !== 200 || res.redirected) throw new Error('unconfirmed');
+      return res.json();
+    });
+    var r = await Promise.race([result, deadline]);
+    if (request !== profileRead) return;
+    if (!r || r.ok !== true || !validProfileAppeals(r.appeals)) throw new Error('unconfirmed');
+    var n = r.appeals.length;
+    box.innerHTML = r.appeals.map(profileAppealRow).join('');
+    var btns = box.querySelectorAll('button[data-pmappeal-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onProfileAppealDecide;
-  }).catch(function(){ failBox('profileAppeals', '加载失败，请刷新页面重试。', loadProfileAppeals); });
+    state.textContent = !n ? '现在没有待审的资料申诉。' : n === 50 ? '按申诉时间显示前 50 条，处理后请刷新。' : '待审 ' + n + ' 条，最早的申诉排在前面。';
+    setPill('profileAppeals', n);
+    if (n === 50) $('cnt-profileAppeals').textContent = '50+';
+  } catch (e) {
+    if (request !== profileRead) return;
+    box.textContent = '';
+    state.textContent = e.message === 'timeout' ? '资料申诉读取超时，请重试。' : '资料申诉列表暂时无法确认，请重新加载。';
+    refresh.textContent = '重新加载';
+  } finally {
+    clearTimeout(timer);
+    if (request === profileRead) profileController = null;
+  }
 }
+$('profileRefresh').onclick = loadProfileAppeals;
 function onProfileAppealDecide(){
   var act = this.getAttribute('data-pmappeal-act'), id = this.getAttribute('data-id');
   if (act === 'approve') {
@@ -1036,7 +1104,7 @@ loadGrowthAdmin();
 /* 分视图路由（站长 2026-10-26 13:25 令：功能拆开，一个页面只放一个功能）：
    hash 决定当前视图，刷新与直达都落在本视图；兼容旧锚点——控制台内嵌站长页
    跳转所用的 #users / #lic-user / #lic-overview / #payOrders / #appeals 在此映射。 */
-var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'forum': 'forum', 'forumMute': 'forum', 'growth': 'growth', 'growthAdmin': 'growth', 'api': 'api', 'assistantApi': 'api' };
+var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'profileAppeals': 'profileAppeals', 'profile-appeals': 'profileAppeals', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'forum': 'forum', 'forumMute': 'forum', 'growth': 'growth', 'growthAdmin': 'growth', 'api': 'api', 'assistantApi': 'api' };
 function applyView(){
   var h = (location.hash || '').replace(/^#/, '');
   var v = VIEW_ALIAS[h] || 'users';
@@ -1047,6 +1115,7 @@ function applyView(){
   for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === h) primary = links[k];
   if (!primary) for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === v) primary = links[k];
   for (k = 0; k < links.length; k++) links[k].className = (links[k] === primary ? 'on' : '');
+  if (primary && v === 'profileAppeals') primary.scrollIntoView({block:'nearest',inline:'nearest'});
   if (v === 'license' || v === 'bans') resetFolds();
   setTimeout(function(){
     if (v === 'bans' && (h === 'devices' || h === 'lic-devices')) { var dh = $('lic-devices-h'); if (dh) dh.scrollIntoView({ block: 'start' }); }

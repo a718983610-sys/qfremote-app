@@ -41,7 +41,7 @@ class QfAppHeader extends StatelessWidget {
     // 顶栏向上覆盖状态栏区域（框架不再外包 SafeArea，顶栏自己吃顶部 inset）
     final insets = MediaQuery.paddingOf(context);
     final topInset = insets.top;
-    final p = palette;
+    final titleSize = MediaQuery.textScalerOf(context).scale(QfScale.fs20);
     return AnimatedContainer(
       duration: QfMotion.resolve(context, QfMotion.d1),
       decoration: BoxDecoration(
@@ -50,11 +50,43 @@ class QfAppHeader extends StatelessWidget {
             ? Border(bottom: BorderSide(color: palette.toolbarBorder))
             : null,
       ),
-      padding: EdgeInsets.only(left: 12 + insets.left, right: 12 + insets.right, top: topInset),
+      padding: EdgeInsets.only(
+        left: 12 + insets.left,
+        right: 12 + insets.right,
+        top: topInset,
+      ),
       child: ConstrainedBox(
         // A §3.3：顶栏基准高 56px＋状态栏；大字号时随标题增高不截断（R01）。
         constraints: const BoxConstraints(minHeight: 56),
-        child: Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 用扣除安全区后的实际宽度。四字槽名每行至少留两字，
+            // 不够就将整组操作放到下一行，不缩品牌图、字号或热区。
+            final actions = _actions(palette);
+            final heading = _heading(palette);
+            final minWidth = 32 + 10 + 2 * titleSize +
+                kMinInteractiveDimension * actions.children.length;
+            if (constraints.maxWidth >= minWidth) {
+              return Row(children: [Expanded(child: heading), actions]);
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: heading,
+                ),
+                actions,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _heading(QfPalette p) => Row(
         children: [
           Container(
             // W4 S 档：32／圆角 8／padding 4／内图 24；浅色白底加 1px 描边（A1）。
@@ -73,14 +105,24 @@ class QfAppHeader extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              // A §3.3：标题 20/28/600；字重只用 400/500/600（A §2.2）。
-              style: QfType.title20(p.toolbarText),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                // A §3.3：标题 20/28/600；字重只用 400/500/600（A §2.2）。
+                style: QfType.title20(p.toolbarText),
+              ),
             ),
           ),
+        ],
+      );
+
+  Wrap _actions(QfPalette p) => Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
           // 服务器状态点（点一下立即检测并提示结果）：6px 状态点
           // （A §2.7），热区 48（6＋21×2）。
           Semantics(
@@ -118,14 +160,16 @@ class QfAppHeader extends StatelessWidget {
                 Positioned(
                   right: 9,
                   top: 9,
-                  child: SizedBox(
-                    width: 9,
-                    height: 9,
-                    child: DecoratedBox(
-                      // A1 定夺：更新徽标点走 toolbarBadge（浅 brand 黑／深白）；
-                      // 旧“纯白”在 A1 后的浅色白顶栏上会隐形。纯装饰，不用状态色。
-                      decoration: BoxDecoration(
-                          color: p.toolbarBadge, shape: BoxShape.circle),
+                  // 整个热区都属于下层按钮，徽标本身不能截走点按。
+                  child: IgnorePointer(
+                    child: SizedBox.square(
+                      dimension: 9,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: p.toolbarBadge,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -153,10 +197,7 @@ class QfAppHeader extends StatelessWidget {
             ],
           ),
         ],
-        ),
-      ),
-    );
-  }
+      );
 }
 
 /// 底部四标签（2.3.1 效果图定版）：首页/文件/设备/我的。
@@ -179,25 +220,44 @@ class QfTabBar extends StatelessWidget {
     // 底部吃手势导航条 inset：标签内容不被压，底色带延伸到屏幕底边
     final insets = MediaQuery.paddingOf(context);
     final bottomInset = insets.bottom;
-    // Keep the 64dp baseline; grow for system font scaling instead of clipping labels.
+    // 64dp 为基准下限。单行保留原留白，双行按实际排版撑高；
+    // 四格取最高的一格等高铺满，安全区不计入点击区域。
     final extraHeight = (MediaQuery.textScalerOf(context).scale(12) - 12)
         .clamp(0.0, double.infinity).toDouble() * 2;
     return Container(
-      // A3 定夺：项高 64 固定 token；1px 顶边用 border 绘制，不占内容布局；
-      // 内部 Column 居中，不再用 63+1 / 上下 6/7 拼魔数凑高。
-      height: QfScale.bottomTabItemHeight + bottomInset + extraHeight,
+      constraints: BoxConstraints(
+        minHeight: QfScale.bottomTabItemHeight + bottomInset + extraHeight,
+      ),
       decoration: BoxDecoration(
         color: p.cardColor,
         border: Border(top: BorderSide(color: p.cardBorder)),
       ),
-      padding: EdgeInsets.only(bottom: bottomInset, left: insets.left, right: insets.right),
-      child: Row(
-        children: [
-          _tab(AppSlot.home, Icons.home, Icons.home_outlined, '首页'),
-          _tab(AppSlot.files, Icons.folder, Icons.folder_outlined, '文件'),
-          _tab(AppSlot.devices, Icons.monitor, Icons.monitor_outlined, '设备'),
-          _tab(AppSlot.me, Icons.person, Icons.person_outline, '我的'),
-        ],
+      padding: EdgeInsets.only(
+        bottom: bottomInset,
+        left: insets.left,
+        right: insets.right,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tabs = IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _tab(AppSlot.home, Icons.home, Icons.home_outlined, '首页'),
+                _tab(AppSlot.files, Icons.folder, Icons.folder_outlined, '文件'),
+                _tab(AppSlot.devices, Icons.monitor, Icons.monitor_outlined, '设备'),
+                _tab(AppSlot.me, Icons.person, Icons.person_outline, '我的'),
+              ],
+            ),
+          );
+          const minWidth = 4 * kMinInteractiveDimension;
+          if (constraints.maxWidth >= minWidth) return tabs;
+          // 极窄分屏不足四个 48dp 时可横滑，不压缩热区。
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(width: minWidth, child: tabs),
+          );
+        },
       ),
     );
   }
