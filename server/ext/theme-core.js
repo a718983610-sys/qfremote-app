@@ -31,7 +31,19 @@ function resolveTheme(rec, id) {
 function createThemeCore({ dataDir }) {
   const file = path.join(dataDir, 'theme.json');
   const customDir = path.join(dataDir, 'theme-custom');
-  function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return { users: {} }; } }
+  // Only a genuinely absent first-use store can be initialized. Never turn a
+  // damaged or unreadable shared store into a valid empty write snapshot.
+  function load() {
+    let raw;
+    try { raw = fs.readFileSync(file, 'utf8'); }
+    catch (e) { return e.code === 'ENOENT' ? { users: {} } : null; }
+    try {
+      const state = JSON.parse(raw);
+      return state && typeof state.users === 'object' && state.users !== null &&
+        !Array.isArray(state.users) ? state : null;
+    } catch (_) { return null; }
+  }
+  const unavailable = () => ({ status: 503, json: { ok: false, code: 'THEME_STORE_UNAVAILABLE', msg: '主题记录暂不可用，未保存更改。' } });
   function save(state) {
     fs.mkdirSync(dataDir, { recursive: true });
     const tmp = file + '.tmp';
@@ -42,22 +54,25 @@ function createThemeCore({ dataDir }) {
     return THEMES.map((t) => ({ ...t, locked: t.tier === 'pro' && !proActive }));
   }
   function viewOf(username, proActive) {
-    const rec = load().users[String(username).toLowerCase()] || {};
+    const state = load();
+    const rec = state?.users[String(username).toLowerCase()] || {};
     let selected = resolveTheme(rec, rec.themeId) ? rec.themeId : 'classic';
     // Pro 过期降级：选了 Pro 主题（含 AI 生成）但权益失效 -> 回经典，生成主题保留、续费恢复原选择
     if (resolveTheme(rec, selected).tier === 'pro' && !proActive) selected = 'classic';
     return {
       selected, theme: resolveTheme(rec, selected), hasCustomIcon: !!rec.customIcon,
+      ...(state === null ? { storageUnavailable: true } : {}),
       hasAiTheme: !!rec.aiTheme, aiGenerated: selected === AI_THEME_ID,
       aiNote: rec.aiTheme ? 'AI 生成主题已生成' : 'AI 生成主题接口就绪，真实通道待接；自定义为上传图标真链路',
     };
   }
   function select(username, themeId, proActive) {
-    const rec = load().users[String(username).toLowerCase()] || {};
+    const state = load();
+    if (state === null) return unavailable();
+    const rec = state.users[String(username).toLowerCase()] || {};
     const t = resolveTheme(rec, String(themeId || ''));
     if (!t) return { status: 400, json: { ok: false, code: 'THEME_NOT_FOUND', msg: '主题不存在。' } };
     if (t.tier === 'pro' && !proActive) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: '该主题为 Pro 专属。' } };
-    const state = load();
     const u = String(username).toLowerCase();
     state.users[u] = { ...(state.users[u] || {}), themeId: t.id, updatedAt: Date.now() };
     save(state);
@@ -73,16 +88,17 @@ function createThemeCore({ dataDir }) {
     const sigOk = m[1] === 'png' ? buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) : (buf[0] === 0xff && buf[1] === 0xd8);
     if (!sigOk) return { status: 400, json: { ok: false, code: 'VALIDATION', msg: '图片内容与格式不符。' } };
     const u = String(username).toLowerCase();
+    const state = load();
+    if (state === null) return unavailable();
     fs.mkdirSync(customDir, { recursive: true });
     const ext = m[1] === 'png' ? 'png' : 'jpg';
     fs.writeFileSync(path.join(customDir, u + '.' + ext), buf);
-    const state = load();
     state.users[u] = { ...(state.users[u] || {}), themeId: 'custom', customIcon: ext, updatedAt: Date.now() };
     save(state);
     return { status: 200, json: { ok: true, ...viewOf(u, proActive) } };
   }
   function readCustomIcon(username) {
-    const rec = load().users[String(username).toLowerCase()];
+    const rec = load()?.users[String(username).toLowerCase()];
     if (!rec || !rec.customIcon) return null;
     try {
       const bytes = fs.readFileSync(path.join(customDir, String(username).toLowerCase() + '.' + rec.customIcon));
@@ -98,6 +114,7 @@ function createThemeCore({ dataDir }) {
     }
     const u = String(username).toLowerCase();
     const state = load();
+    if (state === null) return unavailable();
     state.users[u] = {
       ...(state.users[u] || {}), themeId: AI_THEME_ID, updatedAt: Date.now(),
       aiTheme: {
