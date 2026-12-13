@@ -119,7 +119,88 @@ test('late denial after teardown does not enter immersion', async ({ page }) => 
   expect(await page.evaluate(() => !Sess.active && !Sess.fsImmersive && !Sess.fsNative)).toBe(true);
   await expect(page.locator('#qfViewer')).toHaveAttribute('data-fs', 'false');
 });
+async function readyCapSession(page) {
+  await page.evaluate(() => {
+    Sess.state = 'connected';
+    Sess.sm = QFSessionSM();
+    for (let i=1;i<=2;i++) updateSessionReadiness(document.getElementById('view'), 'connected', true, i);
+  });
+}
+test('settings receipt belongs to the exact bridge even when the same frame stays live', async ({page}) => {
+  await readyCapSession(page);
+  await page.evaluate(() => {
+    Sess.frame.contentWindow.QFCap = () => new Promise(done => { window.confirmOld = done; });
+  });
+  await page.locator(settings).click();
+  await page.locator(cap).click();
+  await expect(page.locator(status)).toHaveText('等待确认');
+  await page.evaluate(() => {
+    window.newCalls = 0;
+    Sess.frame.contentWindow.QFCap = () => { newCalls++; return true; };
+    window.confirmOld(true);
+  });
+  await expect(page.locator(status)).toHaveText('状态未确认', {timeout:1500});
+  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
+  expect(await page.evaluate(() => [newCalls, sessCaps().mute === undefined])).toEqual([0,true]);
+  await page.locator(cap).click();
+  await expect(page.locator(status)).toHaveText('已开启');
+  expect(await page.evaluate(() => newCalls)).toBe(1);
+});
+test('settings receipts expire on a readiness gap; recovery never replays a preference', async ({page}) => {
+  await readyCapSession(page);
+  await page.evaluate(() => {
+    window.muteCalls = [];
+    Sess.frame.contentWindow.QFCap = (name,on) => {
+      muteCalls.push([name,on]);
+      return on ? true : new Promise(done => { window.finishMute = done; });
+    };
+  });
+  await page.locator(settings).click();
+  await page.locator(cap).click();
+  await expect(page.locator(status)).toHaveText('已开启');
+  const sample = signal => page.evaluate(s => updateSessionReadiness(document.getElementById('view'), s, s==='connected', performance.now()), signal);
+  await sample('videopending');
+  await expect(page.locator(cap)).toBeDisabled({timeout:1500});
+  await expect(page.locator(status)).toHaveText('连接未就绪');
+  await sample('connected');
+  await expect(page.locator(cap)).toBeDisabled();
+  await sample('connected');
+  await expect(page.locator(status)).toHaveText('已存偏好，效果未确认');
+  await page.locator(cap).click();
+  await expect(page.locator(status)).toHaveText('等待确认');
+  await page.evaluate(() => { setLost(document.getElementById('view')); finishMute(true); });
+  await expect(page.locator(cap)).not.toHaveAttribute('aria-busy','true');
+  await expect(page.locator(cap)).toBeDisabled();
+  await expect(page.locator(status)).toHaveText('连接未就绪');
+  expect(await page.evaluate(() => [sessCaps().mute,muteCalls])).toEqual([true,[['mute',true],['mute',false]]]);
+});
+test('quality receipt: a refused ACK is not an applied upgrade in the drawer', async ({page}) => {
+  await readyCapSession(page);
+  await page.evaluate(async () => {
+    const probe = Sess.qualityCtl = QFQualityProbe({
+      sessionId:'local-fixture',
+      fetchFn:async url => {
+        const reply = url.endsWith('/probe') ? {ok:true,tier:'balanced',decision:{decision:null,reason:'hold'}} :
+          url.endsWith('/upgrade') ? {ok:true,decision:'upgrade-to',decisionId:'sample',from:'balanced',to:'clear'} :
+          {ok:false,code:'ACK_EXPIRED'};
+        return new Response(JSON.stringify(reply), {status:200});
+      },
+    });
+    probe.start();
+    await probe.sendOnce();
+    Sess.refreshQuality();
+  });
+  await page.locator(settings).click();
+  const upgrade = page.locator('#qfQualityUpgrade');
+  await expect(upgrade).toBeEnabled();
+  await upgrade.click();
+  await expect(page.locator('#toasts')).toContainText('未收到有效的画质升档确认', {timeout:1500});
+  await expect(page.locator('#toasts')).not.toContainText('画质策略已升档');
+  await expect(page.locator('#qfQualityTier')).toHaveText('策略档位：均衡');
+  await expect(upgrade).toBeEnabled();
+});
 test('preferences cannot masquerade as an applied effect; false, void, reject and true', async ({ page }) => {
+  await readyCapSession(page);
   await page.evaluate(() => {
     localStorage.setItem('qfSessCaps', '{"mute":true}');
     const results = [() => false, () => undefined, () => Promise.reject(Error('fixture')), () => Promise.resolve(true)];
@@ -137,6 +218,7 @@ test('preferences cannot masquerade as an applied effect; false, void, reject an
   await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
 });
 test('pending bridge and stale replies never flip a later UI', async ({ page }) => {
+  await readyCapSession(page);
   await page.evaluate(() => {
     Sess.frame.contentWindow.QFCap = () => new Promise(resolve => { window.finishSample = resolve; });
   });

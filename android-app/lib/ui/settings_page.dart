@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/theme_session.dart';
+import '../services/settings.dart';
 
 import 'frame.dart';
 import 'logout_confirm.dart';
@@ -23,6 +24,9 @@ class SettingsPage extends StatefulWidget {
 
   /// 远程控制时屏幕常亮（2.4.5 B9，默认开；测试构造可不传）。
   final bool keepScreenOn;
+  final KeepScreenPreference? screenPreference;
+
+  /// 只在写入获确认后通知会话，不负责请求通知权限或启动服务。
   final void Function(bool value)? onToggleKeepScreenOn;
 
   final String currentVersion;
@@ -44,6 +48,7 @@ class SettingsPage extends StatefulWidget {
     required this.rememberDevice,
     required this.rememberPassword,
     this.keepScreenOn = true,
+    this.screenPreference,
     this.onToggleKeepScreenOn,
     required this.currentVersion,
     required this.onThemeChoice,
@@ -64,7 +69,6 @@ class _SettingsPageState extends State<SettingsPage> {
   late ThemeChoice _theme = widget.themeChoice;
   late bool _rememberDevice = widget.rememberDevice;
   late bool _rememberPassword = widget.rememberPassword;
-  late bool _keepScreenOn = widget.keepScreenOn;
 
   String get _themeLabel => switch (_theme) {
         ThemeChoice.followSystem => '跟随系统',
@@ -120,7 +124,6 @@ class _SettingsPageState extends State<SettingsPage> {
   void didUpdateWidget(covariant SettingsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.themeChoice != widget.themeChoice) _theme = widget.themeChoice;
-    if (oldWidget.keepScreenOn != widget.keepScreenOn) _keepScreenOn = widget.keepScreenOn;
   }
 
   Future<void> _pickThemeCatalog() async {
@@ -220,7 +223,6 @@ class _SettingsPageState extends State<SettingsPage> {
           QfPageHeader(
             palette: p,
             title: '设置',
-            rightText: '改完马上生效',
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -289,19 +291,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       },
                     ),
                   ),
-                  _row(
-                    title: '远程控制时屏幕常亮',
-                    sub: '开着远程画面时手机不自动熄屏',
-                    trailing: Switch(
-                      value: _keepScreenOn,
-                      activeThumbColor: p.brand,
-                      onChanged: (v) {
-                        setState(() => _keepScreenOn = v);
-                        widget.onToggleKeepScreenOn?.call(v);
-                      },
-                    ),
-                    last: true,
-                  ),
+                  _screenRow(),
                 ]),
                 _section('软件更新'),
                 _group([
@@ -349,6 +339,43 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+
+  Widget _screenRow() {
+    final preference = widget.screenPreference;
+    final apply = widget.onToggleKeepScreenOn;
+    Widget row() {
+      final status = preference?.status ?? ScreenSaveStatus.ready;
+      return MergeSemantics(
+        child: Semantics(
+          liveRegion: status != ScreenSaveStatus.ready,
+          child: _row(
+            title: '远程控制时屏幕常亮',
+            sub: switch (status) {
+              ScreenSaveStatus.ready => '仅在前台远程会话中保持亮屏',
+              ScreenSaveStatus.saving => '正在保存常亮设置…',
+              ScreenSaveStatus.failed => '常亮设置未保存，请重试',
+            },
+            trailing: Switch(
+              value: preference?.enabled ?? widget.keepScreenOn,
+              activeThumbColor: widget.palette.brand,
+              onChanged: status == ScreenSaveStatus.saving || apply == null
+                  ? null
+                  : (value) async {
+                      if (preference == null || await preference.save(value)) {
+                        apply(value);
+                      }
+                    },
+            ),
+            last: true,
+          ),
+        ),
+      );
+    }
+
+    return preference == null
+        ? row()
+        : ListenableBuilder(listenable: preference, builder: (_, _) => row());
   }
 
   Widget _section(String text) {

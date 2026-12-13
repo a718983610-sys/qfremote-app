@@ -1254,7 +1254,7 @@ function sessStartL5Clients(view) {
         try { if (Sess.recCtl) Sess.recCtl.sendEvent({ type: 'quality-change', at: Date.now(), from, to }); } catch (e) {}
         if (decision && decision.decision === 'downgrade-to' &&
             QF_QUALITY_TIERS.includes(to) && QF_QUALITY_TIERS.indexOf(to) < QF_QUALITY_TIERS.indexOf(from))
-          toast('网络状态变化，画质策略已下调。', 'warn');
+          toast('已收到降档策略，实际清晰度以画面为准。', 'warn');
       },
       onBackpressure: (level, action) => {
         if (quality !== Sess.qualityCtl || !Sess.active) return;
@@ -1611,9 +1611,11 @@ function saveSessionPreference(key, on) {
 }
 /* RC13: the presence of a bridge is not an acknowledgement. No guessed
    selectors, synthetic clicks, new commands or automatic preference replay. */
-function capBridgeLive() {
-  try { return typeof Sess.frame?.contentWindow?.QFCap === 'function'; }
-  catch (e) { return false; }
+function capBridge() {
+  try {
+    const bridge = Sess.frame?.contentWindow?.QFCap;
+    return typeof bridge === 'function' ? bridge : null;
+  } catch (e) { return null; }
 }
 function sessApplyCap(key, on) {
   const outcome = r => r === true ? 'applied' : r === false ? 'failed' : 'unconfirmed';
@@ -1633,35 +1635,45 @@ function wireCapSettings(root) {
   const controls = Array.from(root.querySelectorAll('[data-cap]'));
   const heading = root.querySelector('#qfCapHeading');
   const requests = new Map();
-  let frame, nav, live;
+  let frame, nav, bridge, blocked, revision = 0;
   function paint(o, label, confirmed) {
     const chip = o.parentElement.querySelector('.sv-opt__s');
     chip.textContent = label;
     chip.classList.toggle('sv-opt__s--ok', !!confirmed);
   }
   function refresh(force) {
-    const available = capBridgeLive();
-    if (!force && frame === Sess.frame && nav === QF_PRE.navGen && live === available) return;
-    frame = Sess.frame; nav = QF_PRE.navGen; live = available;
-    heading.textContent = live ? '会话能力（以逐项回执为准）' : '会话能力（未接入，仅记录偏好）';
+    const current = capBridge();
+    const waiting = !!current && (Sess.state !== 'connected' || Sess.sm?.state !== 'HEALTHY');
+    if (!force && frame === Sess.frame && nav === QF_PRE.navGen && bridge === current && blocked === waiting) return;
+    // A bridge can be replaced without navigating its iframe. No receipt or
+    // previous applied state survives that change or a readiness gap.
+    revision++;
+    frame = Sess.frame; nav = QF_PRE.navGen; bridge = current; blocked = waiting;
+    heading.textContent = blocked ? '会话能力（连接未就绪，不发送设置）' :
+      bridge ? '会话能力（以逐项回执为准）' : '会话能力（未接入，仅记录偏好）';
     const prefs = sessCaps();
     for (const o of controls) {
       const saved = prefs[o.dataset.cap];
       clearTimeout(requests.get(o));
       requests.delete(o);
-      o.disabled = false;
+      o.disabled = blocked;
       o.removeAttribute('aria-busy');
       o.setAttribute('aria-checked', String(saved === true));
-      paint(o, capStatus(live, typeof saved === 'boolean'));
+      paint(o, blocked ? '连接未就绪' : capStatus(bridge, typeof saved === 'boolean'));
     }
   }
   refresh(true);
   for (const o of controls) o.onclick = () => {
     if (root !== Sess.root || !Sess.active || requests.has(o)) return;
     refresh(false);
+    if (blocked) return;
+    const issued = revision;
     const key = o.dataset.cap, on = o.getAttribute('aria-checked') !== 'true';
     const applied = sessApplyCap(key, on);
     const complete = result => {
+      if (root !== Sess.root || !Sess.active || !o.isConnected) return;
+      refresh(false);
+      if (revision !== issued) return;
       if (result === 'applied') {
         o.setAttribute('aria-checked', String(on));
         paint(o, on ? '已开启' : '已关闭', on);
@@ -1686,10 +1698,6 @@ function wireCapSettings(root) {
       if (root !== Sess.root || !Sess.active || !o.isConnected) return;
       o.disabled = false;
       o.removeAttribute('aria-busy');
-      if (frame !== Sess.frame || nav !== QF_PRE.navGen || live !== capBridgeLive()) {
-        refresh(true);
-        return;
-      }
       complete(result);
     };
     const timer = setTimeout(() => settle('unconfirmed'), 8000);
@@ -2197,6 +2205,7 @@ function updateSessionReadiness(view, probe, available, now) {
   else setBadge(view, 'retry', probe === 'connected' && !available ? '输入待确认' : '画面确认中');
 }
 function setBadge(view, kind, txt) {
+  if (Sess.capUI) Sess.capUI.refresh(false);
   const b = $('#qfBadge', view); if (!b) return;
   b.className = 'sv-badge' + (kind ? ' sv-badge--' + kind : '');
   b.title = txt === '会话已连接' ? '会话信号已确认，连接质量未知，实际画面和输入效果仍需核实。' : txt;
@@ -2299,6 +2308,7 @@ function sessReconnectStopped(view, reason, code) {
   showSessionMask(view, 'FAIL', { reason: 'lost-reconnect' });
 }
 function showSessionMask(view, code, r) {
+  if (Sess.capUI) Sess.capUI.refresh(true);
   const m = $('#qfMask', view); if (!m) return;
   const T = $('#qfMaskT', view), D = $('#qfMaskD', view), cands = $('#qfMaskCands', view);
   const retry = view.querySelector('[data-act="retry"]'), back = view.querySelector('[data-act="mask-back"]'), compat = $('#qfCompatBtn', view);
@@ -2509,7 +2519,7 @@ function wireSession(view) {
       if (r && r.ok === true && r.decision === 'upgrade-to' && r.decisionId &&
           r.to === ctl.tier && QF_QUALITY_TIERS.includes(previous) &&
           QF_QUALITY_TIERS.indexOf(ctl.tier) > QF_QUALITY_TIERS.indexOf(previous)) {
-        toast('画质策略已升档，实际清晰度以画面为准。', 'info');
+        toast('已收到升档策略，实际清晰度以画面为准。', 'info');
       } else {
         const msg = { AT_TOP: t('quality.atTop'), NOT_HEALTHY: t('quality.notHealthy'),
           NO_HEALTH_WINDOW: t('quality.noHealthWindow'), PINGPONG_COOLDOWN: t('quality.pingpong'),

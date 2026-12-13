@@ -1861,6 +1861,8 @@ function QFQualityProbe(opts) {
     },
     stop() {
       probe.running = false;
+      probe.pendingAck?.cancel?.();
+      probe.pendingAck = null;
       if (probe.timer) { sched.clearTimeout(probe.timer); probe.timer = null; }
       if (probe._visFn && typeof document !== 'undefined' && document.removeEventListener) {
         try { document.removeEventListener('visibilitychange', probe._visFn); } catch (e) {}
@@ -1923,6 +1925,8 @@ function QFQualityProbe(opts) {
       if (j.backpressure && j.backpressure.level) {
         try { onBackpressure(j.backpressure.level, j.backpressure.action, j.backpressure); } catch (e) {}
       }
+      // A parallel hold response is not the pending decision's ACK.
+      if (probe.pendingAck) return j;
       const d = j.decision;
       if (d && d.decision === 'downgrade-to') {
         // 决策自带 from/to：先执行决策（from 取决策值），再以响应 tier 为准；
@@ -1933,36 +1937,51 @@ function QFQualityProbe(opts) {
       }
       return j;
     },
-    /* 执行降档/升档决策（规范 §4.3）：先 hot 再 reconfig；needsIdr 时发 IDR
-     * （reason=quality-change）并清旧参考帧（由 onTierChange 回调执行）；
-     * 执行后须在 mustAckByMs 前 ACK；执行失败时不伪造 ACK、保持旧档位。
-     * 返回执行结果（R-W2）：{ ok:true } 表决策已执行；{ ok:false, code }
-     * 表决策被丢弃（PENDING_ACK/BAD_DECISION/BAD_TIER），调用方不得
-     * 把“服务端回了 ok”当成“执行成功”。 */
+    /* A client receipt confirms only the policy, never encoder application.
+     * Keep the previous display until a matching ACK, including while the
+     * response body is still pending. Do not retry an unknown decision. */
     async _applyDecision(d, kind) {
       if (!d || !d.decisionId) return { ok: false, code: 'BAD_DECISION' };
-      if (probe.pendingAck) return { ok: false, code: 'PENDING_ACK' }; // 旧决策 ACK 未发完，不堆积新决策
-      const from = (d.from && QF_QUALITY_TIER_TABLE[d.from]) ? d.from : probe.tier;
+      if (probe.pendingAck) return { ok: false, code: 'PENDING_ACK' };
+      const from = QF_QUALITY_TIERS.includes(d.from) ? d.from : probe.tier;
       const to = d.to || '';
-      if (!QF_QUALITY_TIER_TABLE[to]) return { ok: false, code: 'BAD_TIER' };
+      if (!QF_QUALITY_TIERS.includes(to)) return { ok: false, code: 'BAD_TIER' };
       const split = qfSplitTierChange(from, to);
-      probe.tier = to;
-      probe.tierChangedAt = sched.now();
-      probe.pendingAck = { decisionId: d.decisionId, mustAckByMs: d.mustAckByMs || (sched.now() + 5000) };
-      try { onTierChange(from, to, split, d); } catch (e) {}
-      if (split.needsIdr && idr) {
-        try { await idr.request(probe.sessionId, probe._agentId || '', 'quality-change'); } catch (e) {}
+      const deadline = d.mustAckByMs ?? (sched.now() + 5000);
+      if (!Number.isFinite(deadline) || deadline < sched.now()) return { ok: false, code: 'ACK_TIMEOUT' };
+      const pending = probe.pendingAck = { decisionId: d.decisionId, mustAckByMs: deadline };
+      let timer;
+      const deadlineReached = new Promise(resolve => {
+        pending.cancel = () => resolve({ ok: false, code: 'ABORTED' });
+        // The service accepts the deadline itself. Give that final millisecond
+        // to the receipt before the local watchdog reports it as unconfirmed.
+        timer = sched.setTimeout(() => resolve({ ok: false, code: 'ACK_TIMEOUT' }),
+          Math.max(0, Math.min(5000, deadline - sched.now()) + 1));
+      });
+      const receive = async () => {
+        if (split.needsIdr && idr) {
+          try { await idr.request(probe.sessionId, probe._agentId || '', 'quality-change'); } catch (e) {}
+        }
+        if (probe.pendingAck !== pending) return { ok: false, code: 'ABORTED' };
+        return probe.ack(d.decisionId);
+      };
+      try {
+        const receipt = await Promise.race([receive(), deadlineReached]);
+        if (probe.pendingAck !== pending) return { ok: false, code: 'ABORTED' };
+        if (receipt?.ok !== true || receipt.tier !== to || receipt.kind !== kind)
+          return { ok: false, code: receipt?.code || 'ACK_UNCONFIRMED' };
+        probe.tier = to;
+        probe.tierChangedAt = sched.now();
+        try { onTierChange(from, to, split, d); } catch (e) {}
+        return { ok: true, tier: to, from };
+      } finally {
+        sched.clearTimeout(timer);
+        if (probe.pendingAck === pending) probe.pendingAck = null;
       }
-      await probe.ack(d.decisionId);
-      return { ok: true, tier: to, from };
     },
-    /* ACK（规范 §4.4）：须在 mustAckByMs 前到达；UNKNOWN_DECISION 不得重试。 */
     async ack(decisionId) {
       if (!fetchFn || !probe.sessionId || !decisionId) return { ok: false, code: 'VALIDATION' };
-      if (probe.pendingAck && probe.pendingAck.mustAckByMs < sched.now()) {
-        probe.pendingAck = null; // 超时只记日志、不重发（规范 §6.4）
-        return { ok: false, code: 'ACK_TIMEOUT' };
-      }
+      if (probe.pendingAck && probe.pendingAck.mustAckByMs < sched.now()) return { ok: false, code: 'ACK_TIMEOUT' };
       let res;
       try {
         res = await fetchFn('/license/api/session/quality/ack', {
@@ -1970,15 +1989,10 @@ function QFQualityProbe(opts) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: probe.sessionId, decisionId }),
         });
-      } catch (e) {
-        // R-W14（2026-11-15）：ACK 网络失败即释放 pendingAck，否则本会话
-        // 后续全部档位决策永久被 _applyDecision 丢弃、画质自适应静默失效。
-        if (probe.pendingAck && probe.pendingAck.decisionId === decisionId) probe.pendingAck = null;
-        return { ok: false, code: 'NETWORK_ERROR' };
-      }
-      if (probe.pendingAck && probe.pendingAck.decisionId === decisionId) probe.pendingAck = null;
+      } catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
       if (!res) return { ok: false, code: 'NETWORK_ERROR' };
       if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+      if (res.status !== 200) return { ok: false, code: 'BAD_RESPONSE' };
       let j = null;
       try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
       return j || { ok: false, code: 'BAD_RESPONSE' };
@@ -1996,9 +2010,10 @@ function QFQualityProbe(opts) {
       } catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
       if (!res) return { ok: false, code: 'NETWORK_ERROR' };
       if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+      if (res.status !== 200) return { ok: false, code: 'BAD_RESPONSE' };
       let j = null;
       try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
-      if (j && j.ok && j.decision === 'upgrade-to') {
+      if (j && j.ok === true && j.decision === 'upgrade-to') {
         // R-W2（2026-11-15）：决策未真正执行时不得回 ok:true——调用方凭 ok
         // 弹“已提升画质”；执行被丢弃时回明确复合状态，不伪造成功。
         const applied = await probe._applyDecision(j, 'upgrade');

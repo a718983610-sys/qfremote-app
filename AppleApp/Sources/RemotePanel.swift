@@ -202,11 +202,7 @@ private struct RemoteSessionPage: View {
                 .overlay {
                     switch display.phase {
                     case .loading:
-                        ProgressView("正在加载会话页面…")
-                            .padding()
-                            .background(Color(uiColor: .systemBackground),
-                                        in: RoundedRectangle(cornerRadius: 12))
-                            .allowsHitTesting(false)
+                        SessionLoadingCover(attempt: display.reloadToken) { dismiss() }
                     case .failure(let message):
                         issue(message, canRetry: true)
                     case .pageLoaded:
@@ -487,5 +483,57 @@ private struct RemoteWebView: UIViewRepresentable {
             if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
             onError("远控画面加载失败：\(error.localizedDescription)。请重试；仍失败请检查网络或重新登录。")
         }
+    }
+}
+
+/// Cover the entire existing document during a load, including a retry. A spinner
+/// alone can leave the previous page visible and looking like a current frame.
+private struct SessionLoadingCover: View {
+    let attempt: Int
+    let goBack: () -> Void
+    @Environment(\.scenePhase) private var scene
+    @State private var feedback = SessionLoadingFeedback()
+
+    private struct Watch: Equatable { let attempt: Int; let active: Bool }
+
+    var body: some View {
+        let watch = Watch(attempt: attempt, active: scene == .active)
+        GeometryReader { pane in
+            ScrollView {
+                VStack(spacing: 14) {
+                    ProgressView().accessibilityHidden(true)
+                    Text("正在加载会话页面…")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    if feedback.showsHint && watch.active {
+                        Text("页面加载时间较长。你可以继续等待，或返回设备列表。")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("remote.loading.hint")
+                    }
+                    Button(action: goBack) {
+                        Label("返回设备列表", systemImage: "chevron.backward")
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("remote.loading.return")
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity, minHeight: max(0, pane.size.height - 32))
+                .padding(16)
+            }
+        }
+        .background(Color(uiColor: .systemBackground))
+        .contentShape(Rectangle())
+        .task(id: watch) {
+            guard let ticket = feedback.begin(active: watch.active) else { return }
+            do { try await Task.sleep(for: SessionLoadingFeedback.hintDelay) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            feedback.didWait(ticket)
+        }
+        .onDisappear { _ = feedback.begin(active: false) }
     }
 }

@@ -4684,11 +4684,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 : (_appearance.modePref == 'dark' ? ThemeChoice.dark : ThemeChoice.light),
             rememberDevice: s.rememberDevice,
             rememberPassword: s.rememberPassword,
-            keepScreenOn: s.keepScreenOn,
-            onToggleKeepScreenOn: (v) async {
-              await _settings?.setKeepScreenOn(v);
-              _sessionFeedback.setScreenPreference(v);
-            },
+            screenPreference: s.screenPreference,
+            onToggleKeepScreenOn: _sessionFeedback.setScreenPreference,
             currentVersion: _currentVersion,
             isPro: _appearance.isPro,
             appearance: _appearance,
