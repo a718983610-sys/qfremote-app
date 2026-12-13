@@ -90,6 +90,8 @@ public struct UnconfiguredNativeAccountAPI: NativeAccountAPI {
     private var credential: ShortCredential?
     public private(set) var account: VerifiedAccount?
     public var canAuthenticate: Bool { api.isConfigured }
+    /// 当前会话凭据（仅供同进程真服务调用携带 Cookie；不落日志）。
+    public func currentCredential() -> ShortCredential? { credential }
 
     public init(api: any NativeAccountAPI, vault: any CredentialVault) {
         self.api = api; self.vault = vault

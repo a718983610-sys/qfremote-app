@@ -1,5 +1,7 @@
 import SwiftUI
 import SafariServices
+import PhotosUI
+import UIKit
 import AppleClientServices
 import QFRemoteAppleCore
 
@@ -8,7 +10,13 @@ import QFRemoteAppleCore
     @Published private(set) var status = ""
     @Published private(set) var busy = false
     let coordinator: AccountCoordinator
+    let actions = LiveAccountActionsAPI()
     var configured: Bool { coordinator.canAuthenticate }
+    /// 购钥 Cookie 登录态：未登录为 nil，购钥接口据此在发请求前拦截、绝不建单。
+    var sessionCookie: String? {
+        guard account != nil else { return nil }
+        return coordinator.currentCredential()?.bearer
+    }
 
     init(coordinator: AccountCoordinator) { self.coordinator = coordinator }
 
@@ -43,6 +51,10 @@ import QFRemoteAppleCore
         do { try await coordinator.signOut(); status = "已清除本机会话。" }
         catch { status = "登出未获完整确认，当前不再授权；请重新检查本机和服务端会话。" }
     }
+
+    func register(username: String, password: String) async -> RegisterOutcome {
+        await actions.register(username: username, password: password)
+    }
 }
 
 struct AccountPanel: View {
@@ -50,29 +62,353 @@ struct AccountPanel: View {
     @State private var username = ""
     @State private var password = ""
     @State private var website = false
+    @State private var showRegister = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.account != nil {
                 Button("退出登录") { Task { await model.signOut() } }.disabled(model.busy)
             } else if model.configured {
-                TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("密码", text: $password).textContentType(.password)
-                Button("登录") {
-                    let entered = password
-                    password = ""
-                    Task { await model.signIn(username, entered) }
-                }.disabled(model.busy || username.isEmpty || password.isEmpty)
+                if showRegister {
+                    RegisterPanel(prefill: $username) { showRegister = false }
+                } else {
+                    TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("密码", text: $password).textContentType(.password)
+                    Button("登录") {
+                        let entered = password
+                        password = ""
+                        Task { await model.signIn(username, entered) }
+                    }.disabled(model.busy || username.isEmpty || password.isEmpty)
+                    Button("注册新账号（注册即开通 3 天免费试用）") { showRegister = true }
+                }
             } else {
                 Text("NOT_IMPLEMENTED · 尚未配置原生登录接口，此构建不收集密码。").font(.footnote)
             }
-            Button("打开 QFRemote 官网") { website = true }
-            Text("注册、找回、购买和支付在官网进行。App 不接收网页凭据。").font(.footnote)
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
+            Divider()
+            PurchasePanel()
+            Divider()
+            Button("打开 QFRemote 官网") { website = true }
+                .font(.footnote)
+            Text("官网仅作次级入口（协议正文、找回与客服）；注册与购买均可在本页完成。")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .sheet(isPresented: $website, onDismiss: { Task { await model.refresh() } }) {
             if let url = URL(string: "https://qfremote.top") { OfficialSafari(url: url) }
         }
+    }
+}
+
+/// 原生注册页：校验与网页 Views.register 同口径；结果文案诚实区分
+/// 试用已开通 / 账号已创建待核对 / 明确拒绝 / 网络未确认，后两类禁止重复注册。
+private struct RegisterPanel: View {
+    @EnvironmentObject var model: AccountPresentation
+    @Binding var prefill: String
+    var onBack: () -> Void
+    @State private var username = ""
+    @State private var password = ""
+    @State private var password2 = ""
+    @State private var agreed = false
+    @State private var busy = false
+    @State private var message = ""
+    @State private var blocksRetry = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("注册新账号").font(.headline)
+            Text("注册成功后自动开通 3 天免费试用（自注册时刻起满 72 小时）。账号注册后不可更改，请谨慎填写。")
+                .font(.footnote).foregroundStyle(.secondary)
+            TextField("账号（8 至 32 位字母与数字组合）", text: $username)
+                .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("设置密码（8 至 64 位）", text: $password).textContentType(.newPassword)
+            SecureField("确认密码", text: $password2).textContentType(.newPassword)
+            Toggle("我已阅读并同意《用户协议》与《隐私说明》", isOn: $agreed)
+                .font(.footnote)
+            if !message.isEmpty { Text(message).font(.footnote) }
+            Button(busy ? "注册中…" : "注册并开通试用") {
+                if let error = LiveAccountActionsAPI.validateRegistration(
+                    username: username, password: password, password2: password2, agreed: agreed) {
+                    message = error
+                    return
+                }
+                busy = true
+                let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
+                let entered = password
+                Task {
+                    let outcome = await model.register(username: name, password: entered)
+                    busy = false
+                    message = outcome.message
+                    blocksRetry = outcome.blocksRetry
+                    if outcome == .trialActivated {
+                        prefill = name
+                        password = ""; password2 = ""
+                    }
+                }
+            }.disabled(busy || blocksRetry)
+            Button("已有账号？返回登录") { onBack() }.disabled(busy)
+            Text("同一设备与同一网络地址只能注册一个账号。如提示已注册，请使用原账号登录，或通过申诉处理。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// 原生购钥页：套餐列表、支付方式、建单、付款二维码、提交订单号/截图、订单列表。
+/// 未登录只提示先登录（不建单、不展示可付款二维码）；与网页 Views.purchase 同口径。
+struct PurchasePanel: View {
+    @EnvironmentObject var model: AccountPresentation
+    @State private var selectedPlan = "d30"
+    @State private var method: PayMethod = .wechat
+    @State private var busy = false
+    @State private var message = ""
+    @State private var current: CreatedOrder?
+    @State private var orders: [PayOrder] = []
+    @State private var ordersLoaded = false
+    @State private var orderNo = ""
+    @State private var shotItem: PhotosPickerItem?
+    @State private var shotData: Data?
+    @State private var shotName = ""
+
+    private var signedIn: Bool { model.account != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("购买密钥").font(.headline)
+            Text("普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；Pro 会员设备名额不限，过期降级为普通名额。2000 积分可兑换 7 天 Pro。购买付费密钥后同时开通网页版。付款后提交账单截图等待审核。")
+                .font(.footnote).foregroundStyle(.secondary)
+            if !signedIn {
+                Text(AccountActionError.notSignedIn.message).font(.footnote)
+            }
+            ForEach(PayPlan.catalog) { plan in
+                Button {
+                    selectedPlan = plan.id
+                    if !signedIn { message = AccountActionError.notSignedIn.message }
+                } label: {
+                    HStack {
+                        Image(systemName: selectedPlan == plan.id ? "largecircle.fill.circle" : "circle")
+                        VStack(alignment: .leading) {
+                            Text("\(plan.name) · ¥\(plan.priceText)")
+                            Text(plan.detail).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedPlan == plan.id ? .isSelected : [])
+            }
+            Picker("支付方式", selection: $method) {
+                ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: method) { newMethod in
+                // 已建单后切换方式走 continue 沿用原订单（与网页同口径）。
+                guard signedIn, let order = current?.order, order.isPendingPay else { return }
+                Task { await switchMethod(orderID: order.id, to: newMethod) }
+            }
+            Button(busy ? "处理中…" : "创建订单并付款") {
+                guard signedIn else { message = AccountActionError.notSignedIn.message; return }
+                Task { await createOrder() }
+            }.disabled(busy)
+            if !message.isEmpty { Text(message).font(.footnote) }
+            if let current { orderCard(current) }
+            if signedIn {
+                Divider()
+                HStack {
+                    Text("我的订单").font(.subheadline.bold())
+                    Spacer()
+                    Button("刷新") { Task { await loadOrders() } }.disabled(busy)
+                }
+                Text("待支付订单可在 15 分钟内继续支付，超时自动取消。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if ordersLoaded && orders.isEmpty {
+                    Text("暂无订单。").font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(orders) { order in orderRow(order) }
+            }
+        }
+        .task { if signedIn && !ordersLoaded { await loadOrders() } }
+        .onChange(of: shotItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    shotData = Self.normalizedShot(data)
+                    shotName = shotData == nil ? "截图格式不支持，请选择 JPG 或 PNG 图片。" : "已选择截图（\((shotData!.count + 1023) / 1024) KB）"
+                } else {
+                    shotData = nil
+                    shotName = "截图读取失败，请重新选择。"
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func orderCard(_ created: CreatedOrder) -> some View {
+        let order = created.order
+        VStack(alignment: .leading, spacing: 8) {
+            Text("本站订单：\(order.id)").font(.footnote)
+            Text("\(order.planName) · ¥\(order.amountText) · \(order.statusText)")
+            if order.isReviewing {
+                Text("已提交，正在核对。确认到账并发放密钥后，可在「我的订单」查看状态。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if order.isPendingPay {
+                if let remaining = created.pay?.remainingSec ?? order.remainingSec, remaining <= 0 {
+                    Text("该订单已过期，二维码与提交已停用。请重新创建订单，不要再扫码付款。")
+                        .font(.footnote)
+                } else {
+                    if let remaining = created.pay?.remainingSec ?? order.remainingSec {
+                        Text("剩余支付时间：\(remaining / 60) 分 \(remaining % 60) 秒")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Text("请用\(method.displayName)扫码付款 ¥\(order.amountText)，金额已由收款码锁定，无需修改。")
+                        .font(.footnote)
+                    if let pay = created.pay, let url = model.actions.cardURL(path: pay.cardPath) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFit()
+                            case .failure:
+                                Text("收款码加载失败，请刷新订单或稍后再试；不要向陌生二维码付款。")
+                                    .font(.footnote)
+                            default:
+                                ProgressView()
+                            }
+                        }
+                        .frame(maxWidth: 260)
+                        .accessibilityLabel("\(method.displayName)收款二维码，金额 ¥\(order.amountText)")
+                    } else {
+                        Text("收款码暂不可用，请稍后在「我的订单」继续支付。").font(.footnote)
+                    }
+                    TextField("付款订单号（账单详情中的完整订单号）", text: $orderNo)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    PhotosPicker(selection: $shotItem, matching: .images) {
+                        Text(shotData == nil ? "选择账单详情截图" : "重新选择截图")
+                    }
+                    if !shotName.isEmpty { Text(shotName).font(.footnote).foregroundStyle(.secondary) }
+                    Button("提交审核") { Task { await submitProof(orderID: order.id) } }
+                        .disabled(busy)
+                }
+            } else {
+                Text("该订单当前状态：\(order.statusText)，请在「我的订单」查看最新进度。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.08))
+        .cornerRadius(10)
+    }
+
+    @ViewBuilder private func orderRow(_ order: PayOrder) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("\(order.planName) · ¥\(order.amountText)")
+                Spacer()
+                Text(order.statusText).foregroundStyle(.secondary)
+            }
+            Text("订单 \(order.id) · \(order.method.displayName)")
+                .font(.footnote).foregroundStyle(.secondary)
+            if let key = order.keyString {
+                HStack {
+                    Text("密钥：\(key)").font(.footnote.monospaced()).textSelection(.enabled)
+                    Button("复制") { UIPasteboard.general.string = key }.font(.footnote)
+                }
+            }
+            if order.canContinue && order.isPendingPay {
+                Button("继续支付") { Task { await continueOrder(order) } }
+                    .font(.footnote).disabled(busy)
+            }
+        }
+    }
+
+    private func createOrder() async {
+        busy = true; defer { busy = false }
+        do {
+            let created = try await model.actions.createOrder(
+                cookie: model.sessionCookie, planID: selectedPlan, method: method)
+            current = created
+            method = created.pay?.method ?? created.order.method
+            message = created.reused ? "已沿用未过期的待支付订单，请勿重复付款。" : ""
+            await loadOrders()
+        } catch let error as AccountActionError {
+            message = error.message
+        } catch {
+            message = "订单创建未成功，请稍后再试。"
+        }
+    }
+
+    private func switchMethod(orderID: String, to newMethod: PayMethod) async {
+        busy = true; defer { busy = false }
+        do {
+            let pay = try await model.actions.continuePay(
+                cookie: model.sessionCookie, orderID: orderID, method: newMethod)
+            if let existing = current {
+                current = CreatedOrder(order: existing.order, pay: pay, reused: existing.reused)
+            }
+            message = ""
+        } catch let error as AccountActionError {
+            message = error.message
+        } catch {
+            message = "切换支付方式失败，请稍后再试。"
+        }
+    }
+
+    private func continueOrder(_ order: PayOrder) async {
+        busy = true; defer { busy = false }
+        do {
+            let pay = try await model.actions.continuePay(
+                cookie: model.sessionCookie, orderID: order.id, method: nil)
+            current = CreatedOrder(order: order, pay: pay, reused: true)
+            selectedPlan = order.plan
+            method = pay.method
+            message = ""
+        } catch let error as AccountActionError {
+            message = error.message
+        } catch {
+            message = "继续支付失败，请稍后再试。"
+        }
+    }
+
+    private func submitProof(orderID: String) async {
+        if let error = LiveAccountActionsAPI.validateProof(
+            orderNo: orderNo, imageByteCount: shotData?.count) {
+            message = error
+            return
+        }
+        guard let shotData else { message = "请选择账单详情截图。"; return }
+        busy = true; defer { busy = false }
+        let mime = shotData.starts(with: [0x89, 0x50]) ? "image/png" : "image/jpeg"
+        let base64 = "data:\(mime);base64," + shotData.base64EncodedString()
+        do {
+            let order = try await model.actions.submitProof(
+                cookie: model.sessionCookie, orderID: orderID, orderNo: orderNo, imageBase64: base64)
+            if let existing = current {
+                current = CreatedOrder(order: order, pay: existing.pay, reused: existing.reused)
+            }
+            message = "已提交，正在审核。"
+            orderNo = ""; shotItem = nil; self.shotData = nil; shotName = ""
+            await loadOrders()
+        } catch let error as AccountActionError {
+            message = error.message
+        } catch {
+            message = "提交失败，请稍后再试。"
+        }
+    }
+
+    private func loadOrders() async {
+        do {
+            orders = try await model.actions.listOrders(cookie: model.sessionCookie)
+            ordersLoaded = true
+        } catch let error as AccountActionError {
+            if error != .notSignedIn { message = error.message }
+        } catch {
+            message = "订单暂时无法加载，请稍后重新加载。"
+        }
+    }
+
+    /// 服务端只收 JPG/PNG：原样保留两类，其余（如 HEIC）转 JPEG。
+    private static func normalizedShot(_ data: Data) -> Data? {
+        if data.starts(with: [0xFF, 0xD8, 0xFF]) || data.starts(with: [0x89, 0x50, 0x4E, 0x47]) {
+            return data
+        }
+        guard let image = UIImage(data: data) else { return nil }
+        return image.jpegData(compressionQuality: 0.85)
     }
 }
 
@@ -120,7 +456,8 @@ struct LifecyclePanel: View {
     }
 }
 
-/// 普通与 Pro 权益对比（四端口径，与网页/Windows/Android 定稿文案一致；只读说明，不受理购买）。
+/// 普通与 Pro 权益对比（四端口径，与网页/Windows/Android 定稿文案一致）；
+/// 购买在下方原生购钥区完成，不再跳官网。
 struct MembershipComparisonPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -128,7 +465,9 @@ struct MembershipComparisonPanel: View {
             Text("普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。")
             Text("Pro 会员：1 天 ¥2、7 天 ¥6、30 天 ¥18（Pro 升级费用），不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。")
             Text("积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。")
-            Text("计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。")
+            Text("计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页不发放积分。")
+            Divider()
+            PurchasePanel()
         }.font(.footnote)
     }
 }

@@ -35,7 +35,7 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .signIn: return "未接入账号服务。这里不能登录、注册或购买。"
         case .devices: return "未接入设备清单、绑定或共享名额核验。"
-        case .remote: return "未接入真实信令、画面或远端输入，本界面不会连接设备。"
+        case .remote: return "登录后选择在线设备即可远控，桌面画面经同源安全会话加载。"
         case .files: return "文件传输、剪贴板和系统分享尚未接入。"
         case .membership: return "尚未读取会员或积分状态。下列仅为任务书规定的产品口径，不是报价接口。"
         case .settings: return "账户、主题偏好和签名状态管理尚未接入。"
@@ -110,10 +110,12 @@ struct SectionScreen: View {
                         .frame(width: 40, height: 40)
                         .accessibilityLabel("QFRemote 品牌核心标")
                 }
-                Text("NOT_IMPLEMENTED")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                Text(section.unavailable).font(.body)
+                if section != .remote {
+                    Text("NOT_IMPLEMENTED")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Text(section.unavailable).font(.body)
+                }
                 if section == .signIn { AccountPanel() }
                 if section == .devices { DeviceEntitlementPanel() }
                 if section == .files { SystemIntegrationPanel() }
