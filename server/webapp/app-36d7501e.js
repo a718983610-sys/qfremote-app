@@ -6066,7 +6066,8 @@ Views.points = async function (view) {
       <div class="mt-10" id="pt-out"></div>
     </div></div>
     <div class="card"><h3>福利中心 · 兑换密钥</h3>
-      ${!wrOk ? subFail('福利列表') : (offers.length ? ffers.map(o => rowActHtml('key', offerName(o), offerCost(o) == null ? '兑换所需积分暂时无法确认，请稍后重新加载' : offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', `<button class="btn sm" data-redeem="${esc(o.plan)}" data-cost="${esc(offerCost(o) == null ? '' : String(offerCost(o)))}" ${offerCost(o) == null ? 'disabled' : ''}>兑换${esc(offerName(o))}</button>`)).join('') : '<div class="statebox"><b>暂无可兑换福利</b><p>当前没有可兑换的密钥福利。</p></div>')}
+      ${!wrOk ? subFail('福利列表') : (offers.length ? offers.map(o => rowActHtml('key', offerName(o), offerCost(o) == null ? '兑换所需积分暂时无法确认，请稍后重新加载' : offerCost(o) + ' 分兑换 · 兑换后进入下方待兑换列表', `<button class="btn sm" data-redeem="${esc(o.plan)}" data-cost="${esc(offerCost(o) == null ? '' : String(offerCost(o)))}" ${offerCost(o) == null ? 'disabled' : ''}>兑换${esc(offerName(o))}</button>`)).join('') : '<div class="statebox"><b>暂无可兑换福利</b><p>当前没有可兑换的密钥福利。</p></div>')}
+      ${rowActHtml('key', '腾讯月卡', '5000 分兑换 · 待开放，当前不可兑换、不扣积分', '<button class="btn sm" disabled aria-disabled="true">待开放</button>')}
       <div class="note warn mt-12">积分兑换的密钥为免费来源，不开通网页版；兑换所得为未激活密钥，自兑换激活时刻起计时。</div>
       <div class="mt-10" id="wf-out"></div></div>
     <div class="card"><h3>待兑换列表</h3><div id="pt-pending">

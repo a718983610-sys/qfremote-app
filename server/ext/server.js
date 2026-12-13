@@ -3641,7 +3641,7 @@ const server = http.createServer(async (req, res) => {
         ? '<h1>活动状态暂不可用</h1><p>请稍后刷新，不会因此生成邀请码或发放奖励。</p>'
         : st.state === 'open'
           ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01（北京时间，含当天）。</p>'
-          : '<h1>活动已结束</h1>';
+          : '<div role="alert" style="border:2px solid #D92D20;color:#B42318;border-radius:10px;padding:14px 16px;font-weight:700">活动已结束</div>';
       return sendHtml(res, unavailable ? 503 : 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
     }
     // END growth-public-read
