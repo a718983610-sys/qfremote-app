@@ -8,10 +8,18 @@ function ensureStyle(doc) {
   const s = doc.createElement('style');
   s.id = STYLE_ID;
   s.textContent = `
-    html[data-icon-style="soft"] svg.ic{stroke-width:2.2;stroke-linecap:round}
-    html[data-icon-style="soft"] .nav svg.ic,html[data-icon-style="soft"] #bnav svg.ic{background:var(--qf-theme-surface,#eee);border-radius:8px;padding:2px}
-    html[data-icon-style="gold"] svg.ic{color:var(--qf-theme-accent,var(--brand));stroke-width:1.8}
-    html[data-icon-style="gold"] .nav.on svg.ic{filter:drop-shadow(0 0 3px var(--qf-theme-accent,var(--brand)))}
+    /* Icons inherit their control's ink. Never gold on gold, or gold on alerts. */
+    html[data-icon-style="soft"]:is([data-theme="light"][data-qf-palette-mode="light"],[data-theme="dark"][data-qf-palette-mode="dark"])
+      :is(.nav:not(.nav-danger),#bnav button) svg.ic{
+      stroke-width:2.2;stroke-linecap:round;background:var(--qf-theme-surface);border-radius:var(--radius-1);padding:2px}
+    html[data-pro-icon="pro"][data-icon-style="gold"][data-theme="dark"][data-qf-palette-mode="dark"]{
+      --chrome-bg:var(--qf-theme-bg);--bnav-bg:var(--qf-theme-surface);
+      --qf-selection-edge:var(--qf-theme-accent);--brand-ring:var(--qf-theme-accent);
+      --dark-text-1:var(--qf-theme-text);--text-1:var(--qf-theme-text);
+    }
+    html[data-pro-icon="pro"][data-icon-style="gold"][data-theme="dark"][data-qf-palette-mode="dark"]
+      :is(.nav:not(.nav-danger),#bnav button,.iconbtn):not(:disabled) svg.ic{
+      color:var(--brand);stroke-width:1.8}
     /* Account colors never override an opposite device/manual brightness. */
     html[data-theme="light"][data-qf-palette-mode="light"],
     html[data-theme="dark"][data-qf-palette-mode="dark"]{
@@ -23,7 +31,12 @@ function ensureStyle(doc) {
     .qf-theme-card{border:1px solid var(--border);border-radius:var(--r);padding:var(--sp-3);cursor:pointer;text-align:left;background:var(--card);color:inherit;min-width:0;overflow-wrap:anywhere}
     .qf-theme-card.on,.qf-theme-card:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
     .qf-theme-card[disabled]{opacity:.5;cursor:not-allowed}
-    .qf-theme-sw{height:28px;border-radius:var(--radius-1);margin-bottom:var(--sp-2);border:1px solid var(--border-strong)}
+    .qf-theme-sw{display:flex;align-items:center;gap:var(--sp-1);height:32px;padding:var(--sp-1) var(--sp-2);border-radius:var(--radius-1);margin-bottom:var(--sp-2);border:1px solid var(--border-strong)}
+    .qf-theme-sw::before,.qf-theme-sw::after{content:"";height:12px;border-radius:var(--r-pill)}
+    .qf-theme-sw::before{background:var(--sw-surface);flex:1;box-shadow:inset 0 0 0 1px var(--border-strong)}
+    .qf-theme-sw::after{background:var(--sw-accent);width:26%;min-width:10px}
+    .qf-theme-card.on:focus-visible{outline-offset:4px}
+    .qf-theme-card:not(:disabled):active{background:var(--state-pressed)}
     .qf-theme-upload{display:grid;gap:var(--sp-2);margin-top:var(--sp-4);justify-items:start}
     .qf-theme-file{display:inline-flex;align-items:center;position:relative;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--border-strong);border-radius:var(--radius-1);cursor:pointer}
     .qf-theme-file:focus-within{outline:2px solid var(--brand);outline-offset:2px}
@@ -165,7 +178,11 @@ function renderPicker(doc, data, current, retry) {
     btn.setAttribute('aria-pressed', String(t.id === data.selected));
     btn.disabled = !!t.locked || (t.tier === 'pro' && !data.proActive) || (t.id === 'custom' && !data.hasCustomIcon);
     btn.innerHTML = '<div class="qf-theme-sw"></div><b></b><br><small></small>';
-    btn.firstElementChild.style.background = t.colors.bg;
+    const preview = btn.firstElementChild;
+    preview.setAttribute('aria-hidden','true');
+    preview.style.background = t.colors.bg;
+    preview.style.setProperty('--sw-surface', t.colors.surface);
+    preview.style.setProperty('--sw-accent', t.colors.accent);
     btn.querySelector('b').textContent = t.name;
     btn.querySelector('small').textContent = (t.tier === 'pro' ? 'Pro' : '普通') +
       (btn.disabled ? (t.id === 'custom' && data.proActive ? ' · 请先上传图标' : ' · 未开通') : '');

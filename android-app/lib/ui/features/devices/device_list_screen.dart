@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/repositories/device_repository.dart';
 import '../../core/widgets.dart';
+import '../../reduced_motion.dart';
 import 'device_list_view_model.dart';
 
 /// 设备列表页（A-05 五层 MVVM 的 View 层：StatelessWidget，只渲染不可变
@@ -25,7 +26,7 @@ class DeviceListScreen extends StatelessWidget {
       listenable: viewModel,
       builder: (context, _) {
         if (viewModel.loading) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: QfLoadingIndicator());
         }
         if (viewModel.error != null) {
           return QfErrorView(
@@ -56,7 +57,7 @@ class DeviceListScreen extends StatelessWidget {
                 ),
               if (viewModel.refreshing)
                 const SliverToBoxAdapter(
-                  child: LinearProgressIndicator(minHeight: 2),
+                  child: QfLoadingBar(minHeight: 2),
                 ),
               if (devices.isEmpty)
                 SliverFillRemaining(

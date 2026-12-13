@@ -50,16 +50,6 @@
   .res .bad { color:var(--text-1); font-weight:600; }
   .res .bad::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--danger); margin-right:6px; vertical-align:middle; }
   .act { padding:0 24px; margin-top:16px; }
-  .btn {
-    width:100%; border:none; cursor:pointer; font-family:inherit;
-    font-size:14px; font-weight:600; color:var(--on-brand); letter-spacing:1px;
-    padding:12px 0; border-radius:var(--radius-1);
-    background: var(--brand);
-    transition: background var(--d1) var(--e-c), transform var(--d0) var(--e-s), opacity var(--d1) var(--e-c);
-  }
-  .btn:hover { filter:none; background:var(--brand-press); }
-  .btn:active { transform: scale(.985); }
-  .btn:disabled { background:var(--bg3); color:var(--text-disabled); cursor:default; transform:none; filter:none; }
   .act2 { display:flex; justify-content:center; padding:0 24px; margin-top:8px; }
   /* 先进入软件链接（定夺 §3.3）：主文字色＋始终下划线，hover 下划线变主文字色；蓝色已去掉 */
   .btn2 { background:none; border:none; color:var(--link); font-size:13px; cursor:pointer; text-decoration:underline; text-decoration-color:var(--link-underline); padding:8px 12px; min-height:36px; }
@@ -97,7 +87,7 @@
   }
 </style>
 </head>
-<body>
+<body data-qf-actions>
   <div class="head">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <div class="tt">

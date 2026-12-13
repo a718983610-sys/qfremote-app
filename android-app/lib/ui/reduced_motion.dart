@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -17,8 +18,8 @@ import 'theme.dart';
 /// - 路由转场：QfTheme.pageTransitionsTheme → QfPageTransitionsBuilder；
 /// - 显式动效：AnimatedContainer 等走 QfMotion.resolve(context, …)；
 /// - 加载动画：QfLoadingIndicator（圆圈）／QfLoadingBar（横条）；
-/// - Hero／下拉刷新／骨架：原生层无此部件（聊天骨架在 WebView 网页侧，
-///   由网页端 reduced-motion 承接），故无接线点；
+/// - 设备页的手势下拉仍由系统 RefreshIndicator 处理，页面进度条走统一组件；
+///   WebView 中的聊天等网页动画由网页端处理；
 /// - 循环／视差／自动播放：原生层无此部件（WebView 内网页内容不由壳
 ///   控动效），不虚构接线。
 
@@ -111,11 +112,8 @@ Future<T?> showQfDialog<T>({
   );
 }
 
-/// Bottom sheet 统一入口（A §3.3：抽屉统一改 bottom sheet——顶部圆角 20、
-/// handle 36×4、padding 20；B §3.3：进入 D5/E-L y+32＋scrim，
-/// 退出 D3/E-X y+24，拖拽 1:1 跟手、释放 S6，过冲 ≤2dp；
-/// reduced motion：80ms opacity、无 spring、释放 instant 吸附）。
-/// 面用 BG4（抽屉/模态层），阴影 e2（浮层档）；最大高 90%（C §1.3）。
+/// Bottom sheet：打开 D5、收起 D3。系统减动关闭位移过渡；仍允许用户
+/// 直接拖拽，保留系统的手势和返回行为。最大高为当前窗口 90%。
 Future<T?> showQfBottomSheet<T>({
   required BuildContext context,
   required QfPalette palette,
@@ -141,16 +139,13 @@ Future<T?> showQfBottomSheet<T>({
         top: Radius.circular(20),
       ),
     ),
-    // Flutter 3.47.8 的 showModalBottomSheet 没有 animationStyle 参数，
-    // 用 sheetAnimationStyle；reduced motion 时 80ms，正常时走默认
-    // sheet 动画（约 250ms，合 B D5）；拖拽释放弹簧由 BottomSheet
-    // 内部 fling 承载（S6 语义，见报告）。
+    // 缩短系统滑入时长不会将滑动改成淡入，因此减动档直接切换。
     sheetAnimationStyle: reduced
-        ? const AnimationStyle(
-            duration: Duration(milliseconds: 80),
-            reverseDuration: Duration(milliseconds: 80),
-          )
-        : null,
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: QfMotion.d5,
+            reverseDuration: QfMotion.d3,
+          ),
     builder: (ctx) => Container(
       // 旋转或分屏后按弹层当前窗口重新限高，不能沿用打开时的高度。
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .9),
@@ -197,11 +192,7 @@ class QfSheetHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = QfPalette(
-      Theme.of(context).brightness == Brightness.dark
-          ? QfThemeMode.dark
-          : QfThemeMode.light,
-    );
+    final p = QfPalette.of(context);
     return Container(
       width: 36,
       height: 4,
@@ -458,7 +449,18 @@ class _QfLoadingIndicatorState extends State<QfLoadingIndicator>
     _controller = AnimationController(
       vsync: this,
       duration: QfMotion.spinnerPeriod,
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 仅换掉可见转圈仍会在后台持续请求帧。系统切换时要停掉原控制器。
+    if (QfMotion.isReducedMotion(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -469,20 +471,14 @@ class _QfLoadingIndicatorState extends State<QfLoadingIndicator>
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return CircularProgressIndicator(
-        value: 0.5,
-        color: widget.color,
-        strokeWidth: widget.strokeWidth ?? 4.0,
-      );
-    }
-    return RotationTransition(
-      turns: _controller,
-      child: CircularProgressIndicator(
-        value: 0.25,
-        color: widget.color,
-        strokeWidth: widget.strokeWidth ?? 4.0,
-      ),
+    final reduced = QfMotion.isReducedMotion(context);
+    final arc = CircularProgressIndicator(
+      value: reduced ? 0.5 : 0.25,
+      color: widget.color,
+      strokeWidth: widget.strokeWidth ?? 4.0,
+    );
+    return _indeterminate(
+      reduced ? arc : RotationTransition(turns: _controller, child: arc),
     );
   }
 }
@@ -507,11 +503,21 @@ class QfLoadingBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
-    return LinearProgressIndicator(
+    final bar = LinearProgressIndicator(
       value: reduced && value == null ? 0 : value,
       color: color,
       backgroundColor: backgroundColor,
       minHeight: minHeight,
     );
+    return value == null ? _indeterminate(bar) : bar;
   }
 }
+
+/// 固定弧长与空轨只决定绘制，不能让读屏把它们报成 25%、50% 或 0%。
+Widget _indeterminate(Widget child) => Semantics(
+  container: true,
+  role: ui.SemanticsRole.loadingSpinner,
+  label: '正在加载',
+  excludeSemantics: true,
+  child: child,
+);

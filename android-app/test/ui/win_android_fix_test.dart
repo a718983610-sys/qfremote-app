@@ -207,13 +207,13 @@ void main() {
       expect(tester.takeException(), isNull);
       final line = find.byWidgetPredicate(
         (w) =>
-            w is AnimatedContainer &&
+            w is DecoratedBox &&
             w.decoration is BoxDecoration &&
             (w.decoration as BoxDecoration).color == light.surface1,
       );
       expect(line, findsOneWidget);
       final dec =
-          (tester.widget<AnimatedContainer>(line).decoration as BoxDecoration);
+          (tester.widget<DecoratedBox>(line).decoration as BoxDecoration);
       expect((dec.border as Border).bottom.color, light.lineDefault);
       final text = tester.widget<Text>(find.text('连接断开，正在重连…'));
       expect(text.style?.color, light.textPrimary);

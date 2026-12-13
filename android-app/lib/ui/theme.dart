@@ -77,10 +77,28 @@ String displayVersion(String v) {
   return v;
 }
 
-class QfPalette {
+class QfPalette extends ThemeExtension<QfPalette> {
   final QfThemeMode mode;
   final String catalogId;
   const QfPalette(this.mode, {this.catalogId = 'classic'});
+
+  /// 子组件只消费当前主题，不自己读取账号、持久化偏好或推测会员状态。
+  static QfPalette of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<QfPalette>() ??
+        QfPalette(theme.brightness == Brightness.dark
+            ? QfThemeMode.dark
+            : QfThemeMode.light);
+  }
+
+  @override
+  QfPalette copyWith({QfThemeMode? mode, String? catalogId}) =>
+      QfPalette(mode ?? this.mode, catalogId: catalogId ?? this.catalogId);
+
+  // 目录不是可以混色的连续量。MaterialApp 在换号、撤权时整组即时替换。
+  @override
+  QfPalette lerp(QfPalette? other, double t) =>
+      other == null || t < .5 ? this : other;
 
   // Preserve catalog overrides without maintaining a platform color table.
   ({Color page, Color card, Color text, Color accent})? get _catalog =>
@@ -439,23 +457,9 @@ class QfScale {
   }
 }
 
-/// Q1e 动效体系常量（安卓 AnimationController 口径；2026-11-14 按定夺
-/// §2.5 修订：微交互 120–180ms、面板／路由 240–320ms、缓动
-/// cubic-bezier(.2,.8,.2,1)、页面进入透明度 0→1＋上移 8px、Hover 位移
-/// 最多 translateY(-1px），禁弹跳；须支持 reduced motion）。
-/// 红线：禁弹跳／视差／滚动劫持／跑马灯／扫描线／网格漂移／HUD／霓虹发光；
-/// 动效强调色仅黑白与中性灰。
+/// 动效只走正本 D0–D6；不维护另一套 press / medium / enter 时长。
+/// 单独约定的减动淡入、对话框退出和循环周期见下文。
 class QfMotion {
-  static const Duration press = Duration(milliseconds: 120);
-  static const Duration focus = Duration(milliseconds: 120);
-  static const Duration fast = Duration(milliseconds: 160);
-  static const Duration hover = Duration(milliseconds: 180);
-  static const Duration medium = Duration(milliseconds: 240);
-  static const Duration view = Duration(milliseconds: 260);
-  static const Duration enter = Duration(milliseconds: 320);
-  static const Cubic easeOut = Cubic(0.2, 0.8, 0.2, 1);
-  static const double revealOffsetY = 8;
-
   /// Reduced motion 原生层接线（6 项定夺⑤）：系统“移除动画”由平台通道
   /// 经 WidgetsApp 进入 MediaQuery.disableAnimations（Flutter 侧投影
   /// platformDispatcher.accessibilityFeatures.disableAnimations，见 SDK
@@ -471,9 +475,6 @@ class QfMotion {
   static Duration resolve(BuildContext context, Duration normal) =>
       isReducedMotion(context) ? Duration.zero : normal;
 
-  // ---- B 重做 §0 动效 tokens（2026-11-14，与旧 press/fast/hover/
-  // medium/view/enter 常量并存：旧常量有测试断言且仍被看护状态行等
-  // 显式动效引用，新组件一律用下面 D/E/S tokens） ----
   // 时长：D0 按压下压 60ms，D1 hover/focus/小元素退出 110ms，
   // D2 控件状态/crossfade 140ms，D3 列表行/弹窗进入 170ms，
   // D4 抽屉/空状态 210ms，D5 页面/路由 250ms，D6 大画布 290ms。
@@ -692,10 +693,10 @@ class QfChat {
   static const double e2eFontSize = 12;
   static const Color e2eColor = Color(0xFFA1A1AA);
   static const double e2eIconSize = 12;
-  // 动效：新消息入场 180ms／translateY(6px)→0；自动滚底 240ms。
-  static const Duration entryDuration = Duration(milliseconds: 180);
-  static const double entryOffsetY = 6;
-  static const Duration scrollDuration = Duration(milliseconds: 240);
+  // 聊天渲染在 WebView，原生别名沿用同一组入场、位移和滚动基准。
+  static const Duration entryDuration = QfMotion.d3;
+  static const double entryOffsetY = QfMotion.rowEnterOffsetY;
+  static const Duration scrollDuration = QfMotion.d5;
 }
 
 /// Reduced motion 路由转场（6 项定夺⑤）：开启时直接返回子页面，零时长、
@@ -764,8 +765,10 @@ class QfPageTransitionsBuilder extends PageTransitionsBuilder {
 /// Material 层控件（按钮／弹窗／输入框／开关／菜单／通告）统一样式收口；
 /// 壳内自绘面（顶栏／卡片／列表行）仍走 QfPalette 令牌，口径一致。
 class QfTheme {
-  static ThemeData dark() => _build(const QfPalette(QfThemeMode.dark));
-  static ThemeData light() => _build(const QfPalette(QfThemeMode.light));
+  static ThemeData dark({String catalogId = 'classic'}) =>
+      _build(QfPalette(QfThemeMode.dark, catalogId: catalogId));
+  static ThemeData light({String catalogId = 'classic'}) =>
+      _build(QfPalette(QfThemeMode.light, catalogId: catalogId));
 
   static ThemeData _build(QfPalette p) {
     final onCard = p.onCard;
@@ -773,13 +776,11 @@ class QfTheme {
     final radiusMd = BorderRadius.circular(QfScale.radiusMd);
     final radiusLg = BorderRadius.circular(QfScale.radiusLg);
     return ThemeData(
-      // A 重做 §3.3：Material 3 自定义 ColorScheme，primary 直接映射到
-      // 主文字黑／白（浅 #09090B／深 #F7F7F8），不用 fromSeed 推导——
-      // fromSeed 会按色调推导 primary（≠主色原值），且种子色路径上
-      // 可能带出蓝调；品牌蓝已退役，全 scheme 无蓝。
+      extensions: [p],
+      // 标准主题保持主文字黑白；已核验的目录主题取原始强调色，不用 fromSeed 推导。
       colorScheme: ColorScheme(
         brightness: p.isDark ? Brightness.dark : Brightness.light,
-        primary: p.textPrimary,
+        primary: p._catalog?.accent ?? p.textPrimary,
         onPrimary: p.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
         secondary: p.textSecondary,
         onSecondary: p.textPrimary,
@@ -928,11 +929,17 @@ class QfTheme {
         // 6 项定夺②：选中轨道不用半透明 brand（40% brand 叠在页底上会
         // 渲染出第 7 个灰阶），改实色 onCardDim（两端均已在页内计数，
         // 不新增灰阶；拇指仍为 brand，两色可辨）。
+        // 目录强调色与标准灰轨可能等亮；用 onBrand 衬选中拇指，保留可辨轮廓。
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? p.onCardDim
+              ? (p._catalog == null ? p.onCardDim : p.onBrand)
               : null,
         ),
+        trackOutlineColor: p._catalog == null
+            ? null
+            : WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected) ? p.brand : null,
+              ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: p.cardColor,

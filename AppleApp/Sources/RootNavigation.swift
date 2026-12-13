@@ -213,12 +213,12 @@ struct PanelActions<Content: View>: View {
     var body: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 10) { content }
+                VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) { content }
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { content }
+                    HStack(spacing: CGFloat(QFDesignTokens.sp3)) { content }
                         .fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 10) { content }
+                    VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp3)) { content }
                 }
             }
         }
@@ -236,15 +236,35 @@ extension View {
 
     /// Insets, contrast and selection outline shared by touchable and read-only cards.
     func panelCard(selected: Bool = false) -> some View {
+        modifier(PanelCardStyle(selected: selected))
+    }
+}
+
+private struct PanelCardStyle: ViewModifier {
+    let selected: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(QFDesignTokens.rCard), style: .continuous)
-        return self
+        let line = Color.qf(contrast == .increased ? .textSecondary : .lineDefault)
+        let fade = Animation.easeOut(duration: Double(QFDesignTokens.d2Ms) / 1000)
+        return content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(CGFloat(QFDesignTokens.sp3))
-            .background(Color.secondary.opacity(0.08), in: shape)
+            .background(Color.qf(.surface1), in: shape)
             .overlay {
-                shape.strokeBorder(selected ? Color.primary.opacity(0.65) : Color.secondary.opacity(0.24),
-                                   lineWidth: selected ? 2 : 1)
+                shape.strokeBorder(line, lineWidth: 1)
                     .allowsHitTesting(false)
+            }
+            .overlay {
+                // Inherit the root's verified accent. Fade only the stroke, never
+                // contents, layout, the focus target or the system toggle itself.
+                shape.strokeBorder(.tint, lineWidth: 2)
+                    .opacity(selected ? 1 : 0)
+                    .animation(reduceMotion ? nil : fade, value: selected)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
     }
 }

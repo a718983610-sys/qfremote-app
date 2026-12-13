@@ -99,15 +99,19 @@ test.describe('prefers-reduced-motion: reduce（运行时）', () => {
     expect(before).not.toBeNull();
     expect(before.transitionMs).toBeLessThanOrEqual(OFF);
     await page.click('#burgerBtn');
-    // 等 300ms 再断言：关闭过渡里 visibility 还有 0.22s delay（减动效只改 duration 不改 delay），
-    // 立刻读会在“已关闭位移、仍可见”的中间态误判；300ms 后状态已落定。
-    await page.waitForTimeout(300);
     await expect(page.locator('.drawer')).toHaveClass(/open/);
     await expect(page.locator('.drawer')).toHaveCSS('visibility', 'visible');
     const transform = await page.evaluate(() => getComputedStyle(document.querySelector('.drawer')).transform);
     expect(transform).toBe('none');
     const scrim = await durations(page, '.dscrim');
     expect(scrim.transitionMs).toBeLessThanOrEqual(OFF);
+    await page.keyboard.press('Escape');
+    for (const sel of ['.drawer','.dscrim']) {
+      await expect(page.locator(sel)).toHaveCSS('visibility','hidden');
+      // Reduced motion must also remove the visibility delay on close.
+      const delays = await page.locator(sel).evaluate(el=>getComputedStyle(el).transitionDelay.split(',').map(parseFloat));
+      expect(delays.every(ms=>ms === 0)).toBe(true);
+    }
   });
 
   test('Modal：弹窗及其中按钮的过渡/动画被关闭或降为 0.01ms', async ({ page }) => {

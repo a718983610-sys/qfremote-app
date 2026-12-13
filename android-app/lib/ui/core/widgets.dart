@@ -79,7 +79,7 @@ class QfButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _actionButton(
     label: label,
-    palette: palette ?? QfPalette(_modeOf(context)),
+    palette: palette ?? QfPalette.of(context),
     onPressed: enabled ? onPressed : null,
     primary: true,
   );
@@ -101,16 +101,11 @@ class QfOutlinedButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _actionButton(
     label: label,
-    palette: palette ?? QfPalette(_modeOf(context)),
+    palette: palette ?? QfPalette.of(context),
     onPressed: onPressed,
     primary: false,
   );
 }
-
-QfThemeMode _modeOf(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? QfThemeMode.dark
-        : QfThemeMode.light;
 
 /// 状态点（在线绿/离线灰/警告橙/错误红——状态色已定保持彩色，2026-11-14
 /// 站长亲定，不改纯黑白）。
@@ -133,7 +128,7 @@ class QfStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = QfPalette(_modeOf(context));
+    final palette = QfPalette.of(context);
     final color = _color(palette);
     // F1：pill 底改 6% 不透明烤色（状态色 6% 事先与卡片色 alphaBlend 后
     // 落盘，背景不透明——对比度只取决于烤色本身，不依赖 pill 下面的
@@ -258,7 +253,7 @@ class QfOfflineBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = QfPalette(_modeOf(context));
+    final palette = QfPalette.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(

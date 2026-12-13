@@ -224,6 +224,40 @@ void main() {
     expect(find.textContaining('1920'), findsNothing);
     expect(find.byTooltip('会话工具'), findsOneWidget);
   });
+  testWidgets(
+    'refresh uses the 40/44 theme target; strips respect pending state',
+    (t) async {
+      final f = _Fixture();
+      await f.mount(t);
+      await _show(t);
+      final target = find.ancestor(
+        of: find.text('重新读取'),
+        matching: find.byType(QfButtonTapTarget),
+      );
+      final button = find.ancestor(
+        of: find.text('重新读取'),
+        matching: find.bySubtype<TextButton>(),
+      );
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      expect(t.getSize(button).height, QfScale.buttonVisualHeight);
+      expect(t.getSize(target).height, QfScale.minTouch);
+      final area = t.getRect(target);
+      f.pending = Completer<Object?>();
+      await t.tapAt(area.topCenter + const Offset(0, 1));
+      await t.pumpAndSettle();
+      expect(f.calls, 2);
+      final pendingArea = t.getRect(target);
+      await t.tapAt(pendingArea.bottomCenter - const Offset(0, 1));
+      await t.pumpAndSettle();
+      expect(f.calls, 2);
+      f.pending!.complete(_valid);
+      await t.pumpAndSettle();
+      await t.tapAt(t.getRect(target).bottomCenter - const Offset(0, 1));
+      await t.pumpAndSettle();
+      expect(f.calls, 3);
+    },
+  );
   testWidgets('when the adapter is missing there is no dead menu item', (
     t,
   ) async {

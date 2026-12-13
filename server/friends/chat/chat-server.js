@@ -76,7 +76,7 @@ function loadConfig() {
 
 // ---------- 数据层（单文件 JSON，原子落盘；体量小，够用） ----------
 // S-048/S-053（与 B-08 同一方案，C-3 落地事件流部分）：
-//  - 全局 events 仍保留（会话列表 lastSeq 扫描与旧客户端兼容），但不再是
+//  - 全局 events 仍保留（旧数据重建与旧客户端兼容），但不再是
 //    轮询的唯一来源；轮询读每收件人持久 inbox（d.inbox[用户]），
 //    全局 5000 条截断不再悄悄丢掉长离线用户的消息。
 //  - inbox 按用户分桶、上限 inboxCap（默认 2000/人，配置可调）；超限只
@@ -989,7 +989,14 @@ function createChatHandler(configOverrides) {
       // S-051：分页参数 limit（1..500）＋ cursor（上一页末条 msgId）。
       // 不传 limit 时沿用旧行为全量返回（旧客户端兼容）；传 limit 时按
       // (at, msgId) 稳定排序分页，客户端按页拉取解密，直到 hasMore=false。
-      const all = (d.vault[me] || []).slice().sort((a, b) => (a.at - b.at) || (String(a.msgId) < String(b.msgId) ? -1 : 1));
+      // 序号来自存活正本，不接受客户端自报；旧库无正本/无序号时保留历史但不签发已读依据。
+      const all = (d.vault[me] || []).map(e => {
+        const m = d.messages[e.msgId];
+        if (!m || m.conv !== e.conv || m.conv !== convOf(me, e.with) ||
+            (e.dir === 'in' ? m.to !== me || m.from !== e.with : m.from !== me || m.to !== e.with) ||
+            !Number.isSafeInteger(m.seq) || m.seq <= 0) return { ...e, seq: null };
+        return { ...e, seq: m.seq };
+      }).sort((a, b) => (a.at - b.at) || (String(a.msgId) < String(b.msgId) ? -1 : 1));
       const limitRaw = parseInt(u.searchParams.get('limit') || '0', 10) || 0;
       if (!limitRaw) return sendJson(res, 200, { ok: true, entries: all, traces, total: all.length });
       const limit = Math.max(1, Math.min(500, limitRaw));
@@ -1004,11 +1011,31 @@ function createChatHandler(configOverrides) {
     // ---------- 已读标记 ----------
     if (req.method === 'POST' && p === '/chat/api/read') {
       const body = await readBody(req);
-      const cv = convOf(me, norm(body.with));
-      const marks = d.readMarks[cv] = d.readMarks[cv] || {};
-      marks[me] = Math.max(marks[me] || 0, parseInt(body.seq, 10) || 0);
-      store.save();
-      return sendJson(res, 200, { ok: true });
+      const peer = norm(body.with), cv = convOf(me, peer);
+      const upto = Number(body.seq);
+      if (!peer || peer === me || !Number.isSafeInteger(upto) || upto < 0)
+        return sendJson(res, 400, { ok: false, msg: '已读位置无效。' });
+      // 新客户端只标记当前会话中确实渲染的入站消息。撤回、跨会话、方向不符均不推进。
+      const incoming = m => m && m.conv === cv && m.from === peer && m.to === me &&
+        Number.isSafeInteger(m.seq) && m.seq > 0;
+      let readSeq = 0;
+      if (body.msgId !== undefined) {
+        const m = typeof body.msgId === 'string' && d.messages[body.msgId];
+        if (!incoming(m) || m.seq !== upto)
+          return sendJson(res, 409, { ok: false, msg: '会话已更新，请刷新后重试。' });
+        readSeq = m.seq;
+      } else {
+        // 兼容旧壳发送的上界，但绝不直接落全局游标、自己的消息或未来位置。
+        for (const m of Object.values(d.messages))
+          if (incoming(m) && m.seq <= upto) readSeq = Math.max(readSeq, m.seq);
+      }
+      const marks = d.readMarks[cv] || {};
+      if (readSeq > (marks[me] || 0)) {
+        const next = { ...marks, [me]: readSeq };
+        d.readMarks[cv] = next;
+        try { store.save(); } catch (e) { d.readMarks[cv] = marks; throw e; }
+      }
+      return sendJson(res, 200, { ok: true, with: peer, readSeq: Math.max(marks[me] || 0, readSeq) });
     }
 
     // ---------- 删除与撤回（服务端删＋墓碑同步；双方的传送行与保险库条目都清） ----------
@@ -1153,20 +1180,29 @@ function createChatHandler(configOverrides) {
 
     // ---------- 会话列表（页面用；只有计数与序号，没有内容） ----------
     if (req.method === 'GET' && p === '/chat/api/conversations') {
-      const convs = {};
+      const convs = Object.create(null);
+      const meta = (cv, peer) => convs[cv] || (convs[cv] = {
+        with: peer, lastAt: 0, lastSeq: 0, count: 0, lastIncomingSeq: 0, unreadCount: 0
+      });
+      // 全局事件号不连续，含本人发件和别的会话，且可被裁剪；只数当前账号存活的入站正本。
       Object.values(d.messages).forEach(m => {
         if (m.from !== me && m.to !== me) return;
         const other = m.from === me ? m.to : m.from;
-        const c = convs[m.conv] = convs[m.conv] || { with: other, lastAt: 0, lastSeq: 0, count: 0 };
-        c.count++; if (m.at > c.lastAt) { c.lastAt = m.at; }
+        const c = meta(m.conv, other);
+        c.count++; if (m.at > c.lastAt) c.lastAt = m.at;
+        if (!Number.isSafeInteger(m.seq) || m.seq <= 0) {
+          if (m.to === me) c.unreadCount = null; // 旧数据缺证，不把未知显示成 0
+          return;
+        }
+        c.lastSeq = Math.max(c.lastSeq, m.seq);
+        if (m.to !== me) return;
+        c.lastIncomingSeq = Math.max(c.lastIncomingSeq, m.seq);
+        const myRead = (d.readMarks[m.conv] || {})[me] || 0;
+        if (c.unreadCount !== null && m.seq > myRead) c.unreadCount++;
       });
       (d.vault[me] || []).forEach(e => {
-        const c = convs[e.conv] = convs[e.conv] || { with: e.with, lastAt: 0, lastSeq: 0, count: 0 };
+        const c = meta(e.conv, e.with);
         if (e.at > c.lastAt) c.lastAt = e.at;
-      });
-      // 每会话的最新事件序号（给已读判定用）：扫事件流取 max
-      d.events.forEach(e => {
-        if (e.type === 'msg' && convs[e.msg.conv]) convs[e.msg.conv].lastSeq = Math.max(convs[e.msg.conv].lastSeq, e.seq);
       });
       const list = Object.values(convs).map(c => {
         const marks = d.readMarks[convOf(me, c.with)] || {};

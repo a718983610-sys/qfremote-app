@@ -44,7 +44,8 @@ const state = {
   hasSessionCopy: false, // 账号是否已有登录状态托管副本（keys/me 元数据，无材料）
   _view: '', // 当前逻辑视图（show 的入参，供窄宽切换时恢复单栏落点）
   _peers: [], // 最近一次列表数据（搜索过滤本地重渲染用，不再请求服务器）
-  _convMeta: {} // with -> {lastAt,lastSeq,myRead}（会话列表时间/未读点的数据来源）
+  _convMeta: {}, _metaSeq: 0,
+  historyLoaded: false, reading: new Set(), delivery: new Map()
 };
 
 function api(method, path, body) {
@@ -52,7 +53,11 @@ function api(method, path, body) {
   if (state.token) headers['x-qfchat-token'] = state.token;
   return fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined }).then(async (r) => {
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.msg || ('HTTP ' + r.status));
+    if (!r.ok) {
+      const error = new Error(j.msg || ('HTTP ' + r.status));
+      error.rejected = j.ok === false && r.status >= 400 && r.status < 500 && r.status !== 408;
+      throw error;
+    }
     return j;
   });
 }
@@ -469,16 +474,26 @@ function avatarImgHtml(name, view) {
   return '<img src="' + AV_PLACEHOLDER_URI + '" alt="">';
 }
 async function renderFriends() {
+  const seq = ++state._metaSeq, owner = state.user, token = state.token;
+  const stale = () => owner !== state.user || token !== state.token || seq !== state._metaSeq;
   const r = await api('GET', '/chat/api/friends');
+  if (stale()) return;
   const peers = r.peers || r.friends.map(n => ({ name: n, type: 'user' }));
   // 会话补集：客服号与普通用户的关系是虚拟常驻关系、不落 pairs；客服端登录后
   // 要能从这里点开曾给它发过消息的用户。普通用户删好友后保留的历史会话同理。
-  // convMeta 同时带每会话的 lastSeq/myRead（服务端既有字段），供未读点判定。
-  const convMeta = {};
+  // 未读只取服务端明确给出的存活入站条数，不以双向最大序号推断。
+  const convMeta = Object.create(null);
+  let note = '';
   try {
     const c = await api('GET', '/chat/api/conversations');
-    (c.conversations || []).forEach(conv => {
-      convMeta[conv.with] = { lastAt: conv.lastAt || 0, lastSeq: conv.lastSeq || 0, myRead: conv.myRead || 0 };
+    if (stale()) return;
+    if (!c || c.ok !== true || !Array.isArray(c.conversations)) throw Error('缺少会话信息');
+    c.conversations.forEach(conv => {
+      if (!conv || !conv.with) return;
+      const prior = state._convMeta[conv.with];
+      convMeta[conv.with] = prior && Number.isSafeInteger(conv.myRead) && prior.myRead > conv.myRead ? prior :
+        { lastAt: conv.lastAt, myRead: conv.myRead, unreadCount: conv.unreadCount, lastIncomingSeq: conv.lastIncomingSeq,
+          peerRead: Math.max(prior?.peerRead || 0, Number.isSafeInteger(conv.peerRead) && conv.peerRead > 0 ? conv.peerRead : 0) };
       const exPeer = peers.find(p => p.name === conv.with);
       if (exPeer) { // 会话侧档案显示字段补缺（好友侧已有值时以好友侧为准）
         if (exPeer.displayName === undefined && conv.displayName !== undefined) exPeer.displayName = conv.displayName;
@@ -488,11 +503,21 @@ async function renderFriends() {
         peers.push({ name: conv.with, type: conv.type || 'user', displayName: conv.displayName, hasAvatar: conv.hasAvatar, avatarUpdatedAt: conv.avatarUpdatedAt });
       }
     });
-  } catch (e) { /* 会话补集失败不影响好友清单 */ }
+    if (Object.values(convMeta).some(m => !Number.isSafeInteger(m.unreadCount) || m.unreadCount < 0))
+      note = '部分会话的未读数暂不可用。';
+  } catch (e) {
+    Object.assign(convMeta, state._convMeta);
+    note = '未读状态暂未同步，请稍后刷新。';
+  }
+  if (stale()) return;
+  const status = $('metaStatus');
+  if (status && status.textContent !== note) status.textContent = note;
   peers.sort((a, b) => ((a.type === 'system' ? 0 : 1) - (b.type === 'system' ? 0 : 1)) || a.name.localeCompare(b.name));
   state._peers = peers;
   state._convMeta = convMeta;
   renderFriendRows();
+  updateDelivery();
+  queueRead();
 }
 // 列表行渲染（d05 双栏行式：头像＋名称/官方标＋末条预览＋时间/未读点）。
 // 预览只能取本机已解密的历史（服务器只有密文、给不出预览）：未解锁或无
@@ -518,7 +543,7 @@ function renderFriendRows() {
     if (q && !(p.name.toLowerCase().includes(q) || label.toLowerCase().includes(q) || String(p.displayName || '').toLowerCase().includes(q))) return;
     shown++;
     const m = meta[p.name] || {};
-    const unread = !!(m.lastSeq && m.lastSeq > (m.myRead || 0) && state.currentWith !== p.name);
+    const unread = Number.isSafeInteger(m.unreadCount) && m.unreadCount > 0 ? m.unreadCount : null;
     const preview = lastPreview(p.name);
     const av = isSys
       ? '<div class="avatar sys">客</div>'
@@ -528,10 +553,13 @@ function renderFriendRows() {
       ? '<div class="ss">' + esc(preview) + '</div>'
       : (isSys ? '<div class="ss">已迁移至智能客服，本会话只读查看</div>' : '');
     const side = (m.lastAt ? '<span class="tm">' + esc(fmtTime(m.lastAt)) + '</span>' : (isSys ? '' : '<span class="tm">聊天 ›</span>'))
-      + (unread ? '<span class="udot"></span>' : '');
+      + (unread ? '<span class="udot" role="img" aria-label="' + unread + ' 条未读消息">' + (unread > 99 ? '99+' : unread) + '</span>' : '');
     const div = document.createElement('div');
     div.className = 'friend' + (state.currentWith === p.name ? ' act' : '');
     div.setAttribute('data-with', p.name);
+    div.tabIndex = 0;
+    div.setAttribute('role', 'button');
+    div.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); div.click(); } };
     div.innerHTML = av + '<div class="fmain"><div class="frow1"><span class="nm">' + esc(label) + '</span>' + tag + '</div>' + ss + '</div><div class="fside">' + side + '</div>';
     div.onclick = () => openConversation(p.name);
     list.appendChild(div);
@@ -569,16 +597,22 @@ async function loadHistory() {
     cursor = r.nextCursor;
   }
   state.history = {};
+  state.historyLoaded = true;
   state.traces = traces || {};
   entries.forEach(e => {
     const text = C.openVault(state.vaultKey, e.nonce, e.cipher);
-    if (text !== null) state.history[e.msgId] = { id: e.msgId, with: e.with, dir: e.dir, at: e.at, text };
+    if (text !== null) state.history[e.msgId] = { id: e.msgId, with: e.with, dir: e.dir, at: e.at, text, seq: e.seq };
   });
 }
-async function vaultAppend(msgId, withUser, dir, at, text) {
+async function vaultAppend(msgId, withUser, dir, at, text, seq) {
+  const owner = state.user, token = state.token;
   const sealed = C.sealVault(state.vaultKey, text);
-  try { await api('POST', '/chat/api/vault', { msgId, with: withUser, dir, at, nonce: sealed.nonce, cipher: sealed.cipher }); } catch (e) { /* 下次打开会从传送通道补 */ }
-  state.history[msgId] = { id: msgId, with: withUser, dir, at, text };
+  let saved = false;
+  try { saved = (await api('POST', '/chat/api/vault', { msgId, with: withUser, dir, at, nonce: sealed.nonce, cipher: sealed.cipher })).ok === true; }
+  catch (e) { /* 仍保留本机显示 */ }
+  if (owner !== state.user || token !== state.token) return;
+  state.history[msgId] = { id: msgId, with: withUser, dir, at, text, seq };
+  return saved;
 }
 
 // ---------- 会话界面 ----------
@@ -596,6 +630,7 @@ function switchComposer(peer) {
   const input = $('msgInput');
   if (composer.owner !== state.user) {
     composer = { owner: state.user, drafts: new Map(), pending: new Set(), unconfirmed: new Map() };
+    state.delivery = new Map(); state.reading = new Set();
   } else if (state.currentWith && state.currentWith !== 'qf-support') {
     if (input.value) composer.drafts.set(state.currentWith, input.value);
     else composer.drafts.delete(state.currentWith);
@@ -633,10 +668,10 @@ function openConversation(withUser) {
   $('msgInput').disabled = isSupportConv;
   $('sendBtn').disabled = isSupportConv;
   $('msgInput').placeholder = isSupportConv ? '本会话保留只读，请从好友页顶部进入智能客服' : '输入消息…';
-  $('readState').textContent = '';
   show('chatView');
   renderMessages();
-  markRead();
+  updateDelivery();
+  queueRead();
 }
 // ---------- 撤回痕迹 ----------
 function convKeyOf(withUser) { return JSON.stringify([state.user, withUser].sort()); }
@@ -675,6 +710,31 @@ function isAtBottom(box) {
   if (!box) return true;
   return box.scrollHeight - box.scrollTop - box.clientHeight <= 24;
 }
+// 发送回执只证明服务端接收；对方阅读必须有该会话的已读位。状态不落盘。
+function updateDelivery() {
+  const w = state.currentWith;
+  const pending = state.delivery.get(w);
+  const read = state._convMeta[w]?.peerRead;
+  const seen = n => Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(read) && read >= n;
+  const label = $('readState'), button = $('sendBtn');
+  if (label) {
+    const states = { sending: '发送中…', failed: '未发出，可重试', uncertain: '未确认，请核对记录',
+      sent: seen(pending?.seq) ? '对方已读' : '已发送', unsaved: '已发送，记录未同步' };
+    const text = states[pending?.phase] || '';
+    if (label.textContent !== text) label.textContent = text;
+  }
+  if (button) {
+    const busy = composer.pending.has(w);
+    button.setAttribute('aria-busy', String(busy));
+    const text = pending?.phase === 'sending' ? '发送中' : '发送';
+    if (button.textContent !== text) button.textContent = text;
+  }
+  const box = $('msgs');
+  if (box) box.querySelectorAll('[data-chat-seq]').forEach(el => {
+    const text = seen(Number(el.dataset.chatSeq)) ? '对方已读' : '已发送';
+    if (el.textContent !== text) el.textContent = text;
+  });
+}
 function appendMessageDom(m) {
   if (state.rendered.has(m.id)) return;
   state.rendered.add(m.id);
@@ -684,7 +744,10 @@ function appendMessageDom(m) {
   div.id = 'msg-' + m.id;
   // 只有自己发的消息带操作，叫「撤回」；对方的消息不给删除入口（与「删除整个对话」严格区分）
   const act = m.dir === 'out' ? '<span class="del" data-recall="' + m.id + '">撤回</span>' : '';
-  div.innerHTML = '<div>' + esc(m.text) + '</div><div class="meta"><span>' + fmtTime(m.at) + '</span>' + act + '</div>';
+  const peerRead = state._convMeta[m.with]?.peerRead;
+  const receipt = m.dir === 'out' && Number.isSafeInteger(m.seq) && m.seq > 0
+    ? '<span data-chat-seq="' + m.seq + '">' + (Number.isSafeInteger(peerRead) && peerRead >= m.seq ? '对方已读' : '已发送') + '</span>' : '';
+  div.innerHTML = '<div>' + esc(m.text) + '</div><div class="meta"><span>' + fmtTime(m.at) + '</span>' + receipt + act + '</div>';
   const actEl = div.querySelector('[data-recall]');
   if (actEl) actEl.onclick = () => recallMessage(m.id);
   /* S-050：追加前记是否贴底，仅贴底时滚底；上翻看历史不抢滚动。 */
@@ -692,7 +755,7 @@ function appendMessageDom(m) {
   box.appendChild(div);
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
-/* S-054：客户端消息 ID（cm-＋32 位小写 hex，每次发送生成一个，永不复用；
+/* S-054：客户端消息 ID（cm-＋32 位小写 hex，每条新消息生成一个，仅未确认原稿重试复用；
  * 本页不加载 qf-runtime.js，与 qf-schema.js 的 qfNewClientMessageId 同格式；
  * 服务端存索引＋按 id 查询由 C-4 的 S-086 落地，契约字段名 clientMessageId）。 */
 function newClientMessageId() {
@@ -704,20 +767,58 @@ function newClientMessageId() {
   if (!hex) { for (let i = 0; i < 32; i++) hex += Math.floor(Math.random() * 16).toString(16); }
   return 'cm-' + hex;
 }
+function clearConfirmedDraft(target, raw) {
+  const source = composer, input = $('msgInput');
+  if (source.unconfirmed.get(target) === raw) source.unconfirmed.delete(target);
+  if (source.drafts.get(target) === raw) source.drafts.delete(target);
+  if (state.currentWith === target) {
+    if (input.value === raw) input.value = '';
+    showUnconfirmed();
+  }
+}
+// HTTP 回执丢失时，只用已解密的本人原消息对账。轮询先于 HTTP 失败时只记凭据，不再次投递。
+function acceptEcho(m, seq, saved) {
+  const action = state.delivery.get(m.to);
+  if (!action || !['sending', 'uncertain'].includes(action.phase) || m.from !== state.user ||
+      !action.clientMessageId || m.clientMessageId !== action.clientMessageId || m.edited !== false ||
+      typeof m.id !== 'string' || !m.id.trim() || !Number.isSafeInteger(m.at) || m.at <= 0 ||
+      !Number.isSafeInteger(seq) || seq <= 0 || m.seq !== seq || typeof saved !== 'boolean') return;
+  action.echo = { id: m.id, at: m.at, seq, saved };
+  finishEcho(m.to, action);
+}
+function finishEcho(target, action) {
+  if (!action.echo || action.phase !== 'uncertain' || state.delivery.get(target) !== action) return false;
+  const { id, at, seq, saved } = action.echo;
+  const entry = state.history[id], raw = composer.unconfirmed.get(target);
+  if (!entry || entry.id !== id || entry.with !== target || entry.dir !== 'out' || entry.at !== at ||
+      entry.seq !== seq || !raw || entry.text !== raw.trim()) return false;
+  Object.assign(action, { id, seq, phase: saved ? 'sent' : 'unsaved' });
+  clearConfirmedDraft(target, raw);
+  if (state.currentWith === target) updateDelivery();
+  return true;
+}
 async function sendMessage() {
   const target = state.currentWith, owner = state.user, source = composer;
   if (!target || target === 'qf-support' || source.pending.has(target)) return;
   const input = $('msgInput'), raw = input.value, text = raw.trim();
   if (!text) return;
-  const valid = () => source === composer && owner === state.user;
+  const token = state.token;
+  const valid = () => source === composer && owner === state.user && token === state.token;
+  const previous = state.delivery.get(target);
+  const action = { phase: 'sending', clientMessageId: previous?.phase === 'uncertain' &&
+    source.unconfirmed.get(target) === raw ? previous.clientMessageId : undefined };
+  state.delivery.set(target, action);
   source.pending.add(target);
+  updateDelivery();
   source.drafts.set(target, raw);
-  let confirmed = false;
+  let submitted = false, confirmed = false;
   try {
     const key = await convKey(target);
     if (!valid()) return;
     const sealed = C.sealMessage(key, text);
-    const clientMessageId = newClientMessageId(); // S-054：随消息提交
+    const clientMessageId = action.clientMessageId || newClientMessageId();
+    action.clientMessageId = clientMessageId;
+    submitted = true;
     const r = await api('POST', '/chat/api/send', { to: target, nonce: sealed.nonce, cipher: sealed.cipher, clientMessageId });
     if (!valid()) return;
     if (!r || r.ok !== true || typeof r.id !== 'string' || !r.id.trim() ||
@@ -726,29 +827,30 @@ async function sendMessage() {
       throw new Error('未收到有效发送回执，请先核对会话记录。');
     }
     confirmed = true;
-    const m = { id: r.id, with: target, dir: 'out', at: r.at, text, clientMessageId };
-    if (source.unconfirmed.get(target) === raw) source.unconfirmed.delete(target);
-    if (source.drafts.get(target) === raw) source.drafts.delete(target);
-    if (state.currentWith === target) {
-      if (input.value === raw) input.value = '';
-      showUnconfirmed();
-    }
+    Object.assign(action, { phase: 'sent', id: r.id, seq: r.seq });
+    updateDelivery();
+    const m = { id: r.id, with: target, dir: 'out', at: r.at, text, clientMessageId, seq: r.seq };
+    clearConfirmedDraft(target, raw);
     // 发送回执和本地记录是两件事；后者失败不恢复已确认的原稿。
-    await vaultAppend(r.id, target, 'out', r.at, text);
+    const saved = await vaultAppend(r.id, target, 'out', r.at, text, r.seq);
     if (!valid()) return;
-    state.lastEventSeq = Math.max(state.lastEventSeq, r.seq);
-    if (state.currentWith === target) {
-      appendMessageDom(m);
-      markRead();
-    }
+    if (saved === false) action.phase = 'unsaved';
+    if (state.currentWith === target) appendMessageDom(m);
     renderFriends().catch(() => {});
   } catch (e) {
     if (!valid()) return;
-    if (confirmed) { toast('消息已发送，本地记录未能更新，请刷新会话。', 'error'); return; }
+    if (confirmed) { action.phase = 'unsaved'; toast('消息已发送，本地记录未能更新，请刷新会话。', 'error'); return; }
+    action.phase = (submitted && !e.rejected) || (previous?.phase === 'uncertain' &&
+      previous.clientMessageId === action.clientMessageId) ? 'uncertain' : 'failed';
     source.unconfirmed.set(target, raw);
+    if (finishEcho(target, action)) return;
     showUnconfirmed();
-    toast('消息发送未确认，请在原会话核对记录和草稿。', 'error');
-  } finally { source.pending.delete(target); }
+    toast(action.phase === 'failed' ? '消息未发出，原稿已保留，可再次发送。' :
+      '消息发送未确认，请在原会话核对记录和草稿。', 'error');
+  } finally {
+    source.pending.delete(target);
+    if (valid() && state.currentWith === target) updateDelivery();
+  }
 }
 async function recallMessage(msgId) {
   if (!confirm('撤回后，您和对方都将看不到这条消息，只会留下一条撤回提示。\n软件之外的副本（如截图）无法撤回。确定撤回吗？')) return;
@@ -762,26 +864,66 @@ async function recallMessage(msgId) {
   } catch (e) { toast(e.message, 'error'); }
 }
 async function deleteConversation() {
-  if (!state.currentWith) return;
-  if (!confirm('确定删除与 ' + state.currentWith + ' 的整个对话吗？删除后双方都将看不到。\n软件之外的副本（如截图）无法删除。')) return;
+  // 确认框和请求都绑定发起账号与会话，迟到的回执不能清空后来打开的会话。
+  const target = state.currentWith, owner = state.user, token = state.token;
+  const valid = () => owner === state.user && token === state.token;
+  if (!target || !owner || !token) return;
+  if (!confirm('确定删除与 ' + target + ' 的整个对话吗？删除后双方都将看不到。\n软件之外的副本（如截图）无法删除。') || !valid()) return;
+  const ids = Object.values(state.history).filter(m => m.with === target).map(m => m.id);
   try {
-    const r = await api('POST', '/chat/api/delete-conversation', { with: state.currentWith });
-    Object.values(state.history).filter(m => m.with === state.currentWith).forEach(m => delete state.history[m.id]);
-    delete state.traces[convKeyOf(state.currentWith)];
-    renderMessages();
-    renderFriends().catch(() => {}); // 整删后列表预览/时间同步清空
-    toast('已删除，共清除 ' + r.count + ' 条。');
-  } catch (e) { toast(e.message, 'error'); }
+    const r = await api('POST', '/chat/api/delete-conversation', { with: target });
+    if (!valid()) return;
+    if (r?.ok !== true || !Number.isSafeInteger(r.count) || r.count < 0) throw Error('未收到有效删除回执，请刷新会话。');
+    ids.forEach(id => { if (state.history[id]?.with === target) removeMessageEverywhere(id); });
+    delete state.traces[convKeyOf(target)];
+    if (state.currentWith === target) renderMessages();
+    renderFriends().catch(() => {});
+    toast('已删除与 ' + target + ' 的对话，共清除 ' + r.count + ' 条。');
+  } catch (e) { if (valid()) toast(e.message, 'error'); }
 }
 function removeMessageEverywhere(msgId) {
+  const w = state.history[msgId]?.with;
+  if (w && state.delivery.get(w)?.id === msgId) { state.delivery.delete(w); updateDelivery(); }
   delete state.history[msgId];
   const el = $('msg-' + msgId);
   if (el) el.remove();
   state.rendered.delete(msgId);
 }
+let readQueued = false;
+function queueRead() {
+  if (!state.currentWith || readQueued) return;
+  readQueued = true;
+  requestAnimationFrame(() => { readQueued = false; markRead().catch(() => {}); });
+}
 async function markRead() {
-  if (!state.currentWith) return;
-  try { await api('POST', '/chat/api/read', { with: state.currentWith, seq: state.lastEventSeq }); } catch (e) {}
+  const w = state.currentWith, meta = state._convMeta[w], box = $('msgs');
+  if (state.locked || !state.historyLoaded) return;
+  if (!w || !box?.isConnected || !box.clientHeight ||
+      document.visibilityState !== 'visible' || !document.hasFocus() || !isAtBottom(box) ||
+      state.reading.has(w) || !Number.isSafeInteger(meta?.unreadCount) || meta.unreadCount <= 0 ||
+      !Number.isSafeInteger(meta.myRead) || meta.myRead < 0 || !Number.isSafeInteger(meta.lastIncomingSeq)) return;
+  // 缺页、解密失败、待重放事件或会话元数据滞后都不能越过未显示的消息。
+  const messages = Object.values(state.history).filter(m => m.with === w && m.dir === 'in' &&
+    Number.isSafeInteger(m.seq) && m.seq > meta.myRead && state.rendered.has(m.id));
+  const anchor = messages.find(m => m.seq === meta.lastIncomingSeq);
+  if (!anchor || messages.length !== meta.unreadCount) return;
+  const bubble = document.getElementById('msg-' + anchor.id)?.firstElementChild;
+  if (!bubble || !box.contains(bubble)) return;
+  const r = bubble.getBoundingClientRect(), pane = box.getBoundingClientRect();
+  const top = Math.max(0, r.top, pane.top), bottom = Math.min(innerHeight, r.bottom, pane.bottom);
+  if (bottom <= top || !bubble.contains(document.elementFromPoint((r.left + r.right) / 2, (top + bottom) / 2))) return;
+  const owner = state.user, token = state.token, busy = state.reading;
+  busy.add(w);
+  try {
+    const ack = await api('POST', '/chat/api/read', { with: w, seq: anchor.seq, msgId: anchor.id });
+    if (owner !== state.user || token !== state.token || ack.ok !== true || ack.with !== w ||
+        !Number.isSafeInteger(ack.readSeq) || ack.readSeq < anchor.seq) return;
+    if (state._convMeta[w] === meta) {
+      meta.myRead = ack.readSeq; meta.unreadCount = 0;
+      renderFriendRows();
+    } else renderFriends().catch(() => {});
+  } catch (e) { /* 不清未读，下一次可见或轮询重新确认 */ }
+  finally { busy.delete(w); }
 }
 
 // ---------- 同步轮询（新消息＋墓碑＋已读） ----------
@@ -808,8 +950,9 @@ async function catchUp() {
         const text = C.openMessage(key, m.nonce, m.cipher);
         if (text === null) continue;
         const dir = m.from === state.user ? 'out' : 'in';
-        await vaultAppend(m.id, other, dir, m.at, text);
-        if (state.currentWith === other) appendMessageDom(state.history[m.id]);
+        const saved = await vaultAppend(m.id, other, dir, m.at, text, m.seq);
+        if (dir === 'out') acceptEcho(m, m.seq, saved);
+        if (state.currentWith === other && state.history[m.id]) appendMessageDom(state.history[m.id]);
       } catch (e) { /* 单条失败不卡整批补齐 */ }
     }
     if (typeof r.nextSince === 'number') since = Math.max(since, r.nextSince);
@@ -846,9 +989,10 @@ async function pollOnce() {
         const text = C.openMessage(key, m.nonce, m.cipher);
         if (text === null) continue;
         const dir = m.from === state.user ? 'out' : 'in';
-        await vaultAppend(m.id, other, dir, m.at, text);
+        const saved = await vaultAppend(m.id, other, dir, m.at, text, ev.seq);
+        if (dir === 'out') acceptEcho(m, ev.seq, saved);
         sawNewMessage = true;
-        if (state.currentWith === other) { appendMessageDom(state.history[m.id]); markRead(); }
+        if (state.currentWith === other && state.history[m.id]) { appendMessageDom(state.history[m.id]); queueRead(); }
       } catch (e) { /* 对方钥匙还没就绪等下轮 */ }
     } else if (ev.type === 'tomb') {
       ev.msgIds.forEach(id => removeMessageEverywhere(id));
@@ -861,13 +1005,14 @@ async function pollOnce() {
   }
   // 双栏下列表常驻，新消息须刷新其他会话的预览/未读点；单栏下列表隐藏时
   // 预更新其 DOM 也无副作用（草稿在会话区输入框、不在列表内，不受影响）。
-  if (sawNewMessage) renderFriends().catch(() => {});
-  // 已读状态（对方读到哪）
-  if (state.currentWith) {
-    const cv = JSON.stringify([state.user, state.currentWith].sort());
-    const marks = (r.read || {})[cv] || {};
-    $('readState').textContent = (marks[state.currentWith] || 0) >= state.lastEventSeq && state.lastEventSeq > 0 ? '对方已读' : '';
+  for (const [peer, meta] of Object.entries(state._convMeta)) {
+    const marks = r.read?.[convKeyOf(peer)];
+    if (!marks) continue;
+    if (Number.isSafeInteger(marks[state.user]) && marks[state.user] > meta.myRead) sawNewMessage = true;
+    if (Number.isSafeInteger(marks[peer]) && marks[peer] > (meta.peerRead || 0)) meta.peerRead = marks[peer];
   }
+  if (sawNewMessage || events.some(e => e && ['msg', 'tomb', 'recall'].includes(e.type))) renderFriends().catch(() => {});
+  if (state.currentWith) { updateDelivery(); queueRead(); }
 }
 
 // ---------- 软件壳静默解锁（2.3.0 H 线；O 线列为静默主序第③类迁移源） ----------
@@ -1016,7 +1161,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('backBtn').onclick = () => { switchComposer(''); show('friendsView'); renderFriends(); };
   $('msgInput').addEventListener('input', showUnconfirmed);
   const discard = $('discardUnconfirmed');
-  if (discard) discard.onclick = () => { composer.unconfirmed.delete(state.currentWith); showUnconfirmed(); };
+  if (discard) discard.onclick = () => {
+    composer.unconfirmed.delete(state.currentWith);
+    if (['failed', 'uncertain'].includes(state.delivery.get(state.currentWith)?.phase)) state.delivery.delete(state.currentWith);
+    showUnconfirmed(); updateDelivery();
+  };
+  document.addEventListener('visibilitychange', queueRead);
+  window.addEventListener('focus', queueRead);
+  window.addEventListener('scroll', queueRead, { capture: true, passive: true });
   const cs = $('convSearch');
   if (cs) cs.addEventListener('input', () => renderFriendRows());
   // 窗口宽度跨 900px 阈值时只重排双栏/单栏显示：不重载、不重拉数据，
@@ -1024,7 +1176,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   let rzTimer = null;
   window.addEventListener('resize', () => {
     if (rzTimer) clearTimeout(rzTimer);
-    rzTimer = setTimeout(() => { if (!$('splitRoot').classList.contains('hidden')) syncSplit(); }, 80);
+    rzTimer = setTimeout(() => { if (!$('splitRoot').classList.contains('hidden')) { syncSplit(); queueRead(); } }, 80);
   });
   $('sendBtn').onclick = sendMessage;
   $('msgInput').addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') sendMessage(); }); // S-052：组合输入（IME）中不发送

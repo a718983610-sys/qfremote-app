@@ -511,21 +511,22 @@ class _DisplayDetailsState extends State<_DisplayDetails> {
                     style: QfType.meta13(p.textSecondary),
                   ),
                   const SizedBox(height: QfSpacing.sm),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, kMinInteractiveDimension),
-                      foregroundColor: p.textPrimary,
+                  QfButtonTapTarget(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: p.textPrimary,
+                      ),
+                      onPressed: pending
+                          ? null
+                          : () {
+                              final reading = widget.readDisplay();
+                              setState(() {
+                                _reading = reading;
+                              });
+                            },
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('重新读取'),
                     ),
-                    onPressed: pending
-                        ? null
-                        : () {
-                            final reading = widget.readDisplay();
-                            setState(() {
-                              _reading = reading;
-                            });
-                          },
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('重新读取'),
                   ),
                 ],
               );

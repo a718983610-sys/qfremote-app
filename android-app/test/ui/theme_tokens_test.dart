@@ -151,15 +151,19 @@ void main() {
       expect(QfScale.rPill, 999);
     });
 
-    test('动效按定夺：微交互 120–180ms、面板 240–320ms、缓动 (.2,.8,.2,1)、进入上移 8px', () {
-      expect(QfMotion.press, const Duration(milliseconds: 120));
-      expect(QfMotion.fast, const Duration(milliseconds: 160));
-      expect(QfMotion.hover, const Duration(milliseconds: 180));
-      expect(QfMotion.medium, const Duration(milliseconds: 240));
-      expect(QfMotion.view, const Duration(milliseconds: 260));
-      expect(QfMotion.enter, const Duration(milliseconds: 320));
-      expect(QfMotion.easeOut, const Cubic(0.2, 0.8, 0.2, 1));
-      expect(QfMotion.revealOffsetY, 8);
+    test('动效别名引用 D1/D3/D5，整套时长升序且不超过画布上限', () {
+      expect(QfDuration.fast, QfMotion.d1);
+      expect(QfDuration.normal, QfMotion.d3);
+      expect(QfDuration.slow, QfMotion.d5);
+      expect(
+        [
+          QfMotion.d0, QfMotion.d1, QfMotion.d2, QfMotion.d3,
+          QfMotion.d4, QfMotion.d5, QfMotion.d6,
+        ].map((v) => v.inMilliseconds),
+        [60, 110, 140, 170, 210, 250, 290],
+      );
+      expect(QfMotion.eS, const Cubic(0.16, 1, 0.3, 1));
+      expect(QfMotion.rowEnterOffsetY, 8);
     });
 
     test('旧字号映射到最近档（半档向上）', () {
@@ -239,9 +243,10 @@ void main() {
       expect(QfChat.sendButtonSize, 40);
     });
 
-    test('新消息入场 180ms／translateY(6px)', () {
-      expect(QfChat.entryDuration, const Duration(milliseconds: 180));
-      expect(QfChat.entryOffsetY, 6);
+    test('聊天别名复用列表入场和页面位移基准', () {
+      expect(QfChat.entryDuration, QfMotion.d3);
+      expect(QfChat.entryOffsetY, QfMotion.rowEnterOffsetY);
+      expect(QfChat.scrollDuration, QfMotion.d5);
     });
   });
 

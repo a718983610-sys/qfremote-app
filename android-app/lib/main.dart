@@ -76,18 +76,16 @@ import 'ui/web_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/session_tools.dart';
 import 'ui/theme.dart';
+import 'ui/themed_app.dart';
 import 'ui/reduced_motion.dart';
 import 'ui/toolbar.dart';
 import 'ui/features/devices/device_list_check_action.dart';
 import 'ui/features/devices/device_list_screen.dart';
 import 'ui/features/devices/device_list_view_model.dart';
 
-/// A1 断根：MaterialApp 的主题跟随用户偏好（_themeMode），不再跟系统。
-/// HomePage 的 _themeMode 每次改动都经 setter 同步推到这里；
-/// 启动时先按系统亮度取初值（与旧 ThemeMode.system 一致），_boot 读到
-/// 已存偏好后由 setter 纠正。
-final ValueNotifier<QfThemeMode> _qfThemeMode = ValueNotifier<QfThemeMode>(
-  QfThemeMode.light,
+// 用户确认的目录和亮度必须原子更新。同为深色的黑金、金夜不能只通知一次。
+final _qfTheme = ValueNotifier<QfThemeSelection>(
+  (mode: QfThemeMode.light, catalogId: 'classic'),
 );
 
 /// A-04：启动必须无条件到达 runApp()——main() 里不做任何 await，
@@ -100,10 +98,13 @@ int? get bootFirstFrameMs => _bootFirstFrame.firstFrameMs;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  _qfThemeMode.value = resolveThemeMode(
-    pref: null,
-    platformBrightness:
-        WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  _qfTheme.value = (
+    mode: resolveThemeMode(
+      pref: null,
+      platformBrightness:
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    ),
+    catalogId: 'classic',
   );
   runApp(const QfRemoteApp());
   _bootFirstFrame.recordFirstFrame();
@@ -114,44 +115,7 @@ class QfRemoteApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A1：themeMode 跟随 _qfThemeMode（即用户偏好），Material 层控件
-    // （输入框文字、弹窗、顶栏菜单、SnackBar）与壳内自绘面走同一条裁决链。
-    return ValueListenableBuilder<QfThemeMode>(
-      valueListenable: _qfThemeMode,
-      builder: (context, mode, _) {
-        // A 重做 §3.3：edge-to-edge，状态栏透明，图标亮度跟随主题
-        // （深色亮图标／浅色暗图标）；导航栏同样透明，由底部 tab 自己
-        // 吃 safe area。ThemeMode 仍走 A1 偏好链（手动偏好优先，
-        // 未选才跟随系统），不改成 ThemeMode.system——D1 已由大肥鱼
-        // 裁决“满足”（见 theme.dart resolveThemeMode 注释与返工报告）。
-        final isDark = mode == QfThemeMode.dark;
-        SystemChrome.setSystemUIOverlayStyle(
-          SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-          ),
-        );
-        return MaterialApp(
-          title: 'QFRemote',
-          debugShowCheckedModeBanner: false,
-          // 主题唯一出口：QfTheme 工厂（种子色黑白主色、三档字号、按钮／弹窗／
-          // 卡片／输入框组件主题全收口；壳内自绘面走 QfPalette 令牌，口径一致）。
-          theme: QfTheme.light(),
-          darkTheme: QfTheme.dark(),
-          themeMode: mode == QfThemeMode.dark
-              ? ThemeMode.dark
-              : ThemeMode.light,
-          home: const HomePage(),
-        );
-      },
-    );
+    return QfThemedApp(selection: _qfTheme, home: const HomePage());
   }
 }
 
@@ -495,12 +459,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   QfSettings? _settings;
   PackageInfo? _pkg;
   // A1：主题状态唯一写口——所有 _themeMode 赋值都经此 setter，顺带把新值
-  // 推给顶层 _qfThemeMode（MaterialApp 跟随），Material 层与壳永不同轨。
+  // 推给顶层 _qfTheme（MaterialApp 跟随），Material 层与壳永不同轨。
   QfThemeMode _themeModeValue = QfThemeMode.light;
   QfThemeMode get _themeMode => _themeModeValue;
   set _themeMode(QfThemeMode v) {
     _themeModeValue = v;
-    _qfThemeMode.value = v;
+    _qfTheme.value = (mode: v, catalogId: _appearance.themeId);
     // P0-2：主题一变就推给全部已加载 WebView（控制台／好友／聊天／论坛槽），
     // 与 Web 页约定的 `qf-theme-state` 事件同契约；推送失败静默跳过，
     // 下一页 onLoadStop 时由 _injectShellChrome / _onPageLoaded 再推一次。
@@ -4527,7 +4491,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      LinearProgressIndicator(value: pct),
+                      QfLoadingBar(value: pct),
                       const SizedBox(height: 10),
                       Text(
                         total > 0
@@ -4684,7 +4648,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ListenableBuilder(
-          listenable: Listenable.merge([_appearance, _qfThemeMode]),
+          listenable: Listenable.merge([_appearance, _qfTheme]),
           builder: (_, _) => SettingsPage(
             palette: _palette,
             themeChoice: _appearance.modePref == null

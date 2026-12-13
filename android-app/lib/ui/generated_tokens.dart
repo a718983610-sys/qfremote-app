@@ -65,9 +65,6 @@ abstract final class QfDesignTokens {
   static const double coreRadiusMd = 10.0;
   static const double coreRadiusLg = 14.0;
   static const double coreRadiusXl = 20.0;
-  static const int coreDurationFastMs = 120;
-  static const int coreDurationNormalMs = 200;
-  static const int coreDurationSlowMs = 300;
   static const double compactMax = 600.0;
   static const double mediumMax = 840.0;
   static const double buttonVisualHeight = 40.0;

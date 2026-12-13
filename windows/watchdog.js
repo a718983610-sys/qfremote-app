@@ -75,15 +75,22 @@ const DETECT_JS = `(function () {
   for (var j = 0; j < btns.length; j++) {
     var b = btns[j];
     var bt = ((b.textContent || b.value || '') + '').trim();
-    if (BTNS.indexOf(bt) >= 0 && visible(b)) { btnHit = true; break; }
+    if (BTNS.indexOf(bt) >= 0 && !b.disabled && visible(b)) { btnHit = true; break; }
   }
   if (statusHit && btnHit) return 'disconnected';
   if (statusHit || btnHit) return 'partial';
+  // The absence of a disconnect button is not evidence of a recovered
+  // session. A blank page or a navigation must not re-arm a cancelled watch.
+  var status = document.querySelector('#deskstatus');
+  var d = window.desktop, cn = window.currentNode;
+  if (!visible(status) || !/^(?:Connected\\b|已连接)/i.test((status.textContent || '').trim()) ||
+      !cn || !cn._id || !d || d.nodeid !== cn._id || d.State !== 3 || !d.m || d.m.State !== 3) return 'unknown';
   return 'ok';
 })()`;
 
 // 页面内点击脚本：用与检测完全相同的严格条件重新定位按钮再点，点到返回 true
 const CLICK_JS = `(function () {
+  if (${DETECT_JS} !== 'disconnected') return false;
   function visible(el) {
     if (!el) return false;
     var r = el.getBoundingClientRect();
@@ -96,7 +103,7 @@ const CLICK_JS = `(function () {
   for (var j = 0; j < btns.length; j++) {
     var b = btns[j];
     var bt = ((b.textContent || b.value || '') + '').trim();
-    if (BTNS.indexOf(bt) >= 0 && visible(b)) { b.click(); return true; }
+    if (BTNS.indexOf(bt) >= 0 && !b.disabled && visible(b)) { b.click(); return true; }
   }
   return false;
 })()`;
@@ -123,6 +130,22 @@ function createWatchdog(getWebContents, options) {
   let attemptCount = 0; // 本轮断开已试次数（RC-04：到顶即停）
   let episodeStopped = false; // 本轮已停手（到顶/凭据类/用户取消）
   let userCancelled = false;
+  let generation = 0;
+  let lastView = null;
+  let receiptEligible = false;
+  function identity(wc) {
+    // Electron's WebContents.id is stable for one renderer. Keep this in
+    // memory only; never log the document URL or fall back to a different tab.
+    return { id:wc.id, url:typeof wc.getURL === 'function' ? wc.getURL() : null };
+  }
+  function sameView(a,b) { return a && b && a.id === b.id && a.url === b.url; }
+  function current(wc, owner, gen) {
+    try {
+      const active = getWebContents();
+      return !stopped && gen === generation && opts.enabled() && active && !wc.isDestroyed() &&
+        !active.isDestroyed() && sameView(owner, identity(active)) && sameView(owner, identity(wc));
+    } catch (e) { return false; }
+  }
 
   function reportAttempt() {
     try { opts.onAttempt({ attempt: attemptCount, maxAttempts: opts.maxAttempts, reconnecting }); } catch (e) { /* ignore */ }
@@ -134,9 +157,10 @@ function createWatchdog(getWebContents, options) {
     timer = setTimeout(tick, ms);
   }
 
-  function setReconnecting(v) {
+  function setReconnecting(v, signal = true) {
     if (reconnecting === v) return;
     reconnecting = v;
+    if (!signal) return;
     try { opts.onStatus(v ? 'reconnecting' : 'ok'); } catch (e) { /* ignore */ }
   }
 
@@ -146,13 +170,28 @@ function createWatchdog(getWebContents, options) {
     try { wc = getWebContents(); } catch (e) { wc = null; }
     if (!wc || wc.isDestroyed() || !opts.enabled()) { schedule(opts.pollMs); return; }
 
+    const gen = generation;
+    let owner;
+    try { owner = identity(wc); } catch (e) { schedule(opts.pollMs); return; }
+    if (!sameView(lastView, owner)) {
+      confirmCount = 0;
+      // A login redirect in this tab belongs to the same retry budget.
+      // It cannot, however, acknowledge a previous document's recovery.
+      receiptEligible = false;
+      if (!lastView || lastView.id !== owner.id) {
+        setReconnecting(false, false);
+        attemptCount = 0;
+        nextAttemptAt = 0;
+      }
+      lastView = owner;
+    }
     let state = 'unknown';
     try {
       state = await wc.executeJavaScript(DETECT_JS, true);
     } catch (e) {
       state = 'unknown'; // 页面正在跳转/重载：这一拍跳过，下一拍再看
     }
-    if (stopped) return;
+    if (!current(wc, owner, gen)) { confirmCount = 0; schedule(opts.pollMs); return; }
     opts.log('detect=' + state);
 
     if (state === 'disconnected') {
@@ -167,7 +206,7 @@ function createWatchdog(getWebContents, options) {
         });
         if (!decision.retry) {
           episodeStopped = true;
-          setReconnecting(false);
+          setReconnecting(false, false);
           try { opts.onStatus('reconnect-failed'); } catch (e) { /* ignore */ }
           opts.log('reconnect max-attempts reached (' + attemptCount + '/' + opts.maxAttempts + ')');
           confirmCount = 0;
@@ -183,10 +222,10 @@ function createWatchdog(getWebContents, options) {
         if (typeof opts.onBeforeReconnect === 'function') {
           let verdict = null;
           try { verdict = await opts.onBeforeReconnect({ attempt: attemptCount + 1, maxAttempts: opts.maxAttempts }); } catch (e) { verdict = null; }
-          if (stopped) return;
+          if (!current(wc, owner, gen) || episodeStopped) { confirmCount = 0; schedule(opts.pollMs); return; }
           if (verdict && verdict.stop) {
             episodeStopped = true;
-            setReconnecting(false);
+            setReconnecting(false, false);
             try { opts.onStatus('reconnect-stopped', { reason: verdict.code || verdict.reason || 'credential' }); } catch (e) { /* ignore */ }
             opts.log('reconnect stopped: ticket ' + (verdict.code || verdict.reason || 'credential'));
             confirmCount = 0;
@@ -194,13 +233,19 @@ function createWatchdog(getWebContents, options) {
             return;
           }
         }
+        if (!current(wc, owner, gen) || episodeStopped) { confirmCount = 0; schedule(opts.pollMs); return; }
+        // Charge at dispatch: a navigation can invalidate its asynchronous
+        // receipt, but must not give this tab a free retry.
+        attemptCount++;
+        nextAttemptAt = Date.now() + decision.delayMs;
         let clicked = false;
         try { clicked = await wc.executeJavaScript(CLICK_JS, true); } catch (e) { clicked = false; }
+        if (!current(wc, owner, gen) || episodeStopped) { confirmCount = 0; schedule(opts.pollMs); return; }
         opts.log('reconnect click -> ' + clicked);
         if (clicked && typeof opts.onReconnect === 'function') {
           try { opts.onReconnect(); } catch (e) { /* ignore */ }
         }
-        attemptCount++;
+        receiptEligible = clicked === true;
         reportAttempt();
         nextAttemptAt = Date.now() + decision.delayMs;
         backoffMs = Math.min(backoffMs * 2, opts.backoffMaxMs);
@@ -212,14 +257,15 @@ function createWatchdog(getWebContents, options) {
 
     if (state === 'ok') {
       // 恢复正常：退避、确认计数、重试计数全部清零
-      const wasReconnecting = reconnecting || attemptCount > 0;
+      const wasReconnecting = receiptEligible && !episodeStopped && (reconnecting || attemptCount > 0);
+      receiptEligible = false;
       confirmCount = 0;
       backoffMs = opts.backoffStartMs;
       nextAttemptAt = 0;
       attemptCount = 0;
       episodeStopped = false;
       userCancelled = false;
-      setReconnecting(false);
+      setReconnecting(false, wasReconnecting);
       // RC-04 票据层：本轮曾进入重连才报恢复（调用方 Toast＋续领新票据）。
       if (wasReconnecting && typeof opts.onRecovered === 'function') {
         try { opts.onRecovered(); } catch (e) { /* ignore */ }
@@ -230,7 +276,7 @@ function createWatchdog(getWebContents, options) {
       // RC-04：重连中落到登录页 = 凭据/授权类失败，立即停手，不刷屏。
       if (state === 'login' && (reconnecting || attemptCount > 0) && !episodeStopped) {
         episodeStopped = true;
-        setReconnecting(false);
+        setReconnecting(false, false);
         try { opts.onStatus('reconnect-stopped'); } catch (e) { /* ignore */ }
         opts.log('reconnect stopped: landed on login page (credential)');
       }
@@ -240,9 +286,10 @@ function createWatchdog(getWebContents, options) {
 
   function cancel() {
     // 用户取消：本轮断开不再自动点。下一轮新断开（ok 后再断）重计。
+    generation++;
     userCancelled = true;
     episodeStopped = true;
-    setReconnecting(false);
+    setReconnecting(false, false);
     try { opts.onStatus('reconnect-cancelled'); } catch (e) { /* ignore */ }
   }
 

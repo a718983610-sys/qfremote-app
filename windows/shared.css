@@ -141,6 +141,27 @@ input, textarea, select { font-family: inherit; }
 input::placeholder { color: var(--text-2); }
 ::selection { background: rgba(var(--brand-rgb), .24); }
 
+/* Explicit opt-in: native shell primary and secondary actions.
+   Device cards, toolbars, plain links and compact offline buttons keep their own dimensions. */
+:where([data-qf-actions]) .btn {
+  box-sizing:border-box; width:100%; max-width:100%; border:none; cursor:pointer;
+  font-family:inherit; font-size:14px; font-weight:600; letter-spacing:1px;
+  padding:12px 0; border-radius:var(--radius-1); white-space:normal; overflow-wrap:anywhere;
+  background:var(--brand); color:var(--on-brand);
+  transition:background var(--d1) var(--e-c), transform var(--d0) var(--e-s), opacity var(--d1) var(--e-c);
+}
+:where([data-qf-actions]) .btn:hover { background:var(--brand-press); }
+:where([data-qf-actions]) .btn:active { transform:scale(.985); }
+:where([data-qf-actions]) .btn.ghost {
+  background:var(--surface-3); color:var(--brand); border:1px solid var(--line); box-shadow:none;
+}
+:where([data-qf-actions]) .btn.ghost:is(:hover,:active) { background:var(--sel-bg); }
+:where(html[data-theme="dark"] [data-qf-actions]) .btn.ghost { color:var(--text-1); }
+:where(html[data-theme="dark"] [data-qf-actions]) .btn.ghost:active { background:var(--line); }
+[data-qf-actions] button.btn:disabled {
+  background:var(--bg3); color:var(--text-2); cursor:default; transform:none; filter:none;
+}
+
 /* 字阶（A §2.2）：11/16、12/18、13/20、14/22、16/24、20/28、24/32、28/36；字重只用 400/500/600 */
 h1, .t-title { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.01em; }
 .t-h { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; }
@@ -213,7 +234,9 @@ select:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
 /* ---------- reduced motion（B §6.2）：取消位移/缩放/弹簧/shake/stagger，只留 80ms 内 opacity 或 instant ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  button:active, .btn:active, .row:active { transform:none !important; }
 }
 html.reduced-motion *, html.reduced-motion *::before, html.reduced-motion *::after {
   animation: none !important; transition: none !important;
 }
+html.reduced-motion :is(button,.btn,.row):active { transform:none !important; }

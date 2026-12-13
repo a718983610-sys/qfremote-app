@@ -117,10 +117,19 @@ test('connecting: long target fits inside the stage between controls on short an
     await page.setViewportSize({width,height});
     const bad = await page.evaluate(() => {
       const panel = document.getElementById('qfConnecting'), b = panel.getBoundingClientRect();
+      const marker = panel.querySelector('.sv-progress__bar')?.getAnimations()[0];
+      // Exercise a point where the decorative marker moves past its clipped track.
+      // scrollWidth includes that clipped child; measure the visible track and assert clipping.
+      if (marker) { marker.pause(); marker.currentTime = 850; }
       const nodes = panel.querySelectorAll('.sv-connecting__t, #qfConnDev, .sv-progress, li');
       return [...nodes].filter(x => {
         const r = x.getBoundingClientRect();
-        return r.height && (r.top < b.top-1 || r.bottom > b.bottom+1 || r.left < -1 || r.right > innerWidth+1 || x.scrollWidth > x.clientWidth+1);
+        if (!r.height) return false;
+        const outside = r.top < b.top-1 || r.bottom > b.bottom+1 || r.left < -1 || r.right > innerWidth+1;
+        const overflow = x.classList.contains('sv-progress')
+          ? !['hidden','clip'].includes(getComputedStyle(x).overflowX)
+          : x.scrollWidth > x.clientWidth+1;
+        return outside || overflow;
       }).map(x => x.tagName + '.' + x.className);
     });
     expect(bad, width + 'x' + height).toEqual([]);
@@ -225,7 +234,11 @@ for (const mode of ['embedded','standalone']) {
     await page.click(button);
     await page.waitForFunction(() => pendingSends.length === 2);
     await page.click(peer('peer-a'));
+    // 先核对 A 的原始草稿已恢复。textarea 的 fill 分为选择和插入两步，
+    // 不让异步读库恰好落在两步之间，将“替换原稿”变成“追加在原稿后”。
+    await expect(page.locator(input)).toHaveValue(raw);
     await page.fill(input, raw.trim());
+    expect(await page.inputValue(input)).toBe(raw.trim());
     await page.click(button);
     expect(await page.evaluate(() => pendingSends.map(x=>x.body.to))).toEqual(['peer-a','peer-b']);
     await finish(page,'sent');
@@ -234,6 +247,53 @@ for (const mode of ['embedded','standalone']) {
     await page.click(peer('peer-b'));
     await expect(page.locator(input)).toHaveValue('B');
   });
+
+  if (!solo) for (const order of ['select-all', 'slow-store', 'ack-first']) {
+    test('embedded: pending draft restore: ' + order, async ({page}) => {
+      await begin(page);
+      await page.click(peer('peer-b'));
+      await page.evaluate(() => {
+        const load = QFLocal.load.bind(QFLocal), keyA = qfAccountStorageKey('chat:peer-a', S.user);
+        let held = false;
+        QFLocal.load = (store, key) => {
+          if (held || store !== 'drafts' || key !== keyA) return load(store, key);
+          held = true;
+          return new Promise(resolve => {
+            load(store, key).then(d => { window.releaseDraft = () => resolve(d); window.savedDraft = d.text; });
+          });
+        };
+        chOpenConversation('peer-a');
+        const box = document.getElementById('chInput');
+        window.restoreBusy = box.readOnly && box.getAttribute('aria-busy') === 'true';
+      });
+      await page.waitForFunction(() => !!window.releaseDraft);
+      expect(await page.evaluate(() => [restoreBusy, savedDraft])).toEqual([true, raw]);
+      const box = page.locator(input);
+      if (order === 'select-all') {
+        await box.focus();
+        await page.keyboard.press('Control+a');
+        await page.evaluate(() => releaseDraft());
+        await expect(box).toHaveValue(raw);
+        await expect(box).toBeEditable();
+        await page.keyboard.insertText(raw.trim());
+        await finish(page, 'sent');
+        expect(await box.inputValue()).toBe(raw.trim());
+      } else if (order === 'slow-store') {
+        await expect(box).toBeEditable({timeout:2000});
+        await box.fill('超时后新稿');
+        await page.evaluate(() => releaseDraft());
+        await finish(page, 'sent');
+        expect(await box.inputValue()).toBe('超时后新稿');
+      } else {
+        await finish(page, 'sent');
+        await page.evaluate(() => releaseDraft());
+        await expect(box).toBeEditable();
+        expect(await box.inputValue()).toBe('');
+      }
+      await expect(box).not.toHaveAttribute('aria-busy','true');
+      expect(await page.evaluate(() => pendingSends.length)).toBe(1);
+    });
+  }
 
   test(mode + ': a failed original remains available without overwriting newer edits or leaking to B', async ({page}) => {
     await begin(page);

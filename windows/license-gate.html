@@ -43,14 +43,7 @@
   html[data-theme="dark"] .claim input { border-color:var(--line); }
   .out { font-size:14px; line-height:1.55; margin-top:10px; min-height:0; }
   .out:empty { display:none; }
-  .btn {
-    width:100%; border:none; cursor:pointer; font-family:inherit; margin-top:12px;
-    font-size:14px; font-weight:600; color:var(--on-brand); height:40px; padding:0; border-radius:var(--radius-1);
-    background:var(--brand); transition:background var(--d1) var(--e-c), transform var(--d0) var(--e-s), opacity var(--d1) var(--e-c);
-  }
-  .btn:hover { filter:none; background:var(--brand-press); }
-  .btn:active { transform: scale(.985); }
-  .btn:disabled { background:var(--bg3); color:var(--text-disabled); cursor:default; filter:none; transform:none; }
+  .btn { margin-top:12px; letter-spacing:normal; }
   .row { display:flex; justify-content:center; gap:4px; margin-top:8px; flex-wrap:wrap; }
   /* 链接行（定夺 §3.3）：主文字色＋始终下划线，hover 下划线变主文字色；退出账号保留 danger 色 */
   .link {
@@ -82,7 +75,7 @@
   }
 </style>
 </head>
-<body>
+<body data-qf-actions>
   <div class="wrap">
     <div class="logo"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <h1 id="title">暂时无法登录</h1>

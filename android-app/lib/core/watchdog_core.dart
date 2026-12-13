@@ -116,6 +116,9 @@ const String kDetectJs = r'''(function () {
     return {statusHit: statusHit, btnHit: btnHit};
   }
   // 会话 iframe 分支：会话断线文本在会话框内，顶层看不到。
+  // RC-04: the SPA owns this outage or has stopped for a human decision.
+  // Never spend a second budget on a disconnected subframe under its mask.
+  if (document.querySelector('#qfViewer[data-qf-recovery]')) return 'unknown';
   var frame = document.querySelector('#qfFrame');
   var frameDoc = null, frameReadable = false;
   // S-042/R-06：框内 Connected 文本提升到终端判定用——裸分支已删，
@@ -219,6 +222,8 @@ const String kClickJs = r'''(function () {
     return false;
   }
   // 优先：掩码「重试」按钮（data-act="retry"，网页 app.js 约 1825 行）。
+  // State can change between the asynchronous detection and this invocation.
+  if (document.querySelector('#qfViewer[data-qf-recovery]')) return false;
   var retry = document.querySelector('[data-act="retry"]');
   if (retry && visible(retry) && inSessionLayer(retry)) {
     retry.click();

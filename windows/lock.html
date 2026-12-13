@@ -88,25 +88,8 @@
   }
   html[data-theme="dark"] .form input { border-color: var(--line); }
   .form input:focus { border-color:var(--brand); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text-1); }
-  .btn {
-    width:100%; border:none; cursor:pointer; font-family:inherit; margin-top:13px;
-    font-size:14px; font-weight:600; color:var(--on-brand); letter-spacing:1px;
-    padding:12px 0; border-radius:var(--radius-1);
-    background: var(--brand);
-    transition: background var(--d1) var(--e-c), transform var(--d0) var(--e-s), opacity var(--d1) var(--e-c);
-  }
-  .btn:hover { filter:none; background:var(--brand-press); }
-  .btn:active { transform: scale(.985); }
-  .btn:disabled { background:var(--bg3); color:var(--text-disabled); cursor:default; filter:none; transform:none; }
-  .btn.ghost { background: var(--surface-3); color:var(--brand);
-    border:1px solid var(--line); }
-  .btn.ghost:hover { filter:none; background:var(--sel-bg); }
-  .btn.ghost:active { background:var(--sel-bg); }
-  html[data-theme="dark"] .btn.ghost { background: var(--surface-3); color:var(--text-1);
-    border-color: var(--line); }
-  html[data-theme="dark"] .btn.ghost:hover { background:var(--sel-bg); }
-  html[data-theme="dark"] .btn.ghost:active { background:var(--line); }
-  .btn.danger { background: var(--danger); }
+  .btn { margin-top:13px; }
+  .btn.danger { background:var(--danger); color:var(--on-status); }
   /* 实色 danger 底＋白字用浅色版定夺值 #DC2626（白字 4.83:1） */
   html[data-theme="dark"] .btn.danger { background:#DC2626; }
   /* 忘记密码链接（定夺 §3.3）：主文字色＋始终下划线，hover 下划线变主文字色 */
@@ -157,7 +140,7 @@
   }
 </style>
 </head>
-<body>
+<body data-qf-actions>
   <div class="head">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <div class="tt">

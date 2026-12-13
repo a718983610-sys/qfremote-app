@@ -15,31 +15,40 @@ class WatchdogStatusLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      // 6 项定夺⑤：reduced motion 开启时时长归零（高度 22↔0 直接切换，
-      // 不做展开动画）；关闭时保持 240ms。
-      duration: QfMotion.resolve(context, QfMotion.medium),
-      height: visible ? 22 : 0,
-      // A5 定夺：浅色 surface1 底＋textPrimary 字＋1px 底边 lineDefault；
-      // 深色仍 #111113＋白字（statusLineColor／textPrimary 已按主题取值）。
-      decoration: BoxDecoration(
-        color: palette.statusLineColor,
-        border: visible
-            ? Border(bottom: BorderSide(color: palette.lineDefault))
-            : null,
-      ),
-      child: visible
-          ? Center(
-              child: Text(
-                '连接断开，正在重连…',
-                style: TextStyle(
-                    color: palette.isDark
-                        ? Colors.white
-                        : palette.textPrimary,
-                    fontSize: QfScale.fs12),
+    // 22dp 是单行下限而非裁切框。收起立即移除旧提示及其读屏节点。
+    final child = visible
+      ? DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.statusLineColor,
+            border: Border(bottom: BorderSide(color: palette.lineDefault)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: 22,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: QfScale.sp2),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '连接断开，正在重连…',
+                  textAlign: TextAlign.center,
+                  style: QfType.meta12(palette.onCard),
+                ),
               ),
-            )
-          : null,
+            ),
+          ),
+        )
+      : const SizedBox(width: double.infinity, height: 0);
+    // Duration.zero 的 AnimatedSize 在尺寸改变的布局回调内会同步通知
+    // RenderObject，导致同帧重复布局。减动时直接替换子树，不启动控制器。
+    if (QfMotion.isReducedMotion(context)) return child;
+    return AnimatedSize(
+      alignment: Alignment.topCenter,
+      duration: visible ? QfMotion.d3 : QfMotion.d1,
+      curve: visible ? QfMotion.eS : QfMotion.eX,
+      child: child,
     );
   }
 }

@@ -8,21 +8,6 @@ import AppleClientServices
 /// 剪贴板回填须用户点按并确认覆盖，不静默写 UIPasteboard。
 struct SystemIntegrationPanel: View {
     @EnvironmentObject private var account: AccountPresentation
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    // R04：按钮组按实际可用宽度决定横排/纵排（ViewThatFits），
-    // 不只看 size class——iPad regular 类别下分屏窄内容同样纵向堆叠。
-    @ViewBuilder
-    private func actionLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 10) { content() }
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) { content() }
-                    .fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: 10) { content() }
-            }
-        }
-    }
     private let api = LiveTransferAPI()
 
     @State private var devices: [TransferDevice] = []
@@ -153,7 +138,7 @@ struct SystemIntegrationPanel: View {
             }
             TextField("要发送的文字", text: $clipboardDraft, axis: .vertical)
                 .lineLimit(2...5)
-            actionLayout {
+            PanelActions {
                 Button(busy ? "发送中…" : "发送文字到所选设备") { Task { await sendClipboard() } }
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty
                               || clipboardDraft.isEmpty)
@@ -193,7 +178,7 @@ struct SystemIntegrationPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(Self.sizeText(item.size)) · 来自 \(deviceName(for: item.fromNode)) · 接收到 \(deviceName(for: item.toNode))\(expiryText(item))")
                 .font(.footnote).foregroundStyle(.secondary)
-            actionLayout {
+            PanelActions {
                 if item.isClipboard {
                     Button("拉取到本机剪贴板") { Task { await pullClipboard(item) } }
                         .disabled(busy || loading || !loggedIn)

@@ -23,10 +23,6 @@
   html[data-theme="dark"] .bar { background: var(--line); }
   .urow { display:flex; gap:9px; }
   .urow .btn { flex:1; }
-  .btn.ghost { background: var(--surface-3); color:var(--brand);
-    border:1px solid var(--line); box-shadow:none; }
-  .btn.ghost:hover { filter:none; background:var(--sel-bg); }
-  .btn.ghost:active { background:var(--sel-bg); }
   /* R-W6（F1 口径）：浅色 .btn.danger 文字改中性墨色——红字 #DC2626 于
      --surface-3（#F0F0F2）仅 4.24:1，低于正文 4.5:1；墨色 #111113 为
      16.57:1。危险信号仍由红色边框承担。深色 #F87171 于 #1C1C1E 为
@@ -39,10 +35,6 @@
   /* 查询密钥链接（定夺 §3.3）：主文字色＋始终下划线，hover 下划线变主文字色 */
   #licQueryBtn { text-decoration:underline; text-decoration-color:var(--link-underline); }
   #licQueryBtn:hover { text-decoration-color:var(--link); }
-  html[data-theme="dark"] .btn.ghost { background: var(--surface-3); color:var(--text-1);
-    border-color: var(--line); }
-  html[data-theme="dark"] .btn.ghost:hover { background:var(--sel-bg); }
-  html[data-theme="dark"] .btn.ghost:active { background:var(--line); }
   .keys { margin:16px 24px 0; padding:4px 20px; border-radius:var(--radius-1);
     background: var(--surface-3);
     border:1px solid var(--line); font-size:13px; }
@@ -89,16 +81,6 @@
   .row .k:not(:only-child) { flex:none; }
   .row .v { font-weight:600; font-variant-numeric: tabular-nums; color:var(--text-1); min-width:0; word-break:break-all; text-align:right; }
   .chk { padding:0 24px; margin-top:16px; }
-  .btn {
-    width:100%; border:none; cursor:pointer; font-family:inherit;
-    font-size:14px; font-weight:600; color:var(--on-brand); letter-spacing:1px;
-    padding:12px 0; border-radius:var(--radius-1);
-    background: var(--brand);
-    transition: background var(--d1) var(--e-c), transform var(--d0) var(--e-s), opacity var(--d1) var(--e-c);
-  }
-  .btn:hover { filter:none; background:var(--brand-press); }
-  .btn:active { transform: scale(.985); }
-  .btn:disabled { background:var(--bg3); color:var(--text-disabled); cursor:default; transform:none; filter:none; }
   .res { margin:16px 24px 0; font-size:13px; line-height:1.6; min-height:22px; text-align:center;
     color:var(--text-2); font-variant-numeric: tabular-nums; }
   /* 防文字被压（M2 弹窗普查修复）：body 是定高弹性列，区块默认可压缩——
@@ -151,7 +133,7 @@
   }
 </style>
 </head>
-<body>
+<body data-qf-actions>
   <div class="head">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"></div>
     <div class="tt">

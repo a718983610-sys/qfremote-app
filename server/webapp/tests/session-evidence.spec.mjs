@@ -3,9 +3,9 @@
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
-const origin = 'http://127.0.0.1:18745';
+const defaultOrigin = 'http://127.0.0.1:18745';
 const site = new URL('../', import.meta.url);
-async function mount(page, mode = 'normal') {
+async function mount(page, mode = 'normal', origin = defaultOrigin) {
   await page.route('**/*', r => {
     const url = new URL(r.request().url());
     if (url.origin !== origin) return r.abort();
@@ -24,6 +24,10 @@ async function mount(page, mode = 'normal') {
     document.getElementById('shellRoot').hidden = false;
     const view = document.getElementById('view');
     view.classList.add('view-session');
+    if (mode === 'tools') {
+      S.auth='in'; S.user='fixture-user';
+      S.license={username:S.user,ok:true,decision:{allow:true},hasKey:true,webEnabled:true};
+    }
     await Views.session(view, '');
     if (Sess.maskCode !== 'NOT_FOUND') throw Error('device must not resolve');
     document.getElementById('qfMask').hidden = true;
@@ -40,7 +44,10 @@ async function mount(page, mode = 'normal') {
     await tile.decode();
     // Preserve the production view/sentinel/SM, but never start any services.
     sessStartL5Clients = () => {};
-    QFReconnect = () => ({issue:async()=>{}, stop(){}, start(){this.state='reconnecting';}});
+    if (mode === 'network') {
+      const controller = QFReconnect;
+      QFReconnect = opts => controller({...opts,fetchFn:async()=>({status:404})});
+    } else QFReconnect = () => ({issue:async()=>{}, stop(){}, start(){this.state='reconnecting';}});
     Object.assign(Sess, {frame:f, state:'connecting', name:'fixture', nodeid:'fixture', vm:11,
       sm:QFSessionSM({now:performance.now()}), t0:performance.now(), maskCode:''});
     w.currentNode = {_id:'node//fixture'};
@@ -220,4 +227,247 @@ test('observer handoff, teardown and invalid input records stay conservative', a
     teardownSession();
     return fixture.w.desktop.m.onPreDrawImage === fixture.callback;
   })).toBe(true);
+});
+
+// Synthetic, local-only MeshCentral-shaped UI. All domain methods below are
+// counters or focus targets; no real external server, clipboard or keys.
+const toolsPanel='#qfDesktopTools', openTools='[data-act="settings"]';
+const action = name => '[data-desktop-action="'+name+'"]';
+async function setupTools(page) {
+  await mount(page,'tools');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>{
+    const {w,doc}=fixture;
+    fixture.calls=[];
+    Object.assign(QF_PRE,{frame:Sess.frame,owner:S.user,nodeid:'fixture'});
+    Object.assign(Sess,{adopted:true,effVm:11,identityCheck:'match'});
+    Object.assign(w,{userinfo:{_id:'user//fixture-user',name:S.user},meshes:{m:{}},features2:0,desktopsettings:{autoclipboard:false},
+      GetNodeRights:()=>8,deskSendKeys:()=>fixture.calls.push('unexpected-key'),
+      showDeskClip:()=>fixture.calls.push('open-blank-dialog'),showDesktopSettings:()=>{
+        fixture.calls.push('open-settings');w.xxdialogMode=7;doc.querySelector('#d7bitmapscaling').hidden=false;
+      }});
+    Object.assign(w.currentNode,{meshid:'m',conn:1,agent:{id:4}});
+    w.desktop.contype=1;
+    Object.assign(w.desktop.m,{
+      displays:{1:'one',2:'two',65535:'all'},selectedDisplay:1,
+      SetDisplay:id=>fixture.calls.push(['select',id]),GetDisplayNumbers:()=>fixture.calls.push('readback'),
+      SendCompressionLevel:()=>fixture.calls.push('unexpected-encoder-write')
+    });
+    doc.body.insertAdjacentHTML('beforeend',
+      '<span id="DeskMonitorSelectionSpan"><span id="DeskMonitorSelectionX1">1</span><span id="DeskMonitorSelectionX2">2</span><span id="DeskMonitorSelectionX65535">all</span></span>'+
+      '<select id="deskkeys"><option>test</option></select><button id="DeskWD">Send</button><button id="DeskClip">Clipboard</button>'+
+      '<button id="deskActionsSettings">Settings</button><select id="d7bitmapscaling" hidden><option>1024</option><option>768</option><option>512</option></select>');
+    Object.defineProperty(w.navigator,'clipboard',{value:{
+      readText:()=>fixture.calls.push('unexpected-read'),writeText:()=>fixture.calls.push('unexpected-write')}});
+    fixture.paint();
+  });
+  await tick(page,2);
+  await healthy(page);
+  await page.locator(openTools).click();
+  await expect(page.locator(action('monitor'))).toBeDisabled();
+  await expect(page.locator(action('combo'))).toBeEnabled({timeout:1500});
+}
+test('manual tools: monitor options are engine-owned; changing selection and a script click do nothing',async({page})=>{
+  await setupTools(page);
+  await expect(page.locator('[data-display-info]')).toContainText('640 × 360');
+  await expect(page.locator('[data-display-info]')).toContainText('远端系统分辨率与 DPI 未上报');
+  await page.locator('[data-monitor-choice]').selectOption('2');
+  await page.locator(action('monitor')).evaluate(el=>el.click());
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([]);
+  await page.locator(action('monitor')).click();
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2],'readback']);
+  await expect(page.locator(action('monitor'))).toBeDisabled();
+  await expect(page.locator('[data-tool-feedback]')).toContainText('等待显示器回读');
+  await page.evaluate(()=>{fixture.w.desktop.m.selectedDisplay=2;});
+  await tick(page);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('等待显示器回读');
+  await page.evaluate(()=>{const m=fixture.w.desktop.m; m.displays={...m.displays};});
+  await tick(page);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('引擎报告已选显示器 2');
+  await page.locator('[data-monitor-choice]').selectOption('65535');
+  await page.locator(action('monitor')).click();
+  await page.clock.runFor(6200);
+  await expect(page.locator('[data-tool-feedback]')).toContainText('未收到');
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([['select',2],'readback',['select',65535],'readback']);
+});
+test('manual tools: input and combination keys hand focus to the original controls; clipboard is an empty dialog only',async({page})=>{
+  await setupTools(page);
+  for (const [name,id] of [['input','DeskControl'],['combo','deskkeys']]) {
+    await page.locator(action(name)).click();
+    expect(await page.evaluate(()=>fixture.doc.activeElement.id)).toBe(id);
+    await page.locator(openTools).click();
+  }
+  await page.locator(action('clip')).click();
+  expect(await page.evaluate(()=>fixture.calls)).toEqual(['open-blank-dialog']);
+});
+test('manual tools: video scaling only stages the existing dialog; never claims OS resolution',async({page})=>{
+  await setupTools(page);
+  await page.locator('[data-stream-choice]').selectOption('768');
+  await page.locator(action('scale')).click();
+  expect(await page.evaluate(()=>[fixture.calls,fixture.doc.querySelector('#d7bitmapscaling').value,
+      fixture.w.xxdialogMode,fixture.doc.activeElement.id])).toEqual([['open-settings'],'768',7,'d7bitmapscaling']);
+});
+test('manual tools: asymmetric clipboard policy and native availability remain authoritative',async({page})=>{
+  await setupTools(page);
+  for(const conf of ['both-blocked','no-agent-clipboard','automatic','hidden','disabled','missing']) {
+    await page.evaluate(kind=>{
+      const {w,doc}=fixture;
+      w.features2=kind==='both-blocked'?0x1800:0;w.currentNode.agent.id=kind==='no-agent-clipboard'?11:4;
+      w.desktopsettings.autoclipboard=kind==='automatic';
+      const b=doc.getElementById('DeskClip');b.hidden=kind==='hidden';b.disabled=kind==='disabled';
+      if(kind==='missing') delete w.showDeskClip;
+    },conf);
+    await tick(page);
+    await expect(page.locator(action('clip'))).toBeDisabled();
+    await expect(page.locator(action('combo'))).toBeEnabled();
+  }
+  expect(await page.evaluate(()=>fixture.calls)).toEqual([]);
+});
+for (const reason of ['no-rights','view-only','restricted','unknown','stale-frame','wrong-node','wrong-owner','wrong-account',
+    'non-agent','disabled-input','wrong-grant','replaced-engine','wrong-url','duplicate-node','rebind','offline']) {
+  test('manual tools fail closed immediately before user action: '+reason,async({page})=>{
+    await setupTools(page);
+    await page.locator('[data-monitor-choice]').selectOption('2');
+    await page.evaluate(reason=>{
+      const {w,doc}=fixture;
+      switch(reason) {
+        case 'no-rights': w.GetNodeRights=()=>0;break;
+        case 'view-only': w.GetNodeRights=()=>8|256;break;
+        case 'restricted': w.GetNodeRights=()=>8|4096;break;
+        case 'unknown': delete w.GetNodeRights;break;
+        case 'stale-frame': QF_PRE.navGen++; break;
+        case 'wrong-node': w.currentNode._id='node//fixture-old';break;
+        case 'wrong-owner': w.userinfo.name='new-user';break;
+        case 'wrong-account': S.sessGen++;break;
+        case 'non-agent': w.desktop.contype=4;break;
+        case 'disabled-input': doc.getElementById('DeskControl').checked=false;break;
+        case 'wrong-grant': S.license.webEnabled=false;break;
+        case 'replaced-engine': w.desktop={...w.desktop};break;
+        case 'wrong-url': w.history.replaceState(null,'','/?node=fixture&qfm=frame');break;
+        case 'duplicate-node': w.history.replaceState(null,'','/console-engine/?node=fixture&node=other&qfm=frame');break;
+        case 'rebind': Sess.identityCheck='unknown';break;
+        case 'offline': doc.getElementById('deskstatus').textContent='Disconnected';break;
+      }
+    },reason);
+    await page.locator(action('monitor')).click();
+    expect(await page.evaluate(()=>fixture.calls)).toEqual([]);
+  });
+}
+for (const [width,height] of [[320,568],[667,320],[1024,768]]) {
+  test('manual tools: no horizontal overflow and 44px targets at '+width+'×'+height,async({page})=>{
+    await page.setViewportSize({width,height});await setupTools(page);
+    await page.evaluate(()=>document.documentElement.style.fontSize='24px');
+    const misses=await page.locator(toolsPanel).evaluate(p=>[p,...p.querySelectorAll('select,button,p,div')].filter(el=>
+      el.getClientRects().length && (el.scrollWidth>el.clientWidth+1 || el.matches('button,select')&&el.clientHeight<42 ||
+        el.getBoundingClientRect().right>innerWidth + 1)).map(el=>el.outerHTML.slice(0,120)));
+    expect(misses).toEqual([]);
+  });
+}
+async function offlineDesktop(page) {
+  await mount(page,'network');
+  await page.evaluate(()=>{
+    fixture.links=0;fixture.w.connectDesktop=()=>fixture.links++;fixture.paint();
+  });
+  await tick(page,2);await healthy(page);
+  await page.context().setOffline(true);
+  await page.waitForFunction(()=>navigator.onLine===false,null,{polling:50,timeout:2000});
+  await tick(page,1);
+  expect(await page.evaluate(()=>[Sess.state,Sess.frame.inert,Sess.reconnectCtl.attempts])).toEqual(['lost',true,0]);
+}
+test('browser transport: real offline/online without a fresh paint cannot recover the old surface',async({page})=>{
+  await offlineDesktop(page);
+  await page.clock.runFor(11000);
+  expect(await page.evaluate(()=>[Sess.reconnectCtl.attempts,fixture.links])).toEqual([0,0]);
+  await page.context().setOffline(false);
+  await page.clock.runFor(2500);
+  expect(await page.evaluate(()=>[Sess.state,Sess.frame.inert])).toEqual(['lost',true]);
+  await page.evaluate(()=>fixture.paint());await page.clock.runFor(1800);
+  await healthy(page);
+  expect(await page.evaluate(()=>[Sess.recovery,fixture.links])).toEqual([null,0]);
+});
+test('browser transport: cancel remains reachable and is terminal through return of network',async({page})=>{
+  await page.setViewportSize({width:320,height:568});await offlineDesktop(page);
+  const button=page.locator('[data-act="reconnect-cancel"]');
+  await expect(button).toBeVisible();await button.click({timeout:2000});
+  await expect(page.locator('#qfMaskT')).toHaveText('已取消重连');
+  await page.context().setOffline(false);
+  await page.clock.runFor(25000);
+  expect(await page.evaluate(()=>[Sess.state,Sess.frame.inert,fixture.links,Sess.reconnectCtl])).toEqual(['failed',true,0,null]);
+  await expect(page.locator('[data-act=retry]')).toBeVisible();
+});
+test('browser transport: confirmed offline waits are bounded; exit never reconnects',async({page})=>{
+  await offlineDesktop(page);await page.clock.runFor(61500);
+  expect(await page.evaluate(()=>[Sess.state,Sess.reconnectCtl,fixture.links])).toEqual(['failed',null,0]);
+  await page.evaluate(()=>teardownSession());await page.context().setOffline(false);
+  await page.clock.runFor(10000);
+  expect(await page.evaluate(()=>[Sess.state,fixture.links])).toEqual(['idle',0]);
+});
+
+// Exercise the exact Dart-embedded detector and click guard. This is a
+// cross-client DOM contract check, not an Android native WebView run.
+test('browser transport: Android host cannot reopen a declined or cancelled Web recovery',async({page})=>{
+  const {readFileSync}=await import('node:fs');
+  const dart=readFileSync(new URL('../../../android-app/lib/core/watchdog_core.dart',import.meta.url),'utf8');
+  const script=name=>dart.split("const String "+name+" = r'''")[1].split("'''")[0];
+  await offlineDesktop(page);
+  const sample=async()=>[await page.evaluate(script('kDetectJs')),await page.evaluate(script('kClickJs'))];
+  await expect(page.locator('#qfViewer')).toHaveAttribute('data-qf-recovery','web');
+  expect(await sample()).toEqual(['unknown',false]);
+  await page.locator('[data-act=reconnect-cancel]').click();
+  await expect(page.locator('#qfViewer')).toHaveAttribute('data-qf-recovery','manual');
+  expect(await sample()).toEqual(['unknown',false]);
+  await page.evaluate(()=>document.querySelector('[data-act=retry]').click());
+  await expect(page.locator('#qfMaskT')).toHaveText('已取消重连');
+  await page.context().setOffline(false);
+  await page.clock.runFor(10000);
+  expect(await page.evaluate(()=>[Sess.state,Sess.frame.inert,fixture.links])).toEqual(['failed',true,0]);
+});
+
+test('loopback TCP: actual stream interruption, one bounded reconnect, a new draw and no auto-replay',async({page})=>{
+  const {createServer}=await import('node:http');
+  // Test-only transport and renderer. A real local TCP connection is torn
+  // down; the OS network adapter and a real remote host are never touched.
+  let stream, requests=0;
+  const server=createServer((req,res)=>{
+    if (req.method!=='GET' || req.url!=='/sample') {res.writeHead(404);res.end();return;}
+    requests++;stream=res;
+    res.writeHead(200,{'X-Content-Type-Options':'nosniff','Content-Type':'text/plain','Cache-Control':'no-store'});
+    res.write('connected');
+  });
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  try {
+    const url='http://127.0.0.1:'+server.address().port+'/sample';
+    await mount(page,'network',new URL(url).origin);
+    await page.route(url,r=>r.continue());
+    await page.evaluate(url=>{
+      const output=fixture.doc.getElementById('deskstatus');
+      fixture.links=0;fixture.receipts=0;
+      async function open() {
+        try {
+          const response=await fetch(url);
+          if (!response.ok) throw Error('local transport unavailable');
+          const reader=response.body.getReader();
+          if (!(await reader.read()).done) { output.textContent='Connected'; fixture.receipts++; }
+          while (!(await reader.read()).done) { /* drain until test interrupts */ }
+        } catch {} finally { output.textContent='Disconnected'; }
+      }
+      fixture.w.connectDesktop=()=>{fixture.links++;void open();};
+      void open();
+    },url);
+    await expect.poll(()=>page.evaluate(()=>fixture.receipts)).toBe(1);
+    await page.evaluate(()=>fixture.paint());await tick(page,2);await healthy(page);
+    expect(requests).toBe(1);stream.destroy();
+    await expect.poll(()=>page.evaluate(()=>fixture.doc.querySelector('#deskstatus').textContent)).toBe('Disconnected');
+    await tick(page);
+    await expect.poll(()=>page.evaluate(()=>fixture.receipts)).toBe(2);
+    await tick(page,2);await pending(page);
+    expect(requests).toBe(2);
+    await page.evaluate(()=>fixture.paint());await tick(page,2);await healthy(page);
+    await page.clock.runFor(16000);
+    expect(await page.evaluate(()=>[fixture.links,Sess.recovery])).toEqual([1,null]);
+    expect(requests).toBe(2);
+    await page.evaluate(()=>teardownSession());
+  } finally {
+    stream?.destroy();server.closeAllConnections();await new Promise(done=>server.close(done));
+  }
 });

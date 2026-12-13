@@ -32,5 +32,14 @@
   "net.timeout": "Request timed out",
   "net.unavailable": "Network temporarily unavailable",
   "menu.close": "Close main menu",
+  "empty.active": "Active",
+  "empty.inactive": "Not activated",
+  "empty.last": "Last session device",
+  "empty.local": "Local ID",
+  "empty.noLocal": "— (local ID unavailable)",
+  "empty.license": "License",
+  "empty.deviceNote": "Devices assigned by the site owner or shared by friends appear here after the host is installed and online.",
+  "empty.buy": "Buy a key",
+  "empty.reload": "Reload",
   "menu.open": "Open main menu"
 }

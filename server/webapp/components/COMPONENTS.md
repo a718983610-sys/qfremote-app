@@ -34,8 +34,8 @@
 | 名称 | props | 层 |
 |---|---|---|
 | `button` | `label, kind(primary/grey/ghost/danger), size(sm), icon, ariaLabel, attrs` | ui |
-| `empty-state` | `title, sub, actions[{label, go, kind}]` | ui |
-| `stat-card` | `icon, label, value, sub` | ui |
+| `empty-state` | `title, sub?, evidence?[{icon, label, value}], note?, actions?[{label, go 或 attrs, kind}]` | ui |
+| `stat-card` | `icon, label, value, sub；多项模式 heading, metrics[{label,value,valueId?}], note?` | ui |
 | `reconnect-strip` | `attempt, max, state`（文案走 `t()`） | ui |
 | `app-shell` | —（返回 live 壳结构） | layouts |
 
@@ -45,3 +45,10 @@
 - 沙箱内未跑 `storybook dev` 服务（重型安装，见证据说明）；视觉验收由
   Playwright 画廊（`components.spec.mjs`）覆盖：每个故事在 390／820／1440／
   1920 四视口 × 浅／深双主题下渲染截图，存 `tests/test-results/gallery/`。
+
+## 五、实际消费与例外
+
+- 首页 / 设备：将本机可证信息以结构化字段传给空态；不注入 HTML，不把未知状态冒充空列表。空态按钮复用注册表中的 button。
+- 文件 / 好友 / 论坛 / 订单 / 积分 / 个人页与管理页：标准空态通过注册表出图。按钮只描述导航或回调标记；取数、权限及事件仍归业务视图。重试与空列表分别渲染。
+- 积分与站长概览：同一 StatCard 支持指标组，数值 0 显示为 0，缺值显示为 —；未知原因文案由调用方保留。
+- 不在 schema 层反调 UI 注册表。原 stateBox（底层故障）、需要二次确认的危险按钮、带媒体或特殊交互的消息与远程会话保持原入口，未宣称全部页面已经迁完。

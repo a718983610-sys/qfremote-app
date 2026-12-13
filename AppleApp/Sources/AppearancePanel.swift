@@ -81,15 +81,21 @@ struct AppearancePanel: View {
             }
             Divider()
             if isPro && currentTier == .pro {
-                Toggle("曜石强调色", isOn: Binding(
-                    get: { appearance.wantsObsidian },
-                    set: { appearance.settings.setObsidian($0, tier: currentTier) }
-                ))
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("appearance.obsidian")
-                Text("更改应用强调色和部分导航图标的样式，不改变明暗模式。")
-                    .font(.footnote)
-                    .foregroundStyle(Color.qf(.textSecondary))
+                VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                    Toggle(isOn: Binding(
+                        get: { appearance.wantsObsidian },
+                        set: { appearance.settings.setObsidian($0, tier: currentTier) }
+                    )) {
+                        Text("曜石强调色")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("appearance.obsidian")
+                    Text("更改应用强调色、选中边框和部分导航图标的样式，不改变明暗模式。")
+                        .font(.footnote)
+                        .foregroundStyle(Color.qf(.textSecondary))
+                }
+                .panelCard(selected: appearance.wantsObsidian)
             } else {
                 Label("曜石强调色需要已核验的 Pro 权益。", systemImage: "lock")
                     .font(.footnote)

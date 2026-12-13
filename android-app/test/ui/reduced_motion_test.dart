@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/ui/reduced_motion.dart';
 import 'package:qfremote/ui/theme.dart';
+import 'package:qfremote/ui/toolbar.dart';
 
 /// 六项定夺⑤ Reduced motion 原生层接线测试（2026-11-14）。
 /// 信号源：MediaQuery.disableAnimations（系统“移除动画”经 WidgetsApp
@@ -30,7 +31,7 @@ void main() {
         Builder(builder: (context) {
           sawReduced = QfMotion.isReducedMotion(context);
           sawDuration =
-              QfMotion.resolve(context, QfMotion.medium);
+              QfMotion.resolve(context, QfMotion.d2);
           return const SizedBox();
         }),
         disableAnimations: true,
@@ -42,13 +43,13 @@ void main() {
         Builder(builder: (context) {
           sawReduced = QfMotion.isReducedMotion(context);
           sawDuration =
-              QfMotion.resolve(context, QfMotion.medium);
+              QfMotion.resolve(context, QfMotion.d2);
           return const SizedBox();
         }),
         disableAnimations: false,
       ));
       expect(sawReduced, isFalse);
-      expect(sawDuration, QfMotion.medium);
+      expect(sawDuration, QfMotion.d2);
     });
   });
 
@@ -166,6 +167,125 @@ void main() {
         0.3,
       );
     });
+  });
+
+  testWidgets('加载减动切换停止循环，静态图形不向读屏报告虚假百分比', (t) async {
+    await t.pumpWidget(wrap(
+      const QfLoadingIndicator(),
+      disableAnimations: false,
+    ));
+    final rotation = t.widget<RotationTransition>(find.descendant(
+      of: find.byType(QfLoadingIndicator),
+      matching: find.byType(RotationTransition),
+    ));
+    final controller = rotation.turns as AnimationController;
+    expect(controller.isAnimating, isTrue);
+    void checkIndeterminate() {
+      final data = t.getSemantics(find.bySemanticsLabel('正在加载')).getSemanticsData();
+      expect(data.value, isEmpty);
+    }
+    checkIndeterminate();
+    await t.pumpWidget(wrap(
+      const QfLoadingIndicator(),
+      disableAnimations: true,
+    ));
+    expect(controller.isAnimating, isFalse);
+    checkIndeterminate();
+    await t.pumpWidget(wrap(
+      const QfLoadingIndicator(),
+      disableAnimations: false,
+    ));
+    expect(controller.isAnimating, isTrue);
+    await t.pumpWidget(wrap(
+      const QfLoadingBar(),
+      disableAnimations: true,
+    ));
+    checkIndeterminate();
+    await t.pumpWidget(wrap(
+      const QfLoadingBar(value: .31),
+      disableAnimations: true,
+    ));
+    expect(find.bySemanticsLabel('正在加载'), findsNothing);
+    expect(t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, .31);
+  });
+
+  testWidgets('会员抽屉进退 D5/D3，减动时不滑入滑出', (t) async {
+    for (final reduced in [false, true]) {
+      Duration? open;
+      Duration? close;
+      await t.pumpWidget(wrap(
+        Builder(builder: (context) => TextButton(
+          onPressed: () {
+            unawaited(showQfBottomSheet<void>(
+              context: context,
+              palette: const QfPalette(QfThemeMode.light),
+              title: '会员权益',
+              showCloseButton: true,
+              builder: (ctx) {
+                final route = ModalRoute.of(ctx)!;
+                open = route.transitionDuration;
+                close = route.reverseTransitionDuration;
+                return const Text('权益说明');
+              },
+            ));
+          },
+          child: const Text('打开'),
+        )),
+        disableAnimations: reduced,
+      ));
+      await t.tap(find.text('打开'));
+      await t.pumpAndSettle();
+      expect(find.text('权益说明'), findsOneWidget);
+      expect(open, reduced ? Duration.zero : QfMotion.d5);
+      expect(close, reduced ? Duration.zero : QfMotion.d3);
+      await t.tap(find.byType(CloseButton));
+      await t.pumpAndSettle();
+      expect(find.text('权益说明'), findsNothing);
+    }
+  });
+
+  testWidgets('重连行 22 是下限；窄屏大字允许换行，减动与隐藏不残留', (t) async {
+    const palette = QfPalette(QfThemeMode.dark, catalogId: 'pro-black-gold');
+    const text = '连接断开，正在重连…';
+    final line = find.byType(WatchdogStatusLine);
+    final animation = find.descendant(of: line, matching: find.byType(AnimatedSize));
+    Future<void> show(bool visible, bool reduced) async {
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: MediaQuery(
+            data: MediaQueryData(
+              textScaler: TextScaler.linear(2.5),
+              disableAnimations: reduced,
+            ),
+            child: SizedBox(
+              width: 158,
+              child: WatchdogStatusLine(visible: visible, palette: palette),
+            ),
+          ),
+        ),
+      ));
+    }
+    await show(true, false);
+    expect(t.widget<AnimatedSize>(animation).duration, QfMotion.d3);
+    expect(t.getSize(line).height, greaterThan(22));
+    expect(t.getRect(line).bottom, greaterThanOrEqualTo(t.getRect(find.text(text)).bottom));
+    expect(t.widget<Text>(find.text(text)).style!.color, palette.onCard);
+    await show(false, false);
+    expect(find.text(text), findsNothing);
+    expect(t.widget<AnimatedSize>(animation).duration, QfMotion.d1);
+    await t.pumpAndSettle();
+    expect(t.getSize(line).height, 0);
+    await show(true, true);
+    // 不依赖 pumpAndSettle：减动首帧即到位，无尺寸控制器，无遗留提示。
+    expect(animation, findsNothing);
+    expect(t.getSize(line).height, greaterThan(22));
+    expect(t.getRect(line).bottom, greaterThanOrEqualTo(t.getRect(find.text(text)).bottom));
+    expect(t.takeException(), isNull);
+    await show(false, true);
+    expect(animation, findsNothing);
+    expect(find.text(text), findsNothing);
+    expect(t.getSize(line).height, 0);
+    expect(t.takeException(), isNull);
   });
 
   group('showQfDialog（对话框）', () {

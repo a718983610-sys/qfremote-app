@@ -19,9 +19,9 @@ abstract final class QfRadius {
 }
 
 abstract final class QfDuration {
-  static const Duration fast = Duration(milliseconds: QfDesignTokens.coreDurationFastMs);
-  static const Duration normal = Duration(milliseconds: QfDesignTokens.coreDurationNormalMs);
-  static const Duration slow = Duration(milliseconds: QfDesignTokens.coreDurationSlowMs);
+  static const Duration fast = Duration(milliseconds: QfDesignTokens.d1Ms);
+  static const Duration normal = Duration(milliseconds: QfDesignTokens.d3Ms);
+  static const Duration slow = Duration(milliseconds: QfDesignTokens.d5Ms);
 }
 
 /// 字号档（跟随系统字号缩放，业务代码只取档位，不写具体数字）。

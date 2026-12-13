@@ -32,5 +32,14 @@
   "net.timeout": "请求超时",
   "net.unavailable": "网络暂时不可用",
   "menu.close": "关闭主菜单",
+  "empty.active": "已激活",
+  "empty.inactive": "未激活",
+  "empty.last": "最近会话设备",
+  "empty.local": "本机 ID",
+  "empty.noLocal": "—（无本机标识接口）",
+  "empty.license": "许可",
+  "empty.deviceNote": "设备由站长分配或好友共享；被控端安装并上线后会出现在这里。",
+  "empty.buy": "购买密钥",
+  "empty.reload": "重新加载",
   "menu.open": "打开主菜单"
 }

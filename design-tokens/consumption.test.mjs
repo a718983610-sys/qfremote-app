@@ -45,7 +45,11 @@ test('Android production QfPalette/QfScale/core aliases import and consume gener
   }
   const core = load('android-app/lib/app/design_tokens.dart');
   assert.match(core,/import '\.\.\/ui\/generated_tokens\.dart'/);
-  assert.match(core,/coreDurationNormalMs/);
+  for (const [alias, level] of [['fast', 'd1'], ['normal', 'd3'], ['slow', 'd5']]) {
+    assert.ok(core.includes(`static const Duration ${alias} = Duration(milliseconds: QfDesignTokens.${level}Ms);`));
+  }
+  assert.equal(Object.keys(t.android).some(key => key.startsWith('coreDuration')), false);
+  assert.doesNotMatch(theme, /static const Duration (press|focus|fast|hover|medium|view|enter) = Duration\(milliseconds: \d+\)/);
   assert.match(theme,/buttonVisualHeight = QfDesignTokens\.buttonVisualHeight/);
   assert.match(theme,/minTouch = QfDesignTokens\.minTouch/);
   assert.equal(t.android.buttonVisualHeight,40);
@@ -68,4 +72,58 @@ test('published theme catalog resolves to canonical standard and approved existi
 test('Apple applies the shared contrast-safe Pro tint, without a second RGB literal', () => {
   const app = load('AppleApp/Sources/QFRemoteAppleApp.swift');
   assert.match(app,/\.tint\(obsidian \? Color\.qf\(\.obsidianAccent\) : Color\.qf\(\.brand\)\)/);
+});
+
+test('Android source wiring: account-selected catalog reaches Material and fallback widgets', () => {
+  const app = load('android-app/lib/main.dart');
+  const host = load('android-app/lib/ui/themed_app.dart');
+  const theme = load('android-app/lib/ui/theme.dart');
+  const widgets = load('android-app/lib/ui/core/widgets.dart');
+  assert.match(app, /_qfTheme\.value\s*=\s*\(mode: v, catalogId: _appearance\.themeId\)/);
+  assert.match(app, /QfThemedApp\(selection: _qfTheme,/);
+  assert.match(host, /ValueListenableBuilder<QfThemeSelection>/);
+  assert.match(host, /isDark \? choice\.catalogId : 'classic'/);
+  assert.match(host, /isDark \? 'classic' : choice\.catalogId/);
+  assert.match(host, /themeAnimationStyle: AnimationStyle\.noAnimation/);
+  assert.match(theme, /extensions: \[p\]/);
+  assert.match(theme, /theme\.extension<QfPalette>\(\)/);
+  assert.equal(widgets.match(/QfPalette\.of\(context\)/g)?.length, 4);
+  assert.doesNotMatch(widgets, /_modeOf\(/);
+});
+
+test('Apple source wiring: both file-action groups share the adaptive layout and selection respects Reduce Motion', () => {
+  const panels = load('AppleApp/Sources/RootNavigation.swift');
+  const files = load('AppleApp/Sources/SystemIntegrationPanel.swift');
+  const settings = load('AppleApp/Sources/AppearancePanel.swift');
+  const pad = load('AppleApp/Sources/PadProfessionalWorkspace.swift');
+  assert.equal(files.match(/PanelActions\s*\{/g)?.length, 2);
+  assert.doesNotMatch(files, /func actionLayout/);
+  assert.match(panels, /struct PanelActions[\s\S]+dynamicTypeSize\.isAccessibilitySize[\s\S]+ViewThatFits\(in: \.horizontal\)/);
+  assert.match(panels, /shape\.strokeBorder\(\.tint, lineWidth: 2\)/);
+  assert.match(panels, /QFDesignTokens\.d2Ms/);
+  assert.match(panels, /\.animation\(reduceMotion \? nil : fade, value: selected\)/);
+  assert.match(settings, /if isPro && currentTier == \.pro[\s\S]+\.panelCard\(selected: appearance\.wantsObsidian\)/);
+  assert.match(pad, /\.panelCard\(selected: focus == slot && verifiedPro\)/);
+});
+
+test('native accents keep text contrast on page, card and selected controls', () => {
+  const luminance = hex => {
+    const [r, g, b] = hex.slice(1).match(/../g).map(s => parseInt(s, 16) / 255)
+      .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b;
+  };
+  const check = (fore, back) => {
+    const pair = [fore, back].map(luminance).sort((a, b) => a - b);
+    assert.ok((pair[1] + .05) / (pair[0] + .05) >= 4.5, fore + ' on ' + back);
+  };
+  const palettes = JSON.parse(load('server/ext/theme-palettes.generated.json'));
+  for (const [id, p] of Object.entries(palettes)) {
+    check(p.accent, p.bg);
+    check(p.accent, p.surface);
+    check(p.accent, t.catalog[id].mode === 'dark' ? '#000000' : '#ffffff');
+  }
+  for (const mode of ['dark', 'light']) {
+    check(t.color.obsidianAccent[mode], t.color.surface0[mode]);
+    check(t.color.obsidianAccent[mode], t.color.surface1[mode]);
+  }
 });

@@ -687,6 +687,15 @@ const QF_I18N_ZH = {
   'net.timeout': '请求超时',
   'net.unavailable': '网络暂时不可用',
   'menu.close': '关闭主菜单',
+  'empty.active': '已激活',
+  'empty.inactive': '未激活',
+  'empty.last': '最近会话设备',
+  'empty.local': '本机 ID',
+  'empty.noLocal': '—（无本机标识接口）',
+  'empty.license': '许可',
+  'empty.deviceNote': '设备由站长分配或好友共享；被控端安装并上线后会出现在这里。',
+  'empty.buy': '购买密钥',
+  'empty.reload': '重新加载',
   'menu.open': '打开主菜单',
 
   'reconnect.attempt': '连接中断，正在重连（第 {n} 次 / 共 {max} 次）',
@@ -1217,79 +1226,121 @@ function QFReconnect(opts) {
       if (r.json && typeof r.json === 'object') return String(r.json.code || r.json.error || '');
       return '';
     },
-    async issue() {
+    _issuePending: null,
+    issue() {
+      if (rc._stopped) return Promise.resolve(null);
+      if (rc._issuePending) return rc._issuePending;
+      rc._issuePending = rc._issue().finally(() => { rc._issuePending = null; });
+      return rc._issuePending;
+    },
+    async _issue() {
       let r;
       try {
         r = await fetchFn('/api/lea/v1/reconnect/issue', { method: 'POST', json: { device_id: rc.deviceId, session_id: rc.sessionId } });
       } catch (e) { return null; }
-      if (!r) return null;
+      if (!r || rc._stopped) return null;
       if (r.status === 404) { rc.endpointMissing = true; rc.ticket = null; return null; }
-      if (r.status === 200 && r.json) {
+      if (r.status === 200) {
         const v = validateReconnectTicket(r.json);
-        if (v.ok) { rc.ticket = r.json; rc.endpointMissing = false; return rc.ticket; }
+        if (v.ok && r.json.device_id === rc.deviceId && r.json.session_id === rc.sessionId &&
+            (!opts.account || r.json.account_id === opts.account)) {
+          rc.ticket = r.json; rc.endpointMissing = false; rc.lastError = ''; return rc.ticket;
+        }
         rc.lastError = 'QFR_TICKET_INVALID';
         return null;
       }
       const code = rc._codeOf(r);
       if (qfIsCredentialFailure(code)) rc.lastError = code;
+      else if ([401,403,409].includes(r.status)) rc.lastError = 'QFR_TICKET_INVALID';
       return null;
     },
     async resume() {
-      if (!rc.ticket) return { ok: false, code: 'QFR_TICKET_INVALID', reason: 'no-ticket' };
+      const ticket = rc.ticket;
+      if (!ticket || rc._stopped) return { ok: false, code: 'QFR_TICKET_INVALID', reason: 'no-ticket' };
       let r;
       try {
-        r = await fetchFn('/api/lea/v1/reconnect/resume', { method: 'POST', json: rc.ticket });
+        r = await fetchFn('/api/lea/v1/reconnect/resume', { method: 'POST', json: ticket });
       } catch (e) {
         return { ok: false, code: 'NETWORK', network: true };
       }
       if (!r) return { ok: false, code: 'NETWORK', network: true };
-      if (r.status === 200 && r.json && r.json.ok) {
-        rc.ticket = null; // 单次性：验过即消费，客户端同样丢弃
+      if (r.status === 200) {
+        const body = r.json;
+        if (rc._stopped || rc.ticket !== ticket || body?.ok !== true ||
+            body.session_id !== ticket.session_id || body.device_id !== ticket.device_id ||
+            body.binding_epoch !== ticket.binding_epoch || body.grant_epoch !== ticket.grant_epoch) {
+          return { ok: false, credential: true, code: 'QFR_TICKET_INVALID' };
+        }
+        rc.ticket = null; // One use. This confirms admission only, never recovery of the desktop.
         return { ok: true };
       }
       if (r.status === 404) { rc.endpointMissing = true; return { ok: false, code: 'QFR_TICKET_INVALID', reason: 'endpoint-missing', endpointMissing: true }; }
       const code = rc._codeOf(r) || ('HTTP_' + r.status);
       const network = (r.status === 0 || r.status === 502 || r.status === 503 || !!r.networkError);
-      return { ok: false, code, credential: qfIsCredentialFailure(code), network };
+      return { ok: false, code, credential: qfIsCredentialFailure(code) || [401,403,409].includes(r.status), network };
     },
     start(handlers) {
+      if (rc.state !== 'idle') return rc;
       rc._handlers = handlers || {};
-      rc._stopped = false;
       rc.state = 'reconnecting';
-      rc.inputBlocked = true; // 重连期间所有输入事件短路丢弃，不缓存、不补发
+      rc.inputBlocked = true;
       rc.attempts = 0;
       rc._tick();
       return rc;
     },
+    _later(ms) {
+      if (!rc._stopped && rc._timer == null) {
+        rc._timer = sched.setTimeout(() => { rc._timer = null; rc._tick(); }, ms);
+      }
+    },
+    _canAttempt() {
+      if (rc._stopped) return false;
+      if (typeof rc._handlers.canAttempt !== 'function') return true;
+      try { return rc._handlers.canAttempt() === true; } catch (e) { return false; }
+    },
     async _tick() {
       if (rc._stopped) return;
+      if (rc._issuePending) await rc._issuePending;
+      if (rc._stopped) return;
+      if (qfIsCredentialFailure(rc.lastError)) { rc.stop('credential', rc.lastError); return; }
+      if (rc.attempts >= rc.maxAttempts) { rc.stop('exhausted', ''); return; }
+      // Don't spend all five tries on a confirmed offline network. The host
+      // owns the total time limit and can cancel even while offline.
+      if (!rc._canAttempt()) { rc._later(1000); return; }
       rc.attempts++;
-      try { if (typeof rc._handlers.onAttempt === 'function') rc._handlers.onAttempt(rc.attempts, rc.maxAttempts); } catch (e) {}
-      let restored = false;
+      try { rc._handlers.onAttempt?.(rc.attempts, rc.maxAttempts); } catch (e) {}
+      if (rc._stopped) return;
+      let accepted = false;
       if (rc.ticket) {
         const res = await rc.resume();
         if (rc._stopped) return;
-        if (res.ok) restored = true;
+        if (res.ok) accepted = true;
         else if (res.credential) { rc.stop('credential', res.code); return; }
-        else if (res.endpointMissing) { rc.ticket = null; /* 端点未实现：落到 legacy 路径 */ }
-        // 纯网络失败：继续走 legacy 尝试（同一计次内不另算一次）
+        else if (res.endpointMissing) rc.ticket = null;
+        else { rc._later(rc.intervalMs); return; }
       }
-      if (!restored) {
+      if (!rc._canAttempt()) { rc._later(rc.intervalMs); return; }
+      const surfaceGated = typeof rc._handlers.onResumeAccepted === 'function';
+      if (accepted) {
+        if (!surfaceGated) { rc._restored(); return; } // protocol-only consumer
+        try { rc._handlers.onResumeAccepted(); } catch (e) {}
+      } else {
         let legacyOk = false;
         try {
-          const v = (typeof rc._handlers.onLegacyAttempt === 'function') ? rc._handlers.onLegacyAttempt() : false;
+          const v = rc._handlers.onLegacyAttempt?.();
           legacyOk = (v && typeof v.then === 'function') ? await v : !!v;
-        } catch (e) { legacyOk = false; }
+        } catch (e) {}
         if (rc._stopped) return;
-        if (legacyOk && typeof rc._handlers.onLegacyOk === 'function') {
+        if (legacyOk && !surfaceGated) {
           let done = false;
-          try { done = !!rc._handlers.onLegacyOk(); } catch (e) {}
-          if (done) restored = true;
+          try { done = rc._handlers.onLegacyOk?.() === true; } catch (e) {}
+          if (done) { rc._restored(); return; }
         }
       }
-      if (restored) { rc._restored(); return; }
-      if (rc.attempts >= rc.maxAttempts) { rc.stop('exhausted', ''); return; }
-      rc._timer = sched.setTimeout(() => { rc._timer = null; rc._tick(); }, rc.intervalMs);
+      // A click or 200 response may precede the first picture by seconds.
+      // The renderer sentinel alone releases a surface-gated controller.
+      if (!surfaceGated && rc.attempts >= rc.maxAttempts) { rc.stop('exhausted', ''); return; }
+      rc._later(rc.intervalMs);
     },
     _restored() {
       rc.state = 'restored';
@@ -1297,6 +1348,8 @@ function QFReconnect(opts) {
       try { if (typeof rc._handlers.onRestored === 'function') rc._handlers.onRestored(); } catch (e) {}
     },
     stop(reason, code) {
+      if (rc._stopped) return rc;
+      rc.ticket = null;
       if (rc._timer != null) { try { sched.clearTimeout(rc._timer); } catch (e) {} rc._timer = null; }
       rc._stopped = true;
       rc.state = 'stopped';

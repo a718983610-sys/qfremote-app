@@ -196,15 +196,17 @@ function bindRetry(container, fn) { const b = $('[data-retry]', container); if (
 function deviceEmptyHtml(title, sub) {
   let last = '—'; try { last = localStorage.getItem('qfLastSessionDevice') || '—'; } catch (e) {}
   const lic = S.license || {};
-  const licTxt = lic.hasKey ? esc((lic.planName || '已激活') + (lic.maskedKey ? ' · ' + lic.maskedKey : '')) : '未激活';
-  return `<div class="statebox ev-empty"><b>${esc(title)}</b><p>${esc(sub)}</p>
-    <div class="ev-list">
-      <div class="row"><span class="tile">${ic('monitor')}</span><span><b>最近会话设备</b><small>${esc(last)}</small></span></div>
-      <div class="row"><span class="tile">${ic('key')}</span><span><b>本机 ID</b><small>—（无本机标识接口）</small></span></div>
-      <div class="row"><span class="tile">${ic('shield')}</span><span><b>许可</b><small>${licTxt}</small></span></div>
-    </div>
-    <p class="ev-meta">设备由站长分配或好友共享；被控端安装并上线后会出现在这里。</p>
-    <div class="ev-actions"><button class="btn sm" data-go="purchase">购买密钥</button><button class="btn sm ghost" data-go="devices">重新加载</button></div></div>`;
+  const licTxt = lic.hasKey ? (lic.planName || t('empty.active')) + (lic.maskedKey ? ' · ' + lic.maskedKey : '') : t('empty.inactive');
+  return QFComponents.render('empty-state', {
+    title, sub,
+    evidence: [
+      {icon:'monitor', label:t('empty.last'), value:last},
+      {icon:'key', label:t('empty.local'), value:t('empty.noLocal')},
+      {icon:'shield', label:t('empty.license'), value:licTxt}
+    ],
+    note:t('empty.deviceNote'),
+    actions:[{label:t('empty.buy'), go:'purchase'}, {label:t('empty.reload'), go:'devices', kind:'ghost'}]
+  });
 }
 function netFail(container, retryFn, r) {
   const kind = r ? errKind(r) : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
@@ -641,17 +643,30 @@ QFComponents.register('button', {
 QFComponents.register('empty-state', {
   meta: { layer: 'ui', a11y: 'title in <b>, actions keyboard-reachable' },
   render(p) {
-    const actions = (p.actions || []).map((a) =>
-      `<button class="btn sm${a.kind === 'ghost' ? ' ghost' : ''}" data-go="${esc(a.go || '')}">${esc(a.label || '')}</button>`).join('');
-    return `<div class="statebox"><b>${esc(p.title || '')}</b><p>${esc(p.sub || '')}</p>${actions ? `<div class="ev-actions">${actions}</div>` : ''}</div>`;
+    const actions = (p.actions || []).map(a => QFComponents.render('button', {
+      size:'sm', kind:a.kind, label:a.label,
+      attrs:{...(a.go ? {'data-go':a.go} : a.attrs), type:'button'}
+    })).join('');
+    const rows = (p.evidence || []).map(item =>
+      `<div class="row"><span class="tile">${ic(item.icon || 'monitor')}</span><span><b>${esc(item.label)}</b><small>${esc(item.value ?? '—')}</small></span></div>`).join('');
+    return `<div class="statebox${rows ? ' ev-empty' : ''}"><b>${esc(p.title)}</b>${p.sub ? `<p>${esc(p.sub)}</p>` : ''}
+      ${rows ? `<div class="ev-list">${rows}</div>` : ''}
+      ${p.note ? `<p class="ev-meta">${esc(p.note)}</p>` : ''}
+      ${actions ? `<div class="ev-actions">${actions}</div>` : ''}</div>`;
   }
 });
 
-/* 数据卡（Grafana Stat 式小面板）：设备总览页的指标单元。 */
+/* Single tile or a group. Zero is a result; an unreported metric is not zero. */
 QFComponents.register('stat-card', {
-  meta: { layer: 'ui', a11y: 'value in <b>, unit in <small>' },
+  meta: { layer: 'ui', a11y: 'heading and adjacent value/label pairs in reading order' },
   render(p) {
-    return `<div class="card"><div class="stat"><span class="tile">${ic(p.icon || 'monitor')}</span><span><b>${esc(p.value || '')}</b><small>${esc(p.label || '')}${p.sub ? ' · ' + esc(p.sub) : ''}</small></span></div></div>`;
+    const body = Array.isArray(p.metrics)
+      ? p.metrics.map(m => {
+          const id = typeof m.valueId === 'string' && /^[a-z][\w-]*$/i.test(m.valueId) ? ` id="${esc(m.valueId)}"` : '';
+          return `<div><b${id}>${esc(m.value ?? '—')}</b><span>${esc(m.label)}</span></div>`;
+        }).join('')
+      : `<span class="tile">${ic(p.icon || 'monitor')}</span><div><b>${esc(p.value ?? '—')}</b><span>${esc(p.label)}${p.sub ? ' · ' + esc(p.sub) : ''}</span></div>`;
+    return `<div class="card">${p.heading ? `<h3>${esc(p.heading)}</h3>` : ''}<div class="stat">${body}</div>${p.note ? `<p class="text-sub fs-13 mt-10">${esc(p.note)}</p>` : ''}</div>`;
   }
 });
 

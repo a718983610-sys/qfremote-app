@@ -2002,3 +2002,26 @@
 @media(min-width:601px){
   #qfScrimConfirm .sv-sheet__f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* Explicitly re-enable the recovery strip over the inert frame. On narrow
+   screens the user must still be able to stop without reaching the desktop. */
+#qfViewer #qfStrip:not([hidden]){
+  pointer-events:auto; min-height:48px; height:auto; padding:var(--sp-2) var(--sp-4);
+  width:max-content; max-width:calc(100% - 2 * var(--float-x)); border-radius:var(--r-14)
+}
+#qfStrip .sv-strip__txt{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#qfStrip [data-act="reconnect-cancel"]{flex:none;min-height:44px;min-width:44px;padding-inline:var(--sp-3)}
+#qfDesktopTools[hidden],#qfDesktopTools [data-tool-feedback]:empty{display:none}
+#qfDesktopTools .sv-desk-row,#qfDesktopTools .sv-desk-tools{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
+  align-items:stretch;gap:var(--sp-3);margin-block:var(--sp-3)
+}
+#qfDesktopTools :is(select,button){
+  min-height:44px;height:auto;width:100%;min-width:0;overflow-wrap:anywhere;
+  padding:var(--sp-3);font:inherit
+}
+#qfDesktopTools select{
+  border:1px solid var(--inset-bg);color:var(--ink);background:var(--inset-bg);border-radius:var(--r-14)
+}
+#qfDesktopTools :disabled{opacity:.65;cursor:not-allowed}
+#qfDesktopTools .sv-sheet__sub{white-space:normal;overflow-wrap:anywhere}

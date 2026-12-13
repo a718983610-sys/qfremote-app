@@ -56,10 +56,10 @@ svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;str
 .acctmenu a{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-3);border-radius:var(--r);font-size:var(--fs-14);line-height:var(--lh-btn);color:var(--tx)}
 .acctmenu a:hover{background:var(--tint)}.acctmenu a.on{background:var(--hover);color:var(--tx);font-weight:600}.acctmenu a.red{color:var(--err)}
 /* ===== 抽屉 ===== */
-.drawer{position:fixed;left:0;top:0;bottom:0;width:min(300px,84vw);background:var(--chrome-bg);color:var(--tx);border-right:1px solid var(--line);padding:calc(22px + var(--safe-t)) 18px calc(18px + var(--safe-b));display:flex;flex-direction:column;overflow-y:auto;gap:var(--sp-1);z-index:var(--z-drawer);transform:translateX(-106%);transition:transform .22s ease,visibility 0s linear .22s;box-shadow:24px 0 48px var(--drawer-shadow);visibility:hidden}
-.drawer.open{transform:none;visibility:visible;transition:transform .22s ease}
-.dscrim{position:fixed;inset:0;background:var(--scrim);z-index:var(--z-scrim);opacity:0;visibility:hidden;transition:opacity .22s ease,visibility 0s linear .22s}
-.dscrim.on{opacity:1;visibility:visible;transition:opacity var(--d3) var(--e-c)}/* 返工补修：scrim 进入 .22s ease→D3=170ms/E-C（B §7，复审观察项顺手对齐） */
+.drawer{position:fixed;left:0;top:0;bottom:0;width:min(300px,84vw);background:var(--chrome-bg);color:var(--tx);border-right:1px solid var(--line);padding:calc(22px + var(--safe-t)) 18px calc(18px + var(--safe-b));display:flex;flex-direction:column;overflow-y:auto;gap:var(--sp-1);z-index:var(--z-drawer);box-shadow:24px 0 48px var(--drawer-shadow);visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.dscrim{position:fixed;inset:0;background:var(--scrim);z-index:var(--z-scrim);opacity:0;visibility:hidden}
+.dscrim.on{opacity:1;visibility:visible;transition:opacity var(--d3) var(--e-c)}
 /* ===== 抽屉打开态（2026-11-13 黑白化后：侧边＋顶栏走黑白品牌色 --brand；顶栏现常驻品牌色，本块其余规则与顶栏基规则一致、保留作抽屉打开态显式兜底；body.drawer-open 由 setDrawer() 挂载） ===== */
 body.drawer-open .top{background:var(--chrome-bg)}
 body.drawer-open .burger{background:var(--tint);border-color:var(--border-strong);color:var(--tx)}
@@ -87,9 +87,7 @@ h1.pt{font-size:var(--fs-24);color:var(--navy);line-height:var(--lh-title);margi
 /* 论坛帖行文本列任何宽度下都可收缩（桌面端亦然，防长标题在 1280px 下仍撑行） */
 #foPosts .row>span:nth-child(2){min-width:0}
 .row .chev{margin-left:auto;color:var(--text-3)}.row.red b{color:var(--err)}
-.btn{display:inline-block;background:var(--brand);color:var(--on-brand);border:1.5px solid transparent;border-radius:var(--radius-1);padding:var(--sp-3) var(--sp-5);font-size:var(--fs-15);font-weight:600;text-align:center;line-height:var(--lh-btn);min-height:36px;min-width:36px;transition:background-color var(--dur-2) ease-out,color var(--dur-2) ease-out,border-color var(--dur-2) ease-out,transform var(--dur-3) ease-out,filter var(--dur-2) ease-out;white-space:nowrap}/* 六项定夺③：普通按钮 36px；页面主 CTA 用 .btn.block 保留 40px */
-.btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
-.btn:active{transform:none;filter:brightness(.94);transition-duration:80ms}
+.btn{display:inline-block;background:var(--brand);color:var(--on-brand);border:1.5px solid transparent;border-radius:var(--radius-1);padding:var(--sp-3) var(--sp-5);font-size:var(--fs-15);font-weight:600;text-align:center;line-height:var(--lh-btn);min-height:36px;min-width:36px;white-space:nowrap}/* 六项定夺③：普通按钮 36px；页面主 CTA 用 .btn.block 保留 40px */
 .row .btn:hover,.dev .btn:hover,.cht-comp .btn:hover,.note .btn:hover,.tabs .btn:hover{transform:none}
 /* 排版深查批2：全套按钮变体统一 1.5px 边框（实心用透明边框占位），外尺寸一致，实心/描边/灰描边切换不再差 1.5px。 */
 .btn.ghost{background:var(--card);color:var(--tx);border-color:var(--border-strong)}.btn.grey{background:var(--card);color:var(--tx);border-color:var(--border-strong)}.btn.danger{background:var(--card);color:var(--err);border-color:var(--err)}/* D-02（2026-11-15 深审阻断）：弹窗最终确认态实心危险样式；页面入口仍用非实心 .btn.danger */.btn.danger.solid{background:var(--danger-solid);border-color:var(--danger-solid);color:var(--on-danger)}.btn.black{background:var(--brand);color:var(--on-brand)}
@@ -129,7 +127,7 @@ table td:last-child a{display:inline-block;margin-left:var(--sp-2);white-space:n
 .bar{height:8px;border-radius:var(--r-pill);background:var(--bg2);overflow:hidden;margin-top:var(--sp-2)}.bar i{display:block;height:100%;background:var(--brand);border-radius:var(--r-pill)}
 .tabs{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-4);flex-wrap:wrap}.tabs button{padding:var(--sp-2) var(--sp-4);border-radius:var(--r-pill);border:1px solid var(--line);background:var(--paper);font-weight:600;font-size:var(--fs-13);color:var(--tx);line-height:var(--lh-btn);min-height:36px;min-width:36px}.tabs button.on{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
 .foot{color:var(--sub);font-size:var(--fs-12);text-align:center;padding:var(--sp-3) 0 var(--sp-1);line-height:var(--lh-body)}
-.skel{border-radius:var(--r);background:var(--bg2);min-height:18px;animation:sk 1.2s ease-in-out infinite alternate}@keyframes sk{from{opacity:.55}to{opacity:1}}
+.skel{border-radius:var(--r);background:var(--bg2);min-height:18px}
 .statebox{text-align:center;padding:var(--sp-9) var(--sp-6);color:var(--sub)}.statebox b{display:block;font-size:var(--fs-16);color:var(--navy);margin-bottom:var(--sp-2);line-height:var(--lh-title)}.statebox p{max-width:var(--prose);margin:0 auto var(--sp-4);font-size:var(--fs-14);line-height:var(--lh-body)}
 .msg{display:flex;gap:var(--sp-3);margin-bottom:var(--sp-4)}.msg .bub{background:var(--bub-bg);border:1px solid var(--line);border-radius:var(--radius-chat);border-bottom-left-radius:var(--radius-chat-tail);padding:10px 14px;max-width:min(560px,68%);font-size:var(--fs-15);line-height:22px}.msg.me{flex-direction:row-reverse}.msg.me .bub{background:var(--brand);color:var(--on-brand);border-color:var(--line-on-brand);border-radius:var(--radius-chat);border-bottom-right-radius:var(--radius-chat-tail)}
 .msg small{display:block;color:var(--sub);font-size:var(--fs-11);margin-top:var(--sp-1);line-height:var(--lh-body)}.msg.me small{color:var(--me-meta)}/* 六项②：浅色己方气泡时间戳改近白（黑底 18.58:1），次级灰退出浅色页 */
@@ -154,7 +152,7 @@ table td:last-child a{display:inline-block;margin-left:var(--sp-2);white-space:n
 .planhead{display:flex;align-items:center;gap:var(--sp-3);width:100%;padding:var(--sp-4) var(--sp-5);background:none;border:0;text-align:left;font:inherit;color:inherit}
 .planhead b{font-size:var(--fs-16);color:var(--navy);display:block;line-height:var(--lh-title)}.planhead small{color:var(--sub);font-size:var(--fs-12);display:block;margin-top:var(--sp-1);line-height:var(--lh-body)}
 .planhead .planprice{margin-left:auto;font-size:var(--fs-24);font-weight:800;color:var(--navy);white-space:nowrap;line-height:var(--lh-tight)}
-.planhead .chev{color:var(--text-3);transition:transform .18s ease}.planitem.open .planhead .chev{transform:rotate(90deg)}
+.planhead .chev{color:var(--text-3);transition:transform var(--d2) var(--e-s)}.planitem.open .planhead .chev{transform:rotate(90deg)}
 .planhead:disabled{opacity:.5;cursor:default}
 .drawerpay{border-top:1px solid var(--line);padding:var(--sp-5)}
 .paygrid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
@@ -250,19 +248,22 @@ table td:last-child a{display:inline-block;margin-left:var(--sp-2);white-space:n
 .cht-av{width:36px;height:36px;border-radius:var(--r-round);background:var(--brand);/* 六项②：圆盘底改主黑，与 .sys 保持区分 */color:var(--on-brand);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:var(--fs-12);line-height:16px;flex:0 0 auto}
 .cht-av.sys{background:var(--av-sys-bg);color:var(--on-danger)}
 .cht-av.av1{background:var(--av-sys-bg);color:var(--on-danger)}/* F1（2026-11-15 深审阻断）：补显式浅色，与 .sys 对齐；此前只改背景不写颜色，深色黑字黑底不可见 */
-.cht-hmain{flex:1;min-width:0}
+.cht-hmain{flex:1;min-width:0;overflow-wrap:anywhere}
 .cht-hmain b{font-size:var(--fs-15);line-height:20px}
 .cht-sub{font-size:var(--fs-15);color:var(--sub);line-height:20px}
-.cht-read{font-size:var(--fs-12);color:var(--sub);white-space:nowrap;line-height:var(--lh-body)}
-.cht-msgs{height:max(0px,min(560px,calc(100dvh - 380px)));min-height:min(320px,max(0px,calc(100dvh - 380px)));overflow-y:auto;padding:var(--sp-3) var(--sp-1)}
+.cht-read{font-size:var(--fs-12);color:var(--sub);max-width:45%;overflow-wrap:anywhere;line-height:var(--lh-body)}
+/* In landscape and when the keyboard opens, let the page scroll rather than
+   collapsing the message viewport into a zero-height scroll container. */
+.cht-msgs{height:clamp(152px,calc(100dvh - 380px),560px);min-height:152px;overflow-y:auto;padding:var(--sp-3) var(--sp-1)}
 .cht-msg{display:flex;flex-direction:column;margin:var(--sp-3) 0;max-width:100%}
 .cht-msg.me{align-items:flex-end}
 .cht-msg.peer{align-items:flex-start}
 .cht-bub{max-width:min(560px,68%);padding:10px 14px;border-radius:var(--radius-chat);font-size:var(--fs-15);line-height:22px;white-space:pre-wrap;word-break:break-word;background:var(--bub-bg);border:1px solid var(--line);color:var(--tx)}
 .cht-msg.me .cht-bub{background:var(--brand);border-color:var(--line-on-brand);color:var(--on-brand);border-bottom-right-radius:var(--radius-chat-tail)}
 .cht-msg.peer .cht-bub{border-bottom-left-radius:var(--radius-chat-tail)}
-.cht-meta{font-size:var(--fs-12);font-family:var(--font-mono);color:var(--sub);margin-top:var(--sp-1);display:flex;gap:var(--sp-3);line-height:16px}
-.cht-msg{animation:cht-in 180ms cubic-bezier(.2,.8,.2,1)}
+.cht-meta{font-size:var(--fs-12);font-family:var(--font-mono);color:var(--sub);margin-top:var(--sp-1);display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);line-height:16px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.cht-msg.me .cht-meta{justify-content:flex-end}
+.cht-meta>*{min-width:0;max-width:100%}
 @keyframes cht-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .cht-recall{color:var(--link);cursor:pointer;text-decoration:underline;text-decoration-color:var(--text-3);text-underline-offset:2px}
 .cht-sys{text-align:center;font-size:var(--fs-12);color:var(--sub);margin:var(--sp-3) 0;line-height:var(--lh-body)}
@@ -445,7 +446,7 @@ label.btn{display:inline-block;vertical-align:middle}
 /* ===== 排版优化批1（2026-10-31）：焦点环与减动效 ===== */
 button:focus-visible,a:focus-visible{outline:2px solid var(--brand);outline-offset:2px;box-shadow:none}
 @media (prefers-reduced-motion: reduce){
-*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;transition-delay:0s !important;animation-delay:0s !important;scroll-behavior:auto !important}
 .cht-msg{animation:none}
 }
 
@@ -484,10 +485,10 @@ td.num,th.num,.num{ text-align:right;font-variant-numeric:tabular-nums}
 .nav .ic,.nav svg.ic{width:20px;height:20px}
 .nav:hover{background:var(--state-hover);color:var(--text-1)}
 .nav:active{background:var(--state-pressed)}
-.nav.on{background:var(--state-selected);color:var(--text-1);font-weight:600;box-shadow:inset 3px 0 0 var(--text-1);border-radius:0 8px 8px 0}
+.nav.on{background:var(--state-selected);color:var(--text-1);font-weight:600;box-shadow:inset 3px 0 0 var(--qf-selection-edge,var(--text-1));border-radius:0 8px 8px 0}
 .nav:focus-visible{outline:2px solid var(--brand-ring);outline-offset:2px;border-radius:4px}
-.acctmenu a.on{box-shadow:inset 3px 0 0 var(--text-1);border-radius:0 8px 8px 0}
-.bnav button.on{box-shadow:inset 0 2px 0 var(--text-1)}
+.acctmenu a.on{box-shadow:inset 3px 0 0 var(--qf-selection-edge,var(--text-1));border-radius:0 8px 8px 0}
+.bnav button.on{box-shadow:inset 0 2px 0 var(--qf-selection-edge,var(--text-1))}
 /* --- 交互状态矩阵 A §2.5＋C §1.1：focus 2px ring＋2px offset；disabled 文字色，不靠整件 opacity --- */
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brand-ring);outline-offset:2px}
 .btn:disabled,.tabs button:disabled,.paytab:disabled,.planhead:disabled{opacity:1;color:var(--text-4);pointer-events:none}
@@ -500,7 +501,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .row{min-height:44px}
 .row--set{min-height:56px}
 .row:hover{background:var(--state-hover)}
-.row.sel,.chatlist .row.act{background:var(--state-selected);box-shadow:inset 3px 0 0 var(--text-1)}
+.row.sel,.chatlist .row.act{background:var(--state-selected);box-shadow:inset 3px 0 0 var(--qf-selection-edge,var(--text-1))}
 .row b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The event's availability and inclusive deadline must not be truncated. */
@@ -514,7 +515,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 thead th,table th{position:sticky;top:0;background:var(--card);z-index:1;height:40px}
 th .sort-chev{width:8px;height:8px;vertical-align:2px}
 /* --- 抽屉 A §3.1＋B §3.1＋C §1.1：宽 360；头 56／body 20／footer 64 sticky；左 hairline；进入 D4/E-L x+32，退出 D3/E-X x+24 --- */
-.drawer{width:min(360px,84vw);padding:20px;border-right:1px solid var(--hairline);box-shadow:-8px 0 24px var(--drawer-shadow-desk);transition:transform 160ms var(--e-x),visibility 0s linear 160ms}/* F-W2 返工：退出 160ms/E-X（B §3.1/§7：160ms±20），visibility 延迟同步 160ms 才隐藏，保留退出滑动 */
+.drawer{width:min(360px,84vw);padding:20px;border-right:1px solid var(--hairline);box-shadow:-8px 0 24px var(--drawer-shadow-desk);transition:transform var(--d3) var(--e-x),visibility 0s linear var(--d3)}/* F-W2：退出 D3/E-X（在 160±20ms 内），visibility 同步；减动效不等延迟。 */
 .drawer.open{transition:transform var(--d4) var(--e-l)}
 .drawer:not(.open){transform:translateX(-24px)}/* F-W2 返工：关闭位移 32px→24px（B §3.1） */
 .dscrim{transition:opacity var(--d2) var(--e-c),visibility 0s linear var(--d2)}/* 返工补修：scrim 退出 D3=170ms→D2=140ms（B §7，复审唯一未过项） */
@@ -552,6 +553,11 @@ th .sort-chev{width:8px;height:8px;vertical-align:2px}
 .cht-av{width:24px;height:24px;font-size:11px;line-height:16px}
 .cht-comp{border-top:1px solid var(--hairline);min-height:64px;padding-top:12px}
 .cht-comp .btn{min-height:32px}
+@media(max-width:760px),(pointer:coarse){.cht-comp .btn{min-height:44px}}
+@media(max-width:760px){
+  /* Keep the focused editor/action clear of the sticky header and tab bar. */
+  .cht-comp :is(textarea,button){scroll-margin-block:calc(4.5rem + var(--safe-t)) calc(4.5rem + var(--safe-b))}
+}
 .cht-msg a:focus-visible{outline:2px solid var(--brand-ring);outline-offset:2px;text-decoration:underline}
 /* --- 输入框 C §1.1：高 36/40；标签 12；错误 12 带图标；focus ring 2px；数字右对齐 tabular --- */
 .field input,.field select{height:40px}
@@ -605,7 +611,7 @@ th .sort-chev{width:8px;height:8px;vertical-align:2px}
 @media (prefers-reduced-motion: reduce){
   #view,.chatlist .row,.card>.row,.card>.dev,.cht-msg,#modalRoot .modal,#modalRoot .mask,.toast,.drawer,.dscrim{animation-duration:.01ms !important;animation-delay:0ms !important;transition-duration:.01ms !important}
   #view,.chatlist .row,.card>.row,.card>.dev,.cht-msg,#modalRoot .modal,.toast{animation-name:rm-fade !important;transform:none !important}
-  .drawer:not(.open){transform:none !important}
+  .drawer:not(.open),.btn:active,.tabs button:active,.bnav button:active,.burger:active,.iconbtn:active,.uchip:active{transform:none !important}
   @keyframes rm-fade{from{opacity:0}to{opacity:1}}
   .skel{animation:none;opacity:.75}
 }
@@ -837,6 +843,17 @@ body .viewer .sv-input{gap:24px;bottom:calc(var(--float-y) + var(--tools-h) + va
 body.drawer-open{overflow:hidden} /* D04 背景滚动隔离 */
 @media(min-width:761px){.drawer,.dscrim{display:none!important}} /* D03 桌面不显抽屉 */
 @media(min-width:761px) and (max-width:1023px){.sidenav{align-items:center}}
+/* Short laptop windows: yield decorative space before shrinking any hit target.
+   The menu remains independently scrollable for additional/admin items or zoom. */
+@media(min-width:1024px) and (max-height:840px){
+  .side .sidefoot{display:none}
+  .side .gtitle{padding-block:var(--sp-2) var(--sp-1)}
+}
+@media(min-width:1024px) and (max-height:760px){
+  .side .brand{padding-bottom:var(--sp-2)}
+  .side .sideid{padding-block:var(--sp-1)}
+  .side .sidenav{gap:calc(var(--sp-1) / 2)}
+}
 /* 安全区左右：主区/顶栏通边 */
 .main{padding:0 calc(32px + var(--safe-r)) 48px calc(32px + var(--safe-l))}
 .top{margin:0 calc(-32px - var(--safe-r)) 0 calc(-32px - var(--safe-l));padding-left:calc(32px + var(--safe-l));padding-right:calc(32px + var(--safe-r))}
@@ -849,7 +866,7 @@ body.drawer-open{overflow:hidden} /* D04 背景滚动隔离 */
 .acctmenu a:hover,.acctmenu button:hover{background:var(--tint);color:var(--tx)}
 .acctmenu a:focus-visible,.acctmenu button:focus-visible{background:var(--tint);color:var(--tx);outline:2px solid var(--brand-ring);outline-offset:-2px}
 .acctmenu a:active,.acctmenu button:active{background:var(--state-pressed)}
-.acctmenu a.on,.acctmenu button.on{background:var(--hover);color:var(--tx);font-weight:600;box-shadow:inset 3px 0 0 var(--text-1);border-radius:0 8px 8px 0}
+.acctmenu a.on,.acctmenu button.on{background:var(--hover);color:var(--tx);font-weight:600;box-shadow:inset 3px 0 0 var(--qf-selection-edge,var(--text-1));border-radius:0 8px 8px 0}
 .acctmenu a.red,.acctmenu button.red{color:var(--err)}
 .acctmenu a.red:hover,.acctmenu button.red:hover{background:var(--errbg);color:var(--err)}
 .authwrap{padding:calc(var(--sp-6) + var(--safe-t)) calc(var(--sp-4) + var(--safe-r)) calc(var(--sp-6) + var(--safe-b)) calc(var(--sp-4) + var(--safe-l));overflow-y:auto}

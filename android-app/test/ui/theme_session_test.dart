@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/app/theme_session.dart';
 import 'package:qfremote/core/license.dart';
 import 'package:qfremote/services/settings.dart';
+import 'package:qfremote/ui/core/widgets.dart';
 import 'package:qfremote/ui/settings_page.dart';
+import 'package:qfremote/ui/themed_app.dart';
 import 'package:qfremote/ui/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -251,6 +253,88 @@ void main() {
         greaterThan(4.5),
       );
     }
+  });
+
+  testWidgets('同亮度目录切换、到期和换账号：Material 与未传入 palette 的组件同步',
+      (t) async {
+    await start();
+    final selection = ValueNotifier<QfThemeSelection>(
+      (mode: QfThemeMode.light, catalogId: 'classic'),
+    );
+    addTearDown(selection.dispose);
+    model.addListener(() {
+      selection.value = (
+        mode: resolveThemeMode(
+          pref: model.modePref,
+          platformBrightness: Brightness.light,
+        ),
+        catalogId: model.themeId,
+      );
+    });
+    load(a);
+    await t.pumpWidget(
+      QfThemedApp(
+        selection: selection,
+        home: Scaffold(
+          body: Column(
+            children: [
+              QfButton(label: '连接', onPressed: () {}),
+              QfOutlinedButton(label: '同步', onPressed: () {}),
+              const QfOfflineBanner(message: '当前离线'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    void check(QfPalette expected) {
+      final ctx = t.element(find.byType(QfButton));
+      final theme = Theme.of(ctx);
+      expect(QfPalette.of(ctx).catalogId, expected.catalogId);
+      expect(theme.scaffoldBackgroundColor, expected.pageColor);
+      expect(theme.dialogTheme.backgroundColor, expected.cardColor);
+      expect(theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
+          expected.brand);
+      expect(t.widget<FilledButton>(find.byType(FilledButton))
+          .style!.backgroundColor!.resolve({}), expected.brand);
+      expect(t.widget<OutlinedButton>(find.byType(OutlinedButton))
+          .style!.foregroundColor!.resolve({}), expected.onCard);
+      final banner = t.widget<Container>(find.descendant(
+        of: find.byType(QfOfflineBanner),
+        matching: find.byType(Container),
+      ));
+      expect(banner.color, expected.cardColor);
+      if (expected.catalogId.startsWith('pro-')) {
+        const states = {WidgetState.selected};
+        expect(theme.colorScheme.primary, expected.brand);
+        expect(theme.switchTheme.thumbColor!.resolve(states), expected.brand);
+        expect(theme.switchTheme.trackColor!.resolve(states), expected.onBrand);
+      }
+    }
+
+    const standard = QfPalette(QfThemeMode.light);
+    const gold = QfPalette(QfThemeMode.dark, catalogId: 'pro-black-gold');
+    const night = QfPalette(QfThemeMode.dark, catalogId: 'pro-gold-night');
+    check(standard);
+    expect(select(gold.catalogId), isTrue);
+    await t.pump();
+    check(gold);
+    expect(select(night.catalogId), isTrue);
+    await t.pump();
+    check(night);
+    now = 2000;
+    await t.pump(const Duration(seconds: 1));
+    check(standard);
+    load(const LicenseMe(username: 'sample-a', proActive: true));
+    await t.pump();
+    check(night);
+    load(b);
+    await t.pump();
+    check(standard);
+    expect(select(gold.catalogId), isFalse);
+    await t.pump();
+    check(standard);
+    await t.pumpWidget(const SizedBox.shrink());
   });
 
   Widget page() => MaterialApp(
