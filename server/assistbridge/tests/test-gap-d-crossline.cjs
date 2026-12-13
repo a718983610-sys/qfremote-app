@@ -62,7 +62,12 @@ const SUPPORT = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 function buildRun(srcDir, supportDir) { // A2: support defaults to srcDir
     supportDir = supportDir || srcDir;
     const run = fs.mkdtempSync(path.join(os.tmpdir(), 'gapd-run-'));
-    if (srcDir === CANDIDATE) fs.copyFileSync(path.join(srcDir, 'connect-session.js'), path.join(run, 'connect-session.js'));
+    if (srcDir === CANDIDATE) {
+        fs.copyFileSync(path.join(srcDir, 'connect-session.js'), path.join(run, 'connect-session.js'));
+        // candidate bridge.js requires ./session-channels (added after 1c444aa);
+        // old leg does not have it, so copy candidate-only like connect-session.
+        fs.copyFileSync(path.join(srcDir, 'session-channels.js'), path.join(run, 'session-channels.js'));
+    }
     for (const f of CAND_FILES) fs.copyFileSync(path.join(srcDir, f), path.join(run, f));
     for (const f of SUPPORT) {
         const p = path.join(supportDir, f);
