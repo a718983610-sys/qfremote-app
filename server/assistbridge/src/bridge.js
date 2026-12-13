@@ -59,6 +59,7 @@ const { SessionReplay } = require('./replay');
 const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require('./kvm');
 const { zoneOf, snapshotResponse } = require('./frame-assembler');
 const mcSession = require('./mc-session');
+const { ClipboardChannel, buildDragPlan, negotiateAudio } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
 
 const VERSION = '1.1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -707,7 +708,7 @@ class Bridge {
             const lm = p.match(/^\/session\/([^/]+)\/lease$/);
             if (lm && req.method === 'POST') return this._routeLeaseCreate(req, res, decodeURIComponent(lm[1]));
             if (lm && req.method === 'GET') return this._routeLeaseGet(req, res, decodeURIComponent(lm[1]));
-            const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|status|input-queue)$/);
+            const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|status|input-queue|drag|clipboard)$/);
             if (m) {
                 const id = decodeURIComponent(m[1]);
                 const action = m[2];
@@ -719,7 +720,11 @@ class Bridge {
                 if (action === 'close' && req.method === 'POST') return this._routeClose(req, res, id);
                 if (action === 'status' && req.method === 'GET') return this._routeSessionStatus(req, res, id);
                 if (action === 'input-queue' && req.method === 'GET') return this._routeInputQueue(req, res, id);
+                if (action === 'drag' && req.method === 'POST') return this._routeDrag(req, res, id);
+                if (action === 'clipboard' && (req.method === 'GET' || req.method === 'POST')) return this._routeClipboard(req, res, id);
             }
+            const am = p.match(/^\/session\/([^/]+)\/audio\/negotiate$/);
+            if (am && req.method === 'POST') return this._routeAudioNegotiate(req, res, decodeURIComponent(am[1]));
             const om = p.match(/^\/observe\/([^/]+)\/stream$/);
             if (om && req.method === 'GET') return this._routeObserveStream(req, res, decodeURIComponent(om[1]));
             return this._err(res, 404, 'not-found');
@@ -764,6 +769,15 @@ class Bridge {
             // 同一常量读取，不得手写第二份数字；不暴露清单全文。
             comboPolicyVersion: COMBO_POLICY_VERSION,
             comboApprovedCount: APPROVED_COMBOS.size,
+            // 补改线3：会话通道能力如实报告。drag 走现有键鼠通道已实现；
+            // clipboard 协议+桥端状态机已实现，被控端 agent 应用/回读
+            // 通道无在仓证据，真机 NOT_RUN；audio 仅协议/协商/回归层，
+            // 采集播放 NOT_RUN。不得把 NOT_RUN 报成可用。
+            sessionChannels: {
+                drag: { implemented: true, endpoint: 'POST /session/:id/drag', via: 'mouse-down/move/up input queue' },
+                clipboard: { protocol: true, endpoint: 'GET|POST /session/:id/clipboard', agentApply: 'NOT_RUN', maxBytes: 262144 },
+                audio: { protocol: true, endpoint: 'POST /session/:id/audio/negotiate', capturePlayback: 'NOT_RUN', codecs: ['pcm16', 'opus'] },
+            },
         };
     }
 
@@ -884,7 +898,8 @@ class Bridge {
             transportHealth: 'UNKNOWN', desktopHealth: 'UNKNOWN',
             inputAvailable: false, healthStableSinceMono: null,
             lease: null, _closePromise: null, _healthCloseReason: null,
-            counters: { mouse: 0, key: 0, text: 0, snapshot: 0 },
+            counters: { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 },
+            clipboardChannel: new ClipboardChannel(), // 补改线3 双向剪贴板状态机（正文不入审计）
             // P3（裁决 §五 Q4）：每会话一个输入发送队列（串行 Promise 链，
             // 非阻塞异步等待，绝不阻塞 Node.js 事件循环）。inputQueueState
             // 记录 pacing 时钟与队列结果；inputQueueJobs 为待处理任务控制
@@ -1528,6 +1543,120 @@ class Bridge {
         // 为观测字段，随响应返回。
         const outcome = INPUT_OUTCOMES.SENT_UNCONFIRMED;
         this._json(res, 200, { ok: true, outcome, changed: !!changed, frameComplete: after.frameComplete, at: changed ? { x: changed.x, y: changed.y } : null, sendStats: result.sendStats || null });
+    }
+
+
+    // 补改线3：远端原生拖拽。复用 /mouse 同款鉴权/控制门/输入门/串行队列，
+    // 计划由 session-channels.buildDragPlan 生成（move→down→插值move→up）。
+    async _routeDrag(req, res, id) {
+        const a = this._auth(req, ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        const sess = this._getSession(id);
+        if (!sess) return this._err(res, 404, 'session-not-found');
+        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        if (!this.cfg.controlEnabled) {
+            this.audit.append('drag-refused', { sessionId: id, reason: 'control-disabled' });
+            return this._err(res, 409, 'control-disabled', { reason: 'P5 gate: 0d has not passed' });
+        }
+        if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
+        if (this._isDisabled()) return this._err(res, 503, 'bridge-disabled');
+        let body;
+        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        const built = buildDragPlan(body);
+        if (!built.ok) {
+            this.audit.append('drag-refused', { sessionId: id, reason: built.code });
+            return this._err(res, 400, 'bad-drag-params', { reason: built.code });
+        }
+        const kvm = sess.kvm;
+        if (!kvm || !kvm.input) return this._err(res, 502, 'no-input-channel');
+        const gate0 = this._inputGateCheck(sess, sess.inputEpoch, kvm);
+        if (!gate0.ok) {
+            this.audit.append('drag-refused', { sessionId: id, reason: gate0.reason });
+            return this._err(res, 409, gate0.reason, { outcome: 'REFUSED', outcomeDetail: gate0.reason });
+        }
+        const result = await this._enqueueInput(sess, built.plan, kvm);
+        if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
+        if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
+        const changeP = kvm.waitChange(null, 3000);
+        const changed = await Promise.race([changeP, sleep(800)]);
+        this._touch(sess);
+        sess.counters.drag = (sess.counters.drag || 0) + 1;
+        this.audit.append('drag', { sessionId: id, button: built.button, steps: built.steps, changed: !!changed });
+        if (sess.replay) sess.replay.recordAction('drag', { button: built.button, steps: built.steps, changed: !!changed });
+        this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, changed: !!changed, steps: built.steps, emitted: result.emitted, sendStats: result.sendStats || null });
+    }
+
+    // 补改线3：双向纯文本剪贴板。POST=本端推送（origin local/remote 均经
+    // 状态机去重/回声抑制）；GET=读当前同步状态。被控端 agent 若提供
+    // setClipboard/getClipboard 则调用之，否则如实回 agentApply=NOT_RUN，
+    // 绝不假报已应用到远端桌面。审计只记 bytes/sha256/origin，无正文。
+    async _routeClipboard(req, res, id) {
+        const a = this._auth(req, ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        const sess = this._getSession(id);
+        if (!sess) return this._err(res, 404, 'session-not-found');
+        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
+        if (!sess.clipboardChannel) sess.clipboardChannel = new ClipboardChannel();
+        const ch = sess.clipboardChannel;
+        if (req.method === 'GET') {
+            const kvm = sess.kvm;
+            if (kvm && typeof kvm.getClipboard === 'function') {
+                try {
+                    const remoteText = await kvm.getClipboard();
+                    if (typeof remoteText === 'string') ch.remotePushed({ type: 'clipboard', text: remoteText });
+                } catch (e) { return this._err(res, 502, 'clipboard-read-failed', { detail: String(e && e.message || e).slice(0, 120) }); }
+            }
+            const meta = ch.meta();
+            return this._json(res, 200, { ok: true, clipboard: meta, text: ch.current ? ch.current.text : null,
+                agentChannel: (sess.kvm && typeof sess.kvm.getClipboard === 'function') ? 'agent' : 'NOT_RUN' });
+        }
+        if (!this.cfg.controlEnabled) {
+            this.audit.append('clipboard-refused', { sessionId: id, reason: 'control-disabled' });
+            return this._err(res, 409, 'control-disabled', { reason: 'P5 gate: 0d has not passed' });
+        }
+        let body;
+        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        const origin = body && body.origin === 'remote' ? 'remote' : 'local';
+        const out = origin === 'remote'
+            ? ch.remotePushed({ type: 'clipboard', text: body && body.text, sha256: body && body.sha256 })
+            : ch.localChanged(body && body.text);
+        if (!out.ok) {
+            this.audit.append('clipboard-refused', { sessionId: id, reason: out.code });
+            return this._err(res, 400, 'bad-clipboard-params', { reason: out.code });
+        }
+        let agentApply = 'NOT_RUN';
+        const kvm = sess.kvm;
+        if (origin === 'local' && out.push && kvm && typeof kvm.setClipboard === 'function') {
+            try { await kvm.setClipboard(out.push.text); agentApply = 'agent-accepted'; }
+            catch (e) { return this._err(res, 502, 'clipboard-apply-failed', { detail: String(e && e.message || e).slice(0, 120) }); }
+        }
+        this._touch(sess);
+        sess.counters.clipboard = (sess.counters.clipboard || 0) + 1;
+        const meta = ch.meta();
+        this.audit.append('clipboard', { sessionId: id, origin, bytes: meta.bytes || 0, sha256: meta.sha256 || null, version: meta.version, agentApply });
+        this._json(res, 200, { ok: true, clipboard: meta, agentApply,
+            push: out.push ? { version: out.push.version, bytes: out.push.bytes, sha256: out.push.sha256 } : null,
+            apply: out.apply ? { version: out.apply.version, bytes: out.apply.bytes, sha256: out.apply.sha256 } : null,
+            reason: out.reason || null });
+    }
+
+    // 补改线3：音频能力协商（协议层）。无共同格式/对端未声明 → NOT_RUN，
+    // 不假报音频可用；真机采集/播放回归登记 NOT_RUN。
+    async _routeAudioNegotiate(req, res, id) {
+        const a = this._auth(req, ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        const sess = this._getSession(id);
+        if (!sess) return this._err(res, 404, 'session-not-found');
+        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
+        let body;
+        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        const remote = (sess.kvm && sess.kvm.audioCapabilities) || (body && body.remote) || null;
+        const out = negotiateAudio(body && body.local, remote);
+        this.audit.append('audio-negotiate', { sessionId: id, ok: !!out.ok, codec: out.format ? out.format.codec : null });
+        if (!out.ok) return this._json(res, 200, { ok: false, code: out.code, state: 'NOT_RUN', reason: out.reason });
+        this._json(res, 200, { ok: true, format: out.format, capturePlayback: 'NOT_RUN' });
     }
 
     async _routeKey(req, res, id) {
