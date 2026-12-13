@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"QFRemoteConnect","type":"object","required":["baseUrl","apiKey"],"properties":{"baseUrl":{"type":"string","format":"uri"},"apiKey":{"type":"string","minLength":8},"deviceId":{"type":"string"}}}

@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info: {title: QFRemote API, version: 3.0.0}
+servers: [{url: https://app.qfremote.top}]
+paths:
+  /api/lea/v1/keys:
+    get: {summary: 列出密钥, responses: {'200': {description: OK}}}
+    post: {summary: 生成密钥（密码二次确认）, responses: {'200': {description: OK}}}
+  /api/lea/v1/keys/{key_id}/revoke:
+    post: {summary: 吊销单把, parameters: [{name: key_id, in: path, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
+  /api/device/presence:
+    get: {summary: 设备在线状态, responses: {'200': {description: OK}}}

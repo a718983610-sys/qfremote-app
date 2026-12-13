@@ -1,0 +1,1 @@
+{"name":"qfremote","version":"3.0.0","description":"QFRemote 设备操作（API 密钥即权限）","tools":[{"name":"list_keys","description":"列出 API 密钥"},{"name":"device_presence","description":"查设备在线状态"}]}
