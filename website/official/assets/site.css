@@ -20,3 +20,9 @@ body{overflow-wrap:break-word}h1{font-weight:900;line-height:1.1;letter-spacing:
 /* Final visual QA: center reserved image slots, balance hero headline, promote download action. */
 .slot.stage-slot,.slot.stage-slot.hero-slot,.slot.stage-slot.topic-slot{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:stretch;align-items:stretch;align-content:stretch;justify-content:stretch;border:1px solid var(--line);border-radius:16px;width:100%;padding:0}.stage-slot>*{min-width:0;width:100%}.stage-center{align-self:stretch;justify-self:stretch}.stage-bar{align-self:start}.stage-slot figcaption{align-self:end}.hero-v2 h1{max-width:none;text-wrap:balance;word-break:normal}.hero-v2{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr)}.download-head{padding-top:66px;padding-bottom:14px}.download-rail{margin-bottom:22px;padding-top:10px;padding-bottom:20px}.download-product .platform-glyph{border:none;border-radius:12px}.download-product .platform-glyph svg{width:54px;height:54px}.download-product .package-detail{margin-top:0}.download-product .button.primary:hover{transform:translateY(-1px)}.topic-v2 .topic-mark{margin-bottom:6px}
 @media(max-width:920px){.hero-v2{grid-template-columns:1fr}}@media(max-width:767px){.download-head{padding-top:44px}.download-product .platform-glyph svg{width:39px;height:39px}.slot.stage-slot,.slot.stage-slot.hero-slot,.slot.stage-slot.topic-slot{border-radius:12px}}
+
+/* Pro 扫光：850ms 单次（官网动效定版参数）；全站过渡 .18s=180ms */
+#pricing-pro .section-head{position:relative;overflow:hidden}
+#pricing-pro .section-head::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(201,164,92,.18) 50%,transparent 60%);transform:translateX(-100%);animation:qf-pro-shine 850ms ease-out 1;pointer-events:none}
+@keyframes qf-pro-shine{to{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){#pricing-pro .section-head::after{animation:none}}
