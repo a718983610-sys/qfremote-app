@@ -265,7 +265,7 @@ async function checkSessionInner(silent, opts) {
     const st = await api('/home/api/stats', { timeoutMs: 10000 }); // X-02：stats 只是回填展示数据，10 秒不到即用旧值，不必等 30 秒
     if (curGen !== S.sessGen) { try { console.debug('[qf-sess] checkSession /stats 迟到丢弃：gen ' + curGen + ' -> ' + S.sessGen); } catch (e) {} return S.auth === 'in'; } // DS-R49：stats 在飞期间身份已变，旧回填不写入
     _lastSessionOkAt = Date.now();   // WEB244 7246e0d P2-1
-    if (st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || me.json.username; S.isAdmin = !!st.json.isAdmin; }
+    if (st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || me.json.username; S.isAdmin = st.json.ok === true && st.json.isAdmin === true && st.json.user === S.user; }
     else { S.displayName = me.json.username; S.isAdmin = false; }
     cacheSave();
     if (limitedSurface && !waitingForColdIdentity && !BanLock.active()) {
@@ -359,7 +359,7 @@ async function doLogin(username, password, remember) {
     const curGen = S.sessGen; // 批A-A1：捕获本次登录代数，stats 回填前比对（处方同 checkSession）
     const st = await api('/home/api/stats', { timeoutMs: 8000, retry: false });
     if (curGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
-    if (curGen === S.sessGen && st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || S.user; S.isAdmin = !!st.json.isAdmin; }
+    if (curGen === S.sessGen && st.status === 200 && st.json && st.json.ok) { S.stats = st.json; S.displayName = st.json.displayName || S.user; S.isAdmin = st.json.ok === true && st.json.isAdmin === true && st.json.user === S.user; }
     cacheSave();
     // 登录即上报一次积分心跳（与软件端口径一致；响应含强制下线信号时立即处理）
     heartbeat();
@@ -1140,7 +1140,7 @@ const Sess = {
   attemptGen: 0, attemptState: 'idle', clickT0: 0, lastProgressAt: 0, sentinelTimer: null,
   effKind: 'desktop', effVm: 11, morphPrev: null, morphAwaitConfirm: false,
   retryBusy: false, sendGen: 0, sendBusy: false, fsNative: false, fsImmersive: false,
-  fsCtl: null, capUI: null, desktopTools: null, layers: null, refreshQuality: null,
+  fsCtl: null, desktopTools: null, layers: null, refreshQuality: null,
   lastProbe: '', lastProbeAt: 0, lastConnectedProbeAt: 0, sheetTrigger: null,
 };
 let QF_SESS_CTX = null;
@@ -1176,9 +1176,8 @@ function stopSentinel() {
 }
 function teardownSession(forceDestroy) {
   if (Sess.fsCtl) Sess.fsCtl.dispose();
-  if (Sess.capUI) Sess.capUI.dispose();
   if (Sess.layers) Sess.layers.dispose();
-  Sess.fsCtl = Sess.capUI = Sess.desktopTools = Sess.layers = Sess.refreshQuality = Sess.sheetTrigger = null;
+  Sess.fsCtl = Sess.desktopTools = Sess.layers = Sess.refreshQuality = Sess.sheetTrigger = null;
   Sess.gen++; Sess.attemptGen++; stopSentinel();
   Sess.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
   Sess.timers = [];
@@ -1498,8 +1497,11 @@ function openSession(kind, ctx) {
 }
 
 function sessionMarkup(name, kind) {
+  // RC13: no interactive backend attests these settings. An iframe callback,
+  // saved preference, privacy-lock status or an AI session is not evidence.
+  // Do not advertise a checked/unchecked value or send a request on reconnect.
   const capRows = QF_CAP_DEFS.map(c =>
-    `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span id="qfCap-${c.key}" class="sv-opt__s" role="status">状态未确认</span><button class="sv-opt__k" data-cap="${c.key}" disabled role="switch" aria-checked="false" aria-describedby="qfCap-${c.key}" aria-label="${esc(c.name)}偏好"></button></div></li>`
+    `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span id="qfCap-${c.key}" class="sv-opt__s" role="status">当前客户端未接入</span><button type="button" class="sv-opt__k" data-cap="${c.key}" disabled aria-describedby="qfCap-${c.key}" aria-label="${esc(c.name)}"></button></div></li>`
   ).join('');
   return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-morph="${kind}" data-fs="false">
     <header class="sv-bar"><div class="sv-bar__inner">
@@ -1613,7 +1615,7 @@ function sessionMarkup(name, kind) {
           <li><button class="sv-opt" data-kbmode="auto" role="radio" aria-checked="${Sess.kbMode !== 'manual'}"><span class="sv-opt__ic">${ic('keyboard')}</span><span class="sv-opt__tx"><span class="sv-opt__n">自动弹出</span><span class="sv-opt__d">点输入行即唤起键盘</span></span><span class="sv-opt__r"></span></button></li>
           <li><button class="sv-opt" data-kbmode="manual" role="radio" aria-checked="${Sess.kbMode === 'manual'}"><span class="sv-opt__ic">${ic('keyboard')}</span><span class="sv-opt__tx"><span class="sv-opt__n">仅点按召唤</span><span class="sv-opt__d">点键盘按钮才唤起，输入行键盘钮实底常亮</span></span><span class="sv-opt__r"></span></button></li>
         </ul>
-        <p class="sv-sheet__lbl" id="qfCapHeading">会话能力</p>
+        <p class="sv-sheet__lbl" id="qfCapHeading">会话能力（状态未知）</p>
         <ul class="sv-opts" aria-labelledby="qfCapHeading">${capRows}</ul>
         <p class="sv-sheet__lbl">画质策略</p>
         <p class="sv-sheet__sub" role="status"><span id="qfQualityTier">暂无可确认的画质策略</span><span id="qfQualityBp"></span></p>
@@ -1634,118 +1636,6 @@ function sessionMarkup(name, kind) {
     </div></div>
   </div></div>`;
 }
-function sessCaps() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('qfSessCaps') || '{}');
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
-  } catch (e) { return {}; }
-}
-function saveSessionPreference(key, on) {
-  try {
-    const prefs = sessCaps();
-    prefs[key] = on;
-    localStorage.setItem('qfSessCaps', JSON.stringify(prefs));
-    return sessCaps()[key] === on;
-  } catch (e) { return false; }
-}
-/* RC13: the presence of a bridge is not an acknowledgement. No guessed
-   selectors, synthetic clicks, new commands or automatic preference replay. */
-function capBridge() {
-  try {
-    const bridge = Sess.frame?.contentWindow?.QFCap;
-    return typeof bridge === 'function' ? bridge : null;
-  } catch (e) { return null; }
-}
-function sessApplyCap(key, on) {
-  const outcome = r => r === true ? 'applied' : r === false ? 'failed' : 'unconfirmed';
-  try {
-    const w = Sess.frame && Sess.frame.contentWindow;
-    if (!w || typeof w.QFCap !== 'function') return 'unsupported';
-    const r = w.QFCap(key, on);
-    return r && typeof r.then === 'function' ?
-      Promise.resolve(r).then(outcome, () => 'failed') : outcome(r);
-  } catch (e) { return 'failed'; }
-}
-function capStatus(live, saved) {
-  if (live) return saved ? '已存偏好，效果未确认' : '状态未确认';
-  return saved ? '已存偏好，当前客户端未接入' : '当前客户端未接入';
-}
-function wireCapSettings(root) {
-  const controls = Array.from(root.querySelectorAll('[data-cap]'));
-  const heading = root.querySelector('#qfCapHeading');
-  const requests = new Map();
-  let frame, nav, bridge, blocked, revision = 0;
-  function paint(o, label, confirmed) {
-    const chip = o.parentElement.querySelector('.sv-opt__s');
-    chip.textContent = label;
-    chip.classList.toggle('sv-opt__s--ok', !!confirmed);
-  }
-  function refresh(force) {
-    const current = capBridge();
-    const waiting = !!current && (Sess.state !== 'connected' || Sess.sm?.state !== 'HEALTHY');
-    if (!force && frame === Sess.frame && nav === QF_PRE.navGen && bridge === current && blocked === waiting) return;
-    // A bridge can be replaced without navigating its iframe. No receipt or
-    // previous applied state survives that change or a readiness gap.
-    revision++;
-    frame = Sess.frame; nav = QF_PRE.navGen; bridge = current; blocked = waiting;
-    heading.textContent = blocked ? '会话能力（连接未就绪，不发送设置）' :
-      bridge ? '会话能力（以逐项回执为准）' : '会话能力（当前客户端未接入）';
-    const prefs = sessCaps();
-    for (const o of controls) {
-      const saved = prefs[o.dataset.cap];
-      clearTimeout(requests.get(o));
-      requests.delete(o);
-      o.disabled = !bridge || blocked;
-      o.removeAttribute('aria-busy');
-      o.setAttribute('aria-checked', String(!!bridge && !blocked && saved === true));
-      paint(o, blocked ? '连接未就绪' : capStatus(bridge, typeof saved === 'boolean'));
-    }
-  }
-  refresh(true);
-  for (const o of controls) o.onclick = () => {
-    if (root !== Sess.root || !Sess.active || requests.has(o)) return;
-    refresh(false);
-    if (!bridge || blocked) return;
-    const issued = revision;
-    const key = o.dataset.cap, on = o.getAttribute('aria-checked') !== 'true';
-    const applied = sessApplyCap(key, on);
-    const complete = result => {
-      if (root !== Sess.root || !Sess.active || !o.isConnected) return;
-      refresh(false);
-      if (revision !== issued) return;
-      if (result === 'applied') {
-        o.setAttribute('aria-checked', String(on));
-        paint(o, on ? '已开启' : '已关闭', on);
-        if (!saveSessionPreference(key, on)) toast('会话已确认，但浏览器没有保存偏好。', 'warn');
-      } else if (result === 'unsupported') {
-        // A vanished provider cannot accept a change, even a preference.
-        o.disabled = true;
-        o.setAttribute('aria-checked', 'false');
-        paint(o, capStatus(false, typeof sessCaps()[key] === 'boolean'));
-      } else {
-        paint(o, result === 'failed' ? '未生效，请重试' : '未收到确认');
-      }
-    };
-    if (!applied || typeof applied.then !== 'function') { complete(applied); return; }
-    o.disabled = true;
-    o.setAttribute('aria-busy', 'true');
-    paint(o, '等待确认');
-    const settle = result => {
-      if (requests.get(o) !== timer) return;
-      clearTimeout(timer);
-      requests.delete(o);
-      if (root !== Sess.root || !Sess.active || !o.isConnected) return;
-      o.disabled = false;
-      o.removeAttribute('aria-busy');
-      complete(result);
-    };
-    const timer = setTimeout(() => settle('unconfirmed'), 8000);
-    requests.set(o, timer);
-    applied.then(settle, () => settle('failed'));
-  };
-  return { refresh, dispose() { requests.forEach(t => clearTimeout(t)); requests.clear(); } };
-}
-
 /* Agent 1.3.1: only hand off to the current, authorized engine. No generic
    native bridge, replay, DOM clicks, synthetic keys, screen/image capture or
    clipboard read/write. A menu, local flag or selected option is not a grant. */
@@ -1759,7 +1649,7 @@ function wireDesktopTools(root, closeSheet) {
   const scale = panel.querySelector('[data-stream-choice]');
   const items = [...panel.querySelectorAll('[data-desktop-action]')];
   const owner = S.user, auth = S.sessGen;
-  let shown = null, pending = null;
+  let shown = null, pending = null, notice = null;
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   const label = id => id === 65535 ? '全部显示器' : '显示器 ' + id;
   function visible(el) {
@@ -1768,17 +1658,20 @@ function wireDesktopTools(root, closeSheet) {
     const style = el.ownerDocument.defaultView.getComputedStyle(el);
     return el.getClientRects().length > 0 && style.visibility === 'visible' && style.opacity !== '0';
   }
-  function read() {
+  // Read-only observation during a switch may outlive the healthy badge.
+  // Only read() (fresh picture + stable input) can enable a tool or initiate it.
+  function inspect() {
     try {
       if (root !== Sess.root || !Sess.active || !Sess.adopted || Sess.vm !== 11 || Sess.effVm !== 11 ||
           document.getElementById('shellRoot')?.hidden !== false ||
-          Sess.state !== 'connected' || Sess.sm?.state !== 'HEALTHY' || Sess.recovery || navigator.onLine === false ||
+          Sess.state !== 'connected' || Sess.recovery || navigator.onLine === false ||
           !owner || S.user !== owner || S.sessGen !== auth || S.auth !== 'in' || S.license?.username !== owner ||
           S.license.forceLogout || QFHooks.isRestrictedEntry() || Sess.identityCheck !== 'match' ||
           QF_PRE.frame !== Sess.frame || QF_PRE.owner !== owner || QF_PRE.nodeid !== Sess.nodeid ||
           !Sess.frame?.isConnected || !Sess.nodeid || document.querySelector('#modalRoot .mask')) return null;
       const w = Sess.frame.contentWindow, doc = Sess.frame.contentDocument;
-      if (!sessionFrameTarget(w) || !sessInputReady() || !desktopDrawn() || !doc) return null;
+      if (!sessionFrameTarget(w) || !sessInputReady() || !doc ||
+          !/^\s*(?:connected\b|已连接)/i.test(doc.getElementById('deskstatus')?.textContent || '')) return null;
       const el = id => doc.getElementById(id);
       const d = w.desktop, m = d.m, node = w.currentNode;
       if (d.contype !== 1 || !node?._id || d.nodeid !== node._id || !node.meshid || !w.meshes?.[node.meshid] ||
@@ -1803,6 +1696,7 @@ function wireDesktopTools(root, closeSheet) {
       }
       const nav = QF_PRE.navGen, canvas = el('Desk');
       return { w, doc, d, m, node, nav, canvas, map, current, ids, combo, choices,
+        gen:Sess.gen, attempt:Sess.attemptGen, frame:Sess.frame, target:node._id, user:w.userinfo._id,
         enabled:{
           input:visible(el('DeskControl')),
           combo:visible(combo) && !!combo.options?.length && visible(el('DeskWD')) && typeof w.deskSendKeys === 'function',
@@ -1814,45 +1708,88 @@ function wireDesktopTools(root, closeSheet) {
         }};
     } catch (e) { return null; }
   }
+  function read(snapshot = inspect()) {
+    return snapshot && desktopDrawn() && Sess.sm?.state === 'HEALTHY' ? snapshot : null;
+  }
   function same(a,b) {
     return !!a && !!b && a.nav === b.nav && a.doc === b.doc && a.d === b.d && a.m === b.m &&
-      a.node === b.node && a.canvas === b.canvas;
+      a.gen === b.gen && a.attempt === b.attempt && a.frame === b.frame && a.target === b.target &&
+      a.user === b.user && a.node === b.node && a.canvas === b.canvas;
+  }
+  function finishSelection(live, message) {
+    const p = pending.paint;
+    p.selection = null;
+    if (!pending.confirmed) {
+      invalidateDesktopPaint(p);
+      excludeQueuedPaint(p);
+    }
+    pending = null;
+    notice = live && message ? {live, message, paint:p, epoch:p.epoch} : null;
+    Sess.layers?.sync();
+  }
+  function sampleSelection(live) {
+    const req = pending, p = req.paint;
+    if (!same(req.source,live) || desktopPaint !== p || p.renderer !== live.m ||
+        p.listener !== live.m.onPreDrawImage) { finishSelection(null); return; }
+    if (!live.enabled.monitor || performance.now() - req.at >= 5000) {
+      finishSelection(live,req.accepted ? '未收到所选显示器的新画面，请核对桌面。' : '未收到目标显示器回读，请核对桌面。');
+      return;
+    }
+    // Consume mismatching lists too: mutating selectedDisplay on an old
+    // response cannot retroactively turn it into an acknowledgement.
+    if (req.map !== live.map || (req.accepted && live.current !== req.id)) {
+      req.accepted = req.map !== live.map && live.current === req.id;
+      req.map = live.map;
+      invalidateDesktopPaint(p);
+      // Decodes already queued at read-back may belong to the previous
+      // display. Retain only their identities, never the picture payload.
+      excludeQueuedPaint(p);
+    }
+    if (req.accepted && p.drawn && desktopDrawn()) {
+      req.confirmed = true;
+      finishSelection(live,'引擎报告已选' + label(req.id) + '，已收到新绘制。请核对实际画面。');
+    }
   }
   function refresh() {
-    if (panel.closest('.sv-scrim').hidden) { shown = pending = null; return; }
+    const hidden = panel.closest('.sv-scrim').hidden;
+    if (hidden && !pending) {
+      shown = null;
+      if (!desktopPaint || Sess.state !== 'connected') notice = null;
+      return;
+    }
+    const currentView = inspect();
+    if (pending) sampleSelection(currentView);
+    if (notice && (!same(notice.live,currentView) || notice.live.current !== currentView.current ||
+        notice.paint !== desktopPaint || notice.epoch !== desktopPaint.epoch)) notice = null;
+    if (hidden) { shown = null; return; }
     panel.hidden = Sess.vm !== 11;
-    const live = read(), changed = !same(shown,live);
-    controls.hidden = !live;
-    if (changed) { pending = null; text(result,''); }
+    const live = pending ? null : read(currentView), changed = !same(shown,live);
+    controls.hidden = !live && !pending;
+    text(result,pending ? (pending.accepted ? '引擎报告已选' + label(pending.id) + '，等待新画面…' :
+      '正在等待显示器回读…') : notice?.message || '');
     if (!live) {
       shown = null;
-      text(info,'当前会话未确认操作权限。仅在受支持的已授权桌面显示可用工具。');
-      monitor.replaceChildren();
+      text(info,currentView ? '画面或输入尚未确认，工具暂不可用。' :
+        '当前会话未确认操作权限。仅在受支持的已授权桌面显示可用工具。');
+      if (!pending) monitor.replaceChildren();
       items.forEach(b => { b.disabled = true; });
       monitor.disabled = scale.disabled = true;
       return;
     }
-    const {canvas,ids,current,map} = live;
+    const {canvas,ids,current} = live;
     const pixels = canvas.width + ' × ' + canvas.height;
     const local = Number(window.devicePixelRatio);
     const density = Number.isFinite(local) && local > 0 ? ' · 本机像素比 ' + Number(local.toFixed(2)) : '';
-    text(info,'当前画布 ' + pixels + density + (ids.length ? ' · ' + label(current) : '') + '。远端系统分辨率与 DPI 未上报。');
+    text(info,'当前画布 ' + pixels + density + (ids.length ? ' · 引擎选择：' + label(current) : '') + '。远端系统分辨率与 DPI 未上报。');
     if (changed || ids.join() !== shown.ids.join() || current !== shown.current) {
       monitor.replaceChildren(...ids.map(id => new Option(label(id),String(id),false,id === current)));
       if (!ids.length) monitor.add(new Option('暂无可切换显示器',''));
       if (changed) scale.value = '1024';
     }
-    if (pending) {
-      if (map !== pending.map && current === pending.id) {
-        text(result,'引擎报告已选' + label(current) + '，请以新画面为准。'); pending = null;
-      } else if (!live.enabled.monitor || performance.now() - pending.at >= 5000) {
-        text(result,'未收到目标显示器回读，请核对画面。'); pending = null;
-      }
-    }
     shown = live;
-    items.forEach(b => { b.disabled = !!pending || !live.enabled[b.dataset.desktopAction]; });
-    scale.disabled = !live.enabled.scale || !!pending;
-    monitor.disabled = !live.enabled.monitor || !!pending;
+    items.forEach(b => { b.disabled = !live.enabled[b.dataset.desktopAction]; });
+    scale.disabled = !live.enabled.scale;
+    monitor.disabled = !live.enabled.monitor;
     display.disabled ||= monitor.value === String(current);
   }
   monitor.onchange = refresh;
@@ -1867,13 +1804,18 @@ function wireDesktopTools(root, closeSheet) {
       if (action === 'monitor') {
         const id = Number(monitor.value);
         if (!live.ids.includes(id) || id === live.current) return;
-        pending = {id,map:live.map,at:performance.now()};
-        text(result,'正在等待显示器回读…');
-        // Use this exact renderer, without the upstream sticky preference.
-        // Its new display list, not the selected option, is the read-back.
+        const paint = desktopPaint;
+        notice = null;
+        pending = paint.selection = {id,paint,source:live,map:live.map,at:performance.now(),accepted:false,
+          valid:() => same(live,inspect())};
+        invalidateDesktopPaint(paint);
+        // No replay or sticky preference. Recheck this exact renderer and
+        // grant after the user action, before its one passive list query.
         live.m.SetDisplay(id);
-        if (same(live,read())) live.m.GetDisplayNumbers();
-        refresh();
+        const after = inspect();
+        if (same(live,after) && after.enabled.monitor && desktopPaint === paint && paint.renderer === live.m &&
+            paint.listener === live.m.onPreDrawImage) live.m.GetDisplayNumbers();
+        setBadge(root,'retry','画面确认中');
         return;
       }
       // Focus is handed back only after the sheet releases its own inert.
@@ -1896,9 +1838,13 @@ function wireDesktopTools(root, closeSheet) {
           focus(live.choices);
         }
       }
-    } catch (e) { pending = null; refresh(); toast('当前会话工具不可用，请核对连接。','warn'); }
+    } catch (e) {
+      if (pending) { finishSelection(null); setBadge(root,'retry','画面确认中'); }
+      else refresh();
+      toast('当前会话工具不可用，请核对连接。','warn');
+    }
   };
-  return {refresh};
+  return {refresh, switching:() => !!pending};
 }
 
 /* ---------- 会话视图 ---------- */
@@ -2073,7 +2019,6 @@ async function buildSessionFrame(view, preflightResult) {
   f.removeAttribute('aria-hidden'); f.tabIndex = 0;
   Sess.frame = f; Sess.adopted = true;
   if (Sess.layers) Sess.layers.sync();
-  if (Sess.capUI) Sess.capUI.refresh(true);
   /* 顶层 URL 规范化：本会话路由应恒为当前会话（防引擎内部历史回卷，条 12） */
   try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
   syncSessionFrameGeometry();
@@ -2095,7 +2040,6 @@ function onFrameLoad(view, gen) {
   // 直接调用方传的世代——复用分支同步调用时 gen 即当前 Sess.gen）。
   if (gen != null && gen !== Sess.gen) return;
   if (!Sess.active) return;
-  if (Sess.capUI) Sess.capUI.refresh(true);
   injectFrameGuard();
   if (Sess.sentinelTimer) desktopDrawn();
   injectFrameReady(); // §5.1：往框内插 ready 探针脚本（同源才插得进，跨域降级见该函数）
@@ -2391,17 +2335,32 @@ function desktopBound(w, desk) {
     bareNodeId(d?.nodeid) === Sess.nodeid && d.State === 3 && m?.State === 3 &&
     desk instanceof w.HTMLCanvasElement && m.CanvasId === desk && m.Canvas?.canvas === desk;
 }
+// Listen to native monitor changes too, including changes outside our sheet.
+// A list identifies the engine selection, never what is on the display.
+function excludeQueuedPaint(p) {
+  const queue = p.renderer?.PendingOperations;
+  if (Array.isArray(queue)) p.excluded = new WeakSet(queue.filter(Array.isArray));
+}
+function displayMatches(p, m) {
+  if (p.selected !== m.selectedDisplay) {
+    p.selected = m.selectedDisplay;
+    invalidateDesktopPaint(p);
+  }
+  const req = p.selection;
+  return !req || (req.accepted && req.id === p.selected && req.map === m.displays);
+}
 function desktopDrawn() {
   try {
     const frame = Sess.frame, doc = frame?.contentDocument, w = frame?.contentWindow;
     const status = doc?.getElementById('deskstatus'), desk = doc?.getElementById('Desk');
-    const query = new URLSearchParams(w?.location.search);
-    if (!Sess.active || navigator.onLine === false || Sess.vm !== 11 || !status || !desk || query.get('node') !== Sess.nodeid ||
-        query.get('qfm') !== 'frame') { releaseDesktopPaint(); return false; }
+    if (!Sess.active || navigator.onLine === false || Sess.vm !== 11 || !status || !desk ||
+        !sessionFrameTarget(w)) { releaseDesktopPaint(); return false; }
     let p = desktopPaint;
-    if (!p || p.desk !== desk || p.status !== status || p.nav !== QF_PRE.navGen || p.gen !== Sess.gen || p.sm !== Sess.sm) {
+    if (!p || p.desk !== desk || p.status !== status || p.nav !== QF_PRE.navGen || p.gen !== Sess.gen || p.sm !== Sess.sm ||
+        p.attempt !== Sess.attemptGen || p.owner !== S.user || p.auth !== S.sessGen || p.target !== Sess.nodeid) {
       releaseDesktopPaint();
-      p = desktopPaint = {desk, status, nav:QF_PRE.navGen, gen:Sess.gen, sm:Sess.sm, drawn:false, epoch:0};
+      p = desktopPaint = {desk, status, nav:QF_PRE.navGen, gen:Sess.gen, sm:Sess.sm, drawn:false, epoch:0,
+        attempt:Sess.attemptGen, owner:S.user, auth:S.sessGen, target:Sess.nodeid};
       // Arm on status changes as well as polls: a static desktop might send
       // just one picture between ticks. Width/height assignment clears it.
       p.observer = new MutationObserver(changes => {
@@ -2427,18 +2386,21 @@ function desktopDrawn() {
           const changes = p.observer.takeRecords();
           if (changes.some(r => r.target === desk)) invalidateDesktopPaint(p);
           if (changes.some(r => r.target !== desk)) desktopDrawn();
-          if (p.drawn || p.listener !== listener || w.desktop !== d || d.m !== m) return;
+          if (p.listener !== listener || w.desktop !== d || d.m !== m) return;
+          if (!displayMatches(p,m) || p.drawn) return;
           // Pre-draw also fires on copy, cancellation and decode failure.
           // Only a picture removed from the queue *after* drawImage returned
           // has had its payload slot deleted by this renderer.
           const op = m.PendingOperations.find(row => row?.[0] === m.TilesDrawn + 1);
-          if (op?.[1] !== 2 || !(2 in op)) return;
+          if (op?.[1] !== 2 || !(2 in op) || p.excluded?.has(op)) return;
           const epoch = p.epoch;
           queueMicrotask(() => {
             try {
-              if (desktopPaint === p && p.listener === listener && epoch === p.epoch &&
+              if (desktopPaint === p && !p.drawn && p.listener === listener &&
                   !(2 in op) && !m.PendingOperations.includes(op) && w.desktop === d && d.m === m &&
-                  desktopBound(w, desk) && !m.Canvas.isContextLost?.()) p.drawn = true;
+                  desktopBound(w, desk) && sessionFrameTarget(w) && displayMatches(p,m) &&
+                  epoch === p.epoch && !m.Canvas.isContextLost?.() &&
+                  (!p.selection || p.selection.valid())) p.drawn = true;
             } catch (e) {}
           });
         } catch (e) {} // telemetry must never interrupt a render
@@ -2452,7 +2414,7 @@ function desktopDrawn() {
       };
       m.onPreDrawImage = listener;
     }
-    return p.drawn && desk.clientWidth > 0 && desk.clientHeight > 0 && !m.Canvas.isContextLost?.();
+    return displayMatches(p,m) && p.drawn && desk.clientWidth > 0 && desk.clientHeight > 0 && !m.Canvas.isContextLost?.();
   } catch (e) { releaseDesktopPaint(); return false; }
 }
 /* Local input readiness only: no simulated key, click or remote acknowledgement. */
@@ -2527,7 +2489,6 @@ function paintSessionReadiness(view, probe, available, healthy) {
 }
 function setBadge(view, kind, txt) {
   Sess.desktopTools?.refresh();
-  if (Sess.capUI) Sess.capUI.refresh(false);
   const b = $('#qfBadge', view); if (!b) return;
   b.className = 'sv-badge' + (kind ? ' sv-badge--' + kind : '');
   b.title = txt === '会话已连接' ? '会话信号已确认，连接质量未知，实际画面和输入效果仍需核实。' :
@@ -2664,7 +2625,6 @@ function showSessionMask(view, code, r) {
     // A manual retry must preflight and build a new document.
     QF_PRE.ready = false;
   }
-  if (Sess.capUI) Sess.capUI.refresh(true);
   const m = $('#qfMask', view); if (!m) return;
   const T = $('#qfMaskT', view), D = $('#qfMaskD', view), cands = $('#qfMaskCands', view);
   const retry = view.querySelector('[data-act="retry"]'), back = view.querySelector('[data-act="mask-back"]'), compat = $('#qfCompatBtn', view);
@@ -2814,7 +2774,7 @@ function wireSession(view) {
   const syncLayers = () => {
     const frame = Sess.frame;
     const mask = root.querySelector('#qfMask');
-    const cover = Sess.state === 'lost' || Sess.state === 'failed' || anySheetOpen() ||
+    const cover = Sess.state === 'lost' || Sess.state === 'failed' || Sess.desktopTools?.switching() || anySheetOpen() ||
       (mask && !mask.hidden) || document.querySelector('#modalRoot .mask');
     if (frame !== blockedFrame || !cover) restoreFrame();
     if (cover && frame && !frame.hasAttribute('inert')) {
@@ -2851,13 +2811,11 @@ function wireSession(view) {
     setBadge(view, 'retry', '重连中');
     desktopDrawn();
   });
-  Sess.capUI = wireCapSettings(root);
   Sess.desktopTools = wireDesktopTools(root,closeSheet);
   root.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeSheet(b.getAttribute('data-close')));
   root.querySelectorAll('.sv-seg__btn').forEach(b => b.onclick = () => setMorph(view, b.getAttribute('data-morph')));
   const act = (n) => root.querySelector('[data-act="' + n + '"]');
   act('settings').onclick = () => {
-    Sess.capUI.refresh(false);
     refreshQuality();
     openSheet('qfScrimSettings');
     Sess.desktopTools.refresh();
@@ -7604,11 +7562,11 @@ Views.appeal = function (view) {
 
 /* ================= 站长管理 ================= */
 Views.admin = async function (view, param, seq) {
-  if (!S.isAdmin) {
+  if (S.isAdmin !== true) {
     view.innerHTML = `<h1 class="pt">站长管理</h1><div class="card"><div class="statebox"><b>无权访问</b><p>本页仅站长账号可见。当前账号没有站长权限，相关入口不会出现在导航中。</p></div></div>`;
     return;
   }
-  view.innerHTML = `<h1 class="pt">站长管理</h1><p class="psub">仅站长账号可见。本页汇总全部待办，不再分散到多个后台。</p><div id="admBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+  view.innerHTML = `<h1 class="pt">站长管理</h1><p class="psub">仅站长账号可见。订单统计取最近 80 单，异常登录统计取最近 20 条复核记录。</p><div id="admBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
   /* P2-022 修复：原接线按不存在的字段读数（overview.pendingOrders 等、appeals.appeals），
      且从未调用 /admin/api/assistant，导致统计恒显「—」、申诉恒空、API 卡误报未开通。
      现按服务端真实返回对齐：overview={keys,bans,orders,deviceReviews}、appeals={pending,recent}、
@@ -7628,24 +7586,37 @@ Views.admin = async function (view, param, seq) {
     api('/admin/api/orders', { retry: false }),
   ]);
   if (!box || !box.isConnected || (seq != null && seq !== renderSeq) || S.route.name !== 'admin' || admGen !== S.sessGen) return;
-  const okOf = r => r.status === 200 && r.json && r.json.ok !== false;
+  // 每个统计按实际结构独立核对。旧台账行不是注册账号，二审也不是待一审。
+  const cntNames = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单', profile_mod: '资料申诉', growth: '邀请活动', owner_notice: '站长通知' };
+  const rows = (items, valid) => Array.isArray(items) && items.every(item => item && typeof item === 'object' && !Array.isArray(item) && valid(item));
+  const hasStatus = item => typeof item.status === 'string' && item.status.length > 0;
+  const confirmed = (r, validate) => r.status === 200 && r.json && r.json.ok === true && validate(r.json);
+  const valid = new Map([
+    [ov, confirmed(ov, j => rows(j.deviceReviews, hasStatus))],
+    [ap, confirmed(ap, j => rows(j.pending, a => a.status === 'pending' && typeof a.username === 'string' && a.username.trim()) && Array.isArray(j.recent))],
+    [as, confirmed(as, j => j.token && ['active','revoked','none'].includes(j.token.status)
+      && j.counts && Object.keys(cntNames).every(k => Number.isSafeInteger(j.counts[k]) && j.counts[k] >= 0)
+      && rows(j.recentDone, item => typeof item.type === 'string'))],
+    [us, confirmed(us, j => rows(j.users, u => typeof u.login === 'string' && u.login.trim() && typeof u.exists === 'boolean'))],
+    [od, confirmed(od, j => rows(j.orders, o => hasStatus(o) && Number.isFinite(o.createdAt)
+      && (o.status !== 'reviewing' || o.stage === 1 || o.stage === 2)))],
+  ]);
+  const okOf = r => valid.get(r) === true;
   const numOrUnknown = (ok, n) => ok ? String(n) : '—';
   const admErrs = [['概览',ov],['申诉',ap],['助手队列',as],['用户',us],['订单',od]].filter(x=>!okOf(x[1])).map(x=>x[0]);
-  const admErrHtml = admErrs.length ? `<div class="note err" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），下方对应数字不可信，请刷新重试，不要当作暂无待办。</div>` : '';
-  const oj = ov.json || {};
-  const appeals = ((ap.json && ap.json.pending) || []).filter(Boolean);
-  const counts = (as.json && as.json.counts) || {};
-  const tok = (as.json && as.json.token) || {};
-  const recentDone = (as.json && as.json.recentDone) || [];
-  const userCount = (us.json && Array.isArray(us.json.users)) ? us.json.users.filter(Boolean).length : 0;
-  const orderList = ((od.json && od.json.orders) || []).filter(Boolean);
-  const pendReview = orderList.filter(x => x.status === 'reviewing').length;
+  const admErrHtml = admErrs.length ? `<div class="note err" role="status" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），请刷新重试，不要当作暂无待办。</div>` : '';
+  const appeals = okOf(ap) ? ap.json.pending : [];
+  const counts = okOf(as) ? as.json.counts : {};
+  const tok = okOf(as) ? as.json.token : {};
+  const recentDone = okOf(as) ? as.json.recentDone : [];
+  const userCount = okOf(us) ? us.json.users.filter(u => u.exists).length : 0;
+  const orderList = okOf(od) ? od.json.orders : [];
+  const pendReview = orderList.filter(x => x.status === 'reviewing' && x.stage === 1).length;
   const dayStr = ts => new Date(ts).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
   const todayOrders = orderList.filter(x => x.createdAt && dayStr(x.createdAt) === dayStr(Date.now())).length;
-  const pendAnomaly = (oj.deviceReviews || []).filter(x => x.status === 'pending').length;
+  const pendAnomaly = okOf(ov) ? ov.json.deviceReviews.filter(x => x.status === 'pending').length : 0;
   const tokText = !okOf(as) ? '未知' : (tok.status === 'active' ? '已启用' : (tok.status === 'revoked' ? '已吊销' : '未生成'));
-  const cntNames = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单' };
-  const cntLine = Object.keys(cntNames).map(k => cntNames[k] + ' ' + numOrUnknown(okOf(as), counts[k] || 0)).join(' · ');
+  const cntLine = Object.keys(cntNames).map(k => cntNames[k] + ' ' + numOrUnknown(okOf(as), counts[k])).join(' · ');
   const doneHtml = recentDone.slice(0, 5).map(e => `<div class="text-sub fs-13 mt-6">${esc(cntNames[e.type] || e.type || '')} · ${esc(e.refId || '')} · ${esc(e.handledBy || '')} · ${esc(e.result || '')}${e.handledAt ? ' · ' + fmtDate(e.handledAt) : ''}</div>`).join('');
   box.innerHTML = admErrHtml + `
     <div class="grid3">
@@ -7659,7 +7630,7 @@ Views.admin = async function (view, param, seq) {
         {value:numOrUnknown(okOf(od), todayOrders), label:'今日订单'},
         {value:numOrUnknown(okOf(ov), pendAnomaly), label:'异常登录待复核'}
       ]})}
-      <div class="card"><h3>站长 API</h3><p class="text-sub fs-13x5">助手事件接口：新订单、新申诉、异常登录、客服求助、换绑与论坛待审统一入队，助手经接口先审，疑难上交站长。</p><div class="mt-10 fs-13x5">令牌状态：<b>${esc(tokText)}</b>${tok.createdAt ? ' · 生成于 ' + fmtDate(tok.createdAt) : ''}${tok.lastUsedAt ? ' · 最近调用 ' + fmtDate(tok.lastUsedAt) : ' · 尚无调用'}</div><div class="fs-13x5 mt-6">待处理：${esc(cntLine)}</div>${doneHtml}</div>
+      <div class="card"><h3>站长 API</h3><p class="text-sub fs-13x5">助手事件接口：新订单、新申诉、异常登录、客服求助、换绑与论坛待审统一入队，助手经接口先审，疑难上交站长。</p><div class="mt-10 fs-13x5">令牌状态：<b>${esc(tokText)}</b>${tok.createdAt ? ' · 生成于 ' + fmtDate(tok.createdAt) : ''}${tok.lastUsedAt ? ' · 最近调用 ' + fmtDate(tok.lastUsedAt) : (tok.lastUsedAt === null ? ' · 尚无调用' : '')}</div><div class="fs-13x5 mt-6">待处理：${esc(cntLine)}</div>${doneHtml}</div>
     </div>
     <div class="card"><h3>待办队列（申诉）</h3>${!okOf(ap) ? QFComponents.render('empty-state',{title:'申诉队列加载失败', sub:'暂时无法确认待办申诉，请刷新重试，不要当作暂无待办。'}) : (appeals.length ? '<div class="tblwrap"><table><tr><th>类型</th><th>账号</th><th>内容</th><th>时间</th></tr>' + appeals.slice(0, 10).map(a => `<tr class="cursor-pointer" data-go="__admin" data-anchor="appeals"><td><span class="tag">${esc(a.type === 'rebind' ? '换绑设备' : (a.type || '申诉'))}</span></td><td>${esc(a.username || a.user || '')}</td><td>${esc(a.desc || a.reason || '')}</td><td>${a.createdAt ? fmtDate(a.createdAt) : ''}</td></tr>`).join('') + '</table></div>' : QFComponents.render('empty-state',{title:'暂无待办申诉', sub:'新的申诉、换绑与异常登录复核将汇总到这里，并同步进入站长 API 事件队列。'}))}</div>
     <div class="grid2"><div class="card"><h3>账号管理</h3>
@@ -7676,6 +7647,7 @@ Views.admin = async function (view, param, seq) {
       ${rowHtml('users', '换绑申诉', '换绑设备申诉裁定', '__admin', 'rebind')}
       ${rowHtml('shield', '设备异常', '异常登录待复核', '__admin', 'devices')}
       ${rowHtml('users', '资料申诉', '昵称/头像审核申诉裁定', '__admin', 'orders')}
+      ${rowHtml('users', '邀请活动', '活动状态、邀请关系与官方邀请码（只读）', '__admin', 'growth')}
       ${rowHtml('key', '站长 API', '助手令牌与事件队列', '__admin', 'api')}</div></div>
     <div class="card"><h3>论坛禁言管理（原生入口）</h3><p class="text-sub fs-13x5">与论坛同一队列同一数据源；解除禁言只清禁言状态，30 天内驳回计数保留，再被驳回梯度会重新禁言。账号解封不自动清除论坛禁言。</p><div id="admForumMute"><div class="skel sk-h60"></div></div></div>
     <div class="note err">危险操作口径：封禁、回收密钥等操作执行前二次确认，执行后在台账留痕，界面可查。界面用词统一使用「封禁」。</div>`;
@@ -7689,10 +7661,10 @@ Views.admin = async function (view, param, seq) {
     if (!el.isConnected || S.route.name !== 'admin') return;
     const q = await api('/api/forum/admin/queue', { retry: false });
     if (!el.isConnected || S.route.name !== 'admin') return;
-    if (q.status !== 200 || !q.json || q.json.ok === false) { el.innerHTML = '<div class="statebox"><b>禁言名单加载失败</b><p>' + esc((q.json && q.json.msg) || '论坛管理队列暂时不可用，请刷新重试，不要当作无人禁言。') + '</p><button class="btn sm" id="admMuteRetry">重新加载</button></div>'; const rb = $('#admMuteRetry', el); if (rb) rb.onclick = paintMute; return; }
+    if (q.status !== 200 || !q.json || q.json.ok !== true || !rows(q.json.muted, m => typeof m.user === 'string' && m.user.trim())) { el.innerHTML = '<div class="statebox"><b>禁言名单加载失败</b><p>' + esc('论坛管理队列暂时不可用，请刷新重试，不要当作无人禁言。') + '</p><button class="btn sm" id="admMuteRetry">重新加载</button></div>'; const rb = $('#admMuteRetry', el); if (rb) rb.onclick = paintMute; return; }
     const muted = (q.json.muted || []).filter(Boolean);
     el.innerHTML = muted.length ? muted.map(m => `<div class="row"><span class="tile">${ic('shield')}</span><span><b>${esc(m.user || '')}</b><small>30 天驳回 ${esc(String(m.rejects30d == null ? '—' : m.rejects30d))} 次 · ${m.permanent ? '永久禁言' : '禁言到 ' + (m.until ? fmtDate(m.until) : '—')}</small></span><button class="btn sm" data-unmute="${esc(m.user || '')}">解除禁言</button></div>`).join('') : QFComponents.render('empty-state',{title:'当前无人被禁言', sub:'论坛梯度禁言出现时将列在这里，可直接解除。'});
-    el.querySelectorAll('[data-unmute]').forEach(b => b.onclick = () => { const u = b.getAttribute('data-unmute'); confirmModal('解除论坛禁言', '确定解除账号 ' + u + ' 的论坛禁言吗？只清禁言状态，30 天内驳回计数保留。', '解除禁言', async () => { const r = await forumFetch('/api/forum/admin/mute', { method: 'POST', json: { username: u, mode: 'clear' } }); if (r.json && r.json.ok) { toast('已解除禁言：' + u, 'ok'); paintMute(); } else toast((r.json && r.json.msg) || '解除未成功，请稍后再试。', 'err'); }); });
+    el.querySelectorAll('[data-unmute]').forEach(b => b.onclick = () => { const u = b.getAttribute('data-unmute'); confirmModal('解除论坛禁言', '确定解除账号 ' + u + ' 的论坛禁言吗？只清禁言状态，30 天内驳回计数保留。', '解除禁言', async () => { const r = await forumFetch('/api/forum/admin/mute', { method: 'POST', json: { username: u, mode: 'clear' } }); if (r.status === 200 && r.json && r.json.ok === true && r.json.mute && r.json.mute.permanent === false && r.json.mute.until === null) { toast('已解除禁言：' + u, 'ok'); paintMute(); } else toast('未确认解除结果，请先刷新名单核对。', 'err'); }); });
   };
   paintMute();
 };
@@ -7879,7 +7851,7 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     // 刚播种的 boot 快照清成 undefined（isAdmin 同理被 !!cache.isAdmin 清成
     // false）；注入没带的字段才回填。S.user 不动（换账号判定归 checkSession）。
     S.displayName = (bootData && bootData.displayName) ? bootData.displayName : (cache.displayName || cache.user);
-    S.isAdmin = (bootData && typeof bootData.isAdmin === 'boolean') ? bootData.isAdmin : !!cache.isAdmin;
+    S.isAdmin = (bootData && typeof bootData.isAdmin === 'boolean') ? bootData.isAdmin : cache.isAdmin === true;
     if (!bootData || !bootData.license) S.license = cache.license;
     S.points = cache.points;
     // The cache is a display hint, not evidence that a returning account may

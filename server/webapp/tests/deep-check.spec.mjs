@@ -40,7 +40,7 @@ async function openShell(page, isAdmin) {
   }, isAdmin);
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
   await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) }));
-  await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: !!isAdmin, devices: [] }) }));
+  await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, user: 'test', displayName: 'test', isAdmin: !!isAdmin, devices: [] }) }));
   await page.goto(baseURL + '/#home');
   await page.waitForSelector('#view', { state: 'visible' });
   await page.waitForSelector('#acctChip', { state: 'visible' });

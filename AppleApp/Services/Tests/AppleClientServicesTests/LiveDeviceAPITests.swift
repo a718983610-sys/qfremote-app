@@ -39,35 +39,28 @@ final class LiveDeviceAPITests: XCTestCase {
         XCTAssertThrowsError(try LiveDeviceAPI.parseResolve(Data("[]".utf8)))
     }
 
-    func testPairSameNameByOnlineAndUnresolvedKept() {
+    func testPairNeverGuessesByNameOrOnlineStatus() {
         let items = [
-            LiveStatsItem(name: "电脑", os: "Win", group: "", online: false),
-            LiveStatsItem(name: "电脑", os: "Win", group: "", online: true),
-            LiveStatsItem(name: "幽灵", os: "", group: "", online: true),
+            LiveStatsItem(name: "电脑", os: "Win", group: "", online: false, stale: false),
+            LiveStatsItem(name: "电脑", os: "Win", group: "", online: true, stale: false),
+            LiveStatsItem(name: "幽灵", os: "", group: "", online: true)
         ]
-        let resolved: [String: LiveResolveResult] = [
-            "电脑": .ambiguous(candidates: [LiveResolveCandidate(nodeID: "on1", online: true),
-                                           LiveResolveCandidate(nodeID: "off1", online: false)]),
-            "幽灵": .unresolved,
-        ]
-        let devices = LiveDeviceAPI.pair(items: items, resolvedByName: resolved)
+        let devices = LiveDeviceAPI.pair(items: items)
         XCTAssertEqual(devices.count, 3)
-        XCTAssertEqual(devices[0].nodeID, "off1")
-        XCTAssertEqual(devices[1].nodeID, "on1")
-        XCTAssertTrue(devices[1].canConnect)
-        XCTAssertNil(devices[2].nodeID)
-        XCTAssertFalse(devices[2].canConnect)
+        XCTAssertTrue(devices.allSatisfy { $0.nodeID == nil && !$0.canConnect })
         XCTAssertEqual(Set(devices.map(\.id)).count, 3)
     }
 
-    func testPairDedupesNodeID() {
-        let items = [LiveStatsItem(name: "甲", os: "", group: "", online: true),
-                     LiveStatsItem(name: "乙", os: "", group: "", online: true)]
-        let resolved: [String: LiveResolveResult] = [
-            "甲": .resolved(nodeID: "same", online: true),
-            "乙": .resolved(nodeID: "same", online: true),
-        ]
-        XCTAssertEqual(LiveDeviceAPI.pair(items: items, resolvedByName: resolved).count, 1)
+    func testPairDedupesNodeIDAndRejectsConflictingSnapshots() {
+        let item = LiveStatsItem(name: "甲", os: "", group: "", online: true, nodeID: "same", stale: false)
+        XCTAssertEqual(LiveDeviceAPI.pair(items: [item, item]).count, 1)
+        XCTAssertTrue(LiveDeviceAPI.pair(items: [item, item])[0].canConnect)
+        let conflict = LiveStatsItem(name: "乙", os: "", group: "", online: true, nodeID: "same", stale: false)
+        for rows in [[item, conflict], [conflict, item]] {
+            let devices = LiveDeviceAPI.pair(items: rows)
+            XCTAssertEqual(devices.count, 1)
+            XCTAssertFalse(devices[0].canConnect)
+        }
     }
 
     func testSessionURL() {

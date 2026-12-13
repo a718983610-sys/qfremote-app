@@ -1,41 +1,76 @@
 import SwiftUI
 import UIKit
 import Combine
+import Network
 import WebKit
 import AppleClientServices
 import QFRemoteAppleCore
 
-/// 远控页：登录后拉真设备列表（/home/api/stats + resolve），点选在线设备后
-/// WKWebView 加载同源会话深链出画面，触控直达 WebView（引擎原生处理）。
-/// assembly 参数保留与 RootNavigation 现有装配兼容，本页不依赖离线信令骨架。
-struct RemotePanel: View {
+/// Keep the identity distinct from the cookie. Revalidation or a same-user sign-in
+/// invalidates an old list and its modal, even if the timestamps happen to match.
+private struct RemoteOwner: Equatable {
+    let accountID: String
+    let generation: UUID
+    let expiresAt: Date
+
+    @MainActor static func current(_ account: AccountPresentation) -> Self? {
+        let now = Date()
+        guard !account.busy, let verified = account.account,
+              case let .authenticated(user, expiry) = verified.session.evaluated(at: now),
+              let credential = account.coordinator.currentCredential(),
+              verified.serverDeviceID == credential.deviceID, credential.isUsable(at: now) else { return nil }
+        return Self(accountID: user, generation: account.coordinator.sessionGeneration,
+                    expiresAt: min(expiry, credential.expiresAt))
+    }
+}
+
+private struct RemoteSelection: Identifiable {
+    let id = UUID()
+    let owner: RemoteOwner
+    let device: LiveDevice
+    let title: String
+}
+
+/// Both navigation paths use this live list. The offline assembly is not a grant.
+@MainActor struct RemotePanel: View {
     let assembly: LiveRemoteAssembly?
     @EnvironmentObject private var account: AccountPresentation
     @State private var devices: [LiveDevice] = []
-    @State private var loadingList = false
+    @State private var loadingID: UUID?
     @State private var listError: String?
-    @State private var loadedOnce = false
-    @State private var selected: LiveDevice?
-
-    @MainActor private var credential: ShortCredential? { account.coordinator.currentCredential() }
+    @State private var listOwner: RemoteOwner?
+    @State private var selected: RemoteSelection?
 
     var body: some View {
+        let owner = RemoteOwner.current(account)
         ScrollView {
             deviceListView
                 .frame(maxWidth: 580, alignment: .leading)
                 .padding(16)
                 .frame(maxWidth: .infinity)
         }
-        .task { await loadDevices() }
-        .onChange(of: account.account?.session) { _ in
-            selected = nil
-            devices = []
-            loadedOnce = false
-            listError = nil
+        .task(id: owner) {
+            if listOwner != owner {
+                selected = nil
+                loadingID = nil
+                devices = []
+                listError = nil
+                listOwner = nil
+            }
+            guard let owner else { return }
+            await loadDevices()
+            let remaining = owner.expiresAt.timeIntervalSinceNow
+            if remaining > 0 {
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+            }
+            if !Task.isCancelled && owner != RemoteOwner.current(account) && owner == listOwner {
+                selected = nil
+                devices = []
+                listOwner = nil
+            }
         }
-        .onChange(of: credential?.expiresAt) { _ in selected = nil }
-        .fullScreenCover(item: $selected) { device in
-            RemoteSessionPage(device: device)
+        .fullScreenCover(item: $selected) { choice in
+            RemoteSessionPage(selection: choice).id(choice.id)
         }
     }
 
@@ -46,38 +81,44 @@ struct RemotePanel: View {
             PanelHeading("选择设备") {
                 Button("刷新") { Task { await loadDevices() } }
                     .panelButtonStyle()
-                    .disabled(loadingList)
+                    .disabled(loadingID != nil || RemoteOwner.current(account) == nil)
             }
-            if account.account == nil || credential?.isUsable(at: Date()) != true {
+            if RemoteOwner.current(account) == nil {
                 Text("请先在「登录」页登录，登录后这里显示你账号下的真实设备。")
                     .font(.footnote).foregroundStyle(.secondary)
-            } else if loadingList {
+            } else if loadingID != nil || listOwner != RemoteOwner.current(account) {
                 HStack(spacing: 8) { ProgressView(); Text("正在拉取设备列表…") }
                     .font(.footnote).foregroundStyle(.secondary)
             } else if let listError {
                 Text(listError).font(.footnote).foregroundStyle(.red)
                 Button("重试") { Task { await loadDevices() } }
                     .panelButtonStyle()
-            } else if loadedOnce && devices.isEmpty {
+            } else if devices.isEmpty {
                 Text("账号下暂无设备。先在电脑上安装并登录 QFRemote，设备上线后点「刷新」。")
                     .font(.footnote).foregroundStyle(.secondary)
-            } else if loadedOnce {
+            } else {
                 ForEach(devices) { device in
                     Button { connect(device) } label: { deviceRow(device) }
                         .buttonStyle(.plain)
                         .disabled(!device.canConnect)
                 }
-                Text("离线或未解析到节点号的设备不可连接；点在线设备进入远控画面。")
+                Text("选择在线设备后，将重新核对账号权限和设备状态。状态待确认时，请先刷新。")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
+    private func title(for device: LiveDevice) -> String {
+        guard let node = device.nodeID,
+              devices.contains(where: { $0.id != device.id && $0.name == device.name }) else { return device.name }
+        return "\(device.name) · \(node.suffix(6))"
+    }
+
     private func deviceRow(_ device: LiveDevice) -> some View {
-        let state = device.nodeID == nil ? "未解析" : (device.online ? "在线" : "离线")
+        let state = device.availabilityText
         let detail = [device.os, device.group].filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 6) {
-            PanelHeading(device.name) {
+            PanelHeading(title(for: device)) {
                 HStack(spacing: 6) {
                     Image(systemName: "circle.fill")
                         .font(.system(size: 9))
@@ -95,41 +136,45 @@ struct RemotePanel: View {
         .panelCard()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(device.name))
+        .accessibilityLabel(Text(title(for: device)))
         .accessibilityValue(Text(detail.isEmpty ? state : "\(state)，\(detail)"))
     }
 
     // MARK: - 动作
 
-    @MainActor private func loadDevices() async {
-        guard !loadingList, account.account != nil, let current = credential,
-              current.isUsable(at: Date()) else { return }
-        let cookie = current.bearer
-        loadingList = true
-        defer { loadingList = false }
+    private func loadDevices() async {
+        guard loadingID == nil, !Task.isCancelled, let owner = RemoteOwner.current(account),
+              let credential = account.coordinator.currentCredential() else { return }
+        let ticket = UUID()
+        loadingID = ticket
+        defer { if loadingID == ticket { loadingID = nil } }
         do {
-            let incoming = try await LiveDeviceAPI().fetchDevices(cookie: cookie)
-            guard !Task.isCancelled, account.account != nil, credential?.bearer == cookie else { return }
+            let incoming = try await LiveDeviceAPI().fetchDevices(cookie: credential.bearer,
+                                                                  expectedUser: owner.accountID)
+            guard !Task.isCancelled, loadingID == ticket, owner == RemoteOwner.current(account) else { return }
             devices = incoming
             listError = nil
-            loadedOnce = true
+            listOwner = owner
         } catch {
-            guard !Task.isCancelled, account.account != nil, credential?.bearer == cookie else { return }
+            guard !Task.isCancelled, loadingID == ticket, owner == RemoteOwner.current(account) else { return }
             devices = []
-            listError = "设备列表拉取失败（网络或会话问题），未显示旧数据冒充。请检查网络后重试；仍失败请重新登录。"
+            listOwner = owner
+            listError = (error as? RemoteEntryIssue)?.message ?? "未能获取设备列表，请检查网络后重试。"
         }
     }
 
     private func connect(_ device: LiveDevice) {
-        guard device.canConnect, account.account != nil, credential?.isUsable(at: Date()) == true else { return }
-        selected = device
+        guard selected == nil, loadingID == nil, listError == nil, devices.contains(device),
+              device.canConnect, let owner = listOwner, RemoteOwner.current(account) == owner else { return }
+        selected = RemoteSelection(owner: owner, device: device, title: title(for: device))
     }
 }
 
-/// A separate presentation, not a child of the device list's ScrollView or its width limit.
-/// The cover is presented once per selection. Chrome changes never re-parent the WKWebView.
-private struct RemoteSessionPage: View {
-    let device: LiveDevice
+/// Only a new selection or an explicit retry creates a new isolated WebKit instance.
+/// Toolbar changes and rotations keep the current view in the same position.
+@MainActor private struct RemoteSessionPage: View {
+    let selection: RemoteSelection
+    private var device: LiveDevice { selection.device }
     @EnvironmentObject private var account: AccountPresentation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -138,14 +183,15 @@ private struct RemoteSessionPage: View {
     @State private var keyboardVisible = false
     @State private var keyboardDismissals = 0
 
-    @MainActor private var credential: ShortCredential? { account.coordinator.currentCredential() }
+    private var ownsSession: Bool { RemoteOwner.current(account) == selection.owner }
 
     var body: some View {
+        let attempt = display.reloadToken
         GeometryReader { pane in
             let side = display.usesSideRail(isPad: UIDevice.current.userInterfaceIdiom == .pad,
                                             width: Double(pane.size.width), height: Double(pane.size.height),
                                             accessibilitySize: dynamicTypeSize.isAccessibilitySize)
-            sessionSurface
+            sessionSurface(attempt: attempt)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .leading, spacing: 0) {
                     if side { sideRail }
@@ -160,21 +206,21 @@ private struct RemoteSessionPage: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden(display.isImmersive)
         .persistentSystemOverlays(display.isImmersive ? .hidden : .automatic)
-        .task(id: credential?.expiresAt) {
-            // The local presentation must not survive the existing credential deadline.
-            guard let expiry = credential?.expiresAt else { dismiss(); return }
-            let remaining = expiry.timeIntervalSinceNow
+        .task(id: attempt) { await checkEntry(attempt) }
+        .task {
+            let remaining = selection.owner.expiresAt.timeIntervalSinceNow
             if remaining > 0 {
-                do { try await Task.sleep(for: .seconds(remaining)) }
-                catch { return }
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
             }
-            if !Task.isCancelled && credential?.isUsable(at: Date()) != true { dismiss() }
+            if !Task.isCancelled && !ownsSession { close() }
         }
+        .onChange(of: ownsSession) { valid in if !valid { close() } }
         .onChange(of: scenePhase) { phase in
-            if phase == .active && (account.account == nil || credential?.isUsable(at: Date()) != true) {
-                dismiss()
-            }
+            if phase == .background {
+                display.didFail("已转入后台，会话页面已关闭。请手动重试以重新核对权限。", attempt: attempt)
+            } else if phase == .active && !ownsSession { close() }
         }
+        .onDisappear { display.retire() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -183,34 +229,68 @@ private struct RemoteSessionPage: View {
         }
         .interactiveDismissDisabled()
         .accessibilityAction(.escape) {
-            if display.shouldDismissOnEscape() { dismiss() }
+            if display.shouldDismissOnEscape() { close() }
         }
     }
 
-    @ViewBuilder private var sessionSurface: some View {
-        if account.account != nil, let nodeID = device.nodeID,
-           let url = LiveDeviceAPI.sessionURL(nodeID: nodeID),
-           let credential, credential.isUsable(at: Date()) {
-            // This is the only web surface. Rotation and toolbar changes merely resize it.
-            RemoteWebView(url: url, cookieHeader: credential.bearer, reloadToken: display.reloadToken,
-                          keyboardDismissals: keyboardDismissals,
-                          onLoaded: { display.didLoadPage() },
-                          onError: { display.didFail($0) })
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(!showingError)
-                .accessibilityHidden(showingError)
-                .overlay {
-                    switch display.phase {
-                    case .loading:
-                        SessionLoadingCover(attempt: display.reloadToken) { dismiss() }
-                    case .failure(let message):
-                        issue(message, canRetry: true)
-                    case .pageLoaded:
-                        EmptyView()
-                    }
+    private func close() {
+        guard !display.isRetired else { return }
+        display.retire()
+        dismiss()
+    }
+
+    private func checkEntry(_ attempt: Int) async {
+        guard !Task.isCancelled, display.accepts(attempt), !display.entryChecked else { return }
+        guard ownsSession, let credential = account.coordinator.currentCredential() else { close(); return }
+        do {
+            try await LiveDeviceAPI().recheck(device, cookie: credential.bearer,
+                                               expectedUser: selection.owner.accountID) {
+                ownsSession && display.accepts(attempt)
+            }
+            guard !Task.isCancelled, display.accepts(attempt) else { return }
+            guard ownsSession else { close(); return }
+            guard scenePhase == .active else {
+                display.didFail("应用已暂停，请回到前台后手动重试。", attempt: attempt)
+                return
+            }
+            display.didCheckEntry(attempt: attempt)
+        } catch {
+            guard !Task.isCancelled, display.accepts(attempt) else { return }
+            guard ownsSession else { close(); return }
+            let issue = (error as? RemoteEntryIssue) ?? (error is URLError ? .network : .unverified)
+            display.didFail(issue.message, attempt: attempt)
+        }
+    }
+
+    @ViewBuilder private func sessionSurface(attempt: Int) -> some View {
+        if !ownsSession || display.isRetired {
+            Color.black
+        } else if case .failure(let message) = display.phase {
+            issue(message, canRetry: true)
+        } else if let nodeID = device.nodeID, let url = LiveDeviceAPI.sessionURL(nodeID: nodeID),
+                  let credential = account.coordinator.currentCredential() {
+            let interactive = display.phase == .pageLoaded && scenePhase == .active
+            ZStack {
+                Color.black
+                if display.entryChecked {
+                    RemoteWebView(url: url, cookieHeader: credential.bearer, interactive: interactive,
+                                  keyboardDismissals: keyboardDismissals,
+                                  isCurrent: { ownsSession && display.accepts(attempt) && display.entryChecked },
+                                  onLoaded: { display.didLoadPage(attempt: attempt) },
+                                  onError: { display.didFail($0, attempt: attempt) })
+                        .id(attempt)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(interactive)
+                        .accessibilityHidden(!interactive)
                 }
+                if scenePhase != .active {
+                    Color.black.ignoresSafeArea()
+                } else if display.phase == .loading {
+                    SessionLoadingCover(attempt: attempt, checking: !display.entryChecked, goBack: close)
+                }
+            }
         } else {
-            issue("会话凭据已失效，请返回列表刷新或重新登录。", canRetry: false)
+            issue("无法确认设备，请返回列表刷新或重新登录。", canRetry: false)
         }
     }
 
@@ -244,7 +324,7 @@ private struct RemoteSessionPage: View {
             .accessibilityHint("隐藏工具栏。点右上角按钮可退出全屏。")
             .accessibilityIdentifier("remote.enterImmersive")
         }
-        Button { dismiss() } label: {
+        Button { close() } label: {
             Label("断开并返回", systemImage: "xmark.circle")
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
@@ -258,7 +338,7 @@ private struct RemoteSessionPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("当前设备").font(.caption).foregroundStyle(.secondary)
-                Text(device.name).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(selection.title).font(.headline).accessibilityAddTraits(.isHeader)
                 if !device.os.isEmpty { Text(device.os).font(.subheadline) }
                 if !device.group.isEmpty { Text(device.group).font(.subheadline) }
                 Divider()
@@ -275,7 +355,7 @@ private struct RemoteSessionPage: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Text(device.name)
+            Text(selection.title)
                 .font(.headline)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -316,7 +396,7 @@ private struct RemoteSessionPage: View {
                     Button("重试加载") { display.retry() }
                         .accessibilityIdentifier("remote.retry")
                 }
-                Button("返回设备列表") { dismiss() }
+                Button("返回设备列表") { close() }
             }
             .panelButtonStyle()
             .padding()
@@ -327,20 +407,21 @@ private struct RemoteSessionPage: View {
     }
 }
 
-/// WKWebView 包装：非持久化数据仓 + 注入会话 Cookie 后加载同源深链。
-/// 只允许 app.qfremote.top 同源导航，站外跳转拦截并诚实报错。
-private struct RemoteWebView: UIViewRepresentable {
+/// One coordinator, nonpersistent store, WKNavigation and path monitor per manual
+/// attempt. A page load is never labeled a remote connection or a received frame.
+@MainActor private struct RemoteWebView: UIViewRepresentable {
     let url: URL
     let cookieHeader: String
-    let reloadToken: Int
+    let interactive: Bool
     let keyboardDismissals: Int
+    let isCurrent: () -> Bool
     let onLoaded: () -> Void
     let onError: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onLoaded: onLoaded, onError: onError) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(expected: url, isCurrent: isCurrent, onLoaded: onLoaded, onError: onError)
+    }
 
-    // Fit the viewport, not the unknown remote desktop. Leave media aspect and
-    // input coordinates to the existing engine; never crop or transform its pixels here.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context: Context) -> CGSize? {
         guard let width = proposal.width, let height = proposal.height,
               width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
@@ -353,135 +434,208 @@ private struct RemoteWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
+        webView.isUserInteractionEnabled = false
         webView.allowsBackForwardNavigationGestures = false
         webView.scrollView.isScrollEnabled = false
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         context.coordinator.lastKeyboardDismissals = keyboardDismissals
-        context.coordinator.lastReloadToken = reloadToken
-        load(webView)
+        context.coordinator.start(webView, header: cookieHeader)
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.onLoaded = onLoaded
-        context.coordinator.onError = onError
-        if context.coordinator.lastKeyboardDismissals != keyboardDismissals {
-            context.coordinator.lastKeyboardDismissals = keyboardDismissals
+        let owner = context.coordinator
+        webView.isUserInteractionEnabled = interactive && owner.ready && owner.current(webView)
+        if !webView.isUserInteractionEnabled || owner.lastKeyboardDismissals != keyboardDismissals {
+            owner.lastKeyboardDismissals = keyboardDismissals
             webView.endEditing(true)
-        }
-        if context.coordinator.lastReloadToken != reloadToken {
-            context.coordinator.lastReloadToken = reloadToken
-            load(webView)
         }
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
-        webView.navigationDelegate = nil
-        coordinator.onError = { _ in }
-        coordinator.onLoaded = {}
-        webView.endEditing(true)
-        webView.stopLoading()
-        // Replace the old document locally so its media and page timers can be released.
-        webView.loadHTMLString("<!doctype html><title></title>", baseURL: nil)
+        coordinator.retire(webView)
     }
 
-    private func load(_ webView: WKWebView) {
-        let pairs = LiveDeviceAPI.cookiePairs(cookieHeader)
-        guard !pairs.isEmpty else {
-            DispatchQueue.main.async { [weak webView] in
-                (webView?.navigationDelegate as? Coordinator)?.onError("会话凭据为空，无法建立远控会话，请重新登录。")
-            }
-            return
-        }
-        let store = webView.configuration.websiteDataStore.httpCookieStore
-        let group = DispatchGroup()
-        for pair in pairs {
-            guard let cookie = HTTPCookie(properties: [
-                .name: pair.name,
-                .value: pair.value,
-                .domain: "app.qfremote.top",
-                .path: "/",
-                .secure: "TRUE",
-            ]) else { continue }
-            group.enter()
-            store.setCookie(cookie) { group.leave() }
-        }
-        let request = URLRequest(url: url)
-        let requestedReload = reloadToken
-        group.notify(queue: .main) { [weak webView] in
-            guard let webView, let owner = webView.navigationDelegate as? Coordinator,
-                  owner.lastReloadToken == requestedReload else { return }
-            webView.load(request)
-        }
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var onLoaded: () -> Void
-        var onError: (String) -> Void
-        var lastReloadToken = 0
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        private let expected: URL
+        private let isCurrent: () -> Bool
+        private let onLoaded: () -> Void
+        private let onError: (String) -> Void
+        private let monitor = NWPathMonitor()
+        private var navigation: WKNavigation?
+        private var observedURL: NSKeyValueObservation?
+        private var acceptedAction = false
+        private var acceptedResponse = false
+        private var stopped = false
+        private(set) var ready = false
         var lastKeyboardDismissals = 0
 
-        init(onLoaded: @escaping () -> Void, onError: @escaping (String) -> Void) {
+        init(expected: URL, isCurrent: @escaping () -> Bool,
+             onLoaded: @escaping () -> Void, onError: @escaping (String) -> Void) {
+            self.expected = expected
+            self.isCurrent = isCurrent
             self.onLoaded = onLoaded
             self.onError = onError
         }
 
-        func webView(_ webView: WKWebView,
-                     decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard let target = navigationAction.request.url else {
-                decisionHandler(.cancel)
+        func current(_ webView: WKWebView) -> Bool {
+            !stopped && webView.navigationDelegate === self && isCurrent()
+        }
+
+        func retire(_ webView: WKWebView) {
+            guard !stopped else { return }
+            stopped = true
+            ready = false
+            observedURL?.invalidate()
+            observedURL = nil
+            monitor.cancel()
+            navigation = nil
+            webView.navigationDelegate = nil
+            webView.isUserInteractionEnabled = false
+            webView.isHidden = true
+            webView.endEditing(true)
+            webView.stopLoading()
+            webView.loadHTMLString("<!doctype html><title></title>", baseURL: nil)
+        }
+
+        private func fail(_ webView: WKWebView, _ message: String) {
+            guard current(webView) else { return }
+            retire(webView)
+            onError(message)
+        }
+
+        func start(_ webView: WKWebView, header: String) {
+            guard current(webView) else { return }
+            monitor.pathUpdateHandler = { [weak self, weak webView] path in
+                guard path.status == .unsatisfied else { return }
+                DispatchQueue.main.async {
+                    guard let self, let webView else { return }
+                    self.fail(webView, RemoteEntryIssue.network.message)
+                }
+            }
+            monitor.start(queue: .main)
+            let pairs = LiveDeviceAPI.cookiePairs(header)
+            let cookies = pairs.compactMap { pair in
+                HTTPCookie(properties: [.name: pair.name, .value: pair.value,
+                                        .domain: "app.qfremote.top", .path: "/", .secure: "TRUE"])
+            }
+            guard !cookies.isEmpty, cookies.count == pairs.count,
+                  pairs.count == header.split(separator: ";").count,
+                  Set(pairs.map(\.name)).count == pairs.count else {
+                DispatchQueue.main.async { [weak self, weak webView] in
+                    guard let self, let webView else { return }
+                    self.fail(webView, RemoteEntryIssue.accountChanged.message)
+                }
                 return
             }
-            if target.scheme == "https", target.host == "app.qfremote.top" {
-                decisionHandler(.allow)
-            } else if target.scheme == "about" || target.scheme == "blob" || target.scheme == "data" {
-                decisionHandler(.allow)
-            } else {
-                decisionHandler(.cancel)
-                onError("远控页面试图跳转到站外地址（\(target.host ?? "未知")），已拦截。")
+            let store = webView.configuration.websiteDataStore.httpCookieStore
+            let group = DispatchGroup()
+            for cookie in cookies {
+                group.enter()
+                store.setCookie(cookie) { group.leave() }
+            }
+            group.notify(queue: .main) { [weak self, weak webView] in
+                guard let self, let webView, self.current(webView) else { return }
+                self.observedURL = webView.observe(\.url, options: [.new]) { [weak self] view, _ in
+                    // A same-document navigation need not trigger a full policy callback.
+                    DispatchQueue.main.async { [weak view] in
+                        guard let self, let view, self.current(view), self.ready else { return }
+                        if !RemoteEntryCheck.matchesDocument(view.url, expected: self.expected) {
+                            self.fail(view, RemoteEntryIssue.wrongDocument.message)
+                        }
+                    }
+                }
+                let request = URLRequest(url: self.expected, cachePolicy: .reloadIgnoringLocalCacheData,
+                                         timeoutInterval: 30)
+                self.navigation = webView.load(request)
+                if self.navigation == nil { self.fail(webView, RemoteEntryIssue.unverified.message) }
             }
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-            let issue = SessionPageIssue.response(
-                isMainFrame: navigationResponse.isForMainFrame,
-                status: (navigationResponse.response as? HTTPURLResponse)?.statusCode,
-                canDisplay: navigationResponse.canShowMIMEType
-            )
-            guard let issue else {
-                decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard current(webView), let frame = action.targetFrame else {
+                decisionHandler(.cancel)
                 return
             }
-            onError(issue.message)
-            decisionHandler(.cancel)
+            let target = action.request.url
+            if !frame.isMainFrame {
+                // Never promote auxiliary media or a popup to the session document.
+                let local = target.map { RemoteEntryCheck.sameOrigin($0) || $0.absoluteString == "about:blank" ||
+                    $0.absoluteString.hasPrefix("blob:https://app.qfremote.top/") } ?? false
+                decisionHandler(local ? .allow : .cancel)
+                return
+            }
+            guard !acceptedAction, action.request.httpMethod == "GET",
+                  RemoteEntryCheck.matchesDocument(target, expected: expected) else {
+                decisionHandler(.cancel)
+                fail(webView, RemoteEntryIssue.wrongDocument.message)
+                return
+            }
+            acceptedAction = true
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            guard current(webView) else { decisionHandler(.cancel); return }
+            guard response.isForMainFrame else {
+                decisionHandler(response.canShowMIMEType ? .allow : .cancel)
+                return
+            }
+            let http = response.response as? HTTPURLResponse
+            let html = ["text/html", "application/xhtml+xml"].contains(http?.mimeType?.lowercased() ?? "")
+            if let issue = SessionPageIssue.response(isMainFrame: true, status: http?.statusCode,
+                                                     canDisplay: response.canShowMIMEType && html) {
+                decisionHandler(.cancel)
+                fail(webView, issue.message)
+                return
+            }
+            guard acceptedAction, !acceptedResponse,
+                  RemoteEntryCheck.matchesDocument(http?.url, expected: expected) else {
+                decisionHandler(.cancel)
+                fail(webView, RemoteEntryIssue.wrongDocument.message)
+                return
+            }
+            acceptedResponse = true
+            decisionHandler(.allow)
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            // No silent reconnect or replay. The existing error surface offers a manual retry.
-            onError(SessionPageIssue.processTerminated.message)
+            fail(webView, SessionPageIssue.processTerminated.message)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard current(webView), let navigation, navigation === self.navigation, !ready else { return }
+            guard acceptedResponse, RemoteEntryCheck.matchesDocument(webView.url, expected: expected) else {
+                fail(webView, RemoteEntryIssue.wrongDocument.message)
+                return
+            }
+            ready = true
             onLoaded()
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            report(error)
+            report(webView, navigation, error)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                      withError error: Error) {
-            report(error)
+            report(webView, navigation, error)
         }
 
-        private func report(_ error: Error) {
-            let nsError = error as NSError
-            // 主动取消（断开/拦截）不算加载失败。
-            if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
-            onError("远控画面加载失败：\(error.localizedDescription)。请重试；仍失败请检查网络或重新登录。")
+        private func report(_ webView: WKWebView, _ navigation: WKNavigation?, _ error: Error) {
+            guard let navigation, navigation === self.navigation else { return }
+            // Never surface an underlying description containing the request URL or node.
+            switch (error as? URLError)?.code {
+            case .notConnectedToInternet, .networkConnectionLost:
+                fail(webView, RemoteEntryIssue.network.message)
+            case .timedOut:
+                fail(webView, "会话页面加载超时，请检查网络后重试。")
+            default:
+                fail(webView, "未能加载会话页面，请重试或返回设备列表。")
+            }
         }
     }
 }
@@ -490,6 +644,7 @@ private struct RemoteWebView: UIViewRepresentable {
 /// alone can leave the previous page visible and looking like a current frame.
 private struct SessionLoadingCover: View {
     let attempt: Int
+    let checking: Bool
     let goBack: () -> Void
     @Environment(\.scenePhase) private var scene
     @State private var feedback = SessionLoadingFeedback()
@@ -502,7 +657,7 @@ private struct SessionLoadingCover: View {
             ScrollView {
                 VStack(spacing: 14) {
                     ProgressView().accessibilityHidden(true)
-                    Text("正在加载会话页面…")
+                    Text(checking ? "正在核对账号和设备…" : "正在加载会话页面…")
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
                     if feedback.showsHint && watch.active {

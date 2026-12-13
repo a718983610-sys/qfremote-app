@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       let qs = qSessions.get(body.sessionId);
       if (!qs) { qs = serverQuality.createQualitySession({ log: () => {}, initialTier: 'balanced' }); qSessions.set(body.sessionId, qs); }
       const out = qs.ingestProbe(body.probe || {}, clock.now());
-      const bp = qs.backpressure(body.probe || {}, body.serverSignal || null, clock.now());
+      const bp = qs.backpressure(body.probe || {}, null, clock.now());
       return { status: 200, json: { ok: true, tier: qs.tier(), decision: out, backpressure: bp } };
     }
     if (method === 'POST' && p === '/license/api/recordings/start') {

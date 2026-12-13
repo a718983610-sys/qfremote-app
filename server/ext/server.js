@@ -3285,7 +3285,10 @@ const server = http.createServer(async (req, res) => {
         ent.lastSeenAt = now;
         const qs = ent.qs;
         const out = qs.ingestProbe(body.probe || {}, now);
-        const bp = qs.backpressure(body.probe || {}, body.serverSignal || null, now);
+        // HTTP 探针不持有媒体发送队列。客户端自报 serverSignal 不是独立测量；
+        // 仅保留连续样本策略，不能从本请求推断编码器执行结果。
+        const bp = { ...qs.backpressure(body.probe || {}, null, now),
+          executionScope: 'policy-only', encoderApplied: null };
         qs.sweepAcks(now);
         return sendJson(res, 200, { ok: true, tier: qs.tier(), decision: out, backpressure: bp });
       }
@@ -3655,12 +3658,14 @@ const server = http.createServer(async (req, res) => {
 
     // 其他活动入口保留原身份、封禁与落账门，不能由公开状态路由转发。
     if (p === '/growth/activity' || p.startsWith('/growth/api/')) {
-      if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '活动已结束' });
+      if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '邀请活动账本暂不可用，请稍后再试。' });
       const nowG = Date.now();
       const authG = await resolveAuth(req);
       if (!authG) return sendJson(res, 401, { ok: false, error: '请先登录后再使用。' });
       if (denyIfBanned(res, authG.user)) return;
       if (req.method === 'GET' && p === '/growth/api/me') {
+        const error = growthLedger.availabilityError();
+        if (error) return sendJson(res, 503, error);
         // 活动开放时确保邀请码已生成（一人一码幂等）；未上线/已结束只回记录视图
         if (growthLedger.activity(nowG).state === 'open') growthLedger.ensureInviteCode(authG.user, nowG);
         return sendJson(res, 200, growthLedger.viewOf(authG.user, nowG));
@@ -3727,6 +3732,8 @@ const server = http.createServer(async (req, res) => {
       if (p.startsWith('/admin/api/growth/')) {
         if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
         const nowGA = Date.now();
+        const error = growthLedger.availabilityError();
+        if (error) return sendJson(res, 503, error);
         if (req.method === 'GET' && p === '/admin/api/growth/overview') return sendJson(res, 200, growthLedger.adminOverview(nowGA));
         if (req.method === 'GET' && p === '/admin/api/growth/official-codes') return sendJson(res, 200, { ok: true, officialCodes: growthLedger.listOfficialCodes() });
         const bodyGA = await readJsonBody(req);
@@ -3832,8 +3839,13 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: false, msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
       }
       if (req.method === 'GET' && p === '/admin/api/appeals') {
-        let data = { appeals: [] };
-        try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); if (v && Array.isArray(v.appeals)) data = v; } catch (e) {}
+        // 只有明确返回的空数组才能判定零待办。缺件或半条记录不能伪装成已处理。
+        let data;
+        try { data = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); } catch (_) { data = null; }
+        if (!data || !Array.isArray(data.appeals) || !data.appeals.every(a => a && typeof a.username === 'string'
+            && a.username.trim() && ['pending','approved','rejected','done'].includes(a.status))) {
+          return sendJson(res, 503, { ok: false, code: 'APPEALS_UNAVAILABLE', msg: '申诉列表暂时无法确认，请稍后重试。' });
+        }
         const pick = (a) => ({ id: a.id, username: a.username, email: a.email || '', desc: a.desc || '', freezeDay: a.freezeDay || '', status: a.status, createdAt: a.createdAt, decidedAt: a.decidedAt || null, reason: a.reason || '', reasonCode: a.reasonCode || '', banId: a.banId || '', decidedBy: a.decidedBy || '', type: a.type || '', platform: a.platform || '', channel: a.channel || '', oldDeviceCode: a.oldDeviceCode || '', newDeviceCodeHash: a.newDeviceCodeHash || '', executionNote: a.executionNote || '', rebindExec: a.rebindExec || null });
         const pending = data.appeals.filter((a) => a.status === 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(pick);
         const recent = data.appeals.filter((a) => a.status !== 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20).map(pick);

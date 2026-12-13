@@ -1,22 +1,129 @@
-"""Read-only required first-party page and screenshot-reference check."""
+"""Verify static candidate copy and links locally, not live hosting or release approval."""
+import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit,unquote
+from urllib.parse import unquote, urljoin, urlsplit
+
+ROOT = Path(__file__).resolve().parents[2]
+ROUTES = ("/", "/download/", "/features/", "/help/", "/pricing/", "/changelog/", "/3.0/")
+APP = "https://app.qfremote.top"
+
+
 class Page(HTMLParser):
-    def __init__(self): super().__init__(); self.images=[];self.h1=0
-    def handle_starttag(self,tag,attrs):
-        if tag=='h1': self.h1+=1
-        if tag=='img': self.images.append(dict(attrs).get('src',''))
-base=Path(__file__).resolve().parents[2]/'website/official'
-seen=set()
-for route in ('','download','features','help','pricing','changelog'):
-    p=base/route/'index.html'; parsed=Page();parsed.feed(p.read_text())
-    if not parsed.h1: raise ValueError(f'missing heading: {p}')
-    for raw in parsed.images:
-        u=urlsplit(raw)
-        if u.scheme or u.netloc: continue
-        path=(base/unquote(u.path).lstrip('/') if u.path.startswith('/') else p.parent/unquote(u.path)).resolve()
-        if not path.is_relative_to(base) or not path.is_file() or path.stat().st_size==0: raise ValueError(f'{route}: missing {raw}')
-        seen.add(path)
-if not seen: raise ValueError('no local displayed images verified')
-print('6 website pages and',len(seen),'unique referenced image files verified; not visual QA')
+    def __init__(self, source):
+        super().__init__()
+        self.images, self.links, self.text = [], [], []
+        self.ids, self.cards = set(), {}
+        self.card = None
+        self.h1 = 0
+        self.feed(source)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if "id" in attrs:
+            if attrs["id"] in self.ids:
+                raise ValueError(f"duplicate anchor: {attrs['id']}")
+            self.ids.add(attrs["id"])
+        if tag == "h1":
+            self.h1 += 1
+        elif tag == "img":
+            self.images.append(attrs.get("src", ""))
+        elif tag == "article" and attrs.get("class") == "download-product" and "id" in attrs:
+            self.card = self.cards[attrs["id"]] = {"text": [], "links": [], "copy": []}
+        elif tag == "a":
+            self.links.append(attrs["href"])
+            if self.card is not None:
+                self.card["links"].append(attrs["href"])
+        elif self.card is not None and "data-copy" in attrs:
+            self.card["copy"].append(attrs["data-copy"])
+
+    def handle_data(self, data):
+        if data.strip():
+            self.text.append(data.strip())
+            if self.card is not None:
+                self.card["text"].append(data.strip())
+
+    def handle_endtag(self, tag):
+        if tag == "article":
+            self.card = None
+
+
+def check(root=ROOT):
+    base = root / "website/official"
+    release = json.loads((root / "server/meshcentral/public/release.json").read_text(encoding="utf-8"))
+    if release["version"] != "2.4.4" or release["android"]["version"] != "2.4.4":
+        raise ValueError("release baseline changed: review website copy and the 3.0 preview gate together")
+    pages = {route: Page((base / route.strip("/") / "index.html").read_text(encoding="utf-8"))
+             for route in ROUTES}
+    allowed = {APP, APP + "/forum", "https://qfremote.top"}
+    policies = {APP + "/terms", APP + "/privacy"}
+    seen, links = set(), []
+    for route, page in pages.items():
+        if page.h1 != 1 or not policies.issubset(page.links):
+            raise ValueError(f"{route}: check heading and policy links")
+        if route != "/3.0/" and "正式版本记录 v2.4.4" not in page.text:
+            raise ValueError(f"{route}: incorrect current version")
+        for raw in page.images:
+            u = urlsplit(urljoin(route, raw))
+            path = (base / unquote(u.path).lstrip("/")).resolve()
+            if u.scheme or u.netloc or not path.is_relative_to(base) or not path.is_file() or not path.stat().st_size:
+                raise ValueError(f"{route}: missing local image {raw}")
+            seen.add(path)
+        for raw in page.links:
+            u = urlsplit(urljoin(route, raw))
+            if u.scheme or u.netloc:
+                if raw not in allowed | policies and u.scheme != "mailto":
+                    links.append((route, raw))
+            elif not raw or u.path not in pages or (u.fragment and unquote(u.fragment) not in pages[u.path].ids):
+                raise ValueError(f"{route}: broken internal link {raw}")
+    if not seen:
+        raise ValueError("no local images verified")
+    if sorted(links) != sorted(("/download/", item["url"]) for item in [release, release["android"]]):
+        raise ValueError("unexpected external link or candidate download")
+    cards = pages["/download/"].cards
+    if set(cards) != {"windows", "android", "apple"}:
+        raise ValueError("missing or unexpected download card")
+    for platform, item in (("windows", release), ("android", release["android"])):
+        card = cards[platform]
+        size = item["size"]
+        mib = f"{size / 2**20:.1f} MiB"
+        sha = item["sha256"]
+        name = urlsplit(item["url"]).path.rsplit("/", 1)[-1]
+        fields = {item["version"], name, mib, f"{size:,} B（{mib}）", sha}
+        if (not fields.issubset(card["text"]) or item["url"] not in card["links"]
+                or not re.fullmatch("[0-9a-f]{64}", sha) or card["copy"] != [sha]):
+            raise ValueError(f"{platform}: release manifest, displayed fields, link or copy value differ")
+    apple = cards["apple"]
+    if (apple["copy"] or set(apple["links"]) != {"/changelog/", "/changelog/#v3-0-0", "#apple-install-guide"}
+            or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
+        raise ValueError("unverified Apple package metadata")
+    expected_plans = [("1 天", "2"), ("7 天", "6"), ("30 天", "9.9"), ("永久", "18")]
+    prices = pages["/pricing/"].text
+    if [(prices[i-1], prices[i+1]) for i, word in enumerate(prices) if word == "¥"] != expected_plans:
+        raise ValueError("displayed plan durations and prices differ")
+    required = {
+        "/": ("当前下载版本 2.4.4",),
+        "/download/": ("正式版发布记录v2.4.4", "苹果端尚未开放下载，发布时间待确认", "免费签名有效期约 7 天", "检查新的到期日"),
+        "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "目前尚无正式实拍的独立签认记录"),
+        "/changelog/": ("3.0 尚未正式发布", "最新发布记录v2.4.4"),
+        "/pricing/": ("普通四档价格不变：1 天 ¥2、7 天 ¥6、30 天 ¥9.9、永久 ¥18",
+                      "1 天 ¥2／7 天 ¥6／30 天 ¥18", "不公开出售永久 Pro", "3.0 Pro 未开放购买",
+                      "普通会员按账号绑定 2 台电脑和合计 2 台移动设备", "每个账号 2 台电脑，移动设备合计 2 台",
+                      "不按密钥叠加", "绑定台数不限，不代表无限并发或资源",
+                      "普通会员仍在有效期内", "2000 积分可兑换 7 天 Pro", "5000 积分，当前不可兑换"),
+    }
+    for route, phrases in required.items():
+        text = "".join(pages[route].text)
+        for phrase in phrases:
+            if phrase not in text:
+                raise ValueError(f"{route}: missing disclosure: {phrase}")
+        if re.search(r"随\s*3\.0\s*发布|会自动续签|数据不丢|一枚密钥仅可绑定|不限设备数量|自动降级为普通权益", text):
+            raise ValueError(f"{route}: unverified release or membership promise")
+    print(f"{len(pages)} website pages: {len(seen)} local images, internal links, policies, "
+          "two 2.4.4 package records and preview boundaries checked offline. Not release acceptance.")
+
+
+if __name__ == "__main__":
+    check()

@@ -35,4 +35,20 @@ class IdentityTests(unittest.TestCase):
   for k,v in [('size',True),('size',None),('sha256','a'*63),('url','https://bad.example/dl/file')]:
    with self.subTest(k=k,v=v):
     c=copy.deepcopy(self.j);c['android'][k]=v;self.assertEqual(verify(c,self.files,'3.0.0')['android']['status'],'FAIL')
+ def test_noncanonical_distribution_urls_fail(self):
+  for url in ('https://app.qfremote.top:8443/dl/file','https://app.qfremote.top/dl/../terms',
+              'https://app.qfremote.top/dl/%2e%2e/terms','https://app.qfremote.top/dl/a%2fb',
+              'https://app.qfremote.top/dl/a//b','https://app.qfremote.top/dl/',
+              ' https://app.qfremote.top/dl/file','https://app.qfremote.top/dl/a?x=1'):
+   with self.subTest(url=url):
+    c=copy.deepcopy(self.j);c['android']['url']=url
+    self.assertEqual(verify(c,self.files,'3.0.0')['android']['status'],'FAIL')
+ def test_malformed_wrapper_or_invalid_bytes_never_claim_identity(self):
+  for data in (b'[]',b'{"read":null}',b'{"read":{"selected_release_fields":[]}}',b'{not json'):
+   with self.subTest(data=data):
+    f=Path(self.temp.name)/'manifest.json';f.write_bytes(data)
+    cmd=[sys.executable,str(Path(__file__).with_name('verify_candidate_artifacts.py')),str(f),'--goal','3.0.0']
+    run=subprocess.run(cmd,capture_output=True,text=True)
+    self.assertEqual(run.returncode,2)
+    self.assertTrue(all(v['status']=='FAIL' for v in json.loads(run.stdout).values()))
 if __name__=='__main__':unittest.main()

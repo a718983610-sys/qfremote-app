@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +105,27 @@ void main() {
     await tester.pump();
     expect(vm.incomplete, isTrue);
     expect(find.textContaining('部分设备信息未更新'), findsOneWidget);
+    expect(find.text('暂无设备'), findsNothing);
+    expect(find.text('设备列表尚未确认'), findsOneWidget);
+    source.complete = true;
+    await vm.refresh();
+    await tester.pump();
+    expect(find.text('设备列表尚未确认'), findsNothing);
+    expect(find.text('暂无设备'), findsOneWidget);
+    vm.dispose();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('空设备同步中不将待确认结果显示为空', (tester) async {
+    final source = _SlowSource();
+    final vm = await pumpList(tester, fetcher: source);
+    final refresh = vm.refresh();
+    await tester.pump();
+    expect(find.text('正在同步设备'), findsOneWidget);
+    expect(find.text('暂无设备'), findsNothing);
+    source.result.complete(const []);
+    await refresh;
+    await tester.pump();
     expect(find.text('暂无设备'), findsOneWidget);
     vm.dispose();
     await tester.pumpAndSettle();
@@ -184,4 +207,11 @@ class _InventorySource implements DeviceListSource {
   @override
   Future<List<DeviceInfo>> fetchDevices() async =>
       DeviceInventory(rows, complete: complete);
+}
+
+class _SlowSource implements DeviceListSource {
+  final result = Completer<List<DeviceInfo>>();
+
+  @override
+  Future<List<DeviceInfo>> fetchDevices() => result.future;
 }

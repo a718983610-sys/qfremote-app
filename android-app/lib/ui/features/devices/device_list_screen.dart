@@ -63,8 +63,14 @@ class DeviceListScreen extends StatelessWidget {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: QfEmptyState(
-                    title: '暂无设备',
-                    hint: '登录后，你的设备会出现在这里。',
+                    title: viewModel.refreshing
+                        ? '正在同步设备'
+                        : viewModel.incomplete ? '设备列表尚未确认' : '暂无设备',
+                    hint: viewModel.refreshing
+                        ? '同步完成后会更新设备列表。'
+                        : viewModel.incomplete
+                            ? '本次未能获取完整结果，可重新同步。'
+                            : '登录后，你的设备会出现在这里。',
                     action: QfOutlinedButton(
                       label: viewModel.refreshing ? '正在同步…' : '立即同步',
                       onPressed: viewModel.refreshing

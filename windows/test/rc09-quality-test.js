@@ -46,7 +46,7 @@ function makeTimer() {
 }
 
 // 假服务端：直接用服务端 quality-core 原模块。
-function makeFakeServer(clock) {
+function makeFakeServer(clock, readMediaQueue = () => null) {
   const sessions = new Map();
   const calls = [];
   const request = async (method, url, body) => {
@@ -60,7 +60,7 @@ function makeFakeServer(clock) {
         sessions.set(body.sessionId, qs);
       }
       const out = qs.ingestProbe(body.probe || {}, clock.now());
-      const bp = qs.backpressure(body.probe || {}, body.serverSignal || null, clock.now());
+      const bp = qs.backpressure(body.probe || {}, readMediaQueue(), clock.now());
       qs.sweepAcks(clock.now());
       return { status: 200, json: { ok: true, tier: qs.tier(), decision: out, backpressure: bp } };
     }
@@ -303,7 +303,8 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
   // ---------- H. 背压 ----------
   {
     const clock = makeClock(1790000000000);
-    const srv = makeFakeServer(clock);
+    let mediaQueue = null; // 服务端独立注入，仅用于验证核心策略，非生产观测。
+    const srv = makeFakeServer(clock, () => mediaQueue);
     const logs = [];
     const applied = [];
     const idrCalls = [];
@@ -314,7 +315,8 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
       applyParams: (kind, params) => { applied.push({ kind, params }); return true; }
     });
     // 仅自报堆积（1 样本、无服务端信号）：hint-only，不触发。
-    const h1 = await client.submitProbe({ rttMs: 100, lossPct: 0.2, lossSamples: 120, jitterMs: 10, pendingFrames: 40 });
+    const h1 = await client.submitProbe({ rttMs: 100, lossPct: 0.2, lossSamples: 120, jitterMs: 10, pendingFrames: 40 }, { queueBytes: 600 * 1024 });
+    ok('H5_legacy-signal-is-not-sent', !Object.hasOwn(srv.calls[0].body, 'serverSignal'));
     ok('H1_hint-only_no-action', h1.backpressure && h1.backpressure.level === null && h1.backpressureExecuted && h1.backpressureExecuted.kind === 'none' && applied.length === 0 && idrCalls.length === 0);
     // 连续 3 样本堆积 → L1 reduce-fps。
     clock.add(1000);
@@ -324,11 +326,14 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     ok('H2_sustained_L1', h3.backpressure && h3.backpressure.level === 'L1' && h3.backpressure.action === 'reduce-fps' && applied.some((a) => a.params.action === 'reduce-fps'));
     // 服务端队列高＋客户端堆积 → L2。
     clock.add(1000);
-    const h4 = await client.submitProbe({ rttMs: 100, lossPct: 0.2, lossSamples: 120, jitterMs: 10, pendingFrames: 40 }, { queueBytes: 600 * 1024, sendBlockedMs: 0 });
+    mediaQueue = { queueBytes: 600 * 1024, sendBlockedMs: 0 };
+    const h4 = await client.submitProbe({ rttMs: 100, lossPct: 0.2, lossSamples: 120, jitterMs: 10, pendingFrames: 40 });
+    ok('H6_adapter-acceptance-is-not-readback', h3.backpressureExecuted.encoderApplied === null &&
+      h4.backpressureExecuted.encoderApplied === null && h4.backpressureExecuted.executionScope === 'adapter-accepted');
     ok('H3_server-plus-client_L2', h4.backpressure && h4.backpressure.level === 'L2' && h4.backpressureExecuted && h4.backpressureExecuted.kind === 'L2');
     // frameCorrupt＋服务端队列高 → L3（丢弃到关键帧＋受控 IDR）。
     clock.add(1000);
-    const h5 = await client.submitProbe({ rttMs: 100, lossPct: 0.2, lossSamples: 120, jitterMs: 10, pendingFrames: 40, frameCorrupt: true }, { queueBytes: 600 * 1024, sendBlockedMs: 0 });
+    const h5 = await client.submitProbe({ rttMs: 100, lossPct: 0.2, lossSamples: 120, jitterMs: 10, pendingFrames: 40, frameCorrupt: true });
     ok('H4_corrupt_L3_idr-loss', h5.backpressure && h5.backpressure.level === 'L3' && h5.backpressureExecuted && h5.backpressureExecuted.kind === 'L3' && idrCalls.join(',') === 'loss');
   }
 

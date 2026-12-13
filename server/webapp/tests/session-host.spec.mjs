@@ -69,9 +69,9 @@ for (const [width, height] of [[320,578],[390,844],[667,320],[768,810],[1440,900
       await expect(page.locator('#qfFrame')).toHaveAttribute('inert', '');
       await expect(page.locator('[data-cap]:disabled')).toHaveCount(7);
       await expect(page.locator(status)).toHaveText('当前客户端未接入');
-      await expect(page.locator(cap)).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator(cap)).not.toHaveAttribute('aria-checked', /.+/);
       await page.locator(cap).evaluate(el => el.click());
-      expect(await page.evaluate(() => sessCaps().mute)).toBeUndefined();
+      expect(await page.evaluate(() => localStorage.getItem('qfSessCaps'))).toBeNull();
       expect(await page.locator(sheet).evaluate(el => [...el.querySelectorAll('.sv-sheet__b,.sv-opt__n,.sv-opt__d,.sv-opt__s')]
         .every(n => n.scrollWidth <= n.clientWidth + 1 && n.clientWidth > 0))).toBe(true);
       await page.keyboard.press('Escape');
@@ -128,53 +128,55 @@ async function readyCapSession(page) {
     for (let i=1;i<=2;i++) updateSessionReadiness(document.getElementById('view'), 'connected', true, i);
   });
 }
-test('settings receipt belongs to the exact bridge even when the same frame stays live', async ({page}) => {
+// There is no interactive-session settings producer on this engine. Test the
+// real drawer, not a mock that turns an iframe Boolean into device evidence.
+for (const shape of ['boolean','promise','object','throw','missing']) {
+  test('unverified iframe cannot enable or acknowledge any setting: ' + shape, async ({ page }) => {
+    await readyCapSession(page);
+    await page.evaluate(shape => {
+      localStorage.setItem('qfSessCaps', '{"mute":true,"lock":false}');
+      window.capReads = 0;
+      if (shape !== 'missing') Object.defineProperty(Sess.frame.contentWindow, 'QFCap', {
+        configurable:true, get() {
+          ++window.capReads;
+          if (shape === 'throw') throw Error('not a provider');
+          return () => shape === 'promise' ? Promise.resolve(true) :
+            shape === 'object' ? { ok:true, applied:true } : true;
+        },
+      });
+    },shape);
+    await page.locator(settings).click();
+    const rows = page.locator('[data-cap]');
+    expect(await rows.evaluateAll(els => els.map(el => el.dataset.cap))).toEqual(
+      ['lock','mute','bell','lang','reg','apps','events']);
+    await expect(page.locator('[data-cap]:disabled')).toHaveCount(7);
+    await expect(page.locator('[data-cap][aria-checked], .sv-opt__s--ok')).toHaveCount(0);
+    await expect(page.locator('#qfCap-lock')).toHaveText('当前客户端未接入');
+    await expect(page.locator(status)).toHaveText('当前客户端未接入');
+    await rows.evaluateAll(els => els.forEach(el => el.click()));
+    expect(await page.evaluate(() => [window.capReads,localStorage.getItem('qfSessCaps')]))
+      .toEqual([0,'{"mute":true,"lock":false}']);
+  });
+}
+test('readiness gaps and provider changes do not replay or expose old preferences', async ({page}) => {
   await readyCapSession(page);
   await page.evaluate(() => {
-    Sess.frame.contentWindow.QFCap = () => new Promise(done => { window.confirmOld = done; });
+    localStorage.setItem('qfSessCaps', '{"mute":true}');
+    window.capCalls = 0;
+    Sess.frame.contentWindow.QFCap = () => { capCalls++; return true; };
   });
   await page.locator(settings).click();
-  await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('等待确认');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => {
-    window.newCalls = 0;
-    Sess.frame.contentWindow.QFCap = () => { newCalls++; return true; };
-    window.confirmOld(true);
-  });
-  await expect(page.locator(status)).toHaveText('状态未确认', {timeout:1500});
-  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
-  expect(await page.evaluate(() => [newCalls, sessCaps().mute === undefined])).toEqual([0,true]);
-  await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('已开启');
-  expect(await page.evaluate(() => newCalls)).toBe(1);
-});
-test('settings receipts expire on a readiness gap; recovery never replays a preference', async ({page}) => {
-  await readyCapSession(page);
-  await page.evaluate(() => {
-    window.muteCalls = [];
-    Sess.frame.contentWindow.QFCap = (name,on) => {
-      muteCalls.push([name,on]);
-      return on ? true : new Promise(done => { window.finishMute = done; });
-    };
+    Sess.frame.contentWindow.QFCap = () => { capCalls++; return Promise.resolve(true); };
+    for (const signal of ['videopending','connected','connected']) {
+      updateSessionReadiness(document.getElementById('view'), signal, signal === 'connected', performance.now());
+    }
   });
   await page.locator(settings).click();
-  await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('已开启');
-  const sample = signal => page.evaluate(s => updateSessionReadiness(document.getElementById('view'), s, s==='connected', performance.now()), signal);
-  await sample('videopending');
-  await expect(page.locator(cap)).toBeDisabled({timeout:1500});
-  await expect(page.locator(status)).toHaveText('连接未就绪');
-  await sample('connected');
-  await expect(page.locator(cap)).toBeDisabled();
-  await sample('connected');
-  await expect(page.locator(status)).toHaveText('已存偏好，效果未确认');
-  await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('等待确认');
-  await page.evaluate(() => { setLost(document.getElementById('view')); finishMute(true); });
-  await expect(page.locator(cap)).not.toHaveAttribute('aria-busy','true');
-  await expect(page.locator(cap)).toBeDisabled();
-  await expect(page.locator(status)).toHaveText('连接未就绪');
-  expect(await page.evaluate(() => [sessCaps().mute,muteCalls])).toEqual([true,[['mute',true],['mute',false]]]);
+  await expect(page.locator('[data-cap]:disabled')).toHaveCount(7);
+  await expect(page.locator(status)).toHaveText('当前客户端未接入');
+  expect(await page.evaluate(() => [capCalls,localStorage.getItem('qfSessCaps')])).toEqual([0,'{"mute":true}']);
 });
 test('quality receipt: a refused ACK is not an applied upgrade in the drawer', async ({page}) => {
   await readyCapSession(page);
@@ -201,62 +203,15 @@ test('quality receipt: a refused ACK is not an applied upgrade in the drawer', a
   await expect(page.locator('#qfQualityTier')).toHaveText('策略档位：均衡');
   await expect(upgrade).toBeEnabled();
 });
-test('preferences cannot masquerade as an applied effect; false, void, reject and true', async ({ page }) => {
+test('settings do not require storage or treat a missing preference as off', async ({ page }) => {
   await readyCapSession(page);
   await page.evaluate(() => {
-    localStorage.setItem('qfSessCaps', '{"mute":true}');
-    const results = [() => false, () => undefined, () => Promise.reject(Error('fixture')), () => Promise.resolve(true)];
-    Sess.frame.contentWindow.QFCap = () => results.shift()();
+    Storage.prototype.getItem = Storage.prototype.setItem = () => { throw Error('unavailable'); };
   });
   await page.locator(settings).click();
-  await expect(page.locator(status)).toHaveText('已存偏好，效果未确认');
-  for (const label of ['未生效，请重试','未收到确认','未生效，请重试']) {
-    await page.locator(cap).click();
-    await expect(page.locator(status)).toHaveText(label);
-    await expect(page.locator(cap)).toHaveAttribute('aria-checked','true');
-  }
-  await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('已关闭');
-  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
-});
-test('pending bridge and stale replies never flip a later UI', async ({ page }) => {
-  await readyCapSession(page);
-  await page.evaluate(() => {
-    Sess.frame.contentWindow.QFCap = () => new Promise(resolve => { window.finishSample = resolve; });
-  });
-  await page.locator(settings).click();
-  await page.locator(cap).click();
-  await expect(page.locator(cap)).toBeDisabled();
-  await expect(page.locator(status)).toHaveText('等待确认');
-  await page.evaluate(() => { Sess.capUI.refresh(true); window.finishSample(true); });
-  await expect(page.locator(status)).toHaveText('状态未确认');
-  await expect(page.locator(cap)).toHaveAttribute('aria-checked','false');
-});
-test('unavailable storage never pretends a preference was saved', async ({ page }) => {
-  await readyCapSession(page);
-  await page.evaluate(() => {
-    Storage.prototype.setItem = () => { throw Error('unavailable'); };
-    Sess.frame.contentWindow.QFCap = () => true;
-  });
-  await page.locator(settings).click();
-  await page.locator(cap).click();
-  await expect(page.locator(status)).toHaveText('已开启');
-  await expect(page.locator('#toasts')).toContainText('会话已确认，但浏览器没有保存偏好。');
-  expect(await page.evaluate(() => sessCaps().mute)).toBeUndefined();
-});
-test('a missing provider disables the switch and never overwrites an existing preference', async ({ page }) => {
-  await readyCapSession(page);
-  await page.evaluate(() => {
-    localStorage.setItem('qfSessCaps', '{"mute":true}');
-    Sess.frame.contentWindow.QFCap = () => new Promise(done => { window.finishOld = done; });
-  });
-  await page.locator(settings).click();
-  await page.locator(cap).click();
-  await page.evaluate(() => { delete Sess.frame.contentWindow.QFCap; window.finishOld(true); });
-  await expect(page.locator(status)).toHaveText('已存偏好，当前客户端未接入');
-  await expect(page.locator(cap)).toBeDisabled();
-  await expect(page.locator(cap)).toHaveAttribute('aria-checked', 'false');
-  expect(await page.evaluate(() => sessCaps().mute)).toBe(true);
+  await expect(page.locator('[data-cap]:disabled')).toHaveCount(7);
+  await expect(page.locator('#qfCapHeading')).toContainText('状态未知');
+  await expect(page.locator('[data-cap][aria-checked]')).toHaveCount(0);
 });
 test('no probe, ambiguous success, policy-only upgrade and network error', async ({ page }) => {
   await page.locator(settings).click();

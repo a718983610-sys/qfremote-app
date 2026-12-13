@@ -1,5 +1,6 @@
 """Offline composition and layout checks for the candidate artwork, not a release signoff."""
 import argparse
+import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -9,7 +10,9 @@ from playwright.sync_api import expect, sync_playwright
 SITE = Path(__file__).resolve().parents[2] / "website" / "official"
 SHOTS = SITE / "assets" / "shots"
 ORIGIN = "https://official.invalid"
-PAGES = {"/": ("H", 5), "/features/": ("F", 3), "/download/": ("D", 1), "/3.0/": ("T", 8)}
+PAGES = {"/": ("H", 5), "/features/": ("F", 3), "/download/": ("D", 1), "/3.0/": ("T", 8),
+         "/pricing/": ("", 0), "/help/": ("", 0), "/changelog/": ("", 0)}
+RELEASE = SITE.parents[1] / "server/meshcentral/public/release.json"
 VIEWS = ((320, 568), (390, 844), (667, 320), (768, 1024), (1024, 768), (1440, 900))
 
 
@@ -50,12 +53,14 @@ MEASURE = """async figure => {
     };
     return {
         source: new URL(image.currentSrc).pathname,
+        noPlaceholder: getComputedStyle(figure, "::before").borderStyle !== "dashed",
         decoded: image.naturalWidth > 0 && image.naturalHeight > 0
             && image.naturalWidth === Number(image.getAttribute('width'))
             && image.naturalHeight === Number(image.getAttribute('height')),
         contained: inside(image) && getComputedStyle(image).objectFit === 'contain'
             && bounds.left >= -1 && bounds.right <= innerWidth + 1,
-        caption: inside(caption) && caption.textContent.trim().length > 0
+        caption: inside(caption) && caption.textContent.includes('3.0 预览')
+            && parseFloat(getComputedStyle(caption).fontSize) >= 12
             && caption.scrollHeight <= caption.clientHeight + 1
             && caption.scrollWidth <= caption.clientWidth + 1
             && image.getBoundingClientRect().bottom <= caption.getBoundingClientRect().top + 1,
@@ -82,6 +87,35 @@ def verify_install_guides(page):
         else:
             tab = page.locator(f'button[aria-controls="{target}"]')
             expect(tab).to_have_attribute("aria-selected", "true")
+
+
+def verify_copy(page):
+    # No system clipboard access. Verify the value passed to the browser and
+    # both user-visible outcomes, including a failed legacy fallback.
+    release = json.loads(RELEASE.read_text(encoding="utf-8"))
+    for platform, entry in (("windows", release), ("android", release["android"])):
+        card = page.locator("#" + platform)
+        button = card.get_by_role("button", name="复制 SHA-256")
+        expect(card.locator(".sha-value")).to_have_text(entry["sha256"])
+        for succeeds in (True, False):
+            page.evaluate("""ok => {
+                window.copied = [];
+                Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+                    writeText: async value => {
+                        window.copied.push(value);
+                        if (!ok) throw Error("test: unavailable");
+                    }
+                }});
+                document.execCommand = () => false;
+            }""", succeeds)
+            button.click()
+            toast = page.locator("#toast")
+            expect(toast).to_be_visible()
+            expect(toast).to_have_text("已复制完整 SHA-256" if succeeds else "复制失败，请手动选择校验码复制。")
+            expect(button).to_be_enabled()
+            expect(button).to_be_focused()
+            if page.evaluate("window.copied") != [entry["sha256"]]:
+                raise ValueError(f"{platform}: wrong SHA-256 sent to clipboard stub")
 
 
 def verify_layout(executable):
@@ -144,8 +178,9 @@ def verify_layout(executable):
                             or not all(metrics.values())):
                         raise ValueError(f"{width}x{height} {slot}: {metrics}")
                 if url == "/download/":
+                    verify_copy(page)
                     verify_install_guides(page)
-                    print(f"{width}x{height}: Windows, Android and Apple install guides reached")
+                    print(f"{width}x{height}: 4 mocked SHA copy outcomes, Windows, Android and Apple install guides reached")
                 if page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                     raise ValueError(f"horizontal page overflow at {width}x{height}: {url}")
                 if rejected or errors:
@@ -161,4 +196,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     verify_panels()
     verify_layout(args.chromium)
-    print(f"3/3 source panels; {sum(count for _, count in PAGES.values())} slots x {len(VIEWS)} viewports. Not a signoff.")
+    print(f"{len(PAGES)} pages; 3/3 source panels; {sum(count for _, count in PAGES.values())} slots x {len(VIEWS)} viewports. Not a signoff.")

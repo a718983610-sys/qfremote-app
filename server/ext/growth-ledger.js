@@ -60,13 +60,22 @@ function createGrowthLedger(deps) {
   try {
     const raw = fs.readFileSync(file, 'utf8');
     const v = JSON.parse(raw);
-    if (!v || v.version !== 1 || typeof v.codes !== 'object' || typeof v.relations !== 'object') throw new Error('growth store shape invalid');
-    store = Object.assign(emptyStore(), v);
+    const maps = ['codes','codeByOwner','relations','relationByInvitee','counters','eligibility','badges','penalties','cases'];
+    if (!v || v.version !== 1 || !Number.isSafeInteger(v.seq) || v.seq < 0 || !Array.isArray(v.audit)
+        || !maps.every(k => v[k] && typeof v[k] === 'object' && !Array.isArray(v[k]))) {
+      throw new Error('growth store shape invalid');
+    }
+    store = v;
   } catch (e) {
-    if (e && e.code === 'ENOENT') { /* 首次启动空账 */ }
-    else {
-      unavailable = String((e && e.message) || e);
-      try { fs.renameSync(file, file + '.corrupt-' + Date.now()); } catch (e2) {}
+    // 旧版曾把损坏账本移走。不能把上次隔离或未完成的首次写入当作全新安装；
+    // 本次原件原位保留，直到人工恢复有效正本，重启仍拒绝空账覆盖。
+    let firstBoot = false;
+    if (e && e.code === 'ENOENT') {
+      try { firstBoot = !fs.readdirSync(dataDir).some(name => name === 'growth.json'
+        || name.startsWith('growth.json.corrupt-') || name.startsWith('growth.json.tmp-')); } catch (_) {}
+    }
+    if (!firstBoot) {
+      unavailable = 'growth-store-unavailable';
       log({ ev: 'growth-store-unavailable', err: unavailable });
     }
   }
@@ -85,7 +94,7 @@ function createGrowthLedger(deps) {
     if (unavailable) return { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '邀请活动账本暂不可用，请稍后再试。' };
     return null;
   }
-  function activity(now) { return G.activityState(now, { launched: isLaunched() }); }
+  function activity(now) { return unavailable ? null : G.activityState(now, { launched: isLaunched() }); }
   function endedReply(now) {
     const st = activity(now);
     return { ok: false, code: st.state === 'ended' ? 'ACTIVITY_ENDED' : 'ACTIVITY_NOT_LAUNCHED', msg: G.ENDED_TEXT, state: st.state };
@@ -174,7 +183,7 @@ function createGrowthLedger(deps) {
     return { ok: true, officialCode: publicCode(rec) };
   }
   function publicCode(rec) {
-    const c = counter(rec.official ? ('official:' + rec.code) : rec.owner);
+    const c = store.counters[rec.official ? ('official:' + rec.code) : rec.owner] || { normal: 0, founder: 0 };
     return {
       code: rec.code, official: !!rec.official, owner: rec.owner, countAs: rec.countAs,
       beneficiary: rec.beneficiary, note: rec.note, createdAt: rec.createdAt,
@@ -587,9 +596,10 @@ function createGrowthLedger(deps) {
 
   // ---------- 用户视图 / 管理总览 ----------
   function viewOf(username, now) {
+    const g = guard(); if (g) return g;
     const st = activity(now);
     const code = store.codeByOwner[username] || null;
-    const c = counter(username);
+    const c = store.counters[username] || { normal: 0, founder: 0 };
     const relId = store.relationByInvitee[username];
     const myRelation = relId ? publicRelation(store.relations[relId]) : null;
     const invited = Object.values(store.relations)
@@ -622,6 +632,7 @@ function createGrowthLedger(deps) {
     };
   }
   function adminOverview(now) {
+    const g = guard(); if (g) return g;
     const relations = Object.values(store.relations);
     return {
       ok: true, activity: activity(now), launched: isLaunched(),
@@ -647,7 +658,7 @@ function createGrowthLedger(deps) {
   }
 
   return {
-    activity, ensureInviteCode, createOfficialCode, disableOfficialCode, listOfficialCodes,
+    availabilityError: guard, activity, ensureInviteCode, createOfficialCode, disableOfficialCode, listOfficialCodes,
     bindInvite, confirmEffective, settlePendingRewards,
     claimPermanentPro, decideFinalReview, reviewRelation, penalize, liftPenalty,
     setBadgeDisplay, createCase, decideCase, viewOf, adminOverview,

@@ -26,11 +26,35 @@
 | T-07 | [T-07-android-dark.png](assets/shots/T-07-android-dark.png) | Android 模拟器 | 未见 |
 | T-08 | [T-08-web-devices.png](assets/shots/T-08-web-devices.png) | 网页 staging 示例 | 未见 |
 
+## 17 张候选图文件指纹（SHA-256）
+
+与 `02135558` 入仓文件逐字节比对的基线，不是拍摄原件、拍摄时间或签认凭证。逐图更新须同时复核来源、页面说明、替代文本与签认状态，不得按新文件批量覆盖基线。
+
+```text
+b8b46786a2fefe5fa28932d608ae325714f39942718c77b32a1a45d767da99d0  D-01-windows-update.png
+8ffde257751d1906dd6f1abbc28bbe53b13801d8d8e461ccea7414d91adcc866  F-01-web-session-send.png
+195a013af4607cc1ceb54189de66b138cfb96cd6fec12d628dffe800db3dac02  F-02-web-files.png
+bfca21395f667251214262fdced8c34112ff7eca156b9cca01dc8c59a185a54c  F-03-multi-platform.png
+363926a5ee2c82f6fa44941c35223c7bf6a2f3fbc69bfac1e6bd548f4bc3669a  H-01-web-session.png
+a169ce0d155e34c42b2e1354b7b4391f3d97f5cd0a7f651757c746adfa34a25d  H-02-windows-devices.png
+75bf871b2ebdfa45994bf4607dbe93ab080bffc0745551d6ec69f79fdebe34d1  H-03-android-login.png
+0853ae67362ba6f25ad592ab1e5fdaffec44285b17afa7e3415c9dd400cc7f82  H-04-web-dashboard.png
+01586752ae0e781649505f0d9ce81c9018bd3393a4a8a71432e693b323eb923b  H-05-web-files.png
+8edfd05f0a14fd93f1a95bb137e3a4b212c5cef211bbf4fa54e182a83e503503  T-01-web-session.png
+66c799a09251e23e1434495b097249ed349371c2e6cd5c30f66d4e16443d2635  T-02-web-local-agent.png
+4e37a4395e91bc09719a966a6d74d5663a9066e42d71b23e7683a071fd5e3609  T-03-web-apikeys.png
+52f6b0a2697dc29893967761815bd350717dfa18f6601c8157c58bdeae210a5f  T-04-windows-update-recovery.png
+90c159bbac5f7e3ef9c566f42ab7752bcd6e1653294c8434c0efc75520a8fa35  T-05-web-terminal.png
+2a6e0847533a18399079b387df8e29f5deb379158bb6ef22897621179c49b976  T-06-windows-devices-dark.png
+b3305533b20283ef6d21c16985eeaffc2dfddab670e6af31089980edebdcc427  T-07-android-dark.png
+d86d243745a1ec090fd3c9cb53990b432227f6238feae6fec603b11744c845d5  T-08-web-devices.png
+```
+
 ## 路线与口径（不许假图顶替）
 
 - 路线A（首轮 4 位）：本地隔离 staging，server/webapp 3.0 真实代码渲染＋示例数据（示例用户/示例设备），Playwright 2560x1920。H-04/H-05/F-02/T-08。
-- 路线B（本轮远程会话 H-01/F-01/T-01/T-05）：本地隔离 staging 真会话截 3.0 网页版。会话框/顶栏/底栏/抽屉/徽标均为 webapp 真实代码，会话经 presence 预检→中继宣告选址→引擎帧绑定→哨兵判活走到「已连接」；引擎帧为 staging 契约实现（#Desk 画布＋#deskstatus＋connectDesktop/go 形态切换），远程画面为本地隔离桌面场景图（示例工作文档/看板），终端形态的命令在 staging 受限环境真实执行（echo/ls/cat）并回显。图注标「staging 会话，示例数据」。
-- 路线C（本轮 Windows H-02/T-06/D-01/T-04）：windows/ Electron 真实 HTML 界面本地渲染（devices.html 浅/深双主题、force-update.html 更新就绪/下载失败恢复两态），preload 桥以示例设备/示例版本数据供数。非 Windows 真机实装截图，图注标「示例数据」。
+- 路线B（本轮远程会话 H-01/F-01/T-01/T-05）：本地隔离 staging 真会话截 3.0 网页版。会话框/顶栏/底栏/抽屉/徽标均为 webapp 真实代码，会话经 presence 预检→中继宣告选址→引擎帧绑定→哨兵判活走到「已连接」；引擎帧为 staging 契约实现（#Desk 画布＋#deskstatus＋connectDesktop/go 形态切换），远程画面为本地隔离桌面场景图（示例工作文档/看板），终端形态的命令在 staging 受限环境真实执行（echo/ls/cat）并回显。图注明示隔离会话或隔离终端示例，不作为真实远控回执。
+- 路线C（本轮 Windows H-02/T-06/D-01/T-04）：windows/ Electron 真实 HTML 界面本地渲染（devices.html 浅/深双主题、force-update.html 更新就绪/下载失败恢复两态），preload 桥以示例设备/示例版本数据供数。非 Windows 真机实装截图，图注明示 Windows 界面或更新示例。
 - 路线D（本轮 T-02/T-03）：webapp 真实代码渲染。T-02 为「我的」页本机助手已链接态（桌面端 qfLea 桥示例数据）；T-03 为 API 密钥页，密钥只露脱敏前缀（qfk_demo••••••••），无明文。
 - F-03 多端：三张真渲染拼图（远程会话＋Windows 客户端＋Web 控制台），图内与图注均标明拼图与示例数据；H-03/T-07 已有模拟器图，但不是本图的同场原件；取得同批三端实拍和独立签认后才能替换。现图来源与回归方法见下表。
 
@@ -58,7 +82,7 @@ python3 qa/audit-20261213/check-site-shot-ledger.py
 python3 qa/audit-20261213/check-site-shot-render.py
 ```
 
-第一项只需 Python 标准库。第二项需 Pillow、Playwright Python 与 Chromium（本轮为 Python 3.12、Pillow 13.0.0、Playwright 1.62.0、Chromium 133）；若不用 Playwright 自带的浏览器，可加 `--chromium /path/to/chromium`。它核对三处像素并检查 390×844、768×1024、1024×768、1440×900 下的 17 个图位，浏览器请求全部由本地文件应答。通过只代表素材和排版一致，不是生产或实机验收。
+第一项只需 Python 标准库。第二项需 Pillow、Playwright Python 与 Chromium（本轮为 Python 3.12、Pillow 13.0.0、Playwright 1.62.0、Chromium 133）；若不用 Playwright 自带的浏览器，可加 `--chromium /path/to/chromium`。它核对三处像素并检查 320×568、390×844、667×320、768×1024、1024×768、1440×900 下的 7 页、17 个图位与安装指引，浏览器请求全部由本地文件应答。通过只代表素材和排版一致，不是生产或实机验收。
 
 ## Android 2 位（2026-12-13 补齐）
 
