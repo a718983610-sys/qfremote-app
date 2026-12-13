@@ -7,54 +7,146 @@
 /* G8-end */
 
 /* ---------------- 提示层（恒在最上层，z=100000） ---------------- */
+/* UX-61：减动效偏好判定——JS 平滑滚动与 CSS prefers-reduced-motion 同口径 */
+function uxReducedMotion() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+function uxScrollBehavior() { return uxReducedMotion() ? 'auto' : 'smooth'; }
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
-  while (box.children.length >= 3) box.removeChild(box.firstChild); /* C §1.1：最多 3 条 */
+  const kind = type || 'info';
+  // UX-KA：同文案同类型不再删旧建新，合并计数 ×N 并重置消失计时，避免连点刷屏闪烁
+  let dup = null;
+  box.querySelectorAll('.toast').forEach(el => { if (el.dataset.msg === String(msg) && el.dataset.kind === kind) dup = el; });
+  if (dup) {
+    const n = (Number(dup.dataset.count) || 1) + 1;
+    dup.dataset.count = String(n);
+    dup.textContent = String(msg) + '（×' + n + '）';
+    clearTimeout(dup._toastTimer);
+    dup.classList.remove('leaving');
+    box.appendChild(dup);   // 移到最新位置
+    dup._toastTimer = setTimeout(() => { dup.classList.add('leaving'); setTimeout(() => dup.remove(), 120); }, kind === 'err' ? 8000 : 4000);
+    return;
+  }
+  while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); } /* C §1.1：最多 3 条 */
   const t = document.createElement('div');
-  t.className = 'toast ' + (type || 'info'); t.textContent = msg;
-  t.setAttribute('role', 'status');
+  t.className = 'toast ' + kind; t.dataset.kind = kind; t.dataset.msg = String(msg); t.dataset.count = '1'; t.textContent = msg;
+  t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
   t.onclick = () => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); };
   box.appendChild(t);
-  setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, 4000); /* C §1.1：时长 4s；B §3.1：退出 D1/E-Q */
+  t._toastTimer = setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, kind === 'err' ? 8000 : 4000); /* C §1.1：时长 4s（err 8s）；B §3.1：退出 D1/E-Q */
+}
+/* WEB244 e5d8f54 V02 服务状态：只认真实请求/探活结果，不把 navigator.onLine 当服务健康。
+   unknown=尚未验证 / ok=最近请求到达服务 / bad=5xx 或请求失败 / offline=浏览器离线。
+   3.0 另有 index.html /health 探活同口径绘制；api() 经 QFHooks.noteSvcResult 回报。 */
+let svcStateKind = 'unknown';
+function paintSvcState() {
+  const el = $('#svcState'); if (!el) return;
+  const map = { ok: ['服务正常', ''], unknown: ['服务状态未知', ' unknown'], bad: ['服务异常', ' bad'], offline: ['网络已断开', ' bad'] };
+  const m = map[svcStateKind] || map.unknown;
+  el.className = 'online' + m[1];
+  el.setAttribute('aria-label', m[0]);
+  el.innerHTML = '<i></i>' + m[0];
+}
+function noteSvcResult(status) {
+  if (!navigator.onLine) svcStateKind = 'offline';
+  else if (!status || status >= 500) svcStateKind = 'bad';
+  else svcStateKind = 'ok';   // 含 4xx：服务可达，只是业务拒绝
+  paintSvcState();
 }
 /* ---------------- 弹窗层（z=90000，低于提示层） ---------------- */
-let modalLastFocus = null;
+/* WEB244 e5d8f54 M01/M02 统一对话框控制器：实例栈、dialog 语义、焦点进入/陷阱/恢复；
+   回调返回 Promise 时等待其完成，返回 false 或抛错则保留本层供重试，
+   同步打开的下一层不会被本层关闭误清（按实例关闭）。 */
+const _modalStack = [];
+let _modalSeq = 0;
+function _modalFocusables(box) {
+  return Array.from(box.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'))
+    .filter(el => el.offsetParent !== null || el === document.activeElement);
+}
 function showModal(title, bodyHtml, buttons) {
   const root = $('#modalRoot');
-  modalLastFocus = document.activeElement;
-  root.innerHTML = `<div class="mask"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3 tabindex="-1">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><div class="mops"></div></div></div>`;
-  const ops = $('.mops', root);
+  const id = ++_modalSeq;
+  const trigger = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  const mask = document.createElement('div');
+  mask.className = 'mask'; mask.dataset.modalId = String(id);
+  mask.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle-${id}" tabindex="-1"><h3 id="modalTitle-${id}">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><div class="mops"></div></div>`;
+  root.appendChild(mask);
+  root.dataset.modalId = String(id);
+  const inst = { id, mask, trigger, busy: false };
+  _modalStack.push(inst);
+  const ops = $('.mops', mask);
   (buttons || [{ label: '知道了' }]).forEach(b => {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'btn' + (b.danger ? ' danger solid' : (b.primary ? '' : ' grey')); btn.textContent = b.label;
-    btn.onclick = () => { if (b.onClick) b.onClick(); closeModal(); };
+    btn.onclick = async () => {
+      if (inst.busy) return;
+      if (!b.onClick) { closeModal(id); return; }
+      inst.busy = true;
+      const all = Array.from(mask.querySelectorAll('.mops button'));
+      all.forEach(x => { x.disabled = true; });
+      mask.querySelector('.modal').setAttribute('aria-busy', 'true');
+      let keep = !!b.keepOpen;
+      try {
+        const r = await b.onClick();
+        if (r === false) keep = true;
+      } catch (e) {
+        keep = true;
+        toast('操作未完成，请核对后重试。', 'err');
+      } finally {
+        inst.busy = false;
+        if (mask.isConnected) {
+          all.forEach(x => { x.disabled = false; });
+          mask.querySelector('.modal').removeAttribute('aria-busy');
+        }
+      }
+      if (!keep) closeModal(id);
+      else if (mask.isConnected && _modalStack[_modalStack.length - 1] === inst) btn.focus();
+    };
     ops.appendChild(btn);
   });
+  const box = mask.querySelector('.modal');
   const primary = ops.querySelector('.btn:not(.grey)') || ops.querySelector('.btn');
-  if (primary) primary.focus(); /* C §1.2：主按钮默认焦点 */
-  return root;
+  const first = _modalFocusables(box).find(el => !el.closest('.mops')) || primary || box; /* 有输入先落输入，无输入沿 3.0 C §1.2 主按钮焦点 */
+  try { first.focus(); } catch (e) {}
+  // WR02 本次实例引用：3.0 单层弹窗，close 只关自己这一层（已被新层取代时不误关新层）
+  return { mask, root, close: () => { if (mask && mask.isConnected && root.contains(mask)) closeModal(); } };
 }
-function closeModal() {
-  const root = $('#modalRoot'); if (!root || !root.innerHTML) return;
-  const m = root.querySelector('.modal');
-  if (m) { m.classList.add('closing'); setTimeout(() => { root.innerHTML = ''; }, 130); /* B §3.1：退出 D2/E-X 130ms */
-  } else root.innerHTML = '';
-  if (modalLastFocus && document.contains(modalLastFocus)) { try { modalLastFocus.focus(); } catch (e) {} modalLastFocus = null; }
+function closeModal(id) {
+  const idx = id == null ? _modalStack.length - 1 : _modalStack.findIndex(m => m.id === Number(id));
+  if (idx < 0) { if (id == null) { const r = $('#modalRoot'); if (r) r.innerHTML = ''; } return; }
+  const wasTop = idx === _modalStack.length - 1;
+  const inst = _modalStack.splice(idx, 1)[0];
+  inst.mask.remove();
+  if (wasTop) {
+    const next = _modalStack[_modalStack.length - 1];
+    const target = next ? (_modalFocusables(next.mask)[0] || next.mask.querySelector('.modal')) : inst.trigger;
+    if (target && target.isConnected) { try { target.focus(); } catch (e) {} }
+  }
+}
+/* 第二批防重（e8bd844）：同一业务键在飞期间重复触发直接忽略（连点/重复确认） */
+const _inflight = new Set();
+async function onceFlight(key, fn) {
+  if (_inflight.has(key)) return;
+  _inflight.add(key);
+  try { return await fn(); } finally { _inflight.delete(key); }
 }
 /* 弹窗焦点陷阱（C §1.1/§6：Tab 不逃逸，Esc 取消——Esc 见全局 keydown） */
+function closeAllModals() { while (_modalStack.length) closeModal(_modalStack[_modalStack.length - 1].id); const r = $('#modalRoot'); if (r) r.innerHTML = ''; }
+/* 弹窗焦点陷阱（C §1.1/§6 + M01：只困最上层，Tab 不逃逸；Esc 见 app 全局 keydown M03） */
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Tab') return;
-  const modal = document.querySelector('#modalRoot .modal');
-  if (!modal) return;
-  const f = Array.from(modal.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled && el.offsetParent !== null);
-  if (!f.length) return;
-  const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  if (e.key !== 'Tab' || !_modalStack.length) return;
+  const top = _modalStack[_modalStack.length - 1];
+  const items = _modalFocusables(top.mask);
+  if (!items.length) { e.preventDefault(); top.mask.querySelector('.modal').focus(); return; }
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !top.mask.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (document.activeElement === last || !top.mask.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
 });
-function confirmModal(title, text, okLabel, onOk) {
+function confirmModal(title, text, okLabel, onOk, onCancel) {
   /* D-02（2026-11-15 深审阻断）：弹窗最终确认按钮取消通用 primary，改危险确认样式（实心红底浅色字）；页面入口仍保持非实心 danger，只有最终确认态加重。 */
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消' }, { label: okLabel || '确认', danger: true, onClick: onOk }]);
+  const gen = (typeof S !== 'undefined' && S) ? S.sessGen : null;
+  const live = () => gen == null || (typeof S !== 'undefined' && S && gen === S.sessGen);
+  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消', onClick: () => { if (live() && onCancel) return onCancel(); } }, { label: okLabel || '确认', danger: true, onClick: () => { if (live() && onOk) return onOk(); } }]);
 }
 function bindRetry(container, fn) { const b = $('[data-retry]', container); if (b) b.onclick = fn; }
 /* C §2.1 空状态证据模块：只用真实已有数据——最近会话设备（localStorage qfLastSessionDevice）、
@@ -72,8 +164,10 @@ function deviceEmptyHtml(title, sub) {
     <p class="ev-meta">设备由站长分配或好友共享；被控端安装并上线后会出现在这里。</p>
     <div class="ev-actions"><button class="btn sm" data-go="purchase">购买密钥</button><button class="btn sm ghost" data-go="devices">重新加载</button></div></div>`;
 }
-function netFail(container, retryFn) {
-  container.innerHTML = stateBox('网络暂时不可用', '与服务器的连接出现问题，请检查网络后重新加载。您的登录状态不会因此丢失。', true);
+function netFail(container, retryFn, r) {
+  const kind = r ? errKind(r) : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
+  const title = kind === 'offline' ? '网络已断开' : (kind === 'timeout' ? '请求超时' : '网络暂时不可用');
+  container.innerHTML = stateBox(title, ERR_RECOVERY[kind] || ERR_RECOVERY.network, true);
   bindRetry(container, retryFn);
 }
 /* ===== P7-016 好友申请角标：模块级状态 ===== */
@@ -135,30 +229,58 @@ function menu34Html(activeRoute, cls) {
     (S.isAdmin ? `<div class="gtitle">站长</div>` + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, activeRoute, cls) : '') + websiteNavHtml(cls) +
     `<button class="${cls || 'nav'} nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>`;
 }
+/* WEB244 7246e0d P3-4 + e5d8f54 D06：导航重绘的滚动/开合/焦点保存恢复（滚动取 .sidenav 内滚区） */
+function _saveNavState() {
+  const dr = $('#drawer'), sb = $('#sidebar'), am = $('#acctMenu');
+  const keep = {
+    drawerScroll: dr ? (dr.querySelector('.sidenav') || dr).scrollTop : 0,
+    sideScroll: sb ? (sb.querySelector('.sidenav') || sb).scrollTop : 0,
+    acctOpen: !!(am && am.classList.contains('open')),
+    focusNav: null, focusBox: null
+  };
+  const ae = document.activeElement;
+  if (ae && ae.getAttribute && ae.getAttribute('data-nav')) {
+    keep.focusNav = ae.getAttribute('data-nav');
+    keep.focusBox = ae.closest('#drawer') ? '#drawer' : (ae.closest('#acctMenu') ? '#acctMenu' : (ae.closest('#sidebar') ? '#sidebar' : (ae.closest('#bnav') ? '#bnav' : null)));
+  }
+  return keep;
+}
+function _restoreNavState(keep) {
+  const dr = $('#drawer'), sb = $('#sidebar'), am = $('#acctMenu');
+  const drNav = dr && dr.querySelector('.sidenav'); if (drNav) drNav.scrollTop = keep.drawerScroll; else if (dr) dr.scrollTop = keep.drawerScroll;
+  const sbNav = sb && sb.querySelector('.sidenav'); if (sbNav) sbNav.scrollTop = keep.sideScroll; else if (sb) sb.scrollTop = keep.sideScroll;
+  if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
+  if (keep.focusNav && keep.focusBox) {
+    const box = $(keep.focusBox);
+    const tgt = box && box.querySelector('[data-nav="' + keep.focusNav + '"]');
+    if (tgt && (keep.focusBox !== '#drawer' || drawerOpen) && (keep.focusBox !== '#acctMenu' || keep.acctOpen)) tgt.focus({ preventScroll: true });
+  }
+}
 function renderNavs() {
-  const a = S.route.name === 'device' ? 'devices' : (S.route.name === 'remote' ? 'devices' : S.route.name);
+  const a = routeNavName(S.route.name);   // UX-KA 父级高亮走注册表（post→forum、orders→purchase 等）
+  const _keepNav = _saveNavState();   // WEB244 7246e0d P3-4
   $('#sidebar').innerHTML =
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
-    `<div class="gtitle">主菜单</div>` +
+    `<div class="sidenav"><div class="gtitle">主菜单</div>` +
     MENU34.map(i => navBtn(i, a)).join('') +
     `<div class="gtitle">功能</div>` +
     FUNC.map(i => navBtn(i, a)).join('') +
     (S.isAdmin ? `<div class="gtitle">站长</div>` + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, a) : '') +
     `<div class="sp"></div>` + websiteNavHtml('nav') +
-    `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>` +
+    `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button></div>` +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
   $('#drawer').innerHTML =
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
-    `<div class="gtitle">主菜单</div>` + menu34Html(a, 'nav');
+    `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
   $('#acctMenu').innerHTML = MENU34.map(i =>
-    `<a data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</a>`).join('') +
-    (S.isAdmin ? `<a data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></a>` : '') +
-    `<a href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
-    `<a data-nav="logout" class="red">${ic('logout')}<span>登出</span></a>`;
+    `<button type="button" role="menuitem" data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</button>`).join('') +
+    (S.isAdmin ? `<button type="button" role="menuitem" data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></button>` : '') +
+    `<a role="menuitem" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
+    `<button type="button" role="menuitem" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
   $('#bnav').innerHTML = BTABS.map(i => navBtn(i, a, '')).join('');
-  $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b data-my-nick>${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
+  $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
   refreshMyProfileLazy();
   document.querySelectorAll('[data-nav]').forEach(el => {
     el.addEventListener('click', () => {
@@ -173,23 +295,55 @@ function renderNavs() {
   document.querySelectorAll('#drawer a[href]').forEach(a => {
     a.addEventListener('click', () => setDrawer(false));
   });
+  _restoreNavState(_keepNav);   // WEB244 7246e0d P3-4
 }
 
 /* ---------------- 抽屉（#35：只占一部分；点项自动收起 2026-11-13 站长改令，取代 2026-10-26「点项不收起」：
    遮罩 #drawerScrim 承接抽屉外点击、只关抽屉，这一击不落到正文任何控件） ---------------- */
 let drawerOpen = false;
 let drawerLastFocus = null;
-function setDrawer(open) {
+let _drawerScrollY = 0, _drawerRoute = '';
+function setDrawer(open, opts) {
+  opts = opts || {};
+  // WEB244 e5d8f54 D03：桌面宽屏不许开抽屉（固定边栏/导航轨已在）
+  if (open && window.matchMedia && window.matchMedia('(min-width:761px)').matches) open = false;
+  const was = drawerOpen;
+  const _focusInDrawer = !open && drawerOpen && document.activeElement && $('#drawer') && $('#drawer').contains(document.activeElement); // WR03 关闭前保存焦点归属
   if (open && !drawerOpen) drawerLastFocus = document.activeElement;
   drawerOpen = open;
-  document.body.classList.toggle('drawer-open', open); // 抽屉打开态挂载（2026-11-11：顶栏已常驻品牌蓝，本类仅保留作抽屉打开态兜底）
+  document.body.classList.toggle('drawer-open', open); // D04 背景滚动隔离（CSS overflow:hidden）
   const d = $('#drawer');
-  d.classList.toggle('open', open);
-  d.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (d) {
+    d.classList.toggle('open', open);
+    d.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if ('inert' in d) d.inert = !open;   // D05 关闭态不参与焦点遍历
+    else {   // WEB244 7246e0d P3-3 旧浏览器无 inert：关闭态可聚焦元素 tabindex=-1，打开恢复原值
+      d.querySelectorAll('a[href],button,input,select,textarea,[tabindex]').forEach(el => {
+        if (!open) { if (el.dataset.qfTab == null) el.dataset.qfTab = el.getAttribute('tabindex') || ''; el.setAttribute('tabindex', '-1'); }
+        else if (el.dataset.qfTab != null) { if (el.dataset.qfTab === '') el.removeAttribute('tabindex'); else el.setAttribute('tabindex', el.dataset.qfTab); delete el.dataset.qfTab; }
+      });
+    }
+  }
   const sc = $('#drawerScrim');
   if (sc) { sc.classList.toggle('on', open); sc.setAttribute('aria-hidden', open ? 'false' : 'true'); }
-  if (open) { const f = d.querySelector('button,[href],input,[tabindex]:not([tabindex="-1"])'); if (f) f.focus(); /* C §1.1：打开后焦点进抽屉 */
+  const burger = $('#burgerBtn');
+  if (burger) { burger.setAttribute('aria-expanded', open ? 'true' : 'false'); burger.setAttribute('aria-label', open ? '关闭主菜单' : '打开主菜单'); }
+  if (open && !was) {
+    _drawerScrollY = window.scrollY || 0;
+    _drawerRoute = S.route ? S.route.name : '';
+    const first = d && d.querySelector('[data-nav]');
+    if (first && opts.focus !== false) first.focus({ preventScroll: true });   // D05 焦点交接
+  }
+  if (!open && was) {
+    if (opts.restoreScroll !== false && S.route && S.route.name === _drawerRoute) window.scrollTo(0, _drawerScrollY);
+    if (_focusInDrawer) { // WR03 焦点回可见汉堡/侧栏当前项/页标题
+    const burger = $('#burgerBtn');
+    const visible = (el) => el && el.isConnected && el.offsetParent !== null;
+    const target = visible(burger) ? burger : (document.querySelector('#sidebar [data-nav].on') || document.querySelector('#sidebar [data-nav]') || document.querySelector('#view h1, #view .pt') || drawerLastFocus);
+    if (target && document.contains(target)) { if (!target.hasAttribute('tabindex') && !target.matches('button,a,input')) target.setAttribute('tabindex', '-1'); try { target.focus({ preventScroll: true }); } catch (e) {} }
+    drawerLastFocus = null;
   } else if (drawerLastFocus && document.contains(drawerLastFocus)) { try { drawerLastFocus.focus(); } catch (e) {} drawerLastFocus = null; } /* C §1.1：关闭后焦点回触发按钮 */
+  }
 }
 /* 抽屉焦点陷阱（C §1.1：Tab 只在抽屉内循环） */
 document.addEventListener('keydown', (e) => {
@@ -201,17 +355,29 @@ document.addEventListener('keydown', (e) => {
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
-function closeAcctMenu() { const m = $('#acctMenu'); if (m) m.classList.remove('open'); }
-document.addEventListener('pointerdown', (e) => {
-  // 落点在抽屉之外只做收起。正文区已被 #drawerScrim 遮罩盖住（层级低于抽屉、高于正文），
-  // 点遮罩的这一击落在遮罩上、到不了正文控件（2026-10-26 站长改令，取代旧「点外收起不吞点击」）；
-  // 顶栏在遮罩层之下／抽屉遮罩会压暗顶栏（z 值见 token：--z-top 60000 < --z-scrim 65000），其控件点击照旧生效（并在此顺带收起抽屉），汉堡钮自理开关。
+function closeAcctMenu() {
+  const m = $('#acctMenu'); if (m) m.classList.remove('open');
+  const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'false');
+}
+function resetNavOverlays() {   // WEB244 e5d8f54 D02 壳隐藏/退出/身份变更/锁定统一复位
+  setDrawer(false, { focus: false, restoreScroll: false });
+  closeAcctMenu();
+}
+// D04：关闭走完整 click 手势（滑动/长按不误关）；遮罩盖正文这一击不落正文，顶栏控件照常生效后顺带关抽屉
+document.addEventListener('click', (e) => {
   if (drawerOpen && !e.target.closest('#drawer') && !e.target.closest('#burgerBtn')) setDrawer(false);
   const m = $('#acctMenu');
   if (m && m.classList.contains('open') && !e.target.closest('.acctwrap')) closeAcctMenu();
 });
 const drawerScrimEl = $('#drawerScrim');
 if (drawerScrimEl) drawerScrimEl.addEventListener('click', () => setDrawer(false));
+// D03：与 CSS 一致的 760px 断点，进桌面关抽屉
+if (window.matchMedia) {
+  const _mqDesktop = window.matchMedia('(min-width:761px)');
+  const _onMq = (e) => { if (e.matches) setDrawer(false); };
+  if (_mqDesktop.addEventListener) _mqDesktop.addEventListener('change', _onMq);
+  else if (_mqDesktop.addListener) _mqDesktop.addListener(_onMq);
+}
 /* MOBILE-FIX 2026-11-14（F-01）：行操作改为显式 data-action 绑定，
    不再按 querySelectorAll 下标绑定（深色模式开关行曾占第 0 位致全错位）。
    action 为可选第 6 参；不传则与原来逐字一致。 */
@@ -243,7 +409,9 @@ function paintIdentity() {
   document.querySelectorAll('[data-my-nick]').forEach(el => { el.textContent = myEffectiveNickname(); });
 }
 async function refreshMyProfile() {
+  const gen = S.sessGen, user = S.user; // WEB244 8222058：迟到档案不得写进新账号
   const r = await api('/profile/api/me');
+  if (gen !== S.sessGen || S.auth !== 'in' || S.user !== user) return null;
   if (r.status === 200 && r.json && r.json.ok) {
     MyProfile = r.json; S.profile = r.json;
     if (r.json.effectiveNickname) S.displayName = r.json.effectiveNickname;
@@ -255,12 +423,14 @@ async function refreshMyProfile() {
 }
 function refreshMyProfileLazy() {
   if (S.auth !== 'in' || MyProfile || refreshMyProfileLazy._p) return;
-  refreshMyProfileLazy._p = true;
-  refreshMyProfile().then(() => { refreshMyProfileLazy._p = false; }, () => { refreshMyProfileLazy._p = false; });
+  const flight = refreshMyProfile();
+  refreshMyProfileLazy._p = flight;
+  const done = () => { if (refreshMyProfileLazy._p === flight) refreshMyProfileLazy._p = null; };
+  flight.then(done, done);
 }
 // 统一档案失效（核对 S1）：登出/被踢/会话失效/重新登录四处统一清，
 // 防同页切号后身份区串上一账号的昵称与头像（lazy 守卫见 MyProfile 非空即拦）。
-function clearMyProfile() { MyProfile = null; S.profile = null; }
+function clearMyProfile() { MyProfile = null; S.profile = null; refreshMyProfileLazy._p = null; }
 /* 头像预处理（照 QFClash 网页版 prepareAvatar 定版移植）：≤200KB 且格式
    合规直传；超限 canvas 缩最长边 512px、先填白底再绘图（防透明 PNG 转
    黑底）、JPEG 质量 0.85 起每次 −0.15 递减至 ≤200KB（下限 0.4）；
@@ -315,16 +485,16 @@ function profileCardHtml(p) {
       <small id="pfDefaultNick">默认昵称：${esc(def)}</small>
       <small>未设置昵称时显示默认昵称（即登录账号名）。</small></span></div>
     <div class="profile-login"><span>登录账号名（不可修改，如需变更请联系官方客服）</span><b id="pfLoginName">${esc(p.username || '')}</b></div>
-    <div class="field"><label for="pfNick">昵称 <span class="pf-count"><span id="pfNickCount">0</span> / 20</span></label>
+    <div class="field"><label for="pfNick">昵称 <span class="pf-count"><span id="pfNickCount">${[...(p.nickname || '')].length}</span> / 20</span></label>
       <input id="pfNick" maxlength="20" value="${esc(p.nickname || '')}" placeholder="请输入昵称" autocomplete="off">
       <p class="hint">昵称最多 20 字；提交后经审核，通过即生效。</p></div>
-    <div id="pfNickOut"></div>
+    <div id="pfNickOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-nick-save">保存昵称</button><button class="btn sm grey" id="pf-nick-clear">清除昵称</button></div>
     <div class="field mt-18"><label for="pfAvatarFile">头像</label>
       <input id="pfAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="filepick">
       <label for="pfAvatarFile" class="btn sm ghost">选择图片</label><span id="pfAvatarName" class="filepick-name">尚未选择图片</span>
       <p class="hint">头像只支持 PNG、JPG、WebP 或 GIF 图片，大小不超过 200KB；超出时将先在本地压缩再上传。</p></div>
-    <div id="pfAvatarOut"></div>
+    <div id="pfAvatarOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-avatar-upload">上传头像</button><button class="btn sm grey" id="pf-avatar-del">删除头像</button></div>
   </div>`;
 }

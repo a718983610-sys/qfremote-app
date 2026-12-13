@@ -760,11 +760,13 @@ function main() {
       createdAt: it.createdAt, views: it.views, likes: it.likes.length, liked: !!(sess && it.likes.includes(sess.user)), shares: it.shares || 0,
       replyCount: Object.values(repliesDb.items).filter(r => r.postId === it.id && !r.deleted && (r.status === 'published' && !r.banHidden || (sess && (sess.isAdmin || sess.user === r.author)))).length,
       reports: sess && sess.isAdmin ? it.reports.length : undefined,
-      banHidden: it.banHidden || undefined, mine
+      banHidden: it.banHidden || undefined, mine, canDelete: !!(sess && (mine || sess.isAdmin))
     };
   }
   function publicReply(it, sess) {
-    return { id: it.id, postId: it.postId, author: it.author, authorName: displayNameOf(it.author), authorAvatarUrl: authorAvatarUrlOf(it.author), authorOfficial: isOfficialAuthor(it.author), body: it.body, status: it.status, reviewCategory: it.status === 'published' ? null : it.reviewCategory, createdAt: it.createdAt, banHidden: it.banHidden || undefined, reports: sess && sess.isAdmin ? it.reports.length : undefined, mine: !!(sess && sess.user === it.author) };
+    const mine = !!(sess && sess.user === it.author);
+    if (it.deleted) return { id: it.id, postId: it.postId, parentId: it.parentId || null, rootId: it.rootId || it.parentId || null, author: '', authorName: '', body: '该评论已删除', status: 'deleted', createdAt: it.createdAt, deleted: true, mine: false, canDelete: false };
+    return { id: it.id, postId: it.postId, parentId: it.parentId || null, rootId: it.rootId || it.parentId || null, replyToAuthor: it.replyToAuthor || null, replyToName: it.replyToAuthor ? displayNameOf(it.replyToAuthor) : null, author: it.author, authorName: displayNameOf(it.author), authorAvatarUrl: authorAvatarUrlOf(it.author), authorOfficial: isOfficialAuthor(it.author), body: it.body, status: it.status, reviewCategory: it.status === 'published' ? null : it.reviewCategory, createdAt: it.createdAt, banHidden: it.banHidden || undefined, reports: sess && sess.isAdmin ? it.reports.length : undefined, mine, canDelete: !!(sess && (mine || sess.isAdmin)) };
   }
 
   // ---- 登录限速（防经论坛口爆破，也护住 MeshCentral 的登录锁定桶） ----
@@ -943,11 +945,17 @@ function main() {
     const data = await readBody(req);
     const body = String(data.body || '').trim();
     if (!body || body.length > 2000) return sendJson(res, 400, { ok: false, msg: '请填写回复内容，长度为 1 至 2000 字。' });
+    // 楼中楼：parentId 指向同帖内一条可见评论；深度上限 3 层，超限挂到根评论下
+    let parent = null;
+    if (data.parentId) {
+      parent = repliesDb.items[String(data.parentId)];
+      if (!parent || parent.deleted || parent.postId !== postId || !replyVisible(parent, sess)) return sendJson(res, 404, { ok: false, msg: '要回复的评论不存在或不可见。' });
+    }
     const out = runGatesAndReview(sess, 'reply', '', body, now);
     if (out.blocked) return sendJson(res, out.blocked.code, { ok: false, msg: out.blocked.msg });
     const id = 'r' + (++repliesDb.seq);
     const reply = {
-      id, postId, author: sess.user, body, status: out.status,
+      id, postId, parentId: parent ? parent.id : null, rootId: parent ? (parent.rootId || parent.id) : null, replyToAuthor: parent ? parent.author : null, author: sess.user, body, status: out.status,
       reviewCategory: out.status === 'published' ? null : out.category, reviewDetail: out.review.detail,
       createdAt: now, reports: [], banHidden: false, deleted: false,
       contentHash: sha256(R.normalizeText(body)), titleHash: ''
@@ -987,14 +995,16 @@ function main() {
     });
   }
 
-  // ---- 补齐：作者删自己的内容（软删，与管理删帖同源；非作者一律按不存在处理，不泄露） ----
+  // ---- 删除：作者删自己的、站长管理员删任何人的（软删；无权限一律按不存在处理，不泄露） ----
   function handleDeleteOwn(req, res, sess, type, id) {
     const db = type === 'post' ? postsDb : repliesDb;
     const it = db.items[String(id || '')];
-    if (!it || it.deleted || it.author !== sess.user) return sendJson(res, 404, { ok: false, msg: '内容不存在。' });
+    const isOwn = !!(it && sess && it.author === sess.user);
+    const isAdmin = !!(sess && sess.isAdmin);
+    if (!it || it.deleted || (!isOwn && !isAdmin)) return sendJson(res, 404, { ok: false, msg: '内容不存在。' });
     it.deleted = true; it.title = ''; it.body = '';
     if (type === 'post') savePosts(); else saveReplies();
-    modlog({ actor: 'user', action: 'delete-own', targetType: type, targetId: it.id, author: sess.user, detail: 'authorSelf' });
+    modlog({ actor: isAdmin && !isOwn ? 'webmaster' : 'user', action: isOwn ? 'delete-own' : 'delete-admin', targetType: type, targetId: it.id, author: it.author, detail: 'by ' + sess.user });
     return sendJson(res, 200, { ok: true, msg: '已删除。' });
   }
 
@@ -1277,7 +1287,10 @@ function main() {
           for (const k of Object.keys(seen)) if (nowV - seen[k] > VIEW_DEDUPE_MS) delete seen[k];
           if (!seen[actor] || nowV - seen[actor] > VIEW_DEDUPE_MS) { seen[actor] = nowV; post.views++; savePosts(); saveViews(); }
         }
-        const replies = Object.values(repliesDb.items).filter(r => r.postId === post.id && replyVisible(r, sess)).sort((a, b) => a.createdAt - b.createdAt);
+        const visibleReplies = Object.values(repliesDb.items).filter(r => r.postId === post.id && replyVisible(r, sess));
+        const visibleIds = new Set(visibleReplies.map(r => r.id));
+        const tombstones = Object.values(repliesDb.items).filter(r => r.postId === post.id && r.deleted && visibleReplies.some(c => c.parentId === r.id));
+        const replies = [...visibleReplies, ...tombstones].sort((a, b) => a.createdAt - b.createdAt);
         return sendJson(res, 200, { ok: true, post: publicPost(post, sess), replies: replies.map(r => publicReply(r, sess)) });
       }
       // 补齐：分享计数与公开作者页（游客可用，置于登录闸门之前）
@@ -1304,9 +1317,9 @@ function main() {
       }
       if (req.method === 'POST' && sub === '/report') return handleReport(req, res, sess);
       // 补齐：删自己的帖子/回复、设置昵称
-      const delPostMatch = pn.match(/^\/api\/forum\/posts\/(p\d+)\/delete-own$/);
+      const delPostMatch = pn.match(/^\/api\/forum\/posts\/(p\d+)\/delete(?:-own)?$/);
       if (req.method === 'POST' && delPostMatch) return handleDeleteOwn(req, res, sess, 'post', delPostMatch[1]);
-      const delReplyMatch = pn.match(/^\/api\/forum\/replies\/(r\d+)\/delete-own$/);
+      const delReplyMatch = pn.match(/^\/api\/forum\/replies\/(r\d+)\/delete(?:-own)?$/);
       if (req.method === 'POST' && delReplyMatch) return handleDeleteOwn(req, res, sess, 'reply', delReplyMatch[1]);
       if (req.method === 'POST' && sub === '/profile') return handleSetNickname(req, res, sess);
       if (req.method === 'GET' && sub === '/my') {

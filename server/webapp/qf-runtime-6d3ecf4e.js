@@ -120,6 +120,7 @@ async function api(path, opts) {
     if (ctl) { init.signal = ctl.signal; timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, timeoutMs); }
     try {
       const r = await fetch(path, init);
+      try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(r.status); } catch (e) {}   // WEB244 e5d8f54 V02 真实请求结果驱动服务状态
       const text = await r.text();
       let json = null; try { json = JSON.parse(text); } catch (e) { /* 非 JSON 响应按文本处理 */ }
       return { status: r.status, ok: r.ok, json, text };
@@ -130,11 +131,45 @@ async function api(path, opts) {
       if (timer) clearTimeout(timer);
     }
   }
+  try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(0); } catch (e) {}   // V02 请求失败
   return { status: 0, ok: false, json: null, text: '', networkError: lastErr, timeout: !!(lastErr && lastErr.message === 'timeout') };
 }
+/* UX-KA 错误恢复文案分类（移植自 2.4.4 d7432ba）：先分清「怎么恢复」再给文案。
+   offline/timeout/network=查网络后重试；auth=重新登录；notfound=回列表；
+   conflict=刷新看最新状态；ratelimit=等一会儿；server=稍后再试；
+   business=服务端业务文案原样（校验/规则类，用户改输入即可）。 */
+function errKind(r) {
+  if (!r) return 'server';
+  const st = Number(r.status) || 0;
+  if (st === 0) return r.timeout ? 'timeout' : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
+  if (st === 401 || st === 403) return 'auth';
+  if (st === 404) return 'notfound';
+  if (st === 409) return 'conflict';
+  if (st === 429) return 'ratelimit';
+  if (st >= 500) return 'server';
+  return 'business';
+}
+const ERR_RECOVERY = {
+  offline: '当前网络已断开，请恢复网络后重新加载。您的登录状态不会因此丢失。',
+  timeout: '请求超时，服务器可能正忙或网络较慢，请稍后重新加载；已填写的内容不会因此丢失。',
+  network: '与服务器的连接出现问题，请检查网络后重新加载。您的登录状态不会因此丢失。',
+  auth: '登录状态已失效，请重新登录后再试。',
+  notfound: '要查看的内容不存在或已被删除，请返回列表重新选择。',
+  conflict: '状态已发生变化，请刷新查看最新状态后再操作，避免重复提交。',
+  ratelimit: '操作太频繁，请稍等一会儿再试。',
+  server: '服务暂时不可用，请稍后再试；若反复出现，可通过智能客服反馈。'
+};
 function apiErrText(r, fallback) {
-  if (r && r.json && (r.json.error || r.json.msg)) return r.json.error || r.json.msg;
-  return fallback || '服务暂时不可用，请稍后再试。';
+  const kind = errKind(r);
+  // 业务类（4xx 校验/规则）服务端文案最具体，原样用；其余分类给恢复指引，
+  // 调用方给了具体 fallback 时以它为首句、补恢复动作，不再只剩一句「失败」。
+  if (kind === 'business' && r && r.json && (r.json.error || r.json.msg)) return r.json.error || r.json.msg;
+  if (kind === 'auth' && fallback) return fallback;
+  // 3.0 适配：服务端给了具体错误文案（如锁服务 504「暂时无法连接这台电脑」）时保留原文再补恢复指引，不被通用文案吞掉
+  if (r && r.json && (r.json.error || r.json.msg)) { const t = r.json.error || r.json.msg; const h = ERR_RECOVERY[kind]; return (h && t.indexOf(h) < 0) ? t.replace(/。?$/, '。') + h : t; }
+  const hint = ERR_RECOVERY[kind];
+  if (fallback && hint && fallback.indexOf(hint) < 0) return fallback.replace(/。?$/, '。') + hint;
+  return hint || fallback || '服务暂时不可用，请稍后再试。';
 }
 async function lockApi(method, route, body) {
   const timeoutMs = LOCK_TIMEOUTS[route] || 15000;
@@ -150,38 +185,43 @@ function validateLockPw(pw) {
   if (pw.length > 64) return '密码最多 64 位，请检查后重试。';
   return null;
 }
-function readFileBase64(file, onProgress) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
-    reader.onerror = () => reject(new Error('文件读取失败，请重新选择文件后重试。'));
-    reader.onload = () => {
-      const s = String(reader.result || '');
-      const i = s.indexOf(',');
-      resolve(i >= 0 ? s.slice(i + 1) : s);
-    };
-    reader.readAsDataURL(file);
-  });
+async function readFileBase64(file, onProgress) {
+  // 第三批#18（e8bd844）：分片读+分片 btoa，避免 readAsDataURL 全量 dataURL 字符串复制
+  const CHUNK = 3 * 1024 * 1024; let out = '';
+  for (let off = 0; off < file.size; off += CHUNK) {
+    const buf = new Uint8Array(await file.slice(off, Math.min(file.size, off + CHUNK)).arrayBuffer());
+    let bin = ''; const SUB = 32768;
+    for (let i = 0; i < buf.length; i += SUB) bin += String.fromCharCode.apply(null, buf.subarray(i, i + SUB));
+    out += btoa(bin);
+    if (onProgress) onProgress(Math.min(1, (off + buf.length) / file.size));
+  }
+  return out;
 }
 function xhrSendFile(payload, onProgress) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/license/api/files/send', true);
-    xhr.withCredentials = true;
-    xhr.setRequestHeader('Content-Type', 'application/json');
-    // X-04：上传 60 秒无进展即 abort（原无任何超时，弱网可无限挂起）。
-    let lastProgressAt = Date.now();
-    const stallTimer = setInterval(() => {
-      if (Date.now() - lastProgressAt > 60000) { clearInterval(stallTimer); try { xhr.abort(); } catch (e) {} resolve({ status: 0, ok: false, json: null, text: '', networkError: true, stalled: true }); }
-    }, 5000);
-    xhr.upload.onprogress = (e) => { lastProgressAt = Date.now(); if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
-    xhr.onload = () => {
-      clearInterval(stallTimer);
-      let json = null; try { json = JSON.parse(xhr.responseText); } catch (e) {}
-      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json, text: xhr.responseText });
-    };
-    xhr.onerror = () => { clearInterval(stallTimer); resolve({ status: 0, ok: false, json: null, text: '', networkError: true }); };
-    xhr.send(JSON.stringify(payload));
+    let settled = false, stallTimer = null;
+    const finish = (result) => { if (settled) return; settled = true; if (stallTimer !== null) clearInterval(stallTimer); resolve(result); };
+    const failed = (extra) => Object.assign({ status: 0, ok: false, json: null, text: '', networkError: true }, extra);
+    try {
+      xhr.open('POST', '/license/api/files/send', true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      // X-04：上传 60 秒无进展即 abort（原无任何超时，弱网可无限挂起）。
+      let lastProgressAt = Date.now();
+      stallTimer = setInterval(() => {
+        if (Date.now() - lastProgressAt > 60000) { finish(failed({ stalled: true })); try { xhr.abort(); } catch (e) {} }
+      }, 5000);
+      xhr.upload.onprogress = (e) => { lastProgressAt = Date.now(); if (e.lengthComputable && e.total && onProgress) { try { onProgress(e.loaded / e.total); } catch (e2) {} } };
+      xhr.onload = () => {
+        let json = null; try { json = JSON.parse(xhr.responseText); } catch (e) {}
+        finish({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json, text: xhr.responseText });
+      };
+      xhr.onerror = () => finish(failed());
+      xhr.onabort = () => finish(failed({ aborted: true })); // WEB244 8222058：abort/timeout/同步异常一律收口，不悬挂
+      xhr.ontimeout = () => finish(failed({ timeout: true }));
+      xhr.send(JSON.stringify(payload));
+    } catch (e) { finish(failed()); }
   });
 }
 async function downloadStagedFile(id, filename, onProgress) {
@@ -198,7 +238,10 @@ async function downloadStagedFile(id, filename, onProgress) {
   } catch (e) { disarm(); throw new Error('下载中断（已收 0 MB），请重试。'); }
   disarm();
   if (!r.ok) throw new Error('下载失败（服务返回 ' + r.status + '），请稍后再试。');
-  const total = Number(r.headers.get('Content-Length') || 0);
+  // WEB244 8222058：仅 identity 编码且长度合法时才认 Content-Length 作完整性基准
+  const encoded = r.headers.get('Content-Encoding');
+  const length = r.headers.get('Content-Length');
+  const total = length !== null && length !== '' && (!encoded || encoded === 'identity') && Number.isSafeInteger(Number(length)) && Number(length) >= 0 ? Number(length) : null;
   let blob;
   if (r.body && r.body.getReader) {
     const reader = r.body.getReader(); const chunks = []; let got = 0;
@@ -211,13 +254,21 @@ async function downloadStagedFile(id, filename, onProgress) {
         chunks.push(part.value); got += part.value.length;
         if (onProgress && total) onProgress(got / total);
       }
+      if (total !== null && got !== total) throw new Error('incomplete-download');
     } catch (e) {
       disarm();
-      try { await reader.cancel(); } catch (e2) {}
+      if (ctl) ctl.abort();
+      try { const p = reader.cancel(); if (p && p.catch) p.catch(() => {}); } catch (e2) {}
       throw new Error('下载中断（已收 ' + (got / 1048576).toFixed(1) + ' MB），请重试。');
-    }
+    } finally { disarm(); try { reader.releaseLock(); } catch (e) {} }
     blob = new Blob(chunks);
-  } else { blob = await r.blob(); if (onProgress) onProgress(1); }
+  } else {
+    try { armStall(); blob = await r.blob(); }
+    catch (e) { throw new Error('下载中断，请重试。'); }
+    finally { disarm(); }
+    if (total !== null && blob.size !== total) throw new Error('下载不完整，请重试。');
+    if (onProgress) onProgress(1);
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename || 'file';
@@ -284,6 +335,10 @@ const BanLock = {
     this.state = 'locked';
     this.reason = 'api';
     this.data = ban || null;
+    try { QFHooks.teardownSession(true); } catch (e) {}
+    try { closeModal(); } catch (e) {}
+    try { if (QFHooks.closeAllModals) QFHooks.closeAllModals(); } catch (e) {}   // WEB244 e5d8f54 M02 锁定清全部弹窗层
+    try { if (QFHooks.resetNavOverlays) QFHooks.resetNavOverlays(); } catch (e) {}   // D02 锁定转换复位导航浮层
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
     this.paint();
     this.startTimer();
@@ -291,13 +346,15 @@ const BanLock = {
 
   toExpired(reason) {
     // X-01：锁屏/会话结束呈现前先拆会话帧（同 sessionDied 的理由）。
-    try { QFHooks.teardownSession(); } catch (e) {}
+    try { QFHooks.teardownSession(true); } catch (e) {}
     this.stopTimer();
     this.state = 'expired';
     this.reason = (reason === 'locked') ? 'locked' : 'died';
-    S.auth = 'out'; S.license = null; S.points = null; S.isAdmin = false; // DS-R24 B3：已结束页不得残留管理后台入口
+    S.auth = 'out'; S.user = null; S.displayName = ''; S.stats = null; S.license = null; S.points = null; S.isAdmin = false; try { clearMyProfile(); closeModal(); badgeEpoch++; setFriendBadge(-1); } catch (e) {} // DS-R24 B3
     try { Cache.clear(); } catch (e) {}
     try { QFHooks.invalidateNodeMap(); } catch (e) {} // W1-2：会话结束即清设备映射缓存，防换账号残留上一账号设备清单
+    try { if (QFHooks.closeAllModals) QFHooks.closeAllModals(); } catch (e) {}   // M02 会话结束清全部弹窗层
+    try { if (QFHooks.resetNavOverlays) QFHooks.resetNavOverlays(); } catch (e) {}   // D02 会话结束复位导航浮层
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
     this.paint();
   },
@@ -328,8 +385,10 @@ const BanLock = {
     if (this.state !== 'locked') return;
     if (this.flight) return;
     this.flight = true;
+    const gen = S.sessGen; // WEB244 8222058：复查在飞期间换账号，旧结果不得处置新会话
     try {
       const me = await api('/license/api/me');
+      if (gen !== S.sessGen || this.state !== 'locked') return;
       if (me.status === 200 && me.json && me.json.ok) {
         if (me.json.activeBan) {
           const nb = me.json.activeBan;
@@ -363,7 +422,7 @@ const BanLock = {
     } catch (e) {
       if (manual) { try { QFHooks.toast('暂时无法确认账号状态，请稍后再试。', 'warn'); } catch (e2) {} }
     } finally {
-      this.flight = false;
+      if (gen === S.sessGen) this.flight = false;
     }
   },
 
@@ -526,7 +585,12 @@ api = async function (path, opts) {
 let checkFlight = null;
 let checkFlightGen = -1;
 async function checkSession(silent, opts) {
-  if (checkFlight && checkFlightGen === S.sessGen) return checkFlight;
+  if (checkFlight && checkFlightGen === S.sessGen) {
+    const need = opts && (opts.force || opts.probe || opts.noDied);
+    if (!need) return checkFlight;
+    const prev = checkFlight;
+    return prev.catch(() => false).then(() => checkSession(silent, opts));
+  }
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !(opts && opts.force)) return S.auth === 'in';
   const flight = QFHooks.checkSessionInner(silent, opts);
   checkFlight = flight; checkFlightGen = S.sessGen;
@@ -1291,7 +1355,7 @@ function QFSessionSM(opts) {
 function qfChatSyncAdvanceCursor(events, lastSeq) {
   let cur = (typeof lastSeq === 'number' && Number.isFinite(lastSeq)) ? lastSeq : 0;
   for (const ev of (events || [])) {
-    if (ev && typeof ev.seq === 'number' && Number.isFinite(ev.seq) && ev.seq > cur) cur = ev.seq;
+    if (ev && Number.isSafeInteger(ev.seq) && ev.seq > cur) cur = ev.seq; // WEB244 8222058：坏 seq 不推进游标
   }
   return cur;
 }
@@ -1306,7 +1370,7 @@ function qfChatSyncPlanPage(r, lastSeq) {
     catchupMaxSeq: needCatchup ? maxSeq : null,
     hasMore: resp.hasMore === true,
     nextSince,
-    events: Array.isArray(resp.events) ? resp.events : [],
+    events: Array.isArray(resp.events) ? resp.events.filter(ev => ev && Number.isSafeInteger(ev.seq)) : [], // WEB244 8222058
   };
 }
 function qfChatSyncMergePending(pending, fresh) {

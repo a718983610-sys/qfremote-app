@@ -14,8 +14,8 @@
 try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'light') { document.documentElement.setAttribute('data-theme', _t); } else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.setAttribute('data-theme', 'dark'); } } catch (e) {}
 </script>
 <link rel="stylesheet" href="qf-tokens-dfccb65a.css">
-<link rel="stylesheet" href="app-e1a4a1b8.css">
-<link rel="stylesheet" href="session-a446f203.css">
+<link rel="stylesheet" href="app-c7fcbd4d.css">
+<link rel="stylesheet" href="session-48a1d160.css">
 <link rel="icon" type="image/x-icon" href="favicon-6039b948.ico">
 </head>
 <body>
@@ -28,14 +28,14 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
       <aside class="side" id="sidebar"></aside>
       <div class="main">
         <div class="top">
-          <button class="burger" id="burgerBtn" aria-label="打开主菜单"></button>
+          <button class="burger" id="burgerBtn" aria-label="打开主菜单" aria-expanded="false" aria-controls="drawer"></button>
           <div class="search" id="topSearch"></div>
           <div class="grow"></div>
-          <span class="online" id="svcState"><i></i>服务检测中</span>
+          <span class="online unknown" id="svcState" role="status" aria-label="服务状态未知"><i></i>服务状态未知</span>
           <button class="iconbtn" id="bellBtn" aria-label="通知"></button>
           <span class="acctwrap">
-            <button class="uchip" id="acctChip"></button>
-            <span class="acctmenu" id="acctMenu"></span>
+            <button class="uchip" id="acctChip" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" aria-label="账户菜单"></button>
+            <span class="acctmenu" id="acctMenu" role="menu" aria-label="账户菜单"></span>
           </span>
         </div>
         <main id="view" aria-live="polite"></main>
@@ -44,12 +44,12 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
       </div>
     </div>
     <div class="dscrim" id="drawerScrim" aria-hidden="true"></div>
-    <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="主菜单"></aside>
-    <nav class="bnav" id="bnav"></nav>
+    <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="主菜单" inert></aside>
+    <nav class="bnav" id="bnav" aria-label="底部导航"></nav>
   </div>
 
   <!-- 提示层（恒在最上层）与弹窗层 -->
-  <div id="toasts" role="status" aria-live="polite"></div>
+  <div id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
   <div id="modalRoot"></div>
 
   <!-- 启动兜底（W4-2）：app.js 加载或执行失败时不白页；显根后自动隐藏，10 秒未显根换失败文案 -->
@@ -76,9 +76,23 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
   (function(){
     var el = document.getElementById('svcState');
     if (!el || typeof fetch !== 'function') return;
+    var failStreak = 0, lastAt = 0, expireTimer = null, kind = 'unknown'; // WR05 去抖+时效
+    function paint(){
+      el.classList.toggle('bad', kind === 'bad' || kind === 'offline');
+      el.classList.toggle('unknown', kind === 'unknown');
+      var label = kind === 'ok' ? '服务正常' : kind === 'offline' ? '网络已断开' : kind === 'bad' ? '服务异常' : '服务状态未知';
+      el.setAttribute('aria-label', label);
+      el.innerHTML = '<i></i>' + label;
+      el.title = '接口连通性（非全部业务服务）' + (lastAt ? '，最后确认 ' + new Date(lastAt).toLocaleTimeString('zh-CN', { hour12: false }) : '');
+    }
     function set(ok){
-      el.classList.toggle('bad', !ok);
-      el.innerHTML = '<i></i>' + (ok ? '服务正常' : '服务异常');
+      lastAt = Date.now();
+      if (!navigator.onLine) { kind = 'offline'; failStreak = 0; }
+      else if (!ok) { failStreak++; if (failStreak >= 2) kind = 'bad'; } // WR05 单次失败不跳变
+      else { kind = 'ok'; failStreak = 0; }
+      paint();
+      if (expireTimer) clearTimeout(expireTimer);
+      expireTimer = setTimeout(function(){ if (Date.now() - lastAt >= 120000 && kind === 'ok') { kind = 'unknown'; paint(); } }, 121000); // WR05 过期回未知
     }
     function probe(){
       var ctl = ('AbortController' in window) ? new AbortController() : null;
@@ -96,9 +110,9 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
 
 <script type="module" src="theme-icon-entry.mjs"></script>
 <script type="module" src="theme-picker.mjs"></script>
-<script src="qf-schema-0421d263.js"></script>
-<script src="qf-runtime-93f9ce26.js"></script>
-<script src="qf-ui-3e795941.js"></script>
-<script src="app-5cbd8ad5.js"></script>
+<script src="qf-schema-5fc8558f.js"></script>
+<script src="qf-runtime-6d3ecf4e.js"></script>
+<script src="qf-ui-03502db9.js"></script>
+<script src="app-e0bd8e0c.js"></script>
 </body>
 </html>
