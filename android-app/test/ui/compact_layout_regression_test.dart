@@ -158,8 +158,12 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(QfSheetHandle), findsOneWidget);
       expect(find.byType(CloseButton), findsOneWidget);
+      // The sheet is a separate route; verify the scaler at its actual content.
+      final sheetClose = find.byType(CloseButton);
+      expect(MediaQuery.textScalerOf(t.element(sheetClose)).scale(20), closeTo(26, 0.01));
       t.view.physicalSize = const Size(900, 320);
       await t.pumpAndSettle();
+      expect(MediaQuery.textScalerOf(t.element(sheetClose)).scale(20), closeTo(26, 0.01));
       final sheet = t.getSize(find.byType(BottomSheet));
       expect(sheet.height, lessThanOrEqualTo(288.1));
       // BottomSheet 外层是对齐到屏幕底部的全宽容器；实测的是 20dp 双边内距之间的正文。
