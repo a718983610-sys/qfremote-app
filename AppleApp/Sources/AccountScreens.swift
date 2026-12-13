@@ -396,22 +396,79 @@ struct LifecyclePanel: View {
     }
 }
 
-/// 普通与 Pro 权益对比（四端口径，与网页/Windows/Android 定稿文案一致）；
-/// 购买与付款统一在官网完成，原生页面只展示说明和官网入口。
+/// Purchase stays on the official website. Prices are informative, not tappable SKUs.
 struct MembershipComparisonPanel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp4)) {
             Text("普通与 Pro 权益对比").font(.headline).accessibilityAddTraits(.isHeader)
-            Text("普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。")
-            Text("Pro 会员：1 天 ¥2、7 天 ¥6、30 天 ¥18（Pro 升级费用），不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。")
-            Text("积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。")
-            Text("计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页不发放积分。")
+            plans("普通会员", rows: MembershipPriceRow.standard,
+                  note: "普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。")
+            plans("Pro 升级费用", rows: MembershipPriceRow.proUpgrade,
+                  note: "不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。")
+
+            VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                Text("积分与有效期").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("2000 积分可兑换 7 天 Pro，不要求先购买普通会员。每月限兑 1 次，每年限兑 12 次。")
+                Text("积分兑换不计真实付费，不开通网页版远程控制。")
+                Text("本 App 不办理积分兑换。请登录网页版，在「福利中心」查看可兑换项目和记录。")
+                Text("双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。")
+                Text("腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。")
+            }
+            .panelCard()
+
+            VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                Text("计费与查询").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页不发放积分。")
+                Text("购买密钥、支付或查看订单，请在官网登录购买时使用的账号。")
+                OfficialAccountLinks(destinations: [.purchase], beforeOpening: {})
+                    .font(.body)
+            }
+            .panelCard()
+        }
+        .font(.subheadline)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func plans(_ title: String, rows: [MembershipPriceRow], note: String) -> some View {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(rows) { row in
+                fee(row)
+            }
             Divider()
-            Text("购买密钥、支付或查看订单，请在官网登录购买时使用的账号。")
-                .foregroundStyle(.secondary)
-            OfficialAccountLinks(destinations: [.purchase], beforeOpening: {})
-                .font(.body)
-        }.font(.footnote)
+            Text(note)
+        }
+        .panelCard()
+    }
+
+    private func fee(_ row: MembershipPriceRow) -> some View {
+        let term = Text(row.term)
+        let price = Text(row.price).fontWeight(.semibold).monospacedDigit()
+        let stacked = VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp1)) {
+            term
+            price
+        }
+        return Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: CGFloat(QFDesignTokens.sp2)) {
+                        term.fixedSize()
+                        Spacer(minLength: 0)
+                        price.fixedSize()
+                    }
+                    stacked
+                }
+            }
+        }
+        .font(.body)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(row.spokenLabel))
+        .accessibilityIdentifier("membership.price.\(row.id)")
     }
 }
 
@@ -420,7 +477,6 @@ struct ActivityMembershipPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             PublicInvitePanel().font(.body)
-            Text("积分规则：\(Membership.sevenDayProPoints) 积分兑换 7 天 Pro；服务端兑换接口未接入。")
             if let account = model.account {
                 let paused = account.reconciledDevices(at: Date()).devices.filter { $0.access == .quotaPaused }.count
                 if paused > 0 { Text("超额访问已暂停：\(paused) 台；保留设备记录。恢复 Pro 后仍需重新核验。") }

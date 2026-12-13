@@ -23,11 +23,13 @@ function fixture(mode='static',hash='',options={}){
   const search=target({value:''}),empty=target({hidden:true}),menu=target({hidden:true});
   const ids={'faq-search':search,'no-results':empty,install,keys,nested,'mobile-menu':menu};
   if(options.noEmpty)delete ids['no-results'];
-  const tabs=[target(),target()],panels=[target(),target()];
+  const tabs=[0,1].map(i=>target({id:'tab-'+i,getAttribute:k=>k==='aria-controls'?'panel-'+i:null}));
+  const panels=[0,1].map(i=>target({id:'panel-'+i,getAttribute:k=>k==='aria-labelledby'?'tab-'+i:null}));
+  const rail=target({hidden:true,contains:node=>tabs.includes(node)});
   const panelChild=target({parentElement:panels[1]});
   panels[1].contains=node=>node===panelChild;
   ids['panel-0']=panels[0];ids['panel-1']=panels[1];ids['panel-child']=panelChild;
-  const group=target({querySelectorAll:sel=>sel==='[data-tab]'?tabs:sel==='[data-panel]'?panels:[]});
+  const group=target({querySelector:sel=>sel==='[role="tablist"]'?rail:null,querySelectorAll:sel=>sel==='[data-tab]'?tabs:sel==='[data-panel]'?panels:[]});
   const document=target({body:{dataset:{mode}},getElementById:id=>ids[id]??null,querySelector:()=>null,
     querySelectorAll:sel=>sel==='#faq-list details'?[install,keys]:sel==='[data-tabs]'&&options.tabs?[group]:[]});
   const window=target({scrollTo(){}});

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'core/widgets.dart';
@@ -123,17 +125,183 @@ class SplashView extends StatelessWidget {
   }
 }
 
-/// 整页断线友好页（与 Windows 版断线页同行为）：
-/// 白卡（深色 #111113，2026-11-18 黑白收口：旧 #22262E 已随服务端深色卡片一并收敛）＋「无法连接服务器，正在重试」＋倒计时＋立即重试，恢复自动回控制台。
+/// 页面失败与离线共用根层卡片，避免窄分屏、大字、底部手势区遮住操作。
+class _PageErrorCard extends StatelessWidget {
+  const _PageErrorCard({
+    required this.palette,
+    required this.title,
+    required this.detail,
+    required this.action,
+    this.footnote,
+    this.showBrand = false,
+    this.announceChanges = false,
+  });
+
+  final QfPalette palette;
+  final String title;
+  final String detail;
+  final String? footnote;
+  final bool showBrand;
+  final bool announceChanges;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) => BlockSemantics(
+    child: ColoredBox(
+      color: palette.pageColor,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 480),
+              padding: const EdgeInsets.all(QfScale.statusCardPadding),
+              decoration: BoxDecoration(
+                color: palette.cardColor,
+                borderRadius: BorderRadius.circular(QfScale.radiusMd),
+                border: Border.all(color: palette.cardBorder),
+                boxShadow: palette.cardShadow,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showBrand) ...[
+                    Container(
+                      width: 60,
+                      height: 60,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: palette.tileFill,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: palette.tileBorder),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: QfType.title24(palette.onCard),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    // 不逐秒播报倒计时。
+                    liveRegion: announceChanges,
+                    child: Text(
+                      detail,
+                      textAlign: TextAlign.center,
+                      style: QfType.body14(palette.textSecondary),
+                    ),
+                  ),
+                  if (footnote != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      footnote!,
+                      textAlign: TextAlign.center,
+                      style: QfType.tabular(
+                        QfType.meta12(palette.textSecondary),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  action,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// 主框 404。loadUrl 的返回只能说明指令结束，不能证明页面加载成功。
+/// 撤卡由主框 onLoadStop 决定；等待超时只恢复按钮，不自动重发。
+class PageNotFoundView extends StatefulWidget {
+  const PageNotFoundView({
+    super.key,
+    required this.palette,
+    required this.onRetry,
+  });
+  final QfPalette palette;
+  final Future<void>? Function() onRetry;
+
+  @override
+  State<PageNotFoundView> createState() => _PageNotFoundViewState();
+}
+
+class _PageNotFoundViewState extends State<PageNotFoundView> {
+  Timer? _pending;
+  String _detail = '要打开的页面不存在或已被删除。重试将重新打开控制台。';
+
+  @override
+  void dispose() {
+    _pending?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _retry() async {
+    if (_pending != null) return;
+    late final Timer attempt;
+    void fail(String message) {
+      if (!mounted || _pending != attempt) return;
+      attempt.cancel();
+      setState(() {
+        _pending = null;
+        _detail = message;
+      });
+    }
+
+    attempt = Timer(
+      const Duration(seconds: 15),
+      () => fail('未能确认页面加载结果，请稍后重试。'),
+    );
+    setState(() {
+      _pending = attempt;
+      _detail = '正在等待页面加载…';
+    });
+    try {
+      final request = widget.onRetry();
+      if (request == null) {
+        fail('页面暂未就绪，请稍后重试。');
+        return;
+      }
+      await request;
+    } catch (_) {
+      fail('未能重新加载页面，请稍后重试。');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _PageErrorCard(
+    palette: widget.palette,
+    title: '页面不存在（HTTP 404）',
+    announceChanges: true,
+    detail: _detail,
+    action: QfButton(
+      palette: widget.palette,
+      label: _pending == null ? '重试' : '正在重试…',
+      onPressed: _pending == null ? _retry : null,
+    ),
+  );
+}
+
+/// 剩余秒数归零到下一轮排程之间是实际检测阶段，不显示“0 秒后”。
 class OfflineView extends StatelessWidget {
   final QfPalette palette;
   final int secondsLeft;
   final VoidCallback onRetryNow;
-
-  /// 自动重试已达上限停住（2.4.5 B11：10 次后停在卡片上，只留手动重试）。
   final bool autoRetryStopped;
-
-  /// 已自动重试次数（C §2.5 已尝试步骤；调用方实测传入，未传入显示 —）。
   final int? attempts;
 
   const OfflineView({
@@ -146,77 +314,16 @@ class OfflineView extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: palette.pageColor,
-      child: SafeArea(
-        // A7 附带：标题 16→24 后，大字号档（2.0x）卡片会超高溢出；
-        // 与强制更新页同款可滚动（1.0x 下无变化，不出现滚动条）。
-        child: Center(
-        child: SingleChildScrollView(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 28),
-          // A6 定夺：全屏状态卡内边距统一 24（原 26／30／26／26）。
-          padding: EdgeInsets.all(QfScale.statusCardPadding),
-          decoration: BoxDecoration(
-            color: palette.cardColor,
-            borderRadius: BorderRadius.circular(QfScale.radiusMd),
-            border: Border.all(color: palette.cardBorder),
-            boxShadow: palette.cardShadow,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: palette.tileFill,
-                  // W4 M 档：60／圆角 14／padding 4／内图 10。
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: palette.tileBorder),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset('assets/icon.png', fit: BoxFit.cover),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                autoRetryStopped ? '无法连接服务器' : '无法连接服务器，正在重试',
-                textAlign: TextAlign.center,
-                // A7 定夺：断线卡标题 16→title24，与强制更新页统一为单档 H1。
-                style: QfType.title24(palette.onCard),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                autoRetryStopped
-                    ? '已停止自动重试，请检查网络后点立即重试'
-                    : '网络恢复后将自动回到控制台，无需操作。\n将在 $secondsLeft 秒后自动重试',
-                textAlign: TextAlign.center,
-                style: QfType.body14(palette.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              // C §2.5：已尝试步骤（真实计数由调用方传入）＋错误码
-              // （断线原因未结构化，显示 —，不编 NET-xxxx）。
-              Text(
-                '已尝试：自动重试 ${attempts ?? '—'} / 10 次。错误码：—。',
-                textAlign: TextAlign.center,
-                style: QfType.tabular(QfType.meta12(palette.textSecondary)),
-              ),
-              const SizedBox(height: 20),
-              QfButton(
-                palette: palette,
-                label: '立即重试',
-                onPressed: onRetryNow,
-              ),
-            ],
-          ),
-        ),
-        ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _PageErrorCard(
+    palette: palette,
+    showBrand: true,
+    title: '无法连接服务器',
+    detail: autoRetryStopped
+        ? '已停止自动重试，请检查网络后点立即重试'
+        : secondsLeft > 0
+        ? '将在 $secondsLeft 秒后自动重试，也可以立即重试。'
+        : '正在检查服务器连接…',
+    footnote: '已尝试：自动重试 ${attempts ?? '—'} / 10 次。错误码：—。',
+    action: QfButton(palette: palette, label: '立即重试', onPressed: onRetryNow),
+  );
 }

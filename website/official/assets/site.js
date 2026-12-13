@@ -151,4 +151,79 @@ if(search){
   }
 }
 if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash&&link.hash!=='#main')staticAnchor();});
-})();(()=>{document.querySelectorAll('[data-tabs]').forEach(group=>{const tabs=[...group.querySelectorAll('[data-tab]')],panels=[...group.querySelectorAll('[data-panel]')];function select(n,focus=false){tabs.forEach((t,i)=>{t.setAttribute('aria-selected',String(i===n));t.tabIndex=i===n?0:-1;});panels.forEach((p,i)=>p.hidden=i!==n);if(focus)tabs[n].focus();}tabs.forEach((t,i)=>{t.addEventListener('click',()=>select(i));t.addEventListener('keydown',e=>{let n;if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;else return;e.preventDefault();select(n,true);});});function selectAnchor(){let id;try{id=decodeURIComponent(location.hash.slice(1));}catch(e){return false;}if(!id)return false;const target=document.getElementById(id);if(!target)return false;const index=panels.findIndex(p=>p===target||p.contains(target));if(index<0||index>=tabs.length)return false;select(index);return true;}if(!selectAnchor())select(0);window.addEventListener('hashchange',selectAnchor);document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash)selectAnchor();});});})();
+})();
+(()=>{
+  function panelRef(hash){
+    if(!hash)return '';
+    if(hash.startsWith('#/')){
+      const inner=hash.indexOf('#',1);
+      if(inner<0)return '';
+      hash=hash.slice(inner);
+    }
+    try{return decodeURIComponent(hash.slice(1));}catch(_){return '';}
+  }
+  document.querySelectorAll('[data-tabs]').forEach(group=>{
+    const rail=group.querySelector('[role="tablist"]');
+    const tabs=[...group.querySelectorAll('[data-tab]')], panels=[...group.querySelectorAll('[data-panel]')];
+    const panelsById=new Map(panels.map(panel=>[panel.id,panel]));
+    const pairs=tabs.map(tab=>({tab,panel:panelsById.get(tab.getAttribute('aria-controls'))}));
+    // Only activate a complete one-to-one set; static content remains available otherwise.
+    if(!rail||!pairs.length||pairs.length!==panels.length||
+       new Set(pairs.map(({panel})=>panel)).size!==panels.length||
+       pairs.some(({tab,panel})=>!tab.id||!panel?.id||panel.getAttribute('aria-labelledby')!==tab.id||!rail.contains(tab)))return;
+    function choiceFor(hash){
+      const target=document.getElementById(panelRef(hash));
+      return target?pairs.find(({tab,panel})=>tab===target||panel===target||panel.contains(target)):undefined;
+    }
+    function select(choice,{focus=false,rewrite=false}={}){
+      for(const pair of pairs){
+        const active=pair===choice;
+        pair.tab.setAttribute('aria-selected',String(active));
+        pair.tab.tabIndex=active?0:-1;
+        pair.panel.hidden=!active;
+      }
+      // Keep an already shared panel link accurate without creating a history entry
+      // for each arrow, or rewriting unrelated page anchors.
+      if(rewrite&&choiceFor(location.hash)&&window.history&&
+         document.body.dataset.mode!=='preview'){
+        const next='#'+encodeURIComponent(choice.panel.id);
+        if(next!==location.hash){
+          try{window.history.replaceState(window.history.state,'',next);}catch(_){}
+        }
+      }
+      if(focus)choice.tab.focus();
+    }
+    for(const [i,choice] of pairs.entries()){
+      const {tab,panel}=choice;
+      panel.setAttribute('role','tabpanel');
+      panel.tabIndex=0;
+      tab.addEventListener('click',()=>select(choice,{rewrite:true}));
+      tab.addEventListener('keydown',event=>{
+        const n=event.key==='ArrowRight'?(i+1)%pairs.length:
+          event.key==='ArrowLeft'?(i+pairs.length-1)%pairs.length:
+          event.key==='Home'?0:event.key==='End'?pairs.length-1:null;
+        if(n===null)return;
+        event.preventDefault();
+        select(pairs[n],{focus:true,rewrite:true});
+      });
+    }
+    rail.hidden=false;
+    select(choiceFor(location.hash)||pairs[0]);
+    window.addEventListener('hashchange',()=>{
+      const choice=choiceFor(location.hash);
+      if(choice)select(choice);
+    });
+    document.addEventListener('click',event=>{
+      if(event.defaultPrevented||event.button>0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+      const link=event.target.closest('a[href^="#"]');
+      const choice=link&&choiceFor(link.hash);
+      if(!choice||link.target&&link.target!=='_self')return;
+      select(choice);
+      // Let the real link own the hash/history. Move focus only for the explicit
+      // link action, never for cold entry or back/forward history.
+      requestAnimationFrame(()=>{
+        if(location.hash===link.hash)choice.panel.focus({preventScroll:true});
+      });
+    });
+  });
+})();

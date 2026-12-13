@@ -1142,13 +1142,18 @@ function main() {
     const pendingPosts = Object.values(postsDb.items).filter(x => !x.deleted && x.status === 'pending');
     const pendingReplies = Object.values(repliesDb.items).filter(x => !x.deleted && x.status === 'pending');
     const hidden = [...Object.values(postsDb.items), ...Object.values(repliesDb.items)].filter(x => !x.deleted && x.banHidden);
-    const muted = Object.entries(profiles).filter(([, p]) => isMuted(p, Date.now())).map(([name, p]) => ({ user: name, permanent: p.mute.permanent, until: p.mute.until, rejects30d: p.rejectEvents.filter(t => Date.now() - t < 30 * 86400000).length }));
+    // 同次取样的禁言有效期、30 天计数共用服务端时钟，不以查看者的系统时间判断。
+    const mutedAsOf = Date.now();
+    const muted = Object.entries(profiles).filter(([, p]) => isMuted(p, mutedAsOf)).map(([name, p]) => ({
+      user: name, permanent: p.mute.permanent, until: p.mute.until,
+      rejects30d: p.rejectEvents.filter(t => mutedAsOf - t < 30 * 86400000).length
+    }));
     return sendJson(res, 200, {
       ok: true,
       pendingPosts: pendingPosts.map(x => ({ ...publicPost(x, { isAdmin: true }), body: x.body, reviewDetail: x.reviewDetail, reports: x.reports.length })),
       pendingReplies: pendingReplies.map(x => ({ ...publicReply(x, { isAdmin: true }), reviewDetail: x.reviewDetail, reports: x.reports.length })),
       banHidden: hidden.map(x => ({ type: x.title !== undefined ? 'post' : 'reply', id: x.id, author: x.author, title: x.title || undefined, body: x.body })),
-      muted
+      muted, mutedAsOf
     });
   }
   async function adminReview(req, res, adm, preData) {
