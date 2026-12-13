@@ -68,38 +68,39 @@ struct AccountPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.account != nil {
-                Button("退出登录") { Task { await model.signOut() } }.disabled(model.busy)
+                Button("退出登录") { Task { await model.signOut() } }
+                    .panelButtonStyle().disabled(model.busy)
             } else if model.configured {
                 if showRegister {
                     RegisterPanel(prefill: $username) { showRegister = false }
                 } else {
+                    Text("账号登录").font(.headline).accessibilityAddTraits(.isHeader)
                     TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("密码", text: $password).textContentType(.password)
-                    Button("登录") {
-                        let entered = password
-                        password = ""
-                        Task { await model.signIn(username, entered) }
-                    }.disabled(model.busy || username.isEmpty || password.isEmpty)
-                    Button("注册新账号（注册即开通 3 天免费试用）") { showRegister = true }
+                    PanelActions {
+                        Button("登录") {
+                            let entered = password
+                            password = ""
+                            Task { await model.signIn(username, entered) }
+                        }.disabled(model.busy || username.isEmpty || password.isEmpty)
+                        Button("注册新账号") { showRegister = true }
+                    }
+                    .panelButtonStyle()
+                    Text("新账号注册成功后可免费试用 3 天。").font(.footnote).foregroundStyle(.secondary)
                 }
             } else {
                 Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
-            ForEach(AccountWebDestination.allCases) { destination in
-                Button(destination.title) {
-                    password = ""
-                    webDestination = destination
-                }
-            }
-            Text("这些操作在 QFRemote 官方网页完成。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
-                .font(.footnote)
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
+            webActions
             Divider()
             PurchasePanel()
             Divider()
-            Button("打开 QFRemote 官网") { website = true }
-                .font(.footnote)
-            Text("官网仅作次级入口（协议正文、找回与客服）；注册与购买均可在本页完成。")
+            Button { website = true } label: {
+                Label("打开 QFRemote 官网", systemImage: "arrow.up.right")
+                    .frame(minHeight: 44)
+            }
+            Text("可在官网查看协议正文、找回账号或咨询客服。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .sheet(isPresented: $website, onDismiss: { Task { await model.refresh() } }) {
@@ -111,9 +112,37 @@ struct AccountPanel: View {
             if let url = destination.url {
                 OfficialSafari(url: url)
             } else {
-                Text("暂时无法打开官方网页。")
+                VStack(spacing: 16) {
+                    Text("暂时无法打开官方网页。")
+                    Button("关闭") { webDestination = nil }.panelButtonStyle()
+                }.padding()
             }
         }
+    }
+
+    private var webActions: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("在官网办理").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("下面的入口会打开官方网页，可能需要另行登录。App 不会把密码发给网页。")
+                .font(.footnote).foregroundStyle(.secondary)
+            ForEach(AccountWebDestination.allCases) { destination in
+                Button {
+                    password = ""
+                    webDestination = destination
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(destination.title).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.right").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("打开 QFRemote 官方网页")
+            }
+        }
+        .panelCard()
     }
 }
 
@@ -133,12 +162,15 @@ private struct RegisterPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("注册新账号").font(.headline)
+            Text("注册新账号").font(.headline).accessibilityAddTraits(.isHeader)
             Text("注册成功后自动开通 3 天免费试用（自注册时刻起满 72 小时）。账号注册后不可更改，请谨慎填写。")
                 .font(.footnote).foregroundStyle(.secondary)
-            TextField("账号（8 至 32 位字母与数字组合）", text: $username)
+            TextField("账号", text: $username)
                 .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-            SecureField("设置密码（8 至 64 位）", text: $password).textContentType(.newPassword)
+            Text("账号需为 8 至 32 位字母与数字组合。")
+                .font(.footnote).foregroundStyle(.secondary)
+            SecureField("设置密码", text: $password).textContentType(.newPassword)
+            Text("密码须为 8 至 64 位。").font(.footnote).foregroundStyle(.secondary)
             SecureField("确认密码", text: $password2).textContentType(.newPassword)
             Toggle("我已阅读并同意《用户协议》与《隐私说明》", isOn: $agreed)
                 .font(.footnote)
@@ -162,8 +194,10 @@ private struct RegisterPanel: View {
                         password = ""; password2 = ""
                     }
                 }
-            }.disabled(busy || blocksRetry)
-            Button("已有账号？返回登录") { onBack() }.disabled(busy)
+            }.panelButtonStyle().disabled(busy || blocksRetry)
+            Button { onBack() } label: {
+                Text("已有账号？返回登录").frame(minHeight: 44)
+            }.disabled(busy)
             Text("同一设备与同一网络地址只能注册一个账号。如提示已注册，请使用原账号登录，或通过申诉处理。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
@@ -174,6 +208,7 @@ private struct RegisterPanel: View {
 /// 未登录只提示先登录（不建单、不展示可付款二维码）；与网页 Views.purchase 同口径。
 struct PurchasePanel: View {
     @EnvironmentObject var model: AccountPresentation
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedPlan = "d30"
     @State private var method: PayMethod = .wechat
     @State private var busy = false
@@ -190,7 +225,7 @@ struct PurchasePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("购买密钥").font(.headline)
+            Text("购买密钥").font(.headline).accessibilityAddTraits(.isHeader)
             Text("普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；Pro 会员设备名额不限，过期降级为普通名额。2000 积分可兑换 7 天 Pro。购买付费密钥后同时开通网页版。付款后提交账单截图等待审核。")
                 .font(.footnote).foregroundStyle(.secondary)
             if !signedIn {
@@ -201,39 +236,38 @@ struct PurchasePanel: View {
                     selectedPlan = plan.id
                     if !signedIn { message = AccountActionError.notSignedIn.message }
                 } label: {
-                    HStack {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: selectedPlan == plan.id ? "largecircle.fill.circle" : "circle")
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading) {
-                            Text("\(plan.name) · ¥\(plan.priceText)")
+                            Text("\(plan.name) · ¥\(plan.priceText)").font(.body.weight(.medium))
                             Text(plan.detail).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
                     }
+                    .panelCard(selected: selectedPlan == plan.id)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selectedPlan == plan.id ? .isSelected : [])
             }
-            Picker("支付方式", selection: $method) {
-                ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: method) { newMethod in
-                // 已建单后切换方式走 continue 沿用原订单（与网页同口径）。
-                guard signedIn, let order = current?.order, order.isPendingPay else { return }
-                Task { await switchMethod(orderID: order.id, to: newMethod) }
-            }
+            paymentMethodPicker
+                .onChange(of: method) { newMethod in
+                    // 已建单后切换方式走 continue 沿用原订单（与网页同口径）。
+                    guard signedIn, let order = current?.order, order.isPendingPay else { return }
+                    Task { await switchMethod(orderID: order.id, to: newMethod) }
+                }
             Button(busy ? "处理中…" : "创建订单并付款") {
                 guard signedIn else { message = AccountActionError.notSignedIn.message; return }
                 Task { await createOrder() }
-            }.disabled(busy)
+            }.panelButtonStyle().disabled(busy)
             if !message.isEmpty { Text(message).font(.footnote) }
             if let current { orderCard(current) }
             if signedIn {
                 Divider()
-                HStack {
-                    Text("我的订单").font(.subheadline.bold())
-                    Spacer()
-                    Button("刷新") { Task { await loadOrders() } }.disabled(busy)
+                PanelHeading("我的订单") {
+                    Button("刷新") { Task { await loadOrders() } }
+                        .panelButtonStyle().disabled(busy)
                 }
                 Text("待支付订单可在 15 分钟内继续支付，超时自动取消。")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -255,6 +289,17 @@ struct PurchasePanel: View {
                     shotName = "截图读取失败，请重新选择。"
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var paymentMethodPicker: some View {
+        let picker = Picker("支付方式", selection: $method) {
+            ForEach(PayMethod.allCases, id: \.self) { Text($0.displayName).tag($0) }
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            PanelHeading("支付方式") { picker.pickerStyle(.menu) }
+        } else {
+            picker.pickerStyle(.segmented)
         }
     }
 
@@ -282,25 +327,29 @@ struct PurchasePanel: View {
                             switch phase {
                             case .success(let image):
                                 image.resizable().scaledToFit()
+                                    .accessibilityLabel("\(method.displayName)收款二维码，金额 ¥\(order.amountText)")
                             case .failure:
                                 Text("收款码加载失败，请刷新订单或稍后再试；不要向陌生二维码付款。")
                                     .font(.footnote)
                             default:
-                                ProgressView()
+                                ProgressView().accessibilityLabel("正在加载收款码")
                             }
                         }
                         .frame(maxWidth: 260)
-                        .accessibilityLabel("\(method.displayName)收款二维码，金额 ¥\(order.amountText)")
                     } else {
                         Text("收款码暂不可用，请稍后在「我的订单」继续支付。").font(.footnote)
                     }
-                    TextField("付款订单号（账单详情中的完整订单号）", text: $orderNo)
+                    TextField("付款订单号", text: $orderNo)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Text("请填写账单详情中的完整订单号。截图须为不超过 12 MB 的 JPG 或 PNG 图片。")
+                        .font(.footnote).foregroundStyle(.secondary)
                     PhotosPicker(selection: $shotItem, matching: .images) {
                         Text(shotData == nil ? "选择账单详情截图" : "重新选择截图")
                     }
+                    .panelButtonStyle()
                     if !shotName.isEmpty { Text(shotName).font(.footnote).foregroundStyle(.secondary) }
                     Button("提交审核") { Task { await submitProof(orderID: order.id) } }
+                        .panelButtonStyle()
                         .disabled(busy)
                 }
             } else {
@@ -308,9 +357,7 @@ struct PurchasePanel: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .padding(10)
-        .background(Color.secondary.opacity(0.08))
-        .cornerRadius(10)
+        .panelCard()
     }
 
     @ViewBuilder private func orderRow(_ order: PayOrder) -> some View {
@@ -334,14 +381,16 @@ struct PurchasePanel: View {
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("复制") { UIPasteboard.general.string = key }.font(.footnote)
+                    Button("复制") { UIPasteboard.general.string = key }
+                        .panelButtonStyle().accessibilityLabel("复制密钥")
                 }
             }
             if order.canContinue && order.isPendingPay {
                 Button("继续支付") { Task { await continueOrder(order) } }
-                    .font(.footnote).disabled(busy)
+                    .panelButtonStyle().disabled(busy)
             }
         }
+        .panelCard()
     }
 
     private func createOrder() async {
@@ -445,21 +494,59 @@ private struct OfficialSafari: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
+/// Keep the service's machine representation intact; show human-readable terms on screen.
+private enum DeviceLabels {
+    static func capacity(_ limit: QuotaLimit) -> String {
+        switch limit {
+        case .limited(let count): return "\(count) 台"
+        case .unlimited: return "不限台数"
+        }
+    }
+
+    static func platform(_ platform: DevicePlatform) -> String {
+        switch platform {
+        case .windows: return "Windows"
+        case .android: return "Android"
+        case .iPhone: return "iPhone"
+        case .iPad: return "iPad"
+        }
+    }
+
+    static func status(_ state: DeviceAccessState) -> String {
+        switch state {
+        case .active: return "有效"
+        case .quotaPaused: return "超出名额，访问已暂停"
+        case .membershipPaused: return "会员权益不可用，访问已暂停"
+        case .revalidationPaused: return "等待重新核验"
+        case .blocked: return "暂不可用"
+        }
+    }
+}
+
 struct DeviceEntitlementPanel: View {
     @EnvironmentObject var model: AccountPresentation
     var body: some View {
         if let account = model.account {
             let now = Date()
             VStack(alignment: .leading, spacing: 10) {
-                Text("电脑：\(account.quota(pool: .computer, at: now).machineDescription)")
-                Text("移动共享：\(account.quota(pool: .mobile, at: now).machineDescription)")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("设备绑定名额").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("电脑：\(DeviceLabels.capacity(account.quota(pool: .computer, at: now)))")
+                    Text("移动设备：\(DeviceLabels.capacity(account.quota(pool: .mobile, at: now)))")
+                    Text("Android、iPhone 和 iPad 共用移动设备名额。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                .panelCard()
                 ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
-                    Label(device.platform.rawValue, systemImage: device.access == .active ? "circle" : "pause.circle")
-                        .accessibilityValue(device.access == .active ? "有效" : "访问暂停或不可用")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(DeviceLabels.platform(device.platform), systemImage: device.access == .active ? "checkmark.circle" : "pause.circle")
+                        Text(DeviceLabels.status(device.access)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
         } else {
-            Text("没有已核实的设备清单。普通：电脑 2 台、移动 2 台（Android/iPhone/iPad 共用）；Pro：UNLIMITED。")
+            Text("没有已核实的设备清单。普通会员可绑定 2 台电脑和合计 2 台移动设备（Android、iPhone 和 iPad 共用）。Pro 会员设备绑定名额不限。")
         }
     }
 }
@@ -488,13 +575,13 @@ struct LifecyclePanel: View {
 struct MembershipComparisonPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("普通与 Pro 权益对比").font(.headline)
+            Text("普通与 Pro 权益对比").font(.headline).accessibilityAddTraits(.isHeader)
             Text("普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。")
             Text("Pro 会员：1 天 ¥2、7 天 ¥6、30 天 ¥18（Pro 升级费用），不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。")
             Text("积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。")
             Text("计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页不发放积分。")
             Divider()
-            PurchasePanel()
+            PurchasePanel().font(.body)
         }.font(.footnote)
     }
 }

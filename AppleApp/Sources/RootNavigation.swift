@@ -66,7 +66,7 @@ struct PadWorkspace: View {
                         }
                     }
                 } header: {
-                    Text("工作台 · P0")
+                    Text("工作台预览，部分功能尚不可用")
                 }
             }
             .navigationTitle("QFRemote")
@@ -84,43 +84,139 @@ struct PadWorkspace: View {
 
 struct SectionScreen: View {
     let section: AppSection
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var account: AccountPresentation
     @State private var dependencies: LiveRemoteAssembly?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if section == .signIn {
-                    Image("BrandCore")
-                        .renderingMode(.original)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
-                        .accessibilityLabel("QFRemote 品牌核心标")
+        // Read the detail pane, not the full display: Split View and the keyboard resize it.
+        GeometryReader { pane in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if section == .signIn {
+                        brandHeading
+                        AccountPanel()
+                    }
+                    if section == .devices { DeviceEntitlementPanel() }
+                    if section == .files { SystemIntegrationPanel() }
+                    if section == .assistant { AssistantDemoPanel() }
+                    if section == .membership || section == .settings { LifecyclePanel() }
+                    if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
+                    if section == .membership { ActivityMembershipPanel() }
+                    if section == .membership { MembershipComparisonPanel() }
+                    if section == .remote {
+                        RemotePanel(assembly: dependencies, paneHeight: pane.size.height)
+                    }
+                    if section == .workspace {
+                        Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
+                    }
                 }
-                if section == .signIn { AccountPanel() }
-                if section == .devices { DeviceEntitlementPanel() }
-                if section == .files { SystemIntegrationPanel() }
-                if section == .assistant { AssistantDemoPanel() }
-                if section == .membership || section == .settings { LifecyclePanel() }
-                if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
-                if section == .membership { ActivityMembershipPanel() }
-                if section == .membership { MembershipComparisonPanel() }
-                if section == .remote { RemotePanel(assembly: dependencies) }
-                if section == .workspace {
-                    Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
-                }
+                .frame(maxWidth: section == .remote ? 1_080 : 580, alignment: .leading)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .frame(maxWidth: 580, alignment: .leading)
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .center)
+            .textFieldStyle(.roundedBorder)
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle(section.title)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if section == .remote && dependencies == nil {
                 dependencies = LiveRemoteAssembly()
             }
         }
+    }
+
+    // The original B mark is black on transparent. Keep the image unmodified and
+    // give the entire heading a neutral surface so it remains legible in dark mode.
+    private var brandHeading: some View {
+        HStack(spacing: 8) {
+            Image("BrandCore")
+                .renderingMode(.original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
+            Text("QFRemote").font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Color.black)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color(white: colorScheme == .dark ? 0.64 : 0.92),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Give title and actions their full intrinsic width or put them on separate lines.
+/// A regular size class alone does not guarantee a wide iPad detail pane.
+struct PanelHeading<Trailing: View>: View {
+    let title: String
+    let trailing: Trailing
+
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    private var heading: some View {
+        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                heading.fixedSize()
+                Spacer(minLength: 0)
+                trailing.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                trailing
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
+    }
+}
+
+struct PanelActions<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { content }.fixedSize()
+            VStack(alignment: .leading, spacing: 10) { content }
+        }
+        .multilineTextAlignment(.leading)
+    }
+}
+
+extension View {
+    func panelButtonStyle() -> some View {
+        buttonStyle(.bordered)
+            .controlSize(.large)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Insets, contrast and selection outline shared by touchable and read-only cards.
+    func panelCard(selected: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return self
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color.secondary.opacity(0.08), in: shape)
+            .overlay {
+                shape.strokeBorder(selected ? Color.primary.opacity(0.65) : Color.secondary.opacity(0.24),
+                                   lineWidth: selected ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
     }
 }
 

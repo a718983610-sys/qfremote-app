@@ -5470,6 +5470,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               return false;
                             },
                             child: MePage(
+                              inAppShell: true,
                               key: ValueKey<bool>(_chromeVisible),
                               palette: _palette,
                               currentVersion: _currentVersion,

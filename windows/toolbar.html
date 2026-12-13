@@ -74,7 +74,7 @@
   button:disabled { color: var(--text-disabled); cursor: default; }
   .zlabel { -webkit-app-region: no-drag; min-width:42px; text-align:center;
     font-size:12px; color:var(--zlabel); font-variant-numeric: tabular-nums; flex:none; white-space:nowrap; }
-  .spacer { flex:1; }
+  .spacer { flex:1; min-width:12px; }
   .status {
     -webkit-app-region: no-drag; display:none; align-items:center; gap:7px;
     font-size:12px; color:var(--status-fg); background: var(--status-bg);
@@ -82,6 +82,13 @@
     white-space:nowrap; flex:none;
   }
   .status.show { display:flex; }
+  .status-tx, #updBadgeTx, .brand .ver, #toastTx {
+    min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .brand .ver { max-width:120px; }
+  #updBadgeTx { max-width:170px; }
+  .status-tx { max-width:270px; }
+  .status-short { display:none; }
   .status .dot { width:6px; height:6px; border-radius:50%;
     background: var(--warning);
     animation: pulse 1.5s ease-in-out infinite; }
@@ -91,9 +98,14 @@
     background: var(--warning); }
   .probe.ok .pdot { background: var(--success); }
   .probe.bad .pdot { background: var(--danger); }
+  /* 查询反馈借用工具栏中段，不挤动导航和窗口三键；移焦、Esc 或超时即收起。 */
   .pdetail {
-    -webkit-app-region: no-drag; display:none; font-size:12px; color:var(--pdetail-fg);
-    white-space:nowrap; font-variant-numeric: tabular-nums; flex:none;
+    position:fixed; z-index:40; left:50%; top:8px; transform:translateX(-50%);
+    display:none; max-width:min(460px, calc(100% - 360px)); box-sizing:border-box;
+    padding:6px 12px; border:1px solid var(--line-strong); border-radius:var(--radius-1);
+    background:var(--bg2); color:var(--pdetail-fg); font-size:12px; line-height:20px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;
+    -webkit-app-region:no-drag;
   }
   .pdetail.show { display:block; }
   .al { -webkit-app-region: no-drag; display:flex; align-items:center; gap:7px; cursor:pointer;
@@ -108,12 +120,13 @@
   /* 截图反馈（W7 定夺）：中性底＋文字＋6px 状态色点，不再整条绿／红实底白字 */
   #toast {
     position:fixed; left:50%; top:7px; transform:translateX(-50%) translateY(12px);
+    max-width:min(460px, calc(100% - 360px)); box-sizing:border-box;
     z-index:50; pointer-events:none; opacity:0; transition: opacity var(--d2) var(--e-s), transform var(--d2) var(--e-s);
     font-size:13px; color:var(--text-1); border-radius:999px; padding:6px 16px; white-space:nowrap;
     background: var(--bg3); border:1px solid var(--line);
     display:flex; align-items:center; gap:8px;
   }
-  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  #toast.show { -webkit-app-region:no-drag; pointer-events:auto; opacity:1; transform:translateX(-50%) translateY(0); }
   #toast .dot { width:6px; height:6px; border-radius:50%; background:var(--success); flex:none; }
   #toast.bad .dot { background: var(--danger); }
   /* 有新版提示徽标（W7 定夺）：中性底＋文字＋6px 警告色点＋中性描边；
@@ -140,33 +153,30 @@
     .sep { margin:0 4px; }
     .brand { margin-right:6px; }
   }
-  /* 窄窗适配（排版批1 P22：原 8 档乱序逐个藏字重排为有序三档）：
-     >1240 优先全显——但站长＋有新版同时显示时 1280px 也可能超宽，
-     此时不靠档位假设，靠 JS 逐项几何量测把溢出项移进“更多”菜单
-     （F-WIN-01，2026-11-15：档位假设在徽标＋管理同时出现时不成立）；
-     ≤1240 收瞬时/次要文字（服务器详情行、徽标字、管理字；悬停 title 与点击详情仍在）；
-     ≤1020 图标化（品牌名、首页/好友文字、缩放百分比、重连文字、自启文字收起，
-     只留图标/状态点/勾选框）；收起一律用 display:none，不再用 font-size:0 藏字；
-     窗口三键任何档都不收。 */
-  @media (max-width: 1240px) {
-    .pdetail { display:none !important; }
-    #updBadgeTx { display:none; }
-    .updbadge { padding:0 9px; }
-    #adminBtn > span { display:none; }
+  /* 基础档按窗口宽度决定，更新、重连、管理入口同时出现时按实测继续收紧。
+     优先保留重连原因和取消键；图标化不改点击行为和原生菜单的项目。 */
+  body.brief #updBadgeTx, body.brief #adminBtn > span { display:none; }
+  body.brief .updbadge { padding:0 9px; }
+  body.brief .status-tx { display:none; }
+  body.brief .status-short { display:inline; }
+  body.compact { gap:2px; padding-left:8px; }
+  body.compact .grp { gap:4px; }
+  body.compact .sep { margin:0 4px; }
+  body.compact .brand > span:last-child { display:none; }
+  body.compact .brand { margin-right:2px; }
+  body.compact #navHomePage > span, body.compact #navFriends > span,
+  body.compact .zlabel, body.compact .al-tx { display:none; }
+  body.compact .status { gap:5px; padding:3px 6px; margin-right:0; }
+  body.compact .al { gap:0; padding:7px 6px; }
+  @media (max-width:920px) {
+    .winbtn { min-width:38px; }
+    body.compact .sep { margin:0 1px; }
   }
-  @media (max-width: 1020px) {
-    body { gap:2px; padding-left:8px; }
-    .sep { margin:0 4px; }
-    .brand > span:last-child { display:none; }
-    .brand { margin-right:2px; }
-    #navHomePage > span { display:none; }
-    button[onclick*="friends"] > span { display:none; }
-    .zlabel { display:none; }
-    .status { gap:0; padding:4px 9px; }
-    .status .status-tx { display:none; }
-    .al { gap:0; padding:7px 6px; }
-    .al .al-tx { display:none; }
-    /* W2：不再用 display:none 藏“还原”按钮——窄窗由 JS 量测移进“更多”原生菜单 */
+  @media (max-width:860px) {
+    .brand, .grp, button { gap:0; }
+    body.compact .grp { gap:2px; }
+    body.compact .status-short { display:none; }
+    .winbtn { min-width:34px; }
   }
 </style>
 </head>
@@ -198,12 +208,12 @@
 
   <span class="sep"></span>
 
-  <button class="probe" id="probe" title="服务器状态：检测中…" aria-label="服务器状态"><span class="pdot"></span></button>
-  <span class="pdetail" id="pdetail"></span>
+  <button class="probe" id="probe" aria-controls="pdetail" aria-expanded="false" title="服务器状态：检测中…" aria-label="服务器状态"><span class="pdot"></span></button>
+  <span class="pdetail" id="pdetail" role="status"></span>
 
   <span class="spacer"></span>
 
-  <span class="status" id="status"><span class="dot"></span><span class="status-tx" id="statusTx">连接断开，正在重连…</span><button id="statusCancel" title="取消重连" aria-label="取消重连" style="display:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 2px;">取消</button></span>
+  <span class="status" id="status" role="status"><span class="dot"></span><span class="status-tx" id="statusTx">连接断开，正在重连…</span><span class="status-short" id="statusShort" aria-hidden="true"></span><button id="statusCancel" title="取消重连" aria-label="取消重连" style="display:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 2px;">取消</button></span>
 
   <button id="navHomePage" onclick="qfNav.homePage()" title="首页：概览、付费与激活、快速入口" aria-label="首页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>首页</span></button>
   <button id="navFriends" onclick="qfNav.friends()" title="好友：添加好友与共享电脑，与控制台共用登录状态，无需再次登录" aria-label="好友"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.9-3.6 3.9-5.5 7.5-5.5s6.6 1.9 7.5 5.5"/></svg><span>好友</span></button>
@@ -235,7 +245,7 @@
   qfNav.getAutoLaunch().then(v => { box.checked = !!v; }).catch(() => {});
   box.addEventListener('change', () => qfNav.setAutoLaunch(box.checked));
 
-  qfNav.getVersion().then(v => { document.getElementById('ver').textContent = 'v' + String(v).replace(/\.0$/, ''); }).catch(() => {});
+  qfNav.getVersion().then(v => { document.getElementById('ver').textContent = 'v' + String(v).replace(/\.0$/, ''); scheduleOverflow(); }).catch(() => {});
 
   // ---------- 主题（三态：跟随系统 → 浅色 → 深色；W1 定夺，2026-11-14） ----------
   // 内容页只认识解析后的 'dark'/'light'（qf-theme-state 不动）；工具栏按钮要
@@ -290,18 +300,27 @@
     lastProbe = p;
     probeBtn.classList.toggle('ok', p.state === 'ok');
     probeBtn.classList.toggle('bad', p.state === 'bad');
-    probeBtn.title = probeText(p) + '——点击查看最近一次检测结果';
-    if (pdetail.classList.contains('show')) pdetail.textContent = probeText(p);
+    const text = probeText(p);
+    probeBtn.title = text + '——点击查看最近一次检测结果';
+    probeBtn.setAttribute('aria-label', text);
+    if (pdetail.classList.contains('show')) pdetail.textContent = text;
+  }
+  function hideProbeDetail() {
+    clearTimeout(pdetailTimer);
+    pdetail.classList.remove('show');
+    probeBtn.setAttribute('aria-expanded', 'false');
   }
   probeBtn.addEventListener('click', () => {
-    const show = !pdetail.classList.contains('show');
-    pdetail.classList.toggle('show', show);
-    if (show) {
-      pdetail.textContent = probeText(lastProbe);
-      clearTimeout(pdetailTimer);
-      pdetailTimer = setTimeout(() => pdetail.classList.remove('show'), 6000);
-    }
+    if (pdetail.classList.contains('show')) { hideProbeDetail(); return; }
+    hideToast();
+    pdetail.textContent = probeText(lastProbe);
+    pdetail.classList.add('show');
+    probeBtn.setAttribute('aria-expanded', 'true');
+    pdetailTimer = setTimeout(hideProbeDetail, 6000);
   });
+  pdetail.addEventListener('click', hideProbeDetail);
+  probeBtn.addEventListener('blur', hideProbeDetail);
+  probeBtn.addEventListener('keydown', e => { if (e.key === 'Escape') hideProbeDetail(); });
   qfNav.onProbeState(renderProbe);
   qfNav.getProbe().then(renderProbe).catch(() => {});
 
@@ -309,12 +328,18 @@
   const toast = document.getElementById('toast');
   const toastTx = document.getElementById('toastTx');
   let toastTimer = null;
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toast.classList.remove('show');
+  }
+  toast.addEventListener('click', hideToast);
   qfNav.onShotFeedback((f) => {
+    hideProbeDetail();
     toastTx.textContent = f.text;
     toast.classList.toggle('bad', !f.ok);
     toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('show'), 4500);
+    toastTimer = setTimeout(hideToast, 4500);
   });
 
   // ---------- 既有状态同步 ----------
@@ -327,6 +352,7 @@
     if (s.themeMode || s.themeResolved) applyThemeMode(s.themeMode, s.themeResolved);
     else if (s.theme) applyTheme(s.theme);
     if (s.probe) renderProbe(s.probe);
+    scheduleOverflow();
   }).catch(() => {});
   qfNav.onZoomState(p => { document.getElementById('zpct').textContent = p + '%'; scheduleOverflow(); });
   qfNav.onFsState(on => { document.getElementById('fs').classList.toggle('on', !!on); });
@@ -371,6 +397,10 @@
     } else {
       cancel.style.display = 'none';
     }
+    // 紧凑档保留完整短语，不显示截断的半句；完整原因仍供悬停与辅助技术读取。
+    document.getElementById('statusShort').textContent = show ? tx.textContent.split('（')[0] : '';
+    el.title = show ? tx.textContent : '';
+    el.setAttribute('aria-label', el.title);
     scheduleOverflow();
   });
   document.getElementById('statusCancel').addEventListener('click', () => {
@@ -433,13 +463,13 @@
     overflowInMenu.delete(id);
   }
   function toolbarRightEdge() {
-    // 可见子项右缘最大值（#toast 是 fixed 定位的浮层、#overflowStore 是
+    // 可见子项右缘最大值（#toast、#pdetail 是 fixed 定位的浮层，#overflowStore 是
     // 收纳处，不参与量测）。
     let max = 0;
     const kids = document.body.children;
     for (let i = 0; i < kids.length; i++) {
       const el = kids[i];
-      if (el.id === 'overflowStore' || el.id === 'toast') continue;
+      if (el === overflowStore || el === toast || el === pdetail) continue;
       const r = el.getBoundingClientRect();
       if (r.width > 0) max = Math.max(max, r.right);
     }
@@ -456,32 +486,47 @@
     const kids = document.body.children;
     for (let i = 0; i < kids.length; i++) {
       const el = kids[i];
-      if (el.id === 'overflowStore' || el.id === 'toast') continue;
+      if (el === overflowStore || el === toast || el === pdetail) continue;
       if (el.scrollWidth > el.clientWidth + 1) return true;
     }
     return document.body.scrollWidth > vw + 1;
   }
+  const spacer = document.querySelector('.spacer');
+  function syncMore() {
+    moreBtn.style.display = overflowInMenu.size ? '' : 'none';
+  }
   function applyOverflow() {
-    // 一次算出目标集合，不逐项 toggle：先把 More 显示出来参与量测
-    // （把 More 的约 42px 计入，避免显示／隐藏 More 造成量测抖动）。
-    moreBtn.style.display = '';
-    let guard = 0;
-    while (toolbarOverflows() && guard++ < OVERFLOW_ORDER.length) {
-      const next = OVERFLOW_ORDER.find((id) => !overflowInMenu.has(id) && overflowBtn(id));
-      if (!next) break;
-      moveToMenu(next);
-    }
-    // 移回：按同一优先级逐项试放回；放回后余量须 ≥12px，否则放回菜单并停止（滞回防抖）。
-    // 余量按可见子项右缘算（flex 收缩时 body scrollWidth 不可信，见 toolbarOverflows）。
+    const focused = document.activeElement || document.body;
+    const width = document.body.clientWidth;
+    const density = document.body.classList;
+    density.toggle('brief', width <= 1240);
+    density.toggle('compact', width <= 1020);
+    // 先按既定优先级收纳。仅收纳仍不够时，再按实际占宽压缩次要标签。
     for (const id of OVERFLOW_ORDER) {
+      if (!toolbarOverflows()) break;
+      moveToMenu(id);
+      syncMore();
+    }
+    if (toolbarOverflows()) density.add('brief');
+    if (toolbarOverflows()) density.add('compact');
+
+    // 弹性占位会吃满空白，最右端到窗口边只有固定内边距，不能当成可用余量。
+    // 逆序放回，避免把应优先收纳的项留在外面。试放最后一项时扣除“更多”。
+    // 弹性占位至少 12px 用于拖动，再保留 12px 的回放滞回。
+    for (let i = OVERFLOW_ORDER.length - 1; i >= 0; i--) {
+      const id = OVERFLOW_ORDER[i];
       if (!overflowInMenu.has(id)) continue;
       moveToToolbar(id);
-      const slack = document.body.clientWidth - toolbarRightEdge();
-      if (toolbarOverflows() || slack < 12) { moveToMenu(id); break; }
+      syncMore();
+      if (toolbarOverflows() || spacer.offsetWidth < 24) {
+        moveToMenu(id);
+        syncMore();
+        break;
+      }
     }
-    // 菜单空 → 藏 More（只释放空间，不会引发新的溢出）；非空 → 显示 More。
-    moreBtn.style.display = overflowInMenu.size ? '' : 'none';
-    moreBtn.setAttribute('aria-expanded', 'false');
+    if (overflowInMenu.has(focused.id)) moreBtn.focus({preventScroll:true});
+    else if (focused === moreBtn && !overflowInMenu.size) overflowBtn(OVERFLOW_ORDER[0]).focus({preventScroll:true});
+    else if (OVERFLOW_ORDER.includes(focused.id) && focused !== document.activeElement) focused.focus({preventScroll:true});
   }
   let overflowRaf = 0;
   function scheduleOverflow() {
@@ -491,6 +536,7 @@
   // body 尺寸只随窗口变（内容移动不改 body 宽），ResizeObserver 不会自触发；再加 window resize 兜底。
   try { new ResizeObserver(scheduleOverflow).observe(document.body); } catch (e) {}
   window.addEventListener('resize', scheduleOverflow);
+  if (document.fonts) document.fonts.ready.then(scheduleOverflow);
   moreBtn.addEventListener('click', () => {
     if (!overflowInMenu.size) return;
     const r = moreBtn.getBoundingClientRect();

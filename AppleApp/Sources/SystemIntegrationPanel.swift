@@ -8,15 +8,6 @@ import AppleClientServices
 /// 剪贴板回填须用户点按并确认覆盖，不静默写 UIPasteboard。
 struct SystemIntegrationPanel: View {
     @EnvironmentObject private var account: AccountPresentation
-    // R04：按钮组按实际可用宽度决定横排/纵排（ViewThatFits），
-    // 不只看 size class——iPad regular 类别下分屏窄内容同样纵向堆叠。
-    @ViewBuilder
-    private func actionLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) { content() }
-            VStack(alignment: .leading, spacing: 10) { content() }
-        }
-    }
     private let api = LiveTransferAPI()
 
     @State private var devices: [TransferDevice] = []
@@ -57,10 +48,9 @@ struct SystemIntegrationPanel: View {
                 Text("请先在「登录」页登录，再发送或接收文件。")
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                Text("目标设备").font(.headline)
-                Spacer()
+            PanelHeading("目标设备") {
                 Button(loading ? "刷新中…" : "刷新") { Task { await load() } }
+                    .panelButtonStyle()
                     .disabled(loading || busy || !loggedIn)
             }
             if selectableDevices.isEmpty {
@@ -77,13 +67,19 @@ struct SystemIntegrationPanel: View {
                 }
                 .pickerStyle(.menu)
             }
-            TextField("手动填写目标节点（可选，覆盖上方选择）", text: $manualNode)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("目标节点", text: $manualNode)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Text("可选。手动填写的节点会覆盖上方选择，清空后恢复使用所选设备。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Divider()
-            Text("发送本机文件").font(.headline)
+            Text("发送本机文件").font(.headline).accessibilityAddTraits(.isHeader)
             Button("从文件 App 选择") { picking = true }
+                .panelButtonStyle()
                 .fileImporter(isPresented: $picking, allowedContentTypes: [.data],
                               allowsMultipleSelection: false) { result in
                     switch result {
@@ -95,7 +91,9 @@ struct SystemIntegrationPanel: View {
                 }
             if let pickedURL {
                 Text("已选：\(pickedName)（\(Self.sizeText(pickedSize))）")
+                    .fixedSize(horizontal: false, vertical: true)
                 Button(busy ? "发送中…" : "发送到所选设备") { Task { await sendPicked(pickedURL) } }
+                    .panelButtonStyle()
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty)
                 if targetNode.isEmpty {
                     Text("请先选择或填写目标设备。").font(.footnote).foregroundStyle(.secondary)
@@ -105,9 +103,7 @@ struct SystemIntegrationPanel: View {
                 .font(.footnote).foregroundStyle(.secondary)
 
             Divider()
-            HStack {
-                Text("待接收").font(.headline)
-                Spacer()
+            PanelHeading("待接收") {
                 Text("\(inboxItems.count) 件").foregroundStyle(.secondary)
             }
             if inboxItems.isEmpty {
@@ -119,20 +115,22 @@ struct SystemIntegrationPanel: View {
             }
 
             Divider()
-            Text("我发出的").font(.headline)
+            Text("我发出的").font(.headline).accessibilityAddTraits(.isHeader)
             if sentItems.isEmpty {
                 Text("暂无发出记录。").font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(sentItems.prefix(10)) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.isClipboard ? "剪贴板文字" : item.filename)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("\(Self.sizeText(item.size)) · 发送到 \(deviceName(for: item.toNode)) · \(item.statusText)")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                .panelCard()
             }
 
             Divider()
-            Text("剪贴板").font(.headline)
+            Text("剪贴板").font(.headline).accessibilityAddTraits(.isHeader)
             Text("只在你点系统粘贴按钮时读取本机文字；发送到远端后，对方在待接收列表拉取。")
                 .font(.footnote).foregroundStyle(.secondary)
             PasteButton(payloadType: String.self) { values in
@@ -140,7 +138,7 @@ struct SystemIntegrationPanel: View {
             }
             TextField("要发送的文字", text: $clipboardDraft, axis: .vertical)
                 .lineLimit(2...5)
-            actionLayout {
+            PanelActions {
                 Button(busy ? "发送中…" : "发送文字到所选设备") { Task { await sendClipboard() } }
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty
                               || clipboardDraft.isEmpty)
@@ -150,6 +148,7 @@ struct SystemIntegrationPanel: View {
                     }
                 }
             }
+            .panelButtonStyle()
             Text("从远端拉取剪贴板：在上方待接收列表点「拉取到本机剪贴板」，确认后才覆盖本机剪贴板，不会静默覆盖。")
                 .font(.footnote).foregroundStyle(.secondary)
 
@@ -158,8 +157,9 @@ struct SystemIntegrationPanel: View {
             }
         }
         .task { if loggedIn { await load() } }
-        .confirmationDialog("覆盖本机剪贴板？", isPresented: $showClipboardConfirm,
-                            titleVisibility: .visible, presenting: pendingClipboard) { pending in
+        // An alert is not anchored to the entire scrolling pane like an iPad popover.
+        .alert("覆盖本机剪贴板？", isPresented: $showClipboardConfirm,
+               presenting: pendingClipboard) { pending in
             Button("确认覆盖", role: .destructive) {
                 UIPasteboard.general.string = pending.text
                 status = "已写入本机剪贴板。"
@@ -167,7 +167,7 @@ struct SystemIntegrationPanel: View {
             }
             Button("取消", role: .cancel) { pendingClipboard = nil }
         } message: { pending in
-            Text("远端文字（\(pending.text.count) 字）：\(String(pending.text.prefix(200)))")
+            Text("远端文字（\(pending.text.count) 字）：\(String(pending.text.prefix(200)))\(pending.text.count > 200 ? "…" : "")")
         }
     }
 
@@ -178,7 +178,7 @@ struct SystemIntegrationPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(Self.sizeText(item.size)) · 来自 \(deviceName(for: item.fromNode)) · 接收到 \(deviceName(for: item.toNode))\(expiryText(item))")
                 .font(.footnote).foregroundStyle(.secondary)
-            actionLayout {
+            PanelActions {
                 if item.isClipboard {
                     Button("拉取到本机剪贴板") { Task { await pullClipboard(item) } }
                         .disabled(busy || loading || !loggedIn)
@@ -197,7 +197,9 @@ struct SystemIntegrationPanel: View {
                 }
             }
             .font(.subheadline)
+            .panelButtonStyle()
         }
+        .panelCard()
     }
 
     // MARK: - 动作（MainActor：状态回写安全）

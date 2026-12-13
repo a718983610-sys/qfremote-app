@@ -190,7 +190,8 @@ class OfflineView extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                '无法连接服务器，正在重试',
+                autoRetryStopped ? '无法连接服务器' : '无法连接服务器，正在重试',
+                textAlign: TextAlign.center,
                 // A7 定夺：断线卡标题 16→title24，与强制更新页统一为单档 H1。
                 style: QfType.title24(palette.onCard),
               ),

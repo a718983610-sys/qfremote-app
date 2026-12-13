@@ -1,52 +1,57 @@
 #!/usr/bin/env python3
-"""QFRemote 图标生成器（白底黑标定稿版）
+"""仅从已确认的 1024 标准母版派生 Windows 512 PNG 和两份同内容 ICO。
 
-定稿图标：白色为主，白底黑 C + 黑点，512x512。
-本脚本不再绘制任何图形，只以 build/icon.png（定稿源）为唯一输入
-派生其余文件，旧蓝版绘制逻辑（蓝渐变 / 白 Q / 橙点）已彻底删除，
-重跑也不会把图标打回旧蓝版。
-
-输出：
-- build/icon-1024.png：源图 Lanczos 放大到 1024x1024
-- build/icon.png：源图本身即定稿，不改动（哈希不变）
-- build/icon.ico：多尺寸 ICO（16/20/24/32/48/64/128/256）
-- icon.ico（windows/，安装器用）：与 build/icon.ico 内容完全一致
+build/icon-1024.png 永远是只读输入；不从较小的衍生图反向放大、重绘或补底。
 """
 import hashlib
-import shutil
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
 
 WINDOWS_DIR = Path(__file__).resolve().parents[1]
 BUILD_DIR = WINDOWS_DIR / "build"
-SRC = BUILD_DIR / "icon.png"
-SIZES = [(16, 16), (20, 20), (24, 24), (32, 32),
-         (48, 48), (64, 64), (128, 128), (256, 256)]
+SRC = BUILD_DIR / "icon-1024.png"
+MASTER_SHA256 = "6ce743f4a9042b114eea67c38592d124ebc27c93b39db0855feefea1c6dbe3c0"
+SIZES = [(n, n) for n in (16, 20, 24, 32, 48, 64, 128, 256)]
 
 
-def sha256(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def derive(master, size):
+    # 保持已定版的采样：Lanczos 在 20/24 档会在边角产生低透明度振铃。
+    method = Image.Resampling.BICUBIC if size[0] in (20, 24) else Image.Resampling.LANCZOS
+    image = master.resize(size, method)
+    for x in (0, size[0] - 1):
+        for y in (0, size[1] - 1):
+            if image.getpixel((x, y))[3] != 0:
+                raise ValueError(f"衍生图四角不透明：{size}")
+    return image
 
 
 def main():
-    src = Image.open(SRC).convert("RGBA")
-    assert src.size == (512, 512), f"定稿源尺寸异常: {src.size}，应为 512x512"
+    data = SRC.read_bytes()
+    if hashlib.sha256(data).hexdigest() != MASTER_SHA256:
+        raise ValueError("1024 标准母版 SHA-256 不匹配，未写入任何图标")
+    with Image.open(BytesIO(data)) as master:
+        if master.format != "PNG" or master.mode != "RGBA" or master.size != (1024, 1024):
+            raise ValueError("标准母版须是 1024×1024 RGBA PNG")
+        png = BytesIO()
+        derive(master, (512, 512)).save(png, format="PNG")
+        frames = [derive(master, size) for size in SIZES]
 
-    # 1024 母版：Lanczos 放大
-    src.resize((1024, 1024), Image.LANCZOS).save(BUILD_DIR / "icon-1024.png")
-
-    # 512：源图本身就是 build/icon.png 定稿，无需复制，哈希天然不变
-    assert (BUILD_DIR / "icon.png").resolve() == SRC.resolve()
-
-    # ICO：两处写同一份 PIL 输出，内容完全一致
-    src.save(BUILD_DIR / "icon.ico", format="ICO", sizes=SIZES)
-    shutil.copyfile(BUILD_DIR / "icon.ico", WINDOWS_DIR / "icon.ico")
-
-    for p in (BUILD_DIR / "icon-1024.png", BUILD_DIR / "icon.png",
-              BUILD_DIR / "icon.ico", WINDOWS_DIR / "icon.ico"):
-        print(f"{p.relative_to(WINDOWS_DIR)}  {sha256(p)}")
-    print("icon done (white)")
+    ico = BytesIO()
+    frames[-1].save(ico, format="ICO", sizes=SIZES, append_images=frames[:-1])
+    outputs = {
+        BUILD_DIR / "icon.png": png.getvalue(),
+        BUILD_DIR / "icon.ico": ico.getvalue(),
+        WINDOWS_DIR / "icon.ico": ico.getvalue(),
+    }
+    for path in outputs:
+        if path.is_symlink() or (path.exists() and path.samefile(SRC)):
+            raise ValueError(f"输出路径不能指向母版或符号链接：{path.name}")
+    for path, content in outputs.items():
+        if not path.exists() or path.read_bytes() != content:
+            path.write_bytes(content)
+        print(f"{path.relative_to(WINDOWS_DIR)}  {hashlib.sha256(content).hexdigest()}")
 
 
 if __name__ == "__main__":

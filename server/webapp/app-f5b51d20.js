@@ -421,10 +421,14 @@ async function doLogout() {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   // WEB244 e5d8f54 M03：一次 Escape 只关最上层。弹窗 > 账户菜单 > 抽屉；会话浮层打开时交会话监听处理。
-  if (_modalStack.length) { e.preventDefault(); e.stopImmediatePropagation(); closeModal(); return; }
+  if (_modalStack.length) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!_modalStack[_modalStack.length - 1].busy) closeModal();
+    return;
+  }
   if (typeof Sess !== 'undefined' && Sess.active && Sess._anySheetOpen && Sess._anySheetOpen()) return;
   const m = $('#acctMenu');
-  if (m && m.classList.contains('open')) { e.preventDefault(); closeAcctMenu(); return; }
+  if (m && m.classList.contains('open')) { e.preventDefault(); closeAcctMenu(true); return; }
   if (drawerOpen) { e.preventDefault(); setDrawer(false); }
 });
 
@@ -601,7 +605,7 @@ Views.login = function (root, extra) {
       <button class="btn block" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
-    <div class="authlinks">'+API_MANUAL_LINK+'<a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
+    <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
     <div class="note blue">账号被冻结或封禁时，登录后将直接显示原因与申诉入口；试用或密钥到期时，将显示到期时间与购买、激活入口。</div>
     <div id="authTools"></div>
     <button class="kf-btn" data-act="go-support"><span class="tile">${ic('headset')}</span>智能客服<small>未登录也可咨询</small><span class="chev">${ic('chevR')}</span></button>
@@ -868,9 +872,9 @@ Views.home = async function (view, param, seq) {
   view.innerHTML = `
     <h1 class="pt">首页</h1><p class="psub">${greetWord()}，${name}。这是您的 QFRemote 总览，点开即在当前页面切换，不再整页跳转。</p>
     <div id="homeLic">${(!S.license || !lic.hasKey) ? '<div class="skel sk-h46"></div>' : ''}</div>
-    <div class="card"><h3>账户安全</h3><div id="homeSec"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h3>我的设备</h3><div id="homeDev"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h3>付费与激活</h3><div id="homePay"><div class="skel sk-h52"></div></div></div>`;
+    <div class="card"><h2 class="section-title">账户安全</h2><div id="homeSec"><div class="skel sk-h52"></div></div></div>
+    <div class="card"><h2 class="section-title">我的设备</h2><div id="homeDev"><div class="skel sk-h52"></div></div></div>
+    <div class="card"><h2 class="section-title">付费与激活</h2><div id="homePay"><div class="skel sk-h52"></div></div></div>`;
   // 许可条
   const licBox = $('#homeLic', view);
   if (lic.hasKey) {
@@ -3417,12 +3421,12 @@ Views.files = async function (view, name, seq) {
   if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
   const devs = (S.stats && S.stats.devices) || [];
   view.innerHTML = `<h1 class="pt">我的文件</h1><p class="psub">浏览单台设备的文件请进入设备详情或远程桌面；把文件发到同账号的另一台设备，可直接在本页发送与接收。</p>
-    <div class="card"><h3>选择设备进入文件管理</h3><div id="fileDevs">${devs.length ? devs.map(devRowHtml).join('') : '<div class="statebox"><b>暂无设备</b><p>设备上线后可进入文件管理。</p></div>'}</div></div>
-    <div class="card"><h3>发送到我的其他设备</h3><div id="fileSendBox"></div></div>
-    <div class="card"><h3>待接收</h3><div id="inboxList"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h3>我发出的</h3><div id="sentList"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h3>${t('files.auditTitle')}</h3><div id="auditList"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h3>${t('rec.title')}</h3><div id="recList"><div class="skel sk-h52"></div></div><div id="recPlayer" hidden></div></div>`;
+    <div class="card"><h2 class="section-title">选择设备进入文件管理</h2><div id="fileDevs">${devs.length ? devs.map(devRowHtml).join('') : '<div class="statebox"><b>暂无设备</b><p>设备上线后可进入文件管理。</p></div>'}</div></div>
+    <div class="card"><h2 class="section-title">发送到我的其他设备</h2><div id="fileSendBox"></div></div>
+    <div class="card"><h2 class="section-title">待接收</h2><div id="inboxList"><div class="skel sk-h52"></div></div></div>
+    <div class="card"><h2 class="section-title">我发出的</h2><div id="sentList"><div class="skel sk-h52"></div></div></div>
+    <div class="card"><h2 class="section-title">${t('files.auditTitle')}</h2><div id="auditList"><div class="skel sk-h52"></div></div></div>
+    <div class="card"><h2 class="section-title">${t('rec.title')}</h2><div id="recList"><div class="skel sk-h52"></div></div><div id="recPlayer" hidden></div></div>`;
   bindDevRows(view);
   mountFileSend($('#fileSendBox', view));
   loadInboxList(view, seq);
@@ -5817,7 +5821,7 @@ function bindApiManualLinks(root) {
 let _akPendingPlain = '';
 Views.apikeys = async function (view) {
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
-    <p class="m-6-0-10">'+API_MANUAL_LINK+'</p><div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+    <p class="m-6-0-10">${API_MANUAL_LINK}</p><div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
   const box = $('#akBody', view);
   bindApiManualLinks(view);
   const r = await api('/api/lea/v1/keys');
@@ -6604,8 +6608,37 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     if (S.auth === 'in') { forumBoard = 'announcements'; navigate('forum', null, { force: true }); }   // UX-KA 已在论坛时切公告板块须强制重渲，不走同路由不重建
     else toast('版本公告在论坛官方公告中发布，登录后可查看。', 'info');
   });
-  $('#acctChip').addEventListener('click', () => { const m = $('#acctMenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#acctChip').setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { const f = m.querySelector('[data-nav],a[href]'); if (f) f.focus({ preventScroll: true }); } });   // UX-KA 浮层打开焦点进首项，Esc 回 chip
-  $('#acctChip').addEventListener('click', () => { const m = $('#acctMenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#acctChip').setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  // One toggle per activation. UX-KA 浮层打开焦点进首项，Esc 回 chip。
+  const chip = $('#acctChip'), menu = $('#acctMenu');
+  const openAccountMenu = (last = false) => {
+    menu.classList.add('open');
+    chip.setAttribute('aria-expanded', 'true');
+    const items = menu.querySelectorAll('[role="menuitem"]');
+    const target = items[last ? items.length - 1 : 0];
+    if (target) target.focus();
+  };
+  chip.addEventListener('click', () => {
+    if (menu.classList.contains('open')) closeAcctMenu(true);
+    else openAccountMenu();
+  });
+  chip.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault(); openAccountMenu(e.key === 'ArrowUp');
+  });
+  menu.addEventListener('keydown', e => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+    if (!items.length) return;
+    e.preventDefault();
+    const offset = e.key === 'ArrowDown' ? 1 : -1;
+    const index = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 :
+      (items.indexOf(document.activeElement) + offset + items.length) % items.length;
+    items[index].focus();
+  });
+  menu.addEventListener('focusout', e => {
+    // A redraw can temporarily remove the focused element; renderNavs restores it.
+    if (e.relatedTarget && e.relatedTarget !== chip && !menu.contains(e.relatedTarget)) closeAcctMenu();
+  });
   // V02：离线=网络已断开；恢复联网先回未知，等真实请求/探活结果再定正常/异常
   window.addEventListener('online', () => { svcStateKind = 'unknown'; paintSvcState(); });
   window.addEventListener('offline', () => { svcStateKind = 'offline'; paintSvcState(); });
@@ -6626,7 +6659,7 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
     wrap.style.position = 'relative';
     const list = document.createElement('div');
     list.id = 'topSearchList'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '搜索建议');
-    list.style.cssText = 'position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:90001;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px var(--drawer-shadow);overflow:hidden;display:none;max-height:min(60vh,360px);overflow-y:auto';
+    list.style.display = 'none';
     wrap.appendChild(list);
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false');
     input.setAttribute('aria-controls', 'topSearchList'); input.setAttribute('aria-autocomplete', 'list');
@@ -6640,7 +6673,13 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
         `<button type="button" role="option" id="topSearchOpt-${i}" aria-selected="${i === active}" data-route="${it.route}" style="display:flex;width:100%;text-align:left;border:0;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;background:${i === active ? 'var(--tint)' : 'var(--card)'};color:var(--tx)">${esc(it.label)}<small style="margin-left:auto;color:var(--sub)">${esc(routeMeta(it.route).parent ? routeMeta(routeMeta(it.route).parent).title : '')}</small></button>`).join('')
         : '<div style="padding:10px 14px;font-size:14px;color:var(--sub)">未找到相关功能，请从主菜单进入。</div>';
       list.style.display = 'block'; input.setAttribute('aria-expanded', 'true');
-      if (active >= 0) input.setAttribute('aria-activedescendant', 'topSearchOpt-' + active); else input.removeAttribute('aria-activedescendant');
+      if (active >= 0) {
+        input.setAttribute('aria-activedescendant', 'topSearchOpt-' + active);
+        const item = list.children[active];
+        if (item && item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
+        if (item && item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight)
+          list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight;
+      } else input.removeAttribute('aria-activedescendant');
       list.querySelectorAll('[data-route]').forEach(b => b.addEventListener('mousedown', (ev) => { ev.preventDefault(); pick(b.getAttribute('data-route')); }));
     };
     const search = (q) => {

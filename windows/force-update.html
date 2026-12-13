@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="shared.css">
 <style>
-  html, body { height:100%; overflow:hidden; }
+  html, body { height:100%; }
+  /* 更新说明优先卡内滚动；提示和操作区超过窗口时，整页仍可滚到最后一项。 */
+  body { overflow-y:auto; overflow-wrap:anywhere; }
   body {
     background: var(--bg);
     animation: win-in var(--d5) var(--e-l) both;
@@ -26,13 +28,13 @@
     background: var(--bg2);
     border: 1px solid var(--line); border-radius:12px;
     /* 排版批1（P23）：卡片作滚动区——长更新说明在卡内滚，进度条/结果/按钮/页脚常驻窗内 */
-    flex:0 1 auto; min-height:0; overflow-y:auto;
+    flex:0 1 auto; min-height:76px; max-height:308px; box-sizing:border-box; overflow-y:auto;
   }
-  .head, .bar, .res, .act, .act2 { flex:none; }
-  .vrow { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:var(--text-1); }
+  .head, .bar, .res, .act, .act2, .foot { flex:none; }
+  .vrow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:14px; font-weight:600; color:var(--text-1); }
   .vrow .arr { color:var(--warning); font-weight:600; } /* Q1-2(a)：箭头是图形分隔符，保留警告色；版本号文字 .to 已改中性墨色 */
   .vrow .to { color:var(--text-1); }
-  .notes { margin-top:12px; font-size:14px; line-height:22px; color:var(--text-1); white-space:pre-wrap; max-height:220px; overflow-y:auto; }
+  .notes { margin-top:12px; font-size:14px; line-height:22px; color:var(--text-1); white-space:pre-wrap; }
   html[data-theme="dark"] .notes { color:var(--text-2); }
   .bar { display:none; height:8px; border-radius:99px; margin:16px 24px 0;
     background: var(--line); overflow:hidden; }
@@ -66,6 +68,12 @@
   .foot { margin-top:auto; padding:0 24px 16px; text-align:center;
     font-size:12px; line-height:1.6; color:var(--text-2); }
 
+  @media (max-width:420px), (max-height:480px) {
+    .head { padding:16px 16px 0; }
+    .card { margin:12px 16px 0; padding:12px; }
+    .act, .act2, .foot { padding-inline:16px; }
+    .bar, .res { margin:12px 16px 0; }
+  }
 </style>
 </head>
 <body>
@@ -77,13 +85,13 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" tabindex="0" role="region" aria-label="更新说明">
     <div class="vrow"><span id="vFrom">当前版本 —</span><span class="arr">→</span><span class="to" id="vTo">新版本 —</span></div>
     <div class="notes" id="vNotes"></div>
   </div>
 
   <div class="bar" id="bar"><i id="fill"></i></div>
-  <div class="res" id="res"></div>
+  <div class="res" role="status" id="res"></div>
   <div class="act"><button class="btn" id="forceBtn">立即更新</button></div>
   <div class="act2"><button class="btn2 hidden" id="releaseBtn">下载失败？先进入软件，下次再更新</button></div>
 
