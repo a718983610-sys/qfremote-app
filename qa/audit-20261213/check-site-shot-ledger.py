@@ -1,4 +1,5 @@
 """Check the official site's candidate shot register without making network requests."""
+import hashlib
 import re
 import struct
 from collections import Counter
@@ -7,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "website" / "official"
+F03 = "F-03-multi-platform.png"
 NAMES = {"D-01", *(f"F-{i:02d}" for i in range(1, 4)),
          *(f"H-{i:02d}" for i in range(1, 6)), *(f"T-{i:02d}" for i in range(1, 9))}
 
@@ -15,14 +17,44 @@ class ShotRefs(HTMLParser):
     def __init__(self):
         super().__init__()
         self.refs = []
+        self.slot = None
+        self.in_caption = False
+        self.f03_caption = []
 
     def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "figure":
+            self.slot = attrs.get("data-slot")
+        if tag == "figcaption":
+            self.in_caption = True
         if tag != "img":
             return
-        src = dict(attrs).get("src") or ""
-        path = src.split("?", 1)[0]
-        if "assets/shots/" in path:
-            self.refs.append(path.split("assets/shots/", 1)[1])
+        path = (attrs.get("src") or "").split("?", 1)[0]
+        if "assets/shots/" not in path:
+            return
+        name = path.split("assets/shots/", 1)[1]
+        alt = attrs.get("alt") or ""
+        if self.slot != name[:4] or not alt.strip():
+            raise ValueError(f"wrong figure slot or missing alt: {name}")
+        if self.slot == "F-03":
+            if path != "/assets/shots/" + F03 or attrs.get("srcset"):
+                raise ValueError("unexpected F-03 image source")
+            if not all(word in alt for word in ("拼图", "示例数据", "远程会话", "Windows", "Web 控制台")):
+                raise ValueError("F-03 alt must describe the three sample panels")
+        self.refs.append(name)
+
+    def handle_data(self, data):
+        if self.slot == "F-03":
+            if self.in_caption:
+                self.f03_caption.append(data)
+            elif "实拍" in data or "Android" in data:
+                raise ValueError("F-03 heading must not claim an Android or live capture")
+
+    def handle_endtag(self, tag):
+        if tag == "figcaption":
+            self.in_caption = False
+        if tag == "figure":
+            self.slot = None
 
 
 def check():
@@ -40,10 +72,25 @@ def check():
             raise ValueError(f"incomplete or inconsistent register row: {slot}")
     if {r[2] for r in rows} != disk:
         raise ValueError("shot register does not match the PNG files")
+    digest = hashlib.sha256((folder / F03).read_bytes()).hexdigest()
+    current = register.partition("## F-03｜")[2].split("\n## ", 1)[0]
+    if f"`{digest}`" not in current:
+        raise ValueError("F-03 bytes do not match the recorded SHA-256")
+    _, _, _, source, signoff = next(row for row in rows if row[0] == "F-03")
+    if "示例拼图" not in source or "不含 Android" not in source or signoff != "未见":
+        raise ValueError("the current F-03 is not an independently signed-off three-client capture")
+    features = SITE / "features" / "index.html"
+    if not features.is_file():
+        raise ValueError("missing features page")
     browser_refs = Counter()
     for page in SITE.rglob("*.html"):
         parser = ShotRefs()
         parser.feed(page.read_text(encoding="utf-8"))
+        if page == features:
+            caption = "".join(parser.f03_caption).strip()
+            expected = "图位 F-03 · 示例数据拼图，不含 Android 画面，非三端同场实拍"
+            if F03 not in parser.refs or caption != expected:
+                raise ValueError("missing F-03 disclosure on the features page")
         browser_refs.update(parser.refs)
     if browser_refs != Counter(disk):
         raise ValueError("HTML shot references differ from the registered files/counts")
