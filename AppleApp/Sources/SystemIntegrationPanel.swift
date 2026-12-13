@@ -8,13 +8,19 @@ import AppleClientServices
 /// 剪贴板回填须用户点按并确认覆盖，不静默写 UIPasteboard。
 struct SystemIntegrationPanel: View {
     @EnvironmentObject private var account: AccountPresentation
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     // R04：按钮组按实际可用宽度决定横排/纵排（ViewThatFits），
     // 不只看 size class——iPad regular 类别下分屏窄内容同样纵向堆叠。
     @ViewBuilder
     private func actionLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) { content() }
+        if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) { content() }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) { content() }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 10) { content() }
+            }
         }
     }
     private let api = LiveTransferAPI()

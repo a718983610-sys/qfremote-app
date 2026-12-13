@@ -10,29 +10,41 @@
 /* UX-61：减动效偏好判定——JS 平滑滚动与 CSS prefers-reduced-motion 同口径 */
 function uxReducedMotion() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
 function uxScrollBehavior() { return uxReducedMotion() ? 'auto' : 'smooth'; }
+function clearToastTimers(el) {
+  clearTimeout(el._toastTimer);
+  clearTimeout(el._toastRemoveTimer);
+}
+function dismissToast(el) {
+  clearToastTimers(el);
+  if (uxReducedMotion()) { el.remove(); return; }
+  el.classList.add('leaving');
+  el._toastRemoveTimer = setTimeout(() => el.remove(), 120);
+}
+function scheduleToast(el, kind) {
+  clearToastTimers(el);
+  el.classList.remove('leaving');
+  el._toastTimer = setTimeout(() => dismissToast(el), kind === 'err' ? 8000 : 4000);
+}
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
   const kind = type || 'info';
-  // UX-KA：同文案同类型不再删旧建新，合并计数 ×N 并重置消失计时，避免连点刷屏闪烁
   let dup = null;
   box.querySelectorAll('.toast').forEach(el => { if (el.dataset.msg === String(msg) && el.dataset.kind === kind) dup = el; });
   if (dup) {
     const n = (Number(dup.dataset.count) || 1) + 1;
     dup.dataset.count = String(n);
     dup.textContent = String(msg) + '（×' + n + '）';
-    clearTimeout(dup._toastTimer);
-    dup.classList.remove('leaving');
-    box.appendChild(dup);   // 移到最新位置
-    dup._toastTimer = setTimeout(() => { dup.classList.add('leaving'); setTimeout(() => dup.remove(), 120); }, kind === 'err' ? 8000 : 4000);
+    box.appendChild(dup);
+    scheduleToast(dup, kind);
     return;
   }
-  while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); } /* C §1.1：最多 3 条 */
+  while (box.children.length >= 3) { const old = box.firstElementChild; clearToastTimers(old); old.remove(); }
   const t = document.createElement('div');
   t.className = 'toast ' + kind; t.dataset.kind = kind; t.dataset.msg = String(msg); t.dataset.count = '1'; t.textContent = msg;
   t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
-  t.onclick = () => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); };
+  t.onclick = () => dismissToast(t);
   box.appendChild(t);
-  t._toastTimer = setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 120); }, kind === 'err' ? 8000 : 4000); /* C §1.1：时长 4s（err 8s）；B §3.1：退出 D1/E-Q */
+  scheduleToast(t, kind);
 }
 /* WEB244 e5d8f54 V02 服务状态：只认真实请求/探活结果，不把 navigator.onLine 当服务健康。
    unknown=尚未验证 / ok=最近请求到达服务 / bad=5xx 或请求失败 / offline=浏览器离线。
@@ -109,7 +121,7 @@ function showModal(title, bodyHtml, buttons) {
   const first = _modalFocusables(box).find(el => !el.closest('.mops')) || primary || box; /* 有输入先落输入，无输入沿 3.0 C §1.2 主按钮焦点 */
   try { first.focus(); } catch (e) {}
   // WR02 本次实例引用：3.0 单层弹窗，close 只关自己这一层（已被新层取代时不误关新层）
-  return { mask, root, close: () => { if (mask && mask.isConnected && root.contains(mask)) closeModal(); } };
+  return { id, mask, root, close: () => closeModal(id) };
 }
 function closeModal(id) {
   const idx = id == null ? _modalStack.length - 1 : _modalStack.findIndex(m => m.id === Number(id));
@@ -117,6 +129,8 @@ function closeModal(id) {
   const wasTop = idx === _modalStack.length - 1;
   const inst = _modalStack.splice(idx, 1)[0];
   inst.mask.remove();
+  const root = $('#modalRoot');
+  if (root) { const top = _modalStack[_modalStack.length - 1]; if (top) root.dataset.modalId = String(top.id); else delete root.dataset.modalId; }
   if (wasTop) {
     const next = _modalStack[_modalStack.length - 1];
     const target = next ? (_modalFocusables(next.mask)[0] || next.mask.querySelector('.modal')) : inst.trigger;
@@ -236,7 +250,7 @@ function _saveNavState() {
     drawerScroll: dr ? (dr.querySelector('.sidenav') || dr).scrollTop : 0,
     sideScroll: sb ? (sb.querySelector('.sidenav') || sb).scrollTop : 0,
     acctOpen: !!(am && am.classList.contains('open')),
-    focusNav: null, focusBox: null
+    focusNav: null, focusBox: null, focusDrawerClose: !!(dr && dr.querySelector('[data-close-drawer]') === document.activeElement)
   };
   const ae = document.activeElement;
   if (ae && ae.getAttribute && ae.getAttribute('data-nav')) {
@@ -250,7 +264,8 @@ function _restoreNavState(keep) {
   const drNav = dr && dr.querySelector('.sidenav'); if (drNav) drNav.scrollTop = keep.drawerScroll; else if (dr) dr.scrollTop = keep.drawerScroll;
   const sbNav = sb && sb.querySelector('.sidenav'); if (sbNav) sbNav.scrollTop = keep.sideScroll; else if (sb) sb.scrollTop = keep.sideScroll;
   if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
-  if (keep.focusNav && keep.focusBox) {
+  if (keep.focusDrawerClose && drawerOpen && !_modalStack.length) { const btn = dr && dr.querySelector('[data-close-drawer]'); if (btn) btn.focus({ preventScroll: true }); }
+  if (keep.focusNav && keep.focusBox && !_modalStack.length) {
     const box = $(keep.focusBox);
     const tgt = box && box.querySelector('[data-nav="' + keep.focusNav + '"]');
     if (tgt && (keep.focusBox !== '#drawer' || drawerOpen) && (keep.focusBox !== '#acctMenu' || keep.acctOpen)) tgt.focus({ preventScroll: true });
@@ -350,7 +365,7 @@ function setDrawer(open, opts) {
 }
 /* 抽屉焦点陷阱（C §1.1：Tab 只在抽屉内循环） */
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Tab' || !drawerOpen) return;
+  if (e.defaultPrevented || e.key !== 'Tab' || !drawerOpen || _modalStack.length) return;
   const d = document.querySelector('#drawer'); if (!d) return;
   const f = Array.from(d.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled && el.offsetParent !== null);
   if (!f.length) return;
