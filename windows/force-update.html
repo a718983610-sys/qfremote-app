@@ -41,6 +41,7 @@
   .bar.show { display:block; }
   .bar i { display:block; height:100%; width:0%; border-radius:99px;
     background: var(--brand); transition: width var(--d2) linear; }
+  .bar:not([aria-valuenow]) i { width:25%; animation:load-indet 900ms linear infinite; }
   html[data-theme="dark"] .bar { background: var(--line); }
   .res { margin:16px 24px 0; font-size:13px; line-height:1.6; min-height:22px; text-align:center;
     color:var(--text-2); font-variant-numeric: tabular-nums; }
@@ -101,7 +102,7 @@
     <div class="notes" id="vNotes"></div>
   </div>
 
-  <div class="bar" id="bar"><i id="fill"></i></div>
+  <div class="bar" id="bar" role="progressbar" aria-label="更新包下载进度"><i id="fill"></i></div>
   <div class="res" role="status" id="res"></div>
   <div class="act"><button class="btn" id="forceBtn">立即更新</button></div>
   <div class="act2"><button class="btn2 hidden" id="releaseBtn">下载失败？先进入软件，下次再更新</button></div>
@@ -131,27 +132,53 @@
     if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
     return n + ' B';
   }
-  const sizeTxt = q.get('size') ? '（安装包 ' + fmtSize(parseInt(q.get('size'), 10)) + '）' : '';
+  const size = Number(q.get('size'));
+  const sizeTxt = Number.isSafeInteger(size) && size > 0 ? '（安装包 ' + fmtSize(size) + '）' : '';
   res.textContent = '点「立即更新」下载新版本' + sizeTxt + '；安装完成后重新打开即为新版本。';
 
+  const release = document.getElementById('releaseBtn');
   let phase = 'ready';
-  // W-12②：下载中 60 秒无进度即放行——显示「先进入软件」按钮（不再只等失败）。
-  let lastProgressAt = 0;
-  setInterval(() => {
-    if (phase === 'downloading' && lastProgressAt && Date.now() - lastProgressAt > 60000) {
-      document.getElementById('releaseBtn').classList.remove('hidden');
+  let revision = 0;
+  let received = 0;
+  let idleTimer;
+  // W-12：60 秒无进度时只读复核。主进程会在下载超时后发送 failed；
+  // 若漏收推送，可用快照恢复「先进入软件」，不能把等待核对当成失败。
+  function watchDownload() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      const current = revision;
+      res.textContent = '暂未收到新进度，正在等候更新结果…';
+      qfForce.getState().then(s => {
+        if (revision === current && s && s.phase !== 'downloading') render(s);
+      }).catch(() => {});
+    }, 60000);
+  }
+  function progress(percent) {
+    if (percent == null) {
+      bar.removeAttribute('aria-valuenow');
+      fill.style.removeProperty('width');
+    } else {
+      bar.setAttribute('aria-valuenow', String(percent));
+      fill.style.width = percent + '%';
     }
-  }, 1000);
+  }
   function render(s) {
-    if (!s) return;
+    if (!s || !['downloading', 'downloaded', 'installing', 'failed'].includes(s.phase)) return;
+    revision++;
+    clearTimeout(idleTimer);
     phase = s.phase;
+    release.classList.toggle('hidden', phase !== 'failed');
+    bar.classList.toggle('show', phase !== 'failed');
     if (s.phase === 'downloading') {
       btn.disabled = true; btn.textContent = '正在下载…';
-      bar.classList.add('show');
-      lastProgressAt = Date.now();
+      received = 0;
+      watchDownload();
+      const pct = Number.isInteger(s.percent) && s.percent > 0 && s.percent <= 100 ? s.percent : null;
+      progress(pct);
+      res.textContent = pct === 100 ? '已接收更新包，等待完整性核对结果…' : '正在下载更新包…';
     } else if (s.phase === 'downloaded') {
       btn.disabled = false; btn.textContent = '安装更新并重启';
-      fill.style.width = '100%';
+      progress(100);
       // S-010：错误文／状态文不用 innerHTML 拼串，改 DOM 节点＋textContent。
       res.textContent = '';
       const okEl = document.createElement('span'); okEl.className = 'ok'; okEl.textContent = '下载完成，完整性核对通过';
@@ -159,35 +186,50 @@
       if (s.error) res.textContent = s.error; // launch failed: retry this verified file, no force-gate release.
     } else if (s.phase === 'installing') {
       btn.disabled = true; btn.textContent = '正在安装…';
-      fill.style.width = '100%';
+      progress(100);
       res.textContent = '正在安装更新，软件即将重启；安装完成后重新打开 QFRemote 即为新版本。';
     } else if (s.phase === 'failed') {
+      progress(null);
       btn.disabled = false; btn.textContent = '重新下载';
       res.textContent = '';
       const badEl = document.createElement('span'); badEl.className = 'bad'; badEl.textContent = '下载失败';
       res.append(badEl, document.createTextNode('：' + (s.error || '未知原因') + '请点「重新下载」重试；也可以先进入软件，下次打开时再更新。'));
-      document.getElementById('releaseBtn').classList.remove('hidden');
     }
-    if (s.phase === 'downloaded' || s.phase === 'installing') document.getElementById('releaseBtn').classList.add('hidden');
   }
-  document.getElementById('releaseBtn').addEventListener('click', () => { if (window.qfForce && qfForce.release) qfForce.release(); });
+  release.addEventListener('click', () => { if (phase === 'failed') qfForce.release(); });
   qfForce.onState(render);
-  qfForce.getState().then(render).catch(() => {});
+  qfForce.getState().then(s => { if (revision === 0) render(s); }).catch(() => {});
   qfForce.onProgress((p) => {
-    lastProgressAt = Date.now();
-    if (p.percent != null) {
-      fill.style.width = p.percent + '%';
-      res.textContent = '正在下载更新包… ' + p.percent + '%（' + fmtSize(p.received) + (p.total ? ' / ' + fmtSize(p.total) : '') + '）';
+    // 最后一个数据块不能证明完整性核对通过；迟到的进度不能冲掉校验失败或安装器错误。
+    if (phase !== 'downloading' || !p || !Number.isSafeInteger(p.received) || p.received < received) return;
+    revision++;
+    if (p.received > received) watchDownload();
+    received = p.received;
+    const known = Number.isSafeInteger(p.total) && p.total > 0 && received <= p.total
+      && p.percent === Math.floor(received / p.total * 100);
+    progress(known ? p.percent : null);
+    if (known && p.percent === 100) {
+      res.textContent = '已接收更新包，等待完整性核对结果…';
+    } else if (known) {
+      res.textContent = '正在下载更新包… ' + p.percent + '%（' + fmtSize(received) + ' / ' + fmtSize(p.total) + '）';
     } else {
-      res.textContent = '正在下载更新包… 已下载 ' + fmtSize(p.received);
+      res.textContent = '正在下载更新包… 已下载 ' + fmtSize(received);
     }
   });
   btn.addEventListener('click', () => {
-    if (phase === 'downloaded') { qfForce.openInstaller(); return; }
-    btn.disabled = true; btn.textContent = '正在下载…';
-    bar.classList.add('show'); fill.style.width = '0%';
-    res.textContent = '正在下载更新包…';
-    lastProgressAt = Date.now();
+    revision++;
+    if (phase === 'downloaded') {
+      btn.disabled = true; btn.textContent = '正在启动安装程序…';
+      res.textContent = '等待安装程序响应…';
+      qfForce.openInstaller();
+      return;
+    }
+    if (phase !== 'ready' && phase !== 'failed') return;
+    phase = 'requesting';
+    watchDownload();
+    release.classList.add('hidden');
+    btn.disabled = true; btn.textContent = '正在请求下载…';
+    res.textContent = '等待下载开始…';
     qfForce.download();
   });
   // 这一页没有关闭按钮、正常路径没有跳过：Esc 不关窗；唯一出口是下载失败后的「先进入软件」（站长 2026-10-25 令：异常必须放行）

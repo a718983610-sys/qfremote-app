@@ -69,8 +69,14 @@ class _LicenseSectionState extends State<LicenseSection> {
   String? _bindOut;
   String? _claimOut;
   String? _redeemOut;
-  List<MyLicenseKey> _myKeys = const [];
+  List<MyLicenseKey>? _myKeys;
+  bool _keysLoading = false;
+  int _revision = 0;
   String? _redeemingId;
+
+  bool get _writing =>
+      _bindBusy || _claimBusy || _redeemBusy || _redeemingId != null;
+  bool get _canWrite => !_writing && !widget.authDead && _me != null;
 
   bool get _redeemWired =>
       widget.fetchMyKeys != null &&
@@ -82,7 +88,23 @@ class _LicenseSectionState extends State<LicenseSection> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (!widget.authDead) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant LicenseSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.authDead == oldWidget.authDead) return;
+    // 清除旧会话的字段、回执和异步请求资格；恢复后取全新快照。
+    ++_revision;
+    _me = null;
+    _myKeys = null;
+    _keysLoading = _bindBusy = _claimBusy = _redeemBusy = false;
+    _redeemingId = _bindOut = _claimOut = _redeemOut = null;
+    _bindCtrl.clear();
+    _claimCtrl.clear();
+    _redeemCtrl.clear();
+    if (!widget.authDead) _load();
   }
 
   @override
@@ -93,27 +115,53 @@ class _LicenseSectionState extends State<LicenseSection> {
     super.dispose();
   }
 
+  bool _current(int revision) =>
+      mounted && !widget.authDead && revision == _revision;
+
+  // 与客户端的 null 失败契约一致；本机回调也可能在发请求前抛错。
+  Future<T?> _attempt<T>(Future<T?> Function() request) async {
+    try {
+      return await request();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _load() async {
+    if (widget.authDead || _writing) return;
+    final revision = ++_revision;
     setState(() {
       _loading = true;
       _failed = false;
+      _me = null;
+      _myKeys = null;
+      _keysLoading = false;
     });
-    final me = await widget.fetchLicense();
-    List<MyLicenseKey>? keys;
-    if (_redeemWired) {
-      keys = await widget.fetchMyKeys!();
-    }
-    if (!mounted) return;
+    final me = await _attempt(widget.fetchLicense);
+    if (!_current(revision)) return;
     setState(() {
       _loading = false;
       _failed = me == null;
-      if (me != null) _me = me;
-      if (keys != null) _myKeys = keys;
+      _me = me;
+    });
+    if (me != null && _redeemWired) await _loadKeys();
+  }
+
+  Future<void> _loadKeys() async {
+    if (!_canWrite || _keysLoading || !_redeemWired) return;
+    final revision = _revision;
+    setState(() => _keysLoading = true);
+    final keys = await _attempt(widget.fetchMyKeys!);
+    if (!_current(revision)) return;
+    setState(() {
+      _keysLoading = false;
+      _myKeys = keys;
     });
   }
 
   Future<void> _submitRedeem() async {
-    if (_redeemBusy) return;
+    if (!_canWrite) return;
+    final revision = _revision;
     final input = _redeemCtrl.text;
     if (!isKeyFormatValid(input)) {
       setState(() => _redeemOut = '密钥格式不正确，请检查后重新输入。');
@@ -123,8 +171,8 @@ class _LicenseSectionState extends State<LicenseSection> {
       _redeemBusy = true;
       _redeemOut = null;
     });
-    final r = await widget.onRedeem!(input.trim());
-    if (!mounted) return;
+    final r = await _attempt(() => widget.onRedeem!(input.trim()));
+    if (!_current(revision)) return;
     setState(() {
       _redeemBusy = false;
       _redeemOut = r == null
@@ -134,19 +182,20 @@ class _LicenseSectionState extends State<LicenseSection> {
               : (r.ok ? '兑换成功，密钥已激活。' : '兑换未成功，请核对后重试。'));
     });
     if (r != null && r.ok) {
-      _redeemCtrl.clear();
+      if (_redeemCtrl.text == input) _redeemCtrl.clear();
       _load();
     }
   }
 
   Future<void> _redeemById(MyLicenseKey k) async {
-    if (_redeemingId != null) return;
+    if (!_canWrite) return;
+    final revision = _revision;
     setState(() {
       _redeemingId = k.keyId;
       _redeemOut = null;
     });
-    final r = await widget.onRedeemId!(k.keyId);
-    if (!mounted) return;
+    final r = await _attempt(() => widget.onRedeemId!(k.keyId));
+    if (!_current(revision)) return;
     setState(() {
       _redeemingId = null;
       _redeemOut = r == null
@@ -159,7 +208,8 @@ class _LicenseSectionState extends State<LicenseSection> {
   }
 
   Future<void> _submitBind() async {
-    if (_bindBusy) return;
+    if (!_canWrite) return;
+    final revision = _revision;
     final input = _bindCtrl.text;
     if (!isKeyFormatValid(input)) {
       setState(() => _bindOut = '密钥格式不正确，请检查后重新输入。');
@@ -169,8 +219,8 @@ class _LicenseSectionState extends State<LicenseSection> {
       _bindBusy = true;
       _bindOut = null;
     });
-    final r = await widget.onBind(input.trim());
-    if (!mounted) return;
+    final r = await _attempt(() => widget.onBind(input.trim()));
+    if (!_current(revision)) return;
     setState(() {
       _bindBusy = false;
       _bindOut = r == null
@@ -180,13 +230,14 @@ class _LicenseSectionState extends State<LicenseSection> {
               : (r.ok ? '绑定成功。' : '绑定未成功，请核对后重试。'));
     });
     if (r != null && r.ok) {
-      _bindCtrl.clear();
+      if (_bindCtrl.text == input) _bindCtrl.clear();
       _load();
     }
   }
 
   Future<void> _submitClaim() async {
-    if (_claimBusy) return;
+    if (!_canWrite) return;
+    final revision = _revision;
     final input = _claimCtrl.text;
     if (!isKeyFormatValid(input)) {
       setState(
@@ -197,14 +248,14 @@ class _LicenseSectionState extends State<LicenseSection> {
       _claimBusy = true;
       _claimOut = null;
     });
-    final r = await widget.onClaim(input.trim());
-    if (!mounted) return;
+    final r = await _attempt(() => widget.onClaim(input.trim()));
+    if (!_current(revision)) return;
     setState(() {
       _claimBusy = false;
       _claimOut = claimDisplayText(input: input, result: r);
     });
     if (r != null && r.ok) {
-      _claimCtrl.clear();
+      if (_claimCtrl.text == input) _claimCtrl.clear();
       _load();
     }
   }
@@ -356,7 +407,7 @@ class _LicenseSectionState extends State<LicenseSection> {
         // 按 C 规则显示 — 并在报告列入缺数据 plumbing，不编假值。
         // ExpansionTile（ListTile）须包在自己的 Material 里，否则
         // Flutter 会断言 ink 被上层 DecoratedBox 底色遮住。
-        if (!widget.authDead && !_loading)
+        if (!widget.authDead && me != null)
           Material(
             color: p.cardColor,
             shape: RoundedRectangleBorder(
@@ -395,7 +446,7 @@ class _LicenseSectionState extends State<LicenseSection> {
             ),
           ),
         // #49 分流：已激活（永久/按天）不再显示「输入密钥激活」卡。
-        if (entryMode == LicenseEntryMode.inactive) ...[
+        if (!widget.authDead && entryMode == LicenseEntryMode.inactive) ...[
         const SizedBox(height: 12),
         _card(
           child: Column(
@@ -423,6 +474,7 @@ class _LicenseSectionState extends State<LicenseSection> {
           ),
         ),
         ],
+        if (!widget.authDead) ...[
         const SizedBox(height: 12),
         _card(
           child: Column(
@@ -449,9 +501,10 @@ class _LicenseSectionState extends State<LicenseSection> {
             ],
           ),
         ),
+        ],
         // 决策 #24 兑换KEY：一切外来密钥的统一兑换/激活点（粘贴兑换＋
         // 本人待兑换密钥一键兑换），与网页正本 home-page 同口径。
-        if (_redeemWired) ...[
+        if (!widget.authDead && _redeemWired) ...[
         const SizedBox(height: 12),
         _card(
           child: Column(
@@ -565,15 +618,32 @@ class _LicenseSectionState extends State<LicenseSection> {
   /// 待兑换列表行（决策 #24）：本人名下未激活密钥，凭 keyId 一键兑换，
   /// 完整串不出现在列表里（与网页正本同口径）。
   List<Widget> _pendingRedeemRows(QfPalette p) {
-    final pend = _myKeys.where((k) => k.canRedeem && k.keyId.isNotEmpty).toList();
-    if (pend.isEmpty) return const [];
+    if (_me == null) return const [];
+    final pend = _myKeys?.where((k) => k.canRedeem && k.keyId.isNotEmpty).toList();
     return [
       const SizedBox(height: 12),
       Text('待兑换密钥',
           style: TextStyle(
               color: p.onCard, fontSize: QfScale.fs14, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      ...pend.map((k) => Padding(
+      if (_keysLoading)
+        Text('正在读取待兑换密钥…', style: QfType.meta12(p.textSecondary))
+      else if (pend == null) ...[
+        Semantics(
+          liveRegion: true,
+          child: QfErrorLine(palette: p, text: '待兑换密钥读取失败。'),
+        ),
+        const SizedBox(height: 8),
+        QfButtonTapTarget(
+          child: OutlinedButton(
+            onPressed: _canWrite ? _loadKeys : null,
+            child: const Text('重试读取列表'),
+          ),
+        ),
+      ] else if (pend.isEmpty)
+        Text('暂无待兑换密钥。', style: QfType.meta12(p.textSecondary))
+      else
+        ...pend.map((k) => Padding(
             padding: const EdgeInsets.only(top: 6),
             child: QfActionRow(
               content: Text(
@@ -581,7 +651,7 @@ class _LicenseSectionState extends State<LicenseSection> {
                   style: TextStyle(color: p.onCard, fontSize: QfScale.fs13)),
               action: QfButtonTapTarget(child: FilledButton(
                 onPressed:
-                    _redeemingId == null ? () => _redeemById(k) : null,
+                    _canWrite ? () => _redeemById(k) : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: p.brand,
                   minimumSize: const Size(0, QfScale.buttonVisualHeight),
@@ -623,7 +693,7 @@ class _LicenseSectionState extends State<LicenseSection> {
         ),
       )),
       action: QfButtonTapTarget(child: FilledButton(
-        onPressed: busy ? null : onSubmit,
+        onPressed: _canWrite ? onSubmit : null,
         style: FilledButton.styleFrom(
           backgroundColor: widget.palette.brand,
           minimumSize: const Size(0, QfScale.buttonVisualHeight),

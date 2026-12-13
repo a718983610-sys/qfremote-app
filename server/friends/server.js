@@ -84,6 +84,22 @@ function tierRights(tier) { return tier === 'operate' ? RIGHTS_OPERATE : RIGHTS_
 function execOk(res) { return !!(res && typeof res.success === 'number' && res.success > 0 && !res.failed); }
 function tierName(rights) { return rights === RIGHTS_OPERATE ? 'operate' : 'view'; }
 function norm(name) { return String(name || '').toLowerCase().trim(); }
+
+/* A failed or malformed upstream users reply is not an empty directory.
+ * Do not overwrite the last verified snapshot or act on partial identities. */
+function parseUsersDirectory(res) {
+  const invalid = () => Object.assign(new Error('friends-directory-unavailable'), { code: 'DIRECTORY_UNAVAILABLE' });
+  if (!res || res.ok === false || res.error || !Array.isArray(res.users)) throw invalid();
+  const map = new Map();
+  for (const row of res.users) {
+    if (!row || typeof row._id !== 'string' || !row._id.trim() ||
+        (row.siteadmin != null && !Number.isSafeInteger(row.siteadmin))) throw invalid();
+    const login = row._id.replace(/^user\/[^/]*\//, '').toLowerCase();
+    if (!login || login !== login.trim() || map.has(login)) throw invalid();
+    map.set(login, { id: row._id, name: login, siteadmin: row.siteadmin ?? 0, links: row.links || {} });
+  }
+  return map;
+}
 function userIdOf(name) { return 'user//' + norm(name); }
 // 与 mcdb.js / common.js 的 escapeFieldName 完全一致（组 links 的键要这样编码）
 function escapeFieldName(name) {
@@ -507,14 +523,7 @@ function main() {
     const now = Date.now();
     if (!force && usersCache.map && now - usersCache.at < 5000) return usersCache.map;
     const res = await svcCall(cfg, { action: 'users' });
-    const map = new Map();
-    for (const u of (res.users || [])) {
-      // 键用登录名（从 _id 拆：user/<域>/<登录名>，本站域为空）：显示名可能与
-      // 登录名不同（如站长显示名 Wayne、登录名是邮箱），按显示名建键会查不到。
-      const login = String(u._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
-      if (!login) continue;
-      map.set(login, { id: u._id, name: login, siteadmin: u.siteadmin || 0, links: u.links || {} });
-    }
+    const map = parseUsersDirectory(res);
     usersCache = { at: now, map };
     return map;
   }
@@ -787,7 +796,7 @@ function main() {
 
   // ---- /me 视图 ----
   async function buildMe(me) {
-    const users = await listUsers().catch(() => new Map());
+    const users = await listUsers();
     const alive = (name) => { const u = users.get(name); return !!u && !isFrozenSiteadmin(u.siteadmin); };
     const friends = [];
     for (const name of Object.keys(state.friends[me] || {})) {
@@ -1157,7 +1166,12 @@ function main() {
         log({ ev: 'ban-gate-deny', user: me, path: p });
         return sendJson(res, 403, { ok: false, code: 'ACCOUNT_BANNED', msg: '该账号已被封禁。如果你认为封错了，可以在登录页提交申诉。' });
       }
-      if (req.method === 'GET' && p === '/api/friends/me') return sendJson(res, 200, Object.assign({ ok: true }, await buildMe(me)));
+      if (req.method === 'GET' && p === '/api/friends/me') {
+        let view;
+        try { view = await buildMe(me); }
+        catch (_) { return sendJson(res, 503, { ok: false, code: 'DIRECTORY_UNAVAILABLE', msg: '暂时无法核对好友列表，请稍后重试。' }); }
+        return sendJson(res, 200, Object.assign({ ok: true }, view));
+      }
       if (req.method === 'POST' && p === '/api/friends/search') return await handleSearch(req, res, me);
       if (req.method === 'POST' && p === '/api/friends/request') return await handleRequest(req, res, me);
       if (req.method === 'POST' && p === '/api/friends/respond') return await handleRespond(req, res, me);
@@ -1182,4 +1196,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { newState, areFriends, setFriends, unsetFriends, findRequest, getBlock, setBlock, planRequest, requestQuota, searchQuota, sharesBetween, exportPairs, tierRights, execOk, isGuardName, GUARD, isFrozenSiteadmin, RIGHTS_VIEW, RIGHTS_OPERATE, COOLDOWN_MS };
+module.exports = { parseUsersDirectory, newState, areFriends, setFriends, unsetFriends, findRequest, getBlock, setBlock, planRequest, requestQuota, searchQuota, sharesBetween, exportPairs, tierRights, execOk, isGuardName, GUARD, isFrozenSiteadmin, RIGHTS_VIEW, RIGHTS_OPERATE, COOLDOWN_MS };

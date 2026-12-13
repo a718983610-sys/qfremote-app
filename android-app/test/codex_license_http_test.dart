@@ -127,4 +127,47 @@ void main() {
       'platform': 'mobile',
     });
   });
+  test('HTTP 非成功不采信成功文案，保留明确的业务错误', () async {
+    status = 503;
+    expect(await locally(() => client().redeemKeyId('fixture')), isNull);
+    expect(await locally(() => client().redeemKey('fixture')), isNull);
+    expect(await locally(() => client().bindKey('fixture', 'device')), isNull);
+    expect(await locally(() => client().claimKey('fixture')), isNull);
+    status = 400;
+    response = '{"ok":false,"code":"VALIDATION","msg":"缺少设备码。"}';
+    final denied = await locally(() => client().bindKey('fixture', 'device'));
+    expect(denied?.ok, isFalse);
+    expect(denied?.msg, '缺少设备码。');
+    status = 200;
+    response = '{"ok":"true","msg":"兑换成功"}';
+    expect(await locally(() => client().redeemKeyId('fixture')), isNull);
+  });
+
+  test('待兑换列表畸形不作空列表，重复或冲突记录不可操作', () async {
+    for (final item in [
+      null,
+      {'keyId': 'a', 'canRedeem': 'true'},
+      {'keyId': ' ', 'canRedeem': true},
+      {'keyId': 'a', 'canRedeem': true, 'lifecycle': 'activated'},
+    ]) {
+      response = jsonEncode({
+        'ok': true,
+        'keys': [item],
+      });
+      expect(await locally(() => client().fetchMyKeys()), isNull);
+    }
+    final row = {
+      'keyId': 'a',
+      'canRedeem': true,
+      'masked': 'A•••Z',
+      'planName': '7 天套餐',
+    };
+    response = jsonEncode({
+      'ok': true,
+      'keys': [row, row],
+    });
+    expect(await locally(() => client().fetchMyKeys()), isNull);
+    response = '{"ok":true,"keys":[]}';
+    expect(await locally(() => client().fetchMyKeys()), isEmpty);
+  });
 }
