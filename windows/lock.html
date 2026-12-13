@@ -154,11 +154,10 @@
 
   <div class="intro">打开后，这台电脑屏幕变黑、只留输密码的框，坐在跟前的人看不见也动不了，必须输对密码才能用。远程控制不受影响。密码只用这一次：本地解锁成功后自动作废，下次打开重新设置。不想锁就不打开，关着一切照常。</div>
 
-  <!-- P3-05 R-10：暂停期横幅（GPT 三项定夺 §2.2 原文，一字不改）。暂停是写死在
-       服务端代码里的常量守卫（LOCK_REMEDIATION_PAUSE），本横幅只作风险告知，
-       不是安全控制的替代品——拦不住用户双击自有旧 EXE 副本。解除暂停时须按
-       统一受控流程同步撤下本横幅。 -->
-  <div class="pause-notice" id="lockPauseNotice">当前屏幕锁功能因兼容性故障暂停使用。请勿手动运行旧版 QFLockUI.exe。正常远程控制功能不受此项暂停影响。</div>
+  <!-- 2026-12-13：屏幕锁暂停解除（enable/update 真实现、repair 接真），横幅改为
+       旧组件退役提示（legacy-retirement.js PAUSE_NOTICE 原文，一字不改）。
+       这是风险告知，不是安全控制的替代品——拦不住用户双击自有旧 EXE 副本。 -->
+  <div class="pause-notice" id="lockPauseNotice">屏幕锁功能已恢复可用。旧版 QFLockUI.exe 已退役，请勿手动运行旧版锁程序。正常远程控制功能不受影响。</div>
 
   <div class="statebox" id="stateBox">正在读取设备…</div>
   <div id="list"></div>

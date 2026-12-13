@@ -24,7 +24,7 @@ const NOW = Date.parse('2026-11-19T03:05:00+08:00');
 const CREATED = Date.parse('2026-11-18T17:11:58.053Z');
 const FRESH = new Date(NOW).toISOString();
 const DEV = 'node//D39ABOL-test';
-const PAUSE_NOTICE = '当前屏幕锁功能因兼容性故障暂停使用。请勿手动运行旧版 QFLockUI.exe。正常远程控制功能不受此项暂停影响。';
+const PAUSE_NOTICE = '屏幕锁功能已恢复可用。旧版 QFLockUI.exe 已退役，请勿手动运行旧版锁程序。正常远程控制功能不受影响。';
 function lockedRecord(over) {
   return S.createLockRecord(Object.assign({
     device_id: DEV, boot_id: 'boot-1', session_id: 'sess-1', sid: 'S-1-5-21-100',
@@ -232,7 +232,7 @@ t('R6-2 已有身份字段不被覆盖（负向）', (() => {
 })());
 
 // ---------- R-10：PAUSE_NOTICE 原文（服务端侧常量比对；DOM 断言见另两测试） ----------
-t('R10-1 B 侧 PAUSE_NOTICE 与裁决 §2.2 原文一字不改', (() => {
+t('R10-1 B 侧 PAUSE_NOTICE 与 2026-12-13 解除暂停后的退役提示原文一字不改', (() => {
   const { PAUSE_NOTICE: PN } = require('../../windows/lock-v2/legacy-retirement');
   return PN === PAUSE_NOTICE;
 })());

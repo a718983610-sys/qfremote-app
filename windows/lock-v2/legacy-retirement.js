@@ -28,23 +28,26 @@ const LEGACY_SHA256 = Object.freeze({
 
 const LEGACY_BINARIES = Object.freeze(Object.keys(LEGACY_SHA256));
 
-// 控制台风险提示文案——裁决 §2.2 原文，一字不改。实现与测试均引用
+// 控制台风险提示文案——裁决 §2.2 原文一字不改。实现与测试均引用
 // 本常量，不许手抄复写。这是风险告知，不是安全控制的替代品：
 // 它拦不住用户双击自己保存的旧 EXE 副本（见 REPORT.md）。
-const PAUSE_NOTICE = '当前屏幕锁功能因兼容性故障暂停使用。请勿手动运行旧版 QFLockUI.exe。正常远程控制功能不受此项暂停影响。';
+// 2026-12-13：屏幕锁暂停解除（/lock/enable、/lock/update 恢复真实现，
+// /lock/repair 接真），文案随之更新：只保留对旧版 QFLockUI.exe 的退役警告。
+const PAUSE_NOTICE = '屏幕锁功能已恢复可用。旧版 QFLockUI.exe 已退役，请勿手动运行旧版锁程序。正常远程控制功能不受影响。';
 
-// 暂停期启动入口清单（本树实测 grep，2026-11-19；设备上的实际
+// 旧程序启动入口清单（本树实测 grep，2026-11-19；设备上的实际
 // 安装情况须真机核对，清单外入口以真机扫描为准）。
-// coverage: 'paused' = 已被暂停机制覆盖（/lock/enable 503＋/lock/update
-// 冻结，P3-01）；'notice-only' = 暂停机制覆盖不到，只能靠提示文案。
+// 2026-12-13 起：/lock/enable、/lock/update 已解除暂停（真实现），
+// /lock/repair 为站长受控修复路径；本清单各入口的退役/迁移要求不变，
+// 迁移执行仍按 checkMigrationPreconditions 前置检查与七步计划进行。
 const LEGACY_START_ENTRIES = Object.freeze([
   { id: 'installer-sec-lock', where: 'windows/installer.nsi SEC_LOCK', what: '安装器把 4 个旧 EXE 拷入 $INSTDIR\\Lock\\app', coverage: 'paused', how: '新版安装器须移除 SEC_LOCK 旧文件投放，改投新组件；旧包安装路径走受控修复通道' },
-  { id: 'service-qflocksvc', where: 'QFLockSvc 服务', what: 'ImagePath 指向 QFLockService.exe，start=auto，失败 restart/5000 ×3', coverage: 'paused', how: '暂停期内服务不接收新 arm 信封（enable/update 已冻结）；迁移时先停服务再替换，绝不边跑边换' },
-  { id: 'install-ps1', where: 'windows/privacy-lock/install.ps1', what: '拷贝 4 个旧 EXE 并注册/启动 QFLockSvc', coverage: 'paused', how: '暂停期内不再执行旧 install.ps1；迁移用本模块 planMigration，不复用旧脚本' },
-  { id: 'install-upgrade-ps1', where: 'windows/privacy-lock/install-upgrade.ps1', what: '停服务→杀 QFLockUI→换旧 EXE→起服务', coverage: 'paused', how: '暂停期内不再执行；升级走受控修复通道，不走旧自更新' },
-  { id: 'install-system-services', where: 'windows/install-system-services.ps1 ②＋main.js runStartupAgentHeal', what: '客户端启动时调 install.ps1 装/修 QFLockSvc', coverage: 'paused', how: '暂停期内该分支不得重装旧组件；迁移前先确认该自愈路径已被新组件接管或停用' },
-  { id: 'sys-helper-install-lock', where: 'windows/sys-helper.js install-lock', what: '提权助手远端 install-lock 命令', coverage: 'paused', how: '暂停期内不受理旧组件 install-lock；只受理新组件受控修复通道' },
-  { id: 'update-envelope', where: "server/friends/lock-envelope.js op:'update'＋qf-lockupdater.exe", what: 'update 信封触发旧组件自下载/自替换/自回滚', coverage: 'paused', how: '/lock/update 与 /lock/enable 同步冻结（P3-01）；迁移不走通用 update，只走受控修复发布路径' },
+  { id: 'service-qflocksvc', where: 'QFLockSvc 服务', what: 'ImagePath 指向 QFLockService.exe，start=auto，失败 restart/5000 ×3', coverage: 'paused', how: '旧服务仍是旧组件运行路径：迁移时先停服务再替换，绝不边跑边换' },
+  { id: 'install-ps1', where: 'windows/privacy-lock/install.ps1', what: '拷贝 4 个旧 EXE 并注册/启动 QFLockSvc', coverage: 'paused', how: '旧脚本不复用；迁移用本模块 planMigration，不重跑旧 install.ps1' },
+  { id: 'install-upgrade-ps1', where: 'windows/privacy-lock/install-upgrade.ps1', what: '停服务→杀 QFLockUI→换旧 EXE→起服务', coverage: 'paused', how: '升级走 /lock/update（机主）或 /lock/repair（站长受控），不走旧自更新脚本' },
+  { id: 'install-system-services', where: 'windows/install-system-services.ps1 ②＋main.js runStartupAgentHeal', what: '客户端启动时调 install.ps1 装/修 QFLockSvc', coverage: 'paused', how: '该自愈分支不得重装旧组件；迁移前先确认已由新组件接管或停用' },
+  { id: 'sys-helper-install-lock', where: 'windows/sys-helper.js install-lock', what: '提权助手远端 install-lock 命令', coverage: 'paused', how: '只受理新组件受控修复通道（/lock/repair），不受理旧组件 install-lock' },
+  { id: 'update-envelope', where: "server/friends/lock-envelope.js op:'update'＋qf-lockupdater.exe", what: 'update 信封触发组件自下载/自替换/自回滚', coverage: 'active', how: '2026-12-13 解除暂停：/lock/update（机主）与 /lock/repair（站长＋验密＋审计）已启用；组件端仍独立校验信封签名与下载白名单/指纹' },
   { id: 'uninstall-ps1', where: 'windows/privacy-lock/uninstall.ps1＋installer.nsi 卸载段', what: 'taskkill QFLockUI.exe；sc stop/delete QFLockSvc；删安装目录；-PurgeData 连数据目录一并删', coverage: 'paused', how: '迁移绝不用 -PurgeData（会删审计与状态证据）；退役只移隔离区＋写审计记录' },
   { id: 'manual-run-copy', where: '用户自行保存的旧 EXE 副本（任意路径双击运行）', what: 'QFLockUI.exe 可被手动双击启动，不经过产品流程', coverage: 'notice-only', how: '仅控制台提示文案（PAUSE_NOTICE）告知；技术上无法禁止用户运行自有 EXE，不夸称能禁止' },
   { id: 'run-key-schtasks', where: 'Run 注册表键 / 计划任务（本树 grep 未发现 QFLock 相关项）', what: '本树内未发现旧组件的 Run 键或计划任务引用', coverage: 'paused', how: '真机迁移前须实地扫描注册表 Run/RunOnce 与计划任务；发现即补入清单并清除' }
