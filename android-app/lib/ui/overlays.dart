@@ -29,6 +29,8 @@ class SplashView extends StatelessWidget {
       color: palette.pageColor,
       child: SafeArea(
         child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -90,6 +92,7 @@ class SplashView extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 note!,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   color: palette.onCardDim,
                   fontSize: QfScale.fs13,
@@ -118,6 +121,7 @@ class SplashView extends StatelessWidget {
                   fontSize: QfScale.fs12,
                 )),
           ],
+        ),
         ),
         ),
       ),

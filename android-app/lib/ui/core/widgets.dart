@@ -119,9 +119,12 @@ class QfStatusPill extends StatelessWidget {
                 BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: QfSpacing.xs),
-          Text(label,
-              style: TextStyle(
-                  fontSize: QfTextSize.caption, color: palette.onCard)),
+          Flexible(
+            child: Text(label,
+                softWrap: true,
+                style: TextStyle(
+                    fontSize: QfTextSize.caption, color: palette.onCard)),
+          ),
         ],
       ),
     );

@@ -14,6 +14,7 @@ import 'package:qfremote/services/probe.dart';
 import 'package:qfremote/ui/about.dart';
 import 'package:qfremote/ui/force_update.dart';
 import 'package:qfremote/ui/frame.dart';
+import 'package:qfremote/ui/core/widgets.dart';
 import 'package:qfremote/ui/lock.dart';
 import 'package:qfremote/ui/me_page.dart';
 import 'package:qfremote/ui/settings_page.dart';
@@ -66,6 +67,38 @@ AboutDeps _aboutDeps(QfPalette p) => AboutDeps(
     );
 
 void main() {
+  testWidgets('short landscape splash retains reachable recovery cancel', (tester) async {
+    _setView(tester, const Size(640, 220));
+    var cancelled = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SplashView(
+      palette: QfPalette(QfThemeMode.light), version: '3.0.0',
+      note: '正在恢复登录，请稍候。' * 4,
+      onCancelRecovery: () => cancelled = true,
+    ))));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final cancel = find.text('取消恢复，直接登录');
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pump();
+    expect(cancelled, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('status pill wraps in a constrained large-text layout', (tester) async {
+    _setView(tester, const Size(320, 640));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: const Center(child: SizedBox(width: 112, child: QfStatusPill(
+          status: QfStatus.warning, label: '等待同步的状态说明',
+        ))),
+      ),
+    ))));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(QfStatusPill)).width, lessThanOrEqualTo(112));
+  });
+
   group('多视口×双主题：关键原生面无溢出、无异常', () {
     for (final entry in _sizes.entries) {
       for (final mode in QfThemeMode.values) {

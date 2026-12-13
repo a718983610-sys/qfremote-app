@@ -23,14 +23,19 @@ function fixture(mode='static',hash='',options={}){
   const search=target({value:''}),empty=target({hidden:true}),menu=target({hidden:true});
   const ids={'faq-search':search,'no-results':empty,install,keys,nested,'mobile-menu':menu};
   if(options.noEmpty)delete ids['no-results'];
+  const tabs=[target(),target()],panels=[target(),target()];
+  const panelChild=target({parentElement:panels[1]});
+  panels[1].contains=node=>node===panelChild;
+  ids['panel-0']=panels[0];ids['panel-1']=panels[1];ids['panel-child']=panelChild;
+  const group=target({querySelectorAll:sel=>sel==='[data-tab]'?tabs:sel==='[data-panel]'?panels:[]});
   const document=target({body:{dataset:{mode}},getElementById:id=>ids[id]??null,querySelector:()=>null,
-    querySelectorAll:sel=>sel==='#faq-list details'?[install,keys]:[]});
+    querySelectorAll:sel=>sel==='#faq-list details'?[install,keys]:sel==='[data-tabs]'&&options.tabs?[group]:[]});
   const window=target({scrollTo(){}});
   const location={hash,replace(value){this.replaced=value;}};
   vm.runInNewContext(script,{document,window,location,matchMedia:()=>target(),requestAnimationFrame:fn=>fn(),clearTimeout(){},setTimeout(){}});
   const change=value=>{location.hash=value;window.fire('hashchange');};
   const query=value=>{search.value=value;search.fire('input');};
-  return {install,keys,outer,nested,search,empty,document,location,menu,change,query};
+  return {install,keys,outer,nested,search,empty,document,location,menu,change,query,tabs,panels,panelChild};
 }
 test('initial and subsequent anchors open nested details',()=>{
   const f=fixture('static','#nested');
@@ -57,4 +62,11 @@ test('legacy route and incomplete optional DOM remain usable',()=>{
   const f=fixture('static','#/help#install',{noEmpty:true});
   assert.equal(f.location.replaced,'/help/#install');assert.doesNotThrow(()=>f.query('会员'));
   f.menu.hidden=false;assert.doesNotThrow(()=>f.document.fire('click',{target:{closest:()=>null}}));
+});
+
+test('topic direct links reveal the containing tab initially and after hash changes',()=>{
+  const f=fixture('topic','#panel-child',{tabs:true});
+  assert.equal(f.panels[0].hidden,true);assert.equal(f.panels[1].hidden,false);
+  f.change('#panel-0');assert.equal(f.panels[0].hidden,false);assert.equal(f.panels[1].hidden,true);
+  f.change('#%E0%A4%A');assert.equal(f.panels[0].hidden,false);
 });

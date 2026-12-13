@@ -315,16 +315,25 @@ struct PurchasePanel: View {
 
     @ViewBuilder private func orderRow(_ order: PayOrder) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("\(order.planName) · ¥\(order.amountText)")
-                Spacer()
-                Text(order.statusText).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("\(order.planName) · ¥\(order.amountText)").fixedSize()
+                    Spacer(minLength: 12)
+                    Text(order.statusText).foregroundStyle(.secondary).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(order.planName) · ¥\(order.amountText)")
+                    Text(order.statusText).foregroundStyle(.secondary)
+                }
             }
             Text("订单 \(order.id) · \(order.method.displayName)")
                 .font(.footnote).foregroundStyle(.secondary)
             if let key = order.keyString {
-                HStack {
-                    Text("密钥：\(key)").font(.footnote.monospaced()).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("密钥：\(key)")
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("复制") { UIPasteboard.general.string = key }.font(.footnote)
                 }
             }

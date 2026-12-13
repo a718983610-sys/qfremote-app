@@ -102,6 +102,25 @@
   .skel .sk { height:56px; border-radius:6px; background:var(--bg2); margin-bottom:8px; animation: skel-pulse 1200ms ease-in-out infinite alternate; }
   /* F-Win4（B §7 离屏停播）：页面不可见时骨架停播（JS 加 html.paused） */
   html.paused .skel .sk { animation-play-state: paused; }
+  /* Effective viewport can shrink with Windows display scaling. */
+  .head { flex-wrap:wrap; }
+  .head h1 { min-width:0; overflow-wrap:anywhere; }
+  .detail { box-sizing:border-box; max-width:100%; }
+  .detail .dmeta, .missing, .statebox .d { overflow-wrap:anywhere; }
+  .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .metrics > * { min-width:0; }
+  .actions button { max-width:100%; min-height:36px; height:auto; padding-block:6px; white-space:normal; overflow-wrap:anywhere; }
+  @media(max-width:760px) {
+    body { padding:16px; }
+    .layout { flex-direction:column; gap:16px; }
+    .layout .list, .layout .detail { width:100%; }
+    .detail { padding:16px; }
+    .detail .dnm { white-space:normal; overflow-wrap:anywhere; }
+  }
+  @media(max-width:420px) {
+    .metrics { grid-template-columns:minmax(0,1fr); gap:12px; }
+    .actions button { flex:1 1 100%; }
+  }
 </style>
 </head>
 <body>
