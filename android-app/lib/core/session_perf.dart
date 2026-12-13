@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'session_stage.dart';
+
 /// 会话性能 HUD（2.4.5 返修 A8）——纯逻辑，可单测。
 ///
 /// 口径（写死在这里，界面只照抄，不许另编数字）：
@@ -25,7 +29,17 @@ const String kSessionQualityLowValue = 'low';
 
 /// 性能采样器：只记数、不碰 WebView，可单测。
 class SessionPerfTracker {
-  SessionQuality quality = SessionQuality.normal;
+  SessionQuality _quality = SessionQuality.normal;
+  SessionQuality get quality => _quality;
+  set quality(SessionQuality value) {
+    if (value == _quality) return;
+    _quality = value;
+    reset();
+  }
+
+  Object? _request;
+  bool _hasBaseline = false;
+  String? _failure;
 
   /// 最近一拍探针往返耗时（毫秒），未采到为 null。
   int? lastProbeRttMs;
@@ -41,11 +55,59 @@ class SessionPerfTracker {
 
   /// 记一拍探针结果（rtt 毫秒、fps 帧数；任一为 null 表示本拍未采到）。
   void recordProbe({int? rttMs, int? fps}) {
-    if (rttMs != null && rttMs >= 0) lastProbeRttMs = rttMs;
+    _failure = null;
+    lastProbeRttMs = rttMs != null && rttMs >= 0 ? rttMs : null;
     lastFps = fps != null && fps >= 0 ? fps : null;
   }
 
+  /// 一次只等当前视图的一拍。超时只结束本端等待，不承诺取消平台求值。
+  /// 代次失效时，旧拍既不能回填数据，也不能释放下一拍占用的标记。
+  Future<bool> sample({
+    required Future<Object?> Function(String) evaluate,
+    required bool Function() current,
+  }) async {
+    if (_request != null || !current()) return false;
+    final ticket = _request = Object();
+    final watch = Stopwatch()..start();
+    SessionProbeReading? reading;
+    var timeout = false;
+    try {
+      final raw = await evaluate(
+        kSessionStateJs,
+      ).timeout(const Duration(seconds: 5));
+      watch.stop();
+      if (raw is String) {
+        reading = SessionProbeReading.parse(raw, requirePageFields: true);
+      }
+    } on TimeoutException {
+      timeout = true;
+    } catch (_) {
+      // 不把平台异常、页面返回体或者设备详情带进用户诊断。
+    }
+    if (!identical(_request, ticket)) return false;
+    _request = null;
+    if (!current()) {
+      reset();
+      return false;
+    }
+    if (reading == null) {
+      reset();
+      _failure = timeout ? '本次页面探针超时' : '本次页面探针无有效结果';
+    } else {
+      // 页面计数器可能跨路由或切后台存活；首拍只取本次耗时，建立新基准。
+      recordProbe(
+        rttMs: watch.elapsedMilliseconds,
+        fps: _hasBaseline ? reading.fps : null,
+      );
+      _hasBaseline = true;
+    }
+    return true;
+  }
+
   void reset() {
+    _request = null;
+    _hasBaseline = false;
+    _failure = null;
     lastProbeRttMs = null;
     lastFps = null;
   }
@@ -58,7 +120,8 @@ class SessionPerfTracker {
     final fps = lastFps == null ? '未测量' : '$lastFps fps';
     final rtt = lastProbeRttMs == null ? '未测量' : '$lastProbeRttMs ms';
     final q = quality == SessionQuality.low ? '降采样' : '标准采样';
-    return 'WebView 渲染估算：$fps · 页面探针耗时：$rtt · '
+    final notice = _failure == null ? '' : '$_failure · ';
+    return '${notice}WebView 渲染估算：$fps · 页面探针耗时：$rtt · '
         '输入→回显延迟：未测量 · 探针采样：$q';
   }
 

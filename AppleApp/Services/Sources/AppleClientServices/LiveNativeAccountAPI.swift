@@ -144,11 +144,14 @@ import QFRemoteAppleCore
         let session = try AccountSession.signedIn(accountID: status.username, expiresAt: credential.expiresAt)
         // 服务端 me 不回设备清单：registry 空、eligible 空，不冒充已核实设备。
         let registry = try DeviceRegistry(devices: [], retentionOrder: [])
+        let membership = Membership(standard: standard, pro: pro, points: 0)
+        let usage = DeviceSlotUsage(data: data, now: now, session: session, membership: membership)
         return VerifiedAccount(session: session,
-                               membership: Membership(standard: standard, pro: pro, points: 0),
+                               membership: membership,
                                registry: registry,
                                serverDeviceID: credential.deviceID,
                                eligibleDeviceIDs: [],
-                               signing: SigningLifecycle(verifiedExpiresAt: nil))
+                               signing: SigningLifecycle(verifiedExpiresAt: nil),
+                               slotUsage: usage)
     }
 }

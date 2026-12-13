@@ -7917,7 +7917,11 @@ Views.admin = async function (view, param, seq) {
     view.innerHTML = `<h1 class="pt">站长管理</h1><div class="card"><div class="statebox"><b>无权访问</b><p>本页仅站长账号可见。当前账号没有站长权限，相关入口不会出现在导航中。</p></div></div>`;
     return;
   }
+<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
   view.innerHTML = `<h1 class="pt">站长管理</h1><p class="psub">仅站长账号可见。订单统计取最近 80 单，异常登录统计取最近 20 条复核记录。</p><div id="admBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+========
+  view.innerHTML = `<h1 class="pt">站长管理</h1><p class="psub">仅站长账号可见。本页提供待办和近期记录摘要；各项明细从本页入口打开。</p><div id="admBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+>>>>>>>> bac711e (Batch 17: report capped admin counts and verified device state honestly):server/webapp/app-f01b7f07.js
   /* P2-022 修复：原接线按不存在的字段读数（overview.pendingOrders 等、appeals.appeals），
      且从未调用 /admin/api/assistant，导致统计恒显「—」、申诉恒空、API 卡误报未开通。
      现按服务端真实返回对齐：overview={keys,bans,orders,deviceReviews}、appeals={pending,recent}、
@@ -7955,6 +7959,7 @@ Views.admin = async function (view, param, seq) {
   const okOf = r => valid.get(r) === true;
   const numOrUnknown = (ok, n) => ok ? String(n) : '—';
   const admErrs = [['概览',ov],['申诉',ap],['助手队列',as],['用户',us],['订单',od]].filter(x=>!okOf(x[1])).map(x=>x[0]);
+<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
   const admErrHtml = admErrs.length ? `<div class="note err" role="status" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），请刷新重试，不要当作暂无待办。</div>` : '';
   const appeals = okOf(ap) ? ap.json.pending : [];
   const counts = okOf(as) ? as.json.counts : {};
@@ -7966,23 +7971,42 @@ Views.admin = async function (view, param, seq) {
   const dayStr = ts => new Date(ts).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
   const todayOrders = orderList.filter(x => x.createdAt && dayStr(x.createdAt) === dayStr(Date.now())).length;
   const pendAnomaly = okOf(ov) ? ov.json.deviceReviews.filter(x => x.status === 'pending').length : 0;
+========
+  const admErrHtml = admErrs.length ? `<div class="note err" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），下方对应数字不可信，请刷新重试，不要当作暂无待办。</div>` : '';
+  const oj = ov.json || {};
+  const appeals = ((ap.json && ap.json.pending) || []).filter(Boolean);
+  const counts = (as.json && as.json.counts) || {};
+  const tok = (as.json && as.json.token) || {};
+  const recentDone = (as.json && as.json.recentDone) || [];
+  const userCount = (us.json && Array.isArray(us.json.users)) ? us.json.users.filter(Boolean).length : 0;
+  const orderList = ((od.json && od.json.orders) || []).filter(Boolean);
+  const pendReview = orderList.filter(x => x.status === 'reviewing').length;
+  // 最近 80 条订单和 20 条设备复核是服务端摘要，不可把其中的 0 当成全量无待办。
+  // 同一次渲染固定北京时间日期；缺失时间只阻断今日计数，不妨碍按状态计数。
+  const chinaDay = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const today = chinaDay.format(Date.now());
+  const validOrderTimes = orderList.every(x => Number.isSafeInteger(x.createdAt) && x.createdAt > 0 && x.createdAt <= 8640000000000000);
+  const todayOrders = validOrderTimes ? orderList.filter(x => chinaDay.format(x.createdAt) === today).length : 0;
+  const pendAnomaly = (oj.deviceReviews || []).filter(x => x.status === 'pending').length;
+>>>>>>>> bac711e (Batch 17: report capped admin counts and verified device state honestly):server/webapp/app-f01b7f07.js
   const tokText = !okOf(as) ? '未知' : (tok.status === 'active' ? '已启用' : (tok.status === 'revoked' ? '已吊销' : '未生成'));
   const cntLine = Object.keys(cntNames).map(k => cntNames[k] + ' ' + numOrUnknown(okOf(as), counts[k])).join(' · ');
   const doneHtml = recentDone.slice(0, 5).map(e => `<div class="text-sub fs-13 mt-6">${esc(cntNames[e.type] || e.type || '')} · ${esc(e.refId || '')} · ${esc(e.handledBy || '')} · ${esc(e.result || '')}${e.handledAt ? ' · ' + fmtDate(e.handledAt) : ''}</div>`).join('');
   box.innerHTML = admErrHtml + `
     <div class="grid3">
-      ${QFComponents.render('stat-card',{heading:'待处理', metrics:[
+      ${QFComponents.render('stat-card',{heading:'待处理摘要', note:'订单待一审仅统计最近 80 条返回记录；完整情况请打开订单台账。', metrics:[
         {value:numOrUnknown(okOf(od), pendReview), label:'新订单待一审'},
         {value:numOrUnknown(okOf(ap), appeals.length), label:'申诉待裁定'},
         {value:numOrUnknown(okOf(as), counts.support || 0), label:'客服求助'}
       ]})}
-      ${QFComponents.render('stat-card',{heading:'今日概览', metrics:[
-        {value:numOrUnknown(okOf(us), userCount), label:'注册账号'},
-        {value:numOrUnknown(okOf(od), todayOrders), label:'今日订单'},
-        {value:numOrUnknown(okOf(ov), pendAnomaly), label:'异常登录待复核'}
+      ${QFComponents.render('stat-card',{heading:'账号与近期记录', note:'今日按北京时间统计，最多检查最近 80 条订单；异常登录仅统计最近 20 条返回记录。两项均非全量。', metrics:[
+        {value:numOrUnknown(okOf(us), userCount), label:'列表中的账号'},
+        {value:numOrUnknown(okOf(od) && validOrderTimes, todayOrders), label:'摘要中的今日订单'},
+        {value:numOrUnknown(okOf(ov), pendAnomaly), label:'摘要中的异常登录待复核'}
       ]})}
       <div class="card"><h3>站长 API</h3><p class="text-sub fs-13x5">助手事件接口：新订单、新申诉、异常登录、客服求助、换绑与论坛待审统一入队，助手经接口先审，疑难上交站长。</p><div class="mt-10 fs-13x5">令牌状态：<b>${esc(tokText)}</b>${tok.createdAt ? ' · 生成于 ' + fmtDate(tok.createdAt) : ''}${tok.lastUsedAt ? ' · 最近调用 ' + fmtDate(tok.lastUsedAt) : (tok.lastUsedAt === null ? ' · 尚无调用' : '')}</div><div class="fs-13x5 mt-6">待处理：${esc(cntLine)}</div>${doneHtml}</div>
     </div>
+    ${okOf(od) && !validOrderTimes ? '<div class="note warn" role="status">部分订单没有有效提交时间，摘要中的今日订单数无法确认；待一审统计仍按返回状态显示。</div>' : ''}
     <div class="card"><h3>待办队列（申诉）</h3>${!okOf(ap) ? QFComponents.render('empty-state',{title:'申诉队列加载失败', sub:'暂时无法确认待办申诉，请刷新重试，不要当作暂无待办。'}) : (appeals.length ? '<div class="tblwrap"><table><tr><th>类型</th><th>账号</th><th>内容</th><th>时间</th></tr>' + appeals.slice(0, 10).map(a => `<tr class="cursor-pointer" data-go="__admin" data-anchor="appeals"><td><span class="tag">${esc(a.type === 'rebind' ? '换绑设备' : (a.type || '申诉'))}</span></td><td>${esc(a.username || a.user || '')}</td><td>${esc(a.desc || a.reason || '')}</td><td>${a.createdAt ? fmtDate(a.createdAt) : ''}</td></tr>`).join('') + '</table></div>' : QFComponents.render('empty-state',{title:'暂无待办申诉', sub:'新的申诉、换绑与异常登录复核将汇总到这里，并同步进入站长 API 事件队列。'}))}</div>
     <div class="grid2"><div class="card"><h3>账号管理</h3>
       ${rowHtml('users', '用户列表与搜索', '改名、改密、冻结、封禁（危险操作均需二次确认并留痕）', '__admin', 'users')}
