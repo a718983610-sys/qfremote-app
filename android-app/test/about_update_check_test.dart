@@ -36,8 +36,12 @@ AboutDeps _deps(Future<AboutUpdateResult> Function() detail) => AboutDeps(
       diagnosticsText: () async => '诊断',
     );
 
-Future<void> _openAndCheck(WidgetTester tester, AboutDeps deps) async {
+Future<void> _openAndCheck(WidgetTester tester, AboutDeps deps, {double scale = 1}) async {
   await tester.pumpWidget(MaterialApp(
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+      child: child!,
+    ),
     home: Scaffold(
       body: Builder(
         builder: (ctx) => Center(
@@ -97,6 +101,42 @@ void main() {
       expect(find.text('发现新版 v9.9.9'), findsOneWidget);
       expect(find.text('下载更新'), findsOneWidget);
     });
+  });
+
+  testWidgets('关于页：回调异常显示失败并允许重新检查', (tester) async {
+    var calls = 0;
+    await _openAndCheck(tester, _deps(() async {
+      calls++;
+      if (calls == 1) throw StateError('fixture failure');
+      return AboutUpdateResult.upToDate();
+    }));
+    expect(find.text(updateCheckText(AboutUpdateResult.failed())), findsOneWidget);
+    expect(find.text('已经是最新版'), findsNothing);
+    final check = find.widgetWithText(OutlinedButton, '检查更新');
+    expect(tester.widget<OutlinedButton>(check).onPressed, isNotNull);
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('已经是最新版'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('关于页：窄屏双倍字号更新操作纵排且可达', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _openAndCheck(tester,
+        _deps(() async => AboutUpdateResult.available(_entry())), scale: 2);
+    final check = find.widgetWithText(OutlinedButton, '检查更新');
+    final download = find.widgetWithText(FilledButton, '下载更新');
+    expect(MediaQuery.textScalerOf(tester.element(download)).scale(16), 32);
+    expect(tester.getRect(check).bottom, lessThanOrEqualTo(tester.getRect(download).top));
+    await tester.ensureVisible(download);
+    await tester.pumpAndSettle();
+    expect(download.hitTestable(), findsOneWidget);
+    expect(tester.getRect(download).right, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
   });
 
   group('pageDownloadFailureText（H-5）', () {
