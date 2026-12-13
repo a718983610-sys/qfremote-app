@@ -1,0 +1,6 @@
+# 分支保护仓内补强（2026-12-13 补改线5）：配合 GitHub 设置里
+# 「Require review from Code Owners」使用；仅加此文件不自动开启保护。
+* @a718983610-sys
+/server/ @a718983610-sys
+/windows/ @a718983610-sys
+/.github/ @a718983610-sys

@@ -69,7 +69,7 @@ function createGlmImageModerator(opts) {
   return async function glmImageModerator({ bytes, mime }) {
     if (!fetchImpl) throw new Error('imagemod: no fetch available');
     const { cfg, key } = load();
-    if (!cfg || cfg.enabled !== true || !key) throw new Error('imagemod: ai channel disabled or key missing');
+    if (!cfg || !require('./ai-switch').surfaceEnabled(cfg, 'imageMod') || !key) throw new Error('imagemod: ai channel disabled or key missing');
     const model = cfg.visionModel || DEFAULT_VISION_MODEL;
     const timeoutMs = Math.max(3000, Number(cfg.timeoutMs) || 12000);
     const ctrl = new AbortController();

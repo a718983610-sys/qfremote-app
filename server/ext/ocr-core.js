@@ -156,7 +156,7 @@ function createOrderOcr(deps) {
     let cfg, key;
     try { cfg = JSON.parse(fs.readFileSync(aiConfigPath, 'utf8')); } catch (e) { cfg = null; }
     try { key = fs.readFileSync(glmKeyPath, 'utf8').trim(); } catch (e) { key = ''; }
-    if (!cfg || cfg.enabled !== true || !key) { const e = new Error('ai channel disabled or key missing'); e.code = 'GLM_DISABLED'; throw e; }
+    if (!cfg || !require('./ai-switch').surfaceEnabled(cfg, 'ocr') || !key) { const e = new Error('ai channel disabled or key missing'); e.code = 'GLM_DISABLED'; throw e; }
     const model = cfg.visionModel || DEFAULT_MODEL;
     const ctrl = new AbortController();
     const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutCapMs);
