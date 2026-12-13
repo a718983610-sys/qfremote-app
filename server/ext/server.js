@@ -1,8 +1,7 @@
 'use strict';
 /*
  * QFRemote 扩展服务（qfremote-ext，2.2.0 新服务，零改动旧文件）
- * ================================================================
- * 监听 127.0.0.1:8448（只经 nginx 本机反代对外），systemd 以 root 运行
+ * ========================================================= * 监听 127.0.0.1:8448（只经 nginx 本机反代对外），systemd 以 root 运行
  * （要调 systemctl / mcdb / appeal-admin）。数据只落在自家 data/ 目录。
  *
  * 两摊功能：
@@ -113,6 +112,13 @@ const themeAiCore = (_themeAiMod && themeCore) ? _themeAiMod.createThemeAiCore({
     ? _themeAiMod.createHttpAdapter({ endpoint: process.env.QF_THEME_AI_ENDPOINT, apiKey: process.env.QF_THEME_AI_API_KEY })
     : _themeAiMod.createUnavailableAdapter(),
 }) : null;
+// ⑥自助改密删号（2026-12-13 隔离实现）：核心纯逻辑+依赖注入，
+// 真实副作用在下方 accountSelfServiceDeps；删号到期执行默认关
+// （QFEXT_ACCOUNT_DELETE_EXECUTE=1 才跑，生产数据处置另行批准）。
+let _acctSelfMod = null, _acctSelfPageMod = null;
+try { _acctSelfMod = require('./account-selfservice-core'); _acctSelfPageMod = require('./account-selfservice-page'); }
+catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core'); _acctSelfPageMod = require('../ext-svc/account-selfservice-page'); } catch (e2) {} }
+const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -671,6 +677,72 @@ async function executeClaimForceLogout(fromUser) {
   summary.softwareSignal = 'forceLogout flag via login-check/device-report/points-heartbeat (transferOutGate)';
   log({ ev: 'transfer-force-logout', target: fromUser, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush });
   return summary;
+}
+
+// ⑥自助改密删号：全会话失效（口径同 executeClaimForceLogout，独立日志事件）
+async function invalidateAllSessions(username) {
+  const summary = { target: username, at: Date.now() };
+  summary.revokedXids = revokeXidsForUser(username);
+  let cleared = 0;
+  for (const h of Object.keys(sessions)) { if (sessions[h].user === username) { delete sessions[h]; cleared += 1; } }
+  if (cleared) saveSessions();
+  summary.extSessionsCleared = cleared;
+  summary.webPush = await mcForceCloseUserSessions(username);
+  log({ ev: 'account-sessions-invalidated', target: username, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush });
+  return summary;
+}
+// 设密通道：复用申诉改密 spool+setpass 脚本（salt/hash 落 spool 600，
+// 脚本停服窗写账号库）；脚本/目录可 env 覆盖。生产实测 NOT_RUN。
+const SETPASS_CMD = process.env.QFEXT_SETPASS_CMD || '/usr/local/bin/qfremote-appeal-setpass';
+const RESET_SPOOL_DIR = process.env.QFEXT_RESET_SPOOL_DIR || '/opt/qfremote-loginshim/data/reset-spool';
+function setPasswordHashViaSpool(username, salt, hash) {
+  return new Promise((resolve) => {
+    const token = crypto.randomBytes(24).toString('hex');
+    let spoolFile;
+    try {
+      fs.mkdirSync(RESET_SPOOL_DIR, { recursive: true });
+      spoolFile = path.join(RESET_SPOOL_DIR, token + '.json');
+      fs.writeFileSync(spoolFile, JSON.stringify({ username, salt, hash }), { mode: 0o600 });
+    } catch (e) { return resolve({ ok: false, code: 'SPOOL_IO' }); }
+    execFile(SETPASS_CMD, [token], { timeout: 90000 }, (err) => {
+      if (err) { try { fs.unlinkSync(spoolFile); } catch (e) {} return resolve({ ok: false, code: 'SETPASS_EXEC' }); }
+      resolve({ ok: true });
+    });
+  });
+}
+function accountSelfServiceDeps() {
+  return {
+    verifyPassword: (u, p) => verifyAccountPassword(u, p),
+    hashPassword: (p) => new Promise((resolve, reject) => {
+      if (!passmod) return reject(new Error('passmod-unavailable'));
+      passmod.hash(String(p), (err, salt, hash) => (err ? reject(err) : resolve({ salt, hash })));
+    }),
+    setPasswordHash: setPasswordHashViaSpool,
+    invalidateSessions: invalidateAllSessions,
+  };
+}
+// 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用；
+// delete-social 无现成接口故缺席记 NOT_RUN，绝不假报全删）
+function accountDeletionSteps() {
+  const reclaim = async (u) => {
+    const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
+    return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
+  };
+  return {
+    'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
+    'unbind-devices': reclaim,
+    'void-entitlements': async (u) => {
+      const r = await reclaim(u);
+      if (pointsData.users[u]) { delete pointsData.users[u]; try { savePoints(); } catch (e) { return { ok: false, code: 'POINTS_IO' }; } }
+      return r;
+    },
+    'delete-profile': async (u) => {
+      if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
+      profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
+      return { ok: true, code: 'PROFILE_RESET' };
+    },
+    'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
+  };
 }
 
 // ===== 封禁功能门（P5-010，主稿＝DeepSeek 实现稿 §1，偏差见 ds-draft/ADOPTION.md DEV 表）=====
@@ -2243,7 +2315,9 @@ const server = http.createServer(async (req, res) => {
         d.enforce = licEnforce(cfg, username);
         if (!d.allow && cfg.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username, code: d.code, channel: body.channel || 'software' });
         if (!d.allow) lic.save();
-        return sendJson(res, 200, Object.assign({ ok: true }, d));
+        // ⑥删号冷静期标记（附加字段，不改 allow 判定：撤销入口须可达）
+        const delGate = accountSelfService ? accountSelfService.deletionGate(username) : { deletionPending: false };
+        return sendJson(res, 200, Object.assign({ ok: true }, d, delGate));
       }
       if (req.method === 'POST' && p === '/internal/license/qfclash-login-note') {
         const username = String(body.username || '').trim().toLowerCase();
@@ -2540,6 +2614,13 @@ const server = http.createServer(async (req, res) => {
       return res.end(buf);
     }
     if (req.method === 'GET' && p === '/license/status') return sendHtml(res, 200, statusPageHtml());
+    // ⑥账号安全页（自助改密/注销入口，须登录）
+    if (req.method === 'GET' && p === '/account/security') {
+      const auth = await resolveAuth(req);
+      if (!auth) { res.writeHead(302, { Location: '/?return=/account/security', 'Cache-Control': 'no-store' }); return res.end(); }
+      if (!_acctSelfPageMod) return sendJson(res, 500, { ok: false, msg: '账号安全页模块未加载。' });
+      return sendHtml(res, 200, _acctSelfPageMod.accountSecurityPageHtml());
+    }
     if (req.method === 'GET' && p === '/license/rebind') {
       if (!rebindPageHtml) return sendJson(res, 500, { ok: false, msg: '换绑申诉页模块未加载。' });
       return sendHtml(res, 200, rebindPageHtml({ deviceCode: u.searchParams.get('dc') || '', platform: u.searchParams.get('platform') || '', channel: u.searchParams.get('ch') || 'web' }));
@@ -2560,6 +2641,33 @@ const server = http.createServer(async (req, res) => {
       // 状态查询核验（裁决批③：全站统一账号＋密码，废止账号＋注册邮箱
       // 路径——本站注册不采邮箱、无邮箱验证码）。失败统一提示不透露账号
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
+      // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
+      // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (p.startsWith('/license/api/account/')) {
+        if (!accountSelfService) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: '账号自助服务暂未开通。' });
+        const auth = await resolveAuth(req).catch(() => null);
+        if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+        const me = String(auth.user).toLowerCase();
+        if (req.method === 'GET' && p === '/license/api/account/deletion-status') {
+          return sendJson(res, 200, Object.assign({ ok: true }, accountSelfService.deletionStatus(me)));
+        }
+        if (req.method === 'POST' && p === '/license/api/account/change-password') {
+          const body = await readJsonBody(req);
+          const out = await accountSelfService.changePassword({ username: me, currentPassword: body.currentPassword, newPassword: body.newPassword, newPassword2: body.newPassword2, ip: clientIpFromReq(req) }, accountSelfServiceDeps());
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/license/api/account/delete-request') {
+          const body = await readJsonBody(req);
+          const out = await accountSelfService.requestDeletion({ username: me, password: body.password, confirmText: body.confirmText, ip: clientIpFromReq(req) }, accountSelfServiceDeps());
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/license/api/account/delete-cancel') {
+          const body = await readJsonBody(req);
+          const out = await accountSelfService.cancelDeletion({ username: me, password: body.password, ip: clientIpFromReq(req) }, accountSelfServiceDeps());
+          return sendJson(res, 200, out);
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
       if (req.method === 'POST' && p === '/license/api/status/query') {
         const body = await readJsonBody(req);
         const username = String(body.username || '').trim().toLowerCase();
@@ -3978,6 +4086,17 @@ async function sealPurgeSweep() {
   } catch (e) { log({ ev: 'seal-purge-error', err: String(e && e.message) }); }
 }
 if (!process.env.QFEXT_NO_LISTEN) { setInterval(sealPurgeSweep, 6 * 3600000); setTimeout(sealPurgeSweep, 60000); }
+// ⑥删号到期执行扫掠：默认关（生产数据处置须另行批准后置
+// QFEXT_ACCOUNT_DELETE_EXECUTE=1）；关时只记日志不处置。
+async function accountDeletionSweep() {
+  if (!accountSelfService) return;
+  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return;
+  try {
+    const out = await accountSelfService.executeDue({ steps: accountDeletionSteps() });
+    if (out.length) log({ ev: 'account-delete-sweep', results: out.map((r) => r.username + ':' + (r.ok ? 'executed' : 'incomplete')) });
+  } catch (e) { log({ ev: 'account-delete-sweep-error', err: String(e && e.message) }); }
+}
+if (!process.env.QFEXT_NO_LISTEN) { const _delSweepT = setInterval(accountDeletionSweep, 3600000); if (_delSweepT && _delSweepT.unref) _delSweepT.unref(); setTimeout(accountDeletionSweep, 90000); }
 // 资料申诉快照字节到期清理（结案 30 天，行保留，2.3.2 §5.4）
 function profileSnapshotSweep() { try { if (profileCore) profileCore.cleanupSnapshots(Date.now()); } catch (e) { log({ ev: 'profile-snapshot-sweep-error', err: String(e && e.message) }); } }
 if (!process.env.QFEXT_NO_LISTEN) { const _profileSweepT = setInterval(profileSnapshotSweep, 24 * 3600000); if (_profileSweepT && _profileSweepT.unref) _profileSweepT.unref(); setTimeout(profileSnapshotSweep, 120000); }

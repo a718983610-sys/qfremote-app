@@ -1,0 +1,260 @@
+'use strict';
+/*
+ * QFRemote 账号自助服务核心（⑥自助改密删号，2026-12-13 隔离实现）
+ * ================================================================
+ * 纯逻辑 + 依赖注入，零第三方依赖；不直接碰账号库/生产数据。
+ * 真实副作用全部经 deps 注入（验密、设密、会话失效、账号清除），
+ * 夹具测试用假 deps，生产接线见 server.js accountSelfService 段。
+ *
+ * 自助改密：旧密校验 → 新密强度 → 设密（salt/hash，口径同申诉改密
+ *   spool 通道）→ 全部会话失效（须重登）→ 审计。失败限流：
+ *   同账号+IP 5 次失败锁 1 小时（与 verify-password 现行口径一致）。
+ * 自助删号：密码 + 输入「注销」二次确认 → 7 天冷静期（可凭密码
+ *   撤销）→ 到期执行数据处置清单 → 审计留痕。执行器缺失时
+ *   fail-closed：只记 NOT_RUN，绝不假报已删。
+ * 密码原文绝不落盘、绝不进审计/状态文件。
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const COOLING_MS_DEFAULT = 7 * 24 * 3600000; // 冷静期 7 天
+const FAIL_LIMIT = 5;
+const LOCK_MS = 3600000;
+
+// 新密码强度（与注册口径对齐并加固：注册仅 8–64 位，见
+// server/register/server.js validatePasswordInput）
+function validateNewPassword(pw, pw2, username, oldPw) {
+  pw = String(pw || ''); pw2 = String(pw2 || '');
+  if (pw !== pw2) return { ok: false, code: 'PASSWORD_MISMATCH', msg: '两次输入的新密码不一致，请检查后重试。' };
+  if (pw.length < 8) return { ok: false, code: 'PASSWORD_WEAK', msg: '新密码至少 8 位，请检查后重试。' };
+  if (pw.length > 64) return { ok: false, code: 'PASSWORD_WEAK', msg: '新密码最多 64 位，请检查后重试。' };
+  if (oldPw && pw === String(oldPw)) return { ok: false, code: 'PASSWORD_SAME', msg: '新密码不能与当前密码相同。' };
+  if (username && pw.toLowerCase() === String(username).toLowerCase()) return { ok: false, code: 'PASSWORD_WEAK', msg: '新密码不能与账号相同。' };
+  if (/^(.)\1+$/.test(pw)) return { ok: false, code: 'PASSWORD_WEAK', msg: '新密码不能全部由同一字符组成。' };
+  const classes = (/[a-zA-Z]/.test(pw) ? 1 : 0) + (/[0-9]/.test(pw) ? 1 : 0) + (/[^a-zA-Z0-9]/.test(pw) ? 1 : 0);
+  if (classes < 2 && pw.length < 12) return { ok: false, code: 'PASSWORD_WEAK', msg: '新密码须包含字母与数字（或长度至少 12 位）。' };
+  return { ok: true };
+}
+
+// 删号数据处置清单（到期执行时逐项跑 deps.steps 同名函数；
+// 缺失步骤记 NOT_RUN，不冒充完成。retain 类为依法/财务留存，不删。）
+const DELETION_CHECKLIST = [
+  { id: 'revoke-sessions', label: '撤销全部会话（xid/本站会话/在线连接）', kind: 'purge' },
+  { id: 'unbind-devices', label: '解绑全部设备槽位（电脑/移动端）', kind: 'purge' },
+  { id: 'void-entitlements', label: '作废/收回名下密钥与 Pro 权益、积分清零', kind: 'purge' },
+  { id: 'delete-profile', label: '删除统一档案（昵称/头像/自定义主题图标）', kind: 'purge' },
+  { id: 'delete-social', label: '删除好友关系与论坛个人资料（帖子匿名化）', kind: 'purge' },
+  { id: 'delete-account', label: '删除控制台账号本体（mcdb ban 通道）', kind: 'purge' },
+  { id: 'retain-orders', label: '订单/支付记录依法留存（与账号解绑标识）', kind: 'retain' },
+  { id: 'retain-audit', label: '审计日志留痕（账号标识哈希化保留）', kind: 'retain' },
+];
+
+function createAccountSelfService(opts) {
+  opts = opts || {};
+  const dataDir = opts.dataDir || null;
+  const stateFile = dataDir ? path.join(dataDir, 'account-selfservice.json') : null;
+  const audit = typeof opts.audit === 'function' ? opts.audit : () => {};
+  const coolingMs = Number(opts.coolingMs) > 0 ? Number(opts.coolingMs) : COOLING_MS_DEFAULT;
+  const nowFn = typeof opts.now === 'function' ? opts.now : () => Date.now();
+
+  let state = { deletions: {} }; // username -> {requestedAt, executeAfter, status, cancelledAt?, executedAt?, steps?}
+  let storageAvailable = true;
+  if (stateFile) {
+    try {
+      const v = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      if (!v || typeof v.deletions !== 'object' || v.deletions === null) throw new Error('bad-selfservice-state');
+      state = v;
+    } catch (e) {
+      if (e.code !== 'ENOENT') storageAvailable = false; // 读坏绝不覆盖为空表（防冷静期记录丢失）
+    }
+  }
+  function save() {
+    if (!stateFile) return;
+    if (!storageAvailable) throw new Error('selfservice-state-unavailable');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state, null, 1), { mode: 0o600 });
+    fs.renameSync(stateFile + '.tmp', stateFile);
+  }
+
+  // 失败限流（内存，口径同 licVerifyHit：5 次锁 1 小时）
+  const failState = new Map();
+  function locked(key, now) {
+    const s = failState.get(key);
+    return !!(s && s.lockedUntil > now);
+  }
+  function hit(key, ok, now) {
+    let s = failState.get(key);
+    if (!s) { s = { fails: 0, lockedUntil: 0 }; failState.set(key, s); }
+    if (s.lockedUntil > now) return true;
+    if (ok) { s.fails = 0; return false; }
+    s.fails += 1;
+    if (s.fails >= FAIL_LIMIT) { s.lockedUntil = now + LOCK_MS; s.fails = 0; return true; }
+    return false;
+  }
+
+  // ---- 自助改密 ----
+  // deps: verifyPassword(u,p)->bool, hashPassword(p)->{salt,hash},
+  //       setPasswordHash(u,salt,hash)->{ok}, invalidateSessions(u)->summary
+  async function changePassword(input, deps) {
+    const username = String((input && input.username) || '').trim().toLowerCase();
+    const ip = String((input && input.ip) || '');
+    const now = nowFn();
+    const lockKey = 'cp:' + username + ':' + ip;
+    if (!username) return { ok: false, code: 'VALIDATION', msg: '账号不能为空。' };
+    if (locked(lockKey, now)) {
+      audit({ ev: 'account-change-password', username, ok: false, why: 'locked', ip });
+      return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
+    }
+    const v = validateNewPassword(input.newPassword, input.newPassword2, username, input.currentPassword);
+    if (!v.ok) return v; // 强度问题不计失败次数
+    if (!deps || typeof deps.verifyPassword !== 'function' || typeof deps.hashPassword !== 'function' || typeof deps.setPasswordHash !== 'function') {
+      audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-unavailable', ip });
+      return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '改密通道暂未开通，请稍后再试或联系站长。' };
+    }
+    const okOld = await deps.verifyPassword(username, String(input.currentPassword || ''));
+    if (!okOld) {
+      hit(lockKey, false, now);
+      audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
+      return { ok: false, code: 'VERIFY_FAILED', msg: '当前密码不正确，无法修改。' };
+    }
+    hit(lockKey, true, now);
+    let saltHash;
+    try { saltHash = await deps.hashPassword(String(input.newPassword)); }
+    catch (e) { return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' }; }
+    let setOut;
+    try { setOut = await deps.setPasswordHash(username, saltHash.salt, saltHash.hash); }
+    catch (e) { setOut = { ok: false }; }
+    if (!setOut || !setOut.ok) {
+      audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
+      return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
+    }
+    // 改后全部会话失效，须用新密码重登（含当前会话）
+    let sessions = null;
+    if (typeof deps.invalidateSessions === 'function') {
+      try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
+    }
+    audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: !!sessions && !sessions.error });
+    return { ok: true, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
+  }
+
+  // ---- 自助删号：申请（二次确认 + 冷静期）----
+  async function requestDeletion(input, deps) {
+    const username = String((input && input.username) || '').trim().toLowerCase();
+    const ip = String((input && input.ip) || '');
+    const now = nowFn();
+    const lockKey = 'del:' + username + ':' + ip;
+    if (!username) return { ok: false, code: 'VALIDATION', msg: '账号不能为空。' };
+    if (!storageAvailable) return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' };
+    const existing = state.deletions[username];
+    if (existing && existing.status === 'pending') {
+      return { ok: false, code: 'DELETION_PENDING', msg: '注销申请已在冷静期内，可在到期前撤销。', executeAfter: existing.executeAfter };
+    }
+    if (String((input && input.confirmText) || '').trim() !== '注销') {
+      return { ok: false, code: 'CONFIRM_MISMATCH', msg: '请在确认框输入「注销」二字。' };
+    }
+    if (locked(lockKey, now)) {
+      audit({ ev: 'account-delete-request', username, ok: false, why: 'locked', ip });
+      return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
+    }
+    if (!deps || typeof deps.verifyPassword !== 'function') {
+      return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '注销通道暂未开通，请稍后再试或联系站长。' };
+    }
+    const okPw = await deps.verifyPassword(username, String(input.password || ''));
+    if (!okPw) {
+      hit(lockKey, false, now);
+      audit({ ev: 'account-delete-request', username, ok: false, why: 'bad-password', ip });
+      return { ok: false, code: 'VERIFY_FAILED', msg: '密码不正确，无法提交注销申请。' };
+    }
+    hit(lockKey, true, now);
+    const rec = { requestedAt: now, executeAfter: now + coolingMs, status: 'pending', ip };
+    state.deletions[username] = rec;
+    try { save(); } catch (e) {
+      delete state.deletions[username];
+      return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' };
+    }
+    // 申请即失效其他会话（防盗号后继续操作）；当前会话由调用方决定
+    let sessions = null;
+    if (typeof deps.invalidateSessions === 'function') {
+      try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
+    }
+    audit({ ev: 'account-delete-request', username, ok: true, ip, executeAfter: rec.executeAfter });
+    return { ok: true, msg: '注销申请已提交，冷静期 7 天；到期前登录本页可撤销，到期后账号与数据将按清单处置且不可恢复。', executeAfter: rec.executeAfter, sessions };
+  }
+
+  // ---- 冷静期内撤销 ----
+  async function cancelDeletion(input, deps) {
+    const username = String((input && input.username) || '').trim().toLowerCase();
+    const ip = String((input && input.ip) || '');
+    const now = nowFn();
+    const lockKey = 'del:' + username + ':' + ip;
+    const rec = state.deletions[username];
+    if (!rec || rec.status !== 'pending') return { ok: false, code: 'NOT_PENDING', msg: '当前没有进行中的注销申请。' };
+    if (now >= rec.executeAfter) return { ok: false, code: 'COOLING_EXPIRED', msg: '冷静期已结束，注销已进入执行阶段，无法撤销。' };
+    if (locked(lockKey, now)) return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
+    if (!deps || typeof deps.verifyPassword !== 'function') return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '通道暂未开通，请联系站长。' };
+    const okPw = await deps.verifyPassword(username, String(input.password || ''));
+    if (!okPw) {
+      hit(lockKey, false, now);
+      audit({ ev: 'account-delete-cancel', username, ok: false, why: 'bad-password', ip });
+      return { ok: false, code: 'VERIFY_FAILED', msg: '密码不正确，无法撤销。' };
+    }
+    hit(lockKey, true, now);
+    rec.status = 'cancelled'; rec.cancelledAt = now;
+    try { save(); } catch (e) { rec.status = 'pending'; delete rec.cancelledAt; return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' }; }
+    audit({ ev: 'account-delete-cancel', username, ok: true, ip });
+    return { ok: true, msg: '注销申请已撤销，账号恢复正常使用。' };
+  }
+
+  function deletionStatus(username) {
+    const u = String(username || '').trim().toLowerCase();
+    const rec = state.deletions[u];
+    if (!rec) return { pending: false };
+    return { pending: rec.status === 'pending', status: rec.status, requestedAt: rec.requestedAt, executeAfter: rec.executeAfter };
+  }
+  // 登录门钩子：冷静期内供 login-check 附加标记（不直接拦登录，
+  // 撤销入口须可达；是否限制功能由调用方按标记处置）
+  function deletionGate(username) {
+    const st = deletionStatus(username);
+    return st.pending ? { deletionPending: true, deletionExecuteAfter: st.executeAfter } : { deletionPending: false };
+  }
+
+  // ---- 到期执行（逐项清单；deps.steps[id](username)->{ok}）----
+  async function executeDue(deps) {
+    const now = nowFn();
+    const results = [];
+    for (const username of Object.keys(state.deletions)) {
+      const rec = state.deletions[username];
+      if (!rec || rec.status !== 'pending' || now < rec.executeAfter) continue;
+      const steps = (deps && deps.steps) || {};
+      const stepResults = [];
+      let allPurgeOk = true;
+      for (const item of DELETION_CHECKLIST) {
+        if (item.kind === 'retain') { stepResults.push({ id: item.id, result: 'RETAINED' }); continue; }
+        const fn = steps[item.id];
+        if (typeof fn !== 'function') { stepResults.push({ id: item.id, result: 'NOT_RUN' }); allPurgeOk = false; continue; }
+        try {
+          const out = await fn(username);
+          const okStep = !!(out && out.ok);
+          stepResults.push({ id: item.id, result: okStep ? 'DONE' : 'FAILED', detail: (out && (out.code || out.msg)) || undefined });
+          if (!okStep) allPurgeOk = false;
+        } catch (e) {
+          stepResults.push({ id: item.id, result: 'FAILED', detail: String(e && e.message) });
+          allPurgeOk = false;
+        }
+      }
+      rec.steps = stepResults;
+      rec.lastAttemptAt = now;
+      if (allPurgeOk) { rec.status = 'executed'; rec.executedAt = now; }
+      // 未全过保持 pending，下轮重试；绝不假报 executed
+      try { save(); } catch (e) { /* 状态落盘失败已在审计显形 */ }
+      audit({ ev: 'account-delete-execute', username, ok: allPurgeOk, steps: stepResults.map((s) => s.id + ':' + s.result).join(',') });
+      results.push({ username, ok: allPurgeOk, steps: stepResults });
+    }
+    return results;
+  }
+
+  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, _state: () => state, _storageAvailable: () => storageAvailable };
+}
+
+module.exports = { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, COOLING_MS_DEFAULT };
