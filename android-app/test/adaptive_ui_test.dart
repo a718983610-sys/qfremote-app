@@ -71,21 +71,24 @@ void main() {
   testWidgets('about detail pairs fit narrow large text', (tester) async {
     _setView(tester, const Size(320, 640));
     final p = QfPalette(QfThemeMode.dark);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
-      builder: (context) => MediaQuery(
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
-        child: Builder(builder: (ctx) => Center(child: TextButton(
-          onPressed: () => showQfAboutDialog(ctx, _aboutDeps(p)),
-          child: const Text('打开关于大字号'),
-        ))),
+        child: child!,
       ),
-    ))));
+      home: Scaffold(body: Builder(builder: (ctx) => Center(child: TextButton(
+        onPressed: () => showQfAboutDialog(ctx, _aboutDeps(p)),
+        child: const Text('打开关于大字号'),
+      )))),
+    ));
     await tester.tap(find.text('打开关于大字号'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(MediaQuery.textScalerOf(tester.element(find.byType(Dialog))).scale(13), 26);
     expect(find.text('当前版本'), findsOneWidget);
     await tester.ensureVisible(find.text('服务器'));
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byTooltip('关闭'));
     await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
@@ -94,18 +97,20 @@ void main() {
   testWidgets('logout dialog stays reachable on short landscape at 2x text', (tester) async {
     _setView(tester, const Size(640, 260));
     var loggedOut = false;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
-      builder: (context) => MediaQuery(
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
-        child: Builder(builder: (ctx) => Center(child: TextButton(
-          onPressed: () => confirmAndLogout(ctx, palette: QfPalette(QfThemeMode.light),
-            onLogout: () => loggedOut = true),
-          child: const Text('打开退出确认'),
-        ))),
+        child: child!,
       ),
-    ))));
+      home: Scaffold(body: Builder(builder: (ctx) => Center(child: TextButton(
+        onPressed: () => confirmAndLogout(ctx, palette: QfPalette(QfThemeMode.light),
+            onLogout: () => loggedOut = true),
+        child: const Text('打开退出确认'),
+      )))),
+    ));
     await tester.tap(find.text('打开退出确认'));
     await tester.pumpAndSettle();
+    expect(MediaQuery.textScalerOf(tester.element(find.byType(AlertDialog))).scale(13), 26);
     expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable, isTrue);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('取消'));
