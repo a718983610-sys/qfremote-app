@@ -216,6 +216,7 @@ async function checkSessionInner(silent, opts) {
     // 主题权益真实接线：/me 的只读 entitlement 派发给 theme-icon-entry，
     // 购买/激活/兑换后均经 checkSession 回到此处，无需刷新即切 Pro/标准图标；缺失则降级。
     try { window.dispatchEvent(new CustomEvent('qf:entitlement', { detail: me.json.entitlement || null })); } catch (e) {}
+    refreshSlotText(); // X2R7：权益刷新（普通↔Pro）后当前页名额文字即时跟随，不等离开重进
     if (isNewAuth) S.sessGen++; // DS-R49：仅新建登录身份时递增；同账号周期校验不递增，防误伤在飞心跳
     const curGen = S.sessGen;
     if (me.json.activeBan) {
@@ -237,7 +238,7 @@ async function checkSessionInner(silent, opts) {
           showAuth('login', { notice: '账号已切换，请重新确认网页版资格。' });
         } else if (restrictedEntry(previousLicense)) {
           // Incomplete entitlement must not replace the last known restriction.
-          S.license = previousLicense;
+          S.license = previousLicense; refreshSlotText();
         }
         return false;
       }
@@ -5967,6 +5968,19 @@ function slotMaxText(slots, key) {
   }
   return 2;
 }
+/* X2R7 名额即时一致：profile 名额单元格带 data-slot-* 标记，checkSession
+   刷新 S.license 后就地改文字（不整页重渲染，不冲掉页内输入）；页面未打开
+   时无标记节点、空转，下次渲染直接读新 S.license。 */
+function refreshSlotText() {
+  try {
+    const lic = S.license || {}; const slots = lic.slots || {};
+    const pc = slots.pc || 0, mo = slots.mobile || 0;
+    const pcMax = slotMaxText(slots, 'pcMax'), moMax = slotMaxText(slots, 'mobileMax');
+    const seatMax = (pcMax === '不限' || moMax === '不限') ? '不限' : (pcMax + moMax);
+    document.querySelectorAll('[data-slot-text]').forEach((el) => { el.textContent = '电脑 ' + pc + ' / ' + pcMax + ' · 手机 ' + mo + ' / ' + moMax; });
+    document.querySelectorAll('[data-slot-seat]').forEach((el) => { el.textContent = (pc + mo) + ' / ' + seatMax; });
+  } catch (e) {}
+}
 /* ================= 我的（我的账户） ================= */
 Views.profile = async function (view) {
   const gen = S.sessGen; // WEB244 8222058
@@ -5994,8 +6008,8 @@ Views.profile = async function (view) {
       <tr><th>密钥</th><td><span id="pf-masked">${esc(lic.maskedKey || '—')}</span> <a class="text-brand fw-600 cursor-pointer" id="pf-reveal">查看完整密钥（输密码核验）</a></td></tr>
       <tr><th>状态</th><td><span class="pill ${licStatusCls}"><span class="${licDotCls}"></span>${esc(lic.displayStatus || '—')}</span>${lic.remainText ? ' · ' + esc(lic.remainText) : ''}</td></tr>
       <tr><th>有效期</th><td>${licExpiryMs ? esc(fmtDate(licExpiryMs)) + '（CST）' : '—'}</td></tr>
-      <tr><th>设备名额</th><td>电脑 ${licPc} / ${licPcMax} · 手机 ${licMo} / ${licMoMax}</td></tr>
-      <tr><th>席位（合计）</th><td>${licPc + licMo} / ${licSeatMax}</td></tr>
+      <tr><th>设备名额</th><td data-slot-text>电脑 ${licPc} / ${licPcMax} · 手机 ${licMo} / ${licMoMax}</td></tr>
+      <tr><th>席位（合计）</th><td data-slot-seat>${licPc + licMo} / ${licSeatMax}</td></tr>
       <tr><th>网页版</th><td>${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}</td></tr>
       ${lic.everBanned ? '<tr><th>标记</th><td>该密钥曾被封禁（申诉恢复后保留此标记，不影响使用）</td></tr>' : ''}
       </table></div>
@@ -6027,7 +6041,11 @@ Views.profile = async function (view) {
   /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
   const pfDiagBtn = $('#pf-lic-diag', view);
   if (pfDiagBtn) pfDiagBtn.onclick = async () => {
-    const txt = ['许可状态：' + (lic.displayStatus || '—'), '当前套餐：' + (lic.planName || '—'), '密钥：' + (lic.maskedKey || '—'), '有效期：' + (licExpiryMs ? fmtDate(licExpiryMs) + '（CST）' : '—'), '剩余时长：' + (lic.remainText || '—'), '设备名额：电脑 ' + licPc + ' / ' + licPcMax + ' · 手机 ' + licMo + ' / ' + licMoMax + ' · 合计 ' + (licPc + licMo) + ' / ' + (licPcMax + licMoMax), '机器码：—', '许可 ID：' + (lic.keyId || '—'), '最后校验时间：—'].join('\n');
+    const cur = S.license || lic; const curSlots = cur.slots || {};
+    const curPc = curSlots.pc || 0, curMo = curSlots.mobile || 0;
+    const curPcMax = slotMaxText(curSlots, 'pcMax'), curMoMax = slotMaxText(curSlots, 'mobileMax');
+    const curSeatMax = (curPcMax === '不限' || curMoMax === '不限') ? '不限' : (curPcMax + curMoMax);
+    const txt = ['许可状态：' + (cur.displayStatus || '—'), '当前套餐：' + (cur.planName || '—'), '密钥：' + (cur.maskedKey || '—'), '有效期：' + (licExpiryMs ? fmtDate(licExpiryMs) + '（CST）' : '—'), '剩余时长：' + (cur.remainText || '—'), '设备名额：电脑 ' + curPc + ' / ' + curPcMax + ' · 手机 ' + curMo + ' / ' + curMoMax + ' · 合计 ' + (curPc + curMo) + ' / ' + curSeatMax, '机器码：—', '许可 ID：' + (cur.keyId || '—'), '最后校验时间：—'].join('\n');
     try { await navigator.clipboard.writeText(txt); toast('诊断信息已复制，包含许可状态与密钥掩码。', 'ok'); } catch (e) { toast('复制失败，请手动记录。', 'err'); }
   };
   /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交、审核记录与申诉 ---- */
@@ -6716,7 +6734,19 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
       location.hash = '#home'; showShell();
     }).catch(() => { waitingForColdIdentity = false; if (!BanLock.active()) showAuth('login'); });   // WEB244 7246e0d P2-4 异常落登录表单不空白
   } else {
-    const bootGen = S.sessGen; checkSession(true).then(ok => { if (bootGen !== S.sessGen || document.getElementById('loginForm') || document.getElementById('regForm')) return; if (ok) _landAfterLogin(); else showAuth('login'); })
-      .catch(() => { if (S.auth !== 'in' && !BanLock.active()) showAuth('login'); }); // P0-J 移植：异常落登录表单不卡加载
+    // X2R7 冷启动：首次身份判定本身递增 sessGen（200 新身份、401/403 拒绝
+    // 均然），启动前保存的代数必然对不上——旧守卫把首次判定误判为竞态提前
+    // 返回，无缓存新浏览器停在加载页（503 不递增才正常出登录页）。防竞态
+    // 改看当前呈现：主壳或 authRoot（登录/注册/受限门/强制下线门）已有人
+    // 接管呈现才让位；无人呈现时按当前身份落点，首次判定必呈现目标界面。
+    const presentColdBoot = (ok) => {
+      const shell = document.getElementById('shellRoot');
+      const auth = document.getElementById('authRoot');
+      if ((shell && !shell.hidden) || (auth && !auth.hidden && auth.childElementCount)) return;
+      if (BanLock.active() || presentRestricted(S.license)) return;
+      if (ok && S.auth === 'in') _landAfterLogin(); else showAuth('login');
+    };
+    checkSession(true).then(presentColdBoot)
+      .catch(() => presentColdBoot(S.auth === 'in')); // P0-J 移植：异常落登录表单不卡加载
   }
 })();

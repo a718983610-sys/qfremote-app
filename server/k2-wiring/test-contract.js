@@ -88,14 +88,26 @@ test('free-source license grants software but not paid-only web entitlement', as
   const web = await f.wiring.authorize(f.alice, { channel: 'web' });
   assert.equal(web.allowed, false); assert.equal(web.code, 'G4');
 });
-test('real trial window is shared with web and expires at exact 72-hour boundary', async t => {
+// 判据统一登记（X2 第七轮 §2 末，2026-12-13）：旧断言要求试用在期网页
+// 放行，与现行规则冲突（终审确认不改产品、改旧判据）。现行规则：试用
+// 在期软件端允许、网页远控 G4 拒绝（须真实付费资格，试用/积分 Pro 不
+// 赋予付费网页资格）；72 小时到点后 G2。普通 2+2、Pro 不限由上方名额
+// 两测覆盖。与 ext/test-trial-web-gate.js 四断言同一口径。
+test('real trial permits software, denies web with G4, and expires at exact 72-hour boundary with G2', async t => {
   const f = fixture(t); f.core.registerSuccess('alice001', '', '', NOW);
   f.time(NOW + 72 * 3600000 - 1);
-  const before = await f.wiring.authorize(f.alice, { channel: 'web' });
-  assert.equal(before.allowed, true); assert.equal(before.trial, true);
+  const softwareBefore = await f.wiring.authorize(f.alice, { channel: 'software' });
+  assert.equal(softwareBefore.allowed, true); assert.equal(softwareBefore.code, 'OK');
+  // 注册试用钥在 gateKeys 内，软件放行不带 trial 标记；试用身份由下方
+  // 网页 G4 的 trial:true 证明（与 trial-web 四断言的窗内账号形状不同）。
+  const webBefore = await f.wiring.authorize(f.alice, { channel: 'web' });
+  assert.equal(webBefore.allowed, false); assert.equal(webBefore.code, 'G4');
+  assert.equal(webBefore.trial, true);
   f.time(NOW + 72 * 3600000);
-  const expired = await f.wiring.authorize(f.alice, { channel: 'web' });
-  assert.equal(expired.allowed, false); assert.equal(expired.code, 'G2');
+  const webExpired = await f.wiring.authorize(f.alice, { channel: 'web' });
+  assert.equal(webExpired.allowed, false); assert.equal(webExpired.code, 'G2');
+  const softwareExpired = await f.wiring.authorize(f.alice, { channel: 'software' });
+  assert.equal(softwareExpired.allowed, false); assert.equal(softwareExpired.code, 'G2');
 });
 test('expired paid license is denied by authority, not local tier computation', async t => {
   const f = fixture(t); f.paid(); f.time(NOW + 7 * 86400000);
