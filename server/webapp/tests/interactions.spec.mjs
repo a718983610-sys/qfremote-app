@@ -219,3 +219,40 @@ test('copy link omits query credentials and offers a selected fallback when clip
   await expect(input).toBeFocused();expect(await input.inputValue()).toBe(base+'/#purchase');
   expect(await input.evaluate(el=>el.selectionStart===0&&el.selectionEnd===el.value.length)).toBe(true);
 });
+
+test.describe('2.4.4 My Files mobile layout',()=>{
+  test.use({isMobile:true,hasTouch:true,deviceScaleFactor:3});
+  for(const width of [320,390,430]){
+    test('long inbox and sent names fit the viewport at '+width,async({page})=>{
+      await page.setViewportSize({width,height:900});
+      await signedIn(page);
+      const filename='q'.repeat(230)+'.zip';
+      const sample={id:'synthetic-1',filename,size:2048,createdAt:Date.now(),expiresAt:Date.now()+3600000};
+      await page.route('**/license/api/files/sent',r=>fulfill(r,{ok:true,files:[sample]}));
+      await page.route('**/license/api/files/inbox?*',r=>fulfill(r,{ok:true,files:[sample]}));
+      await page.locator('#burgerBtn').click();
+      await page.locator('#drawer [data-nav="files"]').click();
+      await expect(page.locator('#view h1')).toHaveText('我的文件');
+      await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+      await expect(page.locator('#inboxList b').first()).toHaveText(filename);
+      await expect(page.locator('#sentList b').first()).toHaveText(filename);
+      await expect(page.getByRole('button',{name:'下载',exact:true}).first()).toBeVisible();
+      await page.locator('#fileSendBox .fs-file').setInputFiles({name:filename,mimeType:'application/zip',buffer:Buffer.from('fixture-only')});
+      await expect(page.locator('#fileSendBox .fs-chosen')).toContainText(filename);
+      const layout=await page.evaluate(()=>({
+        viewport:document.documentElement.clientWidth,
+        content:document.documentElement.scrollWidth,
+        inner:innerWidth, scale:visualViewport.scale,
+        actions:[...document.querySelectorAll('#inboxList .ops button,#sentList .ops button')].map(el=>Math.ceil(el.getBoundingClientRect().right)),
+        meta:document.querySelector('meta[name=viewport]').content,
+      }));
+      console.log('files viewport', width, JSON.stringify(layout));
+      expect(layout.content).toBeLessThanOrEqual(layout.viewport+1);
+      expect(layout.inner).toBeLessThanOrEqual(width+1);
+      expect(layout.scale).toBeCloseTo(1,2);
+      expect(layout.actions.length).toBeGreaterThan(0);
+      expect(layout.actions.every(right=>right<=width+1)).toBe(true);
+      expect(layout.meta).not.toMatch(/user-scalable=no|maximum-scale/i);
+    });
+  }
+});

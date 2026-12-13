@@ -477,3 +477,7 @@ body.drawer-open .burger{border-color:transparent;background:transparent}
 
 .profile-summary .dev>span:nth-child(2){flex:1;min-width:0;overflow-wrap:break-word}
 @media(max-width:760px){.profile-summary .dev>.ops{flex:0 0 auto;margin-left:auto}}
+
+/* 我的文件：文件名、设备名与选中文件提示在内容列换行，不撑宽移动视口。 */
+:is(#fileDevs,#inboxList,#sentList) .devtx, #fileSendBox .fs-chosen { min-width:0; overflow-wrap:anywhere; }
+#fileSendBox :is(.fs-from,.fs-to) { min-width:0; max-width:100%; }
