@@ -236,15 +236,18 @@ struct PurchasePanel: View {
                     selectedPlan = plan.id
                     if !signedIn { message = AccountActionError.notSignedIn.message }
                 } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
                         Image(systemName: selectedPlan == plan.id ? "largecircle.fill.circle" : "circle")
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text("\(plan.name) · ¥\(plan.priceText)").font(.body.weight(.medium))
                             Text(plan.detail).font(.footnote).foregroundStyle(.secondary)
                         }
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 44, alignment: .leading)
                     .panelCard(selected: selectedPlan == plan.id)
                     .contentShape(Rectangle())
                 }

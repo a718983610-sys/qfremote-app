@@ -68,6 +68,29 @@ AboutDeps _aboutDeps(QfPalette p) => AboutDeps(
     );
 
 void main() {
+  testWidgets('about detail pairs fit narrow large text', (tester) async {
+    _setView(tester, const Size(320, 640));
+    final p = QfPalette(QfThemeMode.dark);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: Builder(builder: (ctx) => Center(child: TextButton(
+          onPressed: () => showQfAboutDialog(ctx, _aboutDeps(p)),
+          child: const Text('打开关于大字号'),
+        ))),
+      ),
+    ))));
+    await tester.tap(find.text('打开关于大字号'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('当前版本'), findsOneWidget);
+    await tester.ensureVisible(find.text('服务器'));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+  });
+
   testWidgets('logout dialog stays reachable on short landscape at 2x text', (tester) async {
     _setView(tester, const Size(640, 260));
     var loggedOut = false;

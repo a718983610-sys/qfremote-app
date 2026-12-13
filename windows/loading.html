@@ -69,6 +69,13 @@
     .stage { padding:5px 0; }
     .skel .sk:nth-child(n+4) { display:none; }
   }
+  html { overflow-y:auto; }
+  body { height:auto; min-height:100%; overflow:visible; box-sizing:border-box; padding:16px; justify-content:flex-start; }
+  .col { width:min(320px,100%); min-width:0; flex:none; margin:auto; }
+  .stage .nm,.stage .st,.hint,.note,.slow,.timeout .d { min-width:0; overflow-wrap:anywhere; }
+  .timeout .acts { flex-wrap:wrap; }
+  .timeout button { min-height:36px; height:auto; padding-block:6px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  @media(max-width:360px) { .timeout .acts button { flex:1 1 100%; } }
 </style>
 </head>
 <body>

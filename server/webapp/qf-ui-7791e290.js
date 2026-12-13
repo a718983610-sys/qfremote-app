@@ -278,7 +278,7 @@ function _saveNavState() {
     drawerScroll: dr ? (dr.querySelector('.sidenav') || dr).scrollTop : 0,
     sideScroll: sb ? (sb.querySelector('.sidenav') || sb).scrollTop : 0,
     acctOpen: !!(am && am.classList.contains('open')),
-    focusNav: null, focusBox: null, focusKind: null
+    focusNav: null, focusBox: null, focusKind: null, focusDrawerClose: !!(dr && dr.querySelector('[data-close-drawer]') === document.activeElement)
   };
   const ae = document.activeElement;
   const box = ae && ae.closest && ae.closest('#drawer, #acctMenu, #sidebar, #bnav');
@@ -297,6 +297,7 @@ function _restoreNavState(keep) {
   const drNav = dr && dr.querySelector('.sidenav'); if (drNav) drNav.scrollTop = keep.drawerScroll; else if (dr) dr.scrollTop = keep.drawerScroll;
   const sbNav = sb && sb.querySelector('.sidenav'); if (sbNav) sbNav.scrollTop = keep.sideScroll; else if (sb) sb.scrollTop = keep.sideScroll;
   if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
+  if (keep.focusDrawerClose && drawerOpen && !_modalStack.length) { const btn = dr && dr.querySelector('[data-close-drawer]'); if (btn) btn.focus({ preventScroll: true }); }
   if (!_modalStack.length && keep.focusBox && (keep.focusKind || keep.focusNav)) {
     const box = $(keep.focusBox);
     const tgt = box && (keep.focusKind ? box.querySelector(keep.focusKind) :

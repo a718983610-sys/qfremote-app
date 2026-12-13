@@ -64,6 +64,18 @@
     .acts { margin-top:12px; gap:8px; }
     .btn { padding:0 16px; }
   }
+  /* A state card must remain reachable when display scaling reduces the viewport. */
+  html { overflow-y:auto; }
+  body { height:auto; min-height:100%; overflow:visible; box-sizing:border-box; padding:16px; justify-content:flex-start; }
+  .card { width:min(400px,100%); flex:none; margin:auto; min-width:0; }
+  .title,.desc,.count,.foot,.kv .v { overflow-wrap:anywhere; }
+  .acts { max-width:100%; }
+  .btn { min-height:36px; height:auto; max-width:100%; padding-block:6px; white-space:normal; overflow-wrap:anywhere; }
+  @media(max-width:420px) {
+    .card { padding:20px; }
+    .kv .r { flex-wrap:wrap; gap:4px 12px; }
+    .kv .v { text-align:left; }
+  }
 </style>
 </head>
 <body>

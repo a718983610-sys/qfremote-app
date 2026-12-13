@@ -70,6 +70,16 @@
     .card, details.fp { padding-inline:14px; }
     .meta .mrow { gap:12px; }
   }
+  .acct,.guide,.err,.out,.meta .mv { overflow-wrap:anywhere; }
+  .meta .mv { overflow:visible; }
+  .btn { min-height:40px; height:auto; padding:8px 12px; box-sizing:border-box; white-space:normal; overflow-wrap:anywhere; }
+  .link { max-width:100%; box-sizing:border-box; white-space:normal; overflow-wrap:anywhere; }
+  @media(max-width:420px) {
+    .wrap { padding:16px; }
+    .card,details.fp { padding:16px; }
+    .meta .mrow { flex-wrap:wrap; gap:4px 12px; }
+    .meta .mv { text-align:left; }
+  }
 </style>
 </head>
 <body>
