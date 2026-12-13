@@ -15,7 +15,12 @@
     `production`（已配必需审核人 + 仅 main/3.0 分支策略）。人工批准部署后
     才取得到环境 Secret 签名，签后安装包作为 artifact 上传。
 - 三层签名步骤共用 `.github/actions/windows-signed-build`，每层签后
-  `osslsigncode verify`，失败即红；RFC3161 时间戳。
+  `osslsigncode verify -CAfile <签名者证书>`（自签名链不受系统信任，
+  以签名者证书为锚验完整性），失败即红；RFC3161 时间戳。
+- 打包画像检查（win-package-check）只在未签名推送 CI 跑：签名后的
+  NSIS overlay 会让 7z 清单出现重复 Path 字段、检查器无法解析
+  （2026-12-13 临时证书实测）。签名任务的门是 release-gate
+  （在全签产物上跑）+ 三层 verify。
 
 ## 站长录入正式证书（验通临时模式之后）
 
