@@ -14,7 +14,8 @@ public enum ActivityAvailability: Equatable {
         var calendar = Calendar(identifier: .gregorian)
         guard let zone = TimeZone(secondsFromGMT: 8 * 3600) else { return .notVerified }
         calendar.timeZone = zone
-        guard let deadline = calendar.date(from: DateComponents(year: 2030, month: 1, day: 1)) else { return .notVerified }
+        // January 1 is inclusive in Beijing; close only at the start of January 2.
+        guard let deadline = calendar.date(from: DateComponents(year: 2030, month: 1, day: 2)) else { return .notVerified }
         guard now < deadline else { return .ended }
         if serverOpen == true { return .open }
         return .notVerified
