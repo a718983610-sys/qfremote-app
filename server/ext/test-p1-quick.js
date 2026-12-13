@@ -39,8 +39,8 @@ for (const key of ['app.js', 'qf-ui.js']) {
 }
 const app = read('server/webapp/' + assets.files['app.js']);
 check('change-password explicit entry', app.includes('暂无自助改密入口') && !app.includes('当前可在软件端修改'));
-check('bell goes forum', app.includes("$('#bellBtn').addEventListener('click', () => navigate('forum'))"));
-check('search aliases', app.includes('ALIAS') && app.includes("'改密': 'profile'"));
+check('bell goes forum', app.includes("forumBoard = 'announcements'; navigate('forum'"));
+check('search aliases', app.includes('initTopSearch') && app.includes('routeMeta(r).kw'));
 check('support AI disclosure user-facing', app.includes('第三方 AI 服务（智谱）生成回复'));
 check('delete-account honest modal', app.includes('删除账户为不可恢复操作'));
 
