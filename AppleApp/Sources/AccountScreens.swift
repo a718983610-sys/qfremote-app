@@ -120,6 +120,19 @@ struct LifecyclePanel: View {
     }
 }
 
+/// 普通与 Pro 权益对比（四端口径，与网页/Windows/Android 定稿文案一致；只读说明，不受理购买）。
+struct MembershipComparisonPanel: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("普通与 Pro 权益对比").font(.headline)
+            Text("普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。")
+            Text("Pro 会员：Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。")
+            Text("积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。")
+            Text("计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。")
+        }.font(.footnote)
+    }
+}
+
 struct ActivityMembershipPanel: View {
     @EnvironmentObject private var model: AccountPresentation
     var body: some View {

@@ -206,4 +206,23 @@ function earnView(rec, deviceKey, nowMs, sharedDevices) {
   };
 }
 
-module.exports = { MAX_DELTA_SEC, MAX_GAP_SEC, shanghaiDayKey, dayDiff, daysUsedFrom, formatDisplayText, newRecord, applyHeartbeat, computeMe, DAILY_CAP, ensureEarn, earnHeartbeat, earnCheckin, earnSpend, earnView };
+// 2000 积分换 7 天 Pro 限兑（D01-D09 裁决细则）：每月限 1 次、每年限 12 次。
+// 按上海时区自然月/年统计流水中 Pro 兑换支出（note 含「Pro」且 delta=-2000）。
+function proPointsRedeemGate(rec, nowMs) {
+  const e = rec && rec.earn;
+  const ledger = (e && Array.isArray(e.ledger)) ? e.ledger : [];
+  const monthKey = shanghaiDayKey(nowMs).slice(0, 7);
+  const yearKey = monthKey.slice(0, 4);
+  let month = 0, year = 0;
+  for (const x of ledger) {
+    if (!x || x.kind !== 'spend' || x.delta !== -2000 || !String(x.note || '').includes('Pro')) continue;
+    const k = shanghaiDayKey(x.at);
+    if (k.slice(0, 4) === yearKey) year++;
+    if (k.slice(0, 7) === monthKey) month++;
+  }
+  if (month >= 1) return { ok: false, code: 'PRO_POINTS_MONTHLY_LIMIT', msg: '2000 积分兑换 7 天 Pro 每月限兑 1 次，本月已兑换。', month, year };
+  if (year >= 12) return { ok: false, code: 'PRO_POINTS_YEARLY_LIMIT', msg: '2000 积分兑换 7 天 Pro 每年限兑 12 次，今年已达上限。', month, year };
+  return { ok: true, month, year };
+}
+
+module.exports = { MAX_DELTA_SEC, MAX_GAP_SEC, shanghaiDayKey, dayDiff, daysUsedFrom, formatDisplayText, newRecord, applyHeartbeat, computeMe, DAILY_CAP, ensureEarn, earnHeartbeat, earnCheckin, earnSpend, earnView, proPointsRedeemGate };

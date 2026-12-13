@@ -31,6 +31,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const pointsCore = require('./points-core');
+let growthCore = null;
+try { growthCore = require('./growth-core'); } catch (e) { try { growthCore = require('../ext-svc/growth-core'); } catch (e2) {} }
 const { settleWelfare } = require('./points-welfare-settlement');
 const { adminPageHtml } = require('./page');
 // ===== 许可核心（阶段 C-2）：单一数据源 /opt/qfremote-license/，本进程为唯一写者 =====
@@ -3426,6 +3428,8 @@ const server = http.createServer(async (req, res) => {
         const now2 = Date.now(); const username2 = auth.user;
         let rec2 = pointsData.users[username2];
         if (!rec2) { rec2 = pointsCore.newRecord(now2); pointsData.users[username2] = rec2; }
+        const gate = pointsCore.proPointsRedeemGate(rec2, now2);
+        if (!gate.ok) return sendJson(res, 200, gate);
         const spent = pointsCore.earnSpend(rec2, cost, '福利兑换 QFRemote Pro 7日', now2);
         if (!spent.ok) return sendJson(res, 200, spent);
         try { savePoints(); } catch (e) { rec2.earn.balance += cost; return sendJson(res, 503, { ok: false, code: 'WELFARE_UNAVAILABLE', msg: '积分账本暂不可用，未扣分。' }); }
@@ -3465,6 +3469,20 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!auth) { res.writeHead(302, { Location: '/?return=/points/welfare', 'Cache-Control': 'no-store' }); return res.end(); }
       return sendHtml(res, 200, welfarePageHtml());
+    }
+    // ===== 邀请活动（普通邀新+星耀创始者，站长 2026-12-06 亲令）=====
+    // 活动期间专门入口存在、结束自动关闭；绕过入口直达一律「活动已结束」。
+    // 实际开始绑定正式上线授权：QF_GROWTH_LAUNCHED=1 才开放，默认不开放、
+    // 不累计未批准奖励。截止 2030-01-01（含当天，北京时间）。
+    if (req.method === 'GET' && (p === '/growth/api/activity' || p === '/growth/activity')) {
+      const st = growthCore
+        ? growthCore.activityState(Date.now(), { launched: process.env.QF_GROWTH_LAUNCHED === '1' })
+        : { state: 'not_launched', entranceVisible: false, directAccessText: '活动已结束', endInclusive: '2030-01-01', automaticExtension: false };
+      if (p === '/growth/api/activity') return sendJson(res, 200, Object.assign({ ok: true }, st));
+      const body = st.state === 'open'
+        ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01。</p>'
+        : '<h1>活动已结束</h1>';
+      return sendHtml(res, 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
     }
 
     // ===== 一次性令牌换本站会话 =====
@@ -3925,6 +3943,10 @@ const server = http.createServer(async (req, res) => {
         const username = String(body.username || '').trim();
         if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, msg: '账号格式不正确，请检查后重试。' });
         const action = p.replace('/admin/api/', '');
+        // 管理员不能封/冻结自己（详版 W-058）：自封会把站长管理通道一并锁死。
+        if ((action === 'ban' || action === 'freeze') && username.toLowerCase() === String(auth.user || '').toLowerCase()) {
+          return sendJson(res, 400, { ok: false, code: 'SELF_BAN_FORBIDDEN', msg: '不能封禁或冻结自己的账号。' });
+        }
         if (action === 'rename') {
           const newName = String(body.newName || '').trim();
           if (!ACCOUNT_RE.test(newName)) return sendJson(res, 400, { ok: false, msg: '新账号名格式不正确，请检查后重试。' });
