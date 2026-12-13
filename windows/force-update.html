@@ -66,6 +66,25 @@
   .foot { margin-top:auto; padding:0 24px 16px; text-align:center;
     font-size:12px; line-height:1.6; color:var(--text-2); }
 
+  /* Preserve the normal window layout; short/high-DPI viewports scroll as a whole. */
+  .tt { min-width:0; overflow-wrap:anywhere; }
+  .vrow { flex-wrap:wrap; overflow-wrap:anywhere; }
+  .notes, .res, .foot { overflow-wrap:anywhere; }
+  .btn, .btn2 { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  @media(max-height:440px) {
+    html { overflow-y:auto; }
+    body { height:auto; min-height:100%; overflow:visible; }
+    .card { flex:none; overflow:visible; }
+    .notes { max-height:none; overflow:visible; }
+    .foot { margin-top:16px; }
+  }
+  @media(max-width:420px) {
+    .head { padding:16px 12px 0; }
+    .tt { margin-left:12px; }
+    .card { margin:12px 12px 0; padding:12px; }
+    .bar, .res { margin-left:12px; margin-right:12px; }
+    .act, .act2, .foot { padding-left:12px; padding-right:12px; }
+  }
 </style>
 </head>
 <body>

@@ -18,6 +18,7 @@ Future<void> confirmAndLogout(
   final ok = await showQfDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       backgroundColor: p.cardColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusLg)),
       title: Text('退出账号',
