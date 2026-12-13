@@ -155,9 +155,9 @@
       <div class="dmeta" id="dMeta"></div>
       <div class="metrics" id="metrics"></div>
       <div class="actions">
-        <button class="btn-primary" id="actConnect">连接</button>
-        <button class="btn-secondary" id="actFiles">文件管理</button>
-        <button class="btn-secondary" id="actTerminal">终端</button>
+        <button class="btn-primary" id="actConnect" disabled>连接</button>
+        <button class="btn-secondary" id="actFiles" disabled>文件管理</button>
+        <button class="btn-secondary" id="actTerminal" disabled>终端</button>
       </div>
       <div class="offnote" id="offNote">这台设备当前不在线，上线后即可连接。</div>
       <!-- 缺数据说明（C §4：无数据源的字段显示 —，不编假数字）：页面探针耗时 / 码率 / 编码 /
@@ -245,6 +245,11 @@
   // 140ms 后再摘 show/leaving（display:none）；reduced-motion 下立即隐藏。
   // 未显示时直接返回；已在退出中时不重复排队。
   function hideDetailWithExit() {
+    // 退出动画可以保留，旧设备信息和操作不等动画结束。
+    els.dName.textContent = els.dName.title = els.dMeta.textContent = '';
+    els.metrics.replaceChildren();
+    els.offNote.classList.remove('show');
+    els.actConnect.disabled = els.actFiles.disabled = els.actTerminal.disabled = true;
     if (!els.detail.classList.contains('show')) return;
     if (detailHideTimer !== null) return;
     els.detail.classList.add('leaving');
@@ -359,8 +364,31 @@
     }
   }
 
+  // 仅完整、计数一致且设备标识唯一的清单才能显示空态或开放操作。
+  function validList(value) {
+    if (!value || value.incomplete || !Array.isArray(value.groups)) return false;
+    const ids = new Set();
+    let online = 0;
+    for (const group of value.groups) {
+      if (!group || !Array.isArray(group.devices)) return false;
+      for (const d of group.devices) {
+        if (!d || typeof d.id !== 'string' || !d.id.trim() || ids.has(d.id) ||
+            typeof d.online !== 'boolean' ||
+            (d.status != null && !(d.online ? d.status === 'online' : ['offline', 'connecting'].includes(d.status)))) return false;
+        ids.add(d.id);
+        if (d.online) online++;
+      }
+    }
+    return ids.size === value.total && online === value.onlineCount;
+  }
+
   async function load() {
     const seq = ++loadSeq;
+    // 保留同一页面的选择意向，但刷新期间 model 不可供任何入口使用。
+    model = null;
+    els.count.textContent = '';
+    hideDetailWithExit();
+    if (document.activeElement === els.retryBtn) document.getElementById('refreshBtn').focus();
     hideState();
     els.groups.innerHTML = '';
     els.skel.classList.add('show');
@@ -369,11 +397,11 @@
     try { res = await qfDevices.list(); } catch (e) { res = null; }
     if (seq !== loadSeq) return; // 已被更新的 load()/clear 废止，不覆盖新态
     els.skel.classList.remove('show');
-    if (!res || !res.ok || !res.model) {
+    if (!res || res.ok !== true || res.error || !validList(res.model)) {
       // r12②：未登录不是读取失败——登录交接时任何误触发的 load() 都只
       // 清模型藏状态、不画报错；登录落点重刷时再正常读。
       if (res && res.reason === 'not-logged-in') { selectedId = ''; model = null; render(); hideState(); return; }
-      model = null; render(); hideState();
+      selectedId = ''; model = null; render(); hideState();
       showState('没能读取到设备列表', '可能是网络暂时不通，或登录状态已失效。请检查网络后重试；若刚退出过登录，请先回到控制台重新登录。', true);
       return;
     }
@@ -410,6 +438,8 @@
     load().catch(() => {
       showState('设备页没有准备好', '请点「重新读取」再试一次；若反复出现，请重启软件。', true);
     });
+  } else {
+    showState('设备页没有准备好', '请重新打开设备页；若反复出现，请重启软件。', false);
   }
 </script>
 </body>

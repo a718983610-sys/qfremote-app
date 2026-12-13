@@ -195,6 +195,16 @@ const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !
   ok('I4_parseMe_custom_max', customMax && customMax.slotsPcMax === 3 && customMax.slotsMobileMax === 2);
   const pro = lic.parseMe({ ok: true, slots: { pc: 5, pcMax: null, mobile: 4, mobileMax: null } });
   ok('I5_parseMe_pro_unlimited_null', pro && pro.slotsPcMax === null && pro.slotsMobileMax === null);
+  ok('I6_display_no_invented_defaults', dflt.slotSummary === '—' && dflt.webStatusText === '—' &&
+    lic.licenseRemainText(dflt, Date.now()) === '—');
+  ok('I7_display_explicit_zero_and_unlimited', full.slotSummary === '电脑 1 / 2 · 移动设备 0 / 1' &&
+    pro.slotSummary === '电脑 5 / 不限 · 移动设备 4 / 不限');
+  const bare = { ok:true, planName:'QFRemote 试用套餐', trialExpiresMs:86400001 };
+  ok('I8_trial_requires_known_status', lic.trialBarText(lic.parseMe(bare), 1) === null &&
+    lic.trialBarText(lic.parseMe({...bare, webEnabled:false, entitlement:{proActive:true}}), 1) === null &&
+    lic.trialBarText(lic.parseMe({...bare, webEnabled:false}), 1) === '免费试用中 · 剩余 1 天 0 小时');
+  ok('I9_reject_contradictory_slots', lic.parseMe({ok:true, slots:{pcUsed:1,pc:2,pcMax:2,mobile:0,mobileMax:2}}).slotSummary === '—' &&
+    lic.parseMe({ok:true, entitlement:{proActive:false}, slots:{pc:1,pcMax:null,mobile:0,mobileMax:null}}).slotSummary === '—');
 }
 
 // ---------- J. licenseRemainText（serverRemainText 优先＋各兜底分支） ----------

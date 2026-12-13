@@ -79,6 +79,17 @@ async function probeCase() {
   const p3 = D.probeNodes('wss://h:8443/control.ashx', 1000);
   FakeWS.last.onerror();
   ok('C4_probe_error_null', (await p3) === null);
+  for (const [name, payload, incomplete] of [
+    ['missing', {}, true], ['rejected', {ok:false,nodes:{}}, true],
+    ['invalid_ok', {ok:'false',nodes:{}}, true], ['error', {error:'offline',nodes:{}}, true], ['wrong_action',{action:'error',nodes:{}},true],
+    ['wrong_group_type', {nodes:{a:{}}}, true], ['array', {nodes:[]}, true],
+    ['missing_id', {nodes:{a:[{name:'bad'}]}}, true], ['empty', {nodes:{}}, false]
+  ]) {
+    const pending = D.probeNodes('wss://h:8443/control.ashx', 1000);
+    FakeWS.last.onmessage({data:JSON.stringify({responseid:D.PROBE_RESPONSE_ID,...payload})});
+    const reply = await pending;
+    ok('C5_' + name, !!reply && !!D.normalizeNodes(reply.nodes, reply.meshes).incomplete === incomplete);
+  }
   delete global.WebSocket;
 }
 

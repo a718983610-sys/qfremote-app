@@ -42,6 +42,9 @@
     border-bottom:1px solid var(--line); }
   .keys .kr:last-child { border-bottom:none; }
   .keys .kk { color:var(--text-2); }
+  #updSettingsStatus:not(:empty) { padding-block:8px; line-height:1.5; }
+  #updSettingsRetry[hidden] { display:none; }
+  .keys label.kr:has(input:disabled) { cursor:default !important; color:var(--text-2); }
   .keys .kv { font-weight:600; font-variant-numeric: tabular-nums; color:var(--text-1); }
   body {
     background: var(--bg);
@@ -225,9 +228,11 @@
 
   <div class="keys">
     <div class="kr"><span class="kk" style="line-height:1.65;">更新规则：使用中发现新版本只提醒、不打断；下次打开软件时，先完成更新安装再进入。如打开时无法连接服务器，照常放行使用。</span></div>
-    <label class="kr" style="cursor:pointer;"><input type="checkbox" id="updAutoChk" style="margin-right:6px;">自动检查更新（关后只在点「检查更新」时检查）</label>
-    <label class="kr" style="cursor:pointer;"><input type="checkbox" id="updAskChk" style="margin-right:6px;">下载更新前先问我（点下载后须再点一次确认）</label>
+    <label class="kr" style="cursor:pointer;"><input type="checkbox" id="updAutoChk" disabled style="margin-right:6px;">自动检查更新（关后只在点「检查更新」时检查）</label>
+    <label class="kr" style="cursor:pointer;"><input type="checkbox" id="updAskChk" disabled style="margin-right:6px;">下载更新前先问我（点下载后须再点一次确认）</label>
     <div class="kr"><span class="kk">安装方式</span><span class="kv" id="updMode">—</span></div>
+    <div id="updSettingsStatus" role="status" class="kk"></div>
+    <button type="button" class="linkbtn" id="updSettingsRetry" hidden>重新读取更新设置</button>
   </div>
 
   <div class="keys">
@@ -412,21 +417,72 @@
   openBtn.addEventListener('click', () => qfAbout.openInstaller());
 
   // D-05：更新设置（总开关＋下载前先问）与安装方式。
-  async function refreshUpdateSettings() {
+  const updateControls = {
+    enabled: document.getElementById('updAutoChk'),
+    askBeforeDownload: document.getElementById('updAskChk')
+  };
+  const updSettingsStatus = document.getElementById('updSettingsStatus');
+  const updSettingsRetry = document.getElementById('updSettingsRetry');
+  const settingsReply = r => r && typeof r === 'object' && !Array.isArray(r) &&
+    !r.error && (r.ok === undefined || r.ok === true);
+  const validSettings = r => settingsReply(r) &&
+    Object.keys(updateControls).every(k => typeof r[k] === 'boolean');
+  async function boundedSettingsReply(call) {
+    let timer;
     try {
-      const r = await qfAbout.getUpdateSettings();
-      if (!r) return;
-      document.getElementById('updAutoChk').checked = !!(r.settings && r.settings.enabled !== false);
-      document.getElementById('updAskChk').checked = !!(r.settings && r.settings.askBeforeDownload);
-      document.getElementById('updMode').textContent = r.installMode === 'portable' ? '便携版（只提示＋下 ZIP，不自动安装）' : '安装版';
-    } catch (e) { /* ignore */ }
+      return await Promise.race([call, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('settings timeout')), 8000);
+      })]);
+    } finally { clearTimeout(timer); }
   }
-  document.getElementById('updAutoChk').addEventListener('change', async (e) => {
-    try { await qfAbout.setUpdateSettings({ enabled: e.target.checked }); } catch (err) { refreshUpdateSettings(); }
-  });
-  document.getElementById('updAskChk').addEventListener('change', async (e) => {
-    try { await qfAbout.setUpdateSettings({ askBeforeDownload: e.target.checked }); } catch (err) { refreshUpdateSettings(); }
-  });
+  let updatingSettings = false;
+  async function refreshUpdateSettings(key, wanted) {
+    if (updatingSettings) return;
+    updatingSettings = true;
+    const previousFocus = document.activeElement;
+    updSettingsRetry.hidden = true;
+    updSettingsStatus.textContent = key ? '正在核对本机设置…' : '正在读取更新设置…';
+    for (const control of Object.values(updateControls)) {
+      control.disabled = true;
+      control.checked = false;
+      control.indeterminate = true;
+    }
+    const mode = document.getElementById('updMode');
+    mode.textContent = '—';
+    try {
+      // 写入返回值只反映本次调用。只展示随后重新读取的运行时值，不承诺落盘。
+      let receipt;
+      if (key) {
+        try { receipt = await boundedSettingsReply(qfAbout.setUpdateSettings({ [key]: wanted })); }
+        catch (e) { /* 写失败仍读取当前值，不自动重放写入 */ }
+      }
+      const r = await boundedSettingsReply(qfAbout.getUpdateSettings());
+      const values = r && r.settings;
+      if (!settingsReply(r) || !validSettings(values)) throw Error('settings unavailable');
+      const writable = typeof qfAbout.setUpdateSettings === 'function';
+      mode.textContent = r.installMode === 'portable' ? '便携版（只提示＋下 ZIP，不自动安装）' :
+        (r.installMode === 'installed' ? '安装版' : '—');
+      for (const [k, control] of Object.entries(updateControls)) {
+        control.checked = values[k];
+        control.indeterminate = false;
+        control.disabled = !writable;
+      }
+      const matches = validSettings(receipt) && receipt[key] === wanted && values[key] === wanted;
+      updSettingsStatus.textContent = !writable ? '此版本仅能查看，未接入更新设置修改。' :
+        !key ? '' : matches ? '已核对本次运行的设置。' : '变更未确认，当前显示重新读取的设置。';
+      if (writable && document.activeElement === document.body) {
+        if (previousFocus === updSettingsRetry) updateControls.enabled.focus();
+        else if (previousFocus === updateControls[key]) previousFocus.focus();
+      }
+    } catch (e) {
+      updSettingsStatus.textContent = key ? '变更未确认，暂时无法读取更新设置。' : '暂时无法读取更新设置。';
+      updSettingsRetry.hidden = false;
+    } finally { updatingSettings = false; }
+  }
+  for (const [key, control] of Object.entries(updateControls)) {
+    control.addEventListener('change', () => refreshUpdateSettings(key, control.checked));
+  }
+  updSettingsRetry.addEventListener('click', () => refreshUpdateSettings());
   refreshUpdateSettings();
 
   // ---------- 使用时长与积分（v2.2.0，取不到显示「—」不报错） ----------
@@ -460,9 +516,10 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
   document.getElementById('licDiagBtn').addEventListener('click', () => document.getElementById('copyDiag').click());
-  function renderLicense(me) {
-    if (!me) {
-      licErr.style.display = '';
+  function renderLicense(me, loading = false) {
+    if (!me || typeof me.username !== 'string' || !me.username.trim() ||
+        typeof me.displayStatus !== 'string' || !me.displayStatus.trim()) {
+      licErr.style.display = loading ? 'none' : '';
       document.getElementById('licPlan').textContent = '—';
       document.getElementById('licStatus').textContent = '—';
       document.getElementById('licKey').textContent = '—';
@@ -471,7 +528,8 @@
       document.getElementById('licSlots').textContent = '—';
       document.getElementById('licWeb').textContent = '—';
       document.getElementById('licTrial').style.display = 'none';
-      applyLicenseEntryMode('inactive');
+      document.getElementById('licTrialText').textContent = '';
+      if (!loading) applyLicenseEntryMode('inactive');
       return;
     }
     licErr.style.display = 'none';
@@ -481,9 +539,10 @@
     document.getElementById('licKey').textContent = me.maskedKey || '—';
     document.getElementById('licRemain').textContent = me.remainText || '—';
     // 有效期：keyExpiresMs 为真实接口字段（/license/api/me），无则 —；本地时区 YYYY-MM-DD HH:mm
-    document.getElementById('licExpire').textContent = (me.keyExpiresMs != null) ? fmtDT(me.keyExpiresMs) : '—';
-    document.getElementById('licSlots').textContent = '电脑 ' + (me.slotsPc || 0) + ' / ' + (me.slotsPcMax === null ? '不限' : (me.slotsPcMax != null ? me.slotsPcMax : 2)) + ' · 手机 ' + (me.slotsMobile || 0) + ' / ' + (me.slotsMobileMax === null ? '不限' : (me.slotsMobileMax != null ? me.slotsMobileMax : 2));
-    document.getElementById('licWeb').textContent = me.webEnabled ? '已开通' : '未开通（真实付费购买后开通）';
+    document.getElementById('licExpire').textContent = Number.isSafeInteger(me.keyExpiresMs) &&
+      me.keyExpiresMs > 0 && Number.isFinite(new Date(me.keyExpiresMs).getTime()) ? fmtDT(me.keyExpiresMs) : '—';
+    document.getElementById('licSlots').textContent = me.slotSummary || '—';
+    document.getElementById('licWeb').textContent = me.webStatusText || '—';
     const trial = document.getElementById('licTrial');
     if (me.trialText) { document.getElementById('licTrialText').textContent = me.trialText; trial.style.display = ''; }
     else trial.style.display = 'none';
@@ -517,8 +576,8 @@
   let licenseRequest = 0;
   async function loadLicense() {
     hideInviteActivity();
-    if (!qfAbout.getLicense) return;
     const request = ++licenseRequest;
+    renderLicense(null, true);
     licRefresh.disabled = true;
     try {
       const me = await qfAbout.getLicense();

@@ -48,6 +48,22 @@ function parseDecision(v) {
   };
 }
 
+// 关于页只展示本次 /me 明确给出的事实。保留原数值字段的兼容性默认值，
+// 不把这些默认值当作读取成功。新旧使用量别名同时出现时必须一致。
+function slotSummary(slots, entitlement) {
+  const valid = n => Number.isSafeInteger(n) && n >= 0;
+  function pair(k) {
+    const used = slots[k + 'Used'] === undefined ? slots[k] : slots[k + 'Used'];
+    if (!valid(used) || (slots[k] !== undefined && slots[k] !== used)) return null;
+    const max = slots[k + 'Max'];
+    if (max === null && entitlement && entitlement.proActive === false) return null;
+    if (max !== null && !valid(max)) return null;
+    return used + ' / ' + (max === null ? '不限' : max);
+  }
+  const pc = pair('pc'), mobile = pair('mobile');
+  return pc && mobile ? '电脑 ' + pc + ' · 移动设备 ' + mobile : '—';
+}
+
 // ---------- /license/api/me 本人许可概览 ----------
 function parseMe(v) {
   const root = asObj(v);
@@ -61,6 +77,11 @@ function parseMe(v) {
     planName: asStr(root.planName),
     maskedKey: asStr(root.maskedKey),
     displayStatus: asStr(root.displayStatus),
+    slotSummary: slotSummary(slots, root.entitlement),
+    // 旧服务的 webEnabled 仅表示付费普通标记，不能据此要求有效 Pro 再购买。
+    webStatusText: root.webEnabled === true ? '已开通' : root.webEnabled !== false ? '—' :
+      (root.entitlement && root.entitlement.proActive === true ? 'Pro 有效，网页授权待核实' : '未开通'),
+    trialWebUnknown: typeof root.webEnabled !== 'boolean' || !!(root.entitlement && root.entitlement.proActive === true),
     slotsPc: slot(slots.pc),
     slotsMobile: slot(slots.mobile),
     slotsPcMax: slotMax(slots.pcMax, 2),
@@ -111,7 +132,7 @@ function trialBarText(me, nowMs) {
   if (!me) return null;
   const exp = me.trialExpiresMs;
   if (exp == null || exp <= nowMs) return null;
-  if (me.webEnabled) return null;
+  if (me.webEnabled || me.trialWebUnknown) return null;
   if (me.planName !== 'QFRemote 试用套餐') return null;
   return '免费试用中 · 剩余 ' + formatRemainMs(exp - nowMs);
 }
@@ -123,7 +144,9 @@ const TIMED_PLAN_HOURS = { d1: 24, d7: 168, d30: 720 };
 function licenseRemainText(me, nowMs) {
   if (!me) return '—';
   if (typeof me.serverRemainText === 'string' && me.serverRemainText) return me.serverRemainText;
-  if (me.keyExpiresMs != null) return formatRemainMs(me.keyExpiresMs - nowMs);
+  if (me.keyExpiresMs != null) return Number.isSafeInteger(me.keyExpiresMs) &&
+    me.keyExpiresMs > 0 && Number.isFinite(new Date(me.keyExpiresMs).getTime())
+    ? formatRemainMs(me.keyExpiresMs - nowMs) : '—';
   if (me.planName === 'QFRemote 试用套餐' && me.trialExpiresMs != null) {
     return formatRemainMs(me.trialExpiresMs - nowMs);
   }
@@ -144,7 +167,7 @@ function licenseRemainText(me, nowMs) {
     if (h != null) return '未激活（自激活起 ' + h + ' 小时有效）';
     return '未激活';
   }
-  return '长期有效';
+  return me.keyPlan === 'permanent' && me.keyLifecycle === 'activated' ? '长期有效' : '—';
 }
 
 // 许可入口分流（决策 #49）：permanent=已激活永久、timed=已激活按天、

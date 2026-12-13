@@ -61,6 +61,50 @@ void main() {
     await server.close(force: true);
   });
 
+  group('HttpStreamTransport：非下载回执', () {
+    test('网络错误、畸形列表和错节点回包不能冒充空列表', () async {
+      final api = HttpStreamTransport(baseUrl: baseUrl);
+      handler = (r) => respond(r, 500, utf8Bytes('{"ok":true,"files":[]}'));
+      await expectLater(api.sent(), throwsA(isA<StreamApiException>()));
+      for (final reply in [
+        '{"ok":true}',
+        '{"ok":true,"files":null}',
+        '{"ok":true,"files":[{}]}',
+        '{"ok":true,"files":[{"id":"a","size":1,"toNode":"B","status":"staged"}]}',
+      ]) {
+        handler = (r) => respond(r, 200, utf8Bytes(reply));
+        await expectLater(api.inbox(node: 'A'), throwsA(isA<StreamApiException>()));
+      }
+      handler = (r) => respond(r, 200, utf8Bytes('{"ok":true,"files":[]}'));
+      expect(await api.inbox(node: 'A'), isEmpty);
+      expect(await api.sent(), isEmpty);
+      await expectLater(api.audit(), throwsA(isA<StreamApiException>()));
+      await expectLater(api.missing(transferId: 't'), throwsA(isA<StreamApiException>()));
+    });
+
+    test('缺失、错标识、未送达、非 200 不算成功；真实送达才接受', () async {
+      final api = HttpStreamTransport(baseUrl: baseUrl);
+      for (final reply in [
+        '{"ok":true}',
+        '{"ok":true,"id":"other","status":"delivered"}',
+        '{"ok":true,"id":"a","status":"staged"}',
+      ]) {
+        handler = (r) => respond(r, 200, utf8Bytes(reply));
+        await expectLater(api.ack(stagedId: 'a'), throwsA(isA<StreamApiException>()));
+      }
+      final good = utf8Bytes('{"ok":true,"id":"a","status":"delivered"}');
+      handler = (r) => respond(r, 502, good);
+      await expectLater(api.ack(stagedId: 'a'), throwsA(isA<StreamApiException>()));
+      handler = (r) => respond(r, 200, good);
+      await api.ack(stagedId: 'a');
+      expect((await api.commit(transferId: 't')).isStaged, isFalse);
+      handler = (r) => respond(r, 200, utf8Bytes(
+        '{"ok":true,"transferId":"t","stagedId":"a","size":4,"expiresAt":1234}',
+      ));
+      expect((await api.commit(transferId: 't')).isStaged, isTrue);
+    });
+  });
+
   group('HttpStreamTransport.download', () {
     test('500 错误体不当作文件字节返回', () async {
       handler = (req) async => respond(

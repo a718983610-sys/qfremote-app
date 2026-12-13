@@ -3955,8 +3955,10 @@ function mountFileSend(container, opts) {
     } catch (e) {
       outcome = '发送失败，可重试。';
       out.innerHTML = `<div class="note err m-0">${esc((e && e.message) || '发送失败，请稍后再试。')}</div>`;
+    } finally {
+      fileTaskEnd();
     }
-    fileTaskEnd();
+    if (stale()) return;
     cancelBtn.hidden = true;
     /* 终态文案保留，不再被通用说明覆盖（原实现成功/失败后 note 一律重置，用户看不出任务结果）。 */
     note.textContent = outcome || '文件将暂存于服务器（最长 24 小时），目标设备在「我的文件 · 待接收」中下载后即完成送达。';
@@ -3965,36 +3967,56 @@ function mountFileSend(container, opts) {
   };
 }
 let inboxSeq = 0, sentSeq = 0;
-async function loadInboxList(root, seq) {
-  const mySeq = ++inboxSeq;
+async function loadInboxList(root, seq, { force = false } = {}) {
   const box = $('#inboxList', root); if (!box) return;
-  // X-09：多步异步加载器的世代守卫——晚到回包不得写已离场的 DOM。
-  const stale = () => mySeq !== inboxSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
-  const nm = await fetchNodeMap();
+  const mySeq = ++inboxSeq, gen = S.sessGen;
+  // Late responses must not paint another page or account.
+  const stale = () => gen !== S.sessGen || mySeq !== inboxSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
+  box.innerHTML = '<div role="status" class="skel sk-h52" aria-label="正在查询待接收文件"></div>';
+  const [nm, stats] = await Promise.all([
+    fetchNodeMap({ force }).catch(() => null),
+    force || !Array.isArray(S.stats?.devices)
+      ? api('/home/api/stats').then(r => r.ok === true && r.json?.ok === true ? r.json : null)
+      : S.stats,
+  ]);
   if (stale()) return;
-  const devs = (S.stats && S.stats.devices) || [];
-  const targets = devs.filter(d => nm.byName.has(d.name));
-  let all = [];
+  const devs = Array.isArray(stats?.devices) ? stats.devices : null;
+  const targets = (devs || []).filter(d => d && nm && nm.byName.has(d.name));
+  let incomplete = !devs || !nm || nm.lockStatus !== 'ok' || nm.lockPartial || targets.length !== devs.length;
+  const all = [];
+  const collect = (r, name, ctrl = false) => {
+    if (r.ok !== true || r.json?.ok !== true || !Array.isArray(r.json.files) ||
+        !r.json.files.every(f => f && typeof f.id === 'string' && f.id && typeof f.filename === 'string')) {
+      incomplete = true;
+      return;
+    }
+    all.push(...r.json.files.map(f => ({ ...f, _toName: name, _ctrl: ctrl })));
+  };
   for (const d of targets) {
     const r = await api('/license/api/files/inbox?node=' + encodeURIComponent(nm.byName.get(d.name)));
     if (stale()) return;
-    if (r.json && r.json.ok && Array.isArray(r.json.files)) all = all.concat(r.json.files.map(f => Object.assign({}, f, { _toName: d.name })));
+    collect(r, d.name);
   }
-  /* 2.4.0 发送到手机：ctrl 账号邮箱一并汇总（会话邀请＋发到本机的文件，#25 通道） */
+  /* 2.4.0 发送到手机：控制端邮箱也是独立来源，不把查询失败当作空箱。 */
   const ctrlR = await api('/license/api/files/inbox?node=' + encodeURIComponent(QF_CTRL_MAILBOX));
   if (stale()) return;
-  if (ctrlR.json && ctrlR.json.ok && Array.isArray(ctrlR.json.files)) all = all.concat(ctrlR.json.files.map(f => Object.assign({}, f, { _toName: '这台手机', _ctrl: true })));
-  if (!targets.length && !all.length) { box.innerHTML = QFComponents.render('empty-state',{title:'暂无可查询的设备', sub:'设备上线并取得节点标识后，待接收文件将显示在这里。'}); return; }
-  if (!all.length) { box.innerHTML = QFComponents.render('empty-state',{title:'暂无待接收文件', sub:'其他设备发送给您的文件将显示在这里（暂存 24 小时）。'}); return; }
-  box.innerHTML = all.map(f => {
-    const fromName = (f.fromNode && nm.byId.get(f.fromNode)) || (f.fromNode ? '其他设备' : '网页端');
+  collect(ctrlR, '这台手机', true);
+  if (!incomplete && !all.length) {
+    box.innerHTML = QFComponents.render('empty-state', {title:'暂无待接收文件', sub:'其他设备发送给您的文件将显示在这里（暂存 24 小时）。'});
+    return;
+  }
+  const notice = incomplete ? `<div class="note ${all.length ? 'warn' : 'err'}" role="status">${all.length ? '待接收列表不完整，以下只显示已确认的结果。' : '暂时无法确认待接收列表。'} <button type="button" class="btn sm grey" data-retry-inbox>重试</button></div>` : '';
+  box.innerHTML = notice + all.map(f => {
+    const fromName = (f.fromNode && nm?.byId.get(f.fromNode)) || (f.fromNode ? '其他设备' : '网页端');
     const inv = f._ctrl && !QF_INVITE_REJECTED.has(f.id) && /^qf-invite-([A-Za-z0-9_-]+)\.json$/.exec(f.filename || '');
     if (inv) {
-      const targetName = nm.byId.get(inv[1]) || '远程设备';
+      const targetName = nm?.byId.get(inv[1]) || '远程设备';
       return `<div class="dev"><span class="devic">${ic('phone')}</span><span class="devtx"><b>会话邀请：${esc(targetName)}</b><small>来自 ${esc(fromName)} · 发送到这台手机 · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-open-invite="${esc(f.id)}" data-inv-node="${esc(inv[1])}">打开会话</button></span></div>`;
     }
     return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 来自 ${esc(fromName)} · 接收到 ${esc(f._toName)} · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}">下载</button></span><div class="bar basis-full" data-dlbar="${esc(f.id)}" hidden><i style="width:0%"></i></div></div>`;
   }).join('');
+  const retry = $('[data-retry-inbox]', box);
+  if (retry) retry.onclick = () => loadInboxList(root, seq, { force: true });
   box.querySelectorAll('[data-open-invite]').forEach(btn => btn.onclick = async () => {
     const id = btn.getAttribute('data-open-invite'), nodeid = bareNodeId(btn.getAttribute('data-inv-node') || '');
     btn.disabled = true; btn.textContent = '校验中…';
@@ -4014,7 +4036,7 @@ async function loadInboxList(root, seq) {
     }
     btn.textContent = '打开中…';
     const kind = QF_SESSION_KIND[payload.vm] || payload.kind2 || (['desktop','terminal','files'].includes(payload.mode) ? payload.mode : 'desktop');
-    try { openSession(kind, { name: nm.byId.get(nodeid) || '', nodeid }); await api('/license/api/files/' + encodeURIComponent(id) + '/ack', { method: 'POST', json: {} }); }
+    try { openSession(kind, { name: nm?.byId.get(nodeid) || '', nodeid }); await api('/license/api/files/' + encodeURIComponent(id) + '/ack', { method: 'POST', json: {} }); }
     catch(e){ btn.disabled=false; btn.textContent='打开会话'; toast('邀请打开失败，已保留可重试。','err'); }
   });
   box.querySelectorAll('[data-dl]').forEach(btn => btn.onclick = async () => {
@@ -4022,35 +4044,45 @@ async function loadInboxList(root, seq) {
     const barEl = box.querySelector('[data-dlbar="' + CSS.escape(id) + '"]');
     btn.disabled = true; btn.textContent = '下载中… 0%';
     if (barEl) { barEl.hidden = false; }
+    const current = () => !stale() && box.contains(btn);
     fileTaskBegin();
     try {
-      // RC-08：下载走分片流下载器（Range 续传；服务端回 200 时按全文件处理）。
+      // RC-08：分片下载。切页、退出或换账号后，旧任务不能继续确认送达。
       const tf = QFFileTransfer({});
-      const dl = await tf.download(id, (p) => { if (p.total > 0) { const pc = Math.round(p.received / p.total * 100); if (barEl) barEl.firstElementChild.style.width = pc + '%'; btn.textContent = '下载中… ' + pc + '%'; } });
+      const dl = await tf.download(id, (p) => { if (current() && p.total > 0) { const pc = Math.round(p.received / p.total * 100); if (barEl) barEl.firstElementChild.style.width = pc + '%'; btn.textContent = '下载中… ' + pc + '%'; } });
+      if (!current()) return;
       if (!dl.ok) throw new Error(dl.code || '下载失败');
       const url = URL.createObjectURL(dl.blob);
       const a = document.createElement('a');
       a.href = url; a.download = fn || 'file';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      /* 第二批：浏览器触发下载不等于已保存（iOS 可取消/被拦）。先让用户确认
-         已保存，再 ack 标记送达；取消则保留在待接收列表可重试。 */
-      const saved = await new Promise(res => {
+      const saved = await new Promise(resolve => {
+        let confirmed = false;
         showModal('确认已保存', '<p>文件已开始下载。请确认文件已保存到本机，再标记送达；未保存点「还没保存」，文件会保留在待接收列表。</p>',
-          [{ label: '还没保存', onClick: () => res(false) }, { label: '已保存，标记送达', primary: true, onClick: () => res(true) }]);
+          [{ label: '还没保存' }, { label: '已保存，标记送达', primary: true, onClick: () => { confirmed = true; } }],
+          { onClose: () => resolve(confirmed) });
       });
-      if (!saved) { toast('未标记送达，文件保留在待接收列表，可重新下载。', 'info'); btn.disabled = false; btn.textContent = '下载'; if (barEl) barEl.hidden = true; return; }
+      if (!current()) return;
+      if (!saved) { toast('未标记送达，文件保留在待接收列表，可重新下载。', 'info'); return; }
       const ack = await api('/license/api/files/' + encodeURIComponent(id) + '/ack', { method: 'POST', json: {} });
-      if (ack.json && ack.json.ok) toast('文件已下载，送达回执已确认。', 'ok');
-      else toast('文件已下载，但回执确认未成功，请稍后在待接收列表核对。', 'warn');
+      if (!current()) return;
+      if (!(ack.ok === true && ack.json?.ok === true && ack.json.id === id && ack.json.status === 'delivered')) {
+        toast('文件已下载，但回执确认未成功，请稍后在待接收列表核对。', 'warn');
+        return;
+      }
+      toast('文件已下载，送达回执已确认。', 'ok');
     } catch (e) {
-      fileTaskEnd();
-      toast((e && e.message) || '下载失败，请稍后再试。', 'err');
-      btn.disabled = false; btn.textContent = '下载';
-      if (barEl) barEl.hidden = true;
+      if (current()) toast((e && e.message) || '下载失败，请稍后再试。', 'err');
       return;
+    } finally {
+      fileTaskEnd();
+      if (current()) {
+        btn.disabled = false; btn.textContent = '下载';
+        if (barEl) barEl.hidden = true;
+        if (document.activeElement === document.body) btn.focus();
+      }
     }
-    fileTaskEnd();
     loadInboxList(root, seq);
     const sentBox = $('#sentList', root); if (sentBox) loadSentList(root, seq);
   });

@@ -27,9 +27,10 @@ class PointsInfo {
   });
 
   /// 纯解析（供自测）：字段缺失/类型不对一律给 null，调用方显示「—」。
-  static PointsInfo parse(String body) {
+  static PointsInfo parse(String body, {bool requireSuccess = false}) {
     final root = jsonDecode(body);
-    if (root is! Map<String, dynamic>) {
+    if (root is! Map<String, dynamic> ||
+        ((requireSuccess || root.containsKey('ok')) && root['ok'] != true)) {
       throw const FormatException('积分信息格式不正确');
     }
     final dt = root['displayText'];
@@ -133,14 +134,16 @@ class LeaKeyInfo {
 
   static List<LeaKeyInfo> parseList(String body) {
     final d = jsonDecode(body);
-    if (d is! Map<String, dynamic>) return const [];
-    final keys = d['keys'];
-    if (keys is! List) return const [];
-    return keys
-        .whereType<Map<String, dynamic>>()
-        .map(parse)
-        .whereType<LeaKeyInfo>()
-        .toList();
+    if (d is! Map<String, dynamic> || d['ok'] != true || d['keys'] is! List) {
+      throw const FormatException('设备列表未确认');
+    }
+    return (d['keys'] as List).map((row) {
+      final key = row is Map<String, dynamic> ? parse(row) : null;
+      if (key == null || key.keyId.trim().isEmpty) {
+        throw const FormatException('设备记录不完整');
+      }
+      return key;
+    }).toList();
   }
 }
 
@@ -268,7 +271,7 @@ class ExtService {
     }
     if (r.$1 != 200) return (info: null, authDead: false);
     try {
-      return (info: PointsInfo.parse(r.$2), authDead: false);
+      return (info: PointsInfo.parse(r.$2, requireSuccess: true), authDead: false);
     } catch (_) {
       return (info: null, authDead: false);
     }

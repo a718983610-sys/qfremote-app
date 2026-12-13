@@ -378,7 +378,7 @@ void main() {
       expect(find.text('我的积分'), findsOneWidget);
       expect(find.text('修改密码'), findsOneWidget);
       // 先核对上方统计区，再按用户实际操作滚到惰性列表的退出行。
-      expect(find.text('—'), findsWidgets); // 缺失显示 —，不编 0。
+      expect(find.text('暂不可用'), findsNWidgets(2)); // 不将数据缺失显示为真实零值。
       final logoutRow = find.text('退出账号');
       await tester.scrollUntilVisible(logoutRow, 160,
           scrollable: find.byType(Scrollable));

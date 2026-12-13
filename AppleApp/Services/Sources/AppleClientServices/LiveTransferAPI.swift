@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// 设备间文件/剪贴板真服务（线 B，2026-12-13）。
 ///
@@ -170,7 +173,9 @@ public struct LiveTransferAPI: Sendable {
         let (body, response) = try await http.request("/license/api/files/send", method: "POST",
                                                       cookie: cookie, json: payload, timeout: 300)
         try Self.checkHTTP(response)
-        return try Self.mapSendReceipt(data: body)
+        let receipt = try Self.mapSendReceipt(data: body)
+        guard receipt.size == Int64(data.count) else { throw TransferAPIError.invalidResponse }
+        return receipt
     }
 
     /// 剪贴板文字经同一 files/send 通道跨设备（qf-clipboard-<ts>.txt，UTF-8）。
@@ -186,11 +191,16 @@ public struct LiveTransferAPI: Sendable {
         let path = "/license/api/files/inbox?node=" + Self.encodeComponent(node)
         let (data, response) = try await http.request(path, cookie: cookie)
         try Self.checkHTTP(response)
-        return try Self.mapInbox(data: data)
+        let result = try Self.mapInbox(data: data)
+        guard !node.isEmpty, result.files.allSatisfy({ $0.toNode == node && $0.status == "staged" }) else {
+            throw TransferAPIError.invalidResponse
+        }
+        return result
     }
 
     /// 汇总各设备收件箱（与网页 loadInboxList 同口径：逐 node 查询后合并去重）。
     public func inbox(cookie: String, nodes: [String]) async throws -> TransferInboxResult {
+        guard !nodes.isEmpty, nodes.allSatisfy({ !$0.isEmpty }) else { throw TransferAPIError.missingTarget }
         var seen = Set<String>()
         var files: [TransferFileItem] = []
         var limits: TransferLimits?
@@ -223,6 +233,11 @@ public struct LiveTransferAPI: Sendable {
             }
             throw TransferAPIError.invalidResponse
         }
+        // A login page or truncated response is not a completed download.
+        guard response.mimeType?.lowercased() == "application/octet-stream",
+              !data.isEmpty, response.expectedContentLength == Int64(data.count) else {
+            throw TransferAPIError.invalidResponse
+        }
         return data
     }
 
@@ -232,16 +247,24 @@ public struct LiveTransferAPI: Sendable {
         let (data, response) = try await http.request(path, method: "POST",
                                                       cookie: cookie, json: [:])
         try Self.checkHTTP(response)
-        let obj = try Self.okObject(data)
-        return obj["status"] as? String ?? "delivered"
+        return try Self.mapAcknowledgement(data: data, expectedID: id)
+    }
+
+    static func mapAcknowledgement(data: Data, expectedID: String) throws -> String {
+        let obj = try okObject(data)
+        guard !expectedID.isEmpty, obj["id"] as? String == expectedID,
+              let status = obj["status"] as? String, status == "delivered" else {
+            throw TransferAPIError.invalidResponse
+        }
+        return status
     }
 
     // MARK: - 纯映射（可单测）
 
     public static func mapStatsDevices(data: Data) throws -> [TransferDevice] {
         let obj = try okObject(data)
-        // devices 可为 null（服务端取不到节点图时），按空清单处理不冒充。
-        guard let rows = obj["devices"] as? [[String: Any]] else { return [] }
+        // null 表示节点图不可用；只有服务端明确返回 [] 才是已核实的空清单。
+        guard let rows = obj["devices"] as? [[String: Any]] else { throw TransferAPIError.invalidResponse }
         return rows.map { row in
             TransferDevice(
                 nodeID: LiveHTTP.bareNodeID(row["nodeid"] as? String ?? ""),
@@ -265,8 +288,16 @@ public struct LiveTransferAPI: Sendable {
 
     public static func mapInbox(data: Data) throws -> TransferInboxResult {
         let obj = try okObject(data)
-        let rows = obj["files"] as? [[String: Any]] ?? []
-        let files = rows.compactMap(mapFileItem)
+        guard let rows = obj["files"] as? [[String: Any]] else { throw TransferAPIError.invalidResponse }
+        var ids = Set<String>()
+        let files = try rows.map { row -> TransferFileItem in
+            guard let item = mapFileItem(row), ids.insert(item.id).inserted,
+                  !item.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  item.size > 0, !item.toNode.isEmpty, !item.status.isEmpty else {
+                throw TransferAPIError.invalidResponse
+            }
+            return item
+        }
         var limits: TransferLimits?
         if let raw = obj["limits"] as? [String: Any],
            let maxBytes = (raw["maxBytes"] as? NSNumber)?.int64Value {
@@ -293,11 +324,12 @@ public struct LiveTransferAPI: Sendable {
 
     public static func mapSendReceipt(data: Data) throws -> TransferSendReceipt {
         let obj = try okObject(data)
-        guard let id = obj["id"] as? String, !id.isEmpty else {
+        guard let id = obj["id"] as? String, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let size = try? JSONDecoder().decode(SendSize.self, from: data).size, size > 0 else {
             throw TransferAPIError.invalidResponse
         }
         return TransferSendReceipt(id: id,
-                                   size: (obj["size"] as? NSNumber)?.int64Value ?? 0,
+                                   size: size,
                                    expiresAt: date(fromMs: obj["expiresAt"]))
     }
 
@@ -347,11 +379,16 @@ public struct LiveTransferAPI: Sendable {
         guard response.statusCode == 200 else { throw TransferAPIError.invalidResponse }
     }
 
+    private struct Confirmation: Decodable { let ok: Bool }
+    private struct SendSize: Decodable { let size: Int64 }
+
     private static func okObject(_ data: Data) throws -> [String: Any] {
-        guard let obj = try? LiveHTTP.jsonObject(data) else {
+        // JSONSerialization bridges numeric 1 to Bool on Apple. Require a JSON Boolean.
+        guard let result = try? JSONDecoder().decode(Confirmation.self, from: data),
+              let obj = try? LiveHTTP.jsonObject(data) else {
             throw TransferAPIError.invalidResponse
         }
-        guard obj["ok"] as? Bool == true else { throw serverError(obj) }
+        guard result.ok else { throw serverError(obj) }
         return obj
     }
 
