@@ -503,9 +503,10 @@ noLeaBackup:
   ; 全新安装时无旧清单，函数静默跳过；旧文件删不掉（仍被占用）即 Abort，
   ; 未解压任何新文件、旧版未动（LEA 备份在 %TEMP% 可供 SEC_A1 回滚）。
   Call A1ClearVerifyResidue
-  StrCmp $A1ClearFailed "1" 0 +2
+  StrCmp $A1ClearFailed "1" 0 a1ClearOk
     Call A1RestoreOldLea
     Abort "旧版文件无法删除（可能仍被占用），安装已中止，未解压新文件。请先退出旧版 QFRemote 后重新运行安装包。"
+a1ClearOk:
   ; H1（2026-11-15，v6 必修，FI 调查结论 19:42）：升级安装清理旧全机残留。
   ; 旧版（v2 全机安装）把 LEA 放在 %ProgramFiles%\QFR\LEA，v5 起改走用户级
   ; $INSTDIR\LEA；升级段此前从不清旧目录，旧版 qf-lea-client.exe 残留即被
