@@ -94,7 +94,8 @@ function showModal(title, bodyHtml, buttons) {
   const primary = ops.querySelector('.btn:not(.grey)') || ops.querySelector('.btn');
   const first = _modalFocusables(box).find(el => !el.closest('.mops')) || primary || box; /* 有输入先落输入，无输入沿 3.0 C §1.2 主按钮焦点 */
   try { first.focus(); } catch (e) {}
-  return root;
+  // WR02 本次实例引用：3.0 单层弹窗，close 只关自己这一层（已被新层取代时不误关新层）
+  return { mask, root, close: () => { if (mask && mask.isConnected && root.contains(mask)) closeModal(); } };
 }
 function closeModal(id) {
   const idx = id == null ? _modalStack.length - 1 : _modalStack.findIndex(m => m.id === Number(id));
@@ -127,10 +128,11 @@ document.addEventListener('keydown', (e) => {
   if (e.shiftKey && (document.activeElement === first || !top.mask.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && (document.activeElement === last || !top.mask.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
 });
-function confirmModal(title, text, okLabel, onOk) {
+function confirmModal(title, text, okLabel, onOk, onCancel) {
   /* D-02（2026-11-15 深审阻断）：弹窗最终确认按钮取消通用 primary，改危险确认样式（实心红底浅色字）；页面入口仍保持非实心 danger，只有最终确认态加重。 */
-  const gen = S.sessGen; // WEB244 8222058：确认框等待期间换账号/登出，旧确认不得执行
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消' }, { label: okLabel || '确认', danger: true, onClick: () => { if (gen === S.sessGen && onOk) return onOk(); } }]);
+  const gen = (typeof S !== 'undefined' && S) ? S.sessGen : null;
+  const live = () => gen == null || (typeof S !== 'undefined' && S && gen === S.sessGen);
+  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消', onClick: () => { if (live() && onCancel) return onCancel(); } }, { label: okLabel || '确认', danger: true, onClick: () => { if (live() && onOk) return onOk(); } }]);
 }
 function bindRetry(container, fn) { const b = $('[data-retry]', container); if (b) b.onclick = fn; }
 /* C §2.1 空状态证据模块：只用真实已有数据——最近会话设备（localStorage qfLastSessionDevice）、
@@ -283,12 +285,15 @@ function renderNavs() {
 /* ---------------- 抽屉（#35：只占一部分；点项自动收起 2026-11-13 站长改令，取代 2026-10-26「点项不收起」：
    遮罩 #drawerScrim 承接抽屉外点击、只关抽屉，这一击不落到正文任何控件） ---------------- */
 let drawerOpen = false;
+let drawerLastFocus = null;
 let _drawerScrollY = 0, _drawerRoute = '';
 function setDrawer(open, opts) {
   opts = opts || {};
   // WEB244 e5d8f54 D03：桌面宽屏不许开抽屉（固定边栏/导航轨已在）
   if (open && window.matchMedia && window.matchMedia('(min-width:761px)').matches) open = false;
   const was = drawerOpen;
+  const _focusInDrawer = !open && drawerOpen && document.activeElement && $('#drawer') && $('#drawer').contains(document.activeElement); // WR03 关闭前保存焦点归属
+  if (open && !drawerOpen) drawerLastFocus = document.activeElement;
   drawerOpen = open;
   document.body.classList.toggle('drawer-open', open); // D04 背景滚动隔离（CSS overflow:hidden）
   const d = $('#drawer');
@@ -314,10 +319,14 @@ function setDrawer(open, opts) {
     if (first && opts.focus !== false) first.focus({ preventScroll: true });   // D05 焦点交接
   }
   if (!open && was) {
-    // 同路由关闭恢复打开前滚动；抽屉内已切页则不把新页拽回旧位置
     if (opts.restoreScroll !== false && S.route && S.route.name === _drawerRoute) window.scrollTo(0, _drawerScrollY);
-    const ae = document.activeElement;
-    if (burger && opts.focus !== false && ae && d && d.contains(ae)) burger.focus({ preventScroll: true });
+    if (_focusInDrawer) { // WR03 焦点回可见汉堡/侧栏当前项/页标题
+    const burger = $('#burgerBtn');
+    const visible = (el) => el && el.isConnected && el.offsetParent !== null;
+    const target = visible(burger) ? burger : (document.querySelector('#sidebar [data-nav].on') || document.querySelector('#sidebar [data-nav]') || document.querySelector('#view h1, #view .pt') || drawerLastFocus);
+    if (target && document.contains(target)) { if (!target.hasAttribute('tabindex') && !target.matches('button,a,input')) target.setAttribute('tabindex', '-1'); try { target.focus({ preventScroll: true }); } catch (e) {} }
+    drawerLastFocus = null;
+  } else if (drawerLastFocus && document.contains(drawerLastFocus)) { try { drawerLastFocus.focus(); } catch (e) {} drawerLastFocus = null; } /* C §1.1：关闭后焦点回触发按钮 */
   }
 }
 /* 抽屉焦点陷阱（C §1.1：Tab 只在抽屉内循环） */

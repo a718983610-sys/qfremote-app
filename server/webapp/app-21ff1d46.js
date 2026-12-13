@@ -1005,6 +1005,10 @@ const Sess = {
      录制控制。只在会话内存活，teardownSession 时全部停掉。 */
   relayId: '', idrCtl: null, fecCtl: null, qualityCtl: null, recCtl: null, backpressureLevel: '',
   lastFailCode: '', lastFailNodeid: '', lastFailVm: 0, morphTries: 0, morphRetryAt: 0, morphTryVm: 0, stageTextSec: -1,
+  attemptGen: 0, attemptState: 'idle', clickT0: 0, lastProgressAt: 0, sentinelTimer: null,
+  effKind: 'desktop', effVm: 11, morphPrev: null, morphAwaitConfirm: false,
+  retryBusy: false, sendGen: 0, sendBusy: false, fsNative: false, fsImmersive: false,
+  lastProbe: '', lastProbeAt: 0, lastConnectedProbeAt: 0, sheetTrigger: null,
 };
 let QF_SESS_CTX = null;
 function sessOn(target, type, fn, opts) { target.addEventListener(type, fn, opts); Sess.listeners.push([target, type, fn, opts]); }
@@ -1019,8 +1023,25 @@ function destroySessionFrame() {
     try { f.remove(); } catch (e) {}
   }
 }
+/* RC03/RC05：连接尝试状态机 + session-scoped scheduler。回调绑定创建时
+   Sess.gen/attemptGen，退出或重建后迟到任务直接丢弃；句柄执行后自移除。 */
+function sessAttempt(state) { Sess.attemptState = state; Sess.lastProgressAt = performance.now(); }
+function sessDelay(fn, ms) {
+  const g = Sess.gen, ag = Sess.attemptGen;
+  const t = setTimeout(() => {
+    const i = Sess.timers.indexOf(t); if (i >= 0) Sess.timers.splice(i, 1);
+    if (g !== Sess.gen || ag !== Sess.attemptGen || !Sess.active) return;
+    fn();
+  }, ms);
+  Sess.timers.push(t);
+  return t;
+}
+function stopSentinel() {
+  sentinelGen++;
+  if (Sess.sentinelTimer) { clearTimeout(Sess.sentinelTimer); Sess.sentinelTimer = null; }
+}
 function teardownSession(forceDestroy) {
-  Sess.gen++;
+  Sess.gen++; Sess.attemptGen++; stopSentinel();
   Sess.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
   Sess.timers = [];
   Sess.listeners.forEach(([t, ty, fn, o]) => { try { t.removeEventListener(ty, fn, o); } catch (e) {} });
@@ -1035,7 +1056,9 @@ function teardownSession(forceDestroy) {
   Sess.sm = null; // S-075：拆会话即清状态机
   Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
   Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
-  Sess.morphTries = 0; Sess.morphRetryAt = 0; Sess.morphTryVm = 0;
+  Sess.morphTries = 0; Sess.morphRetryAt = 0; Sess.morphTryVm = 0; Sess.morphPrev = null; Sess.morphAwaitConfirm = false;
+  Sess.retryBusy = false; Sess.sendBusy = false; Sess.sendGen++; Sess.attemptState = 'ended';
+  Sess.fsNative = false; Sess.fsImmersive = false;
   /* RC-04：拆会话即作废重连控制器与会话 id——新会话须新 session_id（规范 §1），
      旧票据不得跨会话复用；控制器先停（清定时器、防旧循环在新会话里续跑）。 */
   if (Sess.reconnectCtl) { try { Sess.reconnectCtl.stop('restored', ''); } catch (e) {} Sess.reconnectCtl = null; }
@@ -1219,7 +1242,7 @@ async function checkPresence(nodeid) {
   } catch (e) { return { ok: false, code: 'TIMEOUT' }; }
 }
 function setStage(view, stage) {
-  Sess.stage = stage; Sess.stageAt = performance.now();
+  Sess.stage = stage; Sess.stageAt = performance.now(); Sess.lastProgressAt = Sess.stageAt;
   const t = STAGE_TEXT[stage] || '正在建立会话…';
   const b = $('#qfBadgeTxt', view); if (b) b.textContent = t.replace(/…$/, '');
   const c = $('#qfConnecting', view);
@@ -1243,7 +1266,7 @@ function setStage(view, stage) {
 /* 每秒刷新一次连接中文案里的已耗时（避免每 250ms 密探都写 DOM）。 */
 function refreshStageClock(view) {
   if (!Sess.active || Sess.state !== 'connecting' || !Sess.t0) return;
-  const sec = Math.floor((performance.now() - Sess.t0) / 1000);
+  const sec = Math.floor((performance.now() - (Sess.clickT0 || Sess.t0)) / 1000); // RC06 显示含解析/预检的真实累计
   if (sec === Sess.stageTextSec) return;
   Sess.stageTextSec = sec;
   const dev = $('#qfConnDev', view);
@@ -1446,18 +1469,21 @@ function sessCapOn(key) {
    本地偏好，不假报已生效（DS P1-2）：桥死期状态字三态——有记录偏好时
    「已记录偏好、能力未接入」，无记录偏好时「未接入」；桥活期为「已开启／已关闭」。 */
 const QF_CAP_NATIVE_MAP = {};
-/* 桥接实况（静态判定）：映射表为空期间，能力行一律按「未接入，仅记录偏好」
-   降级展示；开关点击时逐次以 sessApplyCap 的真实返回值决定状态字。 */
+/* 桥接实况（静态判定）：映射表为空期间桥死期，能力行按有无记录偏好分
+   「已记录偏好、能力未接入」／「未接入」两档展示；开关点击时死期只记偏好
+   （状态字改「已记录偏好、能力未接入」），活期以 sessApplyCap 的真实返回
+   值决定是否翻转状态字（回 false 时不翻、不改、不记）。 */
 function capBridgeLive() { try { const w = Sess.frame && Sess.frame.contentWindow; if (w && typeof w.QFCap === 'function') return true; } catch (e) {} return Object.keys(QF_CAP_NATIVE_MAP).length > 0; }
 function sessApplyCap(key, on) {
+  // RC13 三态：'applied' 生效 / 'unsupported' 未接入 / 'failed' 桥在但执行失败
   try {
     const w = Sess.frame && Sess.frame.contentWindow;
-    if (w && typeof w.QFCap === 'function') { w.QFCap(key, on); return true; }
+    if (w && typeof w.QFCap === 'function') { const r = w.QFCap(key, on); return r === false ? 'failed' : 'applied'; }
     const doc = Sess.frame && Sess.frame.contentDocument;
     const sel = QF_CAP_NATIVE_MAP[key];
-    if (doc && sel) { const el = doc.querySelector(sel); if (el) { el.click(); return true; } }
-  } catch (e) {}
-  return false;
+    if (doc && sel) { const el = doc.querySelector(sel); if (el) { el.click(); return 'applied'; } return 'failed'; }
+  } catch (e) { return 'failed'; }
+  return 'unsupported';
 }
 
 /* ---------- 会话视图 ---------- */
@@ -1485,6 +1511,7 @@ Views.session = async function (view, param) {
   if (!name && param && param !== nodeid) name = param;
   if (!nodeid && name) nodeid = nodeIdFor(name);
   Sess.name = name; Sess.nodeid = nodeid; Sess.kind = kind; Sess.vm = QF_SESSION_VM[kind] || 11;
+  Sess.effKind = kind; Sess.effVm = Sess.vm; Sess.clickT0 = performance.now(); sessAttempt('resolving');
   try { Sess.kbMode = localStorage.getItem('qfKbMode') || 'auto'; } catch (e) { Sess.kbMode = 'auto'; }
   view.innerHTML = sessionMarkup(name, kind);
   const layerEl = view.querySelector('.qf-session-layer');
@@ -1542,6 +1569,7 @@ function frameNavigate(url) {
 }
 
 async function buildSessionFrame(view, preflightResult) {
+  Sess.attemptGen++; sessAttempt('preflight');
   Sess.pendingVm = 0; Sess.morphRetryAt = 0; Sess.morphTryVm = 0; // DS P2-1：新一轮构建起算，旧待办形态清零
   Sess.reloaded = false; Sess.guardN = 0; Sess.guardToastShown = false; Sess.discN = 0; Sess.blankSince = 0; Sess.connectN = 0; Sess.lastConnectTry = 0;
   Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
@@ -1589,7 +1617,7 @@ async function buildSessionFrame(view, preflightResult) {
     showSessionMask(view, 'RELAY_DEGRADED', { relay: relaySel.code, reason: relaySel.reason || '' });
     return;
   }
-  Sess.t0 = performance.now(); Sess.state = 'connecting';
+  Sess.t0 = performance.now(); Sess.state = 'connecting'; sessAttempt('connecting');
   Sess.sm = QFSessionSM({ now: performance.now() }); // S-075：新会话即建状态机
   setStage(view, 'iframe-attach');
   /* 新一轮构建取代旧终态卡（如从候选列表点选进入）：先收卡，失败再由哨兵重新升卡 */
@@ -1632,7 +1660,7 @@ async function buildSessionFrame(view, preflightResult) {
   /* 顶层 URL 规范化：本会话路由应恒为当前会话（防引擎内部历史回卷，条 12） */
   try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
   syncSessionFrameGeometry();
-  setTimeout(() => syncSessionFrameGeometry(), 80);
+  sessDelay(() => syncSessionFrameGeometry(), 80);
   startSentinel(view);
 }
 /* 会话框几何 = 层内标尺槽的视口矩形（槽带 .sv-canvas 类，几何与 DS 画布全等） */
@@ -1653,13 +1681,13 @@ function onFrameLoad(view, gen) {
   injectFrameGuard();
   injectFrameReady(); // §5.1：往框内插 ready 探针脚本（同源才插得进，跨域降级见该函数）
   if (Sess.stage === 'iframe-attach') setStage(view, 'iframe-load');
-  setTimeout(() => driveConnect(), 700);
+  sessDelay(() => driveConnect(), 700);
   if (Sess.pendingVm) {
     const pv = Sess.pendingVm, pg = Sess.pendingGen;
     Sess.pendingVm = 0; Sess.morphRetryAt = 0;
     /* DS P2-1：消费时校验世代——待办形态须为当前会话世代登记者，
        跨会话/跨构建残留一律丢弃，不把下一会话切去旧形态。 */
-    if (pv !== Sess.linkedVm && pg === Sess.gen) { Sess.linkedVm = pv; if (tryGo(pv)) Sess.morphTries = 0; }
+    if (pv !== Sess.linkedVm && pg === Sess.gen) { if (tryGo(pv)) { Sess.linkedVm = pv; Sess.effVm = pv; Sess.effKind = Sess.kind; Sess.morphPrev = null; Sess.morphTries = 0; } }
   }
 }
 function injectFrameGuard() {
@@ -1695,13 +1723,14 @@ function injectFrameReady() {
 function onWebappReadyMessage(ev) {
   try {
     if (!ev || !ev.data || ev.data.type !== 'qf-remote-webapp-ready') return;
-    if (!Sess.active || !Sess.frame) return; // sentinelGen 只约束哨兵 tick，ready 消息按当前会话帧判定
+    if (!Sess.active || !Sess.frame || Sess.state !== 'connecting') return; // RC01 绑定当前连接尝试
     if (ev.source !== Sess.frame.contentWindow) return;
     if (ev.origin !== location.origin) return;
     if (Sess.webappReady) return;
     Sess.webappReady = true;
     try { console.debug('[qf-sess] webapp-ready 收到。'); } catch (e) {}
-    if (Sess.state === 'connecting' && Sess.stage === 'webapp-ready') {
+    Sess.lastProgressAt = performance.now();
+    if (Sess.stage === 'webapp-ready' || Sess.stage === 'iframe-load') {
       const view = $('#view');
       if (view) setStage(view, 'peer-connecting');
     }
@@ -1790,12 +1819,14 @@ function failStage(view, code, stageName) {
    （真实次数进条文），30 秒未恢复自动重建一次，重建后仍 lost 满 20 秒落 FAIL。 */
 let sentinelGen = 0;
 function startSentinel(view) {
-  const myGen = ++sentinelGen; // 第三批#21 只留最新一条哨兵
+  stopSentinel(); // RC02 重建/重试先取消上一轮，任一时刻至多一条有效轮询
+  const myGen = ++sentinelGen;
+  const mySessGen = Sess.gen;
   let tickN = 0;
   const tick = () => {
-    if (!Sess.active || !Sess.frame) return;
+    if (myGen !== sentinelGen || mySessGen !== Sess.gen || !Sess.active || !Sess.frame) return;
     tickN++;
-    Sess.timers.push(setTimeout(tick, tickN < 12 ? 250 : 700));   // 前密后疏：连接建立期 250ms 密探（徽标时延），稳定后 700ms
+    Sess.sentinelTimer = setTimeout(tick, tickN < 12 ? 250 : 700); // RC04 单句柄替换，不进 timers 数组
     /* 顶层 URL 规范化守卫（条 12）：引擎内部历史若把顶层 URL 回卷到别处，
        以 replaceState 静默复位本会话路由（不触发渲染）；用户退出走 popstate
        链与 exitSession（Sess.active 先置假），不被本守卫打架。 */
@@ -1818,6 +1849,9 @@ function startSentinel(view) {
     } catch (e) {}
     const p = probeFrame();
     const now = performance.now();
+    if (p !== Sess.lastProbe) { Sess.lastProbe = p; Sess.lastProgressAt = now; }
+    Sess.lastProbeAt = now;
+    if (p === 'connected') Sess.lastConnectedProbeAt = now;
     if (p === 'reject') { Sess.state = 'failed'; showSessionMask(view, 'REJECT', null); return; }
     if (Sess.state === 'connecting') {
       refreshStageClock(view);
@@ -1855,7 +1889,7 @@ function startSentinel(view) {
       // 阶段回到 iframe-attach、连接计数清零；总闸按首次 t0 计，不因重载顺延，
       // 重载后最多再给 10 秒（30 秒总闸到即 FAIL）。failStage 经 reloaded 透传，
       // FAIL 遮罩「已自动重载过一次」只在真的重载过时才出现（非死文案）。
-      if (!Sess.reloaded && now - Sess.t0 > 20000) {
+      if (!Sess.reloaded && now - Sess.t0 > 20000 && now - (Sess.lastProgressAt || Sess.t0) > 8000) { // RC06 有进展不重载
         Sess.reloaded = true; Sess.connectN = 0; Sess.lastConnectTry = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
         setStage(view, 'iframe-attach');
         armFrameLoad(view, () => onFrameLoad(view, Sess.gen)); // W-08：重载导航也重装世代校验
@@ -1866,6 +1900,9 @@ function startSentinel(view) {
       if (now - Sess.t0 > 30000) { failStage(view, 'TIMEOUT', 'connecting'); return; }
     } else if (Sess.state === 'connected') {
       if (p === 'lost') { setLost(view); return; }
+      // RC09：探针连续非 connected 超 5 秒不假绿，示确认中；恢复即回已连接（不凭像素判冻结）
+      if (p === 'connected') setBadge(view, '', '已连接');
+      else if (Sess.lastConnectedProbeAt && now - Sess.lastConnectedProbeAt > 5000) setBadge(view, 'retry', '画面确认中');
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
         if (!Sess.blankSince) Sess.blankSince = now;
@@ -1881,7 +1918,7 @@ function startSentinel(view) {
       // 30 秒自动重建帧。控制器终态（耗尽/凭据/取消）由 onStop 落遮罩或改条文。
     }
   };
-  Sess.timers.push(setTimeout(tick, 250));
+  Sess.sentinelTimer = setTimeout(tick, 250);
 }
 /* S-075：input 通道是否就位——引擎会话对象在位且 currentNode 是本台。 */
 function sessInputReady() {
@@ -1945,7 +1982,7 @@ function setBadge(view, kind, txt) {
   const t = $('#qfBadgeTxt', view); if (t) t.textContent = txt;
 }
 function setConnected(view) {
-  Sess.state = 'connected';
+  Sess.state = 'connected'; sessAttempt('connected'); Sess.lastConnectedProbeAt = performance.now();
   Sess.stage = 'video-ready';
   Sess.connectMs = Math.round(performance.now() - Sess.t0);
   // 成功连上即清失败标记（W-04：下次同设备同形态可正常复用预热框）。
@@ -1974,7 +2011,7 @@ function setConnected(view) {
   // X-11：连上后若有待办形态切换，重试一次 go()（setMorph 的等待路径）。
   if (Sess.pendingVm && Sess.pendingGen === Sess.gen) {
     const pv = Sess.pendingVm; Sess.pendingVm = 0; Sess.morphRetryAt = 0;
-    if (pv !== Sess.linkedVm && tryGo(pv)) { Sess.linkedVm = pv; Sess.morphTries = 0; }
+    if (pv !== Sess.linkedVm && tryGo(pv)) { Sess.linkedVm = pv; Sess.effVm = pv; Sess.effKind = Sess.kind; Sess.morphPrev = null; Sess.morphTries = 0; }
   }
 }
 function setLost(view) {
@@ -2049,7 +2086,7 @@ function showSessionMask(view, code, r) {
   if (compat) compat.hidden = true;
   if (retry) retry.className = 'sv-btn sv-btn--primary';
   if (back) back.className = 'sv-btn';
-  Sess.maskCode = code;
+  Sess.maskCode = code; sessAttempt('failed'); stopSentinel(); Sess.pendingVm = 0; Sess.morphAwaitConfirm = false; // RC03 终态取消轮询/待办
   const pre = (r && r.preflight) || Sess.preflight || null;
   const lastSeenTxt = pre && pre.lastAgentPong ? ('（最后在线：' + fmtAgeMs(pre.lastAgentPongAgeMs) + '）') : '';
   // W-04：帧级失败（FAIL/TIMEOUT*）记 lastFail——同一 nodeid/vm 组合下次不得复用旧框。
@@ -2073,7 +2110,7 @@ function showSessionMask(view, code, r) {
     if (cands && r && Array.isArray(r.candidates)) {
       cands.innerHTML = r.candidates.map(c => `<button class="sv-btn m-4-4-0" data-cand="${esc(c.nodeid)}">${esc(c.name || c.nodeid)}${c.online ? '' : '（离线）'}</button>`).join('');
       cands.querySelectorAll('[data-cand]').forEach(b => b.onclick = () => {
-        Sess.nodeid = bareNodeId(b.getAttribute('data-cand'));
+        if (Sess.retryBusy) return; Sess.nodeid = bareNodeId(b.getAttribute('data-cand')); Sess.clickT0 = performance.now();
         m.hidden = true;
         const cn2 = $('#qfConnecting', view); if (cn2) cn2.hidden = false;
         buildSessionFrame(view);
@@ -2135,8 +2172,8 @@ function showSessionMask(view, code, r) {
 function wireSession(view) {
   const root = Sess.root;
   const SCRIMS = ['qfScrimSend', 'qfScrimSettings', 'qfScrimConfirm'];
-  const openSheet = (id) => SCRIMS.forEach(s => { const el = document.getElementById(s); if (!el) return; if (s === id) { el.hidden = false; void el.offsetWidth; el.dataset.open = 'true'; } else { el.dataset.open = 'false'; el.hidden = true; } });
-  const closeSheet = (id) => { const el = document.getElementById(id); if (el) { el.dataset.open = 'false'; el.hidden = true; } };
+  const openSheet = (id) => { Sess.sheetTrigger = document.activeElement; SCRIMS.forEach(s => { const el = document.getElementById(s); if (!el) return; if (s === id) { el.hidden = false; void el.offsetWidth; el.dataset.open = 'true'; const f = el.querySelector('button:not([disabled]),input,select,textarea'); if (f) try { f.focus(); } catch (e) {} } else { el.dataset.open = 'false'; el.hidden = true; } }); };
+  const closeSheet = (id) => { const el = document.getElementById(id); if (el) { el.dataset.open = 'false'; el.hidden = true; } if (Sess.sheetTrigger && Sess.sheetTrigger.isConnected) { try { Sess.sheetTrigger.focus(); } catch (e) {} } Sess.sheetTrigger = null; };
   const closeAllSheets = () => SCRIMS.forEach(s => closeSheet(s));
   const anySheetOpen = () => SCRIMS.some(s => { const el = document.getElementById(s); return el && el.dataset.open === 'true'; });
   Sess._closeAllSheets = closeAllSheets; Sess._anySheetOpen = anySheetOpen;
@@ -2212,19 +2249,20 @@ function wireSession(view) {
       return;
     }
     const applied = sessApplyCap(key, on);
-    if (!applied) return; // sessApplyCap 回 false 时不得翻 aria-checked
+    if (applied !== 'applied') { toast(applied === 'failed' ? '该能力生效失败，请重连后再试。' : '该能力尚未接入引擎，开关仅记录偏好，暂不生效。', 'warn'); return; } // RC13
     o.setAttribute('aria-checked', on ? 'true' : 'false');
     const c = sessCaps(); c[key] = on;
     try { localStorage.setItem('qfSessCaps', JSON.stringify(c)); } catch (e) {}
     const chip = o.parentElement.querySelector('.sv-opt__s');
-    if (chip) {
-      if (applied) { chip.textContent = on ? '已开启' : '已关闭'; chip.classList.toggle('sv-opt__s--ok', on); }
-    }
+    if (chip) { chip.textContent = on ? '已开启' : '已关闭'; chip.classList.toggle('sv-opt__s--ok', on); }
   });
   /* 终端输入行（bp-form 820 以下、终端形态显示；DS2 §4.3 软键盘 dvh 锁高在下方视口监听） */
   const form = $('#qfInput', view), field = $('#qfInputField', view);
+  field.addEventListener('compositionstart', () => { field._qfComposing = true; });
+  field.addEventListener('compositionend', () => { field._qfComposing = false; });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (field._qfComposing) return; // RC12 输入法组合未完成不提交
     const v = field.value;
     if (!v) return;
     /* DS P2-4：发送失败必须可见——不清空输入行、明示未送达，不静默吞。 */
@@ -2244,16 +2282,33 @@ function wireSession(view) {
   });
   sessOn(document, 'fullscreenchange', () => {
     if (!Sess.active) return;
-    root.dataset.fs = document.fullscreenElement ? 'true' : 'false';
-    setTimeout(() => syncSessionFrameGeometry(), 60);
+    Sess.fsNative = !!document.fullscreenElement;
+    root.dataset.fs = (Sess.fsNative || Sess.fsImmersive) ? 'true' : 'false';
+    sessDelay(() => syncSessionFrameGeometry(), 60);
   });
   sessOn(window, 'resize', () => { syncSessionFrameGeometry(); applyMorphChrome(view); });
-  sessOn(window, 'orientationchange', () => setTimeout(() => { syncSessionFrameGeometry(); applyMorphChrome(view); }, 120));
+  sessOn(window, 'orientationchange', () => sessDelay(() => { syncSessionFrameGeometry(); applyMorphChrome(view); }, 120));
   /* §5.1：webapp-ready 探针消息监听（验 source 与 origin，见 onWebappReadyMessage）；
      sessOn 登记、teardownSession 时随会话一并注销。 */
   sessOn(window, 'message', onWebappReadyMessage);
   sessOn(document, 'keydown', (e) => {
-    if (!Sess.active || e.key !== 'Escape') return;
+    if (!Sess.active) return;
+    // RC15：全局 modal 在上层时先交全局层，远控 sheet 不抢 Escape/Tab（3.0 单层 modal 以 #modalRoot 内容判定）
+    const modalRoot = document.getElementById('modalRoot');
+    if (modalRoot && modalRoot.querySelector('.mask')) return;
+    if (e.key === 'Tab' && anySheetOpen()) {
+      const open = SCRIMS.map(id => document.getElementById(id)).find(el => el && el.dataset.open === 'true');
+      if (open) {
+        const items = Array.from(open.querySelectorAll('button:not([disabled]),input:not([disabled]),select,textarea,a[href]')).filter(el => el.offsetParent !== null);
+        if (items.length) {
+          const first = items[0], last = items[items.length - 1];
+          if (e.shiftKey && (document.activeElement === first || !open.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && (document.activeElement === last || !open.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+        }
+      }
+      return;
+    }
+    if (e.key !== 'Escape') return;
     if (anySheetOpen()) { closeAllSheets(); return; }
     if (root.dataset.fs === 'true') setFs(view, false);
   });
@@ -2288,6 +2343,14 @@ function sessionBackChain(view) {
   return true;
 }
 async function retryFromMask(view) {
+  if (Sess.retryBusy) return; // RC03 单飞：连点只产生一次连接尝试
+  Sess.retryBusy = true;
+  const retryBtn = view.querySelector('[data-act="retry"]'); if (retryBtn) retryBtn.disabled = true;
+  try { await retryFromMaskInner(view); }
+  finally { Sess.retryBusy = false; if (retryBtn && retryBtn.isConnected) retryBtn.disabled = false; }
+}
+async function retryFromMaskInner(view) {
+  Sess.clickT0 = performance.now(); sessAttempt('preflight');
   const m = $('#qfMask', view); if (m) m.hidden = true;
   const cn = $('#qfConnecting', view); if (cn) cn.hidden = false;
   setBadge(view, 'wait', '连接中');
@@ -2334,29 +2397,54 @@ function exitSession() {
 }
 function setFs(view, on) {
   const root = Sess.root; if (!root) return;
-  root.dataset.fs = on ? 'true' : 'false';
-  setTimeout(() => syncSessionFrameGeometry(), 60);
-  try {
-    const fsEl = Sess.frame || root; // iframe 是 body 级节点，全屏必须对 iframe 本身调用
-    if (on) { const p = fsEl.requestFullscreen && fsEl.requestFullscreen(); if (p && p.catch) p.catch(() => {}); }
-    else if (document.fullscreenElement) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
-  } catch (e) {}
-}
-function applyMorphChrome(view) {
-  const form = $('#qfInput', view);
-  if (form) form.hidden = !(Sess.kind === 'terminal' && window.matchMedia && window.matchMedia('(max-width: 820px)').matches);
-  if (Sess.kind === 'terminal' && Sess.kbMode === 'auto' && window.matchMedia && window.matchMedia('(max-width: 820px)').matches) {
-    const f = $('#qfInputField', view); if (f) setTimeout(() => { try { f.focus({ preventScroll: true }); } catch (e) {} }, 350);
+  // RC10：原生全屏对 root（工具栏同层可见），失败/不支持回退应用内沉浸，dataset.fs 只示有效状态
+  if (!on) {
+    Sess.fsImmersive = false;
+    if (document.fullscreenElement) { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); }
+    Sess.fsNative = false; root.dataset.fs = 'false';
+    sessDelay(() => syncSessionFrameGeometry(), 60);
+    return;
   }
+  const enterImmersive = () => { Sess.fsImmersive = true; Sess.fsNative = false; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); };
+  try {
+    if (!root.requestFullscreen) { enterImmersive(); toast('当前浏览器不支持原生全屏，已进入沉浸模式，可用退出按钮返回。', 'info'); return; }
+    const pr = root.requestFullscreen();
+    if (pr && pr.then) pr.then(() => { Sess.fsNative = true; Sess.fsImmersive = false; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); })
+      .catch(() => { enterImmersive(); toast('原生全屏被拒绝，已进入沉浸模式，可用退出按钮返回。', 'info'); });
+    else { Sess.fsNative = true; root.dataset.fs = 'true'; sessDelay(() => syncSessionFrameGeometry(), 60); }
+  } catch (e) { enterImmersive(); }
+}
+function applyMorphChrome(view, focusOnce) {
+  const form = $('#qfInput', view);
+  const narrow = window.matchMedia && window.matchMedia('(max-width: 820px)').matches;
+  if (form) form.hidden = !(Sess.kind === 'terminal' && narrow);
+  // RC11：resize/旋转/键盘开合不抢焦点；仅用户明确切入终端时聚焦一次
+  if (focusOnce && Sess.kind === 'terminal' && Sess.kbMode === 'auto' && narrow) {
+    const f = $('#qfInputField', view); if (f) sessDelay(() => { try { f.focus({ preventScroll: true }); } catch (e) {} }, 350);
+  }
+}
+function morphRestorePrev(view) {
+  const prev = Sess.morphPrev || { kind: Sess.effKind, vm: Sess.effVm };
+  Sess.kind = prev.kind; Sess.vm = prev.vm; Sess.pendingVm = 0; Sess.morphRetryAt = 0; Sess.morphPrev = null;
+  if (Sess.root) {
+    Sess.root.dataset.morph = prev.kind;
+    Sess.root.querySelectorAll('.sv-seg__btn').forEach(b => b.setAttribute('aria-selected', b.getAttribute('data-morph') === prev.kind ? 'true' : 'false'));
+  }
+  applyMorphChrome(view); syncSessionFrameGeometry();
 }
 /* X-11：形态切换「重建前确认」框（setMorph 第二次失败与哨兵自动重试第二次
    失败共用）：不静默断连，用户点了才 frameNavigate 重建；取消则留在原形态。 */
 function askMorphRebuild(view) {
+  if (Sess.morphAwaitConfirm) return; // RC08 确认框唯一
+  Sess.morphAwaitConfirm = true;
+  Sess.pendingVm = 0; Sess.morphRetryAt = 0;
   const kindCn = Sess.kind === 'terminal' ? '终端' : (Sess.kind === 'files' ? '文件管理' : '桌面');
   const gen0 = Sess.gen; // 扫表 S9：确认框等待期间会话已拆/重建（新会话也是 active），旧确认不得重建新会话
   confirmModal('切换形态需要重建会话', '切换到' + kindCn + '需要重建会话，当前画面将中断，是否继续？', '重建会话', () => {
+    Sess.morphAwaitConfirm = false;
     if (gen0 !== Sess.gen || !Sess.active) return;
-    Sess.pendingVm = 0; Sess.morphRetryAt = 0; Sess.linkedVm = Sess.vm; Sess.state = 'connecting'; Sess.t0 = performance.now();
+    Sess.effKind = Sess.kind; Sess.effVm = Sess.vm; Sess.morphPrev = null;
+    Sess.pendingVm = 0; Sess.morphRetryAt = 0; Sess.linkedVm = Sess.vm; Sess.state = 'connecting'; Sess.t0 = performance.now(); Sess.clickT0 = Sess.t0; sessAttempt('connecting');
     Sess.sm = QFSessionSM({ now: performance.now() }); // S-075：形态重建即重建状态机
     const cn = $('#qfConnecting', view); if (cn) cn.hidden = false;
     const st = $('#qfStrip', view); if (st) st.hidden = true;
@@ -2364,35 +2452,38 @@ function askMorphRebuild(view) {
     setStage(view, 'iframe-attach');
     armFrameLoad(view, () => onFrameLoad(view, Sess.gen));
     frameNavigate(sessionDeepLinkCurrent());
-  });
+    startSentinel(view);
+  }, () => { Sess.morphAwaitConfirm = false; if (gen0 === Sess.gen && Sess.active) morphRestorePrev(view); }); // RC07 取消恢复旧选择
 }
 /* X-11：已连接态下待办形态的自动再试一次——哨兵每轮复核，到点（setMorph 第一次
    失败后 1.5 秒，给引擎一点就绪时间）才试一次 go()，只试一次：成功即切过去并
    清待办；失败即记第二次失败并弹重建确认框。onFrameLoad/setConnected 的既有
    重试路径不变（帧加载/状态迁移时仍先试）。 */
 function retryPendingMorph(view) {
+  if (Sess.morphAwaitConfirm) return false;
   if (!Sess.pendingVm || Sess.pendingGen !== Sess.gen) return false;
   if (Sess.morphRetryAt && performance.now() < Sess.morphRetryAt) return false;
   Sess.morphRetryAt = 0;
   const pv = Sess.pendingVm;
   // 高-3：计数按目标形态分桶——待办目标变了即重计，A 形态的失败不算到 B 头上
   if (Sess.morphTryVm !== pv) { Sess.morphTries = 0; Sess.morphTryVm = pv; }
-  if (pv !== Sess.linkedVm && tryGo(pv)) { Sess.pendingVm = 0; Sess.linkedVm = pv; Sess.morphTries = 0; return true; }
+  if (pv !== Sess.linkedVm && tryGo(pv)) { Sess.pendingVm = 0; Sess.linkedVm = pv; Sess.effVm = pv; Sess.effKind = Sess.kind; Sess.morphPrev = null; Sess.morphTries = 0; return true; }
   Sess.morphTries = (Sess.morphTries || 0) + 1;
   if (Sess.morphTries >= 2) { Sess.morphTries = 0; Sess.pendingVm = 0; Sess.morphRetryAt = 0; askMorphRebuild(view); }
   return false;
 }
 function setMorph(view, kind) {
-  if (!QF_SESSION_VM[kind] || kind === Sess.kind) return;
+  if (!QF_SESSION_VM[kind] || kind === Sess.kind || Sess.morphAwaitConfirm) return;
+  Sess.morphPrev = { kind: Sess.effKind, vm: Sess.effVm }; // RC07 requested 与 effective 分离
   Sess.kind = kind; Sess.vm = QF_SESSION_VM[kind];
   // 高-3：切换目标形态即重计——新目标的失败次数从 0 起算，不继承旧目标的计数
   if (Sess.morphTryVm !== Sess.vm) { Sess.morphTries = 0; Sess.morphTryVm = Sess.vm; Sess.morphRetryAt = 0; }
   Sess.root.dataset.morph = kind;
   Sess.root.querySelectorAll('.sv-seg__btn').forEach(b => b.setAttribute('aria-selected', b.getAttribute('data-morph') === kind ? 'true' : 'false'));
-  applyMorphChrome(view);
+  applyMorphChrome(view, true);
   syncSessionFrameGeometry();
   if (Sess.frame && Sess.linkedVm !== Sess.vm) {
-    if (tryGo(Sess.vm)) { Sess.linkedVm = Sess.vm; Sess.morphTries = 0; }
+    if (tryGo(Sess.vm)) { Sess.linkedVm = Sess.vm; Sess.effKind = kind; Sess.effVm = Sess.vm; Sess.morphPrev = null; Sess.morphTries = 0; }
     else if (Sess.state === 'connected' || Sess.state === 'lost') {
       /* X-11：go() 不可用时先不重建——记为待办形态并 toast 等待，等 onFrameLoad/
          setConnected 下一轮再试一次 go()；已连接态下既无 frame load 也无状态迁移
@@ -2428,11 +2519,16 @@ function sendTermText(text) {
     const ta = doc.querySelector('#p12 textarea, #p12 input[type="text"], textarea.xterm-helper-textarea, #termInput');
     if (!ta) return false;
     ta.focus();
-    return !!doc.execCommand('insertText', false, text);
+    const before = String(ta.value || '');
+    const ok = !!doc.execCommand('insertText', false, text);
+    // RC12：execCommand 返回值只证明本地插入被处理；再核输入元内容确有变化/被引擎消费才算送入本地终端，失败保留草稿
+    const after = String(ta.value || '');
+    return ok && (after !== before || after === '');
   } catch (e) { return false; }
 }
 /* 发送到手机（会话邀请）：四态 idle/picking/sending/sent/failed，失败文案照 DS2 §2.6 */
 function resetSendSheet(view) {
+  Sess.sendGen++; Sess.sendBusy = false; // RC14 每次打开新面板代次，旧回包不写新界面
   const l = $('#qfSendList', view), s = $('#qfSendSent', view), f = $('#qfSendFail', view);
   if (l) l.hidden = false; if (s) s.hidden = true; if (f) f.hidden = true;
   const go = $('#qfSendGo', view); if (go) { go.disabled = false; go.textContent = '发送'; }
@@ -2440,6 +2536,8 @@ function resetSendSheet(view) {
 function wireSendSheet(view) {
   const go = $('#qfSendGo', view); if (!go || go._qfWired) return; go._qfWired = true;
   go.onclick = async () => {
+    if (Sess.sendBusy) return;
+    const mySendGen = Sess.sendGen, myNodeid = Sess.nodeid, myVm = Sess.vm;
     if (!Sess.nodeid) {
       /* DS P2-2：nodeid 未解析（连接中/解析中/离线卡）时不发空邀请，
          提交处直接失败提示，不生成 qf-invite-.json 空载荷。 */
@@ -2449,15 +2547,17 @@ function wireSendSheet(view) {
       return;
     }
     const ft0 = $('#qfSendFailTxt', view); if (ft0) ft0.textContent = '指令未能送达手机，请稍后重试。';
-    go.disabled = true; go.textContent = '发送中…';
+    Sess.sendBusy = true; go.disabled = true; go.textContent = '发送中…';
     const payload = JSON.stringify({ v: 1, kind: 'session', nodeid: Sess.nodeid, vm: Sess.vm, from: ctrlInstanceId(), at: Date.now() });
     let okSend = false;
     try {
       const r = await api('/license/api/files/send', { method: 'POST', json: { filename: 'qf-invite-' + Sess.nodeid + '.json', toNode: QF_CTRL_MAILBOX, fromNode: Sess.nodeid, contentBase64: btoa(payload) } });
       okSend = !!(r.json && r.json.ok);
     } catch (e) { okSend = false; }
-    if (!Sess.active) return;
+    Sess.sendBusy = false;
+    if (!Sess.active || mySendGen !== Sess.sendGen || myNodeid !== Sess.nodeid || myVm !== Sess.vm) return; // RC14 旧结果不改变新面板/新会话
     if (okSend) {
+      const okTx = view.querySelector('.sv-sheet__ok-tx'); if (okTx) okTx.textContent = '已提交发送，等待手机打开远程桌面';
       const l = $('#qfSendList', view), s = $('#qfSendSent', view);
       if (l) l.hidden = true; if (s) s.hidden = false;
     } else {
@@ -2557,13 +2657,13 @@ Views.device = async function (view, name, seq) {
   // X-08：离线时三行远程入口初始即置灰不可点（原来头部说「不可连接」，下面三行照点不误）。
   const dis = d.online ? '' : ' disabled';
   view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a data-back>← 返回我的设备</a></p>
-    <div class="card"><div class="dev dev-flat"><span class="devic">${ic('monitor')}</span><span><b class="fs-17">${esc(d.name)}</b><small>${esc(d.os || '')} · ${d.online ? '在线' : '离线'}</small></span><span class="ops" id="devHeadOps">${d.online ? `<button class="btn" data-remote="${esc(d.name)}">连接远程桌面</button>` : '<span class="pill off">设备离线时不可连接</span>'}</span></div></div>
+    <div class="card"><div class="dev dev-flat"><span class="devic">${ic('monitor')}</span><span><b class="fs-17">${esc(d.name)}</b><small>${esc(d.os || '')} · <span data-devheadstate>${d.online ? '在线' : '离线'}</span> <span data-devtime class="text-sub"></span></small></span><span class="ops" id="devHeadOps">${d.online ? `<button class="btn" data-remote="${esc(d.name)}">连接远程桌面</button>` : '<span class="pill off">设备离线时不可连接</span>'}</span></div></div>
     <div class="grid2"><div class="card" id="devConnCard"><h3>连接</h3>
       <button class="row" data-remote="${esc(d.name)}"${dis}><span class="tile">${ic('monitor')}</span><span><b>远程桌面</b><small>画面与键鼠控制</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-files="${esc(d.name)}"${dis}><span class="tile">${ic('folder')}</span><span><b>文件管理</b><small>浏览、上传与下载被控端文件</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-terminal="${esc(d.name)}"${dis}><span class="tile">${ic('file')}</span><span><b>远程终端</b><small>命令行会话</small></span><span class="chev">${ic('chevR')}</span></button>
       <p class="flex-row mt-10"><button class="btn sm" data-remote="${esc(d.name)}"${dis}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${dis}>文件管理</button><button class="btn sm grey" data-terminal="${esc(d.name)}"${dis}>远程终端</button></p></div>
     <div class="card"><h3>设备信息</h3><div class="tblwrap fit"><table>
       <tr><th>系统</th><td>${esc(d.os || '—')}</td></tr><tr><th>分组</th><td>${esc(d.group || '默认分组')}</td></tr>
-      <tr><th>状态</th><td data-devstatus>${d.online ? '<span class="dot6"></span>在线' : '<span class="dot6 off"></span>离线'}</td></tr>
+      <tr><th>状态</th><td><span data-devstatus>${d.online ? '在线' : '离线'}</span> <button class="btn sm ghost" id="devRefresh" type="button">刷新状态</button></td></tr>
       <tr><th>页面探针耗时</th><td class="num">—</td></tr><tr><th>码率</th><td class="num">—</td></tr><tr><th>编码</th><td>—</td></tr><tr><th>分辨率</th><td class="num">—</td></tr><tr><th>路径</th><td>—</td></tr>
       <tr><th>共享状态</th><td>以好友页共享设置为准</td></tr><tr><th>屏幕锁</th><td>在本页下方「屏幕锁」面板中管理（仅设备所有者）</td></tr></table><p class="ev-meta">页面探针耗时、码率、编码、分辨率、路径来自会话 telemetry，会话建立后回填；无数据时显示 —，不编造。</p></div></div></div>
     <div class="card" id="lockCard"><h3>屏幕锁</h3><div id="lockBody"><div class="skel sk-h52"></div></div></div>
@@ -2577,32 +2677,32 @@ Views.device = async function (view, name, seq) {
   const gl = $('#goLockPanel', view);
   if (gl) gl.onclick = () => { const c = $('#lockCard', view); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   initLockPanel(view, d.name);
-  // X-08：详情页进页时调一次 presence 预检刷新在线态（8 秒预算），不得只信
-  // 60 秒前的 stats 快照；超时则保持旧值并标「状态未知」。
-  (async () => {
+  // WR07：在线/离线/未知三态统一同步头部、表格、按钮，并可主动刷新（presence 预检，不只信 stats 快照）
+  const refreshDevState = async () => {
     let pid = nodeIdFor(name);
     if (!pid) { try { await fetchNodeMap(); } catch (e) {} pid = nodeIdFor(name); }
-    if (!pid || (seq != null && seq !== renderSeq) || !view.isConnected) return;
-    checkPresence(pid).then((pre) => {
+    if (!pid || (seq != null && seq !== renderSeq) || !view.isConnected) { setDevConnState(view, d.name, null); return; }
+    try {
+      const pre = await checkPresence(pid);
       if (seq !== renderSeq || !view.isConnected) return;
-      const on = pre && pre.code === 'ONLINE';
-      const off = pre && (pre.code === 'OFFLINE' || pre.code === 'STALE');
-      if (!on && !off) { const stCell = view.querySelector('[data-devstatus]'); if (stCell) stCell.textContent = '状态未知'; return; }
-      const sd = ((S.stats && S.stats.devices) || []).find(x => x.name === name);
-      if (sd) sd.online = on;
-      setDevConnState(view, d.name, on);
-    }).catch(() => {});
-  })();
+      if (pre && pre.code === 'ONLINE') { const sd = ((S.stats && S.stats.devices) || []).find(x => x.name === name); if (sd) sd.online = true; setDevConnState(view, d.name, true); }
+      else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { const sd = ((S.stats && S.stats.devices) || []).find(x => x.name === name); if (sd) sd.online = false; setDevConnState(view, d.name, false); }
+      else setDevConnState(view, d.name, null);
+    } catch (e) { if (seq === renderSeq && view.isConnected) setDevConnState(view, d.name, null); }
+  };
+  const _drb = $('#devRefresh', view); if (_drb) _drb.onclick = () => refreshDevState();
+  refreshDevState();
 };
-/* X-08：详情页连接区在线态原地刷新（行禁用/头部按钮/状态字三处同改）。 */
+/* WR07：详情页连接区三态原地刷新（true在线/false离线/null未知；未知禁用连接并明示） */
 function setDevConnState(view, name, online) {
+  const label = online === true ? '在线' : (online === false ? '离线' : '状态未知');
   const card = $('#devConnCard', view);
-  if (card) card.querySelectorAll('[data-remote],[data-files],[data-terminal]').forEach(b => { b.disabled = !online; });
-  const stCell = view.querySelector('[data-devstatus]');
-  if (stCell) stCell.textContent = online ? '在线' : '离线';
+  if (card) card.querySelectorAll('[data-remote],[data-files],[data-terminal]').forEach(b => { b.disabled = online !== true; });
+  const stCell = view.querySelector('[data-devstatus]'); if (stCell) stCell.textContent = label;
+  const head = view.querySelector('[data-devheadstate]'); if (head) head.textContent = label;
+  const tm = view.querySelector('[data-devtime]'); if (tm) tm.textContent = '· 更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
   const ops = $('#devHeadOps', view);
-  if (ops) ops.innerHTML = online ? `<button class="btn" data-remote="${esc(name)}">连接远程桌面</button>` : '<span class="pill off">设备离线时不可连接</span>';
-  if (ops) bindDevRows(view);
+  if (ops) { ops.innerHTML = online === true ? `<button class="btn" data-remote="${esc(name)}">连接远程桌面</button>` : `<span class="pill off">${online === false ? '设备离线时不可连接' : '状态未知，请刷新后重试'}</span>`; bindDevRows(view); }
 }
 /* 屏幕锁面板（四态：未锁/已锁/未装组件/他人设备；三操作：arm/reset/disarm）。
    形态照安卓 LockPage 与电脑端 lock.html：未锁时点开关先在卡内展开设密码
@@ -4553,7 +4653,9 @@ Views.forum = async function (view, param, seq) {
   const tabs = $('#foTabs', view);
   if (boardsR.status !== 200 || !boardsR.json || boardsR.json.ok === false) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '板块加载失败，请稍后重新加载。', true); bindRetry(view, () => render()); return; }
   const boards = boardsR.json.boards || boardsR.json.list || [];
-  if (!forumBoard && boards.length) forumBoard = boards[0].id || boards[0].key || boards[0].name;
+  const boardId = (b) => b.id || b.key || b.name;
+  if (!boards.length) { forumBoard = null; tabs.innerHTML = ''; $('#foPosts', view).innerHTML = '<div class="card"><div class="statebox"><b>暂无可用板块</b><p>论坛板块暂时为空，请稍后再来。</p></div></div>'; return; }
+  if (!boards.some(b => boardId(b) === forumBoard)) forumBoard = boardId(boards.find(b => /公告/.test(b.name || b.title || '')) && forumBoard === 'announcements' ? boards.find(b => /公告/.test(b.name || b.title || '')) : boards[0]); // WR08 旧选择失效自动选有效板块
   tabs.innerHTML = boards.map(b => `<button data-b="${esc(b.id || b.key || b.name)}" class="${(b.id || b.key || b.name) === forumBoard ? 'on' : ''}">${esc(b.name || b.title || b.id)}</button>`).join('');
   const paintPosts = async () => {
     const mySeq = ++forumPaintSeq;
@@ -4670,14 +4772,31 @@ Views.post = async function (view, param, seq) {
   }
   let sessState = null;
   let boardNames = null;
+  let replyTarget = null; // WR09 楼中楼回复对象 {id,name}
   const paintMain = (post, replies) => {
     const boardName = (boardNames && boardNames[post.board]) || post.board || '';
     $('#pfPost', view).innerHTML = `<div class="card"><h2 class="pf-title">${esc(post.title || '')} ${pfStatusTags(post)}</h2>
       <div class="pf-meta">${pfAuthor(post)} · ${esc(boardName)} · ${fmtDate(post.createdAt)} · 浏览 ${Number(post.views) || 0} · 回复 ${post.replyCount != null ? (Number(post.replyCount) || 0) : (replies || []).length}</div>
       ${post.mine && post.status === 'pending' ? '<div class="note warn mt-10">本帖正在审核中，审核通过后其他用户可见。</div>' : ''}
-      <div class="pf-body">${esc(post.body || '')}</div></div>`;
+      <div class="pf-body">${esc(post.body || '')}</div>
+      <div class="flex-row mt-10">${post.canDelete ? '<button class="btn sm danger" data-del-post="1">删除帖子</button>' : ''}</div></div>`;
     const items = replies || [];
-    $('#pfReplies', view).innerHTML = `<div class="card"><h3>回复（${items.length}）</h3>${items.length ? items.map(r => `<div class="pf-reply"><div class="pf-meta">${pfAuthor(r)} · ${fmtDate(r.createdAt)} ${pfStatusTags(r)}</div><div class="pf-rbody">${esc(r.body || '')}</div></div>`).join('') : '<div class="statebox"><b>暂无回复</b><p id="pf-empty-sub" hidden>来发表第一条回复吧。</p></div>'}</div>`;
+    // WR09 楼中楼：按 parentId 组树缩进，墓碑保留子回复
+    const byParent = {}; items.forEach(r => { const k = r.parentId || ''; (byParent[k] = byParent[k] || []).push(r); });
+    const seen = new Set();
+    const renderTree = (parentKey, depth) => (byParent[parentKey] || []).map(r => {
+      if (seen.has(r.id)) return ''; seen.add(r.id);
+      const d = Math.min(depth, 3);
+      return `<div class="pf-reply" style="margin-left:${d * 18}px"><div class="pf-meta">${pfAuthor(r)}${r.replyToName ? ' 回复 ' + esc(r.replyToName) : ''} · ${fmtDate(r.createdAt)} ${pfStatusTags(r)}</div><div class="pf-rbody">${esc(r.body || '')}</div>${r.deleted ? '' : `<div class="flex-row mt-6"><button class="btn sm ghost" data-reply-to="${esc(r.id)}" data-reply-name="${esc(r.authorName || r.author || '')}">回复</button>${r.canDelete ? `<button class="btn sm danger" data-del-reply="${esc(r.id)}">删除</button>` : ''}</div>`}</div>` + renderTree(r.id, depth + 1);
+    }).join('');
+    let treeHtml = renderTree('', 0);
+    items.forEach(r => { if (!seen.has(r.id)) treeHtml += renderTree(r.parentId || '__orphan__', 0) || ''; });
+    items.filter(r => !seen.has(r.id)).forEach(r => { seen.add(r.id); treeHtml += `<div class="pf-reply"><div class="pf-meta">${pfAuthor(r)} · ${fmtDate(r.createdAt)} ${pfStatusTags(r)}</div><div class="pf-rbody">${esc(r.body || '')}</div></div>`; });
+    $('#pfReplies', view).innerHTML = `<div class="card"><h3>回复（${items.length}）</h3>${items.length ? treeHtml : '<div class="statebox"><b>暂无回复</b><p id="pf-empty-sub" hidden>来发表第一条回复吧。</p></div>'}</div>`;
+    view.querySelectorAll('[data-reply-to]').forEach(b => b.onclick = () => { replyTarget = { id: b.getAttribute('data-reply-to'), name: b.getAttribute('data-reply-name') }; paintComposer(); const ta = $('#pf-text', view); if (ta) { ta.focus(); ta.scrollIntoView({ block: 'center' }); } });
+    const delPost = view.querySelector('[data-del-post]');
+    if (delPost) delPost.onclick = () => confirmModal('删除帖子', '确定删除这篇帖子吗？删除后其他用户将看不到。', '删除', async () => { const r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/delete', { method: 'POST', json: {} }); if (r.json && r.json.ok) { toast('帖子已删除。', 'ok'); navigate('forum'); } else toast((r.json && r.json.msg) || '删除未成功，请稍后再试。', 'err'); });
+    view.querySelectorAll('[data-del-reply]').forEach(b => b.onclick = () => confirmModal('删除评论', '确定删除这条评论吗？', '删除', async () => { const r = await forumFetch('/api/forum/replies/' + encodeURIComponent(b.getAttribute('data-del-reply')) + '/delete', { method: 'POST', json: {} }); if (r.json && r.json.ok) { toast('评论已删除。', 'ok'); reloadPost(); } else toast((r.json && r.json.msg) || '删除未成功，请稍后再试。', 'err'); }));
   };
   const reloadPost = async () => {
     const my = ++postReloadSeq;
@@ -4692,10 +4811,11 @@ Views.post = async function (view, param, seq) {
     const hint = $('#pf-empty-sub', view);
     const setHint = (on) => { if (hint) hint.hidden = !on; };
     const renderEditor = () => {
-      box.innerHTML = `<div class="card"><h3>发表回复</h3>
+      box.innerHTML = `<div class="card"><h3>${replyTarget ? '回复 ' + esc(replyTarget.name || '该评论') : '发表回复'}</h3>${replyTarget ? '<p class="mb-10"><button class="btn sm grey" id="pf-cancel-target" type="button">取消回复对象</button></p>' : ''}
         <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
         <button class="btn sm" id="pf-send">发表回复</button> <span class="fs-13" id="pf-msg"></span></div>`;
       const btn = $('#pf-send', view), ta = $('#pf-text', view), msg = $('#pf-msg', view);
+      const cancelT = $('#pf-cancel-target', view); if (cancelT) cancelT.onclick = () => { replyTarget = null; paintComposer(); };
       let sending = false;
       btn.onclick = async () => {
         if (sending) return;
@@ -4704,16 +4824,16 @@ Views.post = async function (view, param, seq) {
         sending = true; btn.disabled = true; ta.disabled = true; msg.textContent = '';
         const fail = (text) => { msg.textContent = text; msg.style.color = 'var(--tx)'; };
         try {
-          let r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/replies', { method: 'POST', json: { body } });
+          let r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/replies', { method: 'POST', json: replyTarget ? { body, parentId: replyTarget.id } : { body } });
           if (r.status === 401) {
             // 无会话 401 发生在服务端落库之前（路由闸门），重交换后可安全单次重提
             const re = await forumEnsureSession();
-            if (re.state === 'live') { sessState = re; r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/replies', { method: 'POST', json: { body } }); }
+            if (re.state === 'live') { sessState = re; r = await forumFetch('/api/forum/posts/' + encodeURIComponent(id) + '/replies', { method: 'POST', json: replyTarget ? { body, parentId: replyTarget.id } : { body } }); }
             else { fail(re.state === 'notice' ? (re.msg || '登录后可回复。') : '网络暂时不可用，请稍后再试。'); return; }
           }
           if (r.status === 0) { fail('网络暂时不可用，请稍后再试。'); return; }
           const j = r.json || {};
-          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--tx)'; ta.value = ''; reloadPost(); }
+          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--tx)'; ta.value = ''; replyTarget = null; reloadPost(); paintComposer(); }
           else fail(j.msg || '提交未成功，请稍后再试。');
         } finally { sending = false; btn.disabled = false; ta.disabled = false; }
       };
@@ -4883,14 +5003,13 @@ function fmtAmt(v) { const n = Number(v); return isFinite(n) && v !== '' && v !=
 function openQrZoom(o) {
   const amt = String(o.amt == null ? '' : o.amt);
   const fb = /^[0-9.]+$/.test(amt) ? localPayCard(o.method, amt) : '';
-  const root = showModal(methodName(o.method), `
+  const inst = showModal(methodName(o.method), `
     <div class="qrzoom-box">
       <img class="qrzoom-img" src="${esc(o.url || fb)}" alt="${esc(methodName(o.method))}收款码"${fb ? ` onerror="this.onerror=null;this.src='${fb}'"` : ''}>
       <p class="qrzoom-meta">${esc(o.planName || '')} · ¥${esc(fmtAmt(amt))}</p>
       <p class="qrzoom-tip">金额已由收款码锁定，无需修改。点击任意处关闭。</p>
     </div>`, [{ label: '关闭', primary: true }]);
-  const mask = root.querySelector('.mask');
-  if (mask) mask.addEventListener('click', () => closeModal());
+  if (inst && inst.mask) inst.mask.addEventListener('click', () => inst.close()); // WR02 只关二维码层
 }
 /* 订单视图模型统一：只用 N-1 回的字段（id/plan/planName/amount/method/status/
    statusText/payDeadline/remainingSec/canCancel/canContinue/canSubmit/canDelete/
@@ -6152,14 +6271,9 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
   $('#bellBtn').innerHTML = ic('bell');
   $('#topSearch').innerHTML = ic('search') + '<input id="topSearchIn" placeholder="搜索功能" aria-label="搜索功能">'; // r13：手机 390px 下搜索框实测仅 111px、原占位「搜索功能或关键词…」需 204px 被夹断；16px 字号不可缩（iOS 聚焦放大），改短占位＋CSS 隐藏 .grow 后搜索框约 212px、占位完整显示
   $('#burgerBtn').addEventListener('click', () => setDrawer(!drawerOpen));
-  // WEB244 e5d8f54 V07：无通知中心合同——铃铛只作公告入口，不恒定谎报「暂无新通知」。
-  const bellBtn = $('#bellBtn');
-  bellBtn.title = '公告（论坛官方公告）';
-  bellBtn.setAttribute('aria-label', '公告（论坛官方公告）');
-  bellBtn.addEventListener('click', () => {
-    if (S.auth === 'in') navigate('forum');
-    else toast('版本公告在论坛官方公告中发布，登录后可查看。', 'info');
-  });
+  $('#bellBtn').title = '公告（论坛官方公告）';
+  $('#bellBtn').setAttribute('aria-label', '公告（论坛官方公告）');
+  $('#bellBtn').addEventListener('click', () => { if (S.auth === 'in') { forumBoard = 'announcements'; navigate('forum'); } else toast('版本公告在论坛官方公告中发布，登录后可查看。', 'info'); }); // WR06 定位官方公告板块（无效时 WR08 回退）
   $('#acctChip').addEventListener('click', () => { const m = $('#acctMenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#acctChip').setAttribute('aria-expanded', open ? 'true' : 'false'); });
   // V02：离线=网络已断开；恢复联网先回未知，等真实请求/探活结果再定正常/异常
   window.addEventListener('online', () => { svcStateKind = 'unknown'; paintSvcState(); });
