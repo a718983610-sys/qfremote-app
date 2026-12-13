@@ -36,13 +36,19 @@ private struct AppleRoot: View {
             }
             .preferredColorScheme(appearance.scheme)
             .tint(obsidian ? Color(red: 0.62, green: 0.47, blue: 0.24) : .primary)
-            .onChange(of: tier) { _ in
-                if scene == .active { appearance.reconcileIcon(tier: tier) }
+            .onChange(of: tier) { next in
+                appearance.reconcileMembership(tier: next)
+                if scene == .active { appearance.reconcileIcon(tier: next) }
             }
             .onChange(of: scene) { next in
-                if next == .active { appearance.reconcileIcon(tier: account.account?.effectiveTier(at: Date()) ?? .none) }
+                if next == .active {
+                    let current = account.account?.effectiveTier(at: Date()) ?? .none
+                    appearance.reconcileMembership(tier: current)
+                    appearance.reconcileIcon(tier: current)
+                }
             }
             .onAppear {
+                appearance.reconcileMembership(tier: tier)
                 if scene == .active { appearance.reconcileIcon(tier: tier) }
             }
         }

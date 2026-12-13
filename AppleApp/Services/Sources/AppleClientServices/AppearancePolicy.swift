@@ -15,6 +15,12 @@ public enum AppearancePolicy {
         .init(id: "pro-gold-night", name: "Pro 金夜", dark: true, pro: true),
         .init(id: "custom", name: "Pro 自定义", dark: true, pro: true),
     ]
+    // Catalog authorization and actual local presentation readiness are distinct.
+    // Custom generation is not implemented in the current Apple client.
+    public static func resolvedLocalTheme(_ id: String, tier: MembershipTier) -> String {
+        id != "custom" && allowsTheme(id, tier: tier) ? id : "classic"
+    }
+
     public static func allowsTheme(_ id: String, tier: MembershipTier) -> Bool {
         guard let t = catalog.first(where: { $0.id == id }) else { return false }
         return !t.pro || tier == .pro

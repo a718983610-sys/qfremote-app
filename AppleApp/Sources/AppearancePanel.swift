@@ -20,9 +20,20 @@ import QFRemoteAppleCore
         }
     }
 
+    // Reconcile at the application root, not only when Settings is visible.
+    func reconcileMembership(tier: MembershipTier) {
+        if !AppearancePolicy.allowsObsidian(for: tier) { wantsObsidian = false }
+        let resolved = AppearancePolicy.resolvedLocalTheme(themeId, tier: tier)
+        if resolved != themeId {
+            themeId = resolved
+            preference = .system
+        }
+    }
+
     func reconcileIcon(tier: MembershipTier) {
-        let app = UIApplication.shared
-        intendedIcon = AppearancePolicy.alternateIcon(for: tier, platformAllows: app.supportsAlternateIcons)
+        // Keep the desired icon independent of platform support so an
+        // unsupported Pro switch can be reported instead of silently ignored.
+        intendedIcon = AppearancePolicy.alternateIcon(for: tier, platformAllows: true)
         applyIconIfNeeded()
     }
 
@@ -71,8 +82,16 @@ struct AppearancePanel: View {
             .onAppear { reconcileSelection() }
             .onChange(of: isPro) { _ in reconcileSelection() }
             .onChange(of: appearance.themeId) { id in
-                if !AppearancePolicy.allowsTheme(id, tier: isPro ? .pro : .standard) { appearance.themeId = "classic" }
-                else if let t = AppearancePolicy.catalog.first(where: { $0.id == id }) { appearance.preference = t.dark ? .dark : .light }
+                let tier: MembershipTier = isPro ? .pro : .standard
+                let resolved = AppearancePolicy.resolvedLocalTheme(id, tier: tier)
+                if resolved != id {
+                    appearance.themeId = resolved
+                    appearance.preference = .system
+                } else if id == "classic" {
+                    appearance.preference = .system
+                } else if let t = AppearancePolicy.catalog.first(where: { $0.id == id }) {
+                    appearance.preference = t.dark ? .dark : .light
+                }
             }
             if isPro { Toggle("曜石配色", isOn: $appearance.wantsObsidian) }
             else {
@@ -99,9 +118,6 @@ struct AppearancePanel: View {
     }
 
     private func reconcileSelection() {
-        if appearance.themeId == "custom" ||
-            !AppearancePolicy.allowsTheme(appearance.themeId, tier: isPro ? .pro : .standard) {
-            appearance.themeId = "classic"
-        }
+        appearance.reconcileMembership(tier: isPro ? .pro : .standard)
     }
 }
