@@ -293,9 +293,16 @@ function createLicenseCore(opts) {
     }
     const was = k.lifecycle;
     if (was === 'unactivated') {
-      activateKey(k, now);
+      const before = structuredClone(k);
+      try {
+        activateKey(k, now);
+        save();
+      } catch (err) {
+        state.keys[keyId] = before;
+        throw err;
+      }
+      // An activation entry describes a committed key, never an attempted write.
       appendLine(bansLog, { ev: 'key-admin-activated-on-issue', username, keyId: k.id, plan: k.plan, by: (meta && meta.actor) || 'owner-admin', at: now });
-      save();
     }
     return { ok: true, activated: was === 'unactivated', alreadyActivated: was === 'activated', lifecycle: k.lifecycle, expiresMs: k.expiresBaseMs ? effectiveExpiry(k, now) : null };
   }
@@ -1111,13 +1118,19 @@ function createLicenseCore(opts) {
       save();
       return { ok: false, code: 'KEY_BOUND', msg: '该密钥已被绑定，无法再次绑定。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。异常绑定行为将按《用户协议》相关约定处理。', offense: null, offenseApplied: false };
     }
-    slotAdd(rec, slot, dh);
-    activateKey(rec, now); // 首次绑定即激活：未起算密钥自此刻起算（裁决批⑥）
-    // DS-R38（dsr01-fix-batch-20261029）：激活后立即联动账号状态——限时封禁/冻结
-    // 下的新钥须即刻进入 paused（pauseStartMs=now），不再等下一次 evaluate
-    // 才暂停（原实现新钥在冻结期内仍正常计时耗天数）。
-    syncAccountLinkage(username, now);
-    save();
+    // Manual binding must be as atomic as F-05 reservation. Snapshot only this
+    // account's keys, because linkage can change timers on sibling keys as well.
+    const keysBeforeBind = accountKeys(username).map((k) => [k.id, structuredClone(k)]);
+    try {
+      slotAdd(rec, slot, dh);
+      activateKey(rec, now); // 首次绑定即激活：未起算密钥自此刻起算（裁决批⑥）
+      // DS-R38：限时封禁/冻结下，新激活的钥应立即暂停，不等下次 evaluate。
+      syncAccountLinkage(username, now);
+      save(); // state.json commits atomically; mirror publication handles its own errors.
+    } catch (err) {
+      for (const [id, before] of keysBeforeBind) state.keys[id] = before;
+      throw err;
+    }
     return { ok: true, slot };
   }
 

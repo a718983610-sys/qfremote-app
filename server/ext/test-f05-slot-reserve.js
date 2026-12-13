@@ -115,3 +115,74 @@ test('status counts live trial fallback slots with no activated key, after reloa
   assert.equal(closed.mobileUsed, 0);
   assert.equal(lic.state().accounts[user].trialSlots.mobile.length, 2);
 });
+
+test('manual bind survives a ledger write failure without a phantom device or starting the key clock', (t) => {
+  const { dir, opts, lic } = fixture(t);
+  const user = 'slotwritefail';
+  const key = lic.issueKey(user, 'd30', 'paid', NOW, { actor: 'test' });
+  const keyId = key.id;
+  const previous = structuredClone(lic.state().keys[keyId]);
+  assert.equal(previous.lifecycle, 'unactivated');
+  const file = path.join(dir, 'state.json');
+  const original = fs.readFileSync(file);
+  const blockedTempPath = file + '.tmp-' + process.pid;
+  fs.mkdirSync(blockedTempPath); // deterministic failure even when the test runner owns the directory
+  assert.throws(() => lic.bindKey(user, key.str, 'first-device', 'mobile', NOW), { code: 'EISDIR' });
+  assert.deepEqual(lic.state().keys[keyId], previous);
+  assert.deepEqual(fs.readFileSync(file), original);
+  assert.equal(lic.evaluate(user, NOW, { channel: 'software' }).code, 'G1');
+
+  fs.rmdirSync(blockedTempPath);
+  const retryAt = NOW + 2_000;
+  const retry = lic.bindKey(user, key.str, 'first-device', 'mobile', retryAt);
+  assert.equal(retry.ok, true);
+  assert.notEqual(retry.already, true);
+  const reopened = createLicenseCore(opts);
+  assert.equal(reopened.state().keys[keyId].activatedAt, retryAt);
+  assert.equal(reopened.state().keys[keyId].slots.mobile.length, 1);
+  assert.equal(reopened.bindKey(user, key.str, 'first-device', 'mobile', retryAt + 500).already, true);
+});
+
+test('failed second mobile bind preserves the first mobile identity and unrelated slots across restart', (t) => {
+  const { dir, opts, lic } = fixture(t);
+  const user = 'slotwriteexisting';
+  const key = paidUser(lic, user);
+  assert.equal(lic.bindKey(user, key.str, 'retained-mobile', 'mobile', NOW).ok, true);
+  assert.equal(ev(lic, user, 'retained-pc', 'pc').allow, true);
+  const original = structuredClone(lic.state().keys[key.id].slots);
+  const blocked = path.join(dir, 'state.json.tmp-' + process.pid);
+  fs.mkdirSync(blocked);
+  assert.throws(() => lic.bindKey(user, key.str, 'second-mobile', 'mobile', NOW), { code: 'EISDIR' });
+  assert.deepEqual(lic.state().keys[key.id].slots, original);
+  assert.deepEqual(createLicenseCore(opts).state().keys[key.id].slots, original);
+  fs.rmdirSync(blocked);
+  assert.equal(lic.bindKey(user, key.str, 'second-mobile', 'mobile', NOW).ok, true);
+  assert.equal(lic.bindKey(user, key.str, 'third-mobile', 'mobile', NOW).code, 'KEY_BOUND');
+  const saved = createLicenseCore(opts).state().keys[key.id].slots;
+  assert.deepEqual(saved.pc, original.pc);
+  assert.equal(saved.mobile.length, 2);
+  assert.equal(saved.mobile[0], original.mobile[0]);
+});
+
+test('failed owner activation does not create a phantom clock or completed audit', (t) => {
+  const { dir, opts, lic } = fixture(t);
+  const user = 'issuewritefail';
+  const key = lic.issueKey(user, 'd30', 'paid', NOW, { actor: 'fixture' });
+  const file = path.join(dir, 'state.json');
+  const original = fs.readFileSync(file);
+  const audit = path.join(dir, 'bans.jsonl');
+  const priorAudit = fs.existsSync(audit) ? fs.readFileSync(audit, 'utf8') : '';
+  const blocked = file + '.tmp-' + process.pid;
+  fs.mkdirSync(blocked);
+  assert.throws(() => lic.activateIssuedKey(user, key.id, NOW, { actor: 'fixture' }), { code: 'EISDIR' });
+  assert.equal(lic.state().keys[key.id].lifecycle, 'unactivated');
+  assert.deepEqual(fs.readFileSync(file), original);
+  assert.equal(fs.existsSync(audit) ? fs.readFileSync(audit, 'utf8') : '', priorAudit);
+  fs.rmdirSync(blocked);
+
+  const retryAt = NOW + 2_000;
+  assert.equal(lic.activateIssuedKey(user, key.id, retryAt, { actor: 'fixture' }).activated, true);
+  assert.equal(createLicenseCore(opts).state().keys[key.id].activatedAt, retryAt);
+  assert.equal(lic.activateIssuedKey(user, key.id, retryAt + 1000, { actor: 'fixture' }).alreadyActivated, true);
+  assert.equal(fs.readFileSync(audit, 'utf8').split('\n').filter(l => l.includes('key-admin-activated-on-issue')).length, 1);
+});
