@@ -12,7 +12,8 @@ test('API说明书: helper+download', () => {
 });
 test('API说明书: API页与登录页入口+购买后弹问', () => {
   assert.ok((src.match(/API_MANUAL_LINK/g) || []).length >= 3);
-  assert.match(src, /是否下载 API 说明书？/);
+  assert.match(src, /confirmModal\('是否下载API说明书？'/);
+  assert.doesNotMatch(src, /是否下载 API 说明书？/);
 });
 test('抽屉点功能后自动收起', () => {
   assert.match(src, /function navigate\(name, param, opts\) \{\s*\n\s*if \(typeof drawerOpen[^\n]*setDrawer\(false\)/);

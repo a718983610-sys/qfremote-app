@@ -30,7 +30,7 @@ test.afterAll(async () => { await new Promise((resolve) => server.close(resolve)
 
 async function stubApi(page) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
-  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: false, planName: '', displayStatus: '正常' }) }));
+  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) }));
   await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: false, devices: [] }) }));
 }
 async function seedLogin(page) {

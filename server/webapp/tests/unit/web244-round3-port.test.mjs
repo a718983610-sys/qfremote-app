@@ -34,7 +34,7 @@ test('7246e0d P2-3 support failure refills input', () => {
   assert.match(app, /if \(!ok && !inp\.value\) \{ inp\.value = v; inp\.focus\(\); \}/);
 });
 test('7246e0d P2-4 boot cache catch lands on login', () => {
-  assert.match(app, /waitingForColdIdentity = false; if \(!BanLock\.active\(\)\) showAuth\('login'\)/);
+  assert.match(app, /waitingForColdIdentity = false; if \(!BanLock\.active\(\)\) \{ S\.auth = 'out'; showAuth\('login'\); \}/);
 });
 test('7246e0d P3-1 morph canvas not hidden by base rule', () => {
   assert.doesNotMatch(session, /data-morph="terminal"\] \.sv-canvas,\n\.viewer\[data-morph="files"\] \.sv-canvas\{ display: none; \}/);

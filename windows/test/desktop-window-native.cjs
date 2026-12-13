@@ -1,0 +1,117 @@
+'use strict';
+// Explicit opt-in only: from windows/, .\node_modules\.bin\electron.cmd test\desktop-window-native.cjs
+// This is a standalone Electron fixture. Never boot main.js or navigate to a service.
+if (process.platform !== 'win32' || !process.versions.electron) {
+  console.error('NOT_RUN: interactive Windows with Electron required');
+  process.exit(2);
+}
+const { app, session, BaseWindow, WebContentsView, ipcMain, Menu } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { createViewRegistry } = require('../view-registry');
+const { createDesktopWindow } = require('../desktop-window');
+const trust = require('../ipc-trust');
+const root = path.resolve(__dirname, '..');
+const result = { os: process.platform, electron: process.versions.electron, tests: [], networkAttempts: 0 };
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'qf-window-fixture-')));
+app.commandLine.appendSwitch('disable-background-networking');
+app.enableSandbox();
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(fn, name) {
+  for (let n=0; n<100; n++) {
+    if (await fn()) { result.tests.push(name); return; }
+    await wait(40);
+  }
+  throw new Error('timeout: '+name);
+}
+function finish(error) {
+  if (error) result.error = error.message;
+  console.log(JSON.stringify(result));
+  app.exit(error ? 1 : 0);
+}
+setTimeout(() => finish(new Error('offline native fixture timed out')), 45000).unref();
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
+  const guest = session.fromPartition('qf-window-isolated');
+  for (const ses of [guest,session.defaultSession]) {
+    ses.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false));
+    ses.setPermissionCheckHandler(()=>false);
+    ses.webRequest.onBeforeRequest((d, cb) => {
+      const blocked = !/^(file:|data:|about:blank)/.test(d.url);
+      if (blocked) result.networkAttempts++;
+      cb({cancel:blocked});
+    });
+  }
+  const owner = new BaseWindow({width:910,height:620,show:false});
+  const prefs = {session:guest,sandbox:true,contextIsolation:true,nodeIntegration:false,devTools:false};
+  const page = new WebContentsView({webPreferences:prefs});
+  const bar = new WebContentsView({webPreferences:{...prefs,preload:path.join(root,'session-bar-preload.js')}});
+  const registry = createViewRegistry();
+  for (const [name,v] of [['session',page],['sessionBar',bar]]) {
+    owner.contentView.addChildView(v);
+    v.setBounds({x:0,y:0,width:800,height:400});
+    registry.register(name,v,{parent:owner.contentView});
+    v.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  }
+  const doc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><h1>Offline native fixture</h1><input id="same">';
+  await Promise.all([page.webContents.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(doc)),
+    bar.webContents.loadFile(path.join(root,'session-bar.html'))]);
+  bar.setVisible(false);
+  await page.webContents.executeJavaScript('document.querySelector("#same").value="kept"');
+  const pageID=page.webContents.id, barID=bar.webContents.id;
+  let navigations=0, ends=0, docks=0;
+  page.webContents.on('did-start-loading',()=>{navigations++;});
+  const context={mode:'desktop',name:'Offline fixture'};
+  const controller = createDesktopWindow({BaseWindow, registry, barHeight:40,
+    isAllowed:r=>r.owner===owner && r.page===page && r.bar===bar && r.context===context,
+    endSession(){ends++;controller.release(false);},
+    dockSession(){
+      assert.ok(controller.release(true)); docks++;
+      page.setBounds({x:0,y:0,width:780,height:410});
+      page.setVisible(true);owner.show();owner.focus();page.webContents.focus();
+    }});
+  const ctx={dirname:root,platform:process.platform,allWindows:()=>BaseWindow.getAllWindows()};
+  ipcMain.on('qf-sessionbar-window',(e,action)=>{
+    assert.ok(trust.assertTrustedIpcSender(e,'qf-sessionbar-window',ctx));
+    assert.ok(trust.validateIpcArgs('qf-sessionbar-window',[action]).ok);
+    controller.command(e.sender,action);
+  });
+  async function mount() {
+    owner.show(); owner.focus();
+    await until(()=>owner.isFocused(),'owner focused');
+    assert.ok(controller.mount({owner,page,bar,context,options:{width:720,height:480,minWidth:640,minHeight:420}}));
+    const w = BaseWindow.getAllWindows().find(w=>w!==owner);
+    await until(()=>w && w.isFocused() && w.isVisible() && bar.webContents.executeJavaScript('document.body.classList.contains("detached")'),'visible host');
+    assert.equal(trust.findHostWindow(bar.webContents, BaseWindow.getAllWindows()), w);
+    assert.equal(trust.findHostWindow(page.webContents, BaseWindow.getAllWindows()), w);
+    assert.equal(page.webContents.session,guest);
+    assert.equal(page.webContents.id,pageID);assert.equal(bar.webContents.id,barID);
+    assert.equal(page.getBounds().y,40);
+    assert.ok(!(await bar.webContents.capturePage()).isEmpty());
+    result.tests.push('same two views, original partition and painted local bar');
+    return w;
+  }
+  // Only exercise the offline local bar. No remote input or product session is created.
+  const click = id=>bar.webContents.executeJavaScript('document.getElementById('+JSON.stringify(id)+').click()');
+  const first=await mount();
+  const [x,y]=first.getPosition();first.setPosition(x+8,y+8);
+  await until(()=>first.getPosition()[0] !== x,'independent move');
+  first.setContentSize(800,520);
+  await until(()=>page.getBounds().width===first.getContentBounds().width && page.getBounds().height===first.getContentBounds().height-40,'resize');
+  await click('max');await until(()=>first.isMaximized(),'maximize');
+  await click('max');await until(()=>!first.isMaximized(),'unmaximize');
+  await click('min');await until(()=>first.isMinimized(),'minimize');
+  controller.focus();await until(()=>first.isFocused()&&!first.isMinimized(),'restore');
+  await click('full');await until(()=>first.isFullScreen()&&!owner.isFullScreen(),'host fullscreen only');
+  await click('full');await until(()=>!first.isFullScreen(),'exit fullscreen');
+  await click('dock');await until(()=>docks===1&&first.isDestroyed()&&owner.isFocused()&&page.webContents.isFocused(),'dock and restore owner focus');
+  assert.equal(await page.webContents.executeJavaScript('document.querySelector("#same").value'),'kept');
+  assert.equal(navigations,0);assert.equal(ends,0);
+  const second=await mount();
+  second.close();
+  await until(()=>ends===1&&registry.size()===0&&second.isDestroyed()&&page.webContents.isDestroyed()&&bar.webContents.isDestroyed(),'native close and dispose once');
+  assert.equal(result.networkAttempts,0);
+  finish();
+}).catch(finish);

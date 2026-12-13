@@ -31,6 +31,7 @@
       "ipc-trust.js",
       "theme-catalog.js",
       "view-registry.js",
+      "desktop-window.js",
       "permission-policy.js",
       "sys-programs.js",
       "crash-handler.js",

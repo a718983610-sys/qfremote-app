@@ -4,50 +4,57 @@ import AppleClientServices
 import QFRemoteAppleCore
 
 @MainActor final class AppearancePresentation: ObservableObject {
-    enum Preference: String, CaseIterable { case system, light, dark }
-    @Published var preference: Preference = .system
-    @Published var wantsObsidian = false
-    @Published var themeId = "classic"
+    @Published var settings = LocalAppearanceSettings()
     @Published private(set) var iconIssue: String?
     private var switching = false
-    private var intendedIcon: String?
+    private var previousFailure = false
+    private var pendingTier: MembershipTier = .none
 
+    var wantsObsidian: Bool { settings.obsidian }
     var scheme: ColorScheme? {
-        switch preference {
+        switch settings.mode {
         case .system: return nil
         case .light: return .light
         case .dark: return .dark
         }
     }
 
-    func reconcileIcon(tier: MembershipTier) {
-        let app = UIApplication.shared
-        intendedIcon = AppearancePolicy.alternateIcon(for: tier, platformAllows: app.supportsAlternateIcons)
+    func reconcileIcon(tier: MembershipTier, retry: Bool = false) {
+        if pendingTier != tier || retry { previousFailure = false }
+        pendingTier = tier
         applyIconIfNeeded()
     }
 
-    func retryIconChange() { applyIconIfNeeded() }
-
     private func applyIconIfNeeded() {
         let app = UIApplication.shared
-        guard !switching else { return }
-        guard app.supportsAlternateIcons else {
-            iconIssue = intendedIcon == nil ? nil : "当前系统不支持更换 App 图标。"
-            return
-        }
-        guard app.alternateIconName != intendedIcon else {
+        guard !switching, app.applicationState == .active else { return }
+        let tier = pendingTier
+        switch AppearancePolicy.iconAction(for: tier, platformAllows: app.supportsAlternateIcons,
+                                           currentIcon: app.alternateIconName, previousFailure: previousFailure) {
+        case .unchanged:
+            previousFailure = false
             iconIssue = nil
+        case .awaitingRetry:
             return
-        }
-        let attempted = intendedIcon
-        switching = true
-        app.setAlternateIconName(attempted) { error in
-            let failed = error != nil
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.switching = false
-                self.iconIssue = failed ? "系统未确认更换 App 图标。" : nil
-                if self.intendedIcon != attempted { self.applyIconIfNeeded() }
+        case .unavailable:
+            previousFailure = false
+            iconIssue = "当前系统不支持更换 App 图标。会员权益不受影响。"
+        case .change(let target):
+            switching = true
+            iconIssue = nil
+            app.setAlternateIconName(target) { error in
+                let failed = error != nil
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.switching = false
+                    if self.pendingTier != tier {
+                        self.applyIconIfNeeded()
+                        return
+                    }
+                    let confirmed = !failed && UIApplication.shared.alternateIconName == target
+                    self.previousFailure = !confirmed
+                    self.iconIssue = confirmed ? nil : "系统未确认更换 App 图标。会员权益不受影响。"
+                }
             }
         }
     }
@@ -55,37 +62,39 @@ import QFRemoteAppleCore
 
 struct AppearancePanel: View {
     @EnvironmentObject var appearance: AppearancePresentation
+    @EnvironmentObject private var account: AccountPresentation
     let isPro: Bool
+
+    private var currentTier: MembershipTier { account.account?.effectiveTier(at: Date()) ?? .none }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PanelHeading("外观") {
-                Picker("外观", selection: $appearance.preference) {
-                    Text("随系统").tag(AppearancePresentation.Preference.system)
-                    Text("浅色").tag(AppearancePresentation.Preference.light)
-                    Text("深色").tag(AppearancePresentation.Preference.dark)
+        VStack(alignment: .leading, spacing: 12) {
+            PanelHeading("外观模式") {
+                Picker("外观模式", selection: $appearance.settings.mode) {
+                    Text("随系统").tag(LocalAppearanceSettings.Mode.system)
+                    Text("浅色").tag(LocalAppearanceSettings.Mode.light)
+                    Text("深色").tag(LocalAppearanceSettings.Mode.dark)
                 }
                 .pickerStyle(.menu)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("appearance.mode")
             }
             Divider()
-            PanelHeading("主题") {
-                Picker("主题", selection: $appearance.themeId) {
-                    ForEach(AppearancePolicy.catalog.filter { $0.id != "custom" && (!$0.pro || isPro) }, id: \.id) { t in
-                        Text(t.name).tag(t.id)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-            .onAppear { reconcileSelection() }
-            .onChange(of: isPro) { _ in reconcileSelection() }
-            .onChange(of: appearance.themeId) { id in
-                if !AppearancePolicy.allowsTheme(id, tier: isPro ? .pro : .standard) { appearance.themeId = "classic" }
-                else if let t = AppearancePolicy.catalog.first(where: { $0.id == id }) { appearance.preference = t.dark ? .dark : .light }
-            }
-            if isPro { Toggle("曜石配色", isOn: $appearance.wantsObsidian) }
-            else {
-                Label("黑金主题与曜石配色需要已核验的 Pro 权益。", systemImage: "lock")
+            if isPro && currentTier == .pro {
+                Toggle("曜石强调色", isOn: Binding(
+                    get: { appearance.wantsObsidian },
+                    set: { appearance.settings.setObsidian($0, tier: currentTier) }
+                ))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("appearance.obsidian")
+                Text("更改应用强调色和部分导航图标的样式，不改变明暗模式。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } else {
+                Label("曜石强调色需要已核验的 Pro 权益。", systemImage: "lock")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("appearance.obsidianLocked")
             }
             if let issue = appearance.iconIssue {
                 VStack(alignment: .leading, spacing: 8) {
@@ -96,23 +105,23 @@ struct AppearancePanel: View {
                     }
                     .font(.footnote.weight(.medium))
                     .accessibilityLabel(issue)
+                    .accessibilityIdentifier("appearance.iconIssue")
                     if UIApplication.shared.supportsAlternateIcons {
-                        Button("重新尝试") { appearance.retryIconChange() }
+                        Button("重新尝试") { appearance.reconcileIcon(tier: currentTier, retry: true) }
                             .panelButtonStyle()
                     }
                 }
                 .panelCard()
             }
-            Text("外观只在本机变化。自定义主题生成、上传、保存及同步均未接入。")
+            Text("外观设置仅在本次使用期间生效，切换账号后会恢复默认。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            Text("其他预设主题、AI 自定义主题、图片上传、保存和跨设备同步暂不可用。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("appearance.customUnavailable")
         }
-    }
-
-    private func reconcileSelection() {
-        if appearance.themeId == "custom" ||
-            !AppearancePolicy.allowsTheme(appearance.themeId, tier: isPro ? .pro : .standard) {
-            appearance.themeId = "classic"
-        }
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.leading)
     }
 }

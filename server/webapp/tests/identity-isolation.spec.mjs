@@ -15,7 +15,7 @@ test.afterAll(async () => { await new Promise((resolve) => server.close(resolve)
 
 async function open(page) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false}' }));
-  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"username":"alice"}' }));
+  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"username":"alice","hasKey":true,"webEnabled":true,"decision":{"allow":true,"code":"OK"}}' }));
   await page.goto(baseURL);
   await expect(page.locator('#shellRoot')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__qf.state().user)).toBe('alice');
@@ -26,7 +26,8 @@ test('server boot identity takes precedence over another account in the browser 
   // Keep verification offline so the assertion specifically checks boot/cache merging.
   await page.route('**/api/**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false}' }));
   await page.goto(baseURL);
-  await expect(page.locator('#shellRoot')).toBeVisible();
+  await expect(page.locator('#loginForm')).toBeVisible();
+  await expect(page.locator('#shellRoot')).toBeHidden(); // A boot snapshot alone is not a grant.
   expect(await page.evaluate(() => ({ user: S.user, name: S.displayName, admin: S.isAdmin, points: S.points || null })))
     .toEqual({ user: 'alice', name: 'Alice', admin: false, points: null });
 });

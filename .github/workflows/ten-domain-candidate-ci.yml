@@ -1,0 +1,110 @@
+name: QFRemote 3.0 integration candidate (offline checks and unsigned builds)
+on:
+  push:
+    branches: ['fix/laojiang-3.0-ten-domain-rollup-20261213']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apple:
+    uses: ./.github/workflows/ios-build.yml
+  android:
+    uses: ./.github/workflows/android-apk-unsigned.yml
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - working-directory: windows
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - working-directory: windows
+        run: |
+          node --check main.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/session-wiring-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/desktop-chrome-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/installer-outcome-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/desktop-window-test.js
+      - name: Prepare official unmodified Electron 45 x64 runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'qfr-render-runtime.zip'
+          $dist = Join-Path $env:RUNNER_TEMP 'qfr-render-runtime'
+          if ((Test-Path $zip) -or (Test-Path $dist)) { throw 'Unexpected runtime destination' }
+          & curl.exe --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --output $zip 'https://github.com/electron/electron/releases/download/v45.0.0/electron-v45.0.0-win32-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Official runtime download failed' }
+          if ((Get-Item $zip).Length -ne 158223852 -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne 'ae53887a23bb640369c93dbd38c408a2af5c0deb86f2fa76c6c244cb444b7f47') { throw 'Official runtime digest/size mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dist
+      - name: Exercise isolated native window host (not a product install)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'qfr-render-runtime/electron.exe'
+          $fixture = Join-Path $env:GITHUB_WORKSPACE 'windows/test/desktop-window-native.cjs'
+          $out = Join-Path $env:RUNNER_TEMP 'qfr-native-window.stdout'
+          $err = Join-Path $env:RUNNER_TEMP 'qfr-native-window.stderr'
+          $child = Start-Process -FilePath $exe -ArgumentList ('"' + $fixture + '"') -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Get-Content $out
+          Get-Content $err
+          if ($child.ExitCode -ne 0) { exit $child.ExitCode }
+          $receipt = (Get-Content $out | Where-Object { $_ -match '^{\s*"os"' } | Select-Object -Last 1) | ConvertFrom-Json
+          if (-not $receipt -or $receipt.os -ne 'win32' -or $receipt.electron -ne '45.0.0' -or $receipt.networkAttempts -ne 0 -or $receipt.tests.Count -ne 16) { throw 'Missing or invalid native fixture receipt' }
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - working-directory: server/webapp/tests
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false && npm test
+      - name: Local browser session regression, no product accounts
+        working-directory: server/webapp/tests
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/playwright test restricted-web.spec.mjs session-host.spec.mjs shell-layout.spec.mjs --workers=2 --reporter=line
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - name: Verify local site paths and photo provenance
+        run: |
+          python3 tools/release/check_website.py
+          python3 qa/audit-20261213/check-site-shot-ledger.py
+      - name: Check offline visual presentation with Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/owner-checks-browser"
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" -m pip install playwright==1.62.0 Pillow==13.0.0
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/owner-checks-browser/bin/python" qa/audit-20261213/check-site-shot-render.py
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - name: Install Nginx binary for isolated config expansion
+        run: |
+          mkdir -p "$RUNNER_TEMP/qfr-check-nginx"
+          cd "$RUNNER_TEMP/qfr-check-nginx"
+          apt-get download nginx
+          dpkg-deb -x ./*.deb "$RUNNER_TEMP/qfr-check-nginx/unpack"
+          echo "$RUNNER_TEMP/qfr-check-nginx/unpack/usr/sbin" >> "$GITHUB_PATH"
+      - name: Run isolated trial and public activity regressions
+        run: |
+          node --test server/ext/test-f05-slot-reserve.js server/ext/test-growth-public-status.js server/ext/test-admin07-ui.js
+          python3 -m unittest discover -s AppleApp/Distribution -p test_smoke_simulator.py
+          nginx -v
+          node server/nginx/check-nginx-contract.mjs

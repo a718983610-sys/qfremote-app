@@ -122,15 +122,19 @@ langApply:
   StrCmp $R0 "2052" 0 +2
     StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
   ; D1: outer user shell folders (cross-account UAC)
-  StrCpy $QFRUserDesktop $DESKTOP
-  StrCpy $QFRUserPrograms $SMPROGRAMS
-  StrCpy $QFRUserTemp $TEMP
+  ; 先解析再回填缺省值：GetOptions 在参数缺失时会把结果置空。
   ClearErrors
   ${GetOptions} $R9 "/QFRDESKTOP=" $QFRUserDesktop
+  StrCmp $QFRUserDesktop "" 0 +2
+    StrCpy $QFRUserDesktop $DESKTOP
   ClearErrors
   ${GetOptions} $R9 "/QFRPROGRAMS=" $QFRUserPrograms
+  StrCmp $QFRUserPrograms "" 0 +2
+    StrCpy $QFRUserPrograms $SMPROGRAMS
   ClearErrors
   ${GetOptions} $R9 "/QFRTEMP=" $QFRUserTemp
+  StrCmp $QFRUserTemp "" 0 +2
+    StrCpy $QFRUserTemp $TEMP
   ; D7 downgrade guard
   ClearErrors
   ReadRegStr $R0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayVersion"
@@ -138,7 +142,9 @@ langApply:
   StrCmp $R0 "" downgradeDone
   ${VersionCompare} $R0 "${BUILD_VERSION}" $R1
   IntCmp $R1 1 0 downgradeDone downgradeDone
-  MessageBox MB_ICONSTOP|MB_OK "已安装更新版本 $R0，不能降级安装 ${BUILD_VERSION}。"
+  ; 在 .onInit 里 Abort 会直接退出，不能等 .onInstFailed 补回执。
+  MessageBox MB_ICONSTOP|MB_OK "已安装更新版本 $R0，不能降级安装 ${BUILD_VERSION}。" /SD IDOK
+  Call QFRWriteFailedOutcome
   Abort
 downgradeDone:
 FunctionEnd
@@ -167,12 +173,7 @@ doneFileWrite:
 doneFileEnd:
 FunctionEnd
 
-; 2.3.2（决策 #41/#42）：软件内更新走静默安装（/S），装完必须自动重开
-; 应用，补齐「更新→安装→重启应用→自动连回」全链的最后一环。安装器与
-; 应用同为当前用户权限（RequestExecutionLevel user），拉起不涉提权。
-; 交互安装不走这里的自动拉起——维持完成页「启动 QFRemote」勾选现状
-; （MUI_FINISHPAGE_RUN）；静默安装没有完成页，故在此以 IfSilent 分支拉起，
-; 拉起命令与完成页勾选完全一致（Exec "$INSTDIR\QFRemote.exe"）。
+; 内层只写结果。静默更新重开应用及完成页勾选均归原用户外层。
 ; S-019（2026-11-15）：machine-readable 安装报告 $TEMP\qf-install-report.json
 ; （双 manifest 之主程序半的报告面；LEA 半由 install-lea.ps1 写
 ; %ProgramData%\QFR\LEA\install-report.json）。
@@ -190,23 +191,24 @@ qfrReportEnd:
 FunctionEnd
 
 Function .onInstSuccess
-  ; A1：先写完成标记（外层轮询它才放行到完成页）。
+  ; 与失败路径一致，先尝试写本次报告，再发完成标记。
   StrCpy $R0 "ok"
-  Call A1WriteDoneFile
   Call QFRWriteInstallReport
-  ; D1: do not launch as admin; outer (user level) relaunches on silent update
-  instSuccessDone:
+  Call A1WriteDoneFile
 FunctionEnd
 
-; A1：安装失败（Abort）时写 failed 标记，外层据此报错、不谎报成功。
-Function QFRUserAbort
+; 初始化拒绝、用户取消与安装失败都要覆盖上一次报告，再通知外层。
+; 报告仍为 best-effort；即使写报告失败，也尝试完成唯一回执。
+Function QFRWriteFailedOutcome
   StrCpy $R0 "failed"
+  Call QFRWriteInstallReport
   Call A1WriteDoneFile
 FunctionEnd
+Function QFRUserAbort
+  Call QFRWriteFailedOutcome
+FunctionEnd
 Function .onInstFailed
-  StrCpy $R0 "failed"
-  Call A1WriteDoneFile
-  Call QFRWriteInstallReport
+  Call QFRWriteFailedOutcome
 FunctionEnd
 
 ; 2.4.5 本机 agent 自愈加固（W-09/W-06/W-10）：
@@ -762,7 +764,7 @@ a1VerifyFail:
   Call A1WritePendingRepair
   Delete "$PLUGINSDIR\app.7z"
   Call A1RestoreOldLea
-  Abort "程序文件校验失败（已重试 3 次）。安装未完成，已尝试恢复旧版服务，请重新运行安装包；校验日志：$TEMP\qfr-verify.log"
+  Abort "程序文件校验未通过。安装未完成，请核实当前版本和服务状态；校验日志（如有）：$TEMP\qfr-verify.log"
 a1VerifyOk:
   DetailPrint "程序文件校验通过。"
   Delete "$PLUGINSDIR\app.7z"

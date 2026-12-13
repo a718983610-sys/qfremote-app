@@ -45,6 +45,7 @@ export function initThemeIconEntry(win = globalThis) {
     if (remaining <= 0) {
       current = { proActive: false, proUntil: until };
       applyThemeIcon(doc, current);
+      if (win.CustomEvent && win.dispatchEvent) win.dispatchEvent(new win.CustomEvent('qf:theme-expired'));
       return;
     }
     expiryTimer = win.setTimeout(() => {

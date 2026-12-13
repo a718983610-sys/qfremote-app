@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageChops
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 SITE = Path(__file__).resolve().parents[2] / "website" / "official"
 SHOTS = SITE / "assets" / "shots"
@@ -61,6 +61,27 @@ MEASURE = """async figure => {
             && image.getBoundingClientRect().bottom <= caption.getBoundingClientRect().top + 1,
     };
 }"""
+
+
+def verify_install_guides(page):
+    # All three cards previously sent users to a FAQ about the controlled PC.
+    # A valid fragment is insufficient: check the actual revealed platform content.
+    for platform, target, keyword in (
+        ("windows", "install-platform-panel-0", "EXE"),
+        ("android", "install-platform-panel-1", "APK"),
+        ("apple", "apple-install-guide", "AltStore"),
+    ):
+        link = page.locator("#" + platform).get_by_role("link", name="查看安装说明")
+        link.click()
+        expect(page).to_have_url(f"{ORIGIN}/download/#{target}")
+        guide = page.locator("#" + target)
+        expect(guide).to_be_in_viewport()
+        expect(guide).to_contain_text(keyword)
+        if platform == "apple":
+            expect(guide.locator("ol")).to_be_visible()
+        else:
+            tab = page.locator(f'button[aria-controls="{target}"]')
+            expect(tab).to_have_attribute("aria-selected", "true")
 
 
 def verify_layout(executable):
@@ -122,6 +143,9 @@ def verify_layout(executable):
                     if (metrics["source"] != f"/assets/shots/{filename.name}"
                             or not all(metrics.values())):
                         raise ValueError(f"{width}x{height} {slot}: {metrics}")
+                if url == "/download/":
+                    verify_install_guides(page)
+                    print(f"{width}x{height}: Windows, Android and Apple install guides reached")
                 if page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                     raise ValueError(f"horizontal page overflow at {width}x{height}: {url}")
                 if rejected or errors:

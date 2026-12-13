@@ -31,8 +31,6 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const pointsCore = require('./points-core');
-let growthCore = null;
-try { growthCore = require('./growth-core'); } catch (e) { try { growthCore = require('../ext-svc/growth-core'); } catch (e2) {} }
 const { settleWelfare } = require('./points-welfare-settlement');
 const { adminPageHtml } = require('./page');
 // ===== 许可核心（阶段 C-2）：单一数据源 /opt/qfremote-license/，本进程为唯一写者 =====
@@ -3628,37 +3626,30 @@ const server = http.createServer(async (req, res) => {
       if (!auth) { res.writeHead(302, { Location: '/?return=/points/welfare', 'Cache-Control': 'no-store' }); return res.end(); }
       return sendHtml(res, 200, welfarePageHtml());
     }
-    // ===== 邀请活动（普通邀新+星耀创始者，站长 2026-12-06 亲令）=====
-    // 活动期间专门入口存在、结束自动关闭；绕过入口直达一律「活动已结束」。
-    // 实际开始绑定正式上线授权：QF_GROWTH_LAUNCHED=1 才开放，默认不开放、
-    // 不累计未批准奖励。截止 2030-01-01（含当天，北京时间）。
+    // 公开只读状态：入口和账本动作使用同一活动开关及截止，不能由备用
+    // 计算路径在账本不可用时宣布开放。只读路由不创建邀请码或写入奖励。
+    // BEGIN growth-public-read
     if (req.method === 'GET' && (p === '/growth/api/activity' || p === '/growth/activity')) {
-      const st = growthCore
-        ? growthCore.activityState(Date.now(), { launched: process.env.QF_GROWTH_LAUNCHED === '1' })
-        : { state: 'not_launched', entranceVisible: false, directAccessText: '活动已结束', endInclusive: '2030-01-01', automaticExtension: false };
-      if (p === '/growth/api/activity') return sendJson(res, 200, Object.assign({ ok: true }, st));
-      const body = st.state === 'open'
-        ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01。</p>'
-        : '<h1>活动已结束</h1>';
-      return sendHtml(res, 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
-    }
-
-    // ===== 邀请活动（普通邀新+星耀创始者，站长 2026-12-06 亲令）=====
-    // 活动期间专门入口存在、结束自动关闭；绕过入口直达一律「活动已结束」。
-    // 默认未上线（QF_GROWTH_LAUNCHED=1 才开放），不累计未批准奖励。
-    if (p === '/growth/activity' || p.startsWith('/growth/api/')) {
-      const nowG = Date.now();
-      if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '活动已结束' });
-      if (req.method === 'GET' && p === '/growth/api/activity') {
-        return sendJson(res, 200, Object.assign({ ok: true }, growthLedger.activity(nowG)));
+      const st = growthLedger ? growthLedger.activity(Date.now()) : null;
+      const unavailable = !st;
+      if (p === '/growth/api/activity') {
+        return unavailable
+          ? sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' })
+          : sendJson(res, 200, { ok: true, ...st });
       }
-      if (req.method === 'GET' && p === '/growth/activity') {
-        const st = growthLedger.activity(nowG);
-        const body = st.state === 'open'
-          ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01。登录后在活动页查看您的邀请码与邀请进度。</p>'
+      const body = unavailable
+        ? '<h1>活动状态暂不可用</h1><p>请稍后刷新，不会因此生成邀请码或发放奖励。</p>'
+        : st.state === 'open'
+          ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01（北京时间，含当天）。</p>'
           : '<h1>活动已结束</h1>';
-        return sendHtml(res, 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
-      }
+      return sendHtml(res, unavailable ? 503 : 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
+    }
+    // END growth-public-read
+
+    // 其他活动入口保留原身份、封禁与落账门，不能由公开状态路由转发。
+    if (p === '/growth/activity' || p.startsWith('/growth/api/')) {
+      if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '活动已结束' });
+      const nowG = Date.now();
       const authG = await resolveAuth(req);
       if (!authG) return sendJson(res, 401, { ok: false, error: '请先登录后再使用。' });
       if (denyIfBanned(res, authG.user)) return;

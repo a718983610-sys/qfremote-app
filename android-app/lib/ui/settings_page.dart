@@ -1,23 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app/theme_session.dart';
 
 import 'frame.dart';
 import 'logout_confirm.dart';
 import 'theme.dart';
 import 'reduced_motion.dart';
 
-/// 主题目录（与服务端 /theme/api/list 同 id；普通黑白核心、Pro 黑金，
-/// Pro 门控与账号保存以服务端为准，本地只存选择并应用深浅）。
-const kThemeCatalog = <(String, String, bool, bool)>[
-  ('classic', '经典黑白', false, false),
-  ('mono-dark', '纯黑', true, false),
-  ('paper', '纸白', false, false),
-  ('graphite', '石墨灰', true, false),
-  ('pro-black-gold', 'Pro 黑金', true, true),
-  ('pro-gold-night', 'Pro 金夜', true, true),
-  ('custom', 'Pro 自定义', true, true),
-];
-
+export '../app/theme_session.dart' show kThemeCatalog;
 
 /// 主题选择：跟随系统不是一个 QfThemeMode，用独立枚举表达三态。
 enum ThemeChoice { followSystem, light, dark }
@@ -45,6 +35,7 @@ class SettingsPage extends StatefulWidget {
   /// 正式「退出登录」入口（追加十）：确认后走主框架手动退出收口。
   final VoidCallback onLogout;
   final bool isPro;
+  final ThemeSession? appearance;
 
   const SettingsPage({
     super.key,
@@ -62,6 +53,7 @@ class SettingsPage extends StatefulWidget {
     required this.onOpenTerms,
     required this.onLogout,
     this.isPro = false,
+    this.appearance,
   });
 
   @override
@@ -81,6 +73,7 @@ class _SettingsPageState extends State<SettingsPage> {
       };
 
   Future<void> _pickTheme() async {
+    final epoch = widget.appearance?.epoch;
     final p = widget.palette;
     final choice = await showQfDialog<ThemeChoice>(
       context: context,
@@ -115,19 +108,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
-    if (choice == null || !mounted) return;
+    if (choice == null || !mounted || epoch != widget.appearance?.epoch) return;
     setState(() => _theme = choice);
     widget.onThemeChoice(choice);
   }
 
-  String _themeId = 'classic';
-  @override
-  void initState() {
-    super.initState();
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => _themeId = p.getString('theme_id') ?? 'classic');
-    });
-  }
+  String _localId = 'classic';
+  String get _themeId => widget.appearance?.themeId ?? _localId;
 
   @override
   void didUpdateWidget(covariant SettingsPage oldWidget) {
@@ -137,42 +124,87 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _pickThemeCatalog() async {
-    final p = widget.palette;
+    final session = widget.appearance;
+    session?.refresh();
+    final epoch = session?.epoch;
     final picked = await showQfDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusLg)),
-        title: Text('主题', style: TextStyle(color: p.onCard, fontSize: QfScale.fs16, fontWeight: FontWeight.w600)),
-        content: SingleChildScrollView(
-          child: RadioGroup<String>(
-            groupValue: _themeId,
-            onChanged: (v) { if (v != null) Navigator.of(ctx).pop(v); },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final t in kThemeCatalog)
-                  RadioListTile<String>(
-                    enabled: !t.$4 || widget.isPro,
-                    value: t.$1,
-                    title: Text(t.$4 ? '${t.$2}（Pro）' : t.$2,
-                        style: TextStyle(color: p.onCard, fontSize: QfScale.fs15)),
-                  ),
-              ],
+      builder: (ctx) {
+        Widget dialog() {
+          final changed = epoch != session?.epoch;
+          final unlocked = session?.isPro ?? widget.isPro;
+          final p = session == null ? widget.palette : QfPalette(
+            resolveThemeMode(
+              pref: session.modePref,
+              platformBrightness: MediaQuery.platformBrightnessOf(ctx),
             ),
-          ),
-        ),
-      ),
+            catalogId: session.themeId,
+          );
+          return AlertDialog(
+            backgroundColor: p.cardColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(QfScale.radiusLg),
+            ),
+            title: Text('主题', style: TextStyle(
+              color: p.onCard,
+              fontSize: QfScale.fs16,
+              fontWeight: FontWeight.w600,
+            )),
+            content: changed || session?.identified == false
+                ? Text(
+                    changed ? '账号已切换，请重新打开主题。' : '等待账号信息确认后再选择主题。',
+                    style: TextStyle(color: p.onCard),
+                  )
+                : SingleChildScrollView(
+                    child: RadioGroup<String>(
+                      groupValue: _themeId,
+                      onChanged: (v) {
+                        if (v != null) Navigator.of(ctx).pop(v);
+                      },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final t in kThemeCatalog)
+                            RadioListTile<String>(
+                              enabled: !t.$4 || unlocked,
+                              value: t.$1,
+                              activeColor: p.brand,
+                              title: Text(t.$2, style: TextStyle(
+                                color: t.$4 && !unlocked ? p.onCardDim : p.onCard,
+                                fontSize: QfScale.fs15,
+                              )),
+                              secondary: t.$4 && !unlocked
+                                  ? Icon(Icons.lock_outline, color: p.onCardDim,
+                                      semanticLabel: '需要有效 Pro')
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text('取消', style: TextStyle(color: p.brand)),
+              ),
+            ],
+          );
+        }
+        return session == null
+            ? dialog()
+            : ListenableBuilder(listenable: session, builder: (_, _) => dialog());
+      },
     );
-    if (picked == null || !mounted) return;
-    if (!widget.isPro && kThemeCatalog.any((t) => t.$1 == picked && t.$4)) return;
+    if (picked == null || !mounted || epoch != widget.appearance?.epoch) return;
+    if (session != null) {
+      // 再判一次身份与当前时刻，覆盖选择与弹层退场之间发生的到期/换号。
+      session.select(picked, epoch: epoch!);
+      return;
+    }
     final entry = kThemeCatalog.firstWhere((t) => t.$1 == picked);
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    await prefs.setString('theme_id', picked);
-    if (!mounted) return;
+    if (entry.$4 && !widget.isPro) return;
     setState(() {
-      _themeId = picked;
+      _localId = picked;
       _theme = entry.$3 ? ThemeChoice.dark : ThemeChoice.light;
     });
     widget.onThemeChoice(_theme);
@@ -219,7 +251,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   _row(
                     title: '主题',
-                    sub: '普通黑白核心 · Pro 黑金（账号保存以服务端为准）',
+                    sub: '本机按账号保存 · Pro 到期回到经典黑白',
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

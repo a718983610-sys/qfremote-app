@@ -6,7 +6,7 @@ test('an account switch clears the old device map, profile, privilege and points
   const ctx = loadApp();
   ctx.run(`S.auth='in'; S.user='old'; S.isAdmin=true; S.points={balance:99}; S.stats={devices:[{name:'old-pc'}]};
     applyLockDevices([{id:'old-node',name:'old-pc'}]);
-    api=async p => p==='/license/api/me' ? {status:200,json:{ok:true,username:'new'}} : {status:0};`);
+    api=async p => p==='/license/api/me' ? {status:200,json:{ok:true,username:'new',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}} : {status:0};`);
   assert.equal(await ctx.run('checkSessionInner(true)'), true);
   assert.equal(ctx.run('S.user'), 'new');
   assert.equal(ctx.run('S.isAdmin'), false);

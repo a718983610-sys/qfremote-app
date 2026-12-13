@@ -60,6 +60,19 @@ check('stream chunk 300m', /location ~ \^\/license\/api\/files\/stream\/\[\^\/\]
 check('pay submit/recognize 25m', /location ~ \^\/license\/api\/pay\/orders\/\[\^\/\]\+\/\(submit\|recognize\)\$ \{[^}]*client_max_body_size 25m;/s.test(proxy));
 check('/license/ 其余接口 1m', /location \/license\/ \{[^}]*client_max_body_size 1m;/s.test(proxy));
 check('小 JSON API 有 1m 收紧（>= 20 处）', (proxy.match(/client_max_body_size 1m;/g) || []).length >= 20);
+// Invites: only the explicit public GET status endpoints go through this edge.
+{
+  const growth = [...proxy.matchAll(/^\s*location\s+([^\n{]*\/growth\/[^\n{]*)\s*\{/mg)];
+  check('growth edge scope only has exact public paths',
+    growth.map(x => x[1].trim()).sort().join(',') === '= /growth/activity,= /growth/api/activity');
+  for (const route of ['/growth/activity', '/growth/api/activity']) {
+    const block = proxy.split('location = ' + route + ' {')[1]?.split(/\n\s*location\s/)[0] || '';
+    check(route + ' is GET-only and routes to the ext service',
+      block.includes('if ($request_method != GET) { return 405; }') && block.includes('proxy_pass http://127.0.0.1:8448;'));
+    check(route + ' does not forward account credentials',
+      block.includes('proxy_set_header Cookie "";') && block.includes('proxy_set_header Authorization "";'));
+  }
+}
 // N-01 + S-080
 check('/api/lea/ location 在位且指 8448', /location \/api\/lea\/ \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:8448;/s.test(proxy));
 check('/health location 在位且指 8448', /location = \/health \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:8448;/s.test(proxy));

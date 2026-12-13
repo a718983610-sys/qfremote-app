@@ -72,7 +72,7 @@ struct PadWorkspace: View {
             .navigationTitle("QFRemote")
         } detail: {
             if selection == .workspace {
-                PadProfessionalWorkspace()
+                PadProfessionalWorkspace(openRemote: { selection = .remote })
             } else if let selection {
                 SectionScreen(section: selection)
             } else {
@@ -89,42 +89,45 @@ struct SectionScreen: View {
     @State private var dependencies: LiveRemoteAssembly?
 
     var body: some View {
-        // Read the detail pane, not the full display: Split View and the keyboard resize it.
-        GeometryReader { pane in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if section == .signIn {
-                        brandHeading
-                        AccountPanel()
+        Group {
+            if section == .remote {
+                // The device list owns its scroll. Its session opens in an independent cover.
+                RemotePanel(assembly: dependencies)
+                    .onAppear {
+                        if dependencies == nil { dependencies = LiveRemoteAssembly() }
                     }
-                    if section == .devices { DeviceEntitlementPanel() }
-                    if section == .files { SystemIntegrationPanel() }
-                    if section == .assistant { AssistantDemoPanel() }
-                    if section == .membership || section == .settings { LifecyclePanel() }
-                    if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
-                    if section == .membership { ActivityMembershipPanel() }
-                    if section == .membership { MembershipComparisonPanel() }
-                    if section == .remote {
-                        RemotePanel(assembly: dependencies, paneHeight: pane.size.height)
-                    }
-                    if section == .workspace {
-                        Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: section == .remote ? 1_080 : 580, alignment: .leading)
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .center)
+            } else {
+                sectionContent
             }
-            .textFieldStyle(.roundedBorder)
-            .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle(section.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            if section == .remote && dependencies == nil {
-                dependencies = LiveRemoteAssembly()
+    }
+
+    private var sectionContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if section == .signIn {
+                    brandHeading
+                    AccountPanel()
+                }
+                if section == .devices { DeviceEntitlementPanel() }
+                if section == .files { SystemIntegrationPanel() }
+                if section == .assistant { AssistantDemoPanel() }
+                if section == .membership || section == .settings { LifecyclePanel() }
+                if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
+                if section == .membership { ActivityMembershipPanel() }
+                if section == .membership { MembershipComparisonPanel() }
+                if section == .workspace {
+                    Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
+                }
             }
+            .frame(maxWidth: 580, alignment: .leading)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
+        .textFieldStyle(.roundedBorder)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     // The original B mark is black on transparent. Keep the image unmodified and

@@ -77,7 +77,32 @@ String displayVersion(String v) {
 
 class QfPalette {
   final QfThemeMode mode;
-  const QfPalette(this.mode);
+  final String catalogId;
+  const QfPalette(this.mode, {this.catalogId = 'classic'});
+
+  // 仅覆盖已定稿的目录色，不重新着色图标素材。经典黑白仍用原设计令牌。
+  // 色值来自 server/ext/theme-core.js；custom 只用默认基础色，不伪造上传。
+  ({Color page, Color card, Color text, Color accent})? get _catalog =>
+      switch ((catalogId, isDark)) {
+        ('paper', false) => const (
+          page: Color(0xFFFAF9F6), card: Color(0xFFFFFFFF),
+          text: Color(0xFF1C1C1E), accent: Color(0xFF3A3A3C),
+        ),
+        ('graphite', true) => const (
+          page: Color(0xFF1C1C1E), card: Color(0xFF2C2C2E),
+          text: Color(0xFFF2F2F7), accent: Color(0xFFD1D1D6),
+        ),
+        ('pro-black-gold' || 'custom', true) => const (
+          page: Color(0xFF0A0A0A), card: Color(0xFF161310),
+          text: Color(0xFFF5EAD2), accent: Color(0xFFC9A45C),
+        ),
+        ('pro-gold-night', true) => const (
+          page: Color(0xFF12100C), card: Color(0xFF1E1A13),
+          text: Color(0xFFFFF6E0), accent: Color(0xFFE3C078),
+        ),
+        _ => null,
+      };
+
 
   bool get isDark => mode == QfThemeMode.dark;
 
@@ -87,7 +112,7 @@ class QfPalette {
   /// 不许再出现 #2470E0 字面量（历史注释除外，见证据报告）。
   /// 必须是实例 getter：深色要白、浅色要黑，静态常量装不下两端。
   Color get brand =>
-      isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
+      _catalog?.accent ?? (isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000));
 
   /// brand 上的字／图标色：浅色白字 #FFFFFF（对纯黑 21.00:1）、
   /// 深色黑字 #000000（对纯白 21.00:1）。
@@ -122,9 +147,9 @@ class QfPalette {
   // ---- Q1b 表面阶梯（定夺 §1.3：深色 #08090A/#111113/#18181B；
   // 浅色 #FFFFFF/#F7F7F8/#EFEFF1，冷中性灰；即兴灰阶已收敛） ----
   Color get surface0 =>
-      isDark ? const Color(0xFF08090A) : const Color(0xFFFFFFFF);
+      _catalog?.page ?? (isDark ? const Color(0xFF08090A) : const Color(0xFFFFFFFF));
   Color get surface1 =>
-      isDark ? const Color(0xFF111113) : const Color(0xFFF7F7F8);
+      _catalog?.card ?? (isDark ? const Color(0xFF111113) : const Color(0xFFF7F7F8));
   Color get surface2 =>
       isDark ? const Color(0xFF18181B) : const Color(0xFFEFEFF1);
   Color get surface3 =>
@@ -142,9 +167,9 @@ class QfPalette {
   // 深色相邻面默认配 1px rgba(255,255,255,.08) 内描边，浅色默认配
   // #E4E4E7 hairline 或 e1 阴影。
   Color get bg0 =>
-      isDark ? const Color(0xFF08090A) : const Color(0xFFFFFFFF);
+      _catalog?.page ?? (isDark ? const Color(0xFF08090A) : const Color(0xFFFFFFFF));
   Color get bg1 =>
-      isDark ? const Color(0xFF121214) : const Color(0xFFF7F7F8);
+      _catalog?.card ?? (isDark ? const Color(0xFF121214) : const Color(0xFFF7F7F8));
   Color get bg2 =>
       isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF0F0F2);
   Color get bg3 =>
@@ -211,7 +236,7 @@ class QfPalette {
   // 浅三级 #71717A 4.83 过线，不动。三级只用于短标签／辅助信息、
   // 禁用于长正文（限制保留）） ----
   Color get textPrimary =>
-      isDark ? const Color(0xFFF7F7F8) : const Color(0xFF09090B);
+      _catalog?.text ?? (isDark ? const Color(0xFFF7F7F8) : const Color(0xFF09090B));
   Color get textSecondary =>
       isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
   Color get textTertiary =>
@@ -250,7 +275,7 @@ class QfPalette {
   /// 深色卡片 #111113；禁止浅色全宽纯黑顶栏（站长 00:04 令：禁止区块级
   /// 黑白交替）。
   Color get toolbarColor =>
-      isDark ? const Color(0xFF111113) : surface0;
+      _catalog?.card ?? (isDark ? const Color(0xFF111113) : surface0);
 
   /// 工具栏底部发丝线（定夺边框 token）。
   Color get toolbarBorder => isDark
@@ -263,10 +288,11 @@ class QfPalette {
   /// 看护状态行底色（A5 定夺，2026-11-14）：浅色 surface1 #F7F7F8
   ///（字走 textPrimary），深色卡片 #111113（白字）；不再整条纯黑。
   Color get statusLineColor =>
-      isDark ? const Color(0xFF111113) : surface1;
+      _catalog?.card ?? (isDark ? const Color(0xFF111113) : surface1);
 
   /// 卡片：亮主题白卡 / 深色 #111113（定夺卡片 token）。
-  Color get cardColor => isDark ? const Color(0xFF111113) : Colors.white;
+  Color get cardColor =>
+      _catalog?.card ?? (isDark ? const Color(0xFF111113) : Colors.white);
   Color get cardBorder => isDark
       ? const Color(0xFF27272A)
       : const Color(0xFFE4E4E7);

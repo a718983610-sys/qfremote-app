@@ -2,7 +2,7 @@
 ///
 /// 口径（写死在这里，界面只照抄，不许另编数字）：
 /// - 帧率：WebView 顶层文档 requestAnimationFrame 采样得到的渲染帧数/秒
-///   （kSessionStateJs 里的 `fps` 字段，每拍回传自上拍以来的 rAF 计数）。
+///   （使用本拍 rAF 计数及真实间隔换算；缺失或间隔无效则标记未测量）。
 ///   它量的是壳内 WebView 的合成渲染帧率，不是 MeshCentral 中继的远端
 ///   出帧率——两者不等，诊断里必须写清是「WebView 渲染估算」。
 /// - RTT：Dart 侧一次会话探针求值（evaluateJavascript）的往返耗时，
@@ -30,7 +30,7 @@ class SessionPerfTracker {
   /// 最近一拍探针往返耗时（毫秒），未采到为 null。
   int? lastProbeRttMs;
 
-  /// 最近一拍 rAF 帧数（约等于该秒渲染帧率），未采到为 null。
+  /// 最近一次按真实间隔折算的 rAF 每秒帧数，未采到为 null。
   int? lastFps;
 
   /// 输入→回显延迟：壳内无打点钩子，恒为 null＝未测量。
@@ -42,7 +42,7 @@ class SessionPerfTracker {
   /// 记一拍探针结果（rtt 毫秒、fps 帧数；任一为 null 表示本拍未采到）。
   void recordProbe({int? rttMs, int? fps}) {
     if (rttMs != null && rttMs >= 0) lastProbeRttMs = rttMs;
-    if (fps != null && fps >= 0) lastFps = fps;
+    lastFps = fps != null && fps >= 0 ? fps : null;
   }
 
   void reset() {

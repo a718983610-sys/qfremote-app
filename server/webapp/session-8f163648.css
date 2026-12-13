@@ -1921,3 +1921,61 @@
 @media (max-width:360px){
 .viewer{--float-x:8px;--float-y:8px;--bar-px:8px;--tools-px:8px}
 }
+
+/* Session chrome uses actual hit areas; the old 22px buttons plus pseudo
+   targets overlapped on narrow screens. Do not inherit the legacy 430px min. */
+#qfViewer{
+  --iconbtn:44px; --bar-h:56px; --tools-h:56px; --input-h:48px;
+  min-height:0; min-width:0; border-radius:0;
+}
+#qfViewer .sv-bar,#qfViewer .sv-tools,#qfViewer .sv-input{
+  width:min(var(--chrome-w),calc(100% - var(--float-x) * 2 - var(--safe-l,0px) - var(--safe-r,0px)));
+  left:calc((100% + var(--safe-l,0px) - var(--safe-r,0px)) / 2);
+}
+#qfViewer .sv-iconbtn::before{display:none}
+#qfViewer .sv-iconbtn[data-act="disconnect"]{margin-left:0}
+#qfViewer .sv-acts,#qfViewer .sv-input{gap:var(--sp-2)}
+#qfViewer .sv-bar__inner,#qfViewer .sv-bar__id,#qfViewer .sv-tools{gap:var(--sp-3)}
+#qfViewer .sv-badge{max-width:100%;overflow:hidden}
+#qfBadgeTxt{overflow:hidden;text-overflow:ellipsis}
+#qfViewer .sv-fsx{right:calc(var(--float-x) + var(--safe-r,0px));visibility:hidden}
+#qfViewer[data-fs="true"] .sv-tools,#qfViewer[data-fs="true"] .sv-input{visibility:hidden}
+@media(max-width:600px){
+  #qfViewer[data-fs="true"] .sv-bar{visibility:hidden}
+  #qfViewer[data-fs="true"] .sv-fsx{visibility:visible}
+}
+@media(max-width:760px){
+  #qfViewer .sv-acts{grid-auto-columns:44px}
+  #qfViewer .sv-actbtn{padding:0;border-radius:var(--r-circle)}
+  #qfViewer .sv-actbtn__lbl{display:none}
+  #qfViewer .sv-seg{flex:1 1 auto;min-width:0}
+  #qfViewer .sv-seg__btn{flex:1 1 0;min-width:44px;padding:0 var(--sp-1);gap:var(--sp-2)}
+}
+@media(max-width:380px){
+  #qfViewer .sv-seg__btn svg{display:none}
+  #qfViewer .sv-bar__inner,#qfViewer .sv-bar__id{gap:var(--sp-2)}
+}
+#qfScrimSettings .sv-opt__n,#qfScrimSettings .sv-opt__d,
+#qfScrimSettings .sv-opt__s{white-space:normal;overflow-wrap:anywhere}
+#qfScrimSettings .sv-opt__s{height:auto;padding-block:var(--sp-2)}
+#qfScrimSettings .sv-opt--set{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;row-gap:var(--sp-2)
+}
+#qfScrimSettings .sv-opt__ic{grid-row:1/3}
+#qfScrimSettings .sv-opt__s{grid-column:2;justify-self:start;max-width:100%}
+#qfScrimSettings .sv-opt__k{grid-area:1/3/3/4}
+#qfScrimSettings .sv-opt__k:disabled,#qfQualityUpgrade:disabled{cursor:not-allowed;opacity:.65}
+@media(max-height:420px){
+  #qfViewer .sv-scrim{padding:var(--sp-3) var(--sp-4)}
+  #qfViewer .sv-sheet{max-height:100%;padding-block:var(--sp-3)}
+  #qfViewer .sv-sheet__h{margin-bottom:var(--sp-2)}
+}
+/* A long error card must scroll from its beginning even in short landscape. */
+#qfMask:not([hidden]){
+  display:flex;overflow-y:auto;overscroll-behavior:contain;
+  padding:calc(var(--safe-t) + var(--sp-4)) calc(var(--safe-r,0px) + var(--sp-4))
+          calc(var(--safe-b) + var(--sp-4)) calc(var(--safe-l,0px) + var(--sp-4));
+}
+#qfMask .sv-card{margin:auto;min-width:0;flex:none;overflow-wrap:anywhere}
+#qfMask .sv-btn,#qfScrimSettings .sv-btn{min-height:44px;max-width:100%;white-space:normal}

@@ -42,13 +42,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "icon.setPro" -> {
                         val pro = call.argument<Boolean>("pro") ?: false
-                        val pm = packageManager
-                        fun setEnabled(name: String, on: Boolean) = pm.setComponentEnabledSetting(
-                            android.content.ComponentName(packageName, name),
-                            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                            PackageManager.DONT_KILL_APP)
-                        setEnabled(".MainActivityPro", pro); setEnabled(".MainActivity", !pro)
-                        result.success(true)
+                        result.success(LauncherIcons.select(packageManager, packageName, pro))
                     }
                     "screen.setKeepScreenOn" -> {
                         val on = call.argument<Boolean>("on") ?: false

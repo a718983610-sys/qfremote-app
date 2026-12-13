@@ -33,7 +33,7 @@ async function fixtures(page, options = {}) {
     if (!(p.includes('/api/') || p === '/api/register' || p === '/qf-login' || p === '/logout')) { await route.continue(); return; }
     const body = request.postDataJSON(); calls.push({ path: p, method: request.method(), body });
     let status = 200, data = { ok: true };
-    if (p === '/license/api/me') { status = state.loggedIn ? 200 : 401; data = { ok: state.loggedIn, username: 'fixture-user', planName: 'QFRemote 7日套餐', hasKey: true, webEnabled: true, displayStatus: '正常' }; }
+    if (p === '/license/api/me') { status = state.loggedIn ? 200 : 401; data = { ok: state.loggedIn, username: 'fixture-user', planName: 'QFRemote 7日套餐', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, displayStatus: '正常' }; }
     else if (p === '/home/api/stats') data = { ok: true, displayName: '本地测试用户', isAdmin: false, devices: state.devices || [{ name: '本地电脑', online: false, os: 'Windows 11', group: '家庭' }] };
     else if (p === '/lock/devices') data = { devices: [{ id: 'fixture-node', name: '本地电脑', owner: true }] };
     else if (p === '/api/friends/me') data = { ok: true, friends: [], sharesIn: [] };
@@ -44,20 +44,20 @@ async function fixtures(page, options = {}) {
     else if (p === '/api/forum/posts') data = request.method() === 'POST' ? { ok: true, pending: true, id: 'p1', msg: '已提交，审核通过后将显示。' } : { ok: true, posts: [] };
     else if (p === '/support/api/session') data = { ok: true, session: 'fixture-support-session', welcome: '您好，本地客服夹具已就绪。' };
     else if (p === '/support/api/message') data = { ok: true, replies: [{ text: '请检查本机设备是否在线。' }] };
-    else if (p === '/api/register') data = { ok: true };
+    else if (p === '/api/register') data = { ok: true, trialActivated: true };
     else if (p === '/qf-login') { state.loggedIn = true; }
     if (state.reply) { const custom = await state.reply({ p, request, body }); if (custom) { data = custom.data; status = custom.status || 200; } }
     await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
   });
   return { calls, state, errors, external };
 }
-async function open(page, route) {
+async function open(page, route, destination = route) {
   // Cold startup intentionally resets to home (product rule, 2026-10-26).
   // Exercise in-app hash navigation after the shell has booted.
   await page.goto(base + '/#home');
   await expect(page.locator('#view h1').first()).toHaveText('首页');
   await page.evaluate(name => { location.hash = '#' + name; }, route);
-  await expect(page).toHaveURL(new URL('/#' + route, base).href);
+  await expect(page).toHaveURL(new URL('/#' + destination, base).href);
 }
 async function clean(f) { expect(f.errors).toEqual([]); expect(f.external).toEqual([]); }
 
@@ -69,12 +69,12 @@ test('device route shows real fixture rows and switches shared-device tab', asyn
   await page.locator('[data-tab="mine"]').click();
   await expect(page.locator('#devList')).toContainText('本地电脑'); await clean(f);
 });
-test('empty orders route links to purchase and exposes all four plans', async ({ page }) => {
+test('empty orders route links to purchase and exposes all four standard plans and three Pro durations', async ({ page }) => {
   const f = await fixtures(page); await open(page, 'orders');
   await expect(page.locator('#ordList')).toContainText('暂无订单');
   await page.locator('#ordList [data-go="purchase"]').click();
   await expect(page).toHaveURL(/#purchase$/);
-  await expect(page.locator('[data-plan]')).toHaveCount(4); await clean(f);
+  expect(await page.locator('[data-plan]').evaluateAll(els => els.map(el => el.dataset.plan))).toEqual(['d1','d7','d30','permanent','pro1','pro7','pro30']); await clean(f);
 });
 test('cancel order requires confirmation and refreshes the authoritative list', async ({ page }) => {
   const f = await fixtures(page, { orders: [{ id: 'fixture-order', plan: 'd7', planName: '本地7日套餐', amount: 6, method: 'wechat', status: 'pending_pay', canCancel: true, canContinue: true, remainingSec: 600 }] });
@@ -108,7 +108,7 @@ test('ordinary account entering admin route sees denial and makes no admin reque
   expect(f.calls.filter(c => c.path.startsWith('/admin/'))).toHaveLength(0); await clean(f);
 });
 test('unknown route and malformed percent parameter still render a usable page', async ({ page }) => {
-  const f = await fixtures(page); await open(page, 'unknown/%E0%A4%A');
+  const f = await fixtures(page); await open(page, 'unknown/%E0%A4%A', 'home');
   await expect(page.locator('#view')).toContainText('本地电脑');
   await page.locator('#sidebar [data-nav="devices"]').click();
   await expect(page.locator('#devList')).toContainText('本地电脑'); await clean(f);

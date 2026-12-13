@@ -126,6 +126,11 @@ class LicenseMe {
       if (root is! Map<String, dynamic>) return null;
       if (root['ok'] != true) return null;
       final slots = root['slots'];
+      final entitlement = root['entitlement'];
+      final until = entitlement is Map ? entitlement['proUntil'] : null;
+      // 合同的 null（含永久权益）可保留；坏期限不能被当成永不过期。
+      final validUntil = until == null ||
+          (until is num && until.isFinite && until == until.toInt());
       int slot(Object? v) => v is num ? v.toInt() : 0;
       int? slotMax(Map slots, String key, int dflt) => !slots.containsKey(key) ? dflt : (slots[key] is num ? (slots[key] as num).toInt() : null);
       int? asMs(Object? x) => x is num ? x.toInt() : null;
@@ -152,8 +157,8 @@ class LicenseMe {
         decision: LicenseDecision.tryParse(root['decision']),
         forceLogout: root['forceLogout'] == true,
         gateCode: asStr(root['gateCode']),
-        proActive: root['entitlement'] is Map && (root['entitlement'] as Map)['proActive'] == true,
-        proUntilMs: root['entitlement'] is Map ? asMs((root['entitlement'] as Map)['proUntil']) : null,
+        proActive: validUntil && entitlement is Map && entitlement['proActive'] == true,
+        proUntilMs: validUntil ? asMs(until) : null,
       );
     } catch (_) {
       return null;

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 本地设置与计数（与 Windows 版 qf-settings.json 对应的键尽量同名）。
@@ -40,9 +43,29 @@ class QfSettings {
   Future<void> clearTheme() => _prefs.remove(_kTheme);
   Future<void> setTheme(String v) => _prefs.setString(_kTheme, v);
 
-  /// 主题目录 id（与服务端 /theme/api/list 同 id；Pro 门控以服务端为准）。
-  String get themeId => _prefs.getString('theme_id') ?? 'classic';
-  Future<void> setThemeId(String v) => _prefs.setString('theme_id', v);
+  // 旧版 theme_id 没有身份，且选目录时会覆盖 theme。不能将这对旧值
+  // 归给下一个登录者。仅兼容无目录时原有的手动设备深浅设置。
+  String? get deviceThemePref {
+    final pref = _prefs.get(_kTheme);
+    return !_prefs.containsKey('theme_id') && pref is String ? pref : null;
+  }
+
+  String _appearanceKey(String owner) =>
+      'appearance_v2.${sha256.convert(utf8.encode(owner))}';
+
+  String? appearanceFor(String owner) {
+    final value = _prefs.get(_appearanceKey(owner));
+    return value is String ? value : null;
+  }
+
+  // 只存单个目录 id 或手动模式，不落盘姓名、会员或到期时间。
+  Future<void> saveAppearance(String owner, String choice) async {
+    try {
+      await _prefs.setString(_appearanceKey(owner), choice);
+    } catch (_) {
+      // 持久层不可用时仍可用本次内存选择。
+    }
+  }
 
   String? get pendingUpdateVersion => _prefs.getString(_kPendingUpdate);
   Future<void> setPendingUpdateVersion(String? v) async {
@@ -80,6 +103,27 @@ class QfSettings {
   bool get credentialBlocked => _prefs.getBool(_kCredentialBlocked) ?? false;
   Future<void> setCredentialBlocked(bool v) =>
       _prefs.setBool(_kCredentialBlocked, v);
+
+  // 设备级 UI 偏好，只保存两端停靠位和相对高度；不关联用户、设备或会话。
+  static const _kToolDock = 'session_tool_dock_v1';
+  ({bool right, double fraction}) get sessionToolDock {
+    const fallback = (right: true, fraction: .36);
+    final raw = _prefs.get(_kToolDock);
+    if (raw is! String) return fallback;
+    final parts = raw.split(':');
+    if (parts.length != 2 || !const {'L', 'R'}.contains(parts[0])) {
+      return fallback;
+    }
+    final y = double.tryParse(parts[1]);
+    if (y == null || !y.isFinite || y < 0 || y > 1) return fallback;
+    return (right: parts[0] == 'R', fraction: y);
+  }
+
+  Future<void> setSessionToolDock(bool right, double fraction) async {
+    if (!fraction.isFinite) return;
+    final y = fraction.clamp(0.0, 1.0).toStringAsFixed(4);
+    await _prefs.setString(_kToolDock, "${right ? 'R' : 'L'}:$y");
+  }
 
   bool get keepScreenOn => _prefs.getBool(_kKeepScreenOn) ?? true;
   Future<void> setKeepScreenOn(bool v) => _prefs.setBool(_kKeepScreenOn, v);

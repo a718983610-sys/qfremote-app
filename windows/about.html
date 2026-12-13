@@ -342,17 +342,26 @@
   }
   function renderUpdate(s) {
     if (!s) return;
+    dlConfirmArmed = s.phase === 'confirm-download';
+    chkUpdBtn.disabled = ['checking', 'downloading', 'installing'].includes(s.phase);
+    if (!['downloaded', 'installing', 'downloading'].includes(s.phase)) {
+      updBar.classList.remove('show'); updFill.style.width = '0%';
+    }
+    if (['checking', 'latest', 'error', 'skipped'].includes(s.phase)) updBox.classList.remove('show');
     if (s.phase === 'checking') { updRes.textContent = '正在检查更新…'; return; }
-    if (s.phase === 'latest') { updRes.textContent = '当前已是最新版本，无需更新。'; updBox.classList.remove('show'); return; }
+    if (s.phase === 'latest') { updRes.textContent = '当前已是最新版本，无需更新。'; return; }
     if (s.phase === 'error') { updRes.textContent = '本次未能完成更新检查（网络或服务器原因），请稍后再试。'; return; }
     // D-03/D-05：自动检查被跳过（会话中／计费连接／总开关关）——不是错误，
     // 只说明原因；下次按退避间隔再约。
     if (s.phase === 'skipped') { updRes.textContent = s.skipped === 'active-session' ? '远程会话进行中，已跳过本次自动检查。' : s.skipped === 'metered' ? '当前为按流量计费的连接，已暂停自动检查。' : '自动更新检查已关闭。'; return; }
     // D-05：下载前先问——进入确认态，等用户再点一次「确认下载」。
-    if (s.phase === 'confirm-download') {
+    if (s.phase === 'confirm-download' && s.manifest) {
+      updBox.classList.add('show');
+      updVer.textContent = '发现新版本 v' + s.manifest.version;
+      updNotes.textContent = s.manifest.notes || '';
       updRes.textContent = '请确认下载更新包' + (s.manifest && s.manifest.size ? '（约 ' + fmtSize(s.manifest.size) + '）' : '') + '。再点一次「确认下载」开始下载。';
       dlBtn.style.display = ''; dlBtn.disabled = false; dlBtn.textContent = '确认下载';
-      openBtn.style.display = 'none'; dlConfirmArmed = true; return;
+      openBtn.style.display = 'none'; return;
     }
     if (s.manifest && (s.phase === 'available' || s.phase === 'downloading' || s.phase === 'downloaded' || s.phase === 'download-failed' || s.phase === 'installing')) {
       updBox.classList.add('show');
@@ -383,7 +392,7 @@
         updBar.classList.add('show'); updFill.style.width = '100%';
       } else if (s.phase === 'download-failed') {
         // S-010：s.error 不拼 innerHTML，改 textContent（当纯文本显示）。
-        updRes.textContent = '下载失败：' + (s.error || '未知原因') + '请再次点「下载更新」重试。';
+        updRes.textContent = '下载失败：' + (s.error || '未知原因') + '请点「重新下载」重试。';
         dlBtn.style.display = ''; dlBtn.disabled = false; dlBtn.textContent = '重新下载';
         openBtn.style.display = 'none';
       }
@@ -393,8 +402,8 @@
   qfAbout.getUpdateState().then(renderUpdate).catch(() => {});
   chkUpdBtn.addEventListener('click', async () => {
     chkUpdBtn.disabled = true;
-    try { renderUpdate(await qfAbout.checkUpdate()); } catch (e) { /* 主进程保证不抛到这里 */ }
-    chkUpdBtn.disabled = false;
+    try { renderUpdate(await qfAbout.checkUpdate()); }
+    catch (e) { renderUpdate({phase: 'error'}); }
   });
   dlBtn.addEventListener('click', () => {
     const confirmed = dlConfirmArmed;

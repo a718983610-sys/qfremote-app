@@ -1048,3 +1048,22 @@ table th:first-child,table td:first-child{white-space:normal}
 @media(max-width:400px){
  .ev-actions .btn{flex:1 1 100%}
 }
+
+/* Keep a compact, persistent restriction line above inline support and appeal.
+   Only the restriction scrolls with this card; no fixed layer over inputs. */
+#authRoot .authwrap:has(.account-restriction){
+  height:100vh;height:100dvh;grid-template-columns:minmax(0,1fr);
+  align-items:safe center;scroll-padding-block-start:calc(6rem + var(--safe-t));
+}
+#authRoot #li-freeze:not([hidden]){display:contents}
+#authRoot .note.err.account-restriction{
+  position:sticky;top:var(--safe-t);z-index:2;display:block;
+  border:1px solid currentColor;color:var(--err);background:var(--card);
+  line-height:var(--lh-body);font-weight:600;overflow-wrap:anywhere;
+}
+#authRoot .auth:has(.account-restriction) :is(button,input,textarea){
+  scroll-margin-block-start:calc(5rem + var(--safe-t));
+}
+#authRoot :is(#gt-tools,#authTools,#bn-tools) :is(.flex-row,.drawerops){flex-wrap:wrap}
+#authRoot :is(#gt-tools,#authTools,#bn-tools) .sup-input{min-width:0;flex:1 1 10rem}
+#authRoot :is(#gt-tools,#authTools,#bn-tools) .note{overflow-wrap:anywhere}

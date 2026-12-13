@@ -43,7 +43,7 @@ test.afterAll(async () => { await new Promise((resolve) => server.close(resolve)
 // 注意：Chromium 会把 0.01ms 的 computed 值序列化成 "1e-05s"，断言必须按数值毫秒比较，不能比字符串。
 async function stubApi(page, { delayStatsMs = 0, delayFriendsMs = 0 } = {}) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
-  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: false, planName: '', displayStatus: '正常' }) }));
+  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) }));
   await page.route('**/home/api/stats', async (r) => {
     if (delayStatsMs) await new Promise((x) => setTimeout(x, delayStatsMs));
     await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: false, devices: [] }) });

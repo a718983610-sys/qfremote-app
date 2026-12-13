@@ -35,7 +35,7 @@ async function openPage(page) {
     localStorage.setItem('qf-console-cache', JSON.stringify({ user: 'test', displayName: 'test' }));
   });
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
-  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: false, planName: '', displayStatus: '正常' }) }));
+  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) }));
   await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: false, devices: [] }) }));
   await page.goto(baseURL + '/#home');
   await page.waitForSelector('#view', { state: 'visible' });
@@ -44,7 +44,8 @@ async function openPage(page) {
     if (!el) {
       el = document.createElement('div');
       el.id = '__attrs';
-      document.getElementById('view').appendChild(el);
+      // The route owns #view and may repaint it after initial navigation.
+      document.getElementById('shellRoot').appendChild(el);
     }
   });
 }
@@ -52,8 +53,11 @@ async function openPage(page) {
 async function renderButton(page, args) {
   return page.evaluate((args) => {
     const el = document.getElementById('__attrs');
-    el.innerHTML = QFComponents.render('button', args);
-    return el.innerHTML;
+    // Check what the component emitted; the browser's DOM reserialization
+    // of an angle bracket inside a quoted title varies by engine version.
+    const markup = QFComponents.render('button', args);
+    el.innerHTML = markup;
+    return markup;
   }, args);
 }
 
@@ -76,6 +80,7 @@ test('S-057 对象 attrs：on*/style/href 丢弃，合法属性保留，值被�
   expect(html).toContain('aria-label="连接"');
   expect(html).toContain('type="submit"');
   expect(html).toContain('title="a&quot;b&lt;c"');
+  await expect(page.locator('#__attrs button')).toHaveAttribute('title', 'a"b<c');
   // 注入的属性不存在于 DOM 上（不只是字符串层面）
   const dom = await page.evaluate(() => {
     const b = document.querySelector('#__attrs button');

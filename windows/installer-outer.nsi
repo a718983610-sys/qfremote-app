@@ -14,8 +14,8 @@
 ; Software\QFRemote\Setup 交目录、靠管理员 $TEMP\QFRSetupAdmin.done
 ; 回执，会装错账号目录且本层在自己 $TEMP 永远等不到回执（假超时）。
 ; 参数透传不依赖账号；HKCU 写入保留仅作同账号／旧内层兼容回退。
-; 静默安装（/S，软件内更新路径）：本层不弹页，内层同样 /S，装完内层
-; .onInstSuccess 自动重开应用（既有行为）。
+; 静默安装（/S，软件内更新路径）：本层不弹页，内层同样 /S，本层收到
+; 成功回执后以原用户身份重开应用。
 ; 本层不含 app.7z——7z 与全部程序文件都在内层 exe 里（见 installer.nsi）。
 Unicode true
 SetCompress off
@@ -128,14 +128,17 @@ Section "QFRemote" SEC_MAIN
   File "/oname=$PLUGINSDIR\QFRSetupAdmin.exe" "${STAGING_DIR}/QFRSetupAdmin.exe"
   IfFileExists "$PLUGINSDIR\QFRSetupAdmin.exe" 0 adminMissing
   DetailPrint "正在启动安装程序（需要一次管理员授权）…"
-  ; 静默安装（/S）时把 /S 透传给内层（内层同样静默、装完自动重开应用）。
+  ; 静默安装（/S）时把 /S 透传给内层（内层同样静默，成功后由本层重开应用）。
   StrCpy $R2 ""
   IfSilent 0 +2
     StrCpy $R2 "/S"
   ; F-04：唯一回执文件建在本用户 $TEMP（跨账号提权后内层按参数路径
   ; 覆写它，本层轮询同一路径；管理员自己的 $TEMP 与此无关）。
   ; GetTempFileName 建空占位文件并保证名字唯一，不与并发／残留回执撞。
+  ClearErrors
   GetTempFileName $DoneFile $TEMP
+  IfErrors receiptUnavailable
+  StrCmp $DoneFile "" receiptUnavailable
   ; 参数顺序钉死：[/S] /QFRDONE="<回执>" /QFRLANG=<语言> /D=$INSTDIR
   ; ——/D= 必须末位且路径不加引号（NSIS 口径，含空格的目录靠「末位取
   ; 余下整段」成立）；回执路径可含空格，故加引号，内层 GetOptions 解。
@@ -152,8 +155,12 @@ execFailed:
   Delete "$DoneFile"
   MessageBox MB_ICONSTOP|MB_OK "安装程序启动失败，请重新运行安装包。"
   Abort "内层启动失败。"
+; ExecWait 指定了输出变量，非零退出不等于 IfErrors。进程已退出时
+; 立即报告失败，不让用户再等 15 分钟；零退出仍须取到 ok 回执。
 waitDoneDirect:
-  Goto waitDone
+  StrCmp $R1 "0" waitDone
+  Delete "$DoneFile"
+  Goto installFailed
 runElevated:
   ClearErrors
   ExecShell "runas" "$PLUGINSDIR\QFRSetupAdmin.exe" "$R3" SW_SHOWNORMAL
@@ -174,11 +181,14 @@ waitDone:
 installFailed:
   ; F-WIN-10②（2026-11-15）：QFRSetupAdmin.done 只含 failed 一词、无诊断
   ; 内容；真正有用的是校验日志 qfr-verify.log 与修复日志 qf-agent-heal.log。
-  MessageBox MB_ICONSTOP|MB_OK "安装失败。$\r$\n$\r$\n安装程序已停止，未留半装状态（升级失败时已自动恢复旧版服务）。请重新运行安装包重试；若反复失败，请联系 QFRemote 支持并提供 %TEMP%\qfr-verify.log（校验日志）或 %TEMP%\qf-agent-heal.log（修复日志）。"
+  MessageBox MB_ICONSTOP|MB_OK "安装未完成或已取消。$\r$\n$\r$\n如为升级，请核实当前版本和服务状态，不能据此确认已恢复旧版。请查看本次安装提示；需要帮助时，可检查本次 %TEMP%\qf-install-report.json 和安装账号下的 qfr-verify.log 或 qf-agent-heal.log（如有）。"
   Abort "内层安装失败。"
 installTimeout:
-  MessageBox MB_ICONSTOP|MB_OK "安装超时（15 分钟内未完成）。$\r$\n$\r$\n安装程序可能仍在运行或已被中断。请重新运行安装包重试。"
+  MessageBox MB_ICONSTOP|MB_OK "安装超时（15 分钟内未完成）。$\r$\n$\r$\n安装程序可能仍在运行或已被中断。请确认安装程序已退出并核对当前版本后再重试。"
   Abort "内层安装超时。"
+receiptUnavailable:
+  MessageBox MB_ICONSTOP|MB_OK "无法创建安装回执。请检查临时目录是否可写、空间是否充足。尚未开始替换文件。"
+  Abort "无法创建安装回执。"
 adminMissing:
   MessageBox MB_ICONSTOP|MB_OK "安装包损坏：缺少安装程序组件。请重新下载安装包。"
   Abort "内层安装程序缺失。"

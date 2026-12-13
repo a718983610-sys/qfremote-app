@@ -24,13 +24,35 @@
   button:active { transform: scale(.985); }
   button:disabled { color: var(--text-disabled); }
   button:hover { background:var(--hover-ov); }
+  .window-only { display:none; }
+  body.detached { -webkit-app-region:drag; gap:6px; padding:0 8px 0 14px; background:var(--bg); }
+  body.detached .title { flex:1; }
+  body.detached .mode, body.detached .spacer { display:none; }
+  body.detached .dot { width:18px; height:18px; border-radius:4px; background:center/contain no-repeat url('build/icon.png'); }
+  body.detached button { -webkit-app-region:no-drag; padding:0 10px; height:30px; background:transparent; border-color:transparent; }
+  body.detached button:hover { background:var(--hover-ov); }
+  body.detached button:focus-visible { outline:2px solid var(--text-1); outline-offset:1px; }
+  body.detached .window-only { display:flex; }
+  body.detached #back { border-color:var(--btn-line); }
+  body.detached #back:hover { color:var(--danger); }
+  body.detached #min, body.detached #max { width:34px; padding:0; justify-content:center; }
+  body.detached #max:disabled { opacity:.45; cursor:default; }
+  @media (max-width:490px) {
+    body.detached { gap:2px; padding:0 4px; }
+    body.detached .dot { display:none; }
+    body.detached button { padding:0 5px; }
+  }
 </style>
 </head>
 <body>
   <span class="dot"></span>
-  <span class="title" id="title">远程会话</span>
+  <bdi class="title" id="title" dir="auto">远程会话</bdi>
   <span class="mode" id="mode"></span>
   <span class="spacer"></span>
+  <button id="dock" class="window-only" title="收回主窗，保持当前会话">收回主窗</button>
+  <button id="full" class="window-only" title="切换会话全屏（F11）" aria-pressed="false">全屏</button>
+  <button id="min" class="window-only" aria-label="最小化" title="最小化"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M1 7h12" stroke="currentColor"/></svg></button>
+  <button id="max" class="window-only" aria-label="最大化" title="最大化"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path id="maxIcon" d="M2 2h10v10H2z" stroke="currentColor" fill="none"/></svg></button>
   <button id="back" title="断开当前会话并返回设备列表">断开并返回</button>
 <script>
   const q = new URLSearchParams(location.search);
@@ -40,9 +62,23 @@
   if (q.get('title')) titleEl.textContent = q.get('title');
   if (q.get('mode')) modeEl.textContent = q.get('mode');
   if (window.qfSessionBar) {
+    const el = id => document.getElementById(id);
+    el('dock').addEventListener('click', () => qfSessionBar.dock());
+    el('min').addEventListener('click', () => qfSessionBar.minimize());
+    el('max').addEventListener('click', () => qfSessionBar.maximize());
+    el('full').addEventListener('click', () => qfSessionBar.fullscreen());
     qfSessionBar.onState((s) => {
       if (!s) return;
+      document.body.classList.toggle('detached', !!s.detached);
       if (s.title) titleEl.textContent = s.title;
+      el('back').textContent = s.detached ? '断开' : '断开并返回';
+      el('back').title = s.detached ? '断开当前会话并关闭独立窗口' : '断开当前会话并返回设备列表';
+      el('full').textContent = s.fullScreen ? '退出全屏' : '全屏';
+      el('full').setAttribute('aria-pressed', String(!!s.fullScreen));
+      el('max').disabled = !!s.fullScreen;
+      el('max').title = s.maximized ? '还原' : '最大化';
+      el('max').setAttribute('aria-label', el('max').title);
+      el('maxIcon').setAttribute('d', s.maximized ? 'M2 4h8v8H2z M4 4V2h8v8h-2' : 'M2 2h10v10H2z');
       if (typeof s.mode === 'string') modeEl.textContent = s.mode;
     });
     qfSessionBar.onTheme((t) => {

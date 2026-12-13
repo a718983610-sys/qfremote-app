@@ -81,7 +81,7 @@ async function stubApi(page, opts) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
   await page.route('**/license/api/me', async (r) => {
     if (opts && opts.gateMe) await page.__meGate;
-    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: false, planName: '', displayStatus: '正常' }) });
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) });
   });
   // 注意：stats 故意回空设备列表——store 里的设备只能来自 boot data，不能来自这里。
   await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: false, devices: [] }) }));
@@ -134,7 +134,8 @@ test('W-04 服务端注入：字段与客户端消费端对齐，store 来自 bo
   const api = await stubApi(page, { gateMe: true });
   await seedLogin(page);
   await page.goto(baseURL + '/#home');
-  await page.waitForSelector('#view', { state: 'visible' });
+  await page.waitForFunction(() => window.__qf && window.__qf.state().user === 'test');
+  await expect(page.locator('#shellRoot')).toBeHidden(); // boot only seeds; no grant until /me
   // 首屏壳只发一次 document 请求（boot data 随它来）；第 2 个 document 请求是
   // app 既有的 /console-engine/?hide=31&qfm=warm 预热，与注入无关。
   expect(docs.filter((u) => u === baseURL + '/').length).toBe(1);
@@ -160,6 +161,7 @@ test('W-04 服务端注入：字段与客户端消费端对齐，store 来自 bo
   // 放行 me 回包后 checkSession 按既有流程覆盖 S.license（planName 变回 ''），
   // 证明 boot 只是首屏快照、登录态判定仍以 /license/api/me 为准。
   api.releaseMe();
+  await expect(page.locator('#shellRoot')).toBeVisible();
   await expect.poll(async () => page.evaluate(() => S.license.planName), { timeout: 5000 }).toBe('');
   const bootJson = await page.evaluate(() => JSON.stringify(window.__QF_BOOT__));
   for (const c of Object.values(CANARY)) expect(bootJson).not.toContain(c);

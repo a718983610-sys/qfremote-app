@@ -6,7 +6,7 @@
  *  C. isTrustedConsoleOrigin：https 精确 origin 集合、端口、userinfo；
  *  D. assertTrustedSender 端到端（mock event/窗口树）：合法放行矩阵＋
  *     iframe/错文件/错 origin/销毁 sender/宿主已毁/未登记 channel 一律拒绝；
- *  E. 静态覆盖：main.js 60 处注册全走包装器（无裸 ipcMain.handle/on）、
+ *  E. 静态覆盖：main.js 69 处注册全走包装器（无裸 ipcMain.handle/on）、
  *     注册 channel 集与 IPC_CAPABILITIES 键集完全相等、各 preload 的
  *     CAPABILITIES 与其实际 invoke/send 完全一致且与能力表归属一致、
  *     package.json 打包清单含 ipc-trust.js。
@@ -140,6 +140,12 @@ ok('D21c_console_evil_theme_state_get_no', !legitConsole('qf-theme-state-get', '
 ok('D22_console_cannot_admin', !legitConsole('qf-admin-open', 'https://app.qfremote.top/'));
 ok('D23_about_cannot_admin', (() => { const s = mockSender(); return !assertTrustedSender(mockEvent(s, 'file:///home/x/windows/about.html'), 'qf-admin-open', ctxPosix([mockBrowserWindow(s)])); })());
 ok('D24_gate_cannot_license_claim', !legitPosix('qf-license-claim', 'license-gate.html'));
+ok('D24a_only_local_bar_manages_host', legitPosix('qf-sessionbar-window', 'session-bar.html') &&
+  !legitPosix('qf-sessionbar-window', 'toolbar.html') && !legitPosix('qf-sessionbar-window', 'devices.html'));
+ok('D24b_only_local_toolbar_requests_popout', !legitPosix('qf-nav', 'session-bar.html') &&
+  validateIpcArgs('qf-nav', ['popout-desktop']).ok && !validateIpcArgs('qf-nav', ['popout-desktop', {}]).ok);
+ok('D24c_host_commands_only', ['dock', 'min', 'max', 'fullscreen'].every(a => validateIpcArgs('qf-sessionbar-window', [a]).ok) &&
+  [['open'], ['close'], ['min', 1], ['dock', {}], [], [null], [123]].every(a => !validateIpcArgs('qf-sessionbar-window', a).ok));
 ok('D25_devices_cannot_nav', !legitPosix('qf-nav', 'devices.html'));
 // 拒绝：文件不精确
 ok('D26_devices2_no', !legitPosix('qf-devices-list', 'devices2.html'));
@@ -169,8 +175,8 @@ const pkg = JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8'));
   const regHandle = (mainSrc.match(/trustedHandle\('(qf-[^']+)'/g) || []).map((m) => m.match(/'(qf-[^']+)'/)[1]);
   const regOn = (mainSrc.match(/trustedOn\('(qf-[^']+)'/g) || []).map((m) => m.match(/'(qf-[^']+)'/)[1]);
   const registered = regHandle.concat(regOn);
-  ok('E1_registered_36_29', regHandle.length === 38 && regOn.length === 30, { handle: regHandle.length, on: regOn.length });
-  ok('E2_registered_total_65', registered.length === 68 && new Set(registered).size === 68, { total: registered.length, unique: new Set(registered).size });
+  ok('E1_registered_38_31', regHandle.length === 38 && regOn.length === 31, { handle: regHandle.length, on: regOn.length });
+  ok('E2_registered_total_69', registered.length === 69 && new Set(registered).size === 69, { total: registered.length, unique: new Set(registered).size });
   const bareHandle = (mainSrc.match(/ipcMain\.handle\(/g) || []).length;
   const bareOn = (mainSrc.match(/ipcMain\.on\(/g) || []).length;
   ok('E3_no_bare_ipcMain', bareHandle === 1 && bareOn === 1, { handle: bareHandle, on: bareOn });
@@ -179,7 +185,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8'));
   const regSorted = Array.from(new Set(registered)).sort();
   ok('E5_table_eq_registered', JSON.stringify(tableKeys) === JSON.stringify(regSorted),
     { tableOnly: tableKeys.filter((k) => regSorted.indexOf(k) < 0), regOnly: regSorted.filter((k) => tableKeys.indexOf(k) < 0) });
-  ok('E6_table_65_keys', tableKeys.length === 68, { keys: tableKeys.length });
+  ok('E6_table_69_keys', tableKeys.length === 69, { keys: tableKeys.length });
   ok('E7_pkg_files_has_ipc_trust', pkg.build && Array.isArray(pkg.build.files) && pkg.build.files.indexOf('ipc-trust.js') >= 0);
   ok('E8_main_requires_ipc_trust', /require\('\.\/ipc-trust'\)/.test(mainSrc));
 }

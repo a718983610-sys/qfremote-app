@@ -20,33 +20,110 @@ function accountSecurityPageHtml() {
     + '<label>再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
     + '<button id="cp-btn">确认修改</button><div class="msg" id="cp-msg"></div>'
     + '<p class="note">修改成功后全部登录会话失效，须用新密码重新登录。</p></div>'
-    + '<div class="card"><h2>注销账号</h2><div id="del-state" class="note">正在查询注销状态…</div>'
-    + '<div id="del-form"><label>账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
+    + '<div class="card"><h2>注销账号</h2><div id="del-state" class="note" role="status">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
+    + '<div id="del-form" hidden><label>账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<label>请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
     + '<button class="danger" id="del-btn">提交注销申请</button></div>'
-    + '<div id="del-cancel" style="display:none"><label>账号密码（撤销核验）</label><input id="cancel-pw" type="password" autocomplete="current-password" maxlength="256">'
+    + '<div id="del-cancel" hidden><label>账号密码（撤销核验）</label><input id="cancel-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<button class="ghost" id="cancel-btn">撤销注销申请</button></div>'
-    + '<div class="msg" id="del-msg"></div>'
-    + '<p class="note">提交后进入 7 天冷静期，期内可撤销；到期后账号、设备绑定、密钥权益与个人资料将按清单处置且不可恢复。订单与审计记录依法留存。</p></div>'
+    + '<div class="msg" id="del-msg" role="status"></div>'
+    + '<p class="note">注销申请受理后有 7 天冷静期，期内可撤销。到期不代表已注销，账号、设备绑定、密钥权益与个人资料按清单处理后不可恢复。订单与审计记录依法留存。</p></div>'
     + '</div><script>'
     + 'function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json()})}'
     + 'function show(id,j){var e=document.getElementById(id);e.textContent=j.msg||(j.ok?"完成":"失败");e.className="msg "+(j.ok?"ok":"err")}'
     + 'document.getElementById("cp-btn").onclick=function(){var b=this;b.disabled=true;'
     + 'post("/license/api/account/change-password",{currentPassword:document.getElementById("cp-old").value,newPassword:document.getElementById("cp-new").value,newPassword2:document.getElementById("cp-new2").value})'
     + '.then(function(j){show("cp-msg",j);if(j.ok)setTimeout(function(){location.href="/"},1500)}).catch(function(){show("cp-msg",{msg:"网络异常，请稍后再试。"})}).finally(function(){b.disabled=false})};'
-    + 'function refreshDel(){fetch("/license/api/account/deletion-status").then(function(r){return r.json()}).then(function(j){'
-    + 'var s=document.getElementById("del-state");'
-    + 'if(j.pending){s.textContent="注销冷静期中，预计执行时间："+new Date(j.executeAfter).toLocaleString();'
-    + 'document.getElementById("del-form").style.display="none";document.getElementById("del-cancel").style.display="block"}'
-    + 'else{s.textContent="当前没有进行中的注销申请。";document.getElementById("del-form").style.display="block";document.getElementById("del-cancel").style.display="none"}'
-    + '}).catch(function(){document.getElementById("del-state").textContent="状态查询失败，请刷新重试。"})}'
-    + 'document.getElementById("del-btn").onclick=function(){var b=this;b.disabled=true;'
-    + 'post("/license/api/account/delete-request",{password:document.getElementById("del-pw").value,confirmText:document.getElementById("del-confirm").value})'
-    + '.then(function(j){show("del-msg",j);refreshDel()}).catch(function(){show("del-msg",{msg:"网络异常，请稍后再试。"})}).finally(function(){b.disabled=false})};'
-    + 'document.getElementById("cancel-btn").onclick=function(){var b=this;b.disabled=true;'
-    + 'post("/license/api/account/delete-cancel",{password:document.getElementById("cancel-pw").value})'
-    + '.then(function(j){show("del-msg",j);refreshDel()}).catch(function(){show("del-msg",{msg:"网络异常，请稍后再试。"})}).finally(function(){b.disabled=false})};'
-    + 'refreshDel();'
+    + `
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+  var retry = el('del-retry');
+  function state(text, action) {
+    el('del-state').textContent = text;
+    el('del-form').hidden = action !== 'request';
+    el('del-cancel').hidden = action !== 'cancel';
+    retry.hidden = action !== 'retry';
+  }
+  function unavailable(status) {
+    state(status === 401 ? '登录已过期。请重新登录后查询注销状态。'
+      : '暂时无法确认注销状态。请重新查询，不要重复提交。', 'retry');
+  }
+  function renderStatus(j) {
+    if (!j || j.ok !== true || typeof j.pending !== 'boolean') return unavailable();
+    if (j.pending) {
+      var deadline = new Date(j.executeAfter);
+      if (j.status !== 'pending' || !Number.isFinite(j.executeAfter) || j.executeAfter <= 0 ||
+          !Number.isFinite(deadline.getTime())) return unavailable();
+      // A past deadline alone does not establish completion. The server
+      // decides cancellation eligibility, not the clock on this device.
+      return state('注销申请已提交，尚未确认处理完成。冷静期截止：' +
+        deadline.toLocaleString() + '。能否撤销以服务器核验为准。', 'cancel');
+    }
+    if (j.status === 'cancelled') return state('上一笔注销申请已撤销。', 'request');
+    if (j.status === 'executed') return state('服务器已记录注销执行完成。注销不等于清除应留存的订单和审计记录。');
+    if (j.status !== undefined) return unavailable();
+    state('当前没有进行中的注销申请。', 'request');
+  }
+  async function refreshDel() {
+    state('正在查询注销状态…');
+    try {
+      var options = { cache: 'no-store' };
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        options.signal = AbortSignal.timeout(30000);
+      }
+      var response = await fetch('/license/api/account/deletion-status', options);
+      if (!response.ok) return unavailable(response.status);
+      renderStatus(await response.json());
+    } catch (e) { unavailable(); }
+  }
+  function showReceipt(httpOK, j, cancel) {
+    if (httpOK && j && j.ok === true) {
+      return show('del-msg', { ok: true, msg: cancel ? '注销申请已撤销。' : '注销申请已提交，不代表账号已删除。' });
+    }
+    var messages = {
+      COOLING_EXPIRED: '冷静期已结束，无法撤销。请核对注销状态。',
+      CONFIRM_MISMATCH: '请在确认框输入「注销」二字。',
+      VERIFY_LOCKED: '核验失败次数过多，请 1 小时后再试。',
+      VERIFY_FAILED: '密码核验未通过，本次操作未完成。',
+      SETPASS_UNAVAILABLE: '暂时无法核验，请稍后再试或联系站长。',
+      DELETION_PENDING: '已有注销申请，请勿重复提交。',
+      NOT_PENDING: '当前没有可撤销的注销申请。'
+    };
+    var known = httpOK && j && j.ok === false && Object.prototype.hasOwnProperty.call(messages, j.code);
+    show('del-msg', { msg: known ? messages[j.code] : '未收到有效回执，请先核对注销状态。' });
+  }
+  async function submit(path, body, cancel) {
+    state('正在核对操作结果…');
+    el('del-msg').textContent = '';
+    el('del-pw').value = el('cancel-pw').value = el('del-confirm').value = '';
+    try {
+      var options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        options.signal = AbortSignal.timeout(30000);
+      }
+      var response = await fetch(path, options);
+      showReceipt(response.ok, await response.json(), cancel);
+    } catch (e) { show('del-msg', { msg: '未收到操作回执，请先核对注销状态。' }); }
+    await refreshDel();
+  }
+  retry.onclick = function () {
+    if (retry.hidden) return;
+    el('del-msg').textContent = '';
+    return refreshDel();
+  };
+  el('del-btn').onclick = function () {
+    if (el('del-form').hidden) return;
+    return submit('/license/api/account/delete-request', {
+      password: el('del-pw').value, confirmText: el('del-confirm').value
+    }, false);
+  };
+  el('cancel-btn').onclick = function () {
+    if (el('del-cancel').hidden) return;
+    return submit('/license/api/account/delete-cancel', { password: el('cancel-pw').value }, true);
+  };
+  refreshDel();
+})();
+`
     + '</script></body></html>';
 }
 module.exports = { accountSecurityPageHtml };

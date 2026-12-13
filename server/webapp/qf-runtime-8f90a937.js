@@ -28,7 +28,8 @@ function applyTheme(t) {
   return theme;
 }
 function toggleTheme() {
-  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  const active = document.documentElement.hasAttribute('data-qf-theme') ? document.documentElement.getAttribute('data-theme') : getTheme();
+  const next = active === 'dark' ? 'light' : 'dark';
   try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
   return applyEffectiveTheme();
 }
@@ -43,6 +44,10 @@ function toggleTheme() {
 let shellThemeMode = null; // 'system' | 'light' | 'dark' | null（null = 未收到壳推送）
 let shellThemeResolved = null; // 'dark' | 'light' | null
 function systemTheme() { try { return (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; } catch (e) { return 'light'; } }
+function useAccountThemeMode(mode) {
+  if (shellThemeMode === 'dark' || shellThemeMode === 'light') return applyEffectiveTheme();
+  return applyTheme(mode);
+}
 function applyEffectiveTheme() {
   let t;
   if (shellThemeMode === 'dark' || shellThemeMode === 'light') t = shellThemeResolved === 'dark' ? 'dark' : 'light';
@@ -317,10 +322,22 @@ const BAN_SIGNAL_PARAM_ACCOUNT_PATHS = [      // 信号③排除：以参数指�
   '/license/api/verify-password'
 ];
 
+// The public field is decision.banCategory, never raw evidence, reason,
+// statusNote, ban id or internal code. Mirrors license-core.buildStatusView.
+function publicAccountLimit(me) {
+  const ban = me.activeBan || {};
+  const d = me.decision || {};
+  const permanent = ban.permanent === true;
+  const frozen = !permanent && ['B1', 'B8', 'B10'].includes(String(ban.code || '').toUpperCase());
+  const endsAt = !permanent && Number.isFinite(ban.endsAt) && ban.endsAt > 0 &&
+    Number.isFinite(new Date(ban.endsAt).getTime()) ? ban.endsAt : null;
+  const category = typeof d.banCategory === 'string' ? d.banCategory.trim() : '';
+  return { permanent, frozen, endsAt, category };
+}
 const BanLock = {
   state: 'off',        // off | locked | expired
   reason: '',          // expired 来源：'locked'（锁定中会话被撤销）| 'died'（会话猝死）
-  data: null,          // /me 的 activeBan 原样对象（code/permanent/endsAt/id），不打印 code
+  data: null,          // publicAccountLimit 公开状态；不存证据或内部码
   timer: null,
   flight: false,       // 复查单飞
   suppress: false,     // 主动登出等场景下的抑制窗
@@ -329,9 +346,16 @@ const BanLock = {
 
   enter(ban) {
     if (this.state === 'expired') return;
-    if (this.state === 'locked') { if (ban) this.data = ban; return; }
+    if (this.state === 'locked') {
+      if (ban && (this._paintGen !== S.sessGen || JSON.stringify(ban) !== JSON.stringify(this.data))) {
+        this.data = ban; this.paint();
+      }
+      return;
+    }
     if (this.suppress) return;
     if (S.auth !== 'in') return;
+    S.isAdmin = false; S.stats = null; S.points = null;
+    try { if (QFHooks.clearIdentityUi) QFHooks.clearIdentityUi(); } catch (e) {}
     this.state = 'locked';
     this.reason = 'api';
     this.data = ban || null;
@@ -389,28 +413,31 @@ const BanLock = {
       const me = await api('/license/api/me');
       if (gen !== S.sessGen || this.state !== 'locked') return;
       if (me.status === 200 && me.json && me.json.ok) {
-        if (me.json.activeBan) {
-          const nb = me.json.activeBan;
-          const od = this.data || {};
-          const changed = (!!od.permanent !== !!nb.permanent) || (String(od.endsAt || '') !== String(nb.endsAt || ''));
-          this.data = nb;
-          if (manual && !changed) { try { QFHooks.toast(t('account.banned'), 'warn'); } catch (e) {} }
-          if (manual || changed) this.paint();
+        if (me.json.activeBan && me.json.username === S.user && !me.json.forceLogout) {
+          const next = publicAccountLimit(me.json);
+          const changed = JSON.stringify(next) !== JSON.stringify(this.data);
+          if (changed) this.enter(next);
+          else if (manual) QFHooks.toast(t('account.stillLimited'), 'warn');
           return;
         }
-        // 解封：退出锁定，按 checkSession 既有口径回填后回主壳
-        this.exit();
+        // Hold the lock through the second, authoritative identity refresh.
+        // A network fallback returning the previous S.auth is NOT a positive grant.
         const probe = {};
-        const ok = await checkSession(true, { noDied: true, probe, force: true }); // X-02：解封复查是用户可见的恢复动作，页面不可见也不跳过
-        if (this.active()) return;            // 复查期间又被判封禁，保持锁定
-        if (probe.gated) return;              // DS-R44：checkSession 已画设备门，禁止 showAuth 覆盖
-        if (ok && S.auth === 'in') {
-          location.hash = '#home';
-          QFHooks.showShell();
-          try { QFHooks.toast(t('account.restored'), 'ok'); } catch (e) {}
-        } else {
-          QFHooks.showAuth('login', { notice: t('account.signInAgain') });
+        const ok = await checkSession(true, { noDied: true, probe, force: true });
+        if (probe.gated || this.state !== 'locked') return;
+        if (S.auth !== 'in') { this.toExpired('locked'); return; }
+        if (!ok || !probe.confirmed || !S.license || S.license.activeBan) {
+          if (manual) QFHooks.toast(t('account.checkLater'), 'warn');
+          return;
         }
+        this.exit();
+        if (QFHooks.isRestrictedEntry && QFHooks.isRestrictedEntry()) {
+          QFHooks.showShell(); // delegates to the appropriate renewal/purchase gate
+          return;
+        }
+        location.hash = '#home';
+        QFHooks.showShell();
+        QFHooks.toast(t('account.restored'), 'ok');
         return;
       }
       if (me.status === 401 || me.status === 403) {
@@ -421,30 +448,8 @@ const BanLock = {
     } catch (e) {
       if (manual) { try { QFHooks.toast(t('account.checkLater'), 'warn'); } catch (e2) {} }
     } finally {
-      if (gen === S.sessGen) this.flight = false;
+      if (gen === S.sessGen || this.state === 'locked') this.flight = false;
     }
-  },
-
-  paintStatusTool(box) {
-    if (!box) return;
-    box.innerHTML = '<div class="card mt-16"><h3>查询密钥（账号＋密码核验）</h3>'
-      + '<div class="field"><label>账号</label><input id="bn-sq-user"></div>'
-      + '<div class="field"><label>密码</label><input id="bn-sq-pass" type="password"></div>'
-      + '<button class="btn block" id="bn-sq-btn">查询</button><div class="mt-12" id="bn-sq-out"></div></div>';
-    const btn = $('#bn-sq-btn', box);
-    if (!btn) return;
-    btn.onclick = async () => {
-      const r = await api('/license/api/status/query', {
-        method: 'POST',
-        json: { username: $('#bn-sq-user', box).value.trim(), password: $('#bn-sq-pass', box).value }
-      });
-      const out = $('#bn-sq-out', box);
-      if (!out) return;
-      out.innerHTML = r.json
-        ? '<div class="note ' + (r.json.ok ? 'blue' : 'err') + '">'
-          + esc(r.json.ok ? statusSummary(r.json) : (r.json.msg || '查询失败，请核对账号与密码。')) + '</div>'
-        : stateBox('暂时无法查询', '服务暂时不可用，请稍后再试。', false);
-    };
   },
 
   paint() {
@@ -470,11 +475,9 @@ const BanLock = {
           ? '本账号的登录状态已被服务器结束。如您的账号处于封禁状态，重新登录后将显示封禁原因与申诉入口。'
           : t('account.expired');
       } else {
-        title = t('account.banTitle');
-        if (isPerm) body = t('account.banPermanent');
-        else if (endsText) body = '您的账号已被封禁，预计于 ' + endsText + ' 解除，当前无法使用本控制台的各项功能。';
-        else body = t('account.banGeneric');
-        body += '如您认为该处理存在疑问，可提交申诉或联系智能客服。';
+        title = !d ? t('account.limited') : d.frozen ? t('account.freezeTitle') : t('account.banTitle');
+        body = isPerm ? t('account.banPermanent') : title;
+        if (endsText) body += t('account.until', {date: endsText});
       }
 
       let html = '<div class="authwrap"><div class="auth">';
@@ -486,29 +489,27 @@ const BanLock = {
       } catch (e) { /* 品牌块异常不影响锁定呈现 */ }
       html += '<h1>' + esc(title) + '</h1>';
       if (nm) html += '<div class="psub">' + nm + '</div>';
-      html += '<div class="note err">' + esc(body) + '</div>';
-      if (st === 'locked') html += '<div class="note">事由：违反平台规则</div>';
+      html += '<div class="note err account-restriction" role="alert">' + esc(body) + '</div>';
+      if (st === 'locked' && d && d.category) html += '<div class="note">' + esc(t('account.publicReason', {reason:d.category})) + '</div>';
       if (st === 'expired') html += '<button class="btn block" id="bn-relogin">重新登录</button>';
       else html += '<button class="btn block" id="bn-appeal">提交申诉</button>';
       html += '<div class="mt-10 text-center" id="bn-links">';
-      if (st === 'expired') html += '<a class="txtlink cursor-pointer" id="bn-appeal-link">提交申诉</a> ';
-      html += '<a class="txtlink cursor-pointer" id="bn-support">联系智能客服</a> ';
-      html += '<a class="txtlink cursor-pointer" id="bn-status">查询密钥</a> ';
-      if (st === 'locked') html += '<a class="txtlink cursor-pointer" id="bn-recheck">重新检查</a> ';
-      if (S.isAdmin) html += '<a class="txtlink cursor-pointer" id="bn-admin">管理后台</a> ';
-      html += '<a class="txtlink cursor-pointer" id="bn-logout">退出登录</a>';
+      if (st === 'expired') html += '<button type="button" class="txtlink" id="bn-appeal-link">提交申诉</button>';
+      html += '<button type="button" class="txtlink" id="bn-support">联系智能客服</button>';
+      if (st === 'locked') html += '<button type="button" class="txtlink" id="bn-recheck">重新检查</button>';
+      html += '<button type="button" class="txtlink" id="bn-logout">退出登录</button>';
       html += '</div><div class="mt-16" id="bn-tools"></div></div></div>';
       // DS-R46：自动复检重绘（locked→locked）时保全旧 #bn-tools 节点，
-      // 正在填的申诉/客服/查钥表单与已绑定监听不丢；状态迁移（进入锁定/
+      // 正在填的申诉/客服表单与已绑定监听不丢；状态迁移（进入锁定/
       // 转已结束/退出后重入）不保全，照旧重置。上次绘制态由 _lastPaintState
       // 记录（paint 末尾回写、exit 清零），防退出后残留节点被误保全。
-      const prevTools = (this._lastPaintState === 'locked' && this.state === 'locked') ? $('#bn-tools', root) : null;
+      const prevTools = (this._paintGen === S.sessGen && this._lastPaintState === 'locked' && this.state === 'locked') ? $('#bn-tools', root) : null;
       root.innerHTML = html;
 
       const self = this;
       let box = $('#bn-tools', root);
       if (prevTools && box && box.parentNode) { box.parentNode.replaceChild(prevTools, box); box = prevTools; }
-      this._lastPaintState = this.state;
+      this._lastPaintState = this.state; this._paintGen = S.sessGen;
       const bind = (id, fn) => {
         const el = $('#' + id, root);
         if (!el) return;
@@ -526,9 +527,7 @@ const BanLock = {
         box.innerHTML = '';
         QFHooks.showSupportGuest(box);
       });
-      bind('bn-status', () => { if (box) self.paintStatusTool(box); });
       bind('bn-recheck', () => { self.recheck(true); });
-      bind('bn-admin', () => { location.href = '/admin'; });
       bind('bn-logout', () => { QFHooks.doLogout(); });
       bind('bn-relogin', () => {
         // P1-4e（2026-11-11）：exit() 万一抛错也不得吞掉表单——先清锁，
@@ -538,7 +537,7 @@ const BanLock = {
       });
     } catch (e) {
       root.innerHTML = '<div class="authwrap"><div class="auth">'
-        + '<h1>账号已被封禁</h1>'
+        + '<h1>' + esc(t('account.limited')) + '</h1>'
         + '<div class="note err">当前账号暂时无法使用本控制台的各项功能。如需帮助，请提交申诉或联系智能客服。</div>'
         + '<button class="btn block" id="bn-logout">退出登录</button>'
         + '</div></div>';
@@ -618,13 +617,13 @@ function parseBanView(str) {
     while (s.length % 4) s += '=';
     const obj = JSON.parse(atob(s));
     return {
-      mode: obj.mode === 'frozen' ? 'frozen' : 'banned',
+      mode: ['frozen','banned'].includes(obj.mode) ? obj.mode : 'unknown',
       permanent: !!obj.permanent,
       endsAt: obj.endsAt || null
     };
   } catch (e) {
-    // 数据缺失或损坏时也能画门，只是没有日期/类型可能偏封禁
-    return { mode: 'banned', permanent: false, endsAt: null };
+    // Malformed metadata is not proof of a particular restriction.
+    return { mode: 'unknown', permanent: false, endsAt: null };
   }
 }
 async function heartbeat() {
@@ -655,6 +654,11 @@ setInterval(() => { if (S.auth === 'in' && !BanLock.active()) checkSession(true)
  * 旧代码的硬编码中文保持原样（ grandfathered，基线见 tests/i18n-baseline.json，
  * lint 只许新代码零新增）。en 包拉取失败时回落中文，不报 key。 */
 const QF_I18N_ZH = {
+  'account.stillLimited': '账号仍受限，请查看当前状态。',
+  'account.freezeTitle': '账号已被冻结',
+  'account.limited': '账号暂时受限',
+  'account.until': '，预计于 {date} 解除。',
+  'account.publicReason': '事由：{reason}',
   'account.banned': '账号仍处于封禁状态。',
   'account.restored': '账号状态已恢复正常，欢迎回来。',
   'account.signInAgain': '请重新登录。',
@@ -1117,7 +1121,9 @@ const QFNotifier = {
   _inflight: false, _fetchFn: null,
   _fingerprint(j) {
     if (!j || typeof j !== 'object') return '';
-    return JSON.stringify({ b: !!j.activeBan, p: j.planName || '', s: j.displayStatus || '', u: j.username || '' });
+    const d = j.decision || {};
+    return JSON.stringify({ b:j.activeBan ? publicAccountLimit(j) : null, p:j.planName || '', s:j.displayStatus || '',
+      u:j.username || '', a:d.allow, c:d.code, w:j.webEnabled, k:j.hasKey, f:!!j.forceLogout });
   },
   _schedule(ms) {
     QFNotifier.stop();
@@ -1322,7 +1328,7 @@ function QFSessionSM(opts) {
   const sm = {
     state: 'CONNECTING',
     enteredAt: (typeof opts.now === 'number' ? opts.now : 0),
-    _stableConnected: 0, // 'connected' 连续观测次数（INPUT_READY→HEALTHY 须 ≥2）
+    _stableConnected: 0, // 同拍连接和辅助就绪信号连续观测次数（INPUT_READY→HEALTHY 须 ≥2）
     _move(next, nowMs) { sm.state = next; sm.enteredAt = nowMs; sm._stableConnected = 0; },
     reset(nowMs) { sm.state = 'CONNECTING'; sm.enteredAt = nowMs; sm._stableConnected = 0; return sm; },
     /* observe(probe, engine, nowMs)：probe 是 probeFrame() 返回值；
@@ -1330,13 +1336,20 @@ function QFSessionSM(opts) {
      * 返回 { healthy: true } 或 null（无事）。 */
     observe(probe, engine, nowMs) {
       const now = (typeof nowMs === 'number' ? nowMs : 0);
-      const inputReady = !!(engine && engine.inputReady);
-      if (sm.state === 'HEALTHY') return { healthy: true };
+      const inputReady = !!engine && engine.inputReady === true;
+      // Never carry a positive sample across a gap. Keep the original stage
+      // deadline while waiting; flapping input must not renew its time budget.
+      const ready = probe === 'connected' && inputReady;
+      if (sm.state === 'HEALTHY') {
+        if (ready) return { healthy: true };
+        sm._move('INPUT_READY', now);
+      }
+      if (!ready) sm._stableConnected = 0;
       // 强信号可连跳：'connected' 本身即含传输就绪＋远端认证＋首帧三重证据。
       if (probe === 'connected') {
-        if (sm.state === 'CONNECTING' || sm.state === 'TRANSPORT_READY' || sm.state === 'REMOTE_AUTHENTICATED' || sm.state === 'VIDEO_FIRST_FRAME') sm._move('VIDEO_FIRST_FRAME', now);
+        if (sm.state === 'CONNECTING' || sm.state === 'TRANSPORT_READY' || sm.state === 'REMOTE_AUTHENTICATED') sm._move('VIDEO_FIRST_FRAME', now);
         if (sm.state === 'VIDEO_FIRST_FRAME' && inputReady) sm._move('INPUT_READY', now);
-        if (sm.state === 'INPUT_READY') {
+        if (sm.state === 'INPUT_READY' && ready) {
           sm._stableConnected++;
           if (sm._stableConnected >= 2) { sm._move('HEALTHY', now); return { healthy: true }; }
         }

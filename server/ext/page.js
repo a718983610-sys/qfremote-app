@@ -94,12 +94,12 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   <section class="view" data-view="users">
   <div class="card" id="create-card">
     <h2>创建账号</h2>
-    <p class="hint">站长手动开户：创建即发放 3 天试用（与自助注册同待遇，试用期内网页版可登录使用）；设备与权限请按分发规矩另行分配。站长创建不占注册名额、不计注册失败次数。账号须为字母与数字的组合、至少 8 位；密码至少 8 位。</p>
+    <p class="hint">站长手动开户：3 天试用以发放回执为准，仅限 Windows 和 Android 客户端。试用不含网页版远程控制，网页版远控须真实付费并具备有效授权。设备与权限请按分发规矩另行分配。站长创建不占注册名额、不计注册失败次数。账号须为字母与数字的组合、至少 8 位；密码至少 8 位。</p>
     <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="create-user" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qfnew2510a"></div></div>
     <div class="row"><div class="who"><div class="meta">初始密码</div><input id="create-pass" type="password" autocomplete="new-password" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="至少 8 位，创建后交付对方"></div></div>
     <label style="display:block;font-size:14px;line-height:2"><input type="checkbox" id="create-show"> 显示密码（交付前核对）</label>
     <div class="row"><div class="who"><div class="meta">显示名（可选）</div><input id="create-name" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="不填则只显示账号名"></div></div>
-    <button class="btn" id="create-btn" type="button">创建账号</button></div>
+    <button class="btn" id="create-btn" type="button">创建账号</button>
   </div>
   <div class="card">
     <h2>账号列表</h2>
@@ -111,23 +111,23 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   <section class="view" data-view="license">
   <div class="card">
     <h2>密钥发放</h2>
-    <p class="hint">给账号发放密钥（入许可台账）。来源必须选：付费购买入账＝真实付费，开通网页版；免费发放＝赠送、活动发放、积分兑换类，不开通网页版（注册自动发放的试用密钥不在此面，试用期内网页版可登录使用）。此处不设默认，选错会影响对方网页权益。</p>
+    <p class="hint">给账号发放密钥（入许可台账）。请按实际来源选择付费购买或免费发放。网页版远程控制须真实付费并具备有效授权；试用、赠送、活动发放和积分兑换不自动开通网页版远控。此处不设默认，选错会影响对方网页权益。</p>
     <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="lic-user" type="text" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qflic2510a"></div></div>
     <div class="row"><div class="who"><div class="meta">套餐</div><select id="lic-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="paid"> 付费购买入账（开通网页版）</label>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不开通网页版）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="paid"> 付费购买入账（网页版远控须有有效授权）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不自动开通网页版远控）</label>
       <label style="display:block;font-size:14px;line-height:2"><input type="checkbox" id="lic-activate-now" checked> 发放并立即激活（默认勾选，发放即开始计时；取消则未激活、用户兑换后起算）</label></div>
     <button class="btn" id="lic-issue-btn" type="button">发放密钥</button></div>
     <div id="lic-keys"><p class="empty">正在加载许可概览…</p></div>
   </div>
   <div class="card" id="genkey-card">
     <h2>生成密钥（不绑账号）</h2>
-    <p class="hint">生成一把不绑定任何账号的密钥串：选套餐、选来源后点「生成密钥」，把完整串复制给对方即可。对方在「我的账户 · 兑换 KEY」处粘贴，或在登录拦截页粘贴提交，首个兑换的账号即为归属，兑换当时开始计时。来源口径与上方发放一致，必须选：付费购买入账＝开通网页版；免费发放＝不开通网页版。此处不设默认，选错会影响对方网页权益。</p>
+    <p class="hint">生成一把不绑定任何账号的密钥串：选套餐、选来源后点「生成密钥」，把完整串复制给对方即可。对方在「我的账户 · 兑换 KEY」处粘贴，或在登录拦截页粘贴提交，首个兑换的账号即为归属，兑换当时开始计时。请选择实际来源。生成密钥不等于开通网页版远控，须真实付费并具备有效授权。此处不设默认，选错会影响对方网页权益。</p>
     <div class="row"><div class="who"><div class="meta">套餐</div><select id="gen-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="paid"> 付费购买入账（开通网页版）</label>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="free"> 免费发放（不开通网页版）</label></div>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="paid"> 付费购买入账（网页版远控须有有效授权）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="free"> 免费发放（不自动开通网页版远控）</label></div>
     <button class="btn" id="gen-btn" type="button">生成密钥</button></div>
     <div id="gen-result" style="display:none">
       <div class="meta" style="margin-top:12px">新生成的密钥串（完整串请复制后交付对方；下方生成记录中可再次查看）：</div>
@@ -679,17 +679,22 @@ $('create-btn').onclick = function(){
   var btn = $('create-btn'); btn.disabled = true;
   api('/admin/api/users/create', { username: un, password: pw, displayName: dn }).then(function(r){
     btn.disabled = false;
-    if (!r.ok) { showModal('创建未成功', r.msg || '创建未成功，请稍后再试。', { okText: '知道了', cancelText: '关闭' }); return; }
+    if (!r || r.ok !== true || !r.username) {
+      if (r && r.ok === false && r.code && r.msg) showModal('创建未成功', r.msg, { okText: '知道了', cancelText: '关闭' });
+      else showModal('创建结果待核对', (r && r.ok === false && r.msg || '未收到明确回执。') + '请先核对账号列表，不要重复提交。', { okText: '知道了', cancelText: '关闭' });
+      return;
+    }
     $('create-user').value = ''; $('create-pass').value = ''; $('create-name').value = '';
     $('create-pass').type = 'password'; $('create-show').checked = false;
-    if (r.trialOk === false) {
-      showModal('账号已创建', '账号「' + r.username + '」已创建，但试用发放未成功，请先到账号列表核对处理后再交付对方。', { okText: '知道了', cancelText: '关闭' });
+    if (r.trialOk !== true) {
+      var trialMsg = r.trialOk === false ? '试用发放未成功' : '尚未确认试用发放';
+      showModal('账号已创建', '账号「' + r.username + '」已创建，' + trialMsg + '。请先核对试用权益，不要重复创建账号。', { okText: '知道了', cancelText: '关闭' });
     } else {
       var exp = r.trialExpiresMs ? fmtTime(r.trialExpiresMs) : '';
-      showModal('已创建', '账号「' + r.username + '」已创建，3 天试用已发放' + (exp ? '（试用到期：' + exp + '）' : '') + '。请把账号和初始密码交付对方，对方登录后可自行修改密码。设备与权限请按分发规矩另行分配。', { okText: '知道了', cancelText: '关闭' });
+      showModal('已创建', '账号「' + r.username + '」已创建，3 天试用已发放（仅限 Windows 和 Android 客户端）' + (exp ? '（试用到期：' + exp + '）' : '') + '。请把账号和初始密码交付对方，对方登录后可自行修改密码。设备与权限请按分发规矩另行分配。', { okText: '知道了', cancelText: '关闭' });
     }
     loadUsers();
-  }).catch(function(){ btn.disabled = false; showModal('创建未成功', '网络连接异常，请稍后再试。', { okText: '知道了', cancelText: '关闭' }); });
+  }).catch(function(){ btn.disabled = false; showModal('创建结果待核对', '网络连接异常，请先核对账号列表，不要重复提交。', { okText: '知道了', cancelText: '关闭' }); });
 };
 $('lic-issue-btn').onclick = function(){
   var u = String($('lic-user').value || '').trim();
@@ -701,7 +706,7 @@ $('lic-issue-btn').onclick = function(){
   var licPlanLabel = plan;
   if (licSel && licSel.selectedIndex > -1 && licSel.options[licSel.selectedIndex]) licPlanLabel = licSel.options[licSel.selectedIndex].textContent;
   var actNow = $('lic-activate-now') ? $('lic-activate-now').checked : true;
-  showModal('发放密钥', '确定给「' + u + '」发放 ' + licPlanLabel + ' 密钥吗？来源：' + (src.value === 'paid' ? '付费购买入账（开通网页版）' : '免费发放（不开通网页版）') + '。' + (actNow ? '发放并立即激活，发放即开始计时。' : '不立即激活，用户兑换后起算。'), { okText: '确认发放', onOk: function(){
+  showModal('发放密钥', '确定给「' + u + '」发放 ' + licPlanLabel + ' 密钥吗？来源：' + (src.value === 'paid' ? '付费购买入账（网页版远控须有有效授权）' : '免费发放（不自动开通网页版远控）') + '。' + (actNow ? '发放并立即激活，发放即开始计时。' : '不立即激活，用户兑换后起算。'), { okText: '确认发放', onOk: function(){
     api('/admin/api/license/issue', { username: u, plan: plan, source: src.value, activateNow: actNow }).then(function(r){ toast(r.msg || (r.ok ? '已发放。' : '发放未成功。')); if (r.ok) loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
   }});
 };
@@ -726,7 +731,7 @@ $('gen-btn').onclick = function(){
   var planLabel = $('gen-plan').options[$('gen-plan').selectedIndex].textContent;
   var src = document.querySelector('input[name="gen-source"]:checked');
   if (!src) { toast('必须选择密钥来源（付费购买入账 / 免费发放）。'); return; }
-  showModal('生成密钥', '确定生成一把「' + planLabel + '」密钥串吗？不绑任何账号，首个兑换的账号即归属。来源：' + (src.value === 'paid' ? '付费购买入账（开通网页版）' : '免费发放（不开通网页版）') + '。', { okText: '确认生成', onOk: function(){
+  showModal('生成密钥', '确定生成一把「' + planLabel + '」密钥串吗？不绑任何账号，首个兑换的账号即归属。来源：' + (src.value === 'paid' ? '付费购买入账（网页版远控须有有效授权）' : '免费发放（不自动开通网页版远控）') + '。', { okText: '确认生成', onOk: function(){
     api('/admin/api/license/generate', { plan: plan, source: src.value }).then(function(r){
       if (!r.ok) { toast(r.msg || '生成未成功。'); return; }
       $('gen-result').style.display = 'block';

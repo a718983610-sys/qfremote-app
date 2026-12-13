@@ -19,83 +19,165 @@ function ensureStyle(doc) {
     .qf-theme-sw{height:28px;border-radius:8px;margin-bottom:8px;border:1px solid rgba(128,128,128,.35)}`;
   doc.head.appendChild(s);
 }
+// Accept only complete color palettes, never apply partial data from an
+// offline list, nor an affirmative response missing the selected theme.
+function validTheme(theme) {
+  return theme && typeof theme.name === 'string' && typeof theme.id === 'string' &&
+    /^[a-z0-9-]+$/.test(theme.id) && ['light','dark'].includes(theme.mode) &&
+    ['normal','pro'].includes(theme.tier) &&
+    ['surface','accent','bg'].every(k => /^#[0-9a-f]{6}$/i.test(theme.colors?.[k]));
+}
+function clearTheme(doc) {
+  const root = doc.documentElement;
+  if (root.hasAttribute('data-qf-theme')) {
+    root.removeAttribute('data-qf-theme');
+    root.removeAttribute('data-icon-style');
+    for (const color of ['bg','surface','accent']) root.style.removeProperty('--qf-theme-' + color);
+    doc.defaultView?.applyEffectiveTheme?.();
+  }
+  // Old releases wrote an unscoped account preference here; it is NOT
+  // the device's qf-theme light/dark preference.
+  try { doc.defaultView.localStorage.removeItem('qf-theme-id'); } catch (e) {}
+}
 export function applyTheme(doc, theme) {
-  if (!theme) return null;
+  if (!validTheme(theme)) return null;
   ensureStyle(doc);
   const root = doc.documentElement;
-  root.setAttribute('data-theme', theme.mode === 'dark' ? 'dark' : 'light');
+  // Manual host mode keeps priority over the account palette.
+  const win = doc.defaultView;
+  if (typeof win?.useAccountThemeMode === 'function') win.useAccountThemeMode(theme.mode);
+  else root.setAttribute('data-theme', theme.mode);
   root.setAttribute('data-qf-theme', theme.id);
-  root.setAttribute('data-icon-style', theme.iconStyle || 'line');
-  if (theme.colors) {
-    root.style.setProperty('--qf-theme-bg', theme.colors.bg);
-    root.style.setProperty('--qf-theme-surface', theme.colors.surface);
-    root.style.setProperty('--qf-theme-accent', theme.colors.accent);
+  root.setAttribute('data-icon-style', ['soft','gold'].includes(theme.iconStyle) ? theme.iconStyle : 'line');
+  for (const color of ['bg','surface','accent']) root.style.setProperty('--qf-theme-' + color, theme.colors[color]);
+  // The entitlement entry owns the official full vs core icon selection.
+  // Only an explicitly selected custom theme has an account-local override.
+  if (theme.id === 'custom' && theme.brandIcon?.startsWith('/theme/api/custom/icon')) {
+    doc.querySelectorAll('[data-theme-icon]').forEach(el => el.setAttribute('src', theme.brandIcon));
+    doc.querySelector('link[rel="icon"]')?.setAttribute('href', theme.brandIcon);
   }
-  if (theme.brandIcon) {
-    doc.querySelectorAll('[data-theme-icon]').forEach((el) => el.setAttribute('src', theme.brandIcon));
-    const link = doc.querySelector('link[rel="icon"]');
-    if (link) link.setAttribute('href', theme.brandIcon);
-  }
-  try { localStorage.setItem('qf-theme-id', theme.id); } catch (e) {}
   return theme;
 }
 async function api(path, opts) {
-  const r = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...opts });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.ok === false) throw new Error(j.msg || ('HTTP ' + r.status));
+  const r = await fetch(path, { credentials: 'same-origin', cache:'no-store', headers: { 'Content-Type': 'application/json' }, ...opts });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || j?.ok !== true || j.storageUnavailable || !validTheme(j.theme) || j.selected !== j.theme.id) {
+    throw new Error(j?.msg || '主题暂不可用，请稍后重试。');
+  }
   return j;
 }
-export async function loadAndApply(doc = document) {
+export async function loadAndApply(doc = document, current = () => true, pro = false) {
   const j = await api('/theme/api/list');
+  if (!current()) return null;
+  if (!Array.isArray(j.themes) || !j.themes.length || !j.themes.every(validTheme)) throw new Error('主题列表暂不可用。');
+  const proActive = pro && j.proActive === true;
+  if (j.theme.tier === 'pro' && !proActive) throw new Error('正在核对主题权益，请稍后重试。');
   applyTheme(doc, j.theme);
-  return j;
+  return { ...j, proActive };
 }
-function renderPicker(doc, data) {
+function renderPicker(doc, data, current, retry) {
   const view = doc.getElementById('view');
-  if (!view || doc.getElementById('qfThemeCard')) return;
-  if (!view.textContent.includes('账号')) return; // 只在个人/账号页注入
+  if (!view?.querySelector('#pf-theme-toggle') || doc.getElementById('qfThemeCard') || !current()) return;
   const card = doc.createElement('section');
   card.id = 'qfThemeCard';
   card.className = 'card';
   card.innerHTML = '<h3>主题</h3><p>普通主题基于黑白核心；Pro 专属黑金。功能图标随主题换装。</p>' +
-    '<div class="qf-theme-grid">' + data.themes.map((t) =>
-      `<button class="qf-theme-card${t.id === data.selected ? ' on' : ''}" data-theme-id="${t.id}" ${t.locked ? 'disabled title="Pro 专属"' : ''}>` +
-      `<div class="qf-theme-sw" style="background:${t.colors.bg}"></div><b>${t.name}</b><br><small>${t.tier === 'pro' ? 'Pro' : '普通'}${t.locked ? ' · 未开通' : ''}</small></button>`).join('') + '</div>' +
-    (data.proActive ? '<p style="margin-top:12px"><label>Pro 自定义图标 <input type="file" id="qfThemeUpload" accept="image/png,image/jpeg"></label><br><small>上传后立即应用。AI 生成主题未接通，当前为上传真链路。</small></p>' : '') +
+    '<div class="qf-theme-grid"></div>' +
+    (data.proActive ? '<p style="margin-top:12px"><label>Pro 自定义图标 <input type="file" id="qfThemeUpload" accept="image/png,image/jpeg"></label><br><small>支持 512 KB 以内的 PNG 或 JPEG 图片。</small></p>' : '') +
     '<p id="qfThemeMsg" role="status"></p>';
   view.appendChild(card);
-  card.querySelectorAll('[data-theme-id]').forEach((btn) => btn.addEventListener('click', async () => {
+  const msg = card.querySelector('#qfThemeMsg');
+  const grid = card.querySelector('.qf-theme-grid');
+  if (data.error) {
+    msg.textContent = data.error;
+    const btn = doc.createElement('button');
+    btn.type = 'button'; btn.className = 'btn'; btn.textContent = '重新加载主题';
+    btn.onclick = () => { if (current()) retry(); };
+    grid.appendChild(btn);
+    return;
+  }
+  let busy = false;
+  async function save(id, body) {
+    if (busy || !current() || !card.isConnected) return;
+    busy = true;
+    const controls = Array.from(card.querySelectorAll('button:enabled, input:enabled'));
+    controls.forEach(c => { c.disabled = true; });
+    msg.textContent = '正在保存…';
     try {
-      const j = await api('/theme/api/select', { method: 'POST', body: JSON.stringify({ themeId: btn.getAttribute('data-theme-id') }) });
+      const j = await api(body ? '/theme/api/custom' : '/theme/api/select', { method:'POST', body:JSON.stringify(body || {themeId:id}) });
+      if (!current()) return;
+      if (j.selected !== id || (j.theme.tier === 'pro' && !data.proActive)) throw new Error('未确认当前选择，请重新加载主题。');
+      if (body) j.theme.brandIcon = '/theme/api/custom/icon?v=' + Date.now();
+      data.theme = j.theme; data.selected = id;
       applyTheme(doc, j.theme);
-      card.querySelectorAll('.qf-theme-card').forEach((c) => c.classList.toggle('on', c === btn));
-      doc.getElementById('qfThemeMsg').textContent = '已应用：' + j.theme.name;
-    } catch (e) { doc.getElementById('qfThemeMsg').textContent = e.message; }
-  }));
+      doc.querySelectorAll('#qfThemeCard [data-theme-id]').forEach(c => {
+        c.classList.toggle('on', c.dataset.themeId === id);
+        c.setAttribute('aria-pressed', String(c.dataset.themeId === id));
+      });
+      msg.textContent = '已应用：' + j.theme.name;
+    } catch (e) {
+      if (current()) msg.textContent = e.message || '主题未能保存。';
+    } finally {
+      busy = false;
+      controls.forEach(c => { c.disabled = false; });
+    }
+  }
+  for (const t of data.themes) {
+    const btn = doc.createElement('button');
+    btn.className = 'qf-theme-card' + (t.id === data.selected ? ' on' : '');
+    btn.type = 'button';
+    btn.dataset.themeId = t.id;
+    btn.setAttribute('aria-pressed', String(t.id === data.selected));
+    btn.disabled = !!t.locked || (t.tier === 'pro' && !data.proActive) || (t.id === 'custom' && !data.hasCustomIcon);
+    btn.innerHTML = '<div class="qf-theme-sw"></div><b></b><br><small></small>';
+    btn.firstElementChild.style.background = t.colors.bg;
+    btn.querySelector('b').textContent = t.name;
+    btn.querySelector('small').textContent = (t.tier === 'pro' ? 'Pro' : '普通') +
+      (btn.disabled ? (t.id === 'custom' && data.proActive ? ' · 请先上传图标' : ' · 未开通') : '');
+    btn.addEventListener('click', () => save(t.id));
+    grid.appendChild(btn);
+  }
   const up = card.querySelector('#qfThemeUpload');
   if (up) up.addEventListener('change', () => {
-    const f = up.files && up.files[0];
-    if (!f) return;
+    const f = up.files?.[0];
+    if (!f || !current()) return;
+    if (!['image/png','image/jpeg'].includes(f.type) || f.size > 512 * 1024) { msg.textContent = '请选择 512 KB 以内的 PNG 或 JPEG 图片。'; return; }
     const rd = new FileReader();
-    rd.onload = async () => {
-      try {
-        const j = await api('/theme/api/custom', { method: 'POST', body: JSON.stringify({ dataUrl: rd.result }) });
-        applyTheme(doc, { ...j.theme, brandIcon: '/theme/api/custom/icon?v=' + Date.now() });
-        doc.getElementById('qfThemeMsg').textContent = '自定义图标已应用（AI 生成未接通）';
-      } catch (e) { doc.getElementById('qfThemeMsg').textContent = e.message; }
-    };
+    rd.onload = () => save('custom', {dataUrl:rd.result});
+    rd.onerror = () => { if (current()) msg.textContent = '无法读取这张图片。'; };
     rd.readAsDataURL(f);
   });
 }
 export function initThemePicker(win = globalThis) {
   const doc = win.document;
-  let data = null;
-  const refresh = () => loadAndApply(doc).then((j) => { data = j; renderPicker(doc, j); }).catch(() => {});
-  refresh();
-  win.addEventListener('qf:entitlement', refresh);
-  if (doc.body && typeof win.MutationObserver === 'function') {
-    new win.MutationObserver(() => { if (data) renderPicker(doc, data); })
-      .observe(doc.body, { childList: true, subtree: true });
+  const snapshot = () => win.__qf?.themeContext?.() || null;
+  const proNow = context => context?.entitlement?.proActive === true &&
+    (context.entitlement.proUntil == null || Number(context.entitlement.proUntil) > Date.now());
+  let data = null, generation, previousPro = false, seq = 0, present;
+  function refresh(force = false) {
+    const ctx = snapshot(), pro = proNow(ctx);
+    if (!force && ctx && generation === ctx.generation && previousPro === pro && !data?.error) return;
+    const turn = ++seq;
+    generation = ctx?.generation;
+    previousPro = pro;
+    data = null;
+    doc.getElementById('qfThemeCard')?.remove();
+    clearTheme(doc);
+    if (!ctx) return;
+    const current = () => turn === seq && snapshot()?.generation === ctx.generation && proNow(snapshot()) === pro;
+    present = () => { if (data && current()) renderPicker(doc, data, current, () => refresh(true)); };
+    loadAndApply(doc, current, pro).then(j => {
+      if (j && current()) { data = j; present(); }
+    }).catch(e => { if (current()) { data = { error: e.message || '主题暂不可用。' }; present(); } });
   }
+  win.addEventListener('qf:theme-context', ev => {
+    if (ev.detail) refresh();
+    else { ++seq; data = null; generation = undefined; doc.getElementById('qfThemeCard')?.remove(); clearTheme(doc); }
+  });
+  win.addEventListener('qf:theme-expired', () => refresh());
+  if (doc.body && typeof win.MutationObserver === 'function') {
+    new win.MutationObserver(() => present?.()).observe(doc.body, { childList: true, subtree: true });
+  }
+  refresh();
 }
 if (typeof window !== 'undefined' && typeof document !== 'undefined') initThemePicker(window);

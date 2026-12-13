@@ -96,6 +96,7 @@ const IPC_CAPABILITIES = {
   'qf-extbar-back': [{ file: 'ext-bar.html' }],
   // session-bar.html（session-bar-preload.js）
   'qf-sessionbar-back': [{ file: 'session-bar.html' }],
+  'qf-sessionbar-window': [{ file: 'session-bar.html' }],
   // force-update.html（force-preload.js）
   'qf-force-get': [{ file: 'force-update.html' }],
   'qf-force-download': [{ file: 'force-update.html' }],
@@ -285,7 +286,8 @@ const IPC_ARG_SPECS = {
   'qf-autolaunch-set': (a) => a.length === 1 && typeof a[0] === 'boolean',
   // 窗口／导航／缩放：枚举动作，非法动作不得进 switch 缺省分支。
   'qf-win': (a) => a.length === 1 && isEnum(a[0], ['min', 'max', 'close']),
-  'qf-nav': (a) => a.length === 1 && isEnum(a[0], ['back', 'forward', 'refresh', 'home', 'friends', 'chat', 'forum', 'home-page', 'register']),
+  'qf-nav': (a) => a.length === 1 && isEnum(a[0], ['back', 'forward', 'refresh', 'home', 'friends', 'chat', 'forum', 'home-page', 'register', 'popout-desktop']),
+  'qf-sessionbar-window': (a) => a.length === 1 && isEnum(a[0], ['dock', 'min', 'max', 'fullscreen']),
   'qf-zoom': (a) => a.length === 1 && isEnum(a[0], ['in', 'out', 'reset']),
   // 设备页打开会话：nodeId 必填有界串，name/mode 可选有界串。
   'qf-devices-open': (a) => a.length === 1 && isObj(a[0]) && isStr(a[0].nodeId, 128, 1) &&

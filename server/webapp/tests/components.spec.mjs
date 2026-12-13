@@ -57,7 +57,7 @@ async function openGallery(page) {
     localStorage.setItem('qf-console-cache', JSON.stringify({ user: 'test', displayName: 'test' }));
   });
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
-  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: false, planName: '', displayStatus: '正常' }) }));
+  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) }));
   await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: false, devices: [] }) }));
   await page.goto(baseURL + '/#home');
   await page.waitForSelector('#view', { state: 'visible' });
@@ -67,7 +67,8 @@ async function openGallery(page) {
       el = document.createElement('div');
       el.id = '__gallery';
       el.style.padding = '24px';
-      document.getElementById('view').appendChild(el);
+      // The route owns #view and may repaint it after initial navigation.
+      document.getElementById('shellRoot').appendChild(el);
     }
   });
 }

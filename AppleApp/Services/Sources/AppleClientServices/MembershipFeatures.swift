@@ -10,12 +10,17 @@ public enum ActivityKind: String, CaseIterable {
 public enum ActivityAvailability: Equatable {
     case open, notVerified, ended
 
-    public static func evaluate(now: Date, serverOpen: Bool?) -> Self {
+    /// Shared by the service guard and the visible entrance's one-shot expiry.
+    public static var endExclusive: Date? {
         var calendar = Calendar(identifier: .gregorian)
-        guard let zone = TimeZone(secondsFromGMT: 8 * 3600) else { return .notVerified }
+        guard let zone = TimeZone(secondsFromGMT: 8 * 3600) else { return nil }
         calendar.timeZone = zone
         // January 1 is inclusive in Beijing; close only at the start of January 2.
-        guard let deadline = calendar.date(from: DateComponents(year: 2030, month: 1, day: 2)) else { return .notVerified }
+        return calendar.date(from: DateComponents(year: 2030, month: 1, day: 2))
+    }
+
+    public static func evaluate(now: Date, serverOpen: Bool?) -> Self {
+        guard let deadline = endExclusive else { return .notVerified }
         guard now < deadline else { return .ended }
         if serverOpen == true { return .open }
         return .notVerified

@@ -2,6 +2,7 @@ import SwiftUI
 import QFRemoteAppleCore
 
 struct PadProfessionalWorkspace: View {
+    let openRemote: () -> Void
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var account: AccountPresentation
@@ -16,7 +17,22 @@ struct PadProfessionalWorkspace: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("目标卡片仅预览本机布局，尚未接入远端会话。").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("单设备远控").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("从设备列表选择在线设备，进入独立会话。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button(action: openRemote) {
+                        Label("打开远控设备列表", systemImage: "display")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("workspace.openRemote")
+                }
+                Divider()
+                Text("双目标布局预览").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("以下卡片仅在本机预览布局，不会建立第二个会话。")
+                    .font(.footnote).foregroundStyle(.secondary)
                 if verifiedPro {
                     focusPicker
                     if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {

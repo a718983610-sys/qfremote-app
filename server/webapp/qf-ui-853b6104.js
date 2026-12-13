@@ -499,7 +499,7 @@ function refreshMyProfileLazy() {
 // 统一档案失效（核对 S1）：登出/被踢/会话失效/重新登录四处统一清，
 // 防同页切号后身份区串上一账号的昵称与头像（lazy 守卫见 MyProfile 非空即拦）。
 function clearMyProfile() { MyProfile = null; S.profile = null; refreshMyProfileLazy._p = null; }
-QFHooks.clearIdentityUi = () => { badgeEpoch++; clearMyProfile(); setFriendBadge(-1); };
+QFHooks.clearIdentityUi = () => { if (QFHooks.clearAccountTheme) QFHooks.clearAccountTheme(); badgeEpoch++; clearMyProfile(); setFriendBadge(-1); };
 /* 头像预处理（照 QFClash 网页版 prepareAvatar 定版移植）：≤200KB 且格式
    合规直传；超限 canvas 缩最长边 512px、先填白底再绘图（防透明 PNG 转
    黑底）、JPEG 质量 0.85 起每次 −0.15 递减至 ≤200KB（下限 0.4）；
@@ -753,6 +753,8 @@ QFComponents.register('app-shell', {
     }, true);
     document.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        const shell = document.getElementById('shellRoot');
+        if (!shell || shell.hidden || (QFHooks.isRestrictedEntry && QFHooks.isRestrictedEntry())) return;
         if (sanitize(location.hash) === null) return;
         e.preventDefault(); quickJump();
       }

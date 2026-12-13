@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, WebContentsView, webContents, session, ipcMain, screen, clipboard, shell, safeStorage, dialog, Menu, nativeTheme } = require('electron');
+const { app, powerMonitor, BaseWindow, BrowserWindow, WebContentsView, webContents, session, ipcMain, screen, clipboard, shell, safeStorage, dialog, Menu, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -408,6 +408,8 @@ function scheduleCookieFlush() {
 // （03:27/03:33 阿里真机实测）。此处登出即清（与 processAuthPage 登录
 // 分支同函数、同会话），不再押在一次可能永不发生的页面事件上。
 function handleManualLogout() {
+  openSessionSeq++;
+  if (desktopWindow.active()) { disposeDesktopWindow(); viewMgr.markUnloaded('session'); }
   viewMgr.noteLogout();
   // V2a：登出即作废在途登录重试（切换账号／退出登录时取消；窗口退出
   // 另由 before-quit 取消。取消后在途事件不再发包）。
@@ -606,6 +608,8 @@ async function processAuthPage() {
     let det = null;
     try { det = await wc.executeJavaScript(autologinMod.DETECT_JS, true); } catch (e) { return; }
     if (!det || wc.isDestroyed()) return;
+    if (det.state === 'login' || (det.state === 'console' && (det.pending || det.freshLogin ||
+        (det.username && det.username !== gateUsername)))) stopDesktopWindow();
 
     // 先裁定上一次静默登录的 pendingVerify。
     // 手动退出/用户清框优先，不能误判为假成功。
@@ -966,6 +970,95 @@ let devicesView = null;
 let sessionView = null;
 let sessionBarView = null;
 const SESSION_BAR_HEIGHT = 40;
+// Single-session, explicit local reparenting. The page, partition, session and authorization
+// never change. The secondary host has no content of its own and no alternate login path.
+const desktopWindow = require('./desktop-window').createDesktopWindow({
+  BaseWindow, registry: viewRegistry, barHeight: SESSION_BAR_HEIGHT,
+  isAllowed: desktopWindowAllowed, endSession: () => closeSession(), dockSession: dockDesktopWindow
+});
+function desktopWindowAllowed({ owner, page, bar, context }) {
+  return owner === win && page === sessionView && bar === sessionBarView && context === sessionCtx &&
+    context.mode === 'desktop' && viewMgr.state().loggedIn && !appQuitting && !gateDecision &&
+    !browsingExt && (!lockWin || lockWin.isDestroyed()) && (!forceWin || forceWin.isDestroyed()) &&
+    !bar.webContents.isLoadingMainFrame() &&
+    ipcTrust.fileUrlMatchesPath(bar.webContents.getURL(), path.join(__dirname, 'session-bar.html'), process.platform);
+}
+function disposeDesktopWindow() {
+  if (!desktopWindow.active()) return;
+  desktopWindow.release(false);
+  sessionBarView = sessionView = null;
+  sessionRelayOrigin = '';
+}
+function stopDesktopWindow() {
+  // Revocation / logout / lock / shutdown must never reveal the old session in the main window.
+  if (desktopWindow.active()) closeSession({ stay: true });
+}
+function openDesktopWindow() {
+  if (!desktopChromeActive() || desktopFocus || !win.isFocused() || !sessionBarView) return;
+  const b = win.getBounds();
+  const size = clampSizeToWorkArea(1280, 800, { x: b.x + Math.floor(b.width / 2), y: b.y + Math.floor(b.height / 2) });
+  const { width, height, workArea: area } = size;
+  const options = { width, height, minWidth: Math.min(width, 640), minHeight: Math.min(height, 420),
+    backgroundColor: windowBgColor(), icon: path.join(__dirname, 'build', 'icon.png') };
+  if (area) {
+    options.x = area.x + Math.floor((area.width - width) / 2);
+    options.y = area.y + Math.floor((area.height - height) / 2);
+  }
+  if (!desktopWindow.mount({ owner: win, page: sessionView, bar: sessionBarView, context: sessionCtx, options })) {
+    toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: '独立窗口未打开，请检查会话或稍后重试' });
+    return;
+  }
+  openSessionSeq++; // invalidate any pending device pick; never replace the floating page
+  showView('devices');
+}
+function dockDesktopWindow() {
+  if (!desktopWindow.active()) return;
+  if (!desktopWindow.release(true)) {
+    sessionView = sessionBarView = null;
+    closeSession({ stay: true });
+    return;
+  }
+  viewMgr.switchTo('session');
+  applyViewVisibility();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  focusDesktopContent();
+}
+// 桌面会话使用同一个本地标题栏。仅在工具栏完成加载后取代备用会话栏；
+// 文件、终端、许可页与网页返回栏保留各自原来的布局。
+const DESKTOP_CHROME_HEIGHT = 44;
+const DESKTOP_FOCUS_HEIGHT = 36;
+let desktopToolbarReady = false;
+let desktopFocus = null; // { context, ownsFullscreen }，仅本机视图状态，不持久化
+function desktopChromeActive() {
+  return !!(!desktopWindow.active() && desktopToolbarReady && win && !win.isDestroyed() && toolbarView && !toolbarView.webContents.isDestroyed() &&
+    sessionView && !sessionView.webContents.isDestroyed() &&
+    sessionCtx && sessionCtx.mode === 'desktop' && activeKey() === 'session' &&
+    !browsingExt && !gateDecision);
+}
+function desktopChromeState() {
+  if (!desktopChromeActive()) return null;
+  // 本地工具栏只收显示名、显示模式及焦点；不传节点、深链、认证或连接数据。
+  const inputHere = win.isFocused() && sessionView.webContents.isFocused();
+  return { title: sessionCtx.name || '远程桌面', focus: !!desktopFocus, inputHere };
+}
+function exitDesktopFocus(restoreWindow = true) {
+  const previous = desktopFocus;
+  desktopFocus = null;
+  if (previous && previous.ownsFullscreen && restoreWindow && win && !win.isDestroyed()) {
+    try { if (win.isFullScreen()) win.setFullScreen(false); } catch (e) { /* 不阻塞切页 */ }
+  }
+}
+function refreshDesktopChrome() {
+  layout();
+  broadcastViewState();
+}
+function focusDesktopContent() {
+  if (desktopChromeActive() && win.isFocused()) {
+    try { sessionView.webContents.focus(); } catch (e) { /* 视图正在关闭 */ }
+  }
+}
 let sessionCtx = null;      // { nodeId, name, mode } 当前会话，null=无会话
 let devicesLanded = false;   // 本次登录已自动落过设备页（每会话一次）
 // 许可拦截面与壳内网页返回栏（2.3.1）：本地页视图，盖在内容区之上。
@@ -991,7 +1084,7 @@ function activeWc() {
 }
 function broadcastViewState() {
   if (toolbarView && !toolbarView.webContents.isDestroyed()) {
-    toolbarView.webContents.send('qf-view-state', activeKey());
+    toolbarView.webContents.send('qf-view-state', activeKey(), desktopChromeState());
   }
 }
 let failStreak = 0;
@@ -1000,7 +1093,9 @@ let watchdog = null;
 function layout() {
   if (!win || !view || !toolbarView) return;
   const { width, height } = win.getContentBounds();
-  toolbarView.setBounds({ x: 0, y: 0, width, height: TOOLBAR_HEIGHT });
+  const desktop = desktopChromeActive();
+  const top = desktop ? (desktopFocus ? DESKTOP_FOCUS_HEIGHT : DESKTOP_CHROME_HEIGHT) : TOOLBAR_HEIGHT;
+  toolbarView.setBounds({ x: 0, y: 0, width, height: top });
   const rect = { x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) };
   view.setBounds(rect);
   for (const k of Object.keys(socialViews)) {
@@ -1014,11 +1109,12 @@ function layout() {
     try { homeView.setBounds(hr); } catch (e) { /* ignore */ }
   }
   if (devicesView) { try { devicesView.setBounds(rect); } catch (e) { /* ignore */ } }
-  if (sessionBarView) {
+  if (sessionBarView && !desktopWindow.active()) {
     try { sessionBarView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: SESSION_BAR_HEIGHT }); } catch (e) { /* ignore */ }
   }
-  if (sessionView) {
-    const sr = { x: 0, y: TOOLBAR_HEIGHT + SESSION_BAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT - SESSION_BAR_HEIGHT) };
+  if (sessionView && !desktopWindow.active()) {
+    const y = desktop ? top : TOOLBAR_HEIGHT + SESSION_BAR_HEIGHT;
+    const sr = { x: 0, y, width, height: Math.max(0, height - y) };
     try { sessionView.setBounds(sr); } catch (e) { /* ignore */ }
   }
   if (extBarView) {
@@ -1032,16 +1128,20 @@ function applyViewVisibility() {
   // 壳内网页模式（购买/查询/申诉/客服）：首页视图＋返回栏在最上，拦截面暂隐
   // 拦截面（gateDecision 在位）：盖住全部内容视图，工具栏（窗口控制）保留可用
   const showGate = !!gateDecision && !browsingExt;
+  if ((gateDecision || browsingExt) && desktopWindow.active()) stopDesktopWindow();
+  if (desktopFocus && (!desktopChromeActive() || desktopFocus.context !== sessionCtx)) exitDesktopFocus();
   try { view.setVisible(!browsingExt && !showGate && k === 'console'); } catch (e) { /* ignore */ }
   for (const key of Object.keys(socialViews)) {
     if (socialViews[key]) { try { socialViews[key].setVisible(!browsingExt && !showGate && key === k); } catch (e) { /* ignore */ } }
   }
   if (homeView) { try { homeView.setVisible(browsingExt || (!showGate && k === 'home')); } catch (e) { /* ignore */ } }
   if (devicesView) { try { devicesView.setVisible(!browsingExt && !showGate && k === 'devices'); } catch (e) { /* ignore */ } }
-  if (sessionView) { try { sessionView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
-  if (sessionBarView) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
+  if (sessionView && !desktopWindow.active()) { try { sessionView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
+  if (sessionBarView && !desktopWindow.active()) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session' && !desktopChromeActive()); } catch (e) { /* ignore */ } }
   if (extBarView) { try { extBarView.setVisible(browsingExt); } catch (e) { /* ignore */ } }
   if (gateView) { try { gateView.setVisible(showGate); } catch (e) { /* ignore */ } }
+  // 许可或外部页面可遮盖会话而不改变 activeKey；同步恢复/清除桌面标题及几何。
+  if (k === 'session') refreshDesktopChrome();
 }
 
 // 渲染进程崩溃看护（W-03③）：挂在控制台视图 view.webContents 上
@@ -1049,6 +1149,7 @@ function applyViewVisibility() {
 // 同一会话内最多重建 2 次，第 3 次弹原生提示并干净退出，防重建循环。
 let rendererCrashRebuilds = 0;
 function handleRenderProcessGone(event, details) {
+  stopDesktopWindow();
   bootLog('mainWindow.render-process-gone', 'reason=' + (details && details.reason) + ' exitCode=' + (details && details.exitCode));
   // C-4 交接：渲染进程崩溃记一份本地报告（只写盘、不上传、不弹窗；
   // 下次启动走同一哨兵＋同意流程上传）。失败静默，不影响重建流程。
@@ -1397,11 +1498,26 @@ function zoomStep(action) {
 
 // ---------- 全屏 / 置顶 ----------
 function broadcastFs() {
-  if (toolbarView && win) toolbarView.webContents.send('qf-fs-state', win.isFullScreen());
+  if (!win || win.isDestroyed()) return;
+  if (desktopFocus && !win.isFullScreen()) {
+    exitDesktopFocus(false);
+    refreshDesktopChrome();
+  }
+  if (toolbarView && !toolbarView.webContents.isDestroyed()) toolbarView.webContents.send('qf-fs-state', win.isFullScreen());
 }
 function toggleFullscreen() {
-  if (!win) return;
-  win.setFullScreen(!win.isFullScreen());
+  if (!win || win.isDestroyed()) return;
+  if (!desktopChromeActive()) { win.setFullScreen(!win.isFullScreen()); return; }
+  if (desktopFocus) exitDesktopFocus();
+  else {
+    const ownsFullscreen = !win.isFullScreen();
+    desktopFocus = { context: sessionCtx, ownsFullscreen };
+    if (ownsFullscreen) {
+      try { win.setFullScreen(true); } catch (e) { exitDesktopFocus(false); }
+    }
+  }
+  refreshDesktopChrome();
+  focusDesktopContent();
 }
 function broadcastTop() {
   if (toolbarView && win) toolbarView.webContents.send('qf-top-state', win.isAlwaysOnTop());
@@ -1421,8 +1537,17 @@ function toggleTop() {
 // 不用 Ctrl+Shift+S（浏览器截图类占用）、不用 Alt 系（远程窗口菜单键）；F 键排成一列好记。
 function attachShortcuts(wc) {
   wc.on('before-input-event', (event, input) => {
+    if (desktopWindow.key(wc, event, input)) return;
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F11') { toggleFullscreen(); event.preventDefault(); return; }
+    if (input.key === 'F11') { if (!input.isAutoRepeat) toggleFullscreen(); event.preventDefault(); return; }
+    // 只在用户主动进入专注时，本地 Esc 退出专注；普通会话和组合键不截取。
+    if (input.key === 'Escape' && desktopFocus && sessionView && desktopChromeActive() &&
+        !input.control && !input.meta && !input.alt && !input.shift &&
+        (wc === sessionView.webContents || wc === toolbarView.webContents)) {
+      event.preventDefault();
+      if (!input.isAutoRepeat) toggleFullscreen();
+      return;
+    }
     if (input.key === 'F5') { const awc = activeWc(); if (awc) awc.reload(); event.preventDefault(); return; }
     if (input.key === 'F9') { doScreenshot(); event.preventDefault(); return; }
     if (input.key === 'F10') { toggleTop(); event.preventDefault(); return; }
@@ -1488,8 +1613,21 @@ function createWindow() {
       backgroundThrottling: false
     }
   });
+  desktopToolbarReady = false;
+  const chromeOwner = toolbarView;
+  toolbarView.webContents.on('did-finish-load', () => {
+    if (toolbarView !== chromeOwner) return;
+    desktopToolbarReady = true;
+    broadcastAdmin();
+    applyViewVisibility();
+    broadcastViewState();
+  });
+  toolbarView.webContents.on('render-process-gone', () => {
+    if (toolbarView !== chromeOwner) return;
+    desktopToolbarReady = false;
+    applyViewVisibility();
+  });
   toolbarView.webContents.loadFile(path.join(__dirname, 'toolbar.html'), { query: { t: currentTheme() } });
-  toolbarView.webContents.on('did-finish-load', () => broadcastAdmin());
   win.contentView.addChildView(toolbarView);
   viewRegistry.register('toolbar', toolbarView, { parent: win.contentView }); // S-001
 
@@ -1514,7 +1652,7 @@ function createWindow() {
         // r8 登录 #1（2026-11-11）：任何 /qf-login POST 回包都意味着一次凭据提交，
         // 其响应头可能刚下发新会话 cookie——打戳供 processAuthPage 登录分支守门，
         // 500ms/2500ms/8000ms 补跑撞上登录进行中时不得清 cookie（见登录分支守门注释）。
-        try { if (details && details.method === 'POST') lastLoginPostAt = Date.now(); } catch (e) { /* ignore */ }
+        try { if (details && details.method === 'POST') { lastLoginPostAt = Date.now(); stopDesktopWindow(); } } catch (e) { /* ignore */ }
         try { if (shouldScheduleLoginNotifyCheck(details)) scheduleLoginNotifyCheck(); } catch (e) { /* ignore */ }
         // 只观察不改头：原样透传响应头（部分 Electron 版本上 cb({}) 可能清空头）。
         cb({ responseHeaders: details.responseHeaders });
@@ -1567,6 +1705,9 @@ function createWindow() {
 
   win.on('resize', () => { layout(); persistBounds(); });
   win.on('move', persistBounds);
+  win.on('hide', stopDesktopWindow);
+  win.on('focus', () => { if (desktopChromeActive()) broadcastViewState(); });
+  win.on('blur', () => { if (desktopChromeActive()) broadcastViewState(); });
   win.on('maximize', persistBounds);
   win.on('unmaximize', persistBounds);
   win.on('enter-full-screen', broadcastFs);
@@ -1597,7 +1738,10 @@ function createWindow() {
     }
   });
   win.on('closed', () => {
+    stopDesktopWindow();
     bootLog('mainWindow.closed');
+    desktopToolbarReady = false;
+    exitDesktopFocus(false);
     // W-22：主窗关闭后停掉看护/探活/积分心跳定时器，不空转；变量置空以便重建窗时重起。
     try { if (watchdog) { watchdog.stop(); watchdog = null; } } catch (e) { /* ignore */ }
     if (probeTimer) { clearInterval(probeTimer); probeTimer = null; }
@@ -1768,6 +1912,7 @@ async function ticketResumeBeforeReconnect() {
       const r = await reconnectTicketStore.attemptResume({});
       if (r.ok) { bootLog('ticket.resume-ok', reconnectTicketStore.describeForLog()); return { proceed: true, resumed: true }; }
       if (r.kind === 'credential') {
+        stopDesktopWindow();
         bootLog('ticket.resume-credential-stop', r.code || '');
         return { stop: true, kind: 'credential', code: r.code || 'QFR_API_KEY_REVOKED', reason: 'ticket-credential' };
       }
@@ -1778,6 +1923,7 @@ async function ticketResumeBeforeReconnect() {
     const r = await reconnectTicketStore.attemptResume(deviceId ? { deviceId } : {});
     if (r.ok) { bootLog('ticket.resume-ok', reconnectTicketStore.describeForLog()); return { proceed: true, resumed: true }; }
     if (r.kind === 'credential') {
+      stopDesktopWindow();
       bootLog('ticket.resume-credential-stop', r.code || '');
       return { stop: true, kind: 'credential', code: r.code || 'QFR_API_KEY_REVOKED', reason: 'ticket-credential' };
     }
@@ -2105,6 +2251,7 @@ function ensureGateView() {
 }
 function showGate(decision, forced) {
   gateDecision = decision;
+  stopDesktopWindow();
   gateForced = !!forced;
   ensureGateView();
   applyViewVisibility();
@@ -2178,7 +2325,7 @@ async function runLicenseGateCheck() {
     }
     const me = await fetchLicenseMeRaw();
     if (me) {
-      if (me.username) gateUsername = me.username;
+      if (me.username) { if (me.username !== gateUsername) stopDesktopWindow(); gateUsername = me.username; }
       const action = licenseMod.resolveGateAction({
         decision: me.decision,
         forceLogoutSignal: me.forceLogout,
@@ -2205,7 +2352,7 @@ async function runLicenseGateCheck() {
 async function recheckLicense() {
   const me = await fetchLicenseMeRaw();
   if (!me) return { ok: false, error: '许可信息读取失败，请检查网络后重试。' };
-  if (me.username) gateUsername = me.username;
+  if (me.username) { if (me.username !== gateUsername) stopDesktopWindow(); gateUsername = me.username; }
   const action = licenseMod.resolveGateAction({
     decision: me.decision,
     forceLogoutSignal: me.forceLogout,
@@ -2642,6 +2789,12 @@ function createSessionView() {
   win.contentView.addChildView(v);
   sessionView = v;
   viewRegistry.register('session', v, { parent: win.contentView }); // S-001
+  // 仅显示本机焦点，不监听/转发远端内容，也不抢回用户已经移出的焦点。
+  const syncDesktopFocus = () => {
+    if (sessionView === v && desktopChromeActive()) broadcastViewState();
+  };
+  v.webContents.on('focus', syncDesktopFocus);
+  v.webContents.on('blur', syncDesktopFocus);
   viewMgr.markCreated('session');
   const wc = v.webContents;
   wc.setWindowOpenHandler(({ url }) => {
@@ -2716,6 +2869,11 @@ function ensureSessionBarView(title, modeLabel) {
 let openSessionSeq = 0;
 async function openSession(nodeId, name, mode) {
   if (!win || win.isDestroyed()) return;
+  if (desktopWindow.active()) {
+    toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: '请先断开独立窗口中的会话' });
+    desktopWindow.focus();
+    return;
+  }
   const seq = ++openSessionSeq;
   let base = null;
   try {
@@ -2761,10 +2919,13 @@ async function openSession(nodeId, name, mode) {
   }
   if (!win.isVisible()) win.show();
   win.focus();
+  focusDesktopContent();
 }
 
 // 断开会话并返回：卸载会话页（relay 随页关闭真正断开），回设备页。
-function closeSession() {
+function closeSession({ stay = false } = {}) {
+  const detached = desktopWindow.active();
+  const returnFocus = detached ? desktopWindow.focused() : desktopChromeActive() && win.isFocused();
   openSessionSeq++; // 作废在途选路结果，防关会话后又被打开
   // 会话层接线停采样；探针停＋录制 end 由 unbindSession 做。
   try { sessionWiring.stop(); } catch (e) { /* ignore */ }
@@ -2772,12 +2933,24 @@ function closeSession() {
   // RC-03/07/08/09/10：会话解绑（停探针、尝试结束录制 best-effort、清绑定）。
   try { qfProtocol.unbindSession('session-close'); } catch (e) { /* ignore */ }
   sessionCtx = null;
+  if (detached) disposeDesktopWindow();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
     try { sessionView.webContents.loadURL('about:blank'); } catch (e) { /* ignore */ }
   }
   viewMgr.markUnloaded('session');
+  if (stay || !win || win.isDestroyed()) return;
+  if (detached && returnFocus) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  if (detached && activeKey() !== 'devices' && activeKey() !== 'session') return; // preserve host tab
   if (viewMgr.state().loggedIn) showView('devices');
   else showView('console');
+  if (returnFocus && activeKey() === 'devices' && !gateDecision && !browsingExt &&
+      devicesView && !devicesView.webContents.isDestroyed()) {
+    try { devicesView.webContents.focus(); } catch (e) { /* 视图正在关闭 */ }
+  }
 }
 
 // 设备清单：探针在控制台视图的同源上下文里执行（自带登录会话，与网页
@@ -2818,7 +2991,11 @@ trustedOn('qf-devices-open', (event, payload) => {
   if (!payload || !payload.nodeId) return;
   openSession(payload.nodeId, payload.name, payload.mode);
 });
-trustedOn('qf-sessionbar-back', () => closeSession());
+trustedOn('qf-sessionbar-back', (event) => {
+  if (sessionBarView && event.sender === sessionBarView.webContents && sessionCtx &&
+      (desktopWindow.active() || activeKey() === 'session')) closeSession();
+});
+trustedOn('qf-sessionbar-window', (event, action) => desktopWindow.command(event.sender, action));
 
 // 预加载：登录成功后空闲分批创建（步间 1200ms），只建不切，
 // 用户点击时多半已是加载完成的登录态页面。
@@ -3028,6 +3205,9 @@ trustedOn('qf-nav', (event, action) => {
   if (!view) return;
   const wc = activeWc() || view.webContents;
   switch (action) {
+    case 'popout-desktop':
+      if (toolbarView && event.sender === toolbarView.webContents) openDesktopWindow();
+      break;
     case 'back': if (wc.canGoBack()) wc.goBack(); break;
     case 'forward': if (wc.canGoForward()) wc.goForward(); break;
     case 'refresh': wc.reload(); break;
@@ -3299,11 +3479,14 @@ function broadcastUpdate() {
 let forceSnoozed = false; // W-12③：强更放行后，本会话内不再重复弹强更提醒
 async function runUpdateCheck(timeoutMs, opts) {
   if (IS_TEST) return updateState; // TEST 隔离：禁用实际更新检查。
-  if (updateChecking) return updateState;
+  // 检查不得在下载或安装交接中途替换清单，避免旧包显示成新版本。
+  if (updateChecking || updateDownloading || installerLaunchPending) return updateState;
   if (forceSnoozed) return updateState;
   const auto = !!(opts && opts.auto);
+  // 定时检查不能打断已确认的重试入口；手动重查才开启新的清单周期。
+  if (auto && ['downloaded', 'confirm-download'].includes(updateState.phase)) return updateState;
   updateChecking = true;
-  updateState = Object.assign({}, updateState, { phase: 'checking', error: null });
+  updateState = Object.assign({}, updateState, { phase: 'checking', error: null, download: null });
   broadcastUpdate();
   // D-03/D-05：自动检查走三道跳过门（总开关关／会话中／计费连接），跳过不记
   // 错误、不弹提醒，按退避间隔再约；手动检查（关于面板）只查清单，不下载，
@@ -3329,7 +3512,7 @@ async function runUpdateCheck(timeoutMs, opts) {
     checkedAt: new Date().toISOString(),
     manifest: r.manifest,
     error: r.error,
-    download: updateState.download
+    download: null
   };
   // 落盘口径：查到有新版就记下待更；查实已是最新（没报错且不比本机新）就把过期待更清掉。
   // 本会话内查到新版也只落盘 + 提醒，绝不在运行中转强制——强制只在启动门执行。
@@ -3357,7 +3540,8 @@ trustedHandle('qf-update-settings-set', (event, patch) => {
 });
 trustedOn('qf-update-download', async (event, opts) => {
   if (IS_TEST) return; // TEST 隔离：禁用实际下载。
-  if (updateDownloading || !updateState.manifest) return;
+  if (updateChecking || updateDownloading || installerLaunchPending || !updateState.manifest) return;
+  if (!['available', 'confirm-download', 'download-failed'].includes(updateState.phase)) return;
   updateDownloading = true;
   // D-03：会话中不下载（update.js downloadUpdate 里另有同一道门）。
   if (hasActiveSession()) {
@@ -3368,7 +3552,7 @@ trustedOn('qf-update-download', async (event, opts) => {
   }
   // D-05：下载前先问——开时第一次点只进确认态，等用户再点一次确认才真下。
   const policy = updater.getUpdatePolicy(updateInstallMode, updateSettings());
-  if (policy.askBeforeDownload && !(opts && opts.confirmed)) {
+  if (policy.askBeforeDownload && !(updateState.phase === 'confirm-download' && opts && opts.confirmed)) {
     updateDownloading = false;
     updateState = Object.assign({}, updateState, { phase: 'confirm-download', error: null });
     broadcastUpdate();
@@ -3415,7 +3599,8 @@ trustedOn('qf-update-open', async () => {
   if (!updateState.download || !updateState.download.file) return;
   // D-03：会话中不安装（装了要退应用，会断会话）。
   if (hasActiveSession()) {
-    updateState = Object.assign({}, updateState, { phase: 'download-failed', error: '有进行中的远程会话，暂不安装更新。请先结束会话再安装。' });
+    // 下载已校验，阻止的是安装而非下载。保留原件和重试入口。
+    updateState = Object.assign({}, updateState, { phase: 'downloaded', error: '远程会话进行中，请先结束会话，随后可直接重试，无需重新下载。' });
     broadcastUpdate();
     return;
   }
@@ -3435,7 +3620,7 @@ trustedOn('qf-update-open', async () => {
     return;
   }
   // 静默安装要替换本应用文件，应用不退会锁文件：先给用户一句话，再同强更口径退出交接。
-  updateState = Object.assign({}, updateState, { phase: 'installing' });
+  updateState = Object.assign({}, updateState, { phase: 'installing', error: null });
   broadcastUpdate();
   quitForInstaller();
 });
@@ -3459,6 +3644,7 @@ let forceReleasing = false; // qf-force-release 主动关闭时不触发 close�
 // W-02：openForceWindow 返回 boolean——建窗与 loadFile 成功才 true，
 // 失败返回 false 并记 bootLog，调用方放行进主窗，绝不以无窗口为代价强更。
 function openForceWindow(manifest) {
+  stopDesktopWindow();
   bootLog('openForceWindow.begin', 'to=' + (manifest && manifest.version));
   try {
     forceState = { manifest, phase: 'ready', percent: null, error: null, download: null };
@@ -5071,6 +5257,7 @@ const lockBridge = lockBridgeMod.createLockBridge(
 );
 let lockWin = null;
 function openLockWindow() {
+  stopDesktopWindow();
   if (lockWin && !lockWin.isDestroyed()) { lockWin.focus(); return; }
   const lockSize = clampSizeToWorkArea(520, 760);
   lockWin = new BrowserWindow({
@@ -5235,6 +5422,7 @@ app.whenReady().then(async () => {
   bootLog('whenReady.begin', 'version=' + app.getVersion());
   // W1：系统深浅监听只注册一次（跟随系统时才跟随，手动档不动）。
   registerThemeUpdatedListener();
+  powerMonitor.on('lock-screen', stopDesktopWindow);
   // r10：启动即打解析后的 boot log 实际路径（含 per-session Temp\1 这一层），
   // 验证者按行取路径，不再猜目录。
   bootLog('bootlog.path', bootLogPath());
@@ -5398,6 +5586,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   appQuitting = true;
+  stopDesktopWindow();
   flushConsoleCookies();
   // V2a：窗口退出即作废在途登录重试（不再发包）。
   try { if (leaLoginRetryInstance) leaLoginRetryInstance.cancel('identity-changed'); } catch (e) { /* ignore */ }

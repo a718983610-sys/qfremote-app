@@ -1,7 +1,7 @@
 // QFRemote 错误态验收（S-071 缺口补齐，真浏览器，Playwright）。
 // 覆盖：①登录失败错误面——桩 /qf-login＋/license/api/me 401，提交后
 // #li-err 显示「账号或密码不正确」，登录按钮恢复可点；②错误 toast——
-// err 样式 toast 渲染（role=status）、点击关闭、4 秒自动消失。
+// err 样式 toast 渲染（role=alert）、点击关闭、8 秒自动消失。
 // 运行：cd server/webapp/tests && npx playwright test error-states.spec.mjs
 import { test, expect } from '@playwright/test';
 import http from 'node:http';
@@ -49,14 +49,14 @@ test('登录失败：#li-err 显示账号或密码不正确，按钮恢复可点
   expect(errors).toEqual([]);
 });
 
-test('错误 toast：err 样式＋role=status，可点关，4 秒自动消失', async ({ page }) => {
+test('错误 toast：err 样式＋role=alert，可点关，8 秒自动消失', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => {
     localStorage.setItem('qf-console-cache', JSON.stringify({ user: 'test', displayName: 'test' }));
   });
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false }) }));
-  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: false, planName: '', displayStatus: '正常' }) }));
+  await page.route('**/license/api/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'test', hasKey: true, webEnabled: true, decision: { allow: true, code: 'OK' }, planName: '', displayStatus: '正常' }) }));
   await page.route('**/home/api/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, displayName: 'test', isAdmin: false, devices: [] }) }));
   await page.goto(baseURL + '/#home');
   await page.waitForSelector('#view', { state: 'visible' });
@@ -64,13 +64,15 @@ test('错误 toast：err 样式＋role=status，可点关，4 秒自动消失', 
   const t = page.locator('#toasts .toast.err').first();
   await expect(t).toBeVisible();
   await expect(t).toHaveText('网络暂时不可用，请检查网络后重试。');
-  await expect(t).toHaveAttribute('role', 'status');
+  await expect(t).toHaveAttribute('role', 'alert');
   // 点击关闭
   await t.click();
   await expect(page.locator('#toasts .toast')).toHaveCount(0, { timeout: 5000 });
-  // 再发一条，等自动消失（4 秒＋120ms 退出）
+  // 再发一条，等自动消失（8 秒＋120ms 退出）
   await page.evaluate(() => toast('登录未完成，请稍后再试。', 'err'));
   await expect(page.locator('#toasts .toast.err')).toBeVisible();
-  await expect(page.locator('#toasts .toast')).toHaveCount(0, { timeout: 8000 });
+  await page.waitForTimeout(4200);
+  await expect(t).toBeVisible(); // must outlast the 4 s informational toast
+  await expect(page.locator('#toasts .toast')).toHaveCount(0, { timeout: 5500 });
   expect(errors).toEqual([]);
 });
