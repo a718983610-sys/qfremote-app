@@ -71,7 +71,7 @@ test('B1 manual logout: persistent marker set, legacy plaintext pass cleared', (
   // 账号与记住标记保留（只回填账号），不得连带清掉
   assert.equal(custom.includes("localStorage.removeItem('qfCredUser')"), false);
   assert.equal(custom.includes("localStorage.removeItem('qfCredOn')"), false);
-  const app = read('server/webapp/app-216954fd.js');
+  const app = read('server/webapp/' + JSON.parse(read('server/webapp/ASSETS.json')).files['app.js']);
   assert.equal(app.includes("localStorage.setItem('qfManualLogout', '1')"), true);
   assert.equal(app.includes("localStorage.removeItem('qfCredPass')"), true);
   assert.equal(app.includes("localStorage.removeItem('qfManualLogout')"), true);

@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('fs'),assert=require('assert');
-const app=fs.readFileSync(__dirname+'/../webapp/app-216954fd.js','utf8');
+const _assets=JSON.parse(fs.readFileSync(__dirname+'/../webapp/ASSETS.json','utf8'));const app=fs.readFileSync(__dirname+'/../webapp/'+_assets.files['app.js'],'utf8');
 const page=require('./page.js').adminPageHtml();
 for(const [n,s] of [['webapp',app],['ext-page',page]]){
   assert(s.includes('/api/forum/admin/queue'),n+' queue');

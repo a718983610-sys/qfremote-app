@@ -14,6 +14,6 @@ test('API 密钥页文案不再写 Muse', () => {
 });
 
 test('API 密钥页文案已改可操作 AI 口径', () => {
-  assert.ok(appJs.includes('API 密钥是可操作 AI 操作本机设备的凭证'));
-  assert.ok(appJs.includes('生成后把密钥复制给可操作 AI'));
+  assert.ok(appJs.includes('给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限'));
+  assert.ok(appJs.includes('可操作 AI 再用它调用会被拒绝'));
 });

@@ -23,9 +23,9 @@ test('license: 无 Pro 字段=普通2+2；proUntil 未来=Pro不限；过期降�
   const lic = createLicenseCore({ dir, mirrorFile: path.join(dir, 'm.json'), allowEmptyState: true });
   lic.ensureAccount('alice001', NOW, {});
   assert.deepEqual(lic.buildStatusView('alice001', NOW).entitlement,
-    { proActive: false, proUntil: null, pcMax: 2, mobileMax: 2 });
+    { proActive: false, proUntil: null, permanent: false, pcMax: 2, mobileMax: 2 });
   lic.state().accounts['alice001'].proUntil = NOW + 7 * 864e5;
   assert.deepEqual(lic.buildStatusView('alice001', NOW).entitlement,
-    { proActive: true, proUntil: NOW + 7 * 864e5, pcMax: null, mobileMax: null });
+    { proActive: true, proUntil: NOW + 7 * 864e5, permanent: false, pcMax: null, mobileMax: null });
   assert.equal(lic.buildStatusView('alice001', NOW + 8 * 864e5).entitlement.proActive, false);
 });
