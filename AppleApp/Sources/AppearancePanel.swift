@@ -26,9 +26,19 @@ import QFRemoteAppleCore
         applyIconIfNeeded()
     }
 
+    func retryIconChange() { applyIconIfNeeded() }
+
     private func applyIconIfNeeded() {
         let app = UIApplication.shared
-        guard app.supportsAlternateIcons, !switching, app.alternateIconName != intendedIcon else { return }
+        guard !switching else { return }
+        guard app.supportsAlternateIcons else {
+            iconIssue = intendedIcon == nil ? nil : "当前系统不支持更换 App 图标。"
+            return
+        }
+        guard app.alternateIconName != intendedIcon else {
+            iconIssue = nil
+            return
+        }
         let attempted = intendedIcon
         switching = true
         app.setAlternateIconName(attempted) { error in
@@ -71,9 +81,16 @@ struct AppearancePanel: View {
                     .foregroundStyle(.secondary)
             }
             if let issue = appearance.iconIssue {
-                Label(issue, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(issue)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(issue, systemImage: "exclamationmark.circle")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.orange)
+                        .accessibilityLabel(issue)
+                    if UIApplication.shared.supportsAlternateIcons {
+                        Button("重新尝试") { appearance.retryIconChange() }
+                            .font(.footnote)
+                    }
+                }
             }
             Text("外观只在本机变化。自定义主题生成、上传、保存及同步均未接入。")
                 .font(.footnote)
