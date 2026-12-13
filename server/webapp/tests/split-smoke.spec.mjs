@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WEBAPP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.png': 'image/png' };
+const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.png': 'image/png' };
 
 let server;
 let baseURL;
@@ -50,7 +50,10 @@ test('四脚本按序加载，全局入口与 window.__qf 均在，无页面报�
   const scripts = await page.evaluate(() => [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src')));
   // W-08：script src 为 ASSETS.json 里的 hash 文件名（无 ?v= 查询串），按层顺序
   const assets = JSON.parse(fs.readFileSync(path.join(WEBAPP, 'ASSETS.json'), 'utf8')).files;
-  expect(scripts).toEqual(['qf-schema.js', 'qf-runtime.js', 'qf-ui.js', 'app.js'].map((f) => assets[f]));
+  const modules = ['theme-icon-entry.mjs', 'theme-picker.mjs'];
+  expect(scripts).toEqual([...modules, ...['qf-schema.js', 'qf-runtime.js', 'qf-ui.js', 'app.js'].map(f => assets[f])]);
+  expect(await page.locator('script[type="module"][src]').evaluateAll(nodes => nodes.map(n => n.getAttribute('src')))).toEqual(modules);
+  await expect(page.locator('html')).toHaveAttribute('data-pro-icon', 'standard');
   const qf = await page.evaluate(() => ({
     hasShowModal: typeof window.showModal === 'function',
     hasToast: typeof window.toast === 'function',

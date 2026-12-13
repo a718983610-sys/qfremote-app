@@ -32,14 +32,26 @@ export function initThemeIconEntry(win = globalThis) {
   const doc = win.document;
   let current = entitlementFromBoot(win.__QF_BOOT__);
   let expiryTimer = null;
+  // Browser timers use a signed 32-bit delay. A long plan needs multiple
+  // wake-ups; a cancelled callback must not repaint a newer selection.
   const scheduleExpiry = () => {
     if (expiryTimer !== null && typeof win.clearTimeout === 'function') win.clearTimeout(expiryTimer);
     expiryTimer = null;
-    const until = current && current.proActive ? current.proUntil : null;
-    if (typeof until === 'number' && until > Date.now() && typeof win.setTimeout === 'function') {
-      // 页面开着时 Pro 到期主动降级标准图标，不等刷新/checkSession。
-      expiryTimer = win.setTimeout(() => { current = { proActive: false, proUntil: until }; applyThemeIcon(doc, current); }, Math.min(until - Date.now() + 50, 2147483647));
+    const snapshot = current;
+    if (!snapshot?.proActive || snapshot.proUntil == null || typeof win.setTimeout !== 'function') return;
+    const until = Number(snapshot.proUntil);
+    if (!Number.isFinite(until)) return;
+    const remaining = until - Date.now();
+    if (remaining <= 0) {
+      current = { proActive: false, proUntil: until };
+      applyThemeIcon(doc, current);
+      return;
     }
+    expiryTimer = win.setTimeout(() => {
+      if (snapshot !== current) return;
+      expiryTimer = null;
+      scheduleExpiry();
+    }, Math.min(remaining + 50, 2147483647));
   };
   applyThemeIcon(doc, current);
   scheduleExpiry();

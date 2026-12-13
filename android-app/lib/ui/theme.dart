@@ -1117,7 +1117,7 @@ class QfStatusChip extends StatelessWidget {
             decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(label, style: QfType.label11(p.onCard)),
+          Flexible(child: Text(label, style: QfType.label11(p.onCard))),
         ],
       ),
     );

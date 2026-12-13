@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/license.dart';
+import 'core/action_row.dart';
 import 'license_gate.dart';
 import 'theme.dart';
 
@@ -574,30 +575,25 @@ class _LicenseSectionState extends State<LicenseSection> {
       const SizedBox(height: 6),
       ...pend.map((k) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                      '${k.planName} · ${k.masked}${k.sourceLabel.isNotEmpty ? '（${k.sourceLabel}）' : ''}',
-                      style: TextStyle(color: p.onCard, fontSize: QfScale.fs13)),
+            child: QfActionRow(
+              content: Text(
+                  '${k.planName} · ${k.masked}${k.sourceLabel.isNotEmpty ? '（${k.sourceLabel}）' : ''}',
+                  style: TextStyle(color: p.onCard, fontSize: QfScale.fs13)),
+              action: QfButtonTapTarget(child: FilledButton(
+                onPressed:
+                    _redeemingId == null ? () => _redeemById(k) : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.brand,
+                  minimumSize: const Size(0, QfScale.buttonVisualHeight),
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(QfScale.radiusMd)),
                 ),
-                const SizedBox(width: 8),
-                QfButtonTapTarget(child: FilledButton(
-                  onPressed:
-                      _redeemingId == null ? () => _redeemById(k) : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: p.brand,
-                    minimumSize: const Size(0, QfScale.buttonVisualHeight),
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(QfScale.radiusMd)),
-                  ),
-                  child: Text(
-                      _redeemingId == k.keyId ? '处理中…' : '一键兑换',
-                      style: const TextStyle(
-                          fontSize: QfScale.fs13, fontWeight: FontWeight.w600)),
-                )),
-              ],
+                child: Text(
+                    _redeemingId == k.keyId ? '处理中…' : '一键兑换',
+                    style: const TextStyle(
+                        fontSize: QfScale.fs13, fontWeight: FontWeight.w600)),
+              )),
             ),
           )),
     ];
@@ -609,39 +605,34 @@ class _LicenseSectionState extends State<LicenseSection> {
     required String btnLabel,
     required VoidCallback onSubmit,
   }) {
-    return Row(
-      children: [
-        Expanded(
-          child: QfTextFieldTapTarget(builder: (node) => TextField(
-            focusNode: node,
-            controller: ctrl,
-            maxLength: 40,
-            autocorrect: false,
-            enableSuggestions: false,
-            textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(
-              hintText: kClaimInputLabel,
-              counterText: '',
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-          )),
+    return QfActionRow(
+      content: QfTextFieldTapTarget(builder: (node) => TextField(
+        focusNode: node,
+        controller: ctrl,
+        maxLength: 40,
+        autocorrect: false,
+        enableSuggestions: false,
+        textCapitalization: TextCapitalization.characters,
+        decoration: InputDecoration(
+          hintText: kClaimInputLabel,
+          counterText: '',
+          border:
+              OutlineInputBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         ),
-        const SizedBox(width: 10),
-        QfButtonTapTarget(child: FilledButton(
-          onPressed: busy ? null : onSubmit,
-          style: FilledButton.styleFrom(
-            backgroundColor: widget.palette.brand,
-            minimumSize: const Size(0, QfScale.buttonVisualHeight),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
-          ),
-          child: Text(busy ? '处理中…' : btnLabel,
-              style: const TextStyle(fontWeight: FontWeight.w600)),
-        )),
-      ],
+      )),
+      action: QfButtonTapTarget(child: FilledButton(
+        onPressed: busy ? null : onSubmit,
+        style: FilledButton.styleFrom(
+          backgroundColor: widget.palette.brand,
+          minimumSize: const Size(0, QfScale.buttonVisualHeight),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
+        ),
+        child: Text(busy ? '处理中…' : btnLabel,
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+      )),
     );
   }
 

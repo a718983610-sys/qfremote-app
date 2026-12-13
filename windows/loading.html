@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="shared.css">
 <style>
-  html, body { height:100%; overflow:hidden; }
+  body { min-height:100vh; box-sizing:border-box; padding:16px; }
   body {
     background: var(--bg);
     display:flex; align-items:center; justify-content:center;
@@ -13,7 +13,7 @@
   /* 重做 C §2.2 / A §3.2：不用大转圈、不用卡片——居中列：小 Logo + 2px 进度线 + 百分比/已用时间
      + 阶段列表 + 骨架；8s 无进展提示、15s 超时给重试/复制日志。 */
   .col {
-    display:flex; flex-direction:column; align-items:center; width:320px;
+    display:flex; flex-direction:column; align-items:center; width:min(320px,100%); min-width:0; overflow-wrap:anywhere;
     animation: win-in var(--d5) var(--e-l) both;
   }
   /* W4 M 档：60／圆角 14／padding 4／内图圆角 10（原 48／12／3／9） */
@@ -51,7 +51,7 @@
   .timeout .t::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--danger); margin-right:6px; vertical-align:middle; }
   .timeout .d { font-size:13px; line-height:20px; color:var(--text-2); margin-top:8px; }
   .timeout .d code { font-family:var(--font-mono); font-size:12px; }
-  .timeout .acts { display:flex; gap:12px; justify-content:center; margin-top:16px; }
+  .timeout .acts { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:16px; }
   button {
     appearance:none; cursor:pointer; font-family:inherit; font-size:14px; line-height:22px;
     height:36px; padding:0 18px; border-radius:8px; border:1px solid var(--line);
@@ -62,6 +62,13 @@
   button:active { background:var(--press-ov); transform: scale(.985); }
   button.primary { background:var(--brand); color:var(--on-brand); border-color:var(--brand); }
   button.primary:hover { background:var(--brand-press); }
+  /* 超时处置优先于占位骨架；短窗不缩放文本，内容超高时可纵向滚动。 */
+  .col:has(.timeout.show) .skel, .col:has(.timeout.show) .slow { display:none; }
+  @media(max-height:700px) {
+    .bar, .stages, .timeout { margin-top:12px; }
+    .stage { padding:5px 0; }
+    .skel .sk:nth-child(n+4) { display:none; }
+  }
 </style>
 </head>
 <body>
@@ -71,6 +78,15 @@
     <div class="bar" role="progressbar" aria-label="正在启动"><i></i></div>
     <div class="pct" id="pct">已用 0.0 s</div>
     <div class="hint" id="hint">正在连接 QFRemote 服务器…</div>
+
+    <div class="timeout" id="timeout">
+      <div class="t" role="alert">启动超时</div>
+      <div class="d">错误码 <code>—</code>（启动超时未返回错误码）。已等待 15 s，可重试或复制日志。</div>
+      <div class="acts">
+        <button class="primary" id="retryBtn">重试</button>
+        <button id="copyBtn">复制日志</button>
+      </div>
+    </div>
 
     <div class="stages" id="stages" aria-label="启动阶段">
       <div class="stage on"><span class="dot"></span><span class="nm">初始化网络</span><span class="st">—</span></div>
@@ -90,15 +106,6 @@
     </div>
 
     <div class="slow" id="slow">仍在等待…可复制日志后联系支持。</div>
-
-    <div class="timeout" id="timeout">
-      <div class="t">启动超时</div>
-      <div class="d">错误码 <code>—</code>（启动超时未返回错误码）。已等待 15 s，可重试或复制日志。</div>
-      <div class="acts">
-        <button class="primary" id="retryBtn">重试</button>
-        <button id="copyBtn">复制日志</button>
-      </div>
-    </div>
   </div>
 <script>
   if (new URLSearchParams(location.search).get('t') === 'dark') document.documentElement.dataset.theme = 'dark';
@@ -126,8 +133,8 @@
       var anyVisible = entries.some(function (e) { return e.isIntersecting; });
       setPauseReason('offscreen', !anyVisible);
     }, { threshold: 0 });
-    pauseIO.observe(document.querySelector('.bar'));
-    pauseIO.observe(document.querySelector('.skel'));
+    // 超时后骨架隐藏；只观察整体，避免隐藏骨架的单独回调误停可见计时器。
+    pauseIO.observe(document.querySelector('.col'));
   }
   document.addEventListener('visibilitychange', function () {
     setPauseReason('hidden', document.hidden);

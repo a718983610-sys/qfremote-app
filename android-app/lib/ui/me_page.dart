@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../services/points.dart';
+import 'core/action_row.dart';
 import 'logout_confirm.dart';
+import 'reduced_motion.dart';
 import 'theme.dart';
 
 /// 「我的」页（2.3.0 定版样图 m09）：个人卡＋使用时长/积分双统计卡＋账号行。
@@ -11,6 +13,9 @@ import 'theme.dart';
 class MePage extends StatefulWidget {
   final QfPalette palette;
   final String currentVersion;
+
+  /// 主壳已绘制品牌和标题，不重复占用状态栏；设置放在账户卡下方。
+  final bool inAppShell;
 
   /// 构建号（F-A7 返工，C §1.3）：PackageInfo.buildNumber，由 main 传入；
   /// 为空时只显示 version 串（旧调用点／测试不传时不破版）。
@@ -62,6 +67,7 @@ class MePage extends StatefulWidget {
     super.key,
     required this.palette,
     required this.currentVersion,
+    this.inAppShell = false,
     this.buildNumber,
     required this.hasUpdate,
     required this.updateVersion,
@@ -149,13 +155,13 @@ class _MePageState extends State<MePage> {
       color: p.pageColor,
       child: Column(
         children: [
-          // 样图顶栏：品牌标＋「我的」＋右侧「设置」
-          Container(
+          // 独立展示页保留品牌顶栏。
+          if (!widget.inAppShell) Container(
             color: p.toolbarColor,
             child: SafeArea(
               bottom: false,
-              child: SizedBox(
-                height: 56,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
                 child: Row(
                   children: [
                     const SizedBox(width: 12),
@@ -276,6 +282,12 @@ class _MePageState extends State<MePage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (widget.inAppShell)
+                  _rowCard(
+                    title: '设置',
+                    chevron: true,
+                    onTap: widget.onOpenSettings,
+                  ),
                 // 统计不再做双卡片：扁平列表行，数值 tabular-nums 右对齐。
                 _flatRow(
                   title: '使用时长',
@@ -302,17 +314,8 @@ class _MePageState extends State<MePage> {
                 _rowCard(
                   title: '普通与 Pro 权益对比',
                   chevron: true,
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    builder: (context) => SafeArea(
-                      child: ListView(padding: const EdgeInsets.all(20), children: const [
-                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。')),
-                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('Pro 会员：Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。')),
-                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。')),
-                        Padding(padding: EdgeInsets.only(bottom: 12), child: SelectableText('计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。')),
-                      ]),
-                    ),
-                  ),
+                  last: true,
+                  onTap: _showComparison,
                 ),
                 _section('账号'),
                 _rowCard(
@@ -367,10 +370,48 @@ class _MePageState extends State<MePage> {
     );
   }
 
-  // C §1.3：分区标题高 32。
+  void _showComparison() {
+    final p = widget.palette;
+    const entries = [
+      '普通会员：¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。',
+      'Pro 会员：Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。',
+      '积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。',
+      '计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。',
+    ];
+    showQfBottomSheet<void>(
+      context: context,
+      palette: p,
+      title: '会员权益',
+      showCloseButton: true,
+      builder: (_) => ListView.separated(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => Divider(height: 24, color: p.lineDefault),
+        itemBuilder: (_, index) {
+          final entry = entries[index];
+          final split = entry.indexOf('：') + 1;
+          return SelectableText.rich(
+            TextSpan(
+              style: QfType.body14(p.onCard),
+              children: [
+                TextSpan(
+                  text: entry.substring(0, split),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                TextSpan(text: entry.substring(split)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // 分区标题基准 32，大字随内容增高。
   Widget _section(String text) {
-    return SizedBox(
-      height: 32,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 32),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Padding(
@@ -399,30 +440,24 @@ class _MePageState extends State<MePage> {
             : Border(bottom: BorderSide(color: p.lineDefault)),
       ),
       padding: EdgeInsets.symmetric(horizontal: 16, vertical: QfScale.listRowVertical),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: QfType.title16(p.onCard)),
-                if (sub != null) ...[
-                  const SizedBox(height: 2),
-                  Text(sub, style: QfType.meta12(p.textSecondary)),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: QfType.tabular(QfType.title16(p.onCard))),
-        ],
+      child: QfActionRow(
+        wrapValue: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: QfType.title16(p.onCard)),
+            if (sub != null) ...[
+              const SizedBox(height: 2),
+              Text(sub, style: QfType.meta12(p.textSecondary)),
+            ],
+          ],
+        ),
+        action: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: QfType.tabular(QfType.title16(p.onCard)),
+        ),
       ),
     );
   }
@@ -560,6 +595,17 @@ class _MePageState extends State<MePage> {
     bool last = false,
   }) {
     final p = widget.palette;
+    final label = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title, style: QfType.title16(titleColor ?? p.onCard)),
+        if (sub != null) ...[
+          const SizedBox(height: 2),
+          Text(sub, style: QfType.meta12(p.textSecondary)),
+        ],
+      ],
+    );
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -570,44 +616,36 @@ class _MePageState extends State<MePage> {
               : Border(bottom: BorderSide(color: p.lineDefault)),
         ),
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: QfScale.listRowVertical),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+        child: actionLabel != null
+            ? QfActionRow(
+                content: label,
+                action: QfButtonTapTarget(
+                  child: OutlinedButton(
+                    onPressed: onAction,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: p.brand,
+                      side: BorderSide(color: p.cardBorder),
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      minimumSize: const Size(0, QfScale.buttonVisualHeight),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(QfScale.radiusMd),
+                      ),
+                    ),
+                    child: Text(actionLabel, style: const TextStyle(
+                        fontSize: QfScale.fs13, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              )
+            : Row(
                 children: [
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: QfType.title16(titleColor ?? p.onCard)),
-                  if (sub != null) ...[
-                    const SizedBox(height: 2),
-                    Text(sub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: QfType.meta12(p.textSecondary)),
+                  Expanded(child: label),
+                  if (chevron) ...[
+                    const SizedBox(width: 8),
+                    Icon(Icons.chevron_right, size: 16, color: p.textTertiary),
                   ],
                 ],
               ),
-            ),
-            if (actionLabel != null)
-              QfButtonTapTarget(child: OutlinedButton(
-                onPressed: onAction,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: p.brand,
-                  side: BorderSide(color: p.cardBorder),
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
-                  minimumSize: const Size(0, QfScale.buttonVisualHeight),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusMd)),
-                ),
-                child: Text(actionLabel, style: const TextStyle(fontSize: QfScale.fs13, fontWeight: FontWeight.w600)),
-              )),
-            if (chevron) Icon(Icons.chevron_right, size: 16, color: p.textTertiary),
-          ],
-        ),
       ),
     );
   }
-
 }

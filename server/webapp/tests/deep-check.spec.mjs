@@ -151,7 +151,9 @@ test('DC-04 交互态全覆盖：头像菜单、抽屉、底部导航、弹窗�
 
 test('DC-05 数项数：非管理员账号菜单 8 项、抽屉 13 项，逐项列出', async ({ page }) => {
   await openShell(page, false);
-  const menu = await page.evaluate(() => Array.from(document.querySelectorAll('#acctMenu a')).map((a) => a.textContent.trim()));
+  await page.locator('#acctChip').click();
+  await expect(page.locator('#acctMenu')).toBeVisible();
+  const menu = (await page.locator('#acctMenu').getByRole('menuitem').allTextContents()).map(s => s.trim());
   expect(menu).toEqual(['首页', '我的账户', '我的文件', '好友', '论坛', 'API 密钥', '官方网站', '登出']);
   const drawer = await page.evaluate(() => Array.from(document.querySelectorAll('#drawer [data-nav]')).map((el) => el.getAttribute('data-nav')));
   // profile＋MENU34 6 项＋FUNC 5 项＋登出＝13（此前计划写 12 有误，实测为准）
@@ -161,7 +163,9 @@ test('DC-05 数项数：非管理员账号菜单 8 项、抽屉 13 项，逐项�
 
 test('DC-05 管理员：账号菜单 9 项（多站长管理）、抽屉 14 项', async ({ page }) => {
   await openShell(page, true);
-  const menu = await page.evaluate(() => Array.from(document.querySelectorAll('#acctMenu a')).map((a) => a.textContent.trim()));
+  await page.locator('#acctChip').click();
+  await expect(page.locator('#acctMenu')).toBeVisible();
+  const menu = (await page.locator('#acctMenu').getByRole('menuitem').allTextContents()).map(s => s.trim());
   expect(menu.length).toBe(9);
   expect(menu).toContain('站长管理');
   const drawer = await page.evaluate(() => Array.from(document.querySelectorAll('#drawer [data-nav]')).map((el) => el.getAttribute('data-nav')));

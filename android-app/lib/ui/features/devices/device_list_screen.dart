@@ -36,38 +36,41 @@ class DeviceListScreen extends StatelessWidget {
         final devices = viewModel.devices;
         // F-08：部分解析失败时明示未更新——列表（含空态）可能不是
         // 最新状态，不许静默冒充全量刷新成功。
-        final incompleteBanner = viewModel.incomplete
-            ? const QfOfflineBanner(
-                message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试')
-            : null;
-        if (devices.isEmpty) {
-          return Column(
-            children: [
-              ?incompleteBanner,
-              Expanded(
-                child: QfEmptyState(
-                  title: '暂无设备',
-                  hint: '登录后，你的设备会出现在这里。',
-                  action: QfOutlinedButton(
-                    label: '立即同步',
-                    onPressed: () => viewModel.refresh(),
+        // 提示与内容共用滚动范围。短屏大字时，多行提示也不会占掉
+        // 整个视口；空态的操作、旧设备行和下拉刷新都仍然可达。
+        return RefreshIndicator(
+          onRefresh: () => viewModel.refresh(),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              if (viewModel.incomplete)
+                const SliverToBoxAdapter(
+                  child: QfOfflineBanner(
+                    message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
                   ),
                 ),
-              ),
-            ],
-          );
-        }
-        return Column(
-          children: [
-            ?incompleteBanner,
-            if (viewModel.pendingCount > 0)
-              QfOfflineBanner(message: '有 ${viewModel.pendingCount} 条改动待同步'),
-            if (viewModel.refreshing)
-              const LinearProgressIndicator(minHeight: 2),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => viewModel.refresh(),
-                child: ListView.builder(
+              if (viewModel.pendingCount > 0)
+                SliverToBoxAdapter(
+                  child: QfOfflineBanner(message: '有 ${viewModel.pendingCount} 条改动待同步'),
+                ),
+              if (viewModel.refreshing)
+                const SliverToBoxAdapter(
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              if (devices.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: QfEmptyState(
+                    title: '暂无设备',
+                    hint: '登录后，你的设备会出现在这里。',
+                    action: QfOutlinedButton(
+                      label: '立即同步',
+                      onPressed: () => viewModel.refresh(),
+                    ),
+                  ),
+                )
+              else
+                SliverList.builder(
                   itemCount: devices.length,
                   itemBuilder: (context, i) => _DeviceRow(
                     device: devices[i],
@@ -75,9 +78,8 @@ class DeviceListScreen extends StatelessWidget {
                     onOpenDevice: onOpenDevice,
                   ),
                 ),
-              ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

@@ -74,6 +74,23 @@ function _modalFocusables(box) {
   return Array.from(box.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'))
     .filter(el => el.offsetParent !== null || el === document.activeElement);
 }
+// Keep the background inert while a dialog is shown. Do this synchronously so
+// focus can return to a trigger in the shell before the next observer callback.
+function syncModalBackground() {
+  const root = $('#modalRoot');
+  if (!root) return;
+  for (const id of ['shellRoot', 'authRoot']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (root.children.length && !el.hasAttribute('inert')) {
+      el.dataset.modalInert = '1';
+      el.setAttribute('inert', '');
+    } else if (!root.children.length && el.dataset.modalInert) {
+      delete el.dataset.modalInert;
+      el.removeAttribute('inert');
+    }
+  }
+}
 function showModal(title, bodyHtml, buttons) {
   const root = $('#modalRoot');
   const id = ++_modalSeq;
@@ -84,7 +101,10 @@ function showModal(title, bodyHtml, buttons) {
   root.appendChild(mask);
   root.dataset.modalId = String(id);
   const inst = { id, mask, trigger, busy: false };
+  const previous = _modalStack[_modalStack.length - 1];
+  if (previous) previous.mask.setAttribute('inert', '');
   _modalStack.push(inst);
+  syncModalBackground();
   const ops = $('.mops', mask);
   (buttons || [{ label: t('modal.dismiss') }]).forEach(b => {
     const btn = document.createElement('button');
@@ -120,7 +140,7 @@ function showModal(title, bodyHtml, buttons) {
   const primary = ops.querySelector('.btn:not(.grey)') || ops.querySelector('.btn');
   const first = _modalFocusables(box).find(el => !el.closest('.mops')) || primary || box; /* 有输入先落输入，无输入沿 3.0 C §1.2 主按钮焦点 */
   try { first.focus(); } catch (e) {}
-  // WR02 本次实例引用：3.0 单层弹窗，close 只关自己这一层（已被新层取代时不误关新层）
+  // WR02 本次实例引用：只按本层 id 关闭，不误关交接后的新弹窗。
   return { id, mask, root, close: () => closeModal(id) };
 }
 function closeModal(id) {
@@ -128,14 +148,22 @@ function closeModal(id) {
   if (idx < 0) { if (id == null) { const r = $('#modalRoot'); if (r) r.innerHTML = ''; } return; }
   const wasTop = idx === _modalStack.length - 1;
   const inst = _modalStack.splice(idx, 1)[0];
-  inst.mask.remove();
-  const root = $('#modalRoot');
-  if (root) { const top = _modalStack[_modalStack.length - 1]; if (top) root.dataset.modalId = String(top.id); else delete root.dataset.modalId; }
-  if (wasTop) {
-    const next = _modalStack[_modalStack.length - 1];
-    const target = next ? (_modalFocusables(next.mask)[0] || next.mask.querySelector('.modal')) : inst.trigger;
-    if (target && target.isConnected) { try { target.focus(); } catch (e) {} }
+  // An asynchronous parent may finish after handing off to a child dialog.
+  for (const layer of _modalStack) {
+    if (layer.trigger && inst.mask.contains(layer.trigger)) layer.trigger = inst.trigger;
   }
+  inst.mask.remove();
+  if (!wasTop) return;
+  const root = $('#modalRoot'), next = _modalStack[_modalStack.length - 1];
+  if (next) {
+    next.mask.removeAttribute('inert');
+    root.dataset.modalId = String(next.id);
+  } else delete root.dataset.modalId;
+  syncModalBackground();
+  let target = inst.trigger;
+  if (next && (!target || !next.mask.contains(target) || target.disabled))
+    target = _modalFocusables(next.mask)[0] || next.mask.querySelector('.modal');
+  if (target && target.isConnected) { try { target.focus(); } catch (e) {} }
 }
 /* 第二批防重（e8bd844）：同一业务键在飞期间重复触发直接忽略（连点/重复确认） */
 const _inflight = new Set();
@@ -250,12 +278,17 @@ function _saveNavState() {
     drawerScroll: dr ? (dr.querySelector('.sidenav') || dr).scrollTop : 0,
     sideScroll: sb ? (sb.querySelector('.sidenav') || sb).scrollTop : 0,
     acctOpen: !!(am && am.classList.contains('open')),
-    focusNav: null, focusBox: null, focusDrawerClose: !!(dr && dr.querySelector('[data-close-drawer]') === document.activeElement)
+    focusNav: null, focusBox: null, focusKind: null
   };
   const ae = document.activeElement;
-  if (ae && ae.getAttribute && ae.getAttribute('data-nav')) {
+  const box = ae && ae.closest && ae.closest('#drawer, #acctMenu, #sidebar, #bnav');
+  if (box) {
+    keep.focusBox = '#' + box.id;
     keep.focusNav = ae.getAttribute('data-nav');
-    keep.focusBox = ae.closest('#drawer') ? '#drawer' : (ae.closest('#acctMenu') ? '#acctMenu' : (ae.closest('#sidebar') ? '#sidebar' : (ae.closest('#bnav') ? '#bnav' : null)));
+    // The profile card and profile navigation row share the same route.
+    if (ae.matches('[data-close-drawer]')) keep.focusKind = '[data-close-drawer]';
+    else if (ae.matches('.sideid')) keep.focusKind = '.sideid';
+    else if (ae.matches('a[href]')) keep.focusKind = 'a[href]';
   }
   return keep;
 }
@@ -264,10 +297,10 @@ function _restoreNavState(keep) {
   const drNav = dr && dr.querySelector('.sidenav'); if (drNav) drNav.scrollTop = keep.drawerScroll; else if (dr) dr.scrollTop = keep.drawerScroll;
   const sbNav = sb && sb.querySelector('.sidenav'); if (sbNav) sbNav.scrollTop = keep.sideScroll; else if (sb) sb.scrollTop = keep.sideScroll;
   if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
-  if (keep.focusDrawerClose && drawerOpen && !_modalStack.length) { const btn = dr && dr.querySelector('[data-close-drawer]'); if (btn) btn.focus({ preventScroll: true }); }
-  if (keep.focusNav && keep.focusBox && !_modalStack.length) {
+  if (!_modalStack.length && keep.focusBox && (keep.focusKind || keep.focusNav)) {
     const box = $(keep.focusBox);
-    const tgt = box && box.querySelector('[data-nav="' + keep.focusNav + '"]');
+    const tgt = box && (keep.focusKind ? box.querySelector(keep.focusKind) :
+      Array.from(box.querySelectorAll('[data-nav]:not(.sideid)')).find(n => n.dataset.nav === keep.focusNav));
     if (tgt && (keep.focusBox !== '#drawer' || drawerOpen) && (keep.focusBox !== '#acctMenu' || keep.acctOpen)) tgt.focus({ preventScroll: true });
   }
 }
@@ -286,7 +319,7 @@ function renderNavs() {
     `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button></div>` +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
   $('#drawer').innerHTML =
-    '<button type="button" class="btn grey drawer-close" data-close-drawer>关闭菜单</button>' +
+    `<button type="button" class="btn grey drawer-close" data-close-drawer aria-label="${esc(t('menu.close'))}" title="${esc(t('menu.close'))}">${ic('x')}</button>` +
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
@@ -296,7 +329,11 @@ function renderNavs() {
     `<a role="menuitem" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
     `<button type="button" role="menuitem" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
   $('#bnav').innerHTML = BTABS.map(i => navBtn(i, a, '')).join('');
-  $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
+  $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b id="acctNickname" data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
+  $('#sidebar .sideid').title = routeMeta('profile').title;
+  $('#acctChip').setAttribute('aria-labelledby', 'acctNickname acctChip');
+  document.querySelectorAll('#sidebar .nav:not([title])').forEach(el => { el.title = el.textContent.trim(); });
+  document.querySelectorAll('#shellRoot .on[data-nav]').forEach(el => el.setAttribute('aria-current', 'page'));
   refreshMyProfileLazy();
   document.querySelectorAll('[data-nav]').forEach(el => {
     el.addEventListener('click', () => {
@@ -346,6 +383,12 @@ function setDrawer(open, opts) {
   if (sc) { sc.classList.toggle('on', open); sc.setAttribute('aria-hidden', open ? 'false' : 'true'); }
   const burger = $('#burgerBtn');
   if (burger) { burger.setAttribute('aria-expanded', open ? 'true' : 'false'); burger.setAttribute('aria-label', open ? t('menu.close') : t('menu.open')); }
+  if (was !== open) {
+    document.querySelectorAll('#shellRoot > .app, #bnav').forEach(el => {
+      if (open && !el.hasAttribute('inert')) { el.dataset.drawerInert = '1'; el.setAttribute('inert', ''); }
+      else if (!open && el.dataset.drawerInert) { delete el.dataset.drawerInert; el.removeAttribute('inert'); }
+    });
+  }
   if (open && !was) {
     closeAcctMenu(); // PORT244-FILL2: drawer and account menu never co-open (2.4.4 1bdd96f)
     _drawerScrollY = window.scrollY || 0;
@@ -371,12 +414,14 @@ document.addEventListener('keydown', (e) => {
   const f = Array.from(d.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled && el.offsetParent !== null);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  const outside = !d.contains(document.activeElement);
+  if (e.shiftKey && (outside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (outside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
 });
-function closeAcctMenu() {
+function closeAcctMenu(restoreFocus) {
   const m = $('#acctMenu'); if (m) m.classList.remove('open');
   const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && chip) chip.focus({ preventScroll: true });
 }
 function resetNavOverlays() {   // WEB244 e5d8f54 D02 壳隐藏/退出/身份变更/锁定统一复位
   setDrawer(false, { focus: false, restoreScroll: false });
@@ -712,28 +757,21 @@ QFComponents.register('app-shell', {
       }
     });
     var mr = document.getElementById('modalRoot');
-    if (mr && window.MutationObserver) new MutationObserver(function () {
-      var open = mr.children.length > 0;
-      ['shellRoot', 'authRoot'].forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) { if (open) el.setAttribute('inert', ''); else el.removeAttribute('inert'); }
-      });
-    }).observe(mr, { childList: true });
+    if (mr && window.MutationObserver) new MutationObserver(syncModalBackground).observe(mr, { childList: true });
   }
   var ROUTES = [['home','首页'],['devices','我的设备'],['purchase','购买密钥'],
     ['orders','我的订单'],['forum','论坛'],['profile','我的账户'],['support','客服']];
   function quickJump() {
-    var old = document.getElementById('qfQuickJump'); if (old) { old.remove(); return; }
-    var box = document.createElement('div');
-    box.id = 'qfQuickJump'; box.className = 'qf-quick'; box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', '快捷跳转');
-    box.innerHTML = ROUTES.map(function (r) {
+    var old = document.getElementById('qfQuickJump');
+    if (old) { closeModal(old.closest('.mask').dataset.modalId); return; }
+    if (document.querySelector('#modalRoot .mask') || drawerOpen) return;
+    var links = ROUTES.map(function (r) {
       return '<a class="qf-quick__item" href="#' + r[0] + '">' + r[1] + '</a>';
     }).join('');
-    box.addEventListener('click', function () { box.remove(); });
-    document.body.appendChild(box);
-    var first = box.querySelector('a'); if (first) first.focus();
-    box.addEventListener('keydown', function (e) { if (e.key === 'Escape') box.remove(); });
+    var layer = showModal('快捷跳转', '<div id="qfQuickJump">' + links + '</div>');
+    layer.mask.querySelector('#qfQuickJump').addEventListener('click', function (e) {
+      if (e.target.closest('a')) layer.close();
+    });
   }
   function cleanUrl() { return location.origin + location.pathname + (sanitize(location.hash || '#home') || '#home'); }
   function routeOf(el) {
@@ -751,12 +789,11 @@ QFComponents.register('app-shell', {
   function copyLink() {
     var url = cleanUrl();
     function fallback() {
-      var box = document.createElement('div'); box.className = 'qf-quick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '复制页面链接');
-      box.innerHTML = '<p>请选择下方链接并复制：</p><input class="route-copy-input" aria-label="当前页面链接" readonly style="width:100%">';
-      var input = box.querySelector('input'); input.value = url;
-      var done = document.createElement('button'); done.className = 'btn sm'; done.textContent = '完成';
-      done.onclick = function () { box.remove(); }; box.appendChild(done);
-      document.body.appendChild(box); input.focus(); input.select();
+      var layer = showModal('复制页面链接',
+        '<p>请选择下方链接并复制：</p><div class="field"><input class="route-copy-input" aria-label="当前页面链接" readonly></div>',
+        [{ label: '完成' }]);
+      var input = layer.mask.querySelector('input');
+      input.value = url; input.select();
     }
     if (navigator.clipboard && navigator.clipboard.writeText)
       navigator.clipboard.writeText(url).then(function () {}, fallback);
@@ -767,7 +804,7 @@ QFComponents.register('app-shell', {
     if (!top || document.getElementById('copyRouteLink')) return;
     var b = document.createElement('button'); b.type = 'button'; b.id = 'copyRouteLink';
     b.className = 'iconbtn'; b.setAttribute('aria-label', '复制当前页面链接'); b.title = '复制当前页面链接';
-    b.textContent = '复制链接'; b.onclick = copyLink; top.appendChild(b);
+    b.innerHTML = ic('copy'); b.onclick = copyLink; top.appendChild(b);
   }
   document.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-go],[data-nav]'); if (!el) return;
