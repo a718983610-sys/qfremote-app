@@ -3403,7 +3403,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/license/api/recordings') {
         if (!l5Guard(res)) return;
-        return sendJson(res, 200, { ok: true, recordings: l5.recordingCore.listRecordings(auth.user) });
+        let recordings;
+        try { recordings = l5.recordingCore.listRecordings(auth.user); }
+        catch (_) { return sendJson(res, 503, { ok: false, code: 'RECORDINGS_UNAVAILABLE', msg: '录像列表暂时无法读取。' }); }
+        return sendJson(res, 200, { ok: true, recordings });
       }
       const recIndexM = p.match(/^\/license\/api\/recordings\/([^/]+)\/index$/);
       if (req.method === 'GET' && recIndexM) {

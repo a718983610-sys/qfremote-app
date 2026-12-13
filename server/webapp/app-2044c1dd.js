@@ -518,6 +518,7 @@ async function render() {
   if (waitingForColdIdentity || S.auth !== 'in' || document.getElementById('shellRoot')?.hidden) return;
   if (BanLock.active()) return;   // 锁定 / 会话已结束呈现期间不得渲回主壳
   if (S.auth === 'in' && presentRestricted(S.license)) return;
+  stopFileReplay();
   const seq = ++renderSeq;
   S.route = parseRoute();
   if (!Views[S.route.name]) {   // WEB244 7246e0d P3-2 未知 hash 归一为 #home，URL 回正
@@ -4055,20 +4056,28 @@ async function loadInboxList(root, seq) {
     const sentBox = $('#sentList', root); if (sentBox) loadSentList(root, seq);
   });
 }
+function bindFilesReadRetry(box, title, reload) {
+  box.innerHTML = `<div role="status" class="note err">${esc(title)} <button type="button" class="btn sm grey" data-files-read-retry>重试</button></div>`;
+  $('[data-files-read-retry]', box).onclick = reload;
+}
 async function loadSentList(root, seq) {
   const mySeq = ++sentSeq;
   const box = $('#sentList', root); if (!box) return;
-  const stale = () => mySeq !== sentSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
-  const nm = await fetchNodeMap();
+  const gen = S.sessGen;
+  const stale = () => gen !== S.sessGen || mySeq !== sentSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
+  box.innerHTML = '<div class="skel sk-h52" role="status" aria-label="正在查询发出记录"></div>';
+  const [nm, r] = await Promise.all([fetchNodeMap().catch(() => null), api('/license/api/files/sent')]);
   if (stale()) return;
-  const r = await api('/license/api/files/sent');
-  if (stale()) return;
-  if (!(r.json && r.json.ok && Array.isArray(r.json.files))) { box.innerHTML = QFComponents.render('empty-state',{title:'发出记录暂时不可用', sub:'请稍后重新加载。'}); return; }
+  if (!(r.ok === true && r.json?.ok === true && Array.isArray(r.json.files) &&
+      r.json.files.every(f => f && typeof f.filename === 'string'))) {
+    bindFilesReadRetry(box, '发出记录暂时不可用。', () => loadSentList(root, seq));
+    return;
+  }
   const files = r.json.files;
   if (!files.length) { box.innerHTML = QFComponents.render('empty-state',{title:'暂无发出记录', sub:'您发送到其他设备的文件及送达状态将显示在这里。'}); return; }
   const stText = { staged: '待接收', delivered: '已送达', expired: '已过期' };
   box.innerHTML = files.map(f => {
-    const toName = (f.toNode && f.toNode.indexOf('ctrl:') === 0) ? '这台手机' : ((f.toNode && nm.byId.get(f.toNode)) || '其他设备');
+    const toName = (typeof f.toNode === 'string' && f.toNode.startsWith('ctrl:')) ? '这台手机' : (nm?.byId.get(f.toNode) || '其他设备');
     const st = stText[f.status] || '状态未知';
     return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
   }).join('');
@@ -4106,27 +4115,40 @@ async function mountAuditList(root, seq) {
 }
 /* RC-10 录像列表＋回放器（QF-REC-1 §5）：列表、加载、播放、seek、变速、
  * 边下边播、隐私提示。回放的是事件流（光标轨迹＋档位标记），不是视频画面。 */
+let fileRecListSeq = 0;
 async function mountRecList(root, seq) {
   const box = $('#recList', root); if (!box) return;
-  const stale = () => (seq != null && seq !== renderSeq) || !box.isConnected;
-  const rec = QFRecording({});
-  const r = await rec.list();
+  const id = ++fileRecListSeq, gen = S.sessGen;
+  const stale = () => id !== fileRecListSeq || gen !== S.sessGen || (seq != null && seq !== renderSeq) || !box.isConnected;
+  box.innerHTML = '<div class="skel sk-h52" role="status" aria-label="正在查询录像"></div>';
+  const r = await QFRecording({}).list();
   if (stale()) return;
-  if (!r || !r.ok || !Array.isArray(r.recordings)) { box.innerHTML = QFComponents.render('empty-state',{title:'录像列表暂时不可用', sub:'请稍后重新加载。'}); return; }
+  if (!r || r.ok !== true || !Array.isArray(r.recordings) ||
+      !r.recordings.every(v => v && typeof v.sessionId === 'string' && v.sessionId.trim())) {
+    bindFilesReadRetry(box, '录像列表暂时不可用。', () => mountRecList(root, seq));
+    return;
+  }
   if (!r.recordings.length) { box.innerHTML = QFComponents.render('empty-state',{title:t('rec.noRecordings')}); return; }
-  box.innerHTML = r.recordings.map(v => `<div class="dev"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(v.sessionId || '')}</b><small>${esc(v.deviceId || '')} · ${esc(v.tier || '')} · ${esc(fmtDate(v.startedAt))} · ${esc(fmtSize(v.bytes || 0))}</small></span><span class="ops"><button class="btn sm" data-rec-play="${esc(v.sessionId)}">${esc(t('rec.play'))}</button></span></div>`).join('');
-  box.querySelectorAll('[data-rec-play]').forEach(btn => btn.onclick = () => mountRecPlayer(root, btn.getAttribute('data-rec-play')));
+  box.innerHTML = r.recordings.map(v => `<div class="dev"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(v.sessionId)}</b><small>${esc(v.deviceId || '')} · ${esc(v.tier || '')} · ${esc(fmtDate(v.startedAt))} · ${esc(fmtSize(v.bytes || 0))}</small></span><span class="ops"><button class="btn sm" data-rec-play="${esc(v.sessionId)}">${esc(t('rec.play'))}</button></span></div>`).join('');
+  box.querySelectorAll('[data-rec-play]').forEach(btn => btn.onclick = () => {
+    if (!stale()) mountRecPlayer(root, btn.getAttribute('data-rec-play'));
+  });
 }
-function mountRecPlayer(root, sessionId) {
+function stopFileReplay() { if (S._stopFileReplay) S._stopFileReplay(); }
+function mountRecPlayer(root, sessionId, fromButton = document.activeElement) {
   const wrap = $('#recPlayer', root); if (!wrap || !sessionId) return;
+  stopFileReplay();
+  const gen = S.sessGen, seq = renderSeq, ctl = new AbortController();
   wrap.hidden = false;
   wrap.innerHTML = `<p class="text-sub fs-13">${esc(t('rec.privacy'))}</p>
     <canvas id="recCanvas" width="640" height="360" style="width:100%;background:var(--bg2)"></canvas>
-    <div class="flex-row mt-10"><button class="btn sm" id="recPlayBtn">${esc(t('rec.play'))}</button>
-    <input type="range" id="recSeek" min="0" max="1000" value="0" style="flex:1" aria-label="seek">
-    <select id="recSpeed" aria-label="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
+    <div class="flex-row mt-10"><button class="btn sm" id="recPlayBtn" disabled>${esc(t('rec.play'))}</button>
+    <input type="range" id="recSeek" min="0" max="1000" value="0" style="flex:1" aria-label="seek" disabled>
+    <select id="recSpeed" aria-label="speed" disabled><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
     <span id="recTime" class="fs-13">0:00 / 0:00</span></div>
-    <p class="fs-13 text-sub" id="recStatus">${esc(t('rec.loading'))}</p>`;
+    <p class="fs-13 text-sub" id="recStatus" role="status">${esc(t('rec.loading'))}</p>
+    <button type="button" class="btn sm grey" id="recRetry" hidden>重试读取录像</button>
+    <button type="button" class="btn sm grey" id="recClose">关闭回放</button>`;
   const canvas = $('#recCanvas', wrap), playBtn = $('#recPlayBtn', wrap), seekEl = $('#recSeek', wrap),
     speedEl = $('#recSpeed', wrap), timeEl = $('#recTime', wrap), statusEl = $('#recStatus', wrap);
   const ctx2d = canvas.getContext('2d');
@@ -4149,37 +4171,85 @@ function mountRecPlayer(root, sessionId) {
     if (timeEl) timeEl.textContent = fmtT(st.playheadMs - player.startAt) + ' / ' + fmtT(st.durationMs);
     if (seekEl && st.durationMs > 0) seekEl.value = String(Math.round((st.playheadMs - player.startAt) / st.durationMs * 1000));
   };
-  const rec = QFRecording({});
+  const rec = QFRecording({ signal: ctl.signal });
   let player = null, tickTimer = null;
-  const stopTick = () => { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } };
+  const stopTick = () => { if (tickTimer !== null) { clearInterval(tickTimer); tickTimer = null; } };
+  const shell = $('#shellRoot');
+  const current = () => S._stopFileReplay === close && gen === S.sessGen && seq === renderSeq &&
+    S.auth === 'in' && !shell?.hidden && wrap.isConnected && canvas.isConnected;
+  const observer = new MutationObserver(() => { if (!current()) close(); });
+  const close = () => {
+    if (S._stopFileReplay !== close) return;
+    S._stopFileReplay = null;
+    ctl.abort();
+    observer.disconnect();
+    stopTick();
+    if (player) player.pause();
+    if (wrap.isConnected) { wrap.hidden = true; wrap.replaceChildren(); }
+  };
+  S._stopFileReplay = close;
+  observer.observe(root, { childList: true, subtree: true });
+  if (shell) observer.observe(shell, { attributes: true, attributeFilter: ['hidden'] });
+  $('#recClose', wrap).onclick = () => {
+    const mayFocus = current() && fromButton?.matches?.('[data-rec-play]');
+    close();
+    if (mayFocus && fromButton.isConnected) fromButton.focus();
+  };
+  const retry = $('#recRetry', wrap);
+  const unavailable = (result) => {
+    if (!current()) { close(); return; }
+    const definitive = result?.code === 'NOT_FOUND';
+    statusEl.textContent = definitive ? '录像不存在或无权限查看。' : '录像暂时无法读取。';
+    retry.hidden = definitive;
+    if (!definitive) retry.onclick = () => { if (current()) mountRecPlayer(root, sessionId, fromButton); };
+  };
   (async () => {
     const idx = await rec.getIndex(sessionId);
-    if (!idx || !idx.ok) { if (statusEl) statusEl.textContent = '录像不存在或无权限查看'; return; } // 404 不区分解读（规范 §4.2）
+    if (!current()) { close(); return; }
+    if (!idx || idx.ok !== true) { unavailable(idx); return; }
+    const index = idx.index;
+    if (index !== null && (!index || !Array.isArray(index.index) || (index.sessionId && index.sessionId !== sessionId))) {
+      unavailable(); return;
+    }
     const dl = await rec.downloadBytes(sessionId);
-    if (!dl || !dl.ok) { if (statusEl) statusEl.textContent = '录像不存在或无权限查看'; return; }
-    player = QFRecPlayer({ onEvent: () => draw(player) });
-    const loaded = player.load(dl.text, idx.index || null);
-    // 按事件最大值重算归一化分辨率
+    if (!current()) { close(); return; }
+    if (!dl || dl.ok !== true) { unavailable(dl); return; }
+    player = QFRecPlayer({ onEvent: () => { if (current()) draw(player); else close(); } });
+    const loaded = player.load(dl.text, index);
+    const skipped = loaded.skipped + (dl.text.slice(player.consumedBytes).trim() ? 1 : 0);
+    if (player.events.some(ev => !ev || !Number.isFinite(ev.at) || !QF_REC_EVENT_TYPES.includes(ev.type))) {
+      unavailable(); return;
+    }
+    if (!loaded.events) {
+      if (skipped) unavailable();
+      else statusEl.textContent = '这段录像没有可回放的事件。';
+      return;
+    }
     let mx = 0, my = 0;
     player.events.forEach((ev) => { if (ev.type === 'input' && ev.kind === 'mouse') { mx = Math.max(mx, Number(ev.x) || 0); my = Math.max(my, Number(ev.y) || 0); } });
     if (mx > 0) maxX = mx; if (my > 0) maxY = my;
-    if (statusEl) statusEl.textContent = '共 ' + loaded.events + ' 个事件';
+    statusEl.textContent = '共 ' + loaded.events + ' 个可回放事件' + (skipped ? '，另有 ' + skipped + ' 条无法读取。' : '。');
+    playBtn.disabled = seekEl.disabled = speedEl.disabled = false;
     draw(player);
     playBtn.onclick = () => {
-      if (!player) return;
+      if (!current()) { close(); return; }
       if (player.state().playing) { player.pause(); playBtn.textContent = t('rec.play'); stopTick(); }
       else if (player.play()) {
         playBtn.textContent = t('rec.pause');
-        tickTimer = setInterval(() => { draw(player); if (!player.state().playing) { playBtn.textContent = t('rec.play'); stopTick(); } }, 200);
+        tickTimer = setInterval(() => {
+          if (!current()) { close(); return; }
+          draw(player);
+          if (!player.state().playing) { playBtn.textContent = t('rec.play'); stopTick(); }
+        }, 200);
       }
     };
     seekEl.oninput = () => {
-      if (!player) return;
+      if (!current()) { close(); return; }
       player.seek(Math.round(Number(seekEl.value) / 1000 * player.durationMs()));
       draw(player);
     };
-    speedEl.onchange = () => { if (player) player.setSpeed(parseFloat(speedEl.value)); };
-  })().catch((e) => { try { console.error('[qf-rec-player]', e); } catch (e2) {} if (statusEl) statusEl.textContent = '录像不存在或无权限查看'; });
+    speedEl.onchange = () => { if (current()) player.setSpeed(parseFloat(speedEl.value)); else close(); };
+  })().catch(() => unavailable());
 }
 /* ================= 远程桌面（旧跳板路由，2.4.0 起改道会话融合视图） =================
    历史链接/菜单仍可落到 #/remote/<设备名>：不再顶层跳原生页，统一改道 openSession。 */
