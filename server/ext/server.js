@@ -2592,13 +2592,17 @@ const server = http.createServer(async (req, res) => {
         if (!findDbUser(docs, username)) return sendJson(res, 404, { ok: false, msg: '账号不存在。' });
         let orderId = null;
         if (body.source === 'paid') { const o = lic.createOrder(username, plan, now); o.status = 'paid'; o.channel = 'admin-paid-record'; o.paidAt = now; lic.save(); orderId = o.id; }
+        // 与站长后台同口径：发放并立即激活默认开（activateNow:false 才待兑换），
+        // 付费入账激活后网页版随之开通（2026-12-13 站长实测修复）。
         if (body.source === 'paid') {
           const g = lic.grantPurchase(username, plan, body.source, now, { actor: 'internal', orderId });
           if (g.alreadyPermanent) return sendJson(res, 400, { ok: false, code: 'ALREADY_PERMANENT' });
-          return sendJson(res, 200, { ok: true, keyId: g.key.id, maskedKey: licMaskKey(g.key.str), swapped: !!g.swapped, stacked: !!g.stacked });
+          const actI = body.activateNow === false ? null : lic.activateIssuedKey(username, g.key.id, now, { actor: 'internal' });
+          return sendJson(res, 200, { ok: true, keyId: g.key.id, maskedKey: licMaskKey(g.key.str), swapped: !!g.swapped, stacked: !!g.stacked, upgradedWeb: !!g.upgradedWeb, lifecycle: actI ? actI.lifecycle : g.key.lifecycle, webEnabled: lic.buildStatusView(username, now).webEnabled });
         }
         const rec = lic.issueKey(username, plan, body.source, now, { actor: 'internal', orderId });
-        return sendJson(res, 200, { ok: true, keyId: rec.id, maskedKey: licMaskKey(rec.str) });
+        const actI2 = body.activateNow === false ? null : lic.activateIssuedKey(username, rec.id, now, { actor: 'internal' });
+        return sendJson(res, 200, { ok: true, keyId: rec.id, maskedKey: licMaskKey(rec.str), lifecycle: actI2 ? actI2.lifecycle : rec.lifecycle, webEnabled: lic.buildStatusView(username, now).webEnabled });
       }
       if (req.method === 'POST' && p === '/internal/license/test-set-trial') {
         if (!lic.readConfig().testHooks) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
@@ -3859,7 +3863,8 @@ const server = http.createServer(async (req, res) => {
           const exp2 = act2 && act2.expiresMs ? '，计时至 ' + new Date(act2.expiresMs).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
           const state2 = life2 === 'activated' ? '已发放并激活' + exp2 : (life2 === 'revoked' ? '已发放但因封禁处于已收回状态，未激活' : '已发放，未激活，用户兑换后起算');
           log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec2.id, lifecycle: life2, activateNow: body.activateNow !== false });
-          return sendJson(res, 200, { ok: true, msg: '密钥' + state2 + '：' + username + '（' + rec2.planName + '，来源：付费购买入账）。', keyId: rec2.id, maskedKey: licMaskKey(rec2.str), lifecycle: life2, expiresMs: act2 ? act2.expiresMs : null });
+          const web2 = lic.buildStatusView(username, Date.now()).webEnabled;
+          return sendJson(res, 200, { ok: true, msg: '密钥' + state2 + '：' + username + '（' + rec2.planName + '，来源：付费购买入账，网页版' + (web2 ? '已开通' : '未开通（激活后开通）') + '）。', keyId: rec2.id, maskedKey: licMaskKey(rec2.str), lifecycle: life2, webEnabled: web2, expiresMs: act2 ? act2.expiresMs : null });
         }
         const rec = lic.issueKey(username, plan, body.source, Date.now(), { actor: auth.user, orderId });
         const act = body.activateNow === false ? null : lic.activateIssuedKey(username, rec.id, Date.now(), { actor: auth.user });
@@ -3867,7 +3872,8 @@ const server = http.createServer(async (req, res) => {
         const expTxt = act && act.expiresMs ? '，计时至 ' + new Date(act.expiresMs).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
         const stateTxt = life === 'activated' ? '已发放并激活' + expTxt : (life === 'revoked' ? '已发放但因封禁处于已收回状态，未激活' : '已发放，未激活，用户兑换后起算');
         log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec.id, lifecycle: life, activateNow: body.activateNow !== false });
-        return sendJson(res, 200, { ok: true, msg: '密钥' + stateTxt + '：' + username + '（' + rec.planName + '，来源：免费发放）。', keyId: rec.id, maskedKey: licMaskKey(rec.str), lifecycle: life, expiresMs: act ? act.expiresMs : null });
+        const webF = lic.buildStatusView(username, Date.now()).webEnabled;
+        return sendJson(res, 200, { ok: true, msg: '密钥' + stateTxt + '：' + username + '（' + rec.planName + '，来源：免费发放，网页版' + (webF ? '已开通（既有付费权益）' : '未开通') + '）。', keyId: rec.id, maskedKey: licMaskKey(rec.str), lifecycle: life, webEnabled: webF, expiresMs: act ? act.expiresMs : null });
       }
       // ===== 许可：站长生成不绑账号钥串（站长 2026-10-26 13:54 令）=====
       // 与「给账号发放」分开：生成钥不绑任何账号，入许可台账为未激活，

@@ -51,6 +51,42 @@ ok('仅试用收回后软件拒', lic.evaluate('erin', T + 3000, { channel: 'sof
 const a6 = lic.activateIssuedKey('dave', k4.id, T + 4000, { actor: 'admin' });
 ok('已收回不激活', a6.ok === false && a6.lifecycle === 'revoked');
 
+
+// 7 付费永久发放并激活 → 网页开通（站长 16:49 截图套餐）
+const g7 = lic.grantPurchase('frank', 'permanent', 'paid', T, { actor: 'admin', orderId: 'ord_perm7' });
+lic.activateIssuedKey('frank', g7.key.id, T, { actor: 'admin' });
+ok('付费永久 webEnabled', lic.buildStatusView('frank', T + 1).webEnabled === true);
+ok('付费永久网页放行', lic.evaluate('frank', T + 1, { channel: 'web' }).allow === true);
+
+// 8 付费叠加到免费未激活钥：来源不改标，网页须开通
+const k8 = lic.issueKey('grace', 'd7', 'free', T, { actor: 'admin' });
+const g8 = lic.grantPurchase('grace', 'd30', 'paid', T + 1000, { actor: 'admin', orderId: 'ord_stack8' });
+ok('叠加同钥且来源仍 free', g8.key.id === k8.id && g8.key.source === 'free');
+lic.activateIssuedKey('grace', g8.key.id, T + 1000, { actor: 'admin' });
+ok('付费叠加免费钥 webEnabled', lic.buildStatusView('grace', T + 2000).webEnabled === true);
+ok('付费叠加免费钥网页放行', lic.evaluate('grace', T + 2000, { channel: 'web' }).allow === true);
+ok('叠加钥仍不可转赠（来源未改标）', lic.initiateTransfer('grace', k8.id, 'frank', T + 2000).code === 'FREE_NOT_TRANSFERABLE');
+
+// 9 付费叠加到免费已激活钥：网页须开通
+const k9 = lic.issueKey('heidi', 'd7', 'free', T, { actor: 'admin' });
+lic.activateIssuedKey('heidi', k9.id, T, {});
+lic.grantPurchase('heidi', 'd30', 'paid', T + 1000, { actor: 'admin', orderId: 'ord_stack9' });
+ok('付费叠加已激活免费钥 webEnabled', lic.buildStatusView('heidi', T + 2000).webEnabled === true);
+
+// 10 已有免费永久未激活，付费发放永久：升级开通+激活，不再 alreadyPermanent 卡死
+const k10 = lic.issueKey('ivan', 'permanent', 'free', T, { actor: 'admin' });
+const g10 = lic.grantPurchase('ivan', 'permanent', 'paid', T + 1000, { actor: 'admin', orderId: 'ord_perm10' });
+ok('免费永久付费升级回原钥', !g10.alreadyPermanent && g10.key.id === k10.id && g10.upgradedWeb === true);
+lic.activateIssuedKey('ivan', g10.key.id, T + 1000, { actor: 'admin' });
+ok('升级永久已激活+webEnabled', lic.buildStatusView('ivan', T + 2000).webEnabled === true
+  && lic.buildStatusView('ivan', T + 2000).keyLifecycle === 'activated');
+ok('已付费永久重复发放仍拒', lic.grantPurchase('ivan', 'permanent', 'paid', T + 3000, { actor: 'admin', orderId: 'ord_perm10b' }).alreadyPermanent === true);
+
+// 11 免费叠加不误开通网页
+const k11 = lic.issueKey('judy', 'd7', 'free', T, { actor: 'admin' });
+lic.activateIssuedKey('judy', k11.id, T, {});
+ok('纯免费 webEnabled=false', lic.buildStatusView('judy', T + 1).webEnabled === false);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 fs.rmSync(dir, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

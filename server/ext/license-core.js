@@ -299,6 +299,18 @@ function createLicenseCore(opts) {
     }
     return { ok: true, activated: was === 'unactivated', alreadyActivated: was === 'activated', lifecycle: k.lifecycle, expiresMs: k.expiresBaseMs ? effectiveExpiry(k, now) : null };
   }
+  // 网页版付费权益判定（2026-12-13 站长实测修复）：付费来源钥天然开通；
+  // 付费发放叠加到既有免费钥时来源不改标（§11.4，转赠资格不变），但
+  // 真实付费已入账，须另记 webEntitled 开通网页版，否则选了「付费购买
+  // 入账（开通网页版）」实际仍未开通。只认已激活钥（调用方同口径）。
+  function hasPaidWebEntitlement(k) { return !!k && (k.source === 'paid' || k.webEntitled === true); }
+  function markPaidWebEntitlement(k, now, orderId) {
+    if (!k || k.source === 'paid') return false;
+    const was = k.webEntitled === true;
+    k.webEntitled = true; k.webEntitledAt = now;
+    if (orderId) k.webEntitledOrderId = orderId;
+    return !was;
+  }
   // 「密钥已过期」提示带到期日期（裁决批①）：G5/L14 与粘贴领取过期分支共用
   function expiredText(k, now) {
     const exp = k && k.expiresBaseMs ? effectiveExpiry(k, now) : null;
@@ -868,7 +880,7 @@ function createLicenseCore(opts) {
       return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9', forceLogout: true, transferOutGate: true });
     }
     if (ctx.channel === 'web') {
-      const paidValid = gateKeys.some((k) => k.source === 'paid');
+      const paidValid = gateKeys.some((k) => hasPaidWebEntitlement(k));
       if (paidValid) return Object.assign(base, { allow: true, code: 'OK' });
       // 最新口径（详版 M-L51/55，2026-12-13 翻门）：试用 3 天仅 Win/Android，
       // 网页版远控须真实付费权益；2026-10-28 试用网页放行旧令明确废止。
@@ -1413,12 +1425,12 @@ function createLicenseCore(opts) {
   // 试用/免费/积分/邀请/已到期一律不算（登记册 M-01）。
   function paidStandardState(username, now) {
     const keys = accountKeys(username);
-    const paid = keys.filter((k) => k.source === 'paid' && k.plan !== 'trial' && !PLANS[k.plan]?.pro
+    const paid = keys.filter((k) => hasPaidWebEntitlement(k) && k.plan !== 'trial' && !PLANS[k.plan]?.pro
       && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && effectiveExpiry(k, now) > now);
     return {
       hasValidPaidStandard: paid.length > 0,
       hasPermanentPaidStandard: paid.some((k) => k.plan === 'permanent'),
-      everPaidStandard: keys.some((k) => k.source === 'paid' && k.plan !== 'trial'),
+      everPaidStandard: keys.some((k) => hasPaidWebEntitlement(k) && k.plan !== 'trial'),
     };
   }
   // 买 Pro 前置校验（会员合同第二章 RF-Q09）：首次购买付费 Pro 须有
@@ -1618,8 +1630,19 @@ function createLicenseCore(opts) {
       return { key: nk, swapped: true };
     }
     if (planId === 'permanent') {
-      const hasPerm = accountKeys(username).some((k) => k.plan === 'permanent' && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated'));
-      if (hasPerm) return { alreadyPermanent: true, key: null };
+      const existingPerm = accountKeys(username).find((k) => k.plan === 'permanent' && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated'));
+      if (existingPerm) {
+        // 已有免费永久钥时付费发放永久：不重复发钥，但真实付费须开通
+        // 网页版（2026-12-13 站长实测：选开通网页实际未激活未开通）。
+        // 标记后返回原钥，发放方 activateNow 随即激活；已付费永久仍拒重复。
+        if (source === 'paid' && !hasPaidWebEntitlement(existingPerm)) {
+          markPaidWebEntitlement(existingPerm, now, orderId);
+          appendLine(bansLog, { ev: 'permanent-web-upgraded', username, keyId: existingPerm.id, orderId, at: now });
+          save();
+          return { key: existingPerm, stacked: false, upgradedWeb: true };
+        }
+        return { alreadyPermanent: true, key: null };
+      }
       // 定版（站长 16:59）：购永久时名下按天密钥剩余时效作废（事由「升级永久」），以永久为准
       for (const k of accountKeys(username)) {
         if (k.plan !== 'permanent' && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated')) {
@@ -1649,11 +1672,12 @@ function createLicenseCore(opts) {
       if (activeDaily.expiresBaseMs) {
         activeDaily.expiresBaseMs += plan.days * 86400000;
         if (orderId) { activeDaily.lastGrantOrderId = orderId; const gs = activeDaily.grantStamps || (activeDaily.grantStamps = {}); gs[orderId] = now; } // FIX-B1-4：叠加归属戳，随本次 save 落盘供崩溃恢复查找；门一 F1：另存逐单戳记 grantStamps——单字段会被同钥后续发放覆盖，逐单戳记不会
-        if (source === 'paid' && activeDaily.source !== 'paid') { /* 来源不改标（§11.4 写死）：叠加只延时，不改旧钥来源 */ }
+        if (source === 'paid') markPaidWebEntitlement(activeDaily, now, orderId); // 来源不改标（§11.4），另记网页付费权益
         save();
         return { key: activeDaily, stacked: true, newExpiresMs: effectiveExpiry(activeDaily, now) };
       }
       activeDaily.extraDays = (activeDaily.extraDays || 0) + plan.days;
+      if (source === 'paid') markPaidWebEntitlement(activeDaily, now, orderId);
       if (orderId) { activeDaily.lastGrantOrderId = orderId; const gs = activeDaily.grantStamps || (activeDaily.grantStamps = {}); gs[orderId] = now; } // FIX-B1-4：叠加归属戳，随本次 save 落盘供崩溃恢复查找；门一 F1：另存逐单戳记 grantStamps——单字段会被同钥后续发放覆盖，逐单戳记不会
       save();
       return { key: activeDaily, stacked: true, newExpiresMs: null, pendingActivation: true };
@@ -2029,7 +2053,7 @@ function createLicenseCore(opts) {
     }
     // DS-R01 P0 修复：网页开通只认已激活付费钥（未激活付费钥不再开通网页版，
     // 与 evaluate web 渠道同口径；原实现用 activeKeys 含未激活钥，与门控同漏）。
-    const validPaid = activeKeys(username, now).some((k) => k.source === 'paid' && k.lifecycle === 'activated');
+    const validPaid = activeKeys(username, now).some((k) => hasPaidWebEntitlement(k) && k.lifecycle === 'activated');
     // 最新口径（M-L51/55 翻门）：试用不开通网页版，webEnabled 只认真实付费，
     // 与 evaluate web 分支同口径，避免状态行/客服答复与实际可登录不一致。
     // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
