@@ -16,7 +16,9 @@ struct PadProfessionalWorkspace: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("目标卡片仅预览本机布局，尚未接入远端会话。").foregroundStyle(.secondary)
+                Text("目标卡片仅预览本机布局，尚未接入远端会话。")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if verifiedPro {
                     focusPicker
                     if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {
@@ -48,17 +50,46 @@ struct PadProfessionalWorkspace: View {
         .navigationBarTitleDisplayMode(.inline)
         .textFieldStyle(.roundedBorder)
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: verifiedPro) { available in
+            // B is a preview-only local selection. Do not restore a stale B
+            // selection after the second slot disappears and later returns.
+            if !available { focus = .a }
+        }
     }
 
-    @ViewBuilder private var focusPicker: some View {
-        let picker = Picker("本机聚焦", selection: $focus) {
-            ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
+    private var focusPicker: some View {
+        // A regular size class can still contain a narrow Split View detail pane.
+        // Let the segmented control report its intrinsic width, then fall back
+        // to a labeled menu that can move underneath its title.
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                focusMenu
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    Picker("本机聚焦", selection: $focus) {
+                        focusOptions
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize(horizontal: true, vertical: false)
+                    focusMenu
+                }
+            }
         }
-        if dynamicTypeSize.isAccessibilitySize {
-            PanelHeading("本机聚焦") { picker.pickerStyle(.menu) }
-        } else {
-            picker.pickerStyle(.segmented)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var focusMenu: some View {
+        PanelHeading("本机聚焦") {
+            Picker("本机聚焦", selection: $focus) {
+                focusOptions
+            }
+            .pickerStyle(.menu)
+            .accessibilityLabel("本机聚焦")
         }
+    }
+
+    private var focusOptions: some View {
+        ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
     }
 
     private var stackedSlots: some View {
@@ -68,7 +99,9 @@ struct PadProfessionalWorkspace: View {
     private func slot(_ slot: Slot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("目标 \(slot.rawValue)").font(.headline)
-            Text("没有已验证的会话").foregroundStyle(.secondary)
+            Text("没有已验证的会话")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if focus == slot && verifiedPro {
                 Label("当前本机焦点", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
