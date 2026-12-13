@@ -33,6 +33,7 @@ const startupStages = require('./startup-stages'); // D-08：分阶段初始化
 const trayManager = require('./tray-manager'); // D-07：托盘专项
 const reconnectTicketMod = require('./reconnect-ticket'); // RC-04 票据恢复层（L1 票据规范 v1）
 const qfProtocolMod = require('./qf-protocol'); // RC-03/07/08/09/10 画面与传输协议客户端（QF-VIDEO/RELAY/STREAM/QUALITY/REC-1 规范 v1）
+const sessionWiringMod = require('./session-wiring'); // 会话层接线：中继选路/画质探针测量/录像埋点（2026-12-13 补做⑧）
 let BUILD_INFO = { buildDate: '' };
 try { BUILD_INFO = require('./build-info.json'); } catch (e) { /* 开发环境缺失时用空值，关于面板显示 — */ }
 
@@ -125,6 +126,10 @@ const CHAT_URL = 'https://app.qfremote.top/chat';
 // 壳内会话深链基址：与网页版同一规范源（SPA 的 QF_CANON_ORIGIN 同值）——
 // 域名根路径是网页控制台，会话深链（?node=&viewmode=）只在引擎规范源
 // /console-engine/ 下成立，故会话视图单独用这一基址拼深链（devices.js）。
+// 2026-12-13 补做⑧：拨号基址改走 qf-relay 选路（session-wiring.js
+// resolveSessionBase，宣告列表默认 tier-1 即本源 /console-engine/）；
+// 本常量只保留作规范源参照与选路结果比对，不再作硬编码拨号兜底
+// （QF-RELAY-1：列表为空/失败不建连、不得硬编码兜底）。
 const SESSION_BASE_URL = 'https://app.qfremote.top/console-engine/';
 let FRIENDS_FALLBACK_URL = '';
 // 论坛/注册/管理/积分服务地址（v2.2.0 改运行时解析，见 svc-urls.js）：
@@ -413,6 +418,7 @@ function handleManualLogout() {
   // RC-04 票据层：登出即作废内存票据与会话 id（不跨账号、不跨登录会话复用）。
   try { reconnectTicketStore.stopSession('logout'); } catch (e) { /* ignore */ }
   // RC-03/07/08/09/10：登出即解绑协议客户端会话（停探针、清绑定）。
+  try { sessionWiring.stop(); } catch (e) { /* ignore */ }
   try { qfProtocol.unbindSession('logout'); } catch (e) { /* ignore */ }
   settings.auth.manualLogout = true;
   settings.auth.rememberDevice = false;
@@ -1143,10 +1149,15 @@ function persistBounds() {
   }, 400);
 }
 
+// 中继选路选中的会话源（openSession 选路成功后登记，closeSession 清）：
+// tier-2/3 中继主机不在 ALLOWED_HOST 内，会话视图导航须放行选中中继
+// 的 origin（只认 https 且 origin 精确相等；未选中时为空串不放行）。
+let sessionRelayOrigin = '';
 function isTargetUrl(raw) {
   try {
     const u = new URL(raw);
-    return u.hostname === ALLOWED_HOST && ALLOWED_PORTS.includes(u.port);
+    if (u.hostname === ALLOWED_HOST && ALLOWED_PORTS.includes(u.port)) return true;
+    return !!sessionRelayOrigin && u.protocol === 'https:' && u.origin === sessionRelayOrigin;
   } catch (e) { return false; }
 }
 
@@ -1717,6 +1728,16 @@ const qfProtocol = qfProtocolMod.createQfProtocolClients({
   baseUrl: CONSOLE_URL,
   request: (method, url, body) => extRequest(method, url, body),
   requestRaw: (method, url, headers) => extRequestRaw(method, url, headers),
+  log: (msg) => bootLog(msg)
+});
+
+// 会话层接线（2026-12-13 补做⑧）：中继选路定会话基址、画质探针真实
+// 测量采样（对自家源 release.json 计时，retries=0 不重试掩盖丢包）、
+// 录像 start/按键与 frame-marker 埋点。启停在 openSession/closeSession。
+const sessionWiring = sessionWiringMod.createSessionWiring({
+  qfProtocol,
+  probeUrl: CONSOLE_URL + 'release.json',
+  request: (method, url, body) => extRequest(method, url, body, { retries: 0 }),
   log: (msg) => bootLog(msg)
 });
 
@@ -2632,7 +2653,18 @@ function createSessionView() {
     if (!isTargetUrl(url)) event.preventDefault(); // 会话页不许导航去外站/旧入口
   });
   wc.on('did-navigate', (event, url) => viewMgr.noteNavigate('session', url));
-  wc.on('did-finish-load', () => viewMgr.markLoaded('session'));
+  wc.on('did-finish-load', () => {
+    viewMgr.markLoaded('session');
+    // 录像埋点：会话页加载完成记一条 frame-marker（录制中才发）。
+    try { sessionWiring.reportFrameMarker(); } catch (e) { /* ignore */ }
+  });
+  // 录像埋点：会话页按键（只记按键名，单字符归一 Char 不记内容；
+  // 录制中才上报，见 session-wiring.js）。不拦截、不改输入行为。
+  wc.on('before-input-event', (event, input) => {
+    if (input && input.type === 'keyDown' && input.key) {
+      try { sessionWiring.reportKey(input.key); } catch (e) { /* ignore */ }
+    }
+  });
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
     viewMgr.markUnloaded('session');
@@ -2677,19 +2709,46 @@ function ensureSessionBarView(title, modeLabel) {
 
 // 打开会话：设备页「连接/文件管理/终端」统一入口。地址由 devices.js
 // 生成（裸 id＋viewmode，永不生成 gotonode 冷链）；会话只在本视图内
-// 打开，不整页跳、不新开窗口。
-function openSession(nodeId, name, mode) {
+// 打开，不整页跳、不新开窗口。拨号基址走 qf-relay 选路（2026-12-13
+// 补做⑧）：宣告列表→白名单→三级回退，选中 relay.url 拼深链；选路
+// 降级（列表空/失败/耗尽）按 QF-RELAY-1 §2.3 不新开会话、提示重试，
+// 不硬编码兜底。选路是异步的，openSeq 防连点/过期结果覆盖新会话。
+let openSessionSeq = 0;
+async function openSession(nodeId, name, mode) {
   if (!win || win.isDestroyed()) return;
-  const url = devicesMod.sessionUrl(SESSION_BASE_URL, nodeId, mode);
+  const seq = ++openSessionSeq;
+  let base = null;
+  try {
+    const sel = await sessionWiring.resolveSessionBase();
+    if (seq !== openSessionSeq || !win || win.isDestroyed()) return; // 已被更新的开会话取代
+    if (!sel.ok) {
+      bootLog('openSession.relay-degraded', sel.kind + ' ' + sel.reason);
+      try {
+        if (toolbarView && !toolbarView.webContents.isDestroyed()) {
+          toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: sel.message + '，请稍后重试' });
+        }
+      } catch (e) { /* ignore */ }
+      return;
+    }
+    base = sel.baseUrl;
+    try { sessionRelayOrigin = new URL(base).origin; } catch (e) { sessionRelayOrigin = ''; }
+  } catch (e) {
+    bootLog('openSession.relay-throw', e && e.message || String(e));
+    return;
+  }
+  const url = devicesMod.sessionUrl(base, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
   sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
-  // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。
+  // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
+  // 会话层接线：画质探针测量采样＋录像 start（策略 off 不录）。
   try {
     const sid = reconnectTicketStore.getSessionId();
-    if (sid) qfProtocol.bindSession({ sessionId: sid, agentId: sessionCtx.nodeId });
-    else bootLog('qfprotocol.bind-skip', 'no-session-id');
+    if (sid) {
+      qfProtocol.bindSession({ sessionId: sid, agentId: sessionCtx.nodeId, deviceId: sessionCtx.nodeId });
+      sessionWiring.start({ sessionId: sid, deviceId: sessionCtx.nodeId });
+    } else bootLog('qfprotocol.bind-skip', 'no-session-id');
   } catch (e) { bootLog('qfprotocol.bind-throw', e && e.message || String(e)); }
   createSessionView();
   ensureSessionBarView(sessionCtx.name || '远程会话', devicesMod.MODE_LABELS[mode] || '');
@@ -2706,6 +2765,10 @@ function openSession(nodeId, name, mode) {
 
 // 断开会话并返回：卸载会话页（relay 随页关闭真正断开），回设备页。
 function closeSession() {
+  openSessionSeq++; // 作废在途选路结果，防关会话后又被打开
+  // 会话层接线停采样；探针停＋录制 end 由 unbindSession 做。
+  try { sessionWiring.stop(); } catch (e) { /* ignore */ }
+  sessionRelayOrigin = '';
   // RC-03/07/08/09/10：会话解绑（停探针、尝试结束录制 best-effort、清绑定）。
   try { qfProtocol.unbindSession('session-close'); } catch (e) { /* ignore */ }
   sessionCtx = null;

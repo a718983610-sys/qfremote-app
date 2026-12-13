@@ -46,6 +46,7 @@
       "qf-quality.js",
       "qf-recording.js",
       "qf-protocol.js",
+      "session-wiring.js",
       "console-preload.js",
       "installer-launch.js",
       "client-version.js",
