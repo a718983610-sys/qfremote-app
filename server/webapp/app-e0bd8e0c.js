@@ -4274,7 +4274,7 @@ function chatResetAll() {
   if (typeof qfChatTokenReset === 'function') qfChatTokenReset();
 }
 function chLeaveConversation() {
-  const draftInput = chEl('chInput'); // WEB244 8222058：离开即存草稿并清空，防串到下一会话
+  const draftInput = chEl('chInput'); // WEB244 8222058：UX-46 离开会话即存草稿并清空，防串到下一会话
   if (CH.currentWith && draftInput) { clearTimeout(draftInput._qfDraftTimer); chSaveDraft(CH.currentWith, draftInput.value); }
   CH.currentWith = '';
   const title = chEl('chWith'); if (title) title.textContent = '选择左侧联系人开始聊天';

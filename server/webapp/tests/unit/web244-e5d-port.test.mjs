@@ -29,7 +29,7 @@ test('e5d D01-D06 drawer: sidenav scroll, reset, desktop ban, click close, focus
 
 test('e5d V01-V07 display: search, svc state, acct menu, toast, bell', () => {
   assert.match(app, /请输入要搜索的功能/);
-  assert.match(app, /pool\.find\(i => i\.label === q\)/);
+  assert.match(app, /function initTopSearch\(\)/); // d74 UX-KA 搜索建议取代 V01 单跳（精确/前缀在建议池排序内）
   assert.match(ui, /function noteSvcResult\(status\)/);
   assert.match(ui, /服务状态未知/);
   assert.match(runtime, /QFHooks\.noteSvcResult\(r\.status\)/);
@@ -68,7 +68,7 @@ test('e5d M01-M03 modal stack, async keep, escape topmost', () => {
 
 test('e5d R01-R05 async guards', () => {
   assert.match(app, /chatGen !== S\.sessGen\) return/);
-  assert.match(app, /if \(seq === renderSeq\) window\.scrollTo\(0, 0\)/);
+  assert.match(app, /if \(seq === renderSeq\) \{/); // d74 返回恢复取代 R02 裸回顶，seq 守卫保留
   assert.match(app, /let forumPaintSeq = 0/);
   assert.match(app, /帖子加载失败/);
   assert.match(app, /权益状态确认中/);

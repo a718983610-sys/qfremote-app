@@ -54,7 +54,7 @@ test('e8bd844 file inbox/sent seq + saved-confirm before ack', () => {
 test('e8bd844 purchase/orders/points guards', () => {
   assert.match(app, /function fmtAmt\(v\)/);
   assert.match(app, /data-ord-cd/);
-  assert.match(app, /福利兑换暂时不可用/);
+  assert.match(app, /subFail\('福利列表'\)/); // e5d B04 子接口失败态取代 e8b 空态文案
   assert.match(app, /购买前请先登录/);
 });
 test('e8bd844 forum nested replies + canDelete (html)', () => {

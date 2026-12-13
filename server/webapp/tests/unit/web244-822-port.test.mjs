@@ -23,7 +23,7 @@ test('822 confirmModal: stale-session confirm does not run onOk', () => {
   assert.equal(ran, 0);
   ctx.run(`confirmModal('t', 'x', '确认', __onOk); __btns[1].onClick();`);
   assert.equal(ran, 1);
-  assert.match(ui, /danger: true, onClick: \(\) => \{ if \(gen === S\.sessGen/); // 保留 3.0 danger 样式
+  assert.match(ui, /danger: true, onClick: \(\) => \{ if \(live\(\) && onOk\)/); // 5cd onCancel/live 守卫取代 gen 直比，danger 保留
 });
 
 test('822 refreshMyProfile: late profile for old account is dropped', async () => {
@@ -161,5 +161,5 @@ test('822 app stale guards ported (devices/lock/file-send/points/profile/chat/lo
   assert.match(app, /if \(gen !== S\.sessGen \|\| !box\.isConnected\) return;/);
   assert.match(app, /Views\.profile[\s\S]{0,200}const stale = \(\) => gen !== S\.sessGen \|\| !view\.isConnected/);
   assert.match(app, /chLeaveConversation\(\) \{\n  const draftInput = chEl\('chInput'\)/);
-  assert.match(app, /if \(gen0 === CH\.gen\) toast\(e\.message, 'err'\)/);
+  assert.match(app, /if \(gen0 === CH\.gen\) \{ chSaveDraft\(target, input\.value\); toast/); // d74 UX-47 失败存草稿+保留文案取代裸 toast
 });
