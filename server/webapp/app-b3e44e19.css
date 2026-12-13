@@ -963,6 +963,7 @@ table th:first-child,table td:first-child{white-space:normal}
  .row .ops .btn,.dev .ops .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
 
+<<<<<<<< HEAD:server/webapp/app-d990ae57.css
 /* Short viewport: keep all drawer controls reachable without shrinking the brand. */
 @media(max-width:760px) and (max-height:480px){
  .drawer{overflow-y:auto;overscroll-behavior:contain}
@@ -970,3 +971,19 @@ table th:first-child,table td:first-child{white-space:normal}
  .drawer .brand{padding-bottom:var(--sp-2)}
 }
 .drawer .drawer-close:focus-visible,.drawer .nav:focus-visible{outline-offset:-2px}
+========
+/* PORT244-FILL2: 2.4.4 (1bdd96f) remaining gaps, deduped vs overlay 6a786dc. */
+.sideid:focus-visible,.side .nav:focus-visible{outline:2px solid var(--brand-ring);outline-offset:-2px}
+.acctmenu{max-height:calc(100vh - 96px - var(--safe-t) - var(--safe-b));max-height:calc(100dvh - 96px - var(--safe-t) - var(--safe-b))}
+#modalRoot .modal h3{min-height:24px}
+#modalRoot .mbody{padding:3px}
+#modalRoot .mbody>*{max-width:100%}
+.card{min-width:0}
+.card h3,.card h4{overflow-wrap:anywhere} /* .row b/small keep deliberate break-word */
+.devic{flex:none}
+.dev>span:not(.devic):not(.ops):not(.pill):not(.tag){min-width:0;overflow-wrap:anywhere}
+.tabs button,.drawerops .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:400px){
+ .row .ops{flex:1 1 100%;justify-content:flex-start}
+}
+>>>>>>>> fix/port244-four-end-20261213:server/webapp/app-d80e1e67.css

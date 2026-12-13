@@ -347,6 +347,7 @@ function setDrawer(open, opts) {
   const burger = $('#burgerBtn');
   if (burger) { burger.setAttribute('aria-expanded', open ? 'true' : 'false'); burger.setAttribute('aria-label', open ? t('menu.close') : t('menu.open')); }
   if (open && !was) {
+    closeAcctMenu(); // PORT244-FILL2: drawer and account menu never co-open (2.4.4 1bdd96f)
     _drawerScrollY = window.scrollY || 0;
     _drawerRoute = S.route ? S.route.name : '';
     const first = d && (d.querySelector('[data-close-drawer]') || d.querySelector('[data-nav]'));
