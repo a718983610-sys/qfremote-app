@@ -150,19 +150,17 @@ function validateLockPw(pw) {
   if (pw.length > 64) return '密码最多 64 位，请检查后重试。';
   return null;
 }
-function readFileBase64(file, onProgress) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
-    reader.onerror = () => reject(new Error('文件读取失败，请重新选择文件后重试。'));
-    reader.onabort = () => reject(new Error('文件读取已取消，请重新选择文件。')); // WEB244 8222058
-    reader.onload = () => {
-      const s = String(reader.result || '');
-      const i = s.indexOf(',');
-      resolve(i >= 0 ? s.slice(i + 1) : s);
-    };
-    reader.readAsDataURL(file);
-  });
+async function readFileBase64(file, onProgress) {
+  // 第三批#18（e8bd844）：分片读+分片 btoa，避免 readAsDataURL 全量 dataURL 字符串复制
+  const CHUNK = 3 * 1024 * 1024; let out = '';
+  for (let off = 0; off < file.size; off += CHUNK) {
+    const buf = new Uint8Array(await file.slice(off, Math.min(file.size, off + CHUNK)).arrayBuffer());
+    let bin = ''; const SUB = 32768;
+    for (let i = 0; i < buf.length; i += SUB) bin += String.fromCharCode.apply(null, buf.subarray(i, i + SUB));
+    out += btoa(bin);
+    if (onProgress) onProgress(Math.min(1, (off + buf.length) / file.size));
+  }
+  return out;
 }
 function xhrSendFile(payload, onProgress) {
   return new Promise((resolve) => {
@@ -302,6 +300,8 @@ const BanLock = {
     this.state = 'locked';
     this.reason = 'api';
     this.data = ban || null;
+    try { QFHooks.teardownSession(true); } catch (e) {}
+    try { closeModal(); } catch (e) {}
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
     this.paint();
     this.startTimer();
@@ -309,11 +309,11 @@ const BanLock = {
 
   toExpired(reason) {
     // X-01：锁屏/会话结束呈现前先拆会话帧（同 sessionDied 的理由）。
-    try { QFHooks.teardownSession(); } catch (e) {}
+    try { QFHooks.teardownSession(true); } catch (e) {}
     this.stopTimer();
     this.state = 'expired';
     this.reason = (reason === 'locked') ? 'locked' : 'died';
-    S.auth = 'out'; S.license = null; S.points = null; S.isAdmin = false; // DS-R24 B3：已结束页不得残留管理后台入口
+    S.auth = 'out'; S.user = null; S.displayName = ''; S.stats = null; S.license = null; S.points = null; S.isAdmin = false; try { clearMyProfile(); closeModal(); badgeEpoch++; setFriendBadge(-1); } catch (e) {} // DS-R24 B3
     try { Cache.clear(); } catch (e) {}
     try { QFHooks.invalidateNodeMap(); } catch (e) {} // W1-2：会话结束即清设备映射缓存，防换账号残留上一账号设备清单
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
@@ -546,7 +546,12 @@ api = async function (path, opts) {
 let checkFlight = null;
 let checkFlightGen = -1;
 async function checkSession(silent, opts) {
-  if (checkFlight && checkFlightGen === S.sessGen) return checkFlight;
+  if (checkFlight && checkFlightGen === S.sessGen) {
+    const need = opts && (opts.force || opts.probe || opts.noDied);
+    if (!need) return checkFlight;
+    const prev = checkFlight;
+    return prev.catch(() => false).then(() => checkSession(silent, opts));
+  }
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !(opts && opts.force)) return S.auth === 'in';
   const flight = QFHooks.checkSessionInner(silent, opts);
   checkFlight = flight; checkFlightGen = S.sessGen;

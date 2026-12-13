@@ -71,10 +71,11 @@ test('822 xhrSendFile: abort/timeout settle as networkError, never hang', async 
   assert.equal((await ctx.run(`xhrSendFile({})`)).networkError, true);
 });
 
-test('822 readFileBase64: reader abort rejects with cancel message', async () => {
+test('822 readFileBase64: read failure rejects (e8b chunked reader supersedes FileReader abort)', async () => {
   const ctx = loadApp();
-  ctx.FileReader = class { readAsDataURL() { this.onabort(); } };
-  await assert.rejects(ctx.run(`readFileBase64({})`), /文件读取已取消/);
+  const bad = { size: 3, slice: () => ({ arrayBuffer: async () => { throw new Error('文件读取已取消，请重新选择文件。'); } }) };
+  ctx.__badFile = bad;
+  await assert.rejects(ctx.run(`readFileBase64(__badFile)`), /文件读取已取消/);
 });
 
 test('822 downloadStagedFile: short stream vs Content-Length is not saved as success', async () => {

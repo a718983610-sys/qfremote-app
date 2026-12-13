@@ -41,6 +41,13 @@ function closeModal() {
   } else root.innerHTML = '';
   if (modalLastFocus && document.contains(modalLastFocus)) { try { modalLastFocus.focus(); } catch (e) {} modalLastFocus = null; }
 }
+/* 第二批防重（e8bd844）：同一业务键在飞期间重复触发直接忽略（连点/重复确认） */
+const _inflight = new Set();
+async function onceFlight(key, fn) {
+  if (_inflight.has(key)) return;
+  _inflight.add(key);
+  try { return await fn(); } finally { _inflight.delete(key); }
+}
 /* 弹窗焦点陷阱（C §1.1/§6：Tab 不逃逸，Esc 取消——Esc 见全局 keydown） */
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
