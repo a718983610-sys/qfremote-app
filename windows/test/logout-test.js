@@ -14,9 +14,10 @@
  *     server/meshcentral/public/scripts/custom.js，FINGERPRINTS.md
  *     映射部署路径 /opt/meshcentral/.../custom.js；旧 console-skin/
  *     路径仓内不存在，2026-12-13 改指正本）：网页侧现行口径为仅
- *     结束本次会话、保留本机账号密码供登录页回填（R4-7），与
+ *     结束本次会话、保留本机账号只回填账号（R4-7＋2026-12-13 补改：
+ *     旧明文密码副本清除、置持久退出标记禁自动回填/程序化提交），与
  *     Windows 侧清除口径不同，各按本端语义断言；含共享退出纪元
- *     与子服务退出端点，qfCred* 不清。
+ *     与子服务退出端点。
  * 真壳行为（退出→重开→停在登录页不自动重登）由真壳审计架子实走，
  * 不在本单测内。跑法：node test/logout-test.js，退出码 0=通过。
  */
@@ -53,7 +54,7 @@ function extractBody(src, anchorAt) {
 }
 
 const COPY = '退出后将清除本机保存的登录信息，下次使用需重新登录。是否继续？';
-const WEB_COPY = '退出登录仅结束本次会话，本机保存的账号和密码将保留，以便下次登录时自动回填。是否继续？';
+const WEB_COPY = '退出登录仅结束本次会话，本机保存的账号将保留，下次登录需手动输入密码。是否继续？';
 const aboutHtml = fs.readFileSync(path.join(SRC, 'about.html'), 'utf8');
 const aboutPreload = fs.readFileSync(path.join(SRC, 'about-preload.js'), 'utf8');
 const mainJs = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
@@ -85,8 +86,11 @@ ok('E4_subsession_cascade_shared', ml.includes('terminateSubSessions()'));
 ok('F1_web_copy_exact', customJs.includes("var QF_LOGOUT_TEXT = '" + WEB_COPY + "';"));
 ok('F2_web_epoch', customJs.includes("localStorage.setItem('qfLogoutEpoch'"));
 ok('F3_web_cascade_endpoints', customJs.includes('/api/friends/logout') && customJs.includes('/api/forum/logout') && customJs.includes('/admin/api/logout'));
-// R4-7：网页退出保留 qfCredUser/qfCredPass/qfCredOn 供登录页回填，不得清除。
-ok('F4_web_creds_kept_for_refill', !customJs.includes("localStorage.removeItem('qfCredUser')") && !customJs.includes("localStorage.removeItem('qfCredPass')") && !customJs.includes("localStorage.removeItem('qfCredOn')"));
+// R4-7＋2026-12-13 补改：网页退出保留 qfCredUser/qfCredOn 只回填账号；
+// 旧明文密码副本 qfCredPass 必须清除，并置持久退出标记 qfManualLogout，
+// 登录页据此不自动回填密码/不程序化提交。
+ok('F4_web_user_kept_pass_cleared', !customJs.includes("localStorage.removeItem('qfCredUser')") && customJs.includes("localStorage.removeItem('qfCredPass')") && !customJs.includes("localStorage.removeItem('qfCredOn')"));
+ok('F5_web_manual_logout_marker', customJs.includes("localStorage.setItem('qfManualLogout', '1')"));
 
 result.pass = Object.values(result.cases).every(c => c.pass);
 console.log(JSON.stringify(result, null, 2));

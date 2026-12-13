@@ -1165,6 +1165,10 @@
                 if (c && c.preventSilentAccess) { try { var r = c.preventSilentAccess(); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
             }
             function qfHandleCredsOnLogin() {
+                // 用戶親手點「登錄」＝手動退出狀態結束：清持久退出標記，
+                // 此後會話失效才允許自動恢復。程序化自動提交只在標記
+                // 不存在時發生（見 qfAutoRestore），不會誤清。
+                qfLs('qfManualLogout', null); qfSs('qfJustLoggedOut', null);
                 var box = document.getElementById('qfRememberCreds');
                 var uEl = document.getElementById('username');
                 var pEl = document.getElementById('password');
@@ -1184,10 +1188,13 @@
             function qfAutoRestore() {
                 // 舊版本地密碼副本見值即清、永不使用（2026-10-29 審計 J-4 定案）。
                 qfLs(QF_CRED_PASS, null);
-                if (qfSs('qfJustLoggedOut') === '1') {
+                if (qfSs('qfJustLoggedOut') === '1' || qfLs('qfManualLogout') === '1' || qfLs('qf-console-manual-logout') === '1') {
                     qfSs('qfJustLoggedOut', null);
-                    // 與新控制檯口徑對齊：手動退出只結束會話，不清已保存的賬密；
-                    // 本次只回填、不自動提交，用戶點「登錄」即進。
+                    // 手動退出後不自動回填密碼、不程序化提交（2026-12-13
+                    // 補改閉合）：標記須持久（localStorage），只靠
+                    // sessionStorage 時關標籤重開即被繞過自動登錄。
+                    // 只回填賬號，密碼由用戶手輸；標記在用戶親手點
+                    // 「登錄」時清除（qfHandleCredsOnLogin）。
                     if (qfLs(QF_CRED_ON) === '1') {
                         var b2 = document.getElementById('qfRememberCreds'); if (b2) b2.checked = true;
                         var u2 = document.getElementById('username'); var su = qfLs(QF_CRED_USER);

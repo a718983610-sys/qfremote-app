@@ -429,9 +429,13 @@
        级联终止好友/聊天（同服务）、论坛、管理子会话（复用各服务自己的
        退出端点）＋清本机记住标记＋落共享退出纪元，最后才走控制台自身
        的 /logout 回登录页。取消则什么都不发生（标记也不清）。 */
-    var QF_LOGOUT_TEXT = '退出登录仅结束本次会话，本机保存的账号和密码将保留，以便下次登录时自动回填。是否继续？';
+    var QF_LOGOUT_TEXT = '退出登录仅结束本次会话，本机保存的账号将保留，下次登录需手动输入密码。是否继续？';
     function qfClearLocalMarks() {
-        try { /* R4-7 Jia-an: logout keeps qfCredUser/qfCredPass/qfCredOn for login-page refill (SPA #39) */ } catch (err) {}
+        // 手动退出：账号与记住标记保留供下次只回填账号（R4-7）；旧版
+        // 明文密码副本 qfCredPass 一律清除、永不保留；持久退出标记
+        // qfManualLogout 供登录页判定「不自动回填密码/不程序化提交」，
+        // 用户亲手重新登录时清除（2026-12-13 补改闭合）。
+        try { localStorage.removeItem('qfCredPass'); localStorage.setItem('qfManualLogout', '1'); } catch (err) {}
         try { sessionStorage.setItem('qfJustLoggedOut', '1'); sessionStorage.removeItem('qfAutoTried'); } catch (err) {}
         try { localStorage.setItem('qfLogoutEpoch', String(Date.now())); } catch (err) {}
         try {
