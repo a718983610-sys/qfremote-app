@@ -260,6 +260,20 @@ function createLicenseCore(opts) {
   function activeKeys(username, now) {
     return accountKeys(username).filter((k) => (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && effectiveExpiry(k, now) > now);
   }
+  // 账号级已用名额（2026-12-14 修复多钥叠加）：普通合同是账号级 2+2，
+  // 不是每把钥各一份。已激活在效钥同类槽位哈希并集 + trialSlots 并集去重；
+  // 存量超额只拦新增、不踢已绑（already 判定在各入口先行）。
+  function accountSlotHashes(username, slot, now) {
+    const set = new Set();
+    for (const k of activeKeys(username, now).filter((x) => x.lifecycle === 'activated'))
+      for (const h of slotList(k, slot)) set.add(h);
+    const acct = state.accounts[username];
+    // trialSlots 只在试用窗有效期内计入；试用结束的历史槽不占付费名额、
+    // 状态视图也不再显示（与既有 trial status 口径一致）。
+    if (acct && acct.trialSlots && acct.trial && acct.trial.expiresMs > now)
+      for (const h of slotList({ slots: acct.trialSlots }, slot)) set.add(h);
+    return set;
+  }
   function effectiveExpiry(k, now) {
     if (!k.expiresBaseMs) return Infinity;
     let exp = k.expiresBaseMs + (k.pausedAccumMs || 0);
@@ -786,6 +800,8 @@ function createLicenseCore(opts) {
     if (acct && acct.trialSlots && slotHas({ slots: acct.trialSlots }, slot, deviceHash)) {
       return { ok: true, already: true, slot, trial: true };
     }
+    // 账号级聚合已满 → G3，第二把空槽也不放行（Pro cap=Infinity 不拦）。
+    if (accountSlotHashes(username, slot, now).size >= cap) return { ok: false, code: 'G3', slot, trial: !gateKeys.length && trialActive };
     // 优先占付费/非试用钥的槽，试用钥兜底；同档按创建时间先者。
     const candidates = gateKeys.slice().sort((a, b) =>
       ((a.plan === 'trial') - (b.plan === 'trial')) || ((a.createdAt || 0) - (b.createdAt || 0)));
@@ -1102,7 +1118,14 @@ function createLicenseCore(opts) {
     const slot = platform === 'mobile' ? 'mobile' : 'pc';
     migrateSlots(rec);
     if (slotHas(rec, slot, dh)) return { ok: true, already: true, slot }; // 本设备重复确认不算失败
-    if (!proState(username, now).proActive && slotCount(rec, slot) >= SLOT_CAPS[slot]) {
+    // 设备已绑在账号其他在效钥/trialSlots：不重复占槽，照常激活本钥后回 already。
+    if (accountSlotHashes(username, slot, now).has(dh)) {
+      activateKey(rec, now);
+      syncAccountLinkage(username, now);
+      save();
+      return { ok: true, already: true, slot };
+    }
+    if (!proState(username, now).proActive && (accountSlotHashes(username, slot, now).size >= SLOT_CAPS[slot] || slotCount(rec, slot) >= SLOT_CAPS[slot])) {
       // DS-R01 B4（license-batch-20261029）：槽满提示不是违规——定版「该密钥
       // 已被绑定」只提示、不计 B10 犯次。原实现走 fail() 无条件计 attempts，
       // 正常用户 10 分钟内重试 3 次即被记犯冻号。此处不经 fail()、不动
@@ -1152,8 +1175,11 @@ function createLicenseCore(opts) {
     // 内（含两台中的任一台）按 ALREADY_BOUND 收口；oldDeviceCode 记将
     // 被替换的那台＝同类槽位中最早绑定的（数组首元素）。
     const boundList = slotList(key, slot);
-    if (!boundList.length) return { ok: false, code: 'SLOT_EMPTY', keyId: key.id, msg: '该类设备槽位尚未绑定设备，无需换绑。请登录后按普通方式绑定本设备。' };
-    if (boundList.includes(dh)) return { ok: false, code: 'ALREADY_BOUND', keyId: key.id, slot, oldDeviceCode: dh, newDeviceCodeHash: dh, msg: '本设备已绑定在您的账号上，无需换绑，可直接登录使用。' };
+    // 并集判已绑：新设备绑在账号另一把钥/trialSlots 同样 ALREADY_BOUND，
+    // 不替换旧设备、不重复登记（2026-12-14 多钥叠加修复附带项）。
+    const unionBound = accountSlotHashes(username, slot, now);
+    if (!boundList.length && !unionBound.size) return { ok: false, code: 'SLOT_EMPTY', keyId: key.id, msg: '该类设备槽位尚未绑定设备，无需换绑。请登录后按普通方式绑定本设备。' };
+    if (boundList.includes(dh) || unionBound.has(dh)) return { ok: false, code: 'ALREADY_BOUND', keyId: key.id, slot, oldDeviceCode: dh, newDeviceCodeHash: dh, msg: '本设备已绑定在您的账号上，无需换绑，可直接登录使用。' };
     return { ok: true, keyId: key.id, planName: key.planName, slot, oldDeviceCode: boundList[0], newDeviceCodeHash: dh };
   }
   function executeRebind(input, now) {
@@ -2063,9 +2089,9 @@ function createLicenseCore(opts) {
     // 存量试用无试用钥时，F-05 写入账号 trialSlots。状态视图同步读这一实际
     // 使用的存储，不能因没有主钥或有待激活的购买钥，把已用名额写成零。
     // 实际激活的钥、已结束的试用、授权判定和占槽/释放行为仍走原路径。
-    const trialOnly = !activated.length && acct && acct.trial && acct.trial.expiresMs > now;
-    const slotOwner = trialOnly ? { slots: acct.trialSlots } : primary;
-    const pcUsed = slotCount(slotOwner, 'pc'), mobileUsed = slotCount(slotOwner, 'mobile');
+    // 已用名额报账号级聚合（多钥并集+trialSlots），不再只报主钥一家；
+    // 存量超额如实显示 used>max，不截断（2026-12-14 多钥叠加修复）。
+    const pcUsed = accountSlotHashes(username, 'pc', now).size, mobileUsed = accountSlotHashes(username, 'mobile', now).size;
     return {
       username, projectName: 'QFRemote',
       planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名
