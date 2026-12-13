@@ -1,43 +1,385 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import AppleClientServices
 
+/// 文件与剪贴板（线 B）：真服务 files/send·inbox·sent·download·ack，
+/// 设备经 stats+resolve 最小拉取。下载≠ack：用户确认已保存后才标记送达；
+/// 剪贴板回填须用户点按并确认覆盖，不静默写 UIPasteboard。
 struct SystemIntegrationPanel: View {
+    @EnvironmentObject private var account: AccountPresentation
+    private let api = LiveTransferAPI()
+
+    @State private var devices: [TransferDevice] = []
+    @State private var selectedNodeID = ""
+    @State private var manualNode = ""
+    @State private var inboxItems: [TransferFileItem] = []
+    @State private var sentItems: [TransferFileItem] = []
+    @State private var maxBytes: Int64 = LiveTransferAPI.defaultMaxBytes
+
     @State private var picking = false
-    @State private var selected: String?
-    @State private var pickError = ""
+    @State private var pickedName = ""
+    @State private var pickedURL: URL?
+    @State private var pickedSize: Int64 = 0
     @State private var clipboardDraft = ""
+
+    @State private var loading = false
+    @State private var busy = false
+    @State private var status = ""
+    @State private var downloaded: [String: URL] = [:]
+    @State private var pendingClipboard: PendingClipboard?
+    @State private var showClipboardConfirm = false
+
+    private struct PendingClipboard: Identifiable {
+        let id: String
+        let text: String
+    }
+
+    private var loggedIn: Bool { account.account != nil }
+    private var targetNode: String {
+        let manual = manualNode.trimmingCharacters(in: .whitespacesAndNewlines)
+        return manual.isEmpty ? selectedNodeID : manual
+    }
+    private var selectableDevices: [TransferDevice] { devices.filter { !$0.nodeID.isEmpty } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("本机文件").font(.headline)
-            Button("从文件 App 选择") { picking = true }
-                .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
-                    switch result {
-                    case let .success(urls):
-                        selected = urls.first?.lastPathComponent
-                        pickError = ""
-                    case .failure:
-                        selected = nil
-                        pickError = "未能读取选中文件。"
+            if !loggedIn {
+                Text("请先在「登录」页登录，再发送或接收文件。")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("目标设备").font(.headline)
+                Spacer()
+                Button(loading ? "刷新中…" : "刷新") { Task { await load() } }
+                    .disabled(loading || busy || !loggedIn)
+            }
+            if selectableDevices.isEmpty {
+                Text(devices.isEmpty ? "暂无设备（或设备节点暂不可用），可手动填写目标节点。"
+                                     : "设备节点标识暂不可用，可手动填写目标节点。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Picker("目标设备", selection: $selectedNodeID) {
+                    Text("请选择目标设备").tag("")
+                    ForEach(selectableDevices) { device in
+                        Text(device.online ? device.name : "\(device.name)（离线，暂存待收）")
+                            .tag(device.nodeID)
                     }
                 }
-            if let selected { Text("已选：\(selected)。未读取内容，未上传。") }
-            if !pickError.isEmpty { Text(pickError).foregroundStyle(.secondary) }
-            Text("远端列表、上传与下载：NOT_IMPLEMENTED（无已验证的会话文件通道）。")
+                .pickerStyle(.menu)
+            }
+            TextField("手动填写目标节点（可选，覆盖上方选择）", text: $manualNode)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
             Divider()
-            Text("本机剪贴板预览").font(.headline)
-            Text("只在你点系统粘贴按钮时读取文字；不会自动同步到其他设备。")
+            Text("发送本机文件").font(.headline)
+            Button("从文件 App 选择") { picking = true }
+                .fileImporter(isPresented: $picking, allowedContentTypes: [.data],
+                              allowsMultipleSelection: false) { result in
+                    switch result {
+                    case let .success(urls):
+                        if let url = urls.first { Task { await importPicked(url) } }
+                    case .failure:
+                        status = "未能读取选中文件。"
+                    }
+                }
+            if let pickedURL {
+                Text("已选：\(pickedName)（\(Self.sizeText(pickedSize))）")
+                Button(busy ? "发送中…" : "发送到所选设备") { Task { await sendPicked(pickedURL) } }
+                    .disabled(busy || loading || !loggedIn || targetNode.isEmpty)
+                if targetNode.isEmpty {
+                    Text("请先选择或填写目标设备。").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Text("单文件上限 \(Self.sizeText(maxBytes))，文件暂存服务器最长 24 小时，目标设备下载后送达。")
+                .font(.footnote).foregroundStyle(.secondary)
+
+            Divider()
+            HStack {
+                Text("待接收").font(.headline)
+                Spacer()
+                Text("\(inboxItems.count) 件").foregroundStyle(.secondary)
+            }
+            if inboxItems.isEmpty {
+                Text("暂无待接收文件。其他设备发送的文件将显示在这里。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(inboxItems) { item in
+                inboxRow(item)
+            }
+
+            Divider()
+            Text("我发出的").font(.headline)
+            if sentItems.isEmpty {
+                Text("暂无发出记录。").font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(sentItems.prefix(10)) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.isClipboard ? "剪贴板文字" : item.filename)
+                    Text("\(Self.sizeText(item.size)) · 发送到 \(deviceName(for: item.toNode)) · \(item.statusText)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+
+            Divider()
+            Text("剪贴板").font(.headline)
+            Text("只在你点系统粘贴按钮时读取本机文字；发送到远端后，对方在待接收列表拉取。")
+                .font(.footnote).foregroundStyle(.secondary)
             PasteButton(payloadType: String.self) { values in
                 if let value = values.first { clipboardDraft = String(value.prefix(8192)) }
             }
-            TextField("本机草稿", text: $clipboardDraft, axis: .vertical)
+            TextField("要发送的文字", text: $clipboardDraft, axis: .vertical)
                 .lineLimit(2...5)
-            if !clipboardDraft.isEmpty {
-                ShareLink(item: clipboardDraft) { Label("用系统分享文字", systemImage: "square.and.arrow.up") }
+            HStack {
+                Button(busy ? "发送中…" : "发送文字到所选设备") { Task { await sendClipboard() } }
+                    .disabled(busy || loading || !loggedIn || targetNode.isEmpty
+                              || clipboardDraft.isEmpty)
+                if !clipboardDraft.isEmpty {
+                    ShareLink(item: clipboardDraft) {
+                        Label("用系统分享文字", systemImage: "square.and.arrow.up")
+                    }
+                }
             }
-            Text("远端剪贴板和从其他 App 接收分享：NOT_IMPLEMENTED。冲突策略为明确确认替换，不静默覆盖。")
+            Text("从远端拉取剪贴板：在上方待接收列表点「拉取到本机剪贴板」，确认后才覆盖本机剪贴板，不会静默覆盖。")
                 .font(.footnote).foregroundStyle(.secondary)
+
+            if !status.isEmpty {
+                Text(status).font(.footnote)
+            }
         }
+        .task { if loggedIn { await load() } }
+        .confirmationDialog("覆盖本机剪贴板？", isPresented: $showClipboardConfirm,
+                            titleVisibility: .visible, presenting: pendingClipboard) { pending in
+            Button("确认覆盖", role: .destructive) {
+                UIPasteboard.general.string = pending.text
+                status = "已写入本机剪贴板。"
+                Task { await ack(itemID: pending.id) }
+            }
+            Button("取消", role: .cancel) { pendingClipboard = nil }
+        } message: { pending in
+            Text("远端文字（\(pending.text.count) 字）：\(String(pending.text.prefix(200)))")
+        }
+    }
+
+    @ViewBuilder
+    private func inboxRow(_ item: TransferFileItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.isClipboard ? "剪贴板文字（\(item.filename)）" : item.filename)
+            Text("\(Self.sizeText(item.size)) · 来自 \(deviceName(for: item.fromNode)) · 接收到 \(deviceName(for: item.toNode))\(expiryText(item))")
+                .font(.footnote).foregroundStyle(.secondary)
+            HStack {
+                if item.isClipboard {
+                    Button("拉取到本机剪贴板") { Task { await pullClipboard(item) } }
+                        .disabled(busy || loading || !loggedIn)
+                } else {
+                    Button("下载到本机") { Task { await download(item) } }
+                        .disabled(busy || loading || !loggedIn)
+                }
+                if let url = downloaded[item.id] {
+                    ShareLink(item: url) {
+                        Label("分享/保存", systemImage: "square.and.arrow.up")
+                    }
+                }
+                if downloaded[item.id] != nil || item.downloadedAt != nil {
+                    Button("已保存，标记送达") { Task { await ack(itemID: item.id) } }
+                        .disabled(busy || loading || !loggedIn)
+                }
+            }
+            .font(.subheadline)
+        }
+    }
+
+    // MARK: - 动作（MainActor：状态回写安全）
+
+    @MainActor
+    private func cookie() -> String? {
+        guard let credential = account.coordinator.currentCredential(),
+              credential.isUsable(at: Date()) else { return nil }
+        return credential.bearer
+    }
+
+    @MainActor
+    private func load() async {
+        guard let cookie = cookie() else {
+            status = "登录已过期，请重新登录后再试。"
+            return
+        }
+        loading = true
+        defer { loading = false }
+        do {
+            devices = try await api.fetchDevices(cookie: cookie)
+            if selectedNodeID.isEmpty, let first = selectableDevices.first {
+                selectedNodeID = first.nodeID
+            }
+            let inbox = try await api.inbox(cookie: cookie, nodes: selectableDevices.map(\.nodeID))
+            inboxItems = inbox.files
+            if let limits = inbox.limits { maxBytes = limits.maxBytes }
+            sentItems = try await api.sent(cookie: cookie)
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "刷新失败，请检查网络后重试。"
+        }
+    }
+
+    @MainActor
+    private func importPicked(_ url: URL) async {
+        let limit = maxBytes
+        do {
+            let copied = try await Task.detached(priority: .userInitiated) { () -> (URL, Int64) in
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let size = Int64((try url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                if size > limit { throw TransferAPIError.tooLarge(limit: limit) }
+                if size <= 0 { throw TransferAPIError.emptyContent }
+                let dir = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("qf-transfer/picked/\(UUID().uuidString)", isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let dest = dir.appendingPathComponent(
+                    LiveTransferAPI.sanitizedFilename(url.lastPathComponent))
+                try FileManager.default.copyItem(at: url, to: dest)
+                return (dest, size)
+            }.value
+            if let old = pickedURL {
+                try? FileManager.default.removeItem(at: old.deletingLastPathComponent())
+            }
+            pickedURL = copied.0
+            pickedName = url.lastPathComponent
+            pickedSize = copied.1
+            status = ""
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "未能读取选中文件。"
+        }
+    }
+
+    @MainActor
+    private func sendPicked(_ url: URL) async {
+        guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+        busy = true
+        defer { busy = false }
+        do {
+            let data = try await Task.detached(priority: .userInitiated) {
+                try Data(contentsOf: url)
+            }.value
+            let receipt = try await api.send(cookie: cookie, filename: pickedName, data: data,
+                                             toNode: targetNode, maxBytes: maxBytes)
+            status = "已发送到「\(deviceName(for: targetNode))」的待接收列表\(receipt.expiresAt.map { "，有效期至 \(Self.dateText($0))" } ?? "")。"
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+            pickedURL = nil
+            pickedName = ""
+            pickedSize = 0
+            await load()
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "发送失败，请检查网络后重试。"
+        }
+    }
+
+    @MainActor
+    private func sendClipboard() async {
+        guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await api.sendClipboardText(cookie: cookie, text: clipboardDraft,
+                                                toNode: targetNode)
+            status = "剪贴板文字已发送到「\(deviceName(for: targetNode))」的待接收列表。"
+            await load()
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "发送失败，请检查网络后重试。"
+        }
+    }
+
+    @MainActor
+    private func download(_ item: TransferFileItem) async {
+        guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+        busy = true
+        defer { busy = false }
+        do {
+            let data = try await api.download(cookie: cookie, id: item.id)
+            let url = try await Task.detached(priority: .userInitiated) { () -> URL in
+                let dir = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("qf-transfer/downloads/\(item.id)", isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let dest = dir.appendingPathComponent(
+                    LiveTransferAPI.sanitizedFilename(item.filename))
+                try data.write(to: dest, options: .atomic)
+                return dest
+            }.value
+            downloaded[item.id] = url
+            status = "已下载「\(item.filename)」。请用「分享/保存」存好后，再点「已保存，标记送达」。"
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "下载失败，请检查网络后重试。"
+        }
+    }
+
+    @MainActor
+    private func pullClipboard(_ item: TransferFileItem) async {
+        guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+        busy = true
+        defer { busy = false }
+        do {
+            let data = try await api.download(cookie: cookie, id: item.id)
+            guard let text = String(data: data, encoding: .utf8), !text.isEmpty else {
+                status = "剪贴板文件内容不是有效文字，未写入本机剪贴板。"
+                return
+            }
+            // 只弹窗待确认：用户点「确认覆盖」才写 UIPasteboard 并 ack。
+            pendingClipboard = PendingClipboard(id: item.id, text: text)
+            showClipboardConfirm = true
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "拉取失败，请检查网络后重试。"
+        }
+    }
+
+    @MainActor
+    private func ack(itemID: String) async {
+        guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await api.ack(cookie: cookie, id: itemID)
+            downloaded[itemID] = nil
+            if pendingClipboard?.id == itemID { pendingClipboard = nil }
+            status = "送达回执已确认。"
+            await load()
+        } catch let error as TransferAPIError {
+            status = error.userMessage
+        } catch {
+            status = "回执确认未成功，请稍后在待接收列表核对。"
+        }
+    }
+
+    // MARK: - 展示辅助
+
+    private func deviceName(for node: String) -> String {
+        if node.isEmpty { return "网页端" }
+        if node == LiveTransferAPI.localFromNode { return "本机" }
+        return devices.first { $0.nodeID == node }?.name ?? "其他设备"
+    }
+
+    private func expiryText(_ item: TransferFileItem) -> String {
+        guard let expiresAt = item.expiresAt else { return "" }
+        return " · 有效期至 \(Self.dateText(expiresAt))"
+    }
+
+    private static func sizeText(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private static func dateText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter.string(from: date)
     }
 }
