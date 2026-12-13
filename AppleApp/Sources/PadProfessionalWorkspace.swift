@@ -44,14 +44,19 @@ struct PadProfessionalWorkspace: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("目标 \(slot.rawValue)").font(.headline)
             Text("没有已验证的会话").foregroundStyle(.secondary)
-            if focus == slot && verifiedPro { Text("当前本机焦点").font(.caption) }
+            if focus == slot && verifiedPro {
+                Label("当前本机焦点", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.secondary.opacity(0.22), lineWidth: 1)
+                .strokeBorder(focus == slot && verifiedPro ? Color.primary.opacity(0.65) : Color.secondary.opacity(0.22),
+                              lineWidth: focus == slot && verifiedPro ? 2 : 1)
                 .allowsHitTesting(false)
         }
     }
