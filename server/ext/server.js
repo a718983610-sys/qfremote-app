@@ -3925,6 +3925,10 @@ const server = http.createServer(async (req, res) => {
         const username = String(body.username || '').trim();
         if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, msg: '账号格式不正确，请检查后重试。' });
         const action = p.replace('/admin/api/', '');
+        // 管理员不能封/冻结自己（详版 W-058）：自封会把站长管理通道一并锁死。
+        if ((action === 'ban' || action === 'freeze') && username.toLowerCase() === String(auth.user || '').toLowerCase()) {
+          return sendJson(res, 400, { ok: false, code: 'SELF_BAN_FORBIDDEN', msg: '不能封禁或冻结自己的账号。' });
+        }
         if (action === 'rename') {
           const newName = String(body.newName || '').trim();
           if (!ACCOUNT_RE.test(newName)) return sendJson(res, 400, { ok: false, msg: '新账号名格式不正确，请检查后重试。' });

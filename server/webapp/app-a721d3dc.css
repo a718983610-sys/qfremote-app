@@ -340,8 +340,11 @@ label.btn{display:inline-block;vertical-align:middle}
 /* 通告内按钮组：此前首页许可条用 <span style="float:right">，float 在 flex 子项上无效、按钮并未靠右。 */
 .note-ops{margin-left:auto;display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .note-ops .btn{margin-left:0}
+/* Narrow touch screens: prevent focus zoom without restricting user zoom. */
+@media (max-width:768px), (pointer:coarse){.cht-comp textarea,html .mini-input2,html .mini-input2-sm{font-size:max(16px,1rem)}}
+
 /* 设备行文本列：加 .devtx 类才可收缩（不用 :nth-child(2)，锁屏行等无 .devic 的 .dev 会误命中 ops）。 */
-.dev .devtx{flex:1;min-width:0;overflow-wrap:break-word}
+.dev .devtx{flex:1;min-width:0;overflow-wrap:anywhere}
 /* 设备行三级操作：详情由灰描边按钮降为文字按钮（主操作实心＞次操作描边＞详情文字）。 */
 .dev .ops .btn.grey{background:none;border-color:transparent;color:var(--sub);padding-inline:var(--sp-2)}
 .dev .ops .btn.grey:hover{background:var(--hover)}

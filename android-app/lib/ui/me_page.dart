@@ -328,7 +328,7 @@ class _MePageState extends State<MePage> {
                 if (widget.onOpenApiKeys != null)
                   _rowCard(
                     title: 'API 密钥',
-                    sub: '生成与吊销 Muse 操作密钥',
+                    sub: '管理 API 密钥，请勿在聊天中发送密钥',
                     onTap: widget.onOpenApiKeys,
                     chevron: true,
                   ),
