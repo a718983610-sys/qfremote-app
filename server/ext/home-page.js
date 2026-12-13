@@ -634,9 +634,15 @@ function renderDevices(){
   if(!list.length){ box.innerHTML='<p class="empty">暂无设备。在电脑或手机上安装 QFRemote 并登录后，设备会显示在这里。</p>'; return; }
   box.innerHTML=list.map(function(d){
     return '<div class="devwrap"><div class="dev"><span class="tile big">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.name)+'</b><small>'+esc(d.os||'—')+'</small><small class="onoff'+(d.online?'':' off')+'"><i></i>'+(d.online?'在线':'离线')+'</small></span></div>'
-    +'<div class="devacts"><button type="button" data-goto="/">远程桌面</button><button type="button" data-goto="/">文件管理</button><button type="button" data-goto="/">远程终端</button></div></div>';
+    +'<div class="devacts"><button type="button" data-goto="/">远程桌面</button><button type="button" data-goto="/">文件管理</button><button type="button" data-goto="/">远程终端</button>'+(d.nodeid?'<button type="button" data-deldev="'+esc(d.nodeid)+'" data-delname="'+esc(d.name)+'">删除设备</button>':'')+'</div></div>';
   }).join('');
   bindGoto(box);
+  box.querySelectorAll('[data-deldev]').forEach(function(b){ b.addEventListener('click',function(){
+    var nid=b.getAttribute('data-deldev'), nm=b.getAttribute('data-delname')||'这台设备';
+    showDialog('删除设备','<p>确定要删除「'+esc(nm)+'」吗？删除后这台设备将从你的设备列表移除，需要重新安装登录才能再次使用；账号与已购买的密钥不受影响。</p>',[{label:'取消'},{label:'确认删除',primary:true,onClick:function(){
+      api('/api/device/delete',{nodeid:nid}).then(function(r){ toast(r.ok?'设备已删除。':(r.msg||'删除未成功，请稍后再试。')); if(r.ok) loadStats(); });
+    }}]);
+  }); });
 }
 function loadStats(){
   return api('/home/api/stats').then(function(j){

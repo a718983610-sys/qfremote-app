@@ -2045,7 +2045,7 @@ async function buildHomeStats(req, auth) {
         const obs = presenceObsFor(auth.user, nid);
         const stale = on && obs.lastAgentPongAgeMs != null && obs.lastAgentPongAgeMs > PRESENCE_FRESH_MS;
         // 只回名称/系统/分组/在线：不回 host/ip 等地址字段（公开面红线）
-        devices.push({ name: n.name || n.rname || '', os: n.osdesc || '', group: gname, online: on, stale: !!stale, lastAgentPong: obs.lastAgentPong, lastAgentPongAgeMs: obs.lastAgentPongAgeMs, agentConnectedAt: (typeof n.agct === 'number' && n.agct > 0) ? n.agct : null });
+        devices.push({ nodeid: nid, name: n.name || n.rname || '', os: n.osdesc || '', group: gname, online: on, stale: !!stale, lastAgentPong: obs.lastAgentPong, lastAgentPongAgeMs: obs.lastAgentPongAgeMs, agentConnectedAt: (typeof n.agct === 'number' && n.agct > 0) ? n.agct : null });
       }
     }
     onlineCount = online;
@@ -2066,6 +2066,17 @@ async function buildHomeStats(req, auth) {
 // ---------- 设备解析（网页 SPA 点设备进会话的服务端兜底，根除 name→nodeid 竞态） ----------
 // 只读解析：按设备名精确查 nodeid。nodeid 在 MeshCentral 里有 node//、node/
 // 两种带前缀写法与裸 id 写法，对外一律归一为裸 id，免得调用方再猜格式。
+// 删除设备判定（用户面，2026-12-13 详版实查 D）：只允许删自己可见清单
+// 内的设备；可见清单不可用（非数组）一律拒绝（fail-closed），不区分
+// 「不存在」与「无权看」，防枚举他人设备。
+function decideDeviceDelete(visibleIds, nodeid) {
+  const nid = normalizeNodeId(nodeid);
+  if (!nid) return { ok: false, status: 400, code: 'VALIDATION', msg: '请提供要删除的设备标识。' };
+  if (!Array.isArray(visibleIds)) return { ok: false, status: 503, code: 'QFR_VISIBILITY_UNAVAILABLE', msg: '设备可见性查询失败，暂不能删除，请稍后再试。' };
+  const hit = visibleIds.some((v) => normalizeNodeId(v) === nid);
+  if (!hit) return { ok: false, status: 404, code: 'NOT_FOUND', msg: '这台设备不在你的设备列表中。' };
+  return { ok: true, nodeid: nid };
+}
 function normalizeNodeId(raw) {
   return String(raw || '').replace(/^node\/\//, '').replace(/^node\//, '');
 }
@@ -3304,6 +3315,32 @@ const server = http.createServer(async (req, res) => {
       const nodesByMesh = await mcFetchNodesBudgeted(req.headers.cookie, clientIpFromReq(req), auth.user, 8000);
       return sendJson(res, 200, resolvePresence(nodesByMesh, String(qid).trim(), Date.now(), auth.user));
     }
+    // ===== 删除设备（用户面接线 deleteNode，2026-12-13 详版实查 D）=====
+    // 后端 lea-channel.deleteNode 此前只有卸载注销（设备签名）一条路，用户
+    // 在控制台无删除入口。本端点：会话鉴权＋封禁门→以本人可见清单校验
+    // 归属（fail-closed）→deleteNode 删 MeshCentral 节点记录→审计留痕。
+    // 只删设备登记，不动账号、付费密钥、其他设备（与卸载注销同红线）。
+    if (req.method === 'POST' && p === '/api/device/delete') {
+      const auth = await resolveAuth(req);
+      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+      if (denyIfBanned(res, auth.user)) return;
+      const body = await readJsonBody(req);
+      let visible = null;
+      try { visible = await listVisibleDeviceIds(auth, req); } catch (e) { visible = null; }
+      const verdict = decideDeviceDelete(visible, body && body.nodeid);
+      if (!verdict.ok) return sendJson(res, verdict.status, { ok: false, code: verdict.code, msg: verdict.msg });
+      if (!leaChannel || typeof leaChannel.deleteNode !== 'function') {
+        return sendJson(res, 503, { ok: false, code: 'DELETE_UNAVAILABLE', msg: '删除服务暂未就绪，请稍后再试。' });
+      }
+      let r = null;
+      try { r = await leaChannel.deleteNode(verdict.nodeid); } catch (e) { r = null; }
+      if (!r || r.ok !== true) {
+        log({ ev: 'device-delete-failed', user: auth.user, nodeid: verdict.nodeid, result: String((r && r.result) || 'channel-error') });
+        return sendJson(res, 502, { ok: false, code: 'DELETE_FAILED', msg: '删除未成功，请稍后再试。' });
+      }
+      log({ ev: 'device-deleted', user: auth.user, nodeid: verdict.nodeid });
+      return sendJson(res, 200, { ok: true, deleted: true });
+    }
     if (req.method === 'GET' && p === '/home/api/login-devices') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
@@ -4110,4 +4147,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, noteQfclashLogin, qfclashLogins: () => qfclashLogins, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds };
+module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, noteQfclashLogin, qfclashLogins: () => qfclashLogins, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDelete };
