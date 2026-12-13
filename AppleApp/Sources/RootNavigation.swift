@@ -152,6 +152,7 @@ struct SectionScreen: View {
 /// Give title and actions their full intrinsic width or put them on separate lines.
 /// A regular size class alone does not guarantee a wide iPad detail pane.
 struct PanelHeading<Trailing: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let title: String
     let trailing: Trailing
 
@@ -161,19 +162,34 @@ struct PanelHeading<Trailing: View>: View {
     }
 
     private var heading: some View {
-        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+        Text(title)
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            heading
+            trailing
+        }
     }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                heading.fixedSize()
-                Spacer(minLength: 0)
-                trailing.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                heading
-                trailing
+        Group {
+            // Accessibility sizes prefer reading order over horizontal density,
+            // even on a wide iPad. Regular sizes use the actual available width.
+            if dynamicTypeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        heading.fixedSize(horizontal: true, vertical: true)
+                        Spacer(minLength: 0)
+                        trailing.fixedSize(horizontal: true, vertical: false)
+                    }
+                    stacked
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
