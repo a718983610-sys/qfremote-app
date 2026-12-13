@@ -121,11 +121,18 @@ const appJs = fs.readFileSync(path.join(_waDir, (_assets && _assets['app.js']) |
   ok('P5_no_unconditional_reset', !bad && good, { bad, good });
 }
 
-// P6：doLogout 8 秒竞速＋S._manualLogout＋兜底（单次 2 秒或 [2000,5000] 两轮均可）。
+// P6：doLogout 8 秒上限＋S._manualLogout＋兜底（单次 2 秒或 [2000,5000] 两轮均可）。
+// 2026-12-13 同步 WEB244（8222058 移植 d042a37）：旧 Promise.race 只放行等待、
+// 请求本身继续跑且可能在新会话下重试；现行 api('/logout',{timeoutMs:8000,
+// retry:false}) 由 qf-runtime AbortController 到点真 abort、单次不重试，语义
+// 更强。断言钉新形（回退竞速形即 FAIL），并要求 showAuth 在 await 之前即落
+// 登录页（不等 /logout 回包）。
 {
   const at = appJs.indexOf('async function doLogout()');
   const body = at >= 0 ? appJs.slice(at, at + 4000) : '';
-  const race = body.includes('Promise.race([') && body.includes('setTimeout(() => res(null), 8000)');
+  const race = body.includes("api('/logout', { timeoutMs: 8000, retry: false })")
+    && body.indexOf("showAuth('login'") >= 0
+    && body.indexOf("showAuth('login'") < body.indexOf("api('/logout'");
   const flag = body.includes('S._manualLogout = true;');
   const hasWatchdogTimer = body.includes('}, 2000);') || body.includes('[2000, 5000].forEach((ms) => {');
   const watch = body.includes("setTimeout(() => {") && body.includes("document.getElementById('loginForm')") && hasWatchdogTimer;
