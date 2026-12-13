@@ -20,7 +20,7 @@ test('e8bd844 onceFlight in qf-ui, used by points/apikeys/transfer', () => {
 test('e8bd844 node map ambig + stale cleanup + probe null', () => {
   assert.match(app, /ambig: new Set\(\)/);
   assert.match(app, /nodeMapCache\.ambig\.has\(name\)/);
-  assert.match(app, /resolve\(v === undefined \? null : v\)/);
+  assert.match(app, /if \(!groups \|\| typeof groups !== 'object' \|\| Array\.isArray\(groups\)\) return null/);
   assert.match(app, /gen0 === nodeMapGen && grouped/);
 });
 test('e8bd844 chunked readFileBase64 + checkSession queue in runtime', () => {

@@ -108,6 +108,12 @@ const themeCore = _themeMod ? _themeMod.createThemeCore({ dataDir: DATA_DIR }) :
 // 主题 AI 生成：真实通道经环境变量注入（endpoint+密钥），未配置如实未接通，不冒充。
 const themeAiCore = (_themeAiMod && themeCore) ? _themeAiMod.createThemeAiCore({
   dataDir: DATA_DIR, themeCore,
+  // Re-read the same license authority at each asynchronous boundary; no
+  // second entitlement cache or fallback to the submission-time snapshot.
+  proFor: (user) => {
+    const view = lic.buildStatusView(user, Date.now());
+    return !view.activeBan && view.entitlement?.proActive === true;
+  },
   adapter: (process.env.QF_THEME_AI_ENDPOINT && process.env.QF_THEME_AI_API_KEY)
     ? _themeAiMod.createHttpAdapter({ endpoint: process.env.QF_THEME_AI_ENDPOINT, apiKey: process.env.QF_THEME_AI_API_KEY })
     : _themeAiMod.createUnavailableAdapter(),

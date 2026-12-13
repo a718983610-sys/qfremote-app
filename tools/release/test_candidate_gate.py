@@ -5,7 +5,10 @@ ROOT=Path(__file__).resolve().parents[2]
 HERE=Path(__file__).resolve().parent
 SHA=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 def invoke(data,sha=SHA):
- return subprocess.run([sys.executable,HERE/'candidate_gate.py'],env={**os.environ,'GITHUB_SHA':sha,'CANDIDATE_NEEDS':json.dumps(data)},capture_output=True)
+ return invoke_raw(json.dumps(data),sha)
+
+def invoke_raw(raw,sha=SHA):
+ return subprocess.run([sys.executable,HERE/'candidate_gate.py'],env={**os.environ,'GITHUB_SHA':sha,'CANDIDATE_NEEDS':raw},capture_output=True)
 class Gate(unittest.TestCase):
  def test_required(self):
   good={k:{'result':'success'} for k in candidate_gate.REQUIRED}
@@ -18,6 +21,33 @@ class Gate(unittest.TestCase):
      else: m[k]={'result':v}
      self.assertNotEqual(invoke(m).returncode,0)
   self.assertNotEqual(invoke(good,'not-a-sha').returncode,0)
+ def test_checkout_binding(self):
+  good={k:{'result':'success','outputs':{}} for k in candidate_gate.REQUIRED}
+  self.assertEqual(invoke(good).returncode,0)
+  for sha in ('0'*40, ('b' if SHA[0]=='a' else 'a')+SHA[1:]):
+   with self.subTest(sha=sha):
+    result=invoke(good,sha)
+    self.assertNotEqual(result.returncode,0)
+    self.assertIn(b'CANDIDATE BLOCKED:',result.stderr)
+    self.assertNotIn(b'success',result.stdout)
+ def test_ambiguous_matrix_is_blocked(self):
+  good={k:{'result':'success'} for k in sorted(candidate_gate.REQUIRED)}
+  raw=json.dumps(good)
+  cases=['{"windows": {"result": "failure"}, '+raw[1:],
+         raw.replace('"result": "success"','"result": "cancelled", "result": "success"',1),
+         raw.replace('"result": "success"','"result": "success", "outputs": {"a": NaN}',1)]
+  for i,bad in enumerate(cases):
+   with self.subTest(case=i):
+    result=invoke_raw(bad)
+    self.assertNotEqual(result.returncode,0)
+    self.assertIn(b'CANDIDATE BLOCKED:',result.stderr)
+    self.assertNotIn(b'success',result.stdout)
+ def test_bad_job_does_not_print_raw_payload(self):
+  good={k:{'result':'success'} for k in candidate_gate.REQUIRED}
+  good['windows']={'result':{'reason':'fixture-payload'}}
+  result=invoke(good)
+  self.assertNotEqual(result.returncode,0)
+  self.assertNotIn(b'fixture-payload',result.stdout+result.stderr)
  def test_windows_receipt(self):
   # Negative control on the real checkout only; all synthetic successes live in a disposable tree.
   env={k:v for k,v in os.environ.items() if not k.startswith('QFR_WINDOWS_')}

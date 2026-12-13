@@ -55,8 +55,14 @@ function createStore(dataDir) {
     getSession(id) { return sessions[id] || null; },
     putSession(s) { sessions[s.id] = s; writeJson(sessionsFile, sessions); },
     allSessions() { return sessions; },
-    getTicket(id) { return tickets[id] || null; },
-    putTicket(t) { tickets[t.id] = t; writeJson(ticketsFile, tickets); },
+    // All reply/close callers edit their own snapshot. Do not publish a new
+    // answer or a closed ticket in memory until the atomic write has succeeded.
+    getTicket(id) { return tickets[id] ? structuredClone(tickets[id]) : null; },
+    putTicket(t) {
+      const next = { ...tickets, [t.id]: structuredClone(t) };
+      writeJson(ticketsFile, next);
+      tickets = next;
+    },
     allTickets() { return tickets; },
     appendMessage(m) { appendJsonl(messagesFile, m); },
     appendUnhit(u) { appendJsonl(unhitsFile, u); },
@@ -106,7 +112,7 @@ function createStore(dataDir) {
     },
     openTicketOf(sessionId) {
       for (const t of Object.values(tickets)) {
-        if (t.sessionId === sessionId && t.status === 'open') return t;
+        if (t.sessionId === sessionId && t.status === 'open') return structuredClone(t);
       }
       return null;
     }

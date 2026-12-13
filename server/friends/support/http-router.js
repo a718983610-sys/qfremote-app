@@ -72,6 +72,13 @@ function createSupportRouter(deps) {
     return store.getSession(sid);
   }
 
+  function saveTicket(res, ticket) {
+    try { store.putTicket(ticket); return true; }
+    catch (_) {
+      sendJson(res, 503, { ok: false, code: 'TICKET_SAVE_FAILED', msg: '工单未能保存，请核对后重试。' });
+      return false;
+    }
+  }
   async function handler(req, res) {
     const u = new URL(req.url, 'http://localhost');
     const p = u.pathname;
@@ -138,18 +145,26 @@ function createSupportRouter(deps) {
         const text = String(body.text || '').trim();
         if (!text) { sendJson(res, 400, { ok: false, msg: '回复内容不能为空。' }); return true; }
         t.messages.push({ role: 'agent', name: '人工客服', text, ts: Date.now() });
-        t.updatedAt = Date.now(); store.putTicket(t);
-        sendJson(res, 200, { ok: true });
+        t.updatedAt = Date.now();
+        if (!saveTicket(res, t)) return true;
+        sendJson(res, 200, { ok: true, ticketId: t.id, action: 'reply' });
         return true;
       }
       if (req.method === 'POST' && sub === '/admin/close') {
         const body = await readBody(req);
         const t = store.getTicket(String(body.ticketId || ''));
         if (!t) { sendJson(res, 404, { ok: false, msg: '工单不存在。' }); return true; }
-        t.status = 'closed'; t.updatedAt = Date.now(); store.putTicket(t);
+        t.status = 'closed'; t.updatedAt = Date.now();
+        if (!saveTicket(res, t)) return true;
         const sess = store.getSession(t.sessionId);
-        if (sess && sess.ticketId === t.id) { sess.ticketId = null; store.putSession(sess); }
-        sendJson(res, 200, { ok: true });
+        if (sess && sess.ticketId === t.id) {
+          try { store.putSession({ ...sess, ticketId: null }); }
+          catch (_) {
+            sendJson(res, 503, { ok: false, code: 'SESSION_SYNC_FAILED', msg: '工单已关闭，但会话状态未同步，请先核对。' });
+            return true;
+          }
+        }
+        sendJson(res, 200, { ok: true, ticketId: t.id, action: 'close' });
         return true;
       }
       sendJson(res, 404, { ok: false, msg: '接口不存在。' });
