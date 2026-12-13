@@ -462,6 +462,7 @@ function _restoreRouteState(key) {
   return true;
 }
 function navigate(name, param, opts) {
+  if (typeof drawerOpen !== 'undefined' && drawerOpen) setDrawer(false); // 站长令：抽屉点功能后自动收起
   const target = '#' + name + (param ? '/' + encodeURIComponent(param) : '');
   if (location.hash === target && !(opts && opts.force)) {
     // UX-KA 同路由连点不重建：已渲染同路由只回顶部，不重发请求不丢筛选/草稿；
@@ -597,7 +598,7 @@ Views.login = function (root, extra) {
       <button class="btn block" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
-    <div class="authlinks"><a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
+    <div class="authlinks">'+API_MANUAL_LINK+'<a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
     <div class="note blue">账号被冻结或封禁时，登录后将直接显示原因与申诉入口；试用或密钥到期时，将显示到期时间与购买、激活入口。</div>
     <div id="authTools"></div>
     <button class="kf-btn" data-act="go-support"><span class="tile">${ic('headset')}</span>智能客服<small>未登录也可咨询</small><span class="chev">${ic('chevR')}</span></button>
@@ -607,6 +608,7 @@ Views.login = function (root, extra) {
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
+  bindApiManualLinks(root);
   const savedAccount = SavedCred.load(); // WEB244 8222058：无条件读一次，旧记录里的密码当场洗掉
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;
@@ -5515,7 +5517,7 @@ Views.purchase = async function (view, param, _s, opts) {
             const b64 = await readFileBase64(f);
             const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/submit', { method: 'POST', json: { orderNo: ono, imageBase64: b64 } });
             el.disabled = false; el.textContent = '提交审核'; if (st) st._submitting = false;
-            if (r.json && r.json.ok) { st.order = r.json.order || Object.assign({}, st.order, { status: 'reviewing', statusText: '已提交，状态待确认（请在我的订单核对）' }); stopTimer(); renderDrawer(planId); toast('已提交，正在审核。', 'ok'); }
+            if (r.json && r.json.ok) { st.order = r.json.order || Object.assign({}, st.order, { status: 'reviewing', statusText: '已提交，状态待确认（请在我的订单核对）' }); stopTimer(); renderDrawer(planId); toast('已提交，正在审核。', 'ok'); confirmModal('是否下载 API 说明书？', '说明书可自己看，也可丢给可操作 AI 照着操作你的设备。', '下载', () => downloadApiManual()); }
             else fail(apiErrText(r, '提交失败，请稍后再试。'));
           } catch (e) { el.disabled = false; el.textContent = '提交审核'; const stc = byPlan[planId]; if (stc) stc._submitting = false; fail('截图读取失败，请重新选择文件后重试。'); }
         }
@@ -5775,11 +5777,50 @@ Views.points = async function (view) {
  *   POST /api/lea/v1/keys/{key_id}/revoke、POST /api/lea/v1/keys/revoke-all。
  * 网页／Windows（Electron 载控制台）／安卓（WebView 槽载控制台）三端共用本页；
  * 安卓另在原生「我的」页加同名入口（见 android-app/lib/ui/me_page.dart）。 */
+
+/* API 说明书下载（站长令 2026-11-18）：API 页+登录页蓝字小字入口，购买密钥提交后弹问。
+   说明书供用户自己看或丢给可操作 AI 照着操作。 */
+const API_MANUAL_TEXT = [
+  '# QFRemote API 说明书', '',
+  '把本文件丢给可操作 AI，或自己照着调用。API 密钥即权限：持有密钥即可操作绑定设备，无需逐次确认。', '',
+  '## 密钥管理（登录态）',
+  '- GET /api/lea/v1/keys 列出密钥',
+  '- POST /api/lea/v1/keys 生成密钥（须账号密码二次确认，明文只显示一次）',
+  '- POST /api/lea/v1/keys/{key_id}/revoke 吊销单把',
+  '- POST /api/lea/v1/keys/revoke-all 吊销全部', '',
+  '## 设备与会话',
+  '- GET /api/device/presence 设备在线状态',
+  '- POST /api/device/resolve 解析设备',
+  '- 桥接会话：开会话后经快照/鼠标/键盘逐键操作（文本直输关闭）', '',
+  '## 安全',
+  '- 密钥泄露立即吊销；吊销后调用一律拒绝。',
+  '- 不要把密钥发到公开渠道。'
+].join('\n');
+function downloadApiManual() {
+  const blob = new Blob([API_MANUAL_TEXT], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'QFRemote-API说明书.md';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const API_MANUAL_LINK = '<a href="#" data-api-manual style="color:var(--navy);font-size:12px">下载 API 说明书</a>';
+function bindApiManualLinks(root) {
+  (root || document).querySelectorAll('[data-api-manual]').forEach(a => {
+    a.onclick = (e) => { e.preventDefault(); downloadApiManual(); };
+  });
+}
+
 let _akPendingPlain = '';
 Views.apikeys = async function (view) {
+<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是可操作 AI 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，可操作 AI 再调用会被拒绝。</p>
     <div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+========
+  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是 Muse 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
+    <p class="m-6-0-10">'+API_MANUAL_LINK+'</p><div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+>>>>>>>> fix/requirements-audit-20261213:server/webapp/app-97ae17c0.js
   const box = $('#akBody', view);
+  bindApiManualLinks(view);
   const r = await api('/api/lea/v1/keys');
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
   if (r.status !== 200 || !r.json || !r.json.ok) {
