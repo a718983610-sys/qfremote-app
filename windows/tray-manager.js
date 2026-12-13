@@ -13,8 +13,8 @@
  *      已销毁即重建；Electron 未暴露 Explorer 重启事件，真机
  *      回归见收尾报告 ECS 项）。
  *   2. 托盘菜单覆盖常用操作：打开主窗口、重新连接、打开日志、
- *      检查更新、关于、退出；菜单首行显示当前状态（在线/离线/
- *      重连中），图标 tooltip 同步状态。
+ *      检查更新、关于、退出；菜单首行区分服务器检测和
+ *      重连状态，图标 tooltip 同步状态。
  *   3. 三开关拆开（settings.tray 三个独立键，缺省全 false）：
  *      enabled（显示托盘图标）、minimizeToTray（启动最小化到托盘）、
  *      closeToTray（点 X 最小化到托盘而非退出）。
@@ -44,6 +44,24 @@ function traySettings(settings) {
   };
 }
 
+// 这里只读主进程的公开服务器检测结果。HTTP 200 不证明用户登录、
+// 设备在线或桌面已连接；收到 4xx/5xx 也不等于本机离线。
+function probeLabel(probe) {
+  const unknown = '服务器状态未确认';
+  if (!probe || probe.stale || probe.error) return unknown;
+  if (probe.state === 'checking') {
+    return probe.detail === '尚未检测' ? '服务器尚未检测' : '服务器检测中';
+  }
+  const at = typeof probe.at === 'string' && new Date(probe.at);
+  if (!at || !Number.isFinite(at.getTime()) || at.toISOString() !== probe.at ||
+      !Number.isSafeInteger(probe.ms) || probe.ms < 0) return unknown;
+  const normal = probe.detail === '服务器响应正常（HTTP 200）';
+  if (probe.state === 'ok' && probe.ok === true && normal) return '服务器检测通过';
+  if (probe.state === 'bad' && probe.ok === false && !normal &&
+      typeof probe.detail === 'string' && probe.detail.trim()) return '服务器检测未通过';
+  return unknown;
+}
+
 // 菜单模板（纯数据，调用方传入 callbacks 后由 buildMenu 拼成模板）。
 // callbacks: { onShow, onReconnect, onOpenLog, onCheckUpdate, onAbout, onQuit }
 function buildMenuTemplate(statusText, callbacks) {
@@ -66,7 +84,7 @@ function createTrayManager(electron, opts) {
   const o = opts || {};
   const iconPath = o.iconPath || path.join(__dirname, 'build', 'icon.png');
   let tray = null;
-  let lastStatus = '离线';
+  let lastStatus = '服务器状态未确认';
 
   function destroyTray() {
     if (!tray) return;
@@ -133,4 +151,4 @@ function createTrayManager(electron, opts) {
   };
 }
 
-module.exports = { DEFAULT_TRAY_SETTINGS, traySettings, buildMenuTemplate, createTrayManager };
+module.exports = { DEFAULT_TRAY_SETTINGS, traySettings, probeLabel, buildMenuTemplate, createTrayManager };

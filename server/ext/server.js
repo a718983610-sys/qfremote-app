@@ -4179,9 +4179,35 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/admin/api/license/overview') {
         const st = lic.state();
+        // The SPA uses deviceReviews as a 20-entry sample. Only the dedicated
+        // admin view needs the full pending queue, with a bounded history.
+        const extra = {};
+        if (u.searchParams.get('deviceQueue') === '1') {
+          const seen = new Set(), pending = [], closed = [];
+          const text = v => typeof v === 'string' && v.trim().length > 0;
+          const valid = Array.isArray(st.deviceReviews) && st.deviceReviews.every(r => {
+            if (!r || !text(r.id) || seen.has(r.id) || !text(r.deviceHash) ||
+                !Array.isArray(r.accounts) || r.accounts.length < 2 || !r.accounts.every(text) ||
+                new Set(r.accounts).size !== r.accounts.length ||
+                (r.escalated !== undefined && typeof r.escalated !== 'boolean') ||
+                !(r.status === 'pending' ? r.decision == null :
+                  r.status === 'closed' && ['dismissed', 'violation'].includes(r.decision))) return false;
+            seen.add(r.id);
+            (r.status === 'pending' ? pending : closed).push(r);
+            return true;
+          });
+          if (!valid) return sendJson(res, 503, { ok: false, code: 'DEVICE_REVIEWS_UNAVAILABLE', msg: '无法确认设备异常待审队列，请重新查询。' });
+          // Use insertion order for pending work, decision time for history.
+          const history = closed.reverse().sort((a,b) => (Number(b.decidedAt) || 0) - (Number(a.decidedAt) || 0)).slice(0,20);
+          extra.deviceReviewSummary = { pending: pending.length, closed: closed.length, shownClosed: history.length };
+          extra.deviceReviewQueue = pending.concat(history).map(r => ({
+            id: r.id, accounts: r.accounts, status: r.status, decision: r.decision || null,
+            escalated: !!r.escalated, deviceHashShort: r.deviceHash.slice(0,12)
+          }));
+        }
         const banActiveByTarget = {};
         for (const b of st.bans) { if (b.status === 'active') { const tk = b.targetType + '|' + b.target; banActiveByTarget[tk] = (banActiveByTarget[tk] || 0) + 1; } }
-        return sendJson(res, 200, { ok: true, config: lic.readConfig(), keys: Object.values(st.keys).map((k) => ({ id: k.id, username: k.username, unbound: !!k.unbound, planName: k.planName, source: k.source, sourceNote: k.sourceNote || null, masked: licMaskKey(k.str), lifecycle: k.lifecycle, link: k.link, timing: k.timing, everBanned: !!k.everBanned, transferredOnce: !!k.transferredOnce })), bans: st.bans, banActiveByTarget, orders: Object.values(st.orders).slice(-30), deviceReviews: (st.deviceReviews || []).slice(-20) });
+        return sendJson(res, 200, { ok: true, config: lic.readConfig(), keys: Object.values(st.keys).map((k) => ({ id: k.id, username: k.username, unbound: !!k.unbound, planName: k.planName, source: k.source, sourceNote: k.sourceNote || null, masked: licMaskKey(k.str), lifecycle: k.lifecycle, link: k.link, timing: k.timing, everBanned: !!k.everBanned, transferredOnce: !!k.transferredOnce })), bans: st.bans, banActiveByTarget, orders: Object.values(st.orders).slice(-30), deviceReviews: (st.deviceReviews || []).slice(-20), ...extra });
       }
       // ===== 截图付款订单审核（#21：站长侧含二审到账核对；一审亦可在此处理） =====
       if (req.method === 'GET' && p === '/admin/api/orders') {

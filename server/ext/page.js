@@ -72,6 +72,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .foldhead .foldchev{float:right;font-size:13px;font-weight:400;color:#111113}
 .foldbody{display:none}
 .foldbody.open{display:block}
+#lic-devices-h{scroll-margin-top:148px}
+#lic-devices .hint{margin:10px 0}
+#lic-devices .row>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#lic-devices .row .btn{white-space:normal}
 </style>
 </head>
 <body>
@@ -152,7 +156,8 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <h2>封禁台账</h2>
     <div id="lic-bans"><p class="empty">正在加载…</p></div>
     <h2 style="margin-top:18px" id="lic-devices-h">设备异常待审（B6 新规）</h2>
-    <div id="lic-devices"><p class="empty">正在加载…</p></div>
+    <button class="btn ghost" id="deviceReviewRefresh" type="button" disabled>刷新台账与队列</button>
+    <div id="lic-devices" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -669,6 +674,49 @@ function onAppealOverride(){
   }
 }
 
+// The legacy 20-row sample is never a complete queue, even when it has
+// zero pending rows. Check this projection independently from keys and bans.
+function verifiedDeviceQueue(r){
+  var q = r.deviceReviewQueue, info = r.deviceReviewSummary;
+  if (!info || !Array.isArray(q) || !Number.isSafeInteger(info.pending) || info.pending < 0 ||
+      !Number.isSafeInteger(info.closed) || info.closed < 0 || info.shownClosed !== Math.min(20, info.closed) ||
+      q.length !== info.pending + info.shownClosed) return false;
+  var seen = new Set();
+  function text(v){ return typeof v === 'string' && v.trim().length > 0; }
+  return q.every(function(row,i){
+    if (!row || !text(row.id) || seen.has(row.id) || !text(row.deviceHashShort) || row.deviceHashShort.length > 12 ||
+        typeof row.escalated !== 'boolean' || !Array.isArray(row.accounts) || row.accounts.length < 2 ||
+        !row.accounts.every(text) || new Set(row.accounts).size !== row.accounts.length) return false;
+    seen.add(row.id);
+    return i < info.pending ? row.status === 'pending' && row.decision == null :
+      row.status === 'closed' && (row.decision === 'violation' || row.decision === 'dismissed');
+  });
+}
+var licenseGeneration = 0;
+function clearLicenseView(){
+  setPill('devices', 0);
+  ['lic-keys','lic-bans','lic-devices'].forEach(function(id){ $(id).textContent = '正在加载…'; });
+  $('lic-devices').setAttribute('aria-busy','true');
+  $('deviceReviewRefresh').disabled = true;
+}
+$('deviceReviewRefresh').onclick = loadLicense;
+window.addEventListener('pagehide', function(){ ++licenseGeneration; clearLicenseView(); });
+window.addEventListener('pageshow', function(event){ if (event.persisted) loadLicense(); });
+function licenseRead(){
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null, timer;
+  var timeout = new Promise(function(_,reject){
+    timer = setTimeout(function(){ reject(new Error('timeout')); if (ctl) ctl.abort(); }, API_TIMEOUT_MS);
+  });
+  var request = fetch('/admin/api/license/overview?deviceQueue=1', { cache:'no-store', signal:ctl ? ctl.signal : undefined }).then(function(response){
+    if (response.status !== 200 || response.redirected) throw new Error('http');
+    return response.json();
+  });
+  return Promise.race([request,timeout]).then(function(r){
+    if (!r || r.ok !== true || !Array.isArray(r.bans) || !Array.isArray(r.deviceReviews)) throw new Error('unconfirmed');
+    return r;
+  }).finally(function(){ clearTimeout(timer); });
+}
+
 /* 许可失败须三区同写（2026-11-13 修）：原 !r.ok 把 #lic-bans / #lic-devices
    置空无文案、catch 只写 #lic-keys，封禁台账遇失败即空白卡片。 */
 function licenseFail(msg){
@@ -678,7 +726,10 @@ function licenseFail(msg){
   setPill('devices', 0);
 }
 function loadLicense(){
-  api('/admin/api/license/overview').then(function(r){
+  var current = ++licenseGeneration;
+  clearLicenseView();
+  return licenseRead().then(function(r){
+    if (current !== licenseGeneration) return;
     if (!r.ok) { licenseFail(r.msg || '许可概览加载失败。'); return; }
     if (!Array.isArray(r.keys) || !Array.isArray(r.bans) || !Array.isArray(r.deviceReviews)) { licenseFail('许可概览返回的数据格式不正确，请重新加载。'); return; }
     var shownKeys = r.keys.slice(-20).reverse();
@@ -721,8 +772,11 @@ function loadLicense(){
     bindFold('bans-fold-head', 'bans-fold-body');
     var hd = '';
     var pendDevices = 0;
-    if (r.deviceReviews && r.deviceReviews.length) {
-      r.deviceReviews.slice().reverse().forEach(function(rv){
+    if (verifiedDeviceQueue(r)) {
+      var info = r.deviceReviewSummary;
+      hd = '<p class="hint" role="status">待审 ' + info.pending + ' 条（全部） · 已处理 ' + info.closed + ' 条（最近显示 ' + info.shownClosed + ' 条）</p>';
+      if (!info.pending) hd += '<p class="empty">当前没有待审的设备异常。</p>';
+      r.deviceReviewQueue.forEach(function(rv){
         if (rv.status === 'pending') pendDevices++;
         hd += '<div class="row"><div class="who"><div class="login">' + esc(rv.id) + '</div><div class="meta">涉事账号：' + esc((rv.accounts || []).join('、')) + ' · 设备（前 12 位）：' + esc(rv.deviceHashShort || String(rv.deviceHash || '').slice(0, 12)) + ' · 状态：' + esc(adminLabel(TXT_RV_STATUS, rv.status)) + (rv.escalated ? ' · 已标转站长' : '') + (rv.decision ? ' · 结论：' + esc(adminLabel(TXT_RV_DECISION, rv.decision)) : '') + '</div></div>';
         if (rv.status === 'pending') {
@@ -736,8 +790,9 @@ function loadLicense(){
         }
         hd += '</div>';
       });
+    } else {
+      hd = '<p class="empty" role="status">设备待审总数未确认，请刷新台账与队列。近期摘要不能代替全部待审。</p>';
     }
-    if (!r.deviceReviews || !r.deviceReviews.length) hd = '<p class="empty">当前没有待审的设备异常。</p>';
     $('lic-devices').innerHTML = hd;
     setPill('devices', pendDevices);
     var rbtns = document.querySelectorAll('button[data-review-act]');
@@ -765,7 +820,14 @@ function loadLicense(){
         api('/admin/api/license/unban', { banId: bid }).then(function(r){ toast(r.msg || (r.ok ? '已解封。' : '解封未成功。')); loadLicense(); loadUsers(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
       }});
     };
-  }).catch(function(){ licenseFail('许可概览加载失败，请重新加载。'); });
+  }).catch(function(){
+    if (current === licenseGeneration) licenseFail('无法确认许可台账与设备待审队列，请重新加载。');
+  }).finally(function(){
+    if (current === licenseGeneration) {
+      $('lic-devices').setAttribute('aria-busy','false');
+      $('deviceReviewRefresh').disabled = false;
+    }
+  });
 }
 $('create-show').onclick = function(){ $('create-pass').type = this.checked ? 'text' : 'password'; };
 $('create-btn').onclick = function(){

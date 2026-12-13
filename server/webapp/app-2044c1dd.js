@@ -990,11 +990,10 @@ Views.home = async function (view, param, seq) {
   // 预取：首页即预热 name→id 映射，避免用户点设备时才冷启（手机每次开页都是冷页）
   fetchNodeMap().catch(() => {});
   const sec = $('#homeSec', view);
-  const last = S.stats && S.stats.lastLoginMs ? fmtDate(S.stats.lastLoginMs) : '—';
   sec.innerHTML =
     rowHtml('shield', '账号状态', (!licKnown ? '状态确认中' : (lic.displayStatus || '正常')) + (lic.everBanned ? ' · 该密钥曾被封禁（已恢复）' : ''), 'profile') +
-    rowHtml('lock', '更改密码', '在「我的 · 账号与安全」中修改', 'profile') +
-    rowHtml('file', '最近登录', last + ' · 本设备', 'profile');
+    rowHtml('lock', '更改密码帮助', '在「我的 · 账号与安全」查看办理方式', 'profile') +
+    rowHtml('file', '账号最近登录', recentAccountLoginText(S.stats, S.user) + ' · 不含设备来源', 'profile');
   // 设备
   const devBox = $('#homeDev', view);
   const devs = (S.stats && S.stats.devices) || [];
@@ -7404,8 +7403,15 @@ function mountProfileActivity(view) {
   refresh(false);
 }
 
+// 首页和账号页同读账号级时间；服务端没有设备来源或完整登录历史。
+function recentAccountLoginText(stats, user) {
+  const ms = user && stats?.ok === true && stats.user === user ? stats.lastLoginMs : null;
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 8640000000000000
+    ? fmtDate(ms) : '最近登录时间尚未确认';
+}
+
 /* ================= 我的（我的账户） ================= */
-Views.profile = async function (view) {
+Views.profile = async function (view, param, seq) {
   const gen = S.sessGen; // WEB244 8222058
   const stale = () => gen !== S.sessGen || !view.isConnected;
   const lic = S.license || {};
@@ -7452,11 +7458,13 @@ Views.profile = async function (view) {
     </div></div>
     <div class="card"><h3>账号与安全</h3><div id="pfSec">
       ${rowActHtml('moon', '深色模式', '浅色／深色切换，重启后仍保持', `<button class="qf-switch" id="pf-theme-toggle" type="button" role="switch" aria-checked="false" aria-label="深色模式"></button><span id="pf-theme-shell-note" hidden>由桌面端主题控制，请用工具栏切换。</span>`)}
-      ${rowHtml('lock', '更改密码', '修改密码不会使其他设备立即退出登录', null, null, 'change-password')}
-      ${rowHtml('file', '查看以前的登录', '最近登录：' + (S.stats && S.stats.lastLoginMs ? fmtDate(S.stats.lastLoginMs) : '—'), null, null, 'login-history')}
+      ${rowHtml('lock', '更改密码', '网页没有自助改密入口，可联系客服', null, null, 'change-password')}
+      ${rowInfoHtml('file', '最近一次登录', recentAccountLoginText(S.stats, S.user) + ' · 本页不提供完整登录历史')}
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
       ${rowHtml('forum', '意见反馈', '提交后进入处理队列', null, null, 'feedback')}
-      ${rowHtml('refresh', '检查更新', '查看当前版本与更新说明', null, null, 'check-update')}
+      ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
+        '<button class="btn sm ghost" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
+      <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
@@ -7584,6 +7592,34 @@ Views.profile = async function (view) {
     if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
+  // 账号帮助和公开发布清单独立于转赠列表；一个慢请求不能锁住其他入口。
+  const pfSecActions = {
+    'change-password': () => showModal('更改密码', '<p>网页暂不支持自助改密。请通过智能客服转人工，按客服指引核验身份。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
+    'appeals': () => navigate('appeal'),
+    'feedback': () => navigate('forum'),
+    'logout': () => doLogout(),
+    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
+  };
+  $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
+  const releaseButton = $('#pf-release-check', view);
+  const releaseStatus = $('#pf-release-status', view);
+  releaseButton.onclick = async () => {
+    const current = () => !stale() && (seq == null || seq === renderSeq)
+      && S.route.name === 'profile' && releaseButton.isConnected && releaseStatus.isConnected;
+    if (!current() || releaseButton.getAttribute('aria-disabled') === 'true') return;
+    releaseButton.setAttribute('aria-disabled', 'true');
+    releaseStatus.textContent = '正在读取发布清单…';
+    const r = await api('/release.json', { retry: false, timeoutMs: 8000 });
+    if (!current()) return;
+    releaseButton.removeAttribute('aria-disabled');
+    const version = v => typeof v === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[A-Za-z0-9.-]{1,35})?$/.test(v) ? v : null;
+    const data = r.status === 200 && r.json?.ok !== false ? r.json : null;
+    const win = version(data?.version), android = version(data?.android?.version);
+    releaseStatus.textContent = (win || android)
+      ? 'Windows：' + (win || '未确认') + '；Android：' + (android || '未确认') + '。这是发布版本，不是本机安装版本。'
+      : '暂时无法确认软件发布版本。可以重新查看。';
+    releaseButton.textContent = '重新查看';
+  };
   // 待领取转赠
   const tr = await api('/license/api/transfers');
   const tbox = $('#pf-transfers', view); if (!tbox || stale()) return;
@@ -7628,20 +7664,6 @@ Views.profile = async function (view) {
         else toast((r.json && r.json.msg) || '核验失败。', 'err');
       } }]);
   };
-  /* MOBILE-FIX 2026-11-14（F-01 P0）：#pfSec 8 行按行身份绑定，不用下标。
-     深色模式行是开关行（rowActHtml 的 div，无 data-action），完全排除在
-     操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
-     有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
-  const pfSecActions = {
-    'change-password': () => showModal('更改密码', '<p>当前暂无自助改密入口（软件端同样没有）。如需改密，请通过智能客服转人工，核验身份后由站长重置并把新密码发给您；重置后请立即登录确认。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
-    'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
-    'appeals': () => navigate('appeal'),
-    'feedback': () => navigate('forum'),
-    'check-update': async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
-    'logout': () => doLogout(),
-    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
-  };
-  $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
   /* C1：本机助手（API 密钥）卡。桌面端（window.qfLea 在）显示本机链接
    * 态＋一键链接／吊销；纯浏览器显示下载桌面助手＋本账号自助链接列表。
    * 链接流程：issue 票据 → 桥交 USH → USH 设备签名调 complete 换凭据

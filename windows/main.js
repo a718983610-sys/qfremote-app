@@ -1843,20 +1843,28 @@ function ensureTray() {
   const t = trayManager.traySettings(settings);
   if (!t.enabled && !t.closeToTray && !t.minimizeToTray) return false;
   if (!trayMgr) trayMgr = trayManager.createTrayManager(require('electron'), { iconPath: path.join(__dirname, 'build', 'icon.png') });
-  if (trayMgr.isAlive()) { trayMgr.setStatus(trayMgr.getStatus(), trayCallbacks()); return true; }
+  // setStatus 在没有 live 图标时也保留最新文案，首次创建和重建不会闪出旧状态。
+  syncTrayStatus();
+  if (trayMgr.isAlive()) return true;
   const r = trayMgr.ensureTray(trayCallbacks());
   if (r.created) bootLog('tray.created', r.reason);
   else bootLog('tray.create-failed', r.reason);
   return r.created;
 }
+let lastTrayEvent = '';
 function syncTrayStatus(state) {
   try {
-    if (!trayMgr || !trayMgr.isAlive()) return;
-    const label = state === 'reconnecting' ? '重连中'
-      : state === 'reconnect-failed' ? '重连失败'
-      : state === 'reconnect-stopped' ? '重连已停'
-      : state === 'reconnect-cancelled' ? '重连已取消'
-      : state === 'ok' ? (lastProbe.ok ? '在线' : '离线') : trayMgr.getStatus();
+    if (state) lastTrayEvent = state;
+    if (!trayMgr) return;
+    // 普通服务器检测不能证明重连成功。看护可在一次停止后静默清零，
+    // 因而以当前轮次为准，只用最后一次事件区分次数耗尽和主动停手。
+    const attempt = watchdog?.getAttemptInfo();
+    let label = trayManager.probeLabel(lastProbe);
+    if (watchdog?.isReconnecting()) label = '重连中';
+    else if (attempt?.stopped) {
+      label = attempt.cancelled ? '重连已取消'
+        : lastTrayEvent === 'reconnect-failed' ? '重连失败' : '重连已停';
+    }
     trayMgr.setStatus(label, trayCallbacks());
   } catch (e) { /* ignore */ }
 }
@@ -1988,13 +1996,8 @@ function broadcastProbe() {
   if (toolbarView && !toolbarView.webContents.isDestroyed()) {
     toolbarView.webContents.send('qf-probe-state', lastProbe);
   }
-  // D-07：探活结果同步到托盘 tooltip/菜单首行（在线/离线）；重连中时
-  // 不覆盖看护的状态（syncTrayStatus 只在看护回调里改重连态）。
-  try {
-    if (trayMgr && trayMgr.isAlive() && (!watchdog || !watchdog.isReconnecting())) {
-      trayMgr.setStatus(lastProbe.ok ? '在线' : '离线', trayCallbacks());
-    }
-  } catch (e) { /* ignore */ }
+  // 托盘与菜单使用同一状态投影；设备会话状态不由服务器探活推断。
+  syncTrayStatus();
 }
 function runProbe() {
   if (probeInFlight) return Promise.resolve(lastProbe);

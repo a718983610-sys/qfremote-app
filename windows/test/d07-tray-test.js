@@ -16,6 +16,7 @@
  * 重启事件），见收尾报告 ECS 项；本测试覆盖沙箱可验的部分。
  */
 const fs = require('fs');
+const vm = require('node:vm');
 const path = require('path');
 const trayMod = require('../tray-manager');
 
@@ -98,9 +99,90 @@ function fakeElectron() {
   ok('D3_close_to_tray', mainSrc.includes('closeToTray') && mainSrc.includes("event.preventDefault(); win.hide();"));
   ok('D4_first_close_prompt', mainSrc.includes('关闭 QFRemote 时，是最小化到托盘、还是完全退出？'));
   ok('D5_start_minimized', mainSrc.includes('suppressShowMain') && mainSrc.includes('minimizeToTray'));
-  ok('D6_probe_syncs_tray', mainSrc.includes("trayMgr.setStatus(lastProbe.ok ? '在线' : '离线'"));
   ok('D7_quit_destroys_tray', mainSrc.includes('trayMgr.destroyTray()'));
   ok('D8_tray_callbacks', mainSrc.includes('onOpenLog') && mainSrc.includes('shell.openPath(bootLogPath())'));
+}
+
+// D6 从检查旧二值文案改为执行正式入口。只取托盘渲染和广播函数，
+// 不加载 Electron、不运行探活请求，也不调用任何菜单动作。
+{
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const section = (start, end = start) => {
+    const first = src.indexOf('function ' + start + '(');
+    const last = src.indexOf('function ' + end + '(', first);
+    const close = src.indexOf('\n}', last);
+    if (first < 0 || last < first || close < last) throw Error('托盘入口缺失：' + start);
+    return src.slice(first, close + 2);
+  };
+  const electron = fakeElectron();
+  const mgr = trayMod.createTrayManager(electron, {});
+  const pending = {state:'checking', ok:null, at:null, detail:'尚未检测', ms:null};
+  const good = {state:'ok', ok:true, at:'2026-12-13T08:11:00.000Z', ms:20, detail:'服务器响应正常（HTTP 200）'};
+  const bad = {...good, state:'bad', ok:false, detail:'服务器异常（HTTP 503）'};
+  let phase = '';
+  const broadcasts = [];
+  const ctx = {
+    trayMgr:mgr, trayManager:trayMod, settings:{tray:{enabled:true}}, trayCallbacks:()=>({}), bootLog:()=>{},
+    lastProbe:pending,
+    toolbarView:{webContents:{isDestroyed:()=>false, send:(key, payload)=>broadcasts.push({key,payload})}},
+    watchdog:{
+      isReconnecting:()=>phase === 'reconnecting',
+      getAttemptInfo:()=>({stopped:phase.startsWith('reconnect-'), cancelled:phase === 'reconnect-cancelled'})
+    }
+  };
+  vm.runInNewContext(section('ensureTray', 'syncTrayStatus') + '\n' + section('broadcastProbe'), ctx, {timeout:1000});
+  const check = (name, label) => {
+    const current = electron._trays.at(-1);
+    ok(name, mgr.liveCount() === 1 && mgr.getStatus() === label &&
+      current.tip === 'QFRemote（' + label + '）' && current.menu[0].label === '状态：' + label &&
+      current.menu[0].enabled === false, {actual:mgr.getStatus()});
+  };
+  const probe = p => { ctx.lastProbe=p; ctx.broadcastProbe(); };
+  const event = state => { phase=state; ctx.syncTrayStatus(state); };
+  ctx.ensureTray();
+  check('D6_initial', '服务器尚未检测');
+  probe(good);
+  check('D6_probe_syncs_tray', '服务器检测通过');
+  ok('D6_toolbar_unchanged', broadcasts.length === 1 && broadcasts[0].key === 'qf-probe-state' &&
+    broadcasts[0].payload === good);
+  probe({...good, state:'checking', detail:'检测中…', ms:null});
+  check('D6_checking_not_previous_success', '服务器检测中');
+  probe(bad);
+  check('D6_http_error_not_offline', '服务器检测未通过');
+  for (const [name, p] of Object.entries({
+    missing:null, contradictory:{...good, ok:false}, stale:{...good, stale:true}, malformed:{...good, at:'invalid'},
+    wrongReceipt:{...good, detail:bad.detail}, negative:{...good, ms:-1}, error:{...good,error:'failed'},
+    missingDetail:{...bad,detail:null}, falseFailure:{...bad,detail:good.detail}
+  })) {
+    probe(p);
+    check('D6_unconfirmed_' + name, '服务器状态未确认');
+  }
+  for (const [state, label] of Object.entries({
+    reconnecting:'重连中', 'reconnect-failed':'重连失败',
+    'reconnect-stopped':'重连已停', 'reconnect-cancelled':'重连已取消'
+  })) {
+    event(state);
+    check('D6_event_' + state, label);
+    probe(good);
+    check('D6_not_overwritten_' + state, label);
+  }
+  // 看护在停止后可静默清零；不能把上次的取消状态永久留在托盘。
+  phase='';
+  probe(bad);
+  check('D6_silent_reset', '服务器检测未通过');
+  event('reconnecting');
+  event('ok');
+  check('D6_recovery_not_server_success', '服务器检测未通过');
+  mgr.destroyTray();
+  probe(good);
+  ctx.ensureTray();
+  check('D6_recreated_latest', '服务器检测通过');
+  ctx.watchdog = null;
+  probe({...bad, detail:'无法连接：ETIMEDOUT'});
+  check('D6_no_watchdog', '服务器检测未通过');
+  mgr.destroyTray();
+  ctx.settings.tray.enabled=false;
+  ok('D6_no_implicit_tray', ctx.ensureTray() === false && mgr.liveCount() === 0);
 }
 
 // ---------- E onShow 回调 ----------
