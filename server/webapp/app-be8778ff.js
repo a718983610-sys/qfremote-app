@@ -158,6 +158,7 @@ function clearAccountData() {
   invalidateNodeMap();
   try { teardownSession(); } catch (e) {}
   try { chatResetAll(); } catch (e) {}
+  try { badgeEpoch++; badgeFlight = null; badgeLastFetch = 0; setFriendBadge(-1); } catch (e) {} // WEB244 8222058
   QFStore.seedDocs({ devices: [], friends: [], chat: {} });
   QFStore.presence = {}; QFStore._devicesAt = 0;
 }
@@ -199,6 +200,7 @@ async function checkSessionInner(silent, opts) {
     }
     if (probe) probe.confirmed = true;
     const previousLicense = S.license;
+    const userSwitched = !!S.user && S.user !== me.json.username; // WEB244 8222058 适配：受限分支仍需换号判定（原变量已被清、引用即抛错）
     const isNewAuth = S.auth !== 'in' || S.user !== me.json.username;
     if (isNewAuth) clearAccountData();
     S.auth = 'in'; S.user = me.json.username; S.license = me.json;
@@ -248,7 +250,7 @@ async function checkSessionInner(silent, opts) {
   }
   if (me.status === 401 || me.status === 403) {
     const wasIn = S.auth === 'in';
-    S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear();
+    S.sessGen++; S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear(); // WEB244 8222058
     if (wasIn) {
       if (!o.noDied) {
         const handled = sessionDied('session');   // 交给统一「会话已结束」落点
@@ -360,10 +362,7 @@ async function doLogout() {
       // P1（2026-11-11）：/logout 请求加 8 秒竞速——旧代码 await api('/logout')
       // 最长约 60 秒（30 秒超时×2 次重试）才放行 showAuth；若请求在 Electron
       // 拦截层挂起，登录表单迟迟不出。8 秒内无回包即放行本地登出，不再等它。
-      const lo = await Promise.race([
-        api('/logout'),
-        new Promise((res) => setTimeout(() => res(null), 8000))
-      ]);
+      const lo = await api('/logout', { timeoutMs: 8000, retry: false }); // WEB244 8222058：到点真 abort、不在新会话下重试
       // 批A-W1-6：结果要查——失败也照常本地登出（既定口径），仅 console.warn 留痕、用户无感（DS 门一裁定 (a)）。
       // 判失败只认网络失败/HTTP 错误：/logout 成功回的是页面而非 JSON，不能以 json.ok 判成败（偏差 DEV-1，送门二验收）。
       if (!lo || lo.networkError || lo.status === 0 || lo.status >= 400) console.warn('退出登录请求未成功，已按本地退出处理。', lo && lo.status);
@@ -521,10 +520,11 @@ Views.login = function (root, extra) {
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
+  const savedAccount = SavedCred.load(); // WEB244 8222058：无条件读一次，旧记录里的密码当场洗掉
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;
   $('#li-save', root).checked = !!prefs0.saveCred;
-  if (prefs0.saveCred) { const sc = SavedCred.load(); if (sc) { $('#li-user', root).value = sc.u || ''; } }
+  if (prefs0.saveCred && savedAccount) $('#li-user', root).value = savedAccount.u || '';
   $('#loginForm', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('#li-btn', root); const err = $('#li-err', root); const fz = $('#li-freeze', root);
@@ -2397,6 +2397,8 @@ function wireSendSheet(view) {
 
 /* ================= 设备 ================= */
 Views.devices = async function (view, param, seq) {
+  const gen = S.sessGen; // WEB244 8222058：换账号后旧设备页回包整段作废
+  const stale = () => gen !== S.sessGen || (seq != null && seq !== renderSeq) || !view.isConnected;
   view.innerHTML = `<h1 class="pt">我的设备</h1><p class="psub">设备由站长分配或好友共享给您。在线设备可直接发起远程桌面、文件管理与远程终端。</p>
     <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button></div>
     <div id="devList"><div class="card"><div class="skel sk-h52"></div></div></div>
@@ -2408,12 +2410,12 @@ Views.devices = async function (view, param, seq) {
   // 共用服务端 5 秒缓存＋单飞的一条控制 WS；共享设备 id 缺失时由点按的
   // resolve 端点兜底。
   fetchNodeMap({ deferSlow: true }).then(() => {
-    if (seq !== renderSeq || S.route.name !== 'devices') return;   // DS P1-1：晚到回调世代校验——已离开设备页/已重渲即整段丢弃，不升级预热框
+    if (stale() || S.route.name !== 'devices') return;   // DS P1-1：晚到回调世代校验——已离开设备页/已重渲即整段丢弃，不升级预热框
     refreshDevRowIds(view);
     try { const last = localStorage.getItem('qfLastSessionDevice'); const id = last && nodeIdFor(last); if (id) upgradePreheat(id, 11); } catch (e) {}
   }).catch(() => {});
   const st = await api('/home/api/stats');
-  if (seq != null && seq !== renderSeq) return; // 扫表 S7：stats 在飞期间已切页/重渲，旧账号回填不得写 S.stats、不得画旧设备列表
+  if (stale()) return; // 扫表 S7：stats 在飞期间已切页/重渲，旧账号回填不得写 S.stats、不得画旧设备列表
   if (st.status === 200 && st.json && st.json.ok) S.stats = st.json;
   // X-07：stats 失败（非 200 / ok 假 / 网络失败）且无旧缓存可用时，画网络失败态，
   // 不得画「暂无设备」（失败与真空必须分开，否则用户会以为设备被删了去重装 agent）。
@@ -2428,7 +2430,7 @@ Views.devices = async function (view, param, seq) {
   try { QFStore.setDoc('devices', mine); QFStore._devicesAt = Date.now(); } catch (e) {}
   let shared = [];
   const fm = await api('/api/friends/me');
-  if (seq != null && seq !== renderSeq) return; // 扫表 S7：同上，共享列表回包亦然
+  if (stale()) return; // 扫表 S7：同上，共享列表回包亦然
   if (fm.status === 200 && fm.json) shared = (fm.json.sharesIn || []).map(s => ({ name: s.meshName || '共享设备组', os: '好友共享 · ' + ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'), group: s.owner || '', online: false, onlineUnknown: true })); // 批A-A2：档位判法对齐好友页与服务端词表 operate/view；X-07：共享行在线态未知，不得写死离线
   const box = $('#devList', view);
   const paint = (tab) => {
@@ -2684,6 +2686,8 @@ async function webLockConfirmSubmit() {
 
 async function initLockPanel(view, deviceName) {
   const body = $('#lockBody', view); if (!body) return;
+  const gen = S.sessGen; // WEB244 8222058
+  const stale = () => gen !== S.sessGen || !body.isConnected;
   let busy = false;
   // P3-05 R-10：暂停期横幅（GPT 三项定夺 §2.2 原文，一字不改）。插在 #lockCard
   // 层（#lockBody 之外），initLockPanel 重建 #lockBody 时不被洗掉；只作风险
@@ -2701,7 +2705,7 @@ async function initLockPanel(view, deviceName) {
     if (lb) lockCardTop.insertBefore(pauseNote, lb);
   }
   const nm = await fetchNodeMap();
-  if (!body.isConnected) return;
+  if (stale()) return;
   if (nm.lockStatus === 'needlogin') {
     body.innerHTML = `<div class="statebox"><b>登录状态已失效</b><p>${esc(nm.lockError)}</p></div>`;
     return;
@@ -2728,7 +2732,7 @@ async function initLockPanel(view, deviceName) {
     }
     if (!view.dataset.lockPartialRefetched) {
       view.dataset.lockPartialRefetched = '1';
-      setTimeout(() => { if (view.isConnected) { invalidateNodeMap(); initLockPanel(view, deviceName); } }, 5000);
+      setTimeout(() => { if (!stale()) { invalidateNodeMap(); initLockPanel(view, deviceName); } }, 5000);
     }
   } else {
     if (partialNote) partialNote.remove();
@@ -2768,13 +2772,14 @@ async function initLockPanel(view, deviceName) {
       if (!f.hidden) { const i = $('#lk-pw1', body); if (i) i.focus(); }
     };
     $('#lk-arm-go', body).onclick = async () => {
-      if (busy) return;
+      if (busy || stale()) return;
       const pw = $('#lk-pw1', body).value, pw2 = $('#lk-pw2', body).value;
       const bad = validateLockPw(pw);
       if (bad) { say(`<div class="note err my-10">${esc(bad)}</div>`); return; }
       if (pw !== pw2) { say('<div class="note err my-10">两次输入的密码不一致，请检查后重试。</div>'); return; }
       setBusy(true, '正在开启屏幕锁，请稍候…');
       const r = await lockApi('POST', '/enable', { id: dev.id, password: pw });
+      if (stale()) return;
       $('#lk-pw1', body).value = ''; $('#lk-pw2', body).value = '';
       if (r.json && r.json.ok) { toast('屏幕锁已开启。', 'ok'); refresh(); }
       else { setBusy(false); fail(r, '开启失败，请稍后再试。'); }
@@ -2808,7 +2813,7 @@ async function initLockPanel(view, deviceName) {
   // C 线：关锁走独立确认弹窗（定夺 §4.4），不再用“再次点击＋3.5 秒过期”。
   const offBtn = $('#lk-off', body);
   offBtn.onclick = () => {
-    if (busy) return;
+    if (busy || stale()) return;
     openWebLockConfirm(view, dev, deviceName);
   };
   $('#lk-reset-open', body).onclick = () => {
@@ -2816,7 +2821,7 @@ async function initLockPanel(view, deviceName) {
     if (!f.hidden) { const i = $('#lk-lp', body); if (i) i.focus(); }
   };
   $('#lk-reset-go', body).onclick = async () => {
-    if (busy) return;
+    if (busy || stale()) return;
     const lp = $('#lk-lp', body).value, np = $('#lk-np1', body).value, np2 = $('#lk-np2', body).value;
     if (!lp) { say('<div class="note err my-10">请输入登录密码。</div>'); return; }
     const bad = validateLockPw(np);
@@ -2824,6 +2829,7 @@ async function initLockPanel(view, deviceName) {
     if (np !== np2) { say('<div class="note err my-10">两次输入的密码不一致，请检查后重试。</div>'); return; }
     setBusy(true, '正在重设密码，请稍候…');
     const r = await lockApi('POST', '/reset', { id: dev.id, loginPassword: lp, newPassword: np });
+    if (stale()) return;
     ['#lk-lp', '#lk-np1', '#lk-np2'].forEach(s => { const i = $(s, body); if (i) i.value = ''; });
     if (r.json && r.json.ok) { toast('密码已重设，设备保持锁定状态。', 'ok'); refresh(); }
     else { setBusy(false); fail(r, '重设失败，请稍后再试。'); }
@@ -2834,6 +2840,8 @@ async function initLockPanel(view, deviceName) {
    opts: { fromName } 预选来源设备（远程会话上下文）。 */
 function mountFileSend(container, opts) {
   opts = opts || {};
+  const gen = S.sessGen; // WEB244 8222058
+  const stale = () => gen !== S.sessGen || !container.isConnected;
   container.innerHTML = `
     <div class="field"><label>选择文件（单文件上限 200 MB）</label><input type="file" class="fs-file filepick" id="fsFile"><label for="fsFile" class="btn sm ghost">选择文件</label><div class="hint fs-chosen">尚未选择文件</div></div>
     <div class="grid2">
@@ -2859,6 +2867,7 @@ function mountFileSend(container, opts) {
   let nm = null, sending = false;
   (async () => {
     nm = await fetchNodeMap();
+    if (stale()) return;
     const devs = (S.stats && S.stats.devices) || [];
     const usable = devs.filter(d => nm.byName.has(d.name));
     const optHtml = (list, ph) => (ph ? `<option value="">${ph}</option>` : '') + list.map(d => `<option value="${esc(nm.byName.get(d.name))}">${esc(d.name)}${d.online ? '' : '（离线，暂存待收）'}</option>`).join('');
@@ -2884,7 +2893,7 @@ function mountFileSend(container, opts) {
     }
   })();
   goBtn.onclick = async () => {
-    if (sending) return;
+    if (sending || stale()) return;
     const f = fileIn.files && fileIn.files[0];
     out.innerHTML = '';
     if (!f) { out.innerHTML = '<div class="note warn m-0">请先选择要发送的文件。</div>'; return; }
@@ -2893,6 +2902,7 @@ function mountFileSend(container, opts) {
     const toNode = toSel.value || (toOpt ? toOpt.value : '');
     if (!toNode) { out.innerHTML = '<div class="note warn m-0">请选择目标设备。</div>'; return; }
     if (fromSel.value && toNode === fromSel.value) { out.innerHTML = '<div class="note warn m-0">目标设备不能与来源设备相同，请选择另一台设备。</div>'; return; }
+    const fromNode = fromSel.value || undefined; // WEB244 8222058：发送前冻结来源，上传期间改选不串
     sending = true; goBtn.disabled = true; barWrap.hidden = false; bar.style.width = '0%';
     /* RC-08：新客户端一律走分片流（QF-STREAM-1）——本地算 SHA-256 → init →
        按服务端返回的 chunkSize 切分（File.slice 流式读，不整文件 base64）→
@@ -2902,12 +2912,13 @@ function mountFileSend(container, opts) {
     cancelBtn.onclick = () => { try { tf.cancel(); } catch (e) {} };
     try {
       note.textContent = t('files.hashing');
-      const r = await tf.upload(f, toNode, fromSel.value || undefined, (p) => {
+      const r = await tf.upload(f, toNode, fromNode, (p) => {
         bar.style.width = Math.round((p.sentBytes / Math.max(1, p.size)) * 100) + '%';
         if (p.state === 'interrupted') note.textContent = t('files.resume');
         else if (p.state === 'uploading') note.textContent = t('files.uploading', { r: p.received, n: p.totalChunks });
         else if (p.state === 'committing') note.textContent = t('files.checking');
       });
+      if (stale()) { sending = false; goBtn.disabled = false; cancelBtn.hidden = true; return; }
       bar.style.width = '100%';
       if (r.ok) {
         const toName = (nm && nm.byId.get(toNode)) || '目标设备';
@@ -3885,11 +3896,13 @@ function chatResetAll() {
   if (typeof qfChatTokenReset === 'function') qfChatTokenReset();
 }
 function chLeaveConversation() {
+  const draftInput = chEl('chInput'); // WEB244 8222058：离开即存草稿并清空，防串到下一会话
+  if (CH.currentWith && draftInput) { clearTimeout(draftInput._qfDraftTimer); chSaveDraft(CH.currentWith, draftInput.value); }
   CH.currentWith = '';
   const title = chEl('chWith'); if (title) title.textContent = '选择左侧联系人开始聊天';
   const box = chEl('chMsgs');
   if (box) box.innerHTML = '<div class="statebox"><b>尚未选择会话</b><p>从左侧列表选择联系人即可查看对话。</p></div>';
-  const input = chEl('chInput'); if (input) { input.disabled = true; input.placeholder = '输入消息…'; }
+  const input = chEl('chInput'); if (input) { input.value = ''; input.disabled = true; input.placeholder = '输入消息…'; }
   const send = chEl('chSend'); if (send) send.disabled = true;
   if (CHV && CHV.hooks && CHV.hooks.markActive) CHV.hooks.markActive('');
 }
@@ -3940,7 +3953,7 @@ async function chSendMessage() {
     CH.lastOutSeq[target] = Math.max(CH.lastOutSeq[target] || 0, Number(r.seq) || 0);
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
-  } catch (e) { toast(e.message, 'err'); /* F-04：发送失败时文本保留在输入框内，不丢失。 */ }
+  } catch (e) { if (gen0 === CH.gen) toast(e.message, 'err'); /* WEB244 8222058＋F-04：发送失败时文本保留在输入框内，不丢失。 */ }
   finally { if (gen0 === CH.gen && CH.sendBusyFor === target) CH.sendBusyFor = ''; }
 }
 async function chRecallMessage(msgId) {
@@ -5129,10 +5142,12 @@ Views.orders = async function (view, param, seq) {
    - /points/api/welfare：offers 项为 {plan,planName,cost}（文档写作 points，
      实测为 cost）；records 为扣分台账项 {at,kind,delta,balance,note}。 */
 Views.points = async function (view) {
+  const gen = S.sessGen; // WEB244 8222058
   view.innerHTML = `<h1 class="pt">积分与福利中心</h1><p class="psub">积分由服务器计时，每日上限 10 分，账号与设备任一达到上限当日不再计分。</p>
     <div id="ptsBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
   const box = $('#ptsBody', view);
-  const [r, wr, kr] = [await api('/points/api/me'), await api('/points/api/welfare'), await api('/license/api/mykeys')];
+  const [r, wr, kr] = await Promise.all([api('/points/api/me'), api('/points/api/welfare'), api('/license/api/mykeys')]);
+  if (gen !== S.sessGen || !box.isConnected) return;
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看积分与福利。', false); return; }
   if (r.status !== 200 || !r.json || !r.json.ok) { box.innerHTML = stateBox('积分服务暂时不可用', '请稍后重新加载。', true); bindRetry(box, () => Views.points(view)); return; }
   const j = r.json; if (j.points != null) S.points = j;
@@ -5366,6 +5381,8 @@ function slotMaxText(slots, key) {
 }
 /* ================= 我的（我的账户） ================= */
 Views.profile = async function (view) {
+  const gen = S.sessGen; // WEB244 8222058
+  const stale = () => gen !== S.sessGen || !view.isConnected;
   const lic = S.license || {};
   /* F-W4 返工（C §2.4，按安卓 license_section 同款）：状态 chip／有效期／席位合计；机器码／许可 ID／最后校验／硬件指纹／排障日志进折叠区，缺失字段显示 —，不编假数字 */
   const licExpiryMs = lic.keyExpiresMs || lic.trialExpiresMs || null;
@@ -5445,7 +5462,9 @@ Views.profile = async function (view) {
     catch (e) { try { if (out) out.innerHTML = `<div class="note err">${esc(PROFILE_BUSY_TEXT)}</div>`; } catch (e2) {} return false; }
   };
   const submitProfileFieldInner = async (payload, out, kind) => {
+    if (stale()) return;
     const r = await api('/profile/mod/submit', { method: 'POST', json: payload });
+    if (stale()) return;
     if (r.status === 200 && r.json && r.json.ok) {
       if (r.json.applied) {
         out.innerHTML = `<div class="note ok">${kind === 'nickname' ? (payload.nickname ? '昵称已保存。' : '昵称已清除。') : (payload.avatar ? '头像已更新。' : '头像已删除。')}</div>`;
@@ -5888,6 +5907,7 @@ window.__qf = { toast, navigate, setDrawer: (o) => setDrawer(o), state: () => ({
 
 /* ================= 启动 ================= */
 (function boot() {
+  SavedCred.load(); // WEB244 8222058：启动即洗掉旧版落盘密码
   /* W-05：注册晚绑定钩子（早层经 QFHooks 调应用壳函数，见 qf-schema.js）。 */
   QFHooks.toast = toast; QFHooks.showShell = showShell; QFHooks.showAuth = showAuth;
   QFHooks.sessionDied = sessionDied; QFHooks.forceGate = forceGate; QFHooks.doLogout = doLogout;
