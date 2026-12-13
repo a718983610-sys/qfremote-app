@@ -3,7 +3,7 @@ on:
   push:
     branches: ['3.0', 'ci/parent-integration10-20261213']
   pull_request:
-    branches: ['3.0', 'ci/parent-integration10-20261213']
+    branches: ['main', '3.0', 'ci/parent-integration10-20261213']
   workflow_dispatch:
 permissions:
   contents: read
