@@ -4,7 +4,7 @@
  * ================================================================
  * 用法：node test/run-all.js（或 npm test）
  * 顺序跑 windows/test 下全部 *-test.js（除自身），每个子进程单独跑、
- * 退出码 0=通过；汇总打印 PASS/FAIL/SKIP 三列并以失败数作退出码。
+ * 开发模式可跳过缺前置的套件；--release 要求套件齐全、全部通过、无 SKIP。
  * SKIP：需 Electron 的测试（watchdog-test、autologin-page-test）在
  * 沙箱（无 electron 模块）下跳过，记 SKIP 不记 FAIL——它们在 L7 的
  * Wine/真机窗口跑。logout-test 旧 console-skin/custom.js 缺口已于
@@ -22,16 +22,17 @@ const SKIP_WITH_REASON = {};
 // 慢测试单独放宽超时：release-gate-test.js（L2 的 RC-06 发版门回归，
 // 含多次 makensis 编译＋全量 gate，需数分钟；默认 120 秒会被杀成 exit=null）。
 const SLOW_TIMEOUT_MS = { 'release-gate-test.js': 600000 };
-// release-gate 需 v4 真实产物＋makensis＋7z（发版机环境）；缺任一记
-// SKIP 并注明，不记 FAIL——产物在位时照常全跑（直跑该测试仍如实 FAIL）。
-const os = require('os');
+// release-gate 需同候选收据、真实产物、makensis 和 7z；缺任一记
+// SKIP 并注明；发布模式因此返回非零。
+const strict = process.argv.includes('--release');
+if (process.argv.slice(2).some(x => x !== '--release')) throw Error('unknown runner option');
+const root = path.resolve(DIR, '..', '..');
 function releaseGateMissing() {
-  const { spawnSync: sp } = require('child_process');
-  const v4 = path.join(os.homedir(), 'workspace', 'qfremote', 'local-agent', 'testpkg-3.0.0-r15-rework-v4');
   const miss = [];
-  if (!fs.existsSync(path.join(v4, 'QFRemote-Setup-v3.0.0-r15-rework-v4.exe'))) miss.push('v4产物');
-  if (sp('makensis', ['-VERSION'], { encoding: 'utf8' }).error) miss.push('makensis');
-  if (sp('7z', ['i'], { encoding: 'utf8' }).error) miss.push('7z');
+  try { require('./candidate-inputs').inputs(root); } catch (e) { miss.push(e.message); }
+  for (const [tool, args] of [['makensis',['-VERSION']], ['7z',['i']]]) {
+    if (spawnSync(tool, args, { encoding: 'utf8',timeout:10000 }).status !== 0) miss.push(tool);
+  }
   return miss;
 }
 
@@ -50,6 +51,11 @@ const files = fs.readdirSync(DIR)
 
 const rows = [];
 let pass = 0, fail = 0, skip = 0;
+if (strict) {
+  for (const name of [...ELECTRON_TESTS, 'release-gate-test.js']) {
+    if (!files.includes(name)) { rows.push({file:name,status:'FAIL',note:'required suite absent'}); fail++; }
+  }
+}
 for (const file of files) {
   if (ELECTRON_TESTS.has(file) && !electronAvailable) {
     rows.push({ file, status: 'SKIP', note: '需 Electron（沙箱无 electron 模块，L7 Wine/真机窗口跑）' });
@@ -80,4 +86,7 @@ for (const file of files) {
 
 console.log('windows tests: PASS=' + pass + ' FAIL=' + fail + ' SKIP=' + skip);
 for (const row of rows) console.log('  ' + row.status + ' ' + row.file + (row.note ? ' — ' + row.note : ''));
-process.exit(fail ? 1 : 0);
+const ok = fail === 0 && (!strict || (files.length > 0 && skip === 0));
+const result = { mode:strict?'release':'developer', pass, fail, skip, ok, suites:rows };
+if (process.env.QFR_WINDOWS_TEST_REPORT) fs.writeFileSync(process.env.QFR_WINDOWS_TEST_REPORT, JSON.stringify(result,null,2)+'\n');
+process.exit(ok ? 0 : 1);

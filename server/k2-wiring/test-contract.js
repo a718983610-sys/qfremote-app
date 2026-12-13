@@ -296,3 +296,24 @@ test('conversation channel is bound at creation and cannot be changed by message
   assert.equal(result.ok, true); assert.equal(result.entitlement.channel, 'software');
   assert.equal(Object.hasOwn(result.entitlement, 'pro'), false);
 });
+
+test('provider outage retains the ordinary human ticket path and persists it locally', async t => {
+  const f = fixture(t, { fetchImpl: async () => { throw new Error('isolated provider outage'); } });
+  f.paid();
+  const { sessionId } = await f.wiring.openSession(f.alice, { channel: 'web' });
+  const send = text => f.wiring.reply(f.alice, { sessionId, text });
+  const down = await send(QUESTION);
+  assert.equal(down.source, 'support');
+  const attempts = f.calls.length;
+  assert.equal(attempts, 2);
+  let handoff = await send('转人工 帮忙核对测试问题');
+  if (handoff.messages[0].kind === 'handoff-guide') handoff = await send('转人工 帮忙核对测试问题');
+  assert.equal(handoff.messages[0].kind, 'handoff-done');
+  const id = handoff.messages[0].ticketId;
+  assert.ok(id);
+  f.restart();
+  const after = await f.wiring.reply(f.alice, { sessionId, text: '补充测试说明' });
+  assert.equal(after.messages[0].kind, 'ticket-note');
+  assert.equal(after.messages[0].ticketId, id);
+  assert.equal(f.calls.length, attempts);
+});

@@ -1,7 +1,6 @@
 # app.js 拆分路线（S-072，C-3 线）
 
-> 现状：`server/webapp/app-9277ca2a.js` 5620 行经典脚本（hash bundle 名随内容变，
-> 见 `tests/ASSETS.json`）。本路线不做一次性全量 ES modules 转换——经典脚本＋
+> 2026-12-13 基线：在提交 `b60e357913e6c6154b052836ba65f6bf611949ad`，`server/webapp/app-5cbd8ad5.js` 为 410,727 字节、5,969 行（以 LF 计）。实际入口取同目录 `ASSETS.json`，不以文档里的历史文件名定位。本路线不做一次性全量 ES modules 转换——经典脚本＋
 > hash 命名＋`lint-no-cycles`＋`split-smoke.spec.mjs`（4 脚本按序加载）四重约束下，
 > 全转会破门禁。做法：先理职责、定模块契约，首批纯逻辑模块先落 `qf-schema.js`／
 > `qf-runtime.js`（可单测），业务模块按提取顺序逐个抽出，每抽一个即补测试、即跑门禁。
@@ -57,3 +56,6 @@
 5. 不碰的线：`chat.html`／`crypto-core.js`／`package.json` 已有其他线修改；
    `server/friends/chat/chat-server.js` 与 `chat-client.js` 的聊天事件流改动归 C-3，
    C-4 的 S-084/085/086 须在本线改动落地后重读再动手。
+
+### F17：下一次抽取的边界与验收
+首次仅抽不依赖宿主、账户、DOM 或网络的纯格式化函数；先列调用点和静态依赖，保留原输出契约并用合法输入的金样前后对照。不要用这次 UI 补丁顺带切开会话、权限或聊天状态。每次记录 app 主文件和全部入口文件字节数、脚本顺序、无循环依赖结果、桌面与移动浏览器回归；主文件变小不代表总下载量变小。本次只校正文档，不把拆分记为已实施。

@@ -8,6 +8,8 @@ import re
 import sys
 import zipfile
 
+from check_apple_version import ROOT, verify
+
 ipa, output = map(Path, sys.argv[1:3])
 blob = ipa.read_bytes()
 with zipfile.ZipFile(ipa) as z:
@@ -33,6 +35,9 @@ with zipfile.ZipFile(ipa) as z:
     for key in ("CFBundleShortVersionString", "CFBundleVersion", "MinimumOSVersion"):
         if not isinstance(p.get(key), str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", p[key]):
             raise ValueError(f"missing or malformed product field: {key}")
+expected = verify(ROOT)
+if (p["CFBundleShortVersionString"], p["CFBundleVersion"]) != expected:
+    raise ValueError(f"IPA version/build does not match this source checkout: expected {expected}")
 output.mkdir(parents=True, exist_ok=True)
 field_map = {
     "plistPath": plist_path, "versionKey": "CFBundleShortVersionString", "minimumSystemKey": "MinimumOSVersion",

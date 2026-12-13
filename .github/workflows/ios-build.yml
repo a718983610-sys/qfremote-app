@@ -2,6 +2,7 @@ name: Apple P0 unsigned build
 on:
   push:
     branches: [ci/apple-iphone-scaffold]
+  workflow_call:
   workflow_dispatch:
 
 permissions:

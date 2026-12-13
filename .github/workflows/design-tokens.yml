@@ -10,6 +10,7 @@ name: 设计令牌校验（S-132）
 #   6) 网页端哈希产物零字面量色值（server/webapp/tests/lint-no-colors.mjs）。
 # 任一项失败即阻塞合并。
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main, lea-local-agent]

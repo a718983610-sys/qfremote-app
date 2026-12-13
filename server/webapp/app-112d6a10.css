@@ -898,3 +898,12 @@ table th:first-child,table td:first-child{white-space:normal}
 .profile-head{gap:var(--sp-3)}
 .cht-read{white-space:normal;text-align:right}
 }
+
+/* Adapt drawer header stacking to the 3.0 theme. */
+@media (max-width:760px){
+ body.drawer-open .top{z-index:calc(var(--z-drawer) + 1);background:linear-gradient(to right,transparent min(300px,84vw),var(--chrome-bg) min(300px,84vw));pointer-events:none}
+ body.drawer-open .top #burgerBtn{pointer-events:auto}
+ body.drawer-open .top .search{visibility:hidden}
+ body.drawer-open .drawer .brand{margin-inline-start:56px}
+}
+.drawer .drawer-close{align-self:flex-end;min-height:44px;min-width:44px}

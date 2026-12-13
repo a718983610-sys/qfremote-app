@@ -1,7 +1,30 @@
 # 官网 17 图位登记（2026-12-13 补拍轮）
 
-已入位 17/17：H-01、H-02、H-03、H-04、H-05、F-01、F-02、F-03、T-01、T-02、T-03、T-04、T-05、T-06、T-07、T-08、D-01。
-图在 assets/shots/，图注标明示例数据 / staging。
+## 当前状态（集成 10 候选，不是生产）
+
+- 物理图位 **17/17**，来源分类 **17/17**；这三个数字不得混用：已入位、来源可区分、正式实拍独立签认。后一项在本候选登记中 **0/17 有凭**。
+- 2 张为真实 Android 应用在模拟器上的截图，不是真机或会话成功回执；另有 1 张三图拼图，不是同一时刻的三端合照。其他 14 张为隔离渲染、示例数据或示例桥。
+- 无正式签认不代表图像损坏，也不把候选预览图移除。新证据先登记版本、设备、环境、时间及原始来源，再单列独立签认。
+
+| 图位 | 实际文件 | 来源分类 | 正式实拍签认 |
+|---|---|---|---|
+| D-01 | [D-01-windows-update.png](assets/shots/D-01-windows-update.png) | Windows 界面示例 | 未见 |
+| F-01 | [F-01-web-session-send.png](assets/shots/F-01-web-session-send.png) | 网页 staging 会话 | 未见 |
+| F-02 | [F-02-web-files.png](assets/shots/F-02-web-files.png) | 网页 staging 示例 | 未见 |
+| F-03 | [F-03-multi-platform.png](assets/shots/F-03-multi-platform.png) | 三张渲染拼图 | 未见 |
+| H-01 | [H-01-web-session.png](assets/shots/H-01-web-session.png) | 网页 staging 会话 | 未见 |
+| H-02 | [H-02-windows-devices.png](assets/shots/H-02-windows-devices.png) | Windows 界面示例 | 未见 |
+| H-03 | [H-03-android-login.png](assets/shots/H-03-android-login.png) | Android 模拟器 | 未见 |
+| H-04 | [H-04-web-dashboard.png](assets/shots/H-04-web-dashboard.png) | 网页 staging 示例 | 未见 |
+| H-05 | [H-05-web-files.png](assets/shots/H-05-web-files.png) | 网页 staging 示例 | 未见 |
+| T-01 | [T-01-web-session.png](assets/shots/T-01-web-session.png) | 网页 staging 会话 | 未见 |
+| T-02 | [T-02-web-local-agent.png](assets/shots/T-02-web-local-agent.png) | 网页助手示例桥 | 未见 |
+| T-03 | [T-03-web-apikeys.png](assets/shots/T-03-web-apikeys.png) | 网页脱敏示例 | 未见 |
+| T-04 | [T-04-windows-update-recovery.png](assets/shots/T-04-windows-update-recovery.png) | Windows 界面示例 | 未见 |
+| T-05 | [T-05-web-terminal.png](assets/shots/T-05-web-terminal.png) | 网页 staging 会话 | 未见 |
+| T-06 | [T-06-windows-devices-dark.png](assets/shots/T-06-windows-devices-dark.png) | Windows 界面示例 | 未见 |
+| T-07 | [T-07-android-dark.png](assets/shots/T-07-android-dark.png) | Android 模拟器 | 未见 |
+| T-08 | [T-08-web-devices.png](assets/shots/T-08-web-devices.png) | 网页 staging 示例 | 未见 |
 
 ## 路线与口径（不许假图顶替）
 
@@ -21,4 +44,6 @@
 - server/webapp/session-*.css：会话背板/帧 z-index 0/1 低于壳层（侧栏 50/顶栏 60000/底栏 50000），桌面宽会话画面被侧栏顶栏遮挡；改为背板 61000/帧 62000（仍低于会话层 80000 浮层）。已跑 bump-version 改 hash 名（session-a446f203.css）并同步 ASSETS.json/index.html。
 - 同文件两处注释内 `--surface-*/`、`--ease-*/` 的 `*/` 提前终止注释，吞掉紧随的 `--glass-bg` 等声明（顶栏/底栏玻璃底透明、黑字压黑底不可见）；已改注释写法恢复。
 
-- 2026-12-13 04:26 CST 手动触发 android-shots（run 49022221923）失败：工作流引用缺失脚本 .github/scripts/fetch-prod-apk.sh（exit 127），未进模拟器。H-03/T-07 仍待修工作流或真机补拍，图位维持 15/17。
+## 历史记录（不计入当前汇总）
+
+- 2026-12-13 04:26 CST 手动触发 android-shots（run 49022221923）失败：工作流引用缺失脚本 .github/scripts/fetch-prod-apk.sh（exit 127），未进模拟器。H-03/T-07 仍待修工作流或真机补拍，该次运行后图位为 15/17；随后 Android 模拟器的两张 UI 图入位，汇总见上。

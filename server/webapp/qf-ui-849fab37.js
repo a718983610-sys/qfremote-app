@@ -271,6 +271,7 @@ function renderNavs() {
     `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button></div>` +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
   $('#drawer').innerHTML =
+    '<button type="button" class="btn grey drawer-close" data-close-drawer>关闭菜单</button>' +
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
@@ -295,6 +296,8 @@ function renderNavs() {
   document.querySelectorAll('#drawer a[href]').forEach(a => {
     a.addEventListener('click', () => setDrawer(false));
   });
+  const _closeDrawerBtn = document.querySelector('#drawer [data-close-drawer]');
+  if (_closeDrawerBtn) _closeDrawerBtn.onclick = () => setDrawer(false);
   _restoreNavState(_keepNav);   // WEB244 7246e0d P3-4
 }
 

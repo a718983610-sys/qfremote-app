@@ -50,11 +50,18 @@ dismiss_anr() {
   fi
 }
 
-shot() { dismiss_anr; "$ADB" exec-out screencap -p > "shots/$1" 2>/dev/null; echo "shot $1 ($(wc -c < "shots/$1") bytes)"; }
+check_foreground() {
+  local shot_name="$1" log="shots/${1%.png}-foreground.txt"
+  "$ADB" shell dumpsys activity activities | python3 android-app/tool/check-foreground.py "$PKG" > "$log" || {
+    echo "NOT_CAPTURED: $shot_name ($(cat "$log"))" >&2
+    return 1
+  }
+}
+shot() { dismiss_anr; case "$1" in 03-*|04-*|05-*) check_foreground "$1";; esac; "$ADB" exec-out screencap -p > "shots/$1" 2>/dev/null; echo "shot $1 ($(wc -c < "shots/$1") bytes)"; }
 ctl() { curl -fsS "http://127.0.0.1:8791/ctl/$1" > /dev/null; }
 launch() {
   "$ADB" shell am force-stop $PKG > /dev/null 2>&1
-  "$ADB" shell am start -n $PKG/$PKG.MainActivity >> shots/launch.txt 2>&1
+  "$ADB" shell am start -W -n "$PKG/$PKG.MainActivity" >> shots/launch.txt 2>&1
 }
 seed_prefs() {
   "$ADB" shell am force-stop $PKG > /dev/null 2>&1
@@ -77,15 +84,19 @@ PENDING_XML='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
 </map>'
 
 echo "=== P1 正式包：启动画面 + 真实控制台登录页（不登录） ==="
-PROD_APK=$(ls prod/*.apk 2>/dev/null | head -1)
+shopt -s nullglob
+prod_apks=(prod/*.apk)
+[[ ${#prod_apks[@]} -eq 1 ]] || { echo 'expected exactly one selected APK' >&2; exit 1; }
+PROD_APK="${prod_apks[0]}"
+sha256sum "$PROD_APK" android-app/build/app/outputs/flutter-apk/app-debug.apk > shots/input-apks.sha256
 echo "prod apk: $PROD_APK"
-"$ADB" install -r "$PROD_APK" || FAIL=1
+"$ADB" install -r "$PROD_APK"
 launch; dismiss_anr; sleep 1; shot 01-splash.png
 sleep 12; shot 02-console-login.png
 "$ADB" uninstall $PKG > /dev/null 2>&1
 
 echo "=== P2 测试包：会话断线看护（应自动点 1 次并恢复） ==="
-"$ADB" install -r android-app/build/app/outputs/flutter-apk/app-debug.apk || FAIL=1
+"$ADB" install -r android-app/build/app/outputs/flutter-apk/app-debug.apk
 ctl fake-off; ctl session
 "$ADB" logcat -c > /dev/null 2>&1
 launch; sleep 4; shot 03-session-disconnected.png

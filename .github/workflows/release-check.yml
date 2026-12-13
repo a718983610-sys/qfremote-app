@@ -1,0 +1,81 @@
+name: Candidate verification
+on:
+  push:
+    branches: ['3.0', 'ci/parent-integration10-20261213']
+  pull_request:
+    branches: ['3.0', 'ci/parent-integration10-20261213']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - run: node windows/test/theme-catalog-test.js
+      - name: Verify externally pinned isolated Windows acceptance evidence (no installer execution)
+        run: python tools/release/windows_receipt_gate.py
+        env:
+          QFR_WINDOWS_ACCEPTANCE_JSON: ${{ vars.QFR_WINDOWS_ACCEPTANCE_JSON }}
+          QFR_WINDOWS_ACCEPTANCE_PIN: ${{ vars.QFR_WINDOWS_ACCEPTANCE_PIN }}
+  android:
+    uses: ./.github/workflows/android-apk-unsigned.yml
+  apple:
+    uses: ./.github/workflows/ios-build.yml
+  contract:
+    uses: ./.github/workflows/design-tokens.yml
+  web_server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24.24.0', package-manager-cache: false}
+      - working-directory: server/webapp/tests
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false && npm test
+      - run: node server/ext/test-make-release-json.js
+      - run: python3 tests/membership-comparison-pages.py
+      - name: Install pinned browser harness for release smoke
+        run: |
+          python3 -m venv "$RUNNER_TEMP/web-smoke-venv"
+          "$RUNNER_TEMP/web-smoke-venv/bin/python" -m pip install playwright==1.62.0
+          "$RUNNER_TEMP/web-smoke-venv/bin/python" -m playwright install --with-deps chromium
+      - name: Exercise offline web release surfaces (no account, no live services)
+        run: '"$RUNNER_TEMP/web-smoke-venv/bin/python" server/webapp/tests/web-release-smoke.py --out "$RUNNER_TEMP/web-release-smoke"'
+      - name: Retain release smoke results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-release-smoke
+          if-no-files-found: error
+  website:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - run: python3 tools/release/check_website.py
+      - run: python3 qa/audit-20261213/check-site-shot-ledger.py
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - run: python3 tools/release/test_candidate_gate.py
+      - run: node tools/check-release-version.js
+      - run: python3 AppleApp/Distribution/check_apple_version.py
+  candidate:
+    name: candidate-matrix
+    if: ${{ always() }}
+    needs: [windows, android, apple, web_server, contract, website, version]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - run: python3 tools/release/candidate_gate.py
+        env:
+          CANDIDATE_NEEDS: ${{ toJSON(needs) }}
