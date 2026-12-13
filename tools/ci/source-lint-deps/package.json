@@ -1,0 +1,8 @@
+{
+  "name": "qfr-candidate-source-lint",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "acorn": "8.19.2"
+  }
+}

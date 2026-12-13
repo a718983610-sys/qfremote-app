@@ -336,7 +336,6 @@ const BanLock = {
     this.reason = 'api';
     this.data = ban || null;
     try { QFHooks.teardownSession(true); } catch (e) {}
-    try { closeModal(); } catch (e) {}
     try { if (QFHooks.closeAllModals) QFHooks.closeAllModals(); } catch (e) {}   // WEB244 e5d8f54 M02 锁定清全部弹窗层
     try { if (QFHooks.resetNavOverlays) QFHooks.resetNavOverlays(); } catch (e) {}   // D02 锁定转换复位导航浮层
     try { QFHooks.chatResetAll(); } catch (e) { /* 聊天模块异常不得阻断呈现 */ }
@@ -350,7 +349,7 @@ const BanLock = {
     this.stopTimer();
     this.state = 'expired';
     this.reason = (reason === 'locked') ? 'locked' : 'died';
-    S.auth = 'out'; S.user = null; S.displayName = ''; S.stats = null; S.license = null; S.points = null; S.isAdmin = false; try { clearMyProfile(); closeModal(); badgeEpoch++; setFriendBadge(-1); } catch (e) {} // DS-R24 B3
+    S.auth = 'out'; S.user = null; S.displayName = ''; S.stats = null; S.license = null; S.points = null; S.isAdmin = false; try { if (QFHooks.clearIdentityUi) QFHooks.clearIdentityUi(); } catch (e) {} // DS-R24 B3
     try { Cache.clear(); } catch (e) {}
     try { QFHooks.invalidateNodeMap(); } catch (e) {} // W1-2：会话结束即清设备映射缓存，防换账号残留上一账号设备清单
     try { if (QFHooks.closeAllModals) QFHooks.closeAllModals(); } catch (e) {}   // M02 会话结束清全部弹窗层
@@ -395,7 +394,7 @@ const BanLock = {
           const od = this.data || {};
           const changed = (!!od.permanent !== !!nb.permanent) || (String(od.endsAt || '') !== String(nb.endsAt || ''));
           this.data = nb;
-          if (manual && !changed) { try { QFHooks.toast('账号仍处于封禁状态。', 'warn'); } catch (e) {} }
+          if (manual && !changed) { try { QFHooks.toast(t('account.banned'), 'warn'); } catch (e) {} }
           if (manual || changed) this.paint();
           return;
         }
@@ -408,9 +407,9 @@ const BanLock = {
         if (ok && S.auth === 'in') {
           location.hash = '#home';
           QFHooks.showShell();
-          try { QFHooks.toast('账号状态已恢复正常，欢迎回来。', 'ok'); } catch (e) {}
+          try { QFHooks.toast(t('account.restored'), 'ok'); } catch (e) {}
         } else {
-          QFHooks.showAuth('login', { notice: '请重新登录。' });
+          QFHooks.showAuth('login', { notice: t('account.signInAgain') });
         }
         return;
       }
@@ -418,9 +417,9 @@ const BanLock = {
         this.toExpired('locked');
         return;
       }
-      if (manual) { try { QFHooks.toast('暂时无法确认账号状态，请稍后再试。', 'warn'); } catch (e) {} }
+      if (manual) { try { QFHooks.toast(t('account.checkLater'), 'warn'); } catch (e) {} }
     } catch (e) {
-      if (manual) { try { QFHooks.toast('暂时无法确认账号状态，请稍后再试。', 'warn'); } catch (e2) {} }
+      if (manual) { try { QFHooks.toast(t('account.checkLater'), 'warn'); } catch (e2) {} }
     } finally {
       if (gen === S.sessGen) this.flight = false;
     }
@@ -466,15 +465,15 @@ const BanLock = {
       }
       let title, body;
       if (st === 'expired') {
-        title = '登录状态已结束';
+        title = t('account.sessionEnded');
         body = (this.reason === 'locked')
           ? '本账号的登录状态已被服务器结束。如您的账号处于封禁状态，重新登录后将显示封禁原因与申诉入口。'
-          : '当前登录状态已失效，请重新登录后继续使用。';
+          : t('account.expired');
       } else {
-        title = '账号已被封禁';
-        if (isPerm) body = '您的账号已被永久封禁，当前无法使用本控制台的各项功能。';
+        title = t('account.banTitle');
+        if (isPerm) body = t('account.banPermanent');
         else if (endsText) body = '您的账号已被封禁，预计于 ' + endsText + ' 解除，当前无法使用本控制台的各项功能。';
-        else body = '您的账号当前处于封禁状态，暂时无法使用本控制台的各项功能。';
+        else body = t('account.banGeneric');
         body += '如您认为该处理存在疑问，可提交申诉或联系智能客服。';
       }
 
@@ -535,7 +534,7 @@ const BanLock = {
         // P1-4e（2026-11-11）：exit() 万一抛错也不得吞掉表单——先清锁，
         // 无论成败都出登录表单。
         try { self.exit(); } catch (e) {}
-        QFHooks.showAuth('login', { notice: '请重新登录。' });
+        QFHooks.showAuth('login', { notice: t('account.signInAgain') });
       });
     } catch (e) {
       root.innerHTML = '<div class="authwrap"><div class="auth">'
@@ -656,6 +655,28 @@ setInterval(() => { if (S.auth === 'in' && !BanLock.active()) checkSession(true)
  * 旧代码的硬编码中文保持原样（ grandfathered，基线见 tests/i18n-baseline.json，
  * lint 只许新代码零新增）。en 包拉取失败时回落中文，不报 key。 */
 const QF_I18N_ZH = {
+  'account.banned': '账号仍处于封禁状态。',
+  'account.restored': '账号状态已恢复正常，欢迎回来。',
+  'account.signInAgain': '请重新登录。',
+  'account.checkLater': '暂时无法确认账号状态，请稍后再试。',
+  'account.sessionEnded': '登录状态已结束',
+  'account.expired': '当前登录状态已失效，请重新登录后继续使用。',
+  'account.banTitle': '账号已被封禁',
+  'account.banPermanent': '您的账号已被永久封禁，当前无法使用本控制台的各项功能。',
+  'account.banGeneric': '您的账号当前处于封禁状态，暂时无法使用本控制台的各项功能。',
+  'service.ok': '服务正常',
+  'service.unknown': '服务状态未知',
+  'service.bad': '服务异常',
+  'service.offline': '网络已断开',
+  'modal.dismiss': '知道了',
+  'modal.failure': '操作未完成，请核对后重试。',
+  'modal.cancel': '取消',
+  'modal.confirm': '确认',
+  'net.timeout': '请求超时',
+  'net.unavailable': '网络暂时不可用',
+  'menu.close': '关闭主菜单',
+  'menu.open': '打开主菜单',
+
   'reconnect.attempt': '连接中断，正在重连（第 {n} 次 / 共 {max} 次）',
   'reconnect.cancel': '取消重连',
   'reconnect.restored': '已恢复连接',

@@ -40,7 +40,7 @@ function toast(msg, type) {
 let svcStateKind = 'unknown';
 function paintSvcState() {
   const el = $('#svcState'); if (!el) return;
-  const map = { ok: ['服务正常', ''], unknown: ['服务状态未知', ' unknown'], bad: ['服务异常', ' bad'], offline: ['网络已断开', ' bad'] };
+  const map = { ok: [t('service.ok'), ''], unknown: [t('service.unknown'), ' unknown'], bad: [t('service.bad'), ' bad'], offline: [t('service.offline'), ' bad'] };
   const m = map[svcStateKind] || map.unknown;
   el.className = 'online' + m[1];
   el.setAttribute('aria-label', m[0]);
@@ -74,7 +74,7 @@ function showModal(title, bodyHtml, buttons) {
   const inst = { id, mask, trigger, busy: false };
   _modalStack.push(inst);
   const ops = $('.mops', mask);
-  (buttons || [{ label: '知道了' }]).forEach(b => {
+  (buttons || [{ label: t('modal.dismiss') }]).forEach(b => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn' + (b.danger ? ' danger solid' : (b.primary ? '' : ' grey')); btn.textContent = b.label;
@@ -91,7 +91,7 @@ function showModal(title, bodyHtml, buttons) {
         if (r === false) keep = true;
       } catch (e) {
         keep = true;
-        toast('操作未完成，请核对后重试。', 'err');
+        toast(t('modal.failure'), 'err');
       } finally {
         inst.busy = false;
         if (mask.isConnected) {
@@ -146,7 +146,7 @@ function confirmModal(title, text, okLabel, onOk, onCancel) {
   /* D-02（2026-11-15 深审阻断）：弹窗最终确认按钮取消通用 primary，改危险确认样式（实心红底浅色字）；页面入口仍保持非实心 danger，只有最终确认态加重。 */
   const gen = (typeof S !== 'undefined' && S) ? S.sessGen : null;
   const live = () => gen == null || (typeof S !== 'undefined' && S && gen === S.sessGen);
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消', onClick: () => { if (live() && onCancel) return onCancel(); } }, { label: okLabel || '确认', danger: true, onClick: () => { if (live() && onOk) return onOk(); } }]);
+  showModal(title, `<p>${esc(text)}</p>`, [{ label: t('modal.cancel'), onClick: () => { if (live() && onCancel) return onCancel(); } }, { label: okLabel || t('modal.confirm'), danger: true, onClick: () => { if (live() && onOk) return onOk(); } }]);
 }
 function bindRetry(container, fn) { const b = $('[data-retry]', container); if (b) b.onclick = fn; }
 /* C §2.1 空状态证据模块：只用真实已有数据——最近会话设备（localStorage qfLastSessionDevice）、
@@ -166,7 +166,7 @@ function deviceEmptyHtml(title, sub) {
 }
 function netFail(container, retryFn, r) {
   const kind = r ? errKind(r) : ((typeof navigator !== 'undefined' && navigator && navigator.onLine === false) ? 'offline' : 'network');
-  const title = kind === 'offline' ? '网络已断开' : (kind === 'timeout' ? '请求超时' : '网络暂时不可用');
+  const title = kind === 'offline' ? t('service.offline') : (kind === 'timeout' ? t('net.timeout') : t('net.unavailable'));
   container.innerHTML = stateBox(title, ERR_RECOVERY[kind] || ERR_RECOVERY.network, true);
   bindRetry(container, retryFn);
 }
@@ -330,7 +330,7 @@ function setDrawer(open, opts) {
   const sc = $('#drawerScrim');
   if (sc) { sc.classList.toggle('on', open); sc.setAttribute('aria-hidden', open ? 'false' : 'true'); }
   const burger = $('#burgerBtn');
-  if (burger) { burger.setAttribute('aria-expanded', open ? 'true' : 'false'); burger.setAttribute('aria-label', open ? '关闭主菜单' : '打开主菜单'); }
+  if (burger) { burger.setAttribute('aria-expanded', open ? 'true' : 'false'); burger.setAttribute('aria-label', open ? t('menu.close') : t('menu.open')); }
   if (open && !was) {
     _drawerScrollY = window.scrollY || 0;
     _drawerRoute = S.route ? S.route.name : '';
@@ -434,6 +434,7 @@ function refreshMyProfileLazy() {
 // 统一档案失效（核对 S1）：登出/被踢/会话失效/重新登录四处统一清，
 // 防同页切号后身份区串上一账号的昵称与头像（lazy 守卫见 MyProfile 非空即拦）。
 function clearMyProfile() { MyProfile = null; S.profile = null; refreshMyProfileLazy._p = null; }
+QFHooks.clearIdentityUi = () => { badgeEpoch++; clearMyProfile(); setFriendBadge(-1); };
 /* 头像预处理（照 QFClash 网页版 prepareAvatar 定版移植）：≤200KB 且格式
    合规直传；超限 canvas 缩最长边 512px、先填白底再绘图（防透明 PNG 转
    黑底）、JPEG 质量 0.85 起每次 −0.15 递减至 ≤200KB（下限 0.4）；
