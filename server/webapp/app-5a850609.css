@@ -342,6 +342,9 @@ label.btn{display:inline-block;vertical-align:middle}
 .note-ops .btn{margin-left:0}
 /* 设备行文本列：加 .devtx 类才可收缩（不用 :nth-child(2)，锁屏行等无 .devic 的 .dev 会误命中 ops）。 */
 .dev .devtx{flex:1;min-width:0;overflow-wrap:break-word}
+/* 文件行文本列兜底（2026-12-13 站长报点「我的文件」整页自动缩小）：待接收/我发出的/传输记录/录像行文本列此前是裸 span，无 min-width:0、无断行，长无空格文件名把行撑出视口，iOS Safari 整页收缩缩放（实测 390px 视口 docScrollW 456）。裸 span 同 .devtx 收缩，长名 anywhere 断行。 */
+.dev>span:not(.devic):not(.ops):not(.pill){flex:1;min-width:0;overflow-wrap:anywhere}
+.dev b,.dev small{overflow-wrap:anywhere}
 /* 设备行三级操作：详情由灰描边按钮降为文字按钮（主操作实心＞次操作描边＞详情文字）。 */
 .dev .ops .btn.grey{background:none;border-color:transparent;color:var(--sub);padding-inline:var(--sp-2)}
 .dev .ops .btn.grey:hover{background:var(--hover)}
