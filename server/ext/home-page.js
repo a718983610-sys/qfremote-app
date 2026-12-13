@@ -538,7 +538,7 @@ var LICROWS=[
  ['redeem','兑换KEY',IC.key,'粘贴密钥兑换激活；福利兑换的密钥可在此一键兑换'],
  ['orders','我的订单',IC.file,'截图付款订单：待支付、审核进度与历史订单'],
  ['welfare','福利中心',IC.medal,'签到与使用计时赚积分，积分兑换密钥'],
- ['slots','我的设备名额',IC.dev,'电脑 0 / 2 · 手机 0 / 1'],
+ ['slots','我的设备名额',IC.dev,'电脑 0 / 2 · 手机 0 / 2'],
  ['web','网页版权益',IC.globe,'购买后免费开通，不受密钥与设备名额限制']];
 $('licRows').innerHTML=LICROWS.map(function(r){ return '<button class="row" type="button" data-lic="'+r[0]+'" data-search="'+r[1]+'"><span class="tile">'+r[2]+'</span><span class="row-t"><b>'+r[1]+'</b><small data-licsub="'+r[0]+'">'+r[3]+'</small></span>'+CHEV+'</button>'; }).join('');
 document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListener('click',function(){
