@@ -5815,21 +5815,8 @@ function bindApiManualLinks(root) {
 
 let _akPendingPlain = '';
 Views.apikeys = async function (view) {
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是可操作 AI 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，可操作 AI 再调用会被拒绝。</p>
-========
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
->>>>>>> /tmp/m-theirs
-    <div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
-========
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是 Muse 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
     <p class="m-6-0-10">'+API_MANUAL_LINK+'</p><div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
->>>>>>>> fix/requirements-audit-20261213:server/webapp/app-97ae17c0.js
   const box = $('#akBody', view);
   bindApiManualLinks(view);
   const r = await api('/api/lea/v1/keys');
@@ -5840,29 +5827,13 @@ Views.apikeys = async function (view) {
   }
   const statusText = (s) => ({ active: '使用中', revoked: '已吊销', revoked_by_rebind: '换绑后吊销', expired: '已过期' }[s] || s || '未知');
   const renderList = (keys) => {
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
-    if (!keys.length) return '<div class="statebox"><b>暂无 API 密钥</b><p>还没有生成过密钥。生成后把密钥复制给可操作 AI，它才能操作你的设备。</p></div>';
-========
     if (!keys.length) return '<div class="statebox"><b>暂无 API 密钥</b><p>还没有生成过密钥。仅在你决定授权时手动生成，并妥善保管。</p></div>';
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-    if (!keys.length) return '<div class="statebox"><b>暂无 API 密钥</b><p>还没有生成过密钥。仅在你决定授权时手动生成，并妥善保管。</p></div>';
->>>>>>> /tmp/m-theirs
     return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${k.created_at ? fmtDate(k.created_at) : '—'} · ${k.last_used_at ? '最后使用 ' + fmtDate(k.last_used_at) : '未使用过'}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}${k.self_bind ? ' · 自助链接' : ''}${k.device_name ? ' · ' + esc(k.device_name) : ''}${k.platform ? '（' + esc(k.platform) + '）' : ''}${k.expires_at ? ' · 到期 ' + fmtDate(k.expires_at) : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>撤销</button></span>` : ''}</div>`).join('');
   };
   const keys = Array.isArray(r.json.keys) ? r.json.keys : [];
   box.innerHTML = `
     <div class="card"><h3>生成 API 密钥</h3>
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
-      <p class="text-sub fs-13 m-6-0-10">点“生成”即手动授权可操作 AI 使用你的设备。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
-========
       <p class="text-sub fs-13 m-6-0-10">点“生成”表示由你主动授权。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-      <p class="text-sub fs-13 m-6-0-10">点“生成”表示由你主动授权。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
->>>>>>> /tmp/m-theirs
       <div class="flex-row">
         <input class="mini-input2" id="ak-pw" type="password" placeholder="账号密码（二次确认）" autocomplete="current-password">
         <button class="btn" id="ak-gen">生成 API 密钥</button>
@@ -5872,15 +5843,6 @@ Views.apikeys = async function (view) {
     </div>
     <div class="card"><h3>我的密钥</h3><div id="ak-list">${renderList(keys)}</div></div>
     <div class="card"><h3>吊销全部密钥</h3>
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
-      <p class="text-sub fs-13 m-6-0-10">怀疑密钥泄露时点这里：该账号全部密钥立即吊销，可操作 AI 再调用一律被拒绝。吊销不可恢复，需要时重新生成。</p>
-========
-      <p class="text-sub fs-13 m-6-0-10">怀疑密钥泄露时点这里：该账号全部密钥立即失效。吊销不可恢复，需要时重新生成。</p>
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-      <p class="text-sub fs-13 m-6-0-10">怀疑密钥泄露时点这里：该账号全部密钥立即失效。吊销不可恢复，需要时重新生成。</p>
->>>>>>> /tmp/m-theirs
       <button class="btn danger" id="ak-revoke-all">吊销全部密钥</button>
       <button class="btn sm ghost" id="ak-revoke-all-selfbind">只吊销自助链接的密钥（无需密码）</button>
       <div class="mt-10" id="ak-all-out"></div>
@@ -5896,15 +5858,7 @@ Views.apikeys = async function (view) {
         const isSelfBind = b.getAttribute('data-selfbind') === '1';
         const keyScope = b.getAttribute('data-scope') || '';
         const gen0 = S.sessGen; // 扫表 S13：确认框等待期间换账号，旧账号的密钥吊销不得发到新账号头上
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
         confirmModal('撤销密钥', '确定吊销该密钥吗？吊销后它立即失效，可操作 AI 再用它调用会被拒绝。', '撤销', () => onceFlight('api-revoke:' + keyId, async () => {
-========
-        confirmModal('撤销密钥', '确定吊销该密钥吗？吊销后这把密钥立即失效；其他密钥不受影响。', '撤销', () => onceFlight('api-revoke:' + keyId, async () => {
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-        confirmModal('撤销密钥', '确定吊销该密钥吗？吊销后这把密钥立即失效；其他密钥不受影响。', '撤销', () => onceFlight('api-revoke:' + keyId, async () => {
->>>>>>> /tmp/m-theirs
           if (gen0 !== S.sessGen) return;
           // C1：自助链接的 Key 走无密码吊销接口（控制台会话即够）；
           // 控制台生成的 Key 仍须密码二次确认（T30 不动）。
@@ -5975,30 +5929,14 @@ Views.apikeys = async function (view) {
   const allBtn = $('#ak-revoke-all', box);
   if (allBtn) allBtn.onclick = () => {
     const gen0 = S.sessGen; // 扫表 S13：同上，吊销全部是不可恢复操作，更不得错账号执行
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
     confirmModal('吊销全部密钥', '确定吊销该账号全部 API 密钥吗？全部密钥立即失效，可操作 AI 立即失权，不可恢复。', '吊销全部', () => onceFlight('api-revoke-all', async () => {
-========
-    confirmModal('吊销全部密钥', '确定吊销该账号全部 API 密钥吗？全部密钥立即失效，无法恢复。', '吊销全部', () => onceFlight('api-revoke-all', async () => {
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-    confirmModal('吊销全部密钥', '确定吊销该账号全部 API 密钥吗？全部密钥立即失效，无法恢复。', '吊销全部', () => onceFlight('api-revoke-all', async () => {
->>>>>>> /tmp/m-theirs
       if (gen0 !== S.sessGen) return;
       const pw = pwEl ? pwEl.value : '';
       if (!pw) { toast('吊销全部须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
       const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: { password: pw } });
       if (gen0 !== S.sessGen) return;
       const allOut = $('#ak-all-out', box);
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
       if (rr.json && rr.json.ok) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），可操作 AI 立即失权。', 'ok'); Views.apikeys(view); }
-========
-      if (rr.json && rr.json.ok) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），这些密钥已失效。', 'ok'); Views.apikeys(view); }
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-      if (rr.json && rr.json.ok) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），这些密钥已失效。', 'ok'); Views.apikeys(view); }
->>>>>>> /tmp/m-theirs
       else if (allOut) allOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '吊销失败，请稍后再试。'))}</div>`;
     }));
   };
@@ -6007,15 +5945,7 @@ Views.apikeys = async function (view) {
   const allSbBtn = $('#ak-revoke-all-selfbind', box);
   if (allSbBtn) allSbBtn.onclick = () => {
     const gen0 = S.sessGen;
-<<<<<<< server/webapp/app-8f3daa23.js
-<<<<<<<< HEAD:server/webapp/app-8f3daa23.js
     confirmModal('吊销自助链接密钥', '确定吊销该账号全部自助链接的 API 密钥吗？控制台手动生成的密钥不受影响。吊销后可操作 AI 立即失权，不可恢复。', '吊销', async () => {
-========
-    confirmModal('吊销自助链接密钥', '确定吊销该账号全部自助链接的 API 密钥吗？控制台手动生成的密钥不受影响。被吊销的密钥立即失效，无法恢复。', '吊销', async () => {
->>>>>>>> origin/ci/laojiang-all-repo-20261213:server/webapp/app-c8a26610.js
-=======
-    confirmModal('吊销自助链接密钥', '确定吊销该账号全部自助链接的 API 密钥吗？控制台手动生成的密钥不受影响。被吊销的密钥立即失效，无法恢复。', '吊销', async () => {
->>>>>>> /tmp/m-theirs
       if (gen0 !== S.sessGen) return;
       const rr = await api('/api/lea/v1/self-bind/revoke-all', { method: 'POST' });
       if (gen0 !== S.sessGen) return;

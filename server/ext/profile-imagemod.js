@@ -69,13 +69,7 @@ function createGlmImageModerator(opts) {
   return async function glmImageModerator({ bytes, mime }) {
     if (!fetchImpl) throw new Error('imagemod: no fetch available');
     const { cfg, key } = load();
-<<<<<<< HEAD
     if (!cfg || !require('./ai-switch').surfaceEnabled(cfg, 'imageMod') || !key) throw new Error('imagemod: ai channel disabled or key missing');
-=======
-    // 独立开关仅认布尔 true；显式关闭时不能被客服开关重新打开。
-    const enabled = cfg && (Object.hasOwn(cfg, 'imageModEnabled') ? cfg.imageModEnabled : cfg.enabled);
-    if (enabled !== true || !key) throw new Error('imagemod: image moderation disabled or key missing');
->>>>>>> origin/ci/laojiang-all-repo-20261213
     const model = cfg.visionModel || DEFAULT_VISION_MODEL;
     const timeoutMs = Math.max(3000, Number(cfg.timeoutMs) || 12000);
     const ctrl = new AbortController();

@@ -130,16 +130,10 @@ const appJs = fs.readFileSync(path.join(_waDir, (_assets && _assets['app.js']) |
 {
   const at = appJs.indexOf('async function doLogout()');
   const body = at >= 0 ? appJs.slice(at, at + 4000) : '';
-<<<<<<< HEAD
-  const race = body.includes("api('/logout', { timeoutMs: 8000, retry: false })")
-    && body.indexOf("showAuth('login'") >= 0
-    && body.indexOf("showAuth('login'") < body.indexOf("api('/logout'");
-=======
   const code = body.split("\n").map(line => line.split("//")[0]).join("\n");
   const race = code.includes("const lo = await api('/logout', { timeoutMs: 8000, retry: false });")
     && code.indexOf("showAuth('login'") >= 0
     && code.indexOf("showAuth('login'") < code.indexOf("const lo = await api('/logout'");
->>>>>>> origin/ci/laojiang-all-repo-20261213
   const flag = body.includes('S._manualLogout = true;');
   const hasWatchdogTimer = body.includes('}, 2000);') || body.includes('[2000, 5000].forEach((ms) => {');
   const watch = body.includes("setTimeout(() => {") && body.includes("document.getElementById('loginForm')") && hasWatchdogTimer;

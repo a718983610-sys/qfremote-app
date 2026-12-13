@@ -3408,7 +3408,6 @@ const server = http.createServer(async (req, res) => {
       const nodesByMesh = await mcFetchNodesBudgeted(req.headers.cookie, clientIpFromReq(req), auth.user, 8000);
       return sendJson(res, 200, resolvePresence(nodesByMesh, String(qid).trim(), Date.now(), auth.user));
     }
-<<<<<<< HEAD
     // ===== 删除设备（用户面接线 deleteNode，2026-12-13 详版实查 D）=====
     // 后端 lea-channel.deleteNode 此前只有卸载注销（设备签名）一条路，用户
     // 在控制台无删除入口。本端点：会话鉴权＋封禁门→以本人可见清单校验
@@ -3435,45 +3434,6 @@ const server = http.createServer(async (req, res) => {
       log({ ev: 'device-deleted', user: auth.user, nodeid: verdict.nodeid });
       return sendJson(res, 200, { ok: true, deleted: true });
     }
-    if (req.method === 'GET' && p === '/home/api/login-devices') {
-      const auth = await resolveAuth(req);
-      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
-      if (denyIfBanned(res, auth.user)) return;
-      const devices = qfclashLogins
-        .filter((r) => r.user === auth.user && !r.revokedAt)
-        .sort((a, b) => b.at - a.at)
-        .map((r) => ({ id: r.id, source: 'qfclash', label: '在QFClash应用登录中', loginAt: r.at }));
-      return sendJson(res, 200, { ok: true, devices });
-    }
-    if (req.method === 'POST' && p === '/home/api/login-devices/revoke') {
-      const auth = await resolveAuth(req);
-      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
-      if (denyIfBanned(res, auth.user)) return;
-      const body = await readJsonBody(req);
-      const rec = qfclashLogins.find((r) => r.id === String(body.id || '') && r.user === auth.user && !r.revokedAt);
-      if (!rec) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '这条登录记录不存在或已下线。' });
-      rec.revokedAt = Date.now();
-      saveQfclashLogins();
-      // DS-R02-③（2026-10-26 修复批）：按渠道隔离撤销面——本路由是 QFClash 登录记录的
-      // 「下线这一条」，有该次登录的 xid 哈希时只撤这一条会话（登记撤销＋清验真缓存，
-      // 本站一切验真接口即时拒）。边界：MeshCentral 控制通道无「按会话关闭」原语
-      // （其会话按用户聚合、关会话原语即账号级），故 MC 侧在线连接不在本路由处理——
-      // 该 xid 已被登记撤销且有效期与 xid 同寿（30 天），残余连接随 xid 自然到期消亡；
-      // 需要连 MC 在线会话一并清的场景走转赠认领的账号级强制下线（定版语义，另有其路）。
-      // 无哈希的历史记录回落旧口径（全账号双路），行为与修复前一致。
-      if (rec.xidHash) {
-        revokeSingleXid(rec.xidHash, auth.user);
-        log({ ev: 'qfclash-login-revoke', target: auth.user, id: rec.id, mode: 'targeted', revokedXids: 1, closed: 0 });
-      } else {
-        const revoked = revokeXidsForUser(auth.user);
-        const closed = await mcForceCloseUserSessions(auth.user).catch(() => null);
-        log({ ev: 'qfclash-login-revoke', target: auth.user, id: rec.id, mode: 'legacy-account-wide', revokedXids: revoked, closed: closed ? 1 : 0 });
-      }
-      return sendJson(res, 200, { ok: true });
-    }
-
-=======
->>>>>>> fix/gap-fix-1-20261213
     // ===== 一次性令牌（双挂路由，总装裁定 2026-10-25：安卓用 /admin/api/sso-token，原 brief 用 /points/api/sso-token，同一处理、都回 {token}） =====
     if (req.method === 'POST' && (p === '/points/api/sso-token' || p === '/admin/api/sso-token')) {
       const auth = await resolveAuth(req);
@@ -4353,8 +4313,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-<<<<<<< HEAD
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, noteQfclashLogin, qfclashLogins: () => qfclashLogins, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDelete };
-=======
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds };
->>>>>>> fix/gap-fix-1-20261213
+module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDelete };

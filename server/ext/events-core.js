@@ -18,21 +18,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-<<<<<<< HEAD
-const EVENT_TYPES = ['order', 'appeal', 'rebind', 'device_review', 'forum', 'support', 'profile_mod', 'growth'];
+const EVENT_TYPES = ['order', 'appeal', 'rebind', 'device_review', 'forum', 'support', 'profile_mod', 'growth', 'owner_notice'];
 const TYPE_NAMES = {
   order: '付款订单', appeal: '申诉', rebind: '换绑申请',
   device_review: '设备异常待复核', forum: '论坛待审', support: '客服工单',
-  profile_mod: '资料申诉', growth: '邀请活动审核',
-=======
-// 补改线3：新增 owner_notice（站长通知）——二审/判假/驳回等任何结果
-// 必须通知站长（W-055），与六类待审队列分开计数，不冒充待审事项。
-const EVENT_TYPES = ['order', 'appeal', 'rebind', 'device_review', 'forum', 'support', 'profile_mod', 'owner_notice'];
-const TYPE_NAMES = {
-  order: '付款订单', appeal: '申诉', rebind: '换绑申请',
-  device_review: '设备异常待复核', forum: '论坛待审', support: '客服工单',
-  profile_mod: '资料申诉', owner_notice: '站长通知',
->>>>>>> fix/gap-fix-3-20261213
+  profile_mod: '资料申诉', growth: '邀请活动审核', owner_notice: '站长通知',
 };
 const MAX_EVENTS = 3000;
 
