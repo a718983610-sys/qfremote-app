@@ -20,7 +20,15 @@ for (const [name, args] of steps) {
   const out = (r.stdout || '') + (r.stderr || '');
   const ok = r.status === 0;
   console.log(`[${ok ? 'PASS' : 'FAIL'}] ${name} (exit ${r.status})`);
-  if (!ok) { failed++; console.log(out.slice(-2000)); }
+  if (!ok) {
+    failed++;
+    // A long runner report can push the original error out of the summary.
+    // Keep the first failure locations and the final summary without flooding CI.
+    const failures = out.split('\n').filter(line =>
+      /^(?:not ok\b|✖ |✕ |AssertionError\b|Error:)/.test(line.trim()));
+    for (const line of failures.slice(0, 24)) console.log(line.slice(0, 300));
+    console.log(out.slice(-2000));
+  }
   else {
     const tail = out.trim().split('\n').filter(Boolean).slice(-3).join(' | ');
     if (tail) console.log(`  ${tail}`);

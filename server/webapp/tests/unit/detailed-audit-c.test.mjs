@@ -20,8 +20,16 @@ assert.ok(topic.includes('3.0 尚未正式发布。下载地址、文件名、�
 assert.ok(!topic.includes('不是产品实拍') && !topic.includes('发布后补入'), '17图入位后过时句清零');
 
 const changelog = read('website/official/changelog/index.html');
-assert.ok(changelog.includes('苹果端（iPhone / iPad）随后推出'), '三端先发苹果随后');
-assert.ok(!changelog.includes('苹果端（iPhone / iPad）同步推出'), '同步推出旧口径清零');
+// 11-24/B3: the published history contains issued versions only. Pre-release
+// information must not turn into a release record or an Apple timing claim.
+const released = [...changelog.matchAll(/<article class="log-entry" id="([^"]+)">/g)].map((x) => x[1]);
+assert.equal(released.length, 18, 'all approved historic entries retained');
+assert.equal(released[0], 'v2-4-4', 'latest published entry remains 2.4.4');
+assert.ok(!released.includes('v3-0-0'), 'unreleased 3.0 is not a historical entry');
+assert.match(changelog, /<aside id="v3-0-0" aria-label="3\.0 预告"><p>3\.0 尚未正式发布，正式更新记录将在发布后提供。/, 'separate status keeps the existing anchor');
+assert.doesNotMatch(changelog, /苹果端（iPhone \/ iPad）(?:同步|随后)推出/, 'no unapproved Apple timing in published history');
+const download = read('website/official/download/index.html');
+assert.ok(download.includes('<a href="/changelog/#v3-0-0">查看发布状态</a>'), 'download card describes the link as status');
 
 const css = read('website/official/assets/site.css');
 assert.ok(css.includes('850ms'), 'Pro 扫光 850ms');
