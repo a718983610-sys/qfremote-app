@@ -21,6 +21,14 @@ import QFRemoteAppleCore
     }
 
     func reconcileIcon(tier: MembershipTier) {
+        // Reconcile paid appearance on every entitlement transition, even outside Settings.
+        if !AppearancePolicy.allowsObsidian(for: tier) {
+            wantsObsidian = false
+        }
+        if themeId == "custom" || !AppearancePolicy.allowsTheme(themeId, tier: tier) {
+            themeId = "classic"
+            preference = .light
+        }
         let app = UIApplication.shared
         intendedIcon = AppearancePolicy.alternateIcon(for: tier, platformAllows: app.supportsAlternateIcons)
         applyIconIfNeeded()
