@@ -16,7 +16,10 @@ struct QFRemoteAppleApp: App {
             AppleRoot()
                 .environmentObject(account)
                 .environmentObject(appearance)
-                .task { await account.refresh() }
+                .task {
+                    await account.refresh()
+                    appearance.restored()
+                }
         }
     }
 }
@@ -27,33 +30,27 @@ private struct AppleRoot: View {
     @Environment(\.scenePhase) private var scene
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { moment in
-            let tier = account.account?.effectiveTier(at: moment.date) ?? .none
-            let obsidian = appearance.wantsObsidian && AppearancePolicy.allowsObsidian(for: tier)
+        let start = Date()
+        let dates = appearance.review(account, at: start).redrawDates(from: start)
+        TimelineView(.explicit(dates)) { _ in
+            // Re-evaluate wall time, not a cached timeline tick, after suspension.
+            let now = Date()
+            let review = appearance.review(account, at: now)
+            let visible = appearance.visible(account, at: now)
+            let obsidian = visible.obsidian && AppearancePolicy.allowsObsidian(for: review.tier)
             Group {
                 if UIDevice.current.userInterfaceIdiom == .pad { PadWorkspace() }
                 else { PhoneNavigation() }
             }
-            .preferredColorScheme(appearance.scheme)
+            .preferredColorScheme(visible.mode == .system ? nil : visible.mode == .dark ? .dark : .light)
             .tint(obsidian ? Color.qf(.obsidianAccent) : Color.qf(.brand))
-            .onChange(of: account.account?.session.accountID) { _ in
-                // Even two Pro accounts must not inherit one another's selections.
-                appearance.settings.reconcile(tier: tier, accountChanged: true)
-            }
-            .onChange(of: tier) { nextTier in
-                appearance.settings.reconcile(tier: nextTier, accountChanged: false)
-                if scene == .active { appearance.reconcileIcon(tier: nextTier) }
+            .onChange(of: review) { _ in
+                appearance.reconcile(account, active: scene == .active)
             }
             .onChange(of: scene) { next in
-                if next == .active {
-                    let currentTier = account.account?.effectiveTier(at: Date()) ?? .none
-                    appearance.settings.reconcile(tier: currentTier, accountChanged: false)
-                    appearance.reconcileIcon(tier: currentTier)
-                }
+                if next == .active { appearance.reconcile(account, active: true) }
             }
-            .onAppear {
-                if scene == .active { appearance.reconcileIcon(tier: tier) }
-            }
+            .onAppear { appearance.reconcile(account, active: scene == .active) }
         }
     }
 }

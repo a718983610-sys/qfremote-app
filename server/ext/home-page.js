@@ -13,7 +13,7 @@
  * 黑白收口定为纯黑／纯白，不再用品牌蓝；改色只改这一处）。
  * 数据口径：全部真实接口——/license/api/me（许可）、/license/api/
  * transfers（转赠）、/home/api/stats（设备/在线/最近登录/存储）、
- * /points/api/me（积分）、/release.json（版本）；拿不到的显示空状态，
+ * /points/api/me（积分）、/release.json（版本）；读不到与确认为空分开显示，
  * 绝不填假数字。好友/聊天/论坛/客服在本页同框面板（iframe）打开，
  * 不整页跳转（2.3.0 口径不回归）。
  */
@@ -230,6 +230,27 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
   .card{padding:18px}
   .ftiles{grid-template-columns:repeat(4,1fr);gap:2px}
 }
+/* Narrow cards keep their own labels and retry affordances inside the page. */
+.search,.search input,.top-r,.uchip,.banner>div,.grid2>*,.grid3>*,.qgrid>*,.tform>*{min-width:0}
+.uchip{max-width:24vw}
+.uava,.burger,.kv>span,.online,.top-r{flex-shrink:0}
+#chipName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#heroName,.dev .row-t,.trow .grow,.gchip,.kv b,.dialog p,.stat b{overflow-wrap:anywhere;min-width:0}
+.tform select,.tform input,.gchip{max-width:100%}
+.kv b{word-break:normal}
+.snapshot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.snapshot .mini,.gchip,.devacts button{min-height:44px}
+.online:not(.synced) i{background:var(--qf-offline)}
+[data-lic][hidden]{display:none}
+@media(max-width:440px){
+  .ftiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .qgrid{grid-template-columns:minmax(0,1fr)}
+  .topbar{gap:8px}.top-r{gap:6px}.uchip{display:none}
+  .online{white-space:nowrap}.search{padding:0 8px}
+  .card,.subbox,.banner{padding:14px}
+  .kv{flex-wrap:wrap;gap:5px}.kv b{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.side{transition:none}}
 </style>
 </head>
 <body>
@@ -250,20 +271,20 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
     <div class="topbar">
       <button class="burger" id="burger" type="button" aria-label="打开导航">☰</button>
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="qfSearch" type="search" placeholder="搜索功能或关键词…" aria-label="搜索功能或关键词"></label>
-      <div class="top-r"><span class="online"><i></i>在线</span><span class="uchip"><span class="uava" id="chipAva">?</span><span id="chipName">…</span></span></div>
+      <div class="top-r"><span class="online" id="homeSync" role="status"><i></i><span id="syncText">同步中</span></span><span class="uchip"><span class="uava" id="chipAva">?</span><span id="chipName">…</span></span></div>
     </div>
     <div class="noresult" id="noResult">没有找到相关功能，请换个关键词试试。</div>
 
     <section class="banner" data-search="账号 用户 横幅">
       <div class="bava" id="heroAva">?</div>
-      <div><div class="bname"><span id="heroName">…</span><span class="badge" id="heroStatus">普通用户</span></div>
+      <div><div class="bname"><span id="heroName">…</span><span class="badge" id="heroStatus">核对中</span></div>
       <p>欢迎使用 QFRemote，享受安全稳定的远程控制服务</p></div>
       <button class="editbtn" type="button" data-goto="/">编辑资料</button>
     </section>
 
     <section class="trial" id="trialBar" aria-label="试用提示">
       <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
-      <span class="row-t"><b id="trialTitle">免费试用中</b><small>试用期内，电脑、手机与网页版均可使用；试用结束后，需购买密钥激活后继续使用。</small></span>
+      <span class="row-t"><b id="trialTitle">免费试用中</b><small>试用不含网页版远程控制。试用结束后，请按账户状态办理激活或续费。</small></span>
       <span style="display:flex;gap:10px;flex-wrap:wrap"><button class="gobtn ghost" type="button" id="trialActivate">输入密钥激活</button><button class="gobtn" type="button" data-goto="/purchase">购买密钥</button></span>
     </section>
 
@@ -291,7 +312,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
     <section class="sect" aria-label="我的设备">
       <div style="display:flex;align-items:center"><h2 class="stitle" style="margin:0">我的设备</h2><a class="go" data-goto="/">管理设备 ›</a></div>
       <div class="groups" id="devGroups" style="margin-top:14px"></div>
-      <div id="devList"><p class="empty">正在读取设备…</p></div>
+      <div id="devList" aria-live="polite"><p class="empty">正在读取设备…</p></div>
     </section>
 
     <div class="grid3">
@@ -301,7 +322,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
       </section>
       <section class="card" aria-label="使用统计">
         <h3>使用统计</h3>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="row-t"><small>已连接设备</small><b class="num" id="statOnline">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="row-t"><small>在线设备</small><b class="num" id="statOnline">—</b></span></div>
         <div class="hr"></div>
         <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><span class="row-t"><small>存储空间</small><b class="num" id="statStorage">—</b></span></div>
         <div class="hr"></div>
@@ -328,11 +349,12 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
         <div class="kv"><span>剩余时长</span><b id="licRemain">—</b></div>
         <div class="kv"><span>设备名额</span><b id="licSlots">—</b></div>
         <div class="kv"><span>网页版权益</span><b id="licWeb">—</b></div>
+        <div class="snapshot"><span class="note" role="status" id="licNote"></span><button class="mini" id="licRetry" type="button" hidden>重新核对会员信息</button></div>
       </div>
       <div class="grid2" id="licRows"></div>
       <div class="card" style="margin-top:14px" aria-label="密钥转赠">
         <h3 style="font-size:17px">密钥转赠</h3>
-        <p class="note">只有付费购买的密钥可以转赠，每把仅限一次。转赠发出后、对方领取前，密钥仍归您所有，可以照常使用，也可以随时撤销（撤销不计次数）；对方 3 天内未领取将自动取消。对方凭完整密钥串粘贴领取的那一刻，密钥才转到对方账号，您一侧同时失效，绑定会清空、由对方重新绑定。</p>
+        <p class="note">只有付费购买的密钥可以转赠，每把仅限一次。转赠发出后、对方领取前，密钥仍归您所有，可以照常使用，也可以随时撤销（撤销不计次数）；领取期限以转赠记录为准，逾期自动取消。对方凭完整密钥串粘贴领取的那一刻，密钥才转到对方账号，您一侧同时失效，绑定会清空、由对方重新绑定。</p>
         <div class="subbox"><h4>领取转赠密钥</h4>
           <p class="note">如有人向您转赠密钥：先在登录页点「查询密钥」，凭账号和密码核验后复制完整密钥串，再粘贴到这里领取。领取成功后密钥即转入您的账号。</p>
           <div class="tform"><input id="claimKeyInp" type="text" placeholder="请输入 QFRemote 激活密钥" aria-label="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><button class="mini primary" type="button" id="claimBtn">领取</button></div>
@@ -341,8 +363,8 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
         <div class="subbox"><h4>收到的转赠（待领取）</h4><div id="trIn"><p class="empty">正在读取…</p></div></div>
         <div class="subbox"><h4>我发起的转赠</h4><div id="trOut"><p class="empty">正在读取…</p></div></div>
         <div class="subbox"><h4>发起转赠</h4>
-          <div class="tform"><select id="trKeySel" aria-label="选择密钥"></select><input id="trTo" type="text" placeholder="对方账号" aria-label="对方账号" maxlength="64"><button class="mini primary" type="button" id="trSend">发起转赠</button></div>
-          <p class="note" id="trSendNote" style="margin-top:8px"></p>
+          <div class="tform"><select disabled id="trKeySel" aria-label="选择密钥"></select><input id="trTo" type="text" placeholder="对方账号" aria-label="对方账号" maxlength="64"><button class="mini primary" type="button" id="trSend" disabled>发起转赠</button></div>
+          <div class="snapshot" style="margin-top:8px"><span class="note" role="status" id="trSendNote"></span><button type="button" class="mini" id="trRetry" hidden>重新读取转赠</button></div>
         </div>
       </div>
     </section>
@@ -369,6 +391,29 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function api(path, body){ var opt={method: body?'POST':'GET', headers:{'Content-Type':'application/json'}}; if(body) opt.body=JSON.stringify(body); var ctl=(typeof AbortController!=='undefined')?new AbortController():null; if(ctl) opt.signal=ctl.signal; var timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} },30000):null; function done(){ if(timer){ clearTimeout(timer); timer=null; } } return fetch(path,opt).then(function(r){return r.json().catch(function(){return {ok:false,msg:'服务器没有返回内容，请稍后再试。'};});}).then(function(j){ done(); return j; }).catch(function(){ done(); return {ok:false,networkError:true,msg:'网络连接失败，请检查网络后重试。'}; }); }
+// Read-only snapshots. A 2xx envelope is necessary, not sufficient. No
+// retry or automatic POST: a failed read cannot prove any write occurred.
+var readTurns=Object.create(null);
+function isLabel(v){ return typeof v==='string' && !!v.trim(); }
+function count(v){ return Number.isSafeInteger(v) && v>=0; }
+async function readSnapshot(path, render, unavailable){
+  var turn=(readTurns[path]||0)+1; readTurns[path]=turn;
+  var ctl=typeof AbortController==='function'?new AbortController():null, timer;
+  try{
+    var timeout=new Promise(function(resolve, reject){
+      timer=setTimeout(function(){ reject(new Error('timeout')); if(ctl) ctl.abort(); },20000);
+    });
+    var response=fetch(path,{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){
+      if(!r.ok || r.redirected) throw new Error('unconfirmed');
+      return r.json();
+    });
+    var data=await Promise.race([response,timeout]);
+    if(readTurns[path]!==turn) return;
+    if(!data || (path!=='/release.json' && data.ok!==true)) return unavailable();
+    render(data);
+  }catch(e){ if(readTurns[path]===turn) unavailable(); }
+  finally{ clearTimeout(timer); }
+}
 var qfToastTimer=null;
 function toast(msg){ var t=$('qfToast'); t.textContent=msg; t.style.display='block'; if(qfToastTimer) clearTimeout(qfToastTimer); qfToastTimer=setTimeout(function(){t.style.display='none';},4200); }
 function fmtTime(ms){ if(!ms || !Number.isFinite(ms) || ms<0) return '—'; try{ return new Date(ms).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}); }catch(e){ return '—'; } }
@@ -449,8 +494,9 @@ document.querySelectorAll('#qfHomePanel .ptab').forEach(function(b){ b.addEventL
 $('pBack').addEventListener('click',function(){ $('qfHomePanel').classList.remove('on'); });
 
 /* ----- 对话框 ----- */
-var dlgCb=null;
+var dialogTurn=0;
 function showDialog(title, bodyHtml, btns){
+  dialogTurn++;
   $('dTitle').textContent=title; $('dBody').innerHTML=bodyHtml;
   var box=$('dBtns'); box.innerHTML='';
   (btns||[{label:'知道了'}]).forEach(function(b){
@@ -477,15 +523,20 @@ function doLogout(){
 /* ----- 检查更新（真实版本清单） ----- */
 var releaseInfo=null;
 function checkUpdate(manual){
-  fetch('/release.json',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
-    releaseInfo=j;
-    var v=j.version||(j.windows&&j.windows.version)||'';
-    var row=document.querySelector('[data-more="update"] .row-t small'); if(row&&v) row.textContent='当前版本 '+v+'，已是最新版本';
-    if(manual) showDialog('检查更新','<p>当前版本 ' + esc(v||'未知') + '，已是最新版本。</p>');
-  }).catch(function(){
-    var row=document.querySelector('[data-more="update"] .row-t small'); if(row) row.textContent='版本信息读取失败，点击重试';
-    if(manual) toast('检查更新失败，请稍后再试。');
-  });
+  var row=document.querySelector('[data-more="update"] .row-t small'), dialog=dialogTurn;
+  releaseInfo=null;
+  if(row) row.textContent='正在读取发布清单…';
+  function failed(){
+    if(row) row.textContent='版本信息未确认，点击重试';
+    if(manual && dialog===dialogTurn) toast('暂时无法确认发布版本。');
+  }
+  return readSnapshot('/release.json',function(j){
+    var v=j.version||(j.windows&&j.windows.version);
+    if(typeof v!=='string' || !/^[0-9]+[.][0-9]+[.][0-9]+$/.test(v)) return failed();
+    releaseInfo=v;
+    if(row) row.textContent='发布清单版本 '+v;
+    if(manual && dialog===dialogTurn) showDialog('检查更新','<p>发布清单版本 '+v+'。网页无法确认本机安装版本，请在客户端检查更新。</p>');
+  },failed);
 }
 
 /* ----- 文件四砖 ----- */
@@ -521,7 +572,17 @@ document.querySelectorAll('[data-quick]').forEach(function(el){ el.addEventListe
   var k=el.getAttribute('data-quick');
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
-  if(k==='points'){ api('/points/api/me').then(function(j){ if(j.ok){ showDialog('我的积分','<p>当前积分：<b style="color:var(--qf-navy-title)">'+esc(j.points!=null?j.points:(j.balance!=null?j.balance:'—'))+'</b></p><p>积分按实际使用累计，详情以积分为准。</p>'); } else toast(j.error||j.msg||'积分暂时无法读取。'); }).catch(function(){ toast('积分暂时无法读取。'); }); return; }
+  if(k==='points'){
+    var dialog=dialogTurn;
+    function failed(){ if(dialog===dialogTurn) toast('积分暂时无法确认，请稍后再查。'); }
+    readSnapshot('/points/api/me',function(j){
+      if(dialog!==dialogTurn) return;
+      if(j.persisted===false || j.forceLogout || !isLabel(j.user) || !count(j.points) || (j.earn && j.earn.balance!==j.points) ||
+         (window.__qfMe && j.user!==window.__qfMe.username)) return failed();
+      showDialog('我的积分','<p>当前积分：<b style="color:var(--qf-navy-title)">'+j.points+'</b></p><p>签到和使用明细请查看福利中心。</p>');
+    },failed);
+    return;
+  }
   if(k==='lock'){ showDialog('隐私锁','<p>隐私锁在好友页与软件端使用：打开好友页，选择设备后即可锁定对方设备屏幕。</p>',[{label:'取消'},{label:'打开好友页',primary:true,onClick:function(){ openPanel('friends'); }}]); return; }
   openPanel(k);
 });});
@@ -533,8 +594,8 @@ var LICROWS=[
  ['redeem','兑换KEY',IC.key,'粘贴密钥兑换激活；福利兑换的密钥可在此一键兑换'],
  ['orders','我的订单',IC.file,'截图付款订单：待支付、审核进度与历史订单'],
  ['welfare','福利中心',IC.medal,'签到与使用计时赚积分，积分兑换密钥'],
- ['slots','我的设备名额',IC.dev,'电脑 0 / 2 · 手机 0 / 2'],
- ['web','网页版权益',IC.globe,'购买后免费开通，不受密钥与设备名额限制']];
+ ['slots','我的设备名额',IC.dev,'正在核对设备名额…'],
+ ['web','网页版权益',IC.globe,'正在核对网页版权益…']];
 $('licRows').innerHTML=LICROWS.map(function(r){ return '<button class="row" type="button" data-lic="'+r[0]+'" data-search="'+r[1]+'"><span class="tile">'+r[2]+'</span><span class="row-t"><b>'+r[1]+'</b><small data-licsub="'+r[0]+'">'+r[3]+'</small></span>'+CHEV+'</button>'; }).join('');
 document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-lic');
@@ -558,9 +619,12 @@ document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListene
     var ck=$('claimKeyInp'); if(ck){ ck.scrollIntoView({behavior:'smooth',block:'center'}); }
     return;
   }
-  if(k==='slots'){ var m=window.__qfMe||{}; var s=m.slots||{pc:0,mobile:0}; showDialog('我的设备名额','<p>电脑：'+s.pc+' / '+(s.pcMax||2)+' · 手机：'+s.mobile+' / '+(s.mobileMax||2)+'</p><p>普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。若账号未返回额度，上方显示的是默认值，不代表已获额度。</p>'); return; }
-  // DS-R23 P2-2：webBy 缺失/未知时只述开通事实，不再断言已付费购买
-  if(k==='web'){ var m2=window.__qfMe||{}; var webBody = m2.webEnabled ? '您的账号已真实付费购买密钥，网页版已开通，可在任意设备登录使用。' : '网页版为真实付费购买密钥后开通的权益。您当前尚未开通，真实付费购买后即可在任意设备登录使用。'; showDialog('网页版权益','<p>'+webBody+'</p>'); return; }
+  if(k==='slots'){
+    showDialog('我的设备名额','<p>'+esc($('licSlots').textContent)+'</p><p>普通会员名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）。Pro 不限绑定台数，不代表不限并发。</p>'); return;
+  }
+  if(k==='web'){
+    showDialog('网页版权益','<p>'+esc($('licWeb').textContent)+'</p><p>网页版远程控制须激活符合条件的付费密钥并具备有效授权。试用或 Pro 身份本身不代表网页版资格。</p>'); return;
+  }
 });});
 
 /* ----- #49 付费入口分流（按 keyPlan/keyLifecycle 调整 activate/buy 两行，幂等） ----- */
@@ -568,14 +632,14 @@ function applyLicEntryState(j){
   j=j||window.__qfMe||{};
   var act=document.querySelector('[data-lic="activate"]');
   var buy=document.querySelector('[data-lic="buy"]');
-  if(act) act.style.display='';
-  if(buy){ buy.style.display=''; var bt0=buy.querySelector('.row-t b'); if(bt0) bt0.textContent='购买激活密钥'; }
+  if(act) act.hidden=false;
+  if(buy){ buy.hidden=false; var bt0=buy.querySelector('.row-t b'); if(bt0) bt0.textContent='购买激活密钥'; }
   var plan=j.keyPlan, life=j.keyLifecycle;
   if(plan==='permanent'&&life==='activated'){
-    if(act) act.style.display='none';
-    if(buy) buy.style.display='none';
+    if(act) act.hidden=true;
+    if(buy) buy.hidden=true;
   } else if(life==='activated'&&(plan==='d1'||plan==='d7'||plan==='d30')){
-    if(act) act.style.display='none';
+    if(act) act.hidden=true;
     if(buy){ var bt1=buy.querySelector('.row-t b'); if(bt1) bt1.textContent='购买叠加'; }
   }
 }
@@ -588,48 +652,112 @@ document.querySelectorAll('[data-more]').forEach(function(el){ el.addEventListen
   var k=el.getAttribute('data-more');
   if(k==='update'){ checkUpdate(true); return; }
   if(k==='site'){ window.open('https://qfremote.top/','_blank','noopener'); return; }
-  if(k==='about'){ var v=releaseInfo?(releaseInfo.version||''):''; showDialog('关于 QFRemote','<p>QFRemote · 让远程连接更简单</p><p>当前版本：'+esc(v||'读取中')+'</p>'); return; }
+  if(k==='about'){ showDialog('关于 QFRemote','<p>QFRemote · 让远程连接更简单</p><p>发布清单版本：'+esc(releaseInfo||'未确认')+'</p>'); return; }
   if(k==='logout'){ doLogout(); return; }
 });});
 
 /* ----- 数据加载 ----- */
+function slotText(j){
+  var s=j.slots, e=j.entitlement;
+  if(!s) return null;
+  function category(k){
+    var n=s[k+'Used']===undefined?s[k]:s[k+'Used'], max=s[k+'Max'];
+    if(!count(n) || (s[k]!==undefined && s[k]!==n)) return null;
+    if(e && e[k+'Max']!==undefined && e[k+'Max']!==max) return null;
+    if(max===null && (!e || e.proActive!==true || e[k+'Max']!==null ||
+        (e.proUntil!=null && (!count(e.proUntil) || e.proUntil<=Date.now())))) return null;
+    if(max!==null && !count(max)) return null;
+    return n+' / '+(max===null?'不限':max);
+  }
+  var pc=category('pc'), mobile=category('mobile');
+  return pc && mobile?'电脑 '+pc+' · 移动设备 '+mobile:null;
+}
+function licenseValues(slots,web){
+  $('licSlots').textContent=slots;
+  $('licWeb').textContent=web;
+  document.querySelector('[data-licsub="slots"]').textContent=slots;
+  document.querySelector('[data-licsub="web"]').textContent=web;
+}
+var licenseDeadline=null;
+function watchLicense(j){
+  var now=Date.now();
+  var limits=[j.keyExpiresMs, j.planName==='QFRemote 试用套餐'?j.trialExpiresMs:null,
+    j.entitlement && j.entitlement.proActive===true?j.entitlement.proUntil:null]
+    .filter(function(ms){return count(ms) && ms>now;});
+  if(!limits.length) return;
+  var end=Math.min.apply(Math,limits);
+  function expire(){
+    if(window.__qfMe!==j) return;
+    if(Date.now()<end){
+      licenseDeadline=setTimeout(expire,Math.min(end-Date.now(),2147483647));
+      return;
+    }
+    // A local deadline invalidates the old display, never grants or revokes.
+    resetLicense(false);
+    $('licNote').textContent='已到上次记录的有效期，请重新核对会员信息。';
+    if($('dTitle').textContent==='我的设备名额' || $('dTitle').textContent==='网页版权益')
+      $('dBody').textContent=$('licNote').textContent;
+  }
+  expire();
+}
+function resetLicense(pending){
+  clearTimeout(licenseDeadline);
+  window.__qfMe=null;
+  applyLicEntryState({});
+  $('trialBar').classList.remove('on');
+  $('heroStatus').textContent=pending?'核对中':'未确认';
+  $('licPlan').textContent=pending?'正在读取…':'未确认';
+  ['licStatus','licKey','licRemain'].forEach(function(id){ $(id).textContent='—'; });
+  licenseValues(pending?'正在核对设备名额…':'设备名额未确认',pending?'正在核对网页版权益…':'网页版权益未确认');
+  $('licNote').textContent=pending?'':'暂时无法确认会员信息。';
+  $('licRetry').hidden=pending;
+}
 function loadMe(){
-  return api('/license/api/me').then(function(j){
-    if(!j.ok){ toast(j.msg||'许可信息读取失败。'); return; }
+  resetLicense(true);
+  return readSnapshot('/license/api/me',function(j){
+    if(!isLabel(j.username) || !isLabel(j.planName) || !isLabel(j.displayStatus) || j.forceLogout) return resetLicense(false);
     window.__qfMe=j;
     applyLicEntryState(j);
-    $('licPlan').textContent=j.planName||'—';
-    $('licStatus').textContent=j.displayStatus||'—';
-    $('licKey').textContent=j.maskedKey||'—';
-    var now=Date.now(), remain='长期有效';
-    if(j.remainText){ remain=j.remainText; }
-    else if(j.keyExpiresMs){ remain=fmtRemain(j.keyExpiresMs-now); }
-    else if(j.planName==='QFRemote 试用套餐' && j.trialExpiresMs){ remain=fmtRemain(j.trialExpiresMs-now); }
-    else if(!j.hasKey){ remain='—'; }
-    $('licRemain').textContent=remain;
-    $('licSlots').textContent='电脑 '+(j.slots?j.slots.pc:0)+' / '+(j.slots?(j.slots.pcMax||2):2)+' · 手机 '+(j.slots?j.slots.mobile:0)+' / '+(j.slots?(j.slots.mobileMax||2):2);
-    $('licWeb').textContent=j.webEnabled?'已开通':'未开通（真实付费购买后开通）';
-    $('heroStatus').textContent=j.displayStatus||'普通用户';
-    var ss=document.querySelector('[data-licsub="slots"] small')||document.querySelector('[data-licsub="slots"]');
-    var slotEl=document.querySelector('[data-licsub="slots"]'); if(slotEl) slotEl.textContent='电脑 '+(j.slots?j.slots.pc:0)+' / '+(j.slots?(j.slots.pcMax||2):2)+' · 手机 '+(j.slots?j.slots.mobile:0)+' / '+(j.slots?(j.slots.mobileMax||2):2)+'；超出名额的设备需另行购买';
-    var webEl=document.querySelector('[data-licsub="web"]'); if(webEl) webEl.textContent=j.webEnabled?'已开通，可在任意设备登录使用':'尚未开通，真实付费购买后开通';
-    // TrialBar：试用套餐且试用未到期才显示
-    if(j.trialExpiresMs && j.trialExpiresMs>now && (j.planName==='QFRemote 试用套餐')){
+    $('licPlan').textContent=j.planName;
+    $('licStatus').textContent=$('heroStatus').textContent=j.displayStatus;
+    $('licKey').textContent=isLabel(j.maskedKey)?j.maskedKey:'—';
+    var now=Date.now(), trial=j.planName==='QFRemote 试用套餐' && count(j.trialExpiresMs) && j.trialExpiresMs>0;
+    // A missing expiry is not proof of a permanent membership.
+    $('licRemain').textContent=isLabel(j.remainText)?j.remainText:
+      count(j.keyExpiresMs)&&j.keyExpiresMs>0?fmtRemain(j.keyExpiresMs-now):
+      trial?fmtRemain(j.trialExpiresMs-now):'—';
+    var slots=slotText(j), web=typeof j.webEnabled==='boolean'?(j.webEnabled?'已开通':'未开通'):null;
+    licenseValues(slots||'设备名额未确认',web||'网页版权益未确认');
+    $('licRetry').hidden=!!(slots&&web);
+    $('licNote').textContent=slots&&web?'':'部分权益尚未确认。';
+    if(trial && j.trialExpiresMs>now){
       $('trialTitle').textContent='免费试用中 · 剩余 '+fmtRemain(j.trialExpiresMs-now);
       $('trialBar').classList.add('on');
-    } else { $('trialBar').classList.remove('on'); }
-  }).catch(function(){ toast('许可信息读取失败，请刷新重试。'); });
+    }
+    watchLicense(j);
+  },function(){ resetLicense(false); });
 }
+$('licRetry').addEventListener('click',loadMe);
 $('trialActivate').addEventListener('click',function(){ document.querySelector('[data-lic="activate"]').click(); });
 
-var allDevices=[], curGroup='';
+// null distinguishes an unconfirmed source from an authoritative empty list.
+// Never reconstruct a supposedly current list from old search results.
+var allDevices=null, curGroup='';
 function renderDevices(){
-  var box=$('devList');
-  var list=allDevices.filter(function(d){ return !curGroup || d.group===curGroup; });
-  if(!list.length){ box.innerHTML='<p class="empty">暂无设备。在电脑或手机上安装 QFRemote 并登录后，设备会显示在这里。</p>'; return; }
+  if(!allDevices) return;
+  var box=$('devList'), q=$('qfSearch').value.trim().toLowerCase();
+  var list=allDevices.filter(function(d){
+    return (!curGroup || d.group===curGroup) && (!q || (d.name+' '+d.os).toLowerCase().indexOf(q)>=0);
+  });
+  if(!list.length){
+    box.innerHTML='<p class="empty">'+(allDevices.length?'当前筛选下没有匹配的设备。':'暂无设备。在电脑或手机上安装 QFRemote 并登录后，设备会显示在这里。')+'</p>';
+    return;
+  }
   box.innerHTML=list.map(function(d){
-    return '<div class="devwrap"><div class="dev"><span class="tile big">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.name)+'</b><small>'+esc(d.os||'—')+'</small><small class="onoff'+(d.online?'':' off')+'"><i></i>'+(d.online?'在线':'离线')+'</small></span></div>'
-    +'<div class="devacts"><button type="button" data-goto="/">远程桌面</button><button type="button" data-goto="/">文件管理</button><button type="button" data-goto="/">远程终端</button>'+(d.nodeid?'<button type="button" data-deldev="'+esc(d.nodeid)+'" data-delname="'+esc(d.name)+'">删除设备</button>':'')+'</div></div>';
+    var state=d.stale?'状态待确认':(d.online?'在线':'离线');
+    var row='<div class="devwrap"><div class="dev"><span class="tile big">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.name||'未命名设备')+'</b><small>'+esc(d.os||'—')+'</small><small class="onoff'+(d.online&&!d.stale?'':' off')+'"><i></i>'+state+'</small></span></div>';
+    if(d.stale) return row+'<p class="note">上次在线信号已过期，请刷新设备列表。</p></div>';
+    return row+'<div class="devacts"><button type="button" data-goto="/">远程桌面</button><button type="button" data-goto="/">文件管理</button><button type="button" data-goto="/">远程终端</button>'+(d.nodeid?'<button type="button" data-deldev="'+esc(d.nodeid)+'" data-delname="'+esc(d.name)+'">删除设备</button>':'')+'</div></div>';
   }).join('');
   bindGoto(box);
   box.querySelectorAll('[data-deldev]').forEach(function(b){ b.addEventListener('click',function(){
@@ -639,27 +767,78 @@ function renderDevices(){
     }}]);
   }); });
 }
+function resetStats(pending){
+  allDevices=null;
+  $('devGroups').textContent='';
+  $('noResult').style.display='none';
+  $('statOnline').textContent=pending?'—':'未确认';
+  $('syncText').textContent=pending?'同步中':'未同步';
+  $('homeSync').classList.remove('synced');
+  $('devList').innerHTML=pending?'<p class="empty">正在读取设备…</p>':
+    '<div class="snapshot"><p class="empty">设备列表尚未确认。</p><button id="devRetry" class="mini" type="button">刷新设备列表</button></div>';
+  if(!pending) $('devRetry').addEventListener('click',loadStats);
+}
+function validDevices(j){
+  if(!Array.isArray(j.devices) || !Array.isArray(j.groups) || !j.groups.every(isLabel)
+     || j.deviceCount!==j.devices.length || !count(j.onlineCount)) return false;
+  var ids=new Set(), online=0;
+  for(var d of j.devices){
+    if(!d || typeof d.name!=='string' || typeof d.os!=='string' || typeof d.group!=='string' ||
+       typeof d.online!=='boolean' || typeof d.stale!=='boolean' || !isLabel(d.nodeid) || ids.has(d.nodeid)) return false;
+    ids.add(d.nodeid);
+    if(d.online) online++;
+  }
+  return j.onlineCount===online;
+}
 function loadStats(){
-  return api('/home/api/stats').then(function(j){
-    if(!j.ok){ $('devList').innerHTML='<p class="empty">设备信息暂时无法读取，请刷新重试。</p>'; return; }
-    var name=j.displayName||j.user||'';
-    $('heroName').textContent=name; $('chipName').textContent=name;
-    var av=(name||'?').slice(0,1).toUpperCase(); $('heroAva').textContent=av; $('chipAva').textContent=av;
-    if(j.isAdmin){ $('adminStrip').classList.add('on'); document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.add('on'); }); }
-    allDevices=j.devices||[]; window.__qfAllDevices=allDevices;
-    var groups=j.groups||[];
-    var gb=$('devGroups');
-    if(groups.length){ gb.innerHTML='<span class="glabel">设备组</span>'+[''].concat(groups).map(function(g){ return '<button class="gchip'+(g===curGroup?' on':'')+'" type="button" data-group="'+esc(g)+'">'+(g||'全部设备')+'</button>'; }).join('');
-      gb.querySelectorAll('[data-group]').forEach(function(c){ c.addEventListener('click',function(){ curGroup=c.getAttribute('data-group'); gb.querySelectorAll('.gchip').forEach(function(x){ x.classList.toggle('on', x===c); }); renderDevices(); }); });
-    } else gb.innerHTML='';
-    applyCurrentSearch();
-    $('statOnline').textContent=(j.onlineCount==null?'暂无数据':(j.onlineCount+' 台'));
+  resetStats(true);
+  $('heroName').textContent=$('chipName').textContent='…';
+  $('heroAva').textContent=$('chipAva').textContent='?';
+  $('adminStrip').classList.remove('on');
+  document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.remove('on'); });
+  ['statStorage','storageText','statLogin'].forEach(function(id){ $(id).textContent='—'; });
+  $('storageNote').textContent='';
+  function failed(){
+    resetStats(false);
+    $('heroName').textContent=$('chipName').textContent='未确认';
+    $('storageText').textContent=$('statLogin').textContent=$('statStorage').textContent='未确认';
+  }
+  return readSnapshot('/home/api/stats',function(j){
+    if(!isLabel(j.user)) return failed();
+    var name=isLabel(j.displayName)?j.displayName:j.user;
+    $('heroName').textContent=$('chipName').textContent=name;
+    $('heroAva').textContent=$('chipAva').textContent=Array.from(name)[0].toUpperCase();
+    if(j.isAdmin===true){
+      $('adminStrip').classList.add('on');
+      document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.add('on'); });
+    }
     var sb=fmtBytes(j.storageBytes);
     $('statStorage').textContent=sb==null?'暂无数据':sb;
     $('storageText').textContent=sb==null?'暂无数据':('已用 '+sb);
     $('storageNote').textContent=sb==null?'暂时没有可统计的存储数据。':'已用空间为您的个人文件实际占用。';
     $('statLogin').textContent=j.lastLoginMs?fmtTime(j.lastLoginMs):'暂无记录';
-  }).catch(function(){ $('devList').innerHTML='<p class="empty">设备信息暂时无法读取，请刷新重试。</p>'; });
+    if(!validDevices(j)){ resetStats(false); return; }
+    allDevices=j.devices;
+    var groups=j.groups, gb=$('devGroups');
+    if(!groups.includes(curGroup)) curGroup='';
+    var stale=allDevices.some(function(d){ return d.stale; });
+    if(groups.length) gb.innerHTML='<span class="glabel">设备组</span>'+[''].concat(groups).map(function(g){
+      return '<button class="gchip'+(g===curGroup?' on':'')+'" type="button" data-group="'+esc(g)+'">'+esc(g||'全部设备')+'</button>';
+    }).join('');
+    if(stale) gb.insertAdjacentHTML('beforeend','<button type="button" class="mini" id="devRetry">刷新设备列表</button>');
+    gb.querySelectorAll('[data-group]').forEach(function(c){
+      c.addEventListener('click',function(){
+        curGroup=c.getAttribute('data-group');
+        gb.querySelectorAll('.gchip').forEach(function(x){ x.classList.toggle('on', x===c); });
+        applyCurrentSearch();
+      });
+    });
+    if(stale) $('devRetry').addEventListener('click',loadStats);
+    $('syncText').textContent=stale?'部分待确认':'已同步';
+    $('homeSync').classList.toggle('synced',!stale);
+    $('statOnline').textContent=stale?'待确认':j.onlineCount+' 台';
+    applyCurrentSearch();
+  },failed);
 }
 
 /* ----- 转赠 ----- */
@@ -673,22 +852,40 @@ function trRow(t, mine){
   if(t.status==='key-expired') extra=' · 密钥已过期';
   var btns='';
   /* 17:23：受赠方不再有点接受/拒绝；incoming 只展示（掩码），领取走粘贴框 */
-  if(t.status==='pending'&&mine) btns='<button class="mini danger" type="button" data-trcancel="'+t.id+'">撤销</button>';
+  if(t.status==='pending'&&mine) btns='<button class="mini danger" type="button" data-trcancel="'+esc(t.id)+'">撤销</button>';
   return '<div class="trow"><span class="grow">'+meta+extra+'</span><span class="tag '+st[1]+'">'+st[0]+'</span>'+btns+'</div>';
 }
+function resetTransfers(pending){
+  $('trIn').textContent=$('trOut').textContent=pending?'正在读取…':'转赠记录尚未确认。';
+  $('trKeySel').textContent='';
+  $('trKeySel').disabled=$('trSend').disabled=true;
+  $('trSendNote').textContent=pending?'正在核对可转赠密钥…':'未能核对可转赠密钥，请重新读取。';
+  $('trRetry').hidden=pending;
+}
 function loadTransfers(){
-  return api('/license/api/transfers').then(function(j){
-    if(!j.ok){ $('trIn').innerHTML='<p class="empty">转赠信息暂时无法读取。</p>'; $('trOut').innerHTML=''; return; }
+  resetTransfers(true);
+  function validRow(t){
+    return t && isLabel(t.id) && isLabel(t.keyId) && isLabel(t.from) && isLabel(t.to) &&
+      count(t.createdAt) && t.createdAt>0 && Object.prototype.hasOwnProperty.call(TR_STATUS,t.status);
+  }
+  return readSnapshot('/license/api/transfers',function(j){
+    if(!Array.isArray(j.incoming) || !j.incoming.every(function(t){return validRow(t) && t.status==='pending';}) ||
+       !Array.isArray(j.outgoing) || !j.outgoing.every(validRow) ||
+       !Array.isArray(j.keys) || !j.keys.every(function(k){
+         return k && isLabel(k.keyId) && isLabel(k.planName) && isLabel(k.masked) && typeof k.transferable==='boolean';
+       })) return resetTransfers(false);
     $('trIn').innerHTML=j.incoming&&j.incoming.length?j.incoming.map(function(t){ return trRow(t,false); }).join('')+'<p class="note" style="margin-top:8px">完整密钥串不在此处显示：请在登录页「查询密钥」核验后复制，再粘贴到上方领取框。</p>':'<p class="empty">暂无待领取的转赠。</p>';
     $('trOut').innerHTML=j.outgoing&&j.outgoing.length?j.outgoing.map(function(t){ return trRow(t,true); }).join(''):'<p class="empty">您还没有发起过转赠。</p>';
     var sel=$('trKeySel');
-    var keys=(j.keys||[]).filter(function(k){ return k.transferable; });
+    var pending=new Set(j.outgoing.filter(function(t){return t.status==='pending';}).map(function(t){return t.keyId;}));
+    var keys=j.keys.filter(function(k){return k.transferable===true && !pending.has(k.keyId);});
     sel.innerHTML=keys.length?keys.map(function(k){ return '<option value="'+esc(k.keyId)+'">'+esc(k.planName)+' · '+esc(k.masked)+'</option>'; }).join(''):'<option value="">暂无可转赠的密钥</option>';
-    $('trSend').disabled=!keys.length;
-    $('trSendNote').textContent=keys.length?'':'只有付费购买、尚未转赠过的密钥可以转赠；试用与免费获得的密钥不能转赠。';
+    sel.disabled=$('trSend').disabled=!keys.length;
+    $('trSendNote').textContent=keys.length?'':'转赠中、已转赠、已失效或免费获得的密钥不可再次发起转赠。';
     document.querySelectorAll('[data-trcancel]').forEach(function(b){ b.addEventListener('click',function(){ transferAct('/license/api/transfer/cancel', b.getAttribute('data-trcancel'), '确定撤销这笔转赠吗？撤销不计次数，之后仍可再次发起。'); }); });
-  }).catch(function(){ $('trIn').innerHTML='<p class="empty">转赠信息暂时无法读取。</p>'; });
+  },function(){resetTransfers(false);});
 }
+$('trRetry').addEventListener('click',loadTransfers);
 function transferAct(path, id, confirmText){
   showDialog('请确认','<p>'+esc(confirmText)+'</p>',[{label:'取消'},{label:'确定',primary:true,onClick:function(){
     api(path,{transferId:id}).then(function(j){ toast(j.msg||(j.ok?'操作完成。':'操作未成功，请稍后再试。')); loadTransfers(); loadMe(); }).catch(function(){ toast('操作未成功，请稍后再试。'); });
@@ -730,29 +927,26 @@ $('trSend').addEventListener('click',function(){
 });
 
 /* ----- 搜索（筛选功能名/设备；清空恢复；无结果提示） ----- */
-$('qfSearch').addEventListener('input',function(){
-  var q=this.value.trim().toLowerCase();
-  var visible=0;
+$('qfSearch').addEventListener('input',applyCurrentSearch);
+function applyCurrentSearch(){
+  var q=$('qfSearch').value.trim().toLowerCase(), visible=0;
   document.querySelectorAll('[data-search]').forEach(function(el){
     var hit=!q||(el.getAttribute('data-search')+' '+(el.textContent||'')).toLowerCase().indexOf(q)>=0;
     el.style.display=hit?'':'none';
-    if(hit) visible+=1;
+    if(hit && !el.hidden && getComputedStyle(el).display!=='none') visible++;
   });
-  if(q){
-    allDevicesFiltered(q);
-  } else if(window.__qfAllDevices){ allDevices=window.__qfAllDevices; renderDevices(); }
-  var devShown=allDevices.filter(function(d){ return !curGroup || d.group===curGroup; }).length;
-  $('noResult').style.display=(q&&visible===0&&devShown===0)?'block':'none';
-});
-function applyCurrentSearch(){
-  var s=$('qfSearch'); var q=s? s.value.trim().toLowerCase() : '';
-  if(q) allDevicesFiltered(q); else renderDevices();
-}
-function allDevicesFiltered(q){
-  if(!window.__qfAllDevices) window.__qfAllDevices=allDevices;
-  allDevices=window.__qfAllDevices.filter(function(d){ return (d.name+' '+(d.os||'')).toLowerCase().indexOf(q)>=0; });
   renderDevices();
+  $('noResult').style.display=(q&&visible===0&&allDevices&&!$('devList').querySelector('.devwrap'))?'block':'none';
 }
+// A cached document must not revive a prior snapshot or its pending callbacks.
+window.addEventListener('pagehide',function(){
+  Object.keys(readTurns).forEach(function(path){readTurns[path]++;});
+  dialogTurn++; closeDialog();
+  resetLicense(true); resetTransfers(true); resetStats(true);
+});
+window.addEventListener('pageshow',function(event){
+  if(event.persisted){loadMe(); loadStats(); loadTransfers(); checkUpdate(false);}
+});
 
 bindGoto(document);
 loadMe(); loadStats(); loadTransfers(); checkUpdate(false);
