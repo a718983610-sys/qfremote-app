@@ -83,6 +83,14 @@
   .row .k { color:var(--text-2); }
   .row .k:not(:only-child) { flex:none; }
   .row .v { font-weight:600; font-variant-numeric: tabular-nums; color:var(--text-1); min-width:0; word-break:break-all; text-align:right; }
+  .stats-foot { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+    gap:8px 12px; padding:8px 0; }
+  #statsStatus { flex:1 1 11em; min-width:0; font-size:13px; line-height:1.6;
+    overflow-wrap:anywhere; color:var(--text-2); }
+  #statsRefresh { flex:0 1 auto; width:auto; padding:8px 12px; min-height:40px; letter-spacing:0; }
+  #statsRefresh, #check { scroll-margin-block:12px; }
+  :is(#statsRefresh, #check)[aria-disabled="true"] { cursor:progress; transform:none;
+    background:var(--bg3); color:var(--text-2); }
   .chk { padding:0 24px; margin-top:16px; }
   .res { margin:16px 24px 0; font-size:13px; line-height:1.6; min-height:22px; text-align:center;
     color:var(--text-2); font-variant-numeric: tabular-nums; }
@@ -122,7 +130,10 @@
   #licBindInput, #licClaimInput { min-width:0; }
   .license-input-row { flex-wrap:wrap; align-items:stretch; }
   @media(max-width:420px) {
-    .head { padding:16px 12px 0; }
+    .head { padding:16px 12px 0; gap:10px; }
+    .tt { min-width:0; margin-left:0; overflow-wrap:anywhere; }
+    .x { flex:none; }
+    #statsRefresh { flex:1 1 100%; }
     .card, .keys, .upd, details.fp, details.membership-info { margin-left:12px; margin-right:12px; padding-left:12px; padding-right:12px; }
     .chk { padding-left:12px; padding-right:12px; }
     .res { margin-left:12px; margin-right:12px; }
@@ -153,10 +164,14 @@
     <div class="row"><span class="k">开机自启</span><span class="v" id="rAutolaunch">—</span></div>
     <div class="row"><span class="k">使用时长</span><span class="v" id="rDuration">—</span></div>
     <div class="row"><span class="k">我的积分</span><span class="v" id="rPoints">—</span></div>
+    <div class="stats-foot">
+      <span id="statsStatus" role="status" aria-atomic="true"></span>
+      <button class="btn ghost" id="statsRefresh" aria-describedby="statsStatus" aria-label="刷新使用时长与积分">刷新数据</button>
+    </div>
   </div>
 
-  <div class="chk"><button class="btn" id="check">检查服务器状态</button></div>
-  <div class="res" role="status" id="res"></div>
+  <div class="chk"><button class="btn" id="check" aria-describedby="res">检查服务器状态</button></div>
+  <div class="res" role="status" id="res" aria-atomic="true"></div>
   <div class="chk"><button class="btn ghost" id="autolaunchBtn" style="display:none;">关闭开机自启</button></div>
   <div class="chk"><button class="btn ghost" id="healRetryBtn">重新尝试修复本机远程服务</button></div>
   <div class="res" role="status" id="healRes"></div>
@@ -285,36 +300,50 @@
 
   const btn = document.getElementById('check');
   const res = document.getElementById('res');
-  function fmtTime(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    const p = (n) => String(n).padStart(2, '0');
-    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
-  }
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    res.textContent = '正在检测服务器…';
+  // 只限制本次展示等待，不取消宿主请求。超时后的迟到值不再写入页面。
+  const readTimeout = Symbol('timeout');
+  async function readOnce(control, read, render, loading, status) {
+    if (control.getAttribute('aria-disabled') === 'true') return;
+    // 不用 disabled：键盘发起检查后保留焦点，用户另行 Tab 时也不抢回。
+    control.setAttribute('aria-disabled', 'true');
+    status.textContent = loading;
+    let timer;
     try {
-      const p = await qfAbout.check();
-      // S-010：p.detail 来自主进程内部消息，仍不用 innerHTML 拼串，改 DOM
-      // 节点＋textContent（detail 含标记字符时也只当纯文本显示）。
-      const setCheck = (cls, head, tail) => {
-        res.textContent = '';
-        const el = document.createElement('span'); el.className = cls; el.textContent = head;
-        res.append(el, document.createTextNode(tail));
-      };
-      if (p && p.ok) {
-        setCheck('ok', '服务器可达', '　' + p.detail + '（' + fmtTime(p.at) + '，用时 ' + p.ms + ' 毫秒）');
-      } else if (p) {
-        setCheck('bad', '服务器不可达', '　' + p.detail + '（' + fmtTime(p.at) + '）');
-      } else {
-        res.textContent = '检测未返回结果，请重试。';
-      }
-    } catch (e) {
-      res.textContent = '检测失败：' + e.message;
+      const reply = await Promise.race([
+        new Promise(resolve => { timer = setTimeout(() => resolve(readTimeout), 15000); }),
+        Promise.resolve().then(read).catch(() => null)
+      ]);
+      render(reply);
+    } finally {
+      clearTimeout(timer);
+      control.removeAttribute('aria-disabled');
     }
-    btn.disabled = false;
-  });
+  }
+  function renderProbe(p) {
+    // runProbe 并发时返回 checking，其中 ok 和时间来自上一次，不能作本轮结论。
+    if (p === readTimeout) { res.textContent = '等待检测结果超时，请重试。'; return; }
+    if (p && p.state === 'checking') { res.textContent = '已有检测正在进行，请稍后再检查。'; return; }
+    const at = p && typeof p.at === 'string' ? new Date(p.at) : null;
+    const passed = p && p.state === 'ok' && p.ok === true && !p.error && !p.stale &&
+      p.detail === '服务器响应正常（HTTP 200）';
+    const failed = p && p.state === 'bad' && p.ok === false && !p.stale &&
+      p.detail !== '服务器响应正常（HTTP 200）';
+    if ((!passed && !failed) || !at || !Number.isFinite(at.getTime()) || at.toISOString() !== p.at ||
+        !Number.isSafeInteger(p.ms) || p.ms < 0) {
+      res.textContent = '未取得有效检测结果，请重试。';
+      return;
+    }
+    const mark = document.createElement('span');
+    mark.className = passed ? 'ok' : 'bad';
+    // HTTP 4xx/5xx 也是检测失败，不能笼统说「服务器不可达」。只展示允许的状态码。
+    mark.textContent = passed ? '服务器可达' : '服务器检测未通过';
+    const http = !passed && typeof p.detail === 'string' && /^服务器异常（HTTP ([1-5]\d\d)）$/.exec(p.detail);
+    const time = at.toTimeString().slice(0, 8);
+    const code = http ? 'HTTP ' + http[1] + '，' : '';
+    res.replaceChildren(mark, '（' + code + time + '，用时 ' + p.ms + ' 毫秒）');
+  }
+  btn.addEventListener('click', () =>
+    readOnce(btn, () => qfAbout.check(), renderProbe, '正在检测服务器…', res));
 
   // ---------- 软件内更新（v1.0.3） ----------
   const updRes = document.getElementById('updRes');
@@ -486,12 +515,37 @@
   refreshUpdateSettings();
 
   // ---------- 使用时长与积分（v2.2.0，取不到显示「—」不报错） ----------
-  if (qfAbout.getPoints) {
-    qfAbout.getPoints().then((p) => {
-      if (!p) return;
-      if (p.displayText) document.getElementById('rDuration').textContent = p.displayText;
-      if (p.points !== null && p.points !== undefined) document.getElementById('rPoints').textContent = p.points + ' 分';
-    }).catch(() => {});
+  if (typeof qfAbout.getPoints === 'function') {
+    const refresh = document.getElementById('statsRefresh');
+    const status = document.getElementById('statsStatus');
+    const duration = document.getElementById('rDuration');
+    const points = document.getElementById('rPoints');
+    function renderStats(p) {
+      const valid = p && typeof p === 'object' && !Array.isArray(p) &&
+        (p.ok === undefined || p.ok === true) && !p.forceLogout && !p.stale && !p.error &&
+        (p.persisted === undefined || p.persisted === true);
+      const score = valid && Number.isSafeInteger(p.points) && p.points >= 0;
+      // points-core.formatDisplayText 与主进程 formatDaysUsed 两种格式。
+      const days = valid && typeof p.displayText === 'string' && p.displayText.length <= 48 &&
+        /^(?:使用该软件已经)?(?:\d+ *年 *)?\d+ *天$/.test(p.displayText);
+      points.textContent = score ? p.points + ' 分' : '—';
+      duration.textContent = days ? p.displayText : '—';
+      status.textContent = p === readTimeout ? '读取超时，请重试。' :
+        score && days ? '时长和积分已更新' :
+        score ? '时长暂不可用，请重试。' :
+        days ? '积分暂不可用，请重试。' : '时长和积分暂不可用，请重试。';
+    }
+    function refreshStats() {
+      return readOnce(refresh, () => {
+        duration.textContent = points.textContent = '—';
+        return qfAbout.getPoints();
+      }, renderStats, '正在读取时长和积分…', status);
+    }
+    refresh.addEventListener('click', refreshStats);
+    refreshStats();
+  } else {
+    document.getElementById('statsRefresh').hidden = true;
+    document.getElementById('statsStatus').textContent = '此版本暂不支持读取时长和积分。';
   }
 
   // ---------- 付费与激活（2.3.1，与网页正本同源展示） ----------

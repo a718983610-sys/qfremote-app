@@ -1,0 +1,5 @@
+/* Published file checksums are selectable without scripts. */
+.download-product .copy-btn{min-height:44px;padding-inline:10px;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.download-product .copy-btn[aria-disabled="true"]{cursor:wait;color:var(--muted)}
+.download-product .sha-value{user-select:text}
+.download-product .checksum-receipt:not(:empty){margin:8px 0 0}

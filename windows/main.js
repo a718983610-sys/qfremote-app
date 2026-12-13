@@ -2159,14 +2159,18 @@ function formatDaysUsed(d) {
 // 关于页两行数据：GET <points>/api/me；取不到返回 null，页面显示「—」
 async function fetchMyPoints() {
   const r = await extRequest('GET', svcUrls.pointsApi('me'), null);
-  if (r.status !== 200 || !r.json) return null;
+  if (!r || r.status !== 200 || !r.json) return null;
   const j = r.json;
-  const points = (typeof j.points === 'number') ? j.points : (typeof j.score === 'number' ? j.score : null);
+  // 只读展示：先核对业务回执，再投影两项。拒绝旧值不触发退出或改变心跳。
+  if (j.ok !== true || j.error || j.forceLogout || j.stale ||
+      (j.persisted !== undefined && j.persisted !== true)) return null;
+  const raw = j.points === undefined ? j.score : j.points;
+  const points = Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
   let displayText = null;
   if (typeof j.displayText === 'string' && j.displayText) displayText = j.displayText;
   else if (typeof j.durationText === 'string' && j.durationText) displayText = j.durationText;
-  else if (typeof j.daysUsed === 'number') displayText = formatDaysUsed(j.daysUsed);
-  else if (typeof j.totalSeconds === 'number') displayText = formatDaysUsed(j.totalSeconds / 86400);
+  else if (Number.isSafeInteger(j.daysUsed) && j.daysUsed >= 0) displayText = formatDaysUsed(j.daysUsed);
+  else if (Number.isSafeInteger(j.totalSeconds) && j.totalSeconds >= 0) displayText = formatDaysUsed(j.totalSeconds / 86400);
   if (points === null && displayText === null) return null;
   return { points, displayText };
 }

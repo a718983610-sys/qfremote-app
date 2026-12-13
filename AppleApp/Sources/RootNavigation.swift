@@ -1,24 +1,7 @@
 import SwiftUI
 import AppleClientServices
 
-enum AppSection: String, CaseIterable, Hashable, Identifiable {
-    case signIn, devices, remote, files, membership, settings, workspace, assistant
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .signIn: return "登录"
-        case .devices: return "设备"
-        case .remote: return "远控"
-        case .files: return "文件"
-        case .membership: return "会员"
-        case .settings: return "设置"
-        case .workspace: return "工作台"
-        case .assistant: return "内置 AI"
-        }
-    }
-
+private extension AppSection {
     var symbol: String {
         switch self {
         case .signIn: return "person.crop.circle"
@@ -31,49 +14,71 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
         case .assistant: return "sparkles"
         }
     }
+}
 
+/// Keep all navigation actions native: VoiceOver, keyboard and touch use
+/// the same links and selection binding, not a separate tap recognizer.
+private struct DirectoryRows: View {
+    let layout: AppSection.Layout
+
+    var body: some View {
+        ForEach(AppSection.Category.allCases) { category in
+            Section {
+                ForEach(category.sections(for: layout)) { section in
+                    NavigationLink(value: section) {
+                        SectionLabel(section: section)
+                            .lineLimit(nil)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityHint(Text(section.hint))
+                    .accessibilityIdentifier("directory.\(section.rawValue)")
+                }
+            } header: {
+                Text(category.heading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                if category == .account {
+                    Text(layout == .pad ? "工作台预览，部分功能尚不可用" : "工程预览，部分功能尚不可用")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
 }
 
 struct PhoneNavigation: View {
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    ForEach(AppSection.allCases.filter { $0 != .workspace }) { section in
-                        NavigationLink(value: section) {
-                            SectionLabel(section: section)
-                        }
-                    }
-                } header: {
-                    Text("工程预览，部分功能尚不可用")
-                }
-            }
-            .navigationTitle("QFRemote")
-            .navigationDestination(for: AppSection.self) { SectionScreen(section: $0) }
+            List { DirectoryRows(layout: .phone) }
+                .navigationTitle("QFRemote")
+                .navigationDestination(for: AppSection.self) { SectionScreen(section: $0) }
         }
     }
 }
 
 struct PadWorkspace: View {
     @State private var selection: AppSection? = .signIn
+    @State private var columns: NavigationSplitViewVisibility = .automatic
+
+    private func select(_ next: AppSection?) {
+        selection = next
+        // A compact Back/deselection must leave the directory reachable.
+        columns = next == nil ? .all : .detailOnly
+    }
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                Section {
-                    ForEach(AppSection.allCases) { section in
-                        NavigationLink(value: section) {
-                            SectionLabel(section: section)
-                        }
-                    }
-                } header: {
-                    Text("工作台预览，部分功能尚不可用")
-                }
+        NavigationSplitView(columnVisibility: $columns) {
+            List(selection: Binding(get: { selection }, set: select)) {
+                DirectoryRows(layout: .pad)
             }
             .navigationTitle("QFRemote")
         } detail: {
             if selection == .workspace {
-                PadProfessionalWorkspace(openRemote: { selection = .remote })
+                PadProfessionalWorkspace(openRemote: { select(.remote) })
             } else if let selection {
                 SectionScreen(section: selection)
             } else {
@@ -130,6 +135,8 @@ struct SectionScreen: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        // A long page must not leave the next iPad detail scrolled past its heading.
+        .id(section)
         .textFieldStyle(.roundedBorder)
         .scrollDismissesKeyboard(.interactively)
     }
