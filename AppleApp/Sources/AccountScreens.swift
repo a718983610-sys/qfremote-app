@@ -62,7 +62,6 @@ struct AccountPanel: View {
     @State private var username = ""
     @State private var password = ""
     @State private var website = false
-    @State private var showRegister = false
     @State private var webDestination: AccountWebDestination?
 
     var body: some View {
@@ -71,30 +70,21 @@ struct AccountPanel: View {
                 Button("退出登录") { Task { await model.signOut() } }
                     .panelButtonStyle().disabled(model.busy)
             } else if model.configured {
-                if showRegister {
-                    RegisterPanel(prefill: $username) { showRegister = false }
-                } else {
-                    Text("账号登录").font(.headline).accessibilityAddTraits(.isHeader)
-                    TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("密码", text: $password).textContentType(.password)
-                    PanelActions {
-                        Button("登录") {
-                            let entered = password
-                            password = ""
-                            Task { await model.signIn(username, entered) }
-                        }.disabled(model.busy || username.isEmpty || password.isEmpty)
-                        Button("注册新账号") { showRegister = true }
-                    }
-                    .panelButtonStyle()
-                    Text("新账号注册成功后可免费试用 3 天。").font(.footnote).foregroundStyle(.secondary)
+                Text("账号登录").font(.headline).accessibilityAddTraits(.isHeader)
+                TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("密码", text: $password).textContentType(.password)
+                Button("登录") {
+                    let entered = password
+                    password = ""
+                    Task { await model.signIn(username, entered) }
                 }
+                .panelButtonStyle()
+                .disabled(model.busy || username.isEmpty || password.isEmpty)
             } else {
                 Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
             webActions
-            Divider()
-            PurchasePanel()
             Divider()
             Button { website = true } label: {
                 Label("打开 QFRemote 官网", systemImage: "arrow.up.right")
@@ -123,7 +113,7 @@ struct AccountPanel: View {
     private var webActions: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("在官网办理").font(.headline).accessibilityAddTraits(.isHeader)
-            Text("下面的入口会打开官方网页，可能需要另行登录。App 不会把密码发给网页。")
+            Text("账号注册、密钥购买和账号找回均通过官方网页办理。网页可能需要另行登录，App 不会向网页传递密码。")
                 .font(.footnote).foregroundStyle(.secondary)
             ForEach(AccountWebDestination.allCases) { destination in
                 Button {
@@ -574,8 +564,11 @@ struct LifecyclePanel: View {
 }
 
 /// 普通与 Pro 权益对比（四端口径，与网页/Windows/Android 定稿文案一致）；
-/// 购买在下方原生购钥区完成，不再跳官网。
+/// 注册及购买使用现有官方网页入口，原生交易组件暂保留供独立审查。
 struct MembershipComparisonPanel: View {
+    @State private var purchaseDestination: AccountWebDestination?
+    @EnvironmentObject private var model: AccountPresentation
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("普通与 Pro 权益对比").font(.headline).accessibilityAddTraits(.isHeader)
@@ -584,8 +577,18 @@ struct MembershipComparisonPanel: View {
             Text("积分与有效期：2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。")
             Text("计费与查询：购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页不发放积分。")
             Divider()
-            PurchasePanel().font(.body)
+            Button("前往官方网页购买密钥") { purchaseDestination = .purchase }
+                .panelButtonStyle()
         }.font(.footnote)
+        .sheet(item: $purchaseDestination, onDismiss: {
+            if model.account != nil { Task { await model.refresh() } }
+        }) { destination in
+            if let url = destination.url {
+                OfficialSafari(url: url)
+            } else {
+                Text("暂时无法打开官方网页。").padding()
+            }
+        }
     }
 }
 
