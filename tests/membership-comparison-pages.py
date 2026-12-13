@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = (ROOT / "server/webapp/index.html").read_text(encoding="utf-8")
 WIN = (ROOT / "windows/about.html").read_text(encoding="utf-8")
 ANDROID = (ROOT / "android-app/lib/ui/me_page.dart").read_text(encoding="utf-8")
+SHEET_HELPER = (ROOT / "android-app/lib/ui/reduced_motion.dart").read_text(encoding="utf-8")
 TITLE = "普通与 Pro 权益对比"
 
 
@@ -66,7 +67,10 @@ def html_sections(source):
 class Pages(unittest.TestCase):
     def setUp(self):
         self.web, self.win = map(html_sections, (WEB, WIN))
-        self.sheet = ANDROID.split("_section('会员权益'),", 1)[1].split("_section('账号'),", 1)[0]
+        self.entry = ANDROID.split("_section('会员权益'),", 1)[1].split("_section('账号'),", 1)[0]
+        # Follow the actual entry callback into its extracted implementation.
+        self.sheet = ANDROID.split("  void _showComparison() {", 1)[1].split("\n  }", 1)[0]
+        self.helper = SHEET_HELPER.split("Future<T?> showQfBottomSheet<T>({", 1)[1].split("\n}\n", 1)[0]
         self.text = "".join(body for _, body in self.web.sections)
 
     def test_three_surfaces_match(self):
@@ -75,18 +79,33 @@ class Pages(unittest.TestCase):
             self.assertEqual(view.summary, TITLE)
             self.assertEqual([k for k, _ in view.sections], ["普通会员", "Pro 会员", "积分与有效期", "计费与查询"])
         self.assertEqual(self.web.sections, self.win.sections)
-        self.assertEqual(re.findall(r"SelectableText\('([^']+)'\)", self.sheet),
+        entries = re.search(r"const entries = \[([\s\S]*?)\];", self.sheet)
+        self.assertIsNotNone(entries)
+        self.assertRegex(entries.group(1), r"\A(?:\s*'[^'\n]+'\s*,){4}\s*\Z")
+        self.assertEqual(re.findall(r"'([^']+)'", entries.group(1)),
                          [k + "：" + body for k, body in self.web.sections])
-        self.assertIn("title: '" + TITLE + "'", self.sheet)
+        self.assertIn("title: '" + TITLE + "'", self.entry)
+        self.assertIn("onTap: _showComparison", self.entry)
+        # The actual list must render every entry, with both text spans intact.
+        for expression in ("itemCount: entries.length", "final entry = entries[index]",
+                           "final split = entry.indexOf('：') + 1", "SelectableText.rich(",
+                           "text: entry.substring(0, split)", "TextSpan(text: entry.substring(split))"):
+            self.assertIn(expression, self.sheet)
 
     def test_read_only(self):
         for tag, attrs in self.web.tags + self.win.tags:
             self.assertIn(tag, {"details", "summary", "dl", "dt", "dd"})
             self.assertEqual(attrs, {"class": "membership-info"} if tag == "details" else {})
-        self.assertIn("showModalBottomSheet<void>", self.sheet)
-        self.assertIn("SafeArea", self.sheet)
+        self.assertIn("showQfBottomSheet<void>", self.sheet)
+        self.assertIn("showCloseButton: true", self.sheet)
+        self.assertIn("ListView.separated", self.sheet)
+        self.assertIn("showModalBottomSheet<T>", self.helper)
+        self.assertIn("useSafeArea: true", self.helper)
+        self.assertIn("SafeArea(", self.helper)
+        self.assertIn("Flexible(child: builder(ctx))", self.helper)
         # Modal opens local copy only, not a second checkout, campaign or platform channel.
-        self.assertNotRegex(self.sheet, r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
+        self.assertNotRegex(self.entry + self.sheet + self.helper,
+                            r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
 
     def test_prices_and_quota(self):
         for term in ["¥2／1天", "¥6／7天", "¥9.9／30天", "¥18／永久", "¥2、¥6、¥18", "不出售永久 Pro",
