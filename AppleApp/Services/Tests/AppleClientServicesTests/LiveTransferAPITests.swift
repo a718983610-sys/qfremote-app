@@ -23,7 +23,8 @@ final class LiveTransferAPITests: XCTestCase {
 
     func testMapStatsDevicesNullAndError() throws {
         let nullJSON = #"{"ok":true,"devices":null,"deviceCount":null}"#
-        XCTAssertTrue(try LiveTransferAPI.mapStatsDevices(data: Data(nullJSON.utf8)).isEmpty)
+        XCTAssertThrowsError(try LiveTransferAPI.mapStatsDevices(data: Data(nullJSON.utf8)))
+        XCTAssertTrue(try LiveTransferAPI.mapStatsDevices(data: Data(#"{"ok":true,"devices":[]}"#.utf8)).isEmpty)
         let errJSON = #"{"ok":false,"code":"UNAUTHORIZED","msg":"登录已过期"}"#
         XCTAssertThrowsError(try LiveTransferAPI.mapStatsDevices(data: Data(errJSON.utf8))) {
             XCTAssertEqual($0 as? TransferAPIError,
@@ -55,8 +56,7 @@ final class LiveTransferAPITests: XCTestCase {
            "deliveredAt":null,"downloadedAt":null},
           {"id":"fs_2","filename":"qf-clipboard-1800000000.txt","size":12,"fromNode":"",
            "toNode":"nodeB","status":"delivered","createdAt":1800000001000,
-           "expiresAt":1800086401000,"deliveredAt":1800000002000,"downloadedAt":1800000001500},
-          {"filename":"缺 id 应丢弃","size":1}],
+           "expiresAt":1800086401000,"deliveredAt":1800000002000,"downloadedAt":1800000001500}],
          "limits":{"maxBytes":209715200,"stageMs":86400000}}
         """
         let result = try LiveTransferAPI.mapInbox(data: Data(json.utf8))
@@ -72,6 +72,32 @@ final class LiveTransferAPITests: XCTestCase {
         XCTAssertTrue(result.files[1].isClipboard)
         XCTAssertEqual(result.files[1].statusText, "已送达")
         XCTAssertNotNil(result.files[1].downloadedAt)
+    }
+
+    func testOnlyExplicitEmptyListIsEmpty() throws {
+        XCTAssertTrue(try LiveTransferAPI.mapInbox(data: Data(#"{"ok":true,"files":[]}"#.utf8)).files.isEmpty)
+        let item = #"{"id":"fs_a","size":1,"toNode":"A","status":"staged"}"#
+        for bad in [#"{"ok":true}"#, #"{"ok":1,"files":[]}"#, #"{"ok":true,"files":null}"#,
+                    #"{"ok":true,"files":[{}]}"#, #"{"ok":true,"files":[\#(item),{}]}"#,
+                    #"{"ok":true,"files":[\#(item),\#(item)]}"#] {
+            XCTAssertThrowsError(try LiveTransferAPI.mapInbox(data: Data(bad.utf8)))
+        }
+    }
+
+    func testDeliveryRequiresExactReceipt() throws {
+        let good = #"{"ok":true,"id":"fs_a","status":"delivered"}"#
+        XCTAssertEqual(try LiveTransferAPI.mapAcknowledgement(data: Data(good.utf8), expectedID: "fs_a"), "delivered")
+        for bad in [#"{"ok":true}"#, #"{"ok":true,"id":"fs_a"}"#,
+                    #"{"ok":true,"id":"fs_b","status":"delivered"}"#,
+                    #"{"ok":true,"id":"fs_a","status":"staged"}"#,
+                    #"{"ok":1,"id":"fs_a","status":"delivered"}"#,
+                    #"{"ok":false,"id":"fs_a","status":"delivered"}"#] {
+            XCTAssertThrowsError(try LiveTransferAPI.mapAcknowledgement(data: Data(bad.utf8), expectedID: "fs_a"))
+        }
+        for bad in [#"{"ok":true,"id":"fs_a"}"#, #"{"ok":true,"id":"fs_a","size":true}"#,
+                    #"{"ok":true,"id":"fs_a","size":0}"#] {
+            XCTAssertThrowsError(try LiveTransferAPI.mapSendReceipt(data: Data(bad.utf8)))
+        }
     }
 
     func testMapSentWithoutLimits() throws {

@@ -510,10 +510,26 @@ function createFilesCore(deps) {
       downloaded <= expires;
 
     function markDelivered(late) {
+      const before = { ...it };
       it.status = 'delivered';
       it.deliveredAt = now;
-      tryDeleteBlob(it);
-      save();
+      if (it.blob) it.pendingDelete = true;
+      try {
+        // Commit the receipt before deleting bytes. If the index cannot be
+        // replaced, keep the staged file and avoid advertising in-memory success.
+        save();
+      } catch (err) {
+        store.items[id] = before;
+        log({ ev: 'file-ack-save-error', id, target: username, err: String(err) });
+        return { ok: false, code: 'IO', msg: '送达回执未能保存，文件仍可核对或重试。' };
+      }
+      // The committed pendingDelete entry is recoverable by sweep after restart,
+      // even if cleanup could not update the index again.
+      if (it.blob && tryDeleteBlob(it)) {
+        try { save(); } catch (err) {
+          log({ ev: 'file-ack-cleanup-save-error', id, target: username, err: String(err) });
+        }
+      }
       log({ ev: 'file-ack', id: it.id, target: username, late: late || undefined });
       return { ok: true, id: it.id, status: it.status };
     }

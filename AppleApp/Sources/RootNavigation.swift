@@ -113,7 +113,10 @@ struct SectionScreen: View {
                     AccountPanel()
                 }
                 if section == .devices { DeviceEntitlementPanel() }
-                if section == .files { SystemIntegrationPanel() }
+                if section == .files {
+                    // Never retain another account’s transfer list, target or pending confirmation.
+                    SystemIntegrationPanel().id(account.account?.session.accountID)
+                }
                 if section == .assistant { AssistantDemoPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
                 if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }

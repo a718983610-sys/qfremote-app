@@ -537,7 +537,7 @@ function createLicenseCore(opts) {
     }
     throw new Error('key-gen-collision');
   }
-  const registrationTransaction = Symbol('trial registration commit');
+  const deferredIssueCommit = Symbol('commit with enclosing ledger transaction');
   function issueKey(username, planId, source, now, meta, transaction) {
     const plan = PLANS[planId]; if (!plan || plan.pro) throw new Error('bad-plan');
     // DS-R01 B3（license-batch-20261029）：来源三分——paid 付费／free 免费发放／
@@ -585,7 +585,7 @@ function createLicenseCore(opts) {
     const acct2 = state.accounts[username];
     if (acct2 && acct2.transferOutGate) delete acct2.transferOutGate;
     syncAccountLinkage(username, now);
-    if (transaction !== registrationTransaction) save();
+    if (transaction !== deferredIssueCommit) save();
     return rec;
   }
   function lookupWelfareKey(username, id) {
@@ -1237,7 +1237,7 @@ function createLicenseCore(opts) {
       // 与试用计时、注册台账在同一落账链里完成（幂等：已有试用钥不重发）。
       const acct = state.accounts[username];
       if (!acct.trialKeyId) {
-        const tk = issueKey(username, 'trial', 'free', now, { actor: 'register' }, registrationTransaction);
+        const tk = issueKey(username, 'trial', 'free', now, { actor: 'register' }, deferredIssueCommit);
         tk.lifecycle = 'activated';
         tk.activatedAt = now; tk.timing = 'active'; // 试用钥发放即已激活起算（裁决批⑥衔接：试用不起算点另定为注册时刻，照旧）
         tk.expiresBaseMs = acct.trial ? acct.trial.expiresMs : now + 72 * 3600000;
@@ -1323,6 +1323,11 @@ function createLicenseCore(opts) {
   // 永久 Pro 发放（活动领取/管理员合法授予）：手动领取路径调用，不自动发放。
   // 幂等：已有有效永久 Pro 直接回 duplicated；限期剩余保全待撤销时恢复。
   function grantPermanentPro(username, source, now, meta) {
+    const snapshot = structuredClone(state);
+    try { return commitPermanentPro(username, source, now, meta); }
+    catch (e) { state = snapshot; throw e; }
+  }
+  function commitPermanentPro(username, source, now, meta) {
     ensureAccount(username, now, {});
     const acct = state.accounts[username];
     const grantId = (meta && (meta.grantId || meta.orderId || meta.redemptionId)) || null;
@@ -1361,6 +1366,13 @@ function createLicenseCore(opts) {
   // 顺延到期；未激活按天钥累计 extraDays；试用在期顺延试用；否则发
   // reward3 未激活钥（自激活起算，与裁决批⑥一致）。
   function grantNormalDays(username, days, source, now, meta) {
+    // 新钥、天数和幂等流水共用一次原子提交。落盘异常不能留下可被下次
+    // save 顺带写入的“半笔”，也不能把内存里的失败记录当作已到账。
+    const snapshot = structuredClone(state);
+    try { return commitNormalDays(username, days, source, now, meta); }
+    catch (e) { state = snapshot; throw e; }
+  }
+  function commitNormalDays(username, days, source, now, meta) {
     if (!Number.isFinite(days) || days <= 0) throw new Error('bad-normal-days');
     ensureAccount(username, now, {});
     const acct = state.accounts[username];
@@ -1397,7 +1409,7 @@ function createLicenseCore(opts) {
         rec.keyId = target.id; rec.stacked = true; rec.pendingActivation = true;
         result = { stacked: true, pendingActivation: true, keyId: target.id };
       } else {
-        const nk = issueKey(username, 'reward3', source === 'invite' ? 'invite' : 'free', now, { actor: (meta && meta.actor) || 'growth' });
+        const nk = issueKey(username, 'reward3', source === 'invite' ? 'invite' : 'free', now, { actor: (meta && meta.actor) || 'growth' }, deferredIssueCommit);
         if (days !== 3) nk.extraDays = (nk.extraDays || 0) + (days - 3);
         if (grantId) { const gs = nk.grantStamps || (nk.grantStamps = {}); gs[grantId] = days; }
         rec.keyId = nk.id; rec.issued = true;

@@ -79,12 +79,22 @@ function createGrowthLedger(deps) {
       log({ ev: 'growth-store-unavailable', err: unavailable });
     }
   }
+  // 单写者：只在原子替换成功后推进快照。写失败后，后续查询、补发
+  // 和其他写入都必须基于最后一次成功提交，不能把失败操作顺带落账。
+  let committed = JSON.stringify(store);
   function save() {
     if (unavailable) throw new Error('growth-store-unavailable');
-    if (store.audit.length > 2000) store.audit = store.audit.slice(-2000);
-    const tmp = file + '.tmp-' + process.pid;
-    fs.writeFileSync(tmp, JSON.stringify(store, null, 1), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    try {
+      if (store.audit.length > 2000) store.audit = store.audit.slice(-2000);
+      const tmp = file + '.tmp-' + process.pid;
+      const next = JSON.stringify(store, null, 1);
+      fs.writeFileSync(tmp, next, { mode: 0o600 });
+      fs.renameSync(tmp, file);
+      committed = next;
+    } catch (err) {
+      store = JSON.parse(committed);
+      throw err;
+    }
   }
   function audit(ev, now) {
     store.audit.push(Object.assign({ at: now }, ev));
@@ -304,13 +314,15 @@ function createGrowthLedger(deps) {
       rel.rewards.push({ kind: 'inviter-pro', to: beneficiary, days: inviterProDays, grantId: 'growth:' + rel.id + ':inviter-pro', status: 'pending' });
     }
     audit({ ev: 'effective', relationId: rel.id, invitee: rel.invitee, inviter: rel.inviter, nNormal: rel.nNormal, nFounder: rel.nFounder, evidence: rel.effectiveEvidence, by: (actor && actor.name) || 'system' }, now);
-    save();
-    const settled = settleRewards(rel, now);
-    // 第 80 名达标：永久 Pro 领取资格（手动领取不自动发放）+ 纪念装扮
+    // 排名、待发流水、80 人手领资格及装扮必须同时持久化；之后才通知
+    // 审核和尝试发奖励。中途停止时，重试不会只有排名而遗失领取资格。
     let eligibility = null;
     if (beneficiary && reward.permanentProEligible && countsFounder) {
       eligibility = grantEligibility(beneficiary, rel, now);
     }
+    save();
+    if (eligibility) notifyEligibility(beneficiary);
+    const settled = settleRewards(rel, now);
     save();
     return { ok: true, relation: publicRelation(rel), rewards: settled, eligibility };
   }
@@ -361,8 +373,10 @@ function createGrowthLedger(deps) {
       };
       audit({ ev: 'founder-badge-granted', username, certificateId: store.badges[username].certificateId }, now);
     }
-    try { enqueueReview('growth', 'eligibility:' + username, { kind: 'permanent-pro-eligibility', username }); } catch (err) {}
     return e;
+  }
+  function notifyEligibility(username) {
+    try { enqueueReview('growth', 'eligibility:' + username, { kind: 'permanent-pro-eligibility', username }); } catch (err) {}
   }
 
   // ---------- 永久 Pro 手动领取 + 终审 ----------
@@ -370,24 +384,49 @@ function createGrowthLedger(deps) {
     const g = guard(); if (g) return g;
     const e = store.eligibility[username];
     if (!e) return { ok: false, code: 'NOT_ELIGIBLE', msg: '您暂未取得永久 Pro 领取资格。' };
-    if (e.status === 'claimed') return { ok: true, duplicated: true, msg: '永久 Pro 已领取。', finalReview: e.finalReview };
+    const grantId = 'growth:permanent:' + username;
+    const matchedGrant = () => {
+      const p = lic.state().accounts[username]?.permanentPro;
+      return p?.status === 'active' && p.source === 'invite' && p.grantId === grantId ? p : null;
+    };
+    const mismatch = { ok: false, code: 'PERMANENT_GRANT_MISMATCH', msg: '未能核对该活动的永久 Pro 发放记录，请联系人工核对。' };
+    if (e.status === 'claimed') return matchedGrant()
+      ? { ok: true, duplicated: true, msg: '永久 Pro 已领取。', finalReview: e.finalReview }
+      : mismatch;
     if (e.status === 'revoked') return { ok: false, code: 'ELIGIBILITY_REVOKED', msg: '该领取资格已被撤销，如有异议可提交申诉。' };
     const claim = G.permanentProClaim(e.eligibleAt, now);
-    if (!claim.claimable && e.status !== 'eligible-extended') {
+    // 两账之间中断：仅回填原领取窗口内已落账的这笔手领，不延长资格、
+    // 不在窗口外重发权益。终审时间线保留许可账的真实领取时刻。
+    const prior = matchedGrant();
+    const extended = e.status === 'eligible-extended';
+    const deadline = extended ? e.extendedDeadlineMs : claim.deadlineMs;
+    if (!Number.isFinite(deadline) || !Number.isFinite(e.eligibleAt) || !Number.isFinite(now) ||
+        now < e.eligibleAt || (prior && (!Number.isFinite(prior.at) || prior.at < e.eligibleAt ||
+          prior.at > deadline || prior.at > now))) return mismatch;
+    if (!prior && !claim.claimable && !extended) {
       e.status = 'expired'; save();
       return { ok: false, code: 'CLAIM_WINDOW_CLOSED', msg: '永久 Pro 领取期限（30 天）已过，可通过售后申诉说明情况。', deadlineMs: e.deadlineMs };
     }
-    if (e.status === 'eligible-extended' && e.extendedDeadlineMs && now > e.extendedDeadlineMs) {
+    if (!prior && extended && now > deadline) {
       e.status = 'expired'; save();
       return { ok: false, code: 'CLAIM_WINDOW_CLOSED', msg: '永久 Pro 补救领取期限已过。', deadlineMs: e.extendedDeadlineMs };
     }
     // 跨活动截止的剩余领取期限仅走历史资格售后履行（合同第二/三章）：
     // 资格在截止前形成者，截止后仍可在此领取（售后履行面），不重开活动。
-    const granted = lic.grantPermanentPro(username, 'invite', now, { grantId: 'growth:permanent:' + username, actor: 'growth-claim' });
-    e.status = 'claimed'; e.claimedAt = now; e.finalReview = 'pending';
-    audit({ ev: 'permanent-pro-claimed', username, duplicated: !!granted.duplicated }, now);
-    save();
-    try { enqueueReview('growth', 'final-review:' + username, { kind: 'permanent-pro-final-review', username, claimedAt: now }); } catch (err) {}
+    // 许可服务对任何既有永久 Pro 都可返回 duplicated；只认同账号、
+    // 同来源和同活动流水，不能让独立授予的权益进入本活动终审。
+    try {
+      if (!prior) {
+        const granted = lic.grantPermanentPro(username, 'invite', now, { grantId, actor: 'growth-claim' });
+        if (granted?.permanent !== true || matchedGrant()?.at !== now) return mismatch;
+      }
+      e.status = 'claimed'; e.claimedAt = prior ? prior.at : now; e.finalReview = 'pending';
+      audit({ ev: 'permanent-pro-claimed', username, duplicated: !!prior }, now);
+      save();
+    } catch (_) {
+      return { ok: false, code: 'CLAIM_UNCONFIRMED', msg: '领取结果暂未确认，请先核对活动记录和会员权益。' };
+    }
+    try { enqueueReview('growth', 'final-review:' + username, { kind: 'permanent-pro-final-review', username, claimedAt: e.claimedAt }); } catch (err) {}
     return { ok: true, permanent: true, finalReview: 'pending', msg: '永久 Pro 已领取生效，终审进行中。' };
   }
   // 终审（重大处罚/永久 Pro 终审须独立管理主体，合同第八章）：管理面调用。
@@ -591,6 +630,7 @@ function createGrowthLedger(deps) {
     c.status = 'approved'; c.decidedAt = now; c.decidedBy = actor || 'admin'; c.remedy = applied;
     audit({ ev: 'case-approved', caseId, username: c.username, remedy: applied, by: c.decidedBy }, now);
     save();
+    if (applied.restoreEligibility) notifyEligibility(c.username);
     return { ok: true, case: publicCase(c), applied };
   }
 

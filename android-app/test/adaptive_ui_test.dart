@@ -400,7 +400,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
       expect(find.text('使用时长'), findsOneWidget);
-      expect(find.text('退出账号'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('退出账号'), 160);
+      expect(find.text('退出账号').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(MaterialApp(
         home: SettingsPage(

@@ -63,13 +63,15 @@ function normalizeNodes(grouped, meshes) {
   const groups = [];
   let total = 0;
   let onlineCount = 0;
-  const g = (grouped && typeof grouped === 'object') ? grouped : {};
+  let incomplete = !grouped || typeof grouped !== 'object' || Array.isArray(grouped);
+  const g = incomplete ? {} : grouped;
   const m = (meshes && typeof meshes === 'object') ? meshes : {};
   for (const gid of Object.keys(g)) {
-    const arr = Array.isArray(g[gid]) ? g[gid] : [];
+    if (!Array.isArray(g[gid])) { incomplete = true; continue; }
+    const arr = g[gid];
     const devices = [];
     for (const n of arr) {
-      if (!n || !n._id) continue;
+      if (!n || typeof n._id !== 'string' || !n._id.trim()) { incomplete = true; continue; }
       const fullId = String(n._id);
       const mask = Number.isSafeInteger(n.conn) && n.conn >= 0 ? n.conn : 0;
       const online = (mask % 2) === 1;
@@ -95,7 +97,7 @@ function normalizeNodes(grouped, meshes) {
     if (a.devices.length !== b.devices.length) return b.devices.length - a.devices.length;
     return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
   });
-  return { groups, total, onlineCount };
+  return incomplete ? { groups, total, onlineCount, incomplete } : { groups, total, onlineCount };
 }
 
 /*
@@ -129,7 +131,9 @@ function probeNodes(wsUrl, timeoutMs) {
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg && msg.responseid === 'qf-nodes-probe') {
         clearTimeout(timer);
-        finish({ nodes: msg.nodes || {}, meshes: msg.meshes || {} });
+        // 保留缺字段/业务错误，不把失败应答强制转换成真实的空清单。
+        const invalid = msg.error || (msg.ok !== undefined && msg.ok !== true) || (msg.action != null && msg.action !== 'nodes');
+        finish({ nodes: invalid ? null : msg.nodes, meshes: msg.meshes || {} });
       }
     };
     ws.onerror = () => { clearTimeout(timer); finish(null); };

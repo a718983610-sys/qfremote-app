@@ -10,11 +10,12 @@ struct SystemIntegrationPanel: View {
     @EnvironmentObject private var account: AccountPresentation
     private let api = LiveTransferAPI()
 
-    @State private var devices: [TransferDevice] = []
+    // nil = not confirmed (signed out, loading or failed); [] = verified empty.
+    @State private var devices: [TransferDevice]?
     @State private var selectedNodeID = ""
     @State private var manualNode = ""
-    @State private var inboxItems: [TransferFileItem] = []
-    @State private var sentItems: [TransferFileItem] = []
+    @State private var inboxItems: [TransferFileItem]?
+    @State private var sentItems: [TransferFileItem]?
     @State private var maxBytes: Int64 = LiveTransferAPI.defaultMaxBytes
 
     @State private var picking = false
@@ -40,7 +41,13 @@ struct SystemIntegrationPanel: View {
         let manual = manualNode.trimmingCharacters(in: .whitespacesAndNewlines)
         return manual.isEmpty ? selectedNodeID : manual
     }
-    private var selectableDevices: [TransferDevice] { devices.filter { !$0.nodeID.isEmpty } }
+    private var selectableDevices: [TransferDevice] { (devices ?? []).filter { !$0.nodeID.isEmpty && !$0.stale } }
+
+    private func listNotice(_ title: String) -> String {
+        if !loggedIn { return "登录后可查看" + title + "。" }
+        if loading { return "正在核对" + title + "…" }
+        return title + "尚未确认，请点上方「刷新」重试。"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -53,9 +60,11 @@ struct SystemIntegrationPanel: View {
                     .panelButtonStyle()
                     .disabled(loading || busy || !loggedIn)
             }
-            if selectableDevices.isEmpty {
-                Text(devices.isEmpty ? "暂无设备（或设备节点暂不可用），可手动填写目标节点。"
-                                     : "设备节点标识暂不可用，可手动填写目标节点。")
+            if devices == nil {
+                Text(listNotice("设备列表")).font(.footnote).foregroundStyle(.secondary)
+            } else if selectableDevices.isEmpty {
+                Text(devices?.isEmpty == true ? "暂无设备，可手动填写目标节点。"
+                                              : "设备节点尚未核实，请刷新后重试。")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
                 Picker("目标设备", selection: $selectedNodeID) {
@@ -79,6 +88,7 @@ struct SystemIntegrationPanel: View {
             Divider()
             Text("发送本机文件").font(.headline).accessibilityAddTraits(.isHeader)
             Button("从文件 App 选择") { picking = true }
+                .disabled(busy)
                 .panelButtonStyle()
                 .fileImporter(isPresented: $picking, allowedContentTypes: [.data],
                               allowsMultipleSelection: false) { result in
@@ -99,27 +109,32 @@ struct SystemIntegrationPanel: View {
                     Text("请先选择或填写目标设备。").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Text("单文件上限 \(Self.sizeText(maxBytes))，文件暂存服务器最长 24 小时，目标设备下载后送达。")
+            Text("单文件上限 \(Self.sizeText(maxBytes))，暂存期限以服务端为准；收到保存回执后才标记送达。")
                 .font(.footnote).foregroundStyle(.secondary)
 
             Divider()
             PanelHeading("待接收") {
-                Text("\(inboxItems.count) 件").foregroundStyle(.secondary)
+                if let inboxItems { Text("\(inboxItems.count) 件").foregroundStyle(.secondary) }
             }
-            if inboxItems.isEmpty {
+            if inboxItems == nil {
+                Text(devices?.isEmpty == true ? "暂无可核对收件箱的设备。" : listNotice("收件箱"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if inboxItems?.isEmpty == true {
                 Text("暂无待接收文件。其他设备发送的文件将显示在这里。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            ForEach(inboxItems) { item in
+            ForEach(inboxItems ?? []) { item in
                 inboxRow(item)
             }
 
             Divider()
             Text("我发出的").font(.headline).accessibilityAddTraits(.isHeader)
-            if sentItems.isEmpty {
+            if sentItems == nil {
+                Text(listNotice("发出记录")).font(.footnote).foregroundStyle(.secondary)
+            } else if sentItems?.isEmpty == true {
                 Text("暂无发出记录。").font(.footnote).foregroundStyle(.secondary)
             }
-            ForEach(sentItems.prefix(10)) { item in
+            ForEach((sentItems ?? []).prefix(10)) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.isClipboard ? "剪贴板文字" : item.filename)
                         .fixedSize(horizontal: false, vertical: true)
@@ -213,25 +228,49 @@ struct SystemIntegrationPanel: View {
 
     @MainActor
     private func load() async {
-        guard let cookie = cookie() else {
+        guard !loading else { return }
+        let previousNode = selectedNodeID
+        selectedNodeID = ""
+        devices = nil
+        inboxItems = nil
+        sentItems = nil
+        if !busy { status = "" }
+        guard let credential = cookie() else {
             status = "登录已过期，请重新登录后再试。"
             return
         }
         loading = true
         defer { loading = false }
         do {
-            devices = try await api.fetchDevices(cookie: cookie)
-            if selectedNodeID.isEmpty, let first = selectableDevices.first {
-                selectedNodeID = first.nodeID
+            let roster = try await api.fetchDevices(cookie: credential)
+            guard !Task.isCancelled, cookie() == credential else { return }
+            devices = roster
+            if selectableDevices.contains(where: { $0.nodeID == previousNode }) {
+                selectedNodeID = previousNode
             }
-            let inbox = try await api.inbox(cookie: cookie, nodes: selectableDevices.map(\.nodeID))
-            inboxItems = inbox.files
-            if let limits = inbox.limits { maxBytes = limits.maxBytes }
-            sentItems = try await api.sent(cookie: cookie)
-        } catch let error as TransferAPIError {
-            status = error.userMessage
+            // An incomplete roster cannot prove an empty combined inbox.
+            let nodes = selectableDevices.map(\.nodeID)
+            if !nodes.isEmpty, nodes.count == roster.count {
+                let inbox = try await api.inbox(cookie: credential, nodes: nodes)
+                guard !Task.isCancelled, cookie() == credential else { return }
+                inboxItems = inbox.files
+                if let limits = inbox.limits { maxBytes = limits.maxBytes }
+            }
+        } catch TransferAPIError.unauthorized {
+            status = TransferAPIError.unauthorized.userMessage
+            return
         } catch {
-            status = "刷新失败，请检查网络后重试。"
+            // Keep the affected lists unconfirmed. Sent history has its own read.
+        }
+        guard !Task.isCancelled, cookie() == credential else { return }
+        do {
+            let sent = try await api.sent(cookie: credential)
+            guard !Task.isCancelled, cookie() == credential else { return }
+            sentItems = sent
+        } catch TransferAPIError.unauthorized {
+            status = TransferAPIError.unauthorized.userMessage
+        } catch {
+            // Pending is not empty; the section carries its own retry message.
         }
     }
 
@@ -270,15 +309,18 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func sendPicked(_ url: URL) async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+        let target = targetNode
+        let name = pickedName
         busy = true
         defer { busy = false }
         do {
             let data = try await Task.detached(priority: .userInitiated) {
                 try Data(contentsOf: url)
             }.value
-            let receipt = try await api.send(cookie: cookie, filename: pickedName, data: data,
-                                             toNode: targetNode, maxBytes: maxBytes)
-            status = "已发送到「\(deviceName(for: targetNode))」的待接收列表\(receipt.expiresAt.map { "，有效期至 \(Self.dateText($0))" } ?? "")。"
+            guard self.cookie() == cookie, pickedURL == url, !Task.isCancelled else { return }
+            let receipt = try await api.send(cookie: cookie, filename: name, data: data,
+                                             toNode: target, maxBytes: maxBytes)
+            status = "已发送到「\(deviceName(for: target))」的待接收列表\(receipt.expiresAt.map { "，有效期至 \(Self.dateText($0))" } ?? "")。"
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
             pickedURL = nil
             pickedName = ""
@@ -297,9 +339,10 @@ struct SystemIntegrationPanel: View {
         busy = true
         defer { busy = false }
         do {
+            let target = targetNode
             _ = try await api.sendClipboardText(cookie: cookie, text: clipboardDraft,
-                                                toNode: targetNode)
-            status = "剪贴板文字已发送到「\(deviceName(for: targetNode))」的待接收列表。"
+                                                toNode: target)
+            status = "剪贴板文字已发送到「\(deviceName(for: target))」的待接收列表。"
             await load()
         } catch let error as TransferAPIError {
             status = error.userMessage
@@ -315,6 +358,7 @@ struct SystemIntegrationPanel: View {
         defer { busy = false }
         do {
             let data = try await api.download(cookie: cookie, id: item.id)
+            guard item.size == Int64(data.count) else { throw TransferAPIError.invalidResponse }
             let url = try await Task.detached(priority: .userInitiated) { () -> URL in
                 let dir = FileManager.default.temporaryDirectory
                     .appendingPathComponent("qf-transfer/downloads/\(item.id)", isDirectory: true)
@@ -340,6 +384,7 @@ struct SystemIntegrationPanel: View {
         defer { busy = false }
         do {
             let data = try await api.download(cookie: cookie, id: item.id)
+            guard item.size == Int64(data.count) else { throw TransferAPIError.invalidResponse }
             guard let text = String(data: data, encoding: .utf8), !text.isEmpty else {
                 status = "剪贴板文件内容不是有效文字，未写入本机剪贴板。"
                 return
@@ -365,10 +410,10 @@ struct SystemIntegrationPanel: View {
             if pendingClipboard?.id == itemID { pendingClipboard = nil }
             status = "送达回执已确认。"
             await load()
-        } catch let error as TransferAPIError {
-            status = error.userMessage
+        } catch TransferAPIError.unauthorized {
+            status = TransferAPIError.unauthorized.userMessage
         } catch {
-            status = "回执确认未成功，请稍后在待接收列表核对。"
+            status = "送达回执尚未确认，请刷新待接收列表核对。不要重复发送。"
         }
     }
 
@@ -377,7 +422,7 @@ struct SystemIntegrationPanel: View {
     private func deviceName(for node: String) -> String {
         if node.isEmpty { return "网页端" }
         if node == LiveTransferAPI.localFromNode { return "本机" }
-        return devices.first { $0.nodeID == node }?.name ?? "其他设备"
+        return devices?.first { $0.nodeID == node }?.name ?? "其他设备"
     }
 
     private func expiryText(_ item: TransferFileItem) -> String {

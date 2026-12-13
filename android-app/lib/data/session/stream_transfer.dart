@@ -352,18 +352,7 @@ class HttpStreamTransport implements StreamTransport {
       await _attachCookie(req);
       req.write(jsonEncode(body));
       final res = await req.close().timeout(_timeout);
-      final text = await res.transform(utf8.decoder).join().timeout(_timeout);
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        throw const StreamApiException('UNAUTHORIZED');
-      }
-      if (res.statusCode == 503) {
-        throw const StreamApiException('L5_UNAVAILABLE');
-      }
-      final decoded = jsonDecode(text);
-      if (decoded is! Map<String, Object?>) {
-        throw const FormatException('stream 响应不是 JSON 对象');
-      }
-      return decoded;
+      return await _readJson(res);
     } finally {
       client.close(force: true);
     }
@@ -376,21 +365,28 @@ class HttpStreamTransport implements StreamTransport {
       final req = await client.getUrl(uri).timeout(_timeout);
       await _attachCookie(req);
       final res = await req.close().timeout(_timeout);
-      final text = await res.transform(utf8.decoder).join().timeout(_timeout);
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        throw const StreamApiException('UNAUTHORIZED');
-      }
-      if (res.statusCode == 503) {
-        throw const StreamApiException('L5_UNAVAILABLE');
-      }
-      final decoded = jsonDecode(text);
-      if (decoded is! Map<String, Object?>) {
-        throw const FormatException('stream 响应不是 JSON 对象');
-      }
-      return decoded;
+      return await _readJson(res);
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Map<String, Object?>> _readJson(HttpClientResponse res) async {
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      throw const StreamApiException('UNAUTHORIZED');
+    }
+    if (res.statusCode == 503) {
+      throw const StreamApiException('L5_UNAVAILABLE');
+    }
+    if (res.statusCode != 200) {
+      throw StreamApiException('HTTP_${res.statusCode}');
+    }
+    final text = await res.transform(utf8.decoder).join().timeout(_timeout);
+    final decoded = jsonDecode(text);
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('stream 响应不是 JSON 对象');
+    }
+    return decoded;
   }
 
   Map<String, Object?> _requireOk(Map<String, Object?> json) {
@@ -450,8 +446,10 @@ class HttpStreamTransport implements StreamTransport {
       '/license/api/files/stream/$transferId/missing',
     ));
     final raw = json['missing'];
-    if (raw is! List) return const [];
-    return raw.map((e) => e as int).toList();
+    if (json['transferId'] != transferId || raw is! List || !raw.every((e) => e is int && e >= 0)) {
+      throw const StreamApiException('INVALID_RESPONSE');
+    }
+    return raw.cast<int>();
   }
 
   @override
@@ -461,6 +459,16 @@ class HttpStreamTransport implements StreamTransport {
       {},
     );
     if (json['ok'] == true) {
+      final id = json['stagedId'];
+      final size = json['size'];
+      if (json['transferId'] != transferId || id is! String || id.trim().isEmpty ||
+          size is! int || size <= 0 || json['expiresAt'] is! int) {
+        return const StreamCommitResult(
+          outcome: StreamCommitOutcome.failed,
+          code: 'INVALID_RESPONSE',
+          message: '暂存结果尚未确认，请先核对发出记录。',
+        );
+      }
       return StreamCommitResult(
         outcome: StreamCommitOutcome.staged,
         stagedId: json['stagedId'] as String?,
@@ -506,28 +514,41 @@ class HttpStreamTransport implements StreamTransport {
     final json = _requireOk(await _getJson(
       '/license/api/files/inbox?node=${Uri.encodeComponent(node)}',
     ));
-    final raw = json['files'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, Object?>>()
-        .map(StreamInboxFile.fromJson)
-        .toList();
+    return _readFiles(json['files'], node: node);
   }
 
   @override
   Future<List<StreamInboxFile>> sent() async {
     final json = _requireOk(await _getJson('/license/api/files/sent'));
-    final raw = json['files'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, Object?>>()
-        .map(StreamInboxFile.fromJson)
-        .toList();
+    return _readFiles(json['files']);
+  }
+
+  List<StreamInboxFile> _readFiles(Object? raw, {String? node}) {
+    if (raw is! List) throw const StreamApiException('INVALID_RESPONSE');
+    final ids = <String>{};
+    return raw.map((row) {
+      if (row is! Map<String, Object?>) {
+        throw const StreamApiException('INVALID_RESPONSE');
+      }
+      final item = StreamInboxFile.fromJson(row);
+      if (item.id.trim().isEmpty || !ids.add(item.id) || item.size <= 0 ||
+          item.toNode.isEmpty || item.status.isEmpty ||
+          (node != null && (item.status != 'staged' ||
+              (node.isNotEmpty && item.toNode != node)))) {
+        throw const StreamApiException('INVALID_RESPONSE');
+      }
+      return item;
+    }).toList();
   }
 
   @override
   Future<void> ack({required String stagedId}) async {
-    _requireOk(await _postJson('/license/api/files/$stagedId/ack', {}));
+    final receipt = _requireOk(await _postJson(
+      '/license/api/files/${Uri.encodeComponent(stagedId)}/ack', {},
+    ));
+    if (stagedId.isEmpty || receipt['id'] != stagedId || receipt['status'] != 'delivered') {
+      throw const StreamApiException('INVALID_RESPONSE');
+    }
   }
 
   @override
@@ -537,11 +558,17 @@ class HttpStreamTransport implements StreamTransport {
       await _getJson('/license/api/files/audit?limit=$clamped'),
     );
     final raw = json['audit'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, Object?>>()
-        .map(StreamAuditEntry.fromJson)
-        .toList();
+    if (raw is! List) throw const StreamApiException('INVALID_RESPONSE');
+    return raw.map((row) {
+      if (row is! Map<String, Object?>) {
+        throw const StreamApiException('INVALID_RESPONSE');
+      }
+      final item = StreamAuditEntry.fromJson(row);
+      if (item.transferId.isEmpty || item.result.isEmpty) {
+        throw const StreamApiException('INVALID_RESPONSE');
+      }
+      return item;
+    }).toList();
   }
 
   @override

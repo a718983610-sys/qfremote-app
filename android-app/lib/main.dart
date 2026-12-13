@@ -498,6 +498,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Timer? _probeTimer;
 
   ReleaseEntry? _updateEntry;
+  AboutUpdateResult? _lastUpdateCheck;
+  Future<AboutUpdateResult>? _pendingUpdateCheck;
   bool _remindedThisSession = false;
   bool _fullscreen = false;
 
@@ -3070,7 +3072,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 检查更新（四态版，H-2）：取清单失败 / 清单无安卓条目 / 真最新 /
   /// 有新版严格分开。状态副作用（待更新标记、工具栏徽标）只在此一处；
   /// 提示文案不在这里出，由调用方按 updateCheckText 统一映射。
-  Future<AboutUpdateResult> _sessionUpdateCheckDetail() async {
+  Future<AboutUpdateResult> _sessionUpdateCheckDetail() =>
+      _pendingUpdateCheck ??= _checkAndRememberUpdate();
+
+  // 关于页、手动点击及后台复查共享一次请求，避免迟到的旧成功覆盖新失败。
+  Future<AboutUpdateResult> _checkAndRememberUpdate() async {
+    try {
+      final result = await _requestUpdateCheck();
+      if (mounted) setState(() => _lastUpdateCheck = result);
+      return result;
+    } catch (_) {
+      final result = AboutUpdateResult.failed();
+      if (mounted) setState(() => _lastUpdateCheck = result);
+      return result;
+    } finally {
+      _pendingUpdateCheck = null;
+    }
+  }
+
+  Future<AboutUpdateResult> _requestUpdateCheck() async {
     ReleaseManifest manifest;
     try {
       manifest = await _updateService.fetchManifest();
@@ -5550,6 +5570,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               buildNumber: _pkg?.buildNumber,
                               hasUpdate: _updateEntry != null,
                               updateVersion: _updateEntry?.version,
+                              updateResult: _lastUpdateCheck,
                               rememberLine: (_settings?.rememberDevice ?? false)
                                   ? '已记住此设备，30 天内不用再登录'
                                   : '未记住此设备，下次打开需要重新登录',
@@ -5567,7 +5588,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     )
                                   : null,
                               onRelogin: _reloginAfterAuthDead,
-                              fetchProfile: () => _extService.fetchProfile(),
+                              fetchProfile: () async => !_chromeVisible || _meAuthDead
+                                  ? null
+                                  : _extService.fetchProfile(),
                               fetchProfileAvatar: (info) =>
                                   _extService.fetchProfileAvatar(info),
                               onOpenSettings: _openSettings,
@@ -5589,7 +5612,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               // C1：已链接的设备（LEA 自助链接密钥列表＋吊销，
                               // 走控制台会话 cookie＋trustedHttpClient 同源）。
                               fetchLeaKeys: () async {
-                                if (!_chromeVisible) return null;
+                                if (!_chromeVisible || _meAuthDead) return null;
                                 return _extService.fetchLeaKeys();
                               },
                               revokeLeaKey: (keyId) =>

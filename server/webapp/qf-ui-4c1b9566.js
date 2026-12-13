@@ -91,7 +91,7 @@ function syncModalBackground() {
     }
   }
 }
-function showModal(title, bodyHtml, buttons) {
+function showModal(title, bodyHtml, buttons, { onClose } = {}) {
   const root = $('#modalRoot');
   const id = ++_modalSeq;
   const trigger = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -100,7 +100,7 @@ function showModal(title, bodyHtml, buttons) {
   mask.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle-${id}" tabindex="-1"><h3 id="modalTitle-${id}">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><div class="mops"></div></div>`;
   root.appendChild(mask);
   root.dataset.modalId = String(id);
-  const inst = { id, mask, trigger, busy: false };
+  const inst = { id, mask, trigger, busy: false, onClose };
   const previous = _modalStack[_modalStack.length - 1];
   if (previous) previous.mask.setAttribute('inert', '');
   _modalStack.push(inst);
@@ -153,6 +153,8 @@ function closeModal(id) {
     if (layer.trigger && inst.mask.contains(layer.trigger)) layer.trigger = inst.trigger;
   }
   inst.mask.remove();
+  // Resolve pending caller decisions even when Esc or account exit closes the dialog.
+  if (typeof inst.onClose === 'function') inst.onClose();
   if (!wasTop) return;
   const root = $('#modalRoot'), next = _modalStack[_modalStack.length - 1];
   if (next) {

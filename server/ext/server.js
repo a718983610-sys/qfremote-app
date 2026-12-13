@@ -2822,7 +2822,9 @@ const server = http.createServer(async (req, res) => {
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
         if (req.method === 'GET' && p === '/license/api/account/deletion-status') {
-          return sendJson(res, 200, Object.assign({ ok: true }, accountSelfService.deletionStatus(me)));
+          const status = accountSelfService.deletionStatus(me);
+          if (status.ok === false) return sendJson(res, 503, status);
+          return sendJson(res, 200, Object.assign({ ok: true }, status));
         }
         if (req.method === 'POST' && p === '/license/api/account/change-password') {
           const body = await readJsonBody(req);

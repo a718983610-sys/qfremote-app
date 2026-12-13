@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../core/update_policy.dart';
 import '../services/points.dart';
 import 'core/action_row.dart';
 import 'logout_confirm.dart';
@@ -9,7 +10,7 @@ import 'reduced_motion.dart';
 import 'theme.dart';
 
 /// 「我的」页（2.3.0 定版样图 m09）：个人卡＋使用时长/积分双统计卡＋账号行。
-/// 数据来自积分服务（与关于页同一取数）；取不到时显示「—」，不挡页面。
+/// 数据来自积分服务（与关于页同一取数）；区分正在获取、未确认和真实零值。
 class MePage extends StatefulWidget {
   final QfPalette palette;
   final String currentVersion;
@@ -22,6 +23,7 @@ class MePage extends StatefulWidget {
   final String? buildNumber;
   final bool hasUpdate;
   final String? updateVersion;
+  final AboutUpdateResult? updateResult;
 
   /// 个人卡副行：记住此设备状态（如「已记住此设备，30 天内不用再登录」）。
   final String rememberLine;
@@ -36,7 +38,7 @@ class MePage extends StatefulWidget {
   final VoidCallback? onRelogin;
 
   /// 统一档案取数（2.3.2 S4 接驳，可选注入）：为空或取不到时，个人卡
-  /// 回退现行显示（积分 user → 已存账号名 → 「已登录」＋品牌占位）。
+  /// 回退现行显示（积分 user → 已存账号名 → 「账号待核对」＋品牌占位）。
   final Future<ProfileInfo?> Function()? fetchProfile;
 
   /// 本人头像字节取数（可选注入）：为空/无头像/取不到时显示品牌占位。
@@ -74,6 +76,7 @@ class MePage extends StatefulWidget {
     this.buildNumber,
     required this.hasUpdate,
     required this.updateVersion,
+    this.updateResult,
     required this.rememberLine,
     required this.fallbackUser,
     required this.fetchPoints,
@@ -114,32 +117,77 @@ class _MePageState extends State<MePage> {
   /// 网页 API 密钥页管理）。null＝未取到（显示占位，不挡页面）。
   List<LeaKeyInfo>? _leaKeys;
 
+  int _generation = 0;
+  bool _readingPoints = false;
+  bool _readingKeys = false;
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  @override
+  void didUpdateWidget(MePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.authDead != oldWidget.authDead ||
+        widget.fallbackUser != oldWidget.fallbackUser) {
+      _load();
+    }
+  }
+
+  Future<T?> _read<T>(Future<T?> Function() read) async {
+    try {
+      return await read();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _load() async {
-    final info = await widget.fetchPoints();
-    if (!mounted) return;
-    setState(() => _points = info);
+    final generation = ++_generation;
+    bool current() => mounted && generation == _generation && !widget.authDead;
+    _points = null;
+    _profile = null;
+    _avatarBytes = null;
+    _leaKeys = null;
+    _readingPoints = !widget.authDead;
+    _readingKeys = !widget.authDead && widget.fetchLeaKeys != null;
+    if (!current()) return;
+    final info = await _read(widget.fetchPoints);
+    if (!current()) return;
+    setState(() {
+      _readingPoints = false;
+      _points = info;
+    });
     final fetchLeaKeys = widget.fetchLeaKeys;
     if (fetchLeaKeys != null) {
-      final keys = await fetchLeaKeys();
-      if (!mounted) return;
-      setState(() => _leaKeys = keys?.where((k) => k.selfBind).toList());
+      final keys = await _read(fetchLeaKeys);
+      if (!current()) return;
+      setState(() {
+        _readingKeys = false;
+        _leaKeys = keys?.where((k) => k.selfBind).toList();
+      });
     }
     final fetchProfile = widget.fetchProfile;
     if (fetchProfile == null) return;
-    final profile = await fetchProfile();
-    if (!mounted || profile == null) return;
+    final profile = await _read(fetchProfile);
+    if (!current() || profile == null) return;
     setState(() => _profile = profile);
     final fetchAvatar = widget.fetchProfileAvatar;
     if (fetchAvatar == null || !profile.hasAvatar) return;
-    final bytes = await fetchAvatar(profile);
-    if (!mounted || bytes == null) return;
+    final bytes = await _read(() => fetchAvatar(profile));
+    if (!current() || bytes == null) return;
     setState(() => _avatarBytes = bytes);
+  }
+
+  String get _updateText {
+    final result = widget.updateResult;
+    if (result != null) return updateCheckText(result);
+    if (widget.hasUpdate && (widget.updateVersion?.isNotEmpty ?? false)) {
+      return '发现新版 v${widget.updateVersion}';
+    }
+    return '更新状态尚未确认';
   }
 
   @override
@@ -147,10 +195,15 @@ class _MePageState extends State<MePage> {
     final p = widget.palette;
     // 个人卡身份（2.3.2 S4）：档案到手时主行显示生效昵称、副行补登录
     // 账号名（两者不同才补，与 DESIGN §四 C1「分行分称」同口径）；档案
-    // 取不到时完全回退现行口径（积分 user → 已存账号名 → 「已登录」）。
+    // 取不到时完全回退现行口径（积分 user → 已存账号名 → 「账号待核对」）。
     final accountUser =
         _profile?.username ?? _points?.user ?? widget.fallbackUser;
-    final user = _profile?.effectiveNickname ?? accountUser ?? '已登录';
+    final user = widget.authDead
+        ? '登录已过期'
+        : _profile?.effectiveNickname ?? accountUser ?? '账号待核对';
+    final unavailable = widget.authDead
+        ? '请重新登录'
+        : _readingPoints ? '读取中…' : '暂不可用';
     final showAccountLine = _profile?.effectiveNickname != null &&
         accountUser != null &&
         accountUser != _profile!.effectiveNickname;
@@ -297,11 +350,11 @@ class _MePageState extends State<MePage> {
                   title: '使用时长',
                   value: days != null
                       ? '已经 ${formatUsedDays(days)}'
-                      : (_points?.displayText ?? '—'),
+                      : (_points?.displayText ?? unavailable),
                 ),
                 _flatRow(
                   title: '我的积分',
-                  value: _points?.points != null ? '${_points!.points} 分' : '—',
+                  value: _points?.points != null ? '${_points!.points} 分' : unavailable,
                   sub: '签到得 1 分 · 满 1 小时积 1 分',
                   last: true,
                 ),
@@ -345,12 +398,12 @@ class _MePageState extends State<MePage> {
                   ),
                 // C1：已链接的设备（LEA 自助链接密钥：设备名／平台／
                 // 有效期／状态／吊销；只在注入取数时出现）。
-                if (widget.fetchLeaKeys != null) _leaKeysCard(),
+                if (!widget.authDead && widget.fetchLeaKeys != null) _leaKeysCard(),
                 _rowCard(
                   // F-A7：版本号＋构建号（C §1.3）；无 build 号时只显 version。
                   title:
                       '软件版本 ${displayVersion(widget.currentVersion)}${widget.buildNumber == null ? '' : '（构建 ${widget.buildNumber}）'}',
-                  sub: widget.hasUpdate ? '发现新版 v${widget.updateVersion}' : '已经是最新版',
+                  sub: _updateText,
                   actionLabel: '检查更新',
                   onAction: widget.onCheckUpdate,
                 ),
@@ -490,7 +543,7 @@ class _MePageState extends State<MePage> {
         };
     final rows = <Widget>[];
     if (keys == null) {
-      rows.add(Text('密钥列表暂时不可用',
+      rows.add(Text(_readingKeys ? '正在核对已链接的设备…' : '密钥列表暂时不可用',
           style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs13)));
     } else if (keys.isEmpty) {
       rows.add(Text('暂无已链接的设备',
@@ -536,9 +589,10 @@ class _MePageState extends State<MePage> {
               if (k.status == 'active' && widget.revokeLeaKey != null)
                 QfButtonTapTarget(child: OutlinedButton(
                   onPressed: () async {
-                    final ok = await widget.revokeLeaKey!(k.keyId);
-                    if (!mounted) return;
-                    if (ok) {
+                    final generation = _generation;
+                    final ok = await _read(() => widget.revokeLeaKey!(k.keyId));
+                    if (!mounted || generation != _generation || widget.authDead) return;
+                    if (ok == true) {
                       setState(() => _leaKeys =
                           _leaKeys?.where((x) => x.keyId != k.keyId).toList());
                       ScaffoldMessenger.of(context).showSnackBar(
