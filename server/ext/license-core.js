@@ -30,6 +30,8 @@ const PLANS = {
   pro1: { id: 'pro1', name: 'QFRemote Pro 1日', price: 2, days: 1, pro: true },
   pro7: { id: 'pro7', name: 'QFRemote Pro 7日', price: 6, days: 7, pro: true },
   pro30: { id: 'pro30', name: 'QFRemote Pro 30日', price: 18, days: 30, pro: true },
+  // 邀请奖励专用档（3 天普通会员）：不可购买/不可生成/不可下单，仅 grantNormalDays 发放
+  reward3: { id: 'reward3', name: 'QFRemote 邀请奖励 3日', price: 0, days: 3, rewardOnly: true },
 };
 const PRO_POINTS_COST = 2000; // 2000积分换7天Pro
 const PRO_POINTS_DAYS = 7;
@@ -505,7 +507,7 @@ function createLicenseCore(opts) {
     // DS-R01 B3（license-batch-20261029）：来源三分——paid 付费／free 免费发放／
     // points 积分兑换（福利中心专用）。网页门只认 paid，points 与 free 同落
     // 非付费侧、不开网页；generateUnboundKey 不放行 points（站长生成面无此档）。
-    if (source !== 'paid' && source !== 'free' && source !== 'points') throw new Error('source-required');
+    if (source !== 'paid' && source !== 'free' && source !== 'points' && source !== 'invite') throw new Error('source-required');
     ensureAccount(username, now, {});
     const str = genKeyString();
     const rec = {
@@ -580,7 +582,7 @@ function createLicenseCore(opts) {
   // ledger source 口径，与后台「给账号发放」同一套来源语义）。生成记
   // generatedBy/generatedAt 供站长后台「生成记录」对账，认领后仍保留。
   function generateUnboundKey(planId, source, now, meta) {
-    const plan = PLANS[planId]; if (!plan || planId === 'trial' || plan.pro) throw new Error('bad-plan');
+    const plan = PLANS[planId]; if (!plan || planId === 'trial' || plan.pro || plan.rewardOnly) throw new Error('bad-plan');
     if (source !== 'paid' && source !== 'free') throw new Error('source-required');
     const actor = (meta && meta.actor) || 'owner-admin';
     const str = genKeyString();
@@ -1199,36 +1201,220 @@ function createLicenseCore(opts) {
   }
 
   // ---------- Pro 权益（写入方：购买/积分兑换；到期自动降级） ----------
+  function permanentProOf(acct) {
+    return (acct && acct.permanentPro && acct.permanentPro.status === 'active') ? acct.permanentPro : null;
+  }
   function proState(username, now) {
     const acct = state.accounts[username];
+    const perm = permanentProOf(acct);
     const raw = acct ? (acct.proUntil ?? acct.proExpiresMs ?? null) : null;
     const proUntil = (typeof raw === 'number' && Number.isFinite(raw)) ? raw : null;
-    const proActive = !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
-    return { proActive, proUntil, pcMax: proActive ? null : SLOT_CAPS.pc, mobileMax: proActive ? null : SLOT_CAPS.mobile };
+    const proActive = !!perm || !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
+    return { proActive, proUntil: perm ? null : proUntil, permanent: !!perm, pcMax: proActive ? null : SLOT_CAPS.pc, mobileMax: proActive ? null : SLOT_CAPS.mobile };
   }
-  function grantPro(username, planId, source, now, meta) {
-    const plan = PLANS[planId];
-    if (!plan || !plan.pro) throw new Error('bad-pro-plan');
+  // 限期 Pro 按天发放（购买/积分/邀请共用同一账本，来源只记流水）。
+  // 永久 Pro 生效期间限期余额暂停保全（会员合同第三章）：只记 retained
+  // 流水、不推进 proUntil；永久撤销时按保全剩余恢复（见 revokePermanentPro）。
+  function grantProDays(username, days, source, now, meta) {
+    if (!Number.isFinite(days) || days <= 0) throw new Error('bad-pro-days');
     ensureAccount(username, now, {});
     const acct = state.accounts[username];
-    const grantId = (meta && (meta.orderId || meta.redemptionId)) || null;
+    const grantId = (meta && (meta.orderId || meta.redemptionId || meta.grantId)) || null;
+    const planId = (meta && meta.plan) || null;
     if (!Array.isArray(acct.proGrants)) acct.proGrants = [];
     if (grantId) {
       const prior = acct.proGrants.find((g) => g.id === grantId);
       if (prior) {
-        if (prior.plan !== planId) throw new Error('pro-grant-conflict');
-        return { pro: true, duplicated: true, proUntil: acct.proUntil || null, plan: planId };
+        if (prior.days !== days || (planId && prior.plan && prior.plan !== planId)) throw new Error('pro-grant-conflict');
+        return { pro: true, duplicated: true, proUntil: permanentProOf(acct) ? null : (acct.proUntil || null), permanent: !!permanentProOf(acct), retained: !!prior.retained, plan: prior.plan || planId };
       }
     }
+    const rec = { id: grantId || ('pro_' + crypto.randomBytes(6).toString('hex')), plan: planId, days, source: source || 'paid', at: now };
+    if (permanentProOf(acct)) {
+      rec.retained = true;
+      acct.proGrants.push(rec);
+      save();
+      appendLine(bansLog, { ev: 'pro-granted-retained-permanent', username, days, source: rec.source, at: now });
+      return { pro: true, duplicated: false, proUntil: null, permanent: true, retained: true, plan: planId, key: null };
+    }
     const base = Math.max(now, (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil : now);
-    acct.proUntil = base + plan.days * 86400000;
+    acct.proUntil = base + days * 86400000;
     acct.proActive = true;
-    acct.proGrants.push({ id: grantId || ('pro_' + crypto.randomBytes(6).toString('hex')), plan: planId, days: plan.days, source: source || 'paid', at: now, proUntil: acct.proUntil });
+    rec.proUntil = acct.proUntil;
+    acct.proGrants.push(rec);
     // 双余额联动：Pro 生效即暂停普通按天钥计时（Pro 覆盖使用，普通余额不烧）
     syncAccountLinkage(username, now);
     save();
-    appendLine(bansLog, { ev: 'pro-granted', username, plan: planId, source: source || 'paid', proUntil: acct.proUntil, at: now });
-    return { pro: true, duplicated: false, proUntil: acct.proUntil, plan: planId, key: null };
+    appendLine(bansLog, { ev: 'pro-granted', username, plan: planId, days, source: rec.source, proUntil: acct.proUntil, at: now });
+    return { pro: true, duplicated: false, proUntil: acct.proUntil, permanent: false, retained: false, plan: planId, key: null };
+  }
+  function grantPro(username, planId, source, now, meta) {
+    const plan = PLANS[planId];
+    if (!plan || !plan.pro) throw new Error('bad-pro-plan');
+    return grantProDays(username, plan.days, source, now, Object.assign({}, meta, { plan: planId }));
+  }
+  // 永久 Pro 发放（活动领取/管理员合法授予）：手动领取路径调用，不自动发放。
+  // 幂等：已有有效永久 Pro 直接回 duplicated；限期剩余保全待撤销时恢复。
+  function grantPermanentPro(username, source, now, meta) {
+    ensureAccount(username, now, {});
+    const acct = state.accounts[username];
+    const grantId = (meta && (meta.grantId || meta.orderId || meta.redemptionId)) || null;
+    if (permanentProOf(acct)) return { pro: true, permanent: true, duplicated: true, proUntil: null };
+    const remainingMs = (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil - now : 0;
+    acct.permanentPro = { status: 'active', source: source || 'invite', at: now, grantId, pausedLimitedProRemainingMs: remainingMs };
+    acct.proActive = true;
+    syncAccountLinkage(username, now);
+    save();
+    appendLine(bansLog, { ev: 'permanent-pro-granted', username, source: acct.permanentPro.source, grantId, pausedLimitedProRemainingMs: remainingMs, at: now });
+    return { pro: true, permanent: true, duplicated: false, proUntil: null };
+  }
+  // 永久 Pro 撤销：仅独立纠错案件/终审不通过时由管理面调用（增长合同第七章），
+  // 不得由风控任务直接删权益。撤销后恢复保全的限期 Pro 剩余。
+  function revokePermanentPro(username, reason, now, meta) {
+    const acct = state.accounts[username];
+    const perm = permanentProOf(acct);
+    if (!perm) return { ok: false, code: 'NO_PERMANENT_PRO' };
+    const remainingMs = Number(perm.pausedLimitedProRemainingMs) || 0;
+    perm.status = 'revoked'; perm.revokedAt = now; perm.revokeReason = String(reason || 'correction');
+    perm.revokedBy = (meta && meta.actor) || 'admin';
+    if (remainingMs > 0) { acct.proUntil = now + remainingMs; acct.proActive = true; }
+    else if (!(typeof acct.proUntil === 'number' && acct.proUntil > now)) acct.proActive = false;
+    syncAccountLinkage(username, now);
+    save();
+    appendLine(bansLog, { ev: 'permanent-pro-revoked', username, reason: perm.revokeReason, by: perm.revokedBy, restoredLimitedProMs: remainingMs, at: now });
+    return { ok: true, permanent: false, proUntil: acct.proUntil || null, restoredLimitedProMs: remainingMs };
+  }
+  // 普通会员按天奖励发放（邀请奖励落账）：幂等 grantId。
+  // 落点序：永久普通→保留记录不虚构到期（会员合同第四章）；在用按天钥
+  // 顺延到期；未激活按天钥累计 extraDays；试用在期顺延试用；否则发
+  // reward3 未激活钥（自激活起算，与裁决批⑥一致）。
+  function grantNormalDays(username, days, source, now, meta) {
+    if (!Number.isFinite(days) || days <= 0) throw new Error('bad-normal-days');
+    ensureAccount(username, now, {});
+    const acct = state.accounts[username];
+    const grantId = (meta && meta.grantId) || null;
+    if (!Array.isArray(acct.normalGrants)) acct.normalGrants = [];
+    if (grantId) {
+      const prior = acct.normalGrants.find((g) => g.id === grantId);
+      if (prior) {
+        if (prior.days !== days) throw new Error('normal-grant-conflict');
+        return Object.assign({ duplicated: true }, prior.result || {});
+      }
+    }
+    const rec = { id: grantId || ('ng_' + crypto.randomBytes(6).toString('hex')), days, source: source || 'invite', at: now, status: 'granted' };
+    const live = activeKeys(username, now);
+    const permKey = live.find((k) => k.plan === 'permanent');
+    let result;
+    if (permKey) {
+      rec.retained = true; rec.keyId = permKey.id;
+      result = { retained: true, keyId: permKey.id, msg: '奖励已获得，当前永久普通资格无需消耗限期普通时间。' };
+    } else {
+      const daily = live.filter((k) => k.plan !== 'permanent' && k.plan !== 'trial');
+      const target = daily.filter((k) => k.lifecycle === 'activated').sort((a, b) => effectiveExpiry(b, now) - effectiveExpiry(a, now))[0]
+        || daily.filter((k) => k.lifecycle === 'unactivated').sort((a, b) => a.createdAt - b.createdAt)[0] || null;
+      // 不叠加到试用钥：试用转付费换卡会退役试用钥，叠上去的奖励天数
+      // 将随之消失。无按天钥时发 reward3 未激活钥保全（自激活起算）。
+      if (target && target.expiresBaseMs) {
+        target.expiresBaseMs += days * 86400000;
+        if (grantId) { const gs = target.grantStamps || (target.grantStamps = {}); gs[grantId] = days; }
+        rec.keyId = target.id; rec.stacked = true;
+        result = { stacked: true, keyId: target.id, newExpiresMs: effectiveExpiry(target, now) };
+      } else if (target) {
+        target.extraDays = (target.extraDays || 0) + days;
+        if (grantId) { const gs = target.grantStamps || (target.grantStamps = {}); gs[grantId] = days; }
+        rec.keyId = target.id; rec.stacked = true; rec.pendingActivation = true;
+        result = { stacked: true, pendingActivation: true, keyId: target.id };
+      } else {
+        const nk = issueKey(username, 'reward3', source === 'invite' ? 'invite' : 'free', now, { actor: (meta && meta.actor) || 'growth' });
+        if (days !== 3) nk.extraDays = (nk.extraDays || 0) + (days - 3);
+        if (grantId) { const gs = nk.grantStamps || (nk.grantStamps = {}); gs[grantId] = days; }
+        rec.keyId = nk.id; rec.issued = true;
+        result = { issued: true, keyId: nk.id, maskedKey: maskKey(nk.str) };
+      }
+    }
+    rec.result = result;
+    acct.normalGrants.push(rec);
+    save();
+    appendLine(bansLog, { ev: 'normal-days-granted', username, days, source: rec.source, grantId: rec.id, retained: !!rec.retained, at: now });
+    return Object.assign({ duplicated: false }, result);
+  }
+  // 奖励天数回收（防刷处罚/纠错专用，管理面调用并留痕）：只回收对应
+  // grantId 的未消耗部分；已消耗部分记 unrecoverableDays 不倒扣其他权益。
+  function revokeDaysGrant(username, grantId, now, meta) {
+    const acct = state.accounts[username];
+    if (!acct || !grantId) return { ok: false, code: 'NOT_FOUND' };
+    const reason = String((meta && meta.reason) || 'correction');
+    const actor = (meta && meta.actor) || 'admin';
+    const ng = (acct.normalGrants || []).find((g) => g.id === grantId);
+    if (ng) {
+      if (ng.status === 'revoked') return { ok: true, duplicated: true };
+      let unrecoverableDays = 0;
+      const k = ng.keyId ? state.keys[ng.keyId] : null;
+      if (ng.retained) { /* 保留记录直接作废 */ }
+      else if (k && ng.issued && k.lifecycle === 'unactivated') {
+        k.lifecycle = 'revoked'; k.revokedReason = 'growth-reward-revoked'; k.timing = 'exhausted';
+      } else if (k && k.expiresBaseMs) {
+        const cutMs = ng.days * 86400000;
+        const floor = Math.max(now, k.activatedAt || now);
+        const newExp = Math.max(floor, k.expiresBaseMs - cutMs);
+        unrecoverableDays = Math.max(0, (cutMs - (k.expiresBaseMs - newExp)) / 86400000);
+        k.expiresBaseMs = newExp;
+        if (k.plan === 'trial' && acct.trial) acct.trial.expiresMs = newExp;
+      } else if (k) {
+        const cut = Math.min(k.extraDays || 0, ng.days);
+        k.extraDays = (k.extraDays || 0) - cut;
+        unrecoverableDays = ng.days - cut;
+      } else unrecoverableDays = ng.days;
+      ng.status = 'revoked'; ng.revokedAt = now; ng.revokeReason = reason; ng.revokedBy = actor; ng.unrecoverableDays = unrecoverableDays;
+      save();
+      appendLine(bansLog, { ev: 'normal-days-revoked', username, grantId, reason, by: actor, unrecoverableDays, at: now });
+      return { ok: true, unrecoverableDays };
+    }
+    const pg = (acct.proGrants || []).find((g) => g.id === grantId);
+    if (pg) {
+      if (pg.status === 'revoked') return { ok: true, duplicated: true };
+      let unrecoverableDays = 0;
+      if (!pg.retained && typeof acct.proUntil === 'number') {
+        const cutMs = pg.days * 86400000;
+        const newUntil = Math.max(now, acct.proUntil - cutMs);
+        unrecoverableDays = Math.max(0, (cutMs - (acct.proUntil - newUntil)) / 86400000);
+        acct.proUntil = newUntil;
+        if (acct.proUntil <= now && !permanentProOf(acct)) acct.proActive = false;
+      }
+      pg.status = 'revoked'; pg.revokedAt = now; pg.revokeReason = reason; pg.revokedBy = actor; pg.unrecoverableDays = unrecoverableDays;
+      syncAccountLinkage(username, now);
+      save();
+      appendLine(bansLog, { ev: 'pro-days-revoked', username, grantId, reason, by: actor, unrecoverableDays, at: now });
+      return { ok: true, unrecoverableDays };
+    }
+    return { ok: false, code: 'NOT_FOUND' };
+  }
+  // 付费普通会员状态（买 Pro 前置判据）：有效真实付费普通权益——
+  // 付费来源、非试用、未过期（含未激活未起算的付费钥与永久付费）。
+  // 试用/免费/积分/邀请/已到期一律不算（登记册 M-01）。
+  function paidStandardState(username, now) {
+    const keys = accountKeys(username);
+    const paid = keys.filter((k) => k.source === 'paid' && k.plan !== 'trial' && !PLANS[k.plan]?.pro
+      && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && effectiveExpiry(k, now) > now);
+    return {
+      hasValidPaidStandard: paid.length > 0,
+      hasPermanentPaidStandard: paid.some((k) => k.plan === 'permanent'),
+      everPaidStandard: keys.some((k) => k.source === 'paid' && k.plan !== 'trial'),
+    };
+  }
+  // 买 Pro 前置校验（会员合同第二章 RF-Q09）：首次购买付费 Pro 须有
+  // 有效付费普通会员；已合法取得过付费 Pro 者续购不重复卡前置（取得后
+  // 独立生效）；邀请/积分 Pro 不推导付费购买资格；已有永久 Pro 不再
+  // 开放新增限期 Pro 购买（第三章）；封禁/冻结中不可购买。
+  function proPurchaseGate(username, now) {
+    if (activeBansFor(username, now).length) return { ok: false, code: 'ACCOUNT_BANNED', msg: '账号当前处于封禁或冻结状态，无法购买 Pro。' };
+    const acct = state.accounts[username];
+    if (permanentProOf(acct)) return { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再购买限期 Pro。' };
+    const std = paidStandardState(username, now);
+    if (std.hasValidPaidStandard) return { ok: true, basis: 'paid-standard' };
+    const everPaidPro = !!(acct && Array.isArray(acct.proGrants) && acct.proGrants.some((g) => g.source === 'paid' && g.status !== 'revoked'));
+    if (everPaidPro) return { ok: true, basis: 'paid-pro-renewal' };
+    return { ok: false, code: 'PRO_REQUIRES_PAID_STANDARD', msg: '首次购买 Pro 须先拥有有效付费普通会员，请先购买普通会员后再升级 Pro。试用、免费、积分或邀请权益不能替代付费普通会员。' };
   }
 
   // ---------- 订单 / 支付 ----------
@@ -1236,7 +1422,7 @@ function createLicenseCore(opts) {
     const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
     // DS-R40（dsr01-fix-batch-20261029）：试用套餐无订单支付面，createOrder 与
     // grantPurchase 同口径拒绝 trial，避免生成只能卡在 pending_payment 的坏单。
-    if (planId === 'trial') throw new Error('bad-plan');
+    if (planId === 'trial' || plan.rewardOnly) throw new Error('bad-plan');
     ensureAccount(username, now, {});
     const order = { id: 'ord_' + crypto.randomBytes(8).toString('hex'), username, plan: planId, amount: plan.price, status: 'pending_payment', createdAt: now, keyId: null, channel: 'web' };
     state.orders[order.id] = order; save();
@@ -1872,7 +2058,7 @@ function createLicenseCore(opts) {
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
     issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
-    grantPurchase, grantPro, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
+    grantPurchase, grantPro, grantProDays, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, primaryKeyOf, expiredText, remainTextForKey,
     rebindEligibility, rebindEligibilityByHash, executeRebind, executeRebindByHash,
     shadowLog, mirrorStats: () => mirrorPublishStats,
