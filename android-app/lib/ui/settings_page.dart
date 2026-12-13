@@ -112,7 +112,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
-    if (choice == null) return;
+    if (choice == null || !mounted) return;
     setState(() => _theme = choice);
     widget.onThemeChoice(choice);
   }
@@ -124,6 +124,13 @@ class _SettingsPageState extends State<SettingsPage> {
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => _themeId = p.getString('theme_id') ?? 'classic');
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.themeChoice != widget.themeChoice) _theme = widget.themeChoice;
+    if (oldWidget.keepScreenOn != widget.keepScreenOn) _keepScreenOn = widget.keepScreenOn;
   }
 
   Future<void> _pickThemeCatalog() async {
@@ -153,10 +160,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     final entry = kThemeCatalog.firstWhere((t) => t.$1 == picked);
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     await prefs.setString('theme_id', picked);
+    if (!mounted) return;
     setState(() {
       _themeId = picked;
       _theme = entry.$3 ? ThemeChoice.dark : ThemeChoice.light;
@@ -343,29 +352,35 @@ class _SettingsPageState extends State<SettingsPage> {
           // 会渲染出第 7 个灰阶）；最后一行无分隔。
           border: last ? null : Border(bottom: BorderSide(color: p.cardBorder)),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: QfType.title16(titleColor ?? p.onCard)),
-                  if (sub != null) ...[
-                    const SizedBox(height: 2),
-                    Text(sub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: QfType.meta12(p.textSecondary)),
-                  ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final label = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title, style: QfType.title16(titleColor ?? p.onCard)),
+                if (sub != null) ...[
+                  const SizedBox(height: 2),
+                  Text(sub, style: QfType.meta12(p.textSecondary)),
                 ],
-              ),
-            ),
-            trailing,
-          ],
+              ],
+            );
+            // 窄屏或大字体时让文字与操作区分行，避免重要说明被截断。
+            if (constraints.maxWidth < 260 ||
+                MediaQuery.textScalerOf(context).scale(16) > 21) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  label,
+                  const SizedBox(height: 8),
+                  Align(alignment: Alignment.centerRight, child: trailing),
+                ],
+              );
+            }
+            return Row(
+              children: [Expanded(child: label), const SizedBox(width: 12), trailing],
+            );
+          },
         ),
       ),
     );

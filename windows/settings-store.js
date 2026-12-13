@@ -105,19 +105,29 @@ function snapshotFile(userDataDir, fileName, deps) {
     if (!f.existsSync(src)) return null;
     const dir = snapshotsDir(userDataDir);
     try { f.mkdirSync(dir, { recursive: true }); } catch (e) { /* ignore */ }
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const dst = path.join(dir, fileName + '.' + stamp + '.bak');
+    let time = Date.now();
+    let dst;
+    do {
+      const stamp = new Date(time++).toISOString().replace(/[:.]/g, '-');
+      dst = path.join(dir, fileName + '.' + stamp + '.bak');
+    } while (f.existsSync(dst));
     f.copyFileSync(src, dst);
     pruneSnapshots(dir, f);
     return dst;
   } catch (e) { return null; }
 }
 
+// Both layers share a retention budget; compare the timestamp, not the file prefix.
+function orderedSnapshotNames(dir, f) {
+  const stampOf = (name) => name.slice(name.indexOf('.json.') + 6, -4);
+  const valid = /^(qf-settings|qf-account-settings)\.json\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.bak$/;
+  return f.readdirSync(dir).filter((name) => valid.test(name)).sort((a, b) =>
+    stampOf(a).localeCompare(stampOf(b)) || a.localeCompare(b));
+}
+
 function pruneSnapshots(dir, f) {
   try {
-    const files = f.readdirSync(dir)
-      .filter((n) => n.endsWith('.bak'))
-      .sort();
+    const files = orderedSnapshotNames(dir, f);
     while (files.length > MAX_SNAPSHOTS) {
       const oldest = files.shift();
       try { f.unlinkSync(path.join(dir, oldest)); } catch (e) { /* ignore */ }
@@ -128,9 +138,7 @@ function pruneSnapshots(dir, f) {
 function listSnapshots(userDataDir, deps) {
   const f = (deps && deps.fs) || fs;
   try {
-    return f.readdirSync(snapshotsDir(userDataDir))
-      .filter((n) => n.endsWith('.bak'))
-      .sort()
+    return orderedSnapshotNames(snapshotsDir(userDataDir), f)
       .map((n) => path.join(snapshotsDir(userDataDir), n));
   } catch (e) { return []; }
 }
