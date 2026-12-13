@@ -216,7 +216,8 @@ html[data-theme="dark"] .tile img:where(:not([data-qfr-brand="standard-a"][src="
 html[data-theme="dark"] .logo img:where(:not([data-qfr-brand="standard-a"][src="build/icon.png"])) { filter: invert(1); }
 
 /* ---------- 焦点环（A §2.5）：2px 实线 + 2px offset；深色 #F5F5F7 / 浅色 #111113 ---------- */
-button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
+select:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
   outline: 2px solid var(--text-1);
   outline-offset: 2px;
   box-shadow: none;
