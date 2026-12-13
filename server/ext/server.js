@@ -2106,6 +2106,31 @@ function resolveDeviceByName(nodesByMesh, queryName) {
   return { ok: true, nodeid: one.nodeid, name: one.name, online: true };
 }
 
+
+// 补改线3（W-040 六类全审核 / W-055 二审通知站长）：订单裁定结果统一
+// 通知与二审入队。修复前：一审通过只 resolve 一审事件、不生成二审
+// 待审事件（站长二审队列靠 instant-review 一条路才有事件）；二审裁定
+// 不 resolve 二审事件（pending 泄漏）；判假/驳回/通过无站长通知事件。
+// 现：任何成功裁定 → owner_notice 事件（refId 带阶段+结论+时刻防去重
+// 吞并）；一审通过 → 另入队 order stage2 待站长二审；二审裁定 →
+// resolve order 事件。失败只记日志，不回滚已落账裁定。
+function notifyOwnerOrderResult(order, out, actor, decision, now) {
+  try {
+    if (!order || !out || !out.ok) return;
+    const stage = out.stage || null;
+    reviewEvents.enqueue('owner_notice', order.id + ':s' + stage + ':' + decision + ':' + now, {
+      kind: 'order-review-result', orderId: order.id, username: order.username || null,
+      stage, decision, actor, fake: !!out.fake, issued: !!out.issued,
+      awaitingOwnerReview: stage === 1 && decision === 'approve',
+    });
+    if (stage === 1 && decision === 'approve') {
+      reviewEvents.enqueue('order', order.id, { stage: 2, awaitingOwnerReview: true, username: order.username || null, planName: order.planName || null, amount: order.amount });
+    }
+    if (stage === 2) reviewEvents.resolve('order', order.id, actor, 'review2-' + decision);
+    log({ ev: 'owner-notified-order-result', orderId: order.id, stage, decision, actor });
+  } catch (e) { log({ ev: 'owner-notify-order-failed', orderId: order && order.id, err: String(e && e.message || e) }); }
+}
+
 // ---------- 路由 ----------
 const server = http.createServer(async (req, res) => {
   try {
@@ -2225,6 +2250,7 @@ const server = http.createServer(async (req, res) => {
           const out = payOrders.decide(refId, action, ACTOR, nowA, hooksA);
           if (out.ok) {
             if (out.stage === 1) reviewEvents.resolve('order', refId, ACTOR, 'review1-' + action);
+            notifyOwnerOrderResult(o, out, ACTOR, action, nowA); // 补改线3：二审入队+任何结果通知站长
             // owner 通道 stage2 判假：核心已封禁＋回收钥，补 MC 锁定位联动（与后台口径齐；stage1 判假不补，守 #37）
             // DS 门二 P1-01：联动加异常边界——核心裁定已落账，联动失败只记日志待补锁，绝不让 decide 响应 500/悬挂。
             if (tokenRole === 'owner' && out.fake && out.stage === 2) {
@@ -3821,6 +3847,7 @@ const server = http.createServer(async (req, res) => {
         const out = payOrders.decide(o.id, decision, '站长', Date.now(), { expectStage: wantStage });
         if (out.ok) {
           if (out.stage === 1) reviewEvents.resolve('order', o.id, '站长', 'review1-' + decision);
+          notifyOwnerOrderResult(o, out, '站长', decision, Date.now()); // 补改线3：二审入队+任何结果通知站长（站长跨审核留痕）
           if (out.fake) { await licLockAccount(o.username); }
         }
         log({ ev: 'admin-order-decide', orderId: o.id, decision, ok: !!out.ok });

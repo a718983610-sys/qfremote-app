@@ -118,7 +118,7 @@ const { createShotRetention } = require('./pay-shot-retention');
     ok(r.ok === true && r.code === 'APPROVED', 'approve on exact match');
     ok(state.decided.length === 1 && state.decided[0].decision === 'approve' && state.decided[0].hooks.expectStage === 1, 'decide stage1 approve');
     ok(l.byOrderNo('wechat', 'WX-IR').matchedOrderId === 'pay_ir', 'ledger marked');
-    ok(state.events.length === 1, 'review event enqueued');
+    ok(state.events.length === 2 && state.events[0].t === 'order' && state.events[1].t === 'owner_notice', 'review event + owner notice enqueued (补改线3 W-055)');
     // 已裁定订单不再秒审
     const r2 = await ir.tryReview('pay_ir', { ledger: l });
     ok(r2.code === 'SKIP', 'completed order skipped');

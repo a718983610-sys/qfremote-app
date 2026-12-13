@@ -37,7 +37,9 @@ function createInstantReview({ payOrders, reviewEvents, lic, log = () => {}, lic
         log({ ev: 'instant-review-decide-failed', orderId: o.id, code: out.code });
         return { ok: false, code: 'SKIP', reason: 'decide-' + (out.code || 'failed') };
       }
-      try { reviewEvents && reviewEvents.enqueue('order', o.id, { instantReviewed: true, viaLedger: cand.id }); } catch (e) {}
+      try { reviewEvents && reviewEvents.enqueue('order', o.id, { instantReviewed: true, viaLedger: cand.id, stage: 2, awaitingOwnerReview: true }); } catch (e) {}
+      // 补改线3 W-055：秒审通过同样通知站长（进二审到账核对）。
+      try { reviewEvents && reviewEvents.enqueue('owner_notice', o.id + ':s1:approve:' + now, { kind: 'order-review-result', orderId: o.id, username: o.username || null, stage: 1, decision: 'approve', actor: 'instant-review', awaitingOwnerReview: true }); } catch (e) {}
       log({ ev: 'instant-review-approved', orderId: o.id, ledgerId: cand.id, actor: 'instant-review' });
       return { ok: true, code: 'APPROVED', order: out.order };
     },
