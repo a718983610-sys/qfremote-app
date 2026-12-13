@@ -91,3 +91,27 @@ test('no deviceCode / unactivated key: no reservation', (t) => {
   assert.equal(r.allow, false); assert.equal(r.code, 'G1');
   assert.equal(lic.accountKeys('pendinguser1')[0].slots.pc.length, 0);
 });
+
+test('status counts live trial fallback slots with no activated key, after reload and with a pending purchase', (t) => {
+  const { lic, opts } = fixture(t);
+  const user = 'trialstatus';
+  lic.ensureAccount(user, NOW, { fromRegister: true });
+  lic.save();
+  assert.equal(ev(lic, user, 'local-trial-pc', 'pc').slotReserved, true);
+  assert.equal(ev(lic, user, 'local-trial-phone', 'mobile').slotReserved, true);
+  assert.equal(ev(lic, user, 'local-trial-tablet', 'mobile').slotReserved, true);
+  assert.equal(lic.evaluate(user, NOW, { channel: 'web' }).allow, false);
+  const expected = {pc: 1, pcUsed: 1, pcMax: 2, mobile: 2, mobileUsed: 2, mobileMax: 2};
+  const count = (core) => assert.deepEqual(core.buildStatusView(user, NOW).slots, expected);
+  count(lic);
+  const pending = lic.issueKey(user, 'd30', 'paid', NOW, { actor: 'test' });
+  assert.equal(pending.lifecycle, 'unactivated');
+  lic.save();
+  count(createLicenseCore(opts));
+  // Ending the trial neither shows stale usage nor clears the historical binding.
+  const endedAt = lic.state().accounts[user].trial.expiresMs;
+  const closed = lic.buildStatusView(user, endedAt).slots;
+  assert.equal(closed.pcUsed, 0);
+  assert.equal(closed.mobileUsed, 0);
+  assert.equal(lic.state().accounts[user].trialSlots.mobile.length, 2);
+});

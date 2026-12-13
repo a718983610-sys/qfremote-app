@@ -2047,13 +2047,20 @@ function createLicenseCore(opts) {
     }
     // DS-R01 P0 修复：网页开通只认已激活付费钥（未激活付费钥不再开通网页版，
     // 与 evaluate web 渠道同口径；原实现用 activeKeys 含未激活钥，与门控同漏）。
-    const validPaid = activeKeys(username, now).some((k) => hasPaidWebEntitlement(k) && k.lifecycle === 'activated');
+    const activated = activeKeys(username, now).filter((k) => k.lifecycle === 'activated');
+    const validPaid = activated.some(hasPaidWebEntitlement);
     // 最新口径（M-L51/55 翻门）：试用不开通网页版，webEnabled 只认真实付费，
     // 与 evaluate web 分支同口径，避免状态行/客服答复与实际可登录不一致。
     // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
     // 只读账号上可能已有的 proUntil/proExpiresMs/proActive 字段，不写账、不改计费；
     // 无字段/已过期一律 proActive=false（过期降级标准图标）。普通 2+2、Pro 不限（null=UNLIMITED）。
     const entitlement = proState(username, now);
+    // 存量试用无试用钥时，F-05 写入账号 trialSlots。状态视图同步读这一实际
+    // 使用的存储，不能因没有主钥或有待激活的购买钥，把已用名额写成零。
+    // 实际激活的钥、已结束的试用、授权判定和占槽/释放行为仍走原路径。
+    const trialOnly = !activated.length && acct && acct.trial && acct.trial.expiresMs > now;
+    const slotOwner = trialOnly ? { slots: acct.trialSlots } : primary;
+    const pcUsed = slotCount(slotOwner, 'pc'), mobileUsed = slotCount(slotOwner, 'mobile');
     return {
       username, projectName: 'QFRemote',
       planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名
@@ -2062,9 +2069,7 @@ function createLicenseCore(opts) {
       displayStatus, statusNote,
       // #26 名额形状：新增 pcUsed/pcMax/mobileUsed/mobileMax；旧 pc/mobile
       // 数字字段（＝已用数量）保留，兼容三端按旧形状的渲染（见回报兼容结论）
-      slots: primary
-        ? { pc: slotCount(primary, 'pc'), mobile: slotCount(primary, 'mobile'), pcUsed: slotCount(primary, 'pc'), pcMax: entitlement.pcMax, mobileUsed: slotCount(primary, 'mobile'), mobileMax: entitlement.mobileMax }
-        : { pc: 0, mobile: 0, pcUsed: 0, pcMax: entitlement.pcMax, mobileUsed: 0, mobileMax: entitlement.mobileMax },
+      slots: { pc: pcUsed, mobile: mobileUsed, pcUsed, pcMax: entitlement.pcMax, mobileUsed, mobileMax: entitlement.mobileMax },
       everBanned: !!(primary && primary.everBanned),
       webEnabled: validPaid,
       // 网页版开通依据：'paid' 已激活付费钥、null 未开通（试用不算）。
