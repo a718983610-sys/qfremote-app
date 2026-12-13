@@ -140,6 +140,12 @@ runs:
         makensis -X"Target amd64-unicode" "-DBUILD_VERSION=3.0.0" "-DSTAGING_DIR=/tmp/out" "-DOUT_DIR=/tmp/out" installer-outer.nsi 2>&1 | tee -a /tmp/makensis.log
         file /tmp/out/QFRemote-Setup-v3.0.0.exe | grep -q "PE32+.*x86-64"
         ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
+    - name: Win package profile check (pre-outer-signing; signed NSIS overlay breaks 7z listing)
+      shell: bash
+      run: |
+        set +e
+        python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out /tmp/winpkg-check.json
+        code=$?; echo "exit=$code"; cat /tmp/winpkg-check.json; exit $code
     - name: Sign outer installer (layer 3/3) + hash
       shell: bash
       run: |
@@ -160,12 +166,6 @@ runs:
           --inner /tmp/out/QFRSetupAdmin.exe \
           --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
           --payload-dir windows/dist/win-unpacked 2>&1 | tee /tmp/release-gate.log
-    - name: Win package profile check (read-only tool)
-      shell: bash
-      run: |
-        set +e
-        python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out /tmp/winpkg-check.json
-        code=$?; echo "exit=$code"; cat /tmp/winpkg-check.json; exit $code
     - name: Evidence summary (text only)
       if: always()
       shell: bash
