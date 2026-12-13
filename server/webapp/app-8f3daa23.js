@@ -910,7 +910,7 @@ Views.home = async function (view, param, seq) {
     rowHtml('key', '我的密钥', !licKnown ? '状态确认中' : (lic.hasKey ? (esc(lic.planName || '') + ' · ' + esc(lic.maskedKey || '')) : '尚未激活'), 'profile') +
     rowHtml('cart', '购买密钥', '1 日 2 元 / 7 日 6 元 / 30 日 9.9 元 / 永久 18 元', 'purchase') +
     rowHtml('monitor', '设备名额', !licKnown ? '名额确认中' : `电脑 ${lic.slots ? Number(lic.slots.pc) || 0 : 0} / ${slotMaxText(lic.slots,'pcMax')} · 手机 ${lic.slots ? Number(lic.slots.mobile) || 0 : 0} / ${slotMaxText(lic.slots,'mobileMax')} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
-    rowHtml('award', '积分与福利', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
+    rowHtml('award', 'QFRemote 积分商城', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   bindDevRows(view);
   if (!licKnown || !statsKnown) {
@@ -5687,7 +5687,7 @@ Views.orders = async function (view, param, seq) {
      实测为 cost）；records 为扣分台账项 {at,kind,delta,balance,note}。 */
 Views.points = async function (view) {
   const gen = S.sessGen; // WEB244 8222058
-  view.innerHTML = `<h1 class="pt">积分与福利中心</h1><p class="psub">积分由服务器计时，每日上限 10 分，账号与设备任一达到上限当日不再计分。</p>
+  view.innerHTML = `<h1 class="pt">QFRemote 积分商城</h1><p class="psub">积分由服务器计时，每日上限 10 分，账号与设备任一达到上限当日不再计分。</p>
     <div id="ptsBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
   const box = $('#ptsBody', view);
   const [r, wr, kr] = await Promise.all([api('/points/api/me'), api('/points/api/welfare'), api('/license/api/mykeys')]);
