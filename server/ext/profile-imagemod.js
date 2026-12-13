@@ -10,7 +10,7 @@
  * （fail-closed：不生效、不落驳回行、回「系统繁忙，请稍后再试」，
  * 严禁文本管线冒充——QFClash B4 定版同款红线）。
  *
- * 配置：ai-config.json（与智能客服同一文件）{ enabled, timeoutMs,
+ * 配置：ai-config.json（与智能客服同一文件）{ imageModEnabled, timeoutMs,
  * visionModel? }；钥文件 glm-api-key.txt（0600，只在服务器本机读，
  * 绝不进任何接口响应与日志）。路径可用 env 覆盖：
  * QFPROFILE_AI_CONFIG / QFPROFILE_GLM_KEY。visionModel 缺省
@@ -69,7 +69,7 @@ function createGlmImageModerator(opts) {
   return async function glmImageModerator({ bytes, mime }) {
     if (!fetchImpl) throw new Error('imagemod: no fetch available');
     const { cfg, key } = load();
-    if (!cfg || cfg.enabled !== true || !key) throw new Error('imagemod: ai channel disabled or key missing');
+    if (!cfg || cfg.imageModEnabled !== true || !key) throw new Error('imagemod: image moderation disabled or key missing');
     const model = cfg.visionModel || DEFAULT_VISION_MODEL;
     const timeoutMs = Math.max(3000, Number(cfg.timeoutMs) || 12000);
     const ctrl = new AbortController();
