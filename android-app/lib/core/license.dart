@@ -91,6 +91,8 @@ class LicenseMe {
   /// 顶层 forceLogout（§7.5.7）：true 时壳须立即登出并落 G1 拦截。
   final bool forceLogout;
   final String? gateCode;
+  final bool proActive;
+  final int? proUntilMs;
 
   const LicenseMe({
     this.username,
@@ -113,7 +115,10 @@ class LicenseMe {
     this.decision,
     this.forceLogout = false,
     this.gateCode,
+    this.proActive = false,
+    this.proUntilMs,
   });
+  bool proActiveAt(int nowMs) => proActive && (proUntilMs == null || proUntilMs! > nowMs);
 
   static LicenseMe? tryParse(String body) {
     try {
@@ -147,6 +152,8 @@ class LicenseMe {
         decision: LicenseDecision.tryParse(root['decision']),
         forceLogout: root['forceLogout'] == true,
         gateCode: asStr(root['gateCode']),
+        proActive: root['entitlement'] is Map && (root['entitlement'] as Map)['proActive'] == true,
+        proUntilMs: root['entitlement'] is Map ? asMs((root['entitlement'] as Map)['proUntil']) : null,
       );
     } catch (_) {
       return null;

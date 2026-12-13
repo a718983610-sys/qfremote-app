@@ -40,6 +40,16 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qfremote/bridge")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "icon.setPro" -> {
+                        val pro = call.argument<Boolean>("pro") ?: false
+                        val pm = packageManager
+                        fun setEnabled(name: String, on: Boolean) = pm.setComponentEnabledSetting(
+                            android.content.ComponentName(packageName, name),
+                            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            PackageManager.DONT_KILL_APP)
+                        setEnabled(".MainActivityPro", pro); setEnabled(".MainActivity", !pro)
+                        result.success(true)
+                    }
                     "screen.setKeepScreenOn" -> {
                         val on = call.argument<Boolean>("on") ?: false
                         runOnUiThread {

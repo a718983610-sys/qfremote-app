@@ -3137,6 +3137,8 @@ trustedOn('qf-theme-catalog-set', (event, id) => {
   settings.themeId = t.id;
   settings.theme = t.mode;
   saveSettings();
+  // Pro 主题（服务端门控选定）窗口图标换黑金，普通/到期降级回标准。
+  try { const p = path.join(__dirname, 'build', themeCatalog.iconFileForTheme(t.id)); for (const w of BrowserWindow.getAllWindows()) w.setIcon(p); } catch (_) {}
   applyThemeBroadcast();
 });
 // 系统深浅变化时，只有 mode 为 system（或无键）才跟随；手动 light/dark 不动。

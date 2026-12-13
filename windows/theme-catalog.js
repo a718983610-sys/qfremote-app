@@ -11,7 +11,8 @@ const THEME_CATALOG = Object.freeze([
   { id: 'pro-gold-night', name: 'Pro 金夜', tier: 'pro', mode: 'dark', accent: '#e3c078' },
   { id: 'custom', name: 'Pro 自定义', tier: 'pro', mode: 'dark', accent: '#c9a45c' },
 ]);
+function iconFileForTheme(id) { return resolveTheme(id).tier === 'pro' ? 'icon-pro.png' : 'icon.png'; }
 function resolveTheme(id) {
   return THEME_CATALOG.find((t) => t.id === id) || THEME_CATALOG[0];
 }
-module.exports = { THEME_CATALOG, resolveTheme };
+module.exports = { THEME_CATALOG, resolveTheme, iconFileForTheme };

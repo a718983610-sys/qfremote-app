@@ -31,11 +31,23 @@ export function applyThemeIcon(doc, entitlement, now = Date.now()) {
 export function initThemeIconEntry(win = globalThis) {
   const doc = win.document;
   let current = entitlementFromBoot(win.__QF_BOOT__);
+  let expiryTimer = null;
+  const scheduleExpiry = () => {
+    if (expiryTimer !== null && typeof win.clearTimeout === 'function') win.clearTimeout(expiryTimer);
+    expiryTimer = null;
+    const until = current && current.proActive ? current.proUntil : null;
+    if (typeof until === 'number' && until > Date.now() && typeof win.setTimeout === 'function') {
+      // 页面开着时 Pro 到期主动降级标准图标，不等刷新/checkSession。
+      expiryTimer = win.setTimeout(() => { current = { proActive: false, proUntil: until }; applyThemeIcon(doc, current); }, Math.min(until - Date.now() + 50, 2147483647));
+    }
+  };
   applyThemeIcon(doc, current);
+  scheduleExpiry();
   if (typeof win.addEventListener === 'function') {
     win.addEventListener('qf:entitlement', (ev) => {
       current = entitlementFromBoot({ entitlement: ev && ev.detail });
       applyThemeIcon(doc, current);
+      scheduleExpiry();
     });
   }
   if (doc && doc.body && typeof win.MutationObserver === 'function') {
