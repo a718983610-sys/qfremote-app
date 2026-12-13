@@ -48,7 +48,7 @@ const PNG = dataUrl('png', pngBuf());
   // mock 全链：Pro 门 -> 任务 -> 落目录 -> 到期降级/续费恢复
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qf-theme-ai-'));
   const themeCore = createThemeCore({ dataDir: dir });
-  const ai = createThemeAiCore({ dataDir: dir, themeCore, adapter: createMockAdapter() });
+  const ai = createThemeAiCore({ proFor: () => true, dataDir: dir, themeCore, adapter: createMockAdapter() });
   ok(ai.submit('alice', { dataUrl: PNG }, false).status === 403, 'pro gate');
   ok(ai.submit('alice', { dataUrl: 'nope' }, true).status === 400, 'bad upload 400');
   ok(ai.submit('alice', { dataUrl: PNG, prompt: 'x'.repeat(501) }, true).status === 400, 'prompt too long');
@@ -72,14 +72,14 @@ const PNG = dataUrl('png', pngBuf());
   ok(ai.getJob('bob', jobId).status === 404, 'job owner isolation');
   ok(ai.getJob('alice', jobId).json.job.state === 'succeeded', 'job query');
   const st = ai.status('alice', true);
-  ok(st.aiReady && st.adapter.fixture && st.hasAiTheme && st.latestJob.id === jobId, 'status fixture labelled');
+  ok(!st.aiReady && st.adapter.fixture && st.hasAiTheme && st.latestJob.id === jobId, 'status fixture labelled');
   // 重启持久化
   const themeCore2 = createThemeCore({ dataDir: dir });
   ok(themeCore2.viewOf('alice', true).selected === 'ai-custom', 'persisted across restart');
 
   // 并发一任务
   const slow = { name: 'slow', configured: true, generate: () => new Promise((r) => setTimeout(() => r(good), 80)) };
-  const aiSlow = createThemeAiCore({ dataDir: dir, themeCore, adapter: slow });
+  const aiSlow = createThemeAiCore({ proFor: () => true, dataDir: dir, themeCore, adapter: slow });
   const s1 = aiSlow.submit('carol', { dataUrl: PNG }, true);
   ok(aiSlow.submit('carol', { dataUrl: PNG }, true).status === 409, 'concurrent job 409');
   ok((await aiSlow.whenDone(s1.json.job.id)).state === 'succeeded', 'slow job done');
@@ -87,7 +87,7 @@ const PNG = dataUrl('png', pngBuf());
   // 无密钥：如实失败，不落主题
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'qf-theme-ai2-'));
   const tc2 = createThemeCore({ dataDir: dir2 });
-  const aiOff = createThemeAiCore({ dataDir: dir2, themeCore: tc2, adapter: createUnavailableAdapter() });
+  const aiOff = createThemeAiCore({ proFor: () => true, dataDir: dir2, themeCore: tc2, adapter: createUnavailableAdapter() });
   ok(aiOff.status('dave', true).aiReady === false, 'unconfigured labelled not ready');
   const off = await aiOff.whenDone(aiOff.submit('dave', { dataUrl: PNG }, true).json.job.id);
   ok(off.state === 'failed' && off.error.code === 'AI_NOT_CONFIGURED', 'unconfigured job fails honestly');
@@ -95,13 +95,13 @@ const PNG = dataUrl('png', pngBuf());
 
   // 适配器试图改核心标：任务失败、旧主题不被覆盖
   const evil = { name: 'evil', configured: true, generate: async () => ({ ...good, coreMarkModified: true }) };
-  const aiEvil = createThemeAiCore({ dataDir: dir, themeCore, adapter: evil });
+  const aiEvil = createThemeAiCore({ proFor: () => true, dataDir: dir, themeCore, adapter: evil });
   const ev = await aiEvil.whenDone(aiEvil.submit('alice', { dataUrl: PNG }, true).json.job.id);
   ok(ev.state === 'failed' && ev.error.code === 'CORE_MARK_VIOLATION', 'evil adapter rejected');
   ok(themeCore.viewOf('alice', true).theme.iconStyle === done.theme.iconStyle, 'previous ai theme intact');
 
   // 审核钩子拒绝
-  const aiMod = createThemeAiCore({ dataDir: dir2, themeCore: tc2, adapter: createMockAdapter(), moderator: async () => ({ ok: false, msg: '违规' }) });
+  const aiMod = createThemeAiCore({ proFor: () => true, dataDir: dir2, themeCore: tc2, adapter: createMockAdapter(), moderator: async () => ({ ok: false, msg: '违规' }) });
   const mj = await aiMod.whenDone(aiMod.submit('erin', { dataUrl: PNG }, true).json.job.id);
   ok(mj.state === 'failed' && mj.error.code === 'MODERATION_REJECTED', 'moderation hook');
 
@@ -112,7 +112,7 @@ const PNG = dataUrl('png', pngBuf());
     fetchImpl: async (url, opts) => { seen = { url, opts }; return { ok: true, json: async () => good }; },
   });
   ok(http.configured, 'http configured with endpoint+key');
-  const aiHttp = createThemeAiCore({ dataDir: dir2, themeCore: tc2, adapter: http });
+  const aiHttp = createThemeAiCore({ proFor: () => true, dataDir: dir2, themeCore: tc2, adapter: http });
   const hj = await aiHttp.whenDone(aiHttp.submit('frank', { dataUrl: PNG, prompt: '金' }, true).json.job.id);
   ok(hj.state === 'succeeded' && hj.theme.iconStyle === 'neon', 'http adapter chain');
   const sent = JSON.parse(seen.opts.body);

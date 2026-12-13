@@ -77,23 +77,40 @@ function applyControlNodes(grouped) {
   nm.at = (nm.lockStatus === 'ok') ? Date.now() : (Date.now() - (NODE_MAP_TTL_MS - 5000));
   return nm;
 }
-function fetchControlNodes(timeoutMs) {
+/* An explicit empty grouped list is evidence; an error envelope or a
+   malformed group is not. Replacing only part of the map can erase shared
+   device identities as surely as accepting a fabricated empty list. */
+function controlNodeGroups(reply) {
+  if (reply.ok === false || reply.error || (reply.action !== undefined && reply.action !== 'nodes')) return null;
+  const groups = reply.nodes;
+  if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return null;
+  if (!Object.values(groups).every(group => Array.isArray(group) && group.every(node =>
+      node && typeof node === 'object' && !Array.isArray(node) &&
+      typeof node._id === 'string' && node._id.trim() === node._id && node._id.length > 0))) return null;
+  return groups;
+}
+function fetchControlNodes(timeoutMs, responseid = 'qf-nodes-probe') {
   return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (!done) { done = true; try { ws.close(); } catch (e) {} resolve(v === undefined ? null : v); } };
-    let ws;
+    let done = false, ws, timer;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { ws?.close(); } catch (e) {}
+      resolve(v);
+    };
     try {
       const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
       ws = new WebSocket(proto + location.host + '/control.ashx');
-    } catch (e) { resolve(null); return; }
-    const timer = setTimeout(() => finish(null), timeoutMs || CONTROL_PROBE_MS);
-    ws.onopen = () => { try { ws.send(JSON.stringify({ action: 'nodes', responseid: 'qf-nodes-probe' })); } catch (e) { clearTimeout(timer); finish(null); } };
+    } catch (e) { finish(null); return; }
+    timer = setTimeout(() => finish(null), timeoutMs || CONTROL_PROBE_MS);
+    ws.onopen = () => { try { ws.send(JSON.stringify({ action: 'nodes', responseid })); } catch (e) { finish(null); } };
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m && m.responseid === 'qf-nodes-probe') { clearTimeout(timer); finish(m.nodes || {}); }
+      if (m && m.responseid === responseid) finish(controlNodeGroups(m));
     };
-    ws.onerror = () => { clearTimeout(timer); finish(null); };
-    ws.onclose = () => { clearTimeout(timer); finish(null); };
+    ws.onerror = () => finish(null);
+    ws.onclose = () => finish(null);
   });
 }
 /* X-05：慢源探测单入口——开一条浏览器直连 /control.ashx 的 WS 取全量 nodes。
@@ -102,9 +119,16 @@ function startSlowProbe() {
   if (nodeMapSlowInflight) return;
   const gen0 = nodeMapGen; // 高-1：慢源回填前比代次，换账号后旧探测结果不写缓存、不刷设备行
   nodeMapSlowInflight = fetchControlNodes(CONTROL_PROBE_MS)
-    .then((grouped) => { if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped); refreshDevRowIds(document); } else if (gen0 === nodeMapGen) { const nm=ensureNodeMap(); nm.at = Math.min(nm.at||0, Date.now()-(NODE_MAP_TTL_MS-5000)); } })
-    .catch(() => {})
-    .then(() => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; });
+    .then((grouped) => {
+      if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped); refreshDevRowIds(document); }
+      else if (gen0 === nodeMapGen) {
+        const nm = ensureNodeMap();
+        nm.at = Math.min(nm.at || 0, Date.now() - (NODE_MAP_TTL_MS - 5000));
+      }
+      return gen0 === nodeMapGen ? grouped : null;
+    })
+    .catch(() => null)
+    .then((grouped) => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; return grouped; });
 }
 async function fetchNodeMap(opts) {
   const force = !!(opts && opts.force);
@@ -1317,8 +1341,7 @@ function fmtAgeMs(ms) {
    同一通道、浏览器凭会话自动鉴权）核对当前会话的可见节点是否包含目标设备。
    W-01 presence 预检只验设备在线、不验会话归属：会话有效但目标不在其可见
    集内时（共享撤销/切号/解析残留），预热框可能仍是旧会话暖页，必须强制走
-   W-04 失配重建分支重新导航，不得原样复用。探针本身失败/超时（unknown）
-   时不拦挂载（瞬态通道故障不杀会话），挂后 probeFrame/driveConnect 继续兜底。
+   W-04 失配重建分支重新导航，不得原样复用。探针失败/超时（unknown）时也不续用暖页，但仍允许正常新建并由挂后校验兜底。
    预算 CONTROL_PROBE_MS（1500ms，与慢源探测一致）；至多开一条 WS，且在途
    慢探测存在时复用它、不另开（X-05：首屏 WS 数约束）。 */
 function controlNodesContain(grouped, nodeid) {
@@ -1333,29 +1356,12 @@ function controlNodesContain(grouped, nodeid) {
   });
   return found;
 }
-function probeControlSessionOnce(nodeid, timeoutMs) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (!done) { done = true; try { ws.close(); } catch (e) {} resolve(v); } };
-    let ws;
-    try {
-      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      ws = new WebSocket(proto + location.host + '/control.ashx');
-    } catch (e) { resolve({ status: 'unknown' }); return; }
-    const timer = setTimeout(() => finish({ status: 'unknown' }), timeoutMs || CONTROL_PROBE_MS);
-    ws.onopen = () => { try { ws.send(JSON.stringify({ action: 'nodes', responseid: 'qf-sess-identity' })); } catch (e) { clearTimeout(timer); finish({ status: 'unknown' }); } };
-    ws.onmessage = (ev) => {
-      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m && m.responseid === 'qf-sess-identity') {
-        clearTimeout(timer);
-        const nodes = m.nodes || {};
-        applyControlNodes(nodes); // 回填节点图，不白跑（与慢源探测同款）
-        finish({ status: controlNodesContain(nodes, nodeid) ? 'match' : 'mismatch' });
-      }
-    };
-    ws.onerror = () => { clearTimeout(timer); finish({ status: 'unknown' }); };
-    ws.onclose = () => { clearTimeout(timer); finish({ status: 'unknown' }); };
-  });
+async function probeControlSessionOnce(nodeid, timeoutMs) {
+  const gen = nodeMapGen;
+  const nodes = await fetchControlNodes(timeoutMs, 'qf-sess-identity');
+  if (gen !== nodeMapGen || !nodes) return { status: 'unknown' };
+  applyControlNodes(nodes);
+  return { status: controlNodesContain(nodes, nodeid) ? 'match' : 'mismatch' };
 }
 async function checkSessionIdentity(nodeid) {
   const id = bareNodeId(nodeid || '');
@@ -1363,8 +1369,10 @@ async function checkSessionIdentity(nodeid) {
   const nm = ensureNodeMap();
   if (nm.at && (Date.now() - nm.at) < NODE_MAP_TTL_MS && nm.byId.has(id)) return { status: 'match' };
   if (nodeMapSlowInflight) {
-    try { await nodeMapSlowInflight; } catch (e) {}
-    return { status: ensureNodeMap().byId.has(id) ? 'match' : 'mismatch' };
+    const gen = nodeMapGen;
+    const nodes = await nodeMapSlowInflight;
+    if (gen !== nodeMapGen || !nodes) return { status: 'unknown' };
+    return { status: controlNodesContain(nodes, id) ? 'match' : 'mismatch' };
   }
   return probeControlSessionOnce(id, CONTROL_PROBE_MS);
 }
@@ -2013,15 +2021,13 @@ async function buildSessionFrame(view, preflightResult) {
     return;
   }
   /* 防御 (a)：W-01 通过后、挂 iframe 之前，以控制 WS 核对会话身份——
-     当前会话可见节点含目标设备才算绑定一致；失配（mismatch）时不得复用
-     预热框，下方 W-04 门随 identityMismatch 强制走重建分支；探针本身
-     失败/超时（unknown）时不拦挂载，记入 Sess.identityCheck 供日志与
-     哨兵复用，挂后 probeFrame/driveConnect 继续兜底。 */
+     当前会话可见节点含目标设备才算绑定一致。失配或探针失败都不能复用
+     预热框；两者仍可正常新建并经过既有的挂后校验。 */
   const identity = await checkSessionIdentity(Sess.nodeid);
   if (gen0 !== Sess.gen || !Sess.active) return;
   Sess.identityCheck = identity.status;
   try { console.debug('[qf-sess] identity node=' + Sess.nodeid + ' status=' + identity.status); } catch (e) {}
-  const identityMismatch = (identity.status === 'mismatch');
+  const identityConfirmed = identity.status === 'match';
   /* RC-07：挂 iframe 之前按宣告列表选址——列表为空/取失败/三级耗尽时进
      降级态遮罩，不建连、不用硬编码地址兜底（QF-RELAY-1 §2.2/§2.3）。 */
   const relaySel = await sessSelectRelay(view, gen0);
@@ -2049,7 +2055,7 @@ async function buildSessionFrame(view, preflightResult) {
      （同一 nodeid/vm 组合失败过不得复用，见 showSessionMask 的 lastFail 记录）。 */
   let reuseOk = false;
   if (QF_PRE.owner === (S.user || '') && QF_PRE.nodeid === Sess.nodeid && QF_PRE.vm === Sess.vm && QF_PRE.ready === true
-      && !identityMismatch // 防御 (a)：控制 WS 核对失配时强制重建，不得原样复用预热框
+      && identityConfirmed // 防御 (a)：未核实目标设备时不得原样复用预热框
       && !(Sess.lastFailCode && Sess.lastFailNodeid === Sess.nodeid && Sess.lastFailVm === Sess.vm)) {
     try {
       const href = String(f.contentWindow && f.contentWindow.location.href || '');
@@ -5975,18 +5981,28 @@ Views.support = async function (view, _p, _s, opts) {
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
     <div class="note blue">与智能客服的对话不使用与好友聊天相同的加密方式，内容仅用于客服处理；通用问题可能经第三方 AI 服务（智谱）生成回复，账号状态类问题不外发、只在本系统内查询。涉及账号状态时，客服只查询您本人的状态；办理类事项会先核验账号与密码，只核验、不登录。</div>
-    <div class="card"><h3>智能客服 <span class="tag">AI 通道</span></h3>
+    <div class="card"><h3>智能客服 <span class="tag">官方客服</span></h3>
     <div id="supMsgs"><div class="skel sk-h40"></div></div>
     <div class="flex-row mb-10" id="supPicks"></div>
     <div class="flex-row"><input class="sup-input" id="sup-in" placeholder="请输入您的问题…"><button class="btn" id="sup-send">发送</button><button class="btn ghost" id="sup-human">转人工</button></div>
-    <p class="text-sub fs-12x5 mt-10">AI 通道异常时自动切换为知识库问答，不会无响应。转人工后，处理进度在本页同一会话中显示。</p></div>`;
+    <p class="text-sub fs-12x5 mt-10">每条答复会标明来源。若自动答复未能解决问题，可点「转人工」。</p></div>`;
   const msgs = $('#supMsgs', view);
   let token = null;
   let lastPicks = null; // UX-52 选项发送失败时恢复选项按钮
-  const addMsg = (who, text, mine) => {
+  const generation = S.sessGen;
+  const current = () => generation === S.sessGen && msgs.isConnected && view.contains(msgs);
+  const source = (r) => {
+    if (r.kind === 'ai' && r.channel === 'ai') return 'AI 生成';
+    if (r.kind === 'handoff-done' || r.kind === 'ticket-note') return '工单通知';
+    if (r.aiStatus === 'timeout') return '官方指引 · AI 响应超时';
+    if (r.aiStatus === 'unavailable') return '官方指引 · AI 暂不可用';
+    if (r.kind === 'answer' || r.kind === 'clarify' || r.kind === 'off-scope') return '官方指引';
+    return '客服提示';
+  };
+  const addMsg = (who, text, mine, label = '客服提示') => {
     const d = document.createElement('div');
     d.className = 'msg' + (mine ? ' me' : '');
-    d.innerHTML = mine ? `<div class="bub">${esc(text)}</div><span class="uava">${esc((S.displayName || '我').slice(0, 1))}</span>` : `<span class="uava">客</span><div class="bub">${esc(text)}<small>智能客服 · 自动回复</small></div>`;
+    d.innerHTML = mine ? `<div class="bub">${esc(text)}</div><span class="uava">${esc((S.displayName || '我').slice(0, 1))}</span>` : `<span class="uava">客</span><div class="bub">${esc(text)}<small>${esc(label)}</small></div>`;
     msgs.appendChild(d); d.scrollIntoView({ block: 'nearest' });
     return d;
   };
@@ -6003,7 +6019,7 @@ Views.support = async function (view, _p, _s, opts) {
   const renderReplies = (replies) => {
     (replies || []).forEach(rp => {
       if (typeof rp === 'string') addMsg('cs', rp, false);
-      else { if (rp.text) addMsg('cs', rp.text, false); if (rp.picks) setPicks(rp.picks); if (rp.options) setPicks(rp.options); if (rp.kind === 'verify-required' || (rp.follow && rp.follow.type === 'verify')) renderVerify(); }
+      else { if (rp?.text) addMsg('cs', rp.text, false, source(rp)); if (rp.picks) setPicks(rp.picks); if (rp.options) setPicks(rp.options); if (rp.kind === 'verify-required' || (rp.follow && rp.follow.type === 'verify')) renderVerify(); }
     });
   };
   const renderVerify = () => {
@@ -6018,7 +6034,8 @@ Views.support = async function (view, _p, _s, opts) {
       const r = await api('/support/api/verify', { method: 'POST', json: { session: token, account: svU, password: svP } });
       const j = (r && r.json) || {};
       if (d.isConnected) { vb.disabled = false; vb.textContent = '核验并查询'; }
-      if (j.ok) {
+      if (!current()) return;
+      if (r.status === 200 && j.ok === true) {
         // 核对通过：撤表单并回读引擎随核验返回的状态答复（follow），与独立
         // 客服页同一口径；此前这里不读 follow、且把成功也误报「核验未通过」。
         d.remove();
@@ -6040,7 +6057,7 @@ Views.support = async function (view, _p, _s, opts) {
   /* UX-52 失败保留：已显示的我的气泡标「发送失败」并给重试钮（重试不重复加气泡）；
      选项类发送失败恢复选项；输入框回填沿用 P2-3。 */
   const send = async (text, pick, reuseEl) => {
-    if (supBusy) return false; supBusy = true;
+    if (!current() || !token || supBusy) return false; supBusy = true;
     const sb = $('#sup-send', view), hb = $('#sup-human', view);
     if (sb) sb.disabled = true; if (hb) hb.disabled = true;
     const picksBefore = lastPicks;
@@ -6059,8 +6076,14 @@ Views.support = async function (view, _p, _s, opts) {
       if (text && !myEl) myEl = addMsg('me', text, true);
       if (myEl) { const old = myEl.querySelector('.sup-fail'); if (old) old.remove(); }
       const r = await api('/support/api/message', { method: 'POST', json: { session: token, text: text || undefined, pick: pick || undefined } });
-      if (r.status === 200 && r.json && r.json.ok) { renderReplies(r.json.replies); return true; }
-      addMsg('cs', (r.json && r.json.msg) || '客服暂时不可用，请稍后再试；也可以留下问题转人工处理。', false);
+      if (!current()) return false;
+      const replies = r.json?.replies;
+      if (r.status === 200 && r.json?.ok === true && Array.isArray(replies) && replies.length &&
+          replies.every(x => typeof x === 'string' ? x.trim() : x && typeof x.text === 'string' && x.text.trim())) {
+        renderReplies(replies);
+        return true;
+      }
+      addMsg('cs', (r.json?.ok === false && r.json.msg) || '未收到有效客服答复，请稍后重试或转人工。', false);
       markFail();
       return false;   // WEB244 7246e0d P2-3 调用方据此回填输入
     } catch (e) {
@@ -6070,20 +6093,24 @@ Views.support = async function (view, _p, _s, opts) {
     } finally { supBusy = false; if (sb) sb.disabled = false; if (hb) hb.disabled = false; }
   };
   const sess = await api('/support/api/session', { method: 'POST', json: {} });
-  if (!view.isConnected || !msgs.isConnected) return;
+  if (!current()) return;
   msgs.innerHTML = '';
-  if (sess.status === 200 && sess.json && sess.json.ok) {
+  if (sess.status === 200 && sess.json?.ok === true && typeof sess.json.session === 'string' && sess.json.session.trim()) {
     token = sess.json.session;
     const w = sess.json.welcome;
     addMsg('cs', typeof w === 'string' ? w : (w && w.text) || '您好，我是 QFRemote 智能客服。软件使用、密钥、积分、订单、换绑与申诉问题都可以问我；日常问题也可以聊。', false);
     if (w && w.picks) setPicks(w.picks);
-  } else { addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false); }
+  } else {
+    addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false);
+    $('#sup-send', view).disabled = true;
+    $('#sup-human', view).disabled = true;
+  }
   const supIn = $('#sup-in', view);
   if (supIn) { // UX-53 草稿保留：切路由/刷新回来仍在，发送成功才清除
     try { const sd = sessionStorage.getItem('qf-support-draft'); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
     supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem('qf-support-draft', supIn.value); else sessionStorage.removeItem('qf-support-draft'); } catch (e) {} });
   }
-  $('#sup-send', view).onclick = async () => { const inp = $('#sup-in', view); const v = inp.value.trim(); if (!v) return; inp.value = ''; const ok = await send(v); if (ok) { try { sessionStorage.removeItem('qf-support-draft'); } catch (e) {} } if (!ok && !inp.value) { inp.value = v; inp.focus(); } };   // WEB244 7246e0d P2-3 失败回填原文可一键重发
+  $('#sup-send', view).onclick = async () => { const inp = $('#sup-in', view); const v = inp.value.trim(); if (!v) return; inp.value = ''; const ok = await send(v); if (!current()) return; if (ok && !inp.value) { try { sessionStorage.removeItem('qf-support-draft'); } catch (e) {} } if (!ok && !inp.value) { inp.value = v; inp.focus(); } };   // WEB244 7246e0d P2-3 失败回填原文可一键重发
   $('#sup-in', view).addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') $('#sup-send', view).click(); }); // S-052：组合输入（IME）中不发送
   $('#sup-human', view).onclick = () => send('转人工');
 };

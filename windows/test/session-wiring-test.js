@@ -3,7 +3,7 @@
  * 会话层接线测试（session-wiring.js，2026-12-13 补做⑧）：
  *  A. 中继选路：宣告列表选中 tier-1 基址；列表失败→降级不兜底。
  *  B. 探针采样：样本不足 measure=null；足够后 rtt/jitter/loss 真实统计。
- *  C. 按键脱敏：单字符→Char，功能键保留名，超长截断。
+ *  C. 按键脱敏：仅保留白名单功能键名，其他输入一律归为 Char。
  *  D. 录像埋点：start 调 recording.start；录制中 reportKey/frame-marker
  *     上报；未录制不发；stop 停采样。
  * 用假 qfProtocol 与假 request，不发真实网络。结果写 JSON 到
@@ -85,8 +85,9 @@ function fakeProtocol(relayResult) {
   // C. 按键脱敏
   ok('C1_char-masked', wiringMod.sanitizeKeyName('a') === 'Char' && wiringMod.sanitizeKeyName('5') === 'Char');
   ok('C2_function-key-kept', wiringMod.sanitizeKeyName('Enter') === 'Enter' && wiringMod.sanitizeKeyName('ArrowUp') === 'ArrowUp');
-  ok('C3_long-truncated', wiringMod.sanitizeKeyName('K'.repeat(40)).length === 32);
+  ok('C3_unknown-masked', ['K'.repeat(40), '🦊', 'e\u0301', '拼音输入', 'F3x', 'Enter\n', 'a b'].every((key) => wiringMod.sanitizeKeyName(key) === 'Char'));
   ok('C4_empty', wiringMod.sanitizeKeyName('') === '');
+  ok('C5_known-functions', ['F12', 'F24', 'Tab', 'Backspace', 'Escape'].every((k) => wiringMod.sanitizeKeyName(k) === k));
 
   // D. 录像埋点
   const proto = fakeProtocol({ ok: true, relay: { id: 'r', url: 'https://x.example/' }, tier: 1 });
@@ -104,12 +105,78 @@ function fakeProtocol(relayResult) {
   await w4.reportKey('p'); // 密码字符不得原样上报
   await w4.reportKey('Enter');
   await w4.reportFrameMarker();
+  await w4.reportKey('🌈');
   const evs = proto.calls.recEvents;
-  ok('D3_events-reported-masked', evs.length === 3
+  ok('D3_events-reported-masked', evs.length === 4
     && evs[0].type === 'input' && evs[0].key === 'Char'
-    && evs[1].key === 'Enter' && evs[2].type === 'frame-marker');
+    && evs[1].key === 'Enter' && evs[2].type === 'frame-marker' && evs[3].key === 'Char');
   w4.stop();
   ok('D4_stop-ok', true);
+
+
+  // E. Exercise the real session start/stop callbacks, not just _measure().
+  // The consumer can run faster than HTTP sampling (0.5 s vs 2 s).
+  const p = fakeProtocol({ ok: true });
+  const slots = new Map();
+  const measurements = [];
+  const requests = [];
+  let timerId = 0;
+  const w = wiringMod.createSessionWiring({
+    qfProtocol: p, probeUrl: 'https://fixture.invalid/release.json', nowMs: () => now,
+    timer: {
+      setTimeout: (fn) => { const id = ++timerId; slots.set(id, fn); return id; },
+      clearTimeout: (id) => { slots.delete(id); }
+    },
+    request: () => new Promise((resolve) => requests.push(resolve))
+  });
+  async function begin(id) {
+    await w.start({ sessionId: id, deviceId: id });
+    measurements.push(p.calls.measureFn);
+  }
+  function runTimer() {
+    const [id, tick] = slots.entries().next().value;
+    slots.delete(id);
+    return tick();
+  }
+  async function sample(status, delay = 40) {
+    const done = runTimer();
+    now += delay;
+    requests.shift()({ status });
+    await done;
+  }
+  await begin('A');
+  await sample(200);
+  await sample(503);
+  ok('E1_http-error-not-a-success', measurements[0]() === null);
+  await sample(200, 60);
+  const initial = measurements[0]();
+  ok('E2_success-and-real-failure-count', initial && initial.lossSamples === 3 &&
+    initial.rttMs === 60 && initial.jitterMs === 20 && initial.lossPct === 33.3);
+  ok('E3_consume-once', measurements[0]() === null && measurements[0]() === null);
+  await sample(0);
+  ok('E4_failed-request-no-old-rtt', measurements[0]() === null);
+  const late = runTimer();
+  const finishOld = requests.shift();
+  w.stop();
+  await begin('B');
+  ok('E5_empty-new-window', measurements[1]() === null && w._samples().length === 0);
+  finishOld({ status: 200 });
+  await late;
+  ok('E6_old-response-discarded', slots.size === 1 && w._samples().length === 0);
+  await sample(200, 5); await sample(200, 15);
+  const obsolete = measurements[0]();
+  const fresh = measurements[1]();
+  ok('E7_consumer-bound-to-session', obsolete === null && fresh && fresh.lossSamples === 2 &&
+    fresh.rttMs === 15 && fresh.jitterMs === 10 && fresh.lossPct === 0);
+  const staleTimer = slots.values().next().value;
+  w.stop();
+  await begin('C');
+  const retired = staleTimer();
+  ok('E8_old-callback-cannot-rearm', requests.length === 0 && slots.size === 1);
+  if (requests.length) requests.shift()({ status: 200 });
+  await retired;
+  w.stop();
+  ok('E9_stop-releases-run', slots.size === 0 && w._samples().length === 0 && measurements[2]() === null);
 
   result.pass = Object.values(result.cases).every((c) => c.pass);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });

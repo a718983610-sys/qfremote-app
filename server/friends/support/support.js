@@ -445,14 +445,17 @@ function createEngine(deps) {
     // #27 决策序②：未强命中且非账号专属问法时，AI 可用则走 AI 通道
     // （QFRemote 事项以系统提示词内的知识库＋2.3.1 规则为准，软件外
     // 日常问题作通用助手）。AI 不可用/失败 → 落到下方既有尽力答法。
-    if (!ACCOUNT_QUERY_PATTERN.test(text) && aiUsable()) {
+    const accountOnly = ACCOUNT_QUERY_PATTERN.test(text);
+    let aiStatus = accountOnly ? undefined : 'unavailable';
+    if (!accountOnly && aiUsable()) {
       const msgs = [{ role: 'system', content: buildAiSystemPrompt(session) }];
       const hist = Array.isArray(session.history) ? session.history.slice(-(HISTORY_MAX - 2)) : [];
       for (const h of hist) msgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: h.text });
       msgs.push({ role: 'user', content: text });
       let aiRes = null;
       try { aiRes = await aiChannel.ask(msgs); } catch (e) { aiRes = null; }
-      if (aiRes && aiRes.ok && aiRes.text) {
+      aiStatus = ['timeout', 'queue-timeout'].includes(aiRes?.reason) ? 'timeout' : 'unavailable';
+      if (aiRes?.ok === true && typeof aiRes.text === 'string' && aiRes.text.trim()) {
         session.lowStreak = 0;
         pushHistory(session, text, aiRes.text);
         save(session);
@@ -471,7 +474,7 @@ function createEngine(deps) {
       return [reply('answer', sysText('G02', session.tone, {
         title: top.e.title, answer: answerText(top.e, session.tone),
         options: options.map(o => '「' + o.label + '」').join('、') || '转人工客服'
-      }), { entryId: top.e.id, options })];
+      }), { entryId: top.e.id, options, aiStatus })];
     }
     // 低置信：只问一句带选项的澄清（永不死胡同）
     session.lowStreak++;
@@ -489,11 +492,11 @@ function createEngine(deps) {
     session.lastOptions = session.queue.slice();
     save(session);
     if (session.lowStreak >= 3 && !cand.length) {
-      return [reply('off-scope', sysText('G05', session.tone), { options })];
+      return [reply('off-scope', sysText('G05', session.tone), { options, aiStatus })];
     }
     return [reply('clarify', sysText('G03', session.tone, {
       options: options.map(o => '「' + o.label + '」').join('、')
-    }), { options })];
+    }), { options, aiStatus })];
   }
 
   function handlePick(session, entryId) {

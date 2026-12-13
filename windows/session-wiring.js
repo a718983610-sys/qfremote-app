@@ -16,16 +16,16 @@
  *   2. 画质探针：真实测量采样器——周期对自家源 release.json 发
  *      GET 计时（extRequest，retries=0），rttMs=最近一次往返耗时，
  *      jitterMs=相邻成功样本 RTT 差的均值，lossPct=窗口内失败
- *      占比，lossSamples=窗口样本数。样本不足（成功 <2）时
- *      measure() 返回 null、不上报——不伪造 RTT/丢包/抖动
+ *      占比，lossSamples=窗口样本数。每个新结果只上报一次；成功数不足两次
+ *      或最新一次失败时不上报——不伪造 RTT/丢包/抖动
  *      （qf-quality.js 文件头口径）。注：这是壳到自家源的 HTTP
  *      往返测量，不是观看端下行丢包的媒体层统计；媒体层统计
  *      （WebRTC getStats）未实现，探针值只作弱网趋势信号。
  *   3. 录像埋点：start() 调 recording.start（策略 off 时服务端
  *      返回 POLICY_OFF，记日志、不发事件，UI 口径见
- *      qf-recording.js）；reportKey() 上报按键事件——单字符可打印
- *      键只记 'Char' 不记字符本身（不记密码等输入内容，规范
- *      §1.1），功能键记按键名；reportFrameMarker() 在会话页
+ *      qf-recording.js）；reportKey() 上报按键事件——仅白名单功能键
+ *      记按键名，其他输入只记 'Char'（不记密码等输入内容，规范
+ *      §1.1）；reportFrameMarker() 在会话页
  *      加载完成时上报 frame-marker。鼠标/剪贴板捕获未实现
  *      （主进程无会话页鼠标事件源；剪贴板轮询侵入性高不做），
  *      不伪造事件。end 由 qf-protocol.unbindSession 既有路径做。
@@ -34,13 +34,18 @@
 const PROBE_SAMPLE_INTERVAL_MS = 2000;
 const PROBE_WINDOW = 60;
 
+// UTF-16 length is not a privacy boundary: emoji, composed characters
+// and IME text can span several code units. Never store the unknown payload.
+const FUNCTION_KEYS = new Set([
+  'Enter', 'Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock',
+  'Escape', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'NumLock', 'ScrollLock',
+  'Pause', 'PrintScreen', 'ContextMenu',
+  ...Array.from({ length: 24 }, (_, i) => 'F' + (i + 1))
+]);
 function sanitizeKeyName(key) {
-  const k = String(key || '');
-  if (!k) return '';
-  // 单字符（含空格/标点/汉字输入的键名）一律归一为 Char：只记
-  // 「有一次字符输入」，绝不记字符内容。
-  if (k.length === 1) return 'Char';
-  return k.slice(0, 32);
+  if (typeof key !== 'string' || !key) return '';
+  return FUNCTION_KEYS.has(key) ? key : 'Char';
 }
 
 function createSessionWiring(opts) {
@@ -79,16 +84,20 @@ function createSessionWiring(opts) {
   // ---- 2. 画质探针真实测量采样 ----
   const samples = []; // { ok:boolean, rttMs:number|null }
   let samplerTimer = null;
-  let sampling = false;
+  let generation = 0;
 
-  async function sampleOnce() {
+  async function sampleOnce(run = generation) {
     const t0 = nowMs();
     let ok = false;
     try {
       const res = await request('GET', probeUrl, null);
-      ok = !!(res && typeof res.status === 'number' && res.status > 0);
+      ok = !!(res && Number.isInteger(res.status) && res.status >= 200 && res.status < 300);
     } catch (e) { ok = false; }
-    const rttMs = ok ? Math.max(0, nowMs() - t0) : null;
+    // A response from a stopped sampler cannot repopulate the next device's window.
+    if (run !== generation) return null;
+    const elapsed = nowMs() - t0;
+    if (!Number.isFinite(elapsed) || elapsed < 0) return null;
+    const rttMs = ok ? elapsed : null;
     samples.push({ ok, rttMs });
     while (samples.length > PROBE_WINDOW) samples.shift();
     return { ok, rttMs };
@@ -109,25 +118,36 @@ function createSessionWiring(opts) {
 
   function startSampler() {
     stopSampler();
+    const run = generation;
     const tick = async () => {
+      if (run !== generation) return;
       samplerTimer = null;
-      if (!sampling) return;
-      try { await sampleOnce(); } catch (e) { /* ignore */ }
-      if (!sampling) return;
+      try { await sampleOnce(run); } catch (e) { /* ignore */ }
+      if (run !== generation) return;
       samplerTimer = timer.setTimeout(tick, PROBE_SAMPLE_INTERVAL_MS);
       if (samplerTimer && typeof samplerTimer.unref === 'function') {
         try { samplerTimer.unref(); } catch (e) { /* ignore */ }
       }
     };
-    sampling = true;
     samplerTimer = timer.setTimeout(tick, 0);
     if (samplerTimer && typeof samplerTimer.unref === 'function') {
       try { samplerTimer.unref(); } catch (e) { /* ignore */ }
     }
+    // Quality probes can tick several times per HTTP observation. A repeated
+    // reading would fabricate a sustained health or degradation streak.
+    let consumed = null;
+    return () => {
+      if (run !== generation) return null;
+      const latest = samples[samples.length - 1];
+      if (!latest || !latest.ok || latest === consumed) return null;
+      consumed = latest;
+      return measure();
+    };
   }
 
   function stopSampler() {
-    sampling = false;
+    generation++;
+    samples.length = 0;
     if (samplerTimer !== null && samplerTimer !== undefined) {
       try { timer.clearTimeout(samplerTimer); } catch (e) { /* ignore */ }
       samplerTimer = null;
@@ -139,8 +159,8 @@ function createSessionWiring(opts) {
   // 不阻塞开会话；POLICY_OFF 只记日志（当前会话不录制）。
   function start(ids) {
     const a = ids || {};
-    startSampler();
-    try { qfProtocol.quality.startProbing(measure); } catch (e) {
+    const readFresh = startSampler();
+    try { qfProtocol.quality.startProbing(readFresh); } catch (e) {
       log('session-wiring.probing-throw ' + (e && e.message || String(e)));
     }
     const recP = qfProtocol.recording.start({

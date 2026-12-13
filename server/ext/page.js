@@ -817,10 +817,21 @@ function supportTicketRow(t){
   }
   return h + '</div>';
 }
+var supportInboxRead = 0;
 function loadSupportInbox(){
-  api('/support/api/admin/tickets').then(function(r){
-    if (!r.ok) { failBox('supportInbox', r.msg || '收件箱暂时无法打开。请确认已在同一浏览器中登录站长账号后刷新。', loadSupportInbox); setPill('support', 0); return; }
-    if (!Array.isArray(r.tickets)) { failBox('supportInbox', '收件箱返回的数据格式不正确，请重新加载。', loadSupportInbox); setPill('support', 0); return; }
+  var read = ++supportInboxRead;
+  setPill('support', 0);
+  $('supportInbox').innerHTML = '<p class="empty" role="status">正在读取工单…</p>';
+  return api('/support/api/admin/tickets').then(function(r){
+    if (read !== supportInboxRead) return;
+    if (r.ok !== true) { failBox('supportInbox', r.msg || '收件箱暂时无法打开。请确认已在同一浏览器中登录站长账号后刷新。', loadSupportInbox); setPill('support', 0); return; }
+    var seen = new Set();
+    if (!Array.isArray(r.tickets) || !r.tickets.every(function(t){
+      if (!t || typeof t.id !== 'string' || !t.id.trim() || seen.has(t.id) ||
+          (t.status !== 'open' && t.status !== 'closed') || !Array.isArray(t.messages)) return false;
+      seen.add(t.id);
+      return t.messages.every(function(m){ return m && (m.role === 'agent' || m.role === 'user') && typeof m.text === 'string'; });
+    })) { failBox('supportInbox', '收件箱返回的数据格式不正确，请重新加载。', loadSupportInbox); setPill('support', 0); return; }
     var open = r.tickets.filter(function(t){ return t.status === 'open'; });
     setPill('support', open.length);
     var closed = r.tickets.filter(function(t){ return t.status !== 'open'; }).slice(0, 10);
@@ -829,20 +840,20 @@ function loadSupportInbox(){
     $('supportInbox').innerHTML = h;
     var btns = document.querySelectorAll('#supportInbox button[data-support-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onSupportAction;
-  }).catch(function(){ failBox('supportInbox', '收件箱加载失败，请重新加载。', loadSupportInbox); setPill('support', 0); });
+  }).catch(function(){ if (read !== supportInboxRead) return; failBox('supportInbox', '收件箱加载失败，请重新加载。', loadSupportInbox); setPill('support', 0); });
 }
 function onSupportAction(){
   var act = this.getAttribute('data-support-act'), tid = this.getAttribute('data-t');
   if (act === 'close') {
     showModal('关闭工单', '确定关闭这张工单吗？关闭后，该会话结束转人工状态，用户可重新发起咨询。', { okText: '确认关闭', onOk: function(){
-      api('/support/api/admin/close', { ticketId: tid }).then(function(r){ toast(r.msg || (r.ok ? '工单已关闭。' : '关闭没有成功。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+      api('/support/api/admin/close', { ticketId: tid }).then(function(r){ toast(r.ok === true && r.ticketId === tid && r.action === 'close' ? '工单已关闭。' : (r.ok === false && r.msg || '未收到对应工单的有效回执，请先核对，勿重复提交。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
     }});
     return;
   }
   showModal('回复工单', '回复内容将以「人工客服」的名义显示在用户的客服会话中。', { input: true, inputPlaceholder: '请输入回复内容', okText: '发送回复', validate: function(v){ if (!String(v || '').trim()) return '回复内容不能为空。'; }, onOk: function(v){
     var text = String(v || '').trim();
     if (!text) { toast('回复内容不能为空。'); return; }
-    api('/support/api/admin/reply', { ticketId: tid, text: text }).then(function(r){ toast(r.msg || (r.ok ? '回复已发送。' : '回复没有成功。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+    api('/support/api/admin/reply', { ticketId: tid, text: text }).then(function(r){ toast(r.ok === true && r.ticketId === tid && r.action === 'reply' ? '回复已发送。' : (r.ok === false && r.msg || '未收到对应工单的有效回执，请先核对，勿重复提交。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
   }});
 }
 

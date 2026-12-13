@@ -1,6 +1,41 @@
 (()=>{ "use strict";
 const menu=document.getElementById('mobile-menu'),toggle=document.getElementById('menu-toggle'),main=document.getElementById('main'),toast=document.getElementById('toast');let toastTimer;const mobile=matchMedia('(max-width:920px)');
-function menuSet(on,focus=false){if(!menu||!toggle)return;menu.hidden=!on;toggle.setAttribute('aria-expanded',String(on));toggle.setAttribute('aria-label',on?'关闭菜单':'打开菜单');if(focus)toggle.focus();}if(toggle&&menu)toggle.addEventListener('click',()=>menuSet(menu.hidden));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!menu.hidden)menuSet(false,true)});document.addEventListener('click',e=>{if(menu&&!menu.hidden&&!menu.contains(e.target)&&!toggle?.contains(e.target))menuSet(false)});if(mobile.addEventListener)mobile.addEventListener('change',e=>{if(!e.matches)menuSet(false)});if(menu)menu.addEventListener('click',e=>{if(e.target.closest('a'))menuSet(false)});
+function menuSet(on,focus=false){
+  if(!menu||!toggle)return;
+  menu.hidden=!on;
+  toggle.setAttribute('aria-expanded',String(on));
+  toggle.setAttribute('aria-label',on?'关闭菜单':'打开菜单');
+  if(focus)toggle.focus();
+}
+if(toggle&&menu){
+  toggle.addEventListener('click',()=>menuSet(menu.hidden));
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!menu.hidden)menuSet(false,true);
+  });
+  const inside=target=>menu.contains(target)||toggle.contains(target);
+  // This is a disclosure, not a modal. Let Tab continue into the page without
+  // leaving the open navigation obscuring the newly focused control.
+  function closeOutside(e){
+    if(!menu.hidden&&!inside(e.target))menuSet(false);
+  }
+  document.addEventListener('focusin',closeOutside);
+  document.addEventListener('click',closeOutside);
+  menu.addEventListener('click',e=>{if(e.target.closest('a'))menuSet(false);});
+  function resizeMenu(e){
+    if(e.matches)return;
+    const active=document.activeElement;
+    const transferFocus=inside(active);
+    const current=active?.closest('a');
+    menuSet(false);
+    if(!transferFocus)return;
+    const destination=current&&Array.from(document.querySelectorAll('.nav a,.desktop-cta a'))
+      .find(item=>item.href===current.href);
+    const next=destination||document.querySelector('.nav [aria-current="page"]')||main;
+    next?.focus({preventScroll:true});
+  }
+  if(mobile.addEventListener)mobile.addEventListener('change',resizeMenu);
+  else if(mobile.addListener)mobile.addListener(resizeMenu);
+}
 function notify(t){if(!toast)return;toast.textContent=t;toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.hidden=true},3300)}
 function fallbackCopy(text){const input=document.createElement('textarea');input.value=text;input.setAttribute('readonly','');input.style.position='fixed';input.style.left='-9999px';document.body.append(input);input.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}input.remove();return ok;}
 document.addEventListener('click',async e=>{const btn=e.target.closest('[data-copy]');if(!btn)return;const value=btn.dataset.copy;btn.disabled=true;let ok=false;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);ok=true;}else ok=fallbackCopy(value);}catch(e){ok=fallbackCopy(value)}finally{btn.disabled=false;btn.focus({preventScroll:true});notify(ok?'已复制完整 SHA-256':'复制失败，请手动选择校验码复制。');}});

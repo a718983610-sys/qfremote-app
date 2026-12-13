@@ -129,7 +129,7 @@ function createHttpAdapter({ endpoint, apiKey, fetchImpl, timeoutMs = 60000 }) {
   };
 }
 
-function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now }) {
+function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now, proFor }) {
   const file = path.join(dataDir, 'theme-ai-jobs.json');
   const ai = adapter || createUnavailableAdapter();
   const clock = now || Date.now;
@@ -152,14 +152,28 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now }) {
     const { user, _image, ...rest } = j;
     return { ...rest, functionIcons: j.theme ? functionIconMap(j.theme.iconStyle) : undefined };
   }
+  function requireCurrentPro(user) {
+    // Synchronous so nothing can yield between this read and the local write.
+    let allowed;
+    try { allowed = proFor(user); } catch (_) { allowed = null; }
+    if (allowed !== true) {
+      const expired = allowed === false;
+      const e = new Error(expired ? 'Pro 权益已失效，未应用新主题。' : '暂时无法核对 Pro 权益，未应用新主题。');
+      e.code = expired ? 'PRO_REQUIRED' : 'ENTITLEMENT_UNAVAILABLE';
+      throw e;
+    }
+    return true;
+  }
   async function run(jobId) {
     const state = load(); const job = state.jobs[jobId];
     if (!job || job.state !== 'queued') return;
     job.state = 'running'; job.startedAt = clock(); save(state);
     try {
+      requireCurrentPro(job.user);
       if (moderator) {
         const verdict = await moderator({ user: job.user, image: job._image, prompt: job.prompt });
         if (verdict && verdict.ok === false) { const e = new Error(verdict.msg || '图片审核未通过。'); e.code = 'MODERATION_REJECTED'; throw e; }
+        requireCurrentPro(job.user);
       }
       const raw = await ai.generate({
         username: job.user, prompt: job.prompt,
@@ -168,7 +182,7 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now }) {
       });
       const v = validateResult(raw);
       if (!v.ok) { const e = new Error(v.msg); e.code = v.code; throw e; }
-      const applied = themeCore.applyAiTheme(job.user, v.theme, true);
+      const applied = themeCore.applyAiTheme(job.user, v.theme, requireCurrentPro(job.user));
       if (applied.status !== 200) { const e = new Error(applied.json.msg); e.code = applied.json.code; throw e; }
       const s2 = load(); const j2 = s2.jobs[jobId];
       j2.state = 'succeeded'; j2.theme = applied.json.theme; j2.finishedAt = clock(); delete j2._image;
@@ -185,7 +199,7 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now }) {
     }
   }
   function submit(username, { dataUrl, prompt } = {}, proActive) {
-    if (!proActive) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: 'AI 生成主题为 Pro 专属。' } };
+    if (proActive !== true) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: 'AI 生成主题为 Pro 专属。' } };
     const v = validateUpload(dataUrl);
     if (!v.ok) return { status: 400, json: { ok: false, code: v.code, msg: v.msg } };
     const cleanPrompt = String(prompt || '').replace(/[\u0000-\u001f]/g, ' ').trim();
@@ -221,7 +235,7 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now }) {
     const view = themeCore.viewOf(user, proActive);
     return {
       adapter: { name: ai.name, configured: !!ai.configured, fixture: !!ai.fixture },
-      aiReady: !!ai.configured,
+      aiReady: ai.configured === true && !ai.fixture,
       aiNote: ai.configured
         ? (ai.fixture ? '夹具通道（非真实 AI）' : 'AI 生成通道已配置')
         : 'AI 生成接口就绪，真实通道/密钥待接',

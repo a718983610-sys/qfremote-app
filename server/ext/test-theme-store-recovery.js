@@ -54,7 +54,7 @@ test('first use, independent account, recovery and restart', t => {
 test('theme job receipts never echo the uploaded image', async t => {
   const { dir, core } = fixture(t);
   const { createThemeAiCore, createMockAdapter } = require('./theme-ai-core');
-  const ai = createThemeAiCore({ dataDir: dir, themeCore: core, adapter: createMockAdapter() });
+  const ai = createThemeAiCore({ proFor: () => true, dataDir: dir, themeCore: core, adapter: createMockAdapter() });
   const submitted = ai.submit('alice', { dataUrl: image, prompt: '暖色' }, true);
   assert.equal(submitted.status, 202);
   const id = submitted.json.job.id;

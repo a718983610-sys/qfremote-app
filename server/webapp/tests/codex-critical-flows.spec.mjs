@@ -142,3 +142,71 @@ test('offline session route renders offline card and leaves no active session fr
   await expect(page.locator('#view h1').first()).toContainText('本地电脑');
   await expect(page.locator('iframe.qf-session-frame')).toHaveCount(0); await clean(f);
 });
+
+test('support identifies actual answer sources, not all automatic messages as AI', async ({ page }) => {
+  const f = await fixtures(page); await open(page, 'support');
+  await expect(page.locator('#supMsgs')).toContainText('夹具已就绪');
+  await expect(page.locator('#view h3')).not.toContainText('AI 通道');
+  for (const [reply,label] of [
+    [{kind:'answer'}, '官方指引'],
+    [{kind:'ai',channel:'ai'}, 'AI 生成'],
+    [{kind:'ai'}, '客服提示'],
+    [{kind:'clarify',aiStatus:'timeout'}, '官方指引 · AI 响应超时'],
+    [{kind:'clarify',aiStatus:'unavailable'}, '官方指引 · AI 暂不可用'],
+    [{kind:'ticket-note'}, '工单通知']
+  ]) {
+    f.state.reply = ({p}) => p === '/support/api/message' && {data:{ok:true,replies:[{...reply,text:'答复'}]}};
+    await page.locator('#sup-in').fill('问题');
+    await page.locator('#sup-send').click();
+    await expect(page.locator('#supMsgs small').last()).toHaveText(label);
+  }
+  await clean(f);
+});
+test('support malformed receipt keeps a recoverable draft; late success preserves later text', async ({ page }) => {
+  const f = await fixtures(page); await open(page,'support');
+  await expect(page.locator('#supMsgs')).toContainText('夹具已就绪');
+  f.state.reply = ({p}) => p === '/support/api/message' && {data:{ok:true,replies:[]}};
+  const input=page.locator('#sup-in');
+  await input.fill('第一条'); await page.locator('#sup-send').click();
+  await expect(page.locator('#supMsgs .sup-fail')).toHaveCount(1);
+  await expect(input).toHaveValue('第一条');
+  let done;
+  const pending = new Promise(resolve => { done=resolve; });
+  f.state.reply = ({p}) => p === '/support/api/message' && pending;
+  await page.locator('#sup-send').click();
+  await input.fill('下一条');
+  done({data:{ok:true,replies:[{text:'已收到'}]}});
+  await expect(page.locator('#supMsgs')).toContainText('已收到');
+  expect(await page.evaluate(() => sessionStorage.getItem('qf-support-draft'))).toBe('下一条');
+  await clean(f);
+});
+
+test('support inbox: unknown is not closed; only the exact ticket and action confirm a reply', async ({ page }) => {
+  const { adminPageHtml } = await import('../../ext/page.js');
+  const ticket = {id:'ticket_A',status:'open',messages:[],user:'example'};
+  let rows = [{...ticket,status:'unknown'}], receipt = {ok:true,ticketId:'ticket_B',action:'reply'};
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname === '/admin') return route.fulfill({contentType:'text/html',body:adminPageHtml()});
+    if (url.pathname === '/support/api/admin/tickets') return route.fulfill({json:{ok:true,tickets:rows}});
+    if (url.pathname === '/support/api/admin/reply') return route.fulfill({json:receipt});
+    return route.fulfill({json:{ok:false}});
+  });
+  await page.goto(base + '/admin#support');
+  const inbox=page.locator('#supportInbox');
+  await expect(inbox).toContainText('数据格式不正确');
+  await expect(inbox).not.toContainText('已关闭');
+  rows=[ticket];
+  await inbox.getByRole('button',{name:'重新加载'}).click();
+  const reply=async () => {
+    await inbox.getByRole('button',{name:'回复'}).click();
+    await page.locator('#m-input').fill('回复');
+    await page.locator('#m-ok').click();
+  };
+  await reply();
+  await expect(page.locator('#toast')).toContainText('未收到对应工单');
+  receipt={ok:true,ticketId:ticket.id,action:'reply'};
+  await reply();
+  await expect(page.locator('#toast')).toHaveText('回复已发送。');
+});
