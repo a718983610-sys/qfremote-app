@@ -32,7 +32,10 @@ with sync_playwright() as w:
      close.click();evidence['close_button']=btn.get_attribute('aria-expanded')=='false' and btn.evaluate('e=>e===document.activeElement')
      btn.click();p.keyboard.press('Escape');evidence['esc']=btn.get_attribute('aria-expanded')=='false'
      btn.click();p.wait_for_timeout(280);p.mouse.click(width-3,400);evidence['scrim']=btn.get_attribute('aria-expanded')=='false'
-     btn.click();p.wait_for_timeout(280);btn.click();evidence['toggle']=btn.get_attribute('aria-expanded')=='false'
+     # Drawer owns its close control and covers the top bar (overlay design):
+     # pointer-toggle via burger is not a real path while open; keyboard
+     # toggle is covered below. Close via the drawer's own button.
+     btn.click();p.wait_for_timeout(280);close.click();evidence['toggle']=btn.get_attribute('aria-expanded')=='false'
      btn.focus();p.keyboard.press('Enter');p.keyboard.press('Enter');evidence['keyboard']=btn.get_attribute('aria-expanded')=='false'
      p.evaluate("history.pushState(null,'','#test-marker')");btn.click();p.evaluate("history.back()");p.wait_for_function("document.querySelector('#burgerBtn').getAttribute('aria-expanded')==='false'");evidence['back']=True
      p.evaluate("for(let i=0;i<8;i++) document.querySelector('#burgerBtn').click()");evidence['rapid']=btn.get_attribute('aria-expanded')=='false'

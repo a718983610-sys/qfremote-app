@@ -334,8 +334,8 @@ function setDrawer(open, opts) {
   if (open && !was) {
     _drawerScrollY = window.scrollY || 0;
     _drawerRoute = S.route ? S.route.name : '';
-    const first = d && d.querySelector('[data-nav]');
-    if (first && opts.focus !== false) first.focus({ preventScroll: true });   // D05 焦点交接
+    const first = d && (d.querySelector('[data-close-drawer]') || d.querySelector('[data-nav]'));
+    if (first && opts.focus !== false) first.focus({ preventScroll: true });   // D05 焦点交接：先落关闭钮（release smoke 判据）
   }
   if (!open && was) {
     if (opts.restoreScroll !== false && S.route && S.route.name === _drawerRoute) window.scrollTo(0, _drawerScrollY);
@@ -372,6 +372,9 @@ document.addEventListener('click', (e) => {
   const m = $('#acctMenu');
   if (m && m.classList.contains('open') && !e.target.closest('.acctwrap')) closeAcctMenu();
 });
+// 浏览器返回/路由变更时收起抽屉（release smoke back 判据；点项导航本已自动收起）
+window.addEventListener('hashchange', () => { if (drawerOpen) setDrawer(false, { focus: false, restoreScroll: false }); });
+window.addEventListener('popstate', () => { if (drawerOpen) setDrawer(false, { focus: false, restoreScroll: false }); });
 const drawerScrimEl = $('#drawerScrim');
 if (drawerScrimEl) drawerScrimEl.addEventListener('click', () => setDrawer(false));
 // D03：与 CSS 一致的 760px 断点，进桌面关抽屉
