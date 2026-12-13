@@ -82,6 +82,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <a href="#devices" data-nav="devices">设备异常<span class="cnt" id="cnt-devices" style="display:none"></span></a>
     <a href="#support" data-nav="support">客服收件箱<span class="cnt" id="cnt-support" style="display:none"></span></a>
     <a href="#forum" data-nav="forum">论坛禁言<span class="cnt" id="cnt-forum" style="display:none"></span></a>
+    <a href="#growth" data-nav="growth">邀请活动</a>
     <a href="#api" data-nav="api">站长 API</a>
   </div></nav>
   </div></div>
@@ -195,6 +196,14 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <h2>论坛禁言管理</h2>
     <p class="hint">与论坛同一队列同一数据源。解除禁言只清禁言状态，30 天内驳回计数保留，再被驳回梯度会重新禁言；账号解封不自动清除论坛禁言。待审帖子与评论请在论坛审核队列处理。</p>
     <div id="forumMute"><p class="empty">正在加载…</p></div>
+  </div>
+  </section>
+
+  <section class="view" data-view="growth">
+  <div class="card">
+    <h2>邀请活动（只读总览）</h2>
+    <p class="hint">活动状态、邀请关系、待审与官方邀请码的只读总览，数据来自既有站长接口 /admin/api/growth/overview。关系判定、终审、处罚与官方码创建/停用不在本页操作，避免误触；须走既有裁决通道并留痕。</p>
+    <div id="growthAdmin"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -890,7 +899,7 @@ function loadAssistantApi(){
   api('/admin/api/assistant').then(function(r){
     var box = $('assistantApi');
     if (!r.ok) { failBox('assistantApi', r.msg || '加载失败。', loadAssistantApi); return; }
-    var names = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单', profile_mod: '资料审核' };
+    var names = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单', profile_mod: '资料审核', growth: '邀请活动' };
     var h = '<div class="row"><div class="who"><div class="meta">待处理计数</div><div>' + Object.keys(names).map(function(k){ return names[k] + ' ' + (r.counts[k] || 0); }).join(' · ') + '</div></div></div>';
     var t = r.token || {};
     h += '<div class="row"><div class="who"><div class="meta">助手令牌</div><div>状态：' + esc(t.status === 'active' ? '已启用' : (t.status === 'revoked' ? '已吊销' : '未生成'))
@@ -907,6 +916,39 @@ function loadAssistantApi(){
     var g = $('tokGen'); if (g) g.onclick = function(){ if (g.disabled) return; if (!confirm('生成/重置令牌后，旧令牌立即失效，助手需重新经 SSH 领取新令牌。继续？')) return; g.disabled = true; api('/admin/api/assistant/token', { action: 'generate' }).then(function(rr){ toast(rr.ok ? '令牌已生成，明文已写入服务器文件。' : '生成失败。'); loadAssistantApi(); }).catch(function(){ g.disabled = false; toast('网络连接异常，请稍后再试。'); }) };
     var v = $('tokRev'); if (v) v.onclick = function(){ if (v.disabled) return; if (!confirm('吊销后助手接口立即不可用。继续？')) return; v.disabled = true; api('/admin/api/assistant/token', { action: 'revoke' }).then(function(rr){ toast(rr.ok ? '已吊销。' : '吊销失败。'); loadAssistantApi(); }).catch(function(){ v.disabled = false; toast('网络连接异常，请稍后再试。'); }) };
   }).catch(function(){ failBox('assistantApi', '加载失败，请重新加载。', loadAssistantApi); });
+}
+
+/* 邀请活动只读总览（PDF 专项07）：后台此前有 /admin/api/growth/* 接口
+   却无页面入口，站长在后台看不到活动/官方码/待审概况。本视图只读
+   GET overview，不新增任何写操作、不扩大角色（仍在 isAdmin 门内）。 */
+function loadGrowthAdmin(){
+  api('/admin/api/growth/overview').then(function(r){
+    var box = $('growthAdmin');
+    if (!r || r.ok === false) { failBox('growthAdmin', (r && r.msg) || '活动总览加载失败，请重试，不要当作无活动数据。', loadGrowthAdmin); return; }
+    var rel = r.relations || {};
+    var pendRel = Array.isArray(r.pendingReviewRelations) ? r.pendingReviewRelations.length : 0;
+    var pendCase = Array.isArray(r.pendingCases) ? r.pendingCases.length : 0;
+    var elig = Array.isArray(r.eligibility) ? r.eligibility.length : 0;
+    var h = '<div class="row"><div class="who"><div class="meta">活动状态</div><div>'
+      + esc(r.launched ? '已上线' : '未上线（入口应保持关闭）')
+      + ' · 邀请码总数 ' + esc(r.codes || 0)
+      + '</div></div></div>';
+    h += '<div class="row"><div class="who"><div class="meta">邀请关系</div><div>总计 ' + esc(rel.total || 0)
+      + ' · 已绑定 ' + esc(rel.bound || 0) + ' · 有效 ' + esc(rel.effective || 0)
+      + ' · 待审 ' + esc(rel.pendingReview || 0) + ' · 无效 ' + esc(rel.invalid || 0)
+      + '</div></div></div>';
+    h += '<div class="row"><div class="who"><div class="meta">待处理</div><div>关系待审 ' + esc(pendRel)
+      + ' · 售后待处理 ' + esc(pendCase) + ' · 永久 Pro 资格登记 ' + esc(elig)
+      + '</div></div></div>';
+    var codes = Array.isArray(r.officialCodes) ? r.officialCodes : [];
+    h += '<h2 style="margin-top:14px">官方邀请码（' + esc(codes.length) + '）</h2>';
+    if (!codes.length) h += '<p class="empty">暂无官方邀请码。</p>';
+    codes.forEach(function(c){
+      var st = c.disabledAt ? '已停用' : (c.expiresAt ? '有效期至 ' + fmtTime(c.expiresAt) : '有效');
+      h += '<div class="row"><div class="who"><div class="name">' + esc(c.code || '（无码）') + '</div><div class="meta">' + esc(st) + '</div></div></div>';
+    });
+    box.innerHTML = h;
+  }).catch(function(){ failBox('growthAdmin', '活动总览加载失败，请重试，不要当作无活动数据。', loadGrowthAdmin); });
 }
 
 loadUsers();
@@ -944,11 +986,12 @@ loadLicense();
 loadGenerated();
 loadPayOrders();
 loadAssistantApi();
+loadGrowthAdmin();
 
 /* 分视图路由（站长 2026-10-26 13:25 令：功能拆开，一个页面只放一个功能）：
    hash 决定当前视图，刷新与直达都落在本视图；兼容旧锚点——控制台内嵌站长页
    跳转所用的 #users / #lic-user / #lic-overview / #payOrders / #appeals 在此映射。 */
-var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'forum': 'forum', 'forumMute': 'forum', 'api': 'api', 'assistantApi': 'api' };
+var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'forum': 'forum', 'forumMute': 'forum', 'growth': 'growth', 'growthAdmin': 'growth', 'api': 'api', 'assistantApi': 'api' };
 function applyView(){
   var h = (location.hash || '').replace(/^#/, '');
   var v = VIEW_ALIAS[h] || 'users';
