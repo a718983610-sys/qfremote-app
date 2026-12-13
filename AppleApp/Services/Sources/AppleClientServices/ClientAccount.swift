@@ -8,15 +8,19 @@ public struct VerifiedAccount {
     public let serverDeviceID: String
     public let eligibleDeviceIDs: Set<String>
     public let signing: SigningLifecycle
+    /// Last server report, never a source of device identity or authorization.
+    public let slotUsage: DeviceSlotUsage?
 
     public init(session: AccountSession, membership: Membership, registry: DeviceRegistry,
-                serverDeviceID: String, eligibleDeviceIDs: Set<String>, signing: SigningLifecycle) {
+                serverDeviceID: String, eligibleDeviceIDs: Set<String>, signing: SigningLifecycle,
+                slotUsage: DeviceSlotUsage? = nil) {
         self.session = session
         self.membership = membership
         self.registry = registry
         self.serverDeviceID = serverDeviceID
         self.eligibleDeviceIDs = eligibleDeviceIDs
         self.signing = signing
+        self.slotUsage = slotUsage
     }
 
     public func effectiveTier(at time: Date) -> MembershipTier {
@@ -40,6 +44,57 @@ public struct VerifiedAccount {
         guard case .authenticated = session.evaluated(at: now) else { return false }
         return reconciledDevices(at: now).devices.contains { $0.id == id && $0.security == .bound && $0.access == .active }
     }
+}
+
+/// Read-only projection of buildStatusView.slots. A missing pool is unknown, not zero.
+/// The registry can be empty even when slots are occupied; never infer a device or
+/// free capacity from either count, including after a Pro downgrade.
+public struct DeviceSlotUsage {
+    public let computer: Int?
+    public let mobile: Int?
+    public let recordedAt: Date
+    public let validUntil: Date
+
+    private struct Report: Decodable {
+        let slots: Counts
+        struct Counts: Decodable {
+            let computer, mobile: Int?
+            private enum Field: CodingKey { case pcUsed, mobileUsed, pc, mobile }
+
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: Field.self)
+                func used(_ key: Field, legacy: Field) -> Int? {
+                    let source = fields.contains(key) ? key : legacy
+                    guard let n = try? fields.decode(Int.self, forKey: source),
+                          n >= 0, n <= 9_007_199_254_740_991 else { return nil }
+                    if fields.contains(key), fields.contains(legacy),
+                       (try? fields.decode(Int.self, forKey: legacy)) != n { return nil }
+                    return n
+                }
+                computer = used(.pcUsed, legacy: .pc)
+                mobile = used(.mobileUsed, legacy: .mobile)
+            }
+        }
+    }
+
+    init?(data: Data, now: Date, session: AccountSession, membership: Membership) {
+        guard case let .authenticated(_, expiry) = session.evaluated(at: now),
+              let counts = try? JSONDecoder().decode(Report.self, from: data).slots,
+              counts.computer != nil || counts.mobile != nil else { return nil }
+        let validity: EntitlementValidity
+        switch membership.effectiveTier(at: now) {
+        case .pro: validity = membership.pro.validity
+        case .standard: validity = membership.standard.validity
+        case .none: return nil
+        }
+        computer = counts.computer
+        mobile = counts.mobile
+        recordedAt = now
+        if case let .until(end) = validity { validUntil = min(end, expiry) }
+        else { validUntil = expiry }
+    }
+
+    public func isCurrent(at now: Date) -> Bool { now >= recordedAt && now < validUntil }
 }
 
 public struct ShortCredential: Codable {

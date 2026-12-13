@@ -160,7 +160,7 @@ class SessionProbeReading {
     this.fps,
   });
 
-  static SessionProbeReading? parse(String raw) {
+  static SessionProbeReading? parse(String raw, {bool requirePageFields = false}) {
     try {
       var s = raw;
       if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
@@ -169,6 +169,17 @@ class SessionProbeReading {
       }
       final v = jsonDecode(s);
       if (v is! Map<String, dynamic>) return null;
+      // HUD 只认现行脚本始终返回的页面字段。阶段兜底仍允许历史部分读数。
+      if (requirePageFields &&
+          (v['frameExists'] is! bool ||
+              v['frameReady'] is! bool ||
+              v['winReady'] is! bool ||
+              v['sessState'] is! String ||
+              v['deskStatus'] is! String ||
+              v['canvasW'] is! int ||
+              v['canvasH'] is! int)) {
+        return null;
+      }
       return SessionProbeReading(
         frameExists: v['frameExists'] == true,
         frameReady: v['frameReady'] == true,

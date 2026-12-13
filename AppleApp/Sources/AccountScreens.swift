@@ -151,6 +151,47 @@ private struct OfficialSafari: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
+/// The status endpoint reports occupied slots, not a roster of controllable targets.
+private struct DeviceUsageCard: View {
+    let account: VerifiedAccount
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+            Text("上次核验的绑定用量").font(.headline).accessibilityAddTraits(.isHeader)
+            if let usage = account.slotUsage {
+                // A single local redraw at the first expiry; no polling or implicit action.
+                TimelineView(.explicit([usage.recordedAt, usage.validUntil])) { _ in
+                    if usage.isCurrent(at: Date()) {
+                        VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp1)) {
+                            Label("电脑：\(Self.count(usage.computer))", systemImage: "desktopcomputer")
+                                .accessibilityIdentifier("devices.used.computer")
+                            Label("移动设备：\(Self.count(usage.mobile))", systemImage: "iphone")
+                                .accessibilityIdentifier("devices.used.mobile")
+                            Text("核验时间：\(usage.recordedAt.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("绑定用量已过期，请重新核验。")
+                    }
+                }
+            } else {
+                Text("已用台数尚未核实，不能据此判断剩余名额。")
+            }
+            if account.registry.devices.isEmpty {
+                Text("尚未取得设备明细。已用台数不代表在线或可远控的设备数量。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.leading)
+        .panelCard()
+    }
+
+    private static func count(_ value: Int?) -> String {
+        value.map { "已用 \($0) 台" } ?? "已用台数未核实"
+    }
+}
+
 /// Keep the service's machine representation intact; show human-readable terms on screen.
 private enum DeviceLabels {
     static func capacity(_ limit: QuotaLimit) -> String {
@@ -194,6 +235,7 @@ struct DeviceEntitlementPanel: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .panelCard()
+                DeviceUsageCard(account: account)
                 ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
                     VStack(alignment: .leading, spacing: 4) {
                         Label(DeviceLabels.platform(device.platform), systemImage: device.access == .active ? "checkmark.circle" : "pause.circle")

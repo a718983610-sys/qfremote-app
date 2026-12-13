@@ -800,6 +800,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _sessionLayer.noteResumed();
     } else if (!resumed && wasForeground) {
       _sessionTools.currentState?.dismiss();
+      _perfTracker.reset();
       // B8：切后台暂停看护与登录探针（后台 evaluateJavascript 空转耗电
       // 且排队），退出会话常亮；回前台时重建。
       _watchdog?.stop();
@@ -1584,6 +1585,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (_slot != slot) {
       final from = _slot;
+      if (from == AppSlot.devices) _perfTracker.reset();
       setState(() {
         _slot = slot;
         _scrolled = false;
@@ -3189,6 +3191,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _runPreflight(String nodeid) async {
     if (_preflightBusy && _preflightFor == nodeid) return;
     final epoch = ++_sessionViewEpoch;
+    _perfTracker.reset();
     _preflightBusy = true;
     _preflightFor = nodeid;
     final startedAt = DateTime.now();
@@ -3474,36 +3477,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _stopPerfTimer() {
     _perfTimer?.cancel();
     _perfTimer = null;
+    _perfTracker.reset();
   }
 
-  /// 会话进行态一拍性能采样：探针往返耗时＋rAF 帧数记进 tracker，
-  /// HUD 与诊断据此刷新；求值 5 秒超时按本拍跳过。
+  /// 仅采当前可见会话。单飞、超时、迟到回执及首拍基准由同一采样器处理。
   Future<void> _perfTick() async {
-    if (!mounted || _web == null || !_sessionActive || !_foreground) return;
+    if (!mounted) return;
+    final web = _web;
     final epoch = _sessionViewEpoch;
-    final sw = Stopwatch()..start();
-    try {
-      final r = await _web!
-          .evaluateJavascript(source: kSessionStateJs)
-          .timeout(const Duration(seconds: 5));
-      sw.stop();
-      var s = r?.toString() ?? '';
-      if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
-        try {
-          final decoded = jsonDecode(s);
-          if (decoded is String) s = decoded;
-        } catch (_) {}
-      }
-      if (!mounted || epoch != _sessionViewEpoch || !_sessionActive || !_foreground) return;
-      final reading = SessionProbeReading.parse(s);
-      _perfTracker.recordProbe(
-        rttMs: sw.elapsedMilliseconds,
-        fps: reading?.fps,
-      );
-      if (mounted) setState(() {});
-    } catch (_) {
-      // 本拍跳过，下一拍继续
+    final route = _currentUrl;
+    bool current() =>
+        mounted &&
+        _foreground &&
+        _showSessionTools &&
+        !_preflightBusy &&
+        _gateDecision == null &&
+        epoch == _sessionViewEpoch &&
+        route == _currentUrl &&
+        identical(web, _web);
+    if (web == null || !current()) {
+      _perfTracker.reset();
+      return;
     }
+    final updated = await _perfTracker.sample(
+      evaluate: (source) => web.evaluateJavascript(source: source),
+      current: current,
+    );
+    if (updated && current()) setState(() {});
   }
 
   void _stopSessionWatcher() {
@@ -3541,13 +3541,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     SessionProbeReading? reading;
     final epoch = _sessionViewEpoch;
-    // A8：记探针往返耗时（Dart→页面求值一来一回）与 rAF 帧数进 HUD。
-    final probeSw = Stopwatch()..start();
+    // 建连阶段只推进阶段机，不把尚未进入当前会话的采样填进 HUD。
     try {
       final r = await _web!
           .evaluateJavascript(source: kSessionStateJs)
           .timeout(const Duration(seconds: 5));
-      probeSw.stop();
       if (!mounted || epoch != _sessionViewEpoch || !_sessionConnecting) return;
       var s = r?.toString() ?? '';
       if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
@@ -3557,10 +3555,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         } catch (_) {}
       }
       reading = SessionProbeReading.parse(s);
-      _perfTracker.recordProbe(
-        rttMs: probeSw.elapsedMilliseconds,
-        fps: reading?.fps,
-      );
     } catch (_) {
       reading = null;
     }
@@ -4126,8 +4120,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _loginLoopStarter = null;
       _sessionTimer?.cancel();
       _sessionTimer = null;
-      _perfTimer?.cancel();
-      _perfTimer = null;
+      _stopPerfTimer();
       _evaluator.controller = null;
     }
     _setSlotController(slot, null);
@@ -4300,6 +4293,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _enterOffline() {
     if (_offline || _forceEntry != null) return;
     _offline = true;
+    _perfTracker.reset();
     // 恢复盖子先放下，让断线卡片露出来；网络恢复、页面重载成功后恢复链会接着跑
     _recoveryCover = false;
     _splashVisible = false;

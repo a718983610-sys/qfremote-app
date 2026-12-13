@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -105,6 +107,18 @@ Future<void> _press(WidgetTester t, Finder target) async {
   expect(t.takeException(), isNull);
 }
 
+String _sample(int frames) => jsonEncode({
+  'frameExists': true,
+  'frameReady': true,
+  'winReady': true,
+  'sessState': 'connected',
+  'deskStatus': 'Connected',
+  'canvasW': 320,
+  'canvasH': 180,
+  'rafCount': frames,
+  'sampleMs': 1000,
+});
+
 void main() {
   test('探针：1s、2s 和非整数秒换算相同；缺拍、首拍和陈旧样本未测量', () {
     for (final sample in [(60, 1000), (120, 2000), (81, 1350)]) {
@@ -126,6 +140,175 @@ void main() {
       ..recordProbe(rttMs: 16);
     expect(perf.hudText(), contains('WebView 渲染估算：未测量'));
     expect(perf.hudText(), contains('输入→回显延迟：未测量'));
+  });
+
+  test('探针不拼接前一拍：耗时缺失或非法时不复用旧值，合法零值保留', () {
+    final perf = SessionPerfTracker()..recordProbe(fps: 61, rttMs: 23);
+    perf.recordProbe(fps: 45);
+    expect(perf.lastProbeRttMs, isNull);
+    expect(perf.lastFps, 45);
+    perf.recordProbe(fps: 0, rttMs: 0);
+    expect(perf.hudText(), contains('0 fps'));
+    expect(perf.hudText(), contains('0 ms'));
+    perf.recordProbe(fps: -1, rttMs: -1);
+    expect(perf.lastProbeRttMs, isNull);
+    expect(perf.lastFps, isNull);
+  });
+
+  testWidgets('工具球切换采样档后，抽屉和诊断不沿用旧档的数值', (t) async {
+    final f = _Fixture();
+    await f.mount(t, size: const Size(580, 198), scale: 2);
+    f.perf.recordProbe(fps: 53, rttMs: 34);
+    await _press(t, _ball);
+    expect(find.textContaining('53 fps'), findsOneWidget);
+    await _press(t, find.text('降低探针采样频率'));
+    await _press(t, _ball);
+    expect(find.textContaining('53 fps'), findsNothing);
+    expect(find.textContaining('34 ms'), findsNothing);
+    expect(find.textContaining('探针采样：降采样'), findsOneWidget);
+    expect(f.perf.diagnosticsLine(), contains('页面探针耗时：未测量'));
+    expect(f.events, ['sampling']);
+    f.update(() => f.perf.recordProbe(fps: 47, rttMs: 24));
+    await t.pumpAndSettle();
+    expect(find.textContaining('47 fps'), findsOneWidget);
+    await _press(t, find.text('恢复标准采样'));
+    await _press(t, _ball);
+    expect(find.textContaining('47 fps'), findsNothing);
+    expect(find.textContaining('24 ms'), findsNothing);
+    expect(f.perf.diagnosticsLine(), contains('探针采样：标准采样'));
+    expect(f.events, ['sampling', 'sampling']);
+  });
+
+  testWidgets('抽屉超时撤回旧数，迟到回执丢弃，首拍重建基准，次拍再显示帧率', (t) async {
+    final f = _Fixture();
+    await f.mount(t, size: const Size(320, 560), scale: 1.8);
+    f.perf.recordProbe(fps: 56, rttMs: 32);
+    await _press(t, _ball);
+    expect(find.textContaining('56 fps'), findsOneWidget);
+    final pending = Completer<Object?>();
+    var calls = 0;
+    Future<bool> tick(Future<Object?> response) async {
+      final changed = await f.perf.sample(
+        current: () => true,
+        evaluate: (source) {
+          expect(source, kSessionStateJs);
+          calls++;
+          return response;
+        },
+      );
+      if (changed) f.update(() {});
+      return changed;
+    }
+
+    final wait = tick(pending.future);
+    await t.pump(const Duration(seconds: 2));
+    expect(await tick(Future.value(_sample(90))), isFalse);
+    expect(calls, 1);
+    await t.pump(const Duration(seconds: 3));
+    expect(await wait, isTrue);
+    await t.pumpAndSettle();
+    expect(find.textContaining('本次页面探针超时'), findsOneWidget);
+    expect(find.textContaining('56 fps'), findsNothing);
+    expect(find.textContaining('32 ms'), findsNothing);
+    expect(f.perf.diagnosticsLine(), contains('WebView 渲染估算：未测量'));
+    expect(f.perf.diagnosticsLine(), contains('页面探针耗时：未测量'));
+    expect(await tick(Future.value(_sample(66))), isTrue);
+    await t.pumpAndSettle();
+    expect(find.textContaining('本次页面探针超时'), findsNothing);
+    expect(find.textContaining('66 fps'), findsNothing);
+    expect(f.perf.lastProbeRttMs, isNotNull);
+    expect(await tick(Future.value(jsonEncode(_sample(47)))), isTrue);
+    pending.complete(_sample(73));
+    await t.pumpAndSettle();
+    expect(find.textContaining('47 fps'), findsOneWidget);
+    expect(find.textContaining('73 fps'), findsNothing);
+    expect(f.perf.diagnosticsLine(), contains('输入→回显延迟：未测量'));
+    expect(f.events, isEmpty);
+    await _press(t, find.byTooltip('关闭会话工具'));
+  });
+
+  test('失效视图或换档不会把旧探针写回或释放新拍', () async {
+    final p = SessionPerfTracker();
+    var calls = 0;
+    var active = false;
+    Future<bool> tick(Future<Object?> response) => p.sample(
+      current: () => active,
+      evaluate: (_) {
+        calls++;
+        return response;
+      },
+    );
+    expect(await tick(Future.value(null)), isFalse);
+    expect(calls, 0);
+    active = true;
+    final first = Completer<Object?>();
+    final old = tick(first.future);
+    p.reset();
+    final second = Completer<Object?>();
+    final fresh = tick(second.future);
+    first.completeError(StateError('old view'));
+    expect(await old, isFalse);
+    expect(await tick(Future.value(null)), isFalse);
+    expect(calls, 2);
+    second.complete(_sample(58));
+    expect(await fresh, isTrue);
+    expect(p.lastFps, isNull);
+    expect(p.lastProbeRttMs, isNotNull);
+    expect(await tick(Future.value(_sample(44))), isTrue);
+    expect(p.lastFps, 44);
+    final third = Completer<Object?>();
+    final hidden = tick(third.future);
+    active = false;
+    third.complete(_sample(46));
+    expect(await hidden, isFalse);
+    expect(p.lastFps, isNull);
+    expect(p.lastProbeRttMs, isNull);
+    active = true;
+    final fourth = Completer<Object?>();
+    final beforeChange = tick(fourth.future);
+    p.quality = SessionQuality.low;
+    fourth.complete(_sample(60));
+    expect(await beforeChange, isFalse);
+    expect(p.lastProbeRttMs, isNull);
+    expect(p.probeIntervalSec, 2);
+  });
+
+  test('拒绝畸形页面读数和异常；诊断不复制平台异常，真零帧有效', () async {
+    final p = SessionPerfTracker();
+    for (final raw in [
+      null,
+      7,
+      'oops',
+      '{}',
+      '{"rafCount":30,"sampleMs":1000}',
+      _sample(51).replaceFirst('"frameReady":true', '"frameReady":1'),
+    ]) {
+      p.recordProbe(fps: 41, rttMs: 25);
+      expect(
+        await p.sample(current: () => true, evaluate: (_) async => raw),
+        isTrue,
+      );
+      expect(p.lastProbeRttMs, isNull);
+      expect(p.lastFps, isNull);
+      expect(p.diagnosticsLine(), contains('本次页面探针无有效结果'));
+    }
+    expect(
+      await p.sample(
+        current: () => true,
+        evaluate: (_) => throw StateError('platform detail'),
+      ),
+      isTrue,
+    );
+    expect(p.diagnosticsLine(), isNot(contains('platform detail')));
+    for (final frames in [20, 0]) {
+      await p.sample(
+        current: () => true,
+        evaluate: (_) async => _sample(frames),
+      );
+    }
+    expect(p.lastFps, 0);
+    expect(p.diagnosticsLine(), contains('渲染估算：0 fps'));
+    expect(p.diagnosticsLine(), isNot(contains('无有效结果')));
   });
 
   test('设备只保存工具球相对位置，跨实例恢复，坏值回落', () async {
