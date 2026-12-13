@@ -53,6 +53,14 @@ void main() {
     await tester.pump();
   }
 
+  // 路由内实际字号断言：builder 误删/改回子树包裹时在此失败，防假通过。
+  void expectRouteScaler(WidgetTester tester, Finder finder, double scale) {
+    expect(finder, findsWidgets);
+    final scaler = MediaQuery.textScalerOf(tester.element(finder.first));
+    expect(scaler.scale(10), closeTo(10 * scale, 0.001),
+        reason: '弹窗/SnackBar 路由内字号应为 $scale 倍');
+  }
+
   for (final scale in [1.3, 2.0]) {
     testWidgets('关于弹窗：字体 $scale 档不溢出、长更新说明可读', (tester) async {
       final deps = AboutDeps(
@@ -86,6 +94,7 @@ void main() {
       await tester.tap(find.text('打开关于'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
       expect(tester.takeException(), isNull);
+      expectRouteScaler(tester, find.byType(Dialog), scale);
       // 大字体下按钮会被顶出可视区：先滚到它再点（点空不算数）
       await tester.scrollUntilVisible(find.text('检查更新'), 120);
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
@@ -120,6 +129,7 @@ void main() {
       await tester.tap(find.text('深色模式'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
       expect(tester.takeException(), isNull);
+      expectRouteScaler(tester, find.byType(AlertDialog), scale);
       expect(find.text('深色'), findsOneWidget);
       // 弹窗里的选项：不能点已选项（不触发变更、弹窗不关），点「深色」
       await tester.tap(find.descendant(
@@ -130,6 +140,7 @@ void main() {
       await tester.tap(find.text('退出账号'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
       expect(tester.takeException(), isNull);
+      expectRouteScaler(tester, find.byType(AlertDialog), scale);
       expect(find.text('退出后将清除本机保存的登录信息，下次使用需重新登录。是否继续？'),
           findsOneWidget);
     });
@@ -152,6 +163,7 @@ void main() {
       await tester.tap(switches.at(1));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
       expect(tester.takeException(), isNull);
+      expectRouteScaler(tester, find.byType(AlertDialog), scale);
       expect(find.text('关闭隐私锁后，本次密码立即作废。'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
@@ -161,6 +173,7 @@ void main() {
       await tester.tap(find.text('忘记密码？用登录密码重设'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
       expect(tester.takeException(), isNull);
+      expectRouteScaler(tester, find.byType(AlertDialog), scale);
       expect(find.text('用登录密码重设'), findsOneWidget);
       expect(find.text('新锁密码'), findsOneWidget);
     });
@@ -346,6 +359,7 @@ void main() {
     await tester.tap(find.text('弹出'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 30));
     expect(tester.takeException(), isNull);
+    expectRouteScaler(tester, find.byType(SnackBar), 2.0);
     expect(find.textContaining('安装包打开失败'), findsOneWidget);
   });
 }
