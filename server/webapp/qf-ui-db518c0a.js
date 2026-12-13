@@ -54,7 +54,8 @@ document.addEventListener('keydown', (e) => {
 });
 function confirmModal(title, text, okLabel, onOk) {
   /* D-02（2026-11-15 深审阻断）：弹窗最终确认按钮取消通用 primary，改危险确认样式（实心红底浅色字）；页面入口仍保持非实心 danger，只有最终确认态加重。 */
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消' }, { label: okLabel || '确认', danger: true, onClick: onOk }]);
+  const gen = S.sessGen; // WEB244 8222058：确认框等待期间换账号/登出，旧确认不得执行
+  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消' }, { label: okLabel || '确认', danger: true, onClick: () => { if (gen === S.sessGen && onOk) return onOk(); } }]);
 }
 function bindRetry(container, fn) { const b = $('[data-retry]', container); if (b) b.onclick = fn; }
 /* C §2.1 空状态证据模块：只用真实已有数据——最近会话设备（localStorage qfLastSessionDevice）、
@@ -279,7 +280,9 @@ function paintIdentity() {
   document.querySelectorAll('[data-my-nick]').forEach(el => { el.textContent = myEffectiveNickname(); });
 }
 async function refreshMyProfile() {
+  const gen = S.sessGen, user = S.user; // WEB244 8222058：迟到档案不得写进新账号
   const r = await api('/profile/api/me');
+  if (gen !== S.sessGen || S.auth !== 'in' || S.user !== user) return null;
   if (r.status === 200 && r.json && r.json.ok) {
     MyProfile = r.json; S.profile = r.json;
     if (r.json.effectiveNickname) S.displayName = r.json.effectiveNickname;
@@ -291,12 +294,14 @@ async function refreshMyProfile() {
 }
 function refreshMyProfileLazy() {
   if (S.auth !== 'in' || MyProfile || refreshMyProfileLazy._p) return;
-  refreshMyProfileLazy._p = true;
-  refreshMyProfile().then(() => { refreshMyProfileLazy._p = false; }, () => { refreshMyProfileLazy._p = false; });
+  const flight = refreshMyProfile();
+  refreshMyProfileLazy._p = flight;
+  const done = () => { if (refreshMyProfileLazy._p === flight) refreshMyProfileLazy._p = null; };
+  flight.then(done, done);
 }
 // 统一档案失效（核对 S1）：登出/被踢/会话失效/重新登录四处统一清，
 // 防同页切号后身份区串上一账号的昵称与头像（lazy 守卫见 MyProfile 非空即拦）。
-function clearMyProfile() { MyProfile = null; S.profile = null; }
+function clearMyProfile() { MyProfile = null; S.profile = null; refreshMyProfileLazy._p = null; }
 /* 头像预处理（照 QFClash 网页版 prepareAvatar 定版移植）：≤200KB 且格式
    合规直传；超限 canvas 缩最长边 512px、先填白底再绘图（防透明 PNG 转
    黑底）、JPEG 质量 0.85 起每次 −0.15 递减至 ≤200KB（下限 0.4）；

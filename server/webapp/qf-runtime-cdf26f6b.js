@@ -155,6 +155,7 @@ function readFileBase64(file, onProgress) {
     const reader = new FileReader();
     reader.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
     reader.onerror = () => reject(new Error('文件读取失败，请重新选择文件后重试。'));
+    reader.onabort = () => reject(new Error('文件读取已取消，请重新选择文件。')); // WEB244 8222058
     reader.onload = () => {
       const s = String(reader.result || '');
       const i = s.indexOf(',');
@@ -166,22 +167,28 @@ function readFileBase64(file, onProgress) {
 function xhrSendFile(payload, onProgress) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/license/api/files/send', true);
-    xhr.withCredentials = true;
-    xhr.setRequestHeader('Content-Type', 'application/json');
-    // X-04：上传 60 秒无进展即 abort（原无任何超时，弱网可无限挂起）。
-    let lastProgressAt = Date.now();
-    const stallTimer = setInterval(() => {
-      if (Date.now() - lastProgressAt > 60000) { clearInterval(stallTimer); try { xhr.abort(); } catch (e) {} resolve({ status: 0, ok: false, json: null, text: '', networkError: true, stalled: true }); }
-    }, 5000);
-    xhr.upload.onprogress = (e) => { lastProgressAt = Date.now(); if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
-    xhr.onload = () => {
-      clearInterval(stallTimer);
-      let json = null; try { json = JSON.parse(xhr.responseText); } catch (e) {}
-      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json, text: xhr.responseText });
-    };
-    xhr.onerror = () => { clearInterval(stallTimer); resolve({ status: 0, ok: false, json: null, text: '', networkError: true }); };
-    xhr.send(JSON.stringify(payload));
+    let settled = false, stallTimer = null;
+    const finish = (result) => { if (settled) return; settled = true; if (stallTimer !== null) clearInterval(stallTimer); resolve(result); };
+    const failed = (extra) => Object.assign({ status: 0, ok: false, json: null, text: '', networkError: true }, extra);
+    try {
+      xhr.open('POST', '/license/api/files/send', true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      // X-04：上传 60 秒无进展即 abort（原无任何超时，弱网可无限挂起）。
+      let lastProgressAt = Date.now();
+      stallTimer = setInterval(() => {
+        if (Date.now() - lastProgressAt > 60000) { finish(failed({ stalled: true })); try { xhr.abort(); } catch (e) {} }
+      }, 5000);
+      xhr.upload.onprogress = (e) => { lastProgressAt = Date.now(); if (e.lengthComputable && e.total && onProgress) { try { onProgress(e.loaded / e.total); } catch (e2) {} } };
+      xhr.onload = () => {
+        let json = null; try { json = JSON.parse(xhr.responseText); } catch (e) {}
+        finish({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json, text: xhr.responseText });
+      };
+      xhr.onerror = () => finish(failed());
+      xhr.onabort = () => finish(failed({ aborted: true })); // WEB244 8222058：abort/timeout/同步异常一律收口，不悬挂
+      xhr.ontimeout = () => finish(failed({ timeout: true }));
+      xhr.send(JSON.stringify(payload));
+    } catch (e) { finish(failed()); }
   });
 }
 async function downloadStagedFile(id, filename, onProgress) {
@@ -198,7 +205,10 @@ async function downloadStagedFile(id, filename, onProgress) {
   } catch (e) { disarm(); throw new Error('下载中断（已收 0 MB），请重试。'); }
   disarm();
   if (!r.ok) throw new Error('下载失败（服务返回 ' + r.status + '），请稍后再试。');
-  const total = Number(r.headers.get('Content-Length') || 0);
+  // WEB244 8222058：仅 identity 编码且长度合法时才认 Content-Length 作完整性基准
+  const encoded = r.headers.get('Content-Encoding');
+  const length = r.headers.get('Content-Length');
+  const total = length !== null && length !== '' && (!encoded || encoded === 'identity') && Number.isSafeInteger(Number(length)) && Number(length) >= 0 ? Number(length) : null;
   let blob;
   if (r.body && r.body.getReader) {
     const reader = r.body.getReader(); const chunks = []; let got = 0;
@@ -211,13 +221,21 @@ async function downloadStagedFile(id, filename, onProgress) {
         chunks.push(part.value); got += part.value.length;
         if (onProgress && total) onProgress(got / total);
       }
+      if (total !== null && got !== total) throw new Error('incomplete-download');
     } catch (e) {
       disarm();
-      try { await reader.cancel(); } catch (e2) {}
+      if (ctl) ctl.abort();
+      try { const p = reader.cancel(); if (p && p.catch) p.catch(() => {}); } catch (e2) {}
       throw new Error('下载中断（已收 ' + (got / 1048576).toFixed(1) + ' MB），请重试。');
-    }
+    } finally { disarm(); try { reader.releaseLock(); } catch (e) {} }
     blob = new Blob(chunks);
-  } else { blob = await r.blob(); if (onProgress) onProgress(1); }
+  } else {
+    try { armStall(); blob = await r.blob(); }
+    catch (e) { throw new Error('下载中断，请重试。'); }
+    finally { disarm(); }
+    if (total !== null && blob.size !== total) throw new Error('下载不完整，请重试。');
+    if (onProgress) onProgress(1);
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename || 'file';
@@ -328,8 +346,10 @@ const BanLock = {
     if (this.state !== 'locked') return;
     if (this.flight) return;
     this.flight = true;
+    const gen = S.sessGen; // WEB244 8222058：复查在飞期间换账号，旧结果不得处置新会话
     try {
       const me = await api('/license/api/me');
+      if (gen !== S.sessGen || this.state !== 'locked') return;
       if (me.status === 200 && me.json && me.json.ok) {
         if (me.json.activeBan) {
           const nb = me.json.activeBan;
@@ -363,7 +383,7 @@ const BanLock = {
     } catch (e) {
       if (manual) { try { QFHooks.toast('暂时无法确认账号状态，请稍后再试。', 'warn'); } catch (e2) {} }
     } finally {
-      this.flight = false;
+      if (gen === S.sessGen) this.flight = false;
     }
   },
 
@@ -1291,7 +1311,7 @@ function QFSessionSM(opts) {
 function qfChatSyncAdvanceCursor(events, lastSeq) {
   let cur = (typeof lastSeq === 'number' && Number.isFinite(lastSeq)) ? lastSeq : 0;
   for (const ev of (events || [])) {
-    if (ev && typeof ev.seq === 'number' && Number.isFinite(ev.seq) && ev.seq > cur) cur = ev.seq;
+    if (ev && Number.isSafeInteger(ev.seq) && ev.seq > cur) cur = ev.seq; // WEB244 8222058：坏 seq 不推进游标
   }
   return cur;
 }
@@ -1306,7 +1326,7 @@ function qfChatSyncPlanPage(r, lastSeq) {
     catchupMaxSeq: needCatchup ? maxSeq : null,
     hasMore: resp.hasMore === true,
     nextSince,
-    events: Array.isArray(resp.events) ? resp.events : [],
+    events: Array.isArray(resp.events) ? resp.events.filter(ev => ev && Number.isSafeInteger(ev.seq)) : [], // WEB244 8222058
   };
 }
 function qfChatSyncMergePending(pending, fresh) {
