@@ -2893,7 +2893,7 @@ function sendSessionBarState() {
   if (!sessionBarView || sessionBarView.webContents.isDestroyed() || !sessionCtx) return;
   sessionBarView.webContents.send('qf-sessionbar-state', {
     title: sessionCtx.name || '远程会话',
-    mode: devicesMod.MODE_LABELS[sessionCtx.mode] || '',
+    mode: sessionCtx.modeLabel || '',
     state: sessionCtx.state || 'connecting'
   });
 }
@@ -2963,7 +2963,7 @@ async function openSession(nodeId, name, mode) {
   const url = devicesMod.sessionUrl(base, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
-  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url, state: 'connecting' };
+  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting' };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
   // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
   // 会话层接线：画质探针测量采样＋录像 start（策略 off 不录）。

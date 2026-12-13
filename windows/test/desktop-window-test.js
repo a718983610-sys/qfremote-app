@@ -29,7 +29,7 @@ const code = [
   ...['rememberDesktopWindow','desktopWindowAllowed','disposeDesktopWindow','stopDesktopWindow','openDesktopWindow','dockDesktopWindow',
     'desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent',
     'broadcastViewState','layout','applyViewVisibility','attachShortcuts','activeKey','activeWc','showView',
-    'openSession','closeSession','showGate','handleManualLogout','ticketResumeBeforeReconnect','openLockWindow',
+    'sendSessionBarState','setSessionState','openSession','closeSession','showGate','handleManualLogout','ticketResumeBeforeReconnect','openLockWindow',
     'handleForceLogoutSignal','gateTerminateSession','processAuthPage'].map(fn),
   block("trustedOn('qf-nav',"), block("trustedOn('qf-sessionbar-back',"),
   block("trustedOn('qf-sessionbar-window',", ');'), block("app.on('before-quit',"),
@@ -133,7 +133,7 @@ async function run() {
   check('single page and local bar moved',w.contentView.children[0]===page && w.contentView.children[1]===bar && !owner.contentView.children.includes(page));
   check('device list restored in main',viewMgr.state().active==='devices' && s.devicesView.visible && s.desktopChromeState()===null);
   check('same session, no navigation, one visible bar',wc.session===original && !events.length && bar.visible && page.visible && page.rect.y===40 && page.rect.height===500);
-  check('display state only',Object.keys(bar.webContents.messages.at(-1)[1]).sort().join(',')==='detached,fullScreen,maximized,mode,title');
+  check('display state only',Object.keys(bar.webContents.messages.at(-1)[1]).sort().join(',')==='detached,fullScreen,maximized,mode,state,title');
   check('relocated sender in live tree',ipcTrust.findHostWindow(bar.webContents,[owner,w])===w);
   w.bounds.width=1366;w.bounds.height=768;w.emit('resize');owner.bounds.width=801;s.layout();s.applyViewVisibility();
   check('resize scopes isolated',page.rect.width===1366&&page.rect.height===728&&s.devicesView.rect.width===801&&page.visible);

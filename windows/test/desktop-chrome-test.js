@@ -3,7 +3,7 @@
 const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm'), assert=require('node:assert/strict');
 const source=fs.readFileSync(path.join(__dirname,'../main.js'),'utf8');
 const variables=['TOOLBAR_HEIGHT','SESSION_BAR_HEIGHT','EXT_BAR_HEIGHT','DESKTOP_CHROME_HEIGHT','DESKTOP_FOCUS_HEIGHT'].map(key=>source.match(new RegExp('const '+key+' = [0-9]+;'))[0]);
-const sections=['desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent','broadcastViewState','layout','applyViewVisibility','broadcastFs','toggleFullscreen','attachShortcuts','closeSession'];
+const sections=['desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent','broadcastViewState','layout','applyViewVisibility','broadcastFs','toggleFullscreen','attachShortcuts','sendSessionBarState','setSessionState','closeSession'];
 const methods=sections.map(k=>{
  const start=source.indexOf('function '+k+'(');
  assert.ok(start>0,k);
