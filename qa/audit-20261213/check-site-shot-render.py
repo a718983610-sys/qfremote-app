@@ -1,0 +1,140 @@
+"""Offline composition and layout checks for the candidate artwork, not a release signoff."""
+import argparse
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from PIL import Image, ImageChops
+from playwright.sync_api import sync_playwright
+
+SITE = Path(__file__).resolve().parents[2] / "website" / "official"
+SHOTS = SITE / "assets" / "shots"
+ORIGIN = "https://official.invalid"
+PAGES = {"/": ("H", 5), "/features/": ("F", 3), "/download/": ("D", 1), "/3.0/": ("T", 8)}
+VIEWS = ((390, 844), (768, 1024), (1024, 768), (1440, 900))
+
+
+def verify_panels():
+    """Compare decoded RGB pixels, not just dimensions or similarity scores."""
+    with Image.open(SHOTS / "F-03-multi-platform.png") as montage:
+        if montage.size != (2560, 1440) or montage.mode != "RGB":
+            raise ValueError("unexpected F-03 size or mode")
+        for filename, x, y, width in (
+            ("H-01-web-session.png", 0, 0, 1704),
+            ("H-02-windows-devices.png", 1720, 0, 840),
+            ("H-04-web-dashboard.png", 1720, 436, 840),
+        ):
+            with Image.open(SHOTS / filename) as source:
+                height = source.height * width // source.width
+                scaled = source.convert("RGB").resize((width, height), Image.Resampling.BICUBIC)
+            # Only the bottom 72 rows are omitted. Resizing an already cropped
+            # input would change the filter's samples along the edge.
+            panel = scaled.crop((0, 0, width, height - 72))
+            actual = montage.crop((x, y, x + width, y + panel.height))
+            if ImageChops.difference(panel, actual).getbbox() is not None:
+                raise ValueError(f"F-03 panel differs from {filename}")
+            print(f"F-03: {filename} at ({x},{y}) {width}x{panel.height} RGB exact")
+
+
+MEASURE = """async figure => {
+    const image = figure.querySelector('img');
+    const caption = figure.querySelector('figcaption');
+    await image.decode();
+    await document.fonts.ready;
+    const bounds = figure.getBoundingClientRect();
+    const inside = node => {
+        const r = node.getBoundingClientRect();
+        return node.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})
+            && r.width > 0 && r.height > 0
+            && r.left >= bounds.left - 1 && r.right <= bounds.right + 1
+            && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
+    };
+    return {
+        source: new URL(image.currentSrc).pathname,
+        decoded: image.naturalWidth > 0 && image.naturalHeight > 0
+            && image.naturalWidth === Number(image.getAttribute('width'))
+            && image.naturalHeight === Number(image.getAttribute('height')),
+        contained: inside(image) && getComputedStyle(image).objectFit === 'contain'
+            && bounds.left >= -1 && bounds.right <= innerWidth + 1,
+        caption: inside(caption) && caption.textContent.trim().length > 0
+            && caption.scrollHeight <= caption.clientHeight + 1
+            && caption.scrollWidth <= caption.clientWidth + 1
+            && image.getBoundingClientRect().bottom <= caption.getBoundingClientRect().top + 1,
+    };
+}"""
+
+
+def verify_layout(executable):
+    # Serve only checked-in pages and assets using Playwright interception.
+    # No HTTP server, production domain, real accounts or device state.
+    files = {url: SITE / url.lstrip("/") / "index.html" for url in PAGES}
+    for path in (SITE / "assets").rglob("*"):
+        if path.is_file() and path.resolve().is_relative_to(SITE):
+            files["/" + path.relative_to(SITE).as_posix()] = path
+    rejected = []
+
+    def serve(route):
+        url = urlsplit(route.request.url)
+        if (route.request.method != "GET" or f"{url.scheme}://{url.netloc}" != ORIGIN
+                or url.path not in files):
+            rejected.append(url.path)
+            route.abort()
+        else:
+            route.fulfill(path=files[url.path])
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, executable_path=executable)
+        print(f"Chromium {browser.version}")
+        context = browser.new_context(
+            offline=True, service_workers="block", reduced_motion="reduce", locale="zh-CN"
+        )
+        context.route("**/*", serve)
+        page = context.new_page()
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        for width, height in VIEWS:
+            page.set_viewport_size({"width": width, "height": height})
+            for url, (prefix, count) in PAGES.items():
+                page.goto(ORIGIN + url)
+                if page.locator("figure[data-slot]").count() != count:
+                    raise ValueError(f"wrong number of shot slots on {url}")
+                for n in range(1, count + 1):
+                    slot = f"{prefix}-{n:02d}"
+                    figure = page.locator(f'figure[data-slot="{slot}"]')
+                    # H-05 lives under a non-default tab. Exercise its real
+                    # control rather than forcing the panel visible via CSS.
+                    panel = figure.evaluate("el => el.closest('[role=tabpanel]')?.id")
+                    if panel:
+                        tab = page.locator(f'button[role="tab"][aria-controls="{panel}"]')
+                        tab.click()
+                        if tab.get_attribute("aria-selected") != "true":
+                            raise ValueError(f"tab did not activate for {slot}")
+                    figure.scroll_into_view_if_needed()
+                    # The browser may not have scheduled a lazy load in the
+                    # same animation frame as the scroll.
+                    page.wait_for_function(
+                        """id => {
+                            const img = document.querySelector('figure[data-slot="' + id + '"] img');
+                            return img.complete && img.naturalWidth > 0;
+                        }""", arg=slot)
+                    metrics = figure.evaluate(MEASURE)
+                    filename, = SHOTS.glob(f"{slot}-*.png")
+                    if (metrics["source"] != f"/assets/shots/{filename.name}"
+                            or not all(metrics.values())):
+                        raise ValueError(f"{width}x{height} {slot}: {metrics}")
+                if page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
+                    raise ValueError(f"horizontal page overflow at {width}x{height}: {url}")
+                if rejected or errors:
+                    raise ValueError(f"unexpected requests: {rejected}; page errors: {errors}")
+                print(f"{width}x{height} {url}: {count} decoded, contained and captioned")
+        context.close()
+        browser.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chromium", help="Chromium executable; default: Playwright's Chromium")
+    args = parser.parse_args()
+    verify_panels()
+    verify_layout(args.chromium)
+    print("3/3 source panels; 17 slots x 4 viewports. Not a signoff.")

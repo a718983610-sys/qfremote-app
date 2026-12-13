@@ -11,7 +11,7 @@
 | D-01 | [D-01-windows-update.png](assets/shots/D-01-windows-update.png) | Windows 界面示例 | 未见 |
 | F-01 | [F-01-web-session-send.png](assets/shots/F-01-web-session-send.png) | 网页 staging 会话 | 未见 |
 | F-02 | [F-02-web-files.png](assets/shots/F-02-web-files.png) | 网页 staging 示例 | 未见 |
-| F-03 | [F-03-multi-platform.png](assets/shots/F-03-multi-platform.png) | 三张渲染拼图 | 未见 |
+| F-03 | [F-03-multi-platform.png](assets/shots/F-03-multi-platform.png) | Windows 与网页版示例拼图（不含 Android） | 未见 |
 | H-01 | [H-01-web-session.png](assets/shots/H-01-web-session.png) | 网页 staging 会话 | 未见 |
 | H-02 | [H-02-windows-devices.png](assets/shots/H-02-windows-devices.png) | Windows 界面示例 | 未见 |
 | H-03 | [H-03-android-login.png](assets/shots/H-03-android-login.png) | Android 模拟器 | 未见 |
@@ -32,7 +32,33 @@
 - 路线B（本轮远程会话 H-01/F-01/T-01/T-05）：本地隔离 staging 真会话截 3.0 网页版。会话框/顶栏/底栏/抽屉/徽标均为 webapp 真实代码，会话经 presence 预检→中继宣告选址→引擎帧绑定→哨兵判活走到「已连接」；引擎帧为 staging 契约实现（#Desk 画布＋#deskstatus＋connectDesktop/go 形态切换），远程画面为本地隔离桌面场景图（示例工作文档/看板），终端形态的命令在 staging 受限环境真实执行（echo/ls/cat）并回显。图注标「staging 会话，示例数据」。
 - 路线C（本轮 Windows H-02/T-06/D-01/T-04）：windows/ Electron 真实 HTML 界面本地渲染（devices.html 浅/深双主题、force-update.html 更新就绪/下载失败恢复两态），preload 桥以示例设备/示例版本数据供数。非 Windows 真机实装截图，图注标「示例数据」。
 - 路线D（本轮 T-02/T-03）：webapp 真实代码渲染。T-02 为「我的」页本机助手已链接态（桌面端 qfLea 桥示例数据）；T-03 为 API 密钥页，密钥只露脱敏前缀（qfk_demo••••••••），无明文。
-- F-03 多端：三张真渲染拼图（远程会话＋Windows 客户端＋Web 控制台），图内与图注均标明拼图与示例数据；H-03/T-07 已有模拟器图，但不是本图的同场原件；取得同批三端实拍和独立签认后才能替换。
+- F-03 多端：三张真渲染拼图（远程会话＋Windows 客户端＋Web 控制台），图内与图注均标明拼图与示例数据；H-03/T-07 已有模拟器图，但不是本图的同场原件；取得同批三端实拍和独立签认后才能替换。现图来源与回归方法见下表。
+
+## F-03｜功能页「多端使用」的预览图
+
+基线 `15e670f1479562a1f9913d7c63e161510a01f12f`，图位文件夹 `assets/shots/`。
+现图 `F-03-multi-platform.png`（2560×1440，595,792 字节）未替换，SHA-256：
+`bfca21395f667251214262fdced8c34112ff7eca156b9cca01dc8c59a185a54c`。
+下表为同树素材的 RGB 像素比对，不证明原始制作流程、拍摄时间、同场联机或正式签认。
+
+| 现图区域，左上角坐标 (x,y) | 对照图位与内容 | 等比缩放尺寸 | 从顶端保留 |
+|---|---|---:|---:|
+| 左 (0,0) | H-01 网页版远程会话，隔离 staging | 1704×1278 | 1206 行 |
+| 右上 (1720,0) | H-02 Windows 设备列表，示例桥 | 840×420 | 348 行 |
+| 右下 (1720,436) | H-04 Web 控制台首页，示例数据 | 840×630 | 558 行 |
+
+三处均以双三次插值缩放后去掉底部 72 行，与拼图对应区域逐像素相同。间距与图中文字不计入这三处，整张图另验上述指纹。**第三块仍是网页，不是 Android**。H-03 登录页、T-07 启动页和单独的控件渲染都不能补作登录后的 Android 设备列表原图。
+
+升级素材请另提变更：先收同组示例设备的 Windows、Web 与 Android 登录后原始画面，逐张记录构建提交、设备或模拟器、环境、时间、脱敏状态与原始指纹。模拟器只能标作模拟器；无原件不得替换，未获同批实拍独立签认不得将 GO-03 记为通过。更新图注、替代文本、来源表与校验基线后，按下列指令回归；不要把未脱敏原图或私人凭据提交到仓库。
+
+从仓库根目录执行（仅本地文件）：
+
+```sh
+python3 qa/audit-20261213/check-site-shot-ledger.py
+python3 qa/audit-20261213/check-site-shot-render.py
+```
+
+第一项只需 Python 标准库。第二项需 Pillow、Playwright Python 与 Chromium（本轮为 Python 3.12、Pillow 13.0.0、Playwright 1.62.0、Chromium 133）；若不用 Playwright 自带的浏览器，可加 `--chromium /path/to/chromium`。它核对三处像素并检查 390×844、768×1024、1024×768、1440×900 下的 17 个图位，浏览器请求全部由本地文件应答。通过只代表素材和排版一致，不是生产或实机验收。
 
 ## Android 2 位（2026-12-13 补齐）
 
@@ -41,5 +67,5 @@
 
 ## 收口登记（2026-12-13）
 
-- 图位核查（shots-icon-check-20261213）：17/17 入位全部 3.0 界面、无 2.4.4 旧图；图标 15 展示位＋7 页 favicon 圆角透明合格。正式实拍独立签认仍 0/17。待改进：F-03 拼图待升级三端同框、Windows 4 图非真机实装待真机补拍、网页 11 图 staging/示例数据图注已标明。
+- 图位核查（shots-icon-check-20261213）：17/17 入位全部 3.0 界面、无 2.4.4 旧图；图标 15 展示位＋7 页 favicon 圆角透明合格。正式实拍独立签认仍 0/17。待改进：F-03 拼图待升级三端同框、Windows 4 图非真机实装待真机补拍、网页 10 图（4 张 staging 会话、6 张示例或示例桥）另计，F-03 不再重复计入网页图。
 - 试用文案已与翻门口径对齐（试用仅 Windows/Android、网页须真实付费，17e853a）；备稿第三节旧建议（试用含网页）作废，不执行。
