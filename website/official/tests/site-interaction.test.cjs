@@ -68,5 +68,8 @@ test('topic direct links reveal the containing tab initially and after hash chan
   const f=fixture('topic','#panel-child',{tabs:true});
   assert.equal(f.panels[0].hidden,true);assert.equal(f.panels[1].hidden,false);
   f.change('#panel-0');assert.equal(f.panels[0].hidden,false);assert.equal(f.panels[1].hidden,true);
+  f.tabs[1].fire('click');assert.equal(f.panels[0].hidden,true);
+  f.document.fire('click',{target:{closest:sel=>sel==='a[href^="#"]'?{hash:'#panel-0'}:null}});
+  assert.equal(f.panels[0].hidden,false);
   f.change('#%E0%A4%A');assert.equal(f.panels[0].hidden,false);
 });
