@@ -49,7 +49,7 @@ struct AccountPanel: View {
     @EnvironmentObject var model: AccountPresentation
     @State private var username = ""
     @State private var password = ""
-    @State private var website = false
+    @State private var webDestination: AccountWebDestination?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -64,14 +64,26 @@ struct AccountPanel: View {
                     Task { await model.signIn(username, entered) }
                 }.disabled(model.busy || username.isEmpty || password.isEmpty)
             } else {
-                Text("NOT_IMPLEMENTED · 尚未配置原生登录接口，此构建不收集密码。").font(.footnote)
+                Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
-            Button("打开 QFRemote 官网") { website = true }
-            Text("注册、找回、购买和支付在官网进行。App 不接收网页凭据。").font(.footnote)
+            ForEach(AccountWebDestination.allCases) { destination in
+                Button(destination.title) {
+                    password = ""
+                    webDestination = destination
+                }
+            }
+            Text("这些操作在 QFRemote 官方网页完成。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
+                .font(.footnote)
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
         }
-        .sheet(isPresented: $website, onDismiss: { Task { await model.refresh() } }) {
-            if let url = URL(string: "https://qfremote.top") { OfficialSafari(url: url) }
+        .sheet(item: $webDestination, onDismiss: {
+            if model.account != nil { Task { await model.refresh() } }
+        }) { destination in
+            if let url = destination.url {
+                OfficialSafari(url: url)
+            } else {
+                Text("暂时无法打开官方网页。")
+            }
         }
     }
 }
