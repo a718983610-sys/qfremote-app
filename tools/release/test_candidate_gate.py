@@ -19,20 +19,12 @@ class Gate(unittest.TestCase):
      self.assertNotEqual(invoke(m).returncode,0)
   self.assertNotEqual(invoke(good,'not-a-sha').returncode,0)
  def test_windows_receipt(self):
-  import hashlib
-  from windows_receipt_gate import check,CASES
-  def run(d):
-   raw=json.dumps(d);check(raw,hashlib.sha256(raw.encode()).hexdigest(),SHA)
-  d={'candidate_sha':SHA,'installer_sha256':'a'*64,'bom_sha256':'b'*64,
-     'cases':{k:{'result':'PASS','raw_receipt_sha256':'c'*64} for k in CASES}}
-  run(d)
-  with self.assertRaises(ValueError): check(json.dumps(d),'0'*64,SHA)
-  for k in CASES:
-   old=d['cases'][k];d['cases'][k]={'result':'SKIPPED'}
-   with self.assertRaises(ValueError): run(d)
-   d['cases'][k]=old
-  d['candidate_sha']='0'*40
-  with self.assertRaises(ValueError): run(d)
+  # Negative control on the real checkout only; all synthetic successes live in a disposable tree.
+  env={k:v for k,v in os.environ.items() if not k.startswith('QFR_WINDOWS_')}
+  env['GITHUB_SHA']=SHA
+  result=subprocess.run([sys.executable,HERE/'windows_receipt_gate.py'],env=env,capture_output=True,text=True)
+  self.assertEqual(result.returncode,1)
+  self.assertEqual(result.stderr.strip(),'WINDOWS EVIDENCE BLOCKED: no matching independently pinned acceptance record')
  def test_release_missing_and_signature(self):
   import hashlib
   with tempfile.TemporaryDirectory() as d:

@@ -3,6 +3,7 @@ No networking, signing, artifact execution, key overrides or receipt generation.
 import argparse, json, re, subprocess, sys
 from pathlib import Path
 from verify_candidate_artifacts import verify
+from windows_receipt_gate import CASES, check_environment, check_source_files
 ROOT = Path(__file__).resolve().parents[2]
 
 def main():
@@ -10,12 +11,17 @@ def main():
     for name in ('sha','manifest','windows','android'):
         p.add_argument('--'+name, required=True)
     p.add_argument('--portable')
+    # Check these after the existing artifact and signature checks; all are mandatory.
+    p.add_argument('--windows-bom', type=Path, help='Original sealed BOM (required)')
+    for case in sorted(CASES):
+        p.add_argument('--windows-' + case.replace('_', '-') + '-receipt', type=Path,
+                       help='Original sealed receipt (required)')
     a = p.parse_args()
     head = subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT,text=True).strip()
     if not re.fullmatch('[0-9a-f]{40}', a.sha) or a.sha != head:
         raise ValueError('frozen SHA must equal checked-out commit')
     doc = json.loads(Path(a.manifest).read_bytes())
-    if doc.get('_pending') or doc.get('candidate_sha') != a.sha:
+    if not isinstance(doc, dict) or '_pending' in doc or doc.get('candidate_sha') != a.sha:
         raise ValueError('signed manifest must identify this frozen SHA and not be pending')
     files = {k:Path(getattr(a,k)).resolve(strict=True) for k in ('windows','android')}
     version = json.loads((ROOT/'version.json').read_bytes())['version']
@@ -27,6 +33,10 @@ def main():
                '--expect-key-id','release-1',str(files['windows']),str(files['android'])]
     if a.portable: command.append(str(Path(a.portable).resolve(strict=True)))
     subprocess.run(command,check=True,cwd=ROOT)
+    # verify() already checked this signed digest against the staged EXE bytes.
+    record = check_environment(head, installer_sha256=doc['sha256'])
+    check_source_files(record, a.windows_bom,
+                       {case: getattr(a, 'windows_' + case + '_receipt') for case in CASES})
     print('Signed Windows/Android manifest and staged bytes match the frozen commit claim; not install, GO or deployment.')
 if __name__=='__main__':
     try: main()
