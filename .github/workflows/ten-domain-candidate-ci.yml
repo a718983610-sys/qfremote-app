@@ -1,7 +1,7 @@
 name: QFRemote 3.0 integration candidate (offline checks and unsigned builds)
 on:
   push:
-    branches: ['fix/laojiang-3.0-ten-domain-rollup-20261213']
+    branches: ['fix/laojiang-3.0-ten-domain-rollup-20261213', 'fix/laojiang-fourend-remote-proof-20261213']
 permissions:
   contents: read
   actions: read
@@ -33,6 +33,11 @@ jobs:
           node test/desktop-window-test.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node test/about-activity-test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test test/toolbar-probe-feedback-test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:QFTEST_OUT = Join-Path $env:RUNNER_TEMP 'rc09-quality-result.json'
+          node test/rc09-quality-test.js
       - name: Prepare official unmodified Electron 45 x64 runtime
         shell: pwsh
         run: |
@@ -107,7 +112,7 @@ jobs:
           echo "$RUNNER_TEMP/qfr-check-nginx/unpack/usr/sbin" >> "$GITHUB_PATH"
       - name: Run isolated trial and public activity regressions
         run: |
-          node --test server/ext/test-f05-slot-reserve.js server/ext/test-growth-public-status.js server/ext/test-admin07-ui.js server/ext/test-growth-core.js server/ext/test-growth-ledger.js
+          node --test server/ext/test-f05-slot-reserve.js server/ext/test-growth-public-status.js server/ext/test-admin07-ui.js server/ext/test-growth-core.js server/ext/test-growth-ledger.js server/ext/test-quality-ack-deadline.js
           python3 -m unittest discover -s AppleApp/Distribution -p test_smoke_simulator.py
           nginx -v
           node server/nginx/check-nginx-contract.mjs

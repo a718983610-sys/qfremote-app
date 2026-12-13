@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 本地设置与计数（与 Windows 版 qf-settings.json 对应的键尽量同名）。
@@ -25,7 +26,7 @@ class QfSettings {
 
   // 2.4.5 B9：远程控制时屏幕常亮（默认开）；B16：弱网放行后待复核标记
   // （进控制台后网络恢复时立即重跑更新门）。
-  static const _kKeepScreenOn = 'session_keep_screen_on';
+  static final _screenPreferences = Expando<KeepScreenPreference>();
   static const _kPendingGateRecheck = 'pending_gate_recheck';
 
   final SharedPreferences _prefs;
@@ -125,8 +126,11 @@ class QfSettings {
     await _prefs.setString(_kToolDock, "${right ? 'R' : 'L'}:$y");
   }
 
-  bool get keepScreenOn => _prefs.getBool(_kKeepScreenOn) ?? true;
-  Future<void> setKeepScreenOn(bool v) => _prefs.setBool(_kKeepScreenOn, v);
+  // 同一个插件实例共用一份已确认值，关闭设置页、重新 load 都不会读到预写值。
+  KeepScreenPreference get screenPreference =>
+      _screenPreferences[_prefs] ??= KeepScreenPreference._(_prefs);
+  bool get keepScreenOn => screenPreference.enabled;
+  Future<bool> setKeepScreenOn(bool v) => screenPreference.save(v);
 
   bool get pendingGateRecheck => _prefs.getBool(_kPendingGateRecheck) ?? false;
   Future<void> setPendingGateRecheck(bool v) =>
@@ -138,5 +142,36 @@ class QfSettings {
     await _prefs.remove(_kRememberPassword);
     await _prefs.remove(_kCredentialBlocked);
     await _prefs.remove(_kLastUsername);
+  }
+}
+
+enum ScreenSaveStatus { ready, saving, failed }
+
+/// SharedPreferences 在平台确认前已改写缓存，失败也不回滚。这里只跟踪
+/// 常亮开关，不能用全局 reload 覆盖其他设置正在进行的写入。
+class KeepScreenPreference extends ChangeNotifier {
+  static const _key = 'session_keep_screen_on';
+  final SharedPreferences _prefs;
+  KeepScreenPreference._(this._prefs) : _enabled = _prefs.get(_key) != false;
+
+  bool _enabled;
+  bool get enabled => _enabled;
+  ScreenSaveStatus _status = ScreenSaveStatus.ready;
+  ScreenSaveStatus get status => _status;
+
+  Future<bool> save(bool value) async {
+    if (_status == ScreenSaveStatus.saving || value == _enabled) return false;
+    _status = ScreenSaveStatus.saving;
+    notifyListeners();
+    var saved = false;
+    try {
+      saved = await _prefs.setBool(_key, value);
+    } catch (_) {
+      // 平台异常与明确拒绝一样：保留已确认值，允许用户重试。
+    }
+    if (saved) _enabled = value;
+    _status = saved ? ScreenSaveStatus.ready : ScreenSaveStatus.failed;
+    notifyListeners();
+    return saved;
   }
 }

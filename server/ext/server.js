@@ -3310,8 +3310,11 @@ const server = http.createServer(async (req, res) => {
           log({ ev: 'quality-forbidden', sessionId: String(body.sessionId || ''), owner: ent.owner, caller: auth.user });
           return sendJson(res, 200, { ok: false, code: 'FORBIDDEN', msg: '会话不属于当前用户。' });
         }
-        ent.lastSeenAt = now;
-        return sendJson(res, 200, ent.qs.ack(String(body.decisionId || ''), now));
+        // Use the time of the accepted receipt, not the earlier request-entry
+        // timestamp: the body and authorization must both be complete.
+        const receivedAt = Date.now();
+        ent.lastSeenAt = receivedAt;
+        return sendJson(res, 200, ent.qs.ack(String(body.decisionId || ''), receivedAt));
       }
       // RC-03：IDR 请求准入（POST /license/api/session/idr-request）
       // 绑定说明（U3；GPT A4）：绑定只认服务端验证过的身份——agentId 须经 LEA

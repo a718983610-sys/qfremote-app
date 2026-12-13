@@ -108,6 +108,9 @@
     -webkit-app-region:no-drag;
   }
   .pdetail.show { display:block; }
+  /* 专注栏只有 36px，沿用普通栏的固定上偏移会裁掉反馈底部。 */
+  body.desktop .pdetail { top:50%; transform:translate(-50%, -50%); }
+  body.desktop.focus-mode .pdetail { padding-block:4px; }
   .al { -webkit-app-region: no-drag; display:flex; align-items:center; gap:7px; cursor:pointer;
     font-size:13px; color:var(--fg); padding:7px 9px; border-radius:8px; border:1px solid transparent; flex:none; white-space:nowrap; }
   .al:hover { background: var(--hover); }
@@ -392,8 +395,10 @@
   }
   function hideProbeDetail() {
     clearTimeout(pdetailTimer);
+    const wasVisible = pdetail.classList.contains('show');
     pdetail.classList.remove('show');
     probeBtn.setAttribute('aria-expanded', 'false');
+    if (wasVisible) armToolsTimer();
   }
   probeBtn.addEventListener('click', () => {
     if (pdetail.classList.contains('show')) { hideProbeDetail(); return; }
@@ -402,12 +407,22 @@
     pdetail.classList.add('show');
     probeBtn.setAttribute('aria-expanded', 'true');
     pdetailTimer = setTimeout(hideProbeDetail, 6000);
+    armToolsTimer();
   });
   pdetail.addEventListener('click', hideProbeDetail);
   probeBtn.addEventListener('blur', hideProbeDetail);
   probeBtn.addEventListener('keydown', e => { if (e.key === 'Escape') hideProbeDetail(); });
-  qfNav.onProbeState(renderProbe);
-  qfNav.getProbe().then(renderProbe).catch(() => {});
+  // 两份异步启动快照只用于首屏回填，不能覆盖已收到的实时探活。
+  // 检测中会复用上次完成时间，同一时刻优先保留已经开始的新一轮检测。
+  let hasLiveProbe = false;
+  function seedProbe(p) {
+    if (!p || hasLiveProbe) return;
+    if (lastProbe?.at && (!p.at || p.at < lastProbe.at ||
+        (p.at === lastProbe.at && lastProbe.state === 'checking'))) return;
+    renderProbe(p);
+  }
+  qfNav.onProbeState(p => { hasLiveProbe = true; renderProbe(p); });
+  qfNav.getProbe().then(seedProbe).catch(() => {});
 
   // ---------- 截图反馈 ----------
   const toast = document.getElementById('toast');
@@ -442,7 +457,8 @@
   }
   function armToolsTimer() {
     clearTimeout(toolsTimer);
-    if (!document.body.classList.contains('tools-open') || deskPinTools.getAttribute('aria-pressed') === 'true') return;
+    if (!document.body.classList.contains('tools-open') || deskPinTools.getAttribute('aria-pressed') === 'true'
+        || pdetail.classList.contains('show')) return;
     toolsTimer = setTimeout(() => {
       if (document.hasFocus() && document.activeElement?.matches(':focus-visible')) return;
       setDeskTools(false);
@@ -470,7 +486,9 @@
     document.getElementById('desktopFocusLabel').textContent = desktop ? label : '';
   }
   function setDeskTools(open) {
+    const wasOpen = document.body.classList.contains('tools-open');
     document.body.classList.toggle('tools-open', open);
+    if (wasOpen && !open) hideProbeDetail();
     deskTools.setAttribute('aria-expanded', String(open));
     if (!open) pinTools(false);
     armToolsTimer();
@@ -520,7 +538,7 @@
     // 冷启动用 qf-ui-state 回填 themeMode＋themeResolved，不能只靠 ?t=（只含 resolved）。
     if (s.themeMode || s.themeResolved) applyThemeMode(s.themeMode, s.themeResolved);
     else if (s.theme) applyTheme(s.theme);
-    if (s.probe) renderProbe(s.probe);
+    if (s.probe) seedProbe(s.probe);
     scheduleOverflow();
   }).catch(() => {});
   qfNav.onZoomState(p => { document.getElementById('zpct').textContent = p + '%'; scheduleOverflow(); });
