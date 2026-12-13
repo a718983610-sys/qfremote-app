@@ -125,6 +125,31 @@ const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: 
   // reconcile 的「一审已落定」标记同源同口径）；非 order 类型恒放行。
   // payOrders 已于上一行先行实例化，无时序问题。
   resolveGuard: (type, refId) => { if (type !== 'order') return true; const o = payOrders.getRaw(refId); return !!(o && o.review1); } });
+// ===== 邀请活动落账 + 每日三轮审核（2026-12-13 补改线2）=====
+// 默认未上线：QF_GROWTH_LAUNCHED=1 才开放活动（正式上线授权绑定），
+// 未上线入口/直达一律「活动已结束」、不发码不绑定不累计奖励。
+let growthLedger = null, reviewSchedule = null;
+try {
+  const _growthMod = require('./growth-ledger');
+  growthLedger = _growthMod.createGrowthLedger({
+    dataDir: DATA_DIR, lic, log,
+    isLaunched: () => process.env.QF_GROWTH_LAUNCHED === '1',
+    enqueueReview: (type, refId, summary) => reviewEvents.enqueue(type, refId, summary),
+  });
+} catch (e) { log({ ev: 'growth-ledger-load-error', err: String(e && e.message || e) }); }
+try {
+  const _schedMod = require('./review-schedule-core');
+  reviewSchedule = _schedMod.createReviewSchedule({ dataDir: DATA_DIR, log });
+} catch (e) { log({ ev: 'review-schedule-load-error', err: String(e && e.message || e) }); }
+// 有效邀请可信体验事件钩子：首次设备绑定/上报成功即确认（防刷信号
+// 待审关系不在此自动通过，confirmEffective 内已拦截 pending_review）。
+function growthConfirmExperience(username, evidence) {
+  if (!growthLedger || process.env.QF_GROWTH_LAUNCHED !== '1') return;
+  try {
+    const out = growthLedger.confirmEffective(username, evidence, Date.now(), { name: 'experience-hook' });
+    if (out && out.ok && !out.duplicated) log({ ev: 'growth-effective-confirmed', user: username, evidence });
+  } catch (e) { log({ ev: 'growth-confirm-error', user: username, err: String(e && e.message || e) }); }
+}
 // D2：设备可见性查询（供 LEA 路由注入，GPT D1–D4 裁决 §三；全面复审
 // §二.1／整改第 2 步）。数据来源＝该账号用自己的控制台会话向 MeshCentral
 // 请求的 nodes 清单：mcFetchNodes 以用户自己的 xid/xid.sig 开控制通道，
@@ -2170,6 +2195,8 @@ const server = http.createServer(async (req, res) => {
           if (r) detail.review = { id: r.id, accounts: r.accounts, platform: r.platform, status: r.status, createdAt: r.createdAt, evidence: r.evidence };
         } else if (ev.type === 'profile_mod') {
           if (profileCore) detail.profileMod = profileCore.getRecordView(ev.refId);
+        } else if (ev.type === 'growth' && growthLedger) {
+          detail.growth = growthLedger.adminOverview(nowA);
         }
         return sendJson(res, 200, detail);
       }
@@ -2297,7 +2324,65 @@ const server = http.createServer(async (req, res) => {
           log({ ev: tokenRole === 'owner' ? 'owner-decide' : 'assistant-decide', type, refId, action, actor: ACTOR, role: tokenRole, ok: !!(out && out.ok) });
           return sendJson(res, out && out.ok ? 200 : 409, out || { ok: false });
         }
+        if (type === 'growth') {
+          // 邀请活动审核：关系判定/售后可由助手辅助；永久 Pro 终审与
+          // 重大处罚须独立管理主体（合同第八章）——助手令牌不得终审，
+          // 仅站长令牌（owner）可裁终审。
+          if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+          let outG;
+          if (refId.startsWith('final-review:')) {
+            if (tokenRole !== 'owner') return sendJson(res, 409, { ok: false, code: 'OWNER_FINAL_REVIEW', msg: '永久 Pro 终审须由站长独立处理，助手接口不能终审。' });
+            if (action !== 'approve' && action !== 'revoke') return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+            outG = growthLedger.decideFinalReview(refId.slice('final-review:'.length), action, body.reason, nowA, ACTOR);
+          } else if (refId.startsWith('case_')) {
+            if (action !== 'approve' && action !== 'reject') return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+            outG = growthLedger.decideCase(refId, action, body.remedy || {}, nowA, ACTOR);
+          } else if (refId.startsWith('eligibility:')) {
+            return sendJson(res, 200, { ok: true, note: '资格已登记，等待用户手动领取后进终审。' });
+          } else {
+            if (!['approve', 'invalidate', 'penalize-inviter'].includes(action)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+            if (action === 'penalize-inviter' && tokenRole !== 'owner') return sendJson(res, 409, { ok: false, code: 'OWNER_PENALTY', msg: '活动处罚须由站长独立处理。' });
+            outG = growthLedger.reviewRelation(refId, action, body, nowA, ACTOR);
+          }
+          if (outG && outG.ok) reviewEvents.resolve('growth', refId, ACTOR, 'growth-' + action);
+          log({ ev: 'assistant-decide', type, refId, action, ok: !!(outG && outG.ok), role: tokenRole });
+          return sendJson(res, outG && outG.ok ? 200 : 409, outG || { ok: false });
+        }
         return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: 'type 不正确。' });
+      }
+      return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+    }
+
+    // ===== 邀请活动/三轮审核内网接口（仅回环 + 密钥文件鉴权）=====
+    if (p.startsWith('/internal/growth/') || p.startsWith('/internal/review/')) {
+      if (!isInternal(req)) return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH' });
+      const bodyI = await readJsonBody(req);
+      const nowI = Date.now();
+      if (req.method === 'POST' && p === '/internal/growth/confirm-effective') {
+        if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+        return sendJson(res, 200, growthLedger.confirmEffective(String(bodyI.username || ''), String(bodyI.evidence || 'internal'), nowI, { name: 'internal' }));
+      }
+      if (req.method === 'GET' && p === '/internal/review/rounds/status') {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        return sendJson(res, 200, Object.assign(reviewSchedule.status(nowI), { pendingCounts: reviewEvents.counts() }));
+      }
+      // 三轮批次认领：外部自动化按 09:00/15:00/21:00 触发；同轮防重，
+      // 任务身份保留 events 队列原 id。旧 09:30/20:30 触发一律拒绝并留痕。
+      if (req.method === 'POST' && p === '/internal/review/round-claim') {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        const schedMod = require('./review-schedule-core');
+        if (schedMod.isLegacyRoundTime(bodyI.roundTime)) {
+          log({ ev: 'review-round-legacy-rejected', roundTime: String(bodyI.roundTime) });
+          return sendJson(res, 409, { ok: false, code: 'LEGACY_ROUND_DEPRECATED', msg: '旧两轮审核（09:30/20:30）已废止，请按每日三轮 09:00/15:00/21:00 触发。' });
+        }
+        const pending = reviewEvents.list(0, { status: 'pending', limit: 200 }).events;
+        const out = reviewSchedule.claimRound(nowI, String(bodyI.actor || 'scheduler'), pending.map((e) => e.id), { force: bodyI.force === true });
+        if (!out.ok) return sendJson(res, 409, out);
+        return sendJson(res, 200, { ok: true, round: out.round, tasks: pending });
+      }
+      if (req.method === 'POST' && p === '/internal/review/round-complete') {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        return sendJson(res, 200, reviewSchedule.completeRound(String(bodyI.roundId || ''), bodyI.result || null, nowI, String(bodyI.actor || 'scheduler')));
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
     }
@@ -2412,7 +2497,23 @@ const server = http.createServer(async (req, res) => {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
         lic.registerSuccess(username, String(body.deviceHash || ''), String(body.ip || ''), now);
-        return sendJson(res, 200, { ok: true });
+        // 注册时填邀请码：绑定失败不影响注册成功（补填窗内可再绑）
+        let invite = null;
+        if (growthLedger && body.inviteCode) {
+          try {
+            const reg = lic.state().regLedger || { byDevice: {}, byIp: {} };
+            const codeRec = growthLedger._store().codes[String(body.inviteCode).trim().toUpperCase()];
+            const inviter = codeRec ? (codeRec.official ? codeRec.beneficiary : codeRec.owner) : null;
+            const dh = String(body.deviceHash || ''), ip = String(body.ip || '');
+            invite = growthLedger.bindInvite({
+              invitee: username, code: body.inviteCode, registeredAt: now,
+              sameDeviceAsInviter: !!(inviter && dh && reg.byDevice[dh] && reg.byDevice[dh].username === inviter),
+              sameIpAsInviter: !!(inviter && ip && reg.byIp[ip] && reg.byIp[ip].username === inviter),
+              deviceSeenForOtherAccount: !!(dh && reg.byDevice[dh] && reg.byDevice[dh].username !== username),
+            }, now);
+          } catch (e) { log({ ev: 'growth-register-bind-error', user: username, err: String(e && e.message || e) }); }
+        }
+        return sendJson(res, 200, { ok: true, invite });
       }
       if (req.method === 'POST' && p === '/internal/license/issue') {
         // 内网发码（代审/协调工具与测试用；与站长后台同一口径：来源必选无默认）
@@ -2917,6 +3018,7 @@ const server = http.createServer(async (req, res) => {
         d.enforce = licEnforce(cfgDr, auth.user);
         if (!d.allow && cfgDr.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: d.code, channel: 'software' });
         if (!d.allow) lic.save();
+        if (d.allow) growthConfirmExperience(auth.user, 'device-report');
         return sendJson(res, 200, { ok: true, device: r, decision: d });
       }
       if (req.method === 'POST' && p === '/license/api/bind') {
@@ -2929,6 +3031,7 @@ const server = http.createServer(async (req, res) => {
         // 即非影子或名单内账号且已写入统一台账封禁）才联动 mcdb 冻结；
         // 影子拟处置不得真冻结控制台账号。
         if (out.offense && out.offenseApplied) await licLockAccount(auth.user);
+        if (out.ok) growthConfirmExperience(auth.user, 'device-bind');
         return sendJson(res, out.ok ? 200 : 200, out);
       }
       if (req.method === 'POST' && p === '/license/api/transfer/initiate') {
@@ -2965,6 +3068,12 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/license/api/order') {
         const body = await readJsonBody(req);
         const cfg3 = lic.readConfig();
+        // 买 Pro 前置校验（会员合同 RF-Q09）：下单即拦
+        const planReq = LIC_PLANS[String(body.plan || '')];
+        if (planReq && planReq.pro) {
+          const gate = lic.proPurchaseGate(auth.user, now);
+          if (!gate.ok) return sendJson(res, 200, gate);
+        }
         try {
           const order = lic.createOrder(auth.user, String(body.plan || ''), now);
           return sendJson(res, 200, { ok: true, orderId: order.id, amount: order.amount, status: order.status, payUnavailable: !cfg3.payEnabled });
@@ -3422,6 +3531,9 @@ const server = http.createServer(async (req, res) => {
       const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : (plan === 'pro7' ? 2000 : 0));
       if (!cost) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '兑换档位不正确。' });
       if (plan === 'pro7') {
+        if (lic.proState(auth.user, Date.now()).permanent) {
+          return sendJson(res, 200, { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再兑换限期 Pro，积分未扣除。' });
+        }
         // 2000积分换7天Pro：先扣分落盘，再写Pro权益（幂等redemptionId）；失败退分
         const now2 = Date.now(); const username2 = auth.user;
         let rec2 = pointsData.users[username2];
@@ -3467,6 +3579,49 @@ const server = http.createServer(async (req, res) => {
       return sendHtml(res, 200, welfarePageHtml());
     }
 
+    // ===== 邀请活动（普通邀新+星耀创始者，站长 2026-12-06 亲令）=====
+    // 活动期间专门入口存在、结束自动关闭；绕过入口直达一律「活动已结束」。
+    // 默认未上线（QF_GROWTH_LAUNCHED=1 才开放），不累计未批准奖励。
+    if (p === '/growth/activity' || p.startsWith('/growth/api/')) {
+      const nowG = Date.now();
+      if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '活动已结束' });
+      if (req.method === 'GET' && p === '/growth/api/activity') {
+        return sendJson(res, 200, Object.assign({ ok: true }, growthLedger.activity(nowG)));
+      }
+      if (req.method === 'GET' && p === '/growth/activity') {
+        const st = growthLedger.activity(nowG);
+        const body = st.state === 'open'
+          ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01。登录后在活动页查看您的邀请码与邀请进度。</p>'
+          : '<h1>活动已结束</h1>';
+        return sendHtml(res, 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
+      }
+      const authG = await resolveAuth(req);
+      if (!authG) return sendJson(res, 401, { ok: false, error: '请先登录后再使用。' });
+      if (denyIfBanned(res, authG.user)) return;
+      if (req.method === 'GET' && p === '/growth/api/me') {
+        // 活动开放时确保邀请码已生成（一人一码幂等）；未上线/已结束只回记录视图
+        if (growthLedger.activity(nowG).state === 'open') growthLedger.ensureInviteCode(authG.user, nowG);
+        return sendJson(res, 200, growthLedger.viewOf(authG.user, nowG));
+      }
+      if (req.method === 'POST' && p === '/growth/api/bind') {
+        const body = await readJsonBody(req);
+        const out = growthLedger.bindInvite({ invitee: authG.user, code: body.code }, nowG);
+        return sendJson(res, 200, out);
+      }
+      if (req.method === 'POST' && p === '/growth/api/claim-permanent-pro') {
+        return sendJson(res, 200, growthLedger.claimPermanentPro(authG.user, nowG));
+      }
+      if (req.method === 'POST' && p === '/growth/api/badge/display') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, growthLedger.setBadgeDisplay(authG.user, body.optIn === true, nowG));
+      }
+      if (req.method === 'POST' && p === '/growth/api/after-sales') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, growthLedger.createCase(authG.user, body, nowG));
+      }
+      return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+    }
+
     // ===== 一次性令牌换本站会话 =====
     if (req.method === 'GET' && p === '/admin/login') {
       const token = u.searchParams.get('token') || '';
@@ -3506,6 +3661,49 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/admin') return sendHtml(res, 200, adminPageHtml());
       if (req.method === 'GET' && p === '/admin/api/me') return sendJson(res, 200, { ok: true, user: auth.user });
+      // ===== 邀请活动管理（官方码/关系判定/终审/售后/处罚，站长面）=====
+      if (p.startsWith('/admin/api/growth/')) {
+        if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+        const nowGA = Date.now();
+        if (req.method === 'GET' && p === '/admin/api/growth/overview') return sendJson(res, 200, growthLedger.adminOverview(nowGA));
+        if (req.method === 'GET' && p === '/admin/api/growth/official-codes') return sendJson(res, 200, { ok: true, officialCodes: growthLedger.listOfficialCodes() });
+        const bodyGA = await readJsonBody(req);
+        if (req.method === 'POST' && p === '/admin/api/growth/official-codes/create') return sendJson(res, 200, growthLedger.createOfficialCode(bodyGA, nowGA, auth.user));
+        if (req.method === 'POST' && p === '/admin/api/growth/official-codes/disable') return sendJson(res, 200, growthLedger.disableOfficialCode(bodyGA.code, nowGA, auth.user));
+        if (req.method === 'POST' && p === '/admin/api/growth/relations/decide') {
+          const out = growthLedger.reviewRelation(String(bodyGA.relationId || ''), String(bodyGA.action || ''), bodyGA, nowGA, auth.user);
+          if (out.ok) reviewEvents.resolve('growth', String(bodyGA.relationId || ''), '站长接口', 'relation-' + String(bodyGA.action || ''));
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/final-review/decide') {
+          const out = growthLedger.decideFinalReview(String(bodyGA.username || '').trim().toLowerCase(), String(bodyGA.decision || ''), bodyGA.reason, nowGA, auth.user);
+          if (out.ok) reviewEvents.resolve('growth', 'final-review:' + String(bodyGA.username || '').trim().toLowerCase(), '站长接口', 'final-review-' + String(bodyGA.decision || ''));
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/after-sales/decide') {
+          const out = growthLedger.decideCase(String(bodyGA.caseId || ''), String(bodyGA.decision || ''), bodyGA.remedy || {}, nowGA, auth.user);
+          if (out.ok) reviewEvents.resolve('growth', String(bodyGA.caseId || ''), '站长接口', 'case-' + String(bodyGA.decision || ''));
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/penalty') {
+          const target = String(bodyGA.username || '').trim().toLowerCase();
+          const out = bodyGA.action === 'lift'
+            ? growthLedger.liftPenalty(target, nowGA, auth.user)
+            : growthLedger.penalize(target, bodyGA, nowGA, auth.user);
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/settle-pending') return sendJson(res, 200, growthLedger.settlePendingRewards(nowGA));
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
+      // ===== 每日三轮审核调度面（09:00/15:00/21:00 北京时间）=====
+      if (p.startsWith('/admin/api/review-rounds')) {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        const nowRS = Date.now();
+        if (req.method === 'GET' && p === '/admin/api/review-rounds/status') {
+          return sendJson(res, 200, Object.assign(reviewSchedule.status(nowRS), { pendingCounts: reviewEvents.counts() }));
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
       if (req.method === 'GET' && p === '/admin/api/users') {
         try { return sendJson(res, 200, { ok: true, users: buildUsersList() }); }
         catch (e) { log({ ev: 'users-list-error', err: String(e && e.message) }); return sendJson(res, 500, { ok: false, msg: '账号列表暂时无法读取，请稍后再试。' }); }
