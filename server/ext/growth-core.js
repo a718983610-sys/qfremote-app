@@ -34,6 +34,7 @@ const REGISTRATION_DAYS = 3;
 // 应显示的文案（open 时为 null，表示正常进入活动页）。
 function activityState(now, opts) {
   const launched = !!(opts && opts.launched === true);
+  if (!Number.isFinite(now)) return { state: 'ended', entranceVisible: false, directAccessText: ENDED_TEXT, endInclusive: ACTIVITY_END_INCLUSIVE, automaticExtension: AUTOMATIC_EXTENSION };
   if (now >= ACTIVITY_END_EXCLUSIVE_MS) {
     return { state: 'ended', entranceVisible: false, directAccessText: ENDED_TEXT, endInclusive: ACTIVITY_END_INCLUSIVE, automaticExtension: AUTOMATIC_EXTENSION };
   }
@@ -72,15 +73,16 @@ function inviteReward(n, opts) {
 // 永久 Pro 手动领取判定：资格取得时刻起 30 个连续自然日内可领；
 // 不自动发放（autoGrant 恒 false），领取与终审两状态独立由调用方落账。
 function permanentProClaim(eligibleAt, now) {
-  if (!eligibleAt) return { eligible: false, claimable: false, autoGrant: false, deadlineMs: null };
+  if (!Number.isFinite(eligibleAt) || !Number.isFinite(now) || eligibleAt <= 0) return { eligible: false, claimable: false, autoGrant: false, deadlineMs: null };
   const deadlineMs = eligibleAt + PERMANENT_PRO_CLAIM_WINDOW_MS;
-  return { eligible: true, claimable: now <= deadlineMs, autoGrant: false, deadlineMs };
+  return { eligible: true, claimable: now >= eligibleAt && now <= deadlineMs, autoGrant: false, deadlineMs };
 }
 
 // 邀请码补填：注册后 24 小时内、一次、且不超越活动截止；
 // 已确认关系不得自行覆盖。
 function canBackfillInvite(registeredAt, now, alreadyBound) {
   if (alreadyBound) return { ok: false, code: 'ALREADY_BOUND' };
+  if (!Number.isFinite(registeredAt) || !Number.isFinite(now) || registeredAt <= 0 || now < registeredAt) return { ok: false, code: 'INVALID_TIME' };
   if (now >= ACTIVITY_END_EXCLUSIVE_MS) return { ok: false, code: 'ACTIVITY_ENDED', text: ENDED_TEXT };
   if (now - registeredAt > BACKFILL_WINDOW_MS) return { ok: false, code: 'BACKFILL_WINDOW_CLOSED' };
   return { ok: true };

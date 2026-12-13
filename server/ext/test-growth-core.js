@@ -18,4 +18,8 @@ ok('官方独立销售码默认不计入20/80', (() => { const r = G.inviteRewar
 ok('永久Pro手动领取不自动发放、30天窗', (() => { const c = G.permanentProClaim(before, before + 29 * 86400000); const late = G.permanentProClaim(before, before + 31 * 86400000); return c.claimable && c.autoGrant === false && !late.claimable; })());
 ok('补填24小时内可、超窗/已绑/活动后不可', G.canBackfillInvite(before, before + 3600000, false).ok && !G.canBackfillInvite(before, before + 25 * 3600000, false).ok && !G.canBackfillInvite(before, before + 3600000, true).ok && G.canBackfillInvite(after - 3600000, after, false).code === 'ACTIVITY_ENDED');
 ok('四来源Pro权益一致不限名额', ['paid', 'invite', 'points', 'permanent'].every((s) => { const e = G.proEntitlement(s); return e && e.unlimited && e.pcMax === null && e.mobileMax === null; }) && G.proEntitlement('bogus') === null);
+ok('永久Pro未来资格不可提前领', !G.permanentProClaim(before + 86400000, before).claimable);
+ok('永久Pro NaN/Infinity fail-closed', !G.permanentProClaim(NaN, before).claimable && !G.permanentProClaim(before, NaN).claimable && !G.permanentProClaim(before, Infinity).claimable);
+ok('补填未来注册/NaN fail-closed', !G.canBackfillInvite(before + 3600000, before, false).ok && !G.canBackfillInvite(NaN, before, false).ok && !G.canBackfillInvite(before, NaN, false).ok);
+ok('活动状态 NaN fail-closed', G.activityState(NaN, { launched: true }).entranceVisible === false);
 console.log('TOTAL', pass, 'PASS');

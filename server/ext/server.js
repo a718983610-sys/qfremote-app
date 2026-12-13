@@ -2068,16 +2068,45 @@ async function buildHomeStats(req, auth) {
 // ---------- 设备解析（网页 SPA 点设备进会话的服务端兜底，根除 name→nodeid 竞态） ----------
 // 只读解析：按设备名精确查 nodeid。nodeid 在 MeshCentral 里有 node//、node/
 // 两种带前缀写法与裸 id 写法，对外一律归一为裸 id，免得调用方再猜格式。
-// 删除设备判定（用户面，2026-12-13 详版实查 D）：只允许删自己可见清单
-// 内的设备；可见清单不可用（非数组）一律拒绝（fail-closed），不区分
-// 「不存在」与「无权看」，防枚举他人设备。
-function decideDeviceDelete(visibleIds, nodeid) {
+// 删除设备判定（用户面，2026-12-13 详版实查 D；同日老蒋复核订正）：
+// 可见≠归属——共享设备可见、站长全可见，以可见清单作删除授权会误删
+// 他人节点。删除授权改以节点归属为准：MeshCentral DB 中 node/mesh 文档
+// links 里本人条目具 MESHRIGHT_UNINSTALL（0x8000）或全权（0xFFFFFFFF）
+// 才可删；归属数据源不可用/节点无 links 证据一律 503 fail-closed；
+// 有证据但非本人归属回 404 防枚举。站长在此用户面端点同样不豁免。
+const MESHRIGHT_UNINSTALL = 0x8000;
+function linkRightsFor(links, username) {
+  if (!links || typeof links !== 'object') return null;
+  const want = String(username || '').toLowerCase();
+  if (!want) return null;
+  for (const k of Object.keys(links)) {
+    const bare = k.replace(/^user\/\//, '').replace(/^user\//, '').toLowerCase();
+    if (bare !== want) continue;
+    const v = links[k];
+    const rights = (v && typeof v === 'object') ? v.rights : v;
+    return Number.isFinite(rights) ? rights : null;
+  }
+  return undefined; // links 存在但无本人条目
+}
+function decideDeviceDeleteOwned(docs, username, nodeid) {
   const nid = normalizeNodeId(nodeid);
   if (!nid) return { ok: false, status: 400, code: 'VALIDATION', msg: '请提供要删除的设备标识。' };
-  if (!Array.isArray(visibleIds)) return { ok: false, status: 503, code: 'QFR_VISIBILITY_UNAVAILABLE', msg: '设备可见性查询失败，暂不能删除，请稍后再试。' };
-  const hit = visibleIds.some((v) => normalizeNodeId(v) === nid);
-  if (!hit) return { ok: false, status: 404, code: 'NOT_FOUND', msg: '这台设备不在你的设备列表中。' };
-  return { ok: true, nodeid: nid };
+  const unavailable = { ok: false, status: 503, code: 'QFR_OWNERSHIP_UNAVAILABLE', msg: '设备归属查询失败，暂不能删除，请稍后再试。' };
+  if (!docs || typeof docs.get !== 'function') return unavailable;
+  const node = docs.get('node//' + nid) || docs.get('node/' + nid) || null;
+  if (!node) return unavailable;
+  let sawEvidence = false;
+  const candidates = [node];
+  if (node.meshid && docs.get(node.meshid)) candidates.push(docs.get(node.meshid));
+  for (const doc of candidates) {
+    const rights = linkRightsFor(doc.links, username);
+    if (rights === undefined) { sawEvidence = true; continue; }
+    if (rights === null) continue;
+    sawEvidence = true;
+    if (rights === 0xFFFFFFFF || (rights & MESHRIGHT_UNINSTALL) !== 0) return { ok: true, nodeid: nid };
+  }
+  if (!sawEvidence) return unavailable;
+  return { ok: false, status: 404, code: 'NOT_FOUND', msg: '这台设备不在你的设备列表中。' };
 }
 function normalizeNodeId(raw) {
   return String(raw || '').replace(/^node\/\//, '').replace(/^node\//, '');
@@ -3410,17 +3439,17 @@ const server = http.createServer(async (req, res) => {
     }
     // ===== 删除设备（用户面接线 deleteNode，2026-12-13 详版实查 D）=====
     // 后端 lea-channel.deleteNode 此前只有卸载注销（设备签名）一条路，用户
-    // 在控制台无删除入口。本端点：会话鉴权＋封禁门→以本人可见清单校验
-    // 归属（fail-closed）→deleteNode 删 MeshCentral 节点记录→审计留痕。
+    // 在控制台无删除入口。本端点：会话鉴权＋封禁门→以节点 links 归属校验
+    // （可见≠归属，fail-closed）→deleteNode 删 MeshCentral 节点记录→审计留痕。
     // 只删设备登记，不动账号、付费密钥、其他设备（与卸载注销同红线）。
     if (req.method === 'POST' && p === '/api/device/delete') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
       if (denyIfBanned(res, auth.user)) return;
       const body = await readJsonBody(req);
-      let visible = null;
-      try { visible = await listVisibleDeviceIds(auth, req); } catch (e) { visible = null; }
-      const verdict = decideDeviceDelete(visible, body && body.nodeid);
+      let docs = null;
+      try { docs = loadDb(); } catch (e) { docs = null; }
+      const verdict = decideDeviceDeleteOwned(docs, auth.user, body && body.nodeid);
       if (!verdict.ok) return sendJson(res, verdict.status, { ok: false, code: verdict.code, msg: verdict.msg });
       if (!leaChannel || typeof leaChannel.deleteNode !== 'function') {
         return sendJson(res, 503, { ok: false, code: 'DELETE_UNAVAILABLE', msg: '删除服务暂未就绪，请稍后再试。' });
@@ -4313,4 +4342,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDelete };
+module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned };

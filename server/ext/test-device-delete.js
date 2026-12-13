@@ -1,5 +1,5 @@
 'use strict';
-// 删除设备用户面（2026-12-13 详版实查 D）：decideDeviceDelete 判定 +
+// 删除设备用户面（2026-12-13 详版实查 D）：decideDeviceDeleteOwned 归属判定 +
 // 端点/UI 接线静态断言。后端 deleteNode 此前只有卸载注销一条路。
 // 运行：node server/ext/test-device-delete.js（退出码 0=通过）。
 const fs = require('fs');
@@ -22,19 +22,23 @@ function t(name, cond) {
   else { failed++; console.log('FAIL-', name); }
 }
 
-t('可见清单内设备可删', S.decideDeviceDelete(['abc', 'def'], 'abc').ok === true);
-t('node// 前缀归一后可删', S.decideDeviceDelete(['abc'], 'node//abc').ok === true
-  && S.decideDeviceDelete(['abc'], 'node//abc').nodeid === 'abc');
-t('清单外设备 404 不区分不存在/无权', (() => {
-  const v = S.decideDeviceDelete(['abc'], 'xyz');
+const docs = new Map([
+  ['node//abc', { _id: 'node//abc', type: 'node', meshid: 'mesh//m1', links: { 'user//alice': { rights: 0x8000 } } }],
+  ['mesh//m1', { _id: 'mesh//m1', type: 'mesh', links: { 'user//alice': { rights: 0xFFFFFFFF } } }],
+  ['node//shared', { _id: 'node//shared', type: 'node', meshid: 'mesh//m2', links: { 'user//bob': { rights: 0xFFFFFFFF }, 'user//alice': { rights: 0x1 } } }],
+  ['mesh//m2', { _id: 'mesh//m2', type: 'mesh', links: { 'user//bob': { rights: 0xFFFFFFFF } } }],
+  ['node//nolinks', { _id: 'node//nolinks', type: 'node' }],
+]);
+t('本人归属（卸载权）可删', S.decideDeviceDeleteOwned(docs, 'alice', 'abc').ok === true);
+t('node// 前缀归一后可删', S.decideDeviceDeleteOwned(docs, 'alice', 'node//abc').nodeid === 'abc');
+t('共享可见但非归属 404 不放行', (() => {
+  const v = S.decideDeviceDeleteOwned(docs, 'alice', 'shared');
   return v.ok === false && v.status === 404 && v.code === 'NOT_FOUND';
 })());
-t('可见清单不可用 fail-closed 503', (() => {
-  const v = S.decideDeviceDelete(null, 'abc');
-  return v.ok === false && v.status === 503;
-})());
-t('空 nodeid 400', S.decideDeviceDelete(['abc'], '').status === 400);
-t('空清单（无设备账号）404 不放行', S.decideDeviceDelete([], 'abc').status === 404);
+t('归属数据源不可用 fail-closed 503', S.decideDeviceDeleteOwned(null, 'alice', 'abc').status === 503);
+t('节点无 links 证据 503 不放行', S.decideDeviceDeleteOwned(docs, 'alice', 'nolinks').status === 503);
+t('节点不存在于归属源 503 不放行', S.decideDeviceDeleteOwned(docs, 'alice', 'xyz').status === 503);
+t('空 nodeid 400', S.decideDeviceDeleteOwned(docs, 'alice', '').status === 400);
 
 const serverSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 t('端点 POST /api/device/delete 已注册', serverSrc.includes("p === '/api/device/delete'"));
