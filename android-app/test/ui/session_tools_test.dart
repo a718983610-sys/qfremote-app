@@ -263,4 +263,106 @@ void main() {
     expect(_ball, findsOneWidget);
     expect(f.events, isEmpty);
   });
+
+  testWidgets('退出确认：按下后已收起，重绘前松手不能提交旧动作', (t) async {
+    final f = _Fixture();
+    await f.mount(t);
+    await _press(t, _ball);
+    await _press(t, find.text('退出会话'));
+    final leave = find.text('退出并返回设备');
+    final touch = await t.startGesture(t.getCenter(leave));
+    f.key.currentState!.dismiss();
+    // 不 pump：原按钮仍在旧帧，模拟系统打断与抬手相邻到达。
+    await touch.up();
+    await t.pumpAndSettle();
+    expect(f.events, isEmpty);
+    expect(_ball, findsOneWidget);
+  });
+
+  testWidgets('同帧重复点击退出确认，只准结束一次', (t) async {
+    final f = _Fixture();
+    await f.mount(t);
+    await _press(t, _ball);
+    await _press(t, find.text('退出会话'));
+    final leave = find.text('退出并返回设备');
+    await t.tap(leave);
+    await t.tap(leave);
+    await t.pumpAndSettle();
+    expect(f.events, ['leave']);
+  });
+
+  testWidgets('失焦后取消未决操作，恢复时只接收新手势', (t) async {
+    final f = _Fixture();
+    await f.mount(t);
+    await _press(t, _ball);
+    await _press(t, find.text('退出会话'));
+    final touch = await t.startGesture(t.getCenter(find.text('退出并返回设备')));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await touch.up();
+    await t.pumpAndSettle();
+    expect(f.events, isEmpty);
+    expect(_ball, findsOneWidget);
+    await _press(t, _ball);
+    await _press(t, find.text('退出会话'));
+    await _press(t, find.text('退出并返回设备'));
+    expect(f.events, ['leave']);
+  });
+
+  testWidgets('工具球按住时失焦，回前台松开不展开旧面板', (t) async {
+    final f = _Fixture();
+    await f.mount(t);
+    final touch = await t.startGesture(t.getCenter(_ball));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await touch.up();
+    await t.pumpAndSettle();
+    expect(_ball, findsOneWidget);
+    expect(find.text('退出会话'), findsNothing);
+    expect(f.events, isEmpty);
+    await _press(t, _ball);
+    expect(find.text('退出会话'), findsOneWidget);
+  });
+
+  testWidgets('小屏 2 倍字号：退出确认可读、可取消、保持会话', (t) async {
+    final f = _Fixture();
+    await f.mount(t, size: const Size(280, 360), scale: 2, reduced: true);
+    await _press(t, _ball);
+    await _press(t, find.text('退出会话'));
+    final title = find.text('退出当前会话？');
+    expect(MediaQuery.textScalerOf(t.element(title)).scale(16), 32);
+    final cancel = find.byTooltip('取消退出');
+    expect(cancel, findsOneWidget);
+    expect(t.getSize(cancel), const Size.square(48));
+    expect(t.getRect(title).overlaps(t.getRect(cancel)), isFalse);
+    expect(t.getRect(cancel).right, lessThanOrEqualTo(280 - 20 - 8));
+    await _press(t, cancel);
+    expect(_ball, findsOneWidget);
+    expect(f.events, isEmpty);
+    await _press(t, _ball);
+    await _press(t, find.text('退出会话'));
+    final keep = find.text('继续会话');
+    final row = find.ancestor(of: keep, matching: find.byType(InkWell)).first;
+    expect(t.getSize(row).height, greaterThanOrEqualTo(48));
+    await _press(t, keep);
+    expect(f.events, isEmpty);
+    expect(_ball, findsOneWidget);
+  });
+
+  testWidgets('收起后同帧失焦：恢复时旧的焦点回调不能抢焦', (t) async {
+    final f = _Fixture();
+    await f.mount(t);
+    await _press(t, _ball);
+    await t.tap(find.byTooltip('关闭会话工具'));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(_ball, findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      isNot('session tools'),
+    );
+    expect(f.events, isEmpty);
+  });
 }

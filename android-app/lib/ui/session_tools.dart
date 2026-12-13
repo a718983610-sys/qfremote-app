@@ -39,7 +39,8 @@ class QfSessionTools extends StatefulWidget {
 
 enum _Panel { closed, tools, leave }
 
-class QfSessionToolsState extends State<QfSessionTools> {
+class QfSessionToolsState extends State<QfSessionTools>
+    with WidgetsBindingObserver {
   static const _target = kMinInteractiveDimension;
   _Panel _panel = _Panel.closed;
   late bool _right = widget.initialDock.right;
@@ -48,21 +49,54 @@ class QfSessionToolsState extends State<QfSessionTools> {
   final _trigger = FocusNode(debugLabel: 'session tools');
   final _close = FocusNode(debugLabel: 'close session tools');
 
+  // 收起到下一次重绘前，旧 InkWell 仍能收到抬手或第二次点击。
+  // 先同步作废旧面板的回调，再用新的 key 丢弃尚未结束的手势识别器。
+  int _inputEpoch = 0;
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    binding.addObserver(this);
+    final state = binding.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (!mounted || _foreground == foreground) return;
+    _foreground = foreground;
+    dismiss();
+  }
+
+  bool _current(int epoch) => mounted && _foreground && epoch == _inputEpoch;
+
+  VoidCallback _guard(VoidCallback action) {
+    final epoch = _inputEpoch;
+    return () {
+      if (_current(epoch)) action();
+    };
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _trigger.dispose();
     _close.dispose();
     super.dispose();
   }
 
   void _show(_Panel next, {bool restore = true}) {
+    final epoch = ++_inputEpoch;
     setState(() {
       _drag = null;
       _panel = next;
     });
     if (!restore || widget.onHideKeyboard != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _panel != next) return;
+      if (!_current(epoch) || _panel != next) return;
       if (next == _Panel.closed) {
         _trigger.requestFocus();
       } else {
@@ -72,13 +106,15 @@ class QfSessionToolsState extends State<QfSessionTools> {
   }
 
   void dismiss() {
-    if (_panel != _Panel.closed || _drag != null) {
-      _show(_Panel.closed, restore: false);
-    }
+    // 即使当前是收起的工具球，也可能已经按下而尚未触发 onPressed。
+    _show(_Panel.closed, restore: false);
+    if (_trigger.hasFocus) _trigger.unfocus();
+    if (_close.hasFocus) _close.unfocus();
   }
 
   /// 系统返回只执行一个本地动作，永远不会直接结束已打开的会话。
   bool handleBack() {
+    if (!_foreground) return true;
     if (_panel != _Panel.closed) {
       _show(_Panel.closed);
     } else if (widget.onHideKeyboard != null) {
@@ -98,18 +134,20 @@ class QfSessionToolsState extends State<QfSessionTools> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_foreground) return const SizedBox.shrink();
     final gestures = MediaQuery.systemGestureInsetsOf(context);
     final safe = MediaQuery.paddingOf(context);
     // 外壳 SafeArea 已消耗部分系统边距。使用局部尺寸，IME 由 Scaffold
     // adjustResize 扣除一次，不能再减 viewInsets.bottom。
     return Stack(
+      key: ValueKey(_inputEpoch),
       fit: StackFit.expand,
       children: [
         if (_panel != _Panel.closed)
           ModalBarrier(
             color: widget.palette.scrim,
             semanticsLabel: '收起会话工具',
-            onDismiss: () => _show(_Panel.closed),
+            onDismiss: _guard(() => _show(_Panel.closed)),
           ),
         Padding(
           padding: EdgeInsets.fromLTRB(
@@ -141,9 +179,10 @@ class QfSessionToolsState extends State<QfSessionTools> {
     final p = widget.palette;
     final anchor = Offset(_right ? 1 : 0, _fraction);
     final point = _drag ?? anchor;
+    final epoch = _inputEpoch;
     void finish() {
       final value = _drag;
-      if (value == null) return;
+      if (!_current(epoch) || value == null) return;
       setState(() {
         _right = value.dx >= .5;
         _fraction = value.dy;
@@ -160,10 +199,12 @@ class QfSessionToolsState extends State<QfSessionTools> {
       curve: Curves.easeOutCubic,
       child: GestureDetector(
         excludeFromSemantics: true,
-        onPanStart: (_) => setState(() => _drag = anchor),
+        onPanStart: (_) {
+          if (_current(epoch)) setState(() => _drag = anchor);
+        },
         onPanUpdate: (event) {
           final old = _drag;
-          if (old == null) return;
+          if (!_current(epoch) || old == null) return;
           setState(() {
             _drag = Offset(
               travel.dx == 0
@@ -175,11 +216,11 @@ class QfSessionToolsState extends State<QfSessionTools> {
             );
           });
         },
-        onPanCancel: () => setState(() => _drag = null),
+        onPanCancel: _guard(() => setState(() => _drag = null)),
         onPanEnd: (_) => finish(),
         child: Material(
           color: p.surface0,
-          elevation: 3,
+          elevation: p.isDark ? 0 : 3,
           shadowColor: p.scrim,
           shape: CircleBorder(side: BorderSide(color: p.lineStrong)),
           child: SizedBox.square(
@@ -189,7 +230,7 @@ class QfSessionToolsState extends State<QfSessionTools> {
               child: IconButton(
                 tooltip: '会话工具',
                 focusNode: _trigger,
-                onPressed: () => _show(_Panel.tools),
+                onPressed: _guard(() => _show(_Panel.tools)),
                 icon: Icon(Icons.tune_rounded, color: p.textPrimary),
               ),
             ),
@@ -203,7 +244,7 @@ class QfSessionToolsState extends State<QfSessionTools> {
     final p = widget.palette;
     final leaving = _panel == _Panel.leave;
     final title = leaving ? '退出当前会话？' : '会话工具';
-    void close() => _show(_Panel.closed);
+    final close = _guard(() => _show(_Panel.closed));
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): close},
       child: FocusScope(
@@ -240,11 +281,17 @@ class QfSessionToolsState extends State<QfSessionTools> {
                             ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: '关闭会话工具',
-                          focusNode: _close,
-                          onPressed: close,
-                          icon: const Icon(Icons.close_rounded),
+                        SizedBox.square(
+                          dimension: _target,
+                          child: IconButton(
+                            tooltip: leaving ? '取消退出' : '关闭会话工具',
+                            focusNode: _close,
+                            onPressed: close,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              color: p.textPrimary,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -256,7 +303,16 @@ class QfSessionToolsState extends State<QfSessionTools> {
                           style: QfType.body14(p.textSecondary),
                         ),
                       ),
-                      _action(Icons.arrow_back_rounded, '继续会话', close),
+                      // 安全选择保持中性色，和下方破坏性动作拉开间距。
+                      Ink(
+                        decoration: BoxDecoration(
+                          color: p.surface1,
+                          borderRadius: BorderRadius.circular(QfRadius.md),
+                          border: Border.all(color: p.lineDefault),
+                        ),
+                        child: _action(Icons.arrow_back_rounded, '继续会话', close),
+                      ),
+                      const SizedBox(height: QfSpacing.sm),
                       _action(
                         Icons.logout_rounded,
                         '退出并返回设备',
@@ -320,7 +376,7 @@ class QfSessionToolsState extends State<QfSessionTools> {
     return Semantics(
       button: true,
       child: InkWell(
-        onTap: press,
+        onTap: _guard(press),
         borderRadius: BorderRadius.circular(QfRadius.md),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: _target),

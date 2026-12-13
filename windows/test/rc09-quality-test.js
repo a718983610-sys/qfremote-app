@@ -204,9 +204,13 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     ok('F1_ack-network-fail_pending-kept', r.executed && r.executed.ack && r.executed.ack.kind === 'network' && client.getUiState().pendingAck !== null);
     // 超时（mustAckByMs = 决策时刻 + 5000）：只记日志、不重发。
     const ackTimerId = t.timers.length - 1;
+    ok('F6_local_timer_respects_inclusive_deadline', t.timers[ackTimerId].ms === 5001);
     clock.add(6000);
     t.fire(ackTimerId);
     ok('F2_ack-timeout_logged-no-resend', logs.some((l) => l.indexOf('quality.ack-timeout') >= 0) && ackCalls === 1 && client.getUiState().pendingAck === null);
+    let staleTimerIgnored = true;
+    try { t.timers[ackTimerId].fn(); } catch (_) { staleTimerIgnored = false; }
+    ok('F7_stale_timer_is_harmless', staleTimerIgnored && logs.filter((l) => l.indexOf('quality.ack-timeout') >= 0).length === 1);
     // UNKNOWN_DECISION：同一 id 不再重试。
     const client2 = qualityMod.createQualityClient({ request: srv.request, baseUrl: 'https://app.qfremote.top', sessionId: 'sess-0123456789abcdef', initialTier: 'balanced', log: () => {}, nowMs: clock.now });
     const a1 = await client2.sendAck('qd_999');
@@ -214,6 +218,23 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     const a2 = await client2.sendAck('qd_999');
     const ackCountAfter = srv.calls.filter((c) => c.url.indexOf('/ack') >= 0).length;
     ok('F3_unknown-decision_no-retry', a1.ok === false && a1.code === 'UNKNOWN_DECISION' && a2.ok === false && ackCountAfter === ackCountBefore);
+
+    let lateCalls = 0;
+    const delayedAck = async (method, url, body) => {
+      if (url.endsWith('/ack')) { lateCalls++; return { status: 200, json: { ok: false, code: 'ACK_EXPIRED' } }; }
+      return srv.request(method, url, body);
+    };
+    const client3 = qualityMod.createQualityClient({
+      request: delayedAck, baseUrl: 'https://fixture.invalid', sessionId: 'sess-0123456789abcde3',
+      initialTier: 'clear', nowMs: clock.now, timer: makeTimer().timer,
+    });
+    await client3.submitProbe(severeProbe());
+    clock.add(1000);
+    const late = await client3.submitProbe(severeProbe());
+    ok('F4_expired-ack_is-terminal-not-applied-proof', late.executed && late.executed.ack &&
+      late.executed.ack.ok === false && late.executed.ack.code === 'ACK_EXPIRED' && client3.getUiState().pendingAck === null);
+    await client3.sendAck(late.decision.decisionId);
+    ok('F5_expired-ack_no-retry', lateCalls === 1);
   }
 
   // ---------- G. 手动升档 ----------

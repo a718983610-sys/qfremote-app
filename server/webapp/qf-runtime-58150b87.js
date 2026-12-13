@@ -1814,9 +1814,22 @@ function QFQualityProbe(opts) {
   const collect = typeof o.collect === 'function' ? o.collect : function () { return null; };
   const onTierChange = typeof o.onTierChange === 'function' ? o.onTierChange : function () {};
   const onBackpressure = typeof o.onBackpressure === 'function' ? o.onBackpressure : function () {};
+  // A running loop or its seed tier is not a confirmed policy. Bound display
+  // evidence to two slowest (hidden-page) intervals, measured from dispatch.
+  const policyTTL = 10000;
+  let policyUntil = 0, expiry = null, sequence = 0, settled = 0, generation = 0;
+  function publishPolicy(until, pressure) {
+    if (expiry !== null) sched.clearTimeout(expiry);
+    policyUntil = until;
+    probe.policyPressure = pressure || null;
+    expiry = until ? sched.setTimeout(() => publishPolicy(0), Math.max(0, until - sched.now())) : null;
+    try { if (o.onPolicyStatus) o.onPolicyStatus(); } catch (e) {}
+  }
   const idr = o.idr || null; // QFIdrRequester：needsIdr 时发 reason=quality-change
   const probe = {
     sessionId: o.sessionId || '', tier: QF_QUALITY_DEFAULT_TIER,
+    policyPressure: null,
+    policyFresh() { return probe.running && policyUntil > sched.now(); },
     timer: null, running: false, hidden: false,
     lastProbeAt: 0, lastBadAt: 0, tierChangedAt: 0,
     pendingAck: null, // { decisionId, mustAckByMs }：须先发掉旧 ACK，不得堆积
@@ -1861,6 +1874,11 @@ function QFQualityProbe(opts) {
     },
     stop() {
       probe.running = false;
+      probe.pendingAck?.cancel?.();
+      probe.pendingAck = null;
+      generation++;
+      settled = ++sequence;
+      publishPolicy(0);
       if (probe.timer) { sched.clearTimeout(probe.timer); probe.timer = null; }
       if (probe._visFn && typeof document !== 'undefined' && document.removeEventListener) {
         try { document.removeEventListener('visibilitychange', probe._visFn); } catch (e) {}
@@ -1874,6 +1892,11 @@ function QFQualityProbe(opts) {
      * probe-incomplete（样本不入库），客户端不伪造数值。 */
     async sendOnce() {
       if (!fetchFn || !probe.sessionId) return null;
+      const ticket = ++sequence;
+      const reject = code => {
+        if (ticket > settled) { settled = ticket; publishPolicy(0); }
+        return { ok: false, code };
+      };
       const sample = collect() || {};
       // 客户端侧先校验值域（规范 §6.5：不得依赖服务端清洗）。
       const body = { sessionId: probe.sessionId, tier: probe.tier, probe: {} };
@@ -1908,61 +1931,90 @@ function QFQualityProbe(opts) {
           body: JSON.stringify(body),
         });
       } catch (e) {
+        if (ticket < settled) return null;
         probe._window.push({ at: sched.now(), ok: false });
-        return { ok: false, code: 'NETWORK_ERROR' };
+        return reject('NETWORK_ERROR');
       }
+      if (ticket < settled) return null;
       const dt = sched.now() - t0; // 本次探针往返实测，供下次探针的 rttMs/jitterMs 用
       probe._lastRttMs = dt;
       probe._rtts = (probe._rtts || []).concat([dt]).slice(-10);
       probe._window.push({ at: sched.now(), ok: !!res && res.status !== 0 });
-      if (!res) return { ok: false, code: 'NETWORK_ERROR' };
-      if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+      if (!res) return reject('NETWORK_ERROR');
+      if (res.status === 503) return reject('L5_UNAVAILABLE');
+      if (res.status !== 200) return reject('BAD_RESPONSE');
       let j = null;
-      try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
-      if (!j || typeof j !== 'object') return { ok: false, code: 'BAD_RESPONSE' };
+      try { j = await res.json(); } catch (e) { return reject('BAD_RESPONSE'); }
+      if (ticket < settled) return null;
+      if (!j || j.ok !== true || !QF_QUALITY_TIERS.includes(j.tier)) return reject((j && j.code) || 'BAD_RESPONSE');
+      if (sched.now() - t0 >= policyTTL) return reject('STALE_PROBE');
+      settled = ticket;
       if (j.backpressure && j.backpressure.level) {
         try { onBackpressure(j.backpressure.level, j.backpressure.action, j.backpressure); } catch (e) {}
       }
+      // A parallel hold response is not the pending decision's ACK.
+      if (probe.pendingAck) return j;
       const d = j.decision;
+      let confirmed = d && d.decision === null && d.reason === 'hold';
       if (d && d.decision === 'downgrade-to') {
         // 决策自带 from/to：先执行决策（from 取决策值），再以响应 tier 为准；
         // 不可在决策前用 j.tier 覆盖 probe.tier，否则 from 丢失。
-        await probe._applyDecision(d, 'downgrade');
-      } else if (typeof j.tier === 'string' && QF_QUALITY_TIER_TABLE[j.tier]) {
+        const applied = await probe._applyDecision(d, 'downgrade');
+        confirmed = applied.ok;
+      } else if (confirmed) {
         probe.tier = j.tier;
+      }
+      if (ticket === settled) {
+        confirmed = confirmed && j.tier === probe.tier && sched.now() < t0 + policyTTL;
+        publishPolicy(confirmed ? t0 + policyTTL : 0, confirmed && j.backpressure);
       }
       return j;
     },
-    /* 执行降档/升档决策（规范 §4.3）：先 hot 再 reconfig；needsIdr 时发 IDR
-     * （reason=quality-change）并清旧参考帧（由 onTierChange 回调执行）；
-     * 执行后须在 mustAckByMs 前 ACK；执行失败时不伪造 ACK、保持旧档位。
-     * 返回执行结果（R-W2）：{ ok:true } 表决策已执行；{ ok:false, code }
-     * 表决策被丢弃（PENDING_ACK/BAD_DECISION/BAD_TIER），调用方不得
-     * 把“服务端回了 ok”当成“执行成功”。 */
+    /* A client receipt confirms only the policy, never encoder application.
+     * Keep the previous display until a matching ACK, including while the
+     * response body is still pending. Do not retry an unknown decision. */
     async _applyDecision(d, kind) {
       if (!d || !d.decisionId) return { ok: false, code: 'BAD_DECISION' };
-      if (probe.pendingAck) return { ok: false, code: 'PENDING_ACK' }; // 旧决策 ACK 未发完，不堆积新决策
-      const from = (d.from && QF_QUALITY_TIER_TABLE[d.from]) ? d.from : probe.tier;
+      if (probe.pendingAck) return { ok: false, code: 'PENDING_ACK' };
+      const from = QF_QUALITY_TIERS.includes(d.from) ? d.from : probe.tier;
       const to = d.to || '';
-      if (!QF_QUALITY_TIER_TABLE[to]) return { ok: false, code: 'BAD_TIER' };
+      if (!QF_QUALITY_TIERS.includes(to)) return { ok: false, code: 'BAD_TIER' };
       const split = qfSplitTierChange(from, to);
-      probe.tier = to;
-      probe.tierChangedAt = sched.now();
-      probe.pendingAck = { decisionId: d.decisionId, mustAckByMs: d.mustAckByMs || (sched.now() + 5000) };
-      try { onTierChange(from, to, split, d); } catch (e) {}
-      if (split.needsIdr && idr) {
-        try { await idr.request(probe.sessionId, probe._agentId || '', 'quality-change'); } catch (e) {}
+      const deadline = d.mustAckByMs ?? (sched.now() + 5000);
+      if (!Number.isFinite(deadline) || deadline < sched.now()) return { ok: false, code: 'ACK_TIMEOUT' };
+      const pending = probe.pendingAck = { decisionId: d.decisionId, mustAckByMs: deadline };
+      let timer;
+      const deadlineReached = new Promise(resolve => {
+        pending.cancel = () => resolve({ ok: false, code: 'ABORTED' });
+        // The service accepts the deadline itself. Give that final millisecond
+        // to the receipt before the local watchdog reports it as unconfirmed.
+        timer = sched.setTimeout(() => resolve({ ok: false, code: 'ACK_TIMEOUT' }),
+          Math.max(0, Math.min(5000, deadline - sched.now()) + 1));
+      });
+      const receive = async () => {
+        if (split.needsIdr && idr) {
+          try { await idr.request(probe.sessionId, probe._agentId || '', 'quality-change'); } catch (e) {}
+        }
+        if (probe.pendingAck !== pending) return { ok: false, code: 'ABORTED' };
+        return probe.ack(d.decisionId);
+      };
+      try {
+        const receipt = await Promise.race([receive(), deadlineReached]);
+        if (probe.pendingAck !== pending) return { ok: false, code: 'ABORTED' };
+        if (receipt?.ok !== true || receipt.tier !== to || receipt.kind !== kind)
+          return { ok: false, code: receipt?.code || 'ACK_UNCONFIRMED' };
+        probe.tier = to;
+        probe.tierChangedAt = sched.now();
+        try { onTierChange(from, to, split, d); } catch (e) {}
+        return { ok: true, tier: to, from };
+      } finally {
+        sched.clearTimeout(timer);
+        if (probe.pendingAck === pending) probe.pendingAck = null;
       }
-      await probe.ack(d.decisionId);
-      return { ok: true, tier: to, from };
     },
-    /* ACK（规范 §4.4）：须在 mustAckByMs 前到达；UNKNOWN_DECISION 不得重试。 */
     async ack(decisionId) {
       if (!fetchFn || !probe.sessionId || !decisionId) return { ok: false, code: 'VALIDATION' };
-      if (probe.pendingAck && probe.pendingAck.mustAckByMs < sched.now()) {
-        probe.pendingAck = null; // 超时只记日志、不重发（规范 §6.4）
-        return { ok: false, code: 'ACK_TIMEOUT' };
-      }
+      if (probe.pendingAck && probe.pendingAck.mustAckByMs < sched.now()) return { ok: false, code: 'ACK_TIMEOUT' };
       let res;
       try {
         res = await fetchFn('/license/api/session/quality/ack', {
@@ -1970,21 +2022,17 @@ function QFQualityProbe(opts) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: probe.sessionId, decisionId }),
         });
-      } catch (e) {
-        // R-W14（2026-11-15）：ACK 网络失败即释放 pendingAck，否则本会话
-        // 后续全部档位决策永久被 _applyDecision 丢弃、画质自适应静默失效。
-        if (probe.pendingAck && probe.pendingAck.decisionId === decisionId) probe.pendingAck = null;
-        return { ok: false, code: 'NETWORK_ERROR' };
-      }
-      if (probe.pendingAck && probe.pendingAck.decisionId === decisionId) probe.pendingAck = null;
+      } catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
       if (!res) return { ok: false, code: 'NETWORK_ERROR' };
       if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+      if (res.status !== 200) return { ok: false, code: 'BAD_RESPONSE' };
       let j = null;
       try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
       return j || { ok: false, code: 'BAD_RESPONSE' };
     },
     /* 手动升档（规范 §4.2）：一次只升一档；拒绝码原样返回，调用方展示原因。 */
     async upgrade() {
+      const current = generation;
       if (!fetchFn || !probe.sessionId) return { ok: false, code: 'VALIDATION' };
       let res;
       try {
@@ -1996,9 +2044,11 @@ function QFQualityProbe(opts) {
       } catch (e) { return { ok: false, code: 'NETWORK_ERROR' }; }
       if (!res) return { ok: false, code: 'NETWORK_ERROR' };
       if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
+      if (res.status !== 200) return { ok: false, code: 'BAD_RESPONSE' };
       let j = null;
       try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
-      if (j && j.ok && j.decision === 'upgrade-to') {
+      if (current !== generation) return { ok: false, code: 'ABORTED' };
+      if (j && j.ok === true && j.decision === 'upgrade-to') {
         // R-W2（2026-11-15）：决策未真正执行时不得回 ok:true——调用方凭 ok
         // 弹“已提升画质”；执行被丢弃时回明确复合状态，不伪造成功。
         const applied = await probe._applyDecision(j, 'upgrade');

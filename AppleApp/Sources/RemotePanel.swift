@@ -134,9 +134,9 @@ private struct RemoteSessionPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @ScaledMetric(relativeTo: .body) private var barGlyphSize: CGFloat = 19
+    @AccessibilityFocusState private var recoveryFocused: Bool
     @State private var display = SessionDisplayState()
-    @State private var keyboardVisible = false
-    @State private var keyboardDismissals = 0
 
     @MainActor private var credential: ShortCredential? { account.coordinator.currentCredential() }
 
@@ -151,10 +151,14 @@ private struct RemoteSessionPage: View {
                     if side { sideRail }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if !side && !display.isImmersive { toolbar }
+                    if !side && !display.isImmersive {
+                        toolbar(display.toolbarLayout(width: Double(pane.size.width),
+                                                      height: Double(pane.size.height),
+                                                      accessibilitySize: dynamicTypeSize.isAccessibilitySize))
+                    }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if display.isImmersive { restoreButton }
+                    if display.isImmersive { immersiveTools }
                 }
         }
         .background(Color.black.ignoresSafeArea())
@@ -170,16 +174,18 @@ private struct RemoteSessionPage: View {
             }
             if !Task.isCancelled && credential?.isUsable(at: Date()) != true { dismiss() }
         }
+        .onAppear { display.setSceneActive(scenePhase == .active) }
         .onChange(of: scenePhase) { phase in
+            display.setSceneActive(phase == .active)
             if phase == .active && (account.account == nil || credential?.isUsable(at: Date()) != true) {
                 dismiss()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            keyboardVisible = true
+            display.keyboardChanged(visible: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            keyboardVisible = false
+            display.keyboardChanged(visible: false)
         }
         .interactiveDismissDisabled()
         .accessibilityAction(.escape) {
@@ -193,20 +199,17 @@ private struct RemoteSessionPage: View {
            let credential, credential.isUsable(at: Date()) {
             // This is the only web surface. Rotation and toolbar changes merely resize it.
             RemoteWebView(url: url, cookieHeader: credential.bearer, reloadToken: display.reloadToken,
-                          keyboardDismissals: keyboardDismissals,
+                          keyboardDismissals: display.keyboardDismissals,
+                          acceptsLocalInput: display.acceptsLocalInput,
                           onLoaded: { display.didLoadPage() },
                           onError: { display.didFail($0) })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(!showingError)
-                .accessibilityHidden(showingError)
+                .allowsHitTesting(display.acceptsLocalInput)
+                .accessibilityHidden(!display.acceptsLocalInput)
                 .overlay {
                     switch display.phase {
                     case .loading:
-                        ProgressView("正在加载会话页面…")
-                            .padding()
-                            .background(Color(uiColor: .systemBackground),
-                                        in: RoundedRectangle(cornerRadius: 12))
-                            .allowsHitTesting(false)
+                        SessionLoadingCover(attempt: display.reloadToken) { dismiss() }
                     case .failure(let message):
                         issue(message, canRetry: true)
                     case .pageLoaded:
@@ -230,15 +233,17 @@ private struct RemoteSessionPage: View {
         }
     }
 
-    @ViewBuilder private var controls: some View {
-        if keyboardVisible {
-            Button { keyboardDismissals += 1 } label: {
-                Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("remote.hideKeyboard")
+    private var hideKeyboardButton: some View {
+        Button { display.dismissLocalKeyboard() } label: {
+            Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("remote.hideKeyboard")
+    }
+
+    @ViewBuilder private var controls: some View {
+        if display.keyboardVisible { hideKeyboardButton }
         if !showingError {
             Button(action: toggleImmersion) {
                 Label("进入全屏", systemImage: "arrow.up.left.and.arrow.down.right")
@@ -254,6 +259,7 @@ private struct RemoteSessionPage: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("断开并返回设备列表")
+        .accessibilityValue(Text(device.name))
         .accessibilityHint("只关闭本页会话，不影响远端设备。")
         .accessibilityIdentifier("remote.disconnect")
     }
@@ -277,35 +283,70 @@ private struct RemoteSessionPage: View {
         .overlay(alignment: .trailing) { Divider().allowsHitTesting(false) }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            Text(device.name)
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            controls.labelStyle(.iconOnly).font(.system(size: 20, weight: .medium))
+    private var toolbarTitle: some View {
+        Text(device.name)
+            .font(.headline)
+            .truncationMode(.middle)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var toolbarActions: some View {
+        HStack(spacing: 4) { controls }
+            .labelStyle(.iconOnly)
+            .font(.system(size: min(25, max(18, barGlyphSize)), weight: .medium))
+            .fixedSize()
+            .layoutPriority(1)
+    }
+
+    private func toolbar(_ layout: SessionDisplayState.ToolbarLayout) -> some View {
+        Group {
+            switch layout {
+            case .inline:
+                HStack(spacing: 8) {
+                    toolbarTitle.lineLimit(1)
+                    Spacer(minLength: 0)
+                    toolbarActions
+                }
+            case .stacked:
+                VStack(alignment: .leading, spacing: 4) {
+                    toolbarTitle.lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    toolbarActions.frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.top, 8)
+            case .actionsOnly:
+                ViewThatFits(in: .horizontal) {
+                    toolbarActions
+                    ScrollView(.horizontal) { toolbarActions }.frame(height: 44)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .background(Color(uiColor: .systemBackground))
         .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
     }
 
-    private var restoreButton: some View {
-        Button(action: toggleImmersion) {
-            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Color.black.opacity(0.78), in: Circle())
-                .contentShape(Rectangle())
+    private var immersiveTools: some View {
+        HStack(spacing: 6) {
+            if display.keyboardVisible {
+                hideKeyboardButton
+                    .labelStyle(.iconOnly)
+                    .background(Color.black.opacity(0.78), in: Circle())
+            }
+            Button(action: toggleImmersion) {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .frame(width: 44, height: 44)
+                    .background(Color.black.opacity(0.78), in: Circle())
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("退出全屏")
+            .accessibilityHint("恢复会话工具栏，不会断开。")
+            .accessibilityIdentifier("remote.leaveImmersive")
         }
+        .font(.system(size: min(25, max(18, barGlyphSize)), weight: .medium))
+        .foregroundStyle(.white)
         .buttonStyle(.plain)
-        .accessibilityLabel("退出全屏")
-        .accessibilityHint("恢复会话工具栏，不会断开。")
-        .accessibilityIdentifier("remote.leaveImmersive")
         .padding(6)
     }
 
@@ -314,17 +355,31 @@ private struct RemoteSessionPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Label("会话页面不可用", systemImage: "exclamationmark.circle")
-                    .font(.headline).accessibilityAddTraits(.isHeader)
-                Text(message).fixedSize(horizontal: false, vertical: true)
-                if canRetry {
-                    Button("重试加载") { display.retry() }
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($recoveryFocused)
+                Text(message)
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                PanelActions {
+                    if canRetry {
+                        Button { display.retry() } label: {
+                            Label("重试加载", systemImage: "arrow.clockwise")
+                                .fontWeight(.semibold)
+                        }
                         .accessibilityIdentifier("remote.retry")
+                    }
+                    Button { dismiss() } label: {
+                        Label("返回设备列表", systemImage: "chevron.backward")
+                    }
                 }
-                Button("返回设备列表") { dismiss() }
+                .panelButtonStyle()
             }
-            .panelButtonStyle()
             .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .onAppear { recoveryFocused = true }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground))
@@ -338,6 +393,7 @@ private struct RemoteWebView: UIViewRepresentable {
     let cookieHeader: String
     let reloadToken: Int
     let keyboardDismissals: Int
+    let acceptsLocalInput: Bool
     let onLoaded: () -> Void
     let onError: (String) -> Void
 
@@ -356,6 +412,7 @@ private struct RemoteWebView: UIViewRepresentable {
         config.websiteDataStore = .nonPersistent()
         config.allowsInlineMediaPlayback = true
         let webView = WKWebView(frame: .zero, configuration: config)
+        webView.isUserInteractionEnabled = acceptsLocalInput
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = false
         webView.scrollView.isScrollEnabled = false
@@ -370,6 +427,7 @@ private struct RemoteWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onLoaded = onLoaded
         context.coordinator.onError = onError
+        webView.isUserInteractionEnabled = acceptsLocalInput
         if context.coordinator.lastKeyboardDismissals != keyboardDismissals {
             context.coordinator.lastKeyboardDismissals = keyboardDismissals
             webView.endEditing(true)
@@ -487,5 +545,57 @@ private struct RemoteWebView: UIViewRepresentable {
             if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
             onError("远控画面加载失败：\(error.localizedDescription)。请重试；仍失败请检查网络或重新登录。")
         }
+    }
+}
+
+/// Cover the entire existing document during a load, including a retry. A spinner
+/// alone can leave the previous page visible and looking like a current frame.
+private struct SessionLoadingCover: View {
+    let attempt: Int
+    let goBack: () -> Void
+    @Environment(\.scenePhase) private var scene
+    @State private var feedback = SessionLoadingFeedback()
+
+    private struct Watch: Equatable { let attempt: Int; let active: Bool }
+
+    var body: some View {
+        let watch = Watch(attempt: attempt, active: scene == .active)
+        GeometryReader { pane in
+            ScrollView {
+                VStack(spacing: 14) {
+                    ProgressView().accessibilityHidden(true)
+                    Text("正在加载会话页面…")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    if feedback.showsHint && watch.active {
+                        Text("页面加载时间较长。你可以继续等待，或返回设备列表。")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("remote.loading.hint")
+                    }
+                    Button(action: goBack) {
+                        Label("返回设备列表", systemImage: "chevron.backward")
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("remote.loading.return")
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity, minHeight: max(0, pane.size.height - 32))
+                .padding(16)
+            }
+        }
+        .background(Color(uiColor: .systemBackground))
+        .contentShape(Rectangle())
+        .task(id: watch) {
+            guard let ticket = feedback.begin(active: watch.active) else { return }
+            do { try await Task.sleep(for: SessionLoadingFeedback.hintDelay) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            feedback.didWait(ticket)
+        }
+        .onDisappear { _ = feedback.begin(active: false) }
     }
 }

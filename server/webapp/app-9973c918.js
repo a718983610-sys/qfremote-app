@@ -1224,6 +1224,7 @@ async function sessSelectRelay(view, gen0) {
  * 各服务失败只影响本功能，不阻断会话；服务端端点未实现时（503）服务返回
  * 码，调用方不伪造成功。 */
 function sessStartL5Clients(view) {
+  sessStopQuality();
   const agentId = bareNodeId(Sess.nodeid || '');
   const sessionId = Sess.resumeId || (Sess.resumeId = qfNewSessionId());
   // RC-03：IDR 请求器＋新观看端 join（绑定后 10s 宽限内发，利用免令牌桶机会）。
@@ -1247,22 +1248,22 @@ function sessStartL5Clients(view) {
         const q = (Sess.fecCtl && Sess.fecCtl.blocks) ? Sess.fecCtl.blocks.size : 0;
         return { pendingFrames: q };
       },
+      onPolicyStatus: () => {
+        if (quality === Sess.qualityCtl && Sess.active && Sess.refreshQuality) Sess.refreshQuality();
+      },
       onTierChange: (from, to, split, decision) => {
         if (quality !== Sess.qualityCtl || !Sess.active) return;
-        try { setQualityTierUI(to); } catch (e) {}
         try { if (Sess.fecCtl) Sess.fecCtl.resetOnKeyframe(); } catch (e) {} // 清旧参考帧
         try { if (Sess.recCtl) Sess.recCtl.sendEvent({ type: 'quality-change', at: Date.now(), from, to }); } catch (e) {}
         if (decision && decision.decision === 'downgrade-to' &&
             QF_QUALITY_TIERS.includes(to) && QF_QUALITY_TIERS.indexOf(to) < QF_QUALITY_TIERS.indexOf(from))
-          toast('网络状态变化，画质策略已下调。', 'warn');
+          toast('已收到降档策略，实际清晰度以画面为准。', 'warn');
       },
-      onBackpressure: (level, action) => {
+      onBackpressure: level => {
         if (quality !== Sess.qualityCtl || !Sess.active) return;
         // 背压执行（QF-QUALITY-1 §5）：L1 降帧率 / L2 降分辨率码率的编码器侧
         // 动作在网页端无法直接执行（画面在 iframe 内）——只记级别、更新画质
         // 行状态，不擅自降档；L3 丢弃到关键帧：清本地参考帧＋受控 IDR。
-        Sess.backpressureLevel = level || '';
-        try { setQualityBpUI(level, action); } catch (e) {}
         if (level === 'L3') {
           try { if (Sess.fecCtl) Sess.fecCtl.resetOnKeyframe(); } catch (e) {}
           try { if (Sess.idrCtl && agentId) Sess.idrCtl.request(sessionId, agentId, 'loss'); } catch (e) {}
@@ -1279,27 +1280,34 @@ function sessStartL5Clients(view) {
     Sess.recCtl.start(agentId, '', (Sess.qualityCtl && Sess.qualityCtl.tier) || 'balanced', sessionId).catch(() => {});
   } catch (e) {}
 }
-function sessStopL5Clients() {
-  try { if (Sess.qualityCtl) Sess.qualityCtl.stop(); } catch (e) {}
+function sessStopQuality() {
+  const ctl = Sess.qualityCtl;
   Sess.qualityCtl = null;
+  try { if (ctl) ctl.stop(); } catch (e) {}
+  Sess.backpressureLevel = '';
   if (Sess.refreshQuality) Sess.refreshQuality();
+}
+function sessStopL5Clients() {
+  sessStopQuality();
   try { if (Sess.recCtl && Sess.recCtl.state === 'recording') Sess.recCtl.end().catch(() => {}); } catch (e) {}
   Sess.recCtl = null;
   try { if (Sess.fecCtl) Sess.fecCtl.stop(); } catch (e) {}
   Sess.fecCtl = null;
   Sess.idrCtl = null;
   Sess.relayId = '';
-  Sess.backpressureLevel = '';
 }
 /* 画质设定行更新（设置抽屉内）：当前档位名＋背压级别。 */
 function setQualityTierUI(tier) {
   const el = document.getElementById('qfQualityTier');
-  if (el) el.textContent = QF_QUALITY_TIERS.includes(tier) ?
+  const text = QF_QUALITY_TIERS.includes(tier) ?
     ('策略档位：' + t('quality.tier.' + tier)) : '暂无可确认的画质策略';
+  if (el && el.textContent !== text) el.textContent = text;
 }
 function setQualityBpUI(level, action) {
   const el = document.getElementById('qfQualityBp');
-  if (el) el.textContent = level ? (' · 网络压力 ' + level + (action ? ' · 建议：' + action : '')) : '';
+  const suggestion = { 'reduce-fps':'降低帧率', 'reduce-resolution-bitrate':'降低分辨率和码率', 'drop-to-keyframe':'等待关键帧' }[action];
+  const text = level ? (' · 网络压力 ' + level + (suggestion ? ' · 建议：' + suggestion : '')) : '';
+  if (el && el.textContent !== text) el.textContent = text;
 }
 
 /* ---------- presence 预检与阶段文案（W-01/W-02/W-12 共用） ---------- */
@@ -1611,9 +1619,11 @@ function saveSessionPreference(key, on) {
 }
 /* RC13: the presence of a bridge is not an acknowledgement. No guessed
    selectors, synthetic clicks, new commands or automatic preference replay. */
-function capBridgeLive() {
-  try { return typeof Sess.frame?.contentWindow?.QFCap === 'function'; }
-  catch (e) { return false; }
+function capBridge() {
+  try {
+    const bridge = Sess.frame?.contentWindow?.QFCap;
+    return typeof bridge === 'function' ? bridge : null;
+  } catch (e) { return null; }
 }
 function sessApplyCap(key, on) {
   const outcome = r => r === true ? 'applied' : r === false ? 'failed' : 'unconfirmed';
@@ -1633,35 +1643,45 @@ function wireCapSettings(root) {
   const controls = Array.from(root.querySelectorAll('[data-cap]'));
   const heading = root.querySelector('#qfCapHeading');
   const requests = new Map();
-  let frame, nav, live;
+  let frame, nav, bridge, blocked, revision = 0;
   function paint(o, label, confirmed) {
     const chip = o.parentElement.querySelector('.sv-opt__s');
     chip.textContent = label;
     chip.classList.toggle('sv-opt__s--ok', !!confirmed);
   }
   function refresh(force) {
-    const available = capBridgeLive();
-    if (!force && frame === Sess.frame && nav === QF_PRE.navGen && live === available) return;
-    frame = Sess.frame; nav = QF_PRE.navGen; live = available;
-    heading.textContent = live ? '会话能力（以逐项回执为准）' : '会话能力（未接入，仅记录偏好）';
+    const current = capBridge();
+    const waiting = !!current && (Sess.state !== 'connected' || Sess.sm?.state !== 'HEALTHY');
+    if (!force && frame === Sess.frame && nav === QF_PRE.navGen && bridge === current && blocked === waiting) return;
+    // A bridge can be replaced without navigating its iframe. No receipt or
+    // previous applied state survives that change or a readiness gap.
+    revision++;
+    frame = Sess.frame; nav = QF_PRE.navGen; bridge = current; blocked = waiting;
+    heading.textContent = blocked ? '会话能力（连接未就绪，不发送设置）' :
+      bridge ? '会话能力（以逐项回执为准）' : '会话能力（未接入，仅记录偏好）';
     const prefs = sessCaps();
     for (const o of controls) {
       const saved = prefs[o.dataset.cap];
       clearTimeout(requests.get(o));
       requests.delete(o);
-      o.disabled = false;
+      o.disabled = blocked;
       o.removeAttribute('aria-busy');
       o.setAttribute('aria-checked', String(saved === true));
-      paint(o, capStatus(live, typeof saved === 'boolean'));
+      paint(o, blocked ? '连接未就绪' : capStatus(bridge, typeof saved === 'boolean'));
     }
   }
   refresh(true);
   for (const o of controls) o.onclick = () => {
     if (root !== Sess.root || !Sess.active || requests.has(o)) return;
     refresh(false);
+    if (blocked) return;
+    const issued = revision;
     const key = o.dataset.cap, on = o.getAttribute('aria-checked') !== 'true';
     const applied = sessApplyCap(key, on);
     const complete = result => {
+      if (root !== Sess.root || !Sess.active || !o.isConnected) return;
+      refresh(false);
+      if (revision !== issued) return;
       if (result === 'applied') {
         o.setAttribute('aria-checked', String(on));
         paint(o, on ? '已开启' : '已关闭', on);
@@ -1686,10 +1706,6 @@ function wireCapSettings(root) {
       if (root !== Sess.root || !Sess.active || !o.isConnected) return;
       o.disabled = false;
       o.removeAttribute('aria-busy');
-      if (frame !== Sess.frame || nav !== QF_PRE.navGen || live !== capBridgeLive()) {
-        refresh(true);
-        return;
-      }
       complete(result);
     };
     const timer = setTimeout(() => settle('unconfirmed'), 8000);
@@ -2195,12 +2211,14 @@ function updateSessionReadiness(view, probe, available, now) {
   const sample = Sess.sm && Sess.sm.observe(probe, { inputReady: available }, now);
   if (sample && sample.healthy) setBadge(view, '', '会话已连接');
   else setBadge(view, 'retry', probe === 'connected' && !available ? '输入待确认' : '画面确认中');
+  if (Sess.refreshQuality) Sess.refreshQuality();
 }
 function setBadge(view, kind, txt) {
+  if (Sess.capUI) Sess.capUI.refresh(false);
   const b = $('#qfBadge', view); if (!b) return;
   b.className = 'sv-badge' + (kind ? ' sv-badge--' + kind : '');
   b.title = txt === '会话已连接' ? '会话信号已确认，连接质量未知，实际画面和输入效果仍需核实。' : txt;
-  const t = $('#qfBadgeTxt', view); if (t) t.textContent = txt;
+  const t = $('#qfBadgeTxt', view); if (t && t.textContent !== txt) t.textContent = txt;
 }
 function setConnected(view) {
   Sess.state = 'connected'; sessAttempt('connected'); Sess.lastConnectedProbeAt = performance.now();
@@ -2238,6 +2256,7 @@ function setConnected(view) {
 function setLost(view) {
   if (Sess.state !== 'lost') { Sess.lostSince = performance.now(); Sess.reconnectN = 0; Sess.lastLostTry = 0; }
   Sess.state = 'lost';
+  sessStopQuality();
   if (Sess.sm) Sess.sm.reset(performance.now()); // S-075：掉线即重建状态机，恢复须再走完 input 段
   Sess.discN++;
   const s = $('#qfStrip', view); if (s) s.hidden = false;
@@ -2299,6 +2318,8 @@ function sessReconnectStopped(view, reason, code) {
   showSessionMask(view, 'FAIL', { reason: 'lost-reconnect' });
 }
 function showSessionMask(view, code, r) {
+  sessStopQuality();
+  setBadge(view, '', '会话未连接');
   const m = $('#qfMask', view); if (!m) return;
   const T = $('#qfMaskT', view), D = $('#qfMaskD', view), cands = $('#qfMaskCands', view);
   const retry = view.querySelector('[data-act="retry"]'), back = view.querySelector('[data-act="mask-back"]'), compat = $('#qfCompatBtn', view);
@@ -2491,25 +2512,32 @@ function wireSession(view) {
   const qUp = $('#qfQualityUpgrade', view);
   function refreshQuality() {
     const ctl = Sess.qualityCtl;
-    qUp.disabled = !ctl || !ctl.running || qUp.hasAttribute('aria-busy');
-    setQualityTierUI(ctl && ctl.running && ctl.tier);
-    if (!ctl || !ctl.running) setQualityBpUI('');
+    const ready = Sess.active && Sess.state === 'connected' && Sess.sm && Sess.sm.state === 'HEALTHY' &&
+      ctl && ctl.running && ctl.policyFresh();
+    if (!ctl) qUp.removeAttribute('aria-busy');
+    const disabled = !ready || qUp.hasAttribute('aria-busy');
+    if (qUp.disabled !== disabled) qUp.disabled = disabled;
+    setQualityTierUI(ready && ctl.tier);
+    const bp = ready && ctl.policyPressure;
+    Sess.backpressureLevel = (bp && bp.level) || '';
+    setQualityBpUI(Sess.backpressureLevel, bp && bp.action);
+    return ready;
   }
   Sess.refreshQuality = refreshQuality;
   refreshQuality();
   qUp.onclick = async () => {
     const ctl = Sess.qualityCtl;
-    if (!ctl || !ctl.running || qUp.disabled) return;
+    if (!refreshQuality() || qUp.disabled) return;
     const previous = ctl.tier;
     qUp.disabled = true;
     qUp.setAttribute('aria-busy', 'true');
     try {
       const r = await ctl.upgrade();
-      if (root !== Sess.root || ctl !== Sess.qualityCtl || !ctl.running) return;
+      if (root !== Sess.root || ctl !== Sess.qualityCtl || !refreshQuality()) return;
       if (r && r.ok === true && r.decision === 'upgrade-to' && r.decisionId &&
           r.to === ctl.tier && QF_QUALITY_TIERS.includes(previous) &&
           QF_QUALITY_TIERS.indexOf(ctl.tier) > QF_QUALITY_TIERS.indexOf(previous)) {
-        toast('画质策略已升档，实际清晰度以画面为准。', 'info');
+        toast('已收到升档策略，实际清晰度以画面为准。', 'info');
       } else {
         const msg = { AT_TOP: t('quality.atTop'), NOT_HEALTHY: t('quality.notHealthy'),
           NO_HEALTH_WINDOW: t('quality.noHealthWindow'), PINGPONG_COOLDOWN: t('quality.pingpong'),
@@ -2519,8 +2547,10 @@ function wireSession(view) {
     } catch (e) {
       if (root === Sess.root && ctl === Sess.qualityCtl) toast('画质请求失败，请稍后再试。', 'warn');
     } finally {
-      qUp.removeAttribute('aria-busy');
-      if (root === Sess.root) refreshQuality();
+      if (root === Sess.root && ctl === Sess.qualityCtl) {
+        qUp.removeAttribute('aria-busy');
+        refreshQuality();
+      }
     }
   };
   /* MOBILE-FIX 2026-11-14（F-02）：mask-back（失败遮罩里的“返回设备详情”）
@@ -2819,6 +2849,7 @@ function askMorphRebuild(view) {
     if (gen0 !== Sess.gen || !Sess.active) return;
     Sess.effKind = Sess.kind; Sess.effVm = Sess.vm; Sess.morphPrev = null;
     Sess.pendingVm = 0; Sess.morphRetryAt = 0; Sess.linkedVm = Sess.vm; Sess.state = 'connecting'; Sess.t0 = performance.now(); Sess.clickT0 = Sess.t0; sessAttempt('connecting');
+    sessStopQuality();
     Sess.sm = QFSessionSM({ now: performance.now() }); // S-075：形态重建即重建状态机
     const cn = $('#qfConnecting', view); if (cn) cn.hidden = false;
     const st = $('#qfStrip', view); if (st) st.hidden = true;

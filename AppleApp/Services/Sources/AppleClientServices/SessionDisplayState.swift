@@ -46,8 +46,47 @@ public struct SessionDisplayState: Equatable, Sendable {
     public private(set) var phase: Phase = .loading
     public private(set) var isImmersive = false
     public private(set) var reloadToken = 0
+    public private(set) var keyboardVisible = false
+    public private(set) var keyboardDismissals = 0
+    private var sceneIsActive = true
 
     public init() {}
+
+    /// Controls only the local WebKit surface. A loaded document is not proof of
+    /// a remote first frame, nor does this change server-side session permissions.
+    public var acceptsLocalInput: Bool { sceneIsActive && phase == .pageLoaded }
+
+    public mutating func setSceneActive(_ active: Bool) {
+        guard active != sceneIsActive else { return }
+        sceneIsActive = active
+        if !active { dismissLocalKeyboard() }
+    }
+
+    public mutating func keyboardChanged(visible: Bool) {
+        if visible && !acceptsLocalInput {
+            // A delayed show notification must not restore a covered editor.
+            dismissLocalKeyboard()
+            return
+        }
+        keyboardVisible = visible
+    }
+
+    public mutating func dismissLocalKeyboard() {
+        // Hardware keyboard focus may exist without software keyboard notifications.
+        keyboardVisible = false
+        keyboardDismissals += 1
+    }
+
+    public enum ToolbarLayout: Equatable, Sendable { case inline, stacked, actionsOnly }
+
+    /// Reserve space for three 44 pt controls before the device title. A short
+    /// software-keyboard viewport must not be consumed by a large two-line title.
+    public func toolbarLayout(width: Double, height: Double, accessibilitySize: Bool) -> ToolbarLayout {
+        guard width.isFinite, height.isFinite, width >= 240, height > 0 else { return .actionsOnly }
+        if accessibilitySize { return height >= 360 ? .stacked : .actionsOnly }
+        if keyboardVisible && width < 320 { return height >= 300 ? .stacked : .actionsOnly }
+        return .inline
+    }
 
     /// Actual window dimensions, not the physical screen. A short keyboard viewport
     /// or compact multitasking pane needs the compact toolbar, not the side rail.
@@ -72,6 +111,7 @@ public struct SessionDisplayState: Equatable, Sendable {
         if case .failure = phase { return }
         phase = .failure(message)
         isImmersive = false
+        dismissLocalKeyboard()
     }
 
     public mutating func retry() {

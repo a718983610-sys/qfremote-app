@@ -152,7 +152,7 @@ function createQualityClient(opts) {
   let appliedFecTier = _initFec.ok ? _initFec.tier : 'high';
   if (!_initFec.ok) log('quality.fec-repair-unmapped init tier=' + tier + ' pct=' + DEFAULT_TIER_TABLE[tier].fecRepairPercent + ' keep=' + appliedFecTier);
   let pendingAck = null; // { decisionId, mustAckByMs, kind, timer }
-  let ackedUnknown = new Set(); // UNKNOWN_DECISION 的 id，不再重试
+  const terminalAcks = new Map(); // unknown or expired: do not resend that decision
   let lastSwitchAt = 0;
   let lastProbeAt = 0;
   let lastProbeHealthy = false;
@@ -176,9 +176,12 @@ function createQualityClient(opts) {
   function armAckTimeout() {
     clearPendingAckTimeout();
     if (!pendingAck) return;
-    const wait = Math.max(0, pendingAck.mustAckByMs - nowMs());
-    pendingAck.timer = timer.setTimeout(() => {
-      const timedOut = pendingAck;
+    // Receipt deadline is inclusive. An old queued timer must not clear a
+    // subsequent decision (or throw after the receipt already completed).
+    const timedOut = pendingAck;
+    const wait = Math.max(0, timedOut.mustAckByMs - nowMs() + 1);
+    timedOut.timer = timer.setTimeout(() => {
+      if (pendingAck !== timedOut) return;
       pendingAck = null;
       log('quality.ack-timeout decisionId=' + timedOut.decisionId);
     }, wait);
@@ -188,8 +191,9 @@ function createQualityClient(opts) {
   }
 
   async function sendAck(decisionId) {
-    if (!decisionId || ackedUnknown.has(decisionId)) {
-      return { ok: false, kind: 'unknown-decision', code: 'UNKNOWN_DECISION' };
+    if (!decisionId || terminalAcks.has(decisionId)) {
+      const code = terminalAcks.get(decisionId) || 'UNKNOWN_DECISION';
+      return { ok: false, kind: code === 'ACK_EXPIRED' ? 'expired' : 'unknown-decision', code };
     }
     let res;
     try {
@@ -208,14 +212,14 @@ function createQualityClient(opts) {
       return { ok: true, tier: json.tier, kind: json.kind, rttMs: json.rttMs };
     }
     const code = errorCodeOf(json);
-    if (code === 'UNKNOWN_DECISION') {
-      // 未知 decisionId：不得重试同一 decisionId。
-      ackedUnknown.add(decisionId);
+    if (code === 'UNKNOWN_DECISION' || code === 'ACK_EXPIRED') {
+      // Both authoritative terminal responses close this receipt, not the session.
+      terminalAcks.set(decisionId, code);
       if (pendingAck && pendingAck.decisionId === decisionId) {
         clearPendingAckTimeout();
         pendingAck = null;
       }
-      return { ok: false, kind: 'unknown-decision', code };
+      return { ok: false, kind: code === 'ACK_EXPIRED' ? 'expired' : 'unknown-decision', code };
     }
     return { ok: false, kind: 'rejected', code };
   }

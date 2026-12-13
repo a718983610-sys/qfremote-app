@@ -269,20 +269,25 @@ function createQualitySession(opts) {
     return { level: null, action: null, note: '无背压。' };
   }
 
+  function expireAck(id, p, nowMs) {
+    if (nowMs <= p.at + ACK_TIMEOUT_MS) return false;
+    pendingAcks.delete(id);
+    log({ ev: 'quality-ack-timeout', decisionId: id, tier: p.tier, kind: p.kind });
+    return true;
+  }
   function ack(decisionId, nowMs) {
     const p = pendingAcks.get(decisionId);
     if (!p) return { ok: false, code: 'UNKNOWN_DECISION' };
+    if (expireAck(decisionId, p, nowMs)) return { ok: false, code: 'ACK_EXPIRED' };
     pendingAcks.delete(decisionId);
-    return { ok: true, tier: p.tier, kind: p.kind, rttMs: nowMs - p.at };
+    // A client receipt cannot attest that the remote encoder applied the policy.
+    return { ok: true, tier: p.tier, kind: p.kind, rttMs: nowMs - p.at,
+      receiptType: 'client-ack', encoderApplied: null };
   }
   function sweepAcks(nowMs) {
     const timedOut = [];
     for (const [id, p] of pendingAcks) {
-      if (nowMs - p.at > ACK_TIMEOUT_MS) {
-        timedOut.push(id);
-        pendingAcks.delete(id);
-        log({ ev: 'quality-ack-timeout', decisionId: id, tier: p.tier, kind: p.kind });
-      }
+      if (expireAck(id, p, nowMs)) timedOut.push(id);
     }
     return timedOut;
   }

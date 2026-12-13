@@ -835,7 +835,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 第 2 轮 #5：回前台恢复录像上报、探针恢复常速。
       _sessionLayer.noteResumed();
     } else if (!resumed && wasForeground) {
-      _sessionTools.currentState?.dismiss();
+      // 会话工具自管生命周期和未完成手势；此处只管会话服务与探针。
       // B8：切后台暂停看护与登录探针（后台 evaluateJavascript 空转耗电
       // 且排队），退出会话常亮；回前台时重建。
       _watchdog?.stop();
@@ -4684,11 +4684,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 : (_appearance.modePref == 'dark' ? ThemeChoice.dark : ThemeChoice.light),
             rememberDevice: s.rememberDevice,
             rememberPassword: s.rememberPassword,
-            keepScreenOn: s.keepScreenOn,
-            onToggleKeepScreenOn: (v) async {
-              await _settings?.setKeepScreenOn(v);
-              _sessionFeedback.setScreenPreference(v);
-            },
+            screenPreference: s.screenPreference,
+            onToggleKeepScreenOn: _sessionFeedback.setScreenPreference,
             currentVersion: _currentVersion,
             isPro: _appearance.isPro,
             appearance: _appearance,
