@@ -102,25 +102,33 @@ class _AboutDialogState extends State<_AboutDialog> {
       _checking = true;
       _updateText = null;
     });
-    final detail = widget.deps.checkUpdateDetail;
-    if (detail != null) {
-      // 四态口径（H-2）：失败/不完整如实显示，绝不冒充「已经是最新版」。
-      final r = await detail();
+    try {
+      final detail = widget.deps.checkUpdateDetail;
+      if (detail != null) {
+        final r = await detail();
+        if (!mounted) return;
+        setState(() {
+          _checking = false;
+          _entry = r.entry;
+          _updateText = updateCheckText(r);
+        });
+        return;
+      }
+      final entry = await widget.deps.checkUpdate();
       if (!mounted) return;
       setState(() {
         _checking = false;
-        _entry = r.entry;
-        _updateText = updateCheckText(r);
+        _entry = entry;
+        _updateText = entry == null ? '已经是最新版' : '发现新版 v${entry.version}';
       });
-      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _entry = null;
+        _updateText = updateCheckText(AboutUpdateResult.failed());
+      });
     }
-    final entry = await widget.deps.checkUpdate();
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _entry = entry;
-      _updateText = entry == null ? '已经是最新版' : '发现新版 v${entry.version}';
-    });
   }
 
   Future<void> _download() async {
@@ -323,40 +331,51 @@ class _AboutDialogState extends State<_AboutDialog> {
                 Text(_downloadError!, style: TextStyle(color: p.danger, fontSize: QfScale.fs13)),
               ],
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: QfButtonTapTarget(child: OutlinedButton.icon(
+              LayoutBuilder(builder: (context, constraints) {
+                final em = MediaQuery.textScalerOf(context).scale(16);
+                final stacked = constraints.maxWidth < 22 * em;
+                Widget action(Widget child) => Expanded(
+                  flex: stacked ? 0 : 1,
+                  child: QfButtonTapTarget(child: child),
+                );
+                Widget gap() => SizedBox(
+                  width: stacked ? 0 : 10,
+                  height: stacked ? 10 : 0,
+                );
+                return Flex(
+                  direction: stacked ? Axis.vertical : Axis.horizontal,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: stacked
+                      ? CrossAxisAlignment.stretch
+                      : CrossAxisAlignment.center,
+                  children: [
+                    action(OutlinedButton.icon(
                       onPressed: _checking ? null : _check,
                       style: ghostStyle,
                       icon: const QfIcon(QfIconKind.download, size: 18),
                       label: Text(_checking ? '检查中…' : '检查更新'),
                     )),
-                  ),
-                  if (_entry != null && _file == null) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: QfButtonTapTarget(child: FilledButton.icon(
+                    if (_entry != null && _file == null) ...[
+                      gap(),
+                      action(FilledButton.icon(
                         onPressed: _downloading ? null : _download,
                         style: primaryStyle,
                         icon: const QfIcon(QfIconKind.download, size: 18),
                         label: const Text('下载更新'),
                       )),
-                    ),
-                  ],
-                  if (_file != null) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: QfButtonTapTarget(child: FilledButton.icon(
+                    ],
+                    if (_file != null) ...[
+                      gap(),
+                      action(FilledButton.icon(
                         onPressed: () => d.openInstaller(_file!),
                         style: primaryStyle,
                         icon: const QfIcon(QfIconKind.installPhone, size: 18),
                         label: const Text('打开安装包'),
                       )),
-                    ),
+                    ],
                   ],
-                ],
-              ),
+                );
+              }),
               const SizedBox(height: 10),
               QfButtonTapTarget(child: OutlinedButton.icon(
                 onPressed: _copyDiag,
