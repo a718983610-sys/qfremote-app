@@ -284,10 +284,17 @@ function statusSummary(j) {
   const parts = [];
   if (v.planName) parts.push('套餐：' + v.planName);
   if (v.maskedKey && v.maskedKey !== '—') parts.push('密钥：' + v.maskedKey);
-  if (v.displayStatus) parts.push('状态：' + v.displayStatus);
+  if (v.displayStatus) {
+    var statusText = v.displayStatus;
+    var trialOpen = typeof v.trialExpiresMs === 'number' && v.trialExpiresMs > Date.now();
+    var webOpen = v.webEnabled === true && v.webBy !== 'trial';
+    if (trialOpen && !webOpen && statusText.indexOf('试用已到期') >= 0) statusText = '试用中';
+    parts.push('状态：' + statusText);
+  }
   if (v.keyExpiresMs) parts.push('到期：' + fmtDate(v.keyExpiresMs));
   else if (v.remainText) parts.push('有效期：' + v.remainText);
   if (typeof v.webEnabled === 'boolean') parts.push('网页版：' + (v.webEnabled === true && v.webBy !== 'trial' ? '已开通' : '未开通'));
+  if (typeof v.trialExpiresMs === 'number' && v.trialExpiresMs > Date.now() && !(v.webEnabled === true && v.webBy !== 'trial')) parts.push('网页版尚未开通');
   return parts.length ? parts.join(' · ') : '已查询到您的密钥状态。';
 }
 /* QFHooks — 晚绑定钩子（W-05 分层收敛）：早层（schema/runtime/ui）不得直接引用应用壳
