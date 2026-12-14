@@ -1179,7 +1179,7 @@ function handleRenderProcessGone(event, details) {
 }
 
 function showMain() {
-  if (mainShown || !win) return;
+  if (mainShown || !win || win.isDestroyed()) return;
   // D-07：启动最小化到托盘时不弹主窗，只关启动画面、留在托盘里；
   // 托盘“打开主窗口”会把 suppressShowMain 清掉再调 showMain。
   if (suppressShowMain) {
@@ -1196,8 +1196,40 @@ function showMain() {
 
 function scheduleShowMain() {
   // 启动画面至少停留一小段，让「启动 -> 主窗」衔接平稳，不闪烁
+  const owner = win;
   const wait = Math.max(0, 850 - (Date.now() - splashBornAt));
-  setTimeout(showMain, wait);
+  setTimeout(() => { if (win === owner) showMain(); }, wait);
+}
+
+const INITIAL_CONSOLE_WAIT_MS = 15000;
+function armInitialConsoleTimeout(owner, wc) {
+  const current = () => win === owner && !owner.isDestroyed() &&
+    view?.webContents === wc && !wc.isDestroyed();
+  function dispose() {
+    clearTimeout(timer);
+    wc.removeListener('did-finish-load', dispose);
+    wc.removeListener('destroyed', dispose);
+    owner.removeListener('closed', dispose);
+  }
+  const timer = setTimeout(() => {
+    dispose();
+    if (!current() || offlineActive) return;
+    bootLog('startup.console-timeout', 'waitMs=' + INITIAL_CONSOLE_WAIT_MS);
+    // Only reveal the window when the local page paints. The normal
+    // did-finish-load path handles it, just like an explicit network failure.
+    const failed = () => {
+      if (!current()) return;
+      bootLog('startup.console-timeout-page-failed');
+      if (mainShown || suppressShowMain) return;
+      try { dialog.showErrorBox('QFRemote', '启动超时，且无法打开本地重试页。请重新启动；若仍失败，请联系支持。'); } catch (e) { /* ignore */ }
+      try { app.quit(); } catch (e) { /* ignore */ }
+    };
+    try { showOfflinePage(false, 'startup-timeout').catch(failed); }
+    catch (e) { failed(); }
+  }, INITIAL_CONSOLE_WAIT_MS);
+  wc.once('did-finish-load', dispose);
+  wc.once('destroyed', dispose);
+  owner.once('closed', dispose);
 }
 
 function createSplash() {
@@ -1364,8 +1396,8 @@ function bumpStat(key) {
   saveSettings();
 }
 
-let offlineDelay = { delay: 0, at: 0 };
-function showOfflinePage(rethemeOnly) {
+let offlineDelay = { delay: 0, at: 0, reason: '' };
+function showOfflinePage(rethemeOnly, reason = '') {
   offlineActive = true;
   if (!rethemeOnly) { failStreak++; bumpStat('offlineCount'); }
   // 退避：5s -> 10s -> 20s -> 30s 封顶，由断线页倒计时自动再试，用户也可立即重试
@@ -1375,10 +1407,10 @@ function showOfflinePage(rethemeOnly) {
     const elapsed = Math.floor((Date.now() - offlineDelay.at) / 1000);
     delay = Math.max(1, offlineDelay.delay - elapsed);
   } else {
-    offlineDelay = { delay, at: Date.now() };
+    offlineDelay = { delay, at: Date.now(), reason };
   }
-  view.webContents.loadFile(path.join(__dirname, 'offline.html'), {
-    query: { u: CONSOLE_URL, d: String(delay), try: String(failStreak), t: currentTheme() }
+  return view.webContents.loadFile(path.join(__dirname, 'offline.html'), {
+    query: { u: CONSOLE_URL, d: String(delay), try: String(failStreak), t: currentTheme(), reason: offlineDelay.reason }
   });
 }
 
@@ -1580,6 +1612,9 @@ function createWindow() {
   }
   bootLog('createWindow.begin');
   try {
+  // These describe a particular window, not the process, after renderer recovery.
+  mainShown = false;
+  offlineActive = false;
   const saved = PREVIEW ? null : validBounds(settings.windowBounds);
   let bw = saved ? saved.width : 1280;
   let bh = saved ? saved.height : 820;
@@ -1792,13 +1827,16 @@ function createWindow() {
   } else {
     if (PREVIEW !== 'offline') createSplash();
     else { win.show(); mainShown = true; }
-    setTimeout(showMain, 15000); // 兜底：无论如何不把用户卡在启动画面
+    if (PREVIEW) setTimeout(() => { if (win === windowOwner) showMain(); }, INITIAL_CONSOLE_WAIT_MS);
     setTimeout(() => { if (PREVIEW === 'offline') { captureWindowPreview(); } }, 25000);
     if (!PREVIEW) {
       // D-08：界面先出、数据后到——控制台立即首载，启动恢复（探活持久
       // 会话/静默直提）在后台并行跑，不再串行堵住首载；启动画面盖住窗口，
       // 静默登录完成前登录页不会闪给用户（processAuthPage 仍会兜底裁定）。
-      if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
+      if (view && !view.webContents.isDestroyed()) {
+        armInitialConsoleTimeout(windowOwner, view.webContents);
+        view.webContents.loadURL(CONSOLE_URL);
+      }
       if (!safeMode) startupAuthFlow().catch(() => {});
     } else {
       view.webContents.loadURL(CONSOLE_URL);
@@ -5118,6 +5156,7 @@ async function syncLockOwner(account) {
   if (IS_TEST) return { ok: false, reason: 'test-mode-denied' }; // TEST 隔离：完全跳过生产锁 owner 同步（含 notifyLeaLogin 成功后的调用路径）。
   if (!account) return { ok: false, reason: 'no-account' };
   let changed = false;
+  let uacDispatched = false;
   const needUac = [];
   for (const p of lockDeviceJsonPaths()) {
     try {
@@ -5147,8 +5186,19 @@ async function syncLockOwner(account) {
       const perFile = needUac.map((p) =>
         "$j = Get-Content " + q(p) + " -Raw | ConvertFrom-Json; $j.ownerUsername = " + q(account) + "; [IO.File]::WriteAllText(" + q(p) + ", ($j | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)));").join(' ');
       const inner = perFile + " Restart-Service -Name 'QFLockSvc' -ErrorAction SilentlyContinue";
-      cp.spawn(sysPrograms.powershellPath(), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-        "Start-Process -FilePath '" + sysPrograms.powershellPath() + "' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command'," + q(inner) + " -Verb RunAs -WindowStyle Hidden"], { windowsHide: true, cwd: sysPrograms.safeCwd() });
+      const psPath = sysPrograms.powershellPath();
+      const child = cp.spawn(psPath, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+        "Start-Process -FilePath " + q(psPath) + " -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command'," + q(inner) + " -Verb RunAs -WindowStyle Hidden"], { windowsHide: true, cwd: sysPrograms.safeCwd() });
+      // spawn() returns before a missing executable is reported. Handle the
+      // error event here; it is not caught by the surrounding try/catch.
+      uacDispatched = await new Promise((resolve) => {
+        child.once('error', (err) => {
+          bootLog('lea.lock-owner-uac-failed', err?.code || 'spawn-error');
+          resolve(false);
+        });
+        child.once('spawn', () => resolve(true));
+      });
+      if (!uacDispatched) return { ok: false, changed, uacDispatched, reason: 'owner-uac-launch-failed' };
       bootLog('lea.lock-owner-uac', needUac.join(';'));
       // UAC 是异步的（用户要点允许），这里不阻塞登录；8 秒后重读校验，
       // 写上了记 uac-done，没写上记 uac-unconfirmed——下次登录再试一次。
@@ -5166,10 +5216,13 @@ async function syncLockOwner(account) {
       }, 8000);
       // DS 第二轮 #3：UAC 只是已发起，不算“已更新”——changed 只记直接写成功；
       // 提权结果见 8 秒后校验日志（uac-done／uac-unconfirmed），下次登录再试。
-    } catch (e2) { bootLog('lea.lock-owner-uac-failed', (e2 && e2.message) || String(e2)); }
+    } catch (e2) {
+      bootLog('lea.lock-owner-uac-failed', e2?.code || 'spawn-error');
+      return { ok: false, changed, uacDispatched, reason: 'owner-uac-launch-failed' };
+    }
   }
   if (changed) bootLog('lea.lock-owner-updated', account);
-  return { ok: true, changed, uacDispatched: needUac.length > 0 };
+  return { ok: true, changed, uacDispatched };
 }
 
 // DS-6（M-C 中组，DS-REVIEW §3.4）：安装拉起须等结果、读 exit 码。
@@ -5275,6 +5328,7 @@ async function maybeInstallSystemServices(force) {
   if (lockServiceInstalled()) {
     // H25：锁组件已装也不盲返——ownerUsername 须跟随当前登录账号。
     const sync = await syncLockOwner(owner);
+    if (!sync.ok) return { ok: false, reason: sync.reason };
     // A1（2026-11-13）：锁已装＋LEA 缺失时也不再拉 wrapper 补装——
     // 首装 LEA 由安装器负责；本轮只记一行，由登录分支的健康检查
     // （maybeCheckLeaHealth）走修复路径（helper→一次 UAC --repair）。

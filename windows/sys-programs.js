@@ -14,15 +14,13 @@
  * QFRLEA / QFSysHelper 等自家程序不在此列：它们走安装目录绝对路径
  * （见 main.js 里的 lea exe 定位），同样不许裸名。
  */
-const path = require('path');
-
 const KNOWN_SYSTEM_PROGRAMS = Object.freeze({
   'sc.exe': 'sc.exe',
   'sc': 'sc.exe',
   'reg.exe': 'reg.exe',
   'reg': 'reg.exe',
-  'powershell.exe': 'powershell.exe',
-  'powershell': 'powershell.exe',
+  'powershell.exe': 'WindowsPowerShell\\v1.0\\powershell.exe',
+  'powershell': 'WindowsPowerShell\\v1.0\\powershell.exe',
   'cmd.exe': 'cmd.exe',
   'cmd': 'cmd.exe',
   'where.exe': 'where.exe',
