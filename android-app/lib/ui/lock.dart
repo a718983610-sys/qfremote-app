@@ -181,6 +181,7 @@ class _LockPageState extends State<LockPage> {
   String _statusText(LockDevice d) {
     if (!d.owner) return '他人的电脑';
     if (!d.component) return '未装本机锁组件';
+    if (!d.stateKnown) return '隐私锁状态未确认';
     return d.locked ? '已锁定' : '未锁定';
   }
 
@@ -398,7 +399,7 @@ class _LockPageState extends State<LockPage> {
 
   Widget _deviceCard(LockDevice d) {
     final palette = widget.palette;
-    final showSwitch = d.owner && d.component;
+    final showSwitch = d.owner && d.component && d.stateKnown;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),

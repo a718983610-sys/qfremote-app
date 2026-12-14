@@ -23,6 +23,7 @@ class LockDevice {
   final bool owner;
   final bool locked;
   final bool component;
+  final bool stateKnown;
 
   const LockDevice({
     required this.id,
@@ -30,15 +31,24 @@ class LockDevice {
     required this.owner,
     required this.locked,
     required this.component,
+    this.stateKnown = true,
   });
 
-  factory LockDevice.fromJson(Map<String, dynamic> json) => LockDevice(
-        id: json['id']?.toString() ?? '',
-        name: json['name']?.toString() ?? '',
-        owner: json['owner'] == true,
-        locked: json['locked'] == true,
-        component: json['component'] == true,
-      );
+  factory LockDevice.fromJson(Map<String, dynamic> json) {
+    final locked = json['locked'];
+    // lockState is authoritative when present; a false projection can mean unknown.
+    final stateKnown = locked is bool &&
+        (!json.containsKey('lockState') ||
+            json['lockState'] == (locked ? 'LOCKED' : 'UNLOCKED'));
+    return LockDevice(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      owner: json['owner'] == true,
+      locked: locked == true,
+      component: json['component'] == true,
+      stateKnown: stateKnown,
+    );
+  }
 
   LockDevice copyWith({bool? locked}) => LockDevice(
         id: id,
@@ -46,6 +56,7 @@ class LockDevice {
         owner: owner,
         locked: locked ?? this.locked,
         component: component,
+        stateKnown: stateKnown,
       );
 }
 

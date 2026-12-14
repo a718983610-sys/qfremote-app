@@ -6411,6 +6411,16 @@ Views.post = async function (view, param, seq) {
 };
 
 /* ================= 智能客服（AI 通道 + 知识库兜底 + 转人工） ================= */
+// A guest has no verified draft owner. Do not read the historical shared key;
+// only persist drafts for the current signed-in account in this tab.
+async function supportDraftKey(owner) {
+  if (typeof owner !== 'string' || !owner.trim()) return '';
+  try {
+    const bytes = new TextEncoder().encode(owner);
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return 'qf-support-draft:v2:' + Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, '0')).join('');
+  } catch (_) { return ''; }
+}
 Views.support = async function (view, _p, _s, opts) {
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
@@ -6421,6 +6431,10 @@ Views.support = async function (view, _p, _s, opts) {
     <div class="flex-row"><input class="sup-input" id="sup-in" placeholder="请输入您的问题…"><button class="btn" id="sup-send">发送</button><button class="btn ghost" id="sup-human">转人工</button></div>
     <p class="text-sub fs-12x5 mt-10">每条答复会标明来源。若自动答复未能解决问题，可点「转人工」。</p></div>`;
   const msgs = $('#supMsgs', view);
+  const draftOwner = !opts.guest && S.auth === 'in' ? S.user : '';
+  const draftGeneration = S.sessGen;
+  const draftCurrent = () => draftGeneration === S.sessGen && msgs.isConnected && view.contains(msgs) &&
+    (!draftOwner || (S.auth === 'in' && S.user === draftOwner));
   let token = null;
   let lastPicks = null; // UX-52 选项发送失败时恢复选项按钮
   const generation = S.sessGen;
@@ -6540,11 +6554,36 @@ Views.support = async function (view, _p, _s, opts) {
     $('#sup-human', view).disabled = true;
   }
   const supIn = $('#sup-in', view);
-  if (supIn) { // UX-53 草稿保留：切路由/刷新回来仍在，发送成功才清除
-    try { const sd = sessionStorage.getItem('qf-support-draft'); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
-    supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem('qf-support-draft', supIn.value); else sessionStorage.removeItem('qf-support-draft'); } catch (e) {} });
+  const draftKey = draftOwner ? await supportDraftKey(draftOwner) : '';
+  if (!draftCurrent()) return;
+  const ownsDraft = () => !!draftKey && draftCurrent();
+  let draftRevision = 0;
+  function rememberDraft() {
+    if (!ownsDraft()) return;
+    try {
+      if (supIn.value) sessionStorage.setItem(draftKey, supIn.value);
+      else sessionStorage.removeItem(draftKey);
+    } catch (_) { /* 屏蔽存储不影响当前输入 */ }
   }
-  $('#sup-send', view).onclick = async () => { const inp = $('#sup-in', view); const v = inp.value.trim(); if (!v) return; inp.value = ''; const ok = await send(v); if (!current()) return; if (ok && !inp.value) { try { sessionStorage.removeItem('qf-support-draft'); } catch (e) {} } if (!ok && !inp.value) { inp.value = v; inp.focus(); } };   // WEB244 7246e0d P2-3 失败回填原文可一键重发
+  if (ownsDraft()) {
+    if (supIn.value) rememberDraft();
+    else {
+      try { supIn.value = sessionStorage.getItem(draftKey) || ''; } catch (_) {}
+    }
+  }
+  supIn.addEventListener('input', () => { ++draftRevision; rememberDraft(); });
+  $('#sup-send', view).onclick = async () => {
+    if (supBusy || !draftCurrent()) return;
+    const raw = supIn.value, text = raw.trim(), revision = draftRevision;
+    if (!text) return;
+    supIn.value = '';
+    const ok = await send(text);
+    if (!draftCurrent() || draftRevision !== revision || supIn.value) return;
+    if (ok && ownsDraft()) {
+      try { if (sessionStorage.getItem(draftKey) === raw) sessionStorage.removeItem(draftKey); } catch (_) {}
+    }
+    if (!ok) { supIn.value = raw; rememberDraft(); supIn.focus(); }
+  };
   $('#sup-in', view).addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') $('#sup-send', view).click(); }); // S-052：组合输入（IME）中不发送
   $('#sup-human', view).onclick = () => send('转人工');
 };
