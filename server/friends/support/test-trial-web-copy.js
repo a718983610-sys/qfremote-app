@@ -47,7 +47,7 @@ const paid = licenseStatusText({
 assert.equal(paid.includes('网页版：已开通'), true);
 assert.equal(licenseWebPhrase({ webEnabled: true, webBy: 'paid' }), '已开通');
 
-const schemaPath = path.join(__dirname, '../../webapp/qf-schema-f7faaaae.js');
+const schemaPath = path.join(__dirname, '../../webapp/qf-schema-fd22ff2d.js');
 const schema = fs.readFileSync(schemaPath, 'utf8');
 const fnSrc = schema.match(/function statusSummary\(j\) \{[\s\S]*?\n\}/);
 assert.ok(fnSrc, 'statusSummary missing');
