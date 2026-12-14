@@ -7,10 +7,14 @@ if (( $# < 2 )); then
 fi
 log=$1
 shift
+# Record only numeric outcomes and a fixed reason; raw logs stay on runner.
+summary="${log}.retry.tsv"
+printf 'attempt\texit_code\treason\n' > "$summary"
 for attempt in 1 2 3; do
   attempt_log="${log}.attempt-${attempt}"
   if "$@" > "$attempt_log" 2>&1; then
     cp -- "$attempt_log" "$log"
+    printf '%s\t0\tsuccess\n' "$attempt" >> "$summary"
     cat -- "$log"
     exit 0
   else
@@ -18,9 +22,12 @@ for attempt in 1 2 3; do
   fi
   cp -- "$attempt_log" "$log"
   cat -- "$log" >&2
-  if (( attempt == 3 )) || ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*(status code 429|429 Too Many Requests)' "$attempt_log"; then
+  if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*(status code 429|429 Too Many Requests)' "$attempt_log"; then
+    printf '%s\t%s\tother_failure\n' "$attempt" "$rc" >> "$summary"
     exit "$rc"
   fi
+  printf '%s\t%s\tmaven_429\n' "$attempt" "$rc" >> "$summary"
+  if (( attempt == 3 )); then exit "$rc"; fi
   delay=$((30 * attempt))
   echo "Maven Central rate limit; retrying after ${delay}s (attempt ${attempt}/3)" >&2
   sleep "$delay"

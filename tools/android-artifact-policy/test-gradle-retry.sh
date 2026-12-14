@@ -34,4 +34,10 @@ for mode in transient permanent exhausted; do
     exhausted) test "$rc:$(cat "$COUNT_FILE")" = 9:3;;
   esac
   test -f "$mode.log.attempt-1"
+  case "$mode" in
+    transient) printf 'attempt\texit_code\treason\n1\t1\tmaven_429\n2\t1\tmaven_429\n3\t0\tsuccess\n' > expected;;
+    permanent) printf 'attempt\texit_code\treason\n1\t7\tother_failure\n' > expected; test ! -e "$mode.log.attempt-2";;
+    exhausted) printf 'attempt\texit_code\treason\n1\t9\tmaven_429\n2\t9\tmaven_429\n3\t9\tmaven_429\n' > expected;;
+  esac
+  cmp expected "$mode.log.retry.tsv"
 done

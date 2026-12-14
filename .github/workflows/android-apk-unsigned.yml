@@ -221,6 +221,7 @@ jobs:
             unsigned-evidence/apksigner-verbose.txt
             unsigned-evidence/aapt-badging.txt
             unsigned-evidence/meta-inf.txt
+            unsigned-evidence/*.retry.tsv
           if-no-files-found: error
 
       - name: Upload failure evidence
@@ -234,4 +235,5 @@ jobs:
             unsigned-evidence/apksigner-exit.txt
             unsigned-evidence/apk-structure.txt
             unsigned-evidence/app-tasks.txt
+            unsigned-evidence/*.retry.tsv
           if-no-files-found: ignore
