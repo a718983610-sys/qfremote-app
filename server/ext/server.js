@@ -3373,7 +3373,10 @@ const server = http.createServer(async (req, res) => {
       // RC-08：传输审计（只返回本人记录）
       if (req.method === 'GET' && p === '/license/api/files/audit') {
         if (!l5Guard(res)) return;
-        return sendJson(res, 200, { ok: true, audit: l5.transferCore.listAudit(auth.user, Number(u.searchParams.get('limit')) || 50) });
+        let audit;
+        try { audit = l5.transferCore.listAudit(auth.user, Number(u.searchParams.get('limit')) || 50); }
+        catch (e) { return sendJson(res, 503, { ok: false, code: 'TRANSFER_AUDIT_UNAVAILABLE' }); }
+        return sendJson(res, 200, { ok: true, audit });
       }
       // RC-10：录像（QF-REC-1；默认不录，策略见 config.json recording）
       if (req.method === 'POST' && p === '/license/api/recordings/start') {

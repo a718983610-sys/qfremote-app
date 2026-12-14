@@ -4091,18 +4091,57 @@ Views.files = async function (view, name, seq) {
   mountRecList(view, seq);
   if (name) toast('已定位设备：' + name + '，点「文件管理」进入。', 'info');
 };
-/* RC-08 传输审计（QF-STREAM-1 §3）：只展示本人记录，result 三态着色。 */
+/* RC-08：只读取本人的传输审计；空表必须来自有效响应。 */
+const auditLoads = new WeakMap();
 async function mountAuditList(root, seq) {
   const box = $('#auditList', root); if (!box) return;
-  const stale = () => (seq != null && seq !== renderSeq) || !box.isConnected;
-  const tf = QFFileTransfer({});
-  const r = await tf.listAudit(50);
-  if (stale()) return;
-  if (!r || !r.ok || !Array.isArray(r.audit)) { box.innerHTML = QFComponents.render('empty-state',{title:'传输记录暂时不可用', sub:'请稍后重新加载。'}); return; }
-  if (!r.audit.length) { box.innerHTML = QFComponents.render('empty-state',{title:t('files.noAudit')}); return; }
+  const ticket = {}, gen = S.sessGen;
+  auditLoads.set(box, ticket);
+  const stale = () => auditLoads.get(box) !== ticket || gen !== S.sessGen ||
+    (seq != null && seq !== renderSeq) || !box.isConnected;
+  const keepFocus = box.contains(document.activeElement);
+  box.innerHTML = '<div class="skel sk-h52" tabindex="-1" role="status" aria-label="正在查询传输记录"></div>';
+  const loading = box.firstElementChild;
+  if (keepFocus) loading.focus({preventScroll:true});
+  const r = await api('/license/api/files/audit?limit=50', { retry:false, timeoutMs:8000 });
+  if (stale()) {
+    if (auditLoads.get(box) === ticket) box.replaceChildren();
+    return;
+  }
+  const refocus = document.activeElement === loading;
+  const rows = r.json?.audit, seen = new Set();
+  const valid = r.status === 200 && r.ok === true && r.json?.ok === true && Array.isArray(rows) &&
+    rows.length <= 50 && rows.every(a => {
+      if (!a || typeof a.transferId !== 'string' || !a.transferId.trim() || seen.has(a.transferId) ||
+          typeof a.filename !== 'string' || !a.filename.trim() ||
+          !Number.isSafeInteger(a.size) || a.size < 0 ||
+          !Number.isSafeInteger(a.startedAt) || a.startedAt <= 0 || a.startedAt > 8640000000000000 ||
+          !['completed','failed','cancelled'].includes(a.result) ||
+          (a.reason != null && typeof a.reason !== 'string')) return false;
+      seen.add(a.transferId);
+      return true;
+    });
+  if (!valid) {
+    box.innerHTML = '<div class="note err"><span role="status">传输记录暂时不可用。</span> <button type="button" class="btn sm grey" data-audit-retry>重试</button></div>';
+    const retry = $('[data-audit-retry]', box);
+    retry.onclick = () => { if (!stale()) mountAuditList(root, seq); };
+    if (refocus) retry.focus({preventScroll:true});
+    return;
+  }
   const pill = { completed: 'ok', failed: 'err', cancelled: 'warn' };
   const txt = { completed: t('files.auditCompleted'), failed: t('files.auditFailed'), cancelled: t('files.auditCancelled') };
-  box.innerHTML = r.audit.map(a => `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(a.filename || '')}</b><small>${esc(fmtSize(a.size || 0))} · ${esc(fmtDate(a.startedAt))}${a.reason ? ' · ' + esc(a.reason) : ''}</small></span><span class="ops"><span class="pill ${pill[a.result] || ''}">${esc(txt[a.result] || a.result || '')}</span></span></div>`).join('');
+  const result = document.createElement('div');
+  result.tabIndex = -1;
+  if (rows.length) {
+    result.setAttribute('role','list');
+    result.setAttribute('aria-label',t('files.auditTitle'));
+    result.innerHTML = rows.map(a => `<div class="dev" role="listitem"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(a.filename)}</b><small>${esc(fmtSize(a.size))} · ${esc(fmtDate(a.startedAt))}${a.reason ? ' · ' + esc(a.reason) : ''}</small></span><span class="ops"><span class="pill ${pill[a.result]}">${esc(txt[a.result])}</span></span></div>`).join('');
+  } else {
+    result.setAttribute('role','status');
+    result.innerHTML = QFComponents.render('empty-state',{title:t('files.noAudit')});
+  }
+  box.replaceChildren(result);
+  if (refocus) result.focus({preventScroll:true});
 }
 /* RC-10 录像列表＋回放器（QF-REC-1 §5）：列表、加载、播放、seek、变速、
  * 边下边播、隐私提示。回放的是事件流（光标轨迹＋档位标记），不是视频画面。 */
