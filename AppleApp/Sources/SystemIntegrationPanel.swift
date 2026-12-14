@@ -132,7 +132,7 @@ struct SystemIntegrationPanel: View {
                 Text("暂无待接收文件。其他设备发送的文件将显示在这里。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            ForEach(inboxItems) { item in
+            ForEach(inboxItems ?? []) { item in
                 inboxRow(item, labels: labels)
             }
 
