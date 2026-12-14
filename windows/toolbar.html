@@ -674,6 +674,7 @@
       document.getElementById('navHomePage').classList.toggle('on', k === 'home');
       document.getElementById('navFriends').classList.toggle('on', k === 'friends' || k === 'chat');
       document.getElementById('navForum').classList.toggle('on', k === 'forum');
+      syncCurrentSection();
     });
   }
 
@@ -693,6 +694,21 @@
   const overflowPlaceholders = new Map(); // id -> 占位注释节点（移回原位用）
   const overflowInMenu = new Set(); // 当前在菜单里的 id
   function overflowBtn(id) { return document.getElementById(id); }
+  // 当前分区来自主进程视图广播，不以点击或焦点冒充选中。
+  // 论坛收纳时只让可见的“更多”代示当前位置，不改变原生菜单项或行为。
+  function syncCurrentSection() {
+    const forum = overflowBtn('navForum');
+    const folded = overflowInMenu.has(forum.id) && forum.classList.contains('on');
+    const label = folded ? '更多操作，当前：' + forum.getAttribute('aria-label') : '更多操作';
+    moreBtn.classList.toggle('on', folded);
+    moreBtn.title = label;
+    moreBtn.setAttribute('aria-label', label);
+    for (const id of ['navHome', 'navHomePage', 'navFriends', 'navForum', 'moreBtn']) {
+      const button = overflowBtn(id);
+      if (button.classList.contains('on') && button.getClientRects().length) button.setAttribute('aria-current', 'location');
+      else button.removeAttribute('aria-current');
+    }
+  }
   function moveToMenu(id) {
     const btn = overflowBtn(id);
     if (!btn || overflowInMenu.has(id)) return;
@@ -743,14 +759,20 @@
   function syncMore() {
     moreBtn.style.display = overflowInMenu.size ? '' : 'none';
   }
+  // “更多”仅暂代被收纳控件的焦点；用户移焦后不再追随原控件。
+  let foldedFocus = null;
+  moreBtn.addEventListener('blur', () => { foldedFocus = null; });
   function applyOverflow() {
     if (document.body.classList.contains('desktop') && !document.body.classList.contains('tools-open')) {
       // 仅收起时归位；展开与非会话沿用原有量测、优先级和焦点恢复。
       for (const id of OVERFLOW_ORDER) moveToToolbar(id);
       syncMore();
+      syncCurrentSection();
       return;
     }
     const focused = document.activeElement || document.body;
+    // 试放最后一项会临时隐藏“更多”，量测前先保留真正的焦点来源。
+    const origin = focused === moreBtn && foldedFocus ? foldedFocus : focused;
     const width = document.body.clientWidth;
     const density = document.body.classList;
     density.toggle('brief', width <= 1240);
@@ -778,9 +800,17 @@
         break;
       }
     }
-    if (overflowInMenu.has(focused.id)) moreBtn.focus({preventScroll:true});
-    else if (focused === moreBtn && !overflowInMenu.size) overflowBtn(OVERFLOW_ORDER[0]).focus({preventScroll:true});
-    else if (OVERFLOW_ORDER.includes(focused.id) && focused !== document.activeElement) focused.focus({preventScroll:true});
+    syncCurrentSection();
+    let target;
+    if (overflowInMenu.has(origin.id)) {
+      foldedFocus = origin;
+      target = moreBtn;
+    } else if (OVERFLOW_ORDER.includes(origin.id)) {
+      target = origin;
+    } else if (focused === moreBtn) {
+      target = overflowInMenu.size ? moreBtn : overflowBtn(OVERFLOW_ORDER[0]);
+    }
+    if (target && target !== document.activeElement) target.focus({preventScroll:true});
   }
   let overflowRaf = 0;
   function scheduleOverflow() {

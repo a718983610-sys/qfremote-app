@@ -69,47 +69,6 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
   })();
   </script>
 
-  <!-- S-080（2026-11-15）：服务状态灯接真实健康探活。此前灯是写死的“服务正常”，
-       从不变化（CSS .online.bad 红灯变体永不触发）。今每 60 秒 fetch 同源
-       /health（nginx -> ext 8448 的 GET /health，回 {ok:true}，no-store），
-       失败（非 2xx／超时 5 秒／断网）即红灯“服务异常”，恢复即回绿灯。
-       灯在 #shellRoot 内（登录后才可见），探活本身登录前也在跑。 -->
-  <script>
-  (function(){
-    var el = document.getElementById('svcState');
-    if (!el || typeof fetch !== 'function') return;
-    var failStreak = 0, lastAt = 0, expireTimer = null, kind = 'unknown'; // WR05 去抖+时效
-    function paint(){
-      el.classList.toggle('bad', kind === 'bad' || kind === 'offline');
-      el.classList.toggle('unknown', kind === 'unknown');
-      var label = kind === 'ok' ? '服务正常' : kind === 'offline' ? '网络已断开' : kind === 'bad' ? '服务异常' : '服务状态未知';
-      el.setAttribute('aria-label', label);
-      el.innerHTML = '<i></i>' + label;
-      el.title = '接口连通性（非全部业务服务）' + (lastAt ? '，最后确认 ' + new Date(lastAt).toLocaleTimeString('zh-CN', { hour12: false }) : '');
-    }
-    function set(ok){
-      lastAt = Date.now();
-      if (!navigator.onLine) { kind = 'offline'; failStreak = 0; }
-      else if (!ok) { failStreak++; if (failStreak >= 2) kind = 'bad'; } // WR05 单次失败不跳变
-      else { kind = 'ok'; failStreak = 0; }
-      paint();
-      if (expireTimer) clearTimeout(expireTimer);
-      expireTimer = setTimeout(function(){ if (Date.now() - lastAt >= 120000 && kind === 'ok') { kind = 'unknown'; paint(); } }, 121000); // WR05 过期回未知
-    }
-    function probe(){
-      var ctl = ('AbortController' in window) ? new AbortController() : null;
-      var timer = null;
-      if (ctl) timer = setTimeout(function(){ try { ctl.abort(); } catch (e) {} }, 5000);
-      fetch('/health', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
-        .then(function(r){ if (timer) clearTimeout(timer); return r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)); })
-        .then(function(j){ set(!!j && j.ok === true); })
-        .catch(function(){ if (timer) clearTimeout(timer); set(false); });
-    }
-    probe();
-    setInterval(probe, 60000);
-  })();
-  </script>
-
 <script type="module" src="theme-icon-entry.mjs"></script>
 <script type="module" src="theme-picker.mjs"></script>
 <script src="qf-schema-f7faaaae.js"></script>
@@ -135,5 +94,9 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
 <script src="app-dba46c89.js"></script>
 <script src="qf-ui-bf1ecb40.js"></script>
 <script src="app-6cccd0ce.js"></script>
+<script src="qf-schema-6b3cf9dc.js"></script>
+<script src="qf-runtime-c387523a.js"></script>
+<script src="qf-ui-0ad8a670.js"></script>
+<script src="app-4d5b035e.js"></script>
 </body>
 </html>

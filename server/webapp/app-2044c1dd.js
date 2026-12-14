@@ -8082,7 +8082,7 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
   QFHooks.renderAppeal = (box, opts) => { if (typeof renderAppeal === 'function') renderAppeal(box, opts); };
   QFHooks.showSupportGuest = (box) => { if (Views && typeof Views.support === 'function') Views.support(box, null, 0, { guest: true }); };
   QFHooks.navigate = navigate;
-  QFHooks.noteSvcResult = noteSvcResult; QFHooks.closeAllModals = closeAllModals; QFHooks.resetNavOverlays = resetNavOverlays; // WEB244 e5d8f54 V02/M02/D02
+  QFHooks.closeAllModals = closeAllModals; QFHooks.resetNavOverlays = resetNavOverlays; // WEB244 e5d8f54 V02/M02/D02
   applyEffectiveTheme(); // P0-2（2026-11-17）：接管后按有效主题落 theme（壳手动优先，见 qf-runtime.js）；旧 applyTheme(getTheme()) 绕过壳手动，登录瞬间会把工具栏已切的手动主题闪回本机偏好，须等 getThemeState 异步纠正。首屏防闪白另由 index.html 内联脚本负责。
   // P0-2：壳内运行时向主进程取一次初始主题并订阅推送（工具栏手动模式须立即同步内容页；
   // 纯浏览器下 window.qfLea 不存在，走偏好/系统两层，不受影响）
@@ -8140,10 +8140,7 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     // A redraw can temporarily remove the focused element; renderNavs restores it.
     if (e.relatedTarget && e.relatedTarget !== chip && !menu.contains(e.relatedTarget)) closeAcctMenu();
   });
-  // V02：离线=网络已断开；恢复联网先回未知，等真实请求/探活结果再定正常/异常
-  window.addEventListener('online', () => { svcStateKind = 'unknown'; paintSvcState(); });
-  window.addEventListener('offline', () => { svcStateKind = 'offline'; paintSvcState(); });
-  svcStateKind = navigator.onLine ? 'unknown' : 'offline'; paintSvcState();
+  initServiceProbe();
   document.addEventListener('visibilitychange', () => {   // WEB244 7246e0d P2-1 切前台复查（30 秒节流）
     if (document.visibilityState !== 'visible') return;
     if (Date.now() - _lastSessionOkAt < 30000) return;

@@ -31,16 +31,22 @@ test('e5d D01-D06 drawer: sidenav scroll, reset, desktop ban, click close, focus
 test('e5d V01-V07 display: search, svc state, acct menu, toast, bell', () => {
   assert.match(app, /请输入要搜索的功能/);
   assert.match(app, /function initTopSearch\(\)/); // d74 UX-KA 搜索建议取代 V01 单跳（精确/前缀在建议池排序内）
-  assert.match(ui, /function noteSvcResult\(status\)/);
-  assert.ok(ui.includes("unknown: [t('service.unknown')"));
+  assert.match(ui, /function initServiceProbe\(\)/);
+  assert.match(ui, /fetch\('\/health',/);
+  assert.ok(ui.includes("unknown: ['service.unknown'"));
   assert.equal(zh['service.unknown'], '服务状态未知');
-  assert.match(runtime, /QFHooks\.noteSvcResult\(r\.status\)/);
-  assert.match(runtime, /QFHooks\.noteSvcResult\(0\)/);
+  assert.doesNotMatch(runtime, /QFHooks\.noteSvcResult/);
+  assert.match(app, /initServiceProbe\(\);/);
   assert.match(index, /online unknown" id="svcState" role="status"/);
+<<<<<<< HEAD
   assert.match(index, /网络已断开/);
   // Attribute order is not part of the menu contract; items are arrow-focusable,
   // without entering the document's sequential Tab order.
   assert.match(ui, /<button\b(?=[^>]*\brole="menuitem")(?=[^>]*\bdata-nav=)(?=[^>]*\btabindex="-1")[^>]*>/);
+=======
+  assert.equal(zh['service.offline'], '网络已断开');
+  assert.match(ui, /role="menuitem" data-nav=/);
+>>>>>>> c8a6e31 (Batch 22: show truthful service checks and accessible platform controls)
   assert.match(css, /\.acctmenu a,\.acctmenu button\{/);
   assert.match(css, /\.uchip b\{[^}]*text-overflow:ellipsis/);
   assert.match(ui, /el\.dataset\.kind === kind/);

@@ -20,7 +20,7 @@ function fixture(reduced=false) {
       setAttribute(){},remove(){box.children=box.children.filter(x=>x!==this);}};
   }};
   const start=ui.indexOf('function clearToastTimers(');
-  const end=ui.indexOf('/* WEB244 e5d8f54 V02',start);
+  const end=ui.indexOf('function initServiceProbe(',start);
   assert.ok(start>=0&&end>start);
   const ctx={document,$:()=>box,uxReducedMotion:()=>reduced,
     setTimeout:clock.setTimeout.bind(clock),clearTimeout:clock.clearTimeout.bind(clock)};
