@@ -370,25 +370,51 @@
   const pdetail = document.getElementById('pdetail');
   let lastProbe = null;
   let pdetailTimer = null;
-  function fmtTime(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    const p = (n) => String(n).padStart(2, '0');
-    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  // runProbe 对 HTTP 非 200 和传输失败都会发 bad；前者并不表示服务器不可达。
+  // 只保留验证后的时间、状态码和耗时，不在按钮、详情或桌面标题中回显原始错误。
+  function probeReceipt(p) {
+    if (!p || p.stale || p.error) return null;
+    const date = typeof p.at === 'string' ? new Date(p.at) : null;
+    const timed = date && Number.isFinite(date.getTime()) && date.toISOString() === p.at;
+    if (p.state === 'checking' && p.ms === null) {
+      const empty = p.at === null && p.ok === null;
+      if (empty && p.detail === '尚未检测') return { state:p.state, label:'服务器尚未检测' };
+      // 本轮进行中时 ok 和 at 可能来自上一轮，不复用上次结论。
+      if (p.detail === '检测中…' && (empty || (timed && typeof p.ok === 'boolean'))) {
+        return { state:p.state, at:p.at, label:'服务器检测中' };
+      }
+      return null;
+    }
+    if (!timed || !Number.isSafeInteger(p.ms) || p.ms < 0 || typeof p.detail !== 'string') return null;
+    let detail;
+    if (p.state === 'ok' && p.ok === true && p.detail === '服务器响应正常（HTTP 200）') {
+      detail = 'HTTP 200';
+    } else if (p.state === 'bad' && p.ok === false) {
+      const http = /^服务器异常（HTTP ([1-5]\d\d)）$/.exec(p.detail);
+      if (http && http[1] !== '200') detail = 'HTTP ' + http[1];
+      else if (/^无法连接：\S/.test(p.detail)) {
+        detail = /^无法连接：(连接超时|ETIMEDOUT)$/.test(p.detail) ? '检测超时' : '未取得响应';
+      }
+    }
+    if (!detail) return null;
+    const label = p.ok ? '服务器检测通过' : '服务器检测未通过';
+    const text = label + '（' + detail + '，' + date.toTimeString().slice(0, 8) + '，' + p.ms + ' 毫秒）';
+    return { state:p.state, at:p.at, label, text };
   }
-  function probeText(p) {
-    if (!p || (!p.at && p.state === 'checking')) return '服务器状态：正在检测…';
-    if (p.state === 'checking') return '服务器状态：检测中…（上次 ' + fmtTime(p.at) + (p.ok ? ' 可达' : ' 不可达') + '）';
-    return '服务器状态：' + (p.ok ? '可达' : '不可达') + '（最近检测 ' + fmtTime(p.at) + '，' + p.detail + '）';
-  }
-  function renderProbe(p) {
+  function renderProbe(raw, initial = false) {
+    const p = probeReceipt(raw);
+    // 只有有效快照才能参加时间排序。实时回执即使损坏也要撤掉旧绿灯。
+    if (initial && !p) return;
+    if (initial && lastProbe?.at && (!p.at || p.at < lastProbe.at ||
+        (p.at === lastProbe.at && lastProbe.state === 'checking'))) return;
     lastProbe = p;
     const network = document.getElementById('desktopNetwork');
-    network.textContent = p.state === 'checking' || !p.at ? '服务器检测中' : (p.ok ? '服务器可达' : '服务器不可达');
-    network.title = probeText(p) + '；仅为服务器探活，不代表远端首帧、延迟或带宽';
-    probeBtn.classList.toggle('ok', p.state === 'ok');
-    probeBtn.classList.toggle('bad', p.state === 'bad');
-    const text = probeText(p);
+    const label = p?.label || '服务器检测结果未确认';
+    const text = p?.text || label;
+    network.textContent = label;
+    network.title = text + '；仅为服务器探活，不代表远端首帧、延迟或带宽';
+    probeBtn.classList.toggle('ok', p?.state === 'ok');
+    probeBtn.classList.toggle('bad', p?.state === 'bad');
     probeBtn.title = text + '——点击查看最近一次检测结果';
     probeBtn.setAttribute('aria-label', text);
     if (pdetail.classList.contains('show')) pdetail.textContent = text;
@@ -403,7 +429,7 @@
   probeBtn.addEventListener('click', () => {
     if (pdetail.classList.contains('show')) { hideProbeDetail(); return; }
     hideToast();
-    pdetail.textContent = probeText(lastProbe);
+    pdetail.textContent = probeBtn.getAttribute('aria-label');
     pdetail.classList.add('show');
     probeBtn.setAttribute('aria-expanded', 'true');
     pdetailTimer = setTimeout(hideProbeDetail, 6000);
@@ -416,11 +442,9 @@
   // 检测中会复用上次完成时间，同一时刻优先保留已经开始的新一轮检测。
   let hasLiveProbe = false;
   function seedProbe(p) {
-    if (!p || hasLiveProbe) return;
-    if (lastProbe?.at && (!p.at || p.at < lastProbe.at ||
-        (p.at === lastProbe.at && lastProbe.state === 'checking'))) return;
-    renderProbe(p);
+    if (!hasLiveProbe) renderProbe(p, true);
   }
+  renderProbe(null);
   qfNav.onProbeState(p => { hasLiveProbe = true; renderProbe(p); });
   qfNav.getProbe().then(seedProbe).catch(() => {});
 

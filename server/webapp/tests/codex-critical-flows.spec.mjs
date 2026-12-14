@@ -40,6 +40,7 @@ async function fixtures(page, options = {}) {
     else if (p === '/api/device/resolve' || p === '/api/device/presence') data = { ok: false, code: 'OFFLINE', nodeid: 'fixture-node', online: false };
     else if (p === '/license/api/pay/orders') data = { ok: true, orders: state.orders };
     else if (p.endsWith('/cancel')) { state.orders = state.orders.map(o => ({ ...o, status: 'cancelled', canCancel: false, canDelete: true })); }
+    else if (p === '/api/forum/me') data = { ok: true, user: state.loggedIn ? 'fixture-user' : null };
     else if (p === '/api/forum/boards') data = { ok: true, boards: [{ key: 'general', name: '综合讨论' }] };
     else if (p === '/api/forum/posts') data = request.method() === 'POST' ? { ok: true, pending: true, id: 'p1', msg: '已提交，审核通过后将显示。' } : { ok: true, posts: [] };
     else if (p === '/support/api/session') data = { ok: true, session: 'fixture-support-session', welcome: '您好，本地客服夹具已就绪。' };
@@ -141,4 +142,80 @@ test('offline session route renders offline card and leaves no active session fr
   await expect(page).toHaveURL(new URL('/#device/本地电脑', base).href);
   await expect(page.locator('#view h1').first()).toContainText('本地电脑');
   await expect(page.locator('iframe.qf-session-frame')).toHaveCount(0); await clean(f);
+});
+
+const localForumRow = { id: 'p24', title: '键盘测试帖', author: 'fixture-user', board: 'general', body: '仅本地测试', createdAt: 1760000000000, replyCount: 0 };
+async function forumFixture(page, list = () => [localForumRow]) {
+  return fixtures(page, { reply: async ({ p, request }) => {
+    if (p === '/api/forum/posts' && request.method() === 'GET') return { data: { ok: true, posts: await list() } };
+    if (p === '/api/forum/posts/p24') return { data: { ok: true, post: localForumRow, replies: [] } };
+    return null;
+  } });
+}
+
+test('B24 forum row is a real tab-stop link; Enter opens detail and focuses return', async ({ page }) => {
+  const f = await forumFixture(page);
+  await open(page, 'forum');
+  const list = page.locator('#foPosts');
+  await expect(list.getByText('键盘测试帖')).toBeVisible();
+  await page.locator('#foTabs button.on').focus();
+  await page.keyboard.press('Tab');
+  const row = list.getByRole('link', { name: /键盘测试帖/ });
+  await expect(row).toBeFocused();
+  await expect(row).toHaveAttribute('href', '#post/p24');
+  expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#post\/p24$/);
+  await expect(page.locator('#pfPost')).toContainText('仅本地测试');
+  await expect(page.locator('#pf-back')).toBeFocused();
+  await clean(f);
+});
+
+test('B24 in-page return restores keyboard focus to exactly the opened forum row', async ({ page }) => {
+  const f = await forumFixture(page, () => [
+    { ...localForumRow, id: 'p25', title: '另一篇帖' }, localForumRow
+  ]);
+  await open(page, 'forum');
+  await page.locator('[data-pid="p24"]').click();
+  await expect(page.locator('#pfPost')).toContainText('仅本地测试');
+  await page.locator('#pf-back').click();
+  await expect(page.locator('[data-pid="p24"]')).toBeFocused();
+  await clean(f);
+});
+
+test('B24 browser back lands on selected board if its origin post is gone', async ({ page }) => {
+  let exists = true;
+  const f = await forumFixture(page, () => exists ? [localForumRow] : []);
+  await open(page, 'forum');
+  await page.locator('[data-pid="p24"]').click();
+  await expect(page.locator('#pfPost')).toContainText('仅本地测试');
+  exists = false;
+  await page.goBack();
+  await expect(page.locator('#foPosts')).toContainText('暂无帖子');
+  await expect(page.locator('#foTabs button.on')).toBeFocused();
+  await clean(f);
+});
+
+test('B24 a delayed forum return does not steal focus from a user editing a draft', async ({ page }) => {
+  let release;
+  const pending = new Promise(resolve => { release = () => resolve([localForumRow]); });
+  let returning = false, waiting = false;
+  const f = await forumFixture(page, () => {
+    if (!returning) return [localForumRow];
+    waiting = true;
+    return pending;
+  });
+  await open(page, 'forum');
+  await page.locator('[data-pid="p24"]').click();
+  await expect(page.locator('#pfPost')).toContainText('仅本地测试');
+  returning = true;
+  await page.locator('#pf-back').click();
+  await expect.poll(() => waiting).toBe(true);
+  const draft = page.locator('#fo-title');
+  await draft.fill('继续输入');
+  release();
+  await expect(page.locator('[data-pid="p24"]')).toBeVisible();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue('继续输入');
+  await clean(f);
 });
