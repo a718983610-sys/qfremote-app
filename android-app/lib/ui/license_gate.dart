@@ -49,8 +49,29 @@ class LicenseGatePage extends StatefulWidget {
 
 class _LicenseGatePageState extends State<LicenseGatePage> {
   final _claimCtrl = TextEditingController();
-  bool _claimBusy = false;
+  Object? _attempt;
+  bool get _claimBusy => _attempt != null;
   String? _claimOut;
+  Key _pageKey = UniqueKey();
+
+  @override
+  void didUpdateWidget(LicenseGatePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.username == widget.username &&
+        oldWidget.decisionCode == widget.decisionCode &&
+        oldWidget.copy.title == widget.copy.title &&
+        oldWidget.copy.body == widget.copy.body &&
+        oldWidget.copy.hasClaimBox == widget.copy.hasClaimBox &&
+        (oldWidget.onClaim == null) == (widget.onClaim == null)) {
+      return;
+    }
+    // 同路由换账号、裁决或移除入口：清掉旧输入和回执，滚回新的状态标题。
+    // 只换主题或文字大小不重置，也不以闭包身份判断是否已换账号。
+    _attempt = null;
+    _claimCtrl.clear();
+    _claimOut = null;
+    _pageKey = UniqueKey();
+  }
 
   @override
   void dispose() {
@@ -67,19 +88,28 @@ class _LicenseGatePageState extends State<LicenseGatePage> {
       setState(() => _claimOut = claimDisplayText(input: input, result: null));
       return;
     }
+    final attempt = Object();
     setState(() {
-      _claimBusy = true;
+      _attempt = attempt;
       _claimOut = null;
     });
-    final result = await onClaim(input.trim());
-    if (!mounted) return;
+    LicenseOpResult? result;
+    try {
+      // 给既有各段网络等待留足时间。这里只限界面等待，不取消业务也不重发。
+      result = await onClaim(input.trim()).timeout(const Duration(seconds: 30));
+    } catch (_) {
+      // 不把平台异常或请求细节当作用户回执。
+    }
+    if (!mounted || !identical(_attempt, attempt)) return;
     setState(() {
-      _claimBusy = false;
-      _claimOut = claimDisplayText(input: input, result: result);
+      _attempt = null;
+      _claimOut = result == null
+          ? '领取结果暂未确认，请先重新检查状态。'
+          : claimDisplayText(input: input, result: result);
     });
     if (result != null && result.ok) {
-      _claimCtrl.clear();
-      // 领取成功：许可判定已放行，请主框架复查并消解拦截（§7.5.5）
+      if (_claimCtrl.text == input) _claimCtrl.clear();
+      // 回执仅说明领取成功，仍由主框架重新核实许可。
       widget.onRecheck();
     }
   }
@@ -88,19 +118,46 @@ class _LicenseGatePageState extends State<LicenseGatePage> {
   Widget build(BuildContext context) {
     final p = widget.palette;
     final copy = widget.copy;
+    // 只突出既有状态名称，核实中的设备仍用原文，不推断已封禁或新增入口。
+    final alert = switch (widget.decisionCode) {
+      'BAN_PERM' || 'BAN_UNTIL' || 'DEVICE_BANNED' || 'DEVICE_REVIEW' => true,
+      _ => false,
+    };
+    final title = Text(
+      copy.title,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: alert ? p.danger : p.onCard,
+        fontSize: QfScale.fs24,
+        fontWeight: FontWeight.w600,
+      ),
+    );
     return Scaffold(
       backgroundColor: p.pageColor,
       body: SafeArea(
         child: ListView(
+          key: _pageKey,
           padding: const EdgeInsets.fromLTRB(16, 28, 16, 24),
           children: [
             const Center(child: QfAvatarPlaceholder(size: 54)),
             const SizedBox(height: 14),
             Center(
-              // 定夺 §2.1：页面标题 24/32、600+；24/14=1.71，满足与正文 ≥1.6。
-              child: Text(copy.title,
-                  style: TextStyle(
-                      color: p.onCard, fontSize: QfScale.fs24, fontWeight: FontWeight.w600)),
+              child: Semantics(
+                container: true,
+                header: true,
+                liveRegion: alert,
+                child: alert
+                    ? Container(
+                        decoration: BoxDecoration(
+                          color: p.cardColor,
+                          borderRadius: BorderRadius.circular(QfScale.radiusMd),
+                          border: Border.all(color: p.danger),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        child: title,
+                      )
+                    : title,
+              ),
             ),
             const SizedBox(height: 6),
             Center(
@@ -161,6 +218,10 @@ class _LicenseGatePageState extends State<LicenseGatePage> {
                     QfTextFieldTapTarget(builder: (node) => TextField(
                       focusNode: node,
                       controller: _claimCtrl,
+                      readOnly: _claimBusy,
+                      onChanged: (_) {
+                        if (_claimOut != null) setState(() => _claimOut = null);
+                      },
                       maxLength: 40,
                       autocorrect: false,
                       enableSuggestions: false,
@@ -192,9 +253,12 @@ class _LicenseGatePageState extends State<LicenseGatePage> {
                     ),
                     if (_claimOut != null) ...[
                       const SizedBox(height: 10),
-                      Text(_claimOut!,
-                          style: TextStyle(
-                              color: p.onCard, fontSize: QfScale.fs14, height: 1.55)),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(_claimOut!,
+                            style: TextStyle(
+                                color: p.onCard, fontSize: QfScale.fs14, height: 1.55)),
+                      ),
                     ],
                   ],
                 ),

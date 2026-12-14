@@ -7743,10 +7743,17 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     else openAccountMenu();
   });
   chip.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { if (menu.classList.contains('open')) closeAcctMenu(); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault(); openAccountMenu(e.key === 'ArrowUp');
   });
   menu.addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      // Tab / Shift+Tab leave the popup from its trigger in the normal tab order.
+      // Do not prevent the browser's sequential focus movement.
+      closeAcctMenu(true);
+      return;
+    }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
     if (!items.length) return;
@@ -7755,6 +7762,10 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     const index = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 :
       (items.indexOf(document.activeElement) + offset + items.length) % items.length;
     items[index].focus();
+  });
+  menu.addEventListener('click', e => {
+    // The official website is a native link (no data-nav handler).
+    if (e.target.closest?.('a[role="menuitem"]')) closeAcctMenu(true);
   });
   menu.addEventListener('focusout', e => {
     // A redraw can temporarily remove the focused element; renderNavs restores it.

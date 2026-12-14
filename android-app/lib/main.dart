@@ -4953,6 +4953,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             primary: GatePrimary.none,
           );
       return LicenseGatePage(
+        // 同名重新登录也不继承上个会话的领取草稿或迟到结果。
+        key: ValueKey((_authGen, _deviceAccount.epoch)),
         decisionCode: gate.code,
         palette: _palette,
         username: _gateUsername.isNotEmpty
