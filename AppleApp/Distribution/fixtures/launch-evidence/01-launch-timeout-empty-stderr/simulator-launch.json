@@ -1,0 +1,40 @@
+{
+  "iPhone": {
+    "status": "FAIL",
+    "attempts": [
+      {
+        "number": 1,
+        "fresh": false,
+        "status": "FAIL",
+        "steps": [
+          {
+            "stage": "launch",
+            "status": "TIMEOUT",
+            "stderr": "",
+            "elapsedSeconds": 150.904
+          }
+        ],
+        "device": "00000000-0000-4000-8000-0000000000a1",
+        "stderr": ""
+      },
+      {
+        "number": 2,
+        "fresh": true,
+        "status": "FAIL",
+        "steps": [
+          {
+            "stage": "launch",
+            "status": "TIMEOUT",
+            "stderr": "",
+            "elapsedSeconds": 150.068
+          }
+        ],
+        "device": "00000000-0000-4000-8000-0000000000a2",
+        "stderr": ""
+      }
+    ],
+    "simulator": "fixture-iphone",
+    "runtime": "fixture-runtime",
+    "stderr": ""
+  }
+}

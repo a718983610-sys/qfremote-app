@@ -1,0 +1,11 @@
+{
+  "family": "iPad",
+  "asserted": true,
+  "observations": [
+    {
+      "name": "root-surface",
+      "present": true,
+      "source": "saved-accessibility-snapshot"
+    }
+  ]
+}
