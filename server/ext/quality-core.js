@@ -119,6 +119,27 @@ function createQualitySession(opts) {
   let pingpongCooldownUntil = {}; // tier -> timestamp
   let pendingAcks = new Map(); // decisionId -> { tier, at, kind }
   let decisionSeq = 0;
+  // Continuous healthy run. Duration is measured from the first sample of this
+  // run, so a 5s sample does not have to sit exactly on now-20000.
+  let healthySince = null;
+  let healthyLatest = null;
+  let healthyCount = 0;
+
+  function breakHealthyRun() {
+    healthySince = null;
+    healthyLatest = null;
+    healthyCount = 0;
+  }
+  function noteHealthySample(s, nowMs) {
+    if (healthyLatest !== null && nowMs < healthyLatest) breakHealthyRun();
+    if (!isHealthy(s)) {
+      breakHealthyRun();
+      return;
+    }
+    if (healthySince === null) healthySince = nowMs;
+    healthyCount += 1;
+    healthyLatest = nowMs;
+  }
 
   function isBad(s) {
     return s.rttMs > BAD.rttMs || s.lossPct > BAD.lossPct || s.jitterMs > BAD.jitterMs;
@@ -162,13 +183,16 @@ function createQualitySession(opts) {
     if (bad.length) log({ ev: 'quality-probe-downweighted', bad });
     const complete = hasProbeMetrics(s);
     if (!complete || !freshWindow(nowMs)) {
-      // A gap breaks consecutive evidence, not the policy tier, cooldowns or pending receipts.
+      // A gap, a clock rollback, or missing metrics breaks consecutive evidence,
+      // not the policy tier, cooldowns or pending receipts.
       samples.length = 0;
       severeStreak = 0;
       badSince = 0;
+      breakHealthyRun();
     }
     if (!complete) return { decision: null, reason: 'probe-incomplete' };
     samples.push(Object.assign({ at: nowMs }, s));
+    noteHealthySample(s, nowMs);
     prune(nowMs);
     for (const k of ['rttMs', 'lossPct', 'jitterMs']) {
       ewma[k] = ewma[k] === null ? s[k] : EWMA_ALPHA * s[k] + (1 - EWMA_ALPHA) * ewma[k];
@@ -238,10 +262,21 @@ function createQualitySession(opts) {
       return { ok: false, code: 'PINGPONG_COOLDOWN', msg: '该档近期反复升降，冷却中。', retryAfterMs: pingpongCooldownUntil[target] - nowMs };
     }
     prune(nowMs);
-    const window = samples.filter((x) => nowMs - x.at <= HEALTHY_WINDOW_MS);
-    if (window.length < 5 || !freshWindow(nowMs)) return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
+    const window = samples.filter((x) => {
+      const age = nowMs - x.at;
+      return age >= 0 && age <= HEALTHY_WINDOW_MS;
+    });
+    if (!freshWindow(nowMs)) return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
     if (!window.every(isHealthy)) {
       return { ok: false, code: 'NOT_HEALTHY', msg: '网络未持续健康 20s（rtt<150、loss<1%、jitter<30ms、decodeLag<150ms），暂不升档。' };
+    }
+    // Span, count and freshness stay at 20000ms, 5 samples and 7500ms.
+    // The five samples belong to the unbroken run. A sample 1ms outside the
+    // sliding bucket still counts when the cadence never exceeded 7500ms.
+    const span = healthySince === null ? -1 : nowMs - healthySince;
+    const latestAge = healthyLatest === null ? -1 : nowMs - healthyLatest;
+    if (healthyCount < 5 || span < HEALTHY_WINDOW_MS || latestAge < 0 || latestAge > PROBE_FRESH_MS) {
+      return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
     }
     const from = tier;
     tier = target;

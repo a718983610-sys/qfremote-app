@@ -153,3 +153,103 @@ test('manual upgrade cannot use only old samples after a break in observations',
   assert.equal(q.requestUpgrade(T + 12000).code, 'NO_HEALTH_WINDOW');
   assert.deepEqual(q.pendingAcks(), []);
 });
+
+function refused(q, at, code) {
+  const result = q.requestUpgrade(at);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, code);
+  assert.equal(q.tier(), 'balanced');
+  assert.deepEqual(q.pendingAcks(), []);
+  return result;
+}
+
+test('19999ms of continuous health does not upgrade and creates no receipt', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 4000, 8000, 12000, 16000]) observe(q, measured, T + dt);
+  refused(q, T + 19999, 'NO_HEALTH_WINDOW');
+});
+
+test('exactly 20000ms may upgrade without claiming the encoder applied it', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 4000, 8000, 12000, 16000, 20000]) observe(q, measured, T + dt);
+  const d = q.requestUpgrade(T + 20000);
+  assert.equal(d.ok, true);
+  assert.equal(d.to, 'clear');
+  assert.equal(q.ack(d.decisionId, d.mustAckByMs).encoderApplied, null);
+});
+
+test('a 5s cadence that is requested 1ms after 20s still upgrades', () => {
+  const q = createQualitySession();
+  for (let i = 0; i <= 4; i++) observe(q, measured, T + i * 5000);
+  const d = q.requestUpgrade(T + 20001);
+  assert.equal(d.ok, true);
+  assert.equal(d.decision, 'upgrade-to');
+  assert.equal(q.ack(d.decisionId, d.mustAckByMs).encoderApplied, null);
+});
+
+test('four samples across 20s stay below the five-sample minimum', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 5000, 10000, 15000]) observe(q, measured, T + dt);
+  refused(q, T + 20000, 'NO_HEALTH_WINDOW');
+});
+
+test('a request 7500ms after the last sample can upgrade; 7501ms cannot', () => {
+  const q = createQualitySession();
+  for (let i = 0; i <= 20; i++) observe(q, measured, T + i * 1000);
+  const onBound = q.requestUpgrade(T + 20000 + 7500);
+  assert.equal(onBound.ok, true);
+  assert.equal(q.ack(onBound.decisionId, onBound.mustAckByMs).encoderApplied, null);
+
+  const late = createQualitySession();
+  for (let i = 0; i <= 20; i++) observe(late, measured, T + i * 1000);
+  refused(late, T + 20000 + 7501, 'NO_HEALTH_WINDOW');
+});
+
+test('a 7500ms gap keeps the run; 7501ms starts it over', () => {
+  const kept = createQualitySession();
+  for (const dt of [0, 1000, 2000, 3000, 4000, 11500, 12500, 13500, 14500, 15500, 16500, 17500, 18500, 19500, 20500]) {
+    observe(kept, measured, T + dt);
+  }
+  const keptUpgrade = kept.requestUpgrade(T + 20500);
+  assert.equal(keptUpgrade.ok, true);
+  assert.equal(kept.ack(keptUpgrade.decisionId, keptUpgrade.mustAckByMs).encoderApplied, null);
+
+  const broken = createQualitySession();
+  observe(broken, measured, T);
+  observe(broken, measured, T + 7501);
+  for (let i = 1; i <= 19; i++) observe(broken, measured, T + 7501 + i * 1000);
+  refused(broken, T + 7501 + 19999, 'NO_HEALTH_WINDOW');
+  observe(broken, measured, T + 7501 + 20000);
+  const later = broken.requestUpgrade(T + 7501 + 20000);
+  assert.equal(later.ok, true);
+  assert.equal(broken.ack(later.decisionId, later.mustAckByMs).encoderApplied, null);
+});
+
+test('an unhealthy sample blocks upgrade and leaves no pending receipt', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 4000, 8000, 12000, 16000, 20000]) observe(q, measured, T + dt);
+  observe(q, { ...measured, rttMs: 400 }, T + 24000);
+  refused(q, T + 24000, 'NOT_HEALTHY');
+});
+
+test('health from before a sampling gap is not reused', () => {
+  const q = createQualitySession();
+  for (let i = 0; i <= 20; i++) observe(q, measured, T + i * 1000);
+  const resume = T + 20000 + 7501;
+  for (const dt of [0, 2500, 5000, 7500, 10000]) observe(q, measured, resume + dt);
+  refused(q, resume + 10000, 'NO_HEALTH_WINDOW');
+  observe(q, measured, resume + 15000);
+  observe(q, measured, resume + 20000);
+  const again = q.requestUpgrade(resume + 20000);
+  assert.equal(again.ok, true);
+  assert.equal(q.ack(again.decisionId, again.mustAckByMs).encoderApplied, null);
+});
+
+test('a timestamp rollback does not count as a fresh 20s window', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 4000, 8000, 12000, 16000, 20000]) observe(q, measured, T + dt);
+  refused(q, T + 19999, 'NO_HEALTH_WINDOW');
+  const ingested = observe(q, measured, T + 19999);
+  assert.equal(ingested.decision.decision, null);
+  refused(q, T + 19999 + 20000, 'NO_HEALTH_WINDOW');
+});
