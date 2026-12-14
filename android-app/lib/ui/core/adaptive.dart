@@ -109,7 +109,7 @@ void recordSlotVisit(
 
 /// 返回键拦截门（配合 [NavHistoryController] 用）：
 /// 先让对话框/抽屉/编辑页消费，再走历史回退。
-class SystemBackGate extends StatelessWidget {
+class SystemBackGate extends StatefulWidget {
   const SystemBackGate({
     super.key,
     required this.history,
@@ -129,23 +129,40 @@ class SystemBackGate extends StatelessWidget {
   final Future<void> Function()? onFallback;
 
   @override
+  State<SystemBackGate> createState() => _SystemBackGateState();
+}
+
+class _SystemBackGateState extends State<SystemBackGate> {
+  bool _fallbackPending = false;
+
+  Future<void> _runFallback() async {
+    // WebView 返回是异步的；等待期间不能再要求它返回一次。
+    if (_fallbackPending) return;
+    _fallbackPending = true;
+    try {
+      final fallback = widget.onFallback;
+      if (fallback != null) {
+        await fallback();
+      } else {
+        // 不调用 Navigator.maybePop()：本 PopScope 会再次否决它并重入。
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _fallbackPending = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (onIntercept != null && onIntercept!()) return;
-        if (history.handleBack()) return;
-        if (onFallback != null) {
-          unawaited(onFallback!());
-        } else {
-          // 无兜底时退应用。注意：绝不能在这里调 Navigator.maybePop()——
-          // 本 PopScope 的 canPop:false 会再次否决并重触发 onPopInvoked，
-          // 造成无限循环（实测 widget 测试 2 分钟挂住）。
-          unawaited(SystemNavigator.pop());
-        }
+        if (widget.onIntercept?.call() == true) return;
+        if (widget.history.handleBack()) return;
+        unawaited(_runFallback());
       },
-      child: child,
+      child: widget.child,
     );
   }
 }
