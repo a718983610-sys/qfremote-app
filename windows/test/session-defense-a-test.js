@@ -54,7 +54,7 @@ function extractConst(source, name) {
   return 'const ' + name + ' = ' + m[1] + ';';
 }
 
-const fns = ['bareNodeId', 'ensureNodeMap', 'applyControlNodes', 'controlNodesContain', 'probeControlSessionOnce', 'checkSessionIdentity'];
+const fns = ['bareNodeId', 'ensureNodeMap', 'applyControlNodes', 'controlNodesContain', 'controlNodeGroups', 'fetchControlNodes', 'probeControlSessionOnce', 'checkSessionIdentity'];
 const fnSrc = {};
 fns.forEach((n) => { fnSrc[n] = extractFn(src, n); });
 
@@ -85,8 +85,9 @@ function makeSandbox() {
     extractConst(src, 'CONTROL_PROBE_MS'),
     'let nodeMapCache = null;',
     'let nodeMapSlowInflight = null;',
+    'let nodeMapGen = 0;',
     fnSrc.bareNodeId, fnSrc.ensureNodeMap, fnSrc.applyControlNodes,
-    fnSrc.controlNodesContain, fnSrc.probeControlSessionOnce, fnSrc.checkSessionIdentity,
+    fnSrc.controlNodesContain, fnSrc.controlNodeGroups, fnSrc.fetchControlNodes, fnSrc.probeControlSessionOnce, fnSrc.checkSessionIdentity,
   ].join('\n');
   vm.runInContext(prelude, sandbox);
   sandbox.__reset = () => {
@@ -226,14 +227,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   {
     // C4 在途慢探测复用：不等新 WS，等它填完缓存
     const sb = makeSandbox();
-    sb.__run('nodeMapSlowInflight = (async () => { await new Promise(r => setTimeout(r, 20)); applyControlNodes({g:[{_id:"node//abc"}]}); })();');
+    sb.__run('nodeMapSlowInflight = (async () => { await new Promise(r => setTimeout(r, 20)); applyControlNodes({g:[{_id:"node//abc"}]}); return {g:[{_id:"node//abc"}]}; })();');
     const r = await sb.__run('checkSessionIdentity("abc")');
     ok('C4_inflight_reused_match', r.status === 'match' && sb.__instances.length === 0, { status: r.status, ws: sb.__instances.length });
   }
   {
     // C5 在途慢探测填完仍无目标 → mismatch，不另开 WS
     const sb = makeSandbox();
-    sb.__run('nodeMapSlowInflight = (async () => { await new Promise(r => setTimeout(r, 20)); applyControlNodes({g:[{_id:"node//other"}]}); })();');
+    sb.__run('nodeMapSlowInflight = (async () => { await new Promise(r => setTimeout(r, 20)); applyControlNodes({g:[{_id:"node//other"}]}); return {g:[{_id:"node//other"}]}; })();');
     const r = await sb.__run('checkSessionIdentity("abc")');
     ok('C5_inflight_done_mismatch', r.status === 'mismatch' && sb.__instances.length === 0, { status: r.status, ws: sb.__instances.length });
   }
@@ -261,18 +262,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const iGen = bsf.indexOf('if (gen0 !== Sess.gen || !Sess.active) return;', iIdentity);
     ok('D1_call_before_t0', iIdentity > 0 && iT0 > iIdentity, { iIdentity, iT0 });
     ok('D2_gen_guard_after_await', iGen > iIdentity, { iGen });
-    ok('D3_identityMismatch_in_gate', bsf.indexOf('!identityMismatch') > 0);
+    ok('D3_identityMismatch_in_gate', src.indexOf("Sess.identityCheck !== 'match'") > 0);
     ok('D4_identityCheck_recorded', bsf.indexOf("Sess.identityCheck = identity.status") > 0);
     ok('D5_gate_still_has_w04', bsf.indexOf("QF_PRE.ready === true") > 0 && bsf.indexOf("Sess.lastFailCode") > 0);
     ok('D6_sess_field', src.indexOf("identityCheck: ''") > 0);
-    ok('D7_no_new_mask_on_mismatch', bsf.indexOf('identityMismatch') > 0 && !/identityMismatch[\s\S]{0,200}showSessionMask/.test(bsf));
+    ok('D7_no_new_mask_on_mismatch', bsf.indexOf('Sess.identityCheck = identity.status') > 0 && !/identity\.status[\s\S]{0,200}showSessionMask/.test(bsf));
   }
 
   // ---------- E. 无回归：7 个既有函数与 HEAD 逐字一致；2 个函数与 2026-11-13 基线快照逐字一致 ----------
   // 基线快照（2026-11-13，G11 补齐；2026-12-13 同步：PR#2 账号隔离移植给 nodeMapSlowInflight 清位加代次守卫；2026-12-13 再同步 WEB244 移植：startSlowProbe 慢源空结果（超时/出错/关闭 grouped=null）不再 applyControlNodes，改为同代次内回拨 nm.at 使 TTL 剩 5 秒、下轮取数重试，代次守卫两支都在）：网页深查修复「高-1」代次守卫后的 startSlowProbe / fetchNodeMap
   // 全文，由本文件从当时 server/webapp/app.js 抽取、逐字存入；与快照不符即 fail，改动须同步更新快照。
   const BASELINE_20261113 = {
-    startSlowProbe: "function startSlowProbe() {\n  if (nodeMapSlowInflight) return;\n  const gen0 = nodeMapGen; // 高-1：慢源回填前比代次，换账号后旧探测结果不写缓存、不刷设备行\n  nodeMapSlowInflight = fetchControlNodes(CONTROL_PROBE_MS)\n    .then((grouped) => { if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped); refreshDevRowIds(document); } else if (gen0 === nodeMapGen) { const nm=ensureNodeMap(); nm.at = Math.min(nm.at||0, Date.now()-(NODE_MAP_TTL_MS-5000)); } })\n    .catch(() => {})\n    .then(() => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; });\n}",
+    startSlowProbe: "function startSlowProbe() {\n  if (nodeMapSlowInflight) return;\n  const gen0 = nodeMapGen; // \u9ad8-1\uff1a\u6162\u6e90\u56de\u586b\u524d\u6bd4\u4ee3\u6b21\uff0c\u6362\u8d26\u53f7\u540e\u65e7\u63a2\u6d4b\u7ed3\u679c\u4e0d\u5199\u7f13\u5b58\u3001\u4e0d\u5237\u8bbe\u5907\u884c\n  nodeMapSlowInflight = fetchControlNodes(CONTROL_PROBE_MS)\n    .then((grouped) => {\n      if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped); refreshDevRowIds(document); }\n      else if (gen0 === nodeMapGen) {\n        const nm = ensureNodeMap();\n        nm.at = Math.min(nm.at || 0, Date.now() - (NODE_MAP_TTL_MS - 5000));\n      }\n      return gen0 === nodeMapGen ? grouped : null;\n    })\n    .catch(() => null)\n    .then((grouped) => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; return grouped; });\n}",
     fetchNodeMap: "async function fetchNodeMap(opts) {\n  const force = !!(opts && opts.force);\n  const deferSlow = !!(opts && opts.deferSlow);\n  const gen0 = nodeMapGen; // 高-1：本次取数代次，快源回包与 .then 清位都先比代次\n  // X-05：首屏 defer 过的慢源，在下一次非首屏取数时补起（哪怕本次命中页内缓存\n  // 直接返回，也要把 WS 建起来，否则共享设备 id 会一直缺到 TTL 过期）。\n  if (!deferSlow && nodeMapSlowDeferred && !nodeMapSlowInflight) { nodeMapSlowDeferred = false; startSlowProbe(); }\n  if (nodeMapInflight) return nodeMapInflight;                 // single-flight\n  const nm0 = ensureNodeMap();\n  if (!force && nm0.at && (Date.now() - nm0.at) < NODE_MAP_TTL_MS) return nm0;\n  nodeMapInflight = (async () => {\n    let lockStatus = 'ok', lockError = '';\n    try {\n      // X-14：force 时 /lock/devices 带 ?force=1，跳过服务端非机主缓存与失败抑制实读一次。\n      const lr = await lockApi('GET', force ? '/devices?force=1' : '/devices');\n      // 高-1：快源在飞期间已 invalidate（登出/换账号/强制下线）：旧账号结果\n      // 一个字节都不写缓存——校验必须在 applyLockDevices 之前，否则旧设备\n      // 已落缓存。返回当前缓存（新账号已取到的即新数据，尚未取到的为空壳\n      // 且 at=0，下次调用必重取），旧调用方凭原有守卫丢弃。\n      if (gen0 !== nodeMapGen) return ensureNodeMap();\n      if (lr.status === 200 && lr.json && Array.isArray(lr.json.devices)) {\n        applyLockDevices(lr.json.devices);\n        // X-13：服务端回 partial/pending（读路径预算用尽、部分设备未实读）时\n        // 记在节点图上，锁面板据此明示并补拉，不得静默漏设备。\n        const nm2 = ensureNodeMap();\n        nm2.lockPartial = !!lr.json.partial; nm2.lockPending = lr.json.pending || 0;\n      } else if (lr.status === 401) { lockStatus = 'needlogin'; lockError = apiErrText(lr, '登录状态已失效，请重新登录后再管理屏幕锁。'); }\n      else if (lr.networkError) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }\n      else { lockStatus = 'unavailable'; lockError = apiErrText(lr, '屏幕锁服务暂未开通网页通道，暂时无法在此管理。请通过软件端管理该设备的屏幕锁。'); }\n    } catch (e) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }\n    if (gen0 !== nodeMapGen) return ensureNodeMap();\n    const nm = ensureNodeMap();\n    nm.lockStatus = lockStatus; nm.lockError = lockError; nm.at = Date.now();\n    // 慢源不阻塞：后台拉控制通道全量 nodes，回来只回填缓存（供后续导航/共享设备用）。\n    // X-05：首屏 deferSlow 时只记待补、不建 WS（见文件头注释）。\n    if (deferSlow) nodeMapSlowDeferred = true;\n    else startSlowProbe();\n    return nm;\n  })().then((v) => { if (gen0 === nodeMapGen) nodeMapInflight = null; return v; },\n            (e) => { if (gen0 === nodeMapGen) nodeMapInflight = null; throw e; });\n  return nodeMapInflight;\n}",
   };
   {
@@ -286,7 +287,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok('E0_head_available', false, { note: 'git show HEAD 失败，跳过 E 组比对' });
     } else {
       ok('E0_head_available', true);
-      ['checkPresence', 'probeFrame', 'fetchControlNodes', 'driveConnect', 'frameNodeMatches', 'applyControlNodes', 'ensureNodeMap'].forEach((n) => {
+      ['checkPresence', 'probeFrame', 'controlNodeGroups', 'fetchControlNodes', 'driveConnect', 'frameNodeMatches', 'applyControlNodes', 'ensureNodeMap'].forEach((n) => {
         let a = null, b = null;
         try { a = extractFn(src, n); } catch (e) { a = null; }
         try { b = extractFn(head, n); } catch (e) { b = null; }
@@ -301,7 +302,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     const ssp = extractFn(src, 'startSlowProbe');
     const fnm = extractFn(src, 'fetchNodeMap');
-    ok('E_startSlowProbe_gen_guard', ssp.includes('const gen0 = nodeMapGen') && ssp.includes('if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped)') && ssp.includes('else if (gen0 === nodeMapGen) { const nm=ensureNodeMap(); nm.at = Math.min(nm.at||0, Date.now()-(NODE_MAP_TTL_MS-5000)); }'));
+    ok('E_startSlowProbe_gen_guard', ssp.includes('const gen0 = nodeMapGen') && ssp.includes('if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped)') && ssp.includes('return gen0 === nodeMapGen ? grouped : null'));
     ok('E_fetchNodeMap_gen_guard', fnm.includes('const gen0 = nodeMapGen') && fnm.indexOf('if (gen0 !== nodeMapGen) return ensureNodeMap();') > 0 && fnm.indexOf('if (gen0 !== nodeMapGen) return ensureNodeMap();') < fnm.indexOf('applyLockDevices(lr.json.devices)') && (fnm.split('if (gen0 === nodeMapGen) nodeMapInflight = null').length - 1) === 2);
   }
 
