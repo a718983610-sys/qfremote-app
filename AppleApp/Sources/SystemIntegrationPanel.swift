@@ -43,6 +43,7 @@ struct SystemIntegrationPanel: View {
     private var selectableDevices: [TransferDevice] { devices.filter { !$0.nodeID.isEmpty } }
 
     var body: some View {
+        let labels = TransferDeviceLabels(devices)
         VStack(alignment: .leading, spacing: 14) {
             if !loggedIn {
                 Text("请先在「登录」页登录，再发送或接收文件。")
@@ -61,11 +62,17 @@ struct SystemIntegrationPanel: View {
                 Picker("目标设备", selection: $selectedNodeID) {
                     Text("请选择目标设备").tag("")
                     ForEach(selectableDevices) { device in
-                        Text(device.online ? device.name : "\(device.name)（离线，暂存待收）")
+                        Text(labels.option(device))
                             .tag(device.nodeID)
                     }
                 }
                 .pickerStyle(.menu)
+                if labels.hasNamesakes {
+                    Text("同名编号仅用于区分当前列表中的设备。无法辨认时，请先核对目标设备。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("files.target.namesakes")
+                }
             }
             VStack(alignment: .leading, spacing: 6) {
                 TextField("目标节点", text: $manualNode)
@@ -111,7 +118,7 @@ struct SystemIntegrationPanel: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(inboxItems) { item in
-                inboxRow(item)
+                inboxRow(item, labels: labels)
             }
 
             Divider()
@@ -172,11 +179,13 @@ struct SystemIntegrationPanel: View {
     }
 
     @ViewBuilder
-    private func inboxRow(_ item: TransferFileItem) -> some View {
+    private func inboxRow(_ item: TransferFileItem, labels: TransferDeviceLabels) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.isClipboard ? "剪贴板文字（\(item.filename)）" : item.filename)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("\(Self.sizeText(item.size)) · 来自 \(deviceName(for: item.fromNode)) · 接收到 \(deviceName(for: item.toNode))\(expiryText(item))")
+            Text("\(Self.sizeText(item.size)) · 来源标注：\(labels.source(item.fromNode)) · 接收设备：\(labels.destination(item.toNode))\(expiryText(item))")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("files.inbox.route")
                 .font(.footnote).foregroundStyle(.secondary)
             PanelActions {
                 if item.isClipboard {
@@ -375,9 +384,7 @@ struct SystemIntegrationPanel: View {
     // MARK: - 展示辅助
 
     private func deviceName(for node: String) -> String {
-        if node.isEmpty { return "网页端" }
-        if node == LiveTransferAPI.localFromNode { return "本机" }
-        return devices.first { $0.nodeID == node }?.name ?? "其他设备"
+        TransferDeviceLabels(devices).destination(node)
     }
 
     private func expiryText(_ item: TransferFileItem) -> String {
