@@ -91,6 +91,8 @@ jobs:
             ${{ runner.temp }}/apple-unsigned-distribution/*.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Offline simulator orchestration regression (no real device)
+        run: python3 AppleApp/Distribution/test_smoke_simulator.py
       - name: Isolated simulator launch smoke (iPhone and iPad)
         if: ${{ always() && steps.appbuild.outcome == 'success' }}
         run: |
