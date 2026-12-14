@@ -132,13 +132,8 @@ struct SystemIntegrationPanel: View {
                 Text("暂无待接收文件。其他设备发送的文件将显示在这里。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-<<<<<<< HEAD
-            ForEach(inboxItems ?? []) { item in
-                inboxRow(item)
-=======
             ForEach(inboxItems) { item in
                 inboxRow(item, labels: labels)
->>>>>>> 25bd627 (Batch 29: clarify chat lists, update progress, device labels and final review counts)
             }
 
             Divider()
@@ -536,13 +531,7 @@ struct SystemIntegrationPanel: View {
     // MARK: - 展示辅助
 
     private func deviceName(for node: String) -> String {
-<<<<<<< HEAD
-        if node.isEmpty { return "网页端" }
-        if node == LiveTransferAPI.localFromNode { return "本机" }
-        return devices?.first { $0.nodeID == node }?.name ?? "其他设备"
-=======
         TransferDeviceLabels(devices).destination(node)
->>>>>>> 25bd627 (Batch 29: clarify chat lists, update progress, device labels and final review counts)
     }
 
     private func expiryText(_ item: TransferFileItem) -> String {
