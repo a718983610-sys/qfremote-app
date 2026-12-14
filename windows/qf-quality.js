@@ -171,7 +171,7 @@ function createQualityClient(opts) {
   const _initFec = fecMod.fecTierForRepairPercent(DEFAULT_TIER_TABLE[tier].fecRepairPercent);
   let appliedFecTier = _initFec.ok ? _initFec.tier : 'high';
   if (!_initFec.ok) log('quality.fec-repair-unmapped init tier=' + tier + ' pct=' + DEFAULT_TIER_TABLE[tier].fecRepairPercent + ' keep=' + appliedFecTier);
-  let pendingAck = null; // { decisionId, mustAckByMs, kind, timer }
+  let pendingAck = null; // { decisionId, mustAckByMs, kind, tier, timer }
   const terminalAcks = new Map(); // unknown or expired: do not resend that decision
   let lastSwitchAt = 0;
   let lastProbeAt = 0;
@@ -217,30 +217,43 @@ function createQualityClient(opts) {
       const code = terminalAcks.get(decisionId) || 'UNKNOWN_DECISION';
       return { ok: false, kind: code === 'ACK_EXPIRED' ? 'expired' : 'unknown-decision', code };
     }
+    const currentReceipt = () => pendingAck?.decisionId === decisionId ? pendingAck : null;
+    const expected = currentReceipt();
+    const moved = () => binding !== bindingRevision || currentReceipt() !== expected;
     let res;
     try {
       res = await request('POST', baseUrl + ACK_PATH, { sessionId, decisionId });
     } catch (e) {
+      if (moved()) return superseded();
       return { ok: false, kind: 'network' };
     }
-    if (binding !== bindingRevision) return superseded();
+    if (moved()) return superseded();
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
     if (status === 503 && json && json.code === 'L5_UNAVAILABLE') return { ok: false, kind: 'unavailable', code: 'L5_UNAVAILABLE' };
-    if (status === 200 && json && json.ok === true) {
-      if (pendingAck && pendingAck.decisionId === decisionId) {
+    if (status !== 200) return { ok: false, kind: 'rejected', code: 'BAD_RESPONSE' };
+    if (json?.ok === true) {
+      // An older endpoint may omit receiptType. A typed but different receipt,
+      // or a reply for another tier or decision kind, does not close this ACK.
+      if ((json.receiptType !== undefined && json.receiptType !== 'client-ack') ||
+          !TIERS.includes(json.tier) || !['downgrade', 'upgrade'].includes(json.kind) ||
+          (expected && (json.tier !== expected.tier || json.kind !== expected.kind))) {
+        return { ok: false, kind: 'unconfirmed', code: 'ACK_UNCONFIRMED', encoderApplied: null };
+      }
+      if (expected) {
         clearPendingAckTimeout();
         pendingAck = null;
       }
       // 此端点仅回客户端 ACK，不能从响应附加字段推断编码器读数。
-      return { ok: true, tier: json.tier, kind: json.kind, rttMs: json.rttMs,
+      const rttMs = Number.isFinite(json.rttMs) && json.rttMs >= 0 ? json.rttMs : null;
+      return { ok: true, tier: json.tier, kind: json.kind, rttMs,
         receiptType: 'client-ack', encoderApplied: null };
     }
     const code = errorCodeOf(json);
-    if (code === 'UNKNOWN_DECISION' || code === 'ACK_EXPIRED') {
+    if (json?.ok === false && (code === 'UNKNOWN_DECISION' || code === 'ACK_EXPIRED')) {
       // Both authoritative terminal responses close this receipt, not the session.
       terminalAcks.set(decisionId, code);
-      if (pendingAck && pendingAck.decisionId === decisionId) {
+      if (expected) {
         clearPendingAckTimeout();
         pendingAck = null;
       }
@@ -306,7 +319,8 @@ function createQualityClient(opts) {
     if (revision !== decisionRevision) return superseded();
     // 执行完成后 5s 内 ACK（mustAckByMs 为准）。
     if (d.decisionId) {
-      pendingAck = { decisionId: d.decisionId, mustAckByMs: deadline, kind: d.decision === 'downgrade-to' ? 'downgrade' : 'upgrade', timer: null };
+      clearPendingAckTimeout();
+      pendingAck = { decisionId: d.decisionId, mustAckByMs: deadline, kind: d.decision === 'downgrade-to' ? 'downgrade' : 'upgrade', tier: to, timer: null };
       armAckTimeout();
       const ackRes = await sendAck(d.decisionId);
       if (revision !== decisionRevision) return superseded();

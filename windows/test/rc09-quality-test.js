@@ -584,6 +584,61 @@ function severeProbe() { return { rttMs: 900, lossPct: 25, lossSamples: 120, jit
     ok('K9_no-adapter-after-explicit-deadline', !tooLate.ok && !lateAttempts);
   }
 
+  // ---------- L. 客户端回执必须匹配原决策，不证明宿主编码器生效 ----------
+  {
+    const decision = { decision: 'downgrade-to', decisionId: 'qd_1', to: 'smooth' };
+    const accepted = { ok: true, tier: 'smooth', kind: 'downgrade', rttMs: 8 };
+    const response = (json, status = 200) => ({ status, json });
+    const create = (t, request) => qualityMod.createQualityClient({
+      baseUrl: 'https://fixture.invalid', sessionId: 'local-evidence', nowMs: () => 1000, timer: t.timer, request
+    });
+    const activeTimers = (t) => t.timers.filter((item) => !item.cleared).length;
+    const pending = (q) => q.getUiState().pendingAck?.decisionId === decision.decisionId;
+    for (const [label, wrong] of [
+      ['missing', { ok: true }],
+      ['tier', { ...accepted, tier: 'balanced' }],
+      ['kind', { ...accepted, kind: 'upgrade' }],
+      ['shape', { ...accepted, tier: [] }],
+      ['host-claim', { ...accepted, receiptType: 'host-applied', encoderApplied: true }]
+    ]) {
+      const t = makeTimer();
+      let reply = wrong;
+      const q = create(t, async () => response(reply));
+      const { ack } = await q.executeDecision(decision);
+      ok('L1_unconfirmed-' + label + '-keeps-pending',
+        !ack.ok && ack.code === 'ACK_UNCONFIRMED' && pending(q) && activeTimers(t) === 1);
+      reply = accepted;
+      const matching = await q.sendAck(decision.decisionId);
+      ok('L2_matching-legacy-ack-after-' + label, matching.ok && matching.receiptType === 'client-ack' &&
+        matching.encoderApplied === null && matching.rttMs === 8 && !pending(q) && activeTimers(t) === 0);
+    }
+
+    const t = makeTimer();
+    let status = 502;
+    const expired = { ok: false, code: 'ACK_EXPIRED' };
+    const q = create(t, async () => response(expired, status));
+    const { ack } = await q.executeDecision(decision);
+    ok('L3_failed-http-is-not-terminal', ack.code === 'BAD_RESPONSE' && pending(q) && activeTimers(t) === 1);
+    status = 200;
+    const terminal = await q.sendAck(decision.decisionId);
+    ok('L4_matching-terminal-clears-pending', terminal.code === 'ACK_EXPIRED' && !pending(q) && activeTimers(t) === 0);
+
+    for (const [label, stale] of [['positive', accepted], ['terminal', expired]]) {
+      const t = makeTimer();
+      const finish = [];
+      const q = create(t, () => new Promise((resolve) => finish.push(resolve)));
+      const first = q.executeDecision(decision);
+      const second = q.executeDecision(decision);
+      finish[0](response(stale));
+      await first;
+      ok('L5_old-' + label + '-cannot-consume-same-ordinal', pending(q) && activeTimers(t) === 1);
+      finish[1](response({ ...accepted, receiptType: 'client-ack', encoderApplied: { maxFps: 60 }, rttMs: '8' }));
+      const { ack } = await second;
+      ok('L6_client-ack-is-not-readback-' + label, ack.ok && ack.encoderApplied === null && ack.rttMs === null &&
+        q.getUiState().encoderApplied === null && !pending(q) && activeTimers(t) === 0);
+    }
+  }
+
   const failed = Object.keys(result.cases).filter((k) => !result.cases[k].pass);
   result.pass = failed.length === 0;
   try { fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(result, null, 2)); } catch (e) { /* ignore */ }
