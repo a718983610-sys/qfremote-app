@@ -1624,9 +1624,20 @@ function createWindow() {
   });
   desktopToolbarReady = false;
   const chromeOwner = toolbarView;
+  const windowOwner = win;
+  // 仅向本窗的工具栏报告实测状态。启动可能已最大化，系统双击、贴靠和恢复也不经过按钮。
+  function publishMaximized() {
+    if (!desktopToolbarReady || win !== windowOwner || toolbarView !== chromeOwner ||
+        windowOwner.isDestroyed() || chromeOwner.webContents.isDestroyed()) return;
+    chromeOwner.webContents.send('qf-main-maximized', windowOwner.isMaximized());
+  }
+  for (const event of ['maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) {
+    windowOwner.on(event, publishMaximized);
+  }
   toolbarView.webContents.on('did-finish-load', () => {
     if (toolbarView !== chromeOwner) return;
     desktopToolbarReady = true;
+    publishMaximized();
     broadcastAdmin();
     applyViewVisibility();
     broadcastViewState();

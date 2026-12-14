@@ -90,6 +90,36 @@ AppSlot? _slotForHistoryName(String name) {
 
 class _QfAdaptiveShellState extends State<QfAdaptiveShell> {
   int _lastHistoryLength = 0;
+  final _railIcons = {for (final slot in _railSlots) slot: GlobalKey()};
+  (double, double)? _railExtent;
+
+  // 只滚动侧栏自身。不挪正文、焦点或历史；给图标下方的选中标签留出空间。
+  void _revealRailSelection() {
+    if (!mounted) return;
+    final icon = _railIcons[widget.active]?.currentContext;
+    if (icon == null) return;
+    final target = icon.findRenderObject();
+    final position = Scrollable.maybeOf(icon, axis: Axis.vertical)?.position;
+    if (target == null ||
+        !target.attached ||
+        position == null ||
+        !position.hasContentDimensions ||
+        position.isScrollingNotifier.value) {
+      return;
+    }
+    position.ensureVisible(target, alignment: .35);
+  }
+
+  bool _railMetricsChanged(ScrollMetricsNotification notification) {
+    final metrics = notification.metrics;
+    final extent = (metrics.viewportDimension, metrics.maxScrollExtent);
+    // 内容或视口缩放时重定位；只改变滚动偏移时尊重用户手动翻找。
+    if (_railExtent != extent) {
+      _railExtent = extent;
+      _revealRailSelection();
+    }
+    return false;
+  }
 
   @override
   void initState() {
@@ -101,6 +131,13 @@ class _QfAdaptiveShellState extends State<QfAdaptiveShell> {
   @override
   void didUpdateWidget(QfAdaptiveShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.chromeVisible || widget.form != QfPageForm.twoPane) {
+      _railExtent = null;
+    } else if (widget.active != oldWidget.active) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _revealRailSelection(),
+      );
+    }
     if (oldWidget.history != widget.history) {
       oldWidget.history.removeListener(_onHistoryChanged);
       _lastHistoryLength = widget.history.stack.length;
@@ -156,7 +193,10 @@ class _QfAdaptiveShellState extends State<QfAdaptiveShell> {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildRail(context),
+            NotificationListener<ScrollMetricsNotification>(
+              onNotification: _railMetricsChanged,
+              child: _buildRail(context),
+            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,26 +246,26 @@ class _QfAdaptiveShellState extends State<QfAdaptiveShell> {
           // 标签由展开态本身展示。
           ? null
           : NavigationRailLabelType.selected,
-      destinations: const [
+      destinations: [
         NavigationRailDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: Text('首页'),
+          icon: const Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home, key: _railIcons[AppSlot.home]),
+          label: const Text('首页'),
         ),
         NavigationRailDestination(
-          icon: Icon(Icons.folder_outlined),
-          selectedIcon: Icon(Icons.folder),
-          label: Text('文件'),
+          icon: const Icon(Icons.folder_outlined),
+          selectedIcon: Icon(Icons.folder, key: _railIcons[AppSlot.files]),
+          label: const Text('文件'),
         ),
         NavigationRailDestination(
-          icon: Icon(Icons.monitor_outlined),
-          selectedIcon: Icon(Icons.monitor),
-          label: Text('设备'),
+          icon: const Icon(Icons.monitor_outlined),
+          selectedIcon: Icon(Icons.monitor, key: _railIcons[AppSlot.devices]),
+          label: const Text('设备'),
         ),
         NavigationRailDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person),
-          label: Text('我的'),
+          icon: const Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person, key: _railIcons[AppSlot.me]),
+          label: const Text('我的'),
         ),
       ],
     );

@@ -1272,9 +1272,9 @@ function sessStartL5Clients(view) {
         const q = (Sess.fecCtl && Sess.fecCtl.blocks) ? Sess.fecCtl.blocks.size : 0;
         return { pendingFrames: q };
       },
+      onPolicy: () => { if (quality === Sess.qualityCtl && Sess.active) Sess.refreshQuality?.(); },
       onTierChange: (from, to, split, decision) => {
         if (quality !== Sess.qualityCtl || !Sess.active) return;
-        try { setQualityTierUI(to); } catch (e) {}
         try { if (Sess.fecCtl) Sess.fecCtl.resetOnKeyframe(); } catch (e) {} // 清旧参考帧
         try { if (Sess.recCtl) Sess.recCtl.sendEvent({ type: 'quality-change', at: Date.now(), from, to }); } catch (e) {}
         if (decision && decision.decision === 'downgrade-to' &&
@@ -1324,7 +1324,9 @@ function setQualityTierUI(tier) {
 }
 function setQualityBpUI(level, action) {
   const el = document.getElementById('qfQualityBp');
-  if (el) el.textContent = level ? (' · 网络压力 ' + level + (action ? ' · 建议：' + action : '')) : '';
+  const message = { 'reduce-fps': '建议降低帧率', 'reduce-resolution-bitrate': '建议降低分辨率和码率',
+    'drop-to-keyframe': '建议恢复到关键帧' };
+  if (el) el.textContent = level && typeof action === 'string' && Object.hasOwn(message, action) ? (' · 网络压力 ' + level + ' · ' + message[action]) : '';
 }
 
 /* ---------- presence 预检与阶段文案（W-01/W-02/W-12 共用） ---------- */
@@ -1629,7 +1631,7 @@ function sessionMarkup(name, kind) {
         <p class="sv-sheet__lbl">画质策略</p>
         <p class="sv-sheet__sub" role="status"><span id="qfQualityTier">暂无可确认的画质策略</span><span id="qfQualityBp"></span></p>
         <button class="sv-btn" id="qfQualityUpgrade" disabled>申请提升画质档位</button>
-        <p class="sv-sheet__sub">升档需网络持续健康 20 秒。策略档位不是实测分辨率或帧率。</p>
+        <p class="sv-sheet__sub">升档需网络持续健康 20 秒。当前未接入被控端编码参数回读，策略不代表分辨率、码率或帧率已生效。</p>
         <p class="sv-sheet__lbl">浏览器操作</p>
         <p class="sv-sheet__sub">全屏不可用时改用页面内沉浸模式。按 Esc 或点退出按钮返回，不会断开。系统和浏览器保留的快捷键可能仍在本机生效。</p>
       </div>
@@ -2841,8 +2843,9 @@ function wireSession(view) {
   const qUp = $('#qfQualityUpgrade', view);
   function refreshQuality() {
     const ctl = Sess.qualityCtl;
-    qUp.disabled = Sess.state === 'lost' || !ctl || !ctl.running || qUp.hasAttribute('aria-busy');
-    setQualityTierUI(ctl && ctl.running && ctl.tier);
+    const policyTier = ctl?.running && ctl.confirmedPolicyTier;
+    qUp.disabled = Sess.state === 'lost' || !policyTier || qUp.hasAttribute('aria-busy');
+    setQualityTierUI(policyTier);
     if (!ctl || !ctl.running) setQualityBpUI('');
   }
   Sess.refreshQuality = refreshQuality;

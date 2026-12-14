@@ -94,3 +94,57 @@ test('quality receipt: local watchdog includes the exact 5000 ms deadline', asyn
     assert.equal(scheduler.pendingCount(),0);
   }
 });
+
+function policyFixture() {
+  const pending = [], policies = [], pressure = [];
+  const {QFQualityProbe} = loadWebapp().__qf;
+  const probe = QFQualityProbe({sessionId:'local',scheduler:new ManualScheduler(),
+    fetchFn:() => new Promise(resolve => pending.push(resolve)),
+    onPolicy:tier => policies.push(tier),
+    onBackpressure:(level,action) => pressure.push([level,action]),
+  });
+  const hold = (tier, backpressure = null) => ({ok:true,tier,decision:{decision:null,reason:'hold'},backpressure});
+  return {probe,pending,policies,pressure,hold};
+}
+test('B26 measured setting never follows the local policy default, failure responses or invalid pressure pairs', async () => {
+  const {probe,pending,policies,pressure,hold} = policyFixture();
+  assert.equal(probe.tier,'balanced');
+  assert.equal(probe.confirmedPolicyTier,null);
+  for (const invalid of [reply(hold('original',{level:'L3',action:'drop-to-keyframe'}),500),
+    reply({...hold('original'),ok:false}),reply(hold('prototype'))]) {
+    const f=probe.sendOnce(); pending.shift()(invalid); await f;
+  }
+  assert.deepEqual(policies,[]);
+  assert.deepEqual(pressure,[]);
+  const query=probe.sendOnce();
+  pending.shift()(reply(hold('clear',{level:{toString:null},action:'drop-to-keyframe'})));
+  await query;
+  assert.deepEqual(policies,['clear']);
+  assert.deepEqual(pressure,[[null,null]]);
+});
+test('B26 latest policy cannot regress after reordered transport or late replies after stop', async () => {
+  const {probe,pending,policies,pressure,hold} = policyFixture();
+  const old=probe.sendOnce(), fresh=probe.sendOnce();
+  pending.pop()(reply(hold('clear',{level:'L1',action:'reduce-fps'})));
+  await fresh;
+  pending.shift()(reply(hold('original',{level:'L3',action:'drop-to-keyframe'})));
+  assert.equal((await old).code,'SUPERSEDED');
+  const gone=probe.sendOnce();
+  probe.stop();
+  pending.shift()(reply(hold('original',{level:'L3',action:'drop-to-keyframe'})));
+  assert.equal((await gone).code,'ABORTED');
+  assert.deepEqual(policies,['clear',null]);
+  assert.deepEqual(pressure,[['L1','reduce-fps']]);
+  assert.equal(probe.confirmedPolicyTier,null);
+});
+test('B26 a policy ACK stays distinct from an in-flight older probe and from hardware readback', async () => {
+  const {probe,pending,policies,hold} = policyFixture();
+  const old=probe.sendOnce(), ack=probe._applyDecision(decision,'upgrade');
+  pending.pop()(reply({...accepted,receiptType:'client-ack',encoderApplied:null}));
+  assert.equal((await ack).ok,true);
+  pending.shift()(reply(hold('balanced')));
+  assert.equal((await old).code,'SUPERSEDED');
+  assert.equal(probe.confirmedPolicyTier,'clear');
+  assert.deepEqual(policies,['clear']);
+  assert.equal(probe.encoderApplied,undefined);
+});
