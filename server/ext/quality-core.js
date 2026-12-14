@@ -119,6 +119,23 @@ function createQualitySession(opts) {
   let pingpongCooldownUntil = {}; // tier -> timestamp
   let pendingAcks = new Map(); // decisionId -> { tier, at, kind }
   let decisionSeq = 0;
+  // Continuous healthy run. Start and latest sample are kept apart from the
+  // 20s lookback so a sample does not have to land on now-20000.
+  let healthySince = null;
+  let healthyLatest = null;
+
+  function breakHealthyRun() {
+    healthySince = null;
+    healthyLatest = null;
+  }
+  function noteHealthySample(s, nowMs) {
+    if (!isHealthy(s)) {
+      breakHealthyRun();
+      return;
+    }
+    if (healthySince === null) healthySince = nowMs;
+    healthyLatest = nowMs;
+  }
 
   function isBad(s) {
     return s.rttMs > BAD.rttMs || s.lossPct > BAD.lossPct || s.jitterMs > BAD.jitterMs;
@@ -162,14 +179,17 @@ function createQualitySession(opts) {
     if (bad.length) log({ ev: 'quality-probe-downweighted', bad });
     const complete = hasProbeMetrics(s);
     if (!complete || !freshWindow(nowMs)) {
-      // A gap breaks consecutive evidence, not the policy tier, cooldowns or pending receipts.
+      // A gap or missing metrics breaks consecutive evidence, not the policy
+      // tier, cooldowns or pending receipts. Smoothed telemetry is cleared too.
       samples.length = 0;
       severeStreak = 0;
       badSince = 0;
       ewma = { rttMs: null, lossPct: null, jitterMs: null };
+      breakHealthyRun();
     }
     if (!complete) return { decision: null, reason: 'probe-incomplete' };
     samples.push(Object.assign({ at: nowMs }, s));
+    noteHealthySample(s, nowMs);
     prune(nowMs);
     for (const k of ['rttMs', 'lossPct', 'jitterMs']) {
       ewma[k] = ewma[k] === null ? s[k] : EWMA_ALPHA * s[k] + (1 - EWMA_ALPHA) * ewma[k];
@@ -244,8 +264,14 @@ function createQualitySession(opts) {
     if (!window.every(isHealthy)) {
       return { ok: false, code: 'NOT_HEALTHY', msg: '网络未持续健康 20s（rtt<150、loss<1%、jitter<30ms、decodeLag<150ms），暂不升档。' };
     }
-    // Count is not duration. The oldest sample still inside the window must be a full 20s old.
-    if (nowMs - window[0].at < HEALTHY_WINDOW_MS) {
+    // Lookback health and span are separate. A bad sample inside the last 20s
+    // is NOT_HEALTHY above. Duration is this continuous run, from its first
+    // healthy sample to this request. The run breaks on an unhealthy sample,
+    // missing metrics, or a gap longer than PROBE_FRESH_MS. No sample has to
+    // land on now-20000, and HEALTHY_WINDOW_MS is not lowered.
+    if (healthySince === null || healthyLatest === null
+      || nowMs - healthyLatest > PROBE_FRESH_MS
+      || nowMs - healthySince < HEALTHY_WINDOW_MS) {
       return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
     }
     const from = tier;

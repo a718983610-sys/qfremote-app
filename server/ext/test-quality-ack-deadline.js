@@ -181,3 +181,87 @@ test('an evidence break clears smoothed telemetry instead of keeping the last me
   observe(q, measured, T + 8000);
   assert.deepEqual(q.ewma(), { rttMs: 90, lossPct: 0.2, jitterMs: 10 });
 });
+
+// Samples every 3s stay inside the existing 7.5s freshness gap.
+const HEALTHY_STEPS = [0, 3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000];
+
+test('19999ms of continuous health does not upgrade and creates no pending receipt', () => {
+  const q = createQualitySession();
+  for (const dt of HEALTHY_STEPS.slice(0, 7)) observe(q, measured, T + dt);
+  const refused = q.requestUpgrade(T + 19999);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'NO_HEALTH_WINDOW');
+  assert.equal(q.tier(), 'balanced');
+  assert.deepEqual(q.pendingAcks(), []);
+});
+
+test('exactly 20000ms of continuous health may upgrade without claiming encoder application', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 4000, 8000, 12000, 16000, 20000]) observe(q, measured, T + dt);
+  const d = q.requestUpgrade(T + 20000);
+  assert.equal(d.ok, true);
+  assert.equal(d.decision, 'upgrade-to');
+  assert.equal(d.to, 'clear');
+  assert.equal(q.ack(d.decisionId, d.mustAckByMs).encoderApplied, null);
+});
+
+test('continuous health longer than 20000ms upgrades when no sample lands on now-20000', () => {
+  const q = createQualitySession();
+  const requestAt = 25000;
+  assert.equal(HEALTHY_STEPS.includes(requestAt - 20000), false);
+  for (const dt of HEALTHY_STEPS) observe(q, measured, T + dt);
+  const d = q.requestUpgrade(T + requestAt);
+  assert.equal(d.ok, true);
+  assert.equal(d.decision, 'upgrade-to');
+  assert.equal(d.to, 'clear');
+  assert.equal(q.tier(), 'clear');
+  assert.equal(q.ack(d.decisionId, d.mustAckByMs).encoderApplied, null);
+});
+
+test('an unhealthy sample inside the window blocks upgrade and creates no pending receipt', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 4000, 8000, 12000, 16000, 20000]) observe(q, measured, T + dt);
+  observe(q, { ...measured, rttMs: 400 }, T + 24000);
+  const refused = q.requestUpgrade(T + 24000);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'NOT_HEALTHY');
+  assert.equal(q.tier(), 'balanced');
+  assert.deepEqual(q.pendingAcks(), []);
+});
+
+test('a break in sampling or an expired last sample does not upgrade', () => {
+  const q = createQualitySession();
+  for (const dt of HEALTHY_STEPS) observe(q, measured, T + dt);
+  const stale = q.requestUpgrade(T + 24000 + 7501);
+  assert.equal(stale.ok, false);
+  assert.equal(stale.code, 'NO_HEALTH_WINDOW');
+  assert.equal(q.tier(), 'balanced');
+  assert.deepEqual(q.pendingAcks(), []);
+
+  const broken = createQualitySession();
+  observe(broken, measured, T);
+  observe(broken, {}, T + 1000);
+  for (let i = 0; i < 5; i++) observe(broken, measured, T + 8000 + i * 1000);
+  const afterGap = broken.requestUpgrade(T + 12000);
+  assert.equal(afterGap.ok, false);
+  assert.equal(afterGap.code, 'NO_HEALTH_WINDOW');
+  assert.deepEqual(broken.pendingAcks(), []);
+});
+
+test('health time from before a sampling gap is not reused after recovery', () => {
+  const q = createQualitySession();
+  for (const dt of HEALTHY_STEPS) observe(q, measured, T + dt);
+  const resume = T + 24000 + 7501;
+  for (const dt of [0, 2500, 5000, 7500, 10000]) observe(q, measured, resume + dt);
+  const refused = q.requestUpgrade(resume + 10000);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'NO_HEALTH_WINDOW');
+  assert.equal(q.tier(), 'balanced');
+  assert.deepEqual(q.pendingAcks(), []);
+  observe(q, measured, resume + 15000);
+  observe(q, measured, resume + 20000);
+  const again = q.requestUpgrade(resume + 20000);
+  assert.equal(again.ok, true);
+  assert.equal(again.decision, 'upgrade-to');
+  assert.equal(q.ack(again.decisionId, again.mustAckByMs).encoderApplied, null);
+});
