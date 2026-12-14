@@ -288,7 +288,8 @@ function statusSummary(j) {
     var statusText = v.displayStatus;
     var trialOpen = typeof v.trialExpiresMs === 'number' && v.trialExpiresMs > Date.now();
     var webOpen = v.webEnabled === true && v.webBy !== 'trial';
-    if (trialOpen && !webOpen && statusText.indexOf('试用已到期') >= 0) statusText = '试用中';
+    // 冻结/封禁提示必须保留，不得整条替换成「试用中」
+    if (!/冻结|封禁/.test(statusText) && trialOpen && !webOpen && statusText.indexOf('试用已到期') >= 0) statusText = '试用中';
     parts.push('状态：' + statusText);
   }
   if (v.keyExpiresMs) parts.push('到期：' + fmtDate(v.keyExpiresMs));

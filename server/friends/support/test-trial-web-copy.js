@@ -63,4 +63,64 @@ try {
 } finally {
   Date.now = prev;
 }
+
+// —— 复核反例回归 ——
+// 1) 整段提示词只留一套试用规则：删掉两句「试用可用网页版」冲突旧句；积分/转赠不动
+assert.equal(RULES_231.includes('试用期内软件端（电脑版/手机版）与网页版均可使用'), false);
+assert.equal(RULES_231.includes('账号在免费试用期内亦可使用'), false);
+assert.equal(prompt.includes('试用期内软件端（电脑版/手机版）与网页版均可使用'), false);
+assert.equal(prompt.includes('账号在免费试用期内亦可使用'), false);
+assert.equal(RULES_231.includes('转赠：仅付费密钥可转赠'), true);
+assert.equal(RULES_231.includes('福利中心兑换：200 分兑 1 日密钥'), true);
+assert.equal(prompt.includes(TRIAL_NOTE_30), true);
+
+// 2) 冻结＋试用状态冲突：不得整条替换成「试用中」
+const frozenConflict = licenseStatusText({
+  found: true, displayStatus: '已冻结', planName: 'QFRemote 试用套餐',
+  webEnabled: false, webBy: null, trialExpiresMs: now + 3600000
+}, now);
+assert.equal(frozenConflict.includes('账户状态：已冻结'), true, frozenConflict);
+assert.equal(frozenConflict.includes('账户状态：试用中'), false, frozenConflict);
+const frozenCompound = licenseStatusText({
+  found: true, displayStatus: '已冻结（试用已到期）', planName: 'QFRemote 试用套餐',
+  webEnabled: false, webBy: null, trialExpiresMs: now + 3600000
+}, now);
+assert.equal(frozenCompound.includes('已冻结'), true, frozenCompound);
+assert.equal(frozenCompound.includes('账户状态：试用中'), false, frozenCompound);
+const bannedConflict = licenseStatusText({
+  found: true, displayStatus: '已封禁', planName: 'QFRemote 试用套餐',
+  webEnabled: false, webBy: null, trialExpiresMs: now + 3600000
+}, now);
+assert.equal(bannedConflict.includes('账户状态：已封禁'), true, bannedConflict);
+assert.equal(bannedConflict.includes('账户状态：试用中'), false, bannedConflict);
+
+// 3) 真实到期：试用确实过期时保留「试用已到期」，不改写成「试用中」
+const realExpired = licenseStatusText({
+  found: true, displayStatus: '试用已到期', planName: 'QFRemote 试用套餐',
+  webEnabled: false, webBy: null, trialExpiresMs: now - 3600000
+}, now);
+assert.equal(realExpired.includes('账户状态：试用已到期'), true, realExpired);
+assert.equal(realExpired.includes('账户状态：试用中'), false, realExpired);
+
+// 4) 有效付费仍开通
+const paidOpen = licenseStatusText({
+  found: true, displayStatus: '正常', webEnabled: true, webBy: 'paid'
+}, now);
+assert.equal(paidOpen.includes('网页版：已开通'), true, paidOpen);
+
+// schema 侧同步：冻结/封禁不被整条替换；真实到期保留；付费开通
+Date.now = () => now;
+try {
+  const frozenSum = statusSummary({ displayStatus: '已冻结（试用已到期）', webEnabled: false, webBy: null, trialExpiresMs: now + 1000 });
+  assert.equal(frozenSum.includes('已冻结'), true, frozenSum);
+  assert.equal(frozenSum.includes('状态：试用中'), false, frozenSum);
+  const expiredSum = statusSummary({ displayStatus: '试用已到期', webEnabled: false, webBy: null, trialExpiresMs: now - 1000 });
+  assert.equal(expiredSum.includes('状态：试用已到期'), true, expiredSum);
+  const paidSum = statusSummary({ displayStatus: '正常', webEnabled: true, webBy: 'paid' });
+  assert.equal(paidSum.includes('网页版：已开通'), true, paidSum);
+} finally {
+  Date.now = prev;
+}
+
+console.log('ok  - review counterexamples: single trial rule, freeze/ban preserved, real expiry, paid open');
 console.log('ok  - trial note is separate and status labels hold');
