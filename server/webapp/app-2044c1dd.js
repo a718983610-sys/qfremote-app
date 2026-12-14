@@ -5963,11 +5963,25 @@ Views.forum = async function (view, param, seq) {
        meta 各段条件拼接、过滤空值，缺 replyCount 时不留悬空“·”，0 回复照常显示。 */
     const boardHit = boards.find(b => (b.id || b.key || b.name) === board) || {};
     const boardName = boardHit.name || boardHit.title || board || '帖子';
-    box.innerHTML = `<div class="card"><h3>${esc(boardName)}</h3>${posts.length ? posts.map(p => { const metaParts = [(p.authorName || p.author || p.nickname || ''), (p.createdAt ? fmtDate(p.createdAt) : (p.time || ''))].filter(Boolean); if (p.replyCount != null) metaParts.push(p.replyCount + ' 条回复'); return `<div class="row" data-pid="${esc(p.id || '')}"><span class="tile">${ic('forum')}</span><span><b>${esc(p.title || '')}</b><small>${esc(metaParts.join(' · '))}</small></span>${p.board === 'announcements' ? '<span class="tag">公告</span>' : ''}</div>`; }).join('') : QFComponents.render('empty-state',{title:'暂无帖子', sub:'来发布第一篇帖子吧。'})}</div>`;
-    box.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { forumListMemo = { board: forumBoard, scrollY: window.scrollY }; forumScrollByBoard[forumBoard] = window.scrollY; forumMemoArmed = true; navigate('post', el.getAttribute('data-pid')); });
+    box.innerHTML = `<div class="card"><h3>${esc(boardName)}</h3>${posts.length ? posts.map(p => { const metaParts = [(p.authorName || p.author || p.nickname || ''), (p.createdAt ? fmtDate(p.createdAt) : (p.time || ''))].filter(Boolean); if (p.replyCount != null) metaParts.push(p.replyCount + ' 条回复'); return `<a class="row row-link" href="#post/${esc(encodeURIComponent(p.id || ''))}" data-pid="${esc(p.id || '')}"><span class="tile">${ic('forum')}</span><span><b>${esc(p.title || '')}</b><small>${esc(metaParts.join(' · '))}</small></span>${p.board === 'announcements' ? '<span class="tag">公告</span>' : ''}</a>`; }).join('') : QFComponents.render('empty-state',{title:'暂无帖子', sub:'来发布第一篇帖子吧。'})}</div>`;
+    box.querySelectorAll('a[data-pid]').forEach(link => link.onclick = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const id = link.dataset.pid;
+      forumListMemo = { board, id, scrollY: window.scrollY, gen: S.sessGen };
+      forumScrollByBoard[board] = window.scrollY;
+      forumMemoArmed = true;
+      navigate('post', id);
+    });
     if (forumMemoArmed && forumListMemo && forumListMemo.board === forumBoard) {
-      const y = forumListMemo.scrollY; forumListMemo = null; forumMemoArmed = false;
-      requestAnimationFrame(() => { if (alive() && board === forumBoard) window.scrollTo(0, y); });
+      const memo = forumListMemo; forumListMemo = null; forumMemoArmed = false;
+      requestAnimationFrame(() => {
+        if (!alive() || board !== forumBoard || mySeq !== forumPaintSeq || memo.gen !== S.sessGen) return;
+        window.scrollTo(0, memo.scrollY);
+        if (document.activeElement !== document.body) return;
+        const link = [...box.querySelectorAll('a[data-pid]')].find(el => el.dataset.pid === memo.id);
+        (link || tabs.querySelector('button.on'))?.focus({ preventScroll: !!link });
+      });
     } else if (forumScrollByBoard[forumBoard] > 0) {
       const y = forumScrollByBoard[forumBoard];
       requestAnimationFrame(() => { if (view.isConnected && S.route.name === 'forum') window.scrollTo(0, y); });
@@ -6011,7 +6025,7 @@ Views.forum = async function (view, param, seq) {
 };
 
 /* ================= 论坛帖子详情（P2-037） ================= */
-var forumListMemo = null;      // {board, scrollY}：帖行点击时写入，返回列表恢复一次
+var forumListMemo = null;      // {board, id, scrollY, gen}：帖行激活时写入，返回列表恢复一次
 var forumMemoArmed = false;    // 武装标记：仅刚从详情返回的列表渲染可消费 memo
 let postReloadSeq = 0;         // 详情整帖重拉序号（防乱序覆盖）
 
@@ -6082,6 +6096,8 @@ Views.post = async function (view, param, seq) {
     <div id="pfReplies"></div>
     <div id="pfComposer"><div class="card"><div class="skel sk-h40"></div></div></div>`;
   const backBtn = $('#pf-back', view);
+  if (forumMemoArmed && forumListMemo?.id === id && forumListMemo.gen === S.sessGen &&
+      document.activeElement === document.body) backBtn?.focus({ preventScroll: true });
   /* UX-50 详情阅读位置：按帖记滚动（sessionStorage），离开保存、重进恢复 */
   const pfScrollKey = 'qf-post-scroll:' + id;
   const pfSaveScroll = () => { try { sessionStorage.setItem(pfScrollKey, String(window.scrollY)); } catch (e) {} };

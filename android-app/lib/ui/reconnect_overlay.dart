@@ -16,6 +16,25 @@ class ReconnectOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 不让读屏访问被遮住的按钮。先停在中立焦点，不把刚按下的回车
+    // 当成「取消」；Tab 才进入取消按钮。上层对话框仍拥有自己的焦点。
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    return BlockSemantics(
+      child: FocusScope(
+        // 弹窗返回时重新建立中立焦点，不能沿用旧的自动聚焦记录。
+        key: ValueKey(current),
+        canRequestFocus: current,
+        child: Focus(
+          autofocus: current,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: _card(),
+        ),
+      ),
+    );
+  }
+
+  Widget _card() {
     final cancelling = session.isCancelling;
     return Container(
       color: Colors.black54,

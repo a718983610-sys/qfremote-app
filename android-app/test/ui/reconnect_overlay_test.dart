@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/data/session/reconnect_policy.dart';
 import 'package:qfremote/data/session/reconnect_wiring.dart';
@@ -16,6 +18,7 @@ Future<ReconnectSession> mountOverlay(
   VoidCallback onTap, {
   required QfThemeMode mode,
   required Size size,
+  Widget? background,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -41,10 +44,12 @@ Future<ReconnectSession> mountOverlay(
             return Stack(
               children: [
                 Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                  ),
+                  child:
+                      background ??
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onTap,
+                      ),
                 ),
                 if (session.isReconnecting)
                   Positioned.fill(
@@ -64,6 +69,176 @@ Future<ReconnectSession> mountOverlay(
 }
 
 void main() {
+  for (final viaKeyboard in [false, true]) {
+    testWidgets('遮罩隔离底层操作，取消收尾仍不放行，撤罩后恢复：${viaKeyboard ? "键盘" : "读屏"}', (
+      t,
+    ) async {
+      var hits = 0;
+      final behind = FocusNode();
+      addTearDown(behind.dispose);
+      final pending = Completer<ResumeResult>();
+      final transport = FakeReconnectTransport()..resumeGate = pending;
+      final session = await mountOverlay(
+        t,
+        transport,
+        () => hits++,
+        mode: QfThemeMode.dark,
+        size: const Size(360, 620),
+        background: Center(
+          child: TextButton(
+            focusNode: behind,
+            onPressed: () => hits++,
+            child: const Text('底层操作'),
+          ),
+        ),
+      );
+      try {
+        behind.requestFocus();
+        await t.pumpAndSettle();
+        expect(behind.hasPrimaryFocus, isTrue);
+        expect(find.semantics.byLabel('底层操作').evaluate(), hasLength(1));
+        final result = session.reconnect();
+        await t.pumpAndSettle();
+        final cancel = find.text('取消重连');
+        expect(cancel, findsOneWidget);
+        if (viaKeyboard) {
+          // 已按下的回车不应触发背景按钮，也不应替用户选择取消。
+          await t.sendKeyEvent(LogicalKeyboardKey.enter);
+          await t.pumpAndSettle();
+          expect(hits, 0);
+          expect(session.isCancelling, isFalse);
+          for (var i = 0; i < 3; i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.tab);
+            await t.pumpAndSettle();
+            expect(Focus.of(t.element(cancel)).hasFocus, isTrue);
+            expect(behind.hasFocus, isFalse);
+          }
+          await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        } else {
+          expect(find.semantics.byLabel('底层操作').evaluate(), isEmpty);
+          final data = t.getSemantics(cancel).getSemanticsData();
+          expect(data.flagsCollection.isButton, isTrue);
+          expect(data.hasAction(SemanticsAction.tap), isTrue);
+          t.semantics.tap(find.semantics.byLabel('取消重连'));
+        }
+        await t.pumpAndSettle();
+        expect(session.isCancelling, isTrue);
+        expect(find.text('正在取消重连…'), findsOneWidget);
+        expect(find.semantics.byLabel('底层操作').evaluate(), isEmpty);
+        expect(
+          t
+              .getSemantics(cancel)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isFalse,
+        );
+        for (final key in [
+          LogicalKeyboardKey.tab,
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.space,
+        ]) {
+          await t.sendKeyEvent(key);
+          await t.pumpAndSettle();
+          expect(behind.hasFocus, isFalse);
+        }
+        expect(hits, 0);
+        pending.completeError(const ReconnectFailure.network());
+        await t.pumpAndSettle();
+        expect(await result, isFalse);
+        expect(find.byType(ReconnectOverlay), findsNothing);
+        expect(find.semantics.byLabel('底层操作').evaluate(), hasLength(1));
+        if (!behind.hasPrimaryFocus) {
+          await t.sendKeyEvent(LogicalKeyboardKey.tab);
+          await t.pumpAndSettle();
+        }
+        expect(behind.hasPrimaryFocus, isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(hits, 1);
+        expect(transport.resumeCalls, 1);
+        expect(t.takeException(), isNull);
+      } finally {
+        await session.stop();
+      }
+    });
+  }
+
+  for (final dialogFirst in [true, false]) {
+    testWidgets('${dialogFirst ? "已有" : "新开"}弹窗时不抢焦点，关闭后可键盘取消且不穿透', (t) async {
+      final behind = FocusNode();
+      addTearDown(behind.dispose);
+      var hits = 0;
+      final dialogFocus = FocusNode();
+      addTearDown(dialogFocus.dispose);
+      final transport = FakeReconnectTransport(
+        resumeScript: [const ReconnectFailure.network()],
+      );
+      final session = await mountOverlay(
+        t,
+        transport,
+        () {},
+        mode: QfThemeMode.light,
+        size: const Size(380, 620),
+        background: Center(
+          child: TextButton(
+            focusNode: behind,
+            onPressed: () => hits++,
+            child: const Text('底层操作'),
+          ),
+        ),
+      );
+      try {
+        behind.requestFocus();
+        await t.pumpAndSettle();
+        expect(behind.hasPrimaryFocus, isTrue);
+        late final Future<bool> result;
+        if (!dialogFirst) {
+          result = session.reconnect();
+          await t.pumpAndSettle();
+        }
+        final dialog = showDialog<void>(
+          context: t.element(find.byType(Scaffold)),
+          builder: (context) => AlertDialog(
+            actions: [
+              TextButton(
+                focusNode: dialogFocus,
+                autofocus: true,
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(dialogFocus.hasPrimaryFocus, isTrue);
+        if (dialogFirst) {
+          result = session.reconnect();
+          await t.pumpAndSettle();
+        }
+        expect(dialogFocus.hasPrimaryFocus, isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        await dialog;
+        expect(session.isReconnecting, isTrue);
+        expect(behind.hasFocus, isFalse);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(hits, 0);
+        expect(session.isReconnecting, isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pumpAndSettle();
+        expect(Focus.of(t.element(find.text('取消重连'))).hasFocus, isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(await result, isFalse);
+        expect(transport.resumeCalls, 1);
+      } finally {
+        await session.stop();
+      }
+    });
+  }
+
   for (final mode in QfThemeMode.values) {
     testWidgets('窄屏 200% · ${mode.name}：取消等待立刻撤遮罩；按钮不穿透', (t) async {
       var hits = 0;

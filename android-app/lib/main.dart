@@ -5737,8 +5737,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     },
                   ),
                 ),
-              // RC-04：仅当前轮进行中时遮挡内容，不依赖另一个可滞留的 UI 标志。
-              if (_reconnectSession case final session? when session.isReconnecting)
+              // RC-04：重连层被启动页或 404 卡完全覆盖时，不让隐藏的取消按钮抢焦点。
+              if (_reconnectSession case final session?
+                  when session.isReconnecting &&
+                      !_splashVisible &&
+                      (!_http404 || _offline))
                 Positioned.fill(
                   child: ReconnectOverlay(palette: _palette, session: session),
                 ),
