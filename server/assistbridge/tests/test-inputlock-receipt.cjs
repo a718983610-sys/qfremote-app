@@ -3,6 +3,7 @@
 // Fake relay only; no network. Exit 0 = all PASS.
 const assert = require('node:assert');
 const { KvmSession, makeEnc } = require('../src/kvm');
+const { Bridge } = require('../src/bridge');
 
 const NODE = 'node//' + 'A'.repeat(64);
 let passed = 0;
@@ -13,7 +14,8 @@ function check(name, fn) { return Promise.resolve().then(fn).then(() => { passed
 function makeSession(opts = {}) {
     const receipts = [];
     const kvm = new KvmSession({ nodeid: NODE, creds: {}, inputLockTimeoutMs: opts.timeoutMs ?? 300,
-        onInputLockReceipt: (r) => receipts.push(r), recoverInputLock: !!opts.recover });
+        onInputLockReceipt: (r) => receipts.push(r), recoverInputLock: !!opts.recover,
+        onInputLockIntent: opts.onIntent || null, onInputLockDiscard: opts.onDiscard || null });
     const agent = { locked: !!opts.initialLocked, sent: [], mode: opts.mode || 'normal' };
     kvm.relay = {
         sendBinary(buf) {
@@ -104,6 +106,50 @@ function makeSession(opts = {}) {
         kvm._onRelay(Buffer.from([0, 87, 0, 5, 0]), true);
         await new Promise((r) => setTimeout(r, 20));
         assert.ok(receipts.some((r) => r.reason === 'recovery-clear' && r.outcome === 'effective'));
+    });
+
+    await check('intent persisted before lock frame; intent failure sends nothing', async () => {
+        const order = [];
+        const a = makeSession({ onIntent: () => order.push('intent') });
+        const orig = a.kvm.relay.sendBinary.bind(a.kvm.relay);
+        a.kvm.relay.sendBinary = (buf) => { if (buf[4] === 0x01) order.push('lock-frame'); return orig(buf); };
+        const r = await a.kvm.inputLockSet(true);
+        assert.strictEqual(r.outcome, 'effective'); assert.deepStrictEqual(order, ['intent', 'lock-frame']);
+        const b = makeSession({ onIntent: () => { throw new Error('disk'); } });
+        const r2 = await b.kvm.inputLockSet(true);
+        assert.strictEqual(r2.outcome, 'error'); assert.strictEqual(r2.detail, 'intent-persist-failed');
+        assert.ok(!b.agent.sent.some((f) => f[4] === 0x01)); assert.strictEqual(b.agent.locked, false);
+    });
+    await check('already-locked by other: not owned, close does not unlock', async () => {
+        const { kvm, agent } = makeSession({ initialLocked: true });
+        const r = await kvm.inputLockSet(true);
+        assert.strictEqual(r.alreadyInState, true); assert.strictEqual(kvm._inputLockOwned, false);
+        await kvm.close();
+        assert.strictEqual(agent.locked, true);
+        assert.ok(!agent.sent.some((f) => f[4] === 0x00));
+    });
+    await check('late reply after timeout discarded, not attributed to next op', async () => {
+        const discards = [];
+        const { kvm, agent } = makeSession({ mode: 'set-silent', timeoutMs: 80, onDiscard: (d) => discards.push(d) });
+        const r = await kvm.inputLockSet(true); // set applied by agent, reply dropped
+        assert.strictEqual(r.outcome, 'timeout'); assert.strictEqual(agent.locked, true);
+        agent.mode = 'normal';
+        // late set reply arrives while next op (unlock) is in flight
+        const p = kvm.inputLockSet(false);
+        setTimeout(() => kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true), 10);
+        const r2 = await p;
+        assert.strictEqual(discards.length, 1);
+        assert.strictEqual(r2.outcome, 'effective'); assert.strictEqual(r2.baseline, true); assert.strictEqual(agent.locked, false);
+    });
+    await check('control gate: disabled/cooling/control-off refuse like mouse/key', () => {
+        const b = Object.create(Bridge.prototype);
+        b.cfg = { controlEnabled: false, disabledPath: '/nonexistent-xyz' }; b.coolingUntil = 0;
+        assert.strictEqual(b._inputLockGate({}, { state: 'live' }).error, 'control-disabled');
+        b.cfg.controlEnabled = true; b.coolingUntil = Date.now() + 60000;
+        assert.strictEqual(b._inputLockGate({}, { state: 'live' }).error, 'cooling');
+        b.coolingUntil = 0;
+        assert.strictEqual(b._inputLockGate({}, { state: 'live' }), null);
+        assert.strictEqual(b._inputLockGate({}, { state: 'opening' }).error, 'session-not-live');
     });
     console.log(`ALL PASS (${passed})`);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

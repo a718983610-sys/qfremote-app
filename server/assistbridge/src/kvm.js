@@ -652,7 +652,7 @@ class KvmSession {
         rttIntervalMs = 10000, rttResponseTimeoutMs = 8000,
         rttMissToDegraded = 1, rttMissToSuspect = 2, rttMissToClose = 3,
         rttDeathEnabled = false, getInputEpoch = null, base = null,
-        inputLockTimeoutMs = 3000, onInputLockReceipt = null, recoverInputLock = false } = {}) {
+        inputLockTimeoutMs = 3000, onInputLockReceipt = null, onInputLockIntent = null, onInputLockDiscard = null, recoverInputLock = false } = {}) {
         if (!nodeid || !/^node\/\//.test(nodeid)) throw new Error('nodeid must be a full node// id');
         this.nodeid = nodeid;
         this.creds = creds;
@@ -734,6 +734,10 @@ class KvmSession {
         // sequence number, hence one op at a time per session.
         this.inputLockTimeoutMs = Number.isFinite(inputLockTimeoutMs) && inputLockTimeoutMs > 0 ? inputLockTimeoutMs : 3000;
         this.onInputLockReceipt = typeof onInputLockReceipt === 'function' ? onInputLockReceipt : null;
+        this.onInputLockIntent = typeof onInputLockIntent === 'function' ? onInputLockIntent : null;
+        this.onInputLockDiscard = typeof onInputLockDiscard === 'function' ? onInputLockDiscard : null;
+        this._inputLockStaleReplies = 0; // replies owed to timed-out ops: discard, never attribute
+        this._inputLockInitQueryPending = false;
         this._recoverInputLock = recoverInputLock === true; // persisted record says we left this host locked
         this._inputLockRecoveryDone = false;
         this.lastInputLockReceipt = null;
@@ -1209,7 +1213,7 @@ class KvmSession {
             if (!this.initSent) {
                 this.initSent = true;
                 const rk = this.relay;
-                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); rk.sendBinary(this.enc.inputLockQuery());
+                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); this._inputLockInitQueryPending = true; rk.sendBinary(this.enc.inputLockQuery());
                 for (const kc of [16, 17, 18, 91, 92, 16]) rk.sendBinary(this.enc.key(kc === 91 || kc === 92 ? 3 : 1, kc)); // MISC-2（R1 核对保留）：初始化扫尾，Win 用扩展抬起 3
                 rk.sendBinary(this.enc.getDisplays());
             }
@@ -1553,8 +1557,22 @@ class KvmSession {
     }
 
     _onInputLockReply(locked) {
+        // No request number on cmd 87 replies: a reply owed to a timed-out
+        // op is stale. Discard it (audit) even if a newer op is waiting;
+        // the newer op keeps waiting for its own reply.
+        if (this._inputLockStaleReplies > 0) {
+            this._inputLockStaleReplies--;
+            this._log('input-lock-stale-reply-discarded', { locked });
+            if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, at: Date.now() }); } catch (e) {} }
+            return;
+        }
         const w = this._inputLockWaiter;
         if (w) { this._inputLockWaiter = null; clearTimeout(w.timer); w.resolve(locked); }
+        else if (this._inputLockInitQueryPending) this._inputLockInitQueryPending = false;
+        else if (!(this._recoverInputLock && !this._inputLockRecoveryDone)) {
+            this._log('input-lock-unsolicited-reply-discarded', { locked });
+            if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, unsolicited: true, at: Date.now() }); } catch (e) {} }
+        }
         // Abnormal-recovery: a persisted record said we left this host
         // locked. First query reply after connect decides: still locked
         // -> force unlock with receipt; already unlocked -> clear record.
@@ -1597,7 +1615,8 @@ class KvmSession {
             const timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : this.inputLockTimeoutMs;
             const finish = (outcome, extra = {}) => {
                 const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: extra.locked ?? this.inputLocked, alreadyInState: !!extra.alreadyInState, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
-                if (outcome === 'effective') this._inputLockOwned = target;
+                if (outcome === 'effective' && extra.sentSet) this._inputLockOwned = target;
+                if (outcome === 'effective' && !target && extra.alreadyInState) this._inputLockOwned = false;
                 this.lastInputLockReceipt = receipt;
                 this._log('input-lock-receipt', { ...receipt });
                 if (this.onInputLockReceipt) { try { this.onInputLockReceipt(receipt); } catch (e) {} }
@@ -1609,15 +1628,22 @@ class KvmSession {
             const baseSend = await this._sendInputLockFrame(this.enc.inputLockQuery());
             if (!baseSend.ok) { const w = this._inputLockWaiter; if (w) { clearTimeout(w.timer); this._inputLockWaiter = null; } return finish('error', { detail: baseSend.detail }); }
             const baseline = await baseWait;
-            if (baseline === null) return finish('timeout', { detail: 'baseline-query-timeout' });
+            if (baseline === null) { this._inputLockStaleReplies++; return finish('timeout', { detail: 'baseline-query-timeout' }); }
             if (baseline === target) return finish('effective', { baseline, locked: baseline, alreadyInState: true });
+            // Conservative recovery: persist lock intent BEFORE the set
+            // frame leaves, so a dropped reply / disconnect still leaves
+            // a record to recover from. Intent failure = do not send.
+            if (target && this.onInputLockIntent) {
+                try { this.onInputLockIntent({ seq, target, reason: opts.reason || 'api', at: Date.now() }); }
+                catch (e) { return finish('error', { baseline, detail: 'intent-persist-failed' }); }
+            }
             const setWait = this._waitInputLockReply(timeoutMs);
             const setSend = await this._sendInputLockFrame(this.enc.inputLockSet(target));
             if (!setSend.ok) { const w = this._inputLockWaiter; if (w) { clearTimeout(w.timer); this._inputLockWaiter = null; } return finish('error', { baseline, detail: setSend.detail }); }
             const reply = await setWait;
-            if (reply === null) return finish('timeout', { baseline, detail: 'set-reply-timeout' });
-            if (reply === target) return finish('effective', { baseline, locked: reply });
-            return finish('rejected', { baseline, locked: reply });
+            if (reply === null) { this._inputLockStaleReplies++; if (target) this._inputLockOwned = true; return finish('timeout', { baseline, detail: 'set-reply-timeout' }); }
+            if (reply === target) return finish('effective', { baseline, locked: reply, sentSet: true });
+            return finish('rejected', { baseline, locked: reply, sentSet: true });
         };
         const p = this._inputLockChain.then(run, run);
         this._inputLockChain = p.then(() => {}, () => {});
@@ -1655,7 +1681,7 @@ class KvmSession {
         // relay goes away whenever we locked it or it reads locked.
         // Best-effort with receipt; failure leaves the persisted record
         // for recovery on next connect.
-        if (this._inputLockOwned || this.inputLocked === true) {
+        if (this._inputLockOwned) { // only clear a lock THIS session owns; never touch another owner's lock
             try { await Promise.race([this.inputLockSet(false, { reason: 'session-close' }), sleep(3500)]); } catch (e) {}
         }
         // P4: the close record states exactly what happened — a dropped
