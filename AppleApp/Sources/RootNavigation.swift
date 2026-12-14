@@ -128,6 +128,9 @@ struct SectionScreen: View {
                 if section == .assistant { AssistantDemoPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
                 if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
+                if section == .membership, let verified = account.account, !account.busy {
+                    MembershipTermsCard(account: verified)
+                }
                 if section == .membership { ActivityMembershipPanel() }
                 if section == .membership { MembershipComparisonPanel() }
                 if section == .workspace {
@@ -237,6 +240,35 @@ struct PanelHeading<Trailing: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .multilineTextAlignment(.leading)
+    }
+}
+
+private struct MembershipTermsCard: View {
+    let account: VerifiedAccount
+    @Environment(\.scenePhase) private var scene
+
+    var body: some View {
+        if scene == .active, let snapshot = MembershipTerms(account: account, at: Date()) {
+            TimelineView(.explicit(snapshot.updates)) { _ in
+                // Use the actual return time, not an earlier scheduled tick.
+                let now = Date()
+                if let terms = MembershipTerms(account: account, at: now) {
+                    VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                        Label("会员有效期", systemImage: "calendar")
+                            .font(.headline).accessibilityAddTraits(.isHeader)
+                        Text("普通会员 · \(terms.standard.description)").font(.body)
+                            .accessibilityIdentifier("membership.terms.standard")
+                        Text("Pro 会员 · \(terms.pro.description)").font(.body)
+                            .accessibilityIdentifier("membership.terms.pro")
+                        Text("按上次核验结果显示，时间以本机时区为准。两项独立计时，续费后请重新核对。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .panelCard()
+                }
+            }
+        }
     }
 }
 

@@ -23,7 +23,8 @@ test('d7432ba UX-KA modal focus fallback + classified netFail/apiErrText', () =>
   assert.match(ui, /function netFail\(container, retryFn, r\)/);
   assert.match(runtime, /function errKind\(r\)/);
   assert.match(runtime, /ERR_RECOVERY/);
-  assert.match(app, /netFail\(\$\('#devList', view\), \(\) => render\(\), st\)/);
+  assert.match(app, /ERR_RECOVERY\[errKind\(r\)\]/);
+  assert.match(app, /data-retry-owned/);
 });
 test('d7432ba UX-KA route registry, parent highlight, title, back-state', () => {
   assert.match(schema, /const QF_ROUTES = \{/);
@@ -51,7 +52,8 @@ test('d7432ba UX-28~31 stage steps, confirm semantics, exit to list, fs pressed'
 test('d7432ba device list local refresh', () => {
   assert.match(app, /data-devname=/);
   assert.match(app, /id="devListRefresh"/);
-  assert.match(app, /const patchDevRow = \(name, online\) =>/);
+  assert.match(app, /const patchDevRow = \(name, online, owned\) =>/);
+  assert.match(app, /row\.hasAttribute\('data-owned-device'\) !== owned/);
   assert.match(app, /}, 30000\);/);
 });
 test('d7432ba file task beforeunload + progress pct + terminal note + unknown sent status', () => {

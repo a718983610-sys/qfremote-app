@@ -1024,7 +1024,7 @@ Views.home = async function (view, param, seq) {
     refresh();
   }
 };
-function devRowHtml(d) {
+function devRowHtml(d, owned) {
   /* 2.4.0 数据携带解析：渲染时能查到节点 id 就直接盖进按钮（data-nodeid），
      点按零等待；查不到的由 refreshDevRowIds 在节点图落地后补盖，再兜底 resolve 端点。
      X-07：共享设备在线态未知时（onlineUnknown）不再写死「离线」——显示
@@ -1037,7 +1037,7 @@ function devRowHtml(d) {
   const ops = d.online
     ? `<button class="btn sm" data-remote="${esc(d.name)}"${nidAttr}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${nidAttr}>文件管理</button>`
     : ''; // 排版深查批2：离线/未知时 .ops 只留详情按钮——此前 ops 内又放一条状态 pill，与外层 pill 重复（「离线」＋「设备离线时不可连接」并列）；状态由外层 pill 承担。
-  return `<div class="dev" data-devname="${esc(d.name)}"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(d.name)}</b><small>${esc(d.os || '')}${d.group ? ' · 分组：' + esc(d.group) : ''}</small></span>${pill}<span class="ops">${ops}<button class="btn sm grey" data-detail="${esc(d.name)}">详情</button></span></div>`;
+  return `<div class="dev" data-devname="${esc(d.name)}"${owned === true ? ' data-owned-device="1"' : ''}><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(d.name)}</b><small>${esc(d.os || '')}${d.group ? ' · 分组：' + esc(d.group) : ''}</small></span>${pill}<span class="ops">${ops}<button class="btn sm grey" data-detail="${esc(d.name)}">详情</button></span></div>`;
 }
 /* 点按反馈：立即置忙＋一句可见文案（本稿唯一新增可见文案，7 字内）＋6s 兜底恢复。
    跳转类（远程桌面/终端）走 CANON 导航，页面会离开，无需回收；导航类（文件/详情）
@@ -3300,6 +3300,7 @@ Views.devices = async function (view, param, seq) {
   const stale = () => gen !== S.sessGen || (seq != null && seq !== renderSeq) || !view.isConnected;
   view.innerHTML = `<h1 class="pt">我的设备</h1><p class="psub">设备由站长分配或好友共享给您。在线设备可直接发起远程桌面、文件管理与远程终端。</p>
     <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button><button id="devListRefresh" type="button">刷新状态</button><span id="devListAt" class="text-sub fs-12" style="align-self:center"></span></div>
+    <div id="devOwnedState" aria-live="polite"></div>
     <div id="devList"><div class="card"><div class="skel sk-h52"></div></div></div>
     <div class="note blue">可把文件发送到同账号的另一台设备（单文件上限 200 MB，离线暂存 24 小时）：在「我的文件」页选择「发送文件到其他设备」即可。</div>`;
   // 预取：进页面即并行拉节点映射（快源先回、慢源后台回填），不阻塞列表渲染；
@@ -3315,18 +3316,23 @@ Views.devices = async function (view, param, seq) {
   }).catch(() => {});
   const st = await api('/home/api/stats');
   if (stale()) return; // 扫表 S7：stats 在飞期间已切页/重渲，旧账号回填不得写 S.stats、不得画旧设备列表
-  if (st.status === 200 && st.json && st.json.ok) S.stats = st.json;
-  // X-07：stats 失败（非 200 / ok 假 / 网络失败）且无旧缓存可用时，画网络失败态，
-  // 不得画「暂无设备」（失败与真空必须分开，否则用户会以为设备被删了去重装 agent）。
-  const hasCachedDevs = !!(S.stats && Array.isArray(S.stats.devices) && S.stats.devices.length);
-  if (!(st.status === 200 && st.json && st.json.ok) && !hasCachedDevs) {
-    netFail($('#devList', view), () => render(), st);
-    return;
-  }
-  const mine = (S.stats && S.stats.devices) || [];
-  // W-04：设备列表进单一状态源 QFStore.docs（持久域），各页只读 store；
-  // 写操作经 QFLocal 持久化＋跨标签页广播（见 QFStore.setDoc）。
-  try { QFStore.setDoc('devices', mine); QFStore._devicesAt = Date.now(); } catch (e) {}
+  const ownedSnapshot = r => r.status === 200 && r.json?.ok === true &&
+    (r.json.user == null || r.json.user === S.user) && Array.isArray(r.json.devices) &&
+    r.json.devices.every(d => d && typeof d.name === 'string');
+  const cached = S.stats && Array.isArray(S.stats.devices) &&
+    (S.stats.user == null || S.stats.user === S.user) ? S.stats.devices : [];
+  let mineKnown = ownedSnapshot(st);
+  const ownedRecovery = r => r.status === 200 ? '' : (ERR_RECOVERY[errKind(r)] || '');
+  let mineHint = mineKnown ? '' : ownedRecovery(st);
+  // 后端 {ok:true, devices:null} 只证明统计页面能打开，不证明自有设备列表为空。
+  const hidePresence = d => ({ ...d, online: false, onlineUnknown: true });
+  const ownedRows = devices => devices.map(d => typeof d.online !== 'boolean' || d.stale === true ? hidePresence(d) : d);
+  let mine = mineKnown ? ownedRows(st.json.devices) : cached.filter(d => d && typeof d.name === 'string').map(hidePresence);
+  const updateOwnedCache = json => {
+    S.stats = json;
+    try { QFStore.setDoc('devices', json.devices); QFStore._devicesAt = Date.now(); } catch (e) {}
+  };
+  if (mineKnown) updateOwnedCache(st.json);
   let shared = [];
   const fm = await api('/api/friends/me');
   if (stale()) return; // 扫表 S7：同上，共享列表回包亦然
@@ -3336,7 +3342,7 @@ Views.devices = async function (view, param, seq) {
   const box = $('#devList', view);
   const paint = (tab) => {
     // 批A-A4：三页签分开渲染——'all' 合并我的与共享；共享行归属读映射字段 group（原误读 d.from 永不显示）
-    const mineRows = mine.map(devRowHtml);
+    const mineRows = mine.map(d => devRowHtml(d, true));
     const sharedRows = shared.map(d => devRowHtml({ name: d.name || d.device || '', nodeid: d.nodeid || '', os: d.os || '好友共享', group: d.group || '', online: !!d.online, onlineUnknown: !!d.onlineUnknown }));
     let rows, emptyHtml;
     if (tab === 'shared') {
@@ -3351,6 +3357,12 @@ Views.devices = async function (view, param, seq) {
     }
     const sharedUnavailable = tab !== 'mine' && !sharedKnown;
     const notice = sharedUnavailable ? '<div class="note warn" role="status">暂时无法确认好友共享的设备。 <button type="button" class="btn sm grey" data-retry-shared>重试</button></div>' : '';
+    const ownedState = $('#devOwnedState', view);
+    ownedState.innerHTML = tab !== 'shared' && !mineKnown
+      ? '<div class="note warn">暂时无法确认自有设备列表。 <span id="devOwnedHint">' + esc(mineHint) + '</span> <button type="button" class="btn sm grey" data-retry-owned>重试自有设备</button></div>' : '';
+    const retryOwned = $('[data-retry-owned]', ownedState);
+    if (retryOwned) retryOwned.onclick = () => refreshDevStates();
+    if (tab !== 'shared' && !mineKnown) emptyHtml = '';
     box.innerHTML = `<div class="card">${notice}${rows.length ? rows.join('') : sharedUnavailable ? '' : emptyHtml}</div>`;
     const retryShared = $('[data-retry-shared]', box);
     if (retryShared) retryShared.onclick = () => render();
@@ -3362,9 +3374,9 @@ Views.devices = async function (view, param, seq) {
   /* UX 设备列表状态局部刷新：只 patch 对应行的 pill/操作钮，不整表重绘
      （保页签/滚动/已展开状态）；手动按钮 + 30 秒自动一轮，离页自停。 */
   // 复用上方 822 stale 守卫（含 sessGen，更严）
-  const patchDevRow = (name, online) => {
+  const patchDevRow = (name, online, owned) => {
     box.querySelectorAll('.dev[data-devname]').forEach(row => {
-      if (row.getAttribute('data-devname') !== name) return;
+      if (row.getAttribute('data-devname') !== name || row.hasAttribute('data-owned-device') !== owned) return;
       const pill = row.querySelector('.pill'), ops = row.querySelector('.ops');
       if (pill) { pill.className = 'pill' + (online === true ? ' ok' : (online === false ? ' off' : ' unknown')); pill.textContent = online === true ? '在线' : (online === false ? '离线' : '状态未知'); }
       if (ops) {
@@ -3379,23 +3391,60 @@ Views.devices = async function (view, param, seq) {
   const refreshDevStates = async () => {
     if (devRefreshing || stale()) return; devRefreshing = true;
     const btn = $('#devListRefresh', view); if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
+    const trigger = $('[data-retry-owned]', view);
+    let restoreOwnedFocus = false;
+
     try {
       const r = await api('/home/api/stats');
-      if (!stale() && r.status === 200 && r.json && r.json.ok && Array.isArray(r.json.devices)) {
-        S.stats = r.json;
-        r.json.devices.forEach(d => { const m = mine.find(x => x.name === d.name); if (m) m.online = !!d.online; patchDevRow(d.name, !!d.online); });
-      } else if (!stale()) mine.forEach(d => patchDevRow(d.name, null)); // 取数失败示未知，不沿用旧绿
+      if (stale()) return;
+      const confirmed = ownedSnapshot(r);
+      if (confirmed && !mineKnown) {
+        mine = ownedRows(r.json.devices);
+        mineKnown = true;
+        updateOwnedCache(r.json);
+        restoreOwnedFocus = !!trigger && document.activeElement === trigger;
+        if (curTab !== 'shared') paint(curTab);
+      } else if (confirmed) {
+        updateOwnedCache(r.json);
+        const rows = ownedRows(r.json.devices);
+        rows.forEach(d => {
+          const m = mine.find(x => x.name === d.name);
+          if (m) { m.online = d.online; m.onlineUnknown = d.onlineUnknown; }
+          patchDevRow(d.name, d.onlineUnknown ? null : d.online, true);
+        });
+      } else {
+        const lost = mineKnown;
+        mineKnown = false;
+        mineHint = ownedRecovery(r);
+        mine = mine.map(hidePresence);
+        if (curTab !== 'shared') {
+          if (lost) paint(curTab);
+          else {
+            const hint = $('#devOwnedHint', view); if (hint) hint.textContent = mineHint;
+            mine.forEach(d => patchDevRow(d.name, null, true));
+          }
+        }
+      }
       for (const d of shared) {
         if (stale()) return;
         const id = d.nodeid || nodeIdFor(d.name); if (!id) continue;
         try { const pre = await checkPresence(id);
-          if (pre && pre.code === 'ONLINE') { d.online = true; d.onlineUnknown = false; patchDevRow(d.name, true); }
-          else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { d.online = false; d.onlineUnknown = false; patchDevRow(d.name, false); }
-          else patchDevRow(d.name, null);
-        } catch (e) { patchDevRow(d.name, null); }
+          if (pre && pre.code === 'ONLINE') { d.online = true; d.onlineUnknown = false; patchDevRow(d.name, true, false); }
+          else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { d.online = false; d.onlineUnknown = false; patchDevRow(d.name, false, false); }
+          else patchDevRow(d.name, null, false);
+        } catch (e) { patchDevRow(d.name, null, false); }
       }
-      const at = $('#devListAt', view); if (at && !stale()) at.textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
-    } finally { devRefreshing = false; const b2 = $('#devListRefresh', view); if (b2) { b2.disabled = false; b2.textContent = '刷新状态'; } }
+      const at = $('#devListAt', view); if (at && !stale()) at.textContent = confirmed
+        ? '自有设备状态 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
+        : '自有设备状态未确认';
+    } finally {
+      devRefreshing = false;
+      if (!stale() && btn) {
+        btn.disabled = false;
+        btn.textContent = '刷新状态';
+        if (restoreOwnedFocus && document.activeElement === document.body) btn.focus();
+      }
+    }
   };
   const _dlr = $('#devListRefresh', view); if (_dlr) _dlr.onclick = () => refreshDevStates();
   const devTimer = setInterval(() => { if (stale()) { clearInterval(devTimer); return; } refreshDevStates(); }, 30000);

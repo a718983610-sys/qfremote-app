@@ -70,8 +70,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 #profileAppeals .preview{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:3px}
 .view{display:none}
 .view.on{display:block}
-.foldhead{cursor:pointer}
-.foldhead .foldchev{float:right;font-size:13px;font-weight:400;color:#111113}
+.fold-toggle{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;scroll-margin-top:148px}
+.fold-toggle:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.fold-toggle .fold-title{min-width:0;overflow-wrap:anywhere}
+.fold-toggle .foldchev{flex:none;font-size:13px;font-weight:400;color:#4B4B55}
 .foldbody{display:none}
 .foldbody.open{display:block}
 #lic-devices-h{scroll-margin-top:148px}
@@ -148,8 +150,8 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
       <div class="newpass" id="gen-str"></div>
       <div style="margin-top:10px"><button class="btn ghost" id="gen-copy" type="button">复制密钥串</button></div>
     </div>
-    <h2 class="foldhead" id="gen-fold-head" style="margin-top:18px">生成记录<span id="gen-count"></span><span class="foldchev">展开 ▾</span></h2>
-    <div id="gen-list" class="foldbody"><p class="empty">正在加载…</p></div>
+    <h2 class="foldhead" id="gen-fold-head" style="margin-top:18px"><button type="button" class="fold-toggle" aria-expanded="false" aria-controls="gen-list"><span class="fold-title">生成记录<span id="gen-count"></span></span><span class="foldchev" aria-hidden="true">展开 ▾</span></button></h2>
+    <div id="gen-list" class="foldbody" hidden><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -794,7 +796,7 @@ function loadLicense(){
     shownKeys.forEach(function(k){
       kh += '<div class="row"><div class="who"><div class="login">' + (k.unbound ? '生成密钥（未绑账号）' : esc(k.username)) + '</div><div class="meta">' + esc(k.planName) + ' · 来源：' + (k.source === 'paid' ? '付费' : ((k.source === 'points' || (k.source === 'free' && k.sourceNote === '积分兑换（免费）')) ? '积分兑换' : '免费发放')) + ' · ' + esc(k.masked) + '<br>状态：' + esc(adminLabel(TXT_LIFE, k.lifecycle)) + ' · 账号：' + esc(adminLabel(TXT_LINK, k.link)) + ' · 计时：' + esc(adminLabel(TXT_TIMING, k.timing)) + (k.everBanned ? ' · 曾被封禁' : '') + '</div></div></div>';
     });
-    $('lic-keys').innerHTML = '<h2 class="foldhead" id="keys-fold-head" style="margin-top:18px">已发放密钥（' + shownKeys.length + ' 条' + (r.keys.length > shownKeys.length ? '，共 ' + r.keys.length + ' 条' : '') + '）<span class="foldchev">展开 ▾</span></h2><div class="foldbody" id="keys-fold-body">' + kh + '</div>';
+    $('lic-keys').innerHTML = '<h2 class="foldhead" id="keys-fold-head" style="margin-top:18px"><button type="button" class="fold-toggle" aria-expanded="false" aria-controls="keys-fold-body"><span class="fold-title">已发放密钥（' + shownKeys.length + ' 条' + (r.keys.length > shownKeys.length ? '，共 ' + r.keys.length + ' 条' : '') + '）</span><span class="foldchev" aria-hidden="true">展开 ▾</span></button></h2><div class="foldbody" id="keys-fold-body" hidden>' + kh + '</div>';
     bindFold('keys-fold-head', 'keys-fold-body');
     var hb = '';
     if (r.bans && r.bans.length) {
@@ -819,7 +821,7 @@ function loadLicense(){
       if (bansHistory.length) {
         var bansHistoryHtml = '';
         for (var historyIdx = 0; historyIdx < bansHistory.length; historyIdx++) { bansHistoryHtml += banRowHtml(bansHistory[historyIdx]); }
-        hb += '<h2 class="foldhead" id="bans-fold-head" style="margin-top:18px">历史记录（' + bansHistory.length + ' 条）<span class="foldchev">展开 ▾</span></h2><div class="foldbody" id="bans-fold-body">' + bansHistoryHtml + '</div>';
+        hb += '<h2 class="foldhead" id="bans-fold-head" style="margin-top:18px"><button type="button" class="fold-toggle" aria-expanded="false" aria-controls="bans-fold-body"><span class="fold-title">历史记录（' + bansHistory.length + ' 条）</span><span class="foldchev" aria-hidden="true">展开 ▾</span></button></h2><div class="foldbody" id="bans-fold-body" hidden>' + bansHistoryHtml + '</div>';
       }
     } else {
       hb += '<p class="empty">暂无封禁记录。</p>';
@@ -962,13 +964,30 @@ $('gen-copy').onclick = function(){ var s = $('gen-str').textContent; if (s) cop
 /* 长列表默认折叠（站长 2026-10-26 15:38 令）：已发放密钥概览与生成记录只显标题行（含条数），
    点标题展开/收起；每次进入密钥发放视图都回到折叠态，不记忆上次展开。 */
 function foldSet(head, body, open){
-  if (body) { if (open) body.classList.add('open'); else body.classList.remove('open'); }
-  if (head) { var c = head.querySelector('.foldchev'); if (c) c.textContent = open ? '收起 ▴' : '展开 ▾'; }
+  if (!head || !body) return;
+  var button = head.querySelector('.fold-toggle');
+  if (!open && body.contains(document.activeElement) && button.getClientRects().length) button.focus();
+  button.setAttribute('aria-expanded', String(open));
+  button.querySelector('.foldchev').textContent = open ? '收起 ▴' : '展开 ▾';
+  body.hidden = !open;
+  body.classList.toggle('open', open);
 }
 function bindFold(headId, bodyId){
   var head = $(headId), body = $(bodyId);
   if (!head || !body) return;
-  head.onclick = function(){ foldSet(head, body, !body.classList.contains('open')); };
+  var button = head.querySelector('.fold-toggle');
+  // Enter 和空格交给原生按钮，只处理关闭，避免同一按键切换两次。
+  button.onclick = function(){ foldSet(head, body, body.hidden); };
+  button.onkeydown = body.onkeydown = function(e){
+    if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || body.hidden) return;
+    e.preventDefault();
+    foldSet(head, body, false);
+  };
+  button.onfocus = function(){
+    var top = document.querySelector('.stickyhead').getBoundingClientRect().bottom + 6;
+    var y = button.getBoundingClientRect().top;
+    if (y < top) window.scrollBy(0, y - top);
+  };
 }
 function resetFolds(){
   foldSet($('keys-fold-head'), $('keys-fold-body'), false);
@@ -976,7 +995,10 @@ function resetFolds(){
   foldSet($('bans-fold-head'), $('bans-fold-body'), false);
 }
 bindFold('gen-fold-head', 'gen-list');
+window.addEventListener('pagehide', resetFolds);
 function loadGenerated(){
+  // 重新加载时原重试按钮会被替换，先把焦点交还给该组入口。
+  if ($('gen-list').contains(document.activeElement)) $('gen-fold-head').querySelector('.fold-toggle').focus();
   api('/admin/api/license/generated').then(function(r){
     if (!r.ok) { failBox('gen-list', r.msg || '生成记录加载失败。', loadGenerated); return; }
     if (!Array.isArray(r.records)) { failBox('gen-list', '生成记录返回的数据格式不正确，请重新加载。', loadGenerated); return; }
