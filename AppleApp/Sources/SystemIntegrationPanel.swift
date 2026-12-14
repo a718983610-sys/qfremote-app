@@ -390,8 +390,6 @@ struct SystemIntegrationPanel: View {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
         let target = targetNode
         let name = pickedName
-        busy = true
-        defer { busy = false }
         guard activity.begin(.sendFile) else { return }
         defer { activity.finish() }
         do {
