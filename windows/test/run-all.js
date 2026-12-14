@@ -3,7 +3,8 @@
  * QFRemote Windows 运行端 — 统一跑测脚本（3.0.0，L3）
  * ================================================================
  * 用法：node test/run-all.js（或 npm test）
- * 顺序跑 windows/test 下全部 *-test.js（除自身），每个子进程单独跑、
+ * 顺序跑 windows/test 下全部 *-test.js、*.test.js 及对应 .cjs 套件，
+ * 每个子进程单独跑、
  * 开发模式可跳过缺前置的套件；--release 要求套件齐全、全部通过、无 SKIP。
  * SKIP：需 Electron 的测试（watchdog-test、autologin-page-test）在
  * 沙箱（无 electron 模块）下跳过，记 SKIP 不记 FAIL——它们在 L7 的
@@ -45,8 +46,9 @@ try {
   if (typeof p === 'string' && fs.existsSync(p)) { electronAvailable = true; electronBin = p; }
 } catch (e) { electronAvailable = false; }
 
-const files = fs.readdirSync(DIR)
-  .filter((n) => n.endsWith('-test.js') && n !== 'run-all.js')
+const files = fs.readdirSync(DIR, { withFileTypes: true })
+  .filter((entry) => entry.isFile() && /(?:-test|\.test)\.(?:js|cjs)$/.test(entry.name))
+  .map((entry) => entry.name)
   .sort();
 
 const rows = [];
