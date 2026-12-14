@@ -60,6 +60,7 @@ class _AboutDialog extends StatefulWidget {
 }
 
 class _AboutDialogState extends State<_AboutDialog> {
+  bool _copyingDiagnostics = false;
   PointsInfo? _points;
   String? _probeText;
   bool _probing = false;
@@ -158,10 +159,29 @@ class _AboutDialogState extends State<_AboutDialog> {
   }
 
   Future<void> _copyDiag() async {
-    final text = await widget.deps.diagnosticsText();
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('诊断信息已复制')));
+    bool active() => mounted && ModalRoute.of(context)?.isCurrent == true;
+    if (_copyingDiagnostics || !active()) return;
+    setState(() => _copyingDiagnostics = true);
+    void notice(String message) {
+      if (!active()) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    try {
+      final text = await widget.deps.diagnosticsText();
+      // 退出或覆盖对话框后，不再发出先前的剪贴板写请求。
+      if (!active()) return;
+      if (text.trim().isEmpty) {
+        notice('没有可复制的诊断信息。');
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: text));
+      notice('诊断信息已复制');
+    } catch (_) {
+      notice('未能复制诊断信息，请重试。');
+    } finally {
+      if (mounted) setState(() => _copyingDiagnostics = false);
+    }
   }
 
   Widget _infoRow(QfPalette p, String label, String value) {
@@ -359,10 +379,10 @@ class _AboutDialogState extends State<_AboutDialog> {
               ),
               const SizedBox(height: 10),
               QfButtonTapTarget(child: OutlinedButton.icon(
-                onPressed: _copyDiag,
+                onPressed: _copyingDiagnostics ? null : _copyDiag,
                 style: ghostStyle,
                 icon: const Icon(Icons.copy_all_outlined, size: 18),
-                label: const Text('复制诊断信息'),
+                label: Text(_copyingDiagnostics ? '正在准备诊断…' : '复制诊断信息'),
               )),
               Align(
                 alignment: Alignment.centerRight,
