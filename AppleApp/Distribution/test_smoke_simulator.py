@@ -115,9 +115,41 @@ class SmokeTest(unittest.TestCase):
         self.verify(1)
         self.assertNotIn("io", [c[0] for c in self.calls])
 
-    def test_launch_timeout_not_retried(self):
+    def test_launch_timeout_retries_on_fresh_same_type_and_runtime(self):
         self.errors["launch", PAD] = subprocess.TimeoutExpired("launch", 150)
-        self.assertEqual(len(self.verify(1)["iPad"]["attempts"]), 1)
+        result = self.verify(0)["iPad"]
+        first, second = result["attempts"]
+        self.assertEqual((first["status"], second["status"]), ("FAIL", COMPLETE))
+        self.assertEqual(first["steps"][3]["stage"], "launch")
+        self.assertEqual(first["steps"][3]["status"], "TIMEOUT")
+        self.assertTrue(result["recoveredAfterLaunchTimeout"])
+        self.assertFalse(result["recoveredAfterInstallTimeout"])
+        self.assertEqual(second["device"], FRESH)
+        self.assertEqual([c[1] for c in self.calls if c[0] == "install"], [PHONE, PAD, FRESH])
+        self.assertEqual([c[1] for c in self.calls if c[0] == "delete"], [FRESH])
+        self.assertEqual(self.calls[-2:], [("shutdown", FRESH), ("delete", FRESH)])
+
+    def test_two_launch_timeouts_stay_red(self):
+        for uid in (PAD, FRESH):
+            self.errors["launch", uid] = subprocess.TimeoutExpired("launch", 150)
+        result = self.verify(1)["iPad"]
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(len(result["attempts"]), 2)
+        self.assertFalse((self.output / "iPad-launch.png").exists())
+
+    def test_launch_non_timeout_failure_not_retried(self):
+        self.errors["launch", PAD] = subprocess.CalledProcessError(1, "launch", stderr="app failure")
+        result = self.verify(1)["iPad"]
+        self.assertEqual(len(result["attempts"]), 1)
+        self.assertNotIn("create", [c[0] for c in self.calls])
+
+    def test_launch_timeout_and_cleanup_failure_not_retried(self):
+        self.errors["launch", PAD] = subprocess.TimeoutExpired("launch", 150)
+        self.errors["shutdown", PAD] = subprocess.CalledProcessError(1, "shutdown")
+        result = self.verify(1)["iPad"]
+        self.assertEqual(len(result["attempts"]), 1)
+        self.assertIn("cleanupError", result["attempts"][0])
+        self.assertNotIn("create", [c[0] for c in self.calls])
 
     def test_missing_family_never_green(self):
         self.inventory[1]["isAvailable"] = False
