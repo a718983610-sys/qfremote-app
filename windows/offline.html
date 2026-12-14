@@ -99,6 +99,10 @@
 <script>
   var q = new URLSearchParams(location.search);
   if (q.get('t') === 'dark') document.documentElement.dataset.theme = 'dark';
+  if (q.get('reason') === 'startup-timeout') {
+    document.querySelector('.title').textContent = '控制台响应超时';
+    document.querySelector('.desc').textContent = '尚未收到控制台页面。你可以重试；服务器是否离线尚未确认。';
+  }
   var consoleHome = 'https://app.qfremote.top/';
   var target = q.get('u') || consoleHome;
   var delay = parseInt(q.get('d') || '6', 10);
