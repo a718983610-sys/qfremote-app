@@ -320,84 +320,118 @@ class QfStageLoading extends StatelessWidget {
     this.timeoutNote,
   });
 
+  // 状态由调用方提供。图形只是辅助；减动时进行中也不能与等待共用空心圈。
+  Widget _stage(QfStage stage, bool reduced) {
+    final p = palette;
+    final (status, icon, color) = switch (stage.state) {
+      QfStageState.waiting => ('等待中', Icons.circle_outlined, p.textTertiary),
+      QfStageState.active => ('进行中', Icons.timelapse_rounded, p.brand),
+      QfStageState.done => ('已完成', Icons.check, p.success),
+      QfStageState.failed => ('失败', Icons.close, p.danger),
+    };
+    final active = stage.state == QfStageState.active;
+    final seconds = stage.elapsedSeconds;
+    final elapsed = active && seconds != null && seconds.isFinite && seconds >= 0
+        ? seconds.toStringAsFixed(1)
+        : null;
+    // 一行只提供一个读屏节点。秒数随进度变化，不能反复打断读屏。
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '${stage.label}，$status',
+      value: elapsed == null ? null : '已用 $elapsed 秒',
+      liveRegion: stage.state == QfStageState.done || stage.state == QfStageState.failed,
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 16,
+            child: active && !reduced
+                ? QfLoadingIndicator(color: color, strokeWidth: 2)
+                : Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(stage.label, style: QfType.body14(p.onCard)),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    Text(status, style: QfType.meta12(p.textSecondary)),
+                    if (elapsed != null)
+                      Text('$elapsed s', style: QfType.tabular(QfType.meta12(p.textSecondary))),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = palette;
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final progress = switch (percent) {
+      final int n when n >= 0 && n <= 100 => n,
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: QfLoadingBar(
-                  value: percent == null ? null : percent! / 100,
-                  minHeight: 2,
-                  backgroundColor: p.cardBorder,
-                  color: p.brand,
+        Semantics(
+          container: true,
+          excludeSemantics: true,
+          role: progress == null ? ui.SemanticsRole.loadingSpinner : ui.SemanticsRole.progressBar,
+          label: progress == null ? '进度待确认' : '进度',
+          value: progress == null ? null : '$progress%',
+          minValue: progress == null ? null : '0',
+          maxValue: progress == null ? null : '100',
+          child: Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: QfLoadingBar(
+                    value: progress == null ? null : progress / 100,
+                    minHeight: 2,
+                    backgroundColor: p.cardBorder,
+                    color: p.brand,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              percent == null ? '—' : '$percent%',
-              style: QfType.tabular(QfType.meta12(p.textSecondary)),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Text(
+                progress == null ? '—' : '$progress%',
+                style: QfType.tabular(QfType.meta12(p.textSecondary)),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         for (final s in stages) ...[
-          Row(
-            children: [
-              SizedBox(
-                width: 16,
-                child: s.state == QfStageState.active && !reduced
-                    ? SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: QfLoadingIndicator(
-                          color: p.brand,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : Icon(
-                        s.state == QfStageState.done
-                            ? Icons.check
-                            : s.state == QfStageState.failed
-                                ? Icons.close
-                                : Icons.circle_outlined,
-                        size: 12,
-                        color: s.state == QfStageState.done
-                            ? p.success
-                            : s.state == QfStageState.failed
-                                ? p.danger
-                                : p.textTertiary,
-                      ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(s.label, style: QfType.body14(p.onCard)),
-              ),
-              if (s.state == QfStageState.active &&
-                  s.elapsedSeconds != null)
-                Text(
-                  '${s.elapsedSeconds!.toStringAsFixed(1)} s',
-                  style: QfType.tabular(QfType.meta12(p.textSecondary)),
-                ),
-            ],
-          ),
+          _stage(s, reduced),
           const SizedBox(height: 8),
         ],
         if (timeoutNote != null) ...[
           const SizedBox(height: 8),
-          Text(timeoutNote!, style: QfType.meta12(p.textSecondary)),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(timeoutNote!, style: QfType.meta12(p.textSecondary)),
+          ),
         ],
         if (onRetry != null || onCopyLog != null) ...[
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               if (onRetry != null)
                 QfButtonTapTarget(
@@ -406,8 +440,6 @@ class QfStageLoading extends StatelessWidget {
                     child: const Text('重试'),
                   ),
                 ),
-              if (onRetry != null && onCopyLog != null)
-                const SizedBox(width: 8),
               if (onCopyLog != null)
                 QfButtonTapTarget(
                   child: TextButton(

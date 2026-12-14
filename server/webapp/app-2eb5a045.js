@@ -5924,7 +5924,7 @@ Views.chat = async function (view, param, seq) {
     return;
   }
   view.innerHTML = `<h1 class="pt">聊天</h1><p class="psub">好友聊天内容全程加密，钥匙由您的登录状态保管，登录了账号的设备可直接查看记录。左侧选联系人，右侧即对话，不再跳页。</p>
-    <div class="grid2 chatwrap chatwrap-cols"><div class="card chatlist chatpane-list"><h3>会话</h3><div class="cht-sub" id="chMetaStatus" role="status" aria-live="polite"></div><div id="chList"><div class="skel sk-h52"></div></div></div>
+    <div class="grid2 chatwrap chatwrap-cols"><div class="card chatlist chatpane-list"><h3 id="chListTitle" tabindex="-1">会话</h3><div class="cht-sub" id="chMetaStatus" role="status" aria-live="polite"></div><div id="chListNotice" class="note warn" hidden><p id="chListNoticeText" role="status"></p><button type="button" class="btn sm" id="ch-retry">重新加载</button></div><div id="chList"><div class="skel sk-h52"></div></div></div>
     <div class="card chatpane-thread"><button class="btn sm grey chatback" id="ch-back" type="button">${ic('chevR')} 返回会话列表</button><h3>对话</h3>
     <div id="chThread">
       <div class="cht-head"><span class="cht-av" id="chAvatar"></span><div class="cht-hmain"><b id="chWith">选择左侧联系人开始聊天</b><div class="cht-sub" id="chSub"></div></div><span class="cht-read" id="chRead" role="status" aria-live="polite" aria-atomic="true"></span></div>
@@ -5937,20 +5937,34 @@ Views.chat = async function (view, param, seq) {
     <p class="cht-e2e">对话内容经加密传输与保存：聊天钥匙由您的登录状态保管，服务器侧另以加密形式保管一份钥匙副本（由服务器主密钥保护），仅在您本人登录有效时供您的设备取回；打开聊天时在本机静默解锁，不再有单独解锁页；修改或重置密码后，以前的聊天记录仍可正常打开。</p></div></div>`;
   const wrap = view.querySelector('.chatwrap');
   const box = $('#chList', view);
+  const notice = $('#chListNotice', view), retry = $('#ch-retry', notice);
   let paintSeq = 0;
   const paintList = async () => {
     const mySeq = ++paintSeq;
-    if (!view.isConnected) return;
-    const r = await chatApi('/chat/api/friends');
+    if (!box.isConnected) return;
+    const r = await chatApi('/chat/api/friends').catch(() => ({ status: 0, networkError: true }));
     if (!view.isConnected || mySeq !== paintSeq || (seq != null && seq !== renderSeq) || S.route.name !== 'chat' || chatGen !== S.sessGen) return; // R01
-    if (r.status === 200 && r.json) {
-      const arr = (r.json.peers && r.json.peers.length) ? r.json.peers : (r.json.friends || r.json.list || (Array.isArray(r.json) ? r.json : []));
+    const body = r.json;
+    const arr = body?.ok === true && (Object.hasOwn(body, 'peers') ? body.peers :
+      Object.hasOwn(body, 'friends') ? body.friends : body.list);
+    const seen = new Set();
+    const nameOf = f => typeof f === 'string' ? f : (f?.name ?? f?.username);
+    const valid = r.status === 200 && Array.isArray(arr) && arr.every(f => {
+      const name = nameOf(f);
+      if (typeof name !== 'string' || !name.trim() || name !== name.trim() || seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    });
+    retry.removeAttribute('aria-disabled');
+    if (valid) {
+      const returnFocus = document.activeElement === retry;
+      notice.hidden = true;
       const meta = CH.convMeta || {};
       box.innerHTML = arr.length ? arr.map(f => {
-        const name = typeof f === 'string' ? f : (f.name || f.username || '');
-        const isSys = typeof f !== 'string' && f.type === 'system';
+        const name = nameOf(f);
+        const isSys = name === 'qf-support' || (typeof f === 'object' && f.type === 'system');
         const label = isSys ? '官方客服' : name;
-        const m = meta[name] || {};
+        const m = Object.hasOwn(meta, name) ? (meta[name] || {}) : {};
         const unread = Number.isSafeInteger(m.unreadCount) && m.unreadCount > 0 ? m.unreadCount : null;
         return `<button class="row${CH.currentWith === name ? ' act' : ''}" data-peer="${esc(name)}"><span class="tile">${ic('user')}</span><span><b>${esc(label)}</b><small>${isSys ? '已迁移至智能客服，本会话只读查看' : (m.lastAt ? '最近消息 ' + fmtDate(m.lastAt) : '点此打开对话')}</small></span>${unread ? '<span class="cht-badge" aria-label="' + unread + ' 条未读消息" role="img">' + (unread > 99 ? '99+' : unread) + '</span>' : ''}<span class="chev">${ic('chevR')}</span></button>`;
       }).join('') : '<div class="statebox"><b>暂无会话</b><p>添加好友后即可开始聊天。</p></div>';
@@ -5959,19 +5973,19 @@ Views.chat = async function (view, param, seq) {
         if (wrap) wrap.classList.add('showthread');
         chOpenConversation(peer);
       }));
+      if (returnFocus) $('#chListTitle', view).focus({ preventScroll: true });
     } else {
-      const net = !!r.networkError; // CS2-2：接口自身网络失败走网络文案，不落兜底句（原兜底与标题重复）
-      const title = net ? '网络暂时不可用' : '会话列表加载失败';
-      const why = net ? '网络连接失败，请检查网络后重试。' : (r.ssoError || apiErrText(r, '会话列表加载失败，请稍后重试。'));
-      if (box.querySelector('[data-peer]')) { toast(title + '，已保留原会话列表。', 'warn'); return; }
-      /* MOBILE-FIX 2026-11-14（C-03）：手机单栏（≤820px）下对话区默认隐藏，
-         未选中会话时不可达，不再承诺“对话区仍可正常使用”；双栏或已选中会话
-         时才保留原句。重试入口（#ch-retry）不变。 */
-      const threadReachable = !window.matchMedia('(max-width: 820px)').matches || !!CH.currentWith;
-      const threadNote = threadReachable ? '对话区仍可正常使用。' : '对话区在手机上需先打开一个会话；请点「重新加载」重试。';
-      box.innerHTML = `<div class="statebox"><b>${esc(title)}</b><p>${esc(why)}</p><p>${threadNote}</p><button class="btn sm" id="ch-retry">重新加载</button></div>`;
-      const rb = $('#ch-retry', view); if (rb) rb.onclick = () => paintList();
+      const why = r.networkError ? '网络暂时不可用。' : '未收到可确认的会话列表。';
+      const hasPriorRows = !!box.querySelector('[data-peer]');
+      $('#chListNoticeText', notice).textContent = why + (hasPriorRows ? '下方保留上次确认的会话。' : '请重新加载。');
+      notice.hidden = false;
+      if (!hasPriorRows) box.replaceChildren();
     }
+  };
+  retry.onclick = () => {
+    if (retry.getAttribute('aria-disabled') === 'true') return;
+    retry.setAttribute('aria-disabled', 'true');
+    paintList();
   };
   /* P2-028 手机单栏分屏：点会话行进对话面、返回钮回列表（切换类仅 ≤820px CSS 生效）；
      C2 起行点击同时打开原生对话组件，返回时一并清当前会话 */

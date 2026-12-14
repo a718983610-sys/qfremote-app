@@ -75,6 +75,7 @@ html{scroll-padding-bottom:12px}
 #profileAppeals .appeal-desc{margin-top:4px}
 #profileAppeals .preview{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:3px}
 .view{display:none}
+[data-view="growth"]{overflow-wrap:anywhere}
 .view.on{display:block}
 .fold-toggle{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;scroll-margin-top:148px}
 .fold-toggle:focus-visible{outline:2px solid currentColor;outline-offset:3px}
@@ -236,7 +237,9 @@ html{scroll-padding-bottom:12px}
   <div class="card">
     <h2>邀请活动（只读总览）</h2>
     <p class="hint">活动状态、邀请关系、待审与官方邀请码的只读总览，数据来自既有站长接口 /admin/api/growth/overview。关系判定、终审、处罚与官方码创建/停用不在本页操作，避免误触；须走既有裁决通道并留痕。</p>
-    <div id="growthAdmin"><p class="empty">正在加载…</p></div>
+    <button type="button" id="growthRefresh" class="btn ghost" aria-controls="growthAdmin">刷新活动总览</button>
+    <p id="growthReadState" class="meta" role="status" aria-atomic="true" tabindex="-1"></p>
+    <div id="growthAdmin" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -1175,8 +1178,69 @@ function loadAssistantApi(){
 /* 邀请活动只读总览（PDF 专项07）：后台此前有 /admin/api/growth/* 接口
    却无页面入口，站长在后台看不到活动/官方码/待审概况。本视图只读
    GET overview，不新增任何写操作、不扩大角色（仍在 isAdmin 门内）。 */
+// 资格登记不等于终审待办。仅按当前领取和终审状态计数，不另判可领期限或权益。
+function growthReviews(rows){
+  var seen = new Set(), counts = {pending:0, approved:0, revoked:0, other:0};
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || typeof row.username !== 'string' || !row.username.trim() || seen.has(row.username.trim())) return null;
+    seen.add(row.username.trim());
+    var review = row.finalReview, claimed = Number.isSafeInteger(row.claimedAt) && row.claimedAt > 0 && row.claimedAt <= 8640000000000000;
+    if (row.status === 'claimed' && claimed && (review === 'pending' || review === 'approved')) counts[review]++;
+    else if (row.status === 'revoked' && claimed && review === 'revoked') counts.revoked++;
+    else if (['eligible','eligible-extended','expired'].indexOf(row.status) >= 0 && review === null && row.claimedAt === null) counts.other++;
+    // 售后恢复资格可能保留之前的领取时间和终审结论，不能重复计为当前终审。
+    else if ((row.status === 'eligible-extended' || row.status === 'expired') && claimed &&
+             (review === 'approved' || review === 'revoked')) counts.other++;
+    else return null;
+  }
+  return counts;
+}
+
+var growthRead = 0, growthController, growthTimer;
+function stopGrowthRead(){
+  growthRead++;
+  clearTimeout(growthTimer);
+  if (growthController) growthController.abort();
+  growthController = null;
+}
 function loadGrowthAdmin(){
-  api('/admin/api/growth/overview').then(function(r){
+  stopGrowthRead();
+  var read = growthRead, refresh = $('growthRefresh'), state = $('growthReadState'), target = $('growthAdmin');
+  if (refresh === document.activeElement || target.contains(document.activeElement)) state.focus({preventScroll:true});
+  refresh.hidden = false;
+  refresh.disabled = true;
+  state.textContent = '正在核对活动总览…';
+  target.setAttribute('aria-busy','true');
+  target.textContent = '';
+  var options = {cache:'no-store'};
+  if (typeof AbortController === 'function') {
+    growthController = new AbortController();
+    options.signal = growthController.signal;
+  }
+  function finish(message){
+    clearTimeout(growthTimer);
+    growthController = null;
+    target.setAttribute('aria-busy','false');
+    state.textContent = message || '活动总览未确认，请重新加载。';
+    var retry = target.querySelector('button');
+    refresh.hidden = !!retry;
+    refresh.disabled = false;
+    if (state === document.activeElement) (retry || refresh).focus();
+  }
+  function failed(){
+    if (growthRead !== read) return;
+    stopGrowthRead();
+    failBox('growthAdmin', '活动总览加载失败，请重试，不要当作无活动数据。', loadGrowthAdmin);
+    finish();
+  }
+  growthTimer = setTimeout(failed, API_TIMEOUT_MS);
+  fetch('/admin/api/growth/overview',options).then(function(response){
+    if (response.status !== 200 || response.redirected) throw Error('overview');
+    return response.json();
+  }).then(function(r){
+    if (read !== growthRead) return;
+    if (!r || r.ok !== true || !Array.isArray(r.eligibility)) return failed();
     var box = $('growthAdmin');
     var rel = r.relations;
     var st = r.activity;
@@ -1201,8 +1265,14 @@ function loadGrowthAdmin(){
       + ' · 已绑定 ' + esc(rel.bound || 0) + ' · 有效 ' + esc(rel.effective || 0)
       + ' · 待审 ' + esc(rel.pendingReview || 0) + ' · 无效 ' + esc(rel.invalid || 0)
       + '</div></div></div>';
+    var review = growthReviews(r.eligibility);
     h += '<div class="row"><div class="who"><div class="meta">待处理</div><div>关系待审 ' + esc(pendRel)
-      + ' · 售后待处理 ' + esc(pendCase) + ' · 永久 Pro 资格登记 ' + esc(elig)
+      + ' · 售后待处理 ' + esc(pendCase) + ' · 永久 Pro 待终审 ' + (review ? review.pending : '未确认')
+      + '</div></div></div>';
+    h += '<div class="row"><div class="who"><div class="meta">永久 Pro 登记概况</div><div>'
+      + (review ? '资格登记 ' + esc(elig) + ' · 终审已通过 ' + review.approved + ' · 已撤销 ' + review.revoked
+        + ' · 其他登记 ' + review.other + '<div class="meta">总数包含待终审；其他登记含未领取、延期或过期记录，不代表可领取。</div>'
+        : '资格记录不完整或状态不一致，请刷新核对。')
       + '</div></div></div>';
     var codes = r.officialCodes;
     h += '<h2 style="margin-top:14px">官方邀请码（' + esc(codes.length) + '）</h2>';
@@ -1212,8 +1282,16 @@ function loadGrowthAdmin(){
       h += '<div class="row"><div class="who"><div class="name">' + esc(c.code) + '</div><div class="meta">' + esc(codeStatus) + '</div></div></div>';
     });
     box.innerHTML = h;
-  }).catch(function(){ failBox('growthAdmin', '活动总览加载失败，请重试，不要当作无活动数据。', loadGrowthAdmin); });
+    return review ? '本次读取：永久 Pro 待终审 ' + review.pending + '。' : '永久 Pro 终审统计未确认。';
+  }).then(function(message){ if (read === growthRead) finish(message); }).catch(failed);
 }
+$('growthRefresh').onclick = loadGrowthAdmin;
+window.addEventListener('pagehide',function(){
+  stopGrowthRead();
+  $('growthAdmin').textContent = '';
+  $('growthReadState').textContent = '';
+});
+window.addEventListener('pageshow',function(event){ if (event.persisted) loadGrowthAdmin(); });
 
 loadUsers();
 loadAppeals();
