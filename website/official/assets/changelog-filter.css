@@ -1,0 +1,26 @@
+.release-search {
+  border-block: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  margin: 24px 0 14px;
+  padding: 18px 0;
+}
+.release-search label { font-weight: 700; }
+.release-search__controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.release-search__controls input {
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  padding-inline: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.release-search__controls input::-webkit-search-cancel-button { appearance: none; }
+.release-search__controls button { min-width: 64px; padding-inline: 12px; }
+#release-search-status { min-height: 1.65em; }

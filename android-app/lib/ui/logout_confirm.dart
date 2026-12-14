@@ -14,7 +14,15 @@ Future<void> confirmAndLogout(
   required QfPalette palette,
   required VoidCallback onLogout,
 }) async {
+  // Ignore a second tap from a route already covered by a confirmation.
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return;
   final p = palette;
+  void finish(BuildContext dialog, bool approved) {
+    // The buttons can still exist briefly during the reverse animation.
+    if (!dialog.mounted || ModalRoute.of(dialog)?.isCurrent != true) return;
+    Navigator.of(dialog).pop(approved);
+  }
+
   final ok = await showQfDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -27,11 +35,12 @@ Future<void> confirmAndLogout(
           style: TextStyle(color: p.onCard, fontSize: QfScale.fs14, height: 1.5)),
       actions: [
         QfButtonTapTarget(child: TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
+          autofocus: true,
+          onPressed: () => finish(ctx, false),
           child: Text('取消', style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs14)),
         )),
         QfButtonTapTarget(child: TextButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
+          onPressed: () => finish(ctx, true),
           child: Text('退出',
               style: TextStyle(
                   color: p.danger,
@@ -41,5 +50,7 @@ Future<void> confirmAndLogout(
       ],
     ),
   );
-  if (ok == true) onLogout();
+  if (ok == true && context.mounted && ModalRoute.of(context)?.isCurrent != false) {
+    onLogout();
+  }
 }
