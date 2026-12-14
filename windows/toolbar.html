@@ -667,13 +667,16 @@
     const cancel = document.getElementById('statusCancel');
     const show = st.state === 'reconnecting' || st.state === 'reconnect-failed' || st.state === 'reconnect-stopped';
     el.classList.toggle('show', show);
+    // 状态先于次数到达。旧消息或缺失、矛盾的计数都不应显示为「第 1 次」。
+    const { attempt: a, maxAttempts: m } = st;
+    const counted = Number.isSafeInteger(a) && Number.isSafeInteger(m) && a > 0 && a <= m &&
+      !st.stale && !st.cancelled && (st.reconnecting === undefined || st.reconnecting === (st.state === 'reconnecting'));
     if (st.state === 'reconnecting') {
-      const a = (typeof st.attempt === 'number') ? st.attempt : 0;
-      const m = (typeof st.maxAttempts === 'number') ? st.maxAttempts : 5;
-      tx.textContent = '正在重连（第 ' + Math.max(1, a) + ' 次 / 共 ' + m + ' 次）';
+      tx.textContent = counted ? '正在重连（第 ' + a + ' 次 / 共 ' + m + ' 次）' : '正在重连';
       cancel.style.display = '';
     } else if (st.state === 'reconnect-failed') {
-      tx.textContent = '重连失败（已试 5 次），请点“连接”手动重试';
+      const attempts = counted && a === m ? '（已试 ' + a + ' 次）' : '';
+      tx.textContent = '重连失败' + attempts + '，请点“连接”手动重试';
       cancel.style.display = 'none';
     } else if (st.state === 'reconnect-stopped') {
       // RC-04 票据层：凭据类停手时主进程附 reason=错误码（规范 §5.2），
@@ -681,10 +684,11 @@
       tx.textContent = '重连已停（' + ticketStopReasonText(st.reason) + '），请重新登录';
       cancel.style.display = 'none';
     } else {
+      tx.textContent = '';
       cancel.style.display = 'none';
     }
     // 紧凑档保留完整短语，不显示截断的半句；完整原因仍供悬停与辅助技术读取。
-    document.getElementById('statusShort').textContent = show ? tx.textContent.split('（')[0] : '';
+    document.getElementById('statusShort').textContent = show ? tx.textContent.split(/[（，]/)[0] : '';
     el.title = show ? tx.textContent : '';
     el.setAttribute('aria-label', el.title);
     scheduleOverflow();

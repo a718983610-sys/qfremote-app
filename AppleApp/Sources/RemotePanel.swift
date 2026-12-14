@@ -324,13 +324,19 @@ private struct RemoteSelection: Identifiable {
             .accessibilityHint("隐藏工具栏。点右上角按钮可退出全屏。")
             .accessibilityIdentifier("remote.enterImmersive")
         }
+<<<<<<< HEAD
         Button { close() } label: {
             Label("断开并返回", systemImage: "xmark.circle")
+=======
+        Button { dismiss() } label: {
+            Label(display.phase.exitTitle, systemImage: "xmark.circle")
+                .fixedSize(horizontal: false, vertical: true)
+>>>>>>> 293a706 (Batch 31: clarify account entry points and remote session status)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("断开并返回设备列表")
-        .accessibilityHint("只关闭本页会话，不影响远端设备。")
+        .accessibilityLabel(Text(display.phase.exitTitle))
+        .accessibilityHint(Text(display.phase.exitHint))
         .accessibilityIdentifier("remote.disconnect")
     }
 
@@ -660,8 +666,8 @@ private struct SessionLoadingCover: View {
                     Text(checking ? "正在核对账号和设备…" : "正在加载会话页面…")
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    if feedback.showsHint && watch.active {
-                        Text("页面加载时间较长。你可以继续等待，或返回设备列表。")
+                    if let hint = feedback.hint(for: watch.attempt, active: watch.active) {
+                        Text(hint)
                             .font(.body)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("remote.loading.hint")
@@ -683,7 +689,7 @@ private struct SessionLoadingCover: View {
         .background(Color(uiColor: .systemBackground))
         .contentShape(Rectangle())
         .task(id: watch) {
-            guard let ticket = feedback.begin(active: watch.active) else { return }
+            guard let ticket = feedback.begin(active: watch.active, attempt: watch.attempt) else { return }
             do { try await Task.sleep(for: SessionLoadingFeedback.hintDelay) }
             catch { return }
             guard !Task.isCancelled else { return }

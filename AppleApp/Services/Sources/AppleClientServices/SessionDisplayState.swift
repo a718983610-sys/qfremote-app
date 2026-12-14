@@ -104,3 +104,23 @@ public struct SessionDisplayState: Equatable, Sendable {
         return false
     }
 }
+
+/// Describe the local navigation action, not the state of a remote computer.
+/// Even .pageLoaded confirms only a document, not a connection or a first frame.
+public extension SessionDisplayState.Phase {
+    var exitTitle: String {
+        switch self {
+        case .loading: return "取消并返回"
+        case .pageLoaded: return "关闭页面并返回"
+        case .failure: return "返回设备列表"
+        }
+    }
+
+    var exitHint: String {
+        switch self {
+        case .loading: return "停止等待，返回设备列表。"
+        case .pageLoaded: return "关闭本机显示的会话页面，返回设备列表。"
+        case .failure: return "离开错误页面，不会自动重试。"
+        }
+    }
+}
