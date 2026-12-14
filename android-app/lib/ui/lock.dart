@@ -195,7 +195,7 @@ class _LockPageState extends State<LockPage> {
                 Text('设备列表尚未确认', style: QfType.title16(palette.onCard)),
                 const SizedBox(height: 4),
                 Text(
-                  pending == null ? '尚未确认清单是否完整。' : '还有 ${pending} 台设备待确认。',
+                  pending == null ? '尚未确认清单是否完整。' : '还有 $pending 台设备待确认。',
                   style: QfType.body14(palette.textSecondary),
                 ),
               ],
