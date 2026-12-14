@@ -1239,15 +1239,11 @@ function sessStartL5Clients(view) {
       onUnrecoverable: (frameId) => { try { if (Sess.idrCtl && agentId) Sess.idrCtl.request(sessionId, agentId, 'loss'); } catch (e) {} },
     });
   } catch (e) {}
-  // RC-09：画质探针（RTT/丢包/抖动由探针自身往返实测；decodeLag/pendingFrames
-  // 取 FEC 接收器待解块数——帧流在 iframe 内，取不到的观测值不填、不伪造）。
+  // RC-09：RTT/丢包/抖动由探针自身测量。目前帧流留在 iframe，
+  // 本地 FEC 收不到实际帧，不能把空块表当作渲染器没有积帧。
   try {
     const quality = Sess.qualityCtl = QFQualityProbe({
       sessionId, agentId, idr: Sess.idrCtl,
-      collect: () => {
-        const q = (Sess.fecCtl && Sess.fecCtl.blocks) ? Sess.fecCtl.blocks.size : 0;
-        return { pendingFrames: q };
-      },
       onTierChange: (from, to, split, decision) => {
         if (quality !== Sess.qualityCtl || !Sess.active) return;
         try { setQualityTierUI(to); } catch (e) {}
@@ -7516,31 +7512,45 @@ function renderAppeal(box, opts) {
   opts = opts || {};
   box.innerHTML = `<div class="card mt-16"><h3>账号申诉</h3>
     <p class="text-sub fs-13x5 mb-12">账号被冻结或封禁时可在此提交申诉。身份核验仅使用账号与密码，核验不会登录账号；核验不通过时不会透露具体原因。申诉次数上限：永久封禁 2 次、其他情形 3 次（同一事项）。</p>
-    <div class="tabs mb-14"><button type="button" class="on" id="ap-tab-new">提交申诉</button><button type="button" id="ap-tab-q">申诉进度</button></div>
-    <div id="ap-new">
-      <div class="field"><label>账号</label><input id="ap-user" autocomplete="username" placeholder="请输入账号"></div>
-      <div class="field"><label>账号密码（仅用于核验身份）</label><input id="ap-pass" type="password" autocomplete="current-password" placeholder="请输入密码"></div>
-      <div class="field"><label>联系邮箱</label><input id="ap-email" placeholder="用于接收处理结果通知"></div>
-      <div class="field"><label>情况说明</label><textarea id="ap-desc" rows="3" placeholder="请说明账号被冻结或封禁的情况"></textarea></div>
-      <div class="field"><label>新的证据或补充说明（再次申诉时必填，首次申诉可留空）</label><textarea id="ap-newev" rows="2"></textarea></div>
+    <div class="tabs mb-14" role="tablist" aria-label="账号申诉操作"><button type="button" class="on" id="ap-tab-new" role="tab" aria-selected="true" aria-controls="ap-new">提交申诉</button><button type="button" id="ap-tab-q" role="tab" aria-selected="false" aria-controls="ap-q" tabindex="-1">申诉进度</button></div>
+    <div id="ap-new" role="tabpanel" aria-labelledby="ap-tab-new">
+      <div class="field"><label for="ap-user">账号</label><input id="ap-user" autocomplete="username" placeholder="请输入账号"></div>
+      <div class="field"><label for="ap-pass">账号密码（仅用于核验身份）</label><input id="ap-pass" type="password" autocomplete="current-password" placeholder="请输入密码"></div>
+      <div class="field"><label for="ap-email">联系邮箱</label><input id="ap-email" type="email" autocomplete="email" placeholder="用于接收处理结果通知"></div>
+      <div class="field"><label for="ap-desc">情况说明</label><textarea id="ap-desc" rows="3" placeholder="请说明账号被冻结或封禁的情况"></textarea></div>
+      <div class="field"><label for="ap-newev">新的证据或补充说明（再次申诉时必填，首次申诉可留空）</label><textarea id="ap-newev" rows="2"></textarea></div>
       <button class="btn block" id="ap-btn" type="button">提交申诉</button>
-      <div class="mt-12" id="ap-out"></div>
+      <div class="mt-12" id="ap-out" role="status"></div>
     </div>
-    <div id="ap-q" hidden>
-      <div class="field"><label>账号</label><input id="apq-user" placeholder="请输入账号"></div>
+    <div id="ap-q" role="tabpanel" aria-labelledby="ap-tab-q" hidden>
+      <div class="field"><label for="apq-user">账号</label><input id="apq-user" autocomplete="username" placeholder="请输入账号"></div>
       <button class="btn block" id="apq-btn" type="button">查询进度</button>
-      <div class="mt-12" id="apq-out"></div>
+      <div class="mt-12" id="apq-out" role="status"></div>
     </div>
   </div>`;
   const tabNew = $('#ap-tab-new', box), tabQ = $('#ap-tab-q', box);
   const secNew = $('#ap-new', box), secQ = $('#ap-q', box);
   const showSec = (q) => {
     secNew.hidden = !!q; secQ.hidden = !q;
-    tabNew.classList.toggle('on', !q); tabQ.classList.toggle('on', !!q);
+    [tabNew, tabQ].forEach((tab, n) => {
+      const selected = n === Number(!!q);
+      tab.classList.toggle('on', selected);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
     if (q) { const u = $('#ap-user', box).value.trim(); if (u && !$('#apq-user', box).value) $('#apq-user', box).value = u; }
   };
   tabNew.onclick = () => showSec(false);
   tabQ.onclick = () => showSec(true);
+  [tabNew, tabQ].forEach(tab => tab.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const k = event.key;
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(k)) return;
+    event.preventDefault();
+    const query = k === 'End' || ((k === 'ArrowLeft' || k === 'ArrowRight') && tab === tabNew);
+    showSec(query);
+    (query ? tabQ : tabNew).focus();
+  }));
   if (opts.user) $('#ap-user', box).value = opts.user;
   const wireStatusLinks = (outBox) => {
     outBox.querySelectorAll('a[href^="/appeal/status"]').forEach(a => {
@@ -7550,6 +7560,7 @@ function renderAppeal(box, opts) {
         try { u = new URL(a.getAttribute('href'), location.origin).searchParams.get('u') || ''; } catch (e) { /* 用已填账号兜底 */ }
         if (u) $('#apq-user', box).value = u;
         showSec(true);
+        $('#apq-user', box).focus();
         $('#apq-btn', box).click();
       });
     });
@@ -7587,13 +7598,22 @@ function renderAppeal(box, opts) {
     const out = $('#apq-out', box);
     const user = $('#apq-user', box).value.trim();
     if (!user) { out.innerHTML = '<div class="note err">请输入账号。</div>'; return; }
-    const btn = $('#apq-btn', box); btn.disabled = true; btn.textContent = '正在查询…';
+    const btn = $('#apq-btn', box); if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = '正在查询…';
+    out.replaceChildren();
+    out.setAttribute('aria-busy','true');
     const r = await api('/appeal/status', { method: 'POST', form: { username: user } });
+    if (!out.isConnected) return;
     btn.disabled = false; btn.textContent = '查询进度';
+    out.removeAttribute('aria-busy');
+    if ($('#apq-user', box).value.trim() !== user) {
+      out.textContent = '查询账号已更改，请重新查询。';
+      return;
+    }
     if (r.networkError) { out.innerHTML = '<div class="note err">查询未完成：网络中断，请检查网络后重试。</div>'; return; }
-    const html = r.text ? extractAppealResult(r.text) : '';
+    const html = r.status === 200 && r.ok === true && r.text ? extractAppealResult(r.text) : '';
     const safe = html ? sanitizeAppealHtml(html) : '';
-    out.innerHTML = safe || '<div class="note err">未查询到该账号的申诉记录。</div>';
+    out.innerHTML = safe || '<div class="note err">未能确认申诉进度，请稍后重新查询。</div>';
   };
   if (opts.openQuery) showSec(true);
 }
