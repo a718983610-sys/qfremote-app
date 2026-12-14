@@ -1,18 +1,28 @@
 import SwiftUI
-import QFRemoteAppleCore
+import AppleClientServices
 
 struct PadProfessionalWorkspace: View {
     let openRemote: () -> Void
-    @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var account: AccountPresentation
-    @State private var showsFiles = false
-    @State private var focus: Slot = .a
+    @Environment(\.scenePhase) private var scene
 
-    private enum Slot: String, CaseIterable { case a = "A", b = "B" }
-    private var verifiedPro: Bool {
-        account.account?.effectiveTier(at: Date()) == .pro
+    var body: some View {
+        let now = Date()
+        let review = WorkspaceReview(account: account.account, checking: account.busy, at: now)
+        TimelineView(.explicit(scene == .active ? review.redrawDates : [now])) { _ in
+            // A suspended scene may have missed both deadlines. Re-evaluate the
+            // wall clock on redraw, rather than trusting an old scheduled date.
+            let current = WorkspaceReview(account: account.account, checking: account.busy, at: Date())
+            WorkspaceContent(openRemote: openRemote, review: current)
+                .id(current.panelIdentity)
+        }
     }
+}
+
+private struct WorkspaceContent: View {
+    let openRemote: () -> Void
+    let review: WorkspaceReview
+    @State private var showsFiles = false
 
     var body: some View {
         ScrollView {
@@ -35,26 +45,16 @@ struct PadProfessionalWorkspace: View {
                 Text("以下卡片仅在本机预览布局，不会建立第二个会话。")
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if verifiedPro {
-                    focusPicker
-                    if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .top, spacing: 12) {
-                                slot(.a).frame(minWidth: 220)
-                                slot(.b).frame(minWidth: 220)
-                            }
-                            stackedSlots
-                        }
-                    } else {
-                        stackedSlots
-                    }
-                } else {
-                    Text("双目标需经服务端确认 Pro；没有可用会话时不会显示在连接中。")
-                    slot(.a)
-                }
+                // Reset only the preview focus on a change of Pro eligibility.
+                // The file pane belongs to the session, not to the membership tier.
+                WorkspacePreview(review: review)
+                    .id(review.previewDeadline)
                 Toggle("显示本机文件面板", isOn: $showsFiles)
                     .keyboardShortcut("f", modifiers: [.command, .shift])
-                if showsFiles { SystemIntegrationPanel() }
+                    .disabled(review.phase == .checking || review.phase == .expired)
+                if showsFiles, review.phase != .checking, review.phase != .expired {
+                    SystemIntegrationPanel()
+                }
                 Text("工作台暂不支持 Apple Pencil 标注、外接屏输出、画中画、远端键鼠或双目标实时连接。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -66,10 +66,40 @@ struct PadProfessionalWorkspace: View {
         .navigationBarTitleDisplayMode(.inline)
         .textFieldStyle(.roundedBorder)
         .scrollDismissesKeyboard(.interactively)
-        .onChange(of: verifiedPro) { available in
-            // B is a preview-only local selection. Do not restore a stale B
-            // selection after the second slot disappears and later returns.
-            if !available { focus = .a }
+    }
+}
+
+private struct WorkspacePreview: View {
+    let review: WorkspaceReview
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var focus: Slot = .a
+
+    private enum Slot: String, CaseIterable { case a = "A", b = "B" }
+    private var verifiedPro: Bool { review.phase == .pro }
+
+    var body: some View {
+        if verifiedPro {
+            focusPicker
+            if widthClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        slot(.a).frame(minWidth: 220)
+                        slot(.b).frame(minWidth: 220)
+                    }
+                    stackedSlots
+                }
+            } else {
+                stackedSlots
+            }
+        } else {
+            if let notice = review.phase.notice {
+                Text(notice)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("workspace.previewStatus")
+            }
+            slot(.a)
         }
     }
 
