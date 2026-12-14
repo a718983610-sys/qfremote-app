@@ -1,0 +1,591 @@
+{
+  "environment": "google-chrome headless browser simulation; not Electron and not a real device",
+  "shots": [
+    "/tmp/qfr-windows/windows/test/narrow-layout-out/main-900-reconnecting.png",
+    "/tmp/qfr-windows/windows/test/narrow-layout-out/main-900-failed.png",
+    "/tmp/qfr-windows/windows/test/narrow-layout-out/main-900-stopped.png",
+    "/tmp/qfr-windows/windows/test/narrow-layout-out/independent-640-connecting.png",
+    "/tmp/qfr-windows/windows/test/narrow-layout-out/independent-640-failed.png",
+    "/tmp/qfr-windows/windows/test/narrow-layout-out/independent-640-lost.png"
+  ],
+  "cases": [
+    {
+      "surface": "toolbar.html",
+      "mode": "main",
+      "width": 900,
+      "state": "reconnecting",
+      "hits": [
+        {
+          "id": "status",
+          "visible": true,
+          "clickable": true,
+          "text": "正在重连 取消",
+          "label": "正在重连（第 2 次 / 共 5 次）",
+          "left": 300,
+          "right": 414,
+          "w": 114,
+          "h": 40,
+          "vw": 900,
+          "parts": [
+            {
+              "id": "statusTx",
+              "display": "none",
+              "text": "正在重连（第 2 次 / 共 5 次）",
+              "w": 0,
+              "h": 0
+            },
+            {
+              "id": "statusShort",
+              "display": "block",
+              "text": "正在重连",
+              "w": 48,
+              "h": 15
+            },
+            {
+              "id": "statusCancel",
+              "display": "flex",
+              "text": "取消",
+              "w": 32,
+              "h": 32
+            }
+          ]
+        },
+        {
+          "id": "statusCancel",
+          "visible": true,
+          "clickable": true,
+          "text": "取消",
+          "label": "取消重连",
+          "left": 374,
+          "right": 406,
+          "w": 32,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "pin",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "窗口置顶",
+          "left": 544,
+          "right": 578,
+          "w": 34,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "fs",
+          "visible": true,
+          "clickable": true,
+          "text": "会话专注",
+          "label": "会话专注",
+          "left": 584,
+          "right": 675,
+          "w": 91,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "winMax",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最大化 / 还原",
+          "left": 814,
+          "right": 850,
+          "w": 36,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "surface": "toolbar.html",
+      "mode": "main",
+      "width": 900,
+      "state": "failed",
+      "hits": [
+        {
+          "id": "status",
+          "visible": true,
+          "clickable": true,
+          "text": "重连失败",
+          "label": "重连失败（已试 5 次），请点“连接”手动重试",
+          "left": 338,
+          "right": 414,
+          "w": 76,
+          "h": 23,
+          "vw": 900,
+          "parts": [
+            {
+              "id": "statusTx",
+              "display": "none",
+              "text": "重连失败（已试 5 次），请点“连接”手动重试",
+              "w": 0,
+              "h": 0
+            },
+            {
+              "id": "statusShort",
+              "display": "block",
+              "text": "重连失败",
+              "w": 48,
+              "h": 15
+            },
+            {
+              "id": "statusCancel",
+              "display": "none",
+              "text": "取消",
+              "w": 0,
+              "h": 0
+            }
+          ]
+        },
+        {
+          "id": "statusCancel",
+          "visible": false,
+          "clickable": false,
+          "text": "取消",
+          "label": "取消重连",
+          "left": 0,
+          "right": 0,
+          "w": 0,
+          "h": 0,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "pin",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "窗口置顶",
+          "left": 544,
+          "right": 578,
+          "w": 34,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "fs",
+          "visible": true,
+          "clickable": true,
+          "text": "会话专注",
+          "label": "会话专注",
+          "left": 584,
+          "right": 675,
+          "w": 91,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "winMax",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最大化 / 还原",
+          "left": 814,
+          "right": 850,
+          "w": 36,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "surface": "toolbar.html",
+      "mode": "main",
+      "width": 900,
+      "state": "stopped",
+      "hits": [
+        {
+          "id": "status",
+          "visible": true,
+          "clickable": true,
+          "text": "重连已停",
+          "label": "重连已停（票据已过期），请重新登录",
+          "left": 338,
+          "right": 414,
+          "w": 76,
+          "h": 23,
+          "vw": 900,
+          "parts": [
+            {
+              "id": "statusTx",
+              "display": "none",
+              "text": "重连已停（票据已过期），请重新登录",
+              "w": 0,
+              "h": 0
+            },
+            {
+              "id": "statusShort",
+              "display": "block",
+              "text": "重连已停",
+              "w": 48,
+              "h": 15
+            },
+            {
+              "id": "statusCancel",
+              "display": "none",
+              "text": "取消",
+              "w": 0,
+              "h": 0
+            }
+          ]
+        },
+        {
+          "id": "statusCancel",
+          "visible": false,
+          "clickable": false,
+          "text": "取消",
+          "label": "取消重连",
+          "left": 0,
+          "right": 0,
+          "w": 0,
+          "h": 0,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "pin",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "窗口置顶",
+          "left": 544,
+          "right": 578,
+          "w": 34,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "fs",
+          "visible": true,
+          "clickable": true,
+          "text": "会话专注",
+          "label": "会话专注",
+          "left": 584,
+          "right": 675,
+          "w": 91,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        },
+        {
+          "id": "winMax",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最大化 / 还原",
+          "left": 814,
+          "right": 850,
+          "w": 36,
+          "h": 32,
+          "vw": 900,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "surface": "toolbar.html",
+      "mode": "main",
+      "keyboard": {
+        "display": "flex",
+        "active": "moreBtn"
+      }
+    },
+    {
+      "surface": "toolbar.html",
+      "mode": "main",
+      "opened": {
+        "menu": {
+          "items": [
+            "aboutBtn",
+            "navForum",
+            "registerBtn",
+            "zoomReset",
+            "shotBtn"
+          ],
+          "x": 273,
+          "y": 42
+        },
+        "expanded": "true",
+        "active": "moreBtn"
+      }
+    },
+    {
+      "surface": "toolbar.html",
+      "mode": "main",
+      "escape": {
+        "active": "moreBtn",
+        "note": "Escape closes the native Electron menu, which this browser simulation does not host. Focus stays on More."
+      }
+    },
+    {
+      "surface": "session-bar.html",
+      "width": 640,
+      "state": "connecting",
+      "note": "独立窗没有主窗的重连、失败、已停三态，这里核的是它自己的连接文案",
+      "hits": [
+        {
+          "id": "dot",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "连接中",
+          "left": 14,
+          "right": 74,
+          "w": 60,
+          "h": 18,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "min",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最小化",
+          "left": 504,
+          "right": 538,
+          "w": 34,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "max",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最大化",
+          "left": 544,
+          "right": 578,
+          "w": 34,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "dock",
+          "visible": true,
+          "clickable": true,
+          "text": "收回主窗",
+          "label": null,
+          "left": 370,
+          "right": 444,
+          "w": 74,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "full",
+          "visible": true,
+          "clickable": true,
+          "text": "全屏",
+          "label": null,
+          "left": 450,
+          "right": 498,
+          "w": 48,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "back",
+          "visible": true,
+          "clickable": true,
+          "text": "断开",
+          "label": null,
+          "left": 584,
+          "right": 632,
+          "w": 48,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "surface": "session-bar.html",
+      "width": 640,
+      "state": "failed",
+      "note": "独立窗没有主窗的重连、失败、已停三态，这里核的是它自己的连接文案",
+      "hits": [
+        {
+          "id": "dot",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "连接失败",
+          "left": 14,
+          "right": 86,
+          "w": 72,
+          "h": 18,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "min",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最小化",
+          "left": 504,
+          "right": 538,
+          "w": 34,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "max",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最大化",
+          "left": 544,
+          "right": 578,
+          "w": 34,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "dock",
+          "visible": true,
+          "clickable": true,
+          "text": "收回主窗",
+          "label": null,
+          "left": 370,
+          "right": 444,
+          "w": 74,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "full",
+          "visible": true,
+          "clickable": true,
+          "text": "全屏",
+          "label": null,
+          "left": 450,
+          "right": 498,
+          "w": 48,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "back",
+          "visible": true,
+          "clickable": true,
+          "text": "断开",
+          "label": null,
+          "left": 584,
+          "right": 632,
+          "w": 48,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "surface": "session-bar.html",
+      "width": 640,
+      "state": "lost",
+      "note": "独立窗没有主窗的重连、失败、已停三态，这里核的是它自己的连接文案",
+      "hits": [
+        {
+          "id": "dot",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "连接已断开",
+          "left": 14,
+          "right": 98,
+          "w": 84,
+          "h": 18,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "min",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最小化",
+          "left": 504,
+          "right": 538,
+          "w": 34,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "max",
+          "visible": true,
+          "clickable": true,
+          "text": "",
+          "label": "最大化",
+          "left": 544,
+          "right": 578,
+          "w": 34,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "dock",
+          "visible": true,
+          "clickable": true,
+          "text": "收回主窗",
+          "label": null,
+          "left": 370,
+          "right": 444,
+          "w": 74,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "full",
+          "visible": true,
+          "clickable": true,
+          "text": "全屏",
+          "label": null,
+          "left": 450,
+          "right": 498,
+          "w": 48,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        },
+        {
+          "id": "back",
+          "visible": true,
+          "clickable": true,
+          "text": "断开",
+          "label": null,
+          "left": 584,
+          "right": 632,
+          "w": 48,
+          "h": 30,
+          "vw": 640,
+          "parts": []
+        }
+      ]
+    }
+  ]
+}
