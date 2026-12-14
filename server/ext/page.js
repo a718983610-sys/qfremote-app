@@ -1101,25 +1101,47 @@ $('btnExtLogout').onclick = function(){
   api('/admin/api/logout', {}).then(function(){ location.href = '/admin/logout'; }).catch(function(){ location.href = '/admin/logout'; });
 };
 
+var adminOrderRead = 0;
+function confirmedAdminOrders(rows){
+  if (!Array.isArray(rows)) return false;
+  var ids = new Set();
+  return rows.every(function(o){
+    if (!o || typeof o.id !== 'string' || !o.id.trim() || o.id !== o.id.trim() || ids.has(o.id) ||
+        ['pending_pay','reviewing','completed','rejected','cancelled','expired'].indexOf(o.status) < 0) return false;
+    if (o.status === 'reviewing' &&
+        ((o.stage !== 1 && o.stage !== 2) || !Number.isFinite(o.amount) || o.amount <= 0)) return false;
+    ids.add(o.id);
+    return true;
+  });
+}
 function loadPayOrders(){
-  api('/admin/api/orders').then(function(r){
-    var box = $('payOrders');
-    if (!r.ok) { failBox('payOrders', r.msg || '订单加载失败。', loadPayOrders); setPill('orders', 0); return; }
-    if (typeof r.enabled !== 'boolean' || !Array.isArray(r.orders) || !r.orders.every(function(o){
-      return o && typeof o.status === 'string' && o.status && (o.status !== 'reviewing' || (o.id && (o.stage === 1 || o.stage === 2)));
-    })) { failBox('payOrders', '订单状态暂时无法确认。', loadPayOrders); setPill('orders', 0); return; }
-    var list = r.orders.filter(function(o){ return o.status === 'reviewing' || o.status === 'pending_pay'; });
-    var done = r.orders.filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
+  var read = ++adminOrderRead, box = $('payOrders');
+  var keepFocus = box.contains(document.activeElement);
+  setPill('orders', 0);
+  box.innerHTML = '<p class="empty" role="status" tabindex="-1">正在读取付款订单…</p>';
+  var loading = box.firstElementChild;
+  if (keepFocus) loading.focus({preventScroll:true});
+  function failed(message){
+    var refocus = document.activeElement === loading;
+    failBox('payOrders', message, loadPayOrders);
+    if (refocus) box.querySelector('button')?.focus({preventScroll:true});
+  }
+  return api('/admin/api/orders').then(function(r){
+    if (read !== adminOrderRead) return;
+    if (r?.ok !== true) { failed(r?.msg || '订单加载失败。'); return; }
+    if (typeof r.enabled !== 'boolean' || !confirmedAdminOrders(r.orders)) { failed('订单列表尚未确认，请重新加载。'); return; }
+    var list = (r.orders || []).filter(function(o){ return o.status === 'reviewing' || o.status === 'pending_pay'; });
+    var done = (r.orders || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
     setPill('orders', list.filter(function(o){ return o.status === 'reviewing'; }).length);
-    var h = '<p class="hint">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
+    var h = '<p class="hint" id="payOrdersReadState" tabindex="-1">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
     if (!list.length) h += '<p class="empty">暂无待处理订单。</p>';
     list.forEach(function(o){
       /* 金额/渠道缺字段时不许原样印出 undefined（2026-11-13 修）：缺金额显 —，
          非微信/支付宝的渠道原样显示、不再默认写成「支付宝」。 */
-      var amt = (o.amount == null ? '—' : o.amount);
+      var amt = Number.isFinite(o.amount) && o.amount > 0 ? String(o.amount) : '—';
       var meth = o.method === 'wechat' ? '微信' : (o.method === 'alipay' ? '支付宝' : (o.method ? esc(o.method) : '—'));
-      h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + amt + ' 元 · ' + meth + ' · ' + esc(o.statusText || '') + (o.stage ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
-        + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + fmtTime(o.createdAt) + '</div></div>';
+      h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + amt + ' 元 · ' + meth + ' · ' + esc(o.statusText || '') + (o.status === 'reviewing' ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
+        + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + (Number.isSafeInteger(o.createdAt) && o.createdAt > 0 && o.createdAt <= 8640000000000000 ? fmtTime(o.createdAt) : '时间待确认') + '</div></div>';
       if (o.status === 'reviewing') {
         h += '<a class="btn ghost" href="/admin/api/orders/' + encodeURIComponent(o.id) + '/screenshot" target="_blank" rel="noopener">看截图</a>'
           + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（发钥）') + '</button>'
@@ -1130,9 +1152,11 @@ function loadPayOrders(){
     });
     if (done.length) {
       h += '<h2 style="margin-top:14px">近期已结束</h2>';
-      done.forEach(function(o){ h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + (o.amount == null ? '—' : o.amount) + ' 元 · ' + esc(o.statusText || '') + (o.fakeFlag ? ' · 已判假' : '') + '</div></div></div>'; });
+      done.forEach(function(o){ h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + (Number.isFinite(o.amount) && o.amount > 0 ? String(o.amount) : '—') + ' 元 · ' + esc(o.statusText || '') + (o.fakeFlag ? ' · 已判假' : '') + '</div></div></div>'; });
     }
+    var refocus = document.activeElement === loading;
     box.innerHTML = h;
+    if (refocus) $('payOrdersReadState').focus({preventScroll:true});
     box.querySelectorAll('[data-po-act]').forEach(function(el){
       el.onclick = function(){
         if (el.disabled) return;
@@ -1146,7 +1170,7 @@ function loadPayOrders(){
         api('/admin/api/orders/decide', { orderId: id, decision: act, stage: st }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ el.disabled = false; toast('网络连接异常，请稍后再试。'); })
       };
     });
-  }).catch(function(){ failBox('payOrders', '订单加载失败，请重新加载。', loadPayOrders); setPill('orders', 0); });
+  }).catch(function(){ if (read === adminOrderRead) failed('订单加载失败，请重新加载。'); });
 }
 // A history row is evidence of a completed review, not merely a row in a response.
 function assistantHistory(rows, names){

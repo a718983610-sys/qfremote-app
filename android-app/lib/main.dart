@@ -3052,7 +3052,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             error: '检测中',
           );
     }
-    _probeBusy = true;
+    if (mounted) {
+      setState(() => _probeBusy = true);
+    } else {
+      _probeBusy = true;
+    }
     final r = await probeServer(clientVersion: _currentVersion);
     _probeBusy = false;
     if (mounted) setState(() => _lastProbe = r);
@@ -5065,6 +5069,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       hasUpdate: _updateEntry != null,
                       showAdmin: _isAdmin,
                       onProbeTap: () async {
+                        if (_probeBusy) return;
                         final r = await _runProbe();
                         if (mounted) _snack(r.describe());
                       },

@@ -127,10 +127,11 @@ class QfAppHeader extends StatelessWidget {
           // （A §2.7），热区 48（6＋21×2）。
           Semantics(
             button: true,
+            enabled: !probeBusy,
             child: Tooltip(
               message: probeBusy ? '正在检测服务器连接' : '检测服务器连接',
               child: InkWell(
-                onTap: onProbeTap,
+                onTap: probeBusy ? null : onProbeTap,
                 borderRadius: BorderRadius.circular(QfScale.rPill),
                 child: Padding(
                   padding: const EdgeInsets.all(21),

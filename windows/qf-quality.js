@@ -50,6 +50,7 @@ const fecMod = require('./qf-fec');
 const PROBE_PATH = '/license/api/session/probe';
 const UPGRADE_PATH = '/license/api/session/quality/upgrade';
 const ACK_PATH = '/license/api/session/quality/ack';
+const HTTP_ORIGIN_OBSERVATION = 'http-origin';
 const TIERS = ['smooth', 'balanced', 'clear', 'original'];
 const DEFAULT_TIER = 'balanced';
 const DEFAULT_TIER_TABLE = {
@@ -383,6 +384,10 @@ function createQualityClient(opts) {
   async function submitProbe(probe) {
     const binding = bindingRevision;
     if (!sessionId) return { ok: false, kind: 'no-session' };
+    // Origin HTTP timings describe service reachability, not media downlink.
+    // They stay local rather than creating a false server-side quality sample.
+    if (probe?.observationSource === HTTP_ORIGIN_OBSERVATION)
+      return { ok: false, kind: 'media-observation-unavailable' };
     const v = validateProbe(probe);
     if (!v.ok) return { ok: false, kind: 'probe-incomplete', reason: v.reason };
     if (v.downweighted.length) log('quality.probe-downweighted ' + v.downweighted.join(','));
@@ -580,6 +585,7 @@ function createQualityClient(opts) {
 
 module.exports = {
   PROBE_PATH,
+  HTTP_ORIGIN_OBSERVATION,
   UPGRADE_PATH,
   ACK_PATH,
   TIERS,
