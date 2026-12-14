@@ -125,3 +125,46 @@ test('real license write failure rolls back in-memory issuance; attempts against
   assert.equal(reopened.issueWelfareKey(username,'d1',now,id).id,key.id);
   assert.equal(reopened.accountKeys(username).length,1);
 });
+
+test('points days stack onto active membership instead of a parallel key', (t)=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'welfare-stack-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const lic=createLicenseCore({dir,mirrorFile:path.join(dir,'mirror','status.json'),allowEmptyState:true});lic.save();
+  // 已有在效按天会员（付费 d7 已激活）
+  const paid=lic.issueKey(username,'d7','paid',now,{actor:'test'});
+  lic.activateIssuedKey(username,paid.id,now,{});
+  const before=lic.accountKeys(username).find((k)=>k.id===paid.id).expiresBaseMs;
+  assert.equal(before, now+7*86400000);
+  // 积分兑换 d7：叠加顺延 7 天，不发新钥、来源不改标
+  const id='welfare-'+'3'.repeat(32);
+  const r=lic.issueWelfareKey(username,'d7',now,id);
+  assert.equal(r.stacked,true); assert.equal(r.stackedDays,7);
+  assert.equal(r.newExpiresMs, now+14*86400000);
+  assert.equal(lic.accountKeys(username).length,1);
+  const key=lic.accountKeys(username)[0];
+  assert.equal(key.source,'paid'); assert.equal(key.expiresBaseMs, now+14*86400000);
+  // 幂等：同 welfareId 重发不重复叠加
+  const again=lic.issueWelfareKey(username,'d7',now,id);
+  assert.equal(again.stacked,true);
+  assert.equal(lic.accountKeys(username)[0].expiresBaseMs, now+14*86400000);
+  // 重开后回查仍认叠加记录
+  const reopened=createLicenseCore({dir,mirrorFile:path.join(dir,'mirror','status.json')});
+  assert.equal(reopened.lookupWelfareKey(username,id).stacked,true);
+  // 再兑 d1 继续叠加
+  const r2=reopened.issueWelfareKey(username,'d1',now,'welfare-'+'4'.repeat(32));
+  assert.equal(r2.newExpiresMs, now+15*86400000);
+});
+
+test('points days stack as extraDays onto unactivated membership', (t)=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'welfare-stack2-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const lic=createLicenseCore({dir,mirrorFile:path.join(dir,'mirror','status.json'),allowEmptyState:true});lic.save();
+  const first=lic.issueWelfareKey(username,'d1',now,'welfare-'+'5'.repeat(32));
+  assert.equal(first.stacked,undefined);
+  const second=lic.issueWelfareKey(username,'d7',now,'welfare-'+'6'.repeat(32));
+  assert.equal(second.stacked,true); assert.equal(second.newExpiresMs,null);
+  assert.equal(lic.accountKeys(username).length,1);
+  assert.equal(lic.accountKeys(username)[0].extraDays,7);
+  lic.activateIssuedKey(username,first.id,now,{});
+  assert.equal(lic.accountKeys(username)[0].expiresBaseMs, now+8*86400000);
+});

@@ -589,9 +589,19 @@ function createLicenseCore(opts) {
     return rec;
   }
   function lookupWelfareKey(username, id) {
-    const keys = accountKeys(username).filter((k) => k.source === 'points' && k.welfareRedemptionId === id);
-    if (keys.length > 1) throw new Error('welfare grant has conflicting records');
-    return keys[0] || null;
+    const direct = accountKeys(username).filter((k) => k.source === 'points' && k.welfareRedemptionId === id);
+    const stacked = accountKeys(username).filter((k) => k.welfareStamps && k.welfareStamps[id]);
+    if (direct.length + stacked.length > 1) throw new Error('welfare grant has conflicting records');
+    if (direct.length) return direct[0];
+    if (!stacked.length) return null;
+    const k = stacked[0]; const stamp = k.welfareStamps[id];
+    // 叠加发放的权威回查视图：档位/来源按本次兑换记，目标钥本身不改标
+    // （付费钥叠加积分天数后来源仍为付费、网页权益不变）。
+    return Object.assign({}, k, {
+      welfareRedemptionId: id, plan: stamp.plan, source: 'points',
+      stacked: true, stackedDays: stamp.days,
+      newExpiresMs: k.expiresBaseMs ? effectiveExpiry(k, stamp.at) : null,
+    });
   }
   function issueWelfareKey(username, plan, now, id) {
     if (!/^welfare-[0-9a-f]{32}$/.test(id)) throw new Error('invalid welfare transaction identity');
@@ -602,8 +612,30 @@ function createLicenseCore(opts) {
     }
     if (activeBansFor(username, now).length) throw new Error('welfare issuance is unavailable');
     const snapshot = structuredClone(state);
-    try { return issueKey(username, plan, 'points', now, { actor: 'points-welfare', welfareRedemptionId: id }); }
-    catch (e) {
+    try {
+      // 积分兑换会员天数可叠加（站长 2026-12-14 令）：已有在效按天会员时
+      // 不再发一把并行新钥（兑换激活后与旧钥重叠计时、白白浪费），而是把
+      // 天数顺延到现有会员上——已激活的延长到期点，未激活的累计 extraDays
+      // 激活时一并起算。与购买叠加同一落点口径：已激活取到期最晚者，
+      // 无在用才落未激活；不叠试用钥（换卡会退役、叠上去的天数会丢），
+      // 不叠永久钥（无需天数）。无在效按天会员才发新钥入待兑换列表。
+      lazyExpireKeys(username, now);
+      const dailyPool = activeKeys(username, now).filter((k) => k.plan !== 'permanent' && k.plan !== 'trial');
+      const target = dailyPool.filter((k) => k.lifecycle === 'activated').sort((a, b) => effectiveExpiry(b, now) - effectiveExpiry(a, now))[0]
+        || dailyPool.filter((k) => k.lifecycle === 'unactivated').sort((a, b) => a.createdAt - b.createdAt)[0]
+        || null;
+      if (target) {
+        const days = PLANS[plan].days;
+        if (target.expiresBaseMs) target.expiresBaseMs += days * 86400000;
+        else target.extraDays = (target.extraDays || 0) + days;
+        const stamps = target.welfareStamps || (target.welfareStamps = {});
+        stamps[id] = { plan, days, at: now };
+        appendLine(bansLog, { ev: 'welfare-days-stacked', username, keyId: target.id, plan, days, at: now });
+        save();
+        return lookupWelfareKey(username, id);
+      }
+      return issueKey(username, plan, 'points', now, { actor: 'points-welfare', welfareRedemptionId: id });
+    } catch (e) {
       // save() can throw only before it commits state.json; mirror publication
       // is best-effort and handles its own errors. Drop only uncommitted memory.
       state = snapshot;

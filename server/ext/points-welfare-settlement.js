@@ -63,7 +63,7 @@ function settleProWelfare({ now, username, get, commit, lookup, issue }) {
     get, commit, lookup, issue,
     validate: (grant, w) => grant.welfareRedemptionId === w.id && grant.username === username &&
       w.plan === 'pro7' && grant.plan === 'pro7' && grant.source === 'points' && grant.days === 7,
-    success: (grant, balance) => ({ ok: true, pro: true, proUntil: grant.proUntil ?? null, balance, msg: '兑换成功，Pro 已生效 7 天，设备名额不限。' }),
+    success: (grant, balance) => ({ ok: true, pro: true, proUntil: grant.proUntil ?? null, balance, msg: '兑换成功，Pro 7 天已生效；已有 Pro 时自动叠加顺延，设备名额不限。' }),
     refundNote: 'Pro 发放未落账，原积分退回',
     refundedMsg: 'Pro 发放未完成，本次积分已退回。',
   });

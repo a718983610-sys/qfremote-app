@@ -426,7 +426,7 @@ function welfareReader() {
 
 function welfarePageHtml() {
   const inner = '<h1>福利中心</h1>'
-    + '<p>每日签到得 1 分；使用软件每满 1 小时得 1 分（以服务器在线时长计）。每日最多得 10 分（账号与设备分别封顶）。积分可兑换密钥：兑换所得密钥进入「待兑换」列表，在「兑换KEY」页一键兑换后激活计时。积分兑换的密钥为免费来源，不开通网页版。</p>'
+    + '<p>每日签到得 1 分；使用软件每满 1 小时得 1 分（以服务器在线时长计）。每日最多得 10 分（账号与设备分别封顶）。积分可兑换会员天数：已有在效会员时兑换天数自动叠加顺延到期时间；没有会员时兑换所得密钥进入「待兑换」列表，在「兑换KEY」页一键兑换后激活计时。积分兑换的密钥为免费来源，不开通网页版。</p>'
     + '<div class="kv"><span>当前积分</span><b id="bal">—</b></div>'
     + '<div class="kv"><span>今日已得</span><b id="today">—</b></div>'
     + '<div class="kv"><span>今日签到</span><b id="chk">—</b></div>'
@@ -438,7 +438,7 @@ function welfarePageHtml() {
     + '<h1 style="margin-top:26px">兑换密钥</h1>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote 1日套餐</span><b>200 分</b></div><button class="btn" type="button" data-redeem="d1">兑换 1 日密钥</button></div>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote 7日套餐</span><b>500 分</b></div><button class="btn" type="button" data-redeem="d7">兑换 7 日密钥</button></div>'
-    + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote Pro 7日</span><b>2000 分</b></div><p class="note">2000 积分兑换 7 天 Pro，兑换后立即生效、设备名额不限；每月限兑 1 次、每年限兑 12 次。积分兑换不计真实付费，不开通网页版远控。</p><button class="btn" type="button" data-redeem="pro7">兑换 7 天 Pro</button></div>'
+    + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px"><div class="kv"><span>QFRemote Pro 7日</span><b>2000 分</b></div><p class="note">2000 积分兑换 7 天 Pro，兑换后立即生效、已有 Pro 时自动叠加顺延、设备名额不限；每月限兑 1 次、每年限兑 12 次。积分兑换不计真实付费，不开通网页版远控。</p><button class="btn" type="button" data-redeem="pro7">兑换 7 天 Pro</button></div>'
     + '<div style="border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px;opacity:.65"><div class="kv"><span>腾讯月卡</span><b>5000 分</b></div><p class="note">待开放：5000 积分兑换腾讯月卡尚未开放兑换，开放后在此页兑换；当前不可兑换、不扣积分。</p><button class="btn" type="button" disabled aria-disabled="true">待开放</button></div>'
     + '<h1 style="margin-top:26px">兑换记录</h1><p class="note">最近 20 笔积分支出。支出记录不代表权益已发放。</p><div id="records" aria-busy="true"><p class="note">正在加载…</p></div>'
     + '<script>'

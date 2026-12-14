@@ -3721,6 +3721,9 @@ const server = http.createServer(async (req, res) => {
           lookup: (id) => lic.lookupWelfareKey(username, id),
           issue: (id) => lic.issueWelfareKey(username, effectivePlan, now, id),
           mask: licMaskKey,
+          success: (key, balance) => key.stacked
+            ? { ok: true, stacked: true, stackedDays: key.stackedDays, newExpiresMs: key.newExpiresMs ?? null, balance, msg: '兑换成功，' + key.stackedDays + ' 天已叠加到您现有会员上' + (key.newExpiresMs ? '，到期时间已顺延。' : '，激活时一并起算。') }
+            : { ok: true, keyId: key.id, maskedKey: licMaskKey(key.str), planName: key.planName, balance, msg: '兑换成功，密钥已进入您的「待兑换」列表，在「兑换KEY」页一键兑换即可激活。' },
         });
       log({ ev: 'welfare-redeem-settlement', target: username, plan: effectivePlan, ok: outcome.ok, code: outcome.code || 'OK' });
       return sendJson(res, (outcome.code === 'WELFARE_PENDING' || (effectivePlan === 'pro7' && outcome.code === 'WELFARE_REFUNDED')) ? 503 : 200, outcome);
