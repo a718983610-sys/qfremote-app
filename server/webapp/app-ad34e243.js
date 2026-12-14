@@ -6548,16 +6548,34 @@ Views.orders = async function (view, param, seq) {
     box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看我的订单。', false);
     return;
   }
-  if (r.networkError || !r.json) { netFail(box, () => Views.orders(view), r); return; }
-  if (!r.json.ok || !Array.isArray(r.json.orders)) {
+  if (r.networkError) { netFail(box, () => Views.orders(view), r); return; }
+  const rows = r.json?.orders;
+  const ids = new Set();
+  const known = r.status === 200 && r.json?.ok === true && Array.isArray(rows) &&
+    rows.every(o => {
+      if (!o || typeof o.id !== 'string' || !o.id.trim() || o.id.trim() !== o.id || ids.has(o.id)) return false;
+      ids.add(o.id);
+      return true;
+    });
+  if (!known) {
     box.innerHTML = `<div class="card">${QFComponents.render('empty-state', {
-      title:'订单暂时无法加载', sub:apiErrText(r, '请稍后重新加载。'),
+      title:'订单暂时无法加载', sub:ERR_RECOVERY[errKind(r)] || '未收到可确认的订单列表，请稍后重新加载。',
       actions:[{label:'重新加载',attrs:{'data-retry':'1'}}]
     })}</div>`;
     bindRetry(box, () => Views.orders(view));
     return;
   }
-  const orders = r.json.orders;
+  const orders = rows.map(o => {
+    const supported = typeof o.status === 'string' && Object.hasOwn(ORDER_STATUS_TEXT, o.status);
+    const pending = supported && o.status === 'pending_pay';
+    const canViewKey = o.canViewKey === true && typeof o.keyStr === 'string' && !!o.keyStr.trim() &&
+      (o.status === 'completed' || (o.status === 'reviewing' && o.stage === 2));
+    const remainingSec = pending && Number.isSafeInteger(o.remainingSec) && o.remainingSec >= 0 ? o.remainingSec : null;
+    const canDelete = supported && o.canDelete === true && ['completed','rejected','expired','cancelled'].includes(o.status);
+    return { ...o, status: supported ? o.status : '', statusText: supported && typeof o.statusText === 'string' ? o.statusText : '',
+      canViewKey, canCancel: pending && o.canCancel === true,
+      canContinue: pending && o.canContinue === true && remainingSec > 0, canDelete, remainingSec };
+  });
   if (r.status === 200) {
     for (const o of orders) {
       if (o && ['completed','rejected','expired','cancelled'].includes(o.status)) {
@@ -6578,7 +6596,8 @@ Views.orders = async function (view, param, seq) {
         <span><b>${esc(o.planName || o.plan || '')}</b><small>本站订单：${esc(o.id)} · ${esc(methodName(o.method))} · 下单时间：${o.createdAt ? fmtDate(o.createdAt) : '—'}${o.orderNo ? ' · 账单订单号：' + esc(o.orderNo) : ''}</small></span>
         <span class="ops"><b class="text-navy">¥${esc(fmtAmt(o.amount))}</b> ${orderPill(o)}</span>
       </div>
-      ${o.status === 'pending_pay' ? `<p class="ordnote" style="color:var(--sub)">剩余支付时间：<b data-ord-cd="${esc(o.id)}" data-left="${Math.max(0, Math.floor(Number(o.remainingSec) || 0))}">${fmtSecText(o.remainingSec)}</b>（到期自动取消）</p>` : ''}
+      ${o.status === 'pending_pay' && o.remainingSec != null ? `<p class="ordnote" style="color:var(--sub)">剩余支付时间：<b data-ord-cd="${esc(o.id)}" data-left="${o.remainingSec}">${fmtSecText(o.remainingSec)}</b>（到期自动取消）</p>` :
+        o.status === 'pending_pay' ? '<p class="ordnote">剩余支付时间未确认，请刷新后查看。若已付款，请勿重复付款。</p>' : ''}
       ${o.status === 'reviewing' && !o.canViewKey ? '<p class="ordnote" style="color:var(--sub)">正在核对，确认到账并发放密钥后可在此查看并复制密钥，粘贴激活后即可使用。待审核订单不可取消或删除。</p>' : ''}
       ${o.status === 'reviewing' && o.canViewKey && o.keyForm !== 'stacked' ? '<p class="ordnote">审核通过：密钥已发放到本账号。点下方「查看密钥」复制完整密钥，粘贴激活后开始使用；本站订单将在站长二审通过后转为已完成。</p>' : ''}
       ${o.status === 'reviewing' && o.canViewKey && o.keyForm === 'stacked' ? '<p class="ordnote">审核通过：本单为叠加购买，所购时长已并入你的密钥，无需再次激活；本站订单将在站长二审通过后转为已完成。</p>' : ''}
@@ -6597,7 +6616,23 @@ Views.orders = async function (view, param, seq) {
       ${o.canViewKey && o.keyStr && o.keyForm !== 'stacked' ? `<div id="ordkey-${esc(o.id)}" style="display:none"><div class="note ok m-0"><div class="text-sub fs-13 mb-6">本单密钥（完整串）</div><b class="keybox">${esc(o.keyStr)}</b><p class="mt-10"><button class="btn sm" data-copykey="${esc(o.id)}">复制密钥</button></p><p class="text-sub fs-12x5 mt-8">复制后到登录激活提示或「兑换 KEY」处粘贴即可激活，激活后开始计时。</p></div></div>` : ''}
       ${o.canViewKey && o.keyStr && o.keyForm === 'stacked' ? `<div id="ordkey-${esc(o.id)}" style="display:none"><div class="note ok m-0"><div class="text-sub fs-13 mb-6">既有密钥（完整串）</div><b class="keybox">${esc(o.keyStr)}</b><p class="mt-10"><button class="btn sm" data-copykey="${esc(o.id)}">复制密钥</button></p>${o.keyActivated ? '<p class="text-sub fs-12x5 mt-8">该密钥已激活，正在计时，无需再次粘贴激活。</p>' : '<p class="text-sub fs-12x5 mt-8">该密钥尚未激活。复制后到登录激活提示或「兑换 KEY」处粘贴激活，本单时长已并入，激活时一并起算。</p>'}</div></div>` : ''}
     </div>`).join('');
-  box.querySelectorAll('[data-ord-cd]').forEach(el => { let left = Number(el.getAttribute('data-left')) || 0; const cdT = setInterval(() => { if (!el.isConnected) { clearInterval(cdT); return; } left = Math.max(0, left - 1); el.textContent = fmtSecText(left); if (!left) { clearInterval(cdT); const p = el.closest('p'); if (p) p.innerHTML = '支付时间已到，订单即将自动取消；如已付款请勿重复付款，刷新本页查看最新状态。'; } }, 1000); });
+  box.querySelectorAll('[data-ord-cd]').forEach(el => {
+    const expires = performance.now() + Number(el.dataset.left) * 1000;
+    let timer;
+    const tick = () => {
+      if (!el.isConnected) { clearInterval(timer); return; }
+      const left = Math.max(0, Math.ceil((expires - performance.now()) / 1000));
+      el.textContent = fmtSecText(left);
+      if (left) return;
+      clearInterval(timer);
+      const continueBtn = el.closest('[data-order]')?.querySelector('[data-cont]');
+      if (continueBtn) continueBtn.disabled = true;
+      const line = el.closest('p');
+      if (line) line.textContent = '显示的支付时间已到，请刷新确认订单状态。若已付款，请勿重复付款。';
+    };
+    timer = setInterval(tick, 1000);
+    tick();
+  });
   box.querySelectorAll('[data-viewkey]').forEach(el => el.onclick = () => {
     const id = el.getAttribute('data-viewkey');
     const d = document.getElementById('ordkey-' + id);
