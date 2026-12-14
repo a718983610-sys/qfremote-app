@@ -1956,12 +1956,13 @@ function QFQualityProbe(opts) {
       else p.lossSamples = totalInWindow;
       if (Number.isFinite(Number(sample.jitterMs))) p.jitterMs = Math.max(0, Math.min(5000, Number(sample.jitterMs)));
       else if (probe._rtts && probe._rtts.length > 1) p.jitterMs = Math.round(probe._jitter());
-      if (Number.isFinite(Number(sample.decodeLagMs))) p.decodeLagMs = Math.max(0, Math.min(10000, Number(sample.decodeLagMs)));
-      // 队列计数必须是实测的非负整数；null、空串和布尔值不能被转换为 0。
+      if (Number.isFinite(sample.decodeLagMs) && sample.decodeLagMs >= 0)
+        p.decodeLagMs = Math.min(10000, sample.decodeLagMs);
       if (Number.isInteger(sample.pendingFrames) && sample.pendingFrames >= 0)
         p.pendingFrames = Math.min(10000, sample.pendingFrames);
       if (sample.frameCorrupt === true) p.frameCorrupt = true;
-      if (Number.isFinite(Number(sample.serverQueueBytes))) p.serverQueueBytes = Math.max(0, Math.min(64 * 1024 * 1024, Number(sample.serverQueueBytes)));
+      if (Number.isFinite(sample.serverQueueBytes) && sample.serverQueueBytes >= 0)
+        p.serverQueueBytes = Math.min(64 * 1024 * 1024, sample.serverQueueBytes);
       probe.lastProbeAt = nowMs;
       const cls = qfQualityClassify(p);
       if (cls === 'bad' || cls === 'severe') probe.lastBadAt = nowMs;

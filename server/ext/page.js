@@ -1148,14 +1148,46 @@ function loadPayOrders(){
     });
   }).catch(function(){ failBox('payOrders', '订单加载失败，请重新加载。', loadPayOrders); setPill('orders', 0); });
 }
+// A history row is evidence of a completed review, not merely a row in a response.
+function assistantHistory(rows, names){
+  var seen = new Set();
+  if (!Array.isArray(rows) || !rows.every(function(e){
+    if (!e || !Number.isSafeInteger(e.id) || e.id <= 0 || seen.has(e.id) ||
+        e.status !== 'done' || typeof e.type !== 'string' || !e.type.trim() ||
+        typeof e.refId !== 'string' || !e.refId.trim() || !Number.isSafeInteger(e.handledAt) ||
+        e.handledAt <= 0 || e.handledAt > 8640000000000000 ||
+        (e.handledBy != null && typeof e.handledBy !== 'string') ||
+        (e.result != null && typeof e.result !== 'string')) return false;
+    seen.add(e.id);
+    return true;
+  })) return '<p class="empty" role="status">最近已处理记录尚未确认。 <button type="button" class="btn" id="assistantHistoryRetry">重新加载</button></p>';
+  if (!rows.length) return '<p class="empty" role="status">暂无已处理记录。</p>';
+  return rows.map(function(e){
+    var type = Object.prototype.hasOwnProperty.call(names, e.type) ? names[e.type] : '其他事项';
+    return '<div class="row"><div class="who"><div class="meta">' + esc(type) + ' · ' + esc(e.refId) +
+      ' · ' + esc(e.handledBy || '处理人未记录') + ' · ' + esc(adminLabel(TXT_RESULT, e.result || '')) +
+      ' · ' + fmtTime(e.handledAt) + '</div></div></div>';
+  }).join('');
+}
+var assistantApiRead = 0;
 function loadAssistantApi(){
-  api('/admin/api/assistant').then(function(r){
-    var box = $('assistantApi');
-    if (!r.ok) { failBox('assistantApi', r.msg || '加载失败。', loadAssistantApi); return; }
+  var read = ++assistantApiRead, box = $('assistantApi');
+  var keepFocus = box.contains(document.activeElement);
+  box.innerHTML = '<p class="empty" role="status" tabindex="-1">正在读取助手队列…</p>';
+  var loading = box.firstElementChild;
+  if (keepFocus) loading.focus({preventScroll:true});
+  function fail(message){
+    var refocus = document.activeElement === loading;
+    failBox('assistantApi', message, loadAssistantApi);
+    if (refocus) box.querySelector('button')?.focus({preventScroll:true});
+  }
+  return api('/admin/api/assistant').then(function(r){
+    if (read !== assistantApiRead) return;
+    if (r?.ok !== true) { fail(r?.msg || '加载失败。'); return; }
     var names = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单', profile_mod: '资料申诉', growth: '邀请活动', owner_notice: '站长通知' };
     if (!r.counts || !Object.keys(names).every(function(k){ return isCount(r.counts[k]); })
         || !r.token || ['active','revoked','none'].indexOf(r.token.status) < 0 || !Array.isArray(r.recentDone)) {
-      failBox('assistantApi', '助手队列或令牌状态未确认。', loadAssistantApi); return;
+      fail('助手队列或令牌状态未确认。'); return;
     }
     var h = '<div class="row"><div class="who"><div class="meta">待处理计数</div><div>' + Object.keys(names).map(function(k){ return names[k] + ' ' + r.counts[k]; }).join(' · ') + '</div></div></div>';
     var t = r.token || {};
@@ -1165,14 +1197,15 @@ function loadAssistantApi(){
       + '<br>明文文件：' + esc(t.plainFile || '') + '（600 权限，助手经 SSH 自取）</div></div>'
       + '<button class="btn" id="tokGen" type="button">' + (t.status === 'active' ? '重置令牌' : '生成令牌') + '</button>'
       + (t.status === 'active' ? '<button class="btn danger" id="tokRev" type="button">吊销</button>' : '') + '</div>';
-    if (r.recentDone && r.recentDone.length) {
-      h += '<h2 style="margin-top:14px">最近已处理</h2>';
-      r.recentDone.forEach(function(e){ h += '<div class="row"><div class="who"><div class="meta">' + esc(names[e.type] || e.type) + ' · ' + esc(e.refId) + ' · ' + esc(e.handledBy || '') + ' · ' + esc(adminLabel(TXT_RESULT, e.result || '')) + ' · ' + (e.handledAt ? fmtTime(e.handledAt) : '') + '</div></div></div>'; });
-    }
+    h += '<h2 id="assistantHistoryHeading" tabindex="-1" style="margin-top:14px">最近已处理</h2>' + assistantHistory(r.recentDone, names);
+    var refocus = document.activeElement === loading;
     box.innerHTML = h;
+    var retry = $('assistantHistoryRetry');
+    if (retry) retry.onclick = loadAssistantApi;
+    if (refocus) (retry || $('assistantHistoryHeading')).focus({preventScroll:true});
     var g = $('tokGen'); if (g) g.onclick = function(){ if (g.disabled) return; if (!confirm('生成/重置令牌后，旧令牌立即失效，助手需重新经 SSH 领取新令牌。继续？')) return; g.disabled = true; api('/admin/api/assistant/token', { action: 'generate' }).then(function(rr){ toast(rr.ok ? '令牌已生成，明文已写入服务器文件。' : '生成失败。'); loadAssistantApi(); }).catch(function(){ g.disabled = false; toast('网络连接异常，请稍后再试。'); }) };
     var v = $('tokRev'); if (v) v.onclick = function(){ if (v.disabled) return; if (!confirm('吊销后助手接口立即不可用。继续？')) return; v.disabled = true; api('/admin/api/assistant/token', { action: 'revoke' }).then(function(rr){ toast(rr.ok ? '已吊销。' : '吊销失败。'); loadAssistantApi(); }).catch(function(){ v.disabled = false; toast('网络连接异常，请稍后再试。'); }) };
-  }).catch(function(){ failBox('assistantApi', '加载失败，请重新加载。', loadAssistantApi); });
+  }).catch(function(){ if (read === assistantApiRead) fail('加载失败，请重新加载。'); });
 }
 
 /* 邀请活动只读总览（PDF 专项07）：后台此前有 /admin/api/growth/* 接口
