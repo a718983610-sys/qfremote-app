@@ -1160,7 +1160,7 @@ const Sess = {
   resumeId: '', reconnectCtl: null, recovery: null, _restoredByReconnect: false,
   /* L5 客户端（RC-03/07/09/10）：中继 id、IDR 请求器、FEC 接收器、画质探针、
      录制控制。只在会话内存活，teardownSession 时全部停掉。 */
-  relayId: '', idrCtl: null, fecCtl: null, qualityCtl: null, recCtl: null, backpressureLevel: '',
+  relayId: '', idrCtl: null, fecCtl: null, qualityCtl: null, recCtl: null, qualityBp: null,
   lastFailCode: '', lastFailNodeid: '', lastFailVm: 0, morphTries: 0, morphRetryAt: 0, morphTryVm: 0, stageTextSec: -1,
   attemptGen: 0, attemptState: 'idle', clickT0: 0, lastProgressAt: 0, sentinelTimer: null,
   effKind: 'desktop', effVm: 11, morphPrev: null, morphAwaitConfirm: false,
@@ -1286,8 +1286,7 @@ function sessStartL5Clients(view) {
         // 背压执行（QF-QUALITY-1 §5）：L1 降帧率 / L2 降分辨率码率的编码器侧
         // 动作在网页端无法直接执行（画面在 iframe 内）——只记级别、更新画质
         // 行状态，不擅自降档；L3 丢弃到关键帧：清本地参考帧＋受控 IDR。
-        Sess.backpressureLevel = level || '';
-        try { setQualityBpUI(level, action); } catch (e) {}
+        try { observeQualityBackpressure(quality, level, action); } catch (e) {}
         if (level === 'L3') {
           try { if (Sess.fecCtl) Sess.fecCtl.resetOnKeyframe(); } catch (e) {}
           try { if (Sess.idrCtl && agentId) Sess.idrCtl.request(sessionId, agentId, 'loss'); } catch (e) {}
@@ -1307,6 +1306,7 @@ function sessStartL5Clients(view) {
 function sessStopL5Clients() {
   try { if (Sess.qualityCtl) Sess.qualityCtl.stop(); } catch (e) {}
   Sess.qualityCtl = null;
+  clearQualityBackpressure();
   if (Sess.refreshQuality) Sess.refreshQuality();
   try { if (Sess.recCtl && Sess.recCtl.state === 'recording') Sess.recCtl.end().catch(() => {}); } catch (e) {}
   Sess.recCtl = null;
@@ -1314,7 +1314,6 @@ function sessStopL5Clients() {
   Sess.fecCtl = null;
   Sess.idrCtl = null;
   Sess.relayId = '';
-  Sess.backpressureLevel = '';
 }
 /* 画质设定行更新（设置抽屉内）：当前档位名＋背压级别。 */
 function setQualityTierUI(tier) {
@@ -1327,6 +1326,25 @@ function setQualityBpUI(level, action) {
   const message = { 'reduce-fps': '建议降低帧率', 'reduce-resolution-bitrate': '建议降低分辨率和码率',
     'drop-to-keyframe': '建议恢复到关键帧' };
   if (el) el.textContent = level && typeof action === 'string' && Object.hasOwn(message, action) ? (' · 网络压力 ' + level + ' · ' + message[action]) : '';
+}
+
+// This is a recent policy observation, not a persistent network or encoder state.
+const QUALITY_BP_FRESH_MS = 7500; // Includes the 5s hidden-page probe interval.
+function clearQualityBackpressure() {
+  if (Sess.qualityBp) clearTimeout(Sess.qualityBp.timer);
+  Sess.qualityBp = null;
+  setQualityBpUI('');
+}
+function observeQualityBackpressure(quality, level, action) {
+  if (quality !== Sess.qualityCtl || !Sess.active || Sess.state !== 'connected') return;
+  if (!level) { clearQualityBackpressure(); return; }
+  if (Sess.qualityBp) clearTimeout(Sess.qualityBp.timer);
+  const observation = { quality, at: performance.now(), timer: null };
+  Sess.qualityBp = observation;
+  setQualityBpUI(level, action);
+  observation.timer = setTimeout(() => {
+    if (Sess.qualityBp === observation) clearQualityBackpressure();
+  }, QUALITY_BP_FRESH_MS);
 }
 
 /* ---------- presence 预检与阶段文案（W-01/W-02/W-12 共用） ---------- */
@@ -2558,6 +2576,7 @@ function setLost(view, offline = false) {
     Sess.discN++;
   }
   Sess.state = 'lost';
+  clearQualityBackpressure();
   Sess.root.dataset.qfRecovery = 'web';
   if (offline && Sess.vm === 11) Sess.recovery.requireDraw = true;
   Sess._restoredByReconnect = false;
@@ -2846,6 +2865,9 @@ function wireSession(view) {
     const policyTier = ctl?.running && ctl.confirmedPolicyTier;
     qUp.disabled = Sess.state === 'lost' || !policyTier || qUp.hasAttribute('aria-busy');
     setQualityTierUI(policyTier);
+    const pressure = Sess.qualityBp;
+    if (!ctl?.running || (pressure && (pressure.quality !== ctl || performance.now() - pressure.at >= QUALITY_BP_FRESH_MS)))
+      clearQualityBackpressure();
     if (!ctl || !ctl.running) setQualityBpUI('');
   }
   Sess.refreshQuality = refreshQuality;
@@ -7313,23 +7335,56 @@ function bindApiManualLinks(root) {
 }
 
 let _akPendingPlain = '';
+// The LEA list is a read receipt. A missing list or ownership mismatch
+// does not establish an empty inventory or authorize displaying another account.
+function ownedApiKeyList(response, owner) {
+  const rows = response?.json?.keys;
+  if (response?.status !== 200 || response.ok !== true || response.json?.ok !== true ||
+      typeof owner !== 'string' || !owner || !Array.isArray(rows)) return null;
+  const seen = new Set();
+  for (const key of rows) {
+    if (!key || typeof key.key_id !== 'string' || !key.key_id.trim() ||
+        key.key_id !== key.key_id.trim() || seen.has(key.key_id) ||
+        key.account_id !== owner || typeof key.self_bind !== 'boolean' ||
+        (key.device_scope != null && typeof key.device_scope !== 'string')) return null;
+    seen.add(key.key_id);
+  }
+  return rows;
+}
+function apiKeyTimestamp(value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000
+    ? fmtDate(value) : '时间未确认';
+}
 Views.apikeys = async function (view) {
+  const owner = S.user, generation = S.sessGen;
+  const prior = $('#akBody', view);
+  const returnFocus = prior?.contains(document.activeElement);
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
-    <p class="m-6-0-10">${API_MANUAL_LINK}</p><div id="akBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
+    <p class="m-6-0-10">${API_MANUAL_LINK}</p><div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="正在读取 API 密钥" tabindex="-1"></div></div></div>`;
   const box = $('#akBody', view);
+  const loading = $('[role="status"]', box);
+  if (returnFocus) loading.focus({preventScroll:true});
+  const current = () => box.isConnected && S.sessGen === generation && S.user === owner;
   bindApiManualLinks(view);
   const r = await api('/api/lea/v1/keys');
-  if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
-  if (r.status !== 200 || !r.json || !r.json.ok) {
-    box.innerHTML = stateBox('API 密钥服务暂时不可用', r.json && r.json.code === 'LEA_UNAVAILABLE' ? 'LEA 服务端模块未加载或密码核验未接入，请稍后再试。' : '请稍后重新加载。', true);
-    bindRetry(box, () => Views.apikeys(view)); return;
+  if (!current()) return;
+  const restore = document.activeElement === loading;
+  if (r.status === 401 || r.status === 403) {
+    box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return;
   }
-  const statusText = (s) => ({ active: '使用中', revoked: '已吊销', revoked_by_rebind: '换绑后吊销', expired: '已过期' }[s] || s || '未知');
+  const keys = ownedApiKeyList(r, owner);
+  if (keys === null) {
+    box.innerHTML = stateBox('API 密钥列表尚未确认', r.json?.code === 'LEA_UNAVAILABLE' ? '服务暂时不可用，请稍后重新加载。' : '未能确认完整的本账号密钥列表。', true);
+    bindRetry(box, () => { if (current()) Views.apikeys(view); });
+    if (restore) $('[data-retry]', box).focus({preventScroll:true});
+    return;
+  }
+  const states = new Map([['active','使用中'],['revoked','已吊销'],['revoked_by_rebind','换绑后吊销'],['expired','已过期']]);
+  const statusText = status => states.get(status) || '状态未确认';
   const renderList = (keys) => {
     if (!keys.length) return QFComponents.render('empty-state',{title:'暂无 API 密钥', sub:'还没有生成过密钥。仅在你决定授权时手动生成，并妥善保管。'});
-    return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${k.created_at ? fmtDate(k.created_at) : '—'} · ${k.last_used_at ? '最后使用 ' + fmtDate(k.last_used_at) : '未使用过'}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}${k.self_bind ? ' · 自助链接' : ''}${k.device_name ? ' · ' + esc(k.device_name) : ''}${k.platform ? '（' + esc(k.platform) + '）' : ''}${k.expires_at ? ' · 到期 ' + fmtDate(k.expires_at) : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>撤销</button></span>` : ''}</div>`).join('');
+    return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${apiKeyTimestamp(k.created_at)} · ${k.last_used_at === null ? '未使用过' : '最后使用：' + apiKeyTimestamp(k.last_used_at)}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}${k.self_bind ? ' · 自助链接' : ''}${k.device_name ? ' · ' + esc(k.device_name) : ''}${k.platform ? '（' + esc(k.platform) + '）' : ''}${k.expires_at != null ? ' · 到期 ' + apiKeyTimestamp(k.expires_at) : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>撤销</button></span>` : ''}</div>`).join('');
   };
-  const keys = Array.isArray(r.json.keys) ? r.json.keys : [];
   box.innerHTML = `
     <div class="card"><h3>生成 API 密钥</h3>
       <p class="text-sub fs-13 m-6-0-10">点“生成”表示由你主动授权。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
@@ -7340,12 +7395,13 @@ Views.apikeys = async function (view) {
       <div class="mt-12" id="ak-new"></div>
       <div class="mt-10" id="ak-out"></div>
     </div>
-    <div class="card"><h3>我的密钥</h3><div id="ak-list">${renderList(keys)}</div></div>
+    <div class="card"><h3 id="ak-list-heading" tabindex="-1">我的密钥</h3><div id="ak-list" aria-labelledby="ak-list-heading">${renderList(keys)}</div></div>
     <div class="card"><h3>吊销全部密钥</h3>
       <button class="btn danger" id="ak-revoke-all">吊销全部密钥</button>
       <button class="btn sm ghost" id="ak-revoke-all-selfbind">只吊销自助链接的密钥（无需密码）</button>
       <div class="mt-10" id="ak-all-out"></div>
     </div>`;
+  if (restore) $('#ak-list-heading', box).focus({preventScroll:true});
   const pwEl = $('#ak-pw', box);
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);
@@ -7389,12 +7445,22 @@ Views.apikeys = async function (view) {
       };
     });
   };
+  let refreshTurn = 0;
   const refreshList = async () => {
+    if (!current()) return;
+    const seq = ++refreshTurn;
+    const listEl = $('#ak-list', box);
+    listEl.innerHTML = '<p role="status">正在重新读取 API 密钥…</p>';
     const lr = await api('/api/lea/v1/keys');
-    if (lr.json && lr.json.ok) {
-      const listEl = $('#ak-list', box);
-      if (listEl) { listEl.innerHTML = renderList(Array.isArray(lr.json.keys) ? lr.json.keys : []); bindRevoke(listEl); }
+    if (!current() || seq !== refreshTurn) return;
+    const latest = ownedApiKeyList(lr, owner);
+    if (latest === null) {
+      listEl.innerHTML = stateBox('API 密钥列表尚未确认', '未能核对最新列表；本次读取不改变已有授权。', true);
+      bindRetry(listEl, refreshList);
+      return;
     }
+    listEl.innerHTML = renderList(latest);
+    bindRevoke(listEl);
   };
   bindRevoke(box);
   if (_akPendingPlain && newEl && !newEl.innerHTML) { newEl.innerHTML = `<div class="note warn" style="margin:0">上次生成的密钥明文（只显示一次）：</div><input type="text" readonly value="${esc(_akPendingPlain)}" style="width:100%;height:38px;margin-top:8px;border:1px solid var(--btn-line);border-radius:10px;padding:0 12px;font-size:16px">`; }
