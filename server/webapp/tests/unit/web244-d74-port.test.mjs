@@ -87,7 +87,8 @@ test('d7432ba UX-54/55 order status text, expired note, countdown expiry', () =>
   assert.match(app, /状态确认中/);
   assert.match(app, /订单已过期，请勿再扫码付款/);
   assert.match(app, /data-ord-cd/);
-  assert.match(app, /支付时间已到，订单即将自动取消/);
+  assert.match(app, /显示的支付时间已到，请刷新确认订单状态/);
+  assert.match(app, /if \(continueBtn\) continueBtn\.disabled = true/);
 });
 test('d7432ba UX-56/57 points unknown is dash, not zero', () => {
   assert.match(app, /UX-56：字段缺失＝未知/);

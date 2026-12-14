@@ -32,7 +32,11 @@
   body.detached { -webkit-app-region:drag; gap:6px; padding:0 8px 0 14px; background:var(--bg); }
   body.detached .title { flex:1; }
   body.detached .mode, body.detached .spacer { display:none; }
-  body.detached .dot { width:18px; height:18px; border-radius:4px; background:center/contain no-repeat url('build/icon.png'); }
+  /* 独立窗复用已有状态文案。窄屏可省略图标，但状态不能随图标一起消失。 */
+  body.detached .dot { display:flex; align-items:center; gap:6px; width:auto; height:auto;
+    background:none; color:var(--text-2); font-size:12px; line-height:18px; white-space:nowrap; }
+  body.detached .dot::before { content:""; width:18px; height:18px; border-radius:4px; background:center/contain no-repeat url('build/icon.png'); }
+  body.detached .dot::after { content:attr(aria-label); }
   body.detached button { -webkit-app-region:no-drag; padding:0 10px; height:30px; background:transparent; border-color:transparent; }
   body.detached button:hover { background:var(--hover-ov); }
   body.detached button:focus-visible { outline:2px solid var(--text-1); outline-offset:1px; }
@@ -43,7 +47,7 @@
   body.detached #max:disabled { opacity:.45; cursor:default; }
   @media (max-width:490px) {
     body.detached { gap:2px; padding:0 4px; }
-    body.detached .dot { display:none; }
+    body.detached .dot::before { display:none; }
     body.detached button { padding:0 5px; }
   }
 </style>
@@ -71,10 +75,12 @@
     el('min').addEventListener('click', () => qfSessionBar.minimize());
     el('max').addEventListener('click', () => qfSessionBar.maximize());
     el('full').addEventListener('click', () => qfSessionBar.fullscreen());
-    qfSessionBar.onState((s) => {
-      if (!s) return;
-      document.body.classList.toggle('detached', !!s.detached);
-      if (s.title) titleEl.textContent = s.title;
+    // 同一通道有两种回执：只有 desktop-window 的完整窗口快照能切换窗口控件。
+    // main 的标题、模式和状态刷新不代表已收回主窗，也不能重置全屏和还原按钮。
+    function renderWindow(s) {
+      if (typeof s.detached !== 'boolean' || typeof s.fullScreen !== 'boolean' ||
+          typeof s.maximized !== 'boolean') return;
+      document.body.classList.toggle('detached', s.detached);
       el('back').textContent = s.detached ? '断开' : '断开并返回';
       el('back').title = s.detached ? '断开当前会话并关闭独立窗口' : '断开当前会话并返回设备列表';
       el('full').textContent = s.fullScreen ? '退出全屏' : '全屏';
@@ -83,6 +89,11 @@
       el('max').title = s.maximized ? '还原' : '最大化';
       el('max').setAttribute('aria-label', el('max').title);
       el('maxIcon').setAttribute('d', s.maximized ? 'M2 4h8v8H2z M4 4V2h8v8h-2' : 'M2 2h10v10H2z');
+    }
+    qfSessionBar.onState((s) => {
+      if (!s) return;
+      renderWindow(s);
+      if (s.title) titleEl.textContent = s.title;
       if (typeof s.mode === 'string') modeEl.textContent = s.mode;
       const st = ['connecting','connected','loaded','lost','failed'].includes(s.state) ? s.state : 'connecting';
       const dot = document.getElementById('dot');
