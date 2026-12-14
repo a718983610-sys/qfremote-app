@@ -121,6 +121,32 @@ function validateProbe(p) {
   return { ok: true, downweighted };
 }
 
+// Presentation only. A policy response has no authoritative encoder readback.
+// Keep known scalar fields, not the wire object or nested vendor extensions.
+function policyFields(source, keys) {
+  const out = {};
+  for (const key of keys) {
+    const value = source[key];
+    if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+function requestedChanges(hot, reconfig) {
+  return { hot: policyFields(hot || {}, HOT_KEYS), reconfig: policyFields(reconfig || {}, RECONFIG_KEYS) };
+}
+function decisionView(d) {
+  if (!d || typeof d !== 'object') return null;
+  const view = policyFields(d, ['ok', 'decision', 'decisionId', 'from', 'to', 'reason', 'needsIdr', 'mustAckByMs']);
+  if (d.hot || d.reconfig) Object.assign(view, requestedChanges(d.hot, d.reconfig));
+  return { ...view, executionScope: 'policy-only', encoderApplied: null };
+}
+function pressureView(bp) {
+  if (!bp || typeof bp !== 'object') return null;
+  return { ...policyFields(bp, ['level', 'action', 'note']), executionScope: 'policy-only', encoderApplied: null };
+}
+
 function createQualityClient(opts) {
   const o = opts || {};
   if (typeof o.request !== 'function') throw new Error('qf-quality: request 注入缺失');
@@ -177,6 +203,7 @@ function createQualityClient(opts) {
   let lastProbeAt = 0;
   let lastProbeHealthy = false;
   let lastBackpressure = null;
+  let lastPressureView = null;
   let lastDecision = null;
   let lastUpgradeError = null; // { code, message, retryAfterMs }
   let probeTimer = null;
@@ -291,7 +318,7 @@ function createQualityClient(opts) {
     tier = to;
     lastSwitchAt = nowMs();
     lastDecision = { decision: d.decision, decisionId: d.decisionId, from, to, at: lastSwitchAt,
-      executionScope, encoderApplied: null, requestedChanges: { hot: { ...hot }, reconfig: { ...reconfig } } };
+      executionScope, encoderApplied: null, requestedChanges: requestedChanges(hot, reconfig) };
     if (d.needsIdr) {
       try { onClearReferenceFrames({ from, to }); } catch (e) { /* ignore */ }
       if (idrSender && typeof idrSender.sendQualityChange === 'function') {
@@ -319,6 +346,7 @@ function createQualityClient(opts) {
   // 关键帧＋受控 IDR；level null（仅自报堆积）时不擅自降档。
   async function executeBackpressure(bp) {
     lastBackpressure = bp || null;
+    lastPressureView = pressureView(bp);
     if (!bp || !bp.level) return { ok: true, kind: 'none' };
     if (bp.level === 'L1' || bp.level === 'L2') {
       const revision = decisionRevision;
@@ -375,7 +403,7 @@ function createQualityClient(opts) {
     if (status !== 200 || !json || json.ok !== true) {
       return { ok: false, kind: 'rejected', code: errorCodeOf(json) };
     }
-    const out = { ok: true, tier, encoderApplied: null, decision: json.decision || null, backpressure: json.backpressure || null };
+    const out = { ok: true, tier, encoderApplied: null, decision: decisionView(json.decision), backpressure: pressureView(json.backpressure) };
     if (json.decision && json.decision.decision) {
       // 有决策时：先把 tier 复位到决策的 from（服务端 tier 已是决策后的
       // 值；执行失败时须保持旧档位，不得先采纳新档位——见 E 组回归）。
@@ -415,9 +443,9 @@ function createQualityClient(opts) {
       // 时透传失败（网页端 upgrade() 同款修法），调用方据此展示失败、不升档。
       if (executed && executed.kind === 'superseded') return superseded();
       if (executed && executed.ok === false) {
-        return { ok: false, kind: 'apply-failed', code: executed.code || 'APPLY_FAILED', tier, decision: json, executed };
+        return { ok: false, kind: 'apply-failed', code: executed.code || 'APPLY_FAILED', tier, decision: decisionView(json), executed };
       }
-      return { ok: true, tier, decision: json, executed, executionScope: executed.executionScope, encoderApplied: null };
+      return { ok: true, tier, decision: decisionView(json), executed, executionScope: executed.executionScope, encoderApplied: null };
     }
     const code = errorCodeOf(json);
     lastUpgradeError = {
@@ -478,6 +506,7 @@ function createQualityClient(opts) {
     terminalAcks.clear();
     lastDecision = null;
     lastBackpressure = null;
+    lastPressureView = null;
     lastUpgradeError = null;
     lastSwitchAt = lastProbeAt = 0;
     lastProbeHealthy = false;
@@ -520,7 +549,7 @@ function createQualityClient(opts) {
       encoderApplied: null,
       pendingAck: pendingAck ? { decisionId: pendingAck.decisionId, mustAckByMs: pendingAck.mustAckByMs, kind: pendingAck.kind } : null,
       lastDecision: lastDecision && JSON.parse(JSON.stringify(lastDecision)),
-      lastBackpressure,
+      lastBackpressure: lastPressureView && { ...lastPressureView },
       lastUpgradeError,
       lastProbeHealthy,
       canUpgrade: canRequestUpgrade(),
