@@ -393,7 +393,6 @@ struct DeviceEntitlementPanel: View {
     @EnvironmentObject var model: AccountPresentation
     var body: some View {
         if let account = model.account {
-<<<<<<< HEAD
             VerifiedMembership(account: account) { _, now in
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -404,29 +403,13 @@ struct DeviceEntitlementPanel: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .panelCard()
+                    DeviceUsageCard(account: account)
                     ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
                         VStack(alignment: .leading, spacing: 4) {
                             Label(DeviceLabels.platform(device.platform), systemImage: device.access == .active ? "checkmark.circle" : "pause.circle")
                             Text(DeviceLabels.status(device.access)).font(.footnote).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
-=======
-            let now = Date()
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("设备绑定名额").font(.headline).accessibilityAddTraits(.isHeader)
-                    Text("电脑：\(DeviceLabels.capacity(account.quota(pool: .computer, at: now)))")
-                    Text("移动设备：\(DeviceLabels.capacity(account.quota(pool: .mobile, at: now)))")
-                    Text("Android、iPhone 和 iPad 共用移动设备名额。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .panelCard()
-                DeviceUsageCard(account: account)
-                ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(DeviceLabels.platform(device.platform), systemImage: device.access == .active ? "checkmark.circle" : "pause.circle")
-                        Text(DeviceLabels.status(device.access)).font(.footnote).foregroundStyle(.secondary)
->>>>>>> bac711e (Batch 17: report capped admin counts and verified device state honestly)
                     }
                 }
             }

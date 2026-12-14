@@ -388,15 +388,12 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func sendPicked(_ url: URL) async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
-<<<<<<< HEAD
         let target = targetNode
         let name = pickedName
         busy = true
         defer { busy = false }
-=======
         guard activity.begin(.sendFile) else { return }
         defer { activity.finish() }
->>>>>>> 9b3600d (Batch 21: tie copy feedback, Apple file actions and invitation eligibility to real state)
         do {
             let data = try await Task.detached(priority: .userInitiated) {
                 try Data(contentsOf: url)

@@ -38,15 +38,10 @@ test('e5d V01-V07 display: search, svc state, acct menu, toast, bell', () => {
   assert.doesNotMatch(runtime, /QFHooks\.noteSvcResult/);
   assert.match(app, /initServiceProbe\(\);/);
   assert.match(index, /online unknown" id="svcState" role="status"/);
-<<<<<<< HEAD
-  assert.match(index, /网络已断开/);
   // Attribute order is not part of the menu contract; items are arrow-focusable,
   // without entering the document's sequential Tab order.
   assert.match(ui, /<button\b(?=[^>]*\brole="menuitem")(?=[^>]*\bdata-nav=)(?=[^>]*\btabindex="-1")[^>]*>/);
-=======
   assert.equal(zh['service.offline'], '网络已断开');
-  assert.match(ui, /role="menuitem" data-nav=/);
->>>>>>> c8a6e31 (Batch 22: show truthful service checks and accessible platform controls)
   assert.match(css, /\.acctmenu a,\.acctmenu button\{/);
   assert.match(css, /\.uchip b\{[^}]*text-overflow:ellipsis/);
   assert.match(ui, /el\.dataset\.kind === kind/);

@@ -145,7 +145,6 @@ test('offline session route renders offline card and leaves no active session fr
   await expect(page.locator('iframe.qf-session-frame')).toHaveCount(0); await clean(f);
 });
 
-<<<<<<< HEAD
 test('support identifies actual answer sources, not all automatic messages as AI', async ({ page }) => {
   const f = await fixtures(page); await open(page, 'support');
   await expect(page.locator('#supMsgs')).toContainText('夹具已就绪');
@@ -212,7 +211,6 @@ test('support inbox: unknown is not closed; only the exact ticket and action con
   receipt={ok:true,ticketId:ticket.id,action:'reply'};
   await reply();
   await expect(page.locator('#toast')).toHaveText('回复已发送。');
-=======
 const localForumRow = { id: 'p24', title: '键盘测试帖', author: 'fixture-user', board: 'general', body: '仅本地测试', createdAt: 1760000000000, replyCount: 0 };
 async function forumFixture(page, list = () => [localForumRow]) {
   return fixtures(page, { reply: async ({ p, request }) => {
@@ -287,5 +285,4 @@ test('B24 a delayed forum return does not steal focus from a user editing a draf
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue('继续输入');
   await clean(f);
->>>>>>> 7322134 (Batch 24: restore forum focus and clarify local probe and reconnect UI)
 });

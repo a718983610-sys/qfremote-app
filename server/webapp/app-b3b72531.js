@@ -7420,13 +7420,12 @@ function mountProfileActivity(view) {
   refresh(false);
 }
 
-<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
 // 首页和账号页同读账号级时间；服务端没有设备来源或完整登录历史。
 function recentAccountLoginText(stats, user) {
   const ms = user && stats?.ok === true && stats.user === user ? stats.lastLoginMs : null;
   return Number.isSafeInteger(ms) && ms > 0 && ms <= 8640000000000000
     ? fmtDate(ms) : '最近登录时间尚未确认';
-========
+}
 // Full keys are page-local and opt-in. Explicit conceal, leaving the page,
 // and moving to the background invalidate both the display and pending replies.
 let profileKeyDisplay = null, profileKeyEpoch = 0;
@@ -7482,7 +7481,6 @@ function wireProfileKey(view, lic, seq) {
         toast('已显示完整密钥，60 秒后自动隐藏。', 'ok');
       } }]);
   };
->>>>>>>> dcdd974 (Batch 23: make license disclosure, Apple login state and order reads truthful):server/webapp/app-f5bea380.js
 }
 
 /* ================= 我的（我的账户） ================= */
@@ -7668,15 +7666,6 @@ Views.profile = async function (view, param, seq) {
     if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
-  // 账号帮助和公开发布清单独立于转赠列表；一个慢请求不能锁住其他入口。
-  const pfSecActions = {
-    'change-password': () => showModal('更改密码', '<p>网页暂不支持自助改密。请通过智能客服转人工，按客服指引核验身份。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
-    'appeals': () => navigate('appeal'),
-    'feedback': () => navigate('forum'),
-    'logout': () => doLogout(),
-    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
-  };
-  $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
   const releaseButton = $('#pf-release-check', view);
   const releaseStatus = $('#pf-release-status', view);
   releaseButton.onclick = async () => {
@@ -7732,16 +7721,6 @@ Views.profile = async function (view, param, seq) {
         toast(r.json && r.json.ok ? '换绑申诉已提交，进度可在本页查看。' : ((r.json && r.json.msg) || '提交失败，请核对信息。'), r.json && r.json.ok ? 'ok' : 'err');
       } }]);
   };
-<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
-  $('#pf-reveal', view).onclick = () => {
-    showModal('查看完整密钥', `<div class="field"><label>请输入账号密码核验</label><input id="rv-pw" type="password"></div><div id="rv-out"></div>`,
-      [{ label: '取消' }, { label: '核验', primary: true, onClick: async () => {
-        const r = await api('/license/api/status/reveal', { method: 'POST', json: { username: S.user, password: $('#rv-pw').value } });
-        if (r.json && r.json.ok && r.json.key) { const mk = $('#pf-masked', view); if (mk) { mk.textContent = r.json.key; const maskedVal = lic.maskedKey || '—'; setTimeout(() => { if (mk.isConnected) mk.textContent = maskedVal; }, 60000); } toast('已显示完整密钥，60 秒后自动遮罩。', 'ok'); }
-        else toast((r.json && r.json.msg) || '核验失败。', 'err');
-      } }]);
-  };
-========
   /* MOBILE-FIX 2026-11-14（F-01 P0）：#pfSec 8 行按行身份绑定，不用下标。
      深色模式行是开关行（rowActHtml 的 div，无 data-action），完全排除在
      操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
@@ -7756,7 +7735,6 @@ Views.profile = async function (view, param, seq) {
     'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
   };
   $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
->>>>>>>> dcdd974 (Batch 23: make license disclosure, Apple login state and order reads truthful):server/webapp/app-f5bea380.js
   /* C1：本机助手（API 密钥）卡。桌面端（window.qfLea 在）显示本机链接
    * 态＋一键链接／吊销；纯浏览器显示下载桌面助手＋本账号自助链接列表。
    * 链接流程：issue 票据 → 桥交 USH → USH 设备签名调 complete 换凭据
@@ -8032,11 +8010,7 @@ Views.admin = async function (view, param, seq) {
     view.innerHTML = `<h1 class="pt">站长管理</h1><div class="card"><div class="statebox"><b>无权访问</b><p>本页仅站长账号可见。当前账号没有站长权限，相关入口不会出现在导航中。</p></div></div>`;
     return;
   }
-<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
-  view.innerHTML = `<h1 class="pt">站长管理</h1><p class="psub">仅站长账号可见。订单统计取最近 80 单，异常登录统计取最近 20 条复核记录。</p><div id="admBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
-========
   view.innerHTML = `<h1 class="pt">站长管理</h1><p class="psub">仅站长账号可见。本页提供待办和近期记录摘要；各项明细从本页入口打开。</p><div id="admBody"><div class="card"><div class="skel sk-h60"></div></div></div>`;
->>>>>>>> bac711e (Batch 17: report capped admin counts and verified device state honestly):server/webapp/app-f01b7f07.js
   /* P2-022 修复：原接线按不存在的字段读数（overview.pendingOrders 等、appeals.appeals），
      且从未调用 /admin/api/assistant，导致统计恒显「—」、申诉恒空、API 卡误报未开通。
      现按服务端真实返回对齐：overview={keys,bans,orders,deviceReviews}、appeals={pending,recent}、
@@ -8074,7 +8048,6 @@ Views.admin = async function (view, param, seq) {
   const okOf = r => valid.get(r) === true;
   const numOrUnknown = (ok, n) => ok ? String(n) : '—';
   const admErrs = [['概览',ov],['申诉',ap],['助手队列',as],['用户',us],['订单',od]].filter(x=>!okOf(x[1])).map(x=>x[0]);
-<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
   const admErrHtml = admErrs.length ? `<div class="note err" role="status" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），请刷新重试，不要当作暂无待办。</div>` : '';
   const appeals = okOf(ap) ? ap.json.pending : [];
   const counts = okOf(as) ? as.json.counts : {};
@@ -8086,24 +8059,6 @@ Views.admin = async function (view, param, seq) {
   const dayStr = ts => new Date(ts).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
   const todayOrders = orderList.filter(x => x.createdAt && dayStr(x.createdAt) === dayStr(Date.now())).length;
   const pendAnomaly = okOf(ov) ? ov.json.deviceReviews.filter(x => x.status === 'pending').length : 0;
-========
-  const admErrHtml = admErrs.length ? `<div class="note err" style="margin-bottom:12px">以下数据加载失败（${esc(admErrs.join('、'))}），下方对应数字不可信，请刷新重试，不要当作暂无待办。</div>` : '';
-  const oj = ov.json || {};
-  const appeals = ((ap.json && ap.json.pending) || []).filter(Boolean);
-  const counts = (as.json && as.json.counts) || {};
-  const tok = (as.json && as.json.token) || {};
-  const recentDone = (as.json && as.json.recentDone) || [];
-  const userCount = (us.json && Array.isArray(us.json.users)) ? us.json.users.filter(Boolean).length : 0;
-  const orderList = ((od.json && od.json.orders) || []).filter(Boolean);
-  const pendReview = orderList.filter(x => x.status === 'reviewing').length;
-  // 最近 80 条订单和 20 条设备复核是服务端摘要，不可把其中的 0 当成全量无待办。
-  // 同一次渲染固定北京时间日期；缺失时间只阻断今日计数，不妨碍按状态计数。
-  const chinaDay = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const today = chinaDay.format(Date.now());
-  const validOrderTimes = orderList.every(x => Number.isSafeInteger(x.createdAt) && x.createdAt > 0 && x.createdAt <= 8640000000000000);
-  const todayOrders = validOrderTimes ? orderList.filter(x => chinaDay.format(x.createdAt) === today).length : 0;
-  const pendAnomaly = (oj.deviceReviews || []).filter(x => x.status === 'pending').length;
->>>>>>>> bac711e (Batch 17: report capped admin counts and verified device state honestly):server/webapp/app-f01b7f07.js
   const tokText = !okOf(as) ? '未知' : (tok.status === 'active' ? '已启用' : (tok.status === 'revoked' ? '已吊销' : '未生成'));
   const cntLine = Object.keys(cntNames).map(k => cntNames[k] + ' ' + numOrUnknown(okOf(as), counts[k])).join(' · ');
   const doneHtml = recentDone.slice(0, 5).map(e => `<div class="text-sub fs-13 mt-6">${esc(cntNames[e.type] || e.type || '')} · ${esc(e.refId || '')} · ${esc(e.handledBy || '')} · ${esc(e.result || '')}${e.handledAt ? ' · ' + fmtDate(e.handledAt) : ''}</div>`).join('');
