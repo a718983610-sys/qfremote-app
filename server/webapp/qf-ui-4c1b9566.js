@@ -330,10 +330,10 @@ function renderNavs() {
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
   $('#acctMenu').innerHTML = MENU34.map(i =>
-    `<button type="button" role="menuitem" data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</button>`).join('') +
-    (S.isAdmin ? `<button type="button" role="menuitem" data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></button>` : '') +
-    `<a role="menuitem" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
-    `<button type="button" role="menuitem" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
+    `<button type="button" role="menuitem" tabindex="-1" data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</button>`).join('') +
+    (S.isAdmin ? `<button type="button" role="menuitem" tabindex="-1" data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></button>` : '') +
+    `<a role="menuitem" tabindex="-1" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
+    `<button type="button" role="menuitem" tabindex="-1" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
   $('#bnav').innerHTML = BTABS.map(i => navBtn(i, a, '')).join('');
   $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b id="acctNickname" data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
   $('#sidebar .sideid').title = routeMeta('profile').title;

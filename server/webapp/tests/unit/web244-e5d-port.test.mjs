@@ -38,7 +38,9 @@ test('e5d V01-V07 display: search, svc state, acct menu, toast, bell', () => {
   assert.match(runtime, /QFHooks\.noteSvcResult\(0\)/);
   assert.match(index, /online unknown" id="svcState" role="status"/);
   assert.match(index, /网络已断开/);
-  assert.match(ui, /role="menuitem" data-nav=/);
+  // Attribute order is not part of the menu contract; items are arrow-focusable,
+  // without entering the document's sequential Tab order.
+  assert.match(ui, /<button\b(?=[^>]*\brole="menuitem")(?=[^>]*\bdata-nav=)(?=[^>]*\btabindex="-1")[^>]*>/);
   assert.match(css, /\.acctmenu a,\.acctmenu button\{/);
   assert.match(css, /\.uchip b\{[^}]*text-overflow:ellipsis/);
   assert.match(ui, /el\.dataset\.kind === kind/);

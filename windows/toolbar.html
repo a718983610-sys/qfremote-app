@@ -122,7 +122,7 @@
   .winbtn.close:hover { background:var(--hover-ov); color:var(--danger); }
   /* 截图反馈（W7 定夺）：中性底＋文字＋6px 状态色点，不再整条绿／红实底白字 */
   #toast {
-    position:fixed; left:50%; top:7px; transform:translateX(-50%) translateY(12px);
+    position:fixed; width:max-content; left:50%; top:7px; transform:translateX(-50%) translateY(12px);
     max-width:min(460px, calc(100% - 360px)); box-sizing:border-box;
     z-index:50; pointer-events:none; opacity:0; transition: opacity var(--d2) var(--e-s), transform var(--d2) var(--e-s);
     font-size:13px; color:var(--text-1); border-radius:999px; padding:6px 16px; white-space:nowrap;
@@ -323,7 +323,7 @@
   <button class="winbtn" onclick="qfNav.win('max')" title="最大化 / 还原" aria-label="最大化 / 还原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></svg></button>
   <button class="winbtn close" onclick="qfNav.win('close')" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 
-  <div id="toast" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="toastTx"></span></div>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true"><span class="dot" aria-hidden="true"></span><span id="toastTx"></span></div>
 
 <script>
   const box = document.getElementById('al');
@@ -426,22 +426,56 @@
   qfNav.onProbeState(p => { hasLiveProbe = true; renderProbe(p); });
   qfNav.getProbe().then(seedProbe).catch(() => {});
 
-  // ---------- 截图反馈 ----------
+  // 许可、连接与本机操作共用的短提示。不移动键盘焦点，不遮住取消或窗口键。
   const toast = document.getElementById('toast');
   const toastTx = document.getElementById('toastTx');
   let toastTimer = null;
+  function placeToast() {
+    if (!toast.classList.contains('show')) return;
+    toast.style.removeProperty('max-width');
+    toast.style.removeProperty('left');
+    const vw = document.body.clientWidth;
+    if (!vw) return;
+    const keep = document.querySelectorAll('button:focus, label:focus-within, #statusCancel, #desktopLeave, .winbtn');
+    const blocks = [...keep].map(el => el.getBoundingClientRect()).filter(r => r.width > 0)
+      .sort((a,b) => a.left - b.left);
+    // 在保留 8px 焦点间距的最大空档内尽量居中；长文本仍用省略号和完整悬停提示。
+    let cursor = 8, start = 8, space = 0;
+    blocks.push({left:vw, right:vw});
+    for (const r of blocks) {
+      const gap = Math.min(vw, r.left) - cursor - 8;
+      if (gap > space) { start = cursor; space = gap; }
+      cursor = Math.max(cursor, r.right + 8);
+    }
+    if (space <= 0) return;
+    const width = Math.min(space, toast.offsetWidth);
+    toast.style.maxWidth = width + 'px';
+    toast.style.left = Math.max(start + width/2, Math.min(vw/2, start + space - width/2)) + 'px';
+  }
   function hideToast() {
     clearTimeout(toastTimer);
-    toast.classList.remove('show');
+    toast.classList.remove('show', 'bad');
+    toastTx.textContent = '';
+    toast.removeAttribute('title');
   }
-  toast.addEventListener('click', hideToast);
-  qfNav.onShotFeedback((f) => {
-    hideProbeDetail();
-    toastTx.textContent = f.text;
-    toast.classList.toggle('bad', !f.ok);
-    toast.classList.add('show');
+  function timeToast() {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, 4500);
+    if (toast.classList.contains('show')) toastTimer = setTimeout(hideToast, toast.matches(':hover') ? 15000 : 4500);
+  }
+  document.addEventListener('focusin', placeToast);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hideToast(); });
+  toast.addEventListener('mouseenter', timeToast);
+  toast.addEventListener('mouseleave', timeToast);
+  toast.addEventListener('click', hideToast);
+  qfNav.onShotFeedback(f => {
+    hideProbeDetail();
+    const text = typeof f?.text === 'string' ? f.text.trim() : '';
+    const valid = text && typeof f.ok === 'boolean' && !f.stale && !(f.ok && f.error);
+    toast.title = toastTx.textContent = valid ? text : '操作结果未确认，请核对当前状态。';
+    toast.classList.toggle('bad', !valid || !f.ok);
+    toast.classList.add('show');
+    placeToast();
+    timeToast();
   });
 
   // 桌面会话只切换本地显示。沿用“主页”已有的断开路径和窗口全屏路径，
@@ -506,6 +540,11 @@
     if (document.body.classList.contains('desktop')) qfNav.go('home');
   });
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && toast.classList.contains('show')) {
+      event.preventDefault();
+      hideToast();
+      return;
+    }
     if (event.key === 'Escape' && document.body.classList.contains('tools-open')) {
       event.preventDefault();
       setDeskTools(false);
@@ -746,7 +785,7 @@
   let overflowRaf = 0;
   function scheduleOverflow() {
     if (overflowRaf) return;
-    overflowRaf = requestAnimationFrame(() => { overflowRaf = 0; applyOverflow(); });
+    overflowRaf = requestAnimationFrame(() => { overflowRaf = 0; applyOverflow(); placeToast(); });
   }
   // body 尺寸只随窗口变（内容移动不改 body 宽），ResizeObserver 不会自触发；再加 window resize 兜底。
   try { new ResizeObserver(scheduleOverflow).observe(document.body); } catch (e) {}
