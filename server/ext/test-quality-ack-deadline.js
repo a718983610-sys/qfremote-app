@@ -153,3 +153,31 @@ test('manual upgrade cannot use only old samples after a break in observations',
   assert.equal(q.requestUpgrade(T + 12000).code, 'NO_HEALTH_WINDOW');
   assert.deepEqual(q.pendingAcks(), []);
 });
+
+test('five fresh samples inside one second are not a 20s healthy window', () => {
+  const q = createQualitySession();
+  for (let i = 0; i < 5; i++) observe(q, measured, T + i * 200);
+  const refused = q.requestUpgrade(T + 800);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'NO_HEALTH_WINDOW');
+  assert.deepEqual(q.pendingAcks(), []);
+  assert.equal(q.tier(), 'balanced');
+});
+
+test('an unhealthy sample is reported before a short span is treated as an empty window', () => {
+  const q = createQualitySession();
+  for (let i = 0; i < 4; i++) observe(q, measured, T + i * 200);
+  observe(q, { ...measured, rttMs: 400 }, T + 800);
+  assert.equal(q.requestUpgrade(T + 800).code, 'NOT_HEALTHY');
+  assert.deepEqual(q.pendingAcks(), []);
+});
+
+test('an evidence break clears smoothed telemetry instead of keeping the last measurement', () => {
+  const q = createQualitySession();
+  observe(q, measured, T);
+  assert.deepEqual(q.ewma(), { rttMs: 90, lossPct: 0.2, jitterMs: 10 });
+  observe(q, {}, T + 1000);
+  assert.deepEqual(q.ewma(), { rttMs: null, lossPct: null, jitterMs: null });
+  observe(q, measured, T + 8000);
+  assert.deepEqual(q.ewma(), { rttMs: 90, lossPct: 0.2, jitterMs: 10 });
+});

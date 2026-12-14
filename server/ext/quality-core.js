@@ -166,6 +166,7 @@ function createQualitySession(opts) {
       samples.length = 0;
       severeStreak = 0;
       badSince = 0;
+      ewma = { rttMs: null, lossPct: null, jitterMs: null };
     }
     if (!complete) return { decision: null, reason: 'probe-incomplete' };
     samples.push(Object.assign({ at: nowMs }, s));
@@ -242,6 +243,10 @@ function createQualitySession(opts) {
     if (window.length < 5 || !freshWindow(nowMs)) return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
     if (!window.every(isHealthy)) {
       return { ok: false, code: 'NOT_HEALTHY', msg: '网络未持续健康 20s（rtt<150、loss<1%、jitter<30ms、decodeLag<150ms），暂不升档。' };
+    }
+    // Count is not duration. The oldest sample still inside the window must be a full 20s old.
+    if (nowMs - window[0].at < HEALTHY_WINDOW_MS) {
+      return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
     }
     const from = tier;
     tier = target;
