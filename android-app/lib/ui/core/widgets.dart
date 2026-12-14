@@ -230,9 +230,14 @@ class QfErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(message,
-                style: const TextStyle(fontSize: QfTextSize.body),
-                textAlign: TextAlign.center),
+            // 只播报已确认的错误；重试按钮保留独立操作与焦点。
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(message,
+                  style: const TextStyle(fontSize: QfTextSize.body),
+                  textAlign: TextAlign.center),
+            ),
             const SizedBox(height: QfSpacing.lg - inset),
             QfOutlinedButton(
               label: retrying ? '正在重试…' : '重试',
@@ -259,9 +264,13 @@ class QfOfflineBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(
           horizontal: QfSpacing.lg, vertical: QfSpacing.sm),
       color: palette.cardColor,
-      child: Text(message,
-          style: const TextStyle(fontSize: QfTextSize.caption),
-          textAlign: TextAlign.center),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Text(message,
+            style: const TextStyle(fontSize: QfTextSize.caption),
+            textAlign: TextAlign.center),
+      ),
     );
   }
 }
