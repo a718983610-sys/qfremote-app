@@ -166,6 +166,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .ft-ic.q{width:42px;height:42px;border-radius:12px;background:var(--qf-icon-chip);color:var(--qf-brand)}
 .stat{display:flex;align-items:center;gap:12px;padding:9px 0}
 .stat .num{font-size:15.5px;font-variant-numeric:tabular-nums}
+#statLogin:focus{outline:2px solid var(--qf-navy-title);outline-offset:3px;border-radius:3px}
 .brandcard{border-radius:var(--qf-radius-card);background:linear-gradient(135deg,#E4E4E7,#F7F7F8 55%,#FDEBD2);padding:22px;display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:170px}
 .brandcard .hand{font-size:21px}
 .bc-brand{display:flex;align-items:center;gap:9px;color:var(--qf-navy-title)}
@@ -270,9 +271,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
     <div class="grid2">
       <section class="card" aria-label="账户安全">
         <h3><span class="hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/></svg></span>账户安全</h3>
-        <button class="row" type="button" data-goto="/" data-search="本地化设置 地区 语言"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="row-t"><b>本地化设置</b><small>设置你的地区、语言等偏好</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
-        <div class="hr"></div>
-        <button class="row" type="button" data-goto="/" data-search="身份验证器 双重验证 安全"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="M9 11.5l2 2 4-4.5"/></svg></span><span class="row-t"><b>管理身份验证器应用</b><small>启用双重验证，提升账户安全</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row" type="button" data-goto="/#profile" data-search="账号 账户 安全"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="M9 11.5l2 2 4-4.5"/></svg></span><span class="row-t"><b>账号与安全</b><small>前往控制台查看账号与安全选项</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       </section>
 
       <section class="card" aria-label="我的文件">
@@ -305,7 +304,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
         <div class="hr"></div>
         <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><span class="row-t"><small>存储空间</small><b class="num" id="statStorage">—</b></span></div>
         <div class="hr"></div>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg></span><span class="row-t"><small>最近登录</small><b class="num" id="statLogin">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg></span><span class="row-t"><small id="statLoginLabel">最近登录</small><b class="num" id="statLogin" tabindex="-1" aria-describedby="statLoginLabel">—</b></span></div>
       </section>
       <section class="brandcard" aria-label="品牌">
         <span class="hand dark">让远程连接更简单</span>
@@ -408,16 +407,19 @@ function bindGoto(scope){ (scope||document).querySelectorAll('[data-goto]').forE
 
 /* ----- 侧栏 ----- */
 var NAV_MAIN=[['首页',IC.home,'home'],['我的文件',IC.file,'console'],['我的设备',IC.dev,'console'],['好友',IC.friends,'friends'],['聊天',IC.chat,'chat'],['论坛',IC.forum,'forum'],['账号安全',IC.shield,'console'],['站长管理',IC.gear,'admin']];
-var NAV_ACCT=[['查看以前的登录',IC.history],['更改邮件地址',IC.mail],['更改密码',IC.lock],['删除账户',IC.trash,'nav-danger'],['设置深色模式',IC.moon],['个人笔记',IC.note]];
+var NAV_ACCT=[['账号与安全',IC.shield,'profile'],['查看最近登录',IC.history,'login-summary'],['切换深色模式',IC.moon,'theme']];
 var NAV_SYS=[['检查更新',IC.refresh,'update'],['官方网站',IC.globe,'site'],['退出登录',IC.out,'logout']];
 function navHtml(list){ return list.map(function(n){ return '<button class="nav'+(n[3]==='red'?' red':'')+(n[2]==='home'?' on':'')+'" type="button" data-nav="'+esc(n[2]||'console')+'" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join(''); }
 $('navMain').innerHTML=navHtml(NAV_MAIN);
-$('navAcct').innerHTML=NAV_ACCT.map(function(n){ return '<button class="nav'+(n[2]==='nav-danger'?' nav-danger':'')+'" type="button" data-nav="console" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
+$('navAcct').innerHTML=NAV_ACCT.map(function(n){ return '<button class="nav" type="button" data-nav="'+n[2]+'" data-search="'+esc(n[0])+'"'+(n[2]==='theme'?' aria-pressed="false"':'')+'>'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
 $('navSys').innerHTML=NAV_SYS.map(function(n){ return '<button class="nav" type="button" data-nav="'+n[2]+'" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
 document.querySelectorAll('[data-nav]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-nav');
   $('qfSide').classList.remove('open');
   if(k==='home'){ window.scrollTo({top:0,behavior:'smooth'}); return; }
+  if(k==='profile'){ goto('/#profile'); return; }
+  if(k==='login-summary'){ focusLoginSummary(); return; }
+  if(k==='theme'){ toggleDark(); return; }
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
   if(k==='site'){ window.open('https://qfremote.top/','_blank','noopener'); return; }
@@ -494,31 +496,38 @@ $('fileTiles').innerHTML=FTILES.map(function(f){ return '<button class="ftile" t
 
 /* ----- 账户动作 ----- */
 var ACTIONS=[
- ['查看以前的登录',IC.history,'查看账户历史登录记录',''],
- ['删除账户',IC.trash,'永久删除你的账户','red'],
- ['更改邮件地址',IC.mail,'更新你的邮箱地址',''],
- ['设置深色模式',IC.moon,'切换界面显示模式','dark'],
- ['更改密码',IC.lock,'设置新的登录密码',''],
- ['个人笔记',IC.note,'记录你的想法与重要信息','']];
+ ['查看最近登录',IC.history,'查看本账号最近一次登录时间','login-summary'],
+ ['申请删除账户',IC.trash,'在账号页了解人工申请流程，本页不会删除账户','delete-info'],
+ ['切换深色模式',IC.moon,'只改变本页显示','theme'],
+ ['改密协助',IC.lock,'在账号页查看人工改密指引','password-info']];
 $('acctActions').innerHTML=ACTIONS.map(function(a){
-  return '<button class="row'+(a[3]==='red'?' red':'')+'" type="button" data-act="'+a[3]+'" data-search="'+a[0]+'"><span class="tile">'+a[1]+'</span><span class="row-t"><b>'+a[0]+'</b><small>'+a[2]+'</small></span>'+(a[3]==='dark'?'<span class="switch" id="darkSwitch"><i></i></span>':CHEV)+'</button>';
+  return '<button class="row'+(a[3]==='delete-info'?' red':'')+'" type="button" data-act="'+a[3]+'" data-search="'+a[0]+'"'+(a[3]==='theme'?' aria-pressed="false"':'')+'><span class="tile">'+a[1]+'</span><span class="row-t"><b>'+a[0]+'</b><small>'+a[2]+'</small></span>'+(a[3]==='theme'?'<span class="switch" id="darkSwitch" aria-hidden="true"><i></i></span>':CHEV)+'</button>';
 }).join('');
 document.querySelectorAll('#acctActions [data-act]').forEach(function(el){ el.addEventListener('click',function(){
-  if(el.getAttribute('data-act')==='dark'){ toggleDark(); return; }
-  goto('/');
+  var k=el.getAttribute('data-act');
+  if(k==='theme'){ toggleDark(); return; }
+  if(k==='login-summary'){ focusLoginSummary(); return; }
+  goto('/#profile');
 });});
+function focusLoginSummary(){ $('statLogin').focus(); }
+function paintTheme(on){
+  document.body.classList.toggle('dark',on);
+  var sw=$('darkSwitch'); if(sw) sw.classList.toggle('on',on);
+  document.querySelectorAll('[data-nav="theme"],[data-act="theme"]').forEach(function(b){ b.setAttribute('aria-pressed',String(on)); });
+}
 function toggleDark(){
-  var on=document.body.classList.toggle('dark');
-  var sw=$('darkSwitch'); if(sw) sw.classList.toggle('on', on);
+  var on=!document.body.classList.contains('dark');
+  paintTheme(on);
   try{ localStorage.setItem('qfhome-theme', on?'dark':'light'); }catch(e){}
 }
-try{ if(localStorage.getItem('qfhome-theme')==='dark'){ document.body.classList.add('dark'); var sw0=$('darkSwitch'); if(sw0) sw0.classList.add('on'); } }catch(e){}
+try{ paintTheme(localStorage.getItem('qfhome-theme')==='dark'); }catch(e){}
 
 /* ----- 快速入口 ----- */
-var QUICK=[['我的文件',IC.file,'console','管理你的文件'],['我的设备',IC.dev,'console','查看设备信息'],['好友',IC.friends,'friends','管理好友'],['聊天',IC.chat,'chat','与好友聊天'],['论坛',IC.forum,'forum','讨论与公告'],['智能客服',IC.support,'support','问题自助查询'],['积分',IC.medal,'points','查看我的积分'],['隐私锁',IC.lock,'lock','锁定设备屏幕'],['站长管理',IC.gear,'admin','进入管理后台'],['账号安全',IC.shield,'console','保护账户安全']];
+var QUICK=[['我的文件',IC.file,'console','管理你的文件'],['我的设备',IC.dev,'console','查看设备信息'],['好友',IC.friends,'friends','管理好友'],['聊天',IC.chat,'chat','与好友聊天'],['论坛',IC.forum,'forum','讨论与公告'],['智能客服',IC.support,'support','问题自助查询'],['积分',IC.medal,'points','查看我的积分'],['隐私锁',IC.lock,'lock','锁定设备屏幕'],['站长管理',IC.gear,'admin','进入管理后台'],['账号安全',IC.shield,'profile','前往控制台查看账号与安全选项']];
 $('quickGrid').innerHTML=QUICK.map(function(q){ return '<button class="qtile" type="button" data-quick="'+q[2]+'" data-search="'+q[0]+'"><span class="ft-ic q">'+q[1]+'</span><span class="row-t"><b style="font-size:14.5px">'+q[0]+'</b><small>'+q[3]+'</small></span></button>'; }).join('');
 document.querySelectorAll('[data-quick]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-quick');
+  if(k==='profile'){ goto('/#profile'); return; }
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
   if(k==='points'){ api('/points/api/me').then(function(j){ if(j.ok){ showDialog('我的积分','<p>当前积分：<b style="color:var(--qf-navy-title)">'+esc(j.points!=null?j.points:(j.balance!=null?j.balance:'—'))+'</b></p><p>积分按实际使用累计，详情以积分为准。</p>'); } else toast(j.error||j.msg||'积分暂时无法读取。'); }).catch(function(){ toast('积分暂时无法读取。'); }); return; }

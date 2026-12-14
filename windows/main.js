@@ -1813,6 +1813,17 @@ function createWindow() {
 function broadcastConnStatus(state, info) {
   const payload = Object.assign({ state: state }, info || {});
   if (toolbarView && !toolbarView.webContents.isDestroyed()) {
+    // 到顶事件本身不带次数。只取同一时刻已停止、未取消且确已用满的只读计数。
+    if (state === 'reconnect-failed' && !info) {
+      try {
+        const snap = watchdog && watchdog.getAttemptInfo();
+        if (snap && snap.stopped === true && snap.cancelled === false &&
+            Number.isSafeInteger(snap.attempt) && snap.attempt > 0 && snap.attempt === snap.maxAttempts) {
+          payload.attempt = snap.attempt;
+          payload.maxAttempts = snap.maxAttempts;
+        }
+      } catch (_) { /* 即便计数不可用，仍广播失败状态。 */ }
+    }
     toolbarView.webContents.send('qf-conn-status', payload);
   }
 }
