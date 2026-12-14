@@ -64,6 +64,8 @@ class TokenStore {
                     id: r.id, role: r.role, plaintextHash: r.plaintextHash,
                     sessionId: typeof r.sessionId === 'string' ? r.sessionId : undefined,
                     createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0,
+                    expiresAt: typeof r.expiresAt === 'number' ? r.expiresAt : undefined,
+                    revoked: r.revoked === true ? true : undefined,
                 });
             }
         }
@@ -112,6 +114,8 @@ class TokenStore {
             id: record.id, role: record.role, plaintextHash: record.plaintextHash,
             sessionId: typeof record.sessionId === 'string' ? record.sessionId : undefined,
             createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
+            expiresAt: typeof record.expiresAt === 'number' ? record.expiresAt : undefined,
+            revoked: record.revoked === true ? true : undefined,
         };
         this.records.set(stored.plaintextHash, stored);
         this._persist();
@@ -127,12 +131,40 @@ class TokenStore {
         const h = sha256Hex(plaintext);
         const rec = this.records.get(h);
         if (!rec) return null;
+        if (rec.revoked === true) return null;
+        if (typeof rec.expiresAt === 'number' && rec.expiresAt <= Date.now()) return null;
         // Timing-safe equality on the stored hash (defence in depth: the
         // Map lookup already matched, but do not leak timing on the path).
         const a = Buffer.from(h, 'utf8');
         const b = Buffer.from(rec.plaintextHash, 'utf8');
         if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
         return { ...rec };
+    }
+
+    // Re-read the persisted store so revocation/expiry applied by
+    // another process (or an operator editing the file) is seen NOW,
+    // not at next restart. Memory-only stores keep their map.
+    reload() {
+        if (!this.filePath) return;
+        this.records = new Map();
+        this._load();
+    }
+
+    // Live re-validation of a record snapshot taken at authentication
+    // time: the token must STILL exist with the same id/role/hash, not
+    // revoked, not expired, at the moment of the check. A snapshot
+    // alone proves nothing about current validity. Fail-closed on any
+    // missing/mismatched field.
+    isRecordStillValid(snapshot) {
+        if (!snapshot || typeof snapshot.id !== 'string' || typeof snapshot.role !== 'string'
+            || typeof snapshot.plaintextHash !== 'string' || !HASH_RE.test(snapshot.plaintextHash)) return false;
+        this.reload();
+        const rec = this.records.get(snapshot.plaintextHash);
+        if (!rec) return false;
+        if (rec.id !== snapshot.id || rec.role !== snapshot.role) return false;
+        if (rec.revoked === true) return false;
+        if (typeof rec.expiresAt === 'number' && rec.expiresAt <= Date.now()) return false;
+        return true;
     }
 
     // Revoke by token id. Removes every record with that id. Returns true

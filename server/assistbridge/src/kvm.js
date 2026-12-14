@@ -750,7 +750,15 @@ class KvmSession {
         this.lastInputLockReceipt = null;
         this._inputLockChain = Promise.resolve();
         this._inputLockSeq = 0;
-        this._inputLockOwned = false; // we locked it and have not confirmed unlock
+        this._inputLockOwned = false; // we locked it (EFFECTIVE receipt) and have not confirmed unlock: proven ownership
+        // Round 4: cmd 87 replies carry no request number. Once any
+        // expected reply is missing (timeout), a late reply, an
+        // unsolicited reply, or an ambiguous send makes FIFO attribution
+        // a guess: the chain is BROKEN for this connection. No later
+        // reply on it can prove effective/rejected or update confirmed
+        // state; ops report unknown. Only a fresh connection resyncs.
+        this._inputLockAttributionBroken = false;
+        this._inputLockAttributionBrokenReason = null;
         this._inputLockConfirmed = null; // last ATTRIBUTED reply value; discarded replies never touch it
         this.inputLockState = 'unknown'; // 'confirmed' | 'unknown' (timeout / unattributed)
         this.changeWaiters = [];
@@ -1563,14 +1571,43 @@ class KvmSession {
         return 'desktop';
     }
 
+    _breakInputLockAttribution(reason) {
+        if (!this._inputLockAttributionBroken) {
+            this._inputLockAttributionBroken = true;
+            this._inputLockAttributionBrokenReason = reason;
+            this.inputLocked = null;
+            this.inputLockState = 'unknown';
+            this._log('input-lock-attribution-broken', { reason });
+        }
+    }
     _expectInputLockInitReply() {
         this._inputLockInitQueryPending = true;
-        this._inputLockExpectations.push({ kind: 'init' });
+        const exp = { kind: 'init', timer: null };
+        // A lost init reply shifts every later FIFO attribution: bound it.
+        exp.timer = setTimeout(() => {
+            const i = this._inputLockExpectations.indexOf(exp);
+            if (i >= 0) this._inputLockExpectations.splice(i, 1);
+            this._inputLockInitQueryPending = false;
+            this._breakInputLockAttribution('init-reply-timeout');
+        }, this.inputLockTimeoutMs);
+        if (exp.timer.unref) exp.timer.unref();
+        this._inputLockExpectations.push(exp);
     }
     _onInputLockReply(locked) {
+        if (this._inputLockAttributionBroken) {
+            // Attribution is a guess on this connection: discard, change
+            // NOTHING (confirmed state untouched, no waiter resolved).
+            this._log('input-lock-reply-discarded-attribution-broken', { locked });
+            if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, attributionBroken: true, at: Date.now() }); } catch (e) {} }
+            return;
+        }
         const exp = this._inputLockExpectations.length ? this._inputLockExpectations.shift() : null;
+        if (exp && exp.timer && exp.kind === 'init') clearTimeout(exp.timer);
         const recoveryPending = this._recoverInputLock && !this._inputLockRecoveryDone;
         if (!exp && !recoveryPending) {
+            // An extra reply we never asked for poisons FIFO attribution
+            // for everything after it on this connection.
+            this._breakInputLockAttribution('unsolicited-reply');
             this._log('input-lock-unsolicited-reply-discarded', { locked });
             if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, unsolicited: true, at: Date.now() }); } catch (e) {} }
             return;
@@ -1594,9 +1631,9 @@ class KvmSession {
             this._inputLockRecoveryDone = true;
             if (locked) {
                 this._log('input-lock-recovery-unlock', {});
-                this.inputLockSet(false, { reason: 'recovery' }).catch(() => {});
+                this.inputLockSet(false, { reason: 'recovery', requireOwnership: true, ownershipProven: true }).catch(() => {});
             } else {
-                const receipt = { seq: ++this._inputLockSeq, target: false, baseline: false, outcome: 'effective', locked: false, confirmedLocked: false, state: 'confirmed', alreadyInState: true, reason: 'recovery-clear', at: Date.now(), latencyMs: 0 };
+                const receipt = { seq: ++this._inputLockSeq, target: false, baseline: false, outcome: 'effective', locked: false, confirmedLocked: false, state: 'confirmed', alreadyInState: true, needsManual: false, reason: 'recovery-clear', at: Date.now(), latencyMs: 0 };
                 this.lastInputLockReceipt = receipt;
                 this._log('input-lock-receipt', { ...receipt });
                 if (this.onInputLockReceipt) { try { this.onInputLockReceipt(receipt); } catch (e) {} }
@@ -1606,7 +1643,7 @@ class KvmSession {
     _waitInputLockReply(timeoutMs) {
         return new Promise((resolve) => {
             const exp = { kind: 'waiter', resolve, stale: false, timer: null };
-            exp.timer = setTimeout(() => { exp.stale = true; resolve(null); }, timeoutMs);
+            exp.timer = setTimeout(() => { exp.stale = true; this._breakInputLockAttribution('reply-timeout'); resolve(null); }, timeoutMs);
             this._inputLockExpectations.push(exp);
         });
     }
@@ -1640,8 +1677,9 @@ class KvmSession {
                 // Timeout = attribution unknown: state reads unknown, the
                 // last CONFIRMED value is preserved untouched and never
                 // reported as this op's result or as success.
-                if (outcome === 'timeout') { this.inputLocked = null; this.inputLockState = 'unknown'; }
-                const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: outcome === 'timeout' ? null : (extra.locked ?? this._inputLockConfirmed), confirmedLocked: this._inputLockConfirmed, state: outcome === 'timeout' ? 'unknown' : this.inputLockState, alreadyInState: !!extra.alreadyInState, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
+                const unknownOutcome = outcome === 'timeout' || outcome === 'unknown';
+                if (unknownOutcome) { this.inputLocked = null; this.inputLockState = 'unknown'; }
+                const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: unknownOutcome ? null : (extra.locked ?? this._inputLockConfirmed), confirmedLocked: this._inputLockConfirmed, state: unknownOutcome ? 'unknown' : this.inputLockState, alreadyInState: !!extra.alreadyInState, needsManual: !!extra.needsManual, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
                 if (outcome === 'effective' && extra.sentSet) { this._inputLockOwned = target; if (!target) this._inputLockMayOwn = false; }
                 if (outcome === 'effective' && !target && extra.alreadyInState) this._inputLockOwned = false;
                 this.lastInputLockReceipt = receipt;
@@ -1660,13 +1698,27 @@ class KvmSession {
                 return g ? null : 'authorization-revoked';
             };
             { const bad = checkAuth(); if (bad) return finish('error', { detail: 'authorization-revoked:' + bad }); }
+            if (this._inputLockAttributionBroken) {
+                // FIFO can only guess on this connection: send NOTHING,
+                // report unknown (never effective), confirmed state
+                // untouched, record retained for manual / fresh-connection
+                // safety unlock. This also stops blind cleanup retries
+                // from clearing a lock that may now be someone else's.
+                return finish('unknown', { detail: 'attribution-broken:' + (this._inputLockAttributionBrokenReason || 'unknown'), needsManual: true });
+            }
             // Baseline query: consume its reply before sending the set.
             const baseWait = this._waitInputLockReply(timeoutMs);
             const baseSend = await this._sendInputLockFrame(this.enc.inputLockQuery());
-            if (!baseSend.ok) { this._cancelInputLockWaiter(); return finish('error', { detail: baseSend.detail }); }
+            if (!baseSend.ok) { this._cancelInputLockWaiter(); if (baseSend.detail !== 'relay-missing' && baseSend.detail !== 'NOT_SENT_CLOSED') this._breakInputLockAttribution('ambiguous-send:' + baseSend.detail); return finish('error', { detail: baseSend.detail }); }
             const baseline = await baseWait;
-            if (baseline === null) return finish('timeout', { detail: 'baseline-query-timeout' });
+            if (baseline === null) return finish('timeout', { detail: 'baseline-query-timeout', needsManual: target });
             if (baseline === target) return finish('effective', { baseline, locked: baseline, alreadyInState: true });
+            if (!target && baseline === true && opts.requireOwnership && !opts.ownershipProven && !this._inputLockOwned) {
+                // Host is locked but this session cannot prove the lock
+                // is ours: never clear an external lock. Zero set frames;
+                // record (if any) retained, manual/safety path decides.
+                return finish('error', { baseline, detail: 'lock-ownership-unproven', needsManual: true });
+            }
             // Conservative recovery: persist lock intent BEFORE the set
             // frame leaves, so a dropped reply / disconnect still leaves
             // a record to recover from. Intent failure = do not send.
@@ -1677,9 +1729,9 @@ class KvmSession {
             }
             const setWait = this._waitInputLockReply(timeoutMs);
             const setSend = await this._sendInputLockFrame(this.enc.inputLockSet(target));
-            if (!setSend.ok) { this._cancelInputLockWaiter(); return finish('error', { baseline, detail: setSend.detail }); }
+            if (!setSend.ok) { this._cancelInputLockWaiter(); if (setSend.detail !== 'relay-missing' && setSend.detail !== 'NOT_SENT_CLOSED') { this._breakInputLockAttribution('ambiguous-send:' + setSend.detail); if (target) this._inputLockMayOwn = true; } return finish('error', { baseline, detail: setSend.detail, needsManual: target }); }
             const reply = await setWait;
-            if (reply === null) { if (target) this._inputLockMayOwn = true; return finish('timeout', { baseline, detail: 'set-reply-timeout' }); }
+            if (reply === null) { if (target) this._inputLockMayOwn = true; return finish('timeout', { baseline, detail: 'set-reply-timeout', needsManual: true }); }
             if (reply === target) return finish('effective', { baseline, locked: reply, sentSet: true });
             return finish('rejected', { baseline, locked: reply, sentSet: true });
         };
@@ -1719,8 +1771,20 @@ class KvmSession {
         // relay goes away whenever we locked it or it reads locked.
         // Best-effort with receipt; failure leaves the persisted record
         // for recovery on next connect.
-        if (this._inputLockOwned || this._inputLockMayOwn) { // only clear a lock THIS session owns (or may own after timeout); never another owner's
-            try { await Promise.race([this.inputLockSet(false, { reason: 'session-close' }), sleep(3500)]); } catch (e) {}
+        if (this._inputLockOwned && !this._inputLockAttributionBroken) {
+            // Proven ownership (effective lock receipt this session):
+            // clear it before the relay goes away.
+            try { await Promise.race([this.inputLockSet(false, { reason: 'session-close', requireOwnership: true, ownershipProven: true }), sleep(3500)]); } catch (e) {}
+        } else if (this._inputLockOwned || this._inputLockMayOwn) {
+            // Host may be locked by us but ownership/effect is NOT
+            // proven (reply lost, disconnect/crash window, attribution
+            // broken): sending unlock could clear an external lock.
+            // Send nothing; retain the persisted record and report
+            // needs-manual for the fresh-connection safety path.
+            const receipt = { seq: ++this._inputLockSeq, target: false, baseline: null, outcome: 'unknown', locked: null, confirmedLocked: this._inputLockConfirmed, state: 'unknown', alreadyInState: false, needsManual: true, reason: 'session-close-unconfirmed', at: Date.now(), latencyMs: 0, detail: this._inputLockAttributionBroken ? 'attribution-broken:' + (this._inputLockAttributionBrokenReason || 'unknown') : 'ownership-unproven' };
+            this.lastInputLockReceipt = receipt;
+            this._log('input-lock-receipt', { ...receipt });
+            if (this.onInputLockReceipt) { try { this.onInputLockReceipt(receipt); } catch (e) {} }
         }
         // P4: the close record states exactly what happened — a dropped
         // pending move is DROPPED (never SENT), the sweep results are per

@@ -128,18 +128,25 @@ function makeSession(opts = {}) {
         assert.strictEqual(agent.locked, true);
         assert.ok(!agent.sent.some((f) => f[4] === 0x00));
     });
-    await check('late reply after timeout discarded, not attributed to next op', async () => {
+    await check('late reply after timeout: FIFO attribution broken, next op unknown, zero frames', async () => {
         const discards = [];
         const { kvm, agent } = makeSession({ mode: 'set-silent', timeoutMs: 80, onDiscard: (d) => discards.push(d) });
         const r = await kvm.inputLockSet(true); // set applied by agent, reply dropped
         assert.strictEqual(r.outcome, 'timeout'); assert.strictEqual(agent.locked, true);
+        assert.strictEqual(r.needsManual, true);
         agent.mode = 'normal';
-        // late set reply arrives while next op (unlock) is in flight
+        const frames = agent.sent.length;
         const p = kvm.inputLockSet(false);
-        setTimeout(() => kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true), 10);
+        setTimeout(() => kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true), 10); // late reply
         const r2 = await p;
-        assert.strictEqual(discards.length, 1);
-        assert.strictEqual(r2.outcome, 'effective'); assert.strictEqual(r2.baseline, true); assert.strictEqual(agent.locked, false);
+        // FIFO order can only guess attribution after a lost reply:
+        // unknown, never effective, confirmed untouched, nothing sent.
+        assert.strictEqual(r2.outcome, 'unknown'); assert.strictEqual(r2.locked, null);
+        assert.strictEqual(r2.state, 'unknown'); assert.strictEqual(r2.needsManual, true);
+        assert.strictEqual(agent.sent.length, frames); assert.strictEqual(agent.locked, true);
+        assert.strictEqual(kvm._inputLockConfirmed, false);
+        await new Promise((r) => setTimeout(r, 30)); // late reply lands after unknown receipt
+        assert.ok(discards.length >= 1); assert.strictEqual(kvm._inputLockConfirmed, false);
     });
     await check('control gate: disabled/cooling/control-off refuse like mouse/key', () => {
         const b = Object.create(Bridge.prototype);
@@ -199,6 +206,7 @@ function makeSession(opts = {}) {
         const b = Object.create(Bridge.prototype);
         b.cfg = { inputLockStatePath: statePath, controlEnabled: true, disabledPath: '/nonexistent-xyz' };
         b.coolingUntil = 0; b.audit = { append() {} }; b.session = null;
+        b.tokens = { isRecordStillValid: () => true }; // live-token stub; round-4 tests use the real store
         return b;
     }
     await check('multi-device records coexist; clearing one keeps the other; restart reads back', () => {
@@ -275,7 +283,7 @@ function makeSession(opts = {}) {
         const { kvm, agent } = makeSession({ initialLocked: true, mode: 'silent' }); // manual replies only
         kvm._expectInputLockInitReply(); // init query in flight
         let done = false;
-        const p = kvm.inputLockSet(false).then((r) => { done = true; return r; });
+        const p = kvm.inputLockSet(false, { requireOwnership: true, ownershipProven: true }).then((r) => { done = true; return r; });
         await new Promise((r) => setTimeout(r, 20));
         assert.deepStrictEqual(agent.sent.map((f) => f[4]), [0x02]); // baseline query only
         kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true); // INIT reply
@@ -357,6 +365,98 @@ function makeSession(opts = {}) {
         const res = { code: null, body: null };
         await b._routeInputLockUnlock({}, res);
         assert.strictEqual(res.code, 200); assert.deepStrictEqual(authResult, { ok: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    // ---- round 4 (8d87a01 still not merged) ----
+    await check('token revoked/expired after auth: authorize recheck stops frame, zero frames', async () => {
+        const { TokenStore } = require('../src/tokens');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const tokPath = path.join(dir, 'tokens.json');
+        const store = new TokenStore(tokPath);
+        const { record, plaintext } = TokenStore.generate('assistant');
+        store.add(record);
+        const b = makeBridge(path.join(dir, 'state.json'));
+        b.tokens = store;
+        const a = { ok: true, rec: store.verify(plaintext) };
+        assert.ok(a.rec);
+        const sess = { generation: 1, cancelled: false, tokenId: record.id, lease: null, state: 'live' };
+        b.session = sess;
+        const authorize = b._inputLockAuthorize(sess, a);
+        assert.deepStrictEqual(authorize(), { ok: true });
+        // revocation applied by ANOTHER store instance (operator/other process)
+        new TokenStore(tokPath).revoke(record.id);
+        assert.deepStrictEqual(authorize(), { ok: false, reason: 'token-revoked-or-expired' });
+        // queued op with that authorize sends zero frames
+        const { kvm, agent } = makeSession();
+        const r = await kvm.inputLockSet(true, { authorize });
+        assert.strictEqual(r.outcome, 'error');
+        assert.strictEqual(r.detail, 'authorization-revoked:token-revoked-or-expired');
+        assert.strictEqual(agent.sent.length, 0);
+        // expiry: record valid at auth, expiresAt moved into the past on disk
+        const g2 = TokenStore.generate('assistant');
+        store.add({ ...g2.record, expiresAt: Date.now() + 60000 });
+        const a2 = { ok: true, rec: store.verify(g2.plaintext) };
+        const sess2 = { ...sess, tokenId: g2.record.id }; b.session = sess2;
+        const auth2 = b._inputLockAuthorize(sess2, a2);
+        assert.deepStrictEqual(auth2(), { ok: true });
+        const doc = JSON.parse(fs.readFileSync(tokPath, 'utf8'));
+        doc.records.find((x) => x.id === g2.record.id).expiresAt = Date.now() - 1000;
+        fs.writeFileSync(tokPath, JSON.stringify(doc));
+        assert.deepStrictEqual(auth2(), { ok: false, reason: 'token-revoked-or-expired' });
+        assert.strictEqual(store.verify(g2.plaintext), null); // verify also rejects expired after reload
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await check('baseline reply lost then late: next op unknown, confirmed not updated', async () => {
+        const { kvm, agent } = makeSession({ mode: 'silent', timeoutMs: 80 });
+        const r = await kvm.inputLockSet(true);
+        assert.strictEqual(r.outcome, 'timeout'); assert.strictEqual(r.detail, 'baseline-query-timeout');
+        agent.mode = 'normal';
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 0]), true); // late baseline reply
+        assert.strictEqual(kvm._inputLockConfirmed, null); // never attributed
+        const frames = agent.sent.length;
+        const r2 = await kvm.inputLockSet(true);
+        assert.strictEqual(r2.outcome, 'unknown'); assert.strictEqual(r2.needsManual, true);
+        assert.strictEqual(agent.sent.length, frames); assert.strictEqual(agent.locked, false);
+    });
+    await check('init reply lost: attribution broken, late init discarded, op unknown', async () => {
+        const { kvm, agent } = makeSession({ mode: 'silent', timeoutMs: 80 });
+        kvm._expectInputLockInitReply();
+        await new Promise((r) => setTimeout(r, 120));
+        assert.strictEqual(kvm._inputLockAttributionBroken, true);
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true); // late init reply
+        assert.strictEqual(kvm._inputLockConfirmed, null);
+        const r = await kvm.inputLockSet(false, { requireOwnership: true, ownershipProven: true });
+        assert.strictEqual(r.outcome, 'unknown'); assert.strictEqual(agent.sent.length, 0);
+    });
+    await check('close with unconfirmed lock (mayOwn): no unlock frame, manual receipt, external-safe', async () => {
+        const { kvm, agent, receipts } = makeSession({ mode: 'set-silent', timeoutMs: 80 });
+        const r = await kvm.inputLockSet(true); // host locked, reply lost: ownership unproven
+        assert.strictEqual(r.outcome, 'timeout'); assert.strictEqual(agent.locked, true);
+        const frames = agent.sent.length;
+        await kvm.close();
+        assert.strictEqual(agent.sent.length, frames); // blind cleanup would risk an external lock
+        assert.strictEqual(agent.locked, true);
+        const manual = receipts.find((x) => x.reason === 'session-close-unconfirmed');
+        assert.ok(manual); assert.strictEqual(manual.outcome, 'unknown'); assert.strictEqual(manual.needsManual, true);
+    });
+    await check('unlock external lock without proven ownership: refused, zero set frames', async () => {
+        const { kvm, agent } = makeSession({ initialLocked: true });
+        const r = await kvm.inputLockSet(false, { requireOwnership: true, ownershipProven: false });
+        assert.strictEqual(r.outcome, 'error'); assert.strictEqual(r.detail, 'lock-ownership-unproven');
+        assert.strictEqual(r.needsManual, true);
+        assert.ok(!agent.sent.some((f) => f[4] === 0x00)); assert.strictEqual(agent.locked, true);
+    });
+    await check('unknown/timeout receipt retains persisted record for manual recovery', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const b = makeBridge(path.join(dir, 'state.json'));
+        const audits = []; b.audit = { append: (ev) => audits.push(ev) };
+        b._onInputLockIntent(NODE, 's1', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        b._onInputLockReceipt(NODE, 's1', { target: true, outcome: 'timeout', locked: null, reason: 'api', at: 2, latencyMs: 1, needsManual: true, detail: 'set-reply-timeout' });
+        assert.ok(b._readInputLockState(NODE)); // intent record retained, not cleared
+        b._onInputLockReceipt(NODE, 's1', { target: false, outcome: 'unknown', locked: null, reason: 'session-close-unconfirmed', at: 3, latencyMs: 0, needsManual: true });
+        assert.ok(b._readInputLockState(NODE)); // still retained
+        assert.ok(audits.includes('input-lock-needs-manual'));
         fs.rmSync(dir, { recursive: true, force: true });
     });
     console.log(`ALL PASS (${passed})`);

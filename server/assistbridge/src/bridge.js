@@ -780,7 +780,7 @@ class Bridge {
                 drag: { implemented: true, endpoint: 'POST /session/:id/drag', via: 'mouse-down/move/up input queue' },
                 clipboard: { protocol: true, endpoint: 'GET|POST /session/:id/clipboard', agentApply: 'NOT_RUN', maxBytes: 262144 },
                 audio: { protocol: true, endpoint: 'POST /session/:id/audio/negotiate', capturePlayback: 'NOT_RUN', codecs: ['pcm16', 'opus'] },
-                inputLock: { implemented: true, endpoint: 'POST /session/:id/input-lock', receipt: 'effective|rejected|timeout|error', hostPersistent: true, autoReleaseOnDisconnect: false },
+                inputLock: { implemented: true, endpoint: 'POST /session/:id/input-lock', receipt: 'effective|rejected|timeout|unknown|error', hostPersistent: true, autoReleaseOnDisconnect: false },
             },
         };
     }
@@ -1340,7 +1340,8 @@ class Bridge {
         this.audit.append('input-lock-intent', { sessionId, nodeId, seq: intent.seq, reason: intent.reason });
     }
     _onInputLockReceipt(nodeId, sessionId, receipt) {
-        this.audit.append('input-lock-receipt', { sessionId, nodeId, target: receipt.target, outcome: receipt.outcome, locked: receipt.locked, reason: receipt.reason, latencyMs: receipt.latencyMs });
+        this.audit.append('input-lock-receipt', { sessionId, nodeId, target: receipt.target, outcome: receipt.outcome, locked: receipt.locked, reason: receipt.reason, latencyMs: receipt.latencyMs, needsManual: !!receipt.needsManual, detail: receipt.detail || null });
+        if (receipt.needsManual) this.audit.append('input-lock-needs-manual', { sessionId, nodeId, target: receipt.target, outcome: receipt.outcome, reason: receipt.reason, detail: receipt.detail || null });
         try {
             const records = this._readInputLockRecords();
             const cur = records[nodeId] || null;
@@ -1386,10 +1387,17 @@ class Bridge {
     // Authorization snapshot for a queued input-lock op: re-checked by
     // the KVM immediately before each frame (generation / revocation /
     // lease may change while the op waits in the per-session chain).
+    // Live token validity at frame-send time: re-read the token store
+    // (revocation/expiry/role change applied since authentication must
+    // stop the frame). The auth-time snapshot alone proves nothing now.
+    _tokenStillValid(a) {
+        return !!(this.tokens && typeof this.tokens.isRecordStillValid === 'function' && this.tokens.isRecordStillValid(a && a.rec));
+    }
     _inputLockAuthorize(sess, a, opts = {}) {
         const generation = sess.generation, tokenId = a.rec.id;
         const leaseTaskId = sess.lease ? sess.lease.taskId : null;
         return () => {
+            if (!this._tokenStillValid(a)) return { ok: false, reason: 'token-revoked-or-expired' };
             if (this.session !== sess || sess.cancelled) return { ok: false, reason: 'session-revoked' };
             if (sess.generation !== generation) return { ok: false, reason: 'generation-changed' };
             if (!opts.allowOtherToken && sess.tokenId !== tokenId) return { ok: false, reason: 'session-owned-by-other-token' };
@@ -1432,8 +1440,10 @@ class Bridge {
                 return this._err(res, 403, 'lock-owned-by-other-session');
             }
         }
-        const receipt = await sess.kvm.inputLockSet(body.locked, { reason: 'api', authorize: this._inputLockAuthorize(sess, a) });
-        const code = receipt.outcome === 'effective' ? 200 : receipt.outcome === 'timeout' ? 504 : 502;
+        const curRec = this._readInputLockState(sess.nodeId);
+        const ownershipProven = !!(sess.kvm._inputLockOwned || (curRec && this._isConfirmedLockRecord(curRec) && curRec.nodeId === sess.nodeId && curRec.sessionId === id));
+        const receipt = await sess.kvm.inputLockSet(body.locked, { reason: 'api', authorize: this._inputLockAuthorize(sess, a), requireOwnership: body.locked === false, ownershipProven });
+        const code = receipt.outcome === 'effective' ? 200 : (receipt.outcome === 'timeout' || receipt.outcome === 'unknown') ? 504 : 502;
         return this._json(res, code, { ok: receipt.outcome === 'effective', sessionId: id, inputLocked: sess.kvm.inputLocked, receipt });
     }
     // Re-validation for safety unlock, run immediately before each frame
@@ -1443,6 +1453,7 @@ class Bridge {
     _safetyUnlockAuthorize(body, a, binding) {
         const fingerprint = JSON.stringify(binding.record);
         return () => {
+            if (!this._tokenStillValid(a)) return { ok: false, reason: 'token-revoked-or-expired' };
             if (this._isDisabled()) return { ok: false, reason: 'bridge-disabled' };
             if (this._isCooling()) return { ok: false, reason: 'cooling' };
             const again = this._safetyUnlockBinding(body, a);
@@ -1469,7 +1480,7 @@ class Bridge {
         if (this.session && this.session.state === 'live' && this.session.nodeId === nodeId && this.session.kvm) {
             const sessAuth = this._inputLockAuthorize(this.session, a, { allowOtherToken: true });
             const bindAuth = this._safetyUnlockAuthorize(body, a, binding);
-            const receipt = await this.session.kvm.inputLockSet(false, { reason: 'safety-unlock', authorize: () => { const g = sessAuth(); return g.ok ? bindAuth() : g; } });
+            const receipt = await this.session.kvm.inputLockSet(false, { reason: 'safety-unlock', requireOwnership: true, ownershipProven: true, authorize: () => { const g = sessAuth(); return g.ok ? bindAuth() : g; } });
             this.audit.append('input-lock-safety-unlock', { nodeId, by: a.rec.id, outcome: receipt.outcome, via: 'live-session' });
             return this._json(res, receipt.outcome === 'effective' ? 200 : 502, { ok: receipt.outcome === 'effective', nodeId, receipt });
         }
@@ -1487,7 +1498,7 @@ class Bridge {
                 this.audit.append('input-lock-safety-unlock-refused', { nodeId, by: a.rec.id, reason: recheck.reason, via: 'fresh-kvm-recheck' });
                 return this._err(res, 403, recheck.reason);
             }
-            const receipt = await kvm.inputLockSet(false, { reason: 'safety-unlock', authorize: this._safetyUnlockAuthorize(body, a, binding) });
+            const receipt = await kvm.inputLockSet(false, { reason: 'safety-unlock', requireOwnership: true, ownershipProven: true, authorize: this._safetyUnlockAuthorize(body, a, binding) });
             this.audit.append('input-lock-safety-unlock', { nodeId, by: a.rec.id, outcome: receipt.outcome, via: 'fresh-kvm' });
             return this._json(res, receipt.outcome === 'effective' ? 200 : 502, { ok: receipt.outcome === 'effective', nodeId, receipt });
         } catch (e) {
