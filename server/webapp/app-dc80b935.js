@@ -3474,60 +3474,112 @@ Views.devices = async function (view, param, seq) {
     })();
   }
 };
+// Same authenticated model generation and target can share one in-flight read
+// across redundant renders. A result is never reused as a later snapshot.
+let detailPresenceFlight = null;
+function readDetailPresence(pid, gen) {
+  if (detailPresenceFlight?.pid === pid && detailPresenceFlight.gen === gen) return detailPresenceFlight.promise;
+  const record = { pid, gen, promise: null };
+  record.promise = api('/api/device/presence?nodeid=' + encodeURIComponent(pid), { timeoutMs: 8000, retry: false })
+    .finally(() => { if (detailPresenceFlight === record) detailPresenceFlight = null; });
+  detailPresenceFlight = record;
+  return record.promise;
+}
 Views.device = async function (view, name, seq) {
-  if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
-  const devs = (S.stats && S.stats.devices) || [];
-  const d = devs.find(x => x.name === name) || { name, os: '', group: '', online: false };
-  // X-08：离线时三行远程入口初始即置灰不可点（原来头部说「不可连接」，下面三行照点不误）。
-  const dis = d.online ? '' : ' disabled';
-  view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a data-back>← 返回我的设备</a></p>
-    <div class="card"><div class="dev dev-flat"><span class="devic">${ic('monitor')}</span><span><b class="fs-17">${esc(d.name)}</b><small>${esc(d.os || '')} · <span data-devheadstate>${d.online ? '在线' : '离线'}</span> <span data-devtime class="text-sub"></span></small></span><span class="ops" id="devHeadOps">${d.online ? `<button class="btn" data-remote="${esc(d.name)}">连接远程桌面</button>` : '<span class="pill off">设备离线时不可连接</span>'}</span></div></div>
+  const gen = S.sessGen;
+  const alive = () => S.sessGen === gen && (seq == null || seq === renderSeq) &&
+    S.route.name === 'device' && view.isConnected;
+  if (!S.stats) {
+    try {
+      const st = await api('/home/api/stats');
+      if (!alive()) return;
+      if (st.status === 200 && st.json?.ok === true && Array.isArray(st.json.devices) &&
+          (st.json.user == null || st.json.user === S.user)) S.stats = st.json;
+    } catch (e) {}
+    if (!alive()) return;
+  }
+  const stats = S.stats;
+  const matches = Array.isArray(stats?.devices) && (stats.user == null || stats.user === S.user)
+    ? stats.devices.filter(x => x && x.name === name) : [];
+  const d = matches.length === 1 ? matches[0] : { name, os: '', group: '' };
+  // 缓存的 online 位是旧快照，不作为本页打开连接入口的依据。
+  const dis = ' disabled';
+  view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a href="#devices" data-back>← 返回我的设备</a></p>
+    <div class="card"><div class="dev dev-flat"><span class="devic">${ic('monitor')}</span><span><b class="fs-17">${esc(d.name)}</b><small>${esc(d.os || '')} · <span data-devheadstate>状态核对中</span> <span data-devtime class="text-sub"></span></small></span><span class="ops" id="devHeadOps"><span class="pill unknown">正在核对设备状态</span></span></div></div>
     <div class="grid2"><div class="card" id="devConnCard"><h3>连接</h3>
       <button class="row" data-remote="${esc(d.name)}"${dis}><span class="tile">${ic('monitor')}</span><span><b>远程桌面</b><small>画面与键鼠控制</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-files="${esc(d.name)}"${dis}><span class="tile">${ic('folder')}</span><span><b>文件管理</b><small>浏览、上传与下载被控端文件</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-terminal="${esc(d.name)}"${dis}><span class="tile">${ic('file')}</span><span><b>远程终端</b><small>命令行会话</small></span><span class="chev">${ic('chevR')}</span></button>
       <p class="flex-row mt-10"><button class="btn sm" data-remote="${esc(d.name)}"${dis}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${dis}>文件管理</button><button class="btn sm grey" data-terminal="${esc(d.name)}"${dis}>远程终端</button></p>
       <p class="ev-meta">使用限制说明：被控设备进入 Windows 恢复环境（WinRE）期间，远程桌面、文件管理与远程终端均不可用，设备退出恢复环境并正常启动后将自动恢复连接。需要管理员授权时，被控设备将显示系统原生确认窗口，须由设备前人员确认；本软件不会代替用户确认，也不会绕过系统安全桌面。</p></div>
     <div class="card"><h3>设备信息</h3><div class="tblwrap fit"><table>
       <tr><th>系统</th><td>${esc(d.os || '—')}</td></tr><tr><th>分组</th><td>${esc(d.group || '默认分组')}</td></tr>
-      <tr><th>状态</th><td><span data-devstatus>${d.online ? '在线' : '离线'}</span> <button class="btn sm ghost" id="devRefresh" type="button">刷新状态</button></td></tr>
+      <tr><th>状态</th><td><span data-devstatus role="status">状态核对中</span> <button class="btn sm ghost" id="devRefresh" type="button">刷新状态</button></td></tr>
       <tr><th>页面探针耗时</th><td class="num">—</td></tr><tr><th>码率</th><td class="num">—</td></tr><tr><th>编码</th><td>—</td></tr><tr><th>分辨率</th><td class="num">—</td></tr><tr><th>路径</th><td>—</td></tr>
-      <tr><th>共享状态</th><td>以好友页共享设置为准</td></tr><tr><th>屏幕锁</th><td>在本页下方「屏幕锁」面板中管理（仅设备所有者）</td></tr></table><p class="ev-meta">页面探针耗时、码率、编码、分辨率、路径来自会话 telemetry，会话建立后回填；无数据时显示 —，不编造。</p></div></div></div>
+      <tr><th>共享状态</th><td>以好友页共享设置为准</td></tr><tr><th>屏幕锁</th><td>在本页下方「屏幕锁」面板中管理（仅设备所有者）</td></tr></table><p class="ev-meta">设备详情页不读取远端会话的码率、编码、分辨率或路径；无可确认数据，显示 —。</p></div></div></div>
     <div class="card" id="lockCard"><h3>屏幕锁</h3><div id="lockBody"><div class="skel sk-h52"></div></div></div>
     <div class="card"><h3>共享与安全</h3>
       ${rowHtml('users', '共享给好友', '在好友页选择好友后共享此设备（只看 / 可操作两档）', 'friends')}
       <button class="row" id="goLockPanel"><span class="tile">${ic('lock')}</span><span><b>屏幕锁</b><small>开启后被控端屏幕熄灭，只保留密码输入框；在本页上方「屏幕锁」面板中管理</small></span><span class="chev">${ic('chevR')}</span></button>
     </div>`;
-  $('[data-back]', view).onclick = () => navigate('devices');
   bindDevRows(view);
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   const gl = $('#goLockPanel', view);
   if (gl) gl.onclick = () => { const c = $('#lockCard', view); if (c) c.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); };
   initLockPanel(view, d.name);
-  // WR07：在线/离线/未知三态统一同步头部、表格、按钮，并可主动刷新（presence 预检，不只信 stats 快照）
+  // WR07：仅信本次 HTTP 结果中的同设备读回，不用列表快照或失败回包放行。
+  const refresh = $('#devRefresh', view);
+  const status = view.querySelector('[data-devstatus]');
+  let reading = false;
+  const current = () => alive() && status.isConnected;
   const refreshDevState = async () => {
-    let pid = nodeIdFor(name);
-    if (!pid) { try { await fetchNodeMap(); } catch (e) {} pid = nodeIdFor(name); }
-    if (!pid || (seq != null && seq !== renderSeq) || !view.isConnected) { setDevConnState(view, d.name, null); return; }
+    if (!current() || reading) return;
+    reading = true;
+    refresh.setAttribute('aria-disabled', 'true');
+    setDevConnState(view, d.name, null, true);
     try {
-      const pre = await checkPresence(pid);
-      if (seq !== renderSeq || !view.isConnected) return;
-      if (pre && pre.code === 'ONLINE') { const sd = ((S.stats && S.stats.devices) || []).find(x => x.name === name); if (sd) sd.online = true; setDevConnState(view, d.name, true); }
-      else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { const sd = ((S.stats && S.stats.devices) || []).find(x => x.name === name); if (sd) sd.online = false; setDevConnState(view, d.name, false); }
-      else setDevConnState(view, d.name, null);
-    } catch (e) { if (seq === renderSeq && view.isConnected) setDevConnState(view, d.name, null); }
+      // 当前详情仍是名称路由；已知同名歧义不猜，也不发探针。
+      if (!name || matches.length > 1) { setDevConnState(view, d.name, null); return; }
+      let pid = nodeIdFor(name);
+      if (!pid && !d.nodeid) {
+        try { await fetchNodeMap(); } catch (e) {}
+        pid = nodeIdFor(name);
+      }
+      if (!current()) return;
+      const listed = typeof d.nodeid === 'string' ? bareNodeId(d.nodeid) : '';
+      if (listed && pid && listed !== pid) { setDevConnState(view, d.name, null); return; }
+      pid = listed || pid;
+      if (!pid) { setDevConnState(view, d.name, null); return; }
+      const res = await readDetailPresence(pid, gen);
+      if (!current()) return;
+      const pre = res.json;
+      const same = res.status === 200 && pre?.ok === true && pre.nodeid === pid && pre.name === name;
+      const online = same && pre.code === 'ONLINE' && pre.online === true && pre.fresh === true ? true :
+        same && pre.code === 'OFFLINE' && pre.online === false && pre.fresh === false ? false : null;
+      setDevConnState(view, d.name, online);
+    } catch (e) {
+      if (current()) setDevConnState(view, d.name, null);
+    } finally {
+      reading = false;
+      if (current()) refresh.removeAttribute('aria-disabled');
+    }
   };
-  const _drb = $('#devRefresh', view); if (_drb) _drb.onclick = () => refreshDevState();
+  refresh.onclick = refreshDevState;
   refreshDevState();
 };
-/* WR07：详情页连接区三态原地刷新（true在线/false离线/null未知；未知禁用连接并明示） */
-function setDevConnState(view, name, online) {
-  const label = online === true ? '在线' : (online === false ? '离线' : '状态未知');
+/* WR07：详情页连接区统一刷新，未知与核对中均禁用连接。 */
+function setDevConnState(view, name, online, pending = false) {
+  const label = online === true ? '在线' : (online === false ? '离线' : pending ? '状态核对中' : '状态未知');
   const card = $('#devConnCard', view);
   if (card) card.querySelectorAll('[data-remote],[data-files],[data-terminal]').forEach(b => { b.disabled = online !== true; });
   const stCell = view.querySelector('[data-devstatus]'); if (stCell) stCell.textContent = label;
   const head = view.querySelector('[data-devheadstate]'); if (head) head.textContent = label;
-  const tm = view.querySelector('[data-devtime]'); if (tm) tm.textContent = '· 更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const tm = view.querySelector('[data-devtime]');
+  if (tm) tm.textContent = online == null ? '' : '· 核对于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
   const ops = $('#devHeadOps', view);
-  if (ops) { ops.innerHTML = online === true ? `<button class="btn" data-remote="${esc(name)}">连接远程桌面</button>` : `<span class="pill off">${online === false ? '设备离线时不可连接' : '状态未知，请刷新后重试'}</span>`; bindDevRows(view); }
+  if (ops) {
+    ops.innerHTML = online === true ? `<button class="btn" data-remote="${esc(name)}">连接远程桌面</button>` :
+      `<span class="pill ${online === false ? 'off' : 'unknown'}">${online === false ? '设备离线时不可连接' : pending ? '正在核对设备状态' : '状态未知，请刷新后重试'}</span>`;
+    bindDevRows(ops);
+  }
 }
 /* 屏幕锁面板（四态：未锁/已锁/未装组件/他人设备；三操作：arm/reset/disarm）。
    形态照安卓 LockPage 与电脑端 lock.html：未锁时点开关先在卡内展开设密码

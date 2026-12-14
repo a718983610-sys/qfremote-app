@@ -22,7 +22,8 @@ struct SystemIntegrationPanel: View {
     @State private var pickedName = ""
     @State private var pickedURL: URL?
     @State private var pickedSize: Int64 = 0
-    @State private var clipboardDraft = ""
+    @State private var textDraft = TransferTextDraft()
+    private var clipboardDraft: String { textDraft.readyText }
 
     @State private var loading = false
     @State private var activity = TransferActivity()
@@ -151,10 +152,31 @@ struct SystemIntegrationPanel: View {
             Text("只在你点系统粘贴按钮时读取本机文字；发送到远端后，对方在待接收列表拉取。")
                 .font(.footnote).foregroundStyle(.secondary)
             PasteButton(payloadType: String.self) { values in
-                if let value = values.first { clipboardDraft = String(value.prefix(8192)) }
+                textDraft.paste(values)
             }
-            TextField("要发送的文字", text: $clipboardDraft, axis: .vertical)
-                .lineLimit(2...5)
+            TextField("要发送的文字", text: Binding(
+                get: { textDraft.text },
+                set: { textDraft.edit($0) }
+            ), axis: .vertical)
+            .lineLimit(2...5)
+            if let issue = textDraft.issue {
+                VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                    Label(issue.message, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("files.paste.issue")
+                    if !textDraft.text.isEmpty {
+                        Text("已保留原草稿。请先核对或编辑，再发送或分享。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("继续使用原草稿") { textDraft.keepDraft() }
+                            .panelButtonStyle()
+                            .accessibilityHint("仅恢复发送和分享选项，不会直接发送。")
+                            .accessibilityIdentifier("files.paste.keep")
+                    }
+                }
+                .panelCard()
+            }
             PanelActions {
                 Button(activity.textTitle(refreshing: loading)) { Task { await sendClipboard() } }
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty
@@ -414,6 +436,7 @@ struct SystemIntegrationPanel: View {
 
     @MainActor
     private func sendClipboard() async {
+        guard !clipboardDraft.isEmpty else { return }
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
         guard activity.begin(.sendText) else { return }
         defer { activity.finish() }
