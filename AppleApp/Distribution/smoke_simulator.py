@@ -59,8 +59,8 @@ def smoke(app, output, run=sim):
         screenshot = output / f"{model}-launch.png"
 
         for attempt in (1, 2):
-            # Never install into an already-running device. Retry only a stalled install
-            # and only on a fresh simulator with the very same device type and runtime.
+            # Never install into an already-running device. Retry only a timed-out
+            # install or launch on a fresh simulator of the same type and runtime.
             fresh = attempt == 2 or device.get("state") != "Shutdown"
             record = {"number": attempt, "fresh": fresh, "status": "RUNNING", "steps": []}
             result["attempts"].append(record)
@@ -120,7 +120,7 @@ def smoke(app, output, run=sim):
                 record.update(status="FAIL", reason=str(error),
                               stderr=str(getattr(error, "stderr", "") or "")[-500:])
                 retry = (attempt == 1 and isinstance(error, subprocess.TimeoutExpired)
-                         and record["steps"][-1]["stage"] == "install"
+                         and record["steps"][-1]["stage"] in ("install", "launch")
                          and bool(device.get("deviceTypeIdentifier")))
             finally:
                 # Never erase/delete the inventory device. Do not mask cleanup errors.
@@ -136,8 +136,11 @@ def smoke(app, output, run=sim):
 
         result["status"] = record["status"]
         if result["status"] == COMPLETE:
+            recovered_stage = next((item["stage"] for item in result["attempts"][0]["steps"]
+                                    if item["status"] == "TIMEOUT"), None) if attempt == 2 else None
             result.update(launch=record["launch"], screenshot=screenshot.name,
-                          recoveredAfterInstallTimeout=(attempt == 2),
+                          recoveredAfterInstallTimeout=(recovered_stage == "install"),
+                          recoveredAfterLaunchTimeout=(recovered_stage == "launch"),
                           note="No UI assertion or performance measurement.")
         else:
             result["reason"] = record.get("reason", record.get("cleanupError"))
