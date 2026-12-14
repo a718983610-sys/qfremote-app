@@ -28,13 +28,7 @@ svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;str
 .nav{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:11px;color:var(--sub);font-size:var(--fs-14);font-weight:500;width:100%;background:none;border:0;text-align:left;line-height:var(--lh-btn)}
 .nav:hover{background:var(--hover);color:var(--tx)}
 .nav.on{background:var(--hover);color:var(--tx);font-weight:600}
-/* 第 3 项（2026-11-13 大肥鱼定夺，7 项）：登出项危险态——红底白字，红图标放白底圆片；
-   hover 重设危险红底（禁 background:none），覆盖通用 .nav:hover 的 var(--hover)；
-   --danger-bg 作用域收在本规则内（:root 的 --danger-bg 是 session.css 共用的半透明 tint，改全局会坏掉，见报告） */
-.nav.nav-danger{background-color:var(--danger-solid);color:var(--on-danger)}
-.nav.nav-danger .logout-icon{display:grid;place-items:center;flex:none;width:24px;height:24px;color:var(--err);background:var(--on-danger);border-radius:50%}
-.nav.nav-danger:hover{background-color:var(--danger-solid);color:var(--on-danger);text-decoration:underline}
-.nav.nav-danger:focus-visible{outline:2px solid var(--on-danger);outline-offset:-4px}
+.nav .logout-icon{display:grid;place-items:center;flex:none}
 .gtitle{font-size:10.5px;font-weight:600;color:var(--sub);padding:16px 10px 6px;letter-spacing:1.6px;line-height:var(--lh-tight)}
 .side .sp{flex:1}.sidefoot{border-top:1px solid var(--line);padding-top:14px;margin-top:6px;font-size:11px;color:var(--sub);letter-spacing:.8px;text-align:center;line-height:var(--lh-body)}
 /* ===== 顶栏（全站一条） ===== */
@@ -715,7 +709,6 @@ th .sort-chev{width:8px;height:8px;vertical-align:2px}
 .planhead:active{background:var(--state-pressed)}
 .paytab:active{background:var(--state-pressed)}
 .kf-btn:active,.kfrow:active{background:var(--state-pressed)}
-.nav.nav-danger:active{filter:brightness(.88)}
 .lic-diag summary:active{background:var(--state-pressed)}
 tr[data-go]:active{background:var(--state-pressed)}
 .txtlink:active,.authlinks a:active,.psub a[data-back]:active,#pf-reveal:active{opacity:.6}
@@ -798,6 +791,16 @@ body .viewer .sv-input{gap:24px;bottom:calc(var(--float-y) + var(--tools-h) + va
 [data-theme="dark"] .bnav{background:var(--bnav-bg)}
 [data-theme="dark"] .bnav button.on{color:var(--text-1)}
 
+
+/* 设备说明默认折叠，保留浏览器的键盘交互与折叠标记。 */
+.device-guide{margin:0 0 var(--sp-4);color:var(--text-2);font-size:var(--fs-14);line-height:var(--lh-body);overflow-wrap:anywhere}
+.device-guide>summary{box-sizing:border-box;cursor:pointer;list-style-position:inside;width:fit-content;max-width:100%;min-block-size:44px;padding-block:var(--sp-3);font-weight:500}
+.device-guide>summary:hover{color:var(--text-1);text-decoration:underline}
+.device-guide>summary:focus-visible{outline:2px solid var(--brand-ring);outline-offset:2px;border-radius:var(--radius-1)}
+.device-guide>div{padding:var(--sp-3) var(--sp-4);background:var(--tint);border-radius:var(--r);color:var(--text-1)}
+.device-guide p{margin:0}
+.device-guide p+p{margin-block-start:var(--sp-2)}
+.device-guide .device-limits{color:var(--text-2);font-size:var(--fs-12)}
 
 /* Membership disclosure: retain the native details/summary keyboard behavior and marker. */
 .membership-info{margin:var(--sp-4) auto;max-width:var(--col);border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--tx)}

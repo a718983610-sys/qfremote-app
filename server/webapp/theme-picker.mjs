@@ -10,7 +10,7 @@ function ensureStyle(doc) {
   s.textContent = `
     /* Icons inherit their control's ink. Never gold on gold, or gold on alerts. */
     html[data-icon-style="soft"]:is([data-theme="light"][data-qf-palette-mode="light"],[data-theme="dark"][data-qf-palette-mode="dark"])
-      :is(.nav:not(.nav-danger),#bnav button) svg.ic{
+      :is(.nav:not([data-nav="logout"]),#bnav button) svg.ic{
       stroke-width:2.2;stroke-linecap:round;background:var(--qf-theme-surface);border-radius:var(--radius-1);padding:2px}
     html[data-pro-icon="pro"][data-icon-style="gold"][data-theme="dark"][data-qf-palette-mode="dark"]{
       --chrome-bg:var(--qf-theme-bg);--bnav-bg:var(--qf-theme-surface);
@@ -18,7 +18,7 @@ function ensureStyle(doc) {
       --dark-text-1:var(--qf-theme-text);--text-1:var(--qf-theme-text);
     }
     html[data-pro-icon="pro"][data-icon-style="gold"][data-theme="dark"][data-qf-palette-mode="dark"]
-      :is(.nav:not(.nav-danger),#bnav button,.iconbtn):not(:disabled) svg.ic{
+      :is(.nav:not([data-nav="logout"]),#bnav button,.iconbtn):not(:disabled) svg.ic{
       color:var(--brand);stroke-width:1.8}
     /* Account colors never override an opposite device/manual brightness. */
     html[data-theme="light"][data-qf-palette-mode="light"],

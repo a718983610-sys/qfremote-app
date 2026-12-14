@@ -51,7 +51,7 @@ const FIXTURE = `
   <div class="auth"><div class="authlinks"><a href="#">链</a></div></div>
   <a class="txtlink" href="#">链</a><a class="boot-link" href="#">链</a><span class="cht-recall">撤</span>
   <span class="pf-off">关</span><span class="pf-t-pend">审</span><span class="pf-t-rej">拒</span>
-  <a class="nav nav-danger" href="#">险<span class="logout-icon">出</span></a>
+  <button type="button" class="nav" data-nav="logout"><span class="logout-icon">出</span>登出</button>
   <div class="search"><input placeholder="搜"></div>
   <div class="row"><span class="chev">›</span></div>
   <div class="skel"></div>
@@ -72,7 +72,7 @@ const SELECTORS = [
   '.cht-av', '.cht-av.sys', '.cht-av.av1', '.cht-msg.me .cht-bub', '.cht-msg .cht-bub',
   '.cht-comp textarea', '.field input', '.field .ferr::before',
   '.auth', '.authlinks a', '.txtlink', '.boot-link', '.cht-recall',
-  '.pf-off', '.pf-t-pend', '.pf-t-rej', '.nav.nav-danger', '.nav.nav-danger .logout-icon',
+  '.pf-off', '.pf-t-pend', '.pf-t-rej', '.nav[data-nav=logout]', '.nav[data-nav=logout] .logout-icon',
   '.search input::placeholder', '.row .chev', '.skel', '.side .brand::after',
 ];
 const PROPS = ['color', 'backgroundColor', 'borderColor', 'borderTopColor', 'outlineColor', 'boxShadow', 'textDecorationColor', 'caretColor'];

@@ -139,3 +139,54 @@ test('B25 a failed refresh invalidates cached green without overwriting a same-n
   await expect(row.locator('.pill')).toHaveText('状态未知');
   await clean(f);
 });
+
+for (const width of [320, 390, 768, 1280]) {
+  test('device-first panel and accessible guide at ' + width + 'px', async ({ page }) => {
+    const mobile = width <= 760;
+    await page.setViewportSize({ width, height: 790 });
+    const f = await ownedFixture(page, () => ({ data: stateBody([checked('工作电脑', true)]) }));
+    await page.goto(base + '/#home');
+    await expect(page.locator('#view h1').first()).toHaveText('首页');
+    const burger = page.locator('#burgerBtn');
+    if (mobile) await burger.press('Enter');
+    const panel = page.locator(mobile ? '#drawer' : '#sidebar');
+    const nav = panel.locator('.sidenav [data-nav]');
+    const routes = await nav.evaluateAll(els => els.map(el => el.dataset.nav));
+    expect(routes.slice(0, 3)).toEqual(['home', 'devices', 'profile']);
+    expect(routes.filter(r => r === 'devices')).toHaveLength(1);
+    const logout = panel.locator('[data-nav=logout]');
+    await expect(logout).toHaveAccessibleName('登出');
+    for (const prop of ['color', 'backgroundColor']) {
+      const read = item => item.evaluate((node, property) => getComputedStyle(node)[property], prop);
+      expect(await read(logout)).toBe(await read(panel.locator('.sidenav [data-nav=files]')));
+    }
+    const devices = panel.locator('[data-nav=devices]');
+    await devices.press('Enter');
+    await expect(page.locator('#view h1')).toHaveText('我的设备');
+    if (mobile) {
+      await expect(panel).toBeHidden();
+      await expect(burger).toBeFocused();
+    } else {
+      await expect(devices).toHaveAttribute('aria-current', 'page');
+    }
+    const guide = page.locator('.device-guide');
+    const summary = guide.locator('summary');
+    await expect(summary).toHaveText('设备接入与文件发送');
+    await expect(guide.locator('div')).toBeHidden();
+    expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await summary.press('Enter');
+    await expect(guide.locator('div')).toBeVisible();
+    await expect(guide).toContainText('200 MB');
+    await expect(guide).toContainText('24 小时');
+    expect(await guide.evaluate(g => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(1);
+    await summary.press('Space');
+    await expect(guide.locator('div')).toBeHidden();
+    await expect(summary).toBeFocused();
+    const actions = page.locator('#devList .ops button');
+    await expect(actions).toHaveText(['远程桌面', '文件管理', '详情']);
+    await expect(actions.nth(0)).not.toHaveClass(/ghost|grey/);
+    await expect(actions.nth(1)).toHaveClass(/ghost/);
+    await expect(actions.nth(2)).toHaveClass(/grey/);
+    await clean(f);
+  });
+}

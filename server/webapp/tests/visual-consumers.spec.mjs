@@ -71,7 +71,7 @@ for (const id of golden) test('Web '+id+' selects chrome, preserves control ink,
   await expect(icon).toHaveCSS('color',gold);
   await expect(icon).toHaveCSS('filter','none');
   await expect(page.locator('#sidebar')).toHaveCSS('background-color',rgb(palettes[id].bg));
-  const logout = page.locator('#sidebar .nav-danger .logout-icon');
+  const logout = page.locator('#sidebar [data-nav=logout] .logout-icon');
   await expect(logout.locator('svg.ic')).toHaveCSS('color',await css(logout,'color'));
   expect(await css(logout,'color')).not.toBe(gold);
   await page.evaluate(()=>{
