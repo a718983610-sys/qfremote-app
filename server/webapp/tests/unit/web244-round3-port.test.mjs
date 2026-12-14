@@ -31,7 +31,8 @@ test('7246e0d P0-1 login/register entrances restored', () => {
 });
 test('7246e0d P2-3 support failure refills input', () => {
   assert.match(app, /return false;.*P2-3/);
-  assert.match(app, /if \(!ok && !inp\.value\) \{ inp\.value = v; inp\.focus\(\); \}/);
+  assert.match(app, /if \(!draftCurrent\(\) \|\| draftRevision !== revision \|\| supIn\.value\) return;/);
+  assert.match(app, /if \(!ok\) \{ supIn\.value = raw; rememberDraft\(\); supIn\.focus\(\); \}/);
 });
 test('7246e0d P2-4 boot cache catch lands on login', () => {
   assert.match(app, /waitingForColdIdentity = false; if \(!BanLock\.active\(\)\) \{ S\.auth = 'out'; showAuth\('login'\); \}/);

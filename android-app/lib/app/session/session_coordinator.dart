@@ -251,14 +251,22 @@ class SessionCoordinator {
       transport: _qualityTransport(),
       idrRequester: _idr,
       initialTier: _initialTier,
-      onHotApplied: (d) => _log(
-        'quality-hot-applied: ${d.decisionId} to=${d.to.name}',
-      ),
+      // These hooks only record policy in this coordinator. The WebView
+      // owns the media path; none of them proves a renderer or encoder effect.
+      onHotApplied: (d) {
+        if (d.hot.isEmpty) return;
+        _log(
+          'quality-hot-policy-received: ${d.decisionId} to=${d.to.name} '
+          'encoderApplied=unknown',
+        );
+      },
       onReconfigApplied: (d) => _log(
-        'quality-reconfig-applied: ${d.decisionId} to=${d.to.name}',
+        'quality-reconfig-policy-received: ${d.decisionId} to=${d.to.name} '
+        'encoderApplied=unknown',
       ),
-      onClearReferenceFrames: () =>
-          _log('quality-clear-reference-frames'),
+      onClearReferenceFrames: () => _log(
+        'quality-reference-reset-requested: rendererEffect=unknown',
+      ),
     );
     _recording = RecordingSessionClient(
       transport: _recordingTransportForSession(),

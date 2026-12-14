@@ -218,6 +218,18 @@ void main() {
         expect(recording.postedEvents.single.to, 'smooth');
         expect(quality.ackCalls, 1);
         expect(quality.ackedIds, ['qd_1']);
+        expect(
+          c.diagnosticLog,
+          contains(
+            'quality-hot-policy-received: qd_1 to=smooth '
+            'encoderApplied=unknown',
+          ),
+        );
+        expect(
+          c.diagnosticLog.where((line) =>
+              line.startsWith('quality-hot-applied:')),
+          isEmpty,
+        );
       } finally {
         await c.endSession();
       }
@@ -321,6 +333,46 @@ void main() {
         final result = await c.requestUpgrade();
         expect(result.decision?.decisionId, 'qd_9');
         expect(c.tier, SpecQualityTier.clear);
+      } finally {
+        await c.endSession();
+      }
+    });
+
+    test('重配置与关键帧策略只记收到，不当成远端效果', () async {
+      final quality = FakeQualityTransport()
+        ..upgradeDecision = QualityDecision(
+          kind: 'upgrade-to',
+          decisionId: 'qd_receipt',
+          from: SpecQualityTier.balanced,
+          to: SpecQualityTier.clear,
+          hot: const {},
+          reconfig: const {'resolutionScale': 1.0},
+          mustAckByMs: DateTime.now().millisecondsSinceEpoch + 60000,
+          needsIdr: true,
+        );
+      final idr = FakeIdrTransport();
+      final c = coordinator(quality: quality, idr: idr);
+      try {
+        await c.beginSession(nodeId: 'node-1', deviceName: '测试机');
+        final result = await c.requestUpgrade();
+        expect(result.decision?.decisionId, 'qd_receipt');
+        expect(c.tier, SpecQualityTier.clear);
+        expect(idr.reasons, [IdrReason.join, IdrReason.qualityChange]);
+        expect(
+          c.diagnosticLog,
+          containsAll(<String>[
+            'quality-reconfig-policy-received: qd_receipt to=clear '
+                'encoderApplied=unknown',
+            'quality-reference-reset-requested: rendererEffect=unknown',
+          ]),
+        );
+        expect(
+          c.diagnosticLog.where((line) =>
+              line.startsWith('quality-hot-') ||
+              line.startsWith('quality-reconfig-applied:') ||
+              line == 'quality-clear-reference-frames'),
+          isEmpty,
+        );
       } finally {
         await c.endSession();
       }
