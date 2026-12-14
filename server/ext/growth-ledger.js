@@ -586,6 +586,23 @@ function createGrowthLedger(deps) {
   }
 
   // ---------- 用户视图 / 管理总览 ----------
+  function eligibilityView(e, now) {
+    if (!e) return null;
+    const ordinary = e.status === 'eligible', extended = e.status === 'eligible-extended';
+    const window = G.permanentProClaim(e.eligibleAt, now);
+    // 普通资格只认原 30 天窗；售后延长必须有独立截止日。终态仍展示历史记录。
+    let deadlineMs = e.extendedDeadlineMs || e.deadlineMs;
+    if (ordinary) deadlineMs = e.deadlineMs === window.deadlineMs ? window.deadlineMs : null;
+    if (extended) deadlineMs = e.extendedDeadlineMs;
+    if (!Number.isFinite(deadlineMs) || deadlineMs <= 0 || deadlineMs > 8640000000000000 ||
+        ((ordinary || extended) && (!window.eligible || deadlineMs < e.eligibleAt))) deadlineMs = null;
+    return {
+      status: e.status, eligibleAt: e.eligibleAt, deadlineMs, claimedAt: e.claimedAt, finalReview: e.finalReview,
+      // 资格窗口与活动入口分开。截止后仍能履行已取得的资格，不在查询中补发或改状态。
+      claimable: deadlineMs !== null && (ordinary ? window.claimable :
+        extended && now >= e.eligibleAt && now <= deadlineMs),
+    };
+  }
   function viewOf(username, now) {
     const st = activity(now);
     const code = store.codeByOwner[username] || null;
@@ -596,21 +613,20 @@ function createGrowthLedger(deps) {
       .filter((r) => r.inviter === username && !r.official)
       .sort((a, b) => a.boundAt - b.boundAt)
       .map((r) => ({ invitee: r.invitee, status: r.status, boundAt: r.boundAt, effectiveAt: r.effectiveAt, nNormal: r.nNormal, nFounder: r.nFounder }));
-    const e = store.eligibility[username] || null;
+    // 个人索引本身不是可推广回执。与绑定入口一样，停用和到期（含当刻）均不展示。
+    const rec = typeof code === 'string' && code.trim() ? store.codes[code] : null;
+    const visible = st.state === 'open' && rec && rec.owner === username && rec.official === false &&
+      rec.code === code && Number.isFinite(rec.createdAt) && rec.createdAt > 0 && rec.createdAt <= now &&
+      rec.disabledAt == null && (rec.expiresAt == null || (Number.isFinite(rec.expiresAt) && rec.expiresAt > now));
     return {
       ok: true, activity: st,
       // 未上线/已结束：不展示邀请码与推广面（入口关闭口径）；已有记录与
       // 售后进度仍可查（合同第四章第 3 点、第二章）。
-      code: st.state === 'open' ? code : null,
-      promotable: st.state === 'open' && c.founder < 80 && !activityRestricted(username, now),
+      code: visible ? code : null,
+      promotable: !!visible && Number.isSafeInteger(c.founder) && c.founder >= 0 && c.founder < 80 && !activityRestricted(username, now),
       counts: { normal: c.normal, founder: c.founder },
       myRelation, invited,
-      eligibility: e ? {
-        status: e.status, eligibleAt: e.eligibleAt, deadlineMs: e.extendedDeadlineMs || e.deadlineMs,
-        claimedAt: e.claimedAt, finalReview: e.finalReview,
-        claimable: (e.status === 'eligible' || e.status === 'eligible-extended')
-          && now <= (e.extendedDeadlineMs || e.deadlineMs),
-      } : null,
+      eligibility: eligibilityView(store.eligibility[username], now),
       badge: store.badges[username] ? Object.assign({}, store.badges[username]) : null,
       penalty: penaltyOf(username) ? {
         offenses: penaltyOf(username).offenses,
