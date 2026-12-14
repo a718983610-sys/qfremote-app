@@ -62,3 +62,94 @@ test('manual upgrade uses the same on-time client receipt contract', () => {
   assert.equal(receipt.receiptType, 'client-ack');
   assert.equal(receipt.encoderApplied, null);
 });
+
+const measured = { rttMs: 90, lossPct: 0.2, jitterMs: 10, lossSamples: 120 };
+const backlog = { ...measured, pendingFrames: 40 };
+
+// Same ordering as /session/probe. Neither a missing value nor a break in
+// observations is evidence for another policy or a new client receipt.
+function observe(q, probe, at, queue = null) {
+  const decision = q.ingestProbe(probe, at);
+  const pressure = q.backpressure(probe, queue, at);
+  return { decision, pressure };
+}
+
+test('null, empty and non-number metrics cannot fill the healthy window or create an ACK', () => {
+  for (const field of ['rttMs', 'lossPct', 'jitterMs']) {
+    for (const value of [null, false, '', '0', [], [0], {}, NaN, Infinity]) {
+      const q = createQualitySession();
+      for (let i = 0; i <= 5; i++) {
+        const { decision } = observe(q, { ...measured, [field]: value }, T + i * 4000);
+        assert.equal(decision.reason, 'probe-incomplete', field + ': ' + JSON.stringify(value));
+      }
+      assert.deepEqual(q.ewma(), { rttMs: null, lossPct: null, jitterMs: null });
+      assert.equal(q.requestUpgrade(T + 20000).code, 'NO_HEALTH_WINDOW');
+      assert.deepEqual(q.pendingAcks(), []);
+    }
+  }
+});
+
+test('a real zero measurement remains valid and hidden-page cadence still allows an upgrade', () => {
+  const q = createQualitySession();
+  const zero = { ...measured, rttMs: 0, lossPct: 0, jitterMs: 0, pendingFrames: 0 };
+  for (let i = 0; i <= 4; i++) observe(q, zero, T + i * 5000);
+  assert.deepEqual(q.ewma(), { rttMs: 0, lossPct: 0, jitterMs: 0 });
+  const d = q.requestUpgrade(T + 20000);
+  assert.equal(d.ok, true);
+  assert.equal(q.ack(d.decisionId, d.mustAckByMs).encoderApplied, null);
+});
+
+test('incomplete probes cannot repeat old pressure, assert corruption or bridge two streaks', () => {
+  const q = createQualitySession();
+  for (let i = 0; i < 3; i++) {
+    assert.equal(observe(q, backlog, T + i * 1000).pressure.level, i === 2 ? 'L1' : null);
+  }
+  const lost = observe(q, {}, T + 3000);
+  assert.equal(lost.decision.reason, 'probe-incomplete');
+  assert.equal(lost.pressure.level, null);
+  const missing = { pendingFrames: 80, frameCorrupt: true };
+  assert.equal(observe(q, missing, T + 3300).pressure.level, null);
+  assert.equal(observe(q, missing, T + 3400, { queueBytes: 600000 }).pressure.level, 'L1');
+  for (let i = 0; i < 3; i++) {
+    assert.equal(observe(q, backlog, T + 4000 + i * 1000).pressure.level, i === 2 ? 'L1' : null);
+  }
+});
+
+test('stringified optional metrics and corruption flags are not media observations', () => {
+  const q = createQualitySession();
+  for (let i = 0; i < 3; i++) {
+    const result = observe(q, { ...measured, pendingFrames: '90', decodeLagMs: '701' }, T + i * 1000);
+    assert.equal(result.decision.decision, null);
+    assert.equal(result.pressure.level, null);
+  }
+  for (const frameCorrupt of ['false', 'true', 1, [], {}]) {
+    const result = observe(q, { ...backlog, frameCorrupt }, T + 3000, { queueBytes: 600000 });
+    assert.equal(result.pressure.level, 'L2');
+  }
+  assert.equal(observe(q, { ...backlog, frameCorrupt: true }, T + 4000).pressure.level, 'L3');
+  assert.deepEqual(q.pendingAcks(), []);
+});
+
+test('after a sampling gap old backlog and severe samples do not make a new policy', () => {
+  const q = createQualitySession({ initialTier: 'clear' });
+  observe(q, backlog, T);
+  observe(q, backlog, T + 5000);
+  assert.equal(observe(q, backlog, T + 10000).pressure.level, 'L1');
+  assert.equal(q.backpressure(backlog, null, T + 17501).level, null);
+  assert.equal(observe(q, backlog, T + 18000).pressure.level, null);
+  observe(q, severe, T + 19000);
+  assert.equal(observe(q, severe, T + 27000).decision.decision, null);
+  assert.deepEqual(q.pendingAcks(), []);
+  const d = observe(q, severe, T + 28000).decision;
+  assert.equal(d.decision, 'downgrade-to');
+  observe(q, {}, T + 29000);
+  assert.deepEqual(q.pendingAcks(), [d.decisionId]);
+  assert.equal(q.ack(d.decisionId, d.mustAckByMs).encoderApplied, null);
+});
+
+test('manual upgrade cannot use only old samples after a break in observations', () => {
+  const q = createQualitySession();
+  for (let i = 0; i < 5; i++) observe(q, measured, T + i * 1000);
+  assert.equal(q.requestUpgrade(T + 12000).code, 'NO_HEALTH_WINDOW');
+  assert.deepEqual(q.pendingAcks(), []);
+});

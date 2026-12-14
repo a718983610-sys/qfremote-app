@@ -57,6 +57,17 @@ const ACK_TIMEOUT_MS = 5000;
 // 服务端独立背压信号阈值（WS bufferedAmount 字节数，可配）
 const SERVER_QUEUE_HIGH_BYTES = 512 * 1024;
 const CLIENT_PENDING_HIGH = 30;
+// Same freshness bound as the Web pressure indicator; allow for 5s hidden-page probes.
+const PROBE_FRESH_MS = 7500;
+
+function hasProbeMetrics(p) {
+  return !!p && Number.isFinite(p.rttMs) && Number.isFinite(p.lossPct) && Number.isFinite(p.jitterMs);
+}
+
+function measurement(value) {
+  // JSON null/false/"" are not measured zeroes. Keep unknown values out of comparisons.
+  return Number.isFinite(value) ? value : NaN;
+}
 
 function validateTierTable(table) {
   const problems = [];
@@ -122,13 +133,18 @@ function createQualitySession(opts) {
   function prune(nowMs) {
     while (samples.length && nowMs - samples[0].at > 30000) samples.shift();
   }
+  function freshWindow(nowMs) {
+    if (!samples.length) return false;
+    const age = nowMs - samples[samples.length - 1].at;
+    return age >= 0 && age <= PROBE_FRESH_MS;
+  }
   // 校验上报值范围；异常上报降权（记日志，不直接采信）
   function sanitize(p) {
     const s = {
-      rttMs: Number(p.rttMs), lossPct: Number(p.lossPct),
-      lossSamples: Number(p.lossSamples), jitterMs: Number(p.jitterMs),
-      decodeLagMs: Number(p.decodeLagMs), pendingFrames: Number(p.pendingFrames),
-      serverQueueBytes: Number(p.serverQueueBytes),
+      rttMs: measurement(p.rttMs), lossPct: measurement(p.lossPct),
+      lossSamples: measurement(p.lossSamples), jitterMs: measurement(p.jitterMs),
+      decodeLagMs: measurement(p.decodeLagMs), pendingFrames: measurement(p.pendingFrames),
+      serverQueueBytes: measurement(p.serverQueueBytes),
     };
     const bad = [];
     if (!(s.rttMs >= 0 && s.rttMs <= 10000)) bad.push('rttMs');
@@ -142,11 +158,16 @@ function createQualitySession(opts) {
   }
 
   function ingestProbe(p, nowMs) {
-    const { s, bad } = sanitize(p);
+    const { s, bad } = sanitize(p || {});
     if (bad.length) log({ ev: 'quality-probe-downweighted', bad });
-    if (!Number.isFinite(s.rttMs) || !Number.isFinite(s.lossPct) || !Number.isFinite(s.jitterMs)) {
-      return { decision: null, reason: 'probe-incomplete' };
+    const complete = hasProbeMetrics(s);
+    if (!complete || !freshWindow(nowMs)) {
+      // A gap breaks consecutive evidence, not the policy tier, cooldowns or pending receipts.
+      samples.length = 0;
+      severeStreak = 0;
+      badSince = 0;
     }
+    if (!complete) return { decision: null, reason: 'probe-incomplete' };
     samples.push(Object.assign({ at: nowMs }, s));
     prune(nowMs);
     for (const k of ['rttMs', 'lossPct', 'jitterMs']) {
@@ -218,7 +239,7 @@ function createQualitySession(opts) {
     }
     prune(nowMs);
     const window = samples.filter((x) => nowMs - x.at <= HEALTHY_WINDOW_MS);
-    if (window.length < 5) return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
+    if (window.length < 5 || !freshWindow(nowMs)) return { ok: false, code: 'NO_HEALTH_WINDOW', msg: '健康窗口样本不足（需 20s 健康样本）。' };
     if (!window.every(isHealthy)) {
       return { ok: false, code: 'NOT_HEALTHY', msg: '网络未持续健康 20s（rtt<150、loss<1%、jitter<30ms、decodeLag<150ms），暂不升档。' };
     }
@@ -245,12 +266,13 @@ function createQualitySession(opts) {
     const serverHigh = serverSignal && (
       (Number.isFinite(serverSignal.queueBytes) && serverSignal.queueBytes > SERVER_QUEUE_HIGH_BYTES)
       || (Number.isFinite(serverSignal.sendBlockedMs) && serverSignal.sendBlockedMs > 500));
-    const clientHigh = client && (
+    const complete = hasProbeMetrics(client);
+    const clientHigh = complete && (
       (Number.isFinite(client.pendingFrames) && client.pendingFrames > CLIENT_PENDING_HIGH)
       || (Number.isFinite(client.decodeLagMs) && client.decodeLagMs > 300));
-    const clientCorrupt = !!(client && client.frameCorrupt);
+    const clientCorrupt = complete && client.frameCorrupt === true;
     const recent = samples.slice(-3);
-    const sustained = recent.length >= 3 && recent.every((x) =>
+    const sustained = clientHigh && freshWindow(nowMs) && recent.length >= 3 && recent.every((x) =>
       (Number.isFinite(x.pendingFrames) && x.pendingFrames > CLIENT_PENDING_HIGH)
       || (Number.isFinite(x.decodeLagMs) && x.decodeLagMs > 300));
     if (clientCorrupt && (serverHigh || clientHigh)) {
