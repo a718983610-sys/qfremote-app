@@ -611,6 +611,7 @@ function showShell() {
   startSessionPreheat();   // 登录即预热引擎源（phase-0 E8 承重项，会话打开时收编加速）
 }
 function showAuth(kind, extra) {
+  concealProfileKey();
   resetNavOverlays();   // WEB244 e5d8f54 D02 壳隐藏即复位抽屉/遮罩/body 类/焦点状态
   $('#shellRoot').hidden = true;
   notifyThemeContext(true);
@@ -7403,11 +7404,69 @@ function mountProfileActivity(view) {
   refresh(false);
 }
 
+<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
 // 首页和账号页同读账号级时间；服务端没有设备来源或完整登录历史。
 function recentAccountLoginText(stats, user) {
   const ms = user && stats?.ok === true && stats.user === user ? stats.lastLoginMs : null;
   return Number.isSafeInteger(ms) && ms > 0 && ms <= 8640000000000000
     ? fmtDate(ms) : '最近登录时间尚未确认';
+========
+// Full keys are page-local and opt-in. Explicit conceal, leaving the page,
+// and moving to the background invalidate both the display and pending replies.
+let profileKeyDisplay = null, profileKeyEpoch = 0;
+const PROFILE_REVEAL_LABEL = '查看完整密钥（输密码核验）';
+function concealProfileKey() {
+  profileKeyEpoch++;
+  const shown = profileKeyDisplay;
+  if (!shown) return;
+  profileKeyDisplay = null;
+  clearTimeout(shown.timer);
+  if (shown.value.isConnected) shown.value.textContent = shown.masked;
+  if (shown.button.isConnected) shown.button.textContent = PROFILE_REVEAL_LABEL;
+}
+window.addEventListener('hashchange', concealProfileKey);
+window.addEventListener('popstate', concealProfileKey);
+document.addEventListener('visibilitychange', () => { if (document.hidden) concealProfileKey(); });
+
+function wireProfileKey(view, lic, seq) {
+  const button = $('#pf-reveal', view), value = $('#pf-masked', view);
+  if (!button || !value) return;
+  const gen = S.sessGen, account = S.user;
+  button.onclick = () => {
+    if (profileKeyDisplay?.value === value) { concealProfileKey(); return; }
+    const epoch = profileKeyEpoch;
+    const current = () => S.sessGen === gen && S.user === account && S.auth === 'in'
+      && S.route.name === 'profile' && epoch === profileKeyEpoch && !document.hidden
+      && (seq == null || seq === renderSeq) && value.isConnected;
+    if (!current()) return;
+    let layer;
+    layer = showModal('查看完整密钥',
+      '<div class="field"><label for="rv-pw">请输入账号密码核验</label><input id="rv-pw" type="password" autocomplete="current-password"></div><p id="rv-out" class="text-sub" role="status"></p>',
+      [{ label: '取消' }, { label: '核验', primary: true, onClick: async () => {
+        const field = $('#rv-pw', layer.mask), out = $('#rv-out', layer.mask);
+        if (!current() || !layer.mask.isConnected) return;
+        if (!field.value) { out.textContent = '请输入账号密码。'; return false; }
+        const password = field.value;
+        field.value = '';
+        out.textContent = '正在核验…';
+        const r = await api('/license/api/status/reveal', { method: 'POST', retry:false, json: { username: account, password } });
+        if (!current() || !layer.mask.isConnected) return;
+        const key = r.json?.key;
+        if (r.status !== 200 || r.json?.ok !== true || typeof key !== 'string' || !key.trim()) {
+          out.textContent = r.status === 200 && r.json?.ok === false && typeof r.json.msg === 'string' && r.json.msg.trim()
+            ? r.json.msg : '暂时无法确认密钥核验结果，请稍后重试。';
+          return false;
+        }
+        concealProfileKey();
+        value.textContent = key;
+        button.textContent = '隐藏完整密钥';
+        const shown = { button, value, masked: lic.maskedKey || '—', timer: null };
+        profileKeyDisplay = shown;
+        shown.timer = setTimeout(() => { if (profileKeyDisplay === shown) concealProfileKey(); }, 60000);
+        toast('已显示完整密钥，60 秒后自动隐藏。', 'ok');
+      } }]);
+  };
+>>>>>>>> dcdd974 (Batch 23: make license disclosure, Apple login state and order reads truthful):server/webapp/app-f5bea380.js
 }
 
 /* ================= 我的（我的账户） ================= */
@@ -7435,7 +7494,7 @@ Views.profile = async function (view, param, seq) {
       <h4 class="subh">待领取的转赠</h4><div id="pf-transfers"><div class="skel sk-h40"></div></div></div>
     <div class="card"><h3>我的密钥（查询密钥）</h3><div class="tblwrap fit"><table>
       <tr><th>套餐</th><td>${esc(lic.planName || '尚未激活')}</td></tr>
-      <tr><th>密钥</th><td><span id="pf-masked">${esc(lic.maskedKey || '—')}</span> <a class="text-brand fw-600 cursor-pointer" id="pf-reveal">查看完整密钥（输密码核验）</a></td></tr>
+      <tr><th>密钥</th><td><span id="pf-masked" style="overflow-wrap:anywhere">${esc(lic.maskedKey || '—')}</span> <button type="button" class="btn sm ghost" id="pf-reveal" aria-controls="pf-masked">${esc(PROFILE_REVEAL_LABEL)}</button></td></tr>
       <tr><th>状态</th><td><span class="pill ${licStatusCls}"><span class="${licDotCls}"></span>${esc(lic.displayStatus || '—')}</span>${lic.remainText ? ' · ' + esc(lic.remainText) : ''}</td></tr>
       <tr><th>有效期</th><td>${licExpiryMs ? esc(fmtDate(licExpiryMs)) + '（CST）' : '—'}</td></tr>
       <tr><th>设备名额</th><td data-slot-text>电脑 ${licPc} / ${licPcMax} · 手机 ${licMo} / ${licMoMax}</td></tr>
@@ -7469,6 +7528,7 @@ Views.profile = async function (view, param, seq) {
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
     <div class="card" id="pf-lea"><h3>本机助手（API 密钥）</h3><div id="pf-lea-body"><div class="skel sk-h40"></div></div></div>`;
+  wireProfileKey(view, lic, seq);
   mountProfileActivity(view);
   const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const panel = $('#pfEditorPanel', view); if (!panel) return; panel.hidden = !panel.hidden; pfEditBtn.setAttribute('aria-expanded', String(!panel.hidden)); pfEditBtn.textContent = panel.hidden ? '编辑资料' : '收起资料'; if (!panel.hidden) { const ni = $('#pfNick', view); if (ni) ni.focus(); } }; // IX-09 按需展开，收起不清空输入
   /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
@@ -7656,6 +7716,7 @@ Views.profile = async function (view, param, seq) {
         toast(r.json && r.json.ok ? '换绑申诉已提交，进度可在本页查看。' : ((r.json && r.json.msg) || '提交失败，请核对信息。'), r.json && r.json.ok ? 'ok' : 'err');
       } }]);
   };
+<<<<<<<< HEAD:server/webapp/app-2044c1dd.js
   $('#pf-reveal', view).onclick = () => {
     showModal('查看完整密钥', `<div class="field"><label>请输入账号密码核验</label><input id="rv-pw" type="password"></div><div id="rv-out"></div>`,
       [{ label: '取消' }, { label: '核验', primary: true, onClick: async () => {
@@ -7664,6 +7725,22 @@ Views.profile = async function (view, param, seq) {
         else toast((r.json && r.json.msg) || '核验失败。', 'err');
       } }]);
   };
+========
+  /* MOBILE-FIX 2026-11-14（F-01 P0）：#pfSec 8 行按行身份绑定，不用下标。
+     深色模式行是开关行（rowActHtml 的 div，无 data-action），完全排除在
+     操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
+     有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
+  const pfSecActions = {
+    'change-password': () => showModal('更改密码', '<p>当前暂无自助改密入口（软件端同样没有）。如需改密，请通过智能客服转人工，核验身份后由站长重置并把新密码发给您；重置后请立即登录确认。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
+    'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
+    'appeals': () => navigate('appeal'),
+    'feedback': () => navigate('forum'),
+    'check-update': async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
+    'logout': () => doLogout(),
+    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
+  };
+  $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
+>>>>>>>> dcdd974 (Batch 23: make license disclosure, Apple login state and order reads truthful):server/webapp/app-f5bea380.js
   /* C1：本机助手（API 密钥）卡。桌面端（window.qfLea 在）显示本机链接
    * 态＋一键链接／吊销；纯浏览器显示下载桌面助手＋本账号自助链接列表。
    * 链接流程：issue 票据 → 桥交 USH → USH 设备签名调 complete 换凭据

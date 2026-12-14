@@ -115,6 +115,9 @@ struct SectionScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 if section == .signIn {
                     brandHeading
+                    if let verified = account.account, !account.busy {
+                        SignInStatusCard(verified: verified)
+                    }
                     AccountPanel()
                 }
                 if section == .devices { DeviceEntitlementPanel() }
@@ -160,6 +163,31 @@ struct SectionScreen: View {
         .background(Color(white: colorScheme == .dark ? 0.64 : 0.92),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Keep the original sign-out control. A cached account alone is not evidence
+/// of a current login, and this note is not an automatic retry or a sign-out.
+private struct SignInStatusCard: View {
+    let verified: VerifiedAccount
+    @Environment(\.scenePhase) private var scene
+
+    var body: some View {
+        let now = Date()
+        let notice = SignInNotice(session: verified.session, at: now)
+        TimelineView(.explicit(scene == .active ? notice.redrawDates : [now])) { _ in
+            // Recompute on resume even if the scheduled redraw was missed.
+            let phase = SignInNotice(session: verified.session, at: Date()).phase
+            VStack(alignment: .leading, spacing: CGFloat(QFDesignTokens.sp2)) {
+                Label(phase.title, systemImage: phase.symbol).font(.headline)
+                Text(phase.guidance).font(.footnote).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .panelCard()
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("account.localSession")
+        }
     }
 }
 
