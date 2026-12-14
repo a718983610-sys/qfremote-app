@@ -287,7 +287,7 @@ function statusSummary(j) {
   if (v.displayStatus) parts.push('状态：' + v.displayStatus);
   if (v.keyExpiresMs) parts.push('到期：' + fmtDate(v.keyExpiresMs));
   else if (v.remainText) parts.push('有效期：' + v.remainText);
-  if (typeof v.webEnabled === 'boolean') parts.push('网页版：' + (v.webEnabled ? (v.webBy === 'trial' ? '已开通（试用期内）' : '已开通') : '未开通'));
+  if (typeof v.webEnabled === 'boolean') parts.push('网页版：' + (v.webEnabled === true && v.webBy !== 'trial' ? '已开通' : '未开通'));
   return parts.length ? parts.join(' · ') : '已查询到您的密钥状态。';
 }
 /* QFHooks — 晚绑定钩子（W-05 分层收敛）：早层（schema/runtime/ui）不得直接引用应用壳
