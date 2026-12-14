@@ -25,7 +25,8 @@ struct SystemIntegrationPanel: View {
     @State private var clipboardDraft = ""
 
     @State private var loading = false
-    @State private var busy = false
+    @State private var activity = TransferActivity()
+    private var busy: Bool { activity.busy }
     @State private var status = ""
     @State private var downloaded: [String: URL] = [:]
     @State private var pendingClipboard: PendingClipboard?
@@ -102,7 +103,7 @@ struct SystemIntegrationPanel: View {
             if let pickedURL {
                 Text("已选：\(pickedName)（\(Self.sizeText(pickedSize))）")
                     .fixedSize(horizontal: false, vertical: true)
-                Button(busy ? "发送中…" : "发送到所选设备") { Task { await sendPicked(pickedURL) } }
+                Button(activity.fileTitle(refreshing: loading)) { Task { await sendPicked(pickedURL) } }
                     .panelButtonStyle()
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty)
                 if targetNode.isEmpty {
@@ -155,7 +156,7 @@ struct SystemIntegrationPanel: View {
             TextField("要发送的文字", text: $clipboardDraft, axis: .vertical)
                 .lineLimit(2...5)
             PanelActions {
-                Button(busy ? "发送中…" : "发送文字到所选设备") { Task { await sendClipboard() } }
+                Button(activity.textTitle(refreshing: loading)) { Task { await sendClipboard() } }
                     .disabled(busy || loading || !loggedIn || targetNode.isEmpty
                               || clipboardDraft.isEmpty)
                 if !clipboardDraft.isEmpty {
@@ -260,9 +261,12 @@ struct SystemIntegrationPanel: View {
             PanelActions {
                 if item.isClipboard {
                     Button("拉取到本机剪贴板") { Task { await pullClipboard(item) } }
+                        .accessibilityLabel(Text("拉取到本机剪贴板：\(item.filename)"))
+                        .accessibilityHint(Text("先预览，确认后才会覆盖本机剪贴板。"))
                         .disabled(busy || loading || !loggedIn)
                 } else {
                     Button("下载到本机") { Task { await download(item) } }
+                        .accessibilityLabel(Text("下载到本机：\(item.filename)"))
                         .disabled(busy || loading || !loggedIn)
                 }
                 if let url = downloaded[item.id] {
@@ -279,6 +283,15 @@ struct SystemIntegrationPanel: View {
             }
             .font(.subheadline)
             .panelButtonStyle()
+            if let progress = activity.progress(for: item.id, refreshing: loading) {
+                ProgressView {
+                    Text(progress)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityLabel(Text("\(item.filename)：\(progress)"))
+                .accessibilityIdentifier("files.inbox.progress")
+            }
         }
         .panelCard()
     }
@@ -375,10 +388,15 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func sendPicked(_ url: URL) async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
+<<<<<<< HEAD
         let target = targetNode
         let name = pickedName
         busy = true
         defer { busy = false }
+=======
+        guard activity.begin(.sendFile) else { return }
+        defer { activity.finish() }
+>>>>>>> 9b3600d (Batch 21: tie copy feedback, Apple file actions and invitation eligibility to real state)
         do {
             let data = try await Task.detached(priority: .userInitiated) {
                 try Data(contentsOf: url)
@@ -402,8 +420,8 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func sendClipboard() async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
-        busy = true
-        defer { busy = false }
+        guard activity.begin(.sendText) else { return }
+        defer { activity.finish() }
         do {
             let target = targetNode
             _ = try await api.sendClipboardText(cookie: cookie, text: clipboardDraft,
@@ -420,8 +438,8 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func download(_ item: TransferFileItem) async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
-        busy = true
-        defer { busy = false }
+        guard activity.begin(.download(item.id)) else { return }
+        defer { activity.finish() }
         do {
             let data = try await api.download(cookie: cookie, id: item.id)
             guard item.size == Int64(data.count) else { throw TransferAPIError.invalidResponse }
@@ -446,8 +464,8 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func pullClipboard(_ item: TransferFileItem) async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
-        busy = true
-        defer { busy = false }
+        guard activity.begin(.previewText(item.id)) else { return }
+        defer { activity.finish() }
         do {
             let data = try await api.download(cookie: cookie, id: item.id)
             guard item.size == Int64(data.count) else { throw TransferAPIError.invalidResponse }
@@ -468,8 +486,8 @@ struct SystemIntegrationPanel: View {
     @MainActor
     private func ack(itemID: String) async {
         guard let cookie = cookie() else { status = "登录已过期，请重新登录后再试。"; return }
-        busy = true
-        defer { busy = false }
+        guard activity.begin(.confirmSave(itemID)) else { return }
+        defer { activity.finish() }
         do {
             _ = try await api.ack(cookie: cookie, id: itemID)
             downloaded[itemID] = nil

@@ -807,18 +807,60 @@ QFComponents.register('app-shell', {
       if (el.tagName === 'A' && !el.getAttribute('href')) el.setAttribute('href', '#' + r);
     });
   }
-  function copyLink() {
-    var url = cleanUrl();
-    function fallback() {
-      var layer = showModal('复制页面链接',
-        '<p>请选择下方链接并复制：</p><div class="field"><input class="route-copy-input" aria-label="当前页面链接" readonly></div>',
-        [{ label: '完成' }]);
-      var input = layer.mask.querySelector('input');
-      input.value = url; input.select();
+  var copyAttempt = null, copyManualLayer = null;
+  function copyContextCurrent(attempt) {
+    var shell = document.getElementById('shellRoot');
+    return shell && !shell.hidden && attempt.button.isConnected && S.auth === 'in'
+      && attempt.generation === S.sessGen && attempt.hash === location.hash;
+  }
+  function releaseCopy(attempt) {
+    if (copyAttempt !== attempt) return false;
+    clearTimeout(attempt.timer);
+    attempt.button.removeAttribute('aria-busy');
+    copyAttempt = null;
+    return true;
+  }
+  function resetCopyLink() {
+    if (copyAttempt) releaseCopy(copyAttempt);
+    if (copyManualLayer) {
+      copyManualLayer.close(); // 仅关闭本次复制的手动层，不影响别的弹窗。
+      copyManualLayer = null;
     }
-    if (navigator.clipboard && navigator.clipboard.writeText)
-      navigator.clipboard.writeText(url).then(function () {}, fallback);
-    else fallback();
+  }
+  window.addEventListener('hashchange', resetCopyLink);
+  window.addEventListener('popstate', resetCopyLink);
+  function copyLink(event) {
+    var button = event?.currentTarget || document.getElementById('copyRouteLink');
+    if (!button) return;
+    var attempt = { button: button, url: cleanUrl(), generation: S.sessGen, hash: location.hash, timer: null };
+    if (!copyContextCurrent(attempt) || drawerOpen || _modalStack.length) return;
+    if (copyAttempt) {
+      if (copyContextCurrent(copyAttempt)) return;
+      releaseCopy(copyAttempt);
+    }
+    copyAttempt = attempt;
+    attempt.button.setAttribute('aria-busy', 'true');
+    function finish(ok) {
+      if (!releaseCopy(attempt) || !copyContextCurrent(attempt) || drawerOpen || _modalStack.length) return;
+      if (ok) { toast('页面链接已复制。', 'ok'); return; }
+      copyManualLayer = showModal('复制页面链接',
+        '<p>浏览器未确认复制。请选择下方链接并手动复制：</p><div class="field"><input class="route-copy-input" aria-label="当前页面链接" readonly></div>',
+        [{ label: '完成' }]);
+      var input = copyManualLayer.mask.querySelector('input');
+      input.value = attempt.url; input.select();
+    }
+    try {
+      if (typeof navigator.clipboard?.writeText === 'function') {
+        var result = navigator.clipboard.writeText(attempt.url);
+        if (typeof result?.then === 'function') {
+          // 浏览器权限对话框可能久不返回；只结束页面等待，不声称取消系统写入。
+          attempt.timer = setTimeout(function () { finish(false); }, 5000);
+          result.then(function () { finish(true); }, function () { finish(false); });
+          return;
+        }
+      }
+    } catch (_) { /* 含同步拒绝，走同一手动入口。 */ }
+    finish(false);
   }
   function wireCopy() {
     var top = document.querySelector('#shellRoot .top');
