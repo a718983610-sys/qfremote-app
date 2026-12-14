@@ -60,6 +60,48 @@ class LockDevice {
       );
 }
 
+/// Read-only evidence about completeness, separate from each device's state.
+class LockDeviceSnapshot {
+  final List<LockDevice> devices;
+  final bool? partial;
+  final int? pending;
+  final bool _hasUnreadableRows;
+
+  const LockDeviceSnapshot._(
+    this.devices,
+    this.partial,
+    this.pending, {
+    bool hasUnreadableRows = false,
+  }) : _hasUnreadableRows = hasUnreadableRows;
+
+  bool get isComplete =>
+      partial == false && pending == 0 && !_hasUnreadableRows;
+
+  int? get knownPendingCount =>
+      partial == true && (pending ?? 0) > 0 ? pending : null;
+
+  factory LockDeviceSnapshot.fromJson(Map<String, dynamic> json) {
+    final rows = json['devices'];
+    if (rows is! List) {
+      throw const LockException('隐私锁服务返回异常，请稍后重试。');
+    }
+    final devices = <LockDevice>[];
+    for (final row in rows) {
+      if (row is! Map<String, dynamic>) continue;
+      final device = LockDevice.fromJson(row);
+      if (device.id.trim().isNotEmpty) devices.add(device);
+    }
+    final partial = json['partial'];
+    final pending = json['pending'];
+    return LockDeviceSnapshot._(
+      List<LockDevice>.unmodifiable(devices),
+      partial is bool ? partial : null,
+      pending is int && pending >= 0 ? pending : null,
+      hasUnreadableRows: devices.length != rows.length,
+    );
+  }
+}
+
 class LockException implements Exception {
   final String message;
   final bool needLogin;
@@ -104,13 +146,17 @@ class LockClient {
   // ---- 对外接口 ----
   Future<List<LockDevice>> listDevices() async {
     if (mock) return List<LockDevice>.unmodifiable(_mockDevices);
-    final json = await _request('GET', '/devices');
-    final list = json['devices'];
-    if (list is! List) throw const LockException('隐私锁服务返回异常，请稍后重试。');
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map(LockDevice.fromJson)
-        .toList();
+    return (await listDeviceSnapshot()).devices;
+  }
+
+  Future<LockDeviceSnapshot> listDeviceSnapshot({bool force = false}) async {
+    if (mock) {
+      return LockDeviceSnapshot._(
+        List<LockDevice>.unmodifiable(await listDevices()), false, 0,
+      );
+    }
+    final path = force ? '/devices?force=1' : '/devices';
+    return LockDeviceSnapshot.fromJson(await _request('GET', path));
   }
 
   Future<void> enable(String id, String password) async {
