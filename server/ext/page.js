@@ -54,9 +54,15 @@ h1{font-size:21px;color:#111113;margin:6px 2px 2px}
 .topbar .ttl{font-size:15px;font-weight:700;color:#111113}
 .topbar .sp{flex:1}
 a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.skip-view{position:fixed;left:12px;top:8px;transform:translateY(-150%);z-index:70}
+.skip-view:focus{transform:none;outline:2px solid #111113;outline-offset:2px}
+html{scroll-padding-bottom:12px}
+.view h2[tabindex="-1"]:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:3px}
 .adminnav{padding:8px 0 4px}
+.adminnav a:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+.adminnav a[aria-current]{text-decoration:underline;text-underline-offset:3px}
 .adminnav .nrow{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
-.adminnav a{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:1px solid #E4E4E7;background:#fff;color:#111113;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 13px;text-decoration:none}
+.adminnav a{flex:0 0 auto;max-width:100%;min-width:0;overflow-wrap:anywhere;display:inline-flex;align-items:center;gap:6px;border:1px solid #E4E4E7;background:#fff;color:#111113;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 13px;text-decoration:none}
 .adminnav a.on{background:#111113;color:#fff}
 .adminnav .cnt{min-width:20px;text-align:center;font-size:11.5px;line-height:1.6;border-radius:10px;padding:0 6px;background:#DC2626;color:#fff}
 .adminnav a.on .cnt{background:#fff;color:#DC2626}
@@ -69,9 +75,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 </style>
 </head>
 <body>
+<button type="button" class="btn skip-view" id="skipView">跳到当前内容</button>
 <div class="stickyhead"><div class="in">
   <div class="topbar"><a class="btn ghost" id="btnAdminBack" href="/">← 返回</a><span class="ttl">站长管理</span><span class="sp"></span><button class="btn ghost" id="btnExtLogout" type="button">退出站长管理</button></div>
-  <nav class="adminnav"><div class="nrow">
+  <nav class="adminnav" aria-label="站长管理"><div class="nrow">
     <a href="#users" data-nav="users">账号列表</a>
     <a href="#license" data-nav="license">密钥发放</a>
     <a href="#genkey" data-nav="genkey">生成密钥（不绑账号）</a>
@@ -988,6 +995,50 @@ loadPayOrders();
 loadAssistantApi();
 loadGrowthAdmin();
 
+/* 只滚动横向菜单：待办数字迟到、窗口变窄或历史恢复时，不打断正文阅读。
+   在菜单内逐项 Tab 时优先显示焦点，不把人拉回已选项。 */
+function revealNav(link){
+  if (!link) return;
+  var row = link.parentElement, box = row.getBoundingClientRect(), item = link.getBoundingClientRect();
+  if (item.left < box.left) row.scrollLeft += item.left - box.left;
+  else if (item.right > box.right) row.scrollLeft += item.right - box.right;
+}
+var navRow = document.querySelector('.adminnav .nrow');
+function fitNav(){
+  revealNav(navRow.contains(document.activeElement) ? document.activeElement : navRow.querySelector('a.on'));
+}
+navRow.addEventListener('focusin', fitNav);
+window.addEventListener('pageshow', fitNav);
+window.addEventListener('resize', fitNav);
+if (window.ResizeObserver) {
+  var navSize = new ResizeObserver(fitNav);
+  navSize.observe(navRow);
+  for (var n = 0; n < navRow.children.length; n++) navSize.observe(navRow.children[n]);
+}
+
+var viewScroll, focusedRoute;
+function goToContent(focus){
+  clearTimeout(viewScroll);
+  var h = location.hash.slice(1), section = document.querySelector('.view.on');
+  if (!section) return;
+  var view = section.getAttribute('data-view'), heading;
+  if (h === 'devices' || h === 'lic-devices') heading = $('lic-devices-h');
+  else if (h === 'genkey') heading = $('genkey-card').querySelector('h2');
+  else if (h === 'create') heading = $('create-card').querySelector('h2');
+  else if (h === 'appeals-done') heading = $('appeals-done').previousElementSibling;
+  else if (view === 'users' || view === 'orders') heading = $(view === 'users' ? 'users' : 'payOrders').parentElement.querySelector('h2');
+  else heading = section.querySelector('h2');
+  if (!heading || !section.contains(heading)) return;
+  heading.style.scrollMarginTop = document.querySelector('.stickyhead').offsetHeight + 12 + 'px';
+  if (focus) {
+    focusedRoute = h;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+  heading.scrollIntoView({block:'start'});
+}
+$('skipView').onclick = function(){ goToContent(true); };
+
 /* 分视图路由（站长 2026-10-26 13:25 令：功能拆开，一个页面只放一个功能）：
    hash 决定当前视图，刷新与直达都落在本视图；兼容旧锚点——控制台内嵌站长页
    跳转所用的 #users / #lic-user / #lic-overview / #payOrders / #appeals 在此映射。 */
@@ -998,15 +1049,20 @@ function applyView(){
   var secs = document.querySelectorAll('.view');
   for (var i = 0; i < secs.length; i++) secs[i].className = 'view' + (secs[i].getAttribute('data-view') === v ? ' on' : '');
   var links = document.querySelectorAll('.adminnav a[data-nav]');
-  var primary = null, k;
-  for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === h) primary = links[k];
+  var primary = null, k, key = h === 'lic-devices' ? 'devices' : h;
+  for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === key) primary = links[k];
   if (!primary) for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === v) primary = links[k];
   for (k = 0; k < links.length; k++) links[k].className = (links[k] === primary ? 'on' : '');
   if (v === 'license' || v === 'bans') resetFolds();
-  setTimeout(function(){
-    if (v === 'bans' && (h === 'devices' || h === 'lic-devices')) { var dh = $('lic-devices-h'); if (dh) dh.scrollIntoView({ block: 'start' }); }
-    else if (v === 'license' && h === 'genkey') { var gh = $('genkey-card'); if (gh) gh.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); }
-    else if (v === 'users' && h === 'create') { var ch = $('create-card'); if (ch) ch.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); }
+  for (k = 0; k < links.length; k++) {
+    if (links[k] === primary) links[k].setAttribute('aria-current','page');
+    else links[k].removeAttribute('aria-current');
+  }
+  revealNav(primary);
+  clearTimeout(viewScroll);
+  viewScroll = setTimeout(function(){
+    if (focusedRoute === h && document.querySelector('.view.on h2[tabindex="-1"]:focus')) return;
+    if (h === 'devices' || h === 'lic-devices' || h === 'genkey' || h === 'create' || h === 'appeals-done') goToContent(false);
     else window.scrollTo(0, 0);
   }, 0);
 }
@@ -1033,6 +1089,7 @@ for (var ni = 0; ni < navAs.length; ni++) navAs[ni].addEventListener('click', fu
     catch (err) { try { location.hash = '#' + nv; } catch (err2) {} }
   }
   applyView();
+  if (e.detail === 0) goToContent(true);
 });
 window.addEventListener('hashchange', applyView);
 applyView();
