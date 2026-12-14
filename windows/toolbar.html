@@ -453,7 +453,14 @@
   });
   pdetail.addEventListener('click', hideProbeDetail);
   probeBtn.addEventListener('blur', hideProbeDetail);
-  probeBtn.addEventListener('keydown', e => { if (e.key === 'Escape') hideProbeDetail(); });
+  // 一次 Esc 只退一层。保留探活按钮焦点和工具栏固定状态，松开后再按才收起整栏。
+  probeBtn.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!e.repeat && !pdetail.classList.contains('show')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) hideProbeDetail();
+  });
   // 两份异步启动快照只用于首屏回填，不能覆盖已收到的实时探活。
   // 检测中会复用上次完成时间，同一时刻优先保留已经开始的新一轮检测。
   let hasLiveProbe = false;

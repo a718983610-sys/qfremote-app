@@ -215,13 +215,24 @@ function createTransferCore(deps) {
 
   function listAudit(username, limit) {
     const out = [];
-    try {
-      const raw = fs.readFileSync(auditFile, 'utf8');
-      for (const line of raw.split('\n')) {
-        if (!line.trim()) continue;
-        try { const e = JSON.parse(line); if (e && e.username === username) out.push(e); } catch (ignored) {}
+    let raw;
+    try { raw = fs.readFileSync(auditFile, 'utf8'); }
+    catch (e) {
+      // A new ledger can be absent. A missing data directory is not a new ledger.
+      if (e && e.code === 'ENOENT' && fs.statSync(dir, { throwIfNoEntry:false })?.isDirectory()) return out;
+      log({ ev: 'transfer-audit-read-error', code: e?.code || 'READ_ERROR' });
+      throw e;
+    }
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue;
+      let entry;
+      try { entry = JSON.parse(line); } catch (e) { /* checked below */ }
+      if (!entry || typeof entry.username !== 'string' || !entry.username.trim()) {
+        log({ ev: 'transfer-audit-read-error', code: 'INVALID_RECORD' });
+        throw new Error('Invalid transfer audit record');
       }
-    } catch (e) { if (e && e.code !== 'ENOENT') log({ ev: 'transfer-audit-read-error', err: String(e && e.message || e) }); }
+      if (entry.username === username) out.push(entry);
+    }
     return out.slice(-(Math.max(1, Math.min(200, Number(limit) || 50))));
   }
 

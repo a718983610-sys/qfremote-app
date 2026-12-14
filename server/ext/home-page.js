@@ -218,10 +218,27 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .skl{color:var(--qf-text-faint)}
 .noresult{display:none;font-size:14px;color:var(--qf-text-secondary);padding:10px 2px}
 @media (max-width:1020px){.grid3{grid-template-columns:1fr 1fr}.brandcard{grid-column:1/-1}}
+.drawer-close,.drawer-shade,.drawer-empty{display:none}
+.side .nav{min-height:44px;overflow-wrap:anywhere}
+.side .nav span{min-width:0}
+#qfSide button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:720px) and (prefers-reduced-motion:no-preference){
+  .side.open{transition:transform 180ms ease-out}
+}
 @media (max-width:720px){
-  .side{position:fixed;left:0;top:0;transform:translateX(-105%);transition:transform .2s}
-  .side.open{transform:none;box-shadow:0 24px 60px rgba(0,0,0,.35)}
-  .burger{display:inline-flex;align-items:center;justify-content:center}
+  html.drawer-open,html.drawer-open body{overflow:hidden;overscroll-behavior:none}
+  .drawer-shade:not([hidden]){display:block;position:fixed;inset:0;background:rgba(0,0,0,.44);z-index:55;touch-action:none}
+  .side{position:fixed;left:0;top:0;width:min(304px,calc(100vw - 44px));height:100dvh;max-height:100vh;
+    padding:0 14px max(18px,env(safe-area-inset-bottom));background:var(--qf-sidebar);border-radius:0 18px 18px 0;
+    visibility:hidden;pointer-events:none;transform:translateX(-105%);overscroll-behavior:contain;scroll-padding:86px 0 14px}
+  .side.open{visibility:visible;pointer-events:auto;transform:none;box-shadow:0 18px 54px rgba(0,0,0,.32)}
+  .side>*{flex-shrink:0}
+  .side-head{display:flex;align-items:center;gap:6px;padding:calc(12px + env(safe-area-inset-top)) 0 12px;position:sticky;top:0;background:var(--qf-sidebar);z-index:1}
+  .side-head .brand{min-width:0;overflow-wrap:anywhere;padding:0 0 0 6px}
+  .drawer-close,.burger{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 44px}
+  .drawer-close{margin-left:auto;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;border:0}
+  .drawer-close:hover{background:rgba(255,255,255,.18)}
+  .drawer-empty:not([hidden]){display:block;line-height:1.6;margin:0 10px 12px;color:#D4D4D8}
   .main{padding:14px 14px 26px}
   .grid2,.grid3{grid-template-columns:1fr}
   .bname{font-size:22px}
@@ -255,21 +272,26 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 </head>
 <body>
 <div class="app">
-  <aside class="side" id="qfSide" aria-label="主导航">
+  <div id="drawerShade" class="drawer-shade" aria-hidden="true" hidden></div>
+  <div class="side" id="qfSide" role="complementary" aria-label="主导航">
+    <div class="side-head">
     <div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><rect x="0" y="0" width="240" height="240" rx="56" fill="#FFFFFF"/><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#000000" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#000000"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>
-    <nav class="navs" id="navMain"></nav>
+      <button id="drawerClose" class="drawer-close" type="button" aria-label="关闭导航"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <p id="drawerEmpty" class="drawer-empty" role="status" hidden>没有匹配的导航项。关闭导航后可调整搜索内容。</p>
+    <nav class="navs" id="navMain" aria-label="主要功能"></nav>
     <div class="side-div"></div>
     <div class="side-group">账户功能</div>
-    <nav class="navs" id="navAcct"></nav>
+    <nav class="navs" id="navAcct" aria-label="账户功能"></nav>
     <div class="side-div"></div>
     <div class="side-group">系统</div>
-    <nav class="navs" id="navSys"></nav>
+    <nav class="navs" id="navSys" aria-label="系统"></nav>
     <div class="side-foot"><span class="hand">安全 · 便捷 · 远程连接</span></div>
-  </aside>
+  </div>
 
   <main class="main" id="top">
     <div class="topbar">
-      <button class="burger" id="burger" type="button" aria-label="打开导航">☰</button>
+      <button class="burger" id="burger" type="button" aria-label="打开导航" aria-controls="qfSide" aria-haspopup="dialog" aria-expanded="false"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="qfSearch" type="search" placeholder="搜索功能或关键词…" aria-label="搜索功能或关键词"></label>
       <div class="top-r"><span class="online" id="homeSync" role="status"><i></i><span id="syncText">同步中</span></span><span class="uchip"><span class="uava" id="chipAva">?</span><span id="chipName">…</span></span></div>
     </div>
@@ -459,18 +481,75 @@ function navHtml(list){ return list.map(function(n){ return '<button class="nav'
 $('navMain').innerHTML=navHtml(NAV_MAIN);
 $('navAcct').innerHTML=NAV_ACCT.map(function(n){ return '<button class="nav'+(n[2]==='nav-danger'?' nav-danger':'')+'" type="button" data-nav="console" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
 $('navSys').innerHTML=NAV_SYS.map(function(n){ return '<button class="nav" type="button" data-nav="'+n[2]+'" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
+// Share one navigation tree with the desktop sidebar. Only its mobile
+// presentation is modal; filtering never makes the close button disappear.
+var side=$('qfSide'), burger=$('burger'), dismiss=$('drawerClose'), shade=$('drawerShade');
+var narrow=matchMedia('(max-width:720px)'), panelFromDrawer=false, dialogFromDrawer=false;
+function visibleDestinations(){
+  return Array.from(side.querySelectorAll('[data-nav]:not(:disabled)')).filter(function(b){ return b.getClientRects().length; });
+}
+function drawer(open,restore){
+  var wasOpen=side.classList.contains('open'), inside=side.contains(document.activeElement);
+  open=!!open && narrow.matches;
+  burger.setAttribute('aria-expanded',String(open));
+  if(!open){
+    $('top').removeAttribute('inert');
+    $('top').removeAttribute('aria-hidden');
+    if(restore && narrow.matches && (inside || wasOpen)) burger.focus({preventScroll:true});
+  }
+  document.documentElement.classList.toggle('drawer-open',open);
+  side.classList.toggle('open',open);
+  shade.hidden=!open;
+  side.setAttribute('role',open?'dialog':'complementary');
+  if(open) side.setAttribute('aria-modal','true'); else side.removeAttribute('aria-modal');
+  if(narrow.matches && !open){
+    side.setAttribute('inert','');
+    side.setAttribute('aria-hidden','true');
+  } else {
+    side.removeAttribute('inert');
+    side.removeAttribute('aria-hidden');
+  }
+  if(open){
+    side.scrollTop=0;
+    $('drawerEmpty').hidden=visibleDestinations().length>0;
+    dismiss.focus({preventScroll:true});
+    $('top').setAttribute('inert','');
+    $('top').setAttribute('aria-hidden','true');
+  } else if(!narrow.matches && wasOpen && (document.activeElement===dismiss || document.activeElement===document.body)){
+    (visibleDestinations()[0] || $('qfSearch')).focus({preventScroll:true});
+  }
+  return wasOpen;
+}
+burger.addEventListener('click',function(){ drawer(true); });
+[dismiss,shade].forEach(function(el){ el.addEventListener('click',function(){ drawer(false,true); }); });
+side.addEventListener('keydown',function(e){
+  if(!side.classList.contains('open') || e.defaultPrevented || e.isComposing) return;
+  if(e.key==='Escape'){ e.preventDefault(); drawer(false,true); return; }
+  if(e.key!=='Tab') return;
+  var links=visibleDestinations(), last=links[links.length-1]||dismiss;
+  if((e.shiftKey && document.activeElement===dismiss) || (!e.shiftKey && document.activeElement===last)){
+    e.preventDefault();
+    (e.shiftKey?last:dismiss).focus();
+  }
+});
+function resetDrawer(){ drawer(false,true); }
+if(narrow.addEventListener) narrow.addEventListener('change',resetDrawer); else narrow.addListener(resetDrawer);
+window.addEventListener('pagehide',resetDrawer);
+window.addEventListener('pageshow',function(e){ if(e.persisted) resetDrawer(); });
+drawer(false);
 document.querySelectorAll('[data-nav]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-nav');
-  $('qfSide').classList.remove('open');
-  if(k==='home'){ window.scrollTo({top:0,behavior:'smooth'}); return; }
+  var fromDrawer=drawer(false,true);
+  if(k==='home'){ window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}); return; }
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
   if(k==='site'){ window.open('https://qfremote.top/','_blank','noopener'); return; }
   if(k==='update'){ checkUpdate(true); return; }
   if(k==='logout'){ doLogout(); return; }
+  panelFromDrawer=fromDrawer;
   openPanel(k);
+  if(fromDrawer) $('pBack').focus();
 });});
-$('burger').addEventListener('click',function(){ $('qfSide').classList.toggle('open'); });
 
 /* ----- 同框面板（好友/聊天/论坛/客服） ----- */
 var panelFrames={}, panelTab=null;
@@ -491,7 +570,11 @@ function setTab(t){
   Object.keys(panelFrames).forEach(function(k){ panelFrames[k].classList.toggle('on', k===t); });
 }
 document.querySelectorAll('#qfHomePanel .ptab').forEach(function(b){ b.addEventListener('click',function(){ setTab(b.getAttribute('data-t')); }); });
-$('pBack').addEventListener('click',function(){ $('qfHomePanel').classList.remove('on'); });
+$('pBack').addEventListener('click',function(){
+  $('qfHomePanel').classList.remove('on');
+  if(panelFromDrawer && narrow.matches) burger.focus({preventScroll:true});
+  panelFromDrawer=false;
+});
 
 /* ----- 对话框 ----- */
 var dialogTurn=0;
@@ -504,9 +587,17 @@ function showDialog(title, bodyHtml, btns){
     btn.addEventListener('click',function(){ closeDialog(); if(b.onClick) b.onClick(); });
     box.appendChild(btn);
   });
+  // A pending read may finish after the user has reopened the drawer.
+  dialogFromDrawer=side.classList.contains('open') || document.activeElement===burger;
+  if(dialogFromDrawer) drawer(false,true);
   $('qfMask').classList.add('on');
+  if(dialogFromDrawer){ $('dTitle').tabIndex=-1; $('dTitle').focus(); }
 }
-function closeDialog(){ $('qfMask').classList.remove('on'); }
+function closeDialog(){
+  $('qfMask').classList.remove('on');
+  if(dialogFromDrawer && narrow.matches) burger.focus({preventScroll:true});
+  dialogFromDrawer=false;
+}
 $('qfMask').addEventListener('click',function(e){ if(e.target===$('qfMask')) closeDialog(); });
 
 /* ----- 退出登录（同源级联子服务后回控制台退出，与控制台口径一致） ----- */

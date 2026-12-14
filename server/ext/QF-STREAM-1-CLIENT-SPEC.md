@@ -114,7 +114,7 @@ GET /license/api/files/{stagedId}/download
 
 ## 3. 审计记录语义
 
-- 查询：`GET /license/api/files/audit?limit=<1..200，默认 50>` → `{ ok:true, audit:[…] }`，只返回本人的记录，取最后 N 条、按追加时间正序返回（最旧在前；`transfer-core.js` listAudit 用 `out.slice(-N)`，不做倒序）。客户端如需倒序展示须自行反转。
+- 查询：`GET /license/api/files/audit?limit=<1..200，默认 50>` → `{ ok:true, audit:[…] }`，只返回本人的记录，取最后 N 条、按追加时间正序返回（最旧在前；`transfer-core.js` listAudit 用 `out.slice(-N)`，不做倒序）。客户端如需倒序展示须自行反转。 审计账本读失败或含不可识别记录时返回 HTTP 503 / `TRANSFER_AUDIT_UNAVAILABLE`，不得用空表或部分表代替；新账本尚未创建时仍返回空表。
 - 每条审计记录字段：`transferId`、`username`、`filename`、`size`、`sha256`、`fromNode`、`toNode`、`chunks`（＝`totalChunks`）、`result`、`startedAt`、`endedAt`，另加 `stagedId`（完成时）或 `reason`（失败时）。
 - `result` 三态：`completed`（commit 成功）/ `failed`（原因见 `reason`：`chunk-read-error` / `size-mismatch` / `sha-mismatch` / `stage-<code>` / `stale`）/ `cancelled`（主动取消）。
 - **exactly-once**：每次传输恰一条审计，以 `transferId` 去重，内存 Set＋启动时扫审计文件重建，跨重启也不重复；重复 commit、重复 cancel 都不产生第二条。
