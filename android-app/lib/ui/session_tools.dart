@@ -42,7 +42,7 @@ class QfSessionTools extends StatefulWidget {
   State<QfSessionTools> createState() => QfSessionToolsState();
 }
 
-enum _Panel { closed, tools, display, leave }
+enum _Panel { closed, tools, display, dock, leave }
 
 class QfSessionToolsState extends State<QfSessionTools> {
   static const _target = kMinInteractiveDimension;
@@ -94,7 +94,7 @@ class QfSessionToolsState extends State<QfSessionTools> {
 
   /// 系统返回只执行一个本地动作，永远不会直接结束已打开的会话。
   bool handleBack() {
-    if (_panel == _Panel.display) {
+    if (_panel == _Panel.display || _panel == _Panel.dock) {
       _show(_Panel.tools);
     } else if (_panel != _Panel.closed) {
       _show(_Panel.closed);
@@ -201,13 +201,15 @@ class QfSessionToolsState extends State<QfSessionTools> {
           shape: CircleBorder(side: BorderSide(color: p.lineStrong)),
           child: SizedBox.square(
             dimension: _target,
-            child: Semantics(
-              hint: '拖动可停靠在左侧或右侧',
-              child: IconButton(
-                tooltip: '会话工具',
-                focusNode: _trigger,
-                onPressed: () => _show(_Panel.tools),
-                icon: Icon(Icons.tune_rounded, color: p.textPrimary),
+            child: MergeSemantics(
+              child: Semantics(
+                hint: '可拖动停靠，也可打开后选择“移动工具球”',
+                child: IconButton(
+                  tooltip: '会话工具',
+                  focusNode: _trigger,
+                  onPressed: () => _show(_Panel.tools),
+                  icon: Icon(Icons.tune_rounded, color: p.textPrimary),
+                ),
               ),
             ),
           ),
@@ -220,11 +222,12 @@ class QfSessionToolsState extends State<QfSessionTools> {
     final p = widget.palette;
     final leaving = _panel == _Panel.leave;
     final display = _panel == _Panel.display;
-    final title = leaving
-        ? '退出当前会话？'
-        : display
-        ? '显示与输入状态'
-        : '会话工具';
+    final title = switch (_panel) {
+      _Panel.leave => '退出当前会话？',
+      _Panel.display => '显示与输入状态',
+      _Panel.dock => '工具球位置',
+      _ => '会话工具',
+    };
     void close() => _show(_Panel.closed);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): close},
@@ -270,12 +273,15 @@ class QfSessionToolsState extends State<QfSessionTools> {
                         ),
                       ],
                     ),
-                    if (display) ...[
-                      _DisplayDetails(
-                        readDisplay: widget.readDisplay!,
-                        keyboardUp: widget.onHideKeyboard != null,
-                        palette: p,
-                      ),
+                    if (display || _panel == _Panel.dock) ...[
+                      if (display)
+                        _DisplayDetails(
+                          readDisplay: widget.readDisplay!,
+                          keyboardUp: widget.onHideKeyboard != null,
+                          palette: p,
+                        )
+                      else
+                        LayoutBuilder(builder: _dockChoices),
                       _action(
                         Icons.arrow_back_rounded,
                         '返回工具',
@@ -324,6 +330,11 @@ class QfSessionToolsState extends State<QfSessionTools> {
                         () => _perform(widget.onSampling),
                       ),
                       _action(
+                        Icons.open_with_rounded,
+                        '移动工具球',
+                        () => _show(_Panel.dock),
+                      ),
+                      _action(
                         Icons.logout_rounded,
                         '退出会话',
                         () => _show(_Panel.leave),
@@ -348,16 +359,58 @@ class QfSessionToolsState extends State<QfSessionTools> {
     );
   }
 
+  // 无需拖动即可避开遮挡。这里只改变本机的相对停靠位，不在画布上接管手势。
+  Widget _dockChoices(BuildContext context, BoxConstraints box) {
+    final epoch = widget.displayEpoch;
+    Widget choice(bool right, double y, String label, IconData icon) {
+      final selected = right == _right && y == _fraction;
+      return _action(selected ? Icons.check_rounded : icon, label, () {
+        if (!context.mounted ||
+            !mounted ||
+            _panel != _Panel.dock ||
+            widget.displayEpoch != epoch) {
+          return;
+        }
+        _right = right;
+        _fraction = y;
+        _show(_Panel.closed);
+        if (!selected) widget.onDock(right, y);
+      }, selected: selected);
+    }
+
+    // 方向表示物理屏幕位置。大字或窄分屏下，整项换行而非缩小热区。
+    final textWidth =
+        MediaQuery.textScalerOf(context).scale(QfTextSize.body) * 2;
+    final minCell = textWidth + 22 + QfSpacing.md + 2 * QfSpacing.sm;
+    final width = box.maxWidth >= 2 * minCell ? box.maxWidth / 2 : box.maxWidth;
+    return Wrap(
+      textDirection: TextDirection.ltr,
+      children: [
+        for (final cell in [
+          choice(false, 0, '左上', Icons.north_west_rounded),
+          choice(true, 0, '右上', Icons.north_east_rounded),
+          choice(false, .5, '左中', Icons.west_rounded),
+          choice(true, .5, '右中', Icons.east_rounded),
+          choice(false, 1, '左下', Icons.south_west_rounded),
+          choice(true, 1, '右下', Icons.south_east_rounded),
+        ])
+          SizedBox(width: width, child: cell),
+      ],
+    );
+  }
+
   Widget _action(
     IconData icon,
     String label,
     VoidCallback press, {
     bool danger = false,
+    bool? selected,
   }) {
     final p = widget.palette;
     final color = danger ? p.danger : p.textPrimary;
     return Semantics(
       button: true,
+      selected: selected,
       child: InkWell(
         onTap: press,
         borderRadius: BorderRadius.circular(QfRadius.md),

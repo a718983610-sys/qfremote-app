@@ -125,7 +125,6 @@ async function api(path, opts) {
     if (ctl) { init.signal = ctl.signal; timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, timeoutMs); }
     try {
       const r = await fetch(path, init);
-      try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(r.status); } catch (e) {}   // WEB244 e5d8f54 V02 真实请求结果驱动服务状态
       const text = await r.text();
       let json = null; try { json = JSON.parse(text); } catch (e) { /* 非 JSON 响应按文本处理 */ }
       return { status: r.status, ok: r.ok, json, text };
@@ -136,7 +135,6 @@ async function api(path, opts) {
       if (timer) clearTimeout(timer);
     }
   }
-  try { if (QFHooks.noteSvcResult) QFHooks.noteSvcResult(0); } catch (e) {}   // V02 请求失败
   return { status: 0, ok: false, json: null, text: '', networkError: lastErr, timeout: !!(lastErr && lastErr.message === 'timeout') };
 }
 /* UX-KA 错误恢复文案分类（移植自 2.4.4 d7432ba）：先分清「怎么恢复」再给文案。
@@ -676,9 +674,10 @@ const QF_I18N_ZH = {
   'account.banTitle': '账号已被封禁',
   'account.banPermanent': '您的账号已被永久封禁，当前无法使用本控制台的各项功能。',
   'account.banGeneric': '您的账号当前处于封禁状态，暂时无法使用本控制台的各项功能。',
-  'service.ok': '服务正常',
+  'service.ok': '接口探活通过',
+  'service.scope': '仅检查本控制台接口连通性，不代表全部业务正常。',
   'service.unknown': '服务状态未知',
-  'service.bad': '服务异常',
+  'service.bad': '接口探活未通过',
   'service.offline': '网络已断开',
   'modal.dismiss': '知道了',
   'modal.failure': '操作未完成，请核对后重试。',

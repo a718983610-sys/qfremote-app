@@ -46,23 +46,71 @@ function toast(msg, type) {
   box.appendChild(t);
   scheduleToast(t, kind);
 }
-/* WEB244 e5d8f54 V02 服务状态：只认真实请求/探活结果，不把 navigator.onLine 当服务健康。
-   unknown=尚未验证 / ok=最近请求到达服务 / bad=5xx 或请求失败 / offline=浏览器离线。
-   3.0 另有 index.html /health 探活同口径绘制；api() 经 QFHooks.noteSvcResult 回报。 */
-let svcStateKind = 'unknown';
-function paintSvcState() {
-  const el = $('#svcState'); if (!el) return;
-  const map = { ok: [t('service.ok'), ''], unknown: [t('service.unknown'), ' unknown'], bad: [t('service.bad'), ' bad'], offline: [t('service.offline'), ' bad'] };
-  const m = map[svcStateKind] || map.unknown;
-  el.className = 'online' + m[1];
-  el.setAttribute('aria-label', m[0]);
-  el.innerHTML = '<i></i>' + m[0];
-}
-function noteSvcResult(status) {
-  if (!navigator.onLine) svcStateKind = 'offline';
-  else if (!status || status >= 500) svcStateKind = 'bad';
-  else svcStateKind = 'ok';   // 含 4xx：服务可达，只是业务拒绝
-  paintSvcState();
+/* 只让同源 /health 的真回执更新顶栏。业务请求失败/成功不代表整体健康。 */
+function initServiceProbe() {
+  const el = $('#svcState');
+  if (!el || typeof fetch !== 'function') return;
+  let active = null, failures = 0, lastAt = null, expiry = null, kind = 'unknown';
+  const map = { ok: ['service.ok', ''], unknown: ['service.unknown', ' unknown'],
+    bad: ['service.bad', ' bad'], offline: ['service.offline', ' bad'] };
+  const paint = next => {
+    kind = next;
+    const [key, css] = map[kind];
+    const label = t(key);
+    el.className = 'online' + css;
+    if (el.getAttribute('aria-label') !== label) {
+      el.setAttribute('aria-label', label);
+      el.replaceChildren(document.createElement('i'), document.createTextNode(label));
+    }
+    el.title = t('service.scope');
+  };
+  const cancel = () => {
+    if (!active) return;
+    const old = active;
+    active = null;
+    clearTimeout(old.timer);
+    old.controller?.abort();
+  };
+  const offline = () => {
+    cancel(); clearTimeout(expiry);
+    failures = 0; lastAt = null;
+    paint('offline');
+  };
+  const probe = () => {
+    if (!navigator.onLine) { offline(); return; }
+    if (active) return;
+    const attempt = { controller: typeof AbortController === 'function' ? new AbortController() : null, timer: null };
+    active = attempt;
+    const finish = (ok, timedOut = false) => {
+      if (active !== attempt) return;
+      active = null;
+      clearTimeout(attempt.timer); clearTimeout(expiry);
+      if (timedOut) attempt.controller?.abort();
+      if (!navigator.onLine) { offline(); return; }
+      lastAt = Date.now();
+      failures = ok ? 0 : failures + 1;
+      paint(ok ? 'ok' : (failures >= 2 ? 'bad' : 'unknown'));
+      expiry = setTimeout(() => { if (navigator.onLine) paint('unknown'); }, 120000);
+    };
+    // Keep the deadline until the body has been verified, not just the headers.
+    attempt.timer = setTimeout(() => finish(false, true), 5000);
+    fetch('/health', { cache:'no-store', credentials:'omit', signal:attempt.controller?.signal })
+      .then(r => r.status === 200 ? r.json() : null)
+      .then(j => finish(j?.ok === true), () => finish(false));
+  };
+  window.addEventListener('offline', offline);
+  window.addEventListener('online', () => {
+    cancel(); clearTimeout(expiry);
+    failures = 0; lastAt = null;
+    paint('unknown'); probe();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!navigator.onLine) { offline(); return; }
+    if (lastAt === null || Date.now() - lastAt >= 120000) { paint('unknown'); probe(); }
+  });
+  paint(navigator.onLine ? 'unknown' : 'offline');
+  probe(); setInterval(probe, 60000);
 }
 /* ---------------- 弹窗层（z=90000，低于提示层） ---------------- */
 /* WEB244 e5d8f54 M01/M02 统一对话框控制器：实例栈、dialog 语义、焦点进入/陷阱/恢复；

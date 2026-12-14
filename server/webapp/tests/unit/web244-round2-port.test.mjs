@@ -79,8 +79,9 @@ test('WR02/WR03/WR05/WR06/WR07/WR08/WR09 markers', () => {
   assert.match(ui, /WR02 本次实例引用/);
   assert.match(app, /inst\.mask\.addEventListener\('click', \(\) => inst\.close\(\)\)/);
   assert.match(ui, /WR03 关闭前保存焦点归属/);
-  assert.match(index, /failStreak >= 2/);
-  assert.match(index, /接口连通性（非全部业务服务）/);
+  assert.match(ui, /failures >= 2/);
+  assert.match(ui, /t\('service.scope'\)/);
+  assert.doesNotMatch(index, /fetch\('\/health'/);
   assert.match(app, /forumBoard = 'announcements'/);
   assert.match(app, /data-devheadstate/);
   assert.match(app, /id="devRefresh"/);
