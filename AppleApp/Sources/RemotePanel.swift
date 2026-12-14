@@ -324,14 +324,9 @@ private struct RemoteSelection: Identifiable {
             .accessibilityHint("隐藏工具栏。点右上角按钮可退出全屏。")
             .accessibilityIdentifier("remote.enterImmersive")
         }
-<<<<<<< HEAD
         Button { close() } label: {
-            Label("断开并返回", systemImage: "xmark.circle")
-=======
-        Button { dismiss() } label: {
             Label(display.phase.exitTitle, systemImage: "xmark.circle")
                 .fixedSize(horizontal: false, vertical: true)
->>>>>>> 293a706 (Batch 31: clarify account entry points and remote session status)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
