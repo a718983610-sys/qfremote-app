@@ -20,7 +20,7 @@
  *      measure() 返回 null、不上报——不伪造 RTT/丢包/抖动
  *      （qf-quality.js 文件头口径）。注：这是壳到自家源的 HTTP
  *      往返测量，不是观看端下行丢包的媒体层统计；媒体层统计
- *      （WebRTC getStats）未实现，探针值只作弱网趋势信号。
+ *      （WebRTC getStats）未实现，HTTP 样本只作本地源站诊断，不上报画质策略。
  *   3. 录像埋点：start() 调 recording.start（策略 off 时服务端
  *      返回 POLICY_OFF，记日志、不发事件，UI 口径见
  *      qf-recording.js）；reportKey() 上报按键事件——单字符可打印
@@ -31,6 +31,7 @@
  *      不伪造事件。end 由 qf-protocol.unbindSession 既有路径做。
  */
 
+const { HTTP_ORIGIN_OBSERVATION } = require('./qf-quality');
 const PROBE_SAMPLE_INTERVAL_MS = 2000;
 const PROBE_WINDOW = 60;
 
@@ -100,6 +101,7 @@ function createSessionWiring(opts) {
     let jitterSum = 0;
     for (let i = 1; i < oks.length; i++) jitterSum += Math.abs(oks[i].rttMs - oks[i - 1].rttMs);
     return {
+      observationSource: HTTP_ORIGIN_OBSERVATION,
       rttMs: oks[oks.length - 1].rttMs,
       jitterMs: Math.round(jitterSum / (oks.length - 1)),
       lossPct: Math.round(((samples.length - oks.length) / samples.length) * 1000) / 10,
