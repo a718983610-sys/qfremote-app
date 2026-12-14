@@ -1,0 +1,53 @@
+TAP version 13
+# [qf-sess] webapp-ready 收到。
+# Subtest: RC13: lock and mute cannot trust frame globals or stored client preferences
+ok 1 - RC13: lock and mute cannot trust frame globals or stored client preferences
+  ---
+  duration_ms: 34.058184
+  type: 'test'
+  ...
+# Subtest: RC01 ready message bound to connecting attempt
+ok 2 - RC01 ready message bound to connecting attempt
+  ---
+  duration_ms: 8.400182
+  type: 'test'
+  ...
+# Subtest: RC02/RC04 sentinel restart leaves one poller, single handle
+ok 3 - RC02/RC04 sentinel restart leaves one poller, single handle
+  ---
+  duration_ms: 7.839749
+  type: 'test'
+  ...
+# Subtest: RC03/RC05 sessDelay drops stale attempt, retry single-flight guard present
+ok 4 - RC03/RC05 sessDelay drops stale attempt, retry single-flight guard present
+  ---
+  duration_ms: 26.740216
+  type: 'test'
+  ...
+# Subtest: RC07/RC08 morph confirm unique + cancel restore wiring
+ok 5 - RC07/RC08 morph confirm unique + cancel restore wiring
+  ---
+  duration_ms: 0.386127
+  type: 'test'
+  ...
+# Subtest: RC06/RC09/RC10/RC11/RC12/RC14/RC15 markers
+ok 6 - RC06/RC09/RC10/RC11/RC12/RC14/RC15 markers
+  ---
+  duration_ms: 0.596918
+  type: 'test'
+  ...
+# Subtest: WR02/WR03/WR05/WR06/WR07/WR08/WR09 markers
+ok 7 - WR02/WR03/WR05/WR06/WR07/WR08/WR09 markers
+  ---
+  duration_ms: 1.433484
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 136.303329

@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: ack after the declared deadline fails even when a probe has not swept the queue
+ok 1 - ack after the declared deadline fails even when a probe has not swept the queue
+  ---
+  duration_ms: 2.886434
+  type: 'test'
+  ...
+# Subtest: receipt at the deadline is accepted but does not attest encoder application
+ok 2 - receipt at the deadline is accepted but does not attest encoder application
+  ---
+  duration_ms: 0.336492
+  type: 'test'
+  ...
+# Subtest: sweeping an expired decision emits its timeout once and does not change the policy tier
+ok 3 - sweeping an expired decision emits its timeout once and does not change the policy tier
+  ---
+  duration_ms: 0.285217
+  type: 'test'
+  ...
+# Subtest: old receipt cannot consume a newer downgrade that is still pending
+ok 4 - old receipt cannot consume a newer downgrade that is still pending
+  ---
+  duration_ms: 0.426789
+  type: 'test'
+  ...
+# Subtest: manual upgrade uses the same on-time client receipt contract
+ok 5 - manual upgrade uses the same on-time client receipt contract
+  ---
+  duration_ms: 0.366854
+  type: 'test'
+  ...
+# Subtest: null, empty and non-number metrics cannot fill the healthy window or create an ACK
+ok 6 - null, empty and non-number metrics cannot fill the healthy window or create an ACK
+  ---
+  duration_ms: 1.142884
+  type: 'test'
+  ...
+# Subtest: a real zero measurement remains valid and hidden-page cadence still allows an upgrade
+ok 7 - a real zero measurement remains valid and hidden-page cadence still allows an upgrade
+  ---
+  duration_ms: 1.032282
+  type: 'test'
+  ...
+# Subtest: incomplete probes cannot repeat old pressure, assert corruption or bridge two streaks
+ok 8 - incomplete probes cannot repeat old pressure, assert corruption or bridge two streaks
+  ---
+  duration_ms: 0.394836
+  type: 'test'
+  ...
+# Subtest: stringified optional metrics and corruption flags are not media observations
+ok 9 - stringified optional metrics and corruption flags are not media observations
+  ---
+  duration_ms: 0.433368
+  type: 'test'
+  ...
+# Subtest: after a sampling gap old backlog and severe samples do not make a new policy
+ok 10 - after a sampling gap old backlog and severe samples do not make a new policy
+  ---
+  duration_ms: 0.524494
+  type: 'test'
+  ...
+# Subtest: manual upgrade cannot use only old samples after a break in observations
+ok 11 - manual upgrade cannot use only old samples after a break in observations
+  ---
+  duration_ms: 0.203506
+  type: 'test'
+  ...
+# Subtest: 19999ms of continuous health does not upgrade and creates no receipt
+ok 12 - 19999ms of continuous health does not upgrade and creates no receipt
+  ---
+  duration_ms: 0.148677
+  type: 'test'
+  ...
+# Subtest: exactly 20000ms may upgrade without claiming the encoder applied it
+ok 13 - exactly 20000ms may upgrade without claiming the encoder applied it
+  ---
+  duration_ms: 0.109702
+  type: 'test'
+  ...
+# Subtest: a 5s cadence that is requested 1ms after 20s still upgrades
+ok 14 - a 5s cadence that is requested 1ms after 20s still upgrades
+  ---
+  duration_ms: 0.087104
+  type: 'test'
+  ...
+# Subtest: four samples across 20s stay below the five-sample minimum
+ok 15 - four samples across 20s stay below the five-sample minimum
+  ---
+  duration_ms: 0.091152
+  type: 'test'
+  ...
+# Subtest: a request 7500ms after the last sample can upgrade; 7501ms cannot
+ok 16 - a request 7500ms after the last sample can upgrade; 7501ms cannot
+  ---
+  duration_ms: 0.272493
+  type: 'test'
+  ...
+# Subtest: a 7500ms gap keeps the run; 7501ms starts it over
+ok 17 - a 7500ms gap keeps the run; 7501ms starts it over
+  ---
+  duration_ms: 0.220725
+  type: 'test'
+  ...
+# Subtest: an unhealthy sample blocks upgrade and leaves no pending receipt
+ok 18 - an unhealthy sample blocks upgrade and leaves no pending receipt
+  ---
+  duration_ms: 0.09916
+  type: 'test'
+  ...
+# Subtest: health from before a sampling gap is not reused
+ok 19 - health from before a sampling gap is not reused
+  ---
+  duration_ms: 0.213619
+  type: 'test'
+  ...
+# Subtest: a timestamp rollback does not count as a fresh 20s window
+ok 20 - a timestamp rollback does not count as a fresh 20s window
+  ---
+  duration_ms: 0.0966
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 67.084961

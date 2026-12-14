@@ -1,0 +1,4 @@
+before-20000 {"ok":true,"code":null,"decision":"upgrade-to","pendingBeforeAck":["qd_1"],"encoderApplied":null}
+before-20001 {"ok":false,"code":"NO_HEALTH_WINDOW","decision":null,"pendingBeforeAck":[],"encoderApplied":null}
+after-20000 {"ok":true,"code":null,"decision":"upgrade-to","pendingBeforeAck":["qd_1"],"encoderApplied":null}
+after-20001 {"ok":true,"code":null,"decision":"upgrade-to","pendingBeforeAck":["qd_1"],"encoderApplied":null}
