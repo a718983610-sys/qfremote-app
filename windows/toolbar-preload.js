@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('qfNav', {
   getUiState: () => ipcRenderer.invoke('qf-ui-state'),
   onZoomState: (cb) => ipcRenderer.on('qf-zoom-state', (e, pct) => cb(pct)),
   onFsState: (cb) => ipcRenderer.on('qf-fs-state', (e, on) => cb(on)),
+  onMainMaximized: (cb) => ipcRenderer.on('qf-main-maximized', (e, on) => cb(on)),
   onTopState: (cb) => ipcRenderer.on('qf-top-state', (e, on) => cb(on)),
   onStatus: (cb) => ipcRenderer.on('qf-conn-status', (e, s) => cb(s)),
   // RC-04：取消本次重连（工具栏状态行“取消”按钮）

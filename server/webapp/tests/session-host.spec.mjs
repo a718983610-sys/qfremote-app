@@ -265,8 +265,8 @@ test('no probe, ambiguous success, policy-only upgrade and network error', async
   await expect(page.locator('#qfQualityTier')).toHaveText('暂无可确认的画质策略');
   await page.evaluate(() => {
     const results = [{ok:true},{ok:true,decision:'upgrade-to',decisionId:'sample',to:'clear'},{ok:false,code:'NETWORK_ERROR'}];
-    Sess.qualityCtl = {running:true,tier:'balanced',upgrade:async function () {
-      const result = results.shift(); if (result.to) this.tier = result.to; return result;
+    Sess.qualityCtl = {running:true,tier:'balanced',confirmedPolicyTier:'balanced',upgrade:async function () {
+      const result = results.shift(); if (result.to) this.tier = this.confirmedPolicyTier = result.to; return result;
     }};
     Sess.refreshQuality();
   });
@@ -390,3 +390,36 @@ for (const [width, height, state] of [[667,320,'connecting'],[320,250,'connected
     await intact(page);
   });
 }
+
+test('B26 drawer does not show a default or broken-policy reply as a confirmed tier', async ({ page }) => {
+  await readyCapSession(page);
+  await page.evaluate(() => {
+    const ctl = Sess.qualityCtl = QFQualityProbe({
+      sessionId:'local-fixture', fetchFn: () => new Promise(done => { window.receivePolicy = done; }),
+      onPolicy: () => Sess.refreshQuality(),
+    });
+    ctl.running = true; // do not start background probes in the deterministic fixture
+    Sess.refreshQuality();
+    window.readPolicy = () => { window.currentPolicyRead = ctl.sendOnce(); };
+  });
+  await page.locator(settings).click();
+  const tier = page.locator('#qfQualityTier'), upgrade = page.locator('#qfQualityUpgrade');
+  await expect(tier).toHaveText('暂无可确认的画质策略');
+  await expect(upgrade).toBeDisabled();
+  await page.evaluate(async () => {
+    readPolicy();
+    receivePolicy(new Response(JSON.stringify({ok:true,tier:'original',
+      backpressure:{level:'L3',action:'drop-to-keyframe'}}), {status:500}));
+    await currentPolicyRead;
+  });
+  await expect(tier).toHaveText('暂无可确认的画质策略');
+  await page.evaluate(async () => {
+    readPolicy();
+    receivePolicy(new Response(JSON.stringify({ok:true,tier:'balanced',
+      decision:{decision:null,reason:'hold'}}), {status:200}));
+    await currentPolicyRead;
+  });
+  await expect(tier).toHaveText('策略档位：均衡');
+  await expect(upgrade).toBeEnabled();
+  await expect(page.locator('#qfScrimSettings')).toContainText('未接入被控端编码参数回读');
+});

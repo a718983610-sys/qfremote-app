@@ -116,6 +116,7 @@
   .al:hover { background: var(--hover); }
   .al input { accent-color:var(--brand); width:14px; height:14px; margin:0; cursor:pointer; }
   .winbtn { min-width:46px; height:32px; }
+  #winMax:not(.maximized) .restore, #winMax.maximized .maximize { display:none; }
   /* W7 定夺：关闭 × 默认 text-2 色；hover 只换 hover-ov 底＋danger 色图标，
      不整块红底（危险语义由 hover 时红色图标承载）。 */
   .winbtn.close { color: var(--text-2); }
@@ -320,7 +321,12 @@
   <span class="sep"></span>
 
   <button class="winbtn" onclick="qfNav.win('min')" title="最小化" aria-label="最小化"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-  <button class="winbtn" onclick="qfNav.win('max')" title="最大化 / 还原" aria-label="最大化 / 还原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></svg></button>
+  <button id="winMax" class="winbtn" onclick="qfNav.win('max')" title="最大化 / 还原" aria-label="最大化 / 还原">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <rect class="maximize" x="5.5" y="5.5" width="13" height="13" rx="2"/>
+      <path class="restore" d="M6.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z M8.5 8.5v-2a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2"/>
+    </svg>
+  </button>
   <button class="winbtn close" onclick="qfNav.win('close')" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 
   <div id="toast" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="toastTx"></span></div>
@@ -331,6 +337,14 @@
   box.addEventListener('change', () => qfNav.setAutoLaunch(box.checked));
 
   qfNav.getVersion().then(v => { document.getElementById('ver').textContent = 'v' + String(v).replace(/\.0$/, ''); scheduleOverflow(); }).catch(() => {});
+
+  // 不从点击、全屏或缩放比例推算最大化；未知时保留通用动作名。
+  if (typeof qfNav.onMainMaximized === 'function') qfNav.onMainMaximized(on => {
+    const button = document.getElementById('winMax');
+    button.classList.toggle('maximized', on === true);
+    button.title = on === true ? '还原窗口' : on === false ? '最大化窗口' : '最大化 / 还原';
+    button.setAttribute('aria-label', button.title);
+  });
 
   // ---------- 主题（三态：跟随系统 → 浅色 → 深色；W1 定夺，2026-11-14） ----------
   // 内容页只认识解析后的 'dark'/'light'（qf-theme-state 不动）；工具栏按钮要

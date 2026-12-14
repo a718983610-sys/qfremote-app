@@ -1867,9 +1867,16 @@ function QFQualityProbe(opts) {
   const collect = typeof o.collect === 'function' ? o.collect : function () { return null; };
   const onTierChange = typeof o.onTierChange === 'function' ? o.onTierChange : function () {};
   const onBackpressure = typeof o.onBackpressure === 'function' ? o.onBackpressure : function () {};
+  const onPolicy = typeof o.onPolicy === 'function' ? o.onPolicy : function () {};
+  let policyRun = 0, probeRead = 0, receivedRead = 0, policyRevision = 0;
+  function publishPolicy(tier) {
+    if (probe.confirmedPolicyTier === tier) return;
+    probe.confirmedPolicyTier = tier;
+    try { onPolicy(tier); } catch (e) {}
+  }
   const idr = o.idr || null; // QFIdrRequester：needsIdr 时发 reason=quality-change
   const probe = {
-    sessionId: o.sessionId || '', tier: QF_QUALITY_DEFAULT_TIER,
+    sessionId: o.sessionId || '', tier: QF_QUALITY_DEFAULT_TIER, confirmedPolicyTier: null,
     timer: null, running: false, hidden: false,
     lastProbeAt: 0, lastBadAt: 0, tierChangedAt: 0,
     pendingAck: null, // { decisionId, mustAckByMs }：须先发掉旧 ACK，不得堆积
@@ -1914,6 +1921,8 @@ function QFQualityProbe(opts) {
     },
     stop() {
       probe.running = false;
+      policyRun++;
+      publishPolicy(null);
       probe.pendingAck?.cancel?.();
       probe.pendingAck = null;
       if (probe.timer) { sched.clearTimeout(probe.timer); probe.timer = null; }
@@ -1929,6 +1938,7 @@ function QFQualityProbe(opts) {
      * probe-incomplete（样本不入库），客户端不伪造数值。 */
     async sendOnce() {
       if (!fetchFn || !probe.sessionId) return null;
+      const run = policyRun, read = ++probeRead, revision = policyRevision;
       const sample = collect() || {};
       // 客户端侧先校验值域（规范 §6.5：不得依赖服务端清洗）。
       const body = { sessionId: probe.sessionId, tier: probe.tier, probe: {} };
@@ -1966,6 +1976,7 @@ function QFQualityProbe(opts) {
         probe._window.push({ at: sched.now(), ok: false });
         return { ok: false, code: 'NETWORK_ERROR' };
       }
+      if (run !== policyRun) return { ok: false, code: 'ABORTED' };
       const dt = sched.now() - t0; // 本次探针往返实测，供下次探针的 rttMs/jitterMs 用
       probe._lastRttMs = dt;
       probe._rtts = (probe._rtts || []).concat([dt]).slice(-10);
@@ -1974,19 +1985,26 @@ function QFQualityProbe(opts) {
       if (res.status === 503) return { ok: false, code: 'L5_UNAVAILABLE' };
       let j = null;
       try { j = await res.json(); } catch (e) { return { ok: false, code: 'BAD_RESPONSE' }; }
-      if (!j || typeof j !== 'object') return { ok: false, code: 'BAD_RESPONSE' };
-      if (j.backpressure && j.backpressure.level) {
-        try { onBackpressure(j.backpressure.level, j.backpressure.action, j.backpressure); } catch (e) {}
+      if (run !== policyRun || revision !== policyRevision || read < receivedRead)
+        return { ok: false, code: 'SUPERSEDED' };
+      if (res.status !== 200 || !j || j.ok !== true || !QF_QUALITY_TIERS.includes(j.tier))
+        return { ok: false, code: 'POLICY_UNCONFIRMED' };
+      receivedRead = read;
+      const allowed = { L1: 'reduce-fps', L2: 'reduce-resolution-bitrate', L3: 'drop-to-keyframe' };
+      const bp = j.backpressure;
+      if (typeof bp?.level === 'string' && Object.hasOwn(allowed, bp.level) && allowed[bp.level] === bp.action) {
+        try { onBackpressure(bp.level, bp.action, bp); } catch (e) {}
+      } else {
+        try { onBackpressure(null, null); } catch (e) {}
       }
       // A parallel hold response is not the pending decision's ACK.
       if (probe.pendingAck) return j;
       const d = j.decision;
-      if (d && d.decision === 'downgrade-to') {
-        // 决策自带 from/to：先执行决策（from 取决策值），再以响应 tier 为准；
-        // 不可在决策前用 j.tier 覆盖 probe.tier，否则 from 丢失。
+      if (d?.decision === 'downgrade-to') {
         await probe._applyDecision(d, 'downgrade');
-      } else if (typeof j.tier === 'string' && QF_QUALITY_TIER_TABLE[j.tier]) {
+      } else if (d == null || d.decision === null) {
         probe.tier = j.tier;
+        publishPolicy(j.tier);
       }
       return j;
     },
@@ -2025,6 +2043,8 @@ function QFQualityProbe(opts) {
           return { ok: false, code: receipt?.code || 'ACK_UNCONFIRMED' };
         probe.tier = to;
         probe.tierChangedAt = sched.now();
+        policyRevision++;
+        publishPolicy(to);
         try { onTierChange(from, to, split, d); } catch (e) {}
         return { ok: true, tier: to, from };
       } finally {
