@@ -1,0 +1,172 @@
+{
+  "iPhone": {
+    "status": "LAUNCH_COMMAND_COMPLETED",
+    "attempts": [
+      {
+        "number": 1,
+        "fresh": false,
+        "status": "LAUNCH_COMMAND_COMPLETED",
+        "steps": [
+          {
+            "stage": "boot",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 4.851
+          },
+          {
+            "stage": "bootstatus",
+            "status": "OK",
+            "timeoutSeconds": 220,
+            "elapsedSeconds": 106.258
+          },
+          {
+            "stage": "install",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 125.188
+          },
+          {
+            "stage": "launch",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 4.73
+          },
+          {
+            "stage": "io",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 3.87
+          },
+          {
+            "stage": "shutdown",
+            "status": "OK",
+            "timeoutSeconds": 45,
+            "elapsedSeconds": 4.66
+          }
+        ],
+        "device": "AD54B4A4-1DA5-4A6E-9046-C4506DFA7559",
+        "launch": "top.qfremote.apple.p0: 10807",
+        "screenshot": "iPhone-launch.png"
+      }
+    ],
+    "simulator": "iPhone 17 Pro",
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+    "launch": "top.qfremote.apple.p0: 10807",
+    "screenshot": "iPhone-launch.png",
+    "recoveredAfterInstallTimeout": false,
+    "recoveredAfterLaunchTimeout": false,
+    "note": "No UI assertion or performance measurement."
+  },
+  "iPad": {
+    "status": "LAUNCH_COMMAND_COMPLETED",
+    "attempts": [
+      {
+        "number": 1,
+        "fresh": false,
+        "status": "FAIL",
+        "steps": [
+          {
+            "stage": "boot",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 1.657
+          },
+          {
+            "stage": "bootstatus",
+            "status": "OK",
+            "timeoutSeconds": 220,
+            "elapsedSeconds": 69.617
+          },
+          {
+            "stage": "install",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 30.315
+          },
+          {
+            "stage": "launch",
+            "status": "TIMEOUT",
+            "timeoutSeconds": 150,
+            "reason": "Command '['xcrun', 'simctl', 'launch', '--terminate-running-process', '5E16571E-2A89-4AE3-B9BE-177879F4FA77', 'top.qfremote.apple.p0']' timed out after 150 seconds",
+            "stderr": "",
+            "elapsedSeconds": 150.119
+          },
+          {
+            "stage": "shutdown",
+            "status": "OK",
+            "timeoutSeconds": 45,
+            "elapsedSeconds": 7.22
+          }
+        ],
+        "device": "5E16571E-2A89-4AE3-B9BE-177879F4FA77",
+        "reason": "Command '['xcrun', 'simctl', 'launch', '--terminate-running-process', '5E16571E-2A89-4AE3-B9BE-177879F4FA77', 'top.qfremote.apple.p0']' timed out after 150 seconds",
+        "stderr": ""
+      },
+      {
+        "number": 2,
+        "fresh": true,
+        "status": "LAUNCH_COMMAND_COMPLETED",
+        "steps": [
+          {
+            "stage": "create",
+            "status": "OK",
+            "timeoutSeconds": 60,
+            "elapsedSeconds": 3.017
+          },
+          {
+            "stage": "boot",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 2.291
+          },
+          {
+            "stage": "bootstatus",
+            "status": "OK",
+            "timeoutSeconds": 220,
+            "elapsedSeconds": 129.755
+          },
+          {
+            "stage": "install",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 53.548
+          },
+          {
+            "stage": "launch",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 47.004
+          },
+          {
+            "stage": "io",
+            "status": "OK",
+            "timeoutSeconds": 150,
+            "elapsedSeconds": 5.77
+          },
+          {
+            "stage": "shutdown",
+            "status": "OK",
+            "timeoutSeconds": 45,
+            "elapsedSeconds": 5.79
+          },
+          {
+            "stage": "delete",
+            "status": "OK",
+            "timeoutSeconds": 45,
+            "elapsedSeconds": 1.129
+          }
+        ],
+        "device": "5BB8D61A-C8D9-44CE-98C7-1D8F380788DF",
+        "launch": "top.qfremote.apple.p0: 21048",
+        "screenshot": "iPad-launch.png"
+      }
+    ],
+    "simulator": "iPad Pro 13-inch (M5)",
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+    "launch": "top.qfremote.apple.p0: 21048",
+    "screenshot": "iPad-launch.png",
+    "recoveredAfterInstallTimeout": false,
+    "recoveredAfterLaunchTimeout": true,
+    "note": "No UI assertion or performance measurement."
+  }
+}

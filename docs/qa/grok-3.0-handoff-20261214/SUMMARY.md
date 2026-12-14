@@ -28,7 +28,7 @@
 
 1. 网页三候选合成：BLOCKED。缺无障碍原包，所以没有合并，也没有重算资产名。
 2. 画质：PASS。修前，健康样本在 0/5/10/15/20 秒，请求正好落在 20 秒可以升档；晚 1 毫秒变成 `NO_HEALTH_WINDOW`，并且没有待回执。修后，晚 1 毫秒可以升档，`encoderApplied` 仍是 null。19,999 毫秒、只有 4 个样本、最后样本 7,501 毫秒、坏样本、断采和时钟回退仍然拒绝，拒绝时没有待回执。7,500 毫秒边界允许，7,501 毫秒不允许。20 秒、最少 5 个样本、7.5 秒都没有放宽。这是策略窗口，不是编码器已经生效。
-3. 同 SHA 验收：原跑 FAIL，重跑 NOT_RUN。见下一节。本地 Windows 收据合成负例 7 项通过，这不是验收签名。
+3. 同 SHA 验收：原跑 FAIL。重跑作业成功，但两边都没有界面断言，截图像素未核验，所以不记设备 PASS。见下一节。本地 Windows 收据合成负例 7 项通过，这不是验收签名。
 4. 宿主三项：PASS，仅限离线证据边界。编码器回执保持 `encoderApplied: null`。键鼠锁在第一条 cmd 87 之前是 null，未知状态不放行。会话里的锁定和静音控件是禁用的，状态文案是「当前客户端未接入」，不把本地存的偏好当成宿主已改变。没有真机回执。
 5. Windows 窄窗：浏览器模拟 PASS。900 像素主窗在重连、失败、已停三态下文字可辨；只有重连显示可点的「取消」；置顶、全屏、最大化可点。640 像素独立窗没有这三态，它显示自己的「连接中 / 连接失败 / 连接已断开」，最小化、最大化和断开可点。Enter 会把既有溢出项交给原生菜单，焦点留在「更多」。Escape 关闭该原生菜单并交还焦点：NOT_RUN，因为菜单不在页面里。对照提交 `824594a` 不在仓库，所以没有改菜单。截图都是 Chrome headless，不是 Electron 实窗。
 6. Android 抽屉：NOT_RUN。`fe41f6e` 不在仓库，本机没有 Flutter，也没有手机。源码里，软键盘回调存在时，关闭抽屉不会把焦点还给工具球；关闭、遮罩、Esc 和抽屉仍打开时的系统返回不会顺手调用收起键盘。抽屉已经关上之后，再按一次系统返回才会收起键盘。这是阅读结果，不是 Widget 结果。
@@ -55,7 +55,15 @@ iPhone 17 Pro，iOS 26.2 模拟器：第一次设备 `AD54B4A4-1DA5-4A6E-9046-C4
 
 iPad Pro 13-inch (M5)，同一模拟器运行时，设备 `5E16571E-2A89-4AE3-B9BE-177879F4FA77`，启动字符串含 PID 27070，截图文件名 `iPad-launch.png`。日志写明没有界面断言。截图像素本次没有下载核验。缺的是可核验截图和界面断言，不能写成黑屏或 PASS。这是模拟器，不是真机。
 
-重跑 [49354265577](https://github.com/a718983610-sys/qfremote-app/actions/runs/49354265577)，Apple P0 unsigned build，workflow_dispatch，run number 17，同一 SHA、同一分支。2026-12-14T18:08:12Z 查询时状态是 `in_progress`，结论为空。本轮没有再触发。
+重跑 [49354265577](https://github.com/a718983610-sys/qfremote-app/actions/runs/49354265577)，Apple P0 unsigned build，workflow_dispatch，run number 17，同一 SHA、同一分支。作业 `p0-build` `151883700078` 于 2026-12-14T18:26:32Z 完成，结论 success。启动冒烟这一步也是 success。本轮没有再触发。
+
+iPhone 17 Pro，同一 iOS 26.2 模拟器，设备 `AD54B4A4-1DA5-4A6E-9046-C4506DFA7559`，一次完成。启动字符串 `top.qfremote.apple.p0: 10807`，截图文件名 `iPhone-launch.png`。日志写明没有界面断言。
+
+iPad Pro 13-inch (M5)，同一模拟器运行时。第一次仍是设备 `5E16571E-2A89-4AE3-B9BE-177879F4FA77`，启动超时 150.119 秒，无 PID。第二次新设备 `5BB8D61A-C8D9-44CE-98C7-1D8F380788DF`，启动字符串 `top.qfremote.apple.p0: 21048`，截图文件名 `iPad-launch.png`，`recoveredAfterLaunchTimeout` 为 true。日志同样写明没有界面断言。
+
+制品 `apple-p0-logs-49354265577-1` 已上传。截图像素没有下载核验。作业成功只表示启动命令完成并且生成了 PNG 文件，不能写成界面 PASS，也不能写成黑屏。这仍是模拟器，不是真机。
+
+同一次分支通知里失败的 `candidate-matrix`、`apple / p0-build`、`windows` 是原跑 49274949806 的三项，不是这次 workflow_dispatch。
 
 Windows 同 SHA 要分开看：
 
@@ -70,6 +78,6 @@ Windows 同 SHA 要分开看：
 - 四端真机 32 格。本机没有 iPhone、iPad、Android 手机，也没有 Electron 实窗。
 - 原包 `3.0-web-a11y-unique.bundle`，SHA-256 `be7054c15d4a1a50e65d699fcd81fcc28c6ceff423233485c748dad6fdc197fd`。
 - 对照提交 `824594a` 和 `fe41f6e`。两边都不在这个仓库。
-- Apple 重跑 49354265577 完成后的原始日志、可核验截图和界面断言。完成前不能补记 PASS。
+- Apple 重跑 49354265577 的可核验截图像素和界面断言。日志已经读过，两边都写明没有界面断言。
 - 线上 2.4.4 在 `product.json` 失败时退回 2.3.1 安装包的代码位置。它不在本仓库。
 - iPhone / iPad 的 Xcode 或真机，以及 Android Widget 运行环境。没有这些，第 6、7 项保持 NOT_RUN。
