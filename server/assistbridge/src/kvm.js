@@ -736,13 +736,19 @@ class KvmSession {
         this.onInputLockReceipt = typeof onInputLockReceipt === 'function' ? onInputLockReceipt : null;
         this.onInputLockIntent = typeof onInputLockIntent === 'function' ? onInputLockIntent : null;
         this.onInputLockDiscard = typeof onInputLockDiscard === 'function' ? onInputLockDiscard : null;
-        this._inputLockStaleReplies = 0; // replies owed to timed-out ops: discard, never attribute
+        // FIFO of outstanding cmd 87 expectations in SEND order (replies
+        // carry no request number): init query first, then op baseline/set
+        // waiters. A reply is attributed ONLY to the oldest expectation;
+        // an init reply can never resolve an op waiter and vice versa.
+        // Timed-out waiters stay queued as stale: the next reply is theirs
+        // (discarded, zero state change), never the newer op's proof.
+        this._inputLockExpectations = [];
         this._inputLockInitQueryPending = false;
+        this._inputLockMayOwn = false; // set frame sent, reply unconfirmed (timeout): cleanup may try, ownership NOT proven
         this._recoverInputLock = recoverInputLock === true; // persisted record says we left this host locked
         this._inputLockRecoveryDone = false;
         this.lastInputLockReceipt = null;
         this._inputLockChain = Promise.resolve();
-        this._inputLockWaiter = null;
         this._inputLockSeq = 0;
         this._inputLockOwned = false; // we locked it and have not confirmed unlock
         this._inputLockConfirmed = null; // last ATTRIBUTED reply value; discarded replies never touch it
@@ -1215,7 +1221,7 @@ class KvmSession {
             if (!this.initSent) {
                 this.initSent = true;
                 const rk = this.relay;
-                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); this._inputLockInitQueryPending = true; rk.sendBinary(this.enc.inputLockQuery());
+                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); this._expectInputLockInitReply(); rk.sendBinary(this.enc.inputLockQuery());
                 for (const kc of [16, 17, 18, 91, 92, 16]) rk.sendBinary(this.enc.key(kc === 91 || kc === 92 ? 3 : 1, kc)); // MISC-2（R1 核对保留）：初始化扫尾，Win 用扩展抬起 3
                 rk.sendBinary(this.enc.getDisplays());
             }
@@ -1557,36 +1563,34 @@ class KvmSession {
         return 'desktop';
     }
 
+    _expectInputLockInitReply() {
+        this._inputLockInitQueryPending = true;
+        this._inputLockExpectations.push({ kind: 'init' });
+    }
     _onInputLockReply(locked) {
-        // No request number on cmd 87 replies: a reply owed to a timed-out
-        // op is stale. Discard it (audit) even if a newer op is waiting;
-        // the newer op keeps waiting for its own reply. A discarded reply
-        // changes NOTHING: not inputLocked, not the confirmed state.
-        if (this._inputLockStaleReplies > 0) {
-            this._inputLockStaleReplies--;
-            this._log('input-lock-stale-reply-discarded', { locked });
-            if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, at: Date.now() }); } catch (e) {} }
-            return;
-        }
-        const w = this._inputLockWaiter;
+        const exp = this._inputLockExpectations.length ? this._inputLockExpectations.shift() : null;
         const recoveryPending = this._recoverInputLock && !this._inputLockRecoveryDone;
-        if (!w && !this._inputLockInitQueryPending && !recoveryPending) {
+        if (!exp && !recoveryPending) {
             this._log('input-lock-unsolicited-reply-discarded', { locked });
             if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, unsolicited: true, at: Date.now() }); } catch (e) {} }
             return;
         }
-        // Attributed reply (waiter / init query / recovery): only now may
-        // confirmed state move.
+        if (exp && exp.stale) {
+            // Reply owed to a timed-out op: discard, change NOTHING.
+            this._log('input-lock-stale-reply-discarded', { locked });
+            if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, at: Date.now() }); } catch (e) {} }
+            return;
+        }
+        // Attributed reply: exactly one expectation kind consumes it.
         if (this._inputLockConfirmed !== locked) this._log('input-lock-changed', { locked });
         this._inputLockConfirmed = locked;
         this.inputLocked = locked;
         this.inputLockState = 'confirmed';
-        if (w) { this._inputLockWaiter = null; clearTimeout(w.timer); w.resolve(locked); }
-        else if (this._inputLockInitQueryPending) this._inputLockInitQueryPending = false;
-        // Abnormal-recovery: a persisted record said we left this host
-        // locked. First query reply after connect decides: still locked
-        // -> force unlock with receipt; already unlocked -> clear record.
-        if (recoveryPending && !w) {
+        const isInit = !exp || exp.kind === 'init'; // no expectation + recovery pending = init reply
+        if (exp && exp.kind === 'waiter') { clearTimeout(exp.timer); exp.resolve(locked); }
+        if (isInit) this._inputLockInitQueryPending = false;
+        // Recovery is decided ONLY by the init reply, never by an op reply.
+        if (isInit && recoveryPending) {
             this._inputLockRecoveryDone = true;
             if (locked) {
                 this._log('input-lock-recovery-unlock', {});
@@ -1601,9 +1605,18 @@ class KvmSession {
     }
     _waitInputLockReply(timeoutMs) {
         return new Promise((resolve) => {
-            const timer = setTimeout(() => { if (this._inputLockWaiter && this._inputLockWaiter.timer === timer) this._inputLockWaiter = null; resolve(null); }, timeoutMs);
-            this._inputLockWaiter = { resolve, timer };
+            const exp = { kind: 'waiter', resolve, stale: false, timer: null };
+            exp.timer = setTimeout(() => { exp.stale = true; resolve(null); }, timeoutMs);
+            this._inputLockExpectations.push(exp);
         });
+    }
+    _cancelInputLockWaiter() {
+        // Send failed: no reply will come for the newest waiter; drop it
+        // so it cannot consume a later reply.
+        for (let i = this._inputLockExpectations.length - 1; i >= 0; i--) {
+            const e = this._inputLockExpectations[i];
+            if (e.kind === 'waiter' && !e.stale) { clearTimeout(e.timer); this._inputLockExpectations.splice(i, 1); return; }
+        }
     }
     async _sendInputLockFrame(buf) {
         if (!this.relay || typeof this.relay.sendBinary !== 'function') return { ok: false, detail: 'relay-missing' };
@@ -1629,7 +1642,7 @@ class KvmSession {
                 // reported as this op's result or as success.
                 if (outcome === 'timeout') { this.inputLocked = null; this.inputLockState = 'unknown'; }
                 const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: outcome === 'timeout' ? null : (extra.locked ?? this._inputLockConfirmed), confirmedLocked: this._inputLockConfirmed, state: outcome === 'timeout' ? 'unknown' : this.inputLockState, alreadyInState: !!extra.alreadyInState, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
-                if (outcome === 'effective' && extra.sentSet) this._inputLockOwned = target;
+                if (outcome === 'effective' && extra.sentSet) { this._inputLockOwned = target; if (!target) this._inputLockMayOwn = false; }
                 if (outcome === 'effective' && !target && extra.alreadyInState) this._inputLockOwned = false;
                 this.lastInputLockReceipt = receipt;
                 this._log('input-lock-receipt', { ...receipt });
@@ -1650,9 +1663,9 @@ class KvmSession {
             // Baseline query: consume its reply before sending the set.
             const baseWait = this._waitInputLockReply(timeoutMs);
             const baseSend = await this._sendInputLockFrame(this.enc.inputLockQuery());
-            if (!baseSend.ok) { const w = this._inputLockWaiter; if (w) { clearTimeout(w.timer); this._inputLockWaiter = null; } return finish('error', { detail: baseSend.detail }); }
+            if (!baseSend.ok) { this._cancelInputLockWaiter(); return finish('error', { detail: baseSend.detail }); }
             const baseline = await baseWait;
-            if (baseline === null) { this._inputLockStaleReplies++; return finish('timeout', { detail: 'baseline-query-timeout' }); }
+            if (baseline === null) return finish('timeout', { detail: 'baseline-query-timeout' });
             if (baseline === target) return finish('effective', { baseline, locked: baseline, alreadyInState: true });
             // Conservative recovery: persist lock intent BEFORE the set
             // frame leaves, so a dropped reply / disconnect still leaves
@@ -1664,9 +1677,9 @@ class KvmSession {
             }
             const setWait = this._waitInputLockReply(timeoutMs);
             const setSend = await this._sendInputLockFrame(this.enc.inputLockSet(target));
-            if (!setSend.ok) { const w = this._inputLockWaiter; if (w) { clearTimeout(w.timer); this._inputLockWaiter = null; } return finish('error', { baseline, detail: setSend.detail }); }
+            if (!setSend.ok) { this._cancelInputLockWaiter(); return finish('error', { baseline, detail: setSend.detail }); }
             const reply = await setWait;
-            if (reply === null) { this._inputLockStaleReplies++; if (target) this._inputLockOwned = true; return finish('timeout', { baseline, detail: 'set-reply-timeout' }); }
+            if (reply === null) { if (target) this._inputLockMayOwn = true; return finish('timeout', { baseline, detail: 'set-reply-timeout' }); }
             if (reply === target) return finish('effective', { baseline, locked: reply, sentSet: true });
             return finish('rejected', { baseline, locked: reply, sentSet: true });
         };
@@ -1706,7 +1719,7 @@ class KvmSession {
         // relay goes away whenever we locked it or it reads locked.
         // Best-effort with receipt; failure leaves the persisted record
         // for recovery on next connect.
-        if (this._inputLockOwned) { // only clear a lock THIS session owns; never touch another owner's lock
+        if (this._inputLockOwned || this._inputLockMayOwn) { // only clear a lock THIS session owns (or may own after timeout); never another owner's
             try { await Promise.race([this.inputLockSet(false, { reason: 'session-close' }), sleep(3500)]); } catch (e) {}
         }
         // P4: the close record states exactly what happened — a dropped

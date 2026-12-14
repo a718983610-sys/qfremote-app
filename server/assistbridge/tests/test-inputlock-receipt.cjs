@@ -214,7 +214,7 @@ function makeSession(opts = {}) {
         assert.strictEqual(b._readInputLockState(NODE_B).tokenId, 'tok2'); // other device intact
         // crash-restart: fresh instance, same file
         const b2 = makeBridge(statePath);
-        assert.strictEqual(b2._readInputLockState(NODE_B).locked, true);
+        assert.strictEqual(b2._readInputLockState(NODE_B).intent, true); assert.strictEqual(b2._isConfirmedLockRecord(b2._readInputLockState(NODE_B)), false); // intent != ownership
         assert.strictEqual(b2._readInputLockState(NODE_B).sessionId, 's2');
         fs.rmSync(dir, { recursive: true, force: true });
     });
@@ -250,8 +250,9 @@ function makeSession(opts = {}) {
         assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'no-recovery-record-for-node');
         res = await call({});
         assert.strictEqual(res.code, 404); assert.strictEqual(res.body.error, 'no-recovery-record');
-        // 2) record for B, target A = mismatch
+        // 2) record for B, target A = mismatch (confirmed record)
         b._onInputLockIntent(NODE_B, 's2', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        b._onInputLockReceipt(NODE_B, 's2', { target: true, outcome: 'effective', locked: true, reason: 'api', at: 2, latencyMs: 1 });
         res = await call({ nodeId: NODE });
         assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'no-recovery-record-for-node');
         // 3) record token differs from caller
@@ -266,6 +267,96 @@ function makeSession(opts = {}) {
         // binding helper: owner may use unproven record, matching token ok
         assert.strictEqual(b._safetyUnlockBinding({ nodeId: NODE_B }, { rec: { id: 'x', role: 'owner' } }).ok, true);
         assert.strictEqual(factoryCalls, 0); assert.strictEqual(liveCalls, 0); // zero device contact
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    // ---- round 3 (93e1964 still not merged) ----
+    await check('init reply never resolves op waiter; op reply never consumed as init', async () => {
+        const { kvm, agent } = makeSession({ initialLocked: true, mode: 'silent' }); // manual replies only
+        kvm._expectInputLockInitReply(); // init query in flight
+        let done = false;
+        const p = kvm.inputLockSet(false).then((r) => { done = true; return r; });
+        await new Promise((r) => setTimeout(r, 20));
+        assert.deepStrictEqual(agent.sent.map((f) => f[4]), [0x02]); // baseline query only
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true); // INIT reply
+        await new Promise((r) => setTimeout(r, 20));
+        assert.strictEqual(done, false); // waiter NOT resolved by init reply
+        assert.deepStrictEqual(agent.sent.map((f) => f[4]), [0x02]); // no set frame yet
+        assert.strictEqual(kvm._inputLockInitQueryPending, false);
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true); // baseline reply
+        await new Promise((r) => setTimeout(r, 20));
+        assert.deepStrictEqual(agent.sent.map((f) => f[4]), [0x02, 0x00]); // set frame now
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 0]), true); // set reply
+        const r = await p;
+        assert.strictEqual(r.outcome, 'effective'); assert.strictEqual(r.baseline, true);
+        assert.strictEqual(r.locked, false);
+        assert.strictEqual(kvm._inputLockExpectations.length, 0);
+    });
+    await check('intent-only record: safety unlock refused, confirmed ownership not overwritten', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const b = makeBridge(path.join(dir, 'state.json'));
+        let factoryCalls = 0;
+        b.kvmFactory = () => { factoryCalls++; throw new Error('must not contact'); };
+        b._auth = () => ({ ok: true, rec: { id: 'tok1', role: 'assistant' } });
+        b._json = (res, code, obj) => { res.code = code; res.body = obj; };
+        b._readBody = async () => ({ nodeId: NODE });
+        b._onInputLockIntent(NODE, 's1', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        const res = { code: null, body: null };
+        await b._routeInputLockUnlock({}, res);
+        assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'lock-intent-unconfirmed');
+        assert.strictEqual(factoryCalls, 0);
+        // confirmed record survives a later intent from another session
+        b._onInputLockReceipt(NODE, 's1', { target: true, outcome: 'effective', locked: true, reason: 'api', at: 2, latencyMs: 1 });
+        b._onInputLockIntent(NODE, 'sX', 'tokX', { seq: 2, reason: 'api', at: 3 });
+        const rec = b._readInputLockState(NODE);
+        assert.strictEqual(b._isConfirmedLockRecord(rec), true);
+        assert.strictEqual(rec.sessionId, 's1'); assert.strictEqual(rec.tokenId, 'tok1');
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await check('fresh safety unlock: record changed during connect -> abort, zero op frames', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const b = makeBridge(path.join(dir, 'state.json'));
+        const secretPath = path.join(dir, 'secret.json');
+        fs.writeFileSync(secretPath, JSON.stringify({ user: 'u', pass: 'x' }));
+        b.cfg.secretStorePath = secretPath; b.cfg.unicodeLE = false;
+        b._onInputLockIntent(NODE, 's1', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        b._onInputLockReceipt(NODE, 's1', { target: true, outcome: 'effective', locked: true, reason: 'api', at: 2, latencyMs: 1 });
+        let opCalls = 0;
+        b.kvmFactory = () => ({
+            async connect() { // record tampered/removed while connecting
+                const records = b._readInputLockRecords(); delete records[NODE]; b._writeInputLockRecords(records);
+            },
+            async inputLockSet() { opCalls++; return { outcome: 'effective' }; },
+            async close() {},
+        });
+        b._auth = () => ({ ok: true, rec: { id: 'tok1', role: 'assistant' } });
+        b._json = (res, code, obj) => { res.code = code; res.body = obj; };
+        b._readBody = async () => ({ nodeId: NODE });
+        const res = { code: null, body: null };
+        await b._routeInputLockUnlock({}, res);
+        assert.strictEqual(res.code, 403); assert.strictEqual(opCalls, 0); // zero op frames
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await check('fresh safety unlock: record intact after connect -> authorize rechecked in op', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const b = makeBridge(path.join(dir, 'state.json'));
+        const secretPath = path.join(dir, 'secret.json');
+        fs.writeFileSync(secretPath, JSON.stringify({ user: 'u', pass: 'x' }));
+        b.cfg.secretStorePath = secretPath; b.cfg.unicodeLE = false;
+        b._onInputLockIntent(NODE, 's1', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        b._onInputLockReceipt(NODE, 's1', { target: true, outcome: 'effective', locked: true, reason: 'api', at: 2, latencyMs: 1 });
+        let authResult = null;
+        b.kvmFactory = () => ({
+            async connect() {},
+            async inputLockSet(locked, opts) { authResult = opts.authorize(); return { outcome: 'effective', locked: false }; },
+            async close() {},
+        });
+        b._auth = () => ({ ok: true, rec: { id: 'tok1', role: 'assistant' } });
+        b._json = (res, code, obj) => { res.code = code; res.body = obj; };
+        b._readBody = async () => ({ nodeId: NODE });
+        const res = { code: null, body: null };
+        await b._routeInputLockUnlock({}, res);
+        assert.strictEqual(res.code, 200); assert.deepStrictEqual(authResult, { ok: true });
         fs.rmSync(dir, { recursive: true, force: true });
     });
     console.log(`ALL PASS (${passed})`);

@@ -996,7 +996,7 @@ class Bridge {
                 // Host input lock survives disconnect: if our persisted
                 // record says we left this node locked, the KVM queries
                 // on connect and force-unlocks with a receipt.
-                recoverInputLock: !!(persistedLock && persistedLock.locked && persistedLock.nodeId === nodeId),
+                recoverInputLock: !!(persistedLock && this._isConfirmedLockRecord(persistedLock) && persistedLock.nodeId === nodeId),
                 onInputLockReceipt: (receipt) => this._onInputLockReceipt(nodeId, sessionId, receipt),
                 onInputLockIntent: (intent) => this._onInputLockIntent(nodeId, sessionId, a.rec.id, intent),
                 onInputLockDiscard: (d) => this.audit.append('input-lock-reply-discarded', { sessionId, nodeId, locked: d.locked, unsolicited: !!d.unsolicited }),
@@ -1319,10 +1319,23 @@ class Bridge {
         fs.writeFileSync(tmp, JSON.stringify({ records }) + '\n', { mode: 0o600 });
         fs.renameSync(tmp, this.cfg.inputLockStatePath);
     }
+    // An INTENT record (frame about to be sent, reply unconfirmed) is
+    // NOT lock ownership. Only a record written from an EFFECTIVE lock
+    // receipt (confirmed:true; legacy records predate intent and count
+    // as confirmed) proves our lock for safety-unlock / recovery.
+    _isConfirmedLockRecord(r) {
+        return !!(r && r.locked === true && r.intent !== true && r.confirmed !== false);
+    }
     _onInputLockIntent(nodeId, sessionId, tokenId, intent) {
         // Persist BEFORE the lock frame is sent (throws -> kvm aborts send).
         const records = this._readInputLockRecords();
-        records[nodeId] = { nodeId, locked: true, intent: true, sessionId, tokenId, at: intent.at };
+        const cur = records[nodeId] || null;
+        if (this._isConfirmedLockRecord(cur)) {
+            // Never let an unconfirmed intent overwrite proven ownership.
+            this.audit.append('input-lock-intent-kept-confirmed', { sessionId, nodeId, seq: intent.seq });
+            return;
+        }
+        records[nodeId] = { nodeId, locked: false, intent: true, confirmed: false, sessionId, tokenId, at: intent.at };
         this._writeInputLockRecords(records);
         this.audit.append('input-lock-intent', { sessionId, nodeId, seq: intent.seq, reason: intent.reason });
     }
@@ -1332,11 +1345,11 @@ class Bridge {
             const records = this._readInputLockRecords();
             const cur = records[nodeId] || null;
             if (receipt.outcome === 'effective' && receipt.target === true && !receipt.alreadyInState) {
-                records[nodeId] = { nodeId, locked: true, sessionId, tokenId: cur && cur.tokenId, at: receipt.at };
+                records[nodeId] = { nodeId, locked: true, intent: false, confirmed: true, sessionId, tokenId: cur && cur.tokenId, at: receipt.at };
                 this._writeInputLockRecords(records);
             } else if (receipt.outcome === 'effective' && receipt.target === false) {
                 // Only the owning session (or recovery of our own record) clears it.
-                if (cur && cur.nodeId === nodeId && (cur.sessionId === sessionId || receipt.reason === 'recovery' || receipt.reason === 'recovery-clear' || receipt.reason === 'safety-unlock')) {
+                if (cur && cur.nodeId === nodeId && ((this._isConfirmedLockRecord(cur) && (cur.sessionId === sessionId || receipt.reason === 'recovery' || receipt.reason === 'recovery-clear' || receipt.reason === 'safety-unlock')) || (!this._isConfirmedLockRecord(cur) && cur.sessionId === sessionId))) {
                     delete records[nodeId];
                     this._writeInputLockRecords(records);
                 }
@@ -1361,7 +1374,8 @@ class Bridge {
             nodeId = keys[0];
         }
         const cur = records[nodeId];
-        if (!cur || cur.locked !== true || cur.nodeId !== nodeId) return { code: 403, error: 'no-recovery-record-for-node' };
+        if (!cur || cur.nodeId !== nodeId) return { code: 403, error: 'no-recovery-record-for-node' };
+        if (!this._isConfirmedLockRecord(cur)) return { code: 403, error: 'lock-intent-unconfirmed' };
         if (!cur.tokenId) {
             if (a.rec.role !== 'owner') return { code: 403, error: 'lock-ownership-unproven' };
         } else if (cur.tokenId !== a.rec.id && a.rec.role !== 'owner') {
@@ -1413,7 +1427,7 @@ class Bridge {
         if (!sess.kvm || typeof sess.kvm.inputLockSet !== 'function') return this._err(res, 502, 'input-lock-unavailable');
         if (body.locked === false) {
             const cur = this._readInputLockState(sess.nodeId);
-            if (cur && cur.locked && cur.nodeId === sess.nodeId && cur.sessionId !== id && !sess.kvm._inputLockOwned) {
+            if (cur && this._isConfirmedLockRecord(cur) && cur.nodeId === sess.nodeId && cur.sessionId !== id && !sess.kvm._inputLockOwned) {
                 this.audit.append('input-lock-refused', { sessionId: id, reason: 'lock-owned-by-other-session' });
                 return this._err(res, 403, 'lock-owned-by-other-session');
             }
@@ -1421,6 +1435,21 @@ class Bridge {
         const receipt = await sess.kvm.inputLockSet(body.locked, { reason: 'api', authorize: this._inputLockAuthorize(sess, a) });
         const code = receipt.outcome === 'effective' ? 200 : receipt.outcome === 'timeout' ? 504 : 502;
         return this._json(res, code, { ok: receipt.outcome === 'effective', sessionId: id, inputLocked: sess.kvm.inputLocked, receipt });
+    }
+    // Re-validation for safety unlock, run immediately before each frame
+    // (and, for a fresh connection, after connect): authorization scope
+    // and the exact recovery record must still hold. Record changed /
+    // removed / authorization revoked -> abort, zero op frames.
+    _safetyUnlockAuthorize(body, a, binding) {
+        const fingerprint = JSON.stringify(binding.record);
+        return () => {
+            if (this._isDisabled()) return { ok: false, reason: 'bridge-disabled' };
+            if (this._isCooling()) return { ok: false, reason: 'cooling' };
+            const again = this._safetyUnlockBinding(body, a);
+            if (!again.ok) return { ok: false, reason: again.error };
+            if (again.nodeId !== binding.nodeId || JSON.stringify(again.record) !== fingerprint) return { ok: false, reason: 'recovery-record-changed' };
+            return { ok: true };
+        };
     }
     // Independent safety unlock: does not depend on the locking session.
     // Assistant or owner role; if a persisted record names a token, only
@@ -1438,7 +1467,9 @@ class Bridge {
         }
         const nodeId = binding.nodeId;
         if (this.session && this.session.state === 'live' && this.session.nodeId === nodeId && this.session.kvm) {
-            const receipt = await this.session.kvm.inputLockSet(false, { reason: 'safety-unlock', authorize: this._inputLockAuthorize(this.session, a, { allowOtherToken: true }) });
+            const sessAuth = this._inputLockAuthorize(this.session, a, { allowOtherToken: true });
+            const bindAuth = this._safetyUnlockAuthorize(body, a, binding);
+            const receipt = await this.session.kvm.inputLockSet(false, { reason: 'safety-unlock', authorize: () => { const g = sessAuth(); return g.ok ? bindAuth() : g; } });
             this.audit.append('input-lock-safety-unlock', { nodeId, by: a.rec.id, outcome: receipt.outcome, via: 'live-session' });
             return this._json(res, receipt.outcome === 'effective' ? 200 : 502, { ok: receipt.outcome === 'effective', nodeId, receipt });
         }
@@ -1448,7 +1479,15 @@ class Bridge {
             kvm = this.kvmFactory({ nodeid: nodeId, creds, unicodeLE: !!this.cfg.unicodeLE,
                 onInputLockReceipt: (receipt) => this._onInputLockReceipt(nodeId, 'safety-unlock', receipt) });
             await kvm.connect();
-            const receipt = await kvm.inputLockSet(false, { reason: 'safety-unlock' });
+            // Connection established is NOT authorization to operate:
+            // re-validate scope + exact recovery record before any op
+            // frame; changed/revoked aborts with zero op frames.
+            const recheck = this._safetyUnlockAuthorize(body, a, binding)();
+            if (!recheck.ok) {
+                this.audit.append('input-lock-safety-unlock-refused', { nodeId, by: a.rec.id, reason: recheck.reason, via: 'fresh-kvm-recheck' });
+                return this._err(res, 403, recheck.reason);
+            }
+            const receipt = await kvm.inputLockSet(false, { reason: 'safety-unlock', authorize: this._safetyUnlockAuthorize(body, a, binding) });
             this.audit.append('input-lock-safety-unlock', { nodeId, by: a.rec.id, outcome: receipt.outcome, via: 'fresh-kvm' });
             return this._json(res, receipt.outcome === 'effective' ? 200 : 502, { ok: receipt.outcome === 'effective', nodeId, receipt });
         } catch (e) {
