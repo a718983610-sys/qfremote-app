@@ -538,16 +538,11 @@ window.addEventListener('pageshow',function(e){ if(e.persisted) resetDrawer(); }
 drawer(false);
 document.querySelectorAll('[data-nav]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-nav');
-<<<<<<< HEAD
   var fromDrawer=drawer(false,true);
   if(k==='home'){ window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}); return; }
-=======
-  $('qfSide').classList.remove('open');
-  if(k==='home'){ window.scrollTo({top:0,behavior:'smooth'}); return; }
   if(k==='profile'){ goto('/#profile'); return; }
   if(k==='login-summary'){ focusLoginSummary(); return; }
   if(k==='theme'){ toggleDark(); return; }
->>>>>>> 293a706 (Batch 31: clarify account entry points and remote session status)
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
   if(k==='site'){ window.open('https://qfremote.top/','_blank','noopener'); return; }
