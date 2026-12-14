@@ -723,6 +723,8 @@ class Bridge {
                 if (action === 'drag' && req.method === 'POST') return this._routeDrag(req, res, id);
                 if (action === 'clipboard' && (req.method === 'GET' || req.method === 'POST')) return this._routeClipboard(req, res, id);
             }
+            const ilm = p.match(/^\/session\/([^/]+)\/input-lock$/);
+            if (ilm && req.method === 'POST') return this._routeInputLock(req, res, decodeURIComponent(ilm[1]));
             const am = p.match(/^\/session\/([^/]+)\/audio\/negotiate$/);
             if (am && req.method === 'POST') return this._routeAudioNegotiate(req, res, decodeURIComponent(am[1]));
             const om = p.match(/^\/observe\/([^/]+)\/stream$/);
@@ -777,6 +779,7 @@ class Bridge {
                 drag: { implemented: true, endpoint: 'POST /session/:id/drag', via: 'mouse-down/move/up input queue' },
                 clipboard: { protocol: true, endpoint: 'GET|POST /session/:id/clipboard', agentApply: 'NOT_RUN', maxBytes: 262144 },
                 audio: { protocol: true, endpoint: 'POST /session/:id/audio/negotiate', capturePlayback: 'NOT_RUN', codecs: ['pcm16', 'opus'] },
+                inputLock: { implemented: true, endpoint: 'POST /session/:id/input-lock', receipt: 'effective|rejected|timeout|error', hostPersistent: true, autoReleaseOnDisconnect: false },
             },
         };
     }
@@ -986,8 +989,14 @@ class Bridge {
             const creds = mcSession.loadServiceCreds(this.cfg.secretStorePath);
             const replay = new SessionReplay(this.cfg.replayDir, sessionId, { maxBytes: this.cfg.replayMaxBytesPerSession, retentionDays: this.cfg.replayRetentionDays });
             const headerHash = replay.writeMeta({ sessionId, nodeId, openedBy: a.rec.id, credFingerprint: creds.fingerprint });
+            const persistedLock = this._readInputLockState();
             const kvm = this.kvmFactory({
                 nodeid: nodeId, creds, unicodeLE: !!this.cfg.unicodeLE,
+                // Host input lock survives disconnect: if our persisted
+                // record says we left this node locked, the KVM queries
+                // on connect and force-unlocks with a receipt.
+                recoverInputLock: !!(persistedLock && persistedLock.locked && persistedLock.nodeId === nodeId),
+                onInputLockReceipt: (receipt) => this._onInputLockReceipt(nodeId, sessionId, receipt),
                 // GAP-A: epoch provider for delayed-move capture (contract
                 // §1.4 capture-value rule). The KVM forwards it to the
                 // InputChannel so each move records its creation-time
@@ -1281,6 +1290,40 @@ class Bridge {
         }
     }
 
+
+    // ---------- host input lock (cmd 87 receipt, 2026-12-14) ----------
+    _readInputLockState() {
+        try { const doc = JSON.parse(fs.readFileSync(this.cfg.inputLockStatePath, 'utf8')); return doc && typeof doc === 'object' ? doc : null; } catch (e) { return null; }
+    }
+    _onInputLockReceipt(nodeId, sessionId, receipt) {
+        this.audit.append('input-lock-receipt', { sessionId, nodeId, target: receipt.target, outcome: receipt.outcome, locked: receipt.locked, reason: receipt.reason, latencyMs: receipt.latencyMs });
+        try {
+            if (receipt.outcome === 'effective' && receipt.target === true) {
+                fs.writeFileSync(this.cfg.inputLockStatePath, JSON.stringify({ nodeId, locked: true, sessionId, at: receipt.at }) + '\n', { mode: 0o600 });
+            } else if (receipt.outcome === 'effective' && receipt.target === false) {
+                const cur = this._readInputLockState();
+                if (cur && cur.nodeId === nodeId) fs.unlinkSync(this.cfg.inputLockStatePath);
+            }
+            // rejected/timeout/error: persisted record stays as-is so a
+            // possibly-still-locked host is recovered on next connect.
+        } catch (e) { this.audit.append('input-lock-persist-failed', { sessionId, nodeId, error: String(e && e.message || e).slice(0, 160) }); }
+    }
+    async _routeInputLock(req, res, id) {
+        const a = this._auth(req, ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        const sess = this._getSession(id);
+        if (!sess) return this._err(res, 404, 'session-not-found');
+        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
+        let body;
+        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        if (typeof body.locked !== 'boolean') return this._err(res, 400, 'bad-locked');
+        if (!sess.kvm || typeof sess.kvm.inputLockSet !== 'function') return this._err(res, 502, 'input-lock-unavailable');
+        const receipt = await sess.kvm.inputLockSet(body.locked, { reason: 'api' });
+        const code = receipt.outcome === 'effective' ? 200 : receipt.outcome === 'timeout' ? 504 : 502;
+        return this._json(res, code, { ok: receipt.outcome === 'effective', sessionId: id, inputLocked: sess.kvm.inputLocked, receipt });
+    }
+
     _routeSessionStatus(req, res, id) {
         const a = this._auth(req);
         if (!a.ok) return this._err(res, a.code, a.error);
@@ -1302,6 +1345,7 @@ class Bridge {
             screen: kvm ? { width: kvm.screenW, height: kvm.screenH } : null,
             screenState: kvm ? kvm.screenState() : 'unknown',
             inputLocked: kvm ? kvm.inputLocked : null,
+            inputLockReceipt: kvm ? (kvm.lastInputLockReceipt ?? null) : null,
             frameComplete: kvm ? kvm.snapshot().frameComplete : false,
             controlEnabled: !!this.cfg.controlEnabled,
             // G2-10 返修（STATUS-PATCH-SPEC S3）：与 /status 共用同一个

@@ -126,6 +126,8 @@ function makeEnc(unicodeLE) {
         compression: () => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, 50), shortBE(1024), shortBE(100)]), // JPEG q50 / scale 1024 / frame timer 100ms
         unpause: () => B(0x00, 0x08, 0x00, 0x05, 0x00),
         inputLockQuery: () => B(0x00, 87, 0x00, 0x05, 0x02),
+        // cmd 87 set form, live-proven 2026-12-14 (INPUTLOCK-PROBE): tail 01=lock, 00=unlock; agent replies 5-byte state, byte4 flips (~65ms). Disconnect does NOT auto-release.
+        inputLockSet: (locked) => B(0x00, 87, 0x00, 0x05, locked ? 0x01 : 0x00),
         getDisplays: () => B(0x00, 0x0E, 0x00, 0x04),
         refresh: () => B(0x00, 0x06, 0x00, 0x04),
         key: (up, kc) => B(0x00, 0x01, 0x00, 0x06, up, kc), // up: 0 down, 1 up, 3 ex-up, 4 ex-down
@@ -649,7 +651,8 @@ class KvmSession {
     constructor({ nodeid, creds, throttleMs = 50, unicodeLE = false, onTile = null, onEvent = null, onFullFrame = null,
         rttIntervalMs = 10000, rttResponseTimeoutMs = 8000,
         rttMissToDegraded = 1, rttMissToSuspect = 2, rttMissToClose = 3,
-        rttDeathEnabled = false, getInputEpoch = null, base = null } = {}) {
+        rttDeathEnabled = false, getInputEpoch = null, base = null,
+        inputLockTimeoutMs = 3000, onInputLockReceipt = null, recoverInputLock = false } = {}) {
         if (!nodeid || !/^node\/\//.test(nodeid)) throw new Error('nodeid must be a full node// id');
         this.nodeid = nodeid;
         this.creds = creds;
@@ -725,6 +728,19 @@ class KvmSession {
         this.screenW = 0; this.screenH = 0;
         this.paired = false; this.closed = false; this.closeAt = 0;
         this.inputLocked = null; // null = not yet reported by the agent; true/false once cmd 87 arrives
+        // Input-lock receipt state (2026-12-14): serialized ops, baseline
+        // query first, first post-set cmd 87 reply decides effective /
+        // rejected; no reply within timeout = timeout. Replies carry no
+        // sequence number, hence one op at a time per session.
+        this.inputLockTimeoutMs = Number.isFinite(inputLockTimeoutMs) && inputLockTimeoutMs > 0 ? inputLockTimeoutMs : 3000;
+        this.onInputLockReceipt = typeof onInputLockReceipt === 'function' ? onInputLockReceipt : null;
+        this._recoverInputLock = recoverInputLock === true; // persisted record says we left this host locked
+        this._inputLockRecoveryDone = false;
+        this.lastInputLockReceipt = null;
+        this._inputLockChain = Promise.resolve();
+        this._inputLockWaiter = null;
+        this._inputLockSeq = 0;
+        this._inputLockOwned = false; // we locked it and have not confirmed unlock
         this.changeWaiters = [];
         this.input = null;
         this.carry = Buffer.alloc(0); // binary reassembly buffer (also usable pre-connect, e.g. in tests)
@@ -1206,6 +1222,8 @@ class KvmSession {
             if (cmdsize === 5) {
                 const locked = view[4] !== 0;
                 if (this.inputLocked !== locked) { this.inputLocked = locked; this._log('input-lock-changed', { locked }); }
+                else this.inputLocked = locked;
+                this._onInputLockReply(locked);
             } else { this._log('input-lock-reply', { len: cmdsize }); }
             return;
         }
@@ -1534,6 +1552,78 @@ class KvmSession {
         return 'desktop';
     }
 
+    _onInputLockReply(locked) {
+        const w = this._inputLockWaiter;
+        if (w) { this._inputLockWaiter = null; clearTimeout(w.timer); w.resolve(locked); }
+        // Abnormal-recovery: a persisted record said we left this host
+        // locked. First query reply after connect decides: still locked
+        // -> force unlock with receipt; already unlocked -> clear record.
+        if (this._recoverInputLock && !this._inputLockRecoveryDone && !w) {
+            this._inputLockRecoveryDone = true;
+            if (locked) {
+                this._log('input-lock-recovery-unlock', {});
+                this.inputLockSet(false, { reason: 'recovery' }).catch(() => {});
+            } else {
+                const receipt = { seq: ++this._inputLockSeq, target: false, baseline: false, outcome: 'effective', locked: false, alreadyInState: true, reason: 'recovery-clear', at: Date.now(), latencyMs: 0 };
+                this.lastInputLockReceipt = receipt;
+                this._log('input-lock-receipt', { ...receipt });
+                if (this.onInputLockReceipt) { try { this.onInputLockReceipt(receipt); } catch (e) {} }
+            }
+        }
+    }
+    _waitInputLockReply(timeoutMs) {
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => { if (this._inputLockWaiter && this._inputLockWaiter.timer === timer) this._inputLockWaiter = null; resolve(null); }, timeoutMs);
+            this._inputLockWaiter = { resolve, timer };
+        });
+    }
+    async _sendInputLockFrame(buf) {
+        if (!this.relay || typeof this.relay.sendBinary !== 'function') return { ok: false, detail: 'relay-missing' };
+        try {
+            const r = await this.relay.sendBinary(buf);
+            if (r && typeof r === 'object' && r.status && r.status !== 'SENT_ACCEPTED') return { ok: false, detail: String(r.status) };
+            return { ok: true };
+        } catch (e) { return { ok: false, detail: String(e && e.message || e).slice(0, 120) }; }
+    }
+    // Set host input lock and return a receipt distinguishing
+    // effective / rejected / timeout / error. Serialized per session;
+    // baseline query first so a stale reply cannot be mistaken for the
+    // set result. Never throws for agent-side outcomes.
+    inputLockSet(locked, opts = {}) {
+        const target = locked === true;
+        const run = async () => {
+            const seq = ++this._inputLockSeq;
+            const started = nowMonoMs();
+            const timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : this.inputLockTimeoutMs;
+            const finish = (outcome, extra = {}) => {
+                const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: extra.locked ?? this.inputLocked, alreadyInState: !!extra.alreadyInState, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
+                if (outcome === 'effective') this._inputLockOwned = target;
+                this.lastInputLockReceipt = receipt;
+                this._log('input-lock-receipt', { ...receipt });
+                if (this.onInputLockReceipt) { try { this.onInputLockReceipt(receipt); } catch (e) {} }
+                return receipt;
+            };
+            if (this.closed && opts.reason !== 'session-close') return finish('error', { detail: 'session-closed' });
+            // Baseline query: consume its reply before sending the set.
+            const baseWait = this._waitInputLockReply(timeoutMs);
+            const baseSend = await this._sendInputLockFrame(this.enc.inputLockQuery());
+            if (!baseSend.ok) { const w = this._inputLockWaiter; if (w) { clearTimeout(w.timer); this._inputLockWaiter = null; } return finish('error', { detail: baseSend.detail }); }
+            const baseline = await baseWait;
+            if (baseline === null) return finish('timeout', { detail: 'baseline-query-timeout' });
+            if (baseline === target) return finish('effective', { baseline, locked: baseline, alreadyInState: true });
+            const setWait = this._waitInputLockReply(timeoutMs);
+            const setSend = await this._sendInputLockFrame(this.enc.inputLockSet(target));
+            if (!setSend.ok) { const w = this._inputLockWaiter; if (w) { clearTimeout(w.timer); this._inputLockWaiter = null; } return finish('error', { baseline, detail: setSend.detail }); }
+            const reply = await setWait;
+            if (reply === null) return finish('timeout', { baseline, detail: 'set-reply-timeout' });
+            if (reply === target) return finish('effective', { baseline, locked: reply });
+            return finish('rejected', { baseline, locked: reply });
+        };
+        const p = this._inputLockChain.then(run, run);
+        this._inputLockChain = p.then(() => {}, () => {});
+        return p;
+    }
+
     async close() {
         // MISC-1-R1（关闭扫尾，第三处）：先中断在途 combo（置位后 keyCombo
         // 在下一个 await 边界走受控清理），再清输入节流定时器并丢弃待发
@@ -1560,6 +1650,14 @@ class KvmSession {
             }
         } catch (e) {}
         try { if (this.input) this.input.markInputClosed(); } catch (e) {}
+        // Input lock is host-persistent and does NOT auto-release on
+        // disconnect (live-proven 2026-12-14): force unlock before the
+        // relay goes away whenever we locked it or it reads locked.
+        // Best-effort with receipt; failure leaves the persisted record
+        // for recovery on next connect.
+        if (this._inputLockOwned || this.inputLocked === true) {
+            try { await Promise.race([this.inputLockSet(false, { reason: 'session-close' }), sleep(3500)]); } catch (e) {}
+        }
         // P4: the close record states exactly what happened — a dropped
         // pending move is DROPPED (never SENT), the sweep results are per
         // key (cleanup_transport_accepted at best, never

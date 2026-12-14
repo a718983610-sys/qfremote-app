@@ -39,6 +39,7 @@ const DEFAULTS = {
     replayDir: '/opt/qfremote-bridge/replays',
     disabledPath: '/opt/qfremote-bridge/DISABLED',
     coolingPath: '/opt/qfremote-bridge/COOLING',
+    inputLockStatePath: '/opt/qfremote-bridge/input-lock-state.json', // persisted host input-lock record for recovery unlock
     idleTimeoutMs: 120000,          // idle (no effective input/fresh snapshot/lease renewal) -> close
     maxSessionMs: 30 * 60 * 1000,   // absolute session length -> force close
     coolingMs: 5 * 60 * 1000,       // after local-kill / owner-remote-kill
