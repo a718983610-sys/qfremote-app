@@ -7096,7 +7096,7 @@ function mountProfileActivity(view) {
 }
 
 /* ================= 我的（我的账户） ================= */
-Views.profile = async function (view) {
+Views.profile = async function (view, param, seq) {
   const gen = S.sessGen; // WEB244 8222058
   const stale = () => gen !== S.sessGen || !view.isConnected;
   const lic = S.license || {};
@@ -7117,7 +7117,7 @@ Views.profile = async function (view) {
     <div class="card"><h3>兑换 KEY</h3>
       <div class="field"><label for="pf-key">输入密钥</label><input id="pf-key" placeholder="粘贴完整密钥串" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint">他人出售的一手未激活密钥、转赠密钥、积分兑换密钥都在这里兑换；兑换即完成归属转移并激活。</p></div>
       <button class="btn block" id="pf-claim">兑换并激活</button><div class="mt-10" id="pf-claim-out"></div>
-      <h4 class="subh">待领取的转赠</h4><div id="pf-transfers"><div class="skel sk-h40"></div></div></div>
+      <h4 class="subh">待领取的转赠</h4><div id="pf-transfers"><p class="text-sub" role="status">正在确认待领取的转赠…</p><div class="skel sk-h40" aria-hidden="true"></div></div></div>
     <div class="card"><h3>我的密钥（查询密钥）</h3><div class="tblwrap fit"><table>
       <tr><th>套餐</th><td>${esc(lic.planName || '尚未激活')}</td></tr>
       <tr><th>密钥</th><td><span id="pf-masked">${esc(lic.maskedKey || '—')}</span> <a class="text-brand fw-600 cursor-pointer" id="pf-reveal">查看完整密钥（输密码核验）</a></td></tr>
@@ -7275,14 +7275,39 @@ Views.profile = async function (view) {
     if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
-  // 待领取转赠
-  const tr = await api('/license/api/transfers');
-  const tbox = $('#pf-transfers', view); if (!tbox || stale()) return;
-  if (tr.status === 200 && tr.json) {
-    const arr = tr.json.transfers || tr.json.incoming || (Array.isArray(tr.json) ? tr.json : []);
-    const pend = arr.filter(t => (t.status || 'pending') === 'pending' || t.pending);
-    tbox.innerHTML = pend.length ? pend.map(t => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(t.planName || '转赠密钥')}</b><small>来自 ${esc(t.from || t.giver || '')} · 在上方输入框粘贴密钥串即可领取</small></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无待领取的转赠', sub:'收到转赠时，对方密钥串会显示在查询结果中，复制后在上方粘贴领取。'});
-  } else tbox.innerHTML = QFComponents.render('empty-state',{title:'转赠列表暂时不可用', sub:'请稍后重新加载本页。'});
+  // The list has its own lifecycle; an unavailable read must not block the rest of Profile.
+  const transferBox = $('#pf-transfers', view);
+  const transferOwner = S.user;
+  const transferCurrent = () => transferOwner && S.user === transferOwner && S.auth === 'in'
+    && !stale() && seq === renderSeq && parseRoute().name === 'profile' && transferBox.isConnected;
+  async function loadIncomingTransfers() {
+    if (!transferCurrent() || transferBox.getAttribute('aria-busy') === 'true') return;
+    const retry = transferBox.querySelector('[data-transfer-retry]');
+    transferBox.setAttribute('aria-busy', 'true');
+    if (retry) retry.setAttribute('aria-disabled', 'true');
+    const result = await api('/license/api/transfers', { retry: false });
+    if (!transferCurrent()) return;
+    transferBox.removeAttribute('aria-busy');
+    const restoreFocus = retry && document.activeElement === retry;
+    const rows = result.json?.incoming;
+    const valid = result.status === 200 && result.json?.ok === true && Array.isArray(rows) &&
+      rows.every(row => row && row.status === 'pending' && row.to === transferOwner
+        && typeof row.id === 'string' && row.id.trim() && typeof row.from === 'string' && row.from.trim()
+        && typeof row.planName === 'string') && new Set(rows.map(row => row.id)).size === rows.length;
+    if (!valid) {
+      transferBox.innerHTML = `<div class="statebox"><b role="status">转赠列表暂时不可用</b><p>未能确认待领取的转赠，请重试。</p><button type="button" class="btn sm" data-transfer-retry>重新加载转赠</button></div>`;
+      const button = transferBox.querySelector('[data-transfer-retry]');
+      button.onclick = loadIncomingTransfers;
+      if (restoreFocus) button.focus({preventScroll:true});
+      return;
+    }
+    const summary = rows.length ? '待领取的转赠已更新' : '暂无待领取的转赠';
+    transferBox.innerHTML = `<p class="text-sub" role="status" tabindex="-1">${summary}</p>` + (rows.length ? rows.map(row =>
+      `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(row.planName || '转赠密钥')}</b><small>来自 ${esc(row.from)} · 在上方输入框粘贴对方提供的完整密钥串即可领取</small></span></div>`
+    ).join('') : '<p class="text-sub">有待领取的转赠时会显示在这里。</p>');
+    if (restoreFocus) transferBox.querySelector('[role="status"]').focus({preventScroll:true});
+  }
+  loadIncomingTransfers();
   $('#pf-gift', view).onclick = () => {
     showModal('发起转赠', `<div class="field"><label>对方账号</label><input id="gf-to" placeholder="请输入对方完整账号"></div><p class="text-sub fs-13">转赠发起后，密钥在对方领取前仍归您使用，您可随时撤销；对方领取的那一刻，您的全部会话将被退出登录。待领取有效期 3 天。</p>`,
       [{ label: '取消' }, { label: '发起转赠', primary: true, onClick: () => onceFlight('transfer-gift', async () => {

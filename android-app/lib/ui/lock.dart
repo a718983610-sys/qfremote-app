@@ -32,7 +32,9 @@ class _LockPageState extends State<LockPage> {
   bool _loading = true;
   bool _needLogin = false;
   String? _error;
-  List<LockDevice> _devices = const [];
+  LockDeviceSnapshot? _deviceSnapshot;
+  List<LockDevice> get _devices => _deviceSnapshot?.devices ?? const [];
+  int _loadRevision = 0;
   bool _busy = false;
 
   // 内嵌启用表单（样图 m07：点开开关后表单在卡内展开，不再弹窗）
@@ -54,21 +56,22 @@ class _LockPageState extends State<LockPage> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
+    final revision = ++_loadRevision;
     setState(() {
       _loading = true;
       _needLogin = false;
       _error = null;
     });
     try {
-      final devices = await _client.listDevices();
-      if (!mounted) return;
+      final snapshot = await _client.listDeviceSnapshot(force: force);
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
-        _devices = devices;
+        _deviceSnapshot = snapshot;
         _loading = false;
       });
     } on LockException catch (e) {
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
         _loading = false;
         if (e.needLogin) {
@@ -78,7 +81,7 @@ class _LockPageState extends State<LockPage> {
         }
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
         _loading = false;
         _error = '暂时无法连接隐私锁服务，请检查网络后重试。';
@@ -178,6 +181,38 @@ class _LockPageState extends State<LockPage> {
     });
   }
 
+  Widget _incompleteDeviceList(QfPalette palette) {
+    final pending = _deviceSnapshot?.knownPendingCount;
+    return _panelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('设备列表尚未确认', style: QfType.title16(palette.onCard)),
+                const SizedBox(height: 4),
+                Text(
+                  pending == null ? '尚未确认清单是否完整。' : '还有 ${pending} 台设备待确认。',
+                  style: QfType.body14(palette.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          QfButtonTapTarget(
+            child: OutlinedButton(
+              onPressed: () => _load(force: true),
+              child: const Text('重新读取设备列表'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   String _statusText(LockDevice d) {
     if (!d.owner) return '他人的电脑';
     if (!d.component) return '未装本机锁组件';
@@ -271,7 +306,7 @@ class _LockPageState extends State<LockPage> {
                   ],
                 ),
               )
-            else if (_devices.isEmpty)
+            else if (_devices.isEmpty && _deviceSnapshot?.isComplete == true)
               // C §2.1 空状态：给证据不给大插画——无设备时说明原因与
               // 下一步（在电脑上装本机锁组件），不写“暂无数据”单独成句。
               // F-A6 返工：空状态入场 D4/E-S y+8（B §3.3）；空态 widget
@@ -296,7 +331,9 @@ class _LockPageState extends State<LockPage> {
                 ),
                 ),
               )
-            else
+            else ...[
+              if (_deviceSnapshot?.isComplete != true)
+                _incompleteDeviceList(palette),
               // B §3.3：列表行进入 D3/E-S y+8＋opacity，stagger 22ms/项、
               // 最多 7 项；滚动中新行不播，reduced motion 时 80ms opacity。
               for (var i = 0; i < _devices.length; i++)
@@ -304,6 +341,7 @@ class _LockPageState extends State<LockPage> {
                   index: i,
                   child: _deviceCard(_devices[i]),
                 ),
+            ],
             if (!_loading && !_needLogin && _error == null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

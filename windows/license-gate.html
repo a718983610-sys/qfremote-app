@@ -126,6 +126,21 @@
   const claimInput = document.getElementById('claimInput');
   const claimBtn = document.getElementById('claimBtn');
   const claimOut = document.getElementById('claimOut');
+  let claimAccount;
+  let claimAvailable = false;
+  let claimEpoch = 0;
+  let claimEdit = 0;
+  claimInput.addEventListener('input', () => { claimEdit++; });
+  function updateClaimContext(s) {
+    const account = typeof s.username === 'string' ? s.username : '';
+    const available = s.copy.hasClaimBox === true;
+    if (claimAccount === account && claimAvailable === available) return;
+    claimAccount = account;
+    claimAvailable = available;
+    claimEpoch++;
+    claimInput.value = '';
+    claimOut.textContent = '';
+  }
   const primaryBtn = document.getElementById('primaryBtn');
   const errEl = document.getElementById('err');
   let state = null;
@@ -147,6 +162,7 @@
     else if (s.copy.primary === 'appeal') { primaryBtn.textContent = '提交申诉'; primaryBtn.style.display = ''; }
     else primaryBtn.style.display = 'none';
     document.getElementById('rebindRow').style.display = s.copy.hasRebind ? '' : 'none';
+    updateClaimContext(s);
   }
   document.getElementById('rebindBtn').addEventListener('click', () => { if (window.qfGate) qfGate.open('rebind'); });
   if (window.qfGate) {
@@ -156,25 +172,36 @@
 
   let claimBusy = false;
   async function submitClaim() {
-    if (claimBusy || !window.qfGate) return;
+    if (claimBusy || !claimAvailable || !window.qfGate) return;
+    const epoch = claimEpoch, edit = claimEdit, submitted = claimInput.value;
     claimBusy = true;
     claimBtn.disabled = true;
     claimBtn.textContent = '正在领取…';
     claimOut.textContent = '';
     errEl.textContent = '';
     try {
-      const r = await qfGate.claim(claimInput.value);
-      if (r && r.display) claimOut.textContent = r.display;
-      if (r && r.ok) claimInput.value = '';
+      const r = await qfGate.claim(submitted);
+      // 只接收当前账号、当前领取框的回执；不能清除用户后续编辑。
+      if (epoch !== claimEpoch) return;
+      if (!r || (r.ok !== true && r.ok !== false) ||
+          typeof r.display !== 'string' || !r.display.trim()) {
+        claimOut.textContent = '领取结果未确认，请重新检查状态。';
+        return;
+      }
+      claimOut.textContent = r.display;
+      if (r.ok && claimEdit === edit && claimInput.value === submitted) claimInput.value = '';
     } catch (e) {
-      claimOut.textContent = '网络异常，请稍后再试。';
+      if (epoch === claimEpoch) claimOut.textContent = '网络异常，请稍后再试。';
+    } finally {
+      claimBusy = false;
+      claimBtn.disabled = false;
+      claimBtn.textContent = '领取密钥';
     }
-    claimBusy = false;
-    claimBtn.disabled = false;
-    claimBtn.textContent = '领取密钥';
   }
   claimBtn.addEventListener('click', submitClaim);
-  claimInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitClaim(); });
+  claimInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) submitClaim();
+  });
 
   primaryBtn.addEventListener('click', () => {
     if (!state || !window.qfGate) return;
