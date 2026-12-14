@@ -75,7 +75,7 @@ class QfSessionToolsState extends State<QfSessionTools> {
       _drag = null;
       _panel = next;
     });
-    if (!restore || widget.onHideKeyboard != null) return;
+    if (!restore) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _panel != next) return;
       if (next == _Panel.closed) {

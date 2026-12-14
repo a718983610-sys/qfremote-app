@@ -180,6 +180,8 @@
     .brand, .grp, button { gap:0; }
     body.compact .grp { gap:2px; }
     body.compact .status-short { display:none; }
+    /* brief 已藏完整句。860 再藏短句会让重连状态整行消失，这里把完整句放回来。 */
+    body.brief .status-tx { display:inline; }
     .winbtn { min-width:34px; }
   }
   /* 远程桌面：复用本地工具栏，避免 52 + 40 的双层标题；不覆盖远程画面。 */
@@ -245,6 +247,7 @@
   }
   @media(max-width:860px) {
     body.desktop.tools-open #statusShort { display:none; }
+    body.desktop.tools-open #statusTx { display:inline; }
   }
 </style>
 </head>

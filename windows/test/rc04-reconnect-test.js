@@ -135,6 +135,10 @@ function fakeWc(stateFn, onClick) {
     const toolbarSrc = fs.readFileSync(path.join(__dirname, '..', 'toolbar.html'), 'utf8');
     ok('C5_toolbar_progress', toolbarSrc.includes('正在重连（第') && toolbarSrc.includes('/ 共 '));
     ok('C6_toolbar_cancel_button', toolbarSrc.includes('statusCancel') && toolbarSrc.includes('cancelReconnect'));
+    const narrow = toolbarSrc.split('@media (max-width:860px)')[1].split('@media')[0];
+    ok('C6b_narrow_keeps_reconnect_text', narrow.includes('body.compact .status-short { display:none; }') && narrow.includes('body.brief .status-tx { display:inline; }'));
+    const deskNarrow = toolbarSrc.split('body.desktop.tools-open #statusShort { display:none; }')[1] || '';
+    ok('C6c_desktop_tools_keeps_reconnect_text', deskNarrow.slice(0, 180).includes('body.desktop.tools-open #statusTx { display:inline; }'));
     const preloadSrc = fs.readFileSync(path.join(__dirname, '..', 'toolbar-preload.js'), 'utf8');
     ok('C7_preload_cancel_bridge', preloadSrc.includes('cancelReconnect') && preloadSrc.includes("'qf-reconnect-cancel'"));
   }

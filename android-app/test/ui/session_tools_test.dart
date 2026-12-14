@@ -427,6 +427,22 @@ void main() {
     expect(f.events.where((e) => e == 'leave'), hasLength(1));
   });
 
+  testWidgets('键盘弹起时抽屉仍接管焦点，收起后回到工具球', (t) async {
+    final f = _Fixture();
+    await f.mount(t);
+    f.update(() {
+      f.ime = 200;
+    });
+    await t.pumpAndSettle();
+    await _press(t, _ball);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'close session tools');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(_ball, findsOneWidget);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'session tools');
+    expect(f.events, isEmpty);
+  });
+
   testWidgets('抽屉键盘焦点、Esc 只收起、后台清除悬挂退出动作', (t) async {
     final f = _Fixture();
     await f.mount(t);
