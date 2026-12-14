@@ -745,6 +745,8 @@ class KvmSession {
         this._inputLockWaiter = null;
         this._inputLockSeq = 0;
         this._inputLockOwned = false; // we locked it and have not confirmed unlock
+        this._inputLockConfirmed = null; // last ATTRIBUTED reply value; discarded replies never touch it
+        this.inputLockState = 'unknown'; // 'confirmed' | 'unknown' (timeout / unattributed)
         this.changeWaiters = [];
         this.input = null;
         this.carry = Buffer.alloc(0); // binary reassembly buffer (also usable pre-connect, e.g. in tests)
@@ -1224,10 +1226,9 @@ class KvmSession {
         if (cmd === 87) { // MNG_KVM_INPUT_LOCK — viewer-proven (agent-desktop-0.0.2.js:304-310):
             // reply is exactly 5 bytes; lock state is byte 4 (non-zero = locked).
             if (cmdsize === 5) {
-                const locked = view[4] !== 0;
-                if (this.inputLocked !== locked) { this.inputLocked = locked; this._log('input-lock-changed', { locked }); }
-                else this.inputLocked = locked;
-                this._onInputLockReply(locked);
+                // Do NOT update confirmed state here: a stale/unsolicited
+                // reply must be discarded before it can change anything.
+                this._onInputLockReply(view[4] !== 0);
             } else { this._log('input-lock-reply', { len: cmdsize }); }
             return;
         }
@@ -1559,7 +1560,8 @@ class KvmSession {
     _onInputLockReply(locked) {
         // No request number on cmd 87 replies: a reply owed to a timed-out
         // op is stale. Discard it (audit) even if a newer op is waiting;
-        // the newer op keeps waiting for its own reply.
+        // the newer op keeps waiting for its own reply. A discarded reply
+        // changes NOTHING: not inputLocked, not the confirmed state.
         if (this._inputLockStaleReplies > 0) {
             this._inputLockStaleReplies--;
             this._log('input-lock-stale-reply-discarded', { locked });
@@ -1567,22 +1569,30 @@ class KvmSession {
             return;
         }
         const w = this._inputLockWaiter;
-        if (w) { this._inputLockWaiter = null; clearTimeout(w.timer); w.resolve(locked); }
-        else if (this._inputLockInitQueryPending) this._inputLockInitQueryPending = false;
-        else if (!(this._recoverInputLock && !this._inputLockRecoveryDone)) {
+        const recoveryPending = this._recoverInputLock && !this._inputLockRecoveryDone;
+        if (!w && !this._inputLockInitQueryPending && !recoveryPending) {
             this._log('input-lock-unsolicited-reply-discarded', { locked });
             if (this.onInputLockDiscard) { try { this.onInputLockDiscard({ locked, unsolicited: true, at: Date.now() }); } catch (e) {} }
+            return;
         }
+        // Attributed reply (waiter / init query / recovery): only now may
+        // confirmed state move.
+        if (this._inputLockConfirmed !== locked) this._log('input-lock-changed', { locked });
+        this._inputLockConfirmed = locked;
+        this.inputLocked = locked;
+        this.inputLockState = 'confirmed';
+        if (w) { this._inputLockWaiter = null; clearTimeout(w.timer); w.resolve(locked); }
+        else if (this._inputLockInitQueryPending) this._inputLockInitQueryPending = false;
         // Abnormal-recovery: a persisted record said we left this host
         // locked. First query reply after connect decides: still locked
         // -> force unlock with receipt; already unlocked -> clear record.
-        if (this._recoverInputLock && !this._inputLockRecoveryDone && !w) {
+        if (recoveryPending && !w) {
             this._inputLockRecoveryDone = true;
             if (locked) {
                 this._log('input-lock-recovery-unlock', {});
                 this.inputLockSet(false, { reason: 'recovery' }).catch(() => {});
             } else {
-                const receipt = { seq: ++this._inputLockSeq, target: false, baseline: false, outcome: 'effective', locked: false, alreadyInState: true, reason: 'recovery-clear', at: Date.now(), latencyMs: 0 };
+                const receipt = { seq: ++this._inputLockSeq, target: false, baseline: false, outcome: 'effective', locked: false, confirmedLocked: false, state: 'confirmed', alreadyInState: true, reason: 'recovery-clear', at: Date.now(), latencyMs: 0 };
                 this.lastInputLockReceipt = receipt;
                 this._log('input-lock-receipt', { ...receipt });
                 if (this.onInputLockReceipt) { try { this.onInputLockReceipt(receipt); } catch (e) {} }
@@ -1614,7 +1624,11 @@ class KvmSession {
             const started = nowMonoMs();
             const timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : this.inputLockTimeoutMs;
             const finish = (outcome, extra = {}) => {
-                const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: extra.locked ?? this.inputLocked, alreadyInState: !!extra.alreadyInState, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
+                // Timeout = attribution unknown: state reads unknown, the
+                // last CONFIRMED value is preserved untouched and never
+                // reported as this op's result or as success.
+                if (outcome === 'timeout') { this.inputLocked = null; this.inputLockState = 'unknown'; }
+                const receipt = { seq, target, baseline: extra.baseline ?? null, outcome, locked: outcome === 'timeout' ? null : (extra.locked ?? this._inputLockConfirmed), confirmedLocked: this._inputLockConfirmed, state: outcome === 'timeout' ? 'unknown' : this.inputLockState, alreadyInState: !!extra.alreadyInState, reason: opts.reason || 'api', at: Date.now(), latencyMs: Math.round(nowMonoMs() - started), ...(extra.detail ? { detail: extra.detail } : {}) };
                 if (outcome === 'effective' && extra.sentSet) this._inputLockOwned = target;
                 if (outcome === 'effective' && !target && extra.alreadyInState) this._inputLockOwned = false;
                 this.lastInputLockReceipt = receipt;
@@ -1623,6 +1637,16 @@ class KvmSession {
                 return receipt;
             };
             if (this.closed && opts.reason !== 'session-close') return finish('error', { detail: 'session-closed' });
+            // Queued ops re-validate authorization (session generation /
+            // revocation / lease) immediately before each frame leaves;
+            // a revocation while queued means zero frames for this op.
+            const checkAuth = () => {
+                if (typeof opts.authorize !== 'function') return null;
+                let g; try { g = opts.authorize(); } catch (e) { return 'authorize-threw'; }
+                if (g && typeof g === 'object') return g.ok ? null : String(g.reason || 'authorization-revoked');
+                return g ? null : 'authorization-revoked';
+            };
+            { const bad = checkAuth(); if (bad) return finish('error', { detail: 'authorization-revoked:' + bad }); }
             // Baseline query: consume its reply before sending the set.
             const baseWait = this._waitInputLockReply(timeoutMs);
             const baseSend = await this._sendInputLockFrame(this.enc.inputLockQuery());
@@ -1633,6 +1657,7 @@ class KvmSession {
             // Conservative recovery: persist lock intent BEFORE the set
             // frame leaves, so a dropped reply / disconnect still leaves
             // a record to recover from. Intent failure = do not send.
+            { const bad = checkAuth(); if (bad) return finish('error', { baseline, detail: 'authorization-revoked:' + bad }); }
             if (target && this.onInputLockIntent) {
                 try { this.onInputLockIntent({ seq, target, reason: opts.reason || 'api', at: Date.now() }); }
                 catch (e) { return finish('error', { baseline, detail: 'intent-persist-failed' }); }

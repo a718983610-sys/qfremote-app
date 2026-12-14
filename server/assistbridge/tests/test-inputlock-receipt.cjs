@@ -151,5 +151,122 @@ function makeSession(opts = {}) {
         assert.strictEqual(b._inputLockGate({}, { state: 'live' }), null);
         assert.strictEqual(b._inputLockGate({}, { state: 'opening' }).error, 'session-not-live');
     });
+
+    // ---- round 2 (d61efd6 still not merged: three blockers) ----
+    await check('timeout: state unknown, confirmed preserved, late discarded reply changes nothing', async () => {
+        const discards = [];
+        const { kvm, agent } = makeSession({ mode: 'set-silent', timeoutMs: 80, onDiscard: (d) => discards.push(d) });
+        const r = await kvm.inputLockSet(true); // agent applied lock, reply lost
+        assert.strictEqual(r.outcome, 'timeout');
+        assert.strictEqual(r.locked, null); assert.strictEqual(r.state, 'unknown');
+        assert.strictEqual(r.confirmedLocked, false); // baseline confirmed, untouched
+        assert.strictEqual(kvm.inputLocked, null); assert.strictEqual(kvm.inputLockState, 'unknown');
+        assert.strictEqual(kvm._inputLockConfirmed, false);
+        // late reply arrives: discarded, must not flip confirmed/unknown state
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true);
+        assert.strictEqual(discards.length, 1);
+        assert.strictEqual(kvm.inputLocked, null); assert.strictEqual(kvm._inputLockConfirmed, false);
+        assert.strictEqual(kvm.inputLockState, 'unknown');
+        // unsolicited reply likewise changes nothing
+        kvm._onRelay(Buffer.from([0, 87, 0, 5, 1]), true);
+        assert.strictEqual(discards.length, 2); assert.strictEqual(kvm._inputLockConfirmed, false);
+        assert.strictEqual(agent.locked, true);
+    });
+    await check('authorize revoked while queued: zero frames for queued op', async () => {
+        const { kvm, agent } = makeSession({ mode: 'set-silent', timeoutMs: 90 });
+        let allowed = true;
+        const p1 = kvm.inputLockSet(true); // occupies chain ~90ms, times out
+        const sentBefore = agent.sent.length;
+        const p2 = kvm.inputLockSet(false, { authorize: () => allowed ? { ok: true } : { ok: false, reason: 'lease-expired' } });
+        setTimeout(() => { allowed = false; }, 20); // revoked while p2 queued
+        const r1 = await p1; assert.strictEqual(r1.outcome, 'timeout');
+        const framesAfterP1 = agent.sent.length;
+        const r2 = await p2;
+        assert.strictEqual(r2.outcome, 'error'); assert.strictEqual(r2.detail, 'authorization-revoked:lease-expired');
+        assert.strictEqual(agent.sent.length, framesAfterP1); // p2 sent nothing at all
+        assert.ok(sentBefore >= 0);
+    });
+    await check('authorize revoked before set frame: baseline only, no set frame', async () => {
+        const { kvm, agent } = makeSession();
+        let calls = 0;
+        const r = await kvm.inputLockSet(true, { authorize: () => (++calls === 1 ? { ok: true } : { ok: false, reason: 'generation-changed' }) });
+        assert.strictEqual(r.outcome, 'error'); assert.strictEqual(r.detail, 'authorization-revoked:generation-changed');
+        assert.ok(!agent.sent.some((f) => f[4] === 0x01)); assert.strictEqual(agent.locked, false);
+    });
+    const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+    const NODE_B = 'node//' + 'B'.repeat(64);
+    function makeBridge(statePath) {
+        const b = Object.create(Bridge.prototype);
+        b.cfg = { inputLockStatePath: statePath, controlEnabled: true, disabledPath: '/nonexistent-xyz' };
+        b.coolingUntil = 0; b.audit = { append() {} }; b.session = null;
+        return b;
+    }
+    await check('multi-device records coexist; clearing one keeps the other; restart reads back', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const statePath = path.join(dir, 'state.json');
+        const b = makeBridge(statePath);
+        b._onInputLockIntent(NODE, 's1', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        b._onInputLockIntent(NODE_B, 's2', 'tok2', { seq: 1, reason: 'api', at: 2 });
+        assert.strictEqual(b._readInputLockState(NODE).tokenId, 'tok1');
+        assert.strictEqual(b._readInputLockState(NODE_B).tokenId, 'tok2'); // not overwritten
+        b._onInputLockReceipt(NODE, 's1', { target: false, outcome: 'effective', locked: false, reason: 'api', at: 3, latencyMs: 1 });
+        assert.strictEqual(b._readInputLockState(NODE), null);
+        assert.strictEqual(b._readInputLockState(NODE_B).tokenId, 'tok2'); // other device intact
+        // crash-restart: fresh instance, same file
+        const b2 = makeBridge(statePath);
+        assert.strictEqual(b2._readInputLockState(NODE_B).locked, true);
+        assert.strictEqual(b2._readInputLockState(NODE_B).sessionId, 's2');
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await check('legacy single-record file still readable', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const statePath = path.join(dir, 'state.json');
+        fs.writeFileSync(statePath, JSON.stringify({ nodeId: NODE, locked: true, sessionId: 's0', tokenId: 'tok0', at: 1 }));
+        const b = makeBridge(statePath);
+        assert.strictEqual(b._readInputLockState(NODE).tokenId, 'tok0');
+        b._onInputLockIntent(NODE_B, 's2', 'tok2', { seq: 1, reason: 'api', at: 2 });
+        assert.strictEqual(b._readInputLockState(NODE).tokenId, 'tok0'); // legacy preserved on write
+        assert.strictEqual(b._readInputLockState(NODE_B).tokenId, 'tok2');
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await check('safety unlock binding: missing/mismatch/unproven refused, no device contact', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilock-'));
+        const statePath = path.join(dir, 'state.json');
+        const b = makeBridge(statePath);
+        let factoryCalls = 0, liveCalls = 0;
+        b.kvmFactory = () => { factoryCalls++; throw new Error('must not contact device'); };
+        b.session = { state: 'live', nodeId: NODE, kvm: { inputLockSet: async () => { liveCalls++; } } };
+        const asst = { ok: true, rec: { id: 'tok1', role: 'assistant' } };
+        b._auth = () => asst;
+        const call = async (body) => {
+            b._readBody = async () => body;
+            const res = { code: null, body: null };
+            await b._routeInputLockUnlock({}, res);
+            return res;
+        };
+        b._json = (res, code, obj) => { res.code = code; res.body = obj; };
+        // 1) no record at all
+        let res = await call({ nodeId: NODE });
+        assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'no-recovery-record-for-node');
+        res = await call({});
+        assert.strictEqual(res.code, 404); assert.strictEqual(res.body.error, 'no-recovery-record');
+        // 2) record for B, target A = mismatch
+        b._onInputLockIntent(NODE_B, 's2', 'tok1', { seq: 1, reason: 'api', at: 1 });
+        res = await call({ nodeId: NODE });
+        assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'no-recovery-record-for-node');
+        // 3) record token differs from caller
+        b._auth = () => ({ ok: true, rec: { id: 'tokX', role: 'assistant' } });
+        res = await call({ nodeId: NODE_B });
+        assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'lock-owned-by-other-token');
+        // 4) record without tokenId: ownership unproven for assistant
+        const records = b._readInputLockRecords(); delete records[NODE_B].tokenId; b._writeInputLockRecords(records);
+        b._auth = () => asst;
+        res = await call({ nodeId: NODE_B });
+        assert.strictEqual(res.code, 403); assert.strictEqual(res.body.error, 'lock-ownership-unproven');
+        // binding helper: owner may use unproven record, matching token ok
+        assert.strictEqual(b._safetyUnlockBinding({ nodeId: NODE_B }, { rec: { id: 'x', role: 'owner' } }).ok, true);
+        assert.strictEqual(factoryCalls, 0); assert.strictEqual(liveCalls, 0); // zero device contact
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
     console.log(`ALL PASS (${passed})`);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

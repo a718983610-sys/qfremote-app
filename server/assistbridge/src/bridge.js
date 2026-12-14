@@ -990,7 +990,7 @@ class Bridge {
             const creds = mcSession.loadServiceCreds(this.cfg.secretStorePath);
             const replay = new SessionReplay(this.cfg.replayDir, sessionId, { maxBytes: this.cfg.replayMaxBytesPerSession, retentionDays: this.cfg.replayRetentionDays });
             const headerHash = replay.writeMeta({ sessionId, nodeId, openedBy: a.rec.id, credFingerprint: creds.fingerprint });
-            const persistedLock = this._readInputLockState();
+            const persistedLock = this._readInputLockState(nodeId);
             const kvm = this.kvmFactory({
                 nodeid: nodeId, creds, unicodeLE: !!this.cfg.unicodeLE,
                 // Host input lock survives disconnect: if our persisted
@@ -1295,28 +1295,98 @@ class Bridge {
 
 
     // ---------- host input lock (cmd 87 receipt, 2026-12-14) ----------
-    _readInputLockState() {
-        try { const doc = JSON.parse(fs.readFileSync(this.cfg.inputLockStatePath, 'utf8')); return doc && typeof doc === 'object' ? doc : null; } catch (e) { return null; }
+    // Recovery records are PER DEVICE: { records: { [nodeId]: {...} } }.
+    // A legacy single-record file is read as a one-entry map. Writing one
+    // device's record never overwrites another's (crash-restart recovery
+    // for several hosts must coexist). Writes are atomic tmp+rename.
+    _readInputLockRecords() {
+        try {
+            const doc = JSON.parse(fs.readFileSync(this.cfg.inputLockStatePath, 'utf8'));
+            if (!doc || typeof doc !== 'object') return {};
+            if (doc.records && typeof doc.records === 'object') return doc.records;
+            if (typeof doc.nodeId === 'string') return { [doc.nodeId]: doc };
+            return {};
+        } catch (e) { return {}; }
+    }
+    _readInputLockState(nodeId) {
+        const records = this._readInputLockRecords();
+        if (nodeId) { const r = records[nodeId]; return r && typeof r === 'object' ? r : null; }
+        const keys = Object.keys(records);
+        return keys.length === 1 ? records[keys[0]] : null;
+    }
+    _writeInputLockRecords(records) {
+        const tmp = this.cfg.inputLockStatePath + '.tmp-' + process.pid;
+        fs.writeFileSync(tmp, JSON.stringify({ records }) + '\n', { mode: 0o600 });
+        fs.renameSync(tmp, this.cfg.inputLockStatePath);
     }
     _onInputLockIntent(nodeId, sessionId, tokenId, intent) {
         // Persist BEFORE the lock frame is sent (throws -> kvm aborts send).
-        fs.writeFileSync(this.cfg.inputLockStatePath, JSON.stringify({ nodeId, locked: true, intent: true, sessionId, tokenId, at: intent.at }) + '\n', { mode: 0o600 });
+        const records = this._readInputLockRecords();
+        records[nodeId] = { nodeId, locked: true, intent: true, sessionId, tokenId, at: intent.at };
+        this._writeInputLockRecords(records);
         this.audit.append('input-lock-intent', { sessionId, nodeId, seq: intent.seq, reason: intent.reason });
     }
     _onInputLockReceipt(nodeId, sessionId, receipt) {
         this.audit.append('input-lock-receipt', { sessionId, nodeId, target: receipt.target, outcome: receipt.outcome, locked: receipt.locked, reason: receipt.reason, latencyMs: receipt.latencyMs });
         try {
+            const records = this._readInputLockRecords();
+            const cur = records[nodeId] || null;
             if (receipt.outcome === 'effective' && receipt.target === true && !receipt.alreadyInState) {
-                const cur = this._readInputLockState();
-                fs.writeFileSync(this.cfg.inputLockStatePath, JSON.stringify({ nodeId, locked: true, sessionId, tokenId: cur && cur.tokenId, at: receipt.at }) + '\n', { mode: 0o600 });
+                records[nodeId] = { nodeId, locked: true, sessionId, tokenId: cur && cur.tokenId, at: receipt.at };
+                this._writeInputLockRecords(records);
             } else if (receipt.outcome === 'effective' && receipt.target === false) {
-                const cur = this._readInputLockState();
                 // Only the owning session (or recovery of our own record) clears it.
-                if (cur && cur.nodeId === nodeId && (cur.sessionId === sessionId || receipt.reason === 'recovery' || receipt.reason === 'recovery-clear' || receipt.reason === 'safety-unlock')) fs.unlinkSync(this.cfg.inputLockStatePath);
+                if (cur && cur.nodeId === nodeId && (cur.sessionId === sessionId || receipt.reason === 'recovery' || receipt.reason === 'recovery-clear' || receipt.reason === 'safety-unlock')) {
+                    delete records[nodeId];
+                    this._writeInputLockRecords(records);
+                }
             }
             // rejected/timeout/error: persisted record stays as-is so a
             // possibly-still-locked host is recovered on next connect.
         } catch (e) { this.audit.append('input-lock-persist-failed', { sessionId, nodeId, error: String(e && e.message || e).slice(0, 160) }); }
+    }
+    // Safety-unlock binding: the target device AND a recovery record
+    // proving OUR lock must both be present and agree. Missing record,
+    // target mismatch, or unproven ownership = refuse BEFORE any device
+    // contact (no live-session frame, no fresh KVM). Only a lock whose
+    // ownership is provable from the record may be safety-unlocked.
+    _safetyUnlockBinding(body, a) {
+        const records = this._readInputLockRecords();
+        const keys = Object.keys(records);
+        let nodeId = body && body.nodeId;
+        if (nodeId != null && !isValidNodeId(nodeId)) return { code: 400, error: 'bad-nodeId' };
+        if (!nodeId) {
+            if (keys.length === 0) return { code: 404, error: 'no-recovery-record' };
+            if (keys.length > 1) return { code: 400, error: 'nodeId-required' };
+            nodeId = keys[0];
+        }
+        const cur = records[nodeId];
+        if (!cur || cur.locked !== true || cur.nodeId !== nodeId) return { code: 403, error: 'no-recovery-record-for-node' };
+        if (!cur.tokenId) {
+            if (a.rec.role !== 'owner') return { code: 403, error: 'lock-ownership-unproven' };
+        } else if (cur.tokenId !== a.rec.id && a.rec.role !== 'owner') {
+            return { code: 403, error: 'lock-owned-by-other-token' };
+        }
+        return { ok: true, nodeId, record: cur };
+    }
+    // Authorization snapshot for a queued input-lock op: re-checked by
+    // the KVM immediately before each frame (generation / revocation /
+    // lease may change while the op waits in the per-session chain).
+    _inputLockAuthorize(sess, a, opts = {}) {
+        const generation = sess.generation, tokenId = a.rec.id;
+        const leaseTaskId = sess.lease ? sess.lease.taskId : null;
+        return () => {
+            if (this.session !== sess || sess.cancelled) return { ok: false, reason: 'session-revoked' };
+            if (sess.generation !== generation) return { ok: false, reason: 'generation-changed' };
+            if (!opts.allowOtherToken && sess.tokenId !== tokenId) return { ok: false, reason: 'session-owned-by-other-token' };
+            if (leaseTaskId && !opts.allowOtherToken) {
+                if (!sess.lease || sess.lease.taskId !== leaseTaskId) return { ok: false, reason: 'lease-changed' };
+                if (sess.lease.expiresAtMono <= monoMs()) return { ok: false, reason: 'lease-expired' };
+            }
+            const gate = this._inputLockGate(a, sess);
+            if (gate) return { ok: false, reason: gate.error };
+            return { ok: true };
+        };
     }
     // Full control authorization gate, same as mouse/key: assistant role,
     // session ownership, controlEnabled, live, not disabled, not cooling.
@@ -1342,13 +1412,13 @@ class Bridge {
         if (typeof body.locked !== 'boolean') return this._err(res, 400, 'bad-locked');
         if (!sess.kvm || typeof sess.kvm.inputLockSet !== 'function') return this._err(res, 502, 'input-lock-unavailable');
         if (body.locked === false) {
-            const cur = this._readInputLockState();
+            const cur = this._readInputLockState(sess.nodeId);
             if (cur && cur.locked && cur.nodeId === sess.nodeId && cur.sessionId !== id && !sess.kvm._inputLockOwned) {
                 this.audit.append('input-lock-refused', { sessionId: id, reason: 'lock-owned-by-other-session' });
                 return this._err(res, 403, 'lock-owned-by-other-session');
             }
         }
-        const receipt = await sess.kvm.inputLockSet(body.locked, { reason: 'api' });
+        const receipt = await sess.kvm.inputLockSet(body.locked, { reason: 'api', authorize: this._inputLockAuthorize(sess, a) });
         const code = receipt.outcome === 'effective' ? 200 : receipt.outcome === 'timeout' ? 504 : 502;
         return this._json(res, code, { ok: receipt.outcome === 'effective', sessionId: id, inputLocked: sess.kvm.inputLocked, receipt });
     }
@@ -1361,12 +1431,14 @@ class Bridge {
         if (!a.ok) return this._err(res, a.code, a.error);
         let body;
         try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
-        const cur = this._readInputLockState();
-        const nodeId = body.nodeId || (cur && cur.nodeId);
-        if (!nodeId || !isValidNodeId(nodeId)) return this._err(res, 400, 'bad-nodeId');
-        if (cur && cur.tokenId && cur.tokenId !== a.rec.id && a.rec.role !== 'owner') return this._err(res, 403, 'lock-owned-by-other-token');
+        const binding = this._safetyUnlockBinding(body, a);
+        if (!binding.ok) {
+            this.audit.append('input-lock-safety-unlock-refused', { nodeId: body && body.nodeId || null, by: a.rec.id, reason: binding.error });
+            return this._err(res, binding.code, binding.error);
+        }
+        const nodeId = binding.nodeId;
         if (this.session && this.session.state === 'live' && this.session.nodeId === nodeId && this.session.kvm) {
-            const receipt = await this.session.kvm.inputLockSet(false, { reason: 'safety-unlock' });
+            const receipt = await this.session.kvm.inputLockSet(false, { reason: 'safety-unlock', authorize: this._inputLockAuthorize(this.session, a, { allowOtherToken: true }) });
             this.audit.append('input-lock-safety-unlock', { nodeId, by: a.rec.id, outcome: receipt.outcome, via: 'live-session' });
             return this._json(res, receipt.outcome === 'effective' ? 200 : 502, { ok: receipt.outcome === 'effective', nodeId, receipt });
         }
@@ -1406,6 +1478,8 @@ class Bridge {
             screen: kvm ? { width: kvm.screenW, height: kvm.screenH } : null,
             screenState: kvm ? kvm.screenState() : 'unknown',
             inputLocked: kvm ? kvm.inputLocked : null,
+            inputLockState: kvm ? (kvm.inputLockState ?? 'unknown') : 'unknown',
+            inputLockConfirmed: kvm ? (kvm._inputLockConfirmed ?? null) : null,
             inputLockReceipt: kvm ? (kvm.lastInputLockReceipt ?? null) : null,
             frameComplete: kvm ? kvm.snapshot().frameComplete : false,
             controlEnabled: !!this.cfg.controlEnabled,
