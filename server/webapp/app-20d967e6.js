@@ -7784,14 +7784,14 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     wrap.appendChild(list);
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false');
     input.setAttribute('aria-controls', 'topSearchList'); input.setAttribute('aria-autocomplete', 'list');
-    let items = [], active = -1;
+    let items = [], active = -1, composing = false;
     const pool = () => Object.keys(QF_ROUTES)
       .filter(r => routeMeta(r).search !== false && (!routeMeta(r).adminOnly || S.isAdmin))
       .map(r => ({ route: r, label: routeMeta(r).title, kw: routeMeta(r).kw || '' }));
     const close = () => { list.style.display = 'none'; list.innerHTML = ''; items = []; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
     const paint = () => {
       list.innerHTML = items.length ? items.map((it, i) =>
-        `<button type="button" role="option" id="topSearchOpt-${i}" aria-selected="${i === active}" data-route="${it.route}" style="display:flex;width:100%;text-align:left;border:0;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;background:${i === active ? 'var(--tint)' : 'var(--card)'};color:var(--tx)">${esc(it.label)}<small style="margin-left:auto;color:var(--sub)">${esc(routeMeta(it.route).parent ? routeMeta(routeMeta(it.route).parent).title : '')}</small></button>`).join('')
+        `<button type="button" role="option" tabindex="-1" id="topSearchOpt-${i}" aria-selected="${i === active}" data-route="${it.route}" style="display:flex;width:100%;text-align:left;border:0;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;background:${i === active ? 'var(--tint)' : 'var(--card)'};color:var(--tx)">${esc(it.label)}<small style="margin-left:auto;color:var(--sub)">${esc(routeMeta(it.route).parent ? routeMeta(routeMeta(it.route).parent).title : '')}</small></button>`).join('')
         : '<div style="padding:10px 14px;font-size:14px;color:var(--sub)">未找到相关功能，请从主菜单进入。</div>';
       list.style.display = 'block'; input.setAttribute('aria-expanded', 'true');
       if (active >= 0) {
@@ -7801,7 +7801,6 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
         if (item && item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight)
           list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight;
       } else input.removeAttribute('aria-activedescendant');
-      list.querySelectorAll('[data-route]').forEach(b => b.addEventListener('mousedown', (ev) => { ev.preventDefault(); pick(b.getAttribute('data-route')); }));
     };
     const search = (q) => {
       const all = pool();
@@ -7809,16 +7808,45 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
       items = all.map(it => ({ it, r: rank(it) })).filter(x => x.r < 9).sort((a, b) => a.r - b.r).map(x => x.it).slice(0, 8);
       active = -1; paint();
     };
-    const pick = (route) => { close(); input.value = ''; input.blur(); navigate(route); };
-    input.addEventListener('input', () => { const q = input.value.trim(); if (!q) { close(); return; } search(q); });
-    input.addEventListener('focus', () => { const q = input.value.trim(); if (q) search(q); });
-    input.addEventListener('blur', () => setTimeout(close, 120));
+    const pick = (route) => {
+      if (!pool().some(it => it.route === route)) { close(); return; }
+      close(); input.value = ''; input.blur(); navigate(route);
+    };
+    // 只在完整点击后导航。鼠标按下仅保留输入焦点，不提交，触屏仍可纵向浏览。
+    const optionAt = e => e.target.closest?.('[data-route]');
+    list.addEventListener('mousedown', e => {
+      if (e.button === 0 && optionAt(e)) e.preventDefault();
+    });
+    list.addEventListener('click', e => {
+      const entry = optionAt(e);
+      if (!composing && e.button === 0 && entry) pick(entry.dataset.route);
+    });
+    const refresh = () => {
+      const q = input.value.trim();
+      if (document.activeElement === input && !composing && q) search(q);
+      else close();
+    };
+    input.addEventListener('compositionstart', () => { composing = true; close(); });
+    input.addEventListener('compositionend', () => {
+      composing = false;
+      if (document.activeElement === input) refresh();
+    });
+    input.addEventListener('input', e => { if (!e.isComposing) refresh(); });
+    input.addEventListener('focus', refresh);
+    // 不用延时关闭：旧 blur 定时器不能收掉后来重新打开的建议。
+    wrap.addEventListener('focusout', e => {
+      if (!wrap.contains(e.relatedTarget)) { composing = false; close(); }
+    });
+    document.addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) close(); });
+    window.addEventListener('hashchange', close);
     input.addEventListener('keydown', (e) => {
+      if (composing || e.isComposing || e.keyCode === 229) return;  // 不截获输入法确认、取消或候选选择。
       if (e.key === 'Escape') { if (list.style.display !== 'none') { e.preventDefault(); e.stopPropagation(); close(); input.focus(); } return; }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         if (!items.length) return;
         e.preventDefault();
-        active = e.key === 'ArrowDown' ? Math.min(active + 1, items.length - 1) : Math.max(active - 1, 0);
+        active = e.key === 'ArrowDown' ? Math.min(active + 1, items.length - 1)
+          : (active < 0 ? items.length - 1 : Math.max(active - 1, 0));
         paint(); return;
       }
       if (e.key !== 'Enter') return;

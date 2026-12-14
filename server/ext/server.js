@@ -3830,6 +3830,46 @@ const server = http.createServer(async (req, res) => {
         if (out && out.ok === false && out.code === 'CREATE_FAILED' && out.msg) return sendJson(res, 200, { ok: false, code: 'CREATE_FAILED', msg: out.msg });
         return sendJson(res, 200, { ok: false, msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
       }
+      // 独立站长页按栏读取；默认接口仍保留 SPA 的混合、按提交时间取 20 条的合同。
+      if (req.method === 'GET' && p === '/admin/api/appeals' && u.searchParams.get('history') === 'split') {
+        const fail = () => sendJson(res, 503, { ok: false, code: 'APPEALS_UNAVAILABLE', msg: '申诉列表暂时无法确认，请稍后重试。' });
+        let data;
+        try { data = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); } catch (_) { return fail(); }
+        if (!data || !Array.isArray(data.appeals)) return fail();
+        const history = { login: { pending: 0, closed: 0 }, rebind: { pending: 0, closed: 0 } };
+        const pending = [], closed = { login: [], rebind: [] }, ids = new Set();
+        // 提交时间为毫秒，裁定时间通常为 ISO 字符串；B1 完成改密与裁定是两个时点。
+        const stamp = v => {
+          const ms = typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? Date.parse(v) : v;
+          return Number.isSafeInteger(ms) && ms > 0 && ms <= 8640000000000000 ? ms : null;
+        };
+        for (const a of data.appeals) {
+          if (!a || typeof a.username !== 'string' || !a.username.trim() ||
+              !['pending','approved','rejected','done'].includes(a.status) ||
+              ['id','type','reasonCode','email','desc','platform','channel','oldDeviceCode','newDeviceCodeHash','executionNote']
+                .some(k => a[k] != null && typeof a[k] !== 'string')) return fail();
+          const rebind = a.type === 'rebind', kind = rebind ? 'rebind' : 'login';
+          if (rebind !== (a.reasonCode === 'REBIND') || (rebind && !['mobile','pc'].includes(a.platform)) ||
+              (a.reasonCode && !(a.id || '').trim()) || (a.id && ids.has(a.id))) return fail();
+          if (a.id) ids.add(a.id);
+          const createdAt = stamp(a.createdAt), decidedAt = stamp(a.decidedAt), doneAt = stamp(a.doneAt);
+          if (!createdAt || (a.decidedAt != null && !decidedAt) || (a.doneAt != null && !doneAt) ||
+              (a.status === 'pending' && decidedAt) || (a.status !== 'done' && doneAt)) return fail();
+          // 只传本页使用的字段。避免在分栏时额外传出整段设备标识和执行详情。
+          const row = { id: a.id || '', username: a.username, type: a.type || '', status: a.status,
+            createdAt, decidedAt, doneAt, reasonCode: a.reasonCode || '', email: a.email || '',
+            desc: a.desc || '', executionNote: a.executionNote || '' };
+          if (rebind) Object.assign(row, { platform: a.platform, channel: a.channel || '',
+            oldDeviceCode: (a.oldDeviceCode || '').slice(0, 12), newDeviceCodeHash: (a.newDeviceCodeHash || '').slice(0, 12) });
+          if (a.status === 'pending') { history[kind].pending++; pending.push(row); }
+          else { history[kind].closed++; closed[kind].push(row); }
+        }
+        pending.sort((a,b) => b.createdAt - a.createdAt);
+        const when = a => a.decidedAt || a.doneAt || a.createdAt;
+        const recent = ['login','rebind'].flatMap(kind => closed[kind]
+          .sort((a,b) => when(b) - when(a) || b.createdAt - a.createdAt).slice(0, 20));
+        return sendJson(res, 200, { ok: true, pending, recent, history });
+      }
       if (req.method === 'GET' && p === '/admin/api/appeals') {
         let data = { appeals: [] };
         try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); if (v && Array.isArray(v.appeals)) data = v; } catch (e) {}

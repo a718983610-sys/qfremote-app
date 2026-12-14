@@ -37,6 +37,8 @@ h1{font-size:21px;color:#111113;margin:6px 2px 2px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .owner-row{opacity:.55}
 .empty{font-size:14px;color:#4B4B55;line-height:1.8;padding:8px 0}
+.appeal-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.appeal-heading h2{margin:0}
 .appeal-desc{font-size:13.5px;color:#111113;line-height:1.7;white-space:pre-wrap;word-break:break-all}
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.56);/* 六项②：遮罩与主站 token --overlay-scrim 对齐 */display:none;align-items:center;justify-content:center;z-index:99;padding:16px}
 .modal{background:#fff;border-radius:14px;max-width:92vw;width:440px;padding:22px 20px}
@@ -159,21 +161,21 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 
   <section class="view" data-view="appeals">
   <div class="card">
-    <h2>登录申诉待审</h2>
+    <div class="appeal-heading"><h2>登录申诉待审</h2><button id="appealsRefresh" class="btn ghost" type="button" disabled>刷新申诉</button></div>
     <p class="hint">通过后，对方可在申诉进度页自行设置新密码；驳回须写明原因，对方可见。</p>
-    <div id="appeals"><p class="empty">正在加载…</p></div>
+    <div id="appeals" aria-busy="true"><p class="empty">正在加载…</p></div>
     <h2 style="margin-top:18px">近期已处理</h2>
-    <div id="appeals-done"><p class="empty">正在加载…</p></div>
+    <div id="appeals-done" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
   <section class="view" data-view="rebind">
   <div class="card">
-    <h2>换绑申诉</h2>
+    <div class="appeal-heading"><h2>换绑申诉</h2><button id="rebindRefresh" class="btn ghost" type="button" disabled>刷新申诉</button></div>
     <p class="hint">带「换绑设备」标记的为换绑申诉：通过后立即执行换绑（同类旧设备解绑、新设备绑入）。驳回须写明原因，对方可见。</p>
-    <div id="rebind-list"><p class="empty">正在加载…</p></div>
+    <div id="rebind-list" aria-busy="true"><p class="empty">正在加载…</p></div>
     <h2 style="margin-top:18px">近期已处理</h2>
-    <div id="rebind-done"><p class="empty">正在加载…</p></div>
+    <div id="rebind-done" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -467,6 +469,8 @@ function appealRow(a, pending){
   var h = '<div class="row"><div class="who"><div class="login">' + esc(a.username || '') + (a.type === 'rebind' ? ' <span class="tag owner">换绑设备</span>' : '') + '</div>'
     + '<div class="meta">' + (a.email ? '联系邮箱：' + esc(a.email) + '<br>' : '') + '提交时间：' + esc(fmtTime(a.createdAt)) + '</div>'
     + (a.type === 'rebind' ? '<div class="meta">换绑槽位：' + (a.platform === 'mobile' ? '手机' : '电脑') + ' · 提交通道：' + esc(adminLabel(TXT_CHANNEL, a.channel || '')) + '<br>旧设备码（哈希前 12 位）：' + esc(String(a.oldDeviceCode || '').slice(0, 12)) + '<br>新设备码（哈希前 12 位）：' + esc(String(a.newDeviceCodeHash || '').slice(0, 12)) + '</div>' : '')
+    + (pending ? '' : '<div class="meta">' + (a.decidedAt ? '处理时间：' + esc(fmtTime(a.decidedAt)) :
+        a.doneAt ? '完成时间：' + esc(fmtTime(a.doneAt)) + '（未记录裁定时间）' : '处理时间未记录，按提交时间排序。') + '</div>')
     + (a.executionNote ? '<div class="meta" style="color:#DC2626">审核备注：' + esc(a.executionNote) + '</div>' : '')
     + (a.desc ? '<div class="appeal-desc">' + esc(a.desc) + '</div>' : '')
     + (a.reasonCode ? '<div class="meta">事由：' + esc(a.reasonCode) + ' · 申诉编号：' + esc(a.id || '') + '</div>' : '') + '</div>';
@@ -518,34 +522,86 @@ function onProfileAppealDecide(){
   } });
 }
 
-/* 申诉失败须四区同写（2026-11-13 修）：原 catch 与 !r.ok 只写 #appeals，
-   #appeals-done / #rebind-list / #rebind-done 遇失败永久残留「正在加载…」。 */
-function appealsFail(msg){
-  failBox('appeals', msg, loadAppeals);
-  $('appeals-done').innerHTML = '<p class="empty">' + esc(msg) + '</p>';
-  $('rebind-list').innerHTML = '<p class="empty">' + esc(msg) + '</p>';
-  $('rebind-done').innerHTML = '<p class="empty">' + esc(msg) + '</p>';
-  setPill('appeals', 0); setPill('rebind', 0);
+// 四个列表来自同一快照。刷新时撤下旧行，任一栏都可以直接重试。
+var appealReadId = 0;
+function appealState(busy, message){
+  ['appeals','appeals-done','rebind-list','rebind-done'].forEach(function(id){
+    var box = $(id);
+    box.setAttribute('aria-busy', String(busy));
+    if (message) box.innerHTML = '<p role="status" class="empty">' + esc(message) + '</p>';
+  });
+  ['appeals','rebind'].forEach(function(tab){
+    var button = $(tab + 'Refresh');
+    button.disabled = busy;
+    button.textContent = busy ? '正在加载…' : message ? '重新加载' : '刷新申诉';
+    if (message) setPill(tab,0);
+  });
 }
+function appealsFail(msg){ appealState(false,msg); }
+function validAppealHistory(r){
+  if (!r.history || !r.history.login || !r.history.rebind) return false;
+  var seen = new Set();
+  function stamp(t){ return Number.isSafeInteger(t) && t > 0 && t <= 8640000000000000; }
+  function rows(list,pending){
+    return list.every(function(a){
+      if (!a || typeof a.username !== 'string' || !a.username.trim() ||
+          typeof a.id !== 'string' || typeof a.reasonCode !== 'string' || typeof a.type !== 'string' ||
+          (a.reasonCode && !a.id.trim()) || (a.id && seen.has(a.id)) || !stamp(a.createdAt) ||
+          (a.decidedAt !== null && !stamp(a.decidedAt)) || (a.doneAt !== null && !stamp(a.doneAt)) ||
+          (pending && a.decidedAt) || (a.doneAt && a.status !== 'done') ||
+          (a.type === 'rebind') !== (a.reasonCode === 'REBIND') ||
+          (a.type === 'rebind' && ['pc','mobile'].indexOf(a.platform) < 0)) return false;
+      if (a.id) seen.add(a.id);
+      return pending ? a.status === 'pending' : ['approved','rejected','done'].indexOf(a.status) >= 0;
+    });
+  }
+  return rows(r.pending,true) && rows(r.recent,false);
+}
+function appealHistory(rows,info,count,empty){
+  if (!Number.isSafeInteger(info.closed) || info.closed < 0 || info.pending !== count ||
+      rows.length !== Math.min(20,info.closed)) throw new Error('history');
+  if (!rows.length) return '<p class="empty">' + empty + '</p>';
+  return '<p class="hint" role="status">已处理 ' + info.closed + ' 条 · 最近显示 ' + rows.length + ' 条</p>' +
+    rows.map(function(a){ return appealRow(a,false); }).join('');
+}
+$('appealsRefresh').onclick = $('rebindRefresh').onclick = loadAppeals;
+window.addEventListener('pagehide',function(){ ++appealReadId; appealState(true,'正在加载…'); });
+window.addEventListener('pageshow',function(e){ if (e.persisted) loadAppeals(); });
 function loadAppeals(){
-  api('/admin/api/appeals').then(function(r){
+  var request = ++appealReadId, timer;
+  appealState(true,'正在加载…');
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var deadline = new Promise(function(_,reject){
+    timer = setTimeout(function(){ reject(new Error('timeout')); if (ctl) ctl.abort(); },API_TIMEOUT_MS);
+  });
+  var read = fetch('/admin/api/appeals?history=split',{cache:'no-store',signal:ctl ? ctl.signal : undefined}).then(function(res){
+    if (res.status !== 200 || res.redirected) throw new Error('http');
+    return res.json();
+  });
+  return Promise.race([read,deadline]).then(function(r){
+    if (request !== appealReadId) return;
+    if (!r || r.ok !== true) r = { ok:false, msg:'申诉列表暂时无法确认，请重新加载。' };
     if (!r.ok) { appealsFail(r.msg || '加载失败。'); return; }
     if (!Array.isArray(r.pending) || !Array.isArray(r.recent)) { appealsFail('申诉返回的数据格式不正确，请重新加载。'); return; }
     var pendLogin = r.pending.filter(function(a){ return a.type !== 'rebind'; });
     var pendRebind = r.pending.filter(function(a){ return a.type === 'rebind'; });
     var doneLogin = r.recent.filter(function(a){ return a.type !== 'rebind'; });
     var doneRebind = r.recent.filter(function(a){ return a.type === 'rebind'; });
+    if (!validAppealHistory(r)) throw new Error('unconfirmed');
     $('appeals').innerHTML = pendLogin.length ? pendLogin.map(function(a){ return appealRow(a, true); }).join('') : '<p class="empty">现在没有待审的申诉。</p>';
-    $('appeals-done').innerHTML = doneLogin.length ? doneLogin.map(function(a){ return appealRow(a, false); }).join('') : '<p class="empty">暂时没有已处理的申诉。</p>';
+    $('appeals-done').innerHTML = appealHistory(doneLogin,r.history.login,pendLogin.length,'暂时没有已处理的申诉。');
     $('rebind-list').innerHTML = pendRebind.length ? pendRebind.map(function(a){ return appealRow(a, true); }).join('') : '<p class="empty">现在没有待审的换绑申诉。</p>';
-    $('rebind-done').innerHTML = doneRebind.length ? doneRebind.map(function(a){ return appealRow(a, false); }).join('') : '<p class="empty">暂时没有已处理的换绑申诉。</p>';
+    $('rebind-done').innerHTML = appealHistory(doneRebind,r.history.rebind,pendRebind.length,'暂时没有已处理的换绑申诉。');
+    appealState(false);
     setPill('appeals', pendLogin.length);
     setPill('rebind', pendRebind.length);
     var btns = document.querySelectorAll('button[data-appeal-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onAppealAction;
     var obtns = document.querySelectorAll('button[data-appeal-override]');
     for (var j = 0; j < obtns.length; j++) obtns[j].onclick = onAppealOverride;
-  }).catch(function(){ appealsFail('加载失败，请刷新页面重试。'); });
+  }).catch(function(e){
+    if (request === appealReadId) appealsFail(e.message === 'timeout' ? '申诉读取超时，请重试。' : '申诉列表暂时无法确认，请重新加载。');
+  }).finally(function(){ clearTimeout(timer); });
 }
 function onAppealAction(){
   var act = this.getAttribute('data-appeal-act'), u = this.getAttribute('data-u');
