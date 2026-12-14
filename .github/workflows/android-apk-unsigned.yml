@@ -113,12 +113,13 @@ jobs:
           print(f"Gradle version metadata agrees with pubspec.yaml: {declared}")
           PY
           set -o pipefail
-          ./gradlew :app:tasks --all --console=plain > "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
+          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/test-gradle-retry.sh"
+          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt" ./gradlew :app:tasks --all --console=plain
           grep -Eq '^assembleUnsigned([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
           if grep -Eq '^(assembleRelease|bundleRelease|packageRelease)([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"; then
             echo 'Unexpected release-producing task without signing input' >&2; exit 1
           fi
-          ./gradlew --console=plain :app:assembleUnsigned 2>&1 | tee "$GITHUB_WORKSPACE/unsigned-evidence/build.log"
+          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/build.log" ./gradlew --console=plain :app:assembleUnsigned
           # Verify the final app still ran R8. Every locked Flutter plugin
           # must have provided a runtime JAR, not a separately shrunk JAR.
           BUILD_LOG="$GITHUB_WORKSPACE/unsigned-evidence/build.log"
