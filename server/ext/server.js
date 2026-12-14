@@ -3147,6 +3147,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, order: out.order, pay: payOrders.payViewData(payOrders.getRaw(out.order.id), now), reused: !!out.reused });
       }
       if (req.method === 'GET' && p === '/license/api/pay/orders') {
+        // 核心在坏账时可能保有空集或旧快照，不能把任一视为已确认的订单列表。
+        if (payOrders.healthy() !== true) return sendJson(res, 503, { ok: false, code: 'STORE_UNAVAILABLE', msg: '订单服务暂时不可用，请稍后再试。' });
         return sendJson(res, 200, { ok: true, orders: payOrders.listUser(auth.user, now) });
       }
       // V2（方案 B）：买家本人查单支付状态（到账确认进度；只认订单本人，非本人 404）
@@ -4083,6 +4085,8 @@ const server = http.createServer(async (req, res) => {
       }
       // ===== 截图付款订单审核（#21：站长侧含二审到账核对；一审亦可在此处理） =====
       if (req.method === 'GET' && p === '/admin/api/orders') {
+        // 核心在坏账时可能保有空集或旧快照，不能把任一视为已确认的订单列表。
+        if (payOrders.healthy() !== true) return sendJson(res, 503, { ok: false, code: 'STORE_UNAVAILABLE', msg: '订单服务暂时不可用，请稍后再试。' });
         return sendJson(res, 200, { ok: true, orders: payOrders.listRecent(80), enabled: payOrders.enabled() });
       }
       if (req.method === 'POST' && p === '/admin/api/orders/decide') {

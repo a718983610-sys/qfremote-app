@@ -116,20 +116,88 @@ function purchasePageHtml(opts) {
   return shell('购买密钥', '购买密钥（须先登录，密钥发放到下单账号）', inner);
 }
 
+// 独立“我的订单”只读快照：只刷新列表，不重试任何订单操作。
+function orderListReader(render) {
+  const list = document.getElementById('list'), state = document.getElementById('orderState');
+  const refresh = document.getElementById('orderRefresh');
+  let generation = 0;
+  function clear(message, busy) {
+    list.textContent = '';
+    list.setAttribute('aria-busy', String(busy));
+    refresh.disabled = busy;
+    refresh.textContent = busy ? '正在读取…' : '重新加载';
+    state.className = busy ? 'note' : 'err';
+    state.textContent = message;
+  }
+  function verified(rows) {
+    const ids = new Set();
+    return Array.isArray(rows) && rows.length <= 50 && rows.every(x => {
+      if (!x || typeof x.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(x.id) || ids.has(x.id) ||
+          typeof x.planName !== 'string' || !x.planName.trim() || !Number.isFinite(x.amount) || x.amount <= 0 ||
+          !['wechat','alipay'].includes(x.method) || !Number.isSafeInteger(x.createdAt) ||
+          x.createdAt <= 0 || x.createdAt > 8640000000000000 ||
+          ![x.canCancel,x.canContinue,x.canDelete].every(v => typeof v === 'boolean')) return false;
+      ids.add(x.id);
+      if (x.status !== 'reviewing' && x.stage != null) return false;
+      if (x.status === 'pending_pay') return x.statusText === '待支付' && !x.canDelete &&
+        Number.isSafeInteger(x.remainingSec) && x.remainingSec >= 0 && x.remainingSec <= 900;
+      if (x.canCancel || x.canContinue) return false;
+      if (x.status === 'reviewing') return !x.canDelete && (x.stage === 1 || x.stage === 2) &&
+        x.statusText === (x.stage === 2 && x.keyId ? '审核通过' : '正在审核');
+      return (x.status === 'completed' && x.statusText === '已完成') ||
+        (x.status === 'cancelled' && x.statusText === '已取消') ||
+        (x.status === 'rejected' && x.statusText === '审核未通过');
+    });
+  }
+  async function load() {
+    const current = ++generation;
+    clear('正在读取订单…',true);
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer;
+    try {
+      const deadline = new Promise((_,reject) => {
+        timer = setTimeout(() => { reject(new Error('timeout')); if (ctl) ctl.abort(); },30000);
+      });
+      const read = fetch('/license/api/pay/orders',{cache:'no-store',signal:ctl ? ctl.signal : undefined}).then(res => {
+        if (res.status !== 200 || res.redirected) throw new Error('unconfirmed');
+        return res.json();
+      });
+      const j = await Promise.race([read,deadline]);
+      if (current !== generation) return;
+      if (!j || j.ok !== true || !verified(j.orders)) throw new Error('unconfirmed');
+      const n = j.orders.length;
+      if (n) render(j);
+      state.textContent = !n ? '暂无订单。' : n === 50 ? '仅显示最近 50 笔订单。' : '本次读取 ' + n + ' 笔订单。';
+      list.setAttribute('aria-busy','false');
+      refresh.disabled = false;
+      refresh.textContent = '刷新订单';
+    } catch (e) {
+      if (current === generation) clear(e && e.message === 'timeout' ? '订单读取超时，请重试。' : '订单状态暂时无法确认，请重新加载。',false);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  refresh.onclick = load;
+  window.addEventListener('pagehide',() => { ++generation; clear('正在读取订单…',true); });
+  window.addEventListener('pageshow',event => { if (event.persisted) load(); });
+  return load;
+}
+
 function ordersPageHtml() {
   const inner = '<h1>我的订单</h1>'
     + '<p>截图审核付款订单的进度在此查看。待支付订单请在 15 分钟内完成支付，超时自动取消；待审核订单不可取消或删除。</p>'
-    + '<div id="list"><p class="note">正在加载…</p></div>'
+    + '<style>#list .kv>*{min-width:0;overflow-wrap:anywhere}#list .btn,#orderRefresh{min-height:44px;max-width:100%;overflow-wrap:anywhere}#orderRefresh{width:auto;margin:0;padding:9px 14px;background:#fff;color:#09090B;border:1px solid #E4E4E7}</style>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><span id="orderState" class="note" role="status">正在读取订单…</span>'
+    + '<button class="btn" id="orderRefresh" type="button" disabled>刷新订单</button></div>'
+    + '<div id="list" aria-busy="true"></div>'
     + '<p style="margin-top:16px"><a href="/purchase" style="color:#09090B">购买密钥</a></p>'
     + '<script>'
     + 'function esc(s){return String(s==null?"":s).replace(/[&<>"\']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c]})}'
     + 'function fmtSec(s){s=Math.max(0,s|0);return Math.floor(s/60)+" 分 "+(s%60)+" 秒";}'
-    + 'function load(){fetch("/license/api/pay/orders").then(function(r){return r.json()}).then(function(j){var o=document.getElementById("list");'
-    + 'if(!j.ok){o.innerHTML="<div class=\\"err\\">"+esc(j.msg||"加载失败")+"</div>";return;}'
-    + 'if(!j.orders.length){o.innerHTML="<p class=\\"note\\">暂无订单。</p>";return;}'
+    + 'function renderOrders(j){var o=document.getElementById("list");'
     + 'var h="";j.orders.forEach(function(x){h+="<div style=\\"border:1px solid #E4E4E7;border-radius:10px;padding:12px 14px;margin-top:10px\\">"'
-    + '+"<div class=\\"kv\\"><span>"+esc(x.planName)+"</span><b>"+x.amount+" 元 · "+(x.method==="wechat"?"微信":"支付宝")+"</b></div>"'
-    + '+"<div class=\\"kv\\"><span>状态</span><b>"+esc(x.statusText)+(x.status==="pending_pay"?"（剩余 "+fmtSec(x.remainingSec)+"）":"")+"</b></div>"'
+    + '+"<div class=\\"kv\\"><span>"+esc(x.planName)+"</span><b>"+x.amount+" 元 · "+({wechat:"微信",alipay:"支付宝"})[x.method]+"</b></div>"'
+    + '+"<div class=\\"kv\\"><span>状态</span><b>"+esc(x.statusText)+(x.status==="pending_pay"?"（读取时剩余 "+fmtSec(x.remainingSec)+"）":"")+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>下单时间</span><b>"+new Date(x.createdAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false})+"</b></div>"'
     + '+"<div style=\\"margin-top:8px;display:flex;gap:8px;flex-wrap:wrap\\">"'
     + '+(x.canContinue?"<a class=\\"btn\\" style=\\"width:auto;margin:0;padding:9px 14px\\" href=\\"/purchase?order="+x.id+"\\">继续支付</a>":"")'
@@ -139,8 +207,7 @@ function ordersPageHtml() {
     + 'o.innerHTML=h;'
     + 'o.querySelectorAll("[data-cancel]").forEach(function(el){el.onclick=function(){if(!confirm("确定取消该订单？"))return;fetch("/license/api/pay/orders/"+el.getAttribute("data-cancel")+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json();}).then(function(j){if(!j.ok){alert(j.msg||"取消失败，请稍后再试。");return;}load();}).catch(function(){alert("网络异常，请稍后再试。");});};});'
     + 'o.querySelectorAll("[data-del]").forEach(function(el){el.onclick=function(){if(!confirm("删除后该订单不再显示（后台记录保留）。确定删除？"))return;fetch("/license/api/pay/orders/"+el.getAttribute("data-del")+"/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json();}).then(function(j){if(!j.ok){alert(j.msg||"删除失败，请稍后再试。");return;}load();}).catch(function(){alert("网络异常，请稍后再试。");});};});'
-    + '}).catch(function(){document.getElementById("list").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});}'
-    + 'load();'
+    + '}var load=(' + orderListReader.toString() + ')(renderOrders);load();'
     + '</' + 'script>';
   return shell('我的订单', '截图审核付款订单进度', inner);
 }
