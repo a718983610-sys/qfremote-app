@@ -115,6 +115,33 @@ test('Shell navigation: partial expansion returns focus as soon as the original 
   await expect(reset).toBeFocused();
 });
 
+test('Narrow windows keep the short status, cancel and window buttons inside the frame', async ({page}) => {
+  for (const width of [860, 640]) {
+    await resize(page, width);
+    const short = page.locator('#statusShort');
+    await expect(short).toBeVisible();
+    await expect(short).toHaveText('正在重连');
+    await expect(page.locator('#statusTx')).toBeHidden();
+    await expect(page.locator('#statusCancel')).toBeVisible();
+    await expect(page.locator('#moreBtn')).toHaveText('更多');
+    const clipped = await page.evaluate(() => {
+      const nodes = ['status', 'statusCancel', 'winMax'].map(id => document.getElementById(id));
+      nodes.push(document.querySelector('.winbtn.close'));
+      return nodes.filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width < 1 || r.left < -1 || r.right > innerWidth + 1;
+      }).map(el => el.id || el.className);
+    });
+    expect(clipped, width + 'px').toEqual([]);
+    expect(await page.evaluate(() => document.body.scrollWidth - document.body.clientWidth), width + 'px').toBeLessThanOrEqual(1);
+  }
+  await page.evaluate(() => document.body.classList.add('desktop', 'tools-open'));
+  await resize(page, 640);
+  await expect(page.locator('#statusShort')).toBeVisible();
+  await expect(page.locator('#statusTx')).toBeHidden();
+  await expect(page.locator('#statusShort')).toHaveText('正在重连');
+});
+
 test('Shell navigation: leaving More cancels restoration, including when revisiting it manually', async ({page}) => {
   await page.locator('#navForum').focus();
   await resize(page,900);

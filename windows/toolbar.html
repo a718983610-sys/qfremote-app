@@ -179,9 +179,11 @@
   @media (max-width:860px) {
     .brand, .grp, button { gap:0; }
     body.compact .grp { gap:2px; }
-    body.compact .status-short { display:none; }
+    /* 窄窗留短状态、取消和窗口键。完整重连句仍只在悬停和读屏里，不铺回栏上。 */
+    body.compact .status-short { display:inline; }
     .winbtn { min-width:34px; }
   }
+  #moreBtn { padding:0 8px; }
   /* 远程桌面：复用本地工具栏，避免 52 + 40 的双层标题；不覆盖远程画面。 */
   #desktopPop, #desktopTitle, #desktopTools, #desktopLeave, #desktopFocusLabel, #desktopPinTools { display:none; }
   body.desktop { height:100%; gap:6px; padding-left:10px; }
@@ -244,7 +246,8 @@
     body.desktop.tools-open .winbtn { min-width:32px; }
   }
   @media(max-width:860px) {
-    body.desktop.tools-open #statusShort { display:none; }
+    body.desktop.tools-open #statusTx { display:none; }
+    body.desktop.tools-open #statusShort { display:inline; }
   }
 </style>
 </head>
@@ -289,7 +292,7 @@
   </span>
 
   <!-- W2：“更多”按钮（量测驱动溢出菜单触发器；菜单非空时才显示）＋移入菜单的控件收纳处 -->
-  <button id="moreBtn" title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" style="display:none;"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  <button id="moreBtn" title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" style="display:none;">更多</button>
   <div id="overflowStore" aria-hidden="true" style="display:none;"></div>
 
   <span class="sep"></span>
@@ -737,7 +740,8 @@
   // 52px 视图里放不下 DOM 下拉菜单（会被视图裁掉），菜单走原生 Menu：
   // 本段只决定“哪些控件进菜单”（量测驱动），点“更多”时把清单发主进程。
   // 移入优先级按定夺不改：关于→论坛→注册→还原→截图→隐私锁→主题。
-  const OVERFLOW_ORDER = ['aboutBtn', 'navForum', 'registerBtn', 'zoomReset', 'shotBtn', 'lockBtn', 'themeBtn'];
+  // 前七项顺序不改。更窄时才继续收低频项；状态、取消和窗口三键不进菜单。
+  const OVERFLOW_ORDER = ['aboutBtn', 'navForum', 'registerBtn', 'zoomReset', 'shotBtn', 'lockBtn', 'themeBtn', 'pin', 'fs', 'adminBtn', 'updBadge', 'navFriends', 'navHomePage'];
   const moreBtn = document.getElementById('moreBtn');
   const overflowStore = document.getElementById('overflowStore');
   const overflowPlaceholders = new Map(); // id -> 占位注释节点（移回原位用）
@@ -746,10 +750,9 @@
   // 当前分区来自主进程视图广播，不以点击或焦点冒充选中。
   // 论坛收纳时只让可见的“更多”代示当前位置，不改变原生菜单项或行为。
   function syncCurrentSection() {
-    const forum = overflowBtn('navForum');
-    const folded = overflowInMenu.has(forum.id) && forum.classList.contains('on');
-    const label = folded ? '更多操作，当前：' + forum.getAttribute('aria-label') : '更多操作';
-    moreBtn.classList.toggle('on', folded);
+    const foldedEl = ['navForum', 'navFriends', 'navHomePage'].map(overflowBtn).find((el) => el && overflowInMenu.has(el.id) && el.classList.contains('on'));
+    const label = foldedEl ? '更多操作，当前：' + foldedEl.getAttribute('aria-label') : '更多操作';
+    moreBtn.classList.toggle('on', !!foldedEl);
     moreBtn.title = label;
     moreBtn.setAttribute('aria-label', label);
     for (const id of ['navHome', 'navHomePage', 'navFriends', 'navForum', 'moreBtn']) {
@@ -829,6 +832,9 @@
     // 先按既定优先级收纳。仅收纳仍不够时，再按实际占宽压缩次要标签。
     for (const id of OVERFLOW_ORDER) {
       if (!toolbarOverflows()) break;
+      const btn = overflowBtn(id);
+      // 未显示的项（站长入口、更新徽标）不占宽，收进菜单只会凭空多一项。
+      if (!btn || !btn.getClientRects().length) continue;
       moveToMenu(id);
       syncMore();
     }
