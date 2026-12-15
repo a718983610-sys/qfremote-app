@@ -2615,7 +2615,7 @@ async function checkAdminStatus() {
     broadcastAdmin();
   } catch (e) { /* 安静忽略 */ }
 }
-trustedOn('qf-admin-open', async () => {
+async function openAdminFromToolbar() {
   if (!view || view.webContents.isDestroyed()) return;
   showView('console');
   try {
@@ -2624,7 +2624,8 @@ trustedOn('qf-admin-open', async () => {
     if (r.status === 200 && token) { view.webContents.loadURL(svcUrls.adminLoginUrl(token)); return; }
   } catch (e) { /* 落到直开管理页 */ }
   view.webContents.loadURL(ADMIN_URL);
-});
+}
+trustedOn('qf-admin-open', () => { void openAdminFromToolbar(); });
 
 // ---------- 持久视图：创建 / 加载 / 切换 / 预加载（2.3.0 M 线） ----------
 // 归类切换落点（2.3.2 收编）：社交/首页视图里指向控制台源的链接，已登录
@@ -3597,14 +3598,21 @@ function registerThemeUpdatedListener() {
 // 弹出；键盘导航／Escape／点外部关闭均为原生行为）。渲染端（toolbar.html）
 // 量测溢出后决定进菜单的控件集合，点“更多”时把 id 清单＋按钮位置发过来；
 // 主进程只认白名单 id，标签与动作一律由主进程定，不信任渲染端传来的文案。
-// 菜单项顺序＝移入优先级（关于→论坛→注册→还原→截图→隐私锁→主题）。
+// 菜单项顺序＝移入优先级。前七项不变；更窄时后面的低频项才进入同一文字菜单。
+// 状态、取消重连和窗口三键不在此表。
 const OVERFLOW_MENU_ITEMS = {
   aboutBtn: { label: '关于 QFRemote', run: () => openAbout() },
   navForum: { label: '论坛', run: () => { if (view) showView('forum'); } },
   registerBtn: { label: '注册新账号', run: () => { if (view) { showView('console'); view.webContents.loadURL(REGISTER_URL); } } },
   zoomReset: { label: '重置缩放（100%）', run: () => zoomStep('reset') },
   shotBtn: { label: '截图', run: () => doScreenshot() },
-  lockBtn: { label: '隐私锁', run: () => openLockWindow() }
+  lockBtn: { label: '隐私锁', run: () => openLockWindow() },
+  pin: { label: '窗口置顶', run: () => toggleTop() },
+  fs: { label: '全屏', run: () => toggleFullscreen() },
+  adminBtn: { label: '站长管理', run: () => { void openAdminFromToolbar(); } },
+  updBadge: { label: '查看更新', run: () => openAbout() },
+  navFriends: { label: '好友', run: () => { if (view) showView('friends'); } },
+  navHomePage: { label: '首页', run: () => { if (view) showView('home'); } }
 };
 trustedOn('qf-overflow-menu', (event, payload) => {
   if (!win || win.isDestroyed()) return;
