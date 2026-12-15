@@ -1,0 +1,10 @@
+222|    if (kind === 'license') {
+223|      if (!providers.getLicenseState) return Promise.resolve(null);
+224|      return providers.getLicenseState(account).then(s => {
+225|        if (!s.available) return null;
+226|        if (!s.found) return '当前状态：暂无许可记录（未购买密钥时软件端需激活；新注册账号有 3 天免费试用，试用期内软件端与网页版均可使用）';
+227|        const parts = ['账户状态：' + (s.displayStatus || '正常'), '套餐：' + (s.planName || 'QFRemote 试用套餐'), '密钥：' + (s.maskedKey || '—'), '网页版：' + (s.webEnabled ? (s.webBy === 'trial' ? '已开通（试用期内；试用到期后需真实付费购买密钥继续使用）' : '已开通') : '未开通（网页版需真实付费购买密钥后开通）')];
+228|        if (s.trialExpiresMs) parts.push('试用到期：' + new Date(s.trialExpiresMs).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }));
+229|        if (s.keyExpiresMs) parts.push('密钥到期：' + new Date(s.keyExpiresMs).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }));
+230|        return parts.join('；');
+231|      });

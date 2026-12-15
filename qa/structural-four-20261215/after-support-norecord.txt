@@ -1,0 +1,16 @@
+220|        return parts.join('；');
+221|      });
+222|    }
+223|    if (kind === 'license') {
+224|      if (!providers.getLicenseState) return Promise.resolve(null);
+225|      return providers.getLicenseState(account).then(s => {
+226|        if (!s.available) return null;
+227|        if (!s.found) return '当前状态：暂无许可记录（未购买密钥时软件端需激活；新注册账号有 3 天免费试用，试用仅限电脑端与手机端，不含网页版）';
+228|        const webOpen = s.webEnabled === true && s.webBy !== 'trial';
+229|        const parts = ['账户状态：' + (s.displayStatus || '正常'), '套餐：' + (s.planName || 'QFRemote 试用套餐'), '密钥：' + (s.maskedKey || '—'), '网页版：' + (webOpen ? '已开通' : '未开通（网页版需已激活的真实付费密钥；试用与免费来源不开通）')];
+230|        if (s.trialExpiresMs) parts.push('试用到期：' + new Date(s.trialExpiresMs).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }));
+231|        if (s.keyExpiresMs) parts.push('密钥到期：' + new Date(s.keyExpiresMs).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }));
+232|        return parts.join('；');
+233|      });
+234|    }
+235|    if (kind === 'points') {

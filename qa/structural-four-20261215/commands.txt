@@ -1,0 +1,11 @@
+# 修前（工作树仍为 52633454c9e09fa5141311cab86468a7274a172e）
+node server/ext/test-trial-web-gate.js
+node server/friends/support/test-support.js
+node windows/test/license-test.js
+node server/k2-wiring/test-contract.js
+# 修后
+node server/ext/test-structural-four.js
+node server/ext/test-trial-web-gate.js
+node server/friends/support/test-support.js
+node windows/test/license-test.js
+node server/k2-wiring/test-contract.js

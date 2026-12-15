@@ -43,6 +43,7 @@ function parseDecision(v) {
     forceLogout: o.forceLogout === true,
     endsAtMs: asMs(o.endsAt),
     trialExpiresMs: asMs(o.trialExpiresMs),
+    trial: o.trial === true,
     keyExpiresMs: asMs(o.keyExpiresMs),
     banCode: asStr(o.banCode)
   };
@@ -213,7 +214,7 @@ function gateCopyFor(d) {
       const when = d.trialExpiresMs != null ? formatDateZh(d.trialExpiresMs) : '';
       return {
         title: '试用已到期',
-        body: '您的 3 天免费试用已于 ' + when + ' 到期。真实付费购买密钥后即可继续使用。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版不限设备使用。',
+        body: '您的 3 天免费试用已于 ' + when + ' 到期。购买并激活付费密钥后即可继续使用电脑端与手机端。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版须已激活的真实付费来源，免费试用本身不开通网页版。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     }
@@ -221,7 +222,7 @@ function gateCopyFor(d) {
       const when = d.keyExpiresMs != null ? formatDateZh(d.keyExpiresMs) : '';
       return {
         title: '密钥已过期',
-        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版不限设备使用。',
+        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版须该密钥为已激活的真实付费来源。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     }
@@ -234,7 +235,9 @@ function gateCopyFor(d) {
     case 'G4': // L13
       return {
         title: '网页版未开通',
-        body: '网页版为真实付费购买密钥后开通的权益。您当前未真实付费购买密钥（免费试用，或密钥为试用、赠送、活动发放等免费获得），使用范围仅为电脑端与手机端软件，不包含网页版。真实付费购买密钥后即可开通网页版，并可在任意设备上登录使用。',
+        body: d.trial
+          ? '网页版须已激活的真实付费密钥才开通。您当前的免费试用仍在有效期内，试用范围只有电脑端与手机端，因此网页版未开通。'
+          : '网页版为真实付费购买密钥后开通的权益。您当前未真实付费购买密钥（免费试用，或密钥为试用、赠送、活动发放等免费获得），使用范围仅为电脑端与手机端软件，不包含网页版。真实付费购买密钥后即可开通网页版，并可在任意设备上登录使用。',
         primary: 'purchase', hasClaimBox: false, hasTransferGuide: false
       };
     case 'BAN_PERM': // L2（B6 经审核认定违规用专属事由类别）

@@ -1,0 +1,24 @@
+924|    if (ctx.channel === 'web') {
+925|      const paidValid = gateKeys.some((k) => hasPaidWebEntitlement(k));
+926|      if (paidValid) return Object.assign(base, { allow: true, code: 'OK' });
+927|      // 最新口径（详版 M-L51/55，2026-12-13 翻门）：试用 3 天仅 Win/Android，
+928|      // 网页版远控须真实付费权益；2026-10-28 试用网页放行旧令明确废止。
+929|      // 试用在期走 G4「网页版尚未开通」（非 G2 试用已到期）；积分 Pro/免费
+930|      // 来源钥不计真实付费，同样不满足 Web 资格。存量试用网页登录上线后
+931|      // 将被拦，属预期翻门（回滚=恢复本段试用放行 + webEnabled 试用项）。
+932|      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: false, code: 'G4', msgCode: 'L13', trial: true, trialExpiresMs: acct.trial.expiresMs });
+933|      if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
+934|      if (expiredDaily && !gateKeys.length) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
+935|      // 红线（试用到期照旧硬拦）落点单列 G2：G4 文案已改为只针对免费来源钥
+936|      // （赠送/活动发放/积分兑换），不能再承接「试用到期」，否则会把用户的试用钥
+937|      // 说成赠送/活动钥，并丢掉到期时间与「购买后继续」引导。
+938|      // 边界：用 <= now 判过期，与 software 等号口径一致，且不依赖 lazyExpireKeys
+939|      // 何时把试用钥翻成 expired；名下仍有非试用已激活钥（如赠送钥）时不下 G2，让其落 G4
+940|      // 走「免费来源钥不含网页版」文案。
+941|      const hasActivatedNonTrial = gateKeys.some((k) => k.plan !== 'trial');
+942|      if (trialOver && !hasActivatedNonTrial) return Object.assign(base, { allow: false, code: 'G2', msgCode: 'L8', trialExpiresMs: g2TrialExpiresMs(trialWinExp) });
+943|      // 存量老用户（无试用、无任何密钥记录）在网页端同样走 G1（设计稿 G1 拦截面含网页版）；
+944|      // 免费来源持钥者走 G4。
+945|      if (!hasAnyKey && !acct.trial) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
+946|      return Object.assign(base, { allow: false, code: 'G4', msgCode: 'L13' });
+947|    }

@@ -1,0 +1,40 @@
+206|  switch (d.code) {
+207|    case 'G1': // L9
+208|      return {
+209|        title: '尚未激活',
+210|        body: '您尚未购买密钥激活。普通会员套餐为 ¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。',
+211|        primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
+212|      };
+213|    case 'G2': { // L8
+214|      const when = d.trialExpiresMs != null ? formatDateZh(d.trialExpiresMs) : '';
+215|      return {
+216|        title: '试用已到期',
+217|        body: '您的 3 天免费试用已于 ' + when + ' 到期。购买并激活付费密钥后即可继续使用电脑端与手机端。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版须已激活的真实付费来源，免费试用本身不开通网页版。',
+218|        primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
+219|      };
+220|    }
+221|    case 'G5': { // L14（与「试用」严格区分：不得出现试用字样；裁决批①：过期提示带到期日期）
+222|      const when = d.keyExpiresMs != null ? formatDateZh(d.keyExpiresMs) : '';
+223|      return {
+224|        title: '密钥已过期',
+225|        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版须该密钥为已激活的真实付费来源。',
+226|        primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
+227|      };
+228|    }
+229|    case 'G3': // L10（正文逐字不变；另加「申诉换绑设备」入口，§11.9 定版）
+230|      return {
+231|        title: '设备名额已满',
+232|        body: '本设备尚未绑定密钥，当前绑定名额已满。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。',
+233|        primary: 'purchase', hasClaimBox: false, hasTransferGuide: false, hasRebind: true
+234|      };
+235|    case 'G4': // L13
+236|      return {
+237|        title: '网页版未开通',
+238|        body: d.trial
+239|          ? '网页版须已激活的真实付费密钥才开通。您当前的免费试用仍在有效期内，试用范围只有电脑端与手机端，因此网页版未开通。'
+240|          : '网页版为真实付费购买密钥后开通的权益。您当前未真实付费购买密钥（免费试用，或密钥为试用、赠送、活动发放等免费获得），使用范围仅为电脑端与手机端软件，不包含网页版。真实付费购买密钥后即可开通网页版，并可在任意设备上登录使用。',
+241|        primary: 'purchase', hasClaimBox: false, hasTransferGuide: false
+242|      };
+243|    case 'BAN_PERM': // L2（B6 经审核认定违规用专属事由类别）
+244|      return {
+245|        title: '账号已被封禁',

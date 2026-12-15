@@ -1,0 +1,12 @@
+281|function statusSummary(j) {
+282|  /* P2-031：status/query 的状态字段嵌在 view 下（/me 才是平铺），两形状兼容取数 */
+283|  const v = (j && j.view) || j || {};
+284|  const parts = [];
+285|  if (v.planName) parts.push('套餐：' + v.planName);
+286|  if (v.maskedKey && v.maskedKey !== '—') parts.push('密钥：' + v.maskedKey);
+287|  if (v.displayStatus) parts.push('状态：' + v.displayStatus);
+288|  if (v.keyExpiresMs) parts.push('到期：' + fmtDate(v.keyExpiresMs));
+289|  else if (v.remainText) parts.push('有效期：' + v.remainText);
+290|  if (typeof v.webEnabled === 'boolean') parts.push('网页版：' + (v.webEnabled ? (v.webBy === 'trial' ? '已开通（试用期内）' : '已开通') : '未开通'));
+291|  return parts.length ? parts.join(' · ') : '已查询到您的密钥状态。';
+292|}
