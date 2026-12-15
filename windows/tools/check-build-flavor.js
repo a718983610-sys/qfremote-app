@@ -109,6 +109,17 @@ if (flavor === 'production') {
   // main.js 只在 test-policy 层读风味；此处只查“硬编码 test 风味”字面量
   // 不得出现在 main.js（TEST 身份只由 build-flavor.js 注入）。
   check(!src.includes("BUILD_FLAVOR: 'test'"), '生产构建 main.js 不含 TEST 专用配置字面量');
+  // 普通包的构建期风味是 production，包内入口身份也必须是 production。
+  // 隔离身份只允许出现在 stage-package-kind.js 的 staging 副本里。
+  const pkgPath = path.join(windowsDir, 'package.json');
+  let prodFiles = [];
+  try { prodFiles = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).build.files || []; } catch (e) { prodFiles = []; }
+  check(prodFiles.includes('base-urls.js'), '生产包 build.files 含 base-urls.js');
+  check(!prodFiles.includes('isolation-base.json'), '生产包 build.files 不含 isolation-base.json');
+  const baseUrlsPath = path.join(windowsDir, 'base-urls.js');
+  const baseUrlsSrc = fs.existsSync(baseUrlsPath) ? fs.readFileSync(baseUrlsPath, 'utf8') : '';
+  check(baseUrlsSrc.includes("const PACKAGE_KIND = 'production';"), '生产包 base-urls.js PACKAGE_KIND=production');
+  check(!baseUrlsSrc.includes("const PACKAGE_KIND = 'isolation';"), '生产包 base-urls.js 不含 isolation 身份常量');
 }
 
 if (failures) { console.error('check-build-flavor: ' + failures + ' 项未通过'); process.exit(1); }

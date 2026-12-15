@@ -25,6 +25,10 @@ function noProduction(value) {
   return !JSON.stringify(value || '').includes('qfremote.top');
 }
 
+function isoEval(config, extra) {
+  return baseUrls.evaluateStartup(config, Object.assign({ packageKind: 'isolation' }, extra || {}));
+}
+
 (async () => {
   try {
     const prodTest = spawnSync(process.execPath, [path.join(__dirname, 'svc-urls-test.js')], {
@@ -38,15 +42,19 @@ function noProduction(value) {
     result.productionSuite = { status: prodTest.status, count: prodCount, pass: !!(prodJson && prodJson.pass) };
     ok('production_suite_rerun', prodTest.status === 0 && prodJson && prodJson.pass === true && prodCount > 0, result.productionSuite);
 
-    ok('marked_isolation', baseUrls.PACKAGE_KIND === 'isolation');
+    const repoSrc = fs.readFileSync(path.join(__dirname, '..', 'base-urls.js'), 'utf8');
+    const repoBoot = baseUrls.evaluateStartup(undefined);
+    const repoRead = baseUrls.evaluateStartup(baseUrls.READ_FILE);
+    ok('repo_marked_production', baseUrls.PACKAGE_KIND === 'production' && repoSrc.includes("const PACKAGE_KIND = 'production';") && !repoSrc.includes("const PACKAGE_KIND = 'isolation';"));
+    ok('repo_default_does_not_boot_as_isolation', repoBoot.packageKind === 'production' && repoBoot.stop === false && repoBoot.ok === true && repoRead.packageKind === 'production' && repoRead.stop === false && repoRead.fallbackToProduction === true);
 
-    const missing = baseUrls.evaluateStartup(undefined);
-    ok('missing_config_stops', missing.stop === true && missing.ok === false && missing.reason === 'missing-config' && missing.fallbackToProduction === false && missing.consoleUrl === '' && noProduction(missing), missing);
+    const missing = isoEval(undefined);
+    ok('missing_config_stops', missing.stop === true && missing.ok === false && missing.reason === 'missing-config' && missing.packageKind === 'isolation' && missing.fallbackToProduction === false && missing.consoleUrl === '' && noProduction(missing), missing);
 
-    const emptyObj = baseUrls.evaluateStartup({});
-    const emptyStr = baseUrls.evaluateStartup('');
-    const emptyNull = baseUrls.evaluateStartup(null);
-    const blanks = baseUrls.evaluateStartup({ consoleOrigin: '  ', serviceOrigin: '', loginProofUrl: '' });
+    const emptyObj = isoEval({});
+    const emptyStr = isoEval('');
+    const emptyNull = isoEval(null);
+    const blanks = isoEval({ consoleOrigin: '  ', serviceOrigin: '', loginProofUrl: '' });
     ok('empty_config_stops', emptyObj.stop && emptyObj.reason === 'empty-config' && emptyStr.reason === 'empty-config' && emptyNull.reason === 'empty-config' && blanks.reason === 'empty-config' && emptyObj.fallbackToProduction === false && noProduction(emptyObj));
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-iso-'));
@@ -55,21 +63,21 @@ function noProduction(value) {
     const badFile = path.join(dir, 'bad.json');
     fs.writeFileSync(emptyFile, ' \n');
     fs.writeFileSync(badFile, '{');
-    const fileMissing = baseUrls.evaluateStartup(baseUrls.READ_FILE, { configPath: missingFile });
-    const fileEmpty = baseUrls.evaluateStartup(baseUrls.READ_FILE, { configPath: emptyFile });
-    const fileBad = baseUrls.evaluateStartup(baseUrls.READ_FILE, { configPath: badFile });
+    const fileMissing = isoEval(baseUrls.READ_FILE, { configPath: missingFile });
+    const fileEmpty = isoEval(baseUrls.READ_FILE, { configPath: emptyFile });
+    const fileBad = isoEval(baseUrls.READ_FILE, { configPath: badFile });
     ok('file_missing_empty_invalid', fileMissing.reason === 'missing-config' && fileEmpty.reason === 'empty-config' && fileBad.reason === 'invalid-config' && fileMissing.fallbackToProduction === false && fileEmpty.fallbackToProduction === false && fileBad.fallbackToProduction === false);
 
-    const badScheme = baseUrls.evaluateStartup({ consoleOrigin: 'http://iso.example:8443', serviceOrigin: 'https://iso.example:8443', loginProofUrl: 'https://iso.example:8443/api/lea/v1/login-attestation' });
-    const badCred = baseUrls.evaluateStartup({ consoleOrigin: 'https://user:secret@iso.example:8443', serviceOrigin: 'https://iso.example:8443', loginProofUrl: 'https://iso.example:8443/api/lea/v1/login-attestation' });
+    const badScheme = isoEval({ consoleOrigin: 'http://iso.example:8443', serviceOrigin: 'https://iso.example:8443', loginProofUrl: 'https://iso.example:8443/api/lea/v1/login-attestation' });
+    const badCred = isoEval({ consoleOrigin: 'https://user:secret@iso.example:8443', serviceOrigin: 'https://iso.example:8443', loginProofUrl: 'https://iso.example:8443/api/lea/v1/login-attestation' });
     ok('invalid_config_stops', badScheme.stop && badScheme.reason === 'invalid-config' && badCred.stop && badCred.reason === 'invalid-config' && badScheme.fallbackToProduction === false && noProduction(badScheme));
 
-    const unwired = baseUrls.evaluateStartup({ consoleOrigin: VALID.consoleOrigin, serviceOrigin: VALID.serviceOrigin });
+    const unwired = isoEval({ consoleOrigin: VALID.consoleOrigin, serviceOrigin: VALID.serviceOrigin });
     const proof = baseUrls.loginProofTarget(unwired);
     const bound = baseUrls.bindLoginProof({ cmd: 'session.login_changed' }, '', unwired);
     ok('login_proof_unwired', unwired.stop === true && unwired.reason === 'login-proof-unavailable' && unwired.fallbackToProduction === false && proof.ok === false && proof.url === '' && proof.reason === 'login-proof-unavailable' && proof.fallbackToProduction === false && proof.skipped === false && bound.ok === false && bound.skipped === false && !bound.payload.login_proof && noProduction(proof));
 
-    const boot = baseUrls.evaluateStartup(VALID);
+    const boot = isoEval(VALID);
     ok('valid_isolation_boot', boot.ok === true && boot.stop === false && boot.packageKind === 'isolation' && boot.fallbackToProduction === false && boot.consoleUrl === 'https://iso.example:8443/' && boot.loginProofUrl === VALID.loginProofUrl && boot.approvedNavigationOrigins.indexOf('https://iso.example:8443') >= 0);
 
     ok('nav_rejects_wrong_origin',

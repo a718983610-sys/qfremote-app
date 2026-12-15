@@ -11,7 +11,8 @@
     "test": "node test/run-all.js",
     "check-safety": "node tools/check-electron-safety.js",
     "predist": "node tools/check-build-flavor.js --flavor production",
-    "build:test-main": "node scripts/build-test-main.js"
+    "build:test-main": "node scripts/build-test-main.js",
+    "stage:package-kind": "node scripts/stage-package-kind.js --kind both"
   },
   "devDependencies": {
     "electron": "^45.0.0",
