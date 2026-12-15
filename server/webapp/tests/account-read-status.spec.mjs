@@ -78,8 +78,19 @@ test('security help and release lookup work while unrelated transfers are stalle
     await openProfile(page);
     await expect.poll(()=>r.calls.some(x=>x.p==='/license/api/transfers')).toBe(true);
     await page.locator('#pfSec [data-action=change-password]').press('Enter');
-    await expect(page.locator('#modalRoot')).toContainText('网页暂不支持自助改密');
-    await page.locator('#modalRoot').getByRole('button',{name:'知道了'}).click();
+    const help=page.locator('#modalRoot');
+    // Owner rule, docs/qa/EIGHTEENTH-BATCH-021-20261214.md: password help is
+    // manual verification, not a self-service change. The retired sentence
+    // 「网页暂不支持自助改密」 is not the current explanation.
+    await expect(help).toContainText('暂无自助改密入口');
+    await expect(help).toContainText('转人工');
+    await expect(help).toContainText('核验身份');
+    const support=help.getByRole('button',{name:'联系客服'});
+    await expect(support).toBeVisible();
+    await expect(support).toBeEnabled();
+    await support.focus();
+    await expect(support).toBeFocused();
+    await help.getByRole('button',{name:'知道了'}).click();
     await button(page).press('Enter');
     await expect(status(page)).toContainText('Windows：2.4.4；Android：2.4.3');
     await expect(status(page)).toContainText('不是本机安装版本');
