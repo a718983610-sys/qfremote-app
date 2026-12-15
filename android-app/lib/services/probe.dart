@@ -11,7 +11,10 @@ import '../core/constants.dart';
 /// 系统校验失败时请求直接抛错，调用方按失败处理；证书被拒时 WebView
 /// 侧出证书异常卡（见 main.dart _showCertError）。
 /// 不发送任何凭据，完整性另有 SHA256 兜底（更新）与状态码判定（探活）。
-HttpClient trustedHttpClient({Duration? connectionTimeout, int port = kServerPort}) {
+HttpClient trustedHttpClient({
+  Duration? connectionTimeout,
+  int port = kServerPort,
+}) {
   final client = HttpClient();
   if (connectionTimeout != null) client.connectionTimeout = connectionTimeout;
   return client;
@@ -33,14 +36,19 @@ class ProbeResult {
   });
 
   String describe() {
-    final t = '${at.hour.toString().padLeft(2, '0')}:'
+    final t =
+        '${at.hour.toString().padLeft(2, '0')}:'
         '${at.minute.toString().padLeft(2, '0')}:'
         '${at.second.toString().padLeft(2, '0')}';
     if (ok) return '服务器可达（HTTP $statusCode，$t，用时 $elapsedMs 毫秒）';
     if (statusCode != null && statusCode! >= 500) {
       return '服务器异常（HTTP $statusCode，$t）';
     }
-    return '服务器不可达（$t${error != null ? '，$error' : ''}）';
+    if (statusCode != null) {
+      return '服务器不可达（HTTP $statusCode，$t）';
+    }
+    // 超时、断网、证书错误都不把异常原文放进用户能看见的句子。
+    return '服务器不可达（$t）';
   }
 }
 

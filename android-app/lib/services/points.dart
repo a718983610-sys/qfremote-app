@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../core/client_header.dart';
+import '../core/license.dart';
 import '../core/svc_urls.dart';
 
 /// 积分信息（扩展服务 /points 的 /api/me 返回）。
@@ -202,9 +203,11 @@ class ExtService {
       final res = await req.close().timeout(const Duration(seconds: 8));
       final body =
           await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        lastAuthFailureAt = DateTime.now();
-      }
+      lastAuthFailureAt = authFailureStampAfterResponse(
+        previous: lastAuthFailureAt,
+        statusCode: res.statusCode,
+        now: DateTime.now(),
+      );
       return (res.statusCode, body);
     } catch (_) {
       return null;

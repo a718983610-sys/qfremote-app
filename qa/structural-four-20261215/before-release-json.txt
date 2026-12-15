@@ -1,0 +1,20 @@
+1|{
+2|  "version": "2.4.4",
+3|  "notes": "2.4.4 正式版：电脑端启动时也会自动检测并修复本机远程服务的连接配置，更新完设备直接恢复在线，无需手动操作。退出软件后重新打开将自动完成更新。",
+4|  "url": "https://app.qfremote.top/dl/QFRemote-Setup-v2.4.4.exe",
+5|  "sha256": "e1a55075e50edcd8a3dda38fe409c15f0390527fe5a8989ea667907378cb1229",
+6|  "size": 122133944,
+7|  "minUsable": "2.4.4",
+8|  "android": {
+9|    "version": "2.4.4",
+10|    "notes": "2.4.4 正式版：稳定性与体验优化。退出应用后重新打开将自动完成更新。",
+11|    "url": "https://app.qfremote.top/dl/QFRemote-v2.4.4.apk",
+12|    "sha256": "6fe31de2109eeb166347108a70b5306df0a0a409a28e7cb52a381906cd31f651",
+13|    "size": 54260943,
+14|    "minUsable": "2.4.4"
+15|  },
+16|  "interop": {
+17|    "window": 2,
+18|    "minVersion": "2.4.4"
+19|  }
+20|}

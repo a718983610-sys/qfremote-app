@@ -28,7 +28,13 @@ class SplashView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BlockSemantics(
+      child: FocusScope(
+        autofocus: true,
+        child: Focus(
+          autofocus: true,
+          includeSemantics: false,
+          child: Container(
       color: palette.pageColor,
       child: SafeArea(
         child: Center(
@@ -121,6 +127,9 @@ class SplashView extends StatelessWidget {
         ),
         ),
       ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -147,7 +156,12 @@ class _PageErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlockSemantics(
-    child: ColoredBox(
+    child: FocusScope(
+      autofocus: true,
+      child: Focus(
+        autofocus: true,
+        includeSemantics: false,
+        child: ColoredBox(
       color: palette.pageColor,
       child: SafeArea(
         child: Center(
@@ -219,6 +233,8 @@ class _PageErrorCard extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
         ),
       ),
     ),

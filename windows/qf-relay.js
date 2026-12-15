@@ -145,11 +145,12 @@ function createRelaySelector(opts) {
     }
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
-    if (status === 503 && json && json.code === 'L5_UNAVAILABLE') {
-      return { ok: false, kind: 'unavailable', code: 'L5_UNAVAILABLE' };
+    const code = (json && typeof json.code === 'string') ? json.code : '';
+    if (status === 503 && code === 'L5_UNAVAILABLE') {
+      return { ok: false, kind: 'unavailable', code: 'L5_UNAVAILABLE', status: 503 };
     }
     if (status !== 200 || !json || json.ok !== true || !Array.isArray(json.relays)) {
-      return { ok: false, kind: status === 0 ? 'network' : 'unknown', status };
+      return { ok: false, kind: status === 0 ? 'network' : 'unknown', status, code };
     }
     const cleaned = cleanRelayList(json.relays);
     if (!cleaned.length) return { ok: false, kind: 'empty-list' };
@@ -208,7 +209,12 @@ function createRelaySelector(opts) {
     const ensured = await ensureList();
     if (!ensured.ok) {
       degradedReason = 'all-tiers-exhausted';
-      return { ok: false, kind: ensured.kind, degraded: true, reason: 'all-tiers-exhausted', message: '中继列表不可用，无法建立连接' };
+      return {
+        ok: false, kind: ensured.kind, degraded: true, reason: 'all-tiers-exhausted',
+        message: '中继列表不可用，无法建立连接',
+        status: typeof ensured.status === 'number' ? ensured.status : 0,
+        code: ensured.code || ''
+      };
     }
     for (;;) {
       const picked = pickNext();

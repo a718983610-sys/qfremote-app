@@ -14,7 +14,7 @@ lic.state().accounts['trialuser'] = { username: 'trialuser', createdAt: T, legac
 let pass = 0, fail = 0;
 function ok(name, cond) { if (cond) { pass++; console.log('ok  -', name); } else { fail++; console.log('FAIL-', name); } }
 const web = lic.evaluate('trialuser', T + 3600000, { channel: 'web' });
-ok('试用在期网页 G4 不放行', web.allow === false && web.code === 'G4' && web.msgCode === 'L13');
+ok('试用在期网页 G4 不放行', web.allow === false && web.code === 'G4' && web.msgCode === 'L13' && web.trial === true);
 const soft = lic.evaluate('trialuser', T + 3600000, { channel: 'software' });
 ok('试用在期软件端放行', soft.allow === true && soft.trial === true);
 const view = lic.buildStatusView('trialuser', T + 3600000);

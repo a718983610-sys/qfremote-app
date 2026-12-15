@@ -1,0 +1,18 @@
+281|function statusSummary(j) {
+282|  /* P2-031：status/query 的状态字段嵌在 view 下（/me 才是平铺），两形状兼容取数 */
+283|  const v = (j && j.view) || j || {};
+284|  const parts = [];
+285|  if (v.planName) parts.push('套餐：' + v.planName);
+286|  if (v.maskedKey && v.maskedKey !== '—') parts.push('密钥：' + v.maskedKey);
+287|  if (v.displayStatus) parts.push('状态：' + v.displayStatus);
+288|  if (v.keyExpiresMs) parts.push('到期：' + fmtDate(v.keyExpiresMs));
+289|  else if (v.remainText) parts.push('有效期：' + v.remainText);
+290|  if (typeof v.webEnabled === 'boolean') {
+291|    // webBy === 'trial' 是已废止的旧投影。现行状态视图不再写入该值；
+292|    // 旧数据或旁路即使带上，也不得显示为已开通。
+293|    const opened = v.webEnabled === true && v.webBy !== 'trial';
+294|    parts.push('网页版：' + (opened ? '已开通' : '未开通'));
+295|  }
+296|  return parts.length ? parts.join(' · ') : '已查询到您的密钥状态。';
+297|}
+298|/* QFHooks — 晚绑定钩子（W-05 分层收敛）：早层（schema/runtime/ui）不得直接引用应用壳

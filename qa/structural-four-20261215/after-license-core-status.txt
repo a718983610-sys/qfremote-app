@@ -1,0 +1,30 @@
+2139|    // DS-R01 P0 修复：网页开通只认已激活付费钥（未激活付费钥不再开通网页版，
+2140|    // 与 evaluate web 渠道同口径；原实现用 activeKeys 含未激活钥，与门控同漏）。
+2141|    const activated = activeKeys(username, now).filter((k) => k.lifecycle === 'activated');
+2142|    const validPaid = activated.some(hasPaidWebEntitlement);
+2143|    // 最新口径（M-L51/55 翻门）：试用不开通网页版，webEnabled 只认真实付费，
+2144|    // 与 evaluate web 分支同口径，避免状态行/客服答复与实际可登录不一致。
+2145|    // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
+2146|    // 只读账号上可能已有的 proUntil/proExpiresMs/proActive 字段，不写账、不改计费；
+2147|    // 无字段/已过期一律 proActive=false（过期降级标准图标）。普通 2+2、Pro 不限（null=UNLIMITED）。
+2148|    const entitlement = proState(username, now);
+2149|    // 存量试用无试用钥时，F-05 写入账号 trialSlots。状态视图同步读这一实际
+2150|    // 使用的存储，不能因没有主钥或有待激活的购买钥，把已用名额写成零。
+2151|    // 实际激活的钥、已结束的试用、授权判定和占槽/释放行为仍走原路径。
+2152|    // 已用名额报账号级聚合（多钥并集+trialSlots），不再只报主钥一家；
+2153|    // 存量超额如实显示 used>max，不截断（2026-12-14 多钥叠加修复）。
+2154|    const pcUsed = accountSlotHashes(username, 'pc', now).size, mobileUsed = accountSlotHashes(username, 'mobile', now).size;
+2155|    return {
+2156|      username, projectName: 'QFRemote',
+2157|      planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名
+2158|      maskedKey: primary ? maskKey(primary.str) : '—',
+2159|      keyCreatedAt: primary ? primary.createdAt : null,
+2160|      displayStatus, statusNote,
+2161|      // #26 名额形状：新增 pcUsed/pcMax/mobileUsed/mobileMax；旧 pc/mobile
+2162|      // 数字字段（＝已用数量）保留，兼容三端按旧形状的渲染（见回报兼容结论）
+2163|      slots: { pc: pcUsed, mobile: mobileUsed, pcUsed, pcMax: entitlement.pcMax, mobileUsed, mobileMax: entitlement.mobileMax },
+2164|      everBanned: !!(primary && primary.everBanned),
+2165|      webEnabled: validPaid,
+2166|      // 网页版开通依据：'paid' 已激活付费钥、null 未开通（试用不算）。
+2167|      webBy: validPaid ? 'paid' : null,
+2168|      trialExpiresMs: acct && acct.trial ? acct.trial.expiresMs : null,

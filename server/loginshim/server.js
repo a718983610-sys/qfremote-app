@@ -92,19 +92,23 @@ function gatePageHtml(username, d) {
     btn = '<a class="btn" href="/appeal?u=' + u + '">提交申诉</a>';
   } else if (d.code === 'G1') {
     title = '尚未激活';
-    text = '软件已升级为一次性付费版本，您尚未购买密钥激活。价格为 18 元，一次购买，终生免费更新。';
+    text = '您尚未购买密钥激活。普通会员套餐为 1 日 2 元、7 日 6 元、30 日 9.9 元、永久 18 元。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G2') {
     title = '试用已到期';
-    text = '您的 3 天免费试用已于 ' + fmtDate(d.trialExpiresMs) + ' 到期。真实付费购买密钥后即可继续使用：两台电脑与两台移动设备可绑定同一密钥，网页版不限设备使用。';
+    text = '您的 3 天免费试用已于 ' + fmtDate(d.trialExpiresMs) + ' 到期。购买并激活付费密钥后，电脑端与手机端可以继续使用：两台电脑与两台移动设备可绑定同一密钥。网页版只在已激活的真实付费来源下开通，免费试用本身不开通网页版。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G4') {
     title = '网页版未开通';
-    text = '网页版为真实付费购买密钥后开通的权益。您当前持有的密钥为免费获得（赠送、活动发放或积分兑换），不含网页版权益，使用范围仅为电脑端与手机端软件。真实付费购买密钥后即可开通网页版，并可在任意设备上登录使用。';
+    // 试用在期的 G4 带 trial:true（license-core）。这句话只说明试用不含网页版，
+    // 不得套用赠送/活动/积分兑换密钥的说法。
+    text = d.trial
+      ? '网页版须已激活的真实付费密钥才开通。您当前的免费试用仍在有效期内，试用范围只有电脑端与手机端，因此网页版未开通。'
+      : '网页版为真实付费购买密钥后开通的权益。您当前持有的密钥为免费获得（赠送、活动发放或积分兑换），不含网页版权益，使用范围仅为电脑端与手机端软件。真实付费购买密钥后即可开通网页版，并可在任意设备上登录使用。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G5') {
     title = '密钥已过期';
-    text = (d.keyExpiresMs ? '您的密钥已于 ' + fmtDate(d.keyExpiresMs) + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）：两台电脑与两台移动设备可绑定同一密钥，网页版不限设备使用。';
+    text = (d.keyExpiresMs ? '您的密钥已于 ' + fmtDate(d.keyExpiresMs) + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）并激活：两台电脑与两台移动设备可绑定同一密钥。网页版须该密钥为已激活的真实付费来源。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G3') {
     title = '设备名额已满';
@@ -1032,6 +1036,9 @@ function handleResetPost(req, res, p) {
   });
 }
 
-server.listen(8450, '127.0.0.1', () => {
-  console.log('qfremote-loginshim listening on 127.0.0.1:8450');
-});
+module.exports = { gatePageHtml };
+if (require.main === module) {
+  server.listen(8450, '127.0.0.1', () => {
+    console.log('qfremote-loginshim listening on 127.0.0.1:8450');
+  });
+}

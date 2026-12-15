@@ -237,7 +237,7 @@ function jCase() {
     { clearSends });
   ok('J3_preload_onClear', /onClear/.test(preload) && /qf-devices-clear/.test(preload));
   // J4：必须同时有序号递增与守卫比较——只留比较、删了递增也会绿是旧断言漏洞。
-  ok('J4_clear_handler_seq', /qfDevices\.onClear\(\(\) => \{ document\.documentElement\.style\.removeProperty\('--qf-account-accent'\); loadSeq\+\+; selectedId = ''; model = null; render\(\); hideState\(\); \}\)/.test(html) &&
+  ok('J4_clear_handler_seq', /qfDevices\.onClear\(\(\) => \{ document\.documentElement\.style\.removeProperty\('--qf-account-accent'\); loadSeq\+\+; clearTimeout\(connectTimer\); connectState = null; selectedId = ''; model = null; render\(\); hideState\(\); \}\)/.test(html) &&
     /const seq = \+\+loadSeq;/.test(html) && /if \(seq !== loadSeq\) return;/.test(html));
   // J5：not-logged-in 分支内不得有 showState（静默清态），且清 selectedId。
   const nliBranch = (html.match(/if \(res && res\.reason === 'not-logged-in'\) \{[^}]*\}/) || [''])[0];

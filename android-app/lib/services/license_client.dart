@@ -59,9 +59,11 @@ class LicenseClient {
           .transform(utf8.decoder)
           .join()
           .timeout(const Duration(seconds: 8));
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        lastAuthFailureAt = DateTime.now();
-      }
+      lastAuthFailureAt = authFailureStampAfterResponse(
+        previous: lastAuthFailureAt,
+        statusCode: res.statusCode,
+        now: DateTime.now(),
+      );
       return (res.statusCode, body);
     } catch (_) {
       return null;

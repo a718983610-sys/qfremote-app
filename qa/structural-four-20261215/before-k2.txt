@@ -1,0 +1,477 @@
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":8}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":9}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":10}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":11}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":12}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":13}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":14}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+TAP version 13
+# Subtest: construction requires explicit authority, identity resolver and store
+ok 1 - construction requires explicit authority, identity resolver and store
+  ---
+  duration_ms: 1.951848
+  type: 'test'
+  ...
+# Subtest: anonymous or request-body identity cannot reach authority, store or AI
+ok 2 - anonymous or request-body identity cannot reach authority, store or AI
+  ---
+  duration_ms: 3.738656
+  type: 'test'
+  ...
+# Subtest: caller identity overrides forged body username and membership claims
+ok 3 - caller identity overrides forged body username and membership claims
+  ---
+  duration_ms: 4.291836
+  type: 'test'
+  ...
+# Subtest: unactivated purchase remains G1
+ok 4 - unactivated purchase remains G1
+  ---
+  duration_ms: 2.047207
+  type: 'test'
+  ...
+# Subtest: activated paid license permits existing software and web channels without exposing raw key
+ok 5 - activated paid license permits existing software and web channels without exposing raw key
+  ---
+  duration_ms: 2.847404
+  type: 'test'
+  ...
+# Subtest: deleted qfclash channel is rejected as bad request
+ok 6 - deleted qfclash channel is rejected as bad request
+  ---
+  duration_ms: 1.934866
+  type: 'test'
+  ...
+# Subtest: free-source license grants software but not paid-only web entitlement
+ok 7 - free-source license grants software but not paid-only web entitlement
+  ---
+  duration_ms: 1.980429
+  type: 'test'
+  ...
+# Subtest: real trial permits software, denies web with G4, and expires at exact 72-hour boundary with G2
+ok 8 - real trial permits software, denies web with G4, and expires at exact 72-hour boundary with G2
+  ---
+  duration_ms: 2.308676
+  type: 'test'
+  ...
+# Subtest: expired paid license is denied by authority, not local tier computation
+ok 9 - expired paid license is denied by authority, not local tier computation
+  ---
+  duration_ms: 14.164496
+  type: 'test'
+  ...
+# Subtest: ban takes precedence over paid membership
+ok 10 - ban takes precedence over paid membership
+  ---
+  duration_ms: 2.743707
+  type: 'test'
+  ...
+# Subtest: real authority reserves ordinary two PC and two mobile slots, repeats use no extra slot
+ok 11 - real authority reserves ordinary two PC and two mobile slots, repeats use no extra slot
+  ---
+  duration_ms: 3.341159
+  type: 'test'
+  ...
+# Subtest: existing Pro authority permits more than ordinary caps and reports unlimited slots
+ok 12 - existing Pro authority permits more than ordinary caps and reports unlimited slots
+  ---
+  duration_ms: 5.331345
+  type: 'test'
+  ...
+# Subtest: unsupported channel, Pro and incomplete/ambiguous device context cannot fall through
+ok 13 - unsupported channel, Pro and incomplete/ambiguous device context cannot fall through
+  ---
+  duration_ms: 1.412347
+  type: 'test'
+  ...
+# Subtest: authority read failure or malformed decisions close permission without leaking errors
+ok 14 - authority read failure or malformed decisions close permission without leaking errors
+  ---
+  duration_ms: 1.744349
+  type: 'test'
+  ...
+# Subtest: invalid clock closes permission
+ok 15 - invalid clock closes permission
+  ---
+  duration_ms: 1.378057
+  type: 'test'
+  ...
+# Subtest: a shadow-mode denial is never changed into a grant
+ok 16 - a shadow-mode denial is never changed into a grant
+  ---
+  duration_ms: 0.906555
+  type: 'test'
+  ...
+# Subtest: membership-gated session, actual support engine and actual AI channel complete a round trip
+ok 17 - membership-gated session, actual support engine and actual AI channel complete a round trip
+  ---
+  duration_ms: 4.973336
+  type: 'test'
+  ...
+# Subtest: multi-turn history is carried by owned session, not client-supplied system messages
+ok 18 - multi-turn history is carried by owned session, not client-supplied system messages
+  ---
+  duration_ms: 4.126305
+  type: 'test'
+  ...
+# Subtest: foreign, missing and legacy sessions use the same rejection without AI or owner disclosure
+ok 19 - foreign, missing and legacy sessions use the same rejection without AI or owner disclosure
+  ---
+  duration_ms: 1.921641
+  type: 'test'
+  ...
+# Subtest: every reply rechecks expiry and blocks AI after login-time entitlement expires
+ok 20 - every reply rechecks expiry and blocks AI after login-time entitlement expires
+  ---
+  duration_ms: 1.848105
+  type: 'test'
+  ...
+# Subtest: authority failure after session creation cannot send AI requests
+ok 21 - authority failure after session creation cannot send AI requests
+  ---
+  duration_ms: 1.511181
+  type: 'test'
+  ...
+# Subtest: strong knowledge hit bypasses AI
+ok 22 - strong knowledge hit bypasses AI
+  ---
+  duration_ms: 2.170807
+  type: 'test'
+  ...
+# Subtest: primary overload falls back to backup through the real channel
+ok 23 - primary overload falls back to backup through the real channel
+  ---
+  duration_ms: 3.118243
+  type: 'test'
+  ...
+# Subtest: failed upstream falls back to support without leaking credentials or error bodies
+ok 24 - failed upstream falls back to support without leaking credentials or error bodies
+  ---
+  duration_ms: 2.723746
+  type: 'test'
+  ...
+# Subtest: disabled retains support fallback with zero upstream calls
+ok 25 - disabled retains support fallback with zero upstream calls
+  ---
+  duration_ms: 1.89126
+  type: 'test'
+  ...
+# Subtest: no key retains support fallback with zero upstream calls
+ok 26 - no key retains support fallback with zero upstream calls
+  ---
+  duration_ms: 1.929678
+  type: 'test'
+  ...
+# Subtest: explicit null AI retains support fallback with zero upstream calls
+ok 27 - explicit null AI retains support fallback with zero upstream calls
+  ---
+  duration_ms: 1.93822
+  type: 'test'
+  ...
+# Subtest: restart keeps session ownership and uses the reloaded real entitlement ledger
+ok 28 - restart keeps session ownership and uses the reloaded real entitlement ledger
+  ---
+  duration_ms: 3.923291
+  type: 'test'
+  ...
+# Subtest: same-session overlap is rejected while distinct sessions share real AI single flight
+ok 29 - same-session overlap is rejected while distinct sessions share real AI single flight
+  ---
+  duration_ms: 2.929802
+  type: 'test'
+  ...
+# Subtest: support storage failure has a fixed response and releases busy state
+ok 30 - support storage failure has a fixed response and releases busy state
+  ---
+  duration_ms: 2.252272
+  type: 'test'
+  ...
+# Subtest: oversized prompts and hardware-bearing AI session opens are rejected before AI
+ok 31 - oversized prompts and hardware-bearing AI session opens are rejected before AI
+  ---
+  duration_ms: 2.147331
+  type: 'test'
+  ...
+# Subtest: own license status is read from actual authority and masked without an AI request
+ok 32 - own license status is read from actual authority and masked without an AI request
+  ---
+  duration_ms: 2.662124
+  type: 'test'
+  ...
+# Subtest: status read failure is reported as unavailable rather than invented membership facts
+ok 33 - status read failure is reported as unavailable rather than invented membership facts
+  ---
+  duration_ms: 2.017749
+  type: 'test'
+  ...
+# Subtest: ban applied after opening a session blocks the next AI request
+ok 34 - ban applied after opening a session blocks the next AI request
+  ---
+  duration_ms: 1.676919
+  type: 'test'
+  ...
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+{"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+{"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# Subtest: real channel timeout closes both attempts and returns support fallback
+ok 35 - real channel timeout closes both attempts and returns support fallback
+  ---
+  duration_ms: 63.428757
+  type: 'test'
+  ...
+# Subtest: conversation channel is bound at creation and cannot be changed by message body
+ok 36 - conversation channel is bound at creation and cannot be changed by message body
+  ---
+  duration_ms: 3.492831
+  type: 'test'
+  ...
+# Subtest: provider outage retains the ordinary human ticket path and persists it locally
+ok 37 - provider outage retains the ordinary human ticket path and persists it locally
+  ---
+  duration_ms: 6.300609
+  type: 'test'
+  ...
+1..37
+# tests 37
+# suites 0
+# pass 37
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 177.236551
+EXIT:0

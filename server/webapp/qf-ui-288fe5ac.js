@@ -25,6 +25,10 @@ function scheduleToast(el, kind) {
   el.classList.remove('leaving');
   el._toastTimer = setTimeout(() => dismissToast(el), kind === 'err' ? 8000 : 4000);
 }
+function clearToasts() {
+  const box = $('#toasts'); if (!box) return;
+  box.querySelectorAll('.toast').forEach(el => { clearToastTimers(el); el.remove(); });
+}
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
   const kind = type || 'info';
@@ -318,11 +322,16 @@ function navBtn(item, activeRoute, cls) {
   const base = cls === undefined ? 'nav' : cls;
   return `<button class="${base}${item.route === activeRoute ? ' on' : ''}" data-nav="${item.route}" title="${item.label}" aria-label="${item.label}">${ic(item.icon)}<span>${item.label}</span>${item.route === 'friends' ? frBdgHtml() : ''}</button>`;
 }
-function menu34Html(activeRoute, cls) {
-  return MENU34.map(i => navBtn(i, activeRoute, cls)).join('') +
-    `<div class="gtitle">功能</div>` + FUNC.map(i => navBtn(i, activeRoute, cls)).join('') + // r13：抽屉此前只渲染 MENU34，缺「功能」组 5 项（我的设备/聊天/智能客服/购买密钥/积分与福利），与桌面侧边栏不一致；补齐与侧边栏同序
-    (S.isAdmin ? `<div class="gtitle">站长</div>` + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, activeRoute, cls) : '') + websiteNavHtml(cls) +
-    `<button class="${cls || 'nav'} nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>`;
+// 侧栏和抽屉共用一份菜单。设备提到首页后；保留头像快捷菜单 MENU34 的原有顺序。
+function sideNavHtml(activeRoute, desktop = false) {
+  const device = FUNC.find(item => item.route === 'devices');
+  const primary = MENU34.map(item => navBtn(item, activeRoute) +
+    (item.route === 'home' && device ? navBtn(device, activeRoute) : '')).join('');
+  const other = FUNC.filter(item => item !== device).map(item => navBtn(item, activeRoute)).join('');
+  return primary + '<div class="gtitle">功能</div>' + other +
+    (S.isAdmin ? '<div class="gtitle">站长</div>' + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, activeRoute) : '') +
+    (desktop ? '<div class="sp"></div>' : '') + websiteNavHtml('nav') +
+    `<button type="button" class="nav" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button>`;
 }
 /* WEB244 7246e0d P3-4 + e5d8f54 D06：导航重绘的滚动/开合/焦点保存恢复（滚动取 .sidenav 内滚区） */
 function _saveNavState() {
@@ -365,23 +374,18 @@ function renderNavs() {
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="sidenav"><div class="gtitle">主菜单</div>` +
-    MENU34.map(i => navBtn(i, a)).join('') +
-    `<div class="gtitle">功能</div>` +
-    FUNC.map(i => navBtn(i, a)).join('') +
-    (S.isAdmin ? `<div class="gtitle">站长</div>` + navBtn({ icon: 'gear', label: '站长管理', route: 'admin' }, a) : '') +
-    `<div class="sp"></div>` + websiteNavHtml('nav') +
-    `<button class="nav nav-danger" data-nav="logout"><span class="logout-icon">${ic('logout')}</span><span>登出</span></button></div>` +
+    sideNavHtml(a, true) + '</div>' +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
   $('#drawer').innerHTML =
     `<button type="button" class="btn grey drawer-close" data-close-drawer aria-label="${esc(t('menu.close'))}" title="${esc(t('menu.close'))}">${ic('x')}</button>` +
     `<div class="brand"><span class="mark"><img data-theme-icon="full" src="assets/theme/icon-standard-1024.png" alt="" width="34" height="34" style="width:34px;height:34px;display:block;border-radius:8px"></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
-    `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
+    `<div class="sidenav"><div class="gtitle">主菜单</div>` + sideNavHtml(a) + `</div>`;
   $('#acctMenu').innerHTML = MENU34.map(i =>
     `<button type="button" role="menuitem" tabindex="-1" data-nav="${i.route}" class="${i.route === a ? 'on' : ''}">${ic(i.icon)}<span>${i.label}</span>${i.route === 'friends' ? frBdgHtml() : ''}</button>`).join('') +
     (S.isAdmin ? `<button type="button" role="menuitem" tabindex="-1" data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></button>` : '') +
     `<a role="menuitem" tabindex="-1" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
-    `<button type="button" role="menuitem" tabindex="-1" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
+    `<button type="button" role="menuitem" tabindex="-1" data-nav="logout">${ic('logout')}<span>登出</span></button>`;
   $('#bnav').innerHTML = BTABS.map(i => navBtn(i, a, '')).join('');
   $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b id="acctNickname" data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
   $('#sidebar .sideid').title = routeMeta('profile').title;
@@ -392,7 +396,8 @@ function renderNavs() {
   document.querySelectorAll('[data-nav]').forEach(el => {
     el.addEventListener('click', () => {
       const r = el.getAttribute('data-nav');
-      closeAcctMenu();
+      // item4：账户菜单项激活后菜单项随重绘移除，先把焦点交还触发按钮，避免落到 body；登出确认框也据此回到账户菜单按钮。
+      closeAcctMenu(!!el.closest('#acctMenu'));
       if (r === 'logout') { if (el.closest('#drawer')) setDrawer(false); QFHooks.doLogout(); return; }
       QFHooks.navigate(r);   // 2026-11-13 站长改令（取代 2026-10-26「点项不收起」）：抽屉内点跳转项后自动收起
       if (el.closest('#drawer')) setDrawer(false);

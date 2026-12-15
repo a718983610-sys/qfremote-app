@@ -1,0 +1,7 @@
+ok  - 试用在期网页 G4 不放行
+ok  - 试用在期软件端放行
+ok  - webEnabled 只认付费（试用 false）
+ok  - 试用到期网页 G2
+
+4 passed, 0 failed
+EXIT:0

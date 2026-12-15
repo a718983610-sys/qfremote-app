@@ -1,0 +1,13 @@
+23|const PLANS = {
+24|  trial: { id: 'trial', name: 'QFRemote 试用套餐', price: 0, days: 3 },
+25|  permanent: { id: 'permanent', name: 'QFRemote 永久套餐', price: 18, days: null },
+26|  d30: { id: 'd30', name: 'QFRemote 30日套餐', price: 9.9, days: 30 },
+27|  d7: { id: 'd7', name: 'QFRemote 7日套餐', price: 6, days: 7 },
+28|  d1: { id: 'd1', name: 'QFRemote 1日套餐', price: 2, days: 1 },
+29|  // Pro 三档（双余额定稿：1天¥2/7天¥6/30天¥18，不出售永久Pro）
+30|  pro1: { id: 'pro1', name: 'QFRemote Pro 1日', price: 2, days: 1, pro: true },
+31|  pro7: { id: 'pro7', name: 'QFRemote Pro 7日', price: 6, days: 7, pro: true },
+32|  pro30: { id: 'pro30', name: 'QFRemote Pro 30日', price: 18, days: 30, pro: true },
+33|  // 邀请奖励专用档（3 天普通会员）：不可购买/不可生成/不可下单，仅 grantNormalDays 发放
+34|  reward3: { id: 'reward3', name: 'QFRemote 邀请奖励 3日', price: 0, days: 3, rewardOnly: true },
+35|};

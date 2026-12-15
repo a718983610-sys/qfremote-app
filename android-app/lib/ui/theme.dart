@@ -917,6 +917,10 @@ class QfTheme {
         backgroundColor: p.snackBg,
         contentTextStyle:
             const TextStyle(fontSize: QfScale.fs14, color: Color(0xFFF7F7F8)),
+        // 深色 ColorScheme.onPrimary 是黑，Material 3 会拿它当操作文字，
+        // 贴在 #111113 上几乎看不见。操作和正文用同一浅色。
+        actionTextColor: const Color(0xFFF7F7F8),
+        disabledActionTextColor: const Color(0xFFC6C6CA),
         shape: RoundedRectangleBorder(borderRadius: radiusMd),
         behavior: SnackBarBehavior.floating,
       ),

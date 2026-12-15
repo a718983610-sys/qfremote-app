@@ -179,3 +179,11 @@ class AutoLoginController {
       next(hasFreshSession: hasFreshSession, hasCredentials: hasCredentials) !=
       RecoveryStep.stop;
 }
+
+/// 控制台到达在打上标记之后，身份代数必须还是那一版。
+/// 退出会再把代数加一；这次到达就不能把框架重新点亮。
+bool consoleArrivalStillCurrent({
+  required int markedGeneration,
+  required int generationNow,
+}) =>
+    markedGeneration == generationNow;

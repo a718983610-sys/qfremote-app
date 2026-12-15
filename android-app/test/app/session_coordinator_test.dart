@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -132,6 +133,71 @@ void main() {
       } finally {
         await c.endSession();
       }
+    });
+
+    test('另一台设备的 begin 不沿用上一台的会话号', () async {
+      final idr = FakeIdrTransport();
+      final c = coordinator(idr: idr);
+      try {
+        final first = await c.beginSession(
+          nodeId: 'device-a',
+          deviceName: '设备A',
+        );
+        final second = await c.beginSession(
+          nodeId: 'device-b',
+          deviceName: '设备B',
+        );
+        expect(second.started, isTrue);
+        expect(second.sessionId, isNot(first.sessionId));
+        expect(c.sessionId, second.sessionId);
+        expect(c.isActive, isTrue);
+        expect(idr.agents, ['device-a', 'device-b']);
+      } finally {
+        await c.endSession();
+      }
+    });
+
+    test('上一会话的 end 还在等待时，不能拆掉下一台设备', () async {
+      final idr = FakeIdrTransport();
+      final recording = FakeRecordingTransport();
+      final quality = FakeQualityTransport();
+      final source = FakeProbeSource()
+        ..sample = const QualityProbeSample(
+          rttMs: 40,
+          lossPct: 0,
+          jitterMs: 5,
+          lossSamples: 80,
+        );
+      final endHold = Completer<void>();
+      final c = coordinator(
+        idr: idr,
+        recording: recording,
+        quality: quality,
+        source: source,
+      );
+      final first = await c.beginSession(
+        nodeId: 'device-a',
+        deviceName: '设备A',
+      );
+      recording.endDelay = endHold.future;
+      final ending = c.endSession();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final second = await c.beginSession(
+        nodeId: 'device-b',
+        deviceName: '设备B',
+      );
+      endHold.complete();
+      await ending;
+      expect(second.started, isTrue);
+      expect(second.sessionId, isNot(first.sessionId));
+      expect(c.isActive, isTrue);
+      expect(c.sessionId, second.sessionId);
+      expect(idr.agents, ['device-a', 'device-b']);
+      await c.runProbeTick();
+      expect(quality.probeCalls, 1);
+      await c.endSession();
+      expect(recording.endCalls, 2);
     });
 
     test('重复 begin 返回同一会话，不重复 join', () async {
@@ -460,6 +526,7 @@ class FakeRecordingTransport implements RecordingTransport {
   var startCalls = 0;
   var endCalls = 0;
   var postEventCalls = 0;
+  Future<void>? endDelay;
   final List<RecEvent> postedEvents = [];
 
   @override
@@ -495,6 +562,8 @@ class FakeRecordingTransport implements RecordingTransport {
         String? code,
       })> end({required String sessionId}) async {
     endCalls++;
+    final delay = endDelay;
+    if (delay != null) await delay;
     return (events: 3, bytes: 100, index: null, code: null);
   }
 
@@ -513,6 +582,7 @@ class FakeRecordingTransport implements RecordingTransport {
 class FakeIdrTransport implements IdrTransport {
   var calls = 0;
   final List<IdrReason> reasons = [];
+  final List<String> agents = [];
 
   @override
   Future<IdrResult> request({
@@ -522,6 +592,7 @@ class FakeIdrTransport implements IdrTransport {
     required IdrReason reason,
   }) async {
     calls++;
+    agents.add(agentId);
     reasons.add(reason);
     return IdrResult(
       decision: IdrDecision.forward,

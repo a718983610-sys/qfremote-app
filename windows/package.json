@@ -50,6 +50,7 @@
       "qf-recording.js",
       "qf-protocol.js",
       "session-wiring.js",
+      "connect-route.js",
       "console-preload.js",
       "installer-launch.js",
       "client-version.js",

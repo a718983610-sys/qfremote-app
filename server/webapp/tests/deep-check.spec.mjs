@@ -156,9 +156,10 @@ test('DC-05 数项数：非管理员账号菜单 8 项、抽屉 13 项，逐项�
   const menu = (await page.locator('#acctMenu').getByRole('menuitem').allTextContents()).map(s => s.trim());
   expect(menu).toEqual(['首页', '我的账户', '我的文件', '好友', '论坛', 'API 密钥', '官方网站', '登出']);
   const drawer = await page.evaluate(() => Array.from(document.querySelectorAll('#drawer [data-nav]')).map((el) => el.getAttribute('data-nav')));
-  // profile＋MENU34 6 项＋FUNC 5 项＋登出＝13（此前计划写 12 有误，实测为准）
-  expect(drawer).toEqual(['profile', 'home', 'profile', 'files', 'friends', 'forum', 'apikeys', 'devices', 'chat', 'support', 'purchase', 'points', 'logout']);
+  // 账户卡＋主菜单 7 项＋功能 4 项＋登出＝13。侧栏与抽屉共用同一菜单。
+  expect(drawer).toEqual(['profile', 'home', 'devices', 'profile', 'files', 'friends', 'forum', 'apikeys', 'chat', 'support', 'purchase', 'points', 'logout']);
   expect(drawer.length).toBe(13);
+  expect(await page.locator('#sidebar [data-nav]').evaluateAll(els => els.map(el => el.dataset.nav))).toEqual(drawer);
 });
 
 test('DC-05 管理员：账号菜单 9 项（多站长管理）、抽屉 14 项', async ({ page }) => {

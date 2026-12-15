@@ -71,7 +71,7 @@ for (const id of golden) test('Web '+id+' selects chrome, preserves control ink,
   await expect(icon).toHaveCSS('color',gold);
   await expect(icon).toHaveCSS('filter','none');
   await expect(page.locator('#sidebar')).toHaveCSS('background-color',rgb(palettes[id].bg));
-  const logout = page.locator('#sidebar .nav-danger .logout-icon');
+  const logout = page.locator('#sidebar [data-nav=logout] .logout-icon');
   await expect(logout.locator('svg.ic')).toHaveCSS('color',await css(logout,'color'));
   expect(await css(logout,'color')).not.toBe(gold);
   await page.evaluate(()=>{
@@ -177,6 +177,7 @@ test('Windows device view consumes the matched IPC accent, not on offline or mis
   await page.addInitScript(()=>{
     window.qfDevices={
       onTheme:cb=>{window.setPalette=cb;}, onClear:cb=>{window.clearModel=cb;}, onReset:()=>{},
+      onConnectState:()=>{},
       open:()=>{throw Error('No fixture is a remote host');},
       list:async()=>({ok:true,model:{total:2,onlineCount:1,groups:[{name:'示例',devices:[
         {id:'A',name:'甲',online:true},{id:'B',name:'乙',online:false}

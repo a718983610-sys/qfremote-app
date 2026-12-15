@@ -25,6 +25,7 @@ async function devices(page,{width=360,height=350,theme='light',data=groups,wait
     addEventListener('unhandledrejection',e=>faults.push(String(e.reason)));
     window.qfDevices={
       onTheme(){}, onClear(cb){window.clearList=cb;}, onReset(cb){window.resetList=cb;},
+      onConnectState(){},
       open(){opened++;},
       list(){
         calls++;

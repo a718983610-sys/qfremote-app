@@ -198,6 +198,7 @@ function notifyThemeContext(clear = false) {
 function clearAccountData() {
   notifyThemeContext(true);
   // A body-level overlay or prior chat task outlives a hidden shell.
+  try { clearToasts(); } catch (e) {} // 切号/登出：清掉旧账号 toast，防串到新身份
   try { closeAllModals(); } catch (e) {}
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
   try { resetNavOverlays(); } catch (e) {}   // WEB244 e5d8f54 D02 身份清理先复位抽屉/账户菜单
@@ -902,7 +903,7 @@ Views.gate = function (root, extra) {
     try {
       const r = await api('/license/api/transfer/claim', { method: 'POST', json: { key } });
       if (!live()) return;
-      if (r.json && r.json.ok) {
+      if (r.status === 200 && r.json && r.json.ok === true) {
         $('#gt-key', root).value = '';
         toast('激活请求已处理，正在重新检查网页版资格。', 'info');
         await checkSession(true, {force:true});
@@ -3319,11 +3320,16 @@ function wireSendSheet(view) {
 Views.devices = async function (view, param, seq) {
   const gen = S.sessGen; // WEB244 8222058：换账号后旧设备页回包整段作废
   const stale = () => gen !== S.sessGen || (seq != null && seq !== renderSeq) || !view.isConnected;
-  view.innerHTML = `<h1 class="pt">我的设备</h1><p class="psub">设备由站长分配或好友共享给您。在线设备可直接发起远程桌面、文件管理与远程终端。</p>
+  view.innerHTML = `<h1 class="pt">我的设备</h1>
+    <details class="device-guide">
+      <summary>${esc(t('devices.guide'))}</summary>
+      <div><p>${esc(t('devices.access'))}</p>
+        <p>${esc(t('devices.transfer'))}</p>
+        <p class="device-limits">${esc(t('devices.limits'))}</p></div>
+    </details>
     <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button><button id="devListRefresh" type="button">刷新状态</button><span id="devListAt" class="text-sub fs-12" style="align-self:center"></span></div>
     <div id="devOwnedState" aria-live="polite"></div>
-    <div id="devList"><div class="card"><div class="skel sk-h52"></div></div></div>
-    <div class="note blue">可把文件发送到同账号的另一台设备（单文件上限 200 MB，离线暂存 24 小时）：在「我的文件」页选择「发送文件到其他设备」即可。</div>`;
+    <div id="devList"><div class="card"><div class="skel sk-h52"></div></div></div>`;
   // 预取：进页面即并行拉节点映射（快源先回、慢源后台回填），不阻塞列表渲染；
   // 落地后把节点 id 盖进设备行（数据携带解析），并把上次会话设备升级为深链预热。
   // X-05：首屏传 deferSlow——慢源控制 WS 不在首屏并行另开（见 fetchNodeMap），
@@ -3949,8 +3955,8 @@ function mountFileSend(container, opts) {
   container.innerHTML = `
     <div class="field"><label>选择文件（单文件上限 200 MB）</label><input type="file" class="fs-file filepick" id="fsFile"><label for="fsFile" class="btn sm ghost">选择文件</label><div class="hint fs-chosen">尚未选择文件</div></div>
     <div class="grid2">
-      <div class="field"><label>来源设备</label><select class="fs-from"></select></div>
-      <div class="field"><label>目标设备</label><select class="fs-to"></select></div>
+      <div class="field"><label for="fsFrom">来源设备</label><select class="fs-from" id="fsFrom"></select></div>
+      <div class="field"><label for="fsTo">目标设备</label><select class="fs-to" id="fsTo"></select></div>
     </div>
     <div class="bar fs-barwrap" hidden><i class="fs-bar" style="width:0%"></i></div>
     <p class="fs-note text-sub fs-13 m-8-0-12"></p>
@@ -4110,7 +4116,9 @@ async function loadInboxList(root, seq, { force = false } = {}) {
   const mySeq = ++inboxSeq, gen = S.sessGen;
   // Late responses must not paint another page or account.
   const stale = () => gen !== S.sessGen || mySeq !== inboxSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
+  const hadFocus = box.contains(document.activeElement);
   box.innerHTML = '<div role="status" class="skel sk-h52" aria-label="正在查询待接收文件"></div>';
+  if (hadFocus) { const ld = box.firstElementChild; ld.setAttribute('tabindex', '-1'); ld.focus({ preventScroll: true }); }
   const [nm, stats] = await Promise.all([
     fetchNodeMap({ force }).catch(() => null),
     force || !Array.isArray(S.stats?.devices)
@@ -4141,6 +4149,7 @@ async function loadInboxList(root, seq, { force = false } = {}) {
   collect(ctrlR, '这台手机', true);
   if (!incomplete && !all.length) {
     box.innerHTML = QFComponents.render('empty-state', {title:'暂无待接收文件', sub:'其他设备发送给您的文件将显示在这里（暂存 24 小时）。'});
+    qfSettleFocus(box, hadFocus);
     return;
   }
   const notice = incomplete ? `<div class="note ${all.length ? 'warn' : 'err'}" role="status">${all.length ? '待接收列表不完整，以下只显示已确认的结果。' : '暂时无法确认待接收列表。'} <button type="button" class="btn sm grey" data-retry-inbox>重试</button></div>` : '';
@@ -4155,6 +4164,7 @@ async function loadInboxList(root, seq, { force = false } = {}) {
   }).join('');
   const retry = $('[data-retry-inbox]', box);
   if (retry) retry.onclick = () => loadInboxList(root, seq, { force: true });
+  qfSettleFocus(box, hadFocus);
   box.querySelectorAll('[data-open-invite]').forEach(btn => btn.onclick = async () => {
     const id = btn.getAttribute('data-open-invite'), nodeid = bareNodeId(btn.getAttribute('data-inv-node') || '');
     btn.disabled = true; btn.textContent = '校验中…';
@@ -4235,27 +4245,42 @@ function bindFilesReadRetry(box, title, reload) {
   box.innerHTML = `<div role="status" class="note err">${esc(title)} <button type="button" class="btn sm grey" data-files-read-retry>重试</button></div>`;
   $('[data-files-read-retry]', box).onclick = reload;
 }
+/* item4：列表重试/重绘后焦点不落回 body。hadFocus 在重绘前记录焦点是否在本区域；
+   加载占位可聚焦（tabindex=-1）承接焦点，结果出来后交给重试钮或结果区域。 */
+function qfSettleFocus(box, had) {
+  if (!had || !box || !box.isConnected) return;
+  const ae = document.activeElement;
+  if (ae !== document.body && !(box.contains(ae) && ae.classList.contains('skel'))) return;
+  const target = box.querySelector('[data-retry-inbox],[data-files-read-retry],[data-audit-retry],#fo-retry,[data-retry]')
+    || box.querySelector('a[href],button:not([disabled])') || box;
+  if (target === box && !box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+  try { target.focus({ preventScroll: true }); } catch (e) {}
+}
 async function loadSentList(root, seq) {
   const mySeq = ++sentSeq;
   const box = $('#sentList', root); if (!box) return;
   const gen = S.sessGen;
   const stale = () => gen !== S.sessGen || mySeq !== sentSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
+  const hadFocus = box.contains(document.activeElement);
   box.innerHTML = '<div class="skel sk-h52" role="status" aria-label="正在查询发出记录"></div>';
+  if (hadFocus) { const ld = box.firstElementChild; ld.setAttribute('tabindex', '-1'); ld.focus({ preventScroll: true }); }
   const [nm, r] = await Promise.all([fetchNodeMap().catch(() => null), api('/license/api/files/sent')]);
   if (stale()) return;
   if (!(r.ok === true && r.json?.ok === true && Array.isArray(r.json.files) &&
       r.json.files.every(f => f && typeof f.filename === 'string'))) {
     bindFilesReadRetry(box, '发出记录暂时不可用。', () => loadSentList(root, seq));
+    qfSettleFocus(box, hadFocus);
     return;
   }
   const files = r.json.files;
-  if (!files.length) { box.innerHTML = QFComponents.render('empty-state',{title:'暂无发出记录', sub:'您发送到其他设备的文件及送达状态将显示在这里。'}); return; }
+  if (!files.length) { box.innerHTML = QFComponents.render('empty-state',{title:'暂无发出记录', sub:'您发送到其他设备的文件及送达状态将显示在这里。'}); qfSettleFocus(box, hadFocus); return; }
   const stText = { staged: '待接收', delivered: '已送达', expired: '已过期' };
   box.innerHTML = files.map(f => {
     const toName = (typeof f.toNode === 'string' && f.toNode.startsWith('ctrl:')) ? '这台手机' : (nm?.byId.get(f.toNode) || '其他设备');
     const st = stText[f.status] || '状态未知';
     return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
   }).join('');
+  qfSettleFocus(box, hadFocus);
 }
 Views.files = async function (view, name, seq) {
   if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
@@ -4334,19 +4359,23 @@ async function mountRecList(root, seq) {
   const box = $('#recList', root); if (!box) return;
   const id = ++fileRecListSeq, gen = S.sessGen;
   const stale = () => id !== fileRecListSeq || gen !== S.sessGen || (seq != null && seq !== renderSeq) || !box.isConnected;
+  const hadFocus = box.contains(document.activeElement);
   box.innerHTML = '<div class="skel sk-h52" role="status" aria-label="正在查询录像"></div>';
+  if (hadFocus) { const ld = box.firstElementChild; ld.setAttribute('tabindex', '-1'); ld.focus({ preventScroll: true }); }
   const r = await QFRecording({}).list();
   if (stale()) return;
   if (!r || r.ok !== true || !Array.isArray(r.recordings) ||
       !r.recordings.every(v => v && typeof v.sessionId === 'string' && v.sessionId.trim())) {
     bindFilesReadRetry(box, '录像列表暂时不可用。', () => mountRecList(root, seq));
+    qfSettleFocus(box, hadFocus);
     return;
   }
-  if (!r.recordings.length) { box.innerHTML = QFComponents.render('empty-state',{title:t('rec.noRecordings')}); return; }
+  if (!r.recordings.length) { box.innerHTML = QFComponents.render('empty-state',{title:t('rec.noRecordings')}); qfSettleFocus(box, hadFocus); return; }
   box.innerHTML = r.recordings.map(v => `<div class="dev"><span class="devic">${ic('monitor')}</span><span class="devtx"><b>${esc(v.sessionId)}</b><small>${esc(v.deviceId || '')} · ${esc(v.tier || '')} · ${esc(fmtDate(v.startedAt))} · ${esc(fmtSize(v.bytes || 0))}</small></span><span class="ops"><button class="btn sm" data-rec-play="${esc(v.sessionId)}">${esc(t('rec.play'))}</button></span></div>`).join('');
   box.querySelectorAll('[data-rec-play]').forEach(btn => btn.onclick = () => {
     if (!stale()) mountRecPlayer(root, btn.getAttribute('data-rec-play'));
   });
+  qfSettleFocus(box, hadFocus);
 }
 function stopFileReplay() { if (S._stopFileReplay) S._stopFileReplay(); }
 function mountRecPlayer(root, sessionId, fromButton = document.activeElement) {
@@ -6087,11 +6116,11 @@ function forumWriteMessage(result, fallback) {
 Views.forum = async function (view, param, seq) {
   const owner = forumDraftOwner(), gen = S.sessGen, draftKey = forumDraftKey(owner, 'post');
   view.innerHTML = `<h1 class="pt">论坛</h1><p class="psub">使用求助、建议与反馈、官方公告。游客可浏览，登录后发帖；公告帖可评论。</p>
-    <div class="tabs" id="foTabs"><div class="skel sk-h34 sk-w240"></div></div>
-    <div id="foPosts"><div class="card"><div class="skel sk-h52"></div></div></div>
+    <div class="tabs" id="foTabs"><div class="skel sk-h34 sk-w240" role="status" aria-label="正在加载论坛板块"></div></div>
+    <div id="foPosts"><div class="card"><div class="skel sk-h52" role="status" aria-label="正在加载帖子"></div></div></div>
     <div class="card"><h3>发布新帖</h3>
-      <div class="field"><label>标题</label><input id="fo-title" placeholder="请输入标题"></div>
-      <div class="field"><label>内容</label><textarea id="fo-body" rows="3" placeholder="请描述您的问题或建议"></textarea></div>
+      <div class="field"><label for="fo-title">标题</label><input id="fo-title" placeholder="请输入标题"></div>
+      <div class="field"><label for="fo-body">内容</label><textarea id="fo-body" rows="3" placeholder="请描述您的问题或建议"></textarea></div>
       <button class="btn sm" id="fo-pub">发布</button> <span class="text-sub fs-13" id="fo-msg" role="status"></span></div>
     <div class="note warn">帖子与评论先审后发。被禁言时发帖区将直接显示禁言期限与原因。</div>`;
   const titleEl = $('#fo-title', view), bodyEl = $('#fo-body', view), pub = $('#fo-pub', view);
@@ -6113,17 +6142,19 @@ Views.forum = async function (view, param, seq) {
   const boards = boardsR.json?.boards ?? boardsR.json?.list;
   const boardId = (b) => b.id || b.key || b.name;
   if (boardsR.status !== 200 || boardsR.json?.ok !== true || !Array.isArray(boards) ||
-      !boards.every(b => b && typeof boardId(b) === 'string' && !!boardId(b).trim())) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '板块加载失败，请稍后重新加载。', true); bindRetry(view, () => render()); return; }
+      !boards.every(b => b && typeof boardId(b) === 'string' && !!boardId(b).trim())) { tabs.innerHTML = ''; $('#foPosts', view).innerHTML = stateBox('论坛暂时不可用', '板块加载失败，请稍后重新加载。', true); bindRetry(view, () => { const had = view.contains(document.activeElement); Promise.resolve(render()).then(() => { if (had && S.route.name === 'forum' && document.activeElement === document.body) { const t = $('#foPosts [data-retry]', view) || $('#foTabs button.on', view) || $('#fo-title', view); t?.focus({ preventScroll: true }); } }); }); return; }
   if (!boards.length) { forumBoard = null; tabs.innerHTML = ''; $('#foPosts', view).innerHTML = '<div class="card"><div class="statebox"><b>暂无可用板块</b><p>论坛板块暂时为空，请稍后再来。</p></div></div>'; return; }
   if (!boards.some(b => boardId(b) === forumBoard)) forumBoard = boardId(boards.find(b => /公告/.test(b.name || b.title || '')) && forumBoard === 'announcements' ? boards.find(b => /公告/.test(b.name || b.title || '')) : boards[0]); // WR08 旧选择失效自动选有效板块
-  tabs.innerHTML = boards.map(b => `<button data-b="${esc(b.id || b.key || b.name)}" class="${(b.id || b.key || b.name) === forumBoard ? 'on' : ''}">${esc(b.name || b.title || b.id)}</button>`).join('');
+  tabs.innerHTML = boards.map(b => `<button data-b="${esc(b.id || b.key || b.name)}" class="${(b.id || b.key || b.name) === forumBoard ? 'on' : ''}" aria-pressed="${(b.id || b.key || b.name) === forumBoard}">${esc(b.name || b.title || b.id)}</button>`).join('');
   tabs.querySelectorAll('[data-b]').forEach(el => el.onclick = () => { if (forumBoard) forumScrollByBoard[forumBoard] = window.scrollY; forumBoard = el.getAttribute('data-b'); Views.forum(view); }); // UX-49 切板块前记位置
   const paintPosts = async () => {
     const mySeq = ++forumPaintSeq;
     const board = forumBoard;
     const box = $('#foPosts', view);
     if (!box) return;
-    box.innerHTML = '<div class="card"><div class="skel sk-h52"></div></div>';
+    const hadFocus = box.contains(document.activeElement);
+    box.innerHTML = '<div class="card"><div class="skel sk-h52" role="status" aria-label="正在加载帖子"></div></div>';
+    if (hadFocus) { const ld = box.querySelector('.skel'); ld.setAttribute('tabindex', '-1'); ld.focus({ preventScroll: true }); }
     const pr = await api('/api/forum/posts?board=' + encodeURIComponent(board || ''));
     // R03：旧板块/旧路由回包整段丢弃；接口失败与真实空列表分开
     if (mySeq !== forumPaintSeq || board !== forumBoard || !alive() || !box.isConnected) return;
@@ -6132,6 +6163,7 @@ Views.forum = async function (view, param, seq) {
         !posts.every(p => p && typeof p.id === 'string' && /^p\d+$/.test(p.id))) {
       box.innerHTML = `<div class="card"><div class="statebox"><b>帖子加载失败</b><p>${esc((pr.json && pr.json.msg) || '服务器暂时无法返回帖子列表，请稍后重试。')}</p><button class="btn sm" id="fo-retry">重新加载</button></div></div>`;
       const rb = $('#fo-retry', box); if (rb) rb.onclick = () => paintPosts();
+      qfSettleFocus(box, hadFocus);
       return;
     }
     /* MOBILE-FIX 2026-11-14（C-01/C-02）：卡标题用版块 name 不用 raw id；
@@ -6148,6 +6180,7 @@ Views.forum = async function (view, param, seq) {
       forumMemoArmed = true;
       navigate('post', id);
     });
+    if (!(forumMemoArmed && forumListMemo && forumListMemo.board === forumBoard)) qfSettleFocus(box, hadFocus);
     if (forumMemoArmed && forumListMemo && forumListMemo.board === forumBoard) {
       const memo = forumListMemo; forumListMemo = null; forumMemoArmed = false;
       requestAnimationFrame(() => {
@@ -6164,7 +6197,7 @@ Views.forum = async function (view, param, seq) {
   };
   tabs.querySelectorAll('[data-b]').forEach(el => el.onclick = () => {
     forumBoard = el.getAttribute('data-b');
-    tabs.querySelectorAll('[data-b]').forEach(x => x.classList.toggle('on', x === el));
+    tabs.querySelectorAll('[data-b]').forEach(x => { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', String(x === el)); });
     paintPosts();
   });
   paintPosts();
@@ -6267,7 +6300,7 @@ Views.post = async function (view, param, seq) {
   const id = String(param || ''), gen = S.sessGen, owner = forumDraftOwner();
   const draftKey = forumDraftKey(owner, 'reply:' + id);
   view.innerHTML = `<div class="pf-backrow"><button class="btn ghost sm" id="pf-back">← 返回</button></div>
-    <div id="pfPost"><div class="card"><div class="skel sk-h52"></div></div></div>
+    <div id="pfPost"><div class="card"><div class="skel sk-h52" role="status" aria-label="正在加载帖子"></div></div></div>
     <div id="pfReplies"></div>
     <div id="pfComposer"><div class="card"><div class="skel sk-h40"></div></div></div>`;
   const backBtn = $('#pf-back', view);
@@ -6332,7 +6365,7 @@ Views.post = async function (view, param, seq) {
       const saved = canWrite() ? forumDraftRead(draftKey) : null;
       const pfDraft = prevTa ? prevTa.value : typeof saved?.body === 'string' ? saved.body : '';
       box.innerHTML = `<div class="card"><h3>${replyTarget ? '回复 ' + esc(replyTarget.name || '该评论') : '发表回复'}</h3>${replyTarget ? '<p class="mb-10"><button class="btn sm grey" id="pf-cancel-target" type="button">取消回复对象</button></p>' : ''}
-        <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
+        <div class="field"><textarea id="pf-text" rows="3" aria-label="回复内容" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
         <button class="btn sm" id="pf-send">发表回复</button> <span class="fs-13" id="pf-msg" role="status"></span></div>`;
       const btn = $('#pf-send', view), ta = $('#pf-text', view), msg = $('#pf-msg', view);
       if (pfDraft) ta.value = pfDraft;
@@ -6388,14 +6421,14 @@ Views.post = async function (view, param, seq) {
   if (!alive()) return;
   if (det.status === 0) {
     $('#pfPost', view).innerHTML = stateBox('网络暂时不可用', '与服务器的连接出现问题，请检查网络后重新加载。', true);
-    bindRetry(view, () => Views.post(view, param, seq));
+    bindRetry(view, () => { const had = view.contains(document.activeElement); Promise.resolve(Views.post(view, param, seq)).then(() => { if (!had || S.route.name !== 'post' || document.activeElement !== document.body) return; const t = $('#pfPost [data-retry]', view) || $('#pf-back', view); t?.focus({ preventScroll: true }); }); });
     $('#pfComposer', view).innerHTML = '';
     return;
   }
   if (det.status !== 200 || !det.json || !det.json.ok) {
     const is404 = det.status === 404;
     $('#pfPost', view).innerHTML = stateBox((det.json && det.json.msg) || '帖子不存在或不可见。', is404 ? '请返回帖子列表查看其他帖子。' : '请稍后重新加载。', !is404);
-    if (!is404) bindRetry(view, () => Views.post(view, param, seq));
+    if (!is404) bindRetry(view, () => { const had = view.contains(document.activeElement); Promise.resolve(Views.post(view, param, seq)).then(() => { if (!had || S.route.name !== 'post' || document.activeElement !== document.body) return; const t = $('#pfPost [data-retry]', view) || $('#pf-back', view); t?.focus({ preventScroll: true }); }); });
     $('#pfComposer', view).innerHTML = '';
     return;
   }
@@ -7293,8 +7326,10 @@ Views.points = async function (view) {
   const signBtn = $('#pt-sign', box);
   if (signBtn) signBtn.onclick = async () => {
     signBtn.disabled = true; signBtn.textContent = '签到中…';
+    const gen0 = S.sessGen; // 切号后迟到成功不得 toast 到新身份
     const rr = await api('/points/api/checkin', { method: 'POST', json: {} });
-    if (rr.json && rr.json.ok) { toast('签到成功，+1 分。', 'ok'); if (S.route.name==='points') Views.points(view); }
+    if (gen0 !== S.sessGen) return;
+    if (rr.status === 200 && rr.json && rr.json.ok === true) { toast('签到成功，+1 分。', 'ok'); if (S.route.name==='points') Views.points(view); }
     else {
       signBtn.disabled = false; signBtn.textContent = '签到';
       if (ptOut) ptOut.innerHTML = `<div class="note ${rr.json && rr.json.code === 'ALREADY_CHECKED_IN' ? 'blue' : 'err'} m-0">${esc(apiErrText(rr, '签到失败，请稍后再试。'))}</div>`;
@@ -7312,7 +7347,7 @@ Views.points = async function (view) {
         const rr = await api('/points/api/welfare/redeem', { method: 'POST', json: { plan } });
         if (gen0 !== S.sessGen) return;
         const wfOut = $('#wf-out', box);
-        if (rr.json && rr.json.ok) { toast(rr.json.msg || '兑换成功。', 'ok'); if (S.route.name==='points') Views.points(view); }
+        if (rr.status === 200 && rr.json && rr.json.ok === true) { toast(rr.json.msg || '兑换成功。', 'ok'); if (S.route.name==='points') Views.points(view); }
         else { b.disabled = false; if (wfOut) wfOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '兑换失败，请稍后再试。'))}</div>`; }
       }));
     };
@@ -7321,8 +7356,10 @@ Views.points = async function (view) {
     b.onclick = async () => {
       const keyId = b.getAttribute('data-keyredeem');
       b.disabled = true; b.textContent = '兑换中…';
+      const gen0 = S.sessGen;
       const rr = await api('/license/api/redeem', { method: 'POST', json: { keyId } });
-      if (rr.json && rr.json.ok) { toast(rr.json.msg || '兑换成功，密钥已激活。', 'ok'); await checkSession(true); if (S.route.name==='points') Views.points(view); }
+      if (gen0 !== S.sessGen) return;
+      if (rr.status === 200 && rr.json && rr.json.ok === true) { toast(rr.json.msg || '兑换成功，密钥已激活。', 'ok'); await checkSession(true); if (S.route.name==='points') Views.points(view); }
       else { b.disabled = false; b.textContent = '兑换并激活'; toast(apiErrText(rr, '兑换失败，请稍后再试。'), 'err'); }
     };
   });
@@ -7954,9 +7991,11 @@ Views.profile = async function (view, param, seq) {
     const key = $('#pf-key', view).value.trim(); const out = $('#pf-claim-out', view);
     if (!key) { out.innerHTML = '<div class="note warn">请先粘贴密钥。</div>'; return; }
     claimBtn.disabled = true;
+    const gen0 = S.sessGen;
     const r = await api('/license/api/transfer/claim', { method: 'POST', json: { key } });
+    if (gen0 !== S.sessGen) return;
     claimBtn.disabled = false;
-    if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
+    if (r.status === 200 && r.json && r.json.ok === true) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
   const releaseButton = $('#pf-release-check', view);
@@ -8104,11 +8143,19 @@ Views.profile = async function (view, param, seq) {
     if (!leaBox || !leaBox.isConnected) return;
     if (!leaIsDesktop) {
       const kr = await api('/api/lea/v1/keys');
-      const sb = (kr.json && Array.isArray(kr.json.keys)) ? kr.json.keys.filter((k) => k.self_bind) : [];
-      leaBox.innerHTML = `<p class="text-sub fs-13 m-6-0-10">一键链接只在桌面软件里可用：先下载安装桌面助手，登录后在本页点“链接这台电脑”，1 分钟内完成，无需任何手动命令。</p>
+      // 只认 HTTP 200 且 ok===true 的 keys 数组；失败不得画成「暂无已链接」
+      const keysOk = kr.status === 200 && kr.json && kr.json.ok === true && Array.isArray(kr.json.keys);
+      const head = `<p class="text-sub fs-13 m-6-0-10">一键链接只在桌面软件里可用：先下载安装桌面助手，登录后在本页点“链接这台电脑”，1 分钟内完成，无需任何手动命令。</p>
         <a class="btn" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">前往官网下载桌面助手</a>
         <p class="hint lea-mob-note">手机无法安装桌面助手，请在电脑上打开官网下载。</p>
-        <h4 class="subh">已链接的设备</h4>${sb.length ? sb.map((k) => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.device_name || k.key_id)}</b><small>${esc(k.platform || '')} · ${esc(({ active: '使用中', revoked: '已吊销', expired: '已过期' }[k.status] || k.status || ''))} · 到期 ${k.expires_at ? fmtDate(k.expires_at) : '—'}</small></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无已链接的设备', sub:'在桌面软件里链接后，设备会出现在这里。'})}`;
+        <h4 class="subh">已链接的设备</h4>`;
+      if (!keysOk) {
+        leaBox.innerHTML = head + `<div class="statebox"><b>已链接设备尚未确认</b><p>未能确认完整的本账号设备列表，请稍后重试。</p></div><button class="btn sm" id="pf-lea-retry">重新加载</button>`;
+        const rb = $('#pf-lea-retry', leaBox); if (rb) rb.onclick = () => leaRender();
+        return;
+      }
+      const sb = kr.json.keys.filter((k) => k && k.self_bind);
+      leaBox.innerHTML = head + (sb.length ? sb.map((k) => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.device_name || k.key_id)}</b><small>${esc(k.platform || '')} · ${esc(({ active: '使用中', revoked: '已吊销', expired: '已过期' }[k.status] || k.status || ''))} · 到期 ${k.expires_at ? fmtDate(k.expires_at) : '—'}</small></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无已链接的设备', sub:'在桌面软件里链接后，设备会出现在这里。'}));
       return;
     }
     let info = null;

@@ -22,6 +22,7 @@ async function devices(page) {
     window.opened=[];
     window.qfDevices={
       onClear:fn=>{window.clearDevices=fn;},onReset:fn=>{window.resetDevices=fn;},onTheme:()=>{},
+      onConnectState(){},
       list:()=>{ if (initial) {initial=false;return Promise.resolve(first);} return new Promise(resolve=>window.queue.push(resolve)); },
       open:(...args)=>window.opened.push(args)
     };

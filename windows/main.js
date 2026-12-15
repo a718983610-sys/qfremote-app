@@ -35,6 +35,7 @@ const trayManager = require('./tray-manager'); // D-07：托盘专项
 const reconnectTicketMod = require('./reconnect-ticket'); // RC-04 票据恢复层（L1 票据规范 v1）
 const qfProtocolMod = require('./qf-protocol'); // RC-03/07/08/09/10 画面与传输协议客户端（QF-VIDEO/RELAY/STREAM/QUALITY/REC-1 规范 v1）
 const sessionWiringMod = require('./session-wiring'); // 会话层接线：中继选路/画质探针测量/录像埋点（2026-12-13 补做⑧）
+const connectRoute = require('./connect-route'); // 设备页连接：路由决策、超时、连点与画面帧之后才算已连接
 let BUILD_INFO = { buildDate: '' };
 try { BUILD_INFO = require('./build-info.json'); } catch (e) { /* 开发环境缺失时用空值，关于面板显示 — */ }
 
@@ -1960,6 +1961,7 @@ const qfProtocol = qfProtocolMod.createQfProtocolClients({
 const sessionWiring = sessionWiringMod.createSessionWiring({
   qfProtocol,
   probeUrl: CONSOLE_URL + 'release.json',
+  requestBase: CONSOLE_URL,
   request: (method, url, body) => extRequest(method, url, body, { retries: 0 }),
   log: (msg) => bootLog(msg)
 });
@@ -3041,38 +3043,54 @@ function ensureSessionBarView(title, modeLabel) {
 // 生成（裸 id＋viewmode，永不生成 gotonode 冷链）；会话只在本视图内
 // 打开，不整页跳、不新开窗口。拨号基址走 qf-relay 选路（2026-12-13
 // 补做⑧）：宣告列表→白名单→三级回退，选中 relay.url 拼深链；选路
-// 降级（列表空/失败/耗尽）按 QF-RELAY-1 §2.3 不新开会话、提示重试，
-// 不硬编码兜底。选路是异步的，openSeq 防连点/过期结果覆盖新会话。
+// 取表失败（含 404/401/503/网络）不新开会话，不用控制台源兜底。
+// 设备页留下可重试的原因。openSeq 防连点覆盖新会话。
+// 顶栏已连接只由会话探针在真实画面状态出现后写入，这里只进入 connecting。
 let openSessionSeq = 0;
+function reportDeviceConnect(payload) {
+  if (!devicesView || devicesView.webContents.isDestroyed() || !payload) return;
+  try { devicesView.webContents.send('qf-devices-connect-state', payload); } catch (e) { /* ignore */ }
+}
 async function openSession(nodeId, name, mode) {
   if (!win || win.isDestroyed()) return;
   if (desktopWindow.active()) {
     toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: '请先断开独立窗口中的会话' });
     desktopWindow.focus();
+    reportDeviceConnect({ nodeId, phase: 'failed', message: '请先断开独立窗口中的会话', retryable: true });
     return;
   }
   const seq = ++openSessionSeq;
-  let base = null;
+  reportDeviceConnect({ nodeId, phase: 'routing', message: '正在建立连接…', retryable: false });
+  let plan;
   try {
-    const sel = await sessionWiring.resolveSessionBase();
-    if (seq !== openSessionSeq || !win || win.isDestroyed()) return; // 已被更新的开会话取代
-    if (!sel.ok) {
-      bootLog('openSession.relay-degraded', sel.kind + ' ' + sel.reason);
-      try {
-        if (toolbarView && !toolbarView.webContents.isDestroyed()) {
-          toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: sel.message + '，请稍后重试' });
-        }
-      } catch (e) { /* ignore */ }
-      return;
-    }
-    base = sel.baseUrl;
-    try { sessionRelayOrigin = new URL(base).origin; } catch (e) { sessionRelayOrigin = ''; }
+    plan = connectRoute.settleConnect(seq, openSessionSeq, await connectRoute.planDeviceConnect({
+      nodeId, name, mode,
+      timeoutMs: 12000,
+      resolveRoute: () => sessionWiring.resolveSessionBase(),
+      sessionUrl: devicesMod.sessionUrl
+    }));
   } catch (e) {
     bootLog('openSession.relay-throw', e && e.message || String(e));
+    if (seq !== openSessionSeq || !win || win.isDestroyed()) return;
+    reportDeviceConnect({ nodeId, phase: 'failed', message: '建立连接时出现错误，请重试。', retryable: true });
     return;
   }
-  const url = devicesMod.sessionUrl(base, nodeId, mode);
-  if (!url) return;
+  if (seq !== openSessionSeq || !win || win.isDestroyed()) return; // 已被更新的开会话取代
+  if (!plan || plan.action === 'superseded') return;
+  if (plan.action !== 'open' || !plan.url) {
+    const message = plan.message || '中继列表不可用，无法建立连接';
+    bootLog('openSession.relay-degraded', (plan.kind || '') + ' ' + (plan.reason || ''));
+    reportDeviceConnect({ nodeId, phase: 'failed', message, retryable: plan.retryable !== false });
+    try {
+      if (toolbarView && !toolbarView.webContents.isDestroyed()) {
+        toolbarView.webContents.send('qf-shot-feedback', { ok: false, text: message });
+      }
+    } catch (e) { /* ignore */ }
+    return;
+  }
+  const base = plan.baseUrl;
+  const url = plan.url;
+  try { sessionRelayOrigin = new URL(base).origin; } catch (e) { sessionRelayOrigin = ''; }
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
   sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting', connectingSince: Date.now(), badStreak: 0 };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
@@ -3086,6 +3104,15 @@ async function openSession(nodeId, name, mode) {
     } else bootLog('qfprotocol.bind-skip', 'no-session-id');
   } catch (e) { bootLog('qfprotocol.bind-throw', e && e.message || String(e)); }
   createSessionView();
+  if (!sessionView || sessionView.webContents.isDestroyed()) {
+    try { sessionWiring.stop(); } catch (e) { /* ignore */ }
+    try { qfProtocol.unbindSession('window-missing'); } catch (e) { /* ignore */ }
+    sessionCtx = null;
+    sessionRelayOrigin = '';
+    bootLog('openSession.window-missing', '');
+    reportDeviceConnect({ nodeId, phase: 'failed', message: '远程窗口没有打开，请重试。', retryable: true });
+    return;
+  }
   if (typeof startSessionStatePoll === 'function') startSessionStatePoll(sessionCtx);
   ensureSessionBarView(sessionCtx.name || '远程会话', devicesMod.MODE_LABELS[mode] || '');
   viewMgr.switchTo('session');
@@ -3093,8 +3120,15 @@ async function openSession(nodeId, name, mode) {
   layout();
   broadcastViewState();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL(url); } catch (e) { /* ignore */ }
+    try { sessionView.webContents.loadURL(url); }
+    catch (e) {
+      bootLog('openSession.load-throw', e && e.message || String(e));
+      reportDeviceConnect({ nodeId, phase: 'failed', message: '远程窗口没有打开，请重试。', retryable: true });
+      try { closeSession(); } catch (e2) { /* ignore */ }
+      return;
+    }
   }
+  reportDeviceConnect({ nodeId, phase: 'connecting', message: '正在连接，画面到达后才会显示已连接。', retryable: true });
   if (!win.isVisible()) win.show();
   win.focus();
   focusDesktopContent();

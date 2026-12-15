@@ -30,6 +30,7 @@ import 'core/license.dart';
 import 'core/login_bridge.dart';
 import 'core/renderer_recovery.dart';
 import 'core/session_recovery.dart';
+import 'core/session_surface.dart';
 import 'core/session_stage.dart';
 import 'core/session_perf.dart';
 import 'core/session_display.dart';
@@ -706,19 +707,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!_chromeVisible) return null;
     final r = await _extService.fetchMeResult();
     // 只有本次取不到数据时才按 401/403 置过期标记；取到了就清标记。
-    final dead =
-        r.info == null &&
-        (r.authDead || _isRecentAuthFailure(_extService.lastAuthFailureAt));
+    final dead = licenseReadIsAuthDead(
+      authDead: r.authDead,
+      hasSnapshot: r.info != null,
+      lastAuthFailureAt: _extService.lastAuthFailureAt,
+    );
     if (mounted && dead != _meAuthDead) {
       setState(() => _meAuthDead = dead);
     }
     return r.info;
   }
-
-  /// 最近 5 分钟内有过 401/403 记录（lastAuthFailureAt 的调用方读取，
-  /// B7：新标记之外的第二路判定，供未走 Result 的旧调用方兜底）。
-  bool _isRecentAuthFailure(DateTime? at) =>
-      at != null && DateTime.now().difference(at) < const Duration(minutes: 5);
 
   /// 登录已过期后的重新登录入口（B7）：只清会话快照（不碰已存凭据），
   /// 重开恢复轮走凭据静默登录；恢复链试完仍不行就露登录页（桥会回填
@@ -935,6 +933,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       setState(() {
         _pkg = pkg;
         _booted = true;
+        // 设置读不到时更新门无法落盘。必须放行主框架，否则启动画面
+        // 不看 _splashVisible，30 秒上限也撤不掉这层盖子。
+        _gateDone = true;
       });
       _startSplashDeadline();
       _startProbeLoop();
@@ -1273,8 +1274,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _appearance.receive(
         ticket,
         result.me,
-        authDead: result.authDead ||
-            _isRecentAuthFailure(_licenseService.lastAuthFailureAt),
+        authDead: licenseReadIsAuthDead(
+          authDead: result.authDead,
+          hasSnapshot: result.me != null,
+          lastAuthFailureAt: _licenseService.lastAuthFailureAt,
+        ),
       );
     }
     return result;
@@ -1317,8 +1321,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final meResult = await _fetchAppearanceLicense();
       final me = meResult.me;
       if (!mounted || deviceGen != _deviceAccount.epoch) return;
-      if (meResult.authDead ||
-          _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+      if (licenseReadIsAuthDead(
+        authDead: meResult.authDead,
+        hasSnapshot: me != null,
+        lastAuthFailureAt: _licenseService.lastAuthFailureAt,
+      )) {
         _invalidateDeviceAccount();
         _licenseAuthDead = true;
         if (!_licenseErrorSnacked) {
@@ -1454,8 +1461,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final me = result.me;
     if (!mounted) return;
     // B7 返修：401/403 时明确报「登录已过期」，不再与网络失败混为一谈。
-    if (result.authDead ||
-        _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+    if (licenseReadIsAuthDead(
+      authDead: result.authDead,
+      hasSnapshot: me != null,
+      lastAuthFailureAt: _licenseService.lastAuthFailureAt,
+    )) {
       setState(() => _licenseAuthDead = true);
       _snack('登录已过期，请重新登录。');
       return;
@@ -2572,12 +2582,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final freshLogin = _episodeRunning || !_chromeVisible;
     _autoLogin.onLoginSuccess();
     if (freshLogin) _authGen++;
+    final markedGeneration = _authGen;
     _episodeRunning = false;
     _episodeFinished = false; // 回到控制台：下一次掉登录算新一轮
     _stepWaitUntil = null;
     _failureSnackShown = false;
     await _maybeSnapshotSession();
-    if (gen != _authGen && !freshLogin) return;
+    // 标记之后退出会再加一代。freshLogin 不能把这次到达豁免掉，
+    // 否则退出刚收起的框架会被重新点亮。
+    if (!consoleArrivalStillCurrent(
+      markedGeneration: markedGeneration,
+      generationNow: _authGen,
+    )) {
+      return;
+    }
     // 已登录：框架顶栏/标签出现，并预加载好友/论坛槽。
     // 落点切回首页槽（阶段 D 定版）：未登录期间 _slot 被收尾逻辑钉在
     // 设备槽（登录页所在，SUP-P0-06），只在 chrome 由无到有这一拍切回；
@@ -2902,6 +2920,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _preflightFor = null;
     _preflightBusy = false;
     _stopSessionWatcher();
+    _forgetSessionDevice();
     _clearKeepScreenOn();
     if (_fullscreen) unawaited(_toggleFullscreen());
     debugPrint('QFLOGIN manual logout: clearing auth state');
@@ -2946,6 +2965,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _clearAuthState() async {
+    _forgetSessionDevice();
     _invalidateDeviceAccount(erase: true);
     try {
       await _enqueueAuth(() => _credStore.clearAll());
@@ -3188,11 +3208,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 会话路由变化（顶层 #session/ 路由或 ?node=&viewmode= 深链）：
   /// 进入会话先跑预检（A5/A9），离开会话停 watcher、清常亮。
+  SessionSurface get _sessionSurface => SessionSurface(
+        nodeId: _sessionNodeid,
+        active: _sessionActive,
+        connecting: _sessionConnecting,
+        failed: _sessionFailed,
+        reconnecting: _reconnecting,
+        preflightFor: _preflightFor,
+        cardShowing: _sessionCardShowing,
+      );
+
+  /// 换设备或退出时丢掉上一台的已连接标志和设备号。
+  /// 不导航；路由已经在新页面上，或调用方自己会去登录页。
+  void _forgetSessionDevice() {
+    final next = logoutSession(_sessionSurface);
+    _sessionViewEpoch++;
+    if (_sessionActive || _sessionConnecting) _stopSessionWatcher();
+    if (_reconnectSession != null) unawaited(_stopReconnectSession());
+    _sessionNodeid = next.nodeId;
+    _sessionDeviceName = null;
+    _sessionActive = next.active;
+    _sessionConnecting = next.connecting;
+    _sessionFailed = next.failed;
+    _preflightFor = next.preflightFor;
+    _preflightBusy = false;
+    _sessionCardShowing = next.cardShowing;
+  }
+
   void _onSessionRouteChanged(String url) {
     final route = parseSessionRoute(url);
     if (route == null) {
-      if (_sessionActive || _sessionConnecting || _sessionFailed ||
-          _reconnecting || _preflightFor != null) {
+      final step = stepSessionRoute(_sessionSurface, null);
+      if (step.kind == SessionRouteKind.leave) {
         _leaveSessionSurface();
       }
       // 第 2 轮 #2：离开会话路由 → 设备槽回到原生列表（退出会话回列表、
@@ -3203,13 +3250,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     final nodeid = bareNodeId(route.nodeid);
-    if ((_sessionConnecting || _sessionActive) && _sessionNodeid == nodeid) {
-      return;
-    }
-    if (_sessionFailed && _sessionNodeid == nodeid && _sessionCardShowing) {
-      return;
-    }
-    unawaited(_runPreflight(nodeid));
+    final step = stepSessionRoute(_sessionSurface, nodeid);
+    if (step.kind != SessionRouteKind.preflight) return;
+    _forgetSessionDevice();
+    if (mounted) setState(() {});
+    unawaited(_runPreflight(step.preflightNodeId!));
   }
 
   /// 会话预检（A5/A9）：打开会话前先调服务端预检接口，8 秒内出卡，
@@ -3296,7 +3341,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _sessionDeviceName = (presence?.name ?? '').isNotEmpty
         ? presence!.name
         : nodeid;
-    _showPreflightCard(outcome, presence);
+    _showPreflightCard(outcome, presence, nodeid);
   }
 
   /// 阶段 watcher 启动：1 秒一拍（仅会话路由内运行；low 画质档 2 秒一拍）。
@@ -3789,10 +3834,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _showPreflightCard(
     PreflightOutcome outcome,
     DevicePresence? presence,
+    String requestedNodeId,
   ) async {
     if (!mounted) return;
     final text = preflightCardText(outcome, presence);
-    final nodeid = _sessionNodeid ?? presence?.nodeid ?? '';
+    final nodeid = preflightTargetNode(
+      requestedNodeId: requestedNodeId,
+      rememberedNodeId: _sessionNodeid,
+      presenceNodeId: presence?.nodeid,
+    );
     final result = await showQfDialog<String>(
       context: context,
       barrierDismissible: false,
@@ -5657,11 +5707,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   // 未登录短路（SUP-P0-06）：不发请求
                                   if (!_chromeVisible) return null;
                                   final result = await _fetchAppearanceLicense();
-                                  final dead =
-                                      result.authDead ||
-                                      _isRecentAuthFailure(
+                                  final dead = licenseReadIsAuthDead(
+                                    authDead: result.authDead,
+                                    hasSnapshot: result.me != null,
+                                    lastAuthFailureAt:
                                         _licenseService.lastAuthFailureAt,
-                                      );
+                                  );
                                   if (mounted && dead != _licenseAuthDead) {
                                     setState(() => _licenseAuthDead = dead);
                                   }

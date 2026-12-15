@@ -185,7 +185,7 @@ async function main() {
     ok('站长收件箱能看到工单', inbox.tickets && inbox.tickets.length >= 1);
     const tk = inbox.tickets[0];
     await post('/support/api/admin/reply', { ticketId: tk.id, text: '您好，已收到，正在处理。' }, { 'x-test-admin': '1' });
-    const mine = await fetch(base + '/support/api/ticket', { headers: { 'x-support-session': tok2 } }).then(r => r.json());
+    const mine = await fetch(base + '/support/api/ticket', { headers: { 'x-support-session': tok2, 'x-test-user': 'carol' } }).then(r => r.json());
     ok('用户侧看到人工回复且呈现名为「人工客服」', mine.ticket && mine.ticket.messages.some(m => m.role === 'agent' && m.name === '人工客服'));
     srv.close();
   }

@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld('qfDevices', {
   // r12②：登出只清不读（见 main.js handleManualLogout）——clear 只清
   // 模型与状态、不跑 load()，不再制造一次必失败的读取。
   onClear: (cb) => ipcRenderer.on('qf-devices-clear', () => cb()),
+  onConnectState: (cb) => ipcRenderer.on('qf-devices-connect-state', (e, s) => cb(s)),
   onTheme: (cb) => ipcRenderer.on('qf-theme-state', (e, t, accent) => cb(t, accent))
 });

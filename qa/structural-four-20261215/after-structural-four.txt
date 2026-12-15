@@ -1,0 +1,129 @@
+警告：加载不到 MeshCentral pass.js，申诉改密将不可用： Cannot find module '/opt/meshcentral/node_modules/meshcentral/pass.js'
+Require stack:
+- /agent/repos/qfremote-app/server/loginshim/server.js
+- /agent/repos/qfremote-app/server/ext/test-structural-four.js
+== 1. 试用在期网页仍拒绝，文案不再说持有赠送密钥 ==
+ok  - 试用在期网页 G4 且 trial=true
+ok  - 试用在期软件端仍放行
+ok  - 状态视图不把试用写成网页已开通
+ok  - 试用 G4 拦截页不说持有赠送密钥
+ok  - 非试用 G4 仍说明免费来源密钥
+ok  - 试用到期网页仍是 G2
+ok  - G2 写明网页须真实付费来源，且不说不限设备
+ok  - G1 列出四档价格
+ok  - G1 不再写成只有 18 元
+ok  - 账本四档未改
+ok  - Windows 保留 trial 标记且试用 G4 不说持有赠送密钥
+ok  - Windows G2 不承诺网页不限设备
+== 2. 客服与知识库不再说试用能进网页，也不再以 2.3.1 摘要覆盖 ==
+ok  - F23 正式与白话都否认试用网页
+ok  - F23 写明试用不能登录网页版
+ok  - F23 不再说三端登录页都有查询密钥
+ok  - F23 写明 Apple 登录页没有查询密钥
+ok  - 提示词不再把 2.3.1 摘要放在知识库之上
+ok  - 提示词与规则摘要都否认试用网页
+ok  - 无许可记录不再说试用期内网页可用
+ok  - webBy=trial 的客服答复不显示已开通
+== 3. 状态摘要里 webBy=trial 不再显示已开通 ==
+ok  - 旧试用投影显示未开通
+ok  - 付费投影仍显示已开通
+ok  - 明确未开通仍显示未开通
+== 4. 本仓库版本出口不再把 2.3.1 当成当前版本 ==
+ok  - version.json 仍是 3.0.0 且自称为唯一发版源
+ok  - 已发布 release.json 仍是 2.4.4，没有被改成 3.0.0
+ok  - 下载页仍把可下载正式版标为 2.4.4
+ok  - 更新日志仍写明 3.0 尚未正式发布
+ok  - server/friends/support/support.js 不含「当前版本 2.3.1」
+ok  - server/friends/support/support.js 不含「2.3.1 现行」
+ok  - server/friends/support/support.js 不含「QFRemote-Setup-v2.3.1」
+ok  - server/friends/support/support.js 不含「QFRemote-v2.3.1.apk」
+ok  - server/friends/support/support.js 不含「网页版不限设备使用」
+ok  - server/friends/support/support.js 不含「价格为 18 元，一次购买」
+ok  - server/friends/support/support.js 不含「已开通（试用期内）」
+ok  - server/friends/support/support.js 不含「三端登录页」
+ok  - server/friends/support/kb-data.js 不含「当前版本 2.3.1」
+ok  - server/friends/support/kb-data.js 不含「2.3.1 现行」
+ok  - server/friends/support/kb-data.js 不含「QFRemote-Setup-v2.3.1」
+ok  - server/friends/support/kb-data.js 不含「QFRemote-v2.3.1.apk」
+ok  - server/friends/support/kb-data.js 不含「网页版不限设备使用」
+ok  - server/friends/support/kb-data.js 不含「价格为 18 元，一次购买」
+ok  - server/friends/support/kb-data.js 不含「已开通（试用期内）」
+ok  - server/friends/support/kb-data.js 不含「三端登录页」
+ok  - server/loginshim/server.js 不含「当前版本 2.3.1」
+ok  - server/loginshim/server.js 不含「2.3.1 现行」
+ok  - server/loginshim/server.js 不含「QFRemote-Setup-v2.3.1」
+ok  - server/loginshim/server.js 不含「QFRemote-v2.3.1.apk」
+ok  - server/loginshim/server.js 不含「网页版不限设备使用」
+ok  - server/loginshim/server.js 不含「价格为 18 元，一次购买」
+ok  - server/loginshim/server.js 不含「已开通（试用期内）」
+ok  - server/loginshim/server.js 不含「三端登录页」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「当前版本 2.3.1」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「2.3.1 现行」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「QFRemote-Setup-v2.3.1」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「QFRemote-v2.3.1.apk」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「网页版不限设备使用」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「价格为 18 元，一次购买」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「已开通（试用期内）」
+ok  - server/webapp/qf-schema-f7faaaae.js 不含「三端登录页」
+ok  - windows/license.js 不含「当前版本 2.3.1」
+ok  - windows/license.js 不含「2.3.1 现行」
+ok  - windows/license.js 不含「QFRemote-Setup-v2.3.1」
+ok  - windows/license.js 不含「QFRemote-v2.3.1.apk」
+ok  - windows/license.js 不含「网页版不限设备使用」
+ok  - windows/license.js 不含「价格为 18 元，一次购买」
+ok  - windows/license.js 不含「已开通（试用期内）」
+ok  - windows/license.js 不含「三端登录页」
+ok  - website/official/index.html 不含「当前版本 2.3.1」
+ok  - website/official/index.html 不含「2.3.1 现行」
+ok  - website/official/index.html 不含「QFRemote-Setup-v2.3.1」
+ok  - website/official/index.html 不含「QFRemote-v2.3.1.apk」
+ok  - website/official/index.html 不含「网页版不限设备使用」
+ok  - website/official/index.html 不含「价格为 18 元，一次购买」
+ok  - website/official/index.html 不含「已开通（试用期内）」
+ok  - website/official/index.html 不含「三端登录页」
+ok  - website/official/download/index.html 不含「当前版本 2.3.1」
+ok  - website/official/download/index.html 不含「2.3.1 现行」
+ok  - website/official/download/index.html 不含「QFRemote-Setup-v2.3.1」
+ok  - website/official/download/index.html 不含「QFRemote-v2.3.1.apk」
+ok  - website/official/download/index.html 不含「网页版不限设备使用」
+ok  - website/official/download/index.html 不含「价格为 18 元，一次购买」
+ok  - website/official/download/index.html 不含「已开通（试用期内）」
+ok  - website/official/download/index.html 不含「三端登录页」
+ok  - website/official/help/index.html 不含「当前版本 2.3.1」
+ok  - website/official/help/index.html 不含「2.3.1 现行」
+ok  - website/official/help/index.html 不含「QFRemote-Setup-v2.3.1」
+ok  - website/official/help/index.html 不含「QFRemote-v2.3.1.apk」
+ok  - website/official/help/index.html 不含「网页版不限设备使用」
+ok  - website/official/help/index.html 不含「价格为 18 元，一次购买」
+ok  - website/official/help/index.html 不含「已开通（试用期内）」
+ok  - website/official/help/index.html 不含「三端登录页」
+ok  - website/official/pricing/index.html 不含「当前版本 2.3.1」
+ok  - website/official/pricing/index.html 不含「2.3.1 现行」
+ok  - website/official/pricing/index.html 不含「QFRemote-Setup-v2.3.1」
+ok  - website/official/pricing/index.html 不含「QFRemote-v2.3.1.apk」
+ok  - website/official/pricing/index.html 不含「网页版不限设备使用」
+ok  - website/official/pricing/index.html 不含「价格为 18 元，一次购买」
+ok  - website/official/pricing/index.html 不含「已开通（试用期内）」
+ok  - website/official/pricing/index.html 不含「三端登录页」
+ok  - website/official/changelog/index.html 不含「当前版本 2.3.1」
+ok  - website/official/changelog/index.html 不含「2.3.1 现行」
+ok  - website/official/changelog/index.html 不含「QFRemote-Setup-v2.3.1」
+ok  - website/official/changelog/index.html 不含「QFRemote-v2.3.1.apk」
+ok  - website/official/changelog/index.html 不含「网页版不限设备使用」
+ok  - website/official/changelog/index.html 不含「价格为 18 元，一次购买」
+ok  - website/official/changelog/index.html 不含「已开通（试用期内）」
+ok  - website/official/changelog/index.html 不含「三端登录页」
+ok  - docs/使用说明书.md 不含「当前版本 2.3.1」
+ok  - docs/使用说明书.md 不含「2.3.1 现行」
+ok  - docs/使用说明书.md 不含「QFRemote-Setup-v2.3.1」
+ok  - docs/使用说明书.md 不含「QFRemote-v2.3.1.apk」
+ok  - docs/使用说明书.md 不含「网页版不限设备使用」
+ok  - docs/使用说明书.md 不含「价格为 18 元，一次购买」
+ok  - docs/使用说明书.md 不含「已开通（试用期内）」
+ok  - docs/使用说明书.md 不含「三端登录页」
+ok  - Windows 与 Android 登录页仍有查询密钥
+ok  - Apple 登录页与官网入口枚举没有查询密钥
+ok  - 本仓库价格页与帮助页改口 Apple 没有该入口
+
+118 passed
+EXIT:0

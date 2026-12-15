@@ -427,6 +427,37 @@ void main() {
     expect(f.events.where((e) => e == 'leave'), hasLength(1));
   });
 
+  for (final method in ['关闭按钮', '遮罩', 'Esc', '系统返回']) {
+    testWidgets('软键盘展开时：$method 只关抽屉，焦点回到工具球', (t) async {
+      final f = _Fixture()..ime = 220;
+      await f.mount(t);
+      // 模拟原生 WebView 已弹起输入法，观察 Flutter 的键盘通道和隐藏回调。
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      expect(t.testTextInput.isVisible, isTrue);
+      await _press(t, _ball);
+      final openedFocus = FocusManager.instance.primaryFocus?.debugLabel;
+      expect(find.text('收起系统键盘'), findsOneWidget);
+      switch (method) {
+        case '关闭按钮':
+          await _press(t, find.byTooltip('关闭会话工具'));
+        case '遮罩':
+          await t.tapAt(const Offset(4, 4));
+        case 'Esc':
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        case '系统返回':
+          await t.binding.handlePopRoute();
+      }
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(_ball, findsOneWidget);
+      expect(f.events, isEmpty);
+      expect(f.ime, 220);
+      expect(t.testTextInput.isVisible, isTrue);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'session tools');
+      expect(openedFocus, 'close session tools');
+    });
+  }
+
   testWidgets('抽屉键盘焦点、Esc 只收起、后台清除悬挂退出动作', (t) async {
     final f = _Fixture();
     await f.mount(t);
