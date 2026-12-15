@@ -170,7 +170,9 @@ function clickCount(calls) {
 
 // ---------- 3. 页面声称可控的纯函数：助手未就绪、身份未确认都不可控 ----------
 {
-  const app = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'webapp', 'app-af70f8ce.js'), 'utf8');
+  const webappDir = path.join(__dirname, '..', '..', '..', 'webapp');
+  const appFile = JSON.parse(fs.readFileSync(path.join(webappDir, 'ASSETS.json'), 'utf8')).files['app.js'];
+  const app = fs.readFileSync(path.join(webappDir, appFile), 'utf8');
   const start = app.indexOf('function leaControlClaim(');
   t('P0-01 页面存在可控判定函数', start > 0);
   const open = app.indexOf('{', start);
