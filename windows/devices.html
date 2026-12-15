@@ -98,6 +98,7 @@
   .btn-secondary:disabled { background:var(--bg2); color:var(--text-2); }
   .offnote { font-size:13px; line-height:20px; color:var(--text-2); margin-top:16px; display:none; }
   .offnote.show { display:block; }
+  .offnote.bad { color: var(--danger); }
   .missing { font-size:12px; line-height:18px; color:var(--text-2); margin-top:24px; } /* 同上：BG2 面板内不用三级 */
   /* 空状态（C §2.1）：证据 + 下一步，不用大插画；标题 16/24，说明 14/22 */
   .statebox {
@@ -165,6 +166,7 @@
         <button class="btn-secondary" id="actTerminal" disabled>终端</button>
       </div>
       <div class="offnote" id="offNote"></div>
+      <div class="offnote" id="connectNote" role="status"></div>
       <!-- 缺数据说明（C §4：无数据源的字段显示 —，不编假数字）：页面探针耗时 / 码率 / 编码 /
            分辨率 / WebView 渲染估算 / 最后在线 / 系统版本均不在设备清单接口字段里，见重做报告缺数据清单。 -->
       <div class="missing">页面探针耗时、码率、编码、分辨率、WebView 渲染估算、最后在线未接入本页数据源，显示为 —。</div>
@@ -191,6 +193,7 @@
     dMeta: document.getElementById('dMeta'),
     metrics: document.getElementById('metrics'),
     offNote: document.getElementById('offNote'),
+    connectNote: document.getElementById('connectNote'),
     stateBox: document.getElementById('stateBox'),
     stateTitle: document.getElementById('stateTitle'),
     stateDesc: document.getElementById('stateDesc'),
@@ -201,6 +204,8 @@
   };
   let model = null;
   let selectedId = '';
+  let connectState = null;
+  let connectTimer = null;
   let renderedOnce = false; // 首刷后 stagger 不再重播（B：重复切换 instant）
   let detailHideTimer = null; // F-Win2：路由退出定时器（播完再 display:none）
   // F-Win4（B §7 离屏停播）：骨架在页面不可见时停播（IntersectionObserver +
@@ -407,6 +412,19 @@
         ? '设备连接中，请稍后刷新列表。' : '这台设备当前不在线，请稍后刷新列表。';
       els.offNote.classList.toggle('show', !sel.online);
     }
+    renderConnectNote();
+  }
+
+  function renderConnectNote() {
+    const st = connectState && connectState.nodeId === selectedId ? connectState : null;
+    if (!st || !st.message) {
+      els.connectNote.textContent = '';
+      els.connectNote.classList.remove('show', 'bad');
+      return;
+    }
+    els.connectNote.textContent = st.message;
+    els.connectNote.classList.toggle('bad', st.phase === 'failed');
+    els.connectNote.classList.add('show');
   }
 
   // 仅完整、计数一致且设备标识唯一的清单才能显示空态或开放操作。
@@ -431,6 +449,8 @@
     const seq = ++loadSeq;
     // 保留同一页面的选择意向，但刷新期间 model 不可供任何入口使用。
     model = null;
+    connectState = null;
+    clearTimeout(connectTimer);
     els.count.textContent = '';
     hideDetailWithExit();
     if (document.activeElement === els.retryBtn) document.getElementById('refreshBtn').focus();
@@ -475,6 +495,15 @@
   function openMode(mode) {
     const sel = findDevice(selectedId);
     if (!sel || !sel.online) return;
+    connectState = { nodeId: sel.id, phase: 'routing', message: '正在建立连接…' };
+    renderConnectNote();
+    clearTimeout(connectTimer);
+    connectTimer = setTimeout(() => {
+      if (connectState && connectState.nodeId === sel.id && connectState.phase === 'routing') {
+        connectState = { nodeId: sel.id, phase: 'failed', message: '建立连接超时，请重试。' };
+        renderConnectNote();
+      }
+    }, 15000);
     qfDevices.open(sel.id, sel.name || sel.id, mode);
   }
   els.actConnect.addEventListener('click', () => openMode('desktop'));
@@ -484,7 +513,13 @@
   if (window.qfDevices) {
     qfDevices.onReset(() => { selectedId = ''; model = null; render(); load(); });
     // r12②：登出只清不读——废止在途 load，清模型/计数/报错态，不跑 load()。
-    qfDevices.onClear(() => { document.documentElement.style.removeProperty('--qf-account-accent'); loadSeq++; selectedId = ''; model = null; render(); hideState(); });
+    qfDevices.onClear(() => { document.documentElement.style.removeProperty('--qf-account-accent'); loadSeq++; clearTimeout(connectTimer); connectState = null; selectedId = ''; model = null; render(); hideState(); });
+    qfDevices.onConnectState((s) => {
+      if (!s || typeof s.nodeId !== 'string' || !s.nodeId) return;
+      connectState = { nodeId: s.nodeId, phase: s.phase || '', message: typeof s.message === 'string' ? s.message : '' };
+      if (connectState.phase !== 'routing') clearTimeout(connectTimer);
+      renderConnectNote();
+    });
     qfDevices.onTheme((t, palette) => {
       if (t === 'dark') document.documentElement.dataset.theme = 'dark';
       else delete document.documentElement.dataset.theme;

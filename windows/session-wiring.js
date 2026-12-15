@@ -8,8 +8,9 @@
  *
  *   1. 中继选路：resolveSessionBase() 走 qf-relay 选路（宣告列表 →
  *      白名单校验 → 三级回退），选中的 relay.url 作会话深链基址，
- *      不再硬编码 SESSION_BASE_URL。列表为空/请求失败/三级耗尽 →
- *      降级态不新开会话（QF-RELAY-1 §2.3），不硬编码兜底。
+ *      不再硬编码 SESSION_BASE_URL。列表为空、401、503、网络失败或三级耗尽
+ *      → 降级态不新开会话（QF-RELAY-1 §2.3）。HTTP 404 以及回环地址上的
+ *      /console-engine/ 只改回本次请求的控制台源，不采用响应体里的地址。
  *      dialFn 只做拨号前校验（URL 合法＋https/http），真实建连是
  *      会话视图 loadURL 本身；页面加载失败走既有断线友好页与
  *      watchdog 重连，不在本模块假装拨号成功/失败的回退循环。
@@ -32,6 +33,7 @@
  */
 
 const { HTTP_ORIGIN_OBSERVATION } = require('./qf-quality');
+const connectRoute = require('./connect-route');
 const PROBE_SAMPLE_INTERVAL_MS = 2000;
 const PROBE_WINDOW = 60;
 
@@ -59,6 +61,7 @@ function createSessionWiring(opts) {
   const qfProtocol = o.qfProtocol;
   const request = o.request;
   const probeUrl = o.probeUrl;
+  const requestBase = typeof o.requestBase === 'string' ? o.requestBase : '';
   const nowMs = typeof o.nowMs === 'function' ? o.nowMs : Date.now;
   const log = typeof o.log === 'function' ? o.log : () => {};
   const timer = o.timer || { setTimeout: setTimeout, clearTimeout: clearTimeout };
@@ -71,15 +74,15 @@ function createSessionWiring(opts) {
         return u.protocol === 'https:' || u.protocol === 'http:';
       } catch (e) { return false; }
     });
-    if (r.ok && r.relay && r.relay.url) {
-      log('session-wiring.relay id=' + r.relay.id + ' tier=' + r.tier + ' reason=' + r.reason);
-      return { ok: true, baseUrl: r.relay.url, relayId: r.relay.id, tier: r.tier };
+    const decided = connectRoute.decideSessionRoute(r, { requestBase });
+    if (decided.ok && decided.baseUrl) {
+      if (decided.endpointAbsent) log('session-wiring.relay-endpoint-absent');
+      else if (decided.rewritten) log('session-wiring.relay-host-rewritten id=' + (decided.relayId || '') + ' tier=' + decided.tier);
+      else log('session-wiring.relay id=' + (decided.relayId || '') + ' tier=' + decided.tier + ' reason=' + (decided.reason || ''));
+      return decided;
     }
-    log('session-wiring.relay-degraded kind=' + (r.kind || '') + ' reason=' + (r.reason || ''));
-    return {
-      ok: false, degraded: true, kind: r.kind || 'degraded', reason: r.reason || '',
-      message: r.message || '中继全部不可用，已保留现有会话'
-    };
+    log('session-wiring.relay-degraded kind=' + (decided.kind || '') + ' reason=' + (decided.reason || ''));
+    return decided;
   }
 
   // ---- 2. 画质探针真实测量采样 ----
