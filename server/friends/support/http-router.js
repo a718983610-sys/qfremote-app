@@ -71,6 +71,20 @@ function createSupportRouter(deps) {
     if (!sid) return null;
     return store.getSession(sid);
   }
+  // 当前请求已经登录成另一个人时，不得继续使用上一个账号或访客会话。
+  // 未带登录身份的令牌轮询保持原契约，避免把「没带登录头」误判成串号。
+  function ownedBySomeoneElse(sess, authUser) {
+    const current = String(authUser || '').trim().toLowerCase();
+    if (!current) return false;
+    if (sess.kind === 'user') return String(sess.user || '').trim().toLowerCase() !== current;
+    return true;
+  }
+  async function rejectIfSwitched(req, res, sess) {
+    const authUser = deps.authenticate ? await deps.authenticate(req) : null;
+    if (!ownedBySomeoneElse(sess, authUser)) return false;
+    sendJson(res, 401, { ok: false, code: 'SESSION_OWNER', msg: '会话与当前登录身份不一致，请重新进入客服。' });
+    return true;
+  }
 
   function saveTicket(res, ticket) {
     try { store.putTicket(ticket); return true; }
@@ -104,6 +118,7 @@ function createSupportRouter(deps) {
       const body = await readBody(req);
       const sess = loadSession(req, body);
       if (!sess) { sendJson(res, 401, { ok: false, msg: '会话不存在或已过期，请重新进入客服。' }); return true; }
+      if (await rejectIfSwitched(req, res, sess)) return true;
       const max = sess.kind === 'anon' ? limits.anonMsgPerHour : limits.userMsgPerHour;
       if (!hit('msg:' + sess.id, max, 3600000) || !hit('msgip:' + ip, max * 3, 3600000)) {
         sendJson(res, 429, { ok: false, msg: '咨询过于频繁，请稍后再试。' }); return true;
@@ -119,6 +134,7 @@ function createSupportRouter(deps) {
       const body = await readBody(req);
       const sess = loadSession(req, body);
       if (!sess) { sendJson(res, 401, { ok: false, msg: '会话不存在或已过期，请重新进入客服。' }); return true; }
+      if (await rejectIfSwitched(req, res, sess)) return true;
       if (!hit('verify:' + sess.id, limits.verifyPerHour, 3600000) || !hit('verifyip:' + ip, limits.verifyPerHour * 2, 3600000)) {
         sendJson(res, 429, { ok: false, msg: '核对过于频繁，请稍后再试。' }); return true;
       }
@@ -175,6 +191,7 @@ function createSupportRouter(deps) {
     if (req.method === 'GET' && sub === '/ticket') {
       const sess = loadSession(req, {});
       if (!sess) { sendJson(res, 401, { ok: false, msg: '会话不存在或已过期。' }); return true; }
+      if (await rejectIfSwitched(req, res, sess)) return true;
       const t = sess.ticketId ? store.getTicket(sess.ticketId) : store.openTicketOf(sess.id);
       sendJson(res, 200, { ok: true, ticket: t ? { id: t.id, status: t.status, messages: t.messages } : null });
       return true;

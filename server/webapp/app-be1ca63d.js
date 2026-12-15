@@ -6441,7 +6441,9 @@ Views.support = async function (view, _p, _s, opts) {
   const current = () => generation === S.sessGen && msgs.isConnected && view.contains(msgs);
   const source = (r) => {
     if (r.kind === 'ai' && r.channel === 'ai') return 'AI 生成';
+    if (r.kind === 'notice') return '未外发';
     if (r.kind === 'handoff-done' || r.kind === 'ticket-note') return '工单通知';
+    if (r.kind === 'handoff-offer' || r.kind === 'handoff-guide' || r.kind === 'handoff-ask-desc' || r.kind === 'handoff-ask-email' || r.kind === 'handoff-limit') return '尚未建单';
     if (r.aiStatus === 'timeout') return '官方指引 · AI 响应超时';
     if (r.aiStatus === 'unavailable') return '官方指引 · AI 暂不可用';
     if (r.kind === 'answer' || r.kind === 'clarify' || r.kind === 'off-scope') return '官方指引';

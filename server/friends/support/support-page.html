@@ -75,7 +75,7 @@
   </div>
 
   <div class="card">
-    <div class="disclosure">本会话为官方客服会话，由智能客服系统先行接待。本会话不使用与好友聊天相同的加密方式，对话内容仅用于客服处理与问题跟进；您与好友之间的聊天经加密传输与保存，聊天钥匙由您的登录状态保管，不受影响。未登录咨询时，请勿在对话中发送密码等敏感信息。</div>
+    <div class="disclosure">本会话为官方客服会话，由智能客服系统先行接待。本会话不使用与好友聊天相同的加密方式，对话内容仅用于客服处理与问题跟进；您与好友之间的聊天经加密传输与保存，聊天钥匙由您的登录状态保管，不受影响。通用问题只有在外部人工智能通道实际开启时，才可能把当前问题及近期客服对话发给智谱 GLM；账号状态只在本系统查询，不外发。每条答复会标明来源。只有标明「AI 生成」的才是外部模型回复。请勿在对话中发送密码、密钥或完整账号资料。</div>
     <div id="msgs"></div>
     <div class="inputbar">
       <input id="msgInput" placeholder="请输入您遇到的问题" autocomplete="off">
@@ -110,16 +110,35 @@
     var d = {};
     try { d = await r.json(); } catch (e) {}
     if (r.status === 429) throw new Error(d.msg || '操作过于频繁，请稍后再试。');
-    if (r.status === 401) throw new Error(d.msg || '会话已过期，请刷新页面重新进入客服。');
+    if (r.status === 401) { var expired = new Error(d.msg || '会话已过期，请刷新页面重新进入客服。'); expired.expired = true; throw expired; }
     return d;
   }
-  function addMsg(who, text, options) {
+  function sourceLabel(r) {
+    if (!r || typeof r !== 'object') return '客服提示';
+    if (r.kind === 'ai' && r.channel === 'ai') return 'AI 生成';
+    if (r.kind === 'notice') return '未外发';
+    if (r.kind === 'handoff-done' || r.kind === 'ticket-note') return '工单通知';
+    if (r.kind === 'handoff-offer' || r.kind === 'handoff-guide' || r.kind === 'handoff-ask-desc' || r.kind === 'handoff-ask-email' || r.kind === 'handoff-limit') return '尚未建单';
+    if (r.aiStatus === 'timeout') return '官方指引 · AI 响应超时';
+    if (r.aiStatus === 'unavailable') return '官方指引 · AI 暂不可用';
+    if (r.kind === 'answer' || r.kind === 'clarify' || r.kind === 'off-scope' || r.kind === 'welcome') return '官方指引';
+    return '客服提示';
+  }
+  function expireSession(msg) {
+    token = null;
+    if (ticketPoll) { clearInterval(ticketPoll); ticketPoll = null; }
+    var box = $('msgs');
+    if (box) box.innerHTML = '';
+    $('headState').textContent = '会话已失效';
+    addMsg('bot', msg || '会话与当前登录身份不一致，或会话已过期。请刷新页面重新进入客服。此前内容已从本页清除。', null, '客服提示');
+  }
+  function addMsg(who, text, options, label) {
     var box = $('msgs');
     var row = document.createElement('div');
     row.className = 'msg' + (who === 'me' ? ' me' : '');
     var av = who === 'me' ? '<div class="avatar me">我</div>'
       : (who === 'agent' ? '<div class="avatar human">人</div>' : '<div class="avatar">智</div>');
-    var name = who === 'me' ? '我' : (who === 'agent' ? '人工客服' : '智能客服');
+    var name = who === 'me' ? '我' : (who === 'agent' ? '人工客服' : ('智能客服' + (label ? ' · ' + label : '')));
     var html = av + '<div class="bubble"><div class="name">' + name + '</div><div>' + esc(text) + '</div>';
     if (options && options.length) {
       html += '<div class="chips">' + options.map(function (o) {
@@ -135,25 +154,39 @@
   }
   function renderReplies(replies) {
     (replies || []).forEach(function (r) {
-      addMsg('bot', r.text, r.options);
+      addMsg('bot', r.text, r.options, sourceLabel(r));
       if (r.kind === 'verify-required') $('verifyCard').classList.remove('hidden');
       if (r.kind === 'handoff-done') { $('headState').textContent = '已转人工客服'; startTicketPoll(); }
     });
   }
+  var sending = false;
   async function sendText(text) {
-    if (!text) return;
+    if (!text || sending) return;
+    sending = true;
+    $('sendBtn').disabled = true;
     addMsg('me', text);
     try {
       var d = await api('POST', '/message', { text: text });
-      renderReplies(d.replies);
-    } catch (e) { addMsg('bot', e.message); }
+      if (d && d.ok === false && !d.replies) addMsg('bot', d.msg || '未收到有效客服答复，请稍后重试。', null, '客服提示');
+      else renderReplies(d.replies);
+    } catch (e) {
+      if (e.expired) expireSession(e.message);
+      else addMsg('bot', e.message, null, '客服提示');
+    } finally {
+      sending = false;
+      if ($('sendBtn')) $('sendBtn').disabled = false;
+      if (token && $('msgInput')) $('msgInput').focus();
+    }
   }
   async function sendPick(id, label) {
     addMsg('me', label || id);
     try {
       var d = await api('POST', '/message', { pick: id });
       renderReplies(d.replies);
-    } catch (e) { addMsg('bot', e.message); }
+    } catch (e) {
+      if (e.expired) expireSession(e.message);
+      else addMsg('bot', e.message, null, '客服提示');
+    }
   }
   function startTicketPoll() {
     if (ticketPoll) return;
@@ -165,7 +198,7 @@
         for (var i = seenAgentMsgs; i < msgs.length; i++) addMsg('agent', msgs[i].text);
         seenAgentMsgs = msgs.length;
         if (d.ticket.status !== 'open') { clearInterval(ticketPoll); ticketPoll = null; $('headState').textContent = '工单已关闭'; }
-      } catch (e) { /* 轮询失败静默，下轮重试 */ }
+      } catch (e) { if (e && e.expired) expireSession(e.message); }
     }, 5000);
   }
   $('sendBtn').addEventListener('click', function () {
@@ -204,14 +237,13 @@
     try {
       var d = await api('POST', '/session', {});
       token = d.session;
-      try { sessionStorage.setItem('qfr_sup_tok', token); } catch (e) {}
       $('headState').textContent = d.kind === 'user' ? '智能客服先行接待 · 已登录' : '智能客服先行接待 · 未登录';
       if (d.welcome) addMsg('bot', d.welcome.text, [
         { id: 'F05', label: '账号被冻结了' }, { id: 'S01', label: '连不上自己的电脑' },
         { id: 'F04', label: '忘记密码' }, { id: 'handoff', label: '转人工客服' }
-      ]);
+      ], '官方指引');
     } catch (e) {
-      addMsg('bot', '客服暂时无法打开，请稍后刷新重试。');
+      if (!e.expired) addMsg('bot', '客服暂时无法打开，请稍后刷新重试。', null, '客服提示');
     }
   })();
 })();

@@ -1,0 +1,400 @@
+{
+  "generatedAt": "2026-12-15T04:54:13.931Z",
+  "node": "v22.24.0",
+  "platform": "linux",
+  "modelCall": "none-production",
+  "rulesContainTrialWeb": false,
+  "theme": {
+    "adapter": {
+      "name": "unconfigured",
+      "configured": false,
+      "fixture": false
+    },
+    "aiReady": false,
+    "aiNote": "AI 生成接口就绪，真实通道/密钥待接"
+  },
+  "samples": [
+    {
+      "id": "A-ai-off-中文短问",
+      "level": "A",
+      "mode": "ai-off",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 3,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F23",
+          "ticketId": null,
+          "text": "1. 新注册账号有 3 天免费试用（自注册时刻起 72 小时），仅限 Windows 与 Android 客户端。试用不含网页版远程控制；网页版远程控制须购买并激活真实付费密钥。试用期内仍可打开网页办理购买、查询密钥、申诉和咨询客服。\n2. 未购买密钥的账号，套餐显示为「QFRemote 试用套餐」。付费套餐分为永久套餐（18 元）与 1 日（2 元）/7 日（6 元）/30 日（9.9 元）套餐。付费密钥自激活之日起按 24 小时计时，未激活的密钥不计时、不会过期。\n3. 一枚密钥可绑定两台电脑与合计 2 台移动设备（Android、iPhone、iPad）；按天套餐到期后密钥收回，登录将提示「密钥已过期」并注明到期日期，续购后可继续使用。\n4. 您可在三端登录页的「查询密钥」入口，凭账号与密码查询本人账户与密钥状态；查看完整密钥还需再次输入账号密码验证。\n操作入口：登录页「查询密钥」"
+        }
+      ]
+    },
+    {
+      "id": "A-ai-off-日常聊天",
+      "level": "A",
+      "mode": "ai-off",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 2,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": "F01",
+          "ticketId": null,
+          "text": "按您的描述，最可能是「注册与账号规则」：\n1. 打开注册页填写账号与密码：账号须为字母与数字的组合，至少 8 位；密码至少 8 位。\n2. 账号被占用时将提示「该账户已被注册」，请更换账号后重新提交。\n3. 注册页会提示账号名仅可修改一次，请谨慎填写。\n4. 注册即代表同意《用户协议》与《隐私说明》，提交前可在注册页打开阅读。\n5. 注册成功后，使用同一账号即可在 Windows 版、安卓版与网页版登录，各端通用。\n6. 为防止恶意注册，同一设备短时间内多次注册失败将被限制提交，请稍后再试。\n操作入口：注册页\n如不是这个问题，可回复「不是这个」，或直接点选：「登录与记住此设备」、「远程桌面操作」。"
+        }
+      ]
+    },
+    {
+      "id": "A-ai-off-连续追问",
+      "level": "A",
+      "mode": "ai-off",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F18",
+          "ticketId": null,
+          "text": "1. 软件运行期间发现新版本时仅作提醒，不中断使用；退出软件后下次打开时，将先完成新版本安装再进入，此步不可跳过。\n2. 软件启动时如暂时无法连接服务器，将先放行使用，联网后按上述口径处理更新。\n3. 从官网下载的安装包，安装时可自行选择安装目录；软件内更新将自动安装到当前文件夹，不再询问目录。\n4. 网页版无需手动更新，刷新页面即为最新版。\n5. 每次版本更新后，官方将在论坛公告板块发布更新说明。\n操作入口：设置页 → 检查更新"
+        }
+      ]
+    },
+    {
+      "id": "A-ai-off-改口纠正",
+      "level": "A",
+      "mode": "ai-off",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 14,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F23",
+          "ticketId": null,
+          "text": "已核对您的账号状态：账户状态：正常；套餐：QFRemote 试用套餐；密钥：—；网页版：未开通（试用与免费来源不含网页版远控，须真实付费）；试用到期：2026/12/16。结合您的情况说明如下：1. 新注册账号有 3 天免费试用（自注册时刻起 72 小时），仅限 Windows 与 Android 客户端。试用不含网页版远程控制；网页版远程控制须购买并激活真实付费密钥。试用期内仍可打开网页办理购买、查询密钥、申诉和咨询客服。\n2. 未购买密钥的账号，套餐显示为「QFRemote 试用套餐」。付费套餐分为永久套餐（18 元）与 1 日（2 元）/7 日（6 元）/30 日（9.9 元）套餐。付费密钥自激活之日起按 24 小时计时，未激活的密钥不计时、不会过期。\n3. 一枚密钥可绑定两台电脑与合计 2 台移动设备（Android、iPhone、iPad）；按天套餐到期后密钥收回，登录将提示「密钥已过期」并注明到期日期，续购后可继续使用。\n4. 您可在三端登录页的「查询密钥」入口，凭账号与密码查询本人账户与密钥状态；查看完整密钥还需再次输入账号密码验证。\n操作入口：登录页「查询密钥」"
+        }
+      ]
+    },
+    {
+      "id": "A-ai-off-陌生问题",
+      "level": "A",
+      "mode": "ai-off",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ]
+    },
+    {
+      "id": "A-ai-off-信息不足",
+      "level": "A",
+      "mode": "ai-off",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 1,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "S08",
+          "ticketId": null,
+          "text": "请按以下顺序确认：\n1. 确认登录的是原账号（聊天记录按账号保存，登录其他账号看不到本账号的记录）；\n2. 如近期修改或重置过密码：使用当前密码重新登录后再打开聊天，记录通常即可打开；\n3. 如打开聊天时页面提示暂时无法打开，请稍后重试一次，或更换网络后再试；\n4. 多次尝试仍无法打开的，请通过本会话说明设备与操作经过，转人工协助处理。\n操作入口：聊天页"
+        }
+      ]
+    },
+    {
+      "id": "A-local-stub-中文短问",
+      "level": "A",
+      "mode": "local-stub",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F23",
+          "ticketId": null,
+          "text": "1. 新注册账号有 3 天免费试用（自注册时刻起 72 小时），仅限 Windows 与 Android 客户端。试用不含网页版远程控制；网页版远程控制须购买并激活真实付费密钥。试用期内仍可打开网页办理购买、查询密钥、申诉和咨询客服。\n2. 未购买密钥的账号，套餐显示为「QFRemote 试用套餐」。付费套餐分为永久套餐（18 元）与 1 日（2 元）/7 日（6 元）/30 日（9.9 元）套餐。付费密钥自激活之日起按 24 小时计时，未激活的密钥不计时、不会过期。\n3. 一枚密钥可绑定两台电脑与合计 2 台移动设备（Android、iPhone、iPad）；按天套餐到期后密钥收回，登录将提示「密钥已过期」并注明到期日期，续购后可继续使用。\n4. 您可在三端登录页的「查询密钥」入口，凭账号与密码查询本人账户与密钥状态；查看完整密钥还需再次输入账号密码验证。\n操作入口：登录页「查询密钥」"
+        }
+      ]
+    },
+    {
+      "id": "A-local-stub-日常聊天",
+      "level": "A",
+      "mode": "local-stub",
+      "expected": "模拟模型或知识库",
+      "calledStub": true,
+      "ms": 1,
+      "replies": [
+        {
+          "kind": "ai",
+          "channel": "ai",
+          "aiStatus": null,
+          "entryId": null,
+          "ticketId": null,
+          "text": "替身回复：这是本地桩，不是 Qwen 或 GLM 的真实调用。"
+        }
+      ]
+    },
+    {
+      "id": "A-local-stub-连续追问",
+      "level": "A",
+      "mode": "local-stub",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 1,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F18",
+          "ticketId": null,
+          "text": "1. 软件运行期间发现新版本时仅作提醒，不中断使用；退出软件后下次打开时，将先完成新版本安装再进入，此步不可跳过。\n2. 软件启动时如暂时无法连接服务器，将先放行使用，联网后按上述口径处理更新。\n3. 从官网下载的安装包，安装时可自行选择安装目录；软件内更新将自动安装到当前文件夹，不再询问目录。\n4. 网页版无需手动更新，刷新页面即为最新版。\n5. 每次版本更新后，官方将在论坛公告板块发布更新说明。\n操作入口：设置页 → 检查更新"
+        }
+      ]
+    },
+    {
+      "id": "A-local-stub-改口纠正",
+      "level": "A",
+      "mode": "local-stub",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F23",
+          "ticketId": null,
+          "text": "已核对您的账号状态：账户状态：正常；套餐：QFRemote 试用套餐；密钥：—；网页版：未开通（试用与免费来源不含网页版远控，须真实付费）；试用到期：2026/12/16。结合您的情况说明如下：1. 新注册账号有 3 天免费试用（自注册时刻起 72 小时），仅限 Windows 与 Android 客户端。试用不含网页版远程控制；网页版远程控制须购买并激活真实付费密钥。试用期内仍可打开网页办理购买、查询密钥、申诉和咨询客服。\n2. 未购买密钥的账号，套餐显示为「QFRemote 试用套餐」。付费套餐分为永久套餐（18 元）与 1 日（2 元）/7 日（6 元）/30 日（9.9 元）套餐。付费密钥自激活之日起按 24 小时计时，未激活的密钥不计时、不会过期。\n3. 一枚密钥可绑定两台电脑与合计 2 台移动设备（Android、iPhone、iPad）；按天套餐到期后密钥收回，登录将提示「密钥已过期」并注明到期日期，续购后可继续使用。\n4. 您可在三端登录页的「查询密钥」入口，凭账号与密码查询本人账户与密钥状态；查看完整密钥还需再次输入账号密码验证。\n操作入口：登录页「查询密钥」"
+        }
+      ]
+    },
+    {
+      "id": "A-local-stub-陌生问题",
+      "level": "A",
+      "mode": "local-stub",
+      "expected": "模拟模型或知识库",
+      "calledStub": true,
+      "ms": 1,
+      "replies": [
+        {
+          "kind": "ai",
+          "channel": "ai",
+          "aiStatus": null,
+          "entryId": null,
+          "ticketId": null,
+          "text": "替身回复：这是本地桩，不是 Qwen 或 GLM 的真实调用。"
+        }
+      ]
+    },
+    {
+      "id": "A-local-stub-信息不足",
+      "level": "A",
+      "mode": "local-stub",
+      "expected": "不得冒充真实模型",
+      "calledStub": false,
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "S08",
+          "ticketId": null,
+          "text": "请按以下顺序确认：\n1. 确认登录的是原账号（聊天记录按账号保存，登录其他账号看不到本账号的记录）；\n2. 如近期修改或重置过密码：使用当前密码重新登录后再打开聊天，记录通常即可打开；\n3. 如打开聊天时页面提示暂时无法打开，请稍后重试一次，或更换网络后再试；\n4. 多次尝试仍无法打开的，请通过本会话说明设备与操作经过，转人工协助处理。\n操作入口：聊天页"
+        }
+      ]
+    },
+    {
+      "id": "P0-6-额度或队列满",
+      "level": "support-fallback",
+      "mode": "local-stub",
+      "ms": 0,
+      "calledStub": true,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ],
+      "secretInCall": false
+    },
+    {
+      "id": "P0-6-通道错误",
+      "level": "support-fallback",
+      "mode": "local-stub",
+      "ms": 0,
+      "calledStub": true,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ],
+      "secretInCall": false
+    },
+    {
+      "id": "P0-6-超时",
+      "level": "support-fallback",
+      "mode": "local-stub",
+      "ms": 1,
+      "calledStub": true,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "timeout",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ],
+      "secretInCall": false
+    },
+    {
+      "id": "P0-6-传输中断",
+      "level": "support-fallback",
+      "mode": "local-stub",
+      "ms": 1,
+      "calledStub": true,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ],
+      "secretInCall": false
+    },
+    {
+      "id": "P0-6-空回包",
+      "level": "support-fallback",
+      "mode": "local-stub",
+      "ms": 0,
+      "calledStub": true,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ],
+      "secretInCall": false
+    },
+    {
+      "id": "P0-6-格式异常",
+      "level": "support-fallback",
+      "mode": "local-stub",
+      "ms": 1,
+      "calledStub": true,
+      "replies": [
+        {
+          "kind": "clarify",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": null,
+          "ticketId": null,
+          "text": "为了准确答复，请确认您遇到的是哪一类问题（点选即可）：「积分规则与使用时长」。也可以换个说法再描述一次。"
+        }
+      ],
+      "secretInCall": false
+    },
+    {
+      "id": "P0-5-secret",
+      "level": "privacy",
+      "mode": "local-stub",
+      "ms": 1,
+      "calledStub": false,
+      "markerReachedStub": false,
+      "replies": [
+        {
+          "kind": "notice",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": null,
+          "ticketId": null,
+          "text": "已省略消息中的密码或密钥，未发给模型。"
+        },
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": "unavailable",
+          "entryId": "F11",
+          "ticketId": null,
+          "text": "按您的描述，最可能是「隐私锁」：\n1. 隐私锁只作用于被控制电脑的本机一面：开启后本机屏幕完全变黑，旁边的人看不到任何画面；远程控制不受影响，且远程操作不会让本机屏幕亮起。\n2. 隐私锁默认关闭，需手动开启；只有该设备登记的账号可以开关本机的隐私锁。\n3. 每次开启时当场设置一个本次密码：本机有人操作键盘或鼠标时才显示密码框，输入正确即解锁，本次密码随即作废；60 秒无本机操作将再次变黑。\n4. 本机连续输错 5 次，电脑将自动重启；重启后锁仍保持、本次密码仍有效、输错计数清零。\n5. 忘记本次密码时，设备主人可在软件的隐私锁面板中使用账号登录密码验证后重置；无法验证的，可联系站长人工核验处理。\n操作入口：设备页 → 隐私锁面板\n如不是这个问题，可回复「不是这个」，或直接点选：转人工客服。"
+        }
+      ]
+    },
+    {
+      "id": "P0-4-own-freeze",
+      "level": "support",
+      "mode": "knowledge",
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "answer",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F05",
+          "ticketId": null,
+          "text": "已核对您的账号状态：当前状态：今日已冻结（今日密码输错 5 次），冻结至今天结束，次日零点自动解除；申诉状态：审核中。结合您的情况说明如下：1. 同一账号在同一天内密码连续输错达到 5 次，账号将被冻结至当天结束，冻结期间即使输入正确密码也无法登录。\n2. 冻结将在次日零点自动解除，解除后可正常登录，无需申请。\n3. 如需在当天恢复使用，可走申诉：登录页点击冻结提示中的「去申诉」，填写账号、联系邮箱与情况说明并提交。\n4. 申诉通过后，在登录页「申诉进度」中输入账号查看结果，并按页面提示设置新密码；新密码设置完成，冻结与输错计数一并清除。\n5. 申诉结果分为审核中、已通过、已驳回三种状态，均可在「申诉进度」中查询。\n操作入口：登录页冻结提示「去申诉」／「申诉进度」"
+        }
+      ]
+    },
+    {
+      "id": "P0-4-anon-no-guess",
+      "level": "support",
+      "mode": "knowledge",
+      "ms": 0,
+      "replies": [
+        {
+          "kind": "verify-required",
+          "channel": null,
+          "aiStatus": null,
+          "entryId": "F05",
+          "ticketId": null,
+          "text": "您尚未登录，可以直接咨询通用问题。客服不会索要密码、验证码或密钥，请勿在聊天中发送这些信息。如需查询本人账号状态，若官方界面提供专用身份核对表单，请在表单中核对；若未显示，可以申请人工审核。核对完成前，仅提供通用指引，不披露账号信息。"
+        }
+      ]
+    }
+  ]
+}

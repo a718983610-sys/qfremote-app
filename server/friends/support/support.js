@@ -28,9 +28,9 @@ const HISTORY_MAX = 10; // 会话上下文保留最近 10 条（约 5 轮），�
 // 集中一处维护，改口径只改这里与 kb-data 两处。）
 const RULES_231 = [
   '套餐价格：1 日 2 元、7 日 6 元、30 日 9.9 元、永久 18 元。',
-  '新用户注册免费试用 3 天（72 小时），试用期内软件端（电脑版/手机版）与网页版均可使用。',
+  '新用户注册免费试用 3 天（72 小时），仅限 Windows 与 Android 客户端；试用不含网页版远程控制。',
   '付费密钥自激活之日起计时，未激活不计时、不过期。',
-  '一枚密钥可绑定两台电脑加两台移动设备（Android、iPhone、iPad）；网页版凭付费来源密钥开通，账号在免费试用期内亦可使用；免费来源密钥（赠送、活动发放、积分兑换）不开通网页版。',
+  '一枚密钥可绑定两台电脑加两台移动设备（Android、iPhone、iPad）；网页版远程控制只认已激活的真实付费密钥。试用、赠送、活动发放和积分兑换不开通网页版。',
   '转赠：仅付费密钥可转赠，一把密钥只可转赠一次，方式为粘贴领取；未激活的付费密钥可转售，由买方粘贴激活。',
   '换绑：走登录页申诉换绑，在新设备提交，审核通过后同类替换。',
   '购买流程（截图审核付款）：选套餐 → 在本站支付页扫固定金额卡 → 点「支付成功」→ 上传账单截图（须露出订单号）→ 审核通过后发密钥；订单号一号一钥。',
@@ -55,6 +55,19 @@ function kbDigest() {
     .filter(e => e.kind !== 'system')
     .map(e => '- [' + e.id + '] ' + e.title + '：' + String(e.formal || '').replace(/\s+/g, ' ').slice(0, 280))
     .join('\n');
+}
+
+// 对话里的密码、密钥和私钥不得进入模型请求或客服留痕。只替换敏感片段，保留其余问题文本。
+function redactSensitive(text) {
+  let s = String(text || '');
+  const before = s;
+  s = s.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[已省略]');
+  s = s.replace(/QFSECRET-[A-Za-z0-9_-]*/gi, '[已省略]');
+  s = s.replace(/((?:api[_-]?key|secret|token|密钥)\s*[=:：]\s*)\S{6,}/gi, '$1[已省略]');
+  s = s.replace(/(密码\s*(?:是|为|[:：])\s*)\S{4,}/g, '$1[已省略]');
+  s = s.replace(/\b(?:sk|pk)-[A-Za-z0-9]{8,}\b/g, '[已省略]');
+  s = s.replace(/\b[a-f0-9]{32,}\b/gi, '[已省略]');
+  return { text: s, dropped: s !== before };
 }
 
 function buildAiSystemPrompt(session) {
@@ -223,8 +236,8 @@ function createEngine(deps) {
       if (!providers.getLicenseState) return Promise.resolve(null);
       return providers.getLicenseState(account).then(s => {
         if (!s.available) return null;
-        if (!s.found) return '当前状态：暂无许可记录（未购买密钥时软件端需激活；新注册账号有 3 天免费试用，试用期内软件端与网页版均可使用）';
-        const parts = ['账户状态：' + (s.displayStatus || '正常'), '套餐：' + (s.planName || 'QFRemote 试用套餐'), '密钥：' + (s.maskedKey || '—'), '网页版：' + (s.webEnabled ? (s.webBy === 'trial' ? '已开通（试用期内；试用到期后需真实付费购买密钥继续使用）' : '已开通') : '未开通（网页版需真实付费购买密钥后开通）')];
+        if (!s.found) return '当前状态：暂无许可记录（未购买密钥时 Windows 与 Android 需激活；新注册账号有 3 天免费试用，试用不含网页版远程控制）';
+        const parts = ['账户状态：' + (s.displayStatus || '正常'), '套餐：' + (s.planName || 'QFRemote 试用套餐'), '密钥：' + (s.maskedKey || '—'), '网页版：' + (s.webEnabled ? '已开通（付费授权）' : '未开通（试用与免费来源不含网页版远控，须真实付费）')];
         if (s.trialExpiresMs) parts.push('试用到期：' + new Date(s.trialExpiresMs).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }));
         if (s.keyExpiresMs) parts.push('密钥到期：' + new Date(s.keyExpiresMs).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }));
         return parts.join('；');
@@ -309,6 +322,14 @@ function createEngine(deps) {
   }
 
   function createTicket(session) {
+    const existing = typeof store.openTicketOf === 'function' ? store.openTicketOf(session.id) : null;
+    if (existing) {
+      session.ticketId = existing.id;
+      session.awaiting = null;
+      session.pendingDesc = null;
+      save(session);
+      return reply('ticket-note', '已转交人工客服，您的消息已记录，人工回复将显示在本会话中。', { ticketId: existing.id });
+    }
     const limitMsg = handoffLimitHit(session);
     if (limitMsg) {
       session.awaiting = null; session.pendingDesc = null;
@@ -345,8 +366,14 @@ function createEngine(deps) {
   }
 
   async function handleText(session, rawText) {
-    const text = String(rawText || '').trim();
+    let text = String(rawText || '').trim();
     if (!text) return [reply('empty', '请直接输入您遇到的问题。')];
+    const redacted = redactSensitive(text);
+    text = redacted.text;
+    const droppedSecret = redacted.dropped;
+    const noteSecret = (rows) => droppedSecret
+      ? [reply('notice', '已省略消息中的密码或密钥，未发给模型。'), ...rows]
+      : rows;
     store.appendMessage({ ts: Date.now(), sessionId: session.id, role: 'user', text });
 
     // 已转人工：机器人不再抢答，只记录并提示
@@ -408,7 +435,10 @@ function createEngine(deps) {
         return [reply('answer', answerText(e, session.tone) + more, { entryId: e.id, options: session.queue.map(id => ({ id, label: byId.get(id).title })) })];
       }
       session.lowStreak++; save(session);
-      return [reply('handoff-offer', sysText('G04', session.tone), { options: [{ id: 'handoff', label: '转人工客服' }] })];
+      return noteSecret([reply('handoff-offer', session.tone === 'plain'
+        ? '这个问题我暂时对不上。还没给您转人工，也还没有工单。您可以点「转人工客服」，或回复「转人工」。'
+        : '该问题我暂未能准确答复。尚未转交人工，也尚未建立工单。您可以点选「转人工客服」，或回复「转人工」。',
+        { options: [{ id: 'handoff', label: '转人工客服' }] })]);
     }
 
     // 检索
@@ -439,18 +469,18 @@ function createEngine(deps) {
       const kbText = answerText(top.e, session.tone);
       pushHistory(session, text, kbText);
       save(session);
-      return [reply('answer', kbText, { entryId: top.e.id })];
+      return noteSecret([reply('answer', kbText, { entryId: top.e.id })]);
     }
 
     // #27 决策序②：未强命中且非账号专属问法时，AI 可用则走 AI 通道
     // （QFRemote 事项以系统提示词内的知识库＋2.3.1 规则为准，软件外
     // 日常问题作通用助手）。AI 不可用/失败 → 落到下方既有尽力答法。
     const accountOnly = ACCOUNT_QUERY_PATTERN.test(text);
-    let aiStatus = accountOnly ? undefined : 'unavailable';
-    if (!accountOnly && aiUsable()) {
+    let aiStatus = accountOnly && !droppedSecret ? undefined : 'unavailable';
+    if (!accountOnly && !droppedSecret && aiUsable()) {
       const msgs = [{ role: 'system', content: buildAiSystemPrompt(session) }];
       const hist = Array.isArray(session.history) ? session.history.slice(-(HISTORY_MAX - 2)) : [];
-      for (const h of hist) msgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: h.text });
+      for (const h of hist) msgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: redactSensitive(h.text).text });
       msgs.push({ role: 'user', content: text });
       let aiRes = null;
       try { aiRes = await aiChannel.ask(msgs); } catch (e) { aiRes = null; }
@@ -460,7 +490,7 @@ function createEngine(deps) {
         pushHistory(session, text, aiRes.text);
         save(session);
         // kind='ai'＋channel 标记供前端区分 AI 回答与知识库原文回答
-        return [reply('ai', aiRes.text, { channel: 'ai', model: aiRes.model || null })];
+        return noteSecret([reply('ai', aiRes.text, { channel: 'ai', model: aiRes.model || null })]);
       }
     }
 
@@ -471,10 +501,10 @@ function createEngine(deps) {
       session.lastOptions = session.queue.slice();
       save(session);
       const options = alts.map(r => ({ id: r.e.id, label: r.e.title }));
-      return [reply('answer', sysText('G02', session.tone, {
+      return noteSecret([reply('answer', sysText('G02', session.tone, {
         title: top.e.title, answer: answerText(top.e, session.tone),
         options: options.map(o => '「' + o.label + '」').join('、') || '转人工客服'
-      }), { entryId: top.e.id, options, aiStatus })];
+      }), { entryId: top.e.id, options, aiStatus })]);
     }
     // 低置信：只问一句带选项的澄清（永不死胡同）
     session.lowStreak++;
@@ -492,11 +522,11 @@ function createEngine(deps) {
     session.lastOptions = session.queue.slice();
     save(session);
     if (session.lowStreak >= 3 && !cand.length) {
-      return [reply('off-scope', sysText('G05', session.tone), { options, aiStatus })];
+      return noteSecret([reply('off-scope', sysText('G05', session.tone), { options, aiStatus })]);
     }
-    return [reply('clarify', sysText('G03', session.tone, {
+    return noteSecret([reply('clarify', sysText('G03', session.tone, {
       options: options.map(o => '「' + o.label + '」').join('、')
-    }), { options, aiStatus })];
+    }), { options, aiStatus })]);
   }
 
   function handlePick(session, entryId) {
@@ -554,4 +584,4 @@ function createEngine(deps) {
   return { handleText, handlePick, verifyIdentity, welcome, newSession, rankEntries };
 }
 
-module.exports = { createEngine, newSession, rankEntries, HIGH_MIN, MID_MIN, LOW_MIN, RULES_231, AI_BOUNDARY, buildAiSystemPrompt };
+module.exports = { createEngine, newSession, rankEntries, HIGH_MIN, MID_MIN, LOW_MIN, RULES_231, AI_BOUNDARY, buildAiSystemPrompt, redactSensitive };

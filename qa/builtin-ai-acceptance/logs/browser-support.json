@@ -1,0 +1,27 @@
+{
+  "viewport": "390x780 headless Chrome",
+  "electron": "not-run",
+  "answerMs": 611,
+  "head": "智能客服先行接待 · 未登录",
+  "welcome": "智能客服 · 官方指引",
+  "disclosureMentionsZhipu": true,
+  "showsConnectedModel": false,
+  "trialAnswerShown": true,
+  "labeledOfficial": true,
+  "oneClickTickets": 0,
+  "oneClickStillGuide": true,
+  "tickets": [
+    {
+      "id": "tk_57d807629ddb",
+      "status": "open",
+      "anon": true,
+      "email": "me@example.com",
+      "description": "画面一直黑，需要人工看一下"
+    }
+  ],
+  "focusAfterSubmit": "msgInput",
+  "shots": [
+    "/workspace/qa/builtin-ai-acceptance/logs/narrow-trial-web.png",
+    "/workspace/qa/builtin-ai-acceptance/logs/narrow-handoff.png"
+  ]
+}
