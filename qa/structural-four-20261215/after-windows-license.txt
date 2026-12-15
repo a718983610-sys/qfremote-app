@@ -1,0 +1,183 @@
+{
+  "cases": {
+    "A1_me_full": {
+      "pass": true
+    },
+    "A2_me_forceLogout": {
+      "pass": true
+    },
+    "A3_me_bad_null": {
+      "pass": true
+    },
+    "A4_report_parse": {
+      "pass": true
+    },
+    "B1_shadow_no_block": {
+      "pass": true
+    },
+    "B2_enforce_show_gate": {
+      "pass": true
+    },
+    "B3_forceLogout_gateCode_only": {
+      "pass": true
+    },
+    "B4_device_review_bypass_shadow": {
+      "pass": true
+    },
+    "B5_allow_and_null_none": {
+      "pass": true
+    },
+    "C1_G1": {
+      "pass": true
+    },
+    "C2_G2_date": {
+      "pass": true
+    },
+    "C3_G5_no_trial_word": {
+      "pass": true
+    },
+    "C4_G3_G4_no_claim": {
+      "pass": true
+    },
+    "C4b_G3_rebind_entry": {
+      "pass": true
+    },
+    "C5_BAN_PERM_B6": {
+      "pass": true
+    },
+    "C6_BAN_UNTIL_B10": {
+      "pass": true
+    },
+    "C7_DEVICE_REVIEW": {
+      "pass": true
+    },
+    "C8_unknown_null": {
+      "pass": true
+    },
+    "D1_format_local": {
+      "pass": true
+    },
+    "D2_key_expired_exact": {
+      "pass": true
+    },
+    "D2b_key_expired_dated": {
+      "pass": true
+    },
+    "D2c_parse_op_result_expiredAt": {
+      "pass": true
+    },
+    "C3b_G5_dated": {
+      "pass": true
+    },
+    "C3c_parse_decision_keyExpires": {
+      "pass": true
+    },
+    "D3_server_msg": {
+      "pass": true
+    },
+    "D4_network_honest": {
+      "pass": true
+    },
+    "E1_formatRemain": {
+      "pass": true
+    },
+    "E2_trialBar": {
+      "pass": true
+    },
+    "F1_code_stable_encrypted": {
+      "pass": true
+    },
+    "F2_code_survives_recreate": {
+      "pass": true
+    },
+    "F3_plain_fallback_identifier_only": {
+      "pass": true
+    },
+    "G1_ext_same_origin": {
+      "pass": true
+    },
+    "H1_inject_rows": {
+      "pass": true
+    },
+    "H2_nav_target": {
+      "pass": true
+    },
+    "I1_parseMe_new_fields": {
+      "pass": true
+    },
+    "I2_parseMe_defaults": {
+      "pass": true
+    },
+    "I3_parseMe_remain_empty_null": {
+      "pass": true
+    },
+    "I4_parseMe_custom_max": {
+      "pass": true
+    },
+    "I5_parseMe_pro_unlimited_null": {
+      "pass": true
+    },
+    "I6_display_no_invented_defaults": {
+      "pass": true
+    },
+    "I7_display_explicit_zero_and_unlimited": {
+      "pass": true
+    },
+    "I8_trial_requires_known_status": {
+      "pass": true
+    },
+    "I9_reject_contradictory_slots": {
+      "pass": true
+    },
+    "J1_server_priority_over_expires": {
+      "pass": true
+    },
+    "J2_server_priority_permanent_unactivated": {
+      "pass": true
+    },
+    "J3_unactivated_d1": {
+      "pass": true
+    },
+    "J4_unactivated_d7_d30": {
+      "pass": true
+    },
+    "J5_unactivated_map_fallback": {
+      "pass": true
+    },
+    "J6_unactivated_no_plan_no_hours": {
+      "pass": true
+    },
+    "J7_unactivated_permanent": {
+      "pass": true
+    },
+    "J8_no_lifecycle_timed_plan": {
+      "pass": true
+    },
+    "J9_activated_permanent_longterm": {
+      "pass": true
+    },
+    "J10_activated_timed_via_expires": {
+      "pass": true
+    },
+    "J11_expired_revoked": {
+      "pass": true
+    },
+    "J12_no_key_and_null": {
+      "pass": true
+    },
+    "J13_trial_retained": {
+      "pass": true
+    },
+    "K1_entry_permanent": {
+      "pass": true
+    },
+    "K2_entry_timed": {
+      "pass": true
+    },
+    "K3_entry_inactive_matrix": {
+      "pass": true
+    }
+  },
+  "pass": true
+}
+EXIT:0
