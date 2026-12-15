@@ -15,6 +15,7 @@
  */
 const https = require('https');
 const clientVersion = require('./client-version');
+const baseUrls = require('./base-urls');
 
 const PRODUCT_JSON_URL = 'https://qfremote.top/product.json';
 // 正式 Web 基座。临时隧道地址不得作为生产兜底。
@@ -32,6 +33,17 @@ function isAllowedSvcHost(v) {
 
 function isTrustedSvcUrl(v) {
   return isHttpsUrl(v) && isAllowedSvcHost(v);
+}
+
+// 实际服务请求的来源闸：协议 + 主机 + 端口，不能只比主机名。
+// 发行包 / 隔离包的获准集合由 installPackageDecision 注入；
+// 未注入时按发行包（正式站默认 443，主机后缀白名单不变）。
+let packageDecision = baseUrls.decideStartup({ kind: 'release' });
+function installPackageDecision(decision) {
+  if (decision && (decision.kind === 'release' || decision.kind === 'isolation')) packageDecision = decision;
+}
+function isApprovedServiceRequest(v) {
+  return baseUrls.serviceRequestAllowed(v, packageDecision);
 }
 
 // DS-4（M-C 中组，DS-REVIEW §3.4）：按目标 URL 的域/路径过滤 cookie 再发。
@@ -128,6 +140,48 @@ function defaultFetchJson(url, versionSource) {
  */
 function createSvcUrls(opts) {
   const o = opts || {};
+  const decision = (o.packageDecision && (o.packageDecision.kind === 'release' || o.packageDecision.kind === 'isolation'))
+    ? o.packageDecision
+    : packageDecision;
+  // 隔离包：只用获准的隔离来源。不拉 product.json，不用正式站兜底，
+  // 也不复活缓存里的正式站地址。配置没过启动闸时地址为空。
+  if (decision.kind === 'isolation') {
+    const origin = decision.ok && decision.origins && decision.origins[0] ? decision.origins[0] : '';
+    const resolved = origin ? {
+      forumUrl: origin + '/forum',
+      registerUrl: origin + '/register',
+      friendsUrl: origin + '/friends',
+      adminUrl: origin + '/admin',
+      pointsUrl: origin + '/points',
+    } : {};
+    async function refresh() {
+      if (!origin) return { ok: false, resolved: {}, error: 'isolation-config-unavailable' };
+      return { ok: true, resolved: Object.assign({}, resolved) };
+    }
+    function get(key) { return resolved[key] || ''; }
+    function all() { return Object.assign({}, resolved); }
+    function pointsApi(name) { return (resolved.pointsUrl || '') + '/api/' + String(name).replace(/^\/+/, ''); }
+    function adminApi(name) { return (resolved.adminUrl || '') + '/api/' + String(name).replace(/^\/+/, ''); }
+    function adminLoginUrl(token) {
+      return (resolved.adminUrl || '') + '/login?token=' + encodeURIComponent(token || '');
+    }
+    function forumApi(name) {
+      const base = String(resolved.forumUrl || '').replace(/\/forum\/?$/, '');
+      return base + '/api/forum/' + String(name).replace(/^\/+/, '');
+    }
+    function forumSsoLoginUrl(token) {
+      return forumApi('sso-login') + '?token=' + encodeURIComponent(token || '');
+    }
+    function extOrigin() { return origin; }
+    function homeUrl() { return origin + '/home'; }
+    function purchaseUrl() { return origin + '/purchase'; }
+    function licenseStatusUrl() { return origin + '/license/status'; }
+    function rebindUrl() { return origin + '/license/rebind'; }
+    function appealUrl() { return origin + '/appeal'; }
+    function supportUrl() { return origin + '/support'; }
+    function licenseApi(name) { return origin + '/license/api/' + String(name).replace(/^\/+/, ''); }
+    return { refresh, get, all, pointsApi, adminApi, adminLoginUrl, forumApi, forumSsoLoginUrl, extOrigin, homeUrl, purchaseUrl, licenseStatusUrl, rebindUrl, appealUrl, supportUrl, licenseApi };
+  }
   // opts.clientVersion：版本头来源（字符串或 () => string），缺省走全局当前版本
   const fetchJson = o.fetchJson || ((url) => defaultFetchJson(url, o.clientVersion));
   const loadCache = o.loadCache || (() => null);
@@ -196,4 +250,4 @@ function createSvcUrls(opts) {
   return { refresh, get, all, pointsApi, adminApi, adminLoginUrl, forumApi, forumSsoLoginUrl, extOrigin, homeUrl, purchaseUrl, licenseStatusUrl, rebindUrl, appealUrl, supportUrl, licenseApi };
 }
 
-module.exports = { createSvcUrls, parseProductJson, isHttpsUrl, isAllowedSvcHost, isTrustedSvcUrl, filterCookiesForUrl, cookiesHeaderForUrl, PRODUCT_JSON_URL, FALLBACKS };
+module.exports = { createSvcUrls, parseProductJson, isHttpsUrl, isAllowedSvcHost, isTrustedSvcUrl, isApprovedServiceRequest, installPackageDecision, filterCookiesForUrl, cookiesHeaderForUrl, PRODUCT_JSON_URL, FALLBACKS };

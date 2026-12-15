@@ -5,6 +5,7 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const svcUrlsMod = require('./svc-urls');
+const baseUrls = require('./base-urls');
 const viewsMod = require('./views');
 const { createWatchdog, SESSION_DETECT_JS } = require('./watchdog');
 const sessionStateMod = require('./session-state'); // 顶栏状态真值判定（假已连修复）
@@ -207,6 +208,30 @@ if (IS_TEST) {
   bootLog('test-isolation.ok', 'TEST 模式已校验：' + testPolicy.testExePath());
 }
 
+// 隔离包基址：PACKAGE_KIND 在仓内默认是 release，行为与原来一致。
+// 隔离构建把 base-urls.PACKAGE_KIND 写成 isolation 后，配置缺失、
+// 为空或不合法就在这里停住，不进入正式站。app.exit 不会中断本文件
+// 余下的同步求值，所以后面的请求闸仍按这次判定拒绝正式站。
+const packageDecision = baseUrls.decideStartup({
+  kind: baseUrls.PACKAGE_KIND,
+  config: baseUrls.PACKAGE_KIND === 'isolation' ? baseUrls.readIsolationConfig(__dirname) : undefined,
+});
+svcUrlsMod.installPackageDecision(packageDecision);
+if (packageDecision.stop) {
+  bootLog('base-urls.stop', packageDecision.reason);
+  try {
+    dialog.showMessageBoxSync(null, {
+      type: 'error',
+      title: 'QFRemote',
+      message: '隔离配置不可用，已停止启动，不会连接正式站。\n' + packageDecision.reason,
+      buttons: ['确定'],
+      defaultId: 0,
+      noLink: true,
+    });
+  } catch (e) { /* ignore */ }
+  app.exit(1);
+}
+
 // 证书处理：2.4.2 起全部自家页面走正式域名（公共 CA 签发，证书链正常），
 // 旧自签直连源已退役——任何证书错误一律拒绝，不放行（与浏览器同口径）。
 app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
@@ -280,7 +305,8 @@ const svcUrls = svcUrlsMod.createSvcUrls({
   loadCache: () => settings.svcUrls || null,
   saveCache: (obj) => { settings.svcUrls = obj; saveSettings(); },
   clientVersion: () => clientVersion.getClientVersion(),
-  onRejected: (host) => bootLog('svc-urls.rejected-host', host)
+  onRejected: (host) => bootLog('svc-urls.rejected-host', host),
+  packageDecision: packageDecision,
 });
 function applySvcUrls() {
   const a = svcUrls.all();
@@ -1297,8 +1323,10 @@ function persistBounds() {
 let sessionRelayOrigin = '';
 function isTargetUrl(raw) {
   try {
+    // 获准来源是完整 HTTPS origin（协议、主机、端口），不是只比主机名。
+    // 中继会话源另计：仍要 https，且 origin 与选中的中继完全一致。
+    if (baseUrls.navigationAllowed(raw, packageDecision)) return true;
     const u = new URL(raw);
-    if (u.hostname === ALLOWED_HOST && ALLOWED_PORTS.includes(u.port)) return true;
     return !!sessionRelayOrigin && u.protocol === 'https:' && u.origin === sessionRelayOrigin;
   } catch (e) { return false; }
 }
@@ -1416,6 +1444,22 @@ function showOfflinePage(rethemeOnly, reason = '') {
 
 function attachViewEvents() {
   const wc = view.webContents;
+
+  // 实际导航：不是获准的完整 HTTPS 来源就拦住。file/about 是壳内页。
+  // 隔离包如果打到写死的正式站，改写到隔离来源并保留路径，不放行正式站。
+  wc.on('will-navigate', (event, url) => {
+    let protocol = '';
+    try { protocol = new URL(url).protocol; } catch (e) { protocol = ''; }
+    if (protocol === 'file:' || protocol === 'about:') return;
+    if (baseUrls.navigationAllowed(url, packageDecision)) return;
+    event.preventDefault();
+    const next = baseUrls.retargetFromProduction(url, packageDecision);
+    if (next) {
+      try { wc.loadURL(next); } catch (e) { /* ignore */ }
+      return;
+    }
+    try { bootLog('base-urls.nav-denied', 'origin-rejected'); } catch (e) { /* ignore */ }
+  });
 
   wc.setWindowOpenHandler(({ url }) => {
     const lt = licenseMod.licenseNavTarget(url, ALLOWED_HOST);
@@ -1722,7 +1766,7 @@ function createWindow() {
     ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, cb) => {
       try {
         const u = new URL(details.url);
-        let self = (u.hostname === ALLOWED_HOST);
+        let self = baseUrls.navigationAllowed(details.url, packageDecision);
         if (!self) {
           const origins = new Set();
           try { origins.add(new URL(svcUrls.extOrigin()).origin); } catch (e) { /* ignore */ }
@@ -2130,9 +2174,10 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // 2026-10-29 审计 J-2 定案：本通道承载会话 Cookie 与密钥领取核验，只许
   // https 且走 Node 默认证书校验，不再关闭校验、不接受 http 目标。
   if (u.protocol !== 'https:') { return { status: 0, json: null, text: '' }; }
-  // W-20：发 cookie 前校验目标主机在白名单内（与 svc-urls 同源表共用）。
-  if (!svcUrlsMod.isAllowedSvcHost(urlStr)) {
-    bootLog('extRequest.rejected-host', u.hostname);
+  // 实际请求再核完整 HTTPS 来源（协议、主机、端口）。发行包仍接受
+  // 默认 443 上的 qfremote.top 后缀；隔离包只接受获准 origin。
+  if (!svcUrlsMod.isApprovedServiceRequest(urlStr)) {
+    try { bootLog('extRequest.rejected-host', u.hostname); } catch (e) { /* ignore */ }
     return { status: 0, json: null, text: '' };
   }
   const lib = u.protocol === 'https:' ? https : http;
@@ -2174,8 +2219,8 @@ async function extRequestRaw(method, urlStr, headers) {
   let u;
   try { u = new URL(urlStr); } catch (e) { return { status: 0, headers: {}, body: Buffer.alloc(0) }; }
   if (u.protocol !== 'https:') { return { status: 0, headers: {}, body: Buffer.alloc(0) }; }
-  if (!svcUrlsMod.isAllowedSvcHost(urlStr)) {
-    bootLog('extRequest.rejected-host', u.hostname);
+  if (!svcUrlsMod.isApprovedServiceRequest(urlStr)) {
+    try { bootLog('extRequest.rejected-host', u.hostname); } catch (e) { /* ignore */ }
     return { status: 0, headers: {}, body: Buffer.alloc(0) };
   }
   const reqHeaders = clientVersion.clientVersionHeaders();
@@ -4192,8 +4237,9 @@ async function queryOwnPresence() {
   try {
     const nodeId = await resolveOwnNodeId();
     if (!nodeId) return null;
-    const url = 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(nodeId);
-    const r = await extRequest('GET', url, null);
+    const built = baseUrls.serviceUrl(packageDecision, '/api/device/presence?nodeid=' + encodeURIComponent(nodeId));
+    if (!built.ok) return null;
+    const r = await extRequest('GET', built.url, null);
     if (!r || r.status !== 200 || !r.json) return null;
     return agentHeal.parsePresenceResponse(r.json);
   } catch (e) { return null; }
@@ -4814,7 +4860,12 @@ async function syncEmergencyStop(knownStatus) {
     if (!st || st.emergency_stopped !== true) return { ok: false, reason: 'not-stopped' };
     if (st.emergency_sync_status === 'synced') return { ok: true, reason: 'already-synced' };
     if (!st.device_id || !st.emergency_stop_event_id) return { ok: false, reason: 'missing-context' };
-    const sync = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/emergency-stop/sync',
+    const syncUrl = baseUrls.serviceUrl(packageDecision, '/api/lea/v1/emergency-stop/sync');
+    if (!syncUrl.ok) {
+      bootLog('lea.emergency-stop-sync-failed', syncUrl.reason || 'origin-unavailable');
+      return { ok: false, reason: 'origin-unavailable' };
+    }
+    const sync = await extRequest('POST', syncUrl.url,
       { device_id: st.device_id, stop_event_id: st.emergency_stop_event_id });
     if (!sync || sync.status !== 200 || !sync.json || !sync.json.receipt) {
       bootLog('lea.emergency-stop-sync-failed', sync ? String(sync.status) : 'no-response');
@@ -4907,8 +4958,14 @@ async function getLeaCurrentIdentityForRetry() {
  * sendLoginAttempt，永不记日志、不落盘。取不到即 { ok:false }。 */
 async function fetchLeaLoginProofFor(deviceId) {
   if (!deviceId) { bootLog('lea.login-proof-unavailable', 'no-device-id'); return { ok: false, reason: 'login-proof-unavailable' }; }
+  const target = baseUrls.loginProofEndpoint(packageDecision);
+  // 隔离登录证明未接通：明确不可用。不改打正式站，也不往下发没有证明的登录通知。
+  if (!target.available || !target.url) {
+    bootLog('lea.login-proof-unavailable', target.reason || 'not-connected');
+    return { ok: false, reason: 'login-proof-unavailable' };
+  }
   try {
-    const at = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/login-attestation', { device_id: String(deviceId) });
+    const at = await extRequest('POST', target.url, { device_id: String(deviceId) });
     if (at && at.status === 200 && at.json && typeof at.json.signature === 'string' && at.json.signature &&
         typeof at.json.key_id === 'string' && at.json.key_id &&
         typeof at.json.version === 'string' && at.json.version &&
@@ -4950,6 +5007,9 @@ function createLeaLoginRetryFor(account, deviceId) {
     getCurrentIdentity: () => getLeaCurrentIdentityForRetry(),
     fetchLoginProof: () => fetchLeaLoginProofFor(deviceId),
     sendLoginAttempt: async (args) => {
+      if (packageDecision.kind === 'isolation' && !(args && typeof args.loginProof === 'string' && args.loginProof)) {
+        return { ok: false, reason: 'login-proof-unavailable' };
+      }
       const obj = { cmd: 'session.login_changed', account_id: String(args.accountId), device_id: String(args.deviceId || '') };
       if (args.loginProof) obj.login_proof = args.loginProof;
       const r = await leaNotifyInternalAsync(obj, leaLoginRetry.ATTEMPT_TIMEOUT_MS);
@@ -4970,7 +5030,12 @@ function createLeaLoginRetryFor(account, deviceId) {
  * 随后 syncLockOwner（H25）与 maybeRenewSelfBind（C1 静默续期）。 */
 async function finalizeLeaBinding(account, deviceId, epoch, loginResult) {
   if (deviceId && Number.isSafeInteger(epoch)) {
-    const rb = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind', { account_id: String(account), binding_epoch: epoch });
+    const rebindPath = '/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind';
+    const rebindUrl = baseUrls.serviceUrl(packageDecision, rebindPath);
+    if (!rebindUrl.ok) {
+      bootLog('lea.rebind-failed', rebindUrl.reason || 'origin-unavailable');
+    } else {
+    const rb = await extRequest('POST', rebindUrl.url, { account_id: String(account), binding_epoch: epoch });
     if (rb && rb.status === 200 && rb.json && rb.json.ticket) {
       const snap = rb.json.revocations;
       const fullIds = (snap && Array.isArray(snap.revoked_key_ids)) ? snap.revoked_key_ids : null;
@@ -5002,6 +5067,7 @@ async function finalizeLeaBinding(account, deviceId, epoch, loginResult) {
       if (!cf || cf.ok !== true) bootLog('lea.binding-confirm-failed', (cf && (cf.code || cf.reason)) || 'unknown');
     } else {
       bootLog('lea.rebind-failed', rb ? String(rb.status) : 'no-response');
+    }
     }
   } else if (deviceId) {
     // 有 deviceId 但 LEA 响应里没有 binding_epoch：rebind/confirm 全
@@ -5581,7 +5647,8 @@ trustedHandle('qf-lock-devices', async () => {
       try {
         const bare = devicesMod.bareNodeId(d.id);
         if (bare) {
-          const r = await extRequest('GET', 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(bare), null);
+          const built = baseUrls.serviceUrl(packageDecision, '/api/device/presence?nodeid=' + encodeURIComponent(bare));
+          const r = built.ok ? await extRequest('GET', built.url, null) : null;
           if (r && r.status === 200 && r.json) {
             const p = agentHeal.parsePresenceResponse(r.json);
             if (p) online = p.verdict === 'online';
