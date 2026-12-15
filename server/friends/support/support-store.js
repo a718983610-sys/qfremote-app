@@ -13,14 +13,19 @@ function readJson(file, fallback) {
   // 损坏原件、无痕灭失。改与 events-core 隔离口径对齐并按 DS 门一收紧：
   // ENOENT（首跑无文件）才静默回退；解析失败先改名隔离 .corrupt-* 留痕再回退；
   // 非 ENOENT 读错误与隔离改名失败一律抛错硬停，禁止以空数据启动后写回覆盖。
+  const r = readJsonMeta(file, fallback);
+  return r.value;
+}
+/** @returns {{ value: any, corrupt: boolean, corruptPath: string|null }} */
+function readJsonMeta(file, fallback) {
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); }
   catch (e) {
-    if (e && e.code === 'ENOENT') return fallback;
+    if (e && e.code === 'ENOENT') return { value: fallback, corrupt: false, corruptPath: null };
     console.error(JSON.stringify({ ev: 'support-store-load-error', file, err: String((e && e.message) || e) }));
     throw e;
   }
-  try { const v = JSON.parse(raw); return v == null ? fallback : v; }
+  try { const v = JSON.parse(raw); return { value: v == null ? fallback : v, corrupt: false, corruptPath: null }; }
   catch (e) {
     const corrupt = file + '.corrupt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     try { fs.renameSync(file, corrupt); }
@@ -29,7 +34,7 @@ function readJson(file, fallback) {
       throw renameErr;
     }
     console.error(JSON.stringify({ ev: 'support-store-corrupt-isolated', file, corrupt }));
-    return fallback;
+    return { value: fallback, corrupt: true, corruptPath: corrupt };
   }
 }
 function writeJson(file, obj) {
@@ -48,13 +53,19 @@ function createStore(dataDir) {
   const messagesFile = path.join(dataDir, 'support-messages.jsonl');
   const unhitsFile = path.join(dataDir, 'support-unhits.jsonl');
 
-  let sessions = readJson(sessionsFile, {});
-  let tickets = readJson(ticketsFile, {});
+  const sessionsLoad = readJsonMeta(sessionsFile, {});
+  const ticketsLoad = readJsonMeta(ticketsFile, {});
+  let sessions = sessionsLoad.value;
+  let tickets = ticketsLoad.value;
+  // 损坏隔离后不得把空表当「真的没有工单」交给站长台
+  let ticketsCorrupt = !!ticketsLoad.corrupt;
+  let sessionsCorrupt = !!sessionsLoad.corrupt;
 
   return {
     getSession(id) { return sessions[id] || null; },
-    putSession(s) { sessions[s.id] = s; writeJson(sessionsFile, sessions); },
+    putSession(s) { sessions[s.id] = s; writeJson(sessionsFile, sessions); sessionsCorrupt = false; },
     allSessions() { return sessions; },
+    sessionsCorrupt() { return sessionsCorrupt; },
     // All reply/close callers edit their own snapshot. Do not publish a new
     // answer or a closed ticket in memory until the atomic write has succeeded.
     getTicket(id) { return tickets[id] ? structuredClone(tickets[id]) : null; },
@@ -62,8 +73,10 @@ function createStore(dataDir) {
       const next = { ...tickets, [t.id]: structuredClone(t) };
       writeJson(ticketsFile, next);
       tickets = next;
+      ticketsCorrupt = false;
     },
     allTickets() { return tickets; },
+    ticketsCorrupt() { return ticketsCorrupt; },
     appendMessage(m) { appendJsonl(messagesFile, m); },
     appendUnhit(u) { appendJsonl(unhitsFile, u); },
     // 账号注销/封禁后清除客服数据：alive 为当前仍存在的账号集合（小写登录名）。

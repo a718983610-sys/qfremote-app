@@ -25,6 +25,10 @@ function scheduleToast(el, kind) {
   el.classList.remove('leaving');
   el._toastTimer = setTimeout(() => dismissToast(el), kind === 'err' ? 8000 : 4000);
 }
+function clearToasts() {
+  const box = $('#toasts'); if (!box) return;
+  box.querySelectorAll('.toast').forEach(el => { clearToastTimers(el); el.remove(); });
+}
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
   const kind = type || 'info';

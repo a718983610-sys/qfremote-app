@@ -198,6 +198,7 @@ function notifyThemeContext(clear = false) {
 function clearAccountData() {
   notifyThemeContext(true);
   // A body-level overlay or prior chat task outlives a hidden shell.
+  try { clearToasts(); } catch (e) {} // 切号/登出：清掉旧账号 toast，防串到新身份
   try { closeAllModals(); } catch (e) {}
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
   try { resetNavOverlays(); } catch (e) {}   // WEB244 e5d8f54 D02 身份清理先复位抽屉/账户菜单
@@ -902,7 +903,7 @@ Views.gate = function (root, extra) {
     try {
       const r = await api('/license/api/transfer/claim', { method: 'POST', json: { key } });
       if (!live()) return;
-      if (r.json && r.json.ok) {
+      if (r.status === 200 && r.json && r.json.ok === true) {
         $('#gt-key', root).value = '';
         toast('激活请求已处理，正在重新检查网页版资格。', 'info');
         await checkSession(true, {force:true});
@@ -7293,8 +7294,10 @@ Views.points = async function (view) {
   const signBtn = $('#pt-sign', box);
   if (signBtn) signBtn.onclick = async () => {
     signBtn.disabled = true; signBtn.textContent = '签到中…';
+    const gen0 = S.sessGen; // 切号后迟到成功不得 toast 到新身份
     const rr = await api('/points/api/checkin', { method: 'POST', json: {} });
-    if (rr.json && rr.json.ok) { toast('签到成功，+1 分。', 'ok'); if (S.route.name==='points') Views.points(view); }
+    if (gen0 !== S.sessGen) return;
+    if (rr.status === 200 && rr.json && rr.json.ok === true) { toast('签到成功，+1 分。', 'ok'); if (S.route.name==='points') Views.points(view); }
     else {
       signBtn.disabled = false; signBtn.textContent = '签到';
       if (ptOut) ptOut.innerHTML = `<div class="note ${rr.json && rr.json.code === 'ALREADY_CHECKED_IN' ? 'blue' : 'err'} m-0">${esc(apiErrText(rr, '签到失败，请稍后再试。'))}</div>`;
@@ -7312,7 +7315,7 @@ Views.points = async function (view) {
         const rr = await api('/points/api/welfare/redeem', { method: 'POST', json: { plan } });
         if (gen0 !== S.sessGen) return;
         const wfOut = $('#wf-out', box);
-        if (rr.json && rr.json.ok) { toast(rr.json.msg || '兑换成功。', 'ok'); if (S.route.name==='points') Views.points(view); }
+        if (rr.status === 200 && rr.json && rr.json.ok === true) { toast(rr.json.msg || '兑换成功。', 'ok'); if (S.route.name==='points') Views.points(view); }
         else { b.disabled = false; if (wfOut) wfOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '兑换失败，请稍后再试。'))}</div>`; }
       }));
     };
@@ -7321,8 +7324,10 @@ Views.points = async function (view) {
     b.onclick = async () => {
       const keyId = b.getAttribute('data-keyredeem');
       b.disabled = true; b.textContent = '兑换中…';
+      const gen0 = S.sessGen;
       const rr = await api('/license/api/redeem', { method: 'POST', json: { keyId } });
-      if (rr.json && rr.json.ok) { toast(rr.json.msg || '兑换成功，密钥已激活。', 'ok'); await checkSession(true); if (S.route.name==='points') Views.points(view); }
+      if (gen0 !== S.sessGen) return;
+      if (rr.status === 200 && rr.json && rr.json.ok === true) { toast(rr.json.msg || '兑换成功，密钥已激活。', 'ok'); await checkSession(true); if (S.route.name==='points') Views.points(view); }
       else { b.disabled = false; b.textContent = '兑换并激活'; toast(apiErrText(rr, '兑换失败，请稍后再试。'), 'err'); }
     };
   });
@@ -7954,9 +7959,11 @@ Views.profile = async function (view, param, seq) {
     const key = $('#pf-key', view).value.trim(); const out = $('#pf-claim-out', view);
     if (!key) { out.innerHTML = '<div class="note warn">请先粘贴密钥。</div>'; return; }
     claimBtn.disabled = true;
+    const gen0 = S.sessGen;
     const r = await api('/license/api/transfer/claim', { method: 'POST', json: { key } });
+    if (gen0 !== S.sessGen) return;
     claimBtn.disabled = false;
-    if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
+    if (r.status === 200 && r.json && r.json.ok === true) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
   const releaseButton = $('#pf-release-check', view);
@@ -8104,11 +8111,19 @@ Views.profile = async function (view, param, seq) {
     if (!leaBox || !leaBox.isConnected) return;
     if (!leaIsDesktop) {
       const kr = await api('/api/lea/v1/keys');
-      const sb = (kr.json && Array.isArray(kr.json.keys)) ? kr.json.keys.filter((k) => k.self_bind) : [];
-      leaBox.innerHTML = `<p class="text-sub fs-13 m-6-0-10">一键链接只在桌面软件里可用：先下载安装桌面助手，登录后在本页点“链接这台电脑”，1 分钟内完成，无需任何手动命令。</p>
+      // 只认 HTTP 200 且 ok===true 的 keys 数组；失败不得画成「暂无已链接」
+      const keysOk = kr.status === 200 && kr.json && kr.json.ok === true && Array.isArray(kr.json.keys);
+      const head = `<p class="text-sub fs-13 m-6-0-10">一键链接只在桌面软件里可用：先下载安装桌面助手，登录后在本页点“链接这台电脑”，1 分钟内完成，无需任何手动命令。</p>
         <a class="btn" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">前往官网下载桌面助手</a>
         <p class="hint lea-mob-note">手机无法安装桌面助手，请在电脑上打开官网下载。</p>
-        <h4 class="subh">已链接的设备</h4>${sb.length ? sb.map((k) => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.device_name || k.key_id)}</b><small>${esc(k.platform || '')} · ${esc(({ active: '使用中', revoked: '已吊销', expired: '已过期' }[k.status] || k.status || ''))} · 到期 ${k.expires_at ? fmtDate(k.expires_at) : '—'}</small></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无已链接的设备', sub:'在桌面软件里链接后，设备会出现在这里。'})}`;
+        <h4 class="subh">已链接的设备</h4>`;
+      if (!keysOk) {
+        leaBox.innerHTML = head + `<div class="statebox"><b>已链接设备尚未确认</b><p>未能确认完整的本账号设备列表，请稍后重试。</p></div><button class="btn sm" id="pf-lea-retry">重新加载</button>`;
+        const rb = $('#pf-lea-retry', leaBox); if (rb) rb.onclick = () => leaRender();
+        return;
+      }
+      const sb = kr.json.keys.filter((k) => k && k.self_bind);
+      leaBox.innerHTML = head + (sb.length ? sb.map((k) => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.device_name || k.key_id)}</b><small>${esc(k.platform || '')} · ${esc(({ active: '使用中', revoked: '已吊销', expired: '已过期' }[k.status] || k.status || ''))} · 到期 ${k.expires_at ? fmtDate(k.expires_at) : '—'}</small></span></div>`).join('') : QFComponents.render('empty-state',{title:'暂无已链接的设备', sub:'在桌面软件里链接后，设备会出现在这里。'}));
       return;
     }
     let info = null;

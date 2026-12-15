@@ -58,18 +58,30 @@ function createSupportRouter(deps) {
     const m = ck.match(/(?:^|;\s*)qfr_sup=([^;]+)/);
     return m ? decodeURIComponent(m[1]) : null;
   }
-  const tokens = new Map(); // token -> sessionId
-  function issueToken(sessionId) {
+  const tokens = new Map(); // token -> { sessionId, user }  user=登录名或 null(anon)
+  function issueToken(sessionId, user) {
     const t = crypto.randomBytes(24).toString('hex');
-    tokens.set(t, sessionId);
+    const bound = (user == null || user === '') ? null : String(user);
+    tokens.set(t, { sessionId, user: bound });
     return t;
   }
-  function loadSession(req, body) {
+  async function loadSession(req, body) {
     const t = sessionToken(req, body);
     if (!t) return null;
-    const sid = tokens.get(t);
-    if (!sid) return null;
-    return store.getSession(sid);
+    const rec = tokens.get(t);
+    if (!rec) return null;
+    const sid = typeof rec === 'string' ? rec : rec.sessionId; // 兼容旧形
+    const boundUser = typeof rec === 'string' ? undefined : rec.user;
+    const sess = store.getSession(sid);
+    if (!sess) return null;
+    // 令牌绑定登录身份：已登录会话的令牌不得被其他账号或未登录者复用
+    if (boundUser !== undefined) {
+      const current = deps.authenticate ? await deps.authenticate(req) : null;
+      const cur = (current == null || current === '') ? null : String(current);
+      if (boundUser !== cur) return null;
+      if (sess.user && String(sess.user) !== boundUser) return null;
+    }
+    return sess;
   }
 
   function saveTicket(res, ticket) {
@@ -91,7 +103,7 @@ function createSupportRouter(deps) {
       const user = deps.authenticate ? await deps.authenticate(req) : null;
       const sess = engine.newSession(user ? 'user' : 'anon', user);
       store.putSession(sess);
-      const token = issueToken(sess.id);
+      const token = issueToken(sess.id, user);
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
         'Set-Cookie': 'qfr_sup=' + encodeURIComponent(token) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000'
@@ -102,7 +114,7 @@ function createSupportRouter(deps) {
 
     if (req.method === 'POST' && sub === '/message') {
       const body = await readBody(req);
-      const sess = loadSession(req, body);
+      const sess = await loadSession(req, body);
       if (!sess) { sendJson(res, 401, { ok: false, msg: '会话不存在或已过期，请重新进入客服。' }); return true; }
       const max = sess.kind === 'anon' ? limits.anonMsgPerHour : limits.userMsgPerHour;
       if (!hit('msg:' + sess.id, max, 3600000) || !hit('msgip:' + ip, max * 3, 3600000)) {
@@ -117,7 +129,7 @@ function createSupportRouter(deps) {
 
     if (req.method === 'POST' && sub === '/verify') {
       const body = await readBody(req);
-      const sess = loadSession(req, body);
+      const sess = await loadSession(req, body);
       if (!sess) { sendJson(res, 401, { ok: false, msg: '会话不存在或已过期，请重新进入客服。' }); return true; }
       if (!hit('verify:' + sess.id, limits.verifyPerHour, 3600000) || !hit('verifyip:' + ip, limits.verifyPerHour * 2, 3600000)) {
         sendJson(res, 429, { ok: false, msg: '核对过于频繁，请稍后再试。' }); return true;
@@ -132,6 +144,10 @@ function createSupportRouter(deps) {
       const isAdmin = deps.authenticateAdmin ? await deps.authenticateAdmin(req) : false;
       if (!isAdmin) { sendJson(res, 403, { ok: false, msg: '需要站长身份。' }); return true; }
       if (req.method === 'GET' && sub === '/admin/tickets') {
+        if (typeof store.ticketsCorrupt === 'function' && store.ticketsCorrupt()) {
+          sendJson(res, 503, { ok: false, code: 'SUPPORT_STORE_CORRUPT', msg: '工单存储已损坏并隔离，列表尚未确认，请稍后重试或联系运维恢复。' });
+          return true;
+        }
         const list = Object.values(store.allTickets())
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .map(t => ({ id: t.id, status: t.status, anon: t.anon, user: t.user, verifiedAccount: t.verifiedAccount, email: t.email, description: t.description, createdAt: t.createdAt, updatedAt: t.updatedAt, messages: t.messages }));
@@ -173,7 +189,7 @@ function createSupportRouter(deps) {
 
     // 用户侧拉取本会话内人工回复
     if (req.method === 'GET' && sub === '/ticket') {
-      const sess = loadSession(req, {});
+      const sess = await loadSession(req, {});
       if (!sess) { sendJson(res, 401, { ok: false, msg: '会话不存在或已过期。' }); return true; }
       const t = sess.ticketId ? store.getTicket(sess.ticketId) : store.openTicketOf(sess.id);
       sendJson(res, 200, { ok: true, ticket: t ? { id: t.id, status: t.status, messages: t.messages } : null });
