@@ -15,6 +15,7 @@
  */
 const https = require('https');
 const clientVersion = require('./client-version');
+const baseUrls = require('./base-urls');
 
 const PRODUCT_JSON_URL = 'https://qfremote.top/product.json';
 // 正式 Web 基座。临时隧道地址不得作为生产兜底。
@@ -120,6 +121,120 @@ function defaultFetchJson(url, versionSource) {
   });
 }
 
+function isAllowedSvcOrigin(v, approvedOrigins) {
+  return baseUrls.originInApprovedSet(v, approvedOrigins);
+}
+
+function emptyIsolationApi() {
+  const blank = () => '';
+  return {
+    refresh: async () => ({ ok: false, stopped: true, reason: 'invalid-config', resolved: {}, fallbackToProduction: false }),
+    get: () => '',
+    all: () => ({ forumUrl: '', registerUrl: '', friendsUrl: '', adminUrl: '', pointsUrl: '' }),
+    pointsApi: blank,
+    adminApi: blank,
+    adminLoginUrl: () => '',
+    forumApi: blank,
+    forumSsoLoginUrl: () => '',
+    extOrigin: () => '',
+    homeUrl: blank,
+    purchaseUrl: blank,
+    licenseStatusUrl: blank,
+    rebindUrl: blank,
+    appealUrl: blank,
+    supportUrl: blank,
+    licenseApi: blank
+  };
+}
+
+function createIsolationSvcUrls(boot, o) {
+  if (!boot || boot.stop || !boot.ok) {
+    const stopped = emptyIsolationApi();
+    stopped.refresh = async () => ({
+      ok: false,
+      stopped: true,
+      reason: (boot && boot.reason) || 'invalid-config',
+      resolved: {},
+      fallbackToProduction: false
+    });
+    return stopped;
+  }
+  const approved = boot.approvedServiceOrigins;
+  const fetchJson = o.fetchJson || ((url) => defaultFetchJson(url, o.clientVersion));
+  const loadCache = o.loadCache || (() => null);
+  const saveCache = o.saveCache || (() => {});
+  const onRejected = o.onRejected || null;
+  let resolved = {
+    forumUrl: boot.forumUrl,
+    registerUrl: boot.registerUrl,
+    friendsUrl: boot.friendsUrl,
+    adminUrl: boot.adminUrl,
+    pointsUrl: boot.pointsUrl
+  };
+  function accept(v) {
+    return typeof v === 'string' && !!v && isAllowedSvcOrigin(v, approved);
+  }
+  try {
+    const c = loadCache();
+    if (c && typeof c === 'object') {
+      for (const k of KEYS) {
+        if (accept(c[k])) resolved[k] = stripSlash(c[k]);
+        else if (c[k] && onRejected) {
+          try { onRejected(new URL(c[k]).hostname); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+  } catch (e) { /* ignore */ }
+  async function refresh() {
+    try {
+      const json = await fetchJson(boot.productJsonUrl);
+      const fresh = {};
+      const web = json && json.web;
+      if (web && typeof web === 'object') {
+        for (const k of KEYS) {
+          const v = web[k];
+          if (typeof v === 'string' && v && !accept(v)) {
+            try { if (onRejected) onRejected(new URL(v).hostname); } catch (e) { /* ignore */ }
+            continue;
+          }
+          if (accept(v)) fresh[k] = stripSlash(v);
+        }
+      }
+      if (Object.keys(fresh).length) {
+        resolved = Object.assign({}, resolved, fresh);
+        const safe = {};
+        for (const k of KEYS) if (accept(resolved[k])) safe[k] = resolved[k];
+        resolved = Object.assign({}, resolved, safe);
+        try { saveCache(Object.assign({}, safe)); } catch (e) { /* ignore */ }
+      }
+      return { ok: Object.keys(fresh).length > 0, resolved: Object.assign({}, resolved), fallbackToProduction: false };
+    } catch (e) {
+      return { ok: false, resolved: Object.assign({}, resolved), error: e.message, fallbackToProduction: false };
+    }
+  }
+  function get(key) { return resolved[key]; }
+  function all() { return Object.assign({}, resolved); }
+  function pointsApi(name) { return resolved.pointsUrl + '/api/' + String(name).replace(/^\/+/, ''); }
+  function adminApi(name) { return resolved.adminUrl + '/api/' + String(name).replace(/^\/+/, ''); }
+  function adminLoginUrl(token) { return resolved.adminUrl + '/login?token=' + encodeURIComponent(token || ''); }
+  function forumApi(name) {
+    const base = resolved.forumUrl.replace(/\/forum\/?$/, '');
+    return base + '/api/forum/' + String(name).replace(/^\/+/, '');
+  }
+  function forumSsoLoginUrl(token) { return forumApi('sso-login') + '?token=' + encodeURIComponent(token || ''); }
+  function extOrigin() {
+    try { return new URL(resolved.pointsUrl).origin; } catch (e) { return ''; }
+  }
+  function homeUrl() { return extOrigin() + '/home'; }
+  function purchaseUrl() { return extOrigin() + '/purchase'; }
+  function licenseStatusUrl() { return extOrigin() + '/license/status'; }
+  function rebindUrl() { return extOrigin() + '/license/rebind'; }
+  function appealUrl() { return extOrigin() + '/appeal'; }
+  function supportUrl() { return extOrigin() + '/support'; }
+  function licenseApi(name) { return extOrigin() + '/license/api/' + String(name).replace(/^\/+/, ''); }
+  return { refresh, get, all, pointsApi, adminApi, adminLoginUrl, forumApi, forumSsoLoginUrl, extOrigin, homeUrl, purchaseUrl, licenseStatusUrl, rebindUrl, appealUrl, supportUrl, licenseApi };
+}
+
 /*
  * createSvcUrls({ fetchJson, loadCache, saveCache })
  *  - fetchJson(url) -> Promise<object>（可注入假实现做单测）
@@ -128,6 +243,7 @@ function defaultFetchJson(url, versionSource) {
  */
 function createSvcUrls(opts) {
   const o = opts || {};
+  if (o.isolation && o.isolation.packageKind === 'isolation') return createIsolationSvcUrls(o.isolation, o);
   // opts.clientVersion：版本头来源（字符串或 () => string），缺省走全局当前版本
   const fetchJson = o.fetchJson || ((url) => defaultFetchJson(url, o.clientVersion));
   const loadCache = o.loadCache || (() => null);
@@ -196,4 +312,4 @@ function createSvcUrls(opts) {
   return { refresh, get, all, pointsApi, adminApi, adminLoginUrl, forumApi, forumSsoLoginUrl, extOrigin, homeUrl, purchaseUrl, licenseStatusUrl, rebindUrl, appealUrl, supportUrl, licenseApi };
 }
 
-module.exports = { createSvcUrls, parseProductJson, isHttpsUrl, isAllowedSvcHost, isTrustedSvcUrl, filterCookiesForUrl, cookiesHeaderForUrl, PRODUCT_JSON_URL, FALLBACKS };
+module.exports = { createSvcUrls, parseProductJson, isHttpsUrl, isAllowedSvcHost, isAllowedSvcOrigin, isTrustedSvcUrl, filterCookiesForUrl, cookiesHeaderForUrl, PRODUCT_JSON_URL, FALLBACKS };

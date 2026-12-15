@@ -5,6 +5,7 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const svcUrlsMod = require('./svc-urls');
+const baseUrls = require('./base-urls');
 const viewsMod = require('./views');
 const { createWatchdog, SESSION_DETECT_JS } = require('./watchdog');
 const sessionStateMod = require('./session-state'); // 顶栏状态真值判定（假已连修复）
@@ -112,6 +113,29 @@ process.on('unhandledRejection', (reason) => {
   } catch (err) { /* ignore */ }
   try { app.exit(1); } catch (err) { /* ignore */ }
 });
+
+// 隔离包：配置缺失、为空或不合法就停，不回落正式站。证书错误仍一律拒绝。
+const isoBoot = baseUrls.evaluateStartup(baseUrls.READ_FILE);
+const useIso = isoBoot.packageKind === 'isolation' && isoBoot.ok === true;
+const isolationBootStop = isoBoot.stop ? isoBoot : null;
+if (isolationBootStop) {
+  const reasonText = {
+    'missing-config': '隔离配置缺失',
+    'empty-config': '隔离配置为空',
+    'invalid-config': '隔离配置不合法',
+    'login-proof-unavailable': '隔离登录证明未接通'
+  }[isoBoot.reason] || '隔离配置不可用';
+  try { bootLog('isolation-startup.stop', isoBoot.reason || ''); } catch (e) { /* ignore */ }
+  try {
+    dialog.showMessageBoxSync({
+      type: 'error', title: 'QFRemote',
+      message: reasonText + '，已停止启动。',
+      detail: '不会连接正式站，也不会跳过登录证明。',
+      buttons: ['确定'], defaultId: 0, noLink: true
+    });
+  } catch (e) { /* ignore */ }
+  try { app.exit(1); } catch (e) { /* ignore */ }
+}
 
 // 2.4.2 紧急修复：服务器换 IP 后，写死旧 IP 的直连源全灭（旧 IP 已被
 // 云厂商收回）。控制台与好友/聊天一律改走正式域名 app.qfremote.top 的
@@ -280,7 +304,8 @@ const svcUrls = svcUrlsMod.createSvcUrls({
   loadCache: () => settings.svcUrls || null,
   saveCache: (obj) => { settings.svcUrls = obj; saveSettings(); },
   clientVersion: () => clientVersion.getClientVersion(),
-  onRejected: (host) => bootLog('svc-urls.rejected-host', host)
+  onRejected: (host) => bootLog('svc-urls.rejected-host', host),
+  isolation: isoBoot.packageKind === 'isolation' ? isoBoot : null
 });
 function applySvcUrls() {
   const a = svcUrls.all();
@@ -288,7 +313,9 @@ function applySvcUrls() {
   REGISTER_URL = a.registerUrl;
   ADMIN_URL = a.adminUrl;
   POINTS_URL = a.pointsUrl;
-  FRIENDS_FALLBACK_URL = a.friendsUrl && a.friendsUrl !== FRIENDS_URL ? a.friendsUrl : '';
+  const friendsBase = ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL));
+  FRIENDS_FALLBACK_URL = a.friendsUrl && a.friendsUrl !== friendsBase ? a.friendsUrl : '';
+  if ((useIso || isolationBootStop) && FRIENDS_FALLBACK_URL && !baseUrls.approveNavigation(FRIENDS_FALLBACK_URL, isoBoot)) FRIENDS_FALLBACK_URL = '';
 }
 applySvcUrls();
 
@@ -442,10 +469,17 @@ function handleManualLogout() {
   // /logout 请求照常放行，服务端会话失效与客户端 cookie 清除互不阻塞；
   // 旧“回到登录页时清”路径在 SPA 登出下永不跑，见函数头注释）。
   try {
-    autologinMod.clearConsoleSession(authSession(), CONSOLE_URL).then(
-      () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } },
-      () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } }
-    );
+    if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) {
+      autologinMod.clearConsoleSession(authSession(), isoBoot.consoleUrl).then(
+        () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } },
+        () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } }
+      );
+    } else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) {
+      autologinMod.clearConsoleSession(authSession(), CONSOLE_URL).then(
+        () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } },
+        () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } }
+      );
+    }
   } catch (e) { /* ignore */ }
   // 许可门复位（2.3.1）：手动退出后内存核验凭据清掉、拦截消解、检查
   // 标记复位，下次登录成功重新按 §3 时机跑门检查；首页视图回空白，
@@ -503,14 +537,20 @@ function recoverConsoleViewAfterLogout() {
           if (!settings.auth.manualLogout) return;
           if (!det || det.state === 'other') {
             bootLog('logout.recover-reload', 'state=' + (det && det.state));
-            if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
+            if (view && !view.webContents.isDestroyed()) {
+              if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+              else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
+            }
           }
         } catch (e) { /* ignore */ }
       }).catch(() => {
         try {
           if (!settings.auth.manualLogout) return;
           bootLog('logout.recover-reload', 'state=detect-failed');
-          if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
+          if (view && !view.webContents.isDestroyed()) {
+            if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+            else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
+          }
         } catch (e) { /* ignore */ }
       });
     } catch (e) { /* ignore */ }
@@ -526,14 +566,14 @@ async function terminateSubSessions() {
   if (now - lastSubTerminateAt < 5000) return;
   lastSubTerminateAt = now;
   const targets = [];
-  try { targets.push(new URL(FRIENDS_URL).origin + '/api/friends/logout'); } catch (e) { /* ignore */ }
+  try { targets.push(new URL(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL))).origin + '/api/friends/logout'); } catch (e) { /* ignore */ }
   if (FRIENDS_FALLBACK_URL) { try { targets.push(new URL(FRIENDS_FALLBACK_URL).origin + '/api/friends/logout'); } catch (e) { /* ignore */ } }
   try { targets.push(svcUrls.forumApi('logout')); } catch (e) { /* ignore */ }
   try { targets.push(svcUrls.adminApi('logout')); } catch (e) { /* ignore */ }
   await Promise.all(targets.map((u) => extRequest('POST', u, {}, { retries: 2 }).catch(() => null)));
 }
 function reloadSocialViewsToStart() {
-  const starts = { friends: FRIENDS_URL, chat: CHAT_URL, forum: FORUM_URL };
+  const starts = { friends: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL)), chat: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.chatUrl) ? isoBoot.chatUrl : CHAT_URL)), forum: FORUM_URL };
   for (const k of Object.keys(starts)) {
     const v = socialViews[k];
     if (v && !v.webContents.isDestroyed()) {
@@ -544,7 +584,7 @@ function reloadSocialViewsToStart() {
 async function silentLoginWithCreds(creds) {
   try {
     const r = await autologinMod.httpSilentLogin({
-      baseUrl: CONSOLE_URL,
+      baseUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)),
       username: creds.username,
       password: creds.password,
       timeoutMs: 8000,
@@ -555,7 +595,7 @@ async function silentLoginWithCreds(creds) {
     if (!r.ok) return false;
 
     if (r.setCookies && r.setCookies.length) {
-      const applied = await autologinMod.applySetCookies(authSession(), r.setCookies, CONSOLE_URL);
+      const applied = await autologinMod.applySetCookies(authSession(), r.setCookies, ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)));
       // 服务端下发了 cookie 却一条都没写进去 = 会话根本没落地，必须判失败，
       // 不能静默当成功（门三存疑 1/S4）。个别条目失败但有成功写入则照常往下走，
       // 最终由页面状态裁定。
@@ -567,11 +607,11 @@ async function silentLoginWithCreds(creds) {
     // 不 await，避免探活超时拖慢 reload。
     (async () => {
       try {
-        const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
+        const cookies = await authSession().cookies.get({ url: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)) });
         const header = cookies.map((c) => c.name + '=' + c.value).join('; ');
         if (header) {
           await autologinMod.httpProbeSession({
-            baseUrl: CONSOLE_URL,
+            baseUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)),
             cookieHeader: header,
             timeoutMs: 5000,
             clientVersion: clientVersion.getClientVersion()
@@ -745,7 +785,10 @@ async function processAuthPage() {
         if (!det.freshLogin && !freshPost) {
           pendingManualClear = false;
           gateCredsMemory = null;
-          try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
+          try {
+            if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), isoBoot.consoleUrl);
+            else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL);
+          } catch (e) { /* ignore */ }
           flushConsoleCookies();
           try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
         } else {
@@ -787,7 +830,7 @@ async function processAuthPage() {
 
         if (okLogin) {
           setPendingVerify('page');
-          safeLoad(wc, CONSOLE_URL);
+          safeLoad(wc, ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)));
           return;
         }
 
@@ -818,13 +861,13 @@ async function startupAuthFlow() {
 
     let header = '';
     try {
-      const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
+      const cookies = await authSession().cookies.get({ url: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)) });
       header = cookies.map((c) => c.name + '=' + c.value).join('; ');
     } catch (e) { /* ignore */ }
 
     if (header) {
       const probe = await autologinMod.httpProbeSession({
-        baseUrl: CONSOLE_URL,
+        baseUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)),
         cookieHeader: header,
         timeoutMs: 5000,
         clientVersion: clientVersion.getClientVersion()
@@ -863,7 +906,7 @@ async function startupAuthFlow() {
       try {
         if (view && !view.webContents.isDestroyed()) {
           const cur = view.webContents.getURL();
-          if (cur && isTargetUrl(cur)) safeLoad(view.webContents, CONSOLE_URL);
+          if (cur && isTargetUrl(cur)) safeLoad(view.webContents, ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)));
         }
       } catch (e) { /* ignore */ }
     } else {
@@ -1077,9 +1120,9 @@ const EXT_BAR_HEIGHT = 40;
 let consoleSes = null;
 let preloadTimer = null;
 function urlCtx() {
-  return { consoleUrl: CONSOLE_URL, friendsUrl: FRIENDS_URL, chatUrl: CHAT_URL, forumUrl: FORUM_URL, extUrl: svcUrls.homeUrl() };
+  return { consoleUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)), friendsUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL)), chatUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.chatUrl) ? isoBoot.chatUrl : CHAT_URL)), forumUrl: FORUM_URL, extUrl: svcUrls.homeUrl() };
 }
-function socialUrls() { return { friends: FRIENDS_URL, chat: CHAT_URL, forum: FORUM_URL, home: svcUrls.homeUrl() }; }
+function socialUrls() { return { friends: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL)), chat: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.chatUrl) ? isoBoot.chatUrl : CHAT_URL)), forum: FORUM_URL, home: svcUrls.homeUrl() }; }
 function activeKey() { return viewMgr.state().active; }
 function activeWc() {
   if (browsingExt && homeView && !homeView.webContents.isDestroyed()) return homeView.webContents;
@@ -1298,6 +1341,11 @@ let sessionRelayOrigin = '';
 function isTargetUrl(raw) {
   try {
     const u = new URL(raw);
+    if (typeof isolationBootStop !== 'undefined' && isolationBootStop) return false;
+    if (typeof useIso !== 'undefined' && useIso) {
+      if (baseUrls.approveNavigation(raw, isoBoot)) return true;
+      return !!sessionRelayOrigin && u.protocol === 'https:' && u.origin === sessionRelayOrigin;
+    }
     if (u.hostname === ALLOWED_HOST && ALLOWED_PORTS.includes(u.port)) return true;
     return !!sessionRelayOrigin && u.protocol === 'https:' && u.origin === sessionRelayOrigin;
   } catch (e) { return false; }
@@ -1331,7 +1379,7 @@ function isTargetUrl(raw) {
 function trustedConsoleOrigins() {
   const origins = new Set();
   const add = (u) => { try { if (u) origins.add(new URL(u).origin); } catch (e) { /* ignore */ } };
-  add(CONSOLE_URL); add(FRIENDS_URL); add(CHAT_URL); add(FORUM_URL);
+  add(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL))); add(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL))); add(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.chatUrl) ? isoBoot.chatUrl : CHAT_URL))); add(FORUM_URL);
   try { add(svcUrls.extOrigin()); } catch (e) { /* ignore */ }
   try { add(svcUrls.get('friendsUrl')); } catch (e) { /* ignore */ }
   try { add(svcUrls.get('forumUrl')); } catch (e) { /* ignore */ }
@@ -1410,7 +1458,7 @@ function showOfflinePage(rethemeOnly, reason = '') {
     offlineDelay = { delay, at: Date.now(), reason };
   }
   return view.webContents.loadFile(path.join(__dirname, 'offline.html'), {
-    query: { u: CONSOLE_URL, d: String(delay), try: String(failStreak), t: currentTheme(), reason: offlineDelay.reason }
+    query: { u: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)), d: String(delay), try: String(failStreak), t: currentTheme(), reason: offlineDelay.reason }
   });
 }
 
@@ -1454,7 +1502,11 @@ function attachViewEvents() {
     if (!isMainFrame || errorCode === -3) return;
     if (!isTargetUrl(validatedURL)) return;
     // 好友页打不开且有备选地址时试一次备选（地址备选，不是免密承诺）
-    if (validatedURL.startsWith(FRIENDS_URL) && FRIENDS_FALLBACK_URL && !friendsFallbackTried) {
+    if (validatedURL.startsWith(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL))) && FRIENDS_FALLBACK_URL && !friendsFallbackTried) {
+      if (typeof useIso !== 'undefined' && useIso && !baseUrls.approveNavigation(FRIENDS_FALLBACK_URL, isoBoot)) {
+        showOfflinePage();
+        return;
+      }
       friendsFallbackTried = true;
       wc.loadURL(FRIENDS_FALLBACK_URL);
       return;
@@ -1467,7 +1519,7 @@ function attachViewEvents() {
     if (isTargetUrl(url)) {
       offlineActive = false;
       failStreak = 0;
-      if (url.startsWith(CONSOLE_URL)) {
+      if (url.startsWith(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)))) {
         consoleLoaded = true;
         friendsFallbackTried = false;
         checkAdminStatus();
@@ -1722,7 +1774,11 @@ function createWindow() {
     ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, cb) => {
       try {
         const u = new URL(details.url);
-        let self = (u.hostname === ALLOWED_HOST);
+        let self = false;
+        if (typeof useIso !== 'undefined' && useIso) {
+          self = baseUrls.approveNavigation(details.url, isoBoot) || baseUrls.approveServiceRequest(details.url, isoBoot);
+        } else {
+          self = (u.hostname === ALLOWED_HOST);
         if (!self) {
           const origins = new Set();
           try { origins.add(new URL(svcUrls.extOrigin()).origin); } catch (e) { /* ignore */ }
@@ -1730,6 +1786,7 @@ function createWindow() {
           try { origins.add(new URL(svcUrls.get('forumUrl')).origin); } catch (e) { /* ignore */ }
           try { origins.add(new URL(svcUrls.get('friendsUrl')).origin); } catch (e) { /* ignore */ }
           self = origins.has(u.origin);
+        }
         }
         if (self) {
           const h = Object.assign({}, details.requestHeaders);
@@ -1744,7 +1801,7 @@ function createWindow() {
   // 仅预览自检用：本地拦截目标请求，人为制造整页加载失败，
   // 走真实的 did-fail-load -> 断线友好页路径出渲染图（生产环境无此逻辑）
   if (PREVIEW === 'offline') {
-    ses.webRequest.onBeforeRequest({ urls: [CONSOLE_URL + '*'] }, (details, cb) => cb({ cancel: true }));
+    ses.webRequest.onBeforeRequest({ urls: [((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)) + '*'] }, (details, cb) => cb({ cancel: true }));
   }
   view = new WebContentsView({
     webPreferences: { session: ses, contextIsolation: true, sandbox: true, backgroundThrottling: false }
@@ -1835,11 +1892,13 @@ function createWindow() {
       // 静默登录完成前登录页不会闪给用户（processAuthPage 仍会兜底裁定）。
       if (view && !view.webContents.isDestroyed()) {
         armInitialConsoleTimeout(windowOwner, view.webContents);
-        view.webContents.loadURL(CONSOLE_URL);
+        if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+        else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
       }
       if (!safeMode) startupAuthFlow().catch(() => {});
     } else {
-      view.webContents.loadURL(CONSOLE_URL);
+      if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+      else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
     }
   }
 
@@ -1891,7 +1950,12 @@ function trayCallbacks() {
       } catch (e) { /* ignore */ }
     },
     onReconnect: () => {
-      try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL); } catch (e) { /* ignore */ }
+      try {
+        if (view && !view.webContents.isDestroyed()) {
+          if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+          else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
+        }
+      } catch (e) { /* ignore */ }
     },
     onOpenLog: () => { try { shell.openPath(bootLogPath()); } catch (e) { /* ignore */ } },
     onCheckUpdate: () => { runUpdateCheck(5000).catch(() => {}); },
@@ -1936,7 +2000,7 @@ function syncTrayStatus(state) {
 // 服务端 /reconnect/* 端点尚未实现（规范 §7 后续项）时 issue/resume
 // 一律 404 → unavailable，票据层静默退回点击重连，不阻塞、不报错。
 const reconnectTicketStore = reconnectTicketMod.createReconnectTicketStore({
-  baseUrl: CONSOLE_URL,
+  baseUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)),
   request: (method, url, body) => extRequest(method, url, body),
   log: (msg) => bootLog(msg)
 });
@@ -1948,7 +2012,7 @@ const reconnectTicketStore = reconnectTicketMod.createReconnectTicketStore({
 //（测量值与事件捕获埋点不在壳内，须会话层显式传入）；会话绑定在
 // openSession、解绑在 closeSession/登出（见 qf-protocol.js 文件头）。
 const qfProtocol = qfProtocolMod.createQfProtocolClients({
-  baseUrl: CONSOLE_URL,
+  baseUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)),
   request: (method, url, body) => extRequest(method, url, body),
   requestRaw: (method, url, headers) => extRequestRaw(method, url, headers),
   log: (msg) => bootLog(msg)
@@ -1959,7 +2023,7 @@ const qfProtocol = qfProtocolMod.createQfProtocolClients({
 // 录像 start/按键与 frame-marker 埋点。启停在 openSession/closeSession。
 const sessionWiring = sessionWiringMod.createSessionWiring({
   qfProtocol,
-  probeUrl: CONSOLE_URL + 'release.json',
+  probeUrl: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)) + 'release.json',
   request: (method, url, body) => extRequest(method, url, body, { retries: 0 }),
   log: (msg) => bootLog(msg)
 });
@@ -2077,7 +2141,9 @@ function runProbe() {
       resolve(lastProbe);
     };
     try {
-      const probeOrigin = new URL(PROBE_URL).origin;
+      const probeTarget = ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.probeUrl) ? isoBoot.probeUrl : PROBE_URL));
+      if (!probeTarget) { finish(false, '隔离配置不可用，已停止启动'); return; }
+      const probeOrigin = new URL(probeTarget).origin;
       const doGet = (url, followed) => {
         const req = https.get(url, { timeout: 6000, headers: clientVersion.clientVersionHeaders() }, (res) => {
           // W-25：只有 200 才算正常；3xx 跟随一次（限可信 origin）后再判；
@@ -2097,7 +2163,7 @@ function runProbe() {
         req.on('timeout', () => req.destroy(new Error('连接超时')));
         req.on('error', (e) => finish(false, '无法连接：' + (e.code || e.message)));
       };
-      doGet(PROBE_URL, false);
+      doGet(probeTarget, false);
     } catch (e) { finish(false, '无法连接：' + e.message); }
   });
 }
@@ -2130,8 +2196,15 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // 2026-10-29 审计 J-2 定案：本通道承载会话 Cookie 与密钥领取核验，只许
   // https 且走 Node 默认证书校验，不再关闭校验、不接受 http 目标。
   if (u.protocol !== 'https:') { return { status: 0, json: null, text: '' }; }
-  // W-20：发 cookie 前校验目标主机在白名单内（与 svc-urls 同源表共用）。
-  if (!svcUrlsMod.isAllowedSvcHost(urlStr)) {
+  // 隔离包按获准的完整 HTTPS 源（协议、域名、端口）拒绝；正式包仍只走原主机白名单。
+  // 证书仍用 Node 默认校验，不在这里放行。
+  if (typeof isolationBootStop !== 'undefined' && isolationBootStop) { return { status: 0, json: null, text: '' }; }
+  if (typeof useIso !== 'undefined' && useIso) {
+    if (!svcUrlsMod.isAllowedSvcOrigin(urlStr, isoBoot.approvedServiceOrigins)) {
+      try { bootLog('extRequest.rejected-origin', u.origin); } catch (e) { /* ignore */ }
+      return { status: 0, json: null, text: '' };
+    }
+  } else if (!svcUrlsMod.isAllowedSvcHost(urlStr)) {
     bootLog('extRequest.rejected-host', u.hostname);
     return { status: 0, json: null, text: '' };
   }
@@ -2174,7 +2247,13 @@ async function extRequestRaw(method, urlStr, headers) {
   let u;
   try { u = new URL(urlStr); } catch (e) { return { status: 0, headers: {}, body: Buffer.alloc(0) }; }
   if (u.protocol !== 'https:') { return { status: 0, headers: {}, body: Buffer.alloc(0) }; }
-  if (!svcUrlsMod.isAllowedSvcHost(urlStr)) {
+  if (typeof isolationBootStop !== 'undefined' && isolationBootStop) { return { status: 0, headers: {}, body: Buffer.alloc(0) }; }
+  if (typeof useIso !== 'undefined' && useIso) {
+    if (!svcUrlsMod.isAllowedSvcOrigin(urlStr, isoBoot.approvedServiceOrigins)) {
+      try { bootLog('extRequest.rejected-origin', u.origin); } catch (e) { /* ignore */ }
+      return { status: 0, headers: {}, body: Buffer.alloc(0) };
+    }
+  } else if (!svcUrlsMod.isAllowedSvcHost(urlStr)) {
     bootLog('extRequest.rejected-host', u.hostname);
     return { status: 0, headers: {}, body: Buffer.alloc(0) };
   }
@@ -2351,10 +2430,16 @@ async function gateTerminateSession() {
   const keep = gateCredsMemory || (credStore.has() ? credStore.load() : null);
   handleManualLogout();
   gateCredsMemory = keep;
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
+  try {
+    if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), isoBoot.consoleUrl);
+    else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL);
+  } catch (e) { /* ignore */ }
   flushConsoleCookies();
   if (view && !view.webContents.isDestroyed()) {
-    try { view.webContents.loadURL(CONSOLE_URL); } catch (e) { /* ignore */ }
+    try {
+      if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+      else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
+    } catch (e) { /* ignore */ }
   }
 }
 // forceLogout 即时执行（契约 §7.5.7）：立即登出本机会话并落 G1 拦截面，
@@ -2459,7 +2544,10 @@ async function afterClaimSuccess() {
     hideGate();
     licenseCheckedSession = false;
     if (view && !view.webContents.isDestroyed()) {
-      try { view.webContents.loadURL(CONSOLE_URL); } catch (e) { /* ignore */ }
+      try {
+        if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+        else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
+      } catch (e) { /* ignore */ }
     }
     try { showView('console'); } catch (e) { /* ignore */ }
     return;
@@ -2507,9 +2595,17 @@ trustedHandle('qf-gate-logout', async () => {
   // gateTerminateSession 同款口径先等清净再 loadURL。
   // clearConsoleSession 为本机 Electron cookies 操作、无网络 I/O，
   // 正常毫秒级完成，不会久挂登出。
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
+  try {
+    if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), isoBoot.consoleUrl);
+    else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL);
+  } catch (e) { /* ignore */ }
   try { flushConsoleCookies(); } catch (e) { /* ignore */ }
-  try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL + 'logout'); } catch (e) { /* ignore */ }
+  try {
+    if (view && !view.webContents.isDestroyed()) {
+      if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl + 'logout');
+      else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL + 'logout');
+    }
+  } catch (e) { /* ignore */ }
   try { showView('console'); } catch (e) { /* ignore */ }
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }
   return { ok: true };
@@ -2545,7 +2641,7 @@ async function publishAboutActivity(sender, me, seq) {
     me.username === gateUsername && Date.now() < until &&
     ipcTrust.fileUrlMatchesPath(sender.getURL(), path.join(__dirname, 'about.html'), process.platform);
   if (!current()) return;
-  const r = await extRequest('GET', new URL('/growth/api/activity', CONSOLE_URL).href, null, { noCookie: true, retries: 0 });
+  const r = await extRequest('GET', new URL('/growth/api/activity', ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL))).href, null, { noCookie: true, retries: 0 });
   const j = r && r.json;
   if (!current() || !r || r.status !== 200 || !j || j.ok !== true || j.state !== 'open' ||
       j.entranceVisible !== true || j.endInclusive !== '2030-01-01' ||
@@ -2672,7 +2768,8 @@ function createSocialView(key) {
     if (!isMainFrame || errorCode === -3) return;
     viewMgr.markUnloaded(key);
     // 好友页打不开且有备选地址时试一次备选（与原单视图口径一致）
-    if (key === 'friends' && validatedURL.startsWith(FRIENDS_URL) && FRIENDS_FALLBACK_URL && !friendsFallbackTried) {
+    if (key === 'friends' && validatedURL.startsWith(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL))) && FRIENDS_FALLBACK_URL && !friendsFallbackTried) {
+      if (typeof useIso !== 'undefined' && useIso && !baseUrls.approveNavigation(FRIENDS_FALLBACK_URL, isoBoot)) return;
       friendsFallbackTried = true;
       wc.loadURL(FRIENDS_FALLBACK_URL);
     }
@@ -2693,7 +2790,7 @@ async function transplantSessionToExt() {
   try {
     const origin = svcUrls.extOrigin();
     if (!origin) return;
-    const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
+    const cookies = await authSession().cookies.get({ url: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)) });
     for (const c of cookies) {
       if (['xid', 'xid.sig', 'qfrem'].indexOf(c.name) < 0 || !c.value) continue;
       const detail = { url: origin + '/', name: c.name, value: c.value, path: '/' };
@@ -2954,7 +3051,7 @@ function createSessionView() {
     // W-21：会话视图整页失败时载入本地断线友好页（带「立即重试」，
     // 顶栏仍可点返回回设备列表），不再留空白死页。
     try {
-      const back = (sessionCtx && sessionCtx.url) ? sessionCtx.url : CONSOLE_URL;
+      const back = (sessionCtx && sessionCtx.url) ? sessionCtx.url : ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL));
       wc.loadFile(path.join(__dirname, 'offline.html'), {
         query: { u: back, d: '10', try: '1', t: currentTheme() }
       });
@@ -3147,7 +3244,7 @@ async function fetchDevicesModel() {
   if (!viewMgr.state().loggedIn) { bootLog('devicesModel.early-fail', 'not-logged-in'); return { ok: false, reason: 'not-logged-in' }; }
   let wsUrl = '';
   try {
-    const u = new URL(CONSOLE_URL);
+    const u = new URL(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)));
     wsUrl = (u.protocol === 'https:' ? 'wss://' : 'ws://') + u.host + devicesMod.CONTROL_WS_PATH;
   } catch (e) { bootLog('devicesModel.early-fail', 'bad-console-url'); return { ok: false, reason: 'bad-console-url' }; }
   let raw = null;
@@ -3221,7 +3318,7 @@ async function openForum() { showView('forum'); }
 // 还锁着、保险箱里有记住的登录密码、非手动退出 → 把密码递进页面调
 // qfShellUnlock 静默解开。页面已无解锁框：没记住密码或解不开即停手，
 // 页面显示不可用提示。只试一轮，不重试。
-const CHAT_URL_PREFIX = FRIENDS_URL.replace(/\/friends$/, '/chat');
+const CHAT_URL_PREFIX = ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.friendsUrl) ? isoBoot.friendsUrl : FRIENDS_URL)).replace(/\/friends$/, '/chat');
 let chatUnlockBusy = false;
 async function maybeChatUnlock(url, wcOverride) {
   if (PREVIEW || chatUnlockBusy) return;
@@ -3295,7 +3392,7 @@ function openAbout() {
     }
   });
   aboutWin.loadFile(path.join(__dirname, 'about.html'), {
-    query: { v: app.getVersion(), d: BUILD_INFO.buildDate || '—', u: CONSOLE_URL, t: currentTheme() }
+    query: { v: app.getVersion(), d: BUILD_INFO.buildDate || '—', u: ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)), t: currentTheme() }
   });
   viewRegistry.register('about', aboutWin, { kind: 'window' }); // S-001
   aboutWin.on('closed', () => { viewRegistry.unregister('about'); aboutWin = null; });
@@ -3399,7 +3496,8 @@ trustedOn('qf-nav', (event, action) => {
       if (activeKey() === 'session') closeSession();
       else if (viewMgr.state().loggedIn) showView('devices');
       else if (activeKey() !== 'console') showView('console');
-      else view.webContents.loadURL(CONSOLE_URL);
+      else if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl);
+      else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL);
       break;
     case 'friends': showView('friends'); break;
     case 'chat': showView('chat'); break;
@@ -3530,7 +3628,7 @@ async function refreshAccountTheme() {
   // 有限权益按更早到期时刻收回；最长 60 秒，超时先清再读，断网不续。
   let deadline = Date.now() + 60000;
   let r;
-  try { r = await extRequest('GET', new URL('/theme/api/me', CONSOLE_URL).href, null, { retries: 0 }); }
+  try { r = await extRequest('GET', new URL('/theme/api/me', ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL))).href, null, { retries: 0 }); }
   catch (_) { /* 读取失败不冒充已同步 */ }
   if (n !== accountThemeSeq) return;
   const j = r && r.json;
@@ -3561,7 +3659,7 @@ async function refreshAccountTheme() {
 function watchThemeSelection(ses) {
   if (IS_TEST || PREVIEW) return;
   // 仅以现有选择器的请求完成为刷新信号，不读其内容；/me 不在过滤器内。
-  const origin = new URL(CONSOLE_URL).origin;
+  const origin = new URL(((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL))).origin;
   const urls = ['list', 'select', 'custom'].map(name => origin + '/theme/api/' + name + '*');
   ses.webRequest.onCompleted({ urls }, d => {
     if (d.statusCode !== 200 || ![view, homeView].some(v => v && !v.webContents.isDestroyed() &&
@@ -4192,7 +4290,7 @@ async function queryOwnPresence() {
   try {
     const nodeId = await resolveOwnNodeId();
     if (!nodeId) return null;
-    const url = 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(nodeId);
+    const url = ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.serviceOrigin) ? isoBoot.serviceOrigin : 'https://app.qfremote.top')) + '/api/device/presence?nodeid=' + encodeURIComponent(nodeId);
     const r = await extRequest('GET', url, null);
     if (!r || r.status !== 200 || !r.json) return null;
     return agentHeal.parsePresenceResponse(r.json);
@@ -4814,7 +4912,7 @@ async function syncEmergencyStop(knownStatus) {
     if (!st || st.emergency_stopped !== true) return { ok: false, reason: 'not-stopped' };
     if (st.emergency_sync_status === 'synced') return { ok: true, reason: 'already-synced' };
     if (!st.device_id || !st.emergency_stop_event_id) return { ok: false, reason: 'missing-context' };
-    const sync = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/emergency-stop/sync',
+    const sync = await extRequest('POST', ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.serviceOrigin) ? isoBoot.serviceOrigin : 'https://app.qfremote.top')) + '/api/lea/v1/emergency-stop/sync',
       { device_id: st.device_id, stop_event_id: st.emergency_stop_event_id });
     if (!sync || sync.status !== 200 || !sync.json || !sync.json.receipt) {
       bootLog('lea.emergency-stop-sync-failed', sync ? String(sync.status) : 'no-response');
@@ -4908,7 +5006,12 @@ async function getLeaCurrentIdentityForRetry() {
 async function fetchLeaLoginProofFor(deviceId) {
   if (!deviceId) { bootLog('lea.login-proof-unavailable', 'no-device-id'); return { ok: false, reason: 'login-proof-unavailable' }; }
   try {
-    const at = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/login-attestation', { device_id: String(deviceId) });
+    const proofTarget = baseUrls.loginProofTarget(isoBoot);
+    if (!proofTarget.ok || !proofTarget.url) {
+      bootLog('lea.login-proof-unavailable', proofTarget.reason || 'not-connected');
+      return { ok: false, reason: 'login-proof-unavailable' };
+    }
+    const at = await extRequest('POST', proofTarget.url, { device_id: String(deviceId) });
     if (at && at.status === 200 && at.json && typeof at.json.signature === 'string' && at.json.signature &&
         typeof at.json.key_id === 'string' && at.json.key_id &&
         typeof at.json.version === 'string' && at.json.version &&
@@ -4951,8 +5054,9 @@ function createLeaLoginRetryFor(account, deviceId) {
     fetchLoginProof: () => fetchLeaLoginProofFor(deviceId),
     sendLoginAttempt: async (args) => {
       const obj = { cmd: 'session.login_changed', account_id: String(args.accountId), device_id: String(args.deviceId || '') };
-      if (args.loginProof) obj.login_proof = args.loginProof;
-      const r = await leaNotifyInternalAsync(obj, leaLoginRetry.ATTEMPT_TIMEOUT_MS);
+      const bound = baseUrls.bindLoginProof(obj, args && args.loginProof, isoBoot);
+      if (!bound.ok) return { ok: false, reason: bound.reason || 'login-proof-unavailable' };
+      const r = await leaNotifyInternalAsync(bound.payload, leaLoginRetry.ATTEMPT_TIMEOUT_MS);
       if (!r || typeof r !== 'object') return { ok: false, reason: 'bad-response' };
       return r;
     },
@@ -4970,7 +5074,7 @@ function createLeaLoginRetryFor(account, deviceId) {
  * 随后 syncLockOwner（H25）与 maybeRenewSelfBind（C1 静默续期）。 */
 async function finalizeLeaBinding(account, deviceId, epoch, loginResult) {
   if (deviceId && Number.isSafeInteger(epoch)) {
-    const rb = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind', { account_id: String(account), binding_epoch: epoch });
+    const rb = await extRequest('POST', ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.serviceOrigin) ? isoBoot.serviceOrigin : 'https://app.qfremote.top')) + '/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind', { account_id: String(account), binding_epoch: epoch });
     if (rb && rb.status === 200 && rb.json && rb.json.ticket) {
       const snap = rb.json.revocations;
       const fullIds = (snap && Array.isArray(snap.revoked_key_ids)) ? snap.revoked_key_ids : null;
@@ -5581,7 +5685,7 @@ trustedHandle('qf-lock-devices', async () => {
       try {
         const bare = devicesMod.bareNodeId(d.id);
         if (bare) {
-          const r = await extRequest('GET', 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(bare), null);
+          const r = await extRequest('GET', ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.serviceOrigin) ? isoBoot.serviceOrigin : 'https://app.qfremote.top')) + '/api/device/presence?nodeid=' + encodeURIComponent(bare), null);
           if (r && r.status === 200 && r.json) {
             const p = agentHeal.parsePresenceResponse(r.json);
             if (p) online = p.verdict === 'online';
@@ -5680,15 +5784,24 @@ trustedHandle('qf-logout-request', async () => {
   // gateTerminateSession 同款口径先等清净再 loadURL。
   // clearConsoleSession 为本机 Electron cookies 操作、无网络 I/O，
   // 正常毫秒级完成，不会久挂登出。
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
+  try {
+    if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), isoBoot.consoleUrl);
+    else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL);
+  } catch (e) { /* ignore */ }
   try { flushConsoleCookies(); } catch (e) { /* ignore */ }
-  try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL + 'logout'); } catch (e) { /* ignore */ }
+  try {
+    if (view && !view.webContents.isDestroyed()) {
+      if (typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl && !(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(isoBoot.consoleUrl + 'logout');
+      else if (!(typeof isolationBootStop !== 'undefined' && isolationBootStop)) view.webContents.loadURL(CONSOLE_URL + 'logout');
+    }
+  } catch (e) { /* ignore */ }
   try { showView('console'); } catch (e) { /* ignore */ }
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }
   return { ok: true };
 });
 
 app.whenReady().then(async () => {
+  if (isolationBootStop) return;
   bootLog('whenReady.begin', 'version=' + app.getVersion());
   // W1：系统深浅监听只注册一次（跟随系统时才跟随，手动档不动）。
   registerThemeUpdatedListener();
@@ -5735,7 +5848,7 @@ app.whenReady().then(async () => {
         }
       }
       if (hadCrash) {
-        const crashEndpoint = CONSOLE_URL.replace(/\/+$/, '') + crashHandler.CRASH_REPORT_PATH;
+        const crashEndpoint = ((typeof isolationBootStop !== 'undefined' && isolationBootStop) ? '' : ((typeof useIso !== 'undefined' && useIso && isoBoot && isoBoot.consoleUrl) ? isoBoot.consoleUrl : CONSOLE_URL)).replace(/\/+$/, '') + crashHandler.CRASH_REPORT_PATH;
         const dec = crashHandler.decideUpload({
           consented: settings.crashUploadConsent === 'granted',
           endpoint: crashEndpoint,

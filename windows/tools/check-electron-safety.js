@@ -107,7 +107,9 @@ function checkRendererFiles(root, violations) {
     if (!st.isFile()) continue;
     const isPreload = /-preload\.js$/.test(name);
     const isMainSide = ['main.js', 'agent-heal.js', 'installer-launch.js', 'sys-helper.js',
-      'watchdog.js', 'update.js', 'views.js', 'svc-urls.js', 'creds.js', 'autologin.js',
+      'watchdog.js', 'update.js', 'views.js', 'svc-urls.js',
+      'base-urls.js', // 隔离入口基址：只被 main.js / svc-urls.js require，不进渲染进程
+      'creds.js', 'autologin.js',
       'device-key.js', 'license.js', 'device-code.js', 'devices.js', 'client-version.js',
       'ext-retry.js', 'ipc-trust.js', 'lock.js', 'sys-programs.js', 'crash-handler.js',
       'settings-store.js', 'startup-stages.js', 'reconnect-policy.js', 'reconnect-ticket.js', 'tray-manager.js',
