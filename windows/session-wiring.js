@@ -8,9 +8,9 @@
  *
  *   1. 中继选路：resolveSessionBase() 走 qf-relay 选路（宣告列表 →
  *      白名单校验 → 三级回退），选中的 relay.url 作会话深链基址，
- *      不再硬编码 SESSION_BASE_URL。列表为空、401、503、网络失败或三级耗尽
- *      → 降级态不新开会话（QF-RELAY-1 §2.3）。HTTP 404 以及回环地址上的
- *      /console-engine/ 只改回本次请求的控制台源，不采用响应体里的地址。
+ *      不再硬编码 SESSION_BASE_URL。列表为空、404、401、503、网络失败或
+ *      三级耗尽都不新开会话（QF-RELAY-1 §2.3），也不把请求源拼成
+ *      /console-engine/ 兜底。成功时只用宣告条目自己的 URL。
  *      dialFn 只做拨号前校验（URL 合法＋https/http），真实建连是
  *      会话视图 loadURL 本身；页面加载失败走既有断线友好页与
  *      watchdog 重连，不在本模块假装拨号成功/失败的回退循环。
@@ -76,9 +76,7 @@ function createSessionWiring(opts) {
     });
     const decided = connectRoute.decideSessionRoute(r, { requestBase });
     if (decided.ok && decided.baseUrl) {
-      if (decided.endpointAbsent) log('session-wiring.relay-endpoint-absent');
-      else if (decided.rewritten) log('session-wiring.relay-host-rewritten id=' + (decided.relayId || '') + ' tier=' + decided.tier);
-      else log('session-wiring.relay id=' + (decided.relayId || '') + ' tier=' + decided.tier + ' reason=' + (decided.reason || ''));
+      log('session-wiring.relay id=' + (decided.relayId || '') + ' tier=' + decided.tier + ' reason=' + (decided.reason || ''));
       return decided;
     }
     log('session-wiring.relay-degraded kind=' + (decided.kind || '') + ' reason=' + (decided.reason || ''));

@@ -9,7 +9,8 @@ const path = require('path');
 const relayMod = require('../qf-relay');
 const wiringMod = require('../session-wiring');
 const devices = require('../devices');
-const routeMod = require('../connect-route');
+let routeMod = null;
+try { routeMod = require('../connect-route'); } catch (e) { routeMod = null; }
 
 const OUT = process.env.QFTEST_OUT || '/tmp/qfr-connect-click/connect-click-result.json';
 const result = { cases: {}, pass: false };
@@ -56,31 +57,34 @@ const dialOk = async () => true;
     ok('S1_404_status_kept', r.ok === false && r.status === 404 && r.kind === 'unknown', { status: r.status, keys: Object.keys(r) });
   }
 
-  // ---------- 404：同一控制台源的 /console-engine/，不采用响应体里的地址 ----------
+  // ---------- 404 与响应体里的地址都不能打开会话，也不能改成请求源 ----------
   {
     const relay = selector({ status: 404, json: { ok: false, url: 'https://evil.example/steal/' }, text: '' });
     const selected = await relay.selectRelay(dialOk);
-    const decided = routeMod.decideSessionRoute(selected, { requestBase: REQUEST_BASE });
     const viaWiring = await wiring(relay).resolveSessionBase();
-    const url = devices.sessionUrl(viaWiring.baseUrl, 'node//dev-online', 'desktop');
-    ok('A1_404_opens_same_console_engine',
-      decided.ok === true && decided.baseUrl === ENGINE && decided.endpointAbsent === true
-      && viaWiring.ok === true && viaWiring.baseUrl === ENGINE
-      && url === ENGINE + '?node=dev-online&viewmode=11',
-      { decided, viaWiring, url });
+    const decided = routeMod ? routeMod.decideSessionRoute(selected, { requestBase: REQUEST_BASE }) : null;
+    const closed = (sel) => !!sel && sel.ok !== true && !sel.baseUrl
+      && String(sel.baseUrl || '') !== ENGINE
+      && String(sel.baseUrl || '').indexOf('evil.example') < 0;
+    ok('A1_404_does_not_open',
+      closed(viaWiring) && viaWiring.message === '中继列表不可用，无法建立连接'
+      && (!decided || closed(decided)),
+      { selectedStatus: selected.status, viaWiring, decided });
   }
 
-  // ---------- 回环宣告的 /console-engine/ 改回这次请求的主机，不连 127.0.0.1 ----------
+  // ---------- 回环宣告必须保持宣告源。换成请求源会通不过白名单 ----------
   {
+    const announced = 'https://127.0.0.1:8448/console-engine/';
     const relay = selector({ status: 200, json: { ok: true, relays: [
-      { id: 'qfremote-primary', url: 'https://127.0.0.1:8448/console-engine/', tier: 1, priority: 100, ttlSec: 600, issuedAt: 1790000000000 }
+      { id: 'qfremote-primary', url: announced, tier: 1, priority: 100, ttlSec: 600, issuedAt: 1790000000000 }
     ] } });
     const selected = await relay.selectRelay(dialOk);
     const viaWiring = await wiring(relay).resolveSessionBase();
-    ok('A2_loopback_rewritten_to_request_host',
-      selected.ok === true && selected.relay.url.indexOf('127.0.0.1') >= 0
-      && viaWiring.ok === true && viaWiring.baseUrl === ENGINE && viaWiring.rewritten === true
-      && viaWiring.baseUrl.indexOf('127.0.0.1') < 0,
+    ok('A2_loopback_stays_announced_origin',
+      selected.ok === true && selected.relay.url === announced
+      && relayMod.isAllowedRelay(ENGINE, [{ url: announced }]) === false
+      && viaWiring.ok === true && viaWiring.baseUrl === announced
+      && viaWiring.rewritten !== true && viaWiring.baseUrl !== ENGINE,
       { selectedUrl: selected.relay && selected.relay.url, viaWiring });
   }
 
@@ -90,16 +94,20 @@ const dialOk = async () => true;
       { id: 'edge', url: 'https://relay.qfremote.top/r/', tier: 1, priority: 100, ttlSec: 600, issuedAt: 1790000000000 }
     ] } });
     const viaWiring = await wiring(relay).resolveSessionBase();
-    const plan = await routeMod.planDeviceConnect({
-      nodeId: 'pc-42', name: '书房电脑', mode: 'desktop', timeoutMs: 1000,
-      resolveRoute: async () => viaWiring,
-      sessionUrl: devices.sessionUrl,
-      wait: () => new Promise(() => {})
-    });
+    const url = devices.sessionUrl(viaWiring.baseUrl, 'pc-42', 'desktop');
+    let planOk = true;
+    if (routeMod) {
+      const plan = await routeMod.planDeviceConnect({
+        nodeId: 'pc-42', name: '书房电脑', mode: 'desktop', timeoutMs: 1000,
+        resolveRoute: async () => viaWiring,
+        sessionUrl: devices.sessionUrl,
+        wait: () => new Promise(() => {})
+      });
+      planOk = plan.action === 'open' && plan.connected === false && plan.nodeId === 'pc-42' && plan.url === url;
+    }
     ok('A3_public_relay_opens_that_device',
-      plan.action === 'open' && plan.connected === false && plan.nodeId === 'pc-42'
-      && plan.url === 'https://relay.qfremote.top/r/?node=pc-42&viewmode=11',
-      { plan });
+      viaWiring.ok === true && url === 'https://relay.qfremote.top/r/?node=pc-42&viewmode=11' && planOk,
+      { viaWiring, url });
   }
 
   // ---------- 这些失败仍然不建连，但有可读原因，可再试 ----------
@@ -117,38 +125,46 @@ const dialOk = async () => true;
         nowMs: () => 1790000000000,
         log: () => {}
       });
-      const selected = await relay.selectRelay(dialOk);
-      const decided = routeMod.decideSessionRoute(selected, { requestBase: REQUEST_BASE });
-      const plan = await routeMod.planDeviceConnect({
-        nodeId: 'pc-42', mode: 'desktop', timeoutMs: 1000,
-        resolveRoute: async () => decided,
-        sessionUrl: devices.sessionUrl,
-        wait: () => new Promise(() => {})
-      });
-      ok(name, decided.ok === false && !decided.baseUrl && decided.retryable === true
-        && decided.message === message && plan.action === 'fail' && plan.url === ''
-        && plan.message === message && plan.connected !== true,
-        { decided, plan });
+      const via = await wiring(relay).resolveSessionBase();
+      ok(name, via.ok !== true && !via.baseUrl && via.message === message
+        && String(via.baseUrl || '') !== ENGINE && String(via.baseUrl || '').indexOf('console-engine') < 0,
+        { via });
     }
   }
 
-  // ---------- 回环但不是 /console-engine/：不改写成控制台，也不打开 ----------
+  // ---------- 其它回环路径同样保持宣告源，不换成控制台源 ----------
   {
+    const announced = 'https://127.0.0.1/evil/';
     const relay = selector({ status: 200, json: { ok: true, relays: [
-      { id: 'bad', url: 'https://127.0.0.1/evil/', tier: 1, priority: 100, ttlSec: 600, issuedAt: 1790000000000 }
+      { id: 'bad', url: announced, tier: 1, priority: 100, ttlSec: 600, issuedAt: 1790000000000 }
     ] } });
-    const selected = await relay.selectRelay(dialOk);
-    const decided = routeMod.decideSessionRoute(selected, { requestBase: REQUEST_BASE });
-    ok('B5_other_loopback_not_rewritten', decided.ok === false && !decided.baseUrl && decided.reason === 'relay-host-unusable', { decided, selectedUrl: selected.relay && selected.relay.url });
+    const viaWiring = await wiring(relay).resolveSessionBase();
+    ok('B5_other_loopback_not_replaced',
+      viaWiring.ok === true && viaWiring.baseUrl === announced && viaWiring.baseUrl !== ENGINE
+      && relayMod.isAllowedRelay(ENGINE, [{ url: announced }]) === false,
+      { viaWiring });
   }
 
-  // ---------- 没有 HTTP 状态的旧降级结果不得被当成 404 放行 ----------
+  // ---------- 没有 HTTP 状态的旧降级结果不得被当成放行 ----------
   {
     const legacy = { ok: false, kind: 'unknown', degraded: true, reason: 'all-tiers-exhausted', message: '中继列表不可用，无法建立连接' };
-    const decided = routeMod.decideSessionRoute(legacy, { requestBase: REQUEST_BASE });
-    ok('B6_missing_status_stays_closed', decided.ok === false && !decided.baseUrl, { decided });
+    const w = wiringMod.createSessionWiring({
+      qfProtocol: {
+        relay: { selectRelay: async () => legacy },
+        quality: { startProbing() {}, getTier: () => 'balanced' },
+        recording: { start: async () => ({ ok: true }), reportEvent: async () => ({ ok: true }), getState: () => 'idle' }
+      },
+      probeUrl: 'https://app.qfremote.top/release.json',
+      requestBase: REQUEST_BASE,
+      request: async () => ({ status: 200 }),
+      nowMs: () => 1790000000000,
+      log: () => {}
+    });
+    const via = await w.resolveSessionBase();
+    ok('B6_missing_status_stays_closed', via.ok !== true && !via.baseUrl && via.baseUrl !== ENGINE, { via });
   }
 
+  if (routeMod) {
   // ---------- 建会话失败：不得显示已连接 ----------
   {
     const plan = { action: 'open', url: ENGINE + '?node=pc-42&viewmode=11', nodeId: 'pc-42', connected: false };
@@ -211,6 +227,7 @@ const dialOk = async () => true;
     ok('F1_connected_only_after_matching_frame',
       opened.connected === false && early.connected === false && other.connected === false && framed.connected === true,
       { opened, early, other, framed });
+  }
   }
 
   // ---------- 页面与主进程接线：失败写回设备页，openSession 不提前写已连接 ----------

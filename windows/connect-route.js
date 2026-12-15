@@ -2,36 +2,12 @@
 /*
  * Windows 设备页「连接」的会话地址决策（纯函数，不碰 Electron）。
  *
- * 设备列表走控制台视图里的控制通道，点连接却先要 GET /license/api/relays。
- * 旧实现把任何取表失败都收成同一种降级，丢掉 HTTP 状态，并且不打开会话视图；
- * 设备页本身没有结果。本模块只在下面两种可核验的情况下给出本机已经在用的
- * 控制台源上的 /console-engine/，其余失败仍然不建连：
- *
- *   1. 宣告接口返回 HTTP 404（路由不存在）。地址只从这次请求的
- *      requestBase 派生，不读响应体里的 URL，也不接受调用方另给的主机。
- *   2. 宣告成功，但唯一可用条目是回环／未指定／链路本地主机上的
- *      /console-engine/。这是反代把 Host 写成上游回环时的默认宣告，
- *      不是让这台电脑去连自己的 127.0.0.1。只把主机改回 requestBase
- *      的主机，路径必须仍是 /console-engine/。
- *
- * 401、503、空列表、网络失败、公网中继耗尽，都不改写成控制台源。
- * 打开窗口之后也不在这里标已连接；要等调用方拿到真实画面帧。
+ * 设备列表走已登录控制台视图里的控制通道。点连接先 GET /license/api/relays
+ * （Node 请求，带控制台会话 cookie）。取表失败按 QF-RELAY-1 §2.3 不新开
+ * 桌面会话，也不用请求源拼 /console-engine/ 兜底。成功时只采用宣告条目
+ * 自身的 URL：换主机后的地址通不过 isAllowedRelay，不能当作已授权的中继。
+ * 401 保留服务端原文，设备页给出可重试说明。已连接仍要等真实画面帧。
  */
-
-function hostOf(url) {
-  try { return new URL(String(url || '')).hostname.toLowerCase(); } catch (e) { return ''; }
-}
-
-function isNonRoutableRelayHost(hostname) {
-  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (!h) return true;
-  if (h === 'localhost' || h.endsWith('.localhost')) return true;
-  if (h === '::1' || h === '0.0.0.0' || h === '::') return true;
-  if (/^127\./.test(h)) return true;
-  if (/^169\.254\./.test(h)) return true;
-  if (/^fe80:/i.test(h)) return true;
-  return false;
-}
 
 function normalizeRelayUrl(url) {
   try {
@@ -44,14 +20,6 @@ function normalizeRelayUrl(url) {
   } catch (e) {
     return null;
   }
-}
-
-// 只接受这次请求自己的 https 源。响应体不能改这个主机。
-function consoleEngineBaseOf(requestBase) {
-  const n = normalizeRelayUrl(requestBase);
-  if (!n || n.href.indexOf('https://') !== 0) return '';
-  if (isNonRoutableRelayHost(n.hostname)) return '';
-  return n.origin + '/console-engine/';
 }
 
 function fail(result, message, reason) {
@@ -84,43 +52,21 @@ function okRoute(fields) {
   }, fields);
 }
 
+// opts 保留是为了调用点稳定。请求源不能变成未宣告的拨号地址。
 function decideSessionRoute(result, opts) {
-  const requestBase = (opts && opts.requestBase) || '';
-  const engineBase = consoleEngineBaseOf(requestBase);
+  void opts;
   const r = result || {};
 
   if (r.ok && r.relay && r.relay.url) {
     const announced = normalizeRelayUrl(r.relay.url);
     if (!announced) {
-      return fail(r, '这条中继地址无法从本机连接，请稍后重试。', 'relay-host-unusable');
+      return fail(r, '中继列表不可用，无法建立连接', 'relay-url-invalid');
     }
-    if (!isNonRoutableRelayHost(announced.hostname)) {
-      return okRoute({
-        baseUrl: announced.href,
-        relayId: r.relay.id || '',
-        tier: r.tier || 0,
-        reason: r.reason || 'primary'
-      });
-    }
-    if (announced.pathname === '/console-engine/' && engineBase) {
-      return okRoute({
-        baseUrl: engineBase,
-        relayId: r.relay.id || '',
-        tier: r.tier || 1,
-        reason: r.reason || 'primary',
-        rewritten: true
-      });
-    }
-    return fail(r, '这条中继地址无法从本机连接，请稍后重试。', 'relay-host-unusable');
-  }
-
-  if (r.status === 404 && engineBase) {
     return okRoute({
-      baseUrl: engineBase,
-      relayId: 'qfremote-primary',
-      tier: 1,
-      reason: 'relay-endpoint-absent',
-      endpointAbsent: true
+      baseUrl: announced.href,
+      relayId: r.relay.id || '',
+      tier: r.tier || 0,
+      reason: r.reason || 'primary'
     });
   }
 
@@ -161,8 +107,6 @@ function routeToPlan(route, opts) {
     name: o.name || '',
     mode: o.mode || '',
     reason: route.reason || '',
-    endpointAbsent: !!route.endpointAbsent,
-    rewritten: !!route.rewritten,
     connected: false
   };
 }
@@ -229,8 +173,6 @@ function noteRemoteFrame(opened, frame) {
 }
 
 module.exports = {
-  isNonRoutableRelayHost,
-  consoleEngineBaseOf,
   decideSessionRoute,
   planDeviceConnect,
   settleConnect,

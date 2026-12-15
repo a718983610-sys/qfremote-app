@@ -3043,8 +3043,8 @@ function ensureSessionBarView(title, modeLabel) {
 // 生成（裸 id＋viewmode，永不生成 gotonode 冷链）；会话只在本视图内
 // 打开，不整页跳、不新开窗口。拨号基址走 qf-relay 选路（2026-12-13
 // 补做⑧）：宣告列表→白名单→三级回退，选中 relay.url 拼深链；选路
-// 取表失败时：404 或回环上的 /console-engine/ 只改回本次请求的控制台源，
-// 其它失败不新开会话。设备页留下可重试的原因。openSeq 防连点覆盖新会话。
+// 取表失败（含 404/401/503/网络）不新开会话，不用控制台源兜底。
+// 设备页留下可重试的原因。openSeq 防连点覆盖新会话。
 // 顶栏已连接只由会话探针在真实画面状态出现后写入，这里只进入 connecting。
 let openSessionSeq = 0;
 function reportDeviceConnect(payload) {
