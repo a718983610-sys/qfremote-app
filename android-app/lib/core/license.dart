@@ -443,6 +443,33 @@ GateAction resolveGateAction({
   return const GateAction(GateActionKind.none);
 }
 
+/// 一次读到了快照时，五分钟内更早的 401/403 不能把这次成功判成过期。
+/// 这次请求自己就是 401/403 时仍然算过期。没有快照时，近期的鉴权失败
+/// 继续作为「这次没读到，但登录已经死了」的兜底。
+bool licenseReadIsAuthDead({
+  required bool authDead,
+  required bool hasSnapshot,
+  DateTime? lastAuthFailureAt,
+  DateTime? now,
+}) {
+  if (authDead) return true;
+  if (hasSnapshot) return false;
+  final at = lastAuthFailureAt;
+  if (at == null) return false;
+  return (now ?? DateTime.now()).difference(at) < const Duration(minutes: 5);
+}
+
+/// 2xx 清掉旧的鉴权失败时间，401/403 记下现在，其它状态保留原值。
+DateTime? authFailureStampAfterResponse({
+  required DateTime? previous,
+  required int statusCode,
+  required DateTime now,
+}) {
+  if (statusCode == 401 || statusCode == 403) return now;
+  if (statusCode >= 200 && statusCode < 300) return null;
+  return previous;
+}
+
 /// 密钥串格式（契约 §7.5.3：5×5 分段串；本地只判格式分支 L17(d)，
 /// 格式错误不计任何风控；有效性一律以服务端校验为准）。
 bool isKeyFormatValid(String raw) {

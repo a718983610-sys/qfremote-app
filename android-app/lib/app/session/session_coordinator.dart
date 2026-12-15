@@ -73,6 +73,9 @@ class SessionCoordinator {
 
   bool get isActive => _sessionId != null;
   String? get sessionId => _sessionId;
+
+  /// 快切设备时区分「正在结束的上一台」和「已经开始的下一台」。
+  int _generation = 0;
   SpecQualityTier get tier => _quality?.tier ?? SpecQualityTier.balanced;
   bool get recordingPolicyOff => _recordingPolicyOff;
   bool get relayDegraded => _relayDegraded;
@@ -212,17 +215,31 @@ class SessionCoordinator {
   /// 会话开始（video-ready 后跑）：生成会话 id、IDR join、录像
   /// start、启动画质探针循环。任一步失败都不挡会话本身（IDR／录像／
   /// 探针是增强层，远程桌面在 WebView 内照常进行），只记诊断日志。
+  bool _owns(int generation, String sessionId) =>
+      generation == _generation && _sessionId == sessionId;
+
   Future<SessionBeginResult> beginSession({
     required String nodeId,
     required String deviceName,
     String groupId = '',
     bool lowQuality = false,
   }) async {
-    if (isActive) {
+    if (isActive && _nodeId == nodeId) {
       return SessionBeginResult(
         started: true,
         sessionId: _sessionId,
         recordingPolicyOff: _recordingPolicyOff,
+      );
+    }
+    final generation = ++_generation;
+    if (isActive) {
+      await endSession();
+    }
+    if (generation != _generation) {
+      return const SessionBeginResult(
+        started: false,
+        sessionId: null,
+        recordingPolicyOff: false,
       );
     }
     _ensureTransports();
@@ -277,9 +294,23 @@ class SessionCoordinator {
       final join = await _idr!.sendJoin().timeout(
             const Duration(seconds: 5),
           );
+      if (!_owns(generation, sessionId)) {
+        return const SessionBeginResult(
+          started: false,
+          sessionId: null,
+          recordingPolicyOff: false,
+        );
+      }
       _log('idr-join: ${join.code}');
       if (join.code == 'UNAUTHORIZED') _authDead = true;
     } catch (e) {
+      if (!_owns(generation, sessionId)) {
+        return const SessionBeginResult(
+          started: false,
+          sessionId: null,
+          recordingPolicyOff: false,
+        );
+      }
       _log('idr-join-failed: $e');
     }
 
@@ -294,6 +325,13 @@ class SessionCoordinator {
           )
           .timeout(const Duration(seconds: 5));
       if (!ok) {
+        if (!_owns(generation, sessionId)) {
+          return const SessionBeginResult(
+            started: false,
+            sessionId: null,
+            recordingPolicyOff: false,
+          );
+        }
         _recordingPolicyOff = _recording!.diagnosticLog.any(
           (l) => l.contains('POLICY_OFF'),
         );
@@ -302,7 +340,21 @@ class SessionCoordinator {
         );
       }
     } catch (e) {
+      if (!_owns(generation, sessionId)) {
+        return const SessionBeginResult(
+          started: false,
+          sessionId: null,
+          recordingPolicyOff: false,
+        );
+      }
       _log('recording-start-failed: $e');
+    }
+    if (!_owns(generation, sessionId)) {
+      return const SessionBeginResult(
+        started: false,
+        sessionId: null,
+        recordingPolicyOff: false,
+      );
     }
 
     _scheduleNextQualityTick();
@@ -447,17 +499,22 @@ class SessionCoordinator {
       _gatedRelay = null;
     }
     if (!isActive) return;
+    final generation = _generation;
+    final quality = _quality;
+    final idr = _idr;
+    final recording = _recording;
+    final nodeId = _nodeId;
     _qualityTimer?.cancel();
     _qualityTimer = null;
     final sessionId = _sessionId;
     _sessionId = null;
     try {
-      await _quality?.ackPending();
+      await quality?.ackPending();
     } catch (e) {
       _log('quality-ack-flush-failed: $e');
     }
     try {
-      final ended = await _recording?.end();
+      final ended = await recording?.end();
       if (ended != null) {
         _log(
           'recording-ended: events=${ended.events} bytes=${ended.bytes}',
@@ -466,13 +523,18 @@ class SessionCoordinator {
     } catch (e) {
       _log('recording-end-failed: $e');
     }
+    // 等待录像结束期间，下一台设备可能已经 begin。只拆掉仍属于本次的客户端。
+    if (generation != _generation || !identical(_quality, quality)) return;
     _quality = null;
-    _idr = null;
-    _recording = null;
+    if (identical(_idr, idr)) _idr = null;
+    if (identical(_recording, recording)) _recording = null;
     _recordingPolicyOff = false;
     _relayDegraded = false;
-    _nodeId = null;
-    _groupId = '';
+    if (_nodeId == nodeId) {
+      _nodeId = null;
+      _groupId = '';
+    }
+    if (_sessionId == null || _sessionId == sessionId) _sessionId = null;
     _log('session-ended: $sessionId');
   }
 
