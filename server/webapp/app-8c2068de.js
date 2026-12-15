@@ -7392,15 +7392,22 @@ function apiKeyTimestamp(value) {
 }
 /* 外部 AI 本机助手是否可以声称「可控」。
  * 服务端 selfBindStatus.controllable 已经要求：绑定 ACTIVE、自助 Key
- * 在效、绑定代次一致、设备公钥仍在。页面再要求本机助手探活 ok===true。
- * 缺服务端标志、绑定未确认、或探活没有成功，一律不可声称可控。
- * agentProbe 为 null／失败对象时按助手未就绪，不得省略探活来放行。 */
-function leaControlClaim(serverStatus, agentProbe) {
+ * 在效、绑定代次一致、设备公钥仍在、授权仍有效、未紧急停控。页面再要求
+ * 本机助手探活 ok===true，并且状态账号与当前会话账号一致。
+ * 缺服务端标志、绑定未确认、身份对不上、或探活没有成功，一律不可声称可控。
+ * agentProbe 为 null／失败对象时按助手未就绪，不得省略探活来放行。
+ * sessionUser 传入时必须与状态里的 account_id 相同；不传则只看服务端标志
+ * （供离线抽取函数的旧调用）。 */
+function leaControlClaim(serverStatus, agentProbe, sessionUser) {
   const s = (serverStatus && typeof serverStatus === 'object' && !Array.isArray(serverStatus)) ? serverStatus : {};
   const agentReady = !!(agentProbe && typeof agentProbe === 'object' && agentProbe.ok === true);
+  if (typeof sessionUser === 'string' && (!sessionUser || s.account_id !== sessionUser)) {
+    return { phase: 'identity-mismatch', claimControl: false };
+  }
   if (s.status === 'revoked') return { phase: 'revoked', claimControl: false };
   if (s.status !== 'active') return { phase: 'unlinked', claimControl: false };
   if (s.binding_state !== 'ACTIVE') return { phase: 'binding-unconfirmed', claimControl: false };
+  if (s.identity_confirmed === false) return { phase: 'not-controllable', claimControl: false };
   if (s.controllable !== true) return { phase: 'not-controllable', claimControl: false };
   if (!agentReady) return { phase: 'agent-not-ready', claimControl: false };
   return { phase: 'controllable', claimControl: true };
@@ -8104,9 +8111,11 @@ Views.profile = async function (view, param, seq) {
         await new Promise((r) => setTimeout(r, 1000));
         const st = await api('/api/lea/v1/self-bind/status?device_id=' + encodeURIComponent(info.device_id));
         if (st.json && st.json.ok && st.json.status === 'active') {
+          if (!leaLive()) return;
           let ushNow = null;
           try { ushNow = await window.qfLea.ushStatus(); } catch (e) { ushNow = null; }
-          const claim = leaControlClaim(st.json, ushNow);
+          if (!leaLive()) return;
+          const claim = leaControlClaim(st.json, ushNow, leaOwner);
           toast(claim.claimControl ? '已链接：本机助手可以远程控制这台电脑了。' : ('链接已记录。' + leaControlReason(claim.phase)), claim.claimControl ? 'ok' : 'info');
           leaRender(); return;
         }
@@ -8125,11 +8134,15 @@ Views.profile = async function (view, param, seq) {
     } else toast(apiErrText(rr, '吊销失败，请稍后再试。'), 'err');
     btn.disabled = false;
   };
+  const leaOwner = S.user;
+  const leaGen = S.sessGen;
+  const leaLive = () => leaGen === S.sessGen && S.user === leaOwner && S.auth === 'in' && leaBox && leaBox.isConnected && !stale();
   const leaRender = async () => {
     leaStopPoll();
-    if (!leaBox || !leaBox.isConnected) return;
+    if (!leaLive()) return;
     if (!leaIsDesktop) {
       const kr = await api('/api/lea/v1/keys');
+      if (!leaLive()) return;
       const sb = (kr.json && Array.isArray(kr.json.keys)) ? kr.json.keys.filter((k) => k.self_bind) : [];
       leaBox.innerHTML = `<p class="text-sub fs-13 m-6-0-10">一键链接只在桌面软件里可用：先下载安装桌面助手，登录后在本页点“链接这台电脑”，1 分钟内完成，无需任何手动命令。</p>
         <a class="btn" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">前往官网下载桌面助手</a>
@@ -8139,11 +8152,13 @@ Views.profile = async function (view, param, seq) {
     }
     let info = null;
     try { info = await window.qfLea.deviceInfo(); } catch (e) { info = null; }
+    if (!leaLive()) return;
     if (!info || !info.device_id) {
       leaBox.innerHTML = QFComponents.render('empty-state',{title:'无法读取本机设备信息', sub:'请重启桌面软件后重新打开本页。'});
       return;
     }
     const st = await api('/api/lea/v1/self-bind/status?device_id=' + encodeURIComponent(info.device_id));
+    if (!leaLive()) return;
     if (!st.json || !st.json.ok) {
       leaBox.innerHTML = `<div class="statebox"><b>本机助手服务暂时不可用</b><p>请稍后重新加载本页。</p></div><button class="btn sm" id="pf-lea-retry">重新加载</button>`;
       const rb = $('#pf-lea-retry', leaBox);
@@ -8154,18 +8169,20 @@ Views.profile = async function (view, param, seq) {
     if (s.status === 'active') {
       let ushNow = null;
       try { ushNow = await window.qfLea.ushStatus(); } catch (e) { ushNow = null; }
-      const claim = leaControlClaim(s, ushNow);
+      if (!leaLive()) return;
+      const claim = leaControlClaim(s, ushNow, leaOwner);
       const leaTitle = esc(s.device_name || info.device_name || '本机');
       const leaDetail = claim.claimControl
         ? `本机助手可以远程控制这台电脑 · 到期 ${s.expires_at ? fmtDate(s.expires_at) : '—'} · 到期前 7 天内自动续期`
         : leaControlReason(claim.phase);
-      leaBox.innerHTML = `<div class="row"><span class="tile">${ic('key')}</span><span><b>${claim.claimControl ? '已链接' : '已绑定，当前不可控'}：${leaTitle}</b><small>${leaDetail}</small></span><span class="ops"><button class="btn sm" id="pf-lea-revoke">吊销本机链接</button></span></div>`;
+      leaBox.innerHTML = `<div class="row" data-lea-phase="${esc(claim.phase)}" data-claim-control="${claim.claimControl ? 'true' : 'false'}"><span class="tile">${ic('key')}</span><span><b>${claim.claimControl ? '已链接' : '已绑定，当前不可控'}：${leaTitle}</b><small>${leaDetail}</small></span><span class="ops"><button class="btn sm" id="pf-lea-revoke">吊销本机链接</button></span></div>`;
       const rb = $('#pf-lea-revoke', leaBox);
       if (rb) rb.onclick = () => leaRevoke(rb, s.key_id);
       leaPollTimer = setTimeout(async () => {
-        if (!leaBox.isConnected) return;
+        if (!leaLive()) return;
         try {
           const st2 = await api('/api/lea/v1/self-bind/status?device_id=' + encodeURIComponent(info.device_id));
+          if (!leaLive()) return;
           if (st2.json && st2.json.ok && st2.json.status === 'revoked') {
             try { await window.qfLea.clearCredential(); } catch (e) { /* best-effort */ }
             toast('本机链接已在别处吊销，已清除本机凭据。', 'info');
@@ -8175,11 +8192,12 @@ Views.profile = async function (view, param, seq) {
       }, 5000);
     } else if (s.status === 'revoked') {
       try { await window.qfLea.clearCredential(); } catch (e) { /* best-effort */ }
-      leaBox.innerHTML = `<div class="row"><span class="tile">${ic('key')}</span><span><b>本机链接已吊销</b><small>凭据已清除。重新链接后，本机助手才能远程控制这台电脑。</small></span><span class="ops"><button class="btn sm" id="pf-lea-link">重新链接</button></span></div>`;
+      if (!leaLive()) return;
+      leaBox.innerHTML = `<div class="row" data-lea-phase="revoked" data-claim-control="false"><span class="tile">${ic('key')}</span><span><b>本机链接已吊销</b><small>凭据已清除。重新链接后，本机助手才能远程控制这台电脑。</small></span><span class="ops"><button class="btn sm" id="pf-lea-link">重新链接</button></span></div>`;
       const lb = $('#pf-lea-link', leaBox);
       if (lb) lb.onclick = () => leaLink(lb);
     } else {
-      leaBox.innerHTML = `<div class="row"><span class="tile">${ic('key')}</span><span><b>本机尚未链接</b><small>点一下即可链接：本机助手自动申请 API 密钥并完成绑定，全程约 1 分钟，无需任何手动命令。</small></span><span class="ops"><button class="btn sm" id="pf-lea-link">链接这台电脑</button></span></div>`;
+      leaBox.innerHTML = `<div class="row" data-lea-phase="unlinked" data-claim-control="false"><span class="tile">${ic('key')}</span><span><b>本机尚未链接</b><small>点一下即可链接：本机助手自动申请 API 密钥并完成绑定，全程约 1 分钟，无需任何手动命令。</small></span><span class="ops"><button class="btn sm" id="pf-lea-link">链接这台电脑</button></span></div>`;
       const lb = $('#pf-lea-link', leaBox);
       if (lb) lb.onclick = () => leaLink(lb);
     }

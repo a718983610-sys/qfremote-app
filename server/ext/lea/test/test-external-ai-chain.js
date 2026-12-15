@@ -198,9 +198,77 @@ function clickCount(calls) {
     { status: 'active', binding_state: 'ACTIVE', controllable: false }, agent).phase === 'not-controllable');
   t('P0-01 已吊销不得声称可控', sandbox.leaControlClaim(
     { status: 'revoked', binding_state: 'ACTIVE', controllable: true }, agent).claimControl === false);
-  t('P0-01 页面把可控文案放在判定之后',
-    app.includes('claim.claimControl') && app.includes('当前不可控')
-    && app.indexOf('function leaControlClaim(') < app.indexOf('本机助手可以远程控制这台电脑'));
+  t('P0-01 状态账号与当前会话不一致不得声称可控', sandbox.leaControlClaim(
+    Object.assign({ account_id: 'fixture-user' }, ready), agent, 'fixture-other').phase === 'identity-mismatch'
+    && sandbox.leaControlClaim(Object.assign({ account_id: 'fixture-user' }, ready), agent, 'fixture-other').claimControl === false);
+  t('P0-01 身份未确认不得声称可控', sandbox.leaControlClaim(
+    Object.assign({}, ready, { identity_confirmed: false, account_id: 'fixture-user' }), agent, 'fixture-user').claimControl === false);
+  t('P0-01 页面把可控标记写进渲染属性',
+    app.includes('data-claim-control="${claim.claimControl ? \'true\' : \'false\'}"')
+    && app.includes('data-lea-phase=')
+    && app.indexOf('function leaControlClaim(') < app.indexOf('data-claim-control='));
+}
+function deregisterLinked(core, dk, account, device) {
+  const ts = Math.floor(Date.now() / 1000);
+  const nonce = 'dereg' + crypto.randomBytes(8).toString('hex');
+  const sig = signBytes(core, dk.priv, core.deregisterSigningBytes({
+    account_id: account, device_id: bare(device), nonce, timestamp: ts,
+  }));
+  return core.deregisterDevice({
+    account_id: account, device_id: device, nonce, timestamp: ts, signature: sig,
+  });
+}
+// ---------- 3b. 换账号、解绑再登记、授权撤销、停控：不得留错身份或旧可控 ----------
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-switch-'));
+  const core = makeCore(dir);
+  const linked = linkA(core, 'nonce-switch-001', 'TEST-A');
+  const key = core.findKeyById(linked.done.record.key_id);
+  core.recordBinding(DEV_A, 'fixture-user-b', 'login');
+  const switched = core.getBinding(DEV_A);
+  const oldStatus = core.selfBindStatus(USER, DEV_A);
+  const newStatus = core.selfBindStatus('fixture-user-b', DEV_A);
+  const oldAdmit = core.admit({ key, deviceId: DEV_A, command: 'ui.click' });
+  t('P0-01 换账号不保留上一份设备公钥', switched.account_id === 'fixture-user-b' && !switched.device_pubkey);
+  t('P0-01 换账号后原账号准入失败且不可控', oldAdmit.ok === false && oldStatus.controllable === false && oldStatus.status !== 'active');
+  t('P0-01 新账号没有继承已确认身份', newStatus.identity_confirmed === false && newStatus.controllable === false);
+}
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-dereg-'));
+  const core = makeCore(dir);
+  const linked = linkA(core, 'nonce-dereg-0001', 'TEST-A');
+  const key = core.findKeyById(linked.done.record.key_id);
+  const beforeEpoch = core.getBinding(DEV_A).binding_epoch;
+  const gone = deregisterLinked(core, linked.dk, USER, DEV_A);
+  t('P0-01 解绑删除绑定', gone.ok === true && core.getBinding(DEV_A) === null);
+  core.recordBinding(DEV_A, USER, 'login');
+  const again = core.getBinding(DEV_A);
+  const adm = core.admit({ key, deviceId: DEV_A, command: 'ui.click' });
+  const st = core.selfBindStatus(USER, DEV_A);
+  t('P0-01 解绑后再登记不复活旧代次', again.binding_epoch > beforeEpoch && !again.device_pubkey);
+  t('P0-01 解绑后再登记旧 Key 准入失败且不可控', adm.ok === false && adm.code === 'QFR_BINDING_CHANGED' && st.controllable === false);
+}
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-grant-'));
+  const core = makeCore(dir);
+  const linked = linkA(core, 'nonce-grant-0001', 'TEST-A');
+  const key = core.findKeyById(linked.done.record.key_id);
+  core.revokeGrant(USER, 'owner');
+  const adm = core.admit({ key, deviceId: DEV_A, command: 'ui.click' });
+  const st = core.selfBindStatus(USER, DEV_A);
+  t('P0-01 授权撤销后准入失败', adm.ok === false && adm.code === 'QFR_GRANT_REVOKED');
+  t('P0-01 授权撤销后不得再标可控', st.status === 'active' && st.controllable === false && st.identity_confirmed === true);
+}
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-stop-'));
+  const core = makeCore(dir);
+  const linked = linkA(core, 'nonce-stop-00001', 'TEST-A');
+  const key = core.findKeyById(linked.done.record.key_id);
+  core.recordEmergencyStop({ accountId: USER, deviceId: DEV_A, stopEventId: 'estop-fixture-1', stopSeq: 1 });
+  const adm = core.admit({ key, deviceId: DEV_A, command: 'ui.click' });
+  const st = core.selfBindStatus(USER, DEV_A);
+  t('P0-01 紧急停控后准入失败', adm.ok === false && adm.code === 'QFR_LEA_EMERGENCY_STOPPED');
+  t('P0-01 紧急停控后不得再标可控', st.controllable === false);
 }
 
 // ---------- 4. 执行链：失败不成功、未知不重发、越权与吊销不下发 ----------
@@ -296,7 +364,9 @@ function scriptedChannel(onCommand, online) {
     const r = await call('POST', '/api/lea/v1/execute', headers(gen.key, idem),
       { device_id: DEV_A, command: 'ui.click', params: { target: 'fixture' } });
     const clicks = clickCount(ch.calls);
-    t('P0-03 只有 ACK 时返回 202 且结果未知', r && r.code === 202 && r.obj.status === 'UNKNOWN' && r.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN' && !r.obj.result);
+    const ackJobs = Object.values(core._test.loadJobs().jobs || {});
+    t('P0-03 只有 ACK 时返回 202 且结果未知', r && r.code === 202 && r.obj.ok === false && r.obj.status === 'UNKNOWN' && r.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN' && !r.obj.result
+      && ackJobs.some((j) => j && j.status === 'UNKNOWN' && j.command === 'ui.click'));
     t('P0-05 未知结果不自动再发点击', clicks === 1);
     const again = await call('POST', '/api/lea/v1/execute', headers(gen.key, idem),
       { device_id: DEV_A, command: 'ui.click', params: { target: 'fixture' } });
@@ -333,7 +403,9 @@ function scriptedChannel(onCommand, online) {
     const { call } = routesFor(core, ch);
     const r = await call('POST', '/api/lea/v1/execute', headers(gen.key, 'idem-timeout-1'),
       { device_id: DEV_A, command: 'ui.click', params: {} });
-    t('P0-05 下发超时返回未知且不重发', r && r.code === 202 && r.obj.code === 'QFR_LEA_DISPATCH_TIMEOUT' && clickCount(ch.calls) === 1);
+    const toJobs = Object.values(core._test.loadJobs().jobs || {});
+    t('P0-05 下发超时返回未知且不重发', r && r.code === 202 && r.obj.ok === false && r.obj.code === 'QFR_LEA_DISPATCH_TIMEOUT' && clickCount(ch.calls) === 1
+      && toJobs.some((j) => j && j.status === 'DISPATCH_TIMEOUT'));
   }
   // 点击真正到达替身：替身记录目标与文本，响应里带本次结果，不是旧帧。
   {
@@ -401,6 +473,102 @@ function scriptedChannel(onCommand, online) {
     const r = await call('POST', '/api/lea/v1/execute', headers(linked.done.key, 'idem-next-0001'),
       { device_id: DEV_A, command: 'ui.click', params: {} });
     t('P0-04 绑定代次变化后新动作失效且不下发', r && r.code === 409 && r.obj.code === 'QFR_BINDING_CHANGED' && ch.calls.length === 0);
+  }
+  // 回执只有 ok、或 request_id 属于别的请求：不记成功，不第二次下发。
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-partial-'));
+    const core = makeCore(dir);
+    core.grantMuse(USER, 'owner');
+    core.recordBinding(DEV_A, USER, 'login');
+    const gen = core.generateKey(USER, { device_scope: DEV_A });
+    const ch = scriptedChannel((env) => {
+      if (env && env.command === 'ui.click') return JSON.stringify({ ok: true });
+      return 'ok';
+    }, true);
+    const { call } = routesFor(core, ch);
+    const r = await call('POST', '/api/lea/v1/execute', headers(gen.key, 'idem-partial-01'),
+      { device_id: DEV_A, command: 'ui.click', params: { target: 'fixture' } });
+    const jobs = Object.values(core._test.loadJobs().jobs || {});
+    t('P0-02 不完整回执不返回成功', r && r.code === 202 && r.obj.ok === false && r.obj.status === 'UNKNOWN'
+      && jobs.some((j) => j && j.status === 'UNKNOWN') && !jobs.some((j) => j && j.status === 'SUCCEEDED'));
+    t('P0-02 不完整回执的点击只下发一次', clickCount(ch.calls) === 1);
+  }
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-foreign-'));
+    const core = makeCore(dir);
+    core.grantMuse(USER, 'owner');
+    core.recordBinding(DEV_A, USER, 'login');
+    const gen = core.generateKey(USER, { device_scope: DEV_A });
+    const ch = scriptedChannel((env) => {
+      if (env && env.command === 'ui.click') {
+        return JSON.stringify({ ok: true, code: 'done', request_id: 'other-session-req', result: { confirmed: true } });
+      }
+      return 'ok';
+    }, true);
+    const { call } = routesFor(core, ch);
+    const r = await call('POST', '/api/lea/v1/execute', headers(gen.key, 'idem-foreign-01'),
+      { device_id: DEV_A, command: 'ui.click', params: { target: 'fixture' } });
+    const jobs = Object.values(core._test.loadJobs().jobs || {});
+    t('P0-02 其他请求的回执不得把本次记成成功', r && r.obj.ok === false && r.obj.status === 'UNKNOWN'
+      && jobs.every((j) => !j || j.status !== 'SUCCEEDED') && clickCount(ch.calls) === 1);
+  }
+  // 同一幂等键换到另一台设备：不得回放第一台的成功，也不得对第二台再执行。
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-devswap-'));
+    const core = makeCore(dir);
+    core.grantMuse(USER, 'owner');
+    core.recordBinding(DEV_A, USER, 'login');
+    core.recordBinding(DEV_B, USER, 'login');
+    const gen = core.generateKey(USER, { device_scope: DEV_A });
+    const ch = scriptedChannel((env) => {
+      if (!env) return 'ok';
+      if (env.command === 'ui.click') {
+        return JSON.stringify({ ok: true, code: 'done', request_id: env.request_id, result: { confirmed: true, command: 'ui.click' } });
+      }
+      return JSON.stringify({ ok: true, code: 'done', request_id: env.request_id });
+    }, true);
+    const { call } = routesFor(core, ch);
+    const idem = 'idem-devswap-1';
+    const first = await call('POST', '/api/lea/v1/execute', headers(gen.key, idem),
+      { device_id: DEV_A, command: 'ui.click', params: { target: 'fixture' } });
+    const clicksAfter = clickCount(ch.calls);
+    const second = await call('POST', '/api/lea/v1/execute', headers(gen.key, idem),
+      { device_id: DEV_B, command: 'ui.click', params: { target: 'fixture' } });
+    t('P0-02 换设备后不回放旧成功且不再下发', first && first.code === 200 && first.obj.ok === true
+      && second && second.code === 409 && second.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH' && second.obj.ok !== true
+      && clickCount(ch.calls) === clicksAfter);
+  }
+  // 取消先落地，完成回执后到：任务保持取消，界面不得显示成功。
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-xai-cancel-'));
+    const core = makeCore(dir);
+    core.grantMuse(USER, 'owner');
+    core.recordBinding(DEV_A, USER, 'login');
+    const gen = core.generateKey(USER, { device_scope: DEV_A });
+    let release = null;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const ch = scriptedChannel(async (env) => {
+      if (env && env.command === 'ui.click') {
+        await gate;
+        return JSON.stringify({ ok: true, code: 'done', request_id: env.request_id, result: { confirmed: true } });
+      }
+      return JSON.stringify({ ok: true, code: 'done', request_id: env && env.request_id });
+    }, true);
+    const execApi = routesFor(core, ch);
+    const cancelApi = routesFor(core, ch);
+    const idem = 'idem-cancel-0001';
+    const pending = execApi.call('POST', '/api/lea/v1/execute', headers(gen.key, idem),
+      { device_id: DEV_A, command: 'ui.click', params: { target: 'fixture' } });
+    for (let i = 0; i < 100 && clickCount(ch.calls) < 1; i++) await new Promise((r) => setTimeout(r, 5));
+    const job = Object.values(core._test.loadJobs().jobs || {}).find((j) => j && j.command === 'ui.click');
+    const cancelled = await cancelApi.call('POST', '/api/lea/v1/jobs/' + job.job_id + '/cancel', headers(gen.key, 'idem-cancel-do'), {});
+    release();
+    const finished = await pending;
+    const finalJob = core.getJob(job.job_id);
+    t('P0-02 取消请求本身成功', cancelled && cancelled.obj && cancelled.obj.status === 'CANCELLED');
+    t('P0-02 迟到完成不把已取消改成成功', finalJob && finalJob.status === 'CANCELLED'
+      && finished && finished.obj.ok === false && finished.obj.status === 'CANCELLED');
+    t('P0-02 取消与完成交错时点击只下发一次', clickCount(ch.calls) === 1);
   }
 
   console.log(pass + ' passed, ' + fail + ' failed');

@@ -382,8 +382,11 @@ function createLeaRoutes(core, channel, deps) {
       timeoutMs = body.timeout_ms;
     }
     // FIX1：幂等键绑定不可变请求指纹——键＋指纹共同决定复用。
-    // 请求指纹 = sha256({ command, params, timeout_ms })：任一变即另一请求。
-    const reqFp = crypto.createHash('sha256').update(JSON.stringify({ command, params, timeout_ms: timeoutMs })).digest('hex');
+    // 请求指纹 = sha256({ device_id, command, params, timeout_ms })：换设备、
+    // 换命令、换参数或换超时都是另一请求，不得把旧设备的成功回放成这次的成功。
+    const reqFp = crypto.createHash('sha256').update(JSON.stringify({
+      device_id: bareNodeId(deviceId), command, params, timeout_ms: timeoutMs,
+    })).digest('hex');
     // 幂等：已完成返回缓存结果不重复执行；执行中返回 DUPLICATE_IN_PROGRESS。
     const prev = core.idemLookup(key.account_id, key.key_id, idemKey, core.IDEM_NS.EXEC);
     if (prev && prev.status === 'RUNNING') return fail(res, 409, ERR.DUPLICATE, '同一幂等键的命令正在执行中。');
@@ -454,8 +457,27 @@ function createLeaRoutes(core, channel, deps) {
     } catch (e) { disp = { ok: false, error: e }; }
     const durationMs = Date.now() - t0;
     if (disp.ok) {
+      const currentJob = core.getJob(job.job_id);
+      const dispatchedId = env.request_id;
+      const receiptIds = [dispatchedId, dispatchedId + '-r2'];
+      const foreignReceipt = !!(disp.result && typeof disp.result.request_id === 'string' && disp.result.request_id
+        && receiptIds.indexOf(disp.result.request_id) === -1);
+      const incompleteReceipt = !disp.result || disp.result.ok !== true || disp.result.code !== 'done' || foreignReceipt;
+      // 取消发生在回执落地之前：迟到的完成不得把已取消改成成功。
+      if (currentJob && currentJob.status === 'CANCELLED') {
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, device_id: bareNodeId(deviceId), result: { job_id: job.job_id, status: 'CANCELLED' } }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'cancelled-late', job_id: job.job_id, duration_ms: durationMs }));
+        return sendJson(res, 200, { ok: false, request_id: requestId, job_id: job.job_id, status: 'CANCELLED', msg: '任务已取消，迟到结果不记为成功。' });
+      }
+      // 回执对不上本次请求，或只有 ok 没有终态 code：结果未知，不记成功，不自动再发。
+      if (incompleteReceipt) {
+        core.updateJob(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN });
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, device_id: bareNodeId(deviceId) }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'incomplete-receipt', job_id: job.job_id, error_code: ERR.UNKNOWN, duration_ms: durationMs }));
+        return sendJson(res, 202, { ok: false, async: true, request_id: requestId, job_id: job.job_id, status: 'UNKNOWN', code: ERR.UNKNOWN, msg: '回执不完整或不是本次请求的结果，结果未知，请用 job_id 查询或快照确认，勿直接重试。' });
+      }
       core.updateJob(job.job_id, { status: 'SUCCEEDED', result: disp.result });
-      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'SUCCEEDED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, result: { job_id: job.job_id, result: disp.result } }, core.IDEM_NS.EXEC);
+      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'SUCCEEDED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, device_id: bareNodeId(deviceId), result: { job_id: job.job_id, result: disp.result } }, core.IDEM_NS.EXEC);
       auditCall(Object.assign({}, baseAudit, { result: 'ok', job_id: job.job_id, duration_ms: durationMs }));
       try { core.audit('lea-deliver', Object.assign({}, baseAudit, { job_id: job.job_id, direction: 'reply', duration_ms: durationMs })); } catch (e) {}
       // emergency_stop：设备回 recovered 时，服务端记票据 recovered＋清
@@ -491,12 +513,12 @@ function createLeaRoutes(core, channel, deps) {
     if (disp.accepted) {
       if (disp.asyncExpected) {
         auditCall(Object.assign({}, baseAudit, { result: 'accepted-async', job_id: job.job_id, duration_ms: durationMs }));
-        return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'RUNNING', msg: '命令已接纳，正在异步执行，请用 job_id 查询。' });
+        return sendJson(res, 202, { ok: false, async: true, request_id: requestId, job_id: job.job_id, status: 'RUNNING', msg: '命令已接纳，正在异步执行，请用 job_id 查询。结果尚未产生，不要当成已成功。' });
       }
       core.updateJob(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN });
       core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
       auditCall(Object.assign({}, baseAudit, { result: 'accepted-no-result', job_id: job.job_id, error_code: ERR.UNKNOWN, duration_ms: durationMs }));
-      return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'UNKNOWN', code: ERR.UNKNOWN, msg: '命令已接纳但结果未回传，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试危险操作。' });
+      return sendJson(res, 202, { ok: false, async: true, request_id: requestId, job_id: job.job_id, status: 'UNKNOWN', code: ERR.UNKNOWN, msg: '命令已接纳但结果未回传，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试。' });
     }
     if (disp.timeout) {
       // B1：通道超时（下发 8s 未回包）→ job 记 DISPATCH_TIMEOUT（新态，
@@ -504,7 +526,7 @@ function createLeaRoutes(core, channel, deps) {
       core.updateJob(job.job_id, { status: 'DISPATCH_TIMEOUT', error_code: 'QFR_LEA_DISPATCH_TIMEOUT' });
       core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
       auditCall(Object.assign({}, baseAudit, { result: 'timeout-async', job_id: job.job_id, error_code: 'QFR_LEA_DISPATCH_TIMEOUT', duration_ms: durationMs }));
-      return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'DISPATCH_TIMEOUT', code: 'QFR_LEA_DISPATCH_TIMEOUT', msg: '下发超时，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试危险操作。' });
+      return sendJson(res, 202, { ok: false, async: true, request_id: requestId, job_id: job.job_id, status: 'DISPATCH_TIMEOUT', code: 'QFR_LEA_DISPATCH_TIMEOUT', msg: '下发超时，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试。' });
     }
     // r9：客户端已回包且执行失败（ok:false）时透传其真实 code（如
     // QFR_USH_FAILED），不再一律谎报 bad-client-output；job／幂等记

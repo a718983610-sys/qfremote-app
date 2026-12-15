@@ -2015,12 +2015,23 @@ function createLeaCore(opts) {
     }
     const keyActive = keyStatus(k) === 'active';
     const epochOk = (k.binding_epoch || 0) === (binding.binding_epoch || 0);
+    // 授权撤销不改 Key 的 revoked_at（admit 用 grant_epoch 拒绝）。可控提示
+    // 必须跟准入走：授权不在效、代次对不上、或紧急停控时不得再报可控。
+    // 停控记录读不出来按无法确认，同样不可控。
+    const grant = getGrant(accountId);
+    const grantOk = !!(grant && !grant.revoked_at && grant.scope === 'muse.execute'
+      && (k.grant_epoch || 0) === (grant.grant_epoch || 0));
+    let stopped = true;
+    try {
+      const stop = getEmergencyStop(accountId, deviceId);
+      stopped = !!(stop && stop.stopped);
+    } catch (e) { stopped = true; }
     return { status: keyActive ? 'active' : keyStatus(k),
       device_id: deviceId, account_id: accountId, binding_state: binding.state,
       device_name: k.device_name || binding.device_name || null, platform: k.platform || binding.platform || null,
       key_id: k.key_id, key_prefix: maskKey(k.prefix), expires_at: k.expires_at || null,
       binding_epoch: binding.binding_epoch, last_seen_at: binding.last_seen_at || null,
-      controllable: keyActive && identityConfirmed && epochOk,
+      controllable: keyActive && identityConfirmed && epochOk && grantOk && !stopped,
       identity_confirmed: identityConfirmed };
   }
   // 自助 Key 吊销（无密码二次确认，只限 self_bind Key；控制台 Key 仍走
@@ -2553,7 +2564,18 @@ function createLeaCore(opts) {
     const old = st.bindings[deviceId] || null;
     const oldAccount = old ? old.account_id : null;
     const oldEpoch = old ? old.binding_epoch : 0;
-    let newEpoch = (old && old.account_id === accountId) ? old.binding_epoch : oldEpoch + 1;
+    // 注销删掉绑定后，墓碑仍记着当时的代次。重新登记若从 0 再数到 1，
+    // 会和第一代仍在效的 Key 撞上，admit 把已经解绑的授权放行。新代次
+    // 至少要比墓碑向前一格。
+    let floorEpoch = oldEpoch;
+    if (!old) {
+      try {
+        const tomb = (loadDeregistered().devices || {})[deviceId];
+        if (tomb && Number.isSafeInteger(tomb.binding_epoch) && tomb.binding_epoch > floorEpoch) floorEpoch = tomb.binding_epoch;
+      } catch (e) {}
+    }
+    const sameAccount = !!(old && old.account_id === accountId);
+    let newEpoch = sameAccount ? old.binding_epoch : floorEpoch + 1;
     const clientEpoch = optsBind && optsBind.bindingEpoch;
     if (Number.isSafeInteger(clientEpoch) && clientEpoch > newEpoch) newEpoch = clientEpoch;
     // 身份字段不属于本次换绑的写入面：completeSelfBind 写入的设备公钥
@@ -2561,8 +2583,10 @@ function createLeaCore(opts) {
     // 整对象替换会把它们抹掉。桌面登录成功后的 rebind 走的就是这里：
     // 同账号再绑一次后，续期／注销验签会因公钥丢失报未绑定，而自助
     // 状态仍按 Key 报 active，页面就会把已经失去设备身份的电脑显示成可控。
+    // 只在账号没变时保留。换了账号仍留下一份公钥，会把上一账号确认过的
+    // 设备身份记到新账号头上。
     const kept = {};
-    if (old) {
+    if (sameAccount) {
       if (typeof old.device_pubkey === 'string' && old.device_pubkey) kept.device_pubkey = old.device_pubkey;
       if (typeof old.device_name === 'string' && old.device_name) kept.device_name = old.device_name;
       if (typeof old.platform === 'string' && old.platform) kept.platform = old.platform;
