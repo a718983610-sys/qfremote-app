@@ -19,7 +19,7 @@ function accountSecurityPageHtml() {
     + '<label>新密码（至少 8 位，含字母与数字）</label><input id="cp-new" type="password" autocomplete="new-password" maxlength="64">'
     + '<label>再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
     + '<button id="cp-btn">确认修改</button><div class="msg" id="cp-msg"></div>'
-    + '<p class="note">修改成功后全部登录会话失效，须用新密码重新登录。</p></div>'
+    + '<p class="note">这是登录后的自助改密。只有旧会话确认退出后，才须用新密码重新登录；未确认时不会显示全部已退出。忘记密码不在本页，仍走客服人工重置。</p></div>'
     + '<div class="card"><h2>注销账号</h2><div id="del-state" class="note" role="status">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
     + '<div id="del-form" hidden><label>账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<label>请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
@@ -33,7 +33,7 @@ function accountSecurityPageHtml() {
     + 'function show(id,j){var e=document.getElementById(id);e.textContent=j.msg||(j.ok?"完成":"失败");e.className="msg "+(j.ok?"ok":"err")}'
     + 'document.getElementById("cp-btn").onclick=function(){var b=this;b.disabled=true;'
     + 'post("/license/api/account/change-password",{currentPassword:document.getElementById("cp-old").value,newPassword:document.getElementById("cp-new").value,newPassword2:document.getElementById("cp-new2").value})'
-    + '.then(function(j){show("cp-msg",j);if(j.ok)setTimeout(function(){location.href="/"},1500)}).catch(function(){show("cp-msg",{msg:"网络异常，请稍后再试。"})}).finally(function(){b.disabled=false})};'
+    + '.then(function(j){show("cp-msg",j);if(j.ok && j.code!=="SESSIONS_UNCONFIRMED")setTimeout(function(){location.href="/"},1500)}).catch(function(){show("cp-msg",{msg:"网络异常，请稍后再试。"})}).finally(function(){b.disabled=false})};'
     + `
 (function () {
   var el = function (id) { return document.getElementById(id); };

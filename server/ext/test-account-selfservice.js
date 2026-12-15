@@ -47,7 +47,18 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   ok(invalidated.includes('alice01'), 'sessions invalidated');
   ok(audits.some((a) => a.ev === 'account-change-password' && a.ok), 'audit ok');
   ok(!JSON.stringify(audits).includes('newpass22') && !JSON.stringify(audits).includes('oldpass1'), 'audit has no password');
+  ok(r.ok && r.msg.includes('全部登录会话已失效'), 'confirmed revoke says sessions ended');
+  ok(!r.msg.includes('不能当作全部已退出'), 'confirmed revoke is not the unconfirmed wording');
   users.alice01 = 'newpass22'; // 夹具模拟设密生效
+  const unconfirmed = await svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'thirdpass9', newPassword2: 'thirdpass9', ip: '9.9.9.9' }, {
+    verifyPassword: deps.verifyPassword,
+    hashPassword: deps.hashPassword,
+    setPasswordHash: async () => ({ ok: true }),
+    invalidateSessions: async () => { throw new Error('revoke failed'); }
+  });
+  ok(unconfirmed.ok && unconfirmed.code === 'SESSIONS_UNCONFIRMED', 'unconfirmed revoke still changes password');
+  ok(!unconfirmed.msg.includes('全部登录会话已失效'), 'unconfirmed revoke does not claim all sessions ended');
+  ok(audits.some((a) => a.ev === 'account-change-password' && a.ok && a.sessionsInvalidated === false), 'unconfirmed audit does not claim sessions ended');
   // 改密：通道缺失 fail-closed
   r = await svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'another33', newPassword2: 'another33', ip: '1.2.3.4' }, { verifyPassword: deps.verifyPassword });
   ok(!r.ok && r.code === 'SETPASS_UNAVAILABLE', 'missing setpass fail-closed');
@@ -113,6 +124,8 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   // ---- 网页入口 ----
   const html = accountSecurityPageHtml();
   ok(html.includes('修改密码') && html.includes('注销账号') && html.includes('撤销注销申请'), 'page entries');
+  ok(html.includes('这是登录后的自助改密') && html.includes('仍走客服人工重置'), 'logged-in change is separate from forgot-password');
+  ok(html.includes('SESSIONS_UNCONFIRMED'), 'page keeps the unconfirmed warning on screen');
   ok(html.includes('/license/api/account/change-password') && html.includes('/license/api/account/delete-request') && html.includes('/license/api/account/delete-cancel'), 'page api wiring');
   ok(!html.includes('localStorage'), 'page stores no password');
 

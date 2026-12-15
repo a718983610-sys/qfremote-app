@@ -146,7 +146,16 @@ function createAccountSelfService(opts) {
     if (typeof deps.invalidateSessions === 'function') {
       try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
     }
-    audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: !!sessions && !sessions.error });
+    const sessionsConfirmed = !!(sessions && !sessions.error && sessions.ok !== false);
+    audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsConfirmed });
+    if (!sessionsConfirmed) {
+      return {
+        ok: true,
+        code: 'SESSIONS_UNCONFIRMED',
+        msg: '密码已修改。旧登录会话尚未确认全部退出，这次不能当作全部已退出。',
+        sessions
+      };
+    }
     return { ok: true, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
   }
 
