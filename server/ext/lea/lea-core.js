@@ -1983,13 +1983,22 @@ function createLeaCore(opts) {
     return { ok: true, record: keyPublicView(target) };
   }
   // 自助绑定状态（SPA 轮询；不含任何凭据）。
+  // controllable 只在四项同时成立时为 true：绑定 ACTIVE、自助 Key 在效、
+  // Key 的 binding_epoch 与当前绑定一致、设备公钥仍在（身份已确认）。
+  // 缺任何一项都不得从 status==='active' 推断成可控——Key 记录可以仍是
+  // active，同时准入已经因代次变化拒绝，或公钥已被换绑抹掉。
+  function selfBindIdentityConfirmed(binding) {
+    return !!(binding && binding.state === 'ACTIVE'
+      && typeof binding.device_pubkey === 'string' && binding.device_pubkey.length > 0);
+  }
   function selfBindStatus(accountId, deviceId) {
     accountId = String(accountId || '');
     deviceId = bareNodeId(String(deviceId || ''));
     const binding = getBinding(deviceId);
     if (!binding || binding.account_id !== accountId) {
-      return { status: 'none', device_id: deviceId, account_id: accountId, binding_state: binding ? binding.state : 'UNBOUND' };
+      return { status: 'none', device_id: deviceId, account_id: accountId, binding_state: binding ? binding.state : 'UNBOUND', controllable: false, identity_confirmed: false };
     }
+    const identityConfirmed = selfBindIdentityConfirmed(binding);
     const all = loadKeys().keys
       .filter((k) => k && k.account_id === accountId && k.self_bind && bareNodeId(k.device_scope || '') === deviceId)
       .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
@@ -2001,13 +2010,18 @@ function createLeaCore(opts) {
     if (!k) {
       return { status: 'pending', device_id: deviceId, account_id: accountId, binding_state: binding.state,
         device_name: binding.device_name || null, platform: binding.platform || null,
-        binding_epoch: binding.binding_epoch, last_seen_at: binding.last_seen_at || null };
+        binding_epoch: binding.binding_epoch, last_seen_at: binding.last_seen_at || null,
+        controllable: false, identity_confirmed: identityConfirmed };
     }
-    return { status: keyStatus(k) === 'active' ? 'active' : keyStatus(k),
+    const keyActive = keyStatus(k) === 'active';
+    const epochOk = (k.binding_epoch || 0) === (binding.binding_epoch || 0);
+    return { status: keyActive ? 'active' : keyStatus(k),
       device_id: deviceId, account_id: accountId, binding_state: binding.state,
       device_name: k.device_name || binding.device_name || null, platform: k.platform || binding.platform || null,
       key_id: k.key_id, key_prefix: maskKey(k.prefix), expires_at: k.expires_at || null,
-      binding_epoch: binding.binding_epoch, last_seen_at: binding.last_seen_at || null };
+      binding_epoch: binding.binding_epoch, last_seen_at: binding.last_seen_at || null,
+      controllable: keyActive && identityConfirmed && epochOk,
+      identity_confirmed: identityConfirmed };
   }
   // 自助 Key 吊销（无密码二次确认，只限 self_bind Key；控制台 Key 仍走
   // 原密码路径）。调用方须是控制台会话（路由层验），且 Key 归属该账号。
@@ -2542,10 +2556,22 @@ function createLeaCore(opts) {
     let newEpoch = (old && old.account_id === accountId) ? old.binding_epoch : oldEpoch + 1;
     const clientEpoch = optsBind && optsBind.bindingEpoch;
     if (Number.isSafeInteger(clientEpoch) && clientEpoch > newEpoch) newEpoch = clientEpoch;
-    st.bindings[deviceId] = {
+    // 身份字段不属于本次换绑的写入面：completeSelfBind 写入的设备公钥
+    // （TOFU）、设备名、平台，以及 touchDeviceSeen 写入的最后在线。
+    // 整对象替换会把它们抹掉。桌面登录成功后的 rebind 走的就是这里：
+    // 同账号再绑一次后，续期／注销验签会因公钥丢失报未绑定，而自助
+    // 状态仍按 Key 报 active，页面就会把已经失去设备身份的电脑显示成可控。
+    const kept = {};
+    if (old) {
+      if (typeof old.device_pubkey === 'string' && old.device_pubkey) kept.device_pubkey = old.device_pubkey;
+      if (typeof old.device_name === 'string' && old.device_name) kept.device_name = old.device_name;
+      if (typeof old.platform === 'string' && old.platform) kept.platform = old.platform;
+      if (Number.isSafeInteger(old.last_seen_at)) kept.last_seen_at = old.last_seen_at;
+    }
+    st.bindings[deviceId] = Object.assign({
       device_id: deviceId, account_id: accountId, binding_epoch: newEpoch,
       state: 'ACTIVE', updated_at: now(), trigger: trigger || 'login',
-    };
+    }, kept);
     saveBindings(st);
     // 重新绑定即复活：清掉该设备的注销墓碑（旧公钥不得再用于验签；
     // 在效绑定优先于墓碑，此处清掉只为不留过期墓碑）。

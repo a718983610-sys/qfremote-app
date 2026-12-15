@@ -7390,6 +7390,26 @@ function apiKeyTimestamp(value) {
   return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000
     ? fmtDate(value) : '时间未确认';
 }
+/* 外部 AI 本机助手是否可以声称「可控」。
+ * 服务端 selfBindStatus.controllable 已经要求：绑定 ACTIVE、自助 Key
+ * 在效、绑定代次一致、设备公钥仍在。页面再要求本机助手探活 ok===true。
+ * 缺服务端标志、绑定未确认、或探活没有成功，一律不可声称可控。
+ * agentProbe 为 null／失败对象时按助手未就绪，不得省略探活来放行。 */
+function leaControlClaim(serverStatus, agentProbe) {
+  const s = (serverStatus && typeof serverStatus === 'object' && !Array.isArray(serverStatus)) ? serverStatus : {};
+  const agentReady = !!(agentProbe && typeof agentProbe === 'object' && agentProbe.ok === true);
+  if (s.status === 'revoked') return { phase: 'revoked', claimControl: false };
+  if (s.status !== 'active') return { phase: 'unlinked', claimControl: false };
+  if (s.binding_state !== 'ACTIVE') return { phase: 'binding-unconfirmed', claimControl: false };
+  if (s.controllable !== true) return { phase: 'not-controllable', claimControl: false };
+  if (!agentReady) return { phase: 'agent-not-ready', claimControl: false };
+  return { phase: 'controllable', claimControl: true };
+}
+function leaControlReason(phase) {
+  if (phase === 'agent-not-ready') return '本机助手未运行，当前不可控。请重启桌面软件后再试。';
+  if (phase === 'binding-unconfirmed') return '绑定尚未确认，当前不可控。';
+  return '设备身份未确认或绑定代次已变，当前不可控。';
+}
 Views.apikeys = async function (view) {
   const owner = S.user, generation = S.sessGen;
   const prior = $('#akBody', view);
@@ -8083,7 +8103,13 @@ Views.profile = async function (view, param, seq) {
       for (let i = 0; i < 10; i++) {
         await new Promise((r) => setTimeout(r, 1000));
         const st = await api('/api/lea/v1/self-bind/status?device_id=' + encodeURIComponent(info.device_id));
-        if (st.json && st.json.ok && st.json.status === 'active') { toast('已链接：本机助手可以远程控制这台电脑了。', 'ok'); leaRender(); return; }
+        if (st.json && st.json.ok && st.json.status === 'active') {
+          let ushNow = null;
+          try { ushNow = await window.qfLea.ushStatus(); } catch (e) { ushNow = null; }
+          const claim = leaControlClaim(st.json, ushNow);
+          toast(claim.claimControl ? '已链接：本机助手可以远程控制这台电脑了。' : ('链接已记录。' + leaControlReason(claim.phase)), claim.claimControl ? 'ok' : 'info');
+          leaRender(); return;
+        }
         if (st.json && st.json.ok && st.json.status === 'revoked') break;
       }
       toast('链接已提交，正在确认，请稍后刷新本页查看。', 'info'); leaRender();
@@ -8126,7 +8152,14 @@ Views.profile = async function (view, param, seq) {
     }
     const s = st.json;
     if (s.status === 'active') {
-      leaBox.innerHTML = `<div class="row"><span class="tile">${ic('key')}</span><span><b>已链接：${esc(s.device_name || info.device_name || '本机')}</b><small>本机助手可以远程控制这台电脑 · 到期 ${s.expires_at ? fmtDate(s.expires_at) : '—'} · 到期前 7 天内自动续期</small></span><span class="ops"><button class="btn sm" id="pf-lea-revoke">吊销本机链接</button></span></div>`;
+      let ushNow = null;
+      try { ushNow = await window.qfLea.ushStatus(); } catch (e) { ushNow = null; }
+      const claim = leaControlClaim(s, ushNow);
+      const leaTitle = esc(s.device_name || info.device_name || '本机');
+      const leaDetail = claim.claimControl
+        ? `本机助手可以远程控制这台电脑 · 到期 ${s.expires_at ? fmtDate(s.expires_at) : '—'} · 到期前 7 天内自动续期`
+        : leaControlReason(claim.phase);
+      leaBox.innerHTML = `<div class="row"><span class="tile">${ic('key')}</span><span><b>${claim.claimControl ? '已链接' : '已绑定，当前不可控'}：${leaTitle}</b><small>${leaDetail}</small></span><span class="ops"><button class="btn sm" id="pf-lea-revoke">吊销本机链接</button></span></div>`;
       const rb = $('#pf-lea-revoke', leaBox);
       if (rb) rb.onclick = () => leaRevoke(rb, s.key_id);
       leaPollTimer = setTimeout(async () => {
