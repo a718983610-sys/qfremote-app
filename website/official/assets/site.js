@@ -1,5 +1,5 @@
 (()=>{ "use strict";
-const menu=document.getElementById('mobile-menu'),toggle=document.getElementById('menu-toggle'),main=document.getElementById('main'),toast=document.getElementById('toast');let toastTimer;const mobile=matchMedia('(max-width:920px)');
+const menu=document.getElementById('mobile-menu'),toggle=document.getElementById('menu-toggle'),main=document.getElementById('main');const mobile=matchMedia('(max-width:920px)');
 function menuSet(on,focus=false){
   if(!menu||!toggle)return;
   menu.hidden=!on;
@@ -36,9 +36,68 @@ if(toggle&&menu){
   if(mobile.addEventListener)mobile.addEventListener('change',resizeMenu);
   else if(mobile.addListener)mobile.addListener(resizeMenu);
 }
-function notify(t){if(!toast)return;toast.textContent=t;toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.hidden=true},3300)}
-function fallbackCopy(text){const input=document.createElement('textarea');input.value=text;input.setAttribute('readonly','');input.style.position='fixed';input.style.left='-9999px';document.body.append(input);input.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}input.remove();return ok;}
-document.addEventListener('click',async e=>{const btn=e.target.closest('[data-copy]');if(!btn)return;const value=btn.dataset.copy;btn.disabled=true;let ok=false;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);ok=true;}else ok=fallbackCopy(value);}catch(e){ok=fallbackCopy(value)}finally{btn.disabled=false;btn.focus({preventScroll:true});notify(ok?'已复制完整 SHA-256':'复制失败，请手动选择校验码复制。');}});
+// Copy only a published checksum from the same visible download card.
+function fallbackCopy(text){
+  const prior=document.activeElement;
+  const input=document.createElement('textarea');
+  input.value=text;
+  input.readOnly=true;
+  input.style.cssText='position:fixed;opacity:0;pointer-events:none;inset:0 auto auto 0';
+  document.body.append(input);
+  let copied=false;
+  try{
+    input.focus({preventScroll:true});
+    input.select();
+    copied=document.execCommand('copy')===true;
+  }catch(_){}
+  finally{
+    const restore=document.activeElement===input;
+    input.remove();
+    if(restore&&prior?.isConnected)prior.focus({preventScroll:true});
+  }
+  return copied;
+}
+const copyButtons=[...document.querySelectorAll('[data-copy]')];
+let copyBusy=false;
+for(const button of copyButtons){
+  const card=button.closest('details');
+  const status=card?.querySelector('[data-copy-status]');
+  const code=card?.querySelector('.sha-value');
+  if(!status||!code)continue;
+  button.hidden=false;
+  button.addEventListener('click',async ()=>{
+    if(copyBusy)return;
+    const visible=code.textContent.trim(),expected=button.dataset.copy;
+    const valid=/^[0-9a-f]{64}$/i;
+    if(!valid.test(visible)||!valid.test(expected)||visible.toLowerCase()!==expected.toLowerCase()){
+      status.textContent='校验码未确认，请勿使用这条校验码。';
+      return;
+    }
+    copyBusy=true;
+    for(const control of copyButtons)control.setAttribute('aria-disabled','true');
+    status.textContent='正在等待复制确认…';
+    const slow=setTimeout(()=>{
+      if(status.isConnected)status.textContent='尚未确认复制，可手动选择校验码。';
+    },8000);
+    let copied=false;
+    try{
+      if(window.isSecureContext&&typeof navigator.clipboard?.writeText==='function'){
+        await navigator.clipboard.writeText(visible);
+        copied=true;
+      }else{
+        // Only try the legacy command during the original user gesture. An
+        // asynchronous rejection cannot safely restore that gesture or focus.
+        copied=fallbackCopy(visible);
+      }
+    }catch(_){}
+    finally{
+      clearTimeout(slow);
+      copyBusy=false;
+      for(const control of copyButtons)control.removeAttribute('aria-disabled');
+      if(status.isConnected)status.textContent=copied?'已复制完整 SHA-256。':'未能复制，请手动选择校验码。';
+    }
+  });
+}
 document.querySelector('.skip')?.addEventListener('click',e=>{e.preventDefault();main.focus();main.scrollIntoView({block:'start'});});
 const search=document.getElementById('faq-search');
 const titles={home:'QFRemote 远程控制软件 | 官方网站',features:'产品功能 | QFRemote',pricing:'价格套餐 | QFRemote',download:'下载中心 | QFRemote',changelog:'更新日志 | QFRemote',help:'帮助中心 | QFRemote'};

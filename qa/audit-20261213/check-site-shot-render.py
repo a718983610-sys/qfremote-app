@@ -90,32 +90,40 @@ def verify_install_guides(page):
 
 
 def verify_copy(page):
-    # No system clipboard access. Verify the value passed to the browser and
-    # both user-visible outcomes, including a failed legacy fallback.
+    # No system clipboard access. The visible control name is the package
+    # aria-label. Receipts stay on that card. A rejected modern clipboard
+    # must not fall back to execCommand or move focus.
     release = json.loads(RELEASE.read_text(encoding="utf-8"))
-    for platform, entry in (("windows", release), ("android", release["android"])):
+    for platform, entry, accessible in (
+        ("windows", release, "复制 Windows 安装包 SHA-256"),
+        ("android", release["android"], "复制 Android 安装包 SHA-256"),
+    ):
         card = page.locator("#" + platform)
-        button = card.get_by_role("button", name="复制 SHA-256")
+        button = card.get_by_role("button", name=accessible, exact=True)
+        expect(button).to_be_visible()
         expect(card.locator(".sha-value")).to_have_text(entry["sha256"])
+        status = card.locator("[data-copy-status]")
         for succeeds in (True, False):
             page.evaluate("""ok => {
                 window.copied = [];
+                window.legacyCopies = 0;
                 Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
                     writeText: async value => {
                         window.copied.push(value);
                         if (!ok) throw Error("test: unavailable");
                     }
                 }});
-                document.execCommand = () => false;
+                document.execCommand = () => { window.legacyCopies++; return false; };
             }""", succeeds)
             button.click()
-            toast = page.locator("#toast")
-            expect(toast).to_be_visible()
-            expect(toast).to_have_text("已复制完整 SHA-256" if succeeds else "复制失败，请手动选择校验码复制。")
+            expect(status).to_have_text("已复制完整 SHA-256。" if succeeds else "未能复制，请手动选择校验码。")
+            expect(page.locator("#toast")).to_be_hidden()
             expect(button).to_be_enabled()
             expect(button).to_be_focused()
             if page.evaluate("window.copied") != [entry["sha256"]]:
                 raise ValueError(f"{platform}: wrong SHA-256 sent to clipboard stub")
+            if page.evaluate("window.legacyCopies") != 0:
+                raise ValueError(f"{platform}: async clipboard result fell back to execCommand")
 
 
 def verify_layout(executable):
