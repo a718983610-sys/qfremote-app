@@ -253,3 +253,20 @@ test('a timestamp rollback does not count as a fresh 20s window', () => {
   assert.equal(ingested.decision.decision, null);
   refused(q, T + 19999 + 20000, 'NO_HEALTH_WINDOW');
 });
+
+test('five healthy samples inside a few seconds do not upgrade early', () => {
+  const q = createQualitySession();
+  for (const dt of [0, 200, 400, 600, 800]) observe(q, measured, T + dt);
+  refused(q, T + 800, 'NO_HEALTH_WINDOW');
+  refused(q, T + 3000, 'NO_HEALTH_WINDOW');
+});
+
+test('a bad sample inside a short burst blocks upgrade and leaves no receipt', () => {
+  const q = createQualitySession();
+  observe(q, measured, T);
+  observe(q, measured, T + 200);
+  observe(q, { ...measured, lossPct: 5 }, T + 400);
+  observe(q, measured, T + 600);
+  observe(q, measured, T + 800);
+  refused(q, T + 800, 'NOT_HEALTHY');
+});
