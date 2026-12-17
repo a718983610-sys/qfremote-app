@@ -1,4 +1,5 @@
 import SwiftUI
+import AppleClientServices
 
 enum AppSection: String, CaseIterable, Hashable, Identifiable {
     case signIn, devices, remote, files, membership, settings, workspace, assistant
@@ -117,7 +118,7 @@ struct SectionScreen: View {
         }
         .navigationTitle(section.title)
         .onAppear {
-            if section == .remote && dependencies == nil {
+            if section == .remote && ProductSessionContract.bundled.permitsLegacyRemoteFlow && dependencies == nil {
                 dependencies = LiveRemoteAssembly()
             }
         }

@@ -47,15 +47,20 @@ class VersionContract(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(self.root)
 
-    def measure_fixture(self, ver, build, expect):
+    def measure_fixture(self, ver, build, expect, *, product_required=False, product_marker=None):
         package = self.root / 'metadata-fixture.ipa'
         out = self.root / 'result'
         p = dict(CFBundleSupportedPlatforms=['iPhoneOS'], CFBundleExecutable='FixtureMarker', UIDeviceFamily=[1,2],
                  CFBundleShortVersionString=ver, CFBundleVersion=build, MinimumOSVersion='16.0')
+        if product_marker is not None:
+            p['QFRProductSessionContract'] = product_marker
         with zipfile.ZipFile(package,'w') as z:
             z.writestr('Payload/F.app/Info.plist',plistlib.dumps(p,fmt=plistlib.FMT_BINARY))
             z.writestr('Payload/F.app/FixtureMarker', b'INERT-FIXTURE-NOT-EXECUTABLE')
-        result = subprocess.run([sys.executable, str(ROOT/'AppleApp/Distribution/measure_unsigned_ipa.py'), str(package), str(out), 'synthetic-test-only'],cwd=self.root, capture_output=True)
+        args = [sys.executable, str(ROOT/'AppleApp/Distribution/measure_unsigned_ipa.py'), str(package), str(out), 'synthetic-test-only']
+        if product_required:
+            args.append('--require-product-session-v1')
+        result = subprocess.run(args, cwd=self.root, capture_output=True)
         self.assertEqual(result.returncode == 0, expect, result.stderr.decode())
         self.assertEqual(out.exists(),expect)
         if expect:
@@ -63,9 +68,20 @@ class VersionContract(unittest.TestCase):
             self.assertEqual((data['version'],data['buildNumber']), (ver,build))
             self.assertFalse(data['published'])
             self.assertEqual(data['altStoreDeviceRecognition'],'NOT_RUN')
+            if product_required:
+                self.assertEqual(data['sessionContract'], 'qfr.product-session.v1')
+                self.assertEqual(data['productGateway'], 'NOT_IMPLEMENTED')
+            else:
+                self.assertEqual(data['classification'], 'UNSIGNED_VALIDATION_CANDIDATE')
 
     def test_actual_measurement_entry_correct(self):
         self.measure_fixture(*version_pair(ROOT), True)
+
+    def test_product_ipa_requires_actual_embedded_marker(self):
+        for invalid in (None, 'qfr.legacy.mesh.v1', 'qfr.product-session.v2', '$(QFR_PRODUCT_SESSION_CONTRACT)'):
+            with self.subTest(marker=invalid):
+                self.measure_fixture(*version_pair(ROOT), False, product_required=True, product_marker=invalid)
+        self.measure_fixture(*version_pair(ROOT), True, product_required=True, product_marker='qfr.product-session.v1')
 
     def test_actual_measurement_entry_old_preview(self):
         self.measure_fixture(version_pair(ROOT)[0], '1', False)

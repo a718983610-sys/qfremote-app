@@ -8,7 +8,23 @@ struct RemotePanel: View {
     @State private var inputMode = "触控"
     @EnvironmentObject private var account: AccountPresentation
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        let contract = ProductSessionContract.bundled
+        if contract.permitsLegacyRemoteFlow {
+            legacyPreview
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("远程会话").font(.headline).accessibilityAddTraits(.isHeader)
+                Text(contract == .productSessionV1
+                     ? "当前构建的远程会话服务尚未接入，不会改用旧连接。"
+                     : "无法确认远程会话配置，本次不会连接设备。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var legacyPreview: some View {
         let phase = RemotePresentationPhase(core: assembly?.session.state ?? .idle)
         VStack(alignment: .leading, spacing: 14) {
             HStack {
