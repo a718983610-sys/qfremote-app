@@ -26,7 +26,7 @@ struct RemotePanel: View {
 
     private var legacyPreview: some View {
         let phase = RemotePresentationPhase(core: assembly?.session.state ?? .idle)
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(label(phase)).font(.headline)
                 Spacer()
