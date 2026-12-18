@@ -41,6 +41,19 @@ jobs:
           npx electron-builder --win --dir --x64
           ls dist/win-unpacked | head
           file dist/win-unpacked/QFRemote.exe
+      - name: Verify candidate renderer bytes in the ASAR
+        working-directory: windows
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { extractFile } = require('@electron/asar');
+          const file = 'product-desktop.js';
+          const packed = extractFile('dist/win-unpacked/resources/app.asar', file);
+          if (!packed.equals(fs.readFileSync(file))) {
+            throw new Error('Packaged product-desktop.js differs from candidate source');
+          }
+          console.log('Packaged product-desktop.js matches candidate source');
+          NODE
       - name: Fetch nsis7z plugin (electron-builder nsis resources)
         run: |
           mkdir -p /tmp/plugins /tmp/nsis-res

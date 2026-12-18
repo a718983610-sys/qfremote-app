@@ -55,7 +55,17 @@
     if(actions.includes('key'))ctr.append(input);
     add('发送文字','key',async()=>{const text=input.value;if(!text)return;const r=await run('key',{text});if(r?.state==='applied'&&input.value===text)input.value='';});
     add('复制电脑文本','copy',()=>run('copy'));add('粘贴到电脑','paste',()=>run('paste'));
-    ctr.append(feedback);canvas.after(ctr);canvas.tabIndex=0;
+    ctr.append(feedback);canvas.after(ctr);
+    if(actions.includes('key'))canvas.tabIndex=0;
+    const initialTouch=canvas.style.touchAction;
+    let start=null,previous=null,timer=null;
+    const clear=()=>{clearTimeout(timer);previous=null;timer=null;};
+    const releasePointer=()=>{
+      const id=start?.id;
+      start=null;clear();
+      if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+      canvas.style.touchAction=initialTouch;
+    };
     // Main-process availability is authoritative; only contract the mounted scope.
     let refreshing=false;
     const refreshScope=async()=>{
@@ -71,7 +81,12 @@
       actions=remaining;
       showScope(actions);
       for(const {action,button} of buttons.values())if(!actions.includes(action))button.remove();
-      if(!actions.includes('key')){input.value='';input.blur();input.remove();}
+      if(!actions.includes('tap'))releasePointer();
+      if(!actions.includes('key')){
+        input.value='';input.blur();input.remove();
+        if(document.activeElement===canvas)canvas.blur();
+        canvas.removeAttribute('tabindex');
+      }
     };
     const scopeWatch=setInterval(refreshScope,250);
     // Atomic key strokes only: no global hook, no held-key lifecycle in this slice.
@@ -80,14 +95,11 @@
       const modifiers=['Shift','Alt','Control'].filter(k=>e.getModifierState(k));
       e.preventDefault();void run('key',{code:e.code,modifiers});
     },opts);
-    let start=null,previous=null,timer=null;
-    const clear=()=>{clearTimeout(timer);previous=null;timer=null;};
     const move=(action,e,delta)=>{
       const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
       const x=Math.min(1,Math.max(0,(e.x-r.left)/r.width)),y=Math.min(1,Math.max(0,(e.y-r.top)/r.height));
       void run(action,delta===undefined?{x,y}:{x,y,delta});
     };
-    const initialTouch=canvas.style.touchAction;
     if(actions.includes('tap'))canvas.style.touchAction='none';
     canvas.addEventListener('pointerdown',e=>{
       if(!e.isPrimary){start=null;clear();return;}
@@ -106,7 +118,7 @@
       previous=end;timer=setTimeout(()=>{clear();move('tap',end);},350);
     },opts);
     canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
-    disposeTouch=()=>{clearInterval(scopeWatch);clear();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');canvas.style.touchAction=initialTouch;ctr.remove();};
+    disposeTouch=()=>{clearInterval(scopeWatch);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();};
   }
   function blocked() {
     reset();

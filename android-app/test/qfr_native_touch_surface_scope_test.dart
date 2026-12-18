@@ -1,0 +1,110 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfremote/app/session/qf_native_touch5.dart';
+import 'package:qfremote/ui/product_native_page.dart';
+
+final class ScopePort implements QfrTouchPort {
+  ScopePort(this.permissions);
+  final Set<String> permissions;
+  int delivered = 0;
+
+  @override
+  bool permits(String permission, QfrTouchScope scope) =>
+      permissions.contains(permission);
+
+  @override
+  Future<String> begin(QfrTouchAction action, QfrTouchScope scope) async {
+    delivered++;
+    throw StateError('No operation should be sent by this test');
+  }
+
+  @override
+  Future<QfrTouchReceipt> finish(
+    String id,
+    QfrTouchAction action,
+    QfrTouchScope scope,
+    Map<String, Object> payload,
+  ) async => throw StateError('Unexpected operation');
+}
+
+void main() {
+  Future<void> mount(WidgetTester tester, ScopePort port) async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xff202020), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(24, 16);
+    addTearDown(image.dispose);
+    addTearDown(picture.dispose);
+    final gate = QfrTouchGate(
+      (
+        account: Object(),
+        generation: 1,
+        device: 'fixture',
+        binding: 1,
+        access: 1,
+        session: 'lab',
+      ),
+      port,
+      () => true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 240,
+              child: QfrNativeTouchSurface(image: image, gate: gate),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('clipboard-only view contracts the two scopes independently', (
+    tester,
+  ) async {
+    final p = ScopePort({'clipboard:read-host', 'clipboard:write-host'});
+    await mount(tester, p);
+    expect(find.text('复制电脑文本'), findsOneWidget);
+    expect(find.text('粘贴到电脑'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    p.permissions.remove('clipboard:read-host');
+    await tester.pump(const Duration(milliseconds: 251));
+    expect(find.text('复制电脑文本'), findsNothing);
+    expect(find.text('粘贴到电脑'), findsOneWidget);
+    p.permissions.add('clipboard:read-host');
+    p.permissions.remove('clipboard:write-host');
+    await tester.pump(const Duration(milliseconds: 251));
+    expect(find.text('复制电脑文本'), findsNothing);
+    expect(find.text('粘贴到电脑'), findsNothing);
+    expect(p.delivered, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('input expiry retires gestures and the local input field', (
+    tester,
+  ) async {
+    final p = ScopePort({'input', 'clipboard:write-host'});
+    await mount(tester, p);
+    GestureDetector gesture() => tester.widget<GestureDetector>(
+      find.byWidgetPredicate(
+        (w) => w is GestureDetector && w.child is RawImage,
+      ),
+    );
+    expect(gesture().onVerticalDragStart, isNotNull);
+    await tester.enterText(find.byType(TextField), 'fixture-local');
+    p.permissions.remove('input');
+    await tester.pump(const Duration(milliseconds: 251));
+    expect(gesture().onTapUp, isNull);
+    expect(gesture().onDoubleTapDown, isNull);
+    expect(gesture().onLongPressStart, isNull);
+    expect(gesture().onVerticalDragStart, isNull);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('粘贴到电脑'), findsOneWidget);
+    expect(p.delivered, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

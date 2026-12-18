@@ -551,7 +551,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             if (login != null && _front && _binding.sameLiveLogin(login)) ...[
               if (image != null)
                 if (_touch case final touch?)
-                  _TouchSurface(
+                  QfrNativeTouchSurface(
                     key: ObjectKey(touch),
                     image: image,
                     gate: touch,
@@ -594,50 +594,70 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   }
 }
 
-final class _TouchSurface extends StatefulWidget {
-  const _TouchSurface({super.key, required this.image, required this.gate});
+final class QfrNativeTouchSurface extends StatefulWidget {
+  const QfrNativeTouchSurface({super.key, required this.image, required this.gate});
   final ui.Image image;
   final QfrTouchGate gate;
 
   @override
-  State<_TouchSurface> createState() => _TouchSurfaceState();
+  State<QfrNativeTouchSurface> createState() => _TouchSurfaceState();
 }
 
-final class _TouchSurfaceState extends State<_TouchSurface> {
+final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   final _focus = FocusNode();
   final _text = TextEditingController();
   Offset? _tap2;
   Offset? _scrollFrom;
   double _scroll = 0;
   String? _feedback;
-  Timer? _inputWatch;
-  late bool _inputVisible;
+  Timer? _scopeWatch;
+  late Set<QfrTouchAction> _visibleActions;
+
+  bool _has(QfrTouchAction action) =>
+      _visibleActions.contains(action) && widget.gate.available(action);
 
   @override
   void initState() {
     super.initState();
-    _inputVisible = widget.gate.available(QfrTouchAction.key);
-    if (_inputVisible) {
-      _inputWatch = Timer.periodic(const Duration(milliseconds: 250), (_) {
-        _checkInput();
+    _visibleActions = QfrTouchAction.values.where(widget.gate.available).toSet();
+    if (_visibleActions.isNotEmpty) {
+      _scopeWatch = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        _syncPermissions();
       });
     }
   }
 
+  void _syncPermissions() {
+    final retained = _visibleActions.where(widget.gate.available).toSet();
+    if (retained.length == _visibleActions.length) return;
+    if (!retained.contains(QfrTouchAction.key)) {
+      _focus.unfocus();
+      _text.clear();
+    }
+    if (!retained.contains(QfrTouchAction.doubleTap)) _tap2 = null;
+    if (!retained.contains(QfrTouchAction.scroll)) {
+      _scroll = 0;
+      _scrollFrom = null;
+    }
+    if (retained.isEmpty) {
+      _scopeWatch?.cancel();
+      _scopeWatch = null;
+    }
+    setState(() {
+      _visibleActions = retained;
+      _feedback = null;
+    });
+  }
+
   bool _checkInput() {
-    if (!_inputVisible) return false;
-    if (widget.gate.available(QfrTouchAction.key)) return true;
-    _inputWatch?.cancel();
-    _inputWatch = null;
-    _focus.unfocus();
-    _text.clear();
-    setState(() => _inputVisible = false);
+    if (_has(QfrTouchAction.key)) return true;
+    _syncPermissions();
     return false;
   }
 
   @override
   void dispose() {
-    _inputWatch?.cancel();
+    _scopeWatch?.cancel();
     _focus.dispose();
     _text.dispose();
     super.dispose();
@@ -648,8 +668,9 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
     Map<String, Object> payload,
   ) async {
     if (action == QfrTouchAction.key && !_checkInput()) return;
+    if (!_has(action)) return;
     final receipt = await widget.gate.send(action, payload);
-    if (!mounted || !widget.gate.available(action)) return;
+    if (!mounted || !_has(action)) return;
     setState(() => _feedback = receipt == null ? '宿主未确认' : '宿主已确认');
     if (receipt?.editable == true &&
         action == QfrTouchAction.tap &&
@@ -659,7 +680,7 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
   }
 
   Future<void> _clipboard(QfrTouchAction action) async {
-    if (!widget.gate.available(action)) return;
+    if (!_has(action)) return;
     try {
       if (action == QfrTouchAction.paste) {
         final data = await Clipboard.getData(Clipboard.kTextPlain);
@@ -669,10 +690,12 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
         return;
       }
       final result = await widget.gate.send(action, const {});
-      if (!mounted || !widget.gate.available(action)) return;
+      if (!mounted || !_has(action)) return;
       if (result?.text case final text?) {
         await Clipboard.setData(ClipboardData(text: text));
-        if (mounted) setState(() => _feedback = '宿主已确认，文本已复制');
+        if (mounted && _has(action)) {
+          setState(() => _feedback = '宿主已确认，文本已复制');
+        }
       } else {
         setState(() => _feedback = '宿主未确认');
       }
@@ -683,7 +706,7 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final canInput = _inputVisible && widget.gate.available(QfrTouchAction.key);
+    final canInput = _has(QfrTouchAction.key);
     return Column(
       children: [
         AspectRatio(
@@ -696,13 +719,15 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
               };
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTapUp: !widget.gate.available(QfrTouchAction.tap)
+                onTapUp: !_has(QfrTouchAction.tap)
                     ? null
                     : (d) => unawaited(
                         _action(QfrTouchAction.tap, position(d.localPosition)),
                       ),
-                onDoubleTapDown: (d) => _tap2 = d.localPosition,
-                onDoubleTap: !widget.gate.available(QfrTouchAction.doubleTap)
+                onDoubleTapDown: !_has(QfrTouchAction.doubleTap)
+                    ? null
+                    : (d) => _tap2 = d.localPosition,
+                onDoubleTap: !_has(QfrTouchAction.doubleTap)
                     ? null
                     : () {
                         final tap = _tap2;
@@ -713,8 +738,10 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
                           );
                         }
                       },
-                onDoubleTapCancel: () => _tap2 = null,
-                onLongPressStart: !widget.gate.available(QfrTouchAction.right)
+                onDoubleTapCancel: !_has(QfrTouchAction.doubleTap)
+                    ? null
+                    : () => _tap2 = null,
+                onLongPressStart: !_has(QfrTouchAction.right)
                     ? null
                     : (d) => unawaited(
                         _action(
@@ -723,24 +750,24 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
                         ),
                       ),
                 onVerticalDragStart:
-                    !widget.gate.available(QfrTouchAction.scroll)
+                    !_has(QfrTouchAction.scroll)
                     ? null
                     : (d) {
                         _scroll = 0;
                         _scrollFrom = d.localPosition;
                       },
                 onVerticalDragUpdate:
-                    !widget.gate.available(QfrTouchAction.scroll)
+                    !_has(QfrTouchAction.scroll)
                     ? null
                     : (d) => _scroll += d.delta.dy,
                 onVerticalDragCancel:
-                    !widget.gate.available(QfrTouchAction.scroll)
+                    !_has(QfrTouchAction.scroll)
                     ? null
                     : () {
                         _scroll = 0;
                         _scrollFrom = null;
                       },
-                onVerticalDragEnd: !widget.gate.available(QfrTouchAction.scroll)
+                onVerticalDragEnd: !_has(QfrTouchAction.scroll)
                     ? null
                     : (_) {
                         final from = _scrollFrom;
@@ -790,12 +817,12 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
                 },
                 child: const Text('发送文字'),
               ),
-            if (widget.gate.available(QfrTouchAction.copy))
+            if (_has(QfrTouchAction.copy))
               TextButton(
                 onPressed: () => unawaited(_clipboard(QfrTouchAction.copy)),
                 child: const Text('复制电脑文本'),
               ),
-            if (widget.gate.available(QfrTouchAction.paste))
+            if (_has(QfrTouchAction.paste))
               TextButton(
                 onPressed: () => unawaited(_clipboard(QfrTouchAction.paste)),
                 child: const Text('粘贴到电脑'),

@@ -481,6 +481,7 @@ extension EnvironmentValues {
                 if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
                     if let gate = model.control {
                         NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
+                            .id(ObjectIdentifier(gate))
                             .id(picture.binding.attempt)
                     } else {
                         NativeReadOnlyImage(picture:picture, presented:model.onSurface)
@@ -590,6 +591,20 @@ extension EnvironmentValues {
 }
 
 
+private struct NativeTouchScopePresentation: Equatable {
+    private(set) var key = true
+    private(set) var copy = true
+    private(set) var paste = true
+
+    var hasVisibleScope: Bool { key || copy || paste }
+
+    mutating func narrow(key: Bool, copy: Bool, paste: Bool) {
+        self.key = self.key && key
+        self.copy = self.copy && copy
+        self.paste = self.paste && paste
+    }
+}
+
 @MainActor private struct NativeTouchSurface: View {
     let picture: NativeReadOnlyViewModel.Picture
     let presented: (ProductViewForeground.FrameID, UInt64) -> Void
@@ -599,13 +614,13 @@ extension EnvironmentValues {
     @State private var task: Task<Void,Never>?
     @State private var timeoutTask: Task<Void,Never>?
     @FocusState private var keyboard: Bool
-    @State private var typingRetired = false
+    @State private var scopes = NativeTouchScopePresentation()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             NativeReadOnlyImage(picture:picture, presented:presented, touch:send)
                 .frame(minHeight:160).accessibilityLabel("远程电脑画面")
-            if !typingRetired && gate.permits(.key) {
+            if scopes.key && gate.permits(.key) {
                 Button("手动键盘") { if refreshTypingPermission() { keyboard = true } }
                 TextField("输入要发往电脑的文字", text:$text)
                     .focused($keyboard)
@@ -617,8 +632,8 @@ extension EnvironmentValues {
                         if !value.isEmpty { send(.key,.init(text:value)) }
                     }
             }
-            if gate.permits(.copy) { Button("从电脑复制") { send(.copy,.init()) } }
-            if gate.permits(.paste) {
+            if scopes.copy && gate.permits(.copy) { Button("从电脑复制") { send(.copy,.init()) } }
+            if scopes.paste && gate.permits(.paste) {
                 Button("粘贴到电脑") {
                     guard gate.permits(.paste), let value = UIPasteboard.general.string else { return }
                     send(.paste,.init(text:value))
@@ -627,7 +642,7 @@ extension EnvironmentValues {
             Text(status).font(.caption)
         }
         .task(id: ObjectIdentifier(gate)) { @MainActor in
-            while !Task.isCancelled && refreshTypingPermission() {
+            while !Task.isCancelled && refreshScopes() {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             }
         }
@@ -637,12 +652,21 @@ extension EnvironmentValues {
         }
     }
 
+    @discardableResult
+    private func refreshScopes() -> Bool {
+        var updated = scopes
+        updated.narrow(key: gate.permits(.key), copy: gate.permits(.copy), paste: gate.permits(.paste))
+        if updated != scopes { scopes = updated }
+        if !updated.key {
+            keyboard = false
+            if !text.isEmpty { text = "" }
+        }
+        return updated.hasVisibleScope
+    }
+
     private func refreshTypingPermission() -> Bool {
-        if !typingRetired && gate.permits(.key) { return true }
-        typingRetired = true
-        keyboard = false
-        if !text.isEmpty { text = "" }
-        return false
+        refreshScopes()
+        return scopes.key && gate.permits(.key)
     }
 
     private func send(_ action: NativeTouchAction, _ payload: NativeTouchPayload) {

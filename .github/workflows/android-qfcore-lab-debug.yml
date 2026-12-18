@@ -35,7 +35,7 @@ jobs:
           test ! -f android-app/android/key.properties
           cd android-app
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart
           printf '\nqfr-qfcore-lab=true\n' >> android/gradle.properties
           flutter build apk --debug --dart-define=QFR_SESSION_ENGINE=qfr.product-session.v1
           apk=build/app/outputs/flutter-apk/app-debug.apk
@@ -88,7 +88,7 @@ jobs:
           echo "SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
           cd android-app
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart
       - name: Assemble QFCore candidate with the ordinary package identity
         working-directory: android-app/android
         run: |

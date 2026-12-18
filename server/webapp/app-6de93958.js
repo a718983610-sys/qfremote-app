@@ -252,10 +252,9 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const feedback=document.createElement('span');feedback.setAttribute('role','status');
   const abort=new AbortController(), opts={signal:abort.signal};
   const report=(ok)=>{if(alive())feedback.textContent=ok?words('宿主已确认','Confirmed by host'):words('未确认操作','Operation not confirmed');};
-  let field=null,keyboard=null,send=null,keyWatch=null;
+  let field=null,keyboard=null,send=null;
   const keyAllowed=()=>{try{return alive()&&touch.available('key');}catch{return false;}};
   const dropKey=()=>{
-    if(keyWatch!==null){clearInterval(keyWatch);keyWatch=null;}
     if(field){field.value='';field.remove();field=null;}
     keyboard?.remove();send?.remove();keyboard=send=null;
   };
@@ -276,10 +275,16 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       if(!field||!checkKey())return;
       if(r&&field.value===text)field.value='';report(!!r);
     },opts);
-    // The port can stop permitting input on expiry even without a user gesture.
-    keyWatch=setInterval(checkKey,250);
   }
-  copy.disabled=!touch.available('copy');paste.disabled=!touch.available('paste');
+  const clipboardAllowed=action=>{try{return alive()&&touch.available(action);}catch{return false;}};
+  const syncPermissions=()=>{
+    if(field)checkKey();
+    copy.disabled=!clipboardAllowed('copy');
+    paste.disabled=!clipboardAllowed('paste');
+  };
+  syncPermissions();
+  // Expiry can change each scope independently, even without a user gesture.
+  const permissionWatch=setInterval(syncPermissions,250);
   controls.append(copy,paste,feedback);canvas.after(controls);
   copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(true);}catch{report(false);}},opts);
   paste.addEventListener('click',async()=>{try{if(!touch.available('paste'))return;const text=await navigator.clipboard.readText();if(text.length<=65536)report(!!await touch.perform('paste',{text}));}catch{report(false);}},opts);
@@ -312,7 +317,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   },opts);
   canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
-  return ()=>{clear();abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
+  return ()=>{clear();clearInterval(permissionWatch);abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
 }
 
 function renderProductDirectory(view, seq, resolveTouchPort = null) {
