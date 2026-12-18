@@ -2280,10 +2280,71 @@ function notifyOwnerOrderResult(order, out, actor, decision, now) {
 }
 
 // ---------- 路由 ----------
-const server = http.createServer(async (req, res) => {
+// Isolated product assembly point. No implicit authority, environment-driven
+// plugin loading, legacy SSO fallback or dependency on the P29 gateway.
+function createExtServer(productConfig, nativeConfig, touchReceiptPorts) {
+  let product = null, nativeProduct = null;
+  try {
+    const { createProductGateway } = require('../product-session/gateway.cjs');
+    product = createProductGateway(productConfig, hash => Object.hasOwn(sessions, hash) ? sessions[hash] : null);
+  } catch (_) { /* the reserved namespace remains unavailable */ }
+  // A separate composition input, never created from browser auth, config
+  // requests, environment, or the existing product gateway.
+  if (nativeConfig !== undefined) {
+    try {
+      const { createProductNativeGateway } = require('../product-session/native-gateway.cjs');
+      nativeProduct = createProductNativeGateway(nativeConfig);
+    } catch (_) { /* native namespace stays unavailable */ }
+  }
+  const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct));
+  // Optional in-process receipt composition only; no HTTP route or input sender.
+  // The default launcher passes no ports and remains view-only.
+  if (typeof touchReceiptPorts?.permits === 'function' &&
+      typeof touchReceiptPorts?.isTrusted === 'function') {
+    const { createReceiptMatcher } = require('../product-session/touch5-receipt.cjs');
+    const { randomUUID } = require('node:crypto');
+    const { performance } = require('node:perf_hooks');
+    const now = () => Math.floor(performance.timeOrigin + performance.now());
+    const policy = Object.freeze({ permits: touchReceiptPorts.permits, isTrusted: touchReceiptPorts.isTrusted });
+    Object.defineProperty(server, 'beginTouchReceipt', { value: intent => {
+      const id = randomUUID();
+      const pending = createReceiptMatcher({
+        account: intent?.account, device: intent?.device, session: intent?.session,
+        revision: intent?.revision, action: intent?.action, id, deadline: now() + 4000
+      }, policy);
+      return Object.freeze({ id, consume: receipt => pending(receipt, now()) });
+    } });
+  }
+  if (touchReceiptPorts?.sessionAuthority && touchReceiptPorts?.hostInput) {
+    const { createTouchSessionBroker } = require('../product-session/touch5-session.cjs');
+    const createTouchSession = createTouchSessionBroker({
+      authority: touchReceiptPorts.sessionAuthority, host: touchReceiptPorts.hostInput
+    });
+    if (createTouchSession) Object.defineProperty(server, 'createTouchSession', { value: createTouchSession });
+  }
+  return server;
+}
+const server = createExtServer();
+
+async function dispatchExt(req, res, product, nativeProduct) {
   try {
     const u = new URL(req.url, 'http://localhost');
     const p = u.pathname;
+
+    // Reserved separately, before the browser gateway or legacy resolver.
+    if (p === '/license/api/qfcore/native' || p.startsWith('/license/api/qfcore/native/')) {
+      res.setHeader('Cache-Control','no-store, private');
+      if (p !== '/license/api/qfcore/native/v1') return sendJson(res,404,{ok:false,code:'NOT_FOUND'});
+      if (!nativeProduct) return sendJson(res,503,{ok:false,code:'NATIVE_AUTHORITY_UNAVAILABLE'});
+      return await nativeProduct.handle(req,res);
+    }
+
+    // Reserve this namespace BEFORE resolveAuth, version recording and Mesh.
+    if (p === '/license/api/qfcore' || p.startsWith('/license/api/qfcore/') ||
+        /^\/license\/api\/qfcore(?:[\/?#\\]|%|$)/.test(req.url)) {
+      if (!product) return sendJson(res, 503, { ok: false, code: 'QFCORE_UNAVAILABLE' });
+      return await product.handle(req, res);
+    }
 
     if (req.method === 'GET' && p === '/health') return sendJson(res, 200, { ok: true });
 
@@ -4516,7 +4577,7 @@ const server = http.createServer(async (req, res) => {
     log({ ev: 'handler-error', err: String(e && e.message) });
     try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e2) {}
   }
-});
+}
 
 // 封禁保留期清除任务（16:53 裁决）：B9/永封封禁满 1 年、无在审申诉 → 数据清除
 // （mcdb ban 删除动作仅在此清除路径使用）并回写台账。每 6 小时扫一次。
@@ -4574,4 +4635,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned, forceLogoutFeedback };
+module.exports = { createExtServer, buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned, forceLogoutFeedback };

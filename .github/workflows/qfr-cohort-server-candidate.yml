@@ -1,0 +1,46 @@
+name: QFRemote cohort server candidate
+on:
+  push:
+    branches: [ci/laojiang-qfr-server-cohort-20261218]
+permissions:
+  contents: read
+jobs:
+  server:
+    if: ${{ github.repository == 'a718983610-sys/qfremote-app' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24'
+      - name: Verify isolated composition and authorization boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -i PATH="$PATH" HOME="$(mktemp -d)" QFEXT_NO_LISTEN=1 \
+            node --test server/product-session/*.test.cjs server/ext/touch5-composition.test.cjs
+      - name: Package the scoped source overlay, not a deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p candidate/stage
+          git archive HEAD server/product-session server/ext/server.js server/ext/touch5-composition.test.cjs | tar -xf - -C candidate/stage
+          git rev-parse HEAD > candidate/stage/COMMIT.txt
+          git rev-parse HEAD^{tree} > candidate/stage/TREE.txt
+          cd candidate/stage
+          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > ../MANIFEST.sha256
+          cp ../MANIFEST.sha256 .
+          sha256sum -c MANIFEST.sha256
+          zip -q -r ../QFRemote-Server-3.0.0-source-overlay.zip .
+          cd ..
+          sha256sum QFRemote-Server-3.0.0-source-overlay.zip > ARCHIVE.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: server-source-overlay-${{ github.sha }}
+          path: |
+            candidate/QFRemote-Server-3.0.0-source-overlay.zip
+            candidate/ARCHIVE.sha256
+          if-no-files-found: error

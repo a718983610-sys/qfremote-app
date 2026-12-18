@@ -1,7 +1,7 @@
 name: QFRemote cohort Web read-only candidate
 on:
   push:
-    branches: [ci/laojiang-qfr-cohort-20261218]
+    branches: [ci/laojiang-qfr-server-cohort-20261218]
 permissions:
   contents: read
 jobs:
