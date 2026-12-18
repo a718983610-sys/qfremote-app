@@ -247,18 +247,40 @@ function qfWatchTouchRevocation(port,binding,retire) {
 
 function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const controls=document.createElement('div');
-  const field=document.createElement('input');
-  field.type='text';field.autocomplete='off';field.setAttribute('aria-label',words('远端文字输入','Remote text input'));
   const make=(zh,en)=>{const b=document.createElement('button');b.type='button';b.textContent=words(zh,en);return b;};
-  const keyboard=make('键盘','Keyboard'),send=make('发送','Send'),copy=make('复制电脑文本','Copy from computer'),paste=make('粘贴到电脑','Paste to computer');
+  const copy=make('复制电脑文本','Copy from computer'),paste=make('粘贴到电脑','Paste to computer');
   const feedback=document.createElement('span');feedback.setAttribute('role','status');
-  controls.append(keyboard,field,send,copy,paste,feedback);canvas.after(controls);
   const abort=new AbortController(), opts={signal:abort.signal};
   const report=(ok)=>{if(alive())feedback.textContent=ok?words('宿主已确认','Confirmed by host'):words('未确认操作','Operation not confirmed');};
-  const keyboardOn=()=>{if(touch.available('key'))field.focus();};
-  keyboard.disabled=send.disabled=!touch.available('key');copy.disabled=!touch.available('copy');paste.disabled=!touch.available('paste');
-  keyboard.addEventListener('click',keyboardOn,opts);
-  send.addEventListener('click',async()=>{const text=field.value;if(text.length>65536)return;const r=await touch.perform('key',{text});if(r&&field.value===text)field.value='';report(!!r);},opts);
+  let field=null,keyboard=null,send=null,keyWatch=null;
+  const keyAllowed=()=>{try{return alive()&&touch.available('key');}catch{return false;}};
+  const dropKey=()=>{
+    if(keyWatch!==null){clearInterval(keyWatch);keyWatch=null;}
+    if(field){field.value='';field.remove();field=null;}
+    keyboard?.remove();send?.remove();keyboard=send=null;
+  };
+  const checkKey=()=>{if(keyAllowed())return true;dropKey();return false;};
+  const keyboardOn=()=>{if(field&&checkKey())field.focus();};
+  if(keyAllowed()){
+    field=document.createElement('input');
+    field.type='text';field.autocomplete='off';field.setAttribute('aria-label',words('远端文字输入','Remote text input'));
+    keyboard=make('键盘','Keyboard');send=make('发送','Send');
+    controls.append(keyboard,field,send);
+    keyboard.addEventListener('click',keyboardOn,opts);
+    field.addEventListener('focus',checkKey,opts);
+    field.addEventListener('beforeinput',event=>{if(!checkKey())event.preventDefault();},opts);
+    send.addEventListener('click',async()=>{
+      if(!field||!checkKey())return;
+      const text=field.value;if(text.length>65536)return;
+      const r=await touch.perform('key',{text});
+      if(!field||!checkKey())return;
+      if(r&&field.value===text)field.value='';report(!!r);
+    },opts);
+    // The port can stop permitting input on expiry even without a user gesture.
+    keyWatch=setInterval(checkKey,250);
+  }
+  copy.disabled=!touch.available('copy');paste.disabled=!touch.available('paste');
+  controls.append(copy,paste,feedback);canvas.after(controls);
   copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(true);}catch{report(false);}},opts);
   paste.addEventListener('click',async()=>{try{if(!touch.available('paste'))return;const text=await navigator.clipboard.readText();if(text.length<=65536)report(!!await touch.perform('paste',{text}));}catch{report(false);}},opts);
   let start=null,last=null,timer=null;
@@ -290,7 +312,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   },opts);
   canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
-  return ()=>{clear();abort.abort();canvas.style.touchAction=touchAction;field.value='';controls.remove();};
+  return ()=>{clear();abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
 }
 
 function renderProductDirectory(view, seq, resolveTouchPort = null) {

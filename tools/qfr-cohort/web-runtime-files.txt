@@ -1,6 +1,6 @@
 ASSETS.json
 app-325d9e0c.css
-app-5060bb2d.js
+app-c53b466d.js
 assets/avatar-placeholder.svg
 assets/pay-alipay-18.png
 assets/pay-alipay-2.png
