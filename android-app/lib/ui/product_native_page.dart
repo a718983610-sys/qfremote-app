@@ -27,9 +27,38 @@ final class QfrNativeProductPage extends StatelessWidget {
       darkTheme: QfTheme.dark(),
       debugShowCheckedModeBanner: false,
       // No route/deep-link table, Navigator, platform WebView or JS handlers.
-      builder: (context, _) =>
-          _ProductSurface(key: ObjectKey(binding), binding: binding),
+      // EditableText requires an Overlay for the IME and selection UI.
+      // Preserve the fixed product root: this does not add navigation routes.
+      builder: (context, _) => _ProductOverlay(
+        key: ObjectKey(binding),
+        binding: binding,
+      ),
     );
+  }
+}
+
+final class _ProductOverlay extends StatefulWidget {
+  const _ProductOverlay({super.key, required this.binding});
+
+  final QfrNativeProductBinding binding;
+
+  @override
+  State<_ProductOverlay> createState() => _ProductOverlayState();
+}
+
+final class _ProductOverlayState extends State<_ProductOverlay> {
+  late final _entry = OverlayEntry(
+    builder: (context) => _ProductSurface(binding: widget.binding),
+  );
+
+  @override
+  Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
+
+  @override
+  void dispose() {
+    _entry.remove();
+    _entry.dispose();
+    super.dispose();
   }
 }
 
