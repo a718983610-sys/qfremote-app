@@ -98,9 +98,12 @@ android {
 // Flutter 3.47.8 uses this same project property in FlutterPlugin.kt.
 // Only debug can display the local unavailable screen. Neither release nor
 // unsigned is a channel for shipping a disconnected product candidate.
-val sessionPackagingAllowed = SessionEnginePolicy.permitsPackaging(
-    providers.gradleProperty("dart-defines").orNull
-)
+val sessionDefines = providers.gradleProperty("dart-defines").orNull
+val sessionPackagingAllowed = SessionEnginePolicy.permitsPackaging(sessionDefines)
+val qfrIdentityCandidate = providers.gradleProperty("qfr-qfcore-identity-candidate").orNull == "true"
+if (qfrIdentityCandidate && (keystorePropertiesFile.exists() || qfrQfcoreLab)) {
+    throw GradleException("QFCore identity candidate requires an isolated unsigned build.")
+}
 
 androidComponents {
     beforeVariants(selector().all()) { v ->
@@ -109,7 +112,14 @@ androidComponents {
             v.enable = false
         } else {
             val declared = android.buildTypes.getByName(type)
-            v.enable = v.enable && (type == "debug" || sessionPackagingAllowed) &&
+            val allowedVariant = if (qfrIdentityCandidate) {
+                SessionEnginePolicy.permitsIdentityCandidate(
+                    sessionDefines, true, keystorePropertiesFile.exists(), qfrQfcoreLab, type
+                )
+            } else {
+                type == "debug" || sessionPackagingAllowed
+            }
+            v.enable = v.enable && allowedVariant &&
                 AppArtifactPolicy.enabled(
                     v.name, type, v.productFlavors.isNotEmpty(), declared.isDebuggable,
                     declared.signingConfig?.name, releaseSigningComplete)
