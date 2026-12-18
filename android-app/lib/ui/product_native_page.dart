@@ -1,0 +1,735 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app/session/qf_native_product_contract.dart';
+import '../app/session/qf_native_touch5.dart';
+import 'product_session_unavailable.dart';
+import 'theme.dart';
+
+/// Actual native Android product page. It loads no HTML, iframe or WebView.
+final class QfrNativeProductPage extends StatelessWidget {
+  const QfrNativeProductPage({super.key, required this.binding});
+
+  final QfrNativeProductBinding binding;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!binding.configured) {
+      return const ProductSessionUnavailable(product: true);
+    }
+    return MaterialApp(
+      title: 'QFRemote',
+      theme: QfTheme.light(),
+      darkTheme: QfTheme.dark(),
+      debugShowCheckedModeBanner: false,
+      // No route/deep-link table, Navigator, platform WebView or JS handlers.
+      builder: (context, _) =>
+          _ProductSurface(key: ObjectKey(binding), binding: binding),
+    );
+  }
+}
+
+final class _ProductSurface extends StatefulWidget {
+  const _ProductSurface({super.key, required this.binding});
+  final QfrNativeProductBinding binding;
+
+  @override
+  State<_ProductSurface> createState() => _ProductSurfaceState();
+}
+
+final class _ProductSurfaceState extends State<_ProductSurface>
+    with WidgetsBindingObserver {
+  final _clock = Stopwatch()..start();
+  final _spentProofs = HashSet<Object>.identity();
+  final _retiredAccounts = Expando<bool>();
+  bool _front = false;
+  bool _checking = true;
+  bool _paired = false;
+  bool _auth = false;
+  bool _disposed = false;
+  int _authEpoch = 0;
+  int _pageEpoch = 0;
+  String? _status;
+  QfrNativeLogin? _login;
+  QfrNativeLogin? _pendingLogin;
+  List<QfrNativeDevice> _devices = const [];
+  String? _nextAfter;
+  bool _loadingPage = false;
+  Timer? _authExpiry;
+
+  QfrNativeOpen? _view;
+  QfrNativeLease? _lease;
+  StreamSubscription<ui.Image?>? _frames;
+  Timer? _watchdog;
+  ui.Image? _image;
+  Duration? _firstAt;
+  QfrTouchGate? _touch;
+  ({QfrNativeOpen open, Object proof, Duration firstAt})? _park;
+
+  QfrNativeProductBinding get _binding => widget.binding;
+  QfrNativeProductPort get _port => _binding.port;
+  bool get _live => mounted && !_disposed;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    _front = binding.lifecycleState == AppLifecycleState.resumed;
+    binding.addObserver(this);
+    unawaited(_probe());
+  }
+
+  void _refresh() {
+    if (_live) setState(() {});
+  }
+
+  Future<void> _probe() async {
+    try {
+      final challenge = _binding.challenge();
+      final marker = await _port
+          .probe(challenge)
+          .timeout(const Duration(seconds: 8));
+      if (!_live) return;
+      _paired = _binding.acceptsMarker(challenge, marker);
+    } catch (_) {
+      _paired = false;
+    }
+    _checking = false;
+    _refresh();
+  }
+
+  bool _currentAuth(int epoch) =>
+      _live && _front && _paired && _auth && _authEpoch == epoch;
+
+  void _retire(QfrNativeLogin login) {
+    if (_retiredAccounts[login] == true) return;
+    _retiredAccounts[login] = true;
+    try {
+      _port.logout(login);
+    } catch (_) {
+      // Local authority remains gone. Native port owns server invalidation.
+    }
+  }
+
+  Future<void> _signIn() async {
+    if (!_front || !_paired || _auth || _login != null) return;
+    final epoch = ++_authEpoch;
+    _auth = true;
+    _status = null;
+    _refresh();
+    QfrNativeLogin? receipt;
+    try {
+      final challenge = _binding.challenge();
+      receipt = await _port
+          .freshLogin(challenge)
+          .then((login) {
+            // Even a non-cooperative late TLS/native response is retired locally.
+            if (!_currentAuth(epoch)) _retire(login);
+            return login;
+          })
+          .timeout(const Duration(seconds: 30));
+      if (!_currentAuth(epoch)) return;
+      _pendingLogin = receipt;
+      if (receipt.nonce != challenge.nonce ||
+          !_binding.sameLiveLogin(receipt)) {
+        throw const FormatException('Unconfirmed fresh login');
+      }
+
+      final query = _binding.challenge();
+      final directory = await _port
+          .directory(query, receipt)
+          .timeout(const Duration(seconds: 8));
+      if (!_currentAuth(epoch)) return;
+      _checkPage(directory, query, receipt);
+      _pendingLogin = null;
+      _login = receipt;
+      _devices = List.unmodifiable(directory.devices);
+      _nextAfter = directory.nextAfter;
+      _authExpiry = Timer(
+        receipt.expiresAt.difference(DateTime.now()),
+        _logout,
+      );
+    } catch (_) {
+      if (receipt != null) _retire(receipt);
+      if (_currentAuth(epoch)) {
+        _pendingLogin = null;
+        _status = '新登录未获确认';
+      }
+    } finally {
+      if (_currentAuth(epoch)) {
+        _auth = false;
+        _refresh();
+      }
+    }
+  }
+
+  void _checkPage(
+    QfrNativeDirectory page,
+    QfrNativeChallenge request,
+    QfrNativeLogin login, {
+    String? after,
+  }) {
+    if (!identical(page.login, login) ||
+        page.nonce != request.nonce ||
+        !_binding.sameLiveLogin(login) ||
+        page.devices.length > 32) {
+      throw const FormatException('Directory scope mismatch');
+    }
+    String? cursor = after;
+    for (final device in page.devices) {
+      if (!device.valid ||
+          (cursor != null && device.id.compareTo(cursor) <= 0)) {
+        throw const FormatException('Directory cursor mismatch');
+      }
+      cursor = device.id;
+    }
+    if (page.nextAfter != null &&
+        (page.devices.isEmpty || page.nextAfter != cursor)) {
+      throw const FormatException('Unsafe next directory cursor');
+    }
+  }
+
+  Future<void> _nextPage() async {
+    final after = _nextAfter;
+    final login = _login;
+    if (after == null ||
+        login == null ||
+        _loadingPage ||
+        !_front ||
+        _view != null) {
+      return;
+    }
+    final pageEpoch = ++_pageEpoch;
+    _loadingPage = true;
+    _refresh();
+    bool currentPage() =>
+        _live && _front && _pageEpoch == pageEpoch && identical(_login, login);
+    try {
+      final challenge = _binding.challenge();
+      final next = await _port
+          .directory(challenge, login, after: after)
+          .timeout(const Duration(seconds: 8));
+      if (!currentPage() || _nextAfter != after) return;
+      _checkPage(next, challenge, login, after: after);
+      _devices = List.unmodifiable([..._devices, ...next.devices]);
+      _nextAfter = next.nextAfter;
+    } catch (_) {
+      if (currentPage()) _logout();
+    } finally {
+      if (currentPage()) {
+        _loadingPage = false;
+        _refresh();
+      }
+    }
+  }
+
+  bool _mayView(QfrNativeOpen attempt) =>
+      _live &&
+      _front &&
+      identical(_view, attempt) &&
+      identical(_login, attempt.login) &&
+      _binding.sameLiveLogin(attempt.login);
+
+  Future<ui.Image> _decode(QfrNativeFrame frame) {
+    final decoded = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      frame.pixels,
+      frame.width,
+      frame.height,
+      ui.PixelFormat.rgba8888,
+      decoded.complete,
+    );
+    return decoded.future;
+  }
+
+  Future<void> _begin(QfrNativeDevice chosen, {Object? proof}) async {
+    final login = _login;
+    if (!_live ||
+        !_front ||
+        login == null ||
+        _view != null ||
+        !_binding.sameLiveLogin(login) ||
+        !_devices.any(chosen.sameScope)) {
+      return;
+    }
+    final attempt = QfrNativeOpen(
+      challenge: _binding.challenge(),
+      login: login,
+      device: chosen,
+      continuity: proof,
+    );
+    _view = attempt;
+    _status = '正在核对授权并等待新的首帧';
+    _watchdog = Timer(const Duration(seconds: 22), () => _end(attempt));
+    _refresh();
+
+    try {
+      final lease = await _port.open(attempt);
+      if (!_mayView(attempt)) {
+        _stopTransport(attempt, preserve: false);
+        return;
+      }
+      if (!identical(lease.login, login) ||
+          lease.nonce != attempt.challenge.nonce ||
+          lease.origin != _binding.origin ||
+          lease.mime != qfrNativeFrameMime ||
+          !lease.device.sameScope(chosen)) {
+        throw const FormatException('View lease scope mismatch');
+      }
+      _lease = lease;
+      _frames = QfrNativeFrames.parse(lease.bytes)
+          .asyncMap((frame) async {
+            final image = await _decode(frame);
+            if (!_mayView(attempt)) {
+              image.dispose();
+              return null;
+            }
+            return image;
+          })
+          .listen(
+            (image) {
+              if (image == null) return;
+              if (!_mayView(attempt)) {
+                image.dispose();
+                if (identical(_view, attempt)) _logout();
+                return;
+              }
+              final oldImage = _image;
+              _image = image;
+              if (_firstAt == null) {
+                _firstAt = _clock.elapsed;
+                _touch = _composeTouch(attempt, lease);
+              }
+              _status = _touch == null ? '正在查看实时画面（只读）' : '正在查看实时画面';
+              oldImage?.dispose();
+              _refresh();
+            },
+            onError: (Object error, StackTrace stack) =>
+                _end(attempt, failed: true),
+            onDone: () => _end(attempt),
+            cancelOnError: true,
+          );
+    } catch (_) {
+      _end(attempt, failed: true);
+    }
+  }
+
+  QfrTouchGate? _composeTouch(QfrNativeOpen open, QfrNativeLease lease) {
+    try {
+      final trust = _binding.bindTouch?.call(open);
+      if (trust == null) return null;
+      final id = trust.scope;
+      if (!identical(id.account, open.login.account) ||
+          id.generation != open.login.generation ||
+          id.device != open.device.id ||
+          id.binding != open.device.binding ||
+          id.access != open.device.access) {
+        return null;
+      }
+      final gate = QfrTouchGate(
+        id,
+        trust.port,
+        () =>
+            _front &&
+            identical(_view, open) &&
+            identical(_lease, lease) &&
+            _mayView(open),
+      );
+      return [
+            QfrTouchAction.tap,
+            QfrTouchAction.copy,
+            QfrTouchAction.paste,
+          ].any(gate.available)
+          ? gate
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _stopTransport(QfrNativeOpen active, {required bool preserve}) {
+    try {
+      _port.stop(active, preserveContinuity: preserve);
+    } catch (_) {
+      if (preserve) {
+        _park = null;
+        _stopTransport(active, preserve: false);
+      }
+    }
+  }
+
+  void _closeView({bool preserve = false}) {
+    final active = _view;
+    final frames = _frames;
+    final image = _image;
+    _touch = null;
+    _view = null;
+    _lease = null;
+    _frames = null;
+    _firstAt = null;
+    _image = null; // lose display eligibility before the native port is called
+    _watchdog?.cancel();
+    _watchdog = null;
+    image?.dispose();
+    if (active != null) _stopTransport(active, preserve: preserve);
+    if (frames != null) unawaited(frames.cancel().catchError((Object _) {}));
+  }
+
+  void _forgetView() {
+    final parked = _park;
+    _park = null;
+    _closeView();
+    if (parked != null) _stopTransport(parked.open, preserve: false);
+  }
+
+  void _end(QfrNativeOpen attempt, {bool failed = false}) {
+    if (!identical(attempt, _view)) return;
+    _forgetView();
+    if (failed) {
+      _logout();
+      _status = '画面已关闭，请重新登录核对授权';
+    } else {
+      _status = '画面已关闭';
+    }
+    _refresh();
+  }
+
+  void _logout() {
+    _authEpoch++;
+    _pageEpoch++;
+    _auth = false;
+    final login = _login;
+    final pending = _pendingLogin;
+    _login = _pendingLogin = null;
+    _devices = const [];
+    _nextAfter = null;
+    _loadingPage = false;
+    _authExpiry?.cancel();
+    _authExpiry = null;
+    _forgetView();
+    _spentProofs.clear();
+    _status = null;
+    if (login != null) _retire(login);
+    if (pending != null) _retire(pending);
+    _refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached) {
+      _front = false;
+      _logout();
+      return;
+    }
+    final front = state == AppLifecycleState.resumed;
+    if (front == _front) return;
+    _front = front;
+    if (!front) {
+      _pageEpoch++;
+      _loadingPage = false;
+      if (_auth) {
+        _logout();
+        return;
+      }
+      final active = _view;
+      final proof = _lease?.continuity;
+      final firstAt = _firstAt;
+      if (active != null &&
+          proof != null &&
+          firstAt != null &&
+          _spentProofs.length < 64 &&
+          !_spentProofs.contains(proof) &&
+          _binding.sameLiveLogin(active.login)) {
+        _park = (open: active, proof: proof, firstAt: firstAt);
+      }
+      _closeView(preserve: _park != null);
+      _status = _park != null ? '画面已暂停' : null;
+    } else {
+      final last = _park;
+      _park = null;
+      if (last != null) {
+        if (_clock.elapsed - last.firstAt < const Duration(seconds: 90) &&
+            identical(last.open.login, _login) &&
+            _binding.sameLiveLogin(last.open.login) &&
+            _devices.any(last.open.device.sameScope) &&
+            _spentProofs.add(last.proof)) {
+          unawaited(_begin(last.open.device, proof: last.proof));
+        } else {
+          _stopTransport(last.open, preserve: false);
+          _status = '无法恢复旧画面，可重新选择设备';
+        }
+      }
+    }
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _disposed = true;
+    _logout();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final login = _login;
+    final image = _image;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('QFRemote · 只读查看'),
+        actions: [
+          if (login != null)
+            TextButton(onPressed: _logout, child: const Text('退出登录')),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            if (_checking) const Text('正在核对只读网关'),
+            if (!_checking && !_paired) const Text('当前构建的只读网关未通过核对'),
+            if (_paired && login == null)
+              FilledButton(
+                onPressed: _auth || !_front ? null : _signIn,
+                child: const Text('重新登录以查看设备'),
+              ),
+            if (_status case final status?)
+              Semantics(liveRegion: true, child: Text(status)),
+            if (login != null && _front && _binding.sameLiveLogin(login)) ...[
+              if (image != null)
+                if (_touch case final touch?)
+                  _TouchSurface(
+                    key: ObjectKey(touch),
+                    image: image,
+                    gate: touch,
+                  )
+                else
+                  ExcludeSemantics(
+                    child: RawImage(
+                      key: const ValueKey('qfr-native-first-frame'),
+                      image: image,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+              if (_view != null || _park != null)
+                TextButton(
+                  onPressed: () {
+                    _forgetView();
+                    _status = '画面已关闭';
+                    _refresh();
+                  },
+                  child: const Text('停止查看'),
+                ),
+              for (final device in _devices)
+                ListTile(
+                  key: ValueKey('qfr-native-device-${device.id}'),
+                  title: Text(device.label),
+                  subtitle: Text(device.id),
+                  enabled: _view == null,
+                  onTap: _view == null ? () => unawaited(_begin(device)) : null,
+                ),
+              if (_nextAfter != null)
+                TextButton(
+                  onPressed: _loadingPage || _view != null ? null : _nextPage,
+                  child: const Text('加载更多设备'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _TouchSurface extends StatefulWidget {
+  const _TouchSurface({super.key, required this.image, required this.gate});
+  final ui.Image image;
+  final QfrTouchGate gate;
+
+  @override
+  State<_TouchSurface> createState() => _TouchSurfaceState();
+}
+
+final class _TouchSurfaceState extends State<_TouchSurface> {
+  final _focus = FocusNode();
+  final _text = TextEditingController();
+  Offset? _tap2;
+  Offset? _scrollFrom;
+  double _scroll = 0;
+  String? _feedback;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _action(
+    QfrTouchAction action,
+    Map<String, Object> payload,
+  ) async {
+    final receipt = await widget.gate.send(action, payload);
+    if (!mounted || !widget.gate.available(action)) return;
+    setState(() => _feedback = receipt == null ? '宿主未确认' : '宿主已确认');
+    if (receipt?.editable == true &&
+        action == QfrTouchAction.tap &&
+        widget.gate.available(QfrTouchAction.key)) {
+      _focus.requestFocus();
+    }
+  }
+
+  Future<void> _clipboard(QfrTouchAction action) async {
+    if (!widget.gate.available(action)) return;
+    try {
+      if (action == QfrTouchAction.paste) {
+        final data = await Clipboard.getData(Clipboard.kTextPlain);
+        if (!mounted) return;
+        final text = data?.text;
+        if (text != null) await _action(action, {'text': text});
+        return;
+      }
+      final result = await widget.gate.send(action, const {});
+      if (!mounted || !widget.gate.available(action)) return;
+      if (result?.text case final text?) {
+        await Clipboard.setData(ClipboardData(text: text));
+        if (mounted) setState(() => _feedback = '宿主已确认，文本已复制');
+      } else {
+        setState(() => _feedback = '宿主未确认');
+      }
+    } catch (_) {
+      if (mounted) setState(() => _feedback = '剪贴板操作未完成');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canInput = widget.gate.available(QfrTouchAction.key);
+    return Column(
+      children: [
+        AspectRatio(
+          aspectRatio: widget.image.width / widget.image.height,
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              Map<String, Object> position(Offset offset) => {
+                'x': (offset.dx / bounds.maxWidth).clamp(0.0, 1.0),
+                'y': (offset.dy / bounds.maxHeight).clamp(0.0, 1.0),
+              };
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: !widget.gate.available(QfrTouchAction.tap)
+                    ? null
+                    : (d) => unawaited(
+                        _action(QfrTouchAction.tap, position(d.localPosition)),
+                      ),
+                onDoubleTapDown: (d) => _tap2 = d.localPosition,
+                onDoubleTap: !widget.gate.available(QfrTouchAction.doubleTap)
+                    ? null
+                    : () {
+                        final tap = _tap2;
+                        _tap2 = null;
+                        if (tap != null) {
+                          unawaited(
+                            _action(QfrTouchAction.doubleTap, position(tap)),
+                          );
+                        }
+                      },
+                onDoubleTapCancel: () => _tap2 = null,
+                onLongPressStart: !widget.gate.available(QfrTouchAction.right)
+                    ? null
+                    : (d) => unawaited(
+                        _action(
+                          QfrTouchAction.right,
+                          position(d.localPosition),
+                        ),
+                      ),
+                onVerticalDragStart:
+                    !widget.gate.available(QfrTouchAction.scroll)
+                    ? null
+                    : (d) {
+                        _scroll = 0;
+                        _scrollFrom = d.localPosition;
+                      },
+                onVerticalDragUpdate:
+                    !widget.gate.available(QfrTouchAction.scroll)
+                    ? null
+                    : (d) => _scroll += d.delta.dy,
+                onVerticalDragCancel:
+                    !widget.gate.available(QfrTouchAction.scroll)
+                    ? null
+                    : () {
+                        _scroll = 0;
+                        _scrollFrom = null;
+                      },
+                onVerticalDragEnd: !widget.gate.available(QfrTouchAction.scroll)
+                    ? null
+                    : (_) {
+                        final from = _scrollFrom;
+                        final delta = (-_scroll).round().clamp(-1200, 1200);
+                        _scroll = 0;
+                        _scrollFrom = null;
+                        if (from != null && delta != 0) {
+                          unawaited(
+                            _action(QfrTouchAction.scroll, {
+                              ...position(from),
+                              'delta': delta,
+                            }),
+                          );
+                        }
+                      },
+                child: RawImage(
+                  key: const ValueKey('qfr-native-first-frame'),
+                  image: widget.image,
+                  fit: BoxFit.fill,
+                ),
+              );
+            },
+          ),
+        ),
+        if (canInput)
+          TextField(
+            focusNode: _focus,
+            controller: _text,
+            decoration: const InputDecoration(labelText: '远端文字输入'),
+          ),
+        Wrap(
+          children: [
+            if (canInput)
+              TextButton(
+                onPressed: _focus.requestFocus,
+                child: const Text('键盘'),
+              ),
+            if (canInput)
+              TextButton(
+                onPressed: () {
+                  if (_text.text.isNotEmpty) {
+                    unawaited(
+                      _action(QfrTouchAction.key, {'text': _text.text}),
+                    );
+                  }
+                },
+                child: const Text('发送文字'),
+              ),
+            if (widget.gate.available(QfrTouchAction.copy))
+              TextButton(
+                onPressed: () => unawaited(_clipboard(QfrTouchAction.copy)),
+                child: const Text('复制电脑文本'),
+              ),
+            if (widget.gate.available(QfrTouchAction.paste))
+              TextButton(
+                onPressed: () => unawaited(_clipboard(QfrTouchAction.paste)),
+                child: const Text('粘贴到电脑'),
+              ),
+          ],
+        ),
+        if (_feedback case final feedback?)
+          Semantics(liveRegion: true, child: Text(feedback)),
+      ],
+    );
+  }
+}

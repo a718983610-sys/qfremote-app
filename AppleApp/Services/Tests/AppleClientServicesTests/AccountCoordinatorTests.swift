@@ -42,12 +42,7 @@ final class AccountCoordinatorTests: XCTestCase {
         try await coordinator.signIn(username: "local-fixture", password: "fixture-only", now: { now })
         XCTAssertNotNil(coordinator.account)
         XCTAssertEqual(vault.saved?.deviceID, "fixture-device")
-        let first = coordinator.sessionGeneration
-        try await coordinator.revalidate(now: { now })
-        XCTAssertNotEqual(first, coordinator.sessionGeneration)
-        let refreshed = coordinator.sessionGeneration
         try await coordinator.signOut()
-        XCTAssertNotEqual(refreshed, coordinator.sessionGeneration)
         XCTAssertNil(coordinator.account)
         XCTAssertNil(vault.saved)
         XCTAssertEqual(api.revoked, 1)

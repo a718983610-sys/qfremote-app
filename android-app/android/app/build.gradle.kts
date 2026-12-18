@@ -1,4 +1,5 @@
 import qfremote.build.AppArtifactPolicy
+import qfremote.build.SessionEnginePolicy
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -34,6 +35,10 @@ if (listOf("store.file", "store.password", "key.alias", "key.password",
     throw GradleException("Injected Android signing properties are not accepted.")
 }
 
+// Explicit CI-only debug candidate. Keep the ordinary application ID,
+// release signing and distributable packaging policy unchanged.
+val qfrQfcoreLab = providers.gradleProperty("qfr-qfcore-lab").orNull == "true"
+
 android {
     namespace = "com.qfremote.android"
     compileSdk = flutter.compileSdkVersion
@@ -68,6 +73,12 @@ android {
     }
 
     buildTypes {
+        if (qfrQfcoreLab) {
+            getByName("debug") {
+                applicationIdSuffix = ".qfcorelab"
+                versionNameSuffix = "-qfcorelab"
+            }
+        }
         release {
             // No fallback: only the release configuration may be selected.
             signingConfig = signingConfigs.getByName("release")
@@ -84,6 +95,13 @@ android {
 // Enforce the actual AGP variant, before its output tasks exist. A build
 // with incomplete credentials cannot produce a release APK or bundle, even
 // when invoked via an aggregate, a mixed graph or a task abbreviation.
+// Flutter 3.47.8 uses this same project property in FlutterPlugin.kt.
+// Only debug can display the local unavailable screen. Neither release nor
+// unsigned is a channel for shipping a disconnected product candidate.
+val sessionPackagingAllowed = SessionEnginePolicy.permitsPackaging(
+    providers.gradleProperty("dart-defines").orNull
+)
+
 androidComponents {
     beforeVariants(selector().all()) { v ->
         val type = v.buildType
@@ -91,9 +109,10 @@ androidComponents {
             v.enable = false
         } else {
             val declared = android.buildTypes.getByName(type)
-            v.enable = v.enable && AppArtifactPolicy.enabled(
-                v.name, type, v.productFlavors.isNotEmpty(), declared.isDebuggable,
-                declared.signingConfig?.name, releaseSigningComplete)
+            v.enable = v.enable && (type == "debug" || sessionPackagingAllowed) &&
+                AppArtifactPolicy.enabled(
+                    v.name, type, v.productFlavors.isNotEmpty(), declared.isDebuggable,
+                    declared.signingConfig?.name, releaseSigningComplete)
         }
     }
 }
@@ -101,10 +120,10 @@ androidComponents {
 // when the release variant is disabled. An explicitly requested release
 // task cannot exist without its enabled variant.
 gradle.taskGraph.whenReady {
-    if (!releaseSigningComplete && allTasks.any {
+    if ((!releaseSigningComplete || !sessionPackagingAllowed) && allTasks.any {
             it.project.path == project.path && AppArtifactPolicy.aggregate(it.name)
         }) {
-        throw GradleException("Release signing is incomplete; aggregate packaging refused.")
+        throw GradleException("Release signing or session configuration unavailable; aggregate packaging refused.")
     }
 }
 

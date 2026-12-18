@@ -1,0 +1,27 @@
+name: QFRemote cohort Web read-only candidate
+on:
+  push:
+    branches: [ci/laojiang-qfr-cohort-20261218]
+permissions:
+  contents: read
+jobs:
+  web:
+    if: ${{ github.repository == 'a718983610-sys/qfremote-app' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Assemble read-only lab package
+        run: |
+          mkdir candidate
+          python3 tools/qfr-cohort/build-readonly-web-zip.py candidate/QFRemote-Web-3.0.0-readonly-lab.zip
+          cd candidate
+          sha256sum *.zip > MANIFEST.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-qfcore-readonly-lab-${{ github.sha }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 3

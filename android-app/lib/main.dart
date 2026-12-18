@@ -20,6 +20,7 @@ import 'app/theme_session.dart';
 import 'app/permissions/permission_service.dart';
 import 'app/background/visible_session_feedback.dart';
 import 'app/session/session_coordinator.dart';
+import 'app/session/qf_native_product_contract.dart';
 import 'app/permissions/notification_permission_flow.dart';
 import 'app/permissions/qf_bridge_permission_service.dart';
 import 'build_info.dart';
@@ -68,6 +69,8 @@ import 'ui/license_gate.dart';
 import 'ui/license_section.dart';
 import 'ui/lock.dart';
 import 'ui/overlays.dart';
+import 'ui/product_session_unavailable.dart';
+import 'ui/product_native_page.dart';
 import 'ui/reconnect_overlay.dart';
 import 'ui/frame.dart';
 import 'ui/me_page.dart';
@@ -96,7 +99,10 @@ final _bootFirstFrame = FirstFrameTimer();
 /// 首帧耗时（毫秒，首帧渲染后才有值；诊断/发版门读取用）。
 int? get bootFirstFrameMs => _bootFirstFrame.firstFrameMs;
 
-void main() {
+void main() => runQfrApp();
+
+/// Native build composition only. No preference, URL or browser-cookie path.
+void runQfrApp({QfrNativeProductBinding? verifiedProductBinding}) {
   WidgetsFlutterBinding.ensureInitialized();
   _qfTheme.value = (
     mode: resolveThemeMode(
@@ -106,8 +112,23 @@ void main() {
     ),
     catalogId: 'classic',
   );
-  runApp(const QfRemoteApp());
+  runApp(sessionRoot(product: verifiedProductBinding));
   _bootFirstFrame.recordFirstFrame();
+}
+
+/// The existing shell starts multiple WebViews and a native directory during
+/// boot. Select the engine before constructing that shell, not in a callback
+/// that runs after the console has already executed JavaScript.
+Widget sessionRoot({QfrNativeProductBinding? product}) {
+  const engine = String.fromEnvironment('QFR_SESSION_ENGINE');
+  return switch (engine) {
+    'qfr.legacy.mesh.v1' => const QfRemoteApp(),
+    'qfr.product-session.v1' when product != null && product.configured =>
+      QfrNativeProductPage(binding: product),
+    _ => const ProductSessionUnavailable(
+      product: engine == 'qfr.product-session.v1',
+    ),
+  };
 }
 
 class QfRemoteApp extends StatelessWidget {

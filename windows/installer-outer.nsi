@@ -180,7 +180,7 @@ waitDone:
   StrCmp $R9 "failed" installFailed installTimeout
 installFailed:
   ; F-WIN-10②（2026-11-15）：QFRSetupAdmin.done 只含 failed 一词、无诊断
-  ; 内容；真正有用的是校验日志 qfr-verify.log 与修复日志 qf-agent-heal.log。
+  ; 内容；真正有用的是校验日志 qfr-verify.log。
   MessageBox MB_ICONSTOP|MB_OK "安装未完成或已取消。$\r$\n$\r$\n如为升级，请核实当前版本和服务状态，不能据此确认已恢复旧版。请查看本次安装提示；需要帮助时，可检查本次 %TEMP%\qf-install-report.json 和安装账号下的 qfr-verify.log 或 qf-agent-heal.log（如有）。"
   Abort "内层安装失败。"
 installTimeout:

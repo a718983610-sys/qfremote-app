@@ -1,7 +1,7 @@
 name: iPhone isolated unsigned build
 on:
   push:
-    branches: [ci/laojiang-iphone-build-check-20261213]
+    branches: [ci/laojiang-iphone-build-check-20261213, ci/laojiang-qfr-cohort-20261218]
 permissions:
   contents: read
 jobs:
@@ -27,21 +27,38 @@ jobs:
             python3 AppleApp/Distribution/check_apple_version.py
           } 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/identity.log"
       - name: Official web link contract
+        id: account_links
         if: ${{ always() && steps.toolchain.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           swift test --package-path AppleApp/Services --filter AccountWebDestinationTests 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/account-links.log"
+      - name: Product session boundary and IPA measurement guards
+        id: product_boundary
+        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/iphone-evidence"
+          python3 AppleApp/Distribution/test_apple_version.py 2>&1 | tee "$EVIDENCE/ipa-measurement-guards.log"
+          swift test --package-path AppleApp/Services --filter ProductSessionContractTests 2>&1 | tee "$EVIDENCE/product-session-tests.log"
+          for NAME in testOnlyExplicitLegacyMarkerAllowsLegacyRemoteFlow testMissingMalformedAndNewUnknownMarkersFailClosed; do
+            grep -F "$NAME" "$EVIDENCE/product-session-tests.log" | grep -F ' passed ('
+          done
       - name: Build unsigned iOS simulator app
         id: simulator
-        if: ${{ always() && steps.toolchain.outcome == 'success' }}
+        if: ${{ always() && steps.account_links.outcome == 'success' && steps.product_boundary.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/iphone-simulator" \
+            QFR_PRODUCT_SESSION_CONTRACT=qfr.product-session.v1 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/simulator-build.log"
+          SIM_PLIST="$RUNNER_TEMP/iphone-simulator/Build/Products/Debug-iphonesimulator/QFRemoteApple.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :QFRProductSessionContract' "$SIM_PLIST")" = qfr.product-session.v1
+          printf 'simulator session contract: qfr.product-session.v1\n' | tee "$RUNNER_TEMP/iphone-evidence/simulator-product-contract.log"
       - name: Archive unsigned iOS device app
         if: ${{ always() && steps.simulator.outcome == 'success' }}
         shell: bash
@@ -50,13 +67,15 @@ jobs:
           xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/QFRemoteApple.xcarchive" SKIP_INSTALL=NO \
+            QFR_PRODUCT_SESSION_CONTRACT=qfr.product-session.v1 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/device-archive.log"
           mkdir -p "$RUNNER_TEMP/iphone-package/Payload"
           ditto "$RUNNER_TEMP/QFRemoteApple.xcarchive/Products/Applications/QFRemoteApple.app" "$RUNNER_TEMP/iphone-package/Payload/QFRemoteApple.app"
           cd "$RUNNER_TEMP/iphone-package"
-          ditto -c -k --norsrc --keepParent Payload QFRemoteApple-unsigned.ipa
-          python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/measure_unsigned_ipa.py" QFRemoteApple-unsigned.ipa . "$GITHUB_SHA"
-          mv QFRemoteApple-unsigned.ipa ipa-metadata.json "$RUNNER_TEMP/iphone-evidence/"
+          ditto -c -k --norsrc --keepParent Payload QFRemoteApple-product-session-v1-unsigned.ipa
+          python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/measure_unsigned_ipa.py" QFRemoteApple-product-session-v1-unsigned.ipa . "$GITHUB_SHA" \
+            --require-product-session-v1 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/ipa-product-contract.log"
+          mv QFRemoteApple-product-session-v1-unsigned.ipa ipa-metadata.json "$RUNNER_TEMP/iphone-evidence/"
       - name: Upload build logs and unsigned candidate if created
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

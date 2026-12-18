@@ -1,695 +1,634 @@
 import SwiftUI
 import UIKit
-import Combine
-import Network
-import WebKit
+import MetalKit
+import UniformTypeIdentifiers
+import QFRemoteAppleRemoteCore
 import AppleClientServices
-import QFRemoteAppleCore
 
-/// Keep the identity distinct from the cookie. Revalidation or a same-user sign-in
-/// invalidates an old list and its modal, even if the timestamps happen to match.
-private struct RemoteOwner: Equatable {
-    let accountID: String
-    let generation: UUID
-    let expiresAt: Date
-
-    @MainActor static func current(_ account: AccountPresentation) -> Self? {
-        let now = Date()
-        guard !account.busy, let verified = account.account,
-              case let .authenticated(user, expiry) = verified.session.evaluated(at: now),
-              let credential = account.coordinator.currentCredential(),
-              verified.serverDeviceID == credential.deviceID, credential.isUsable(at: now) else { return nil }
-        return Self(accountID: user, generation: account.coordinator.sessionGeneration,
-                    expiresAt: min(expiry, credential.expiresAt))
-    }
-}
-
-private struct RemoteSelection: Identifiable {
-    let id = UUID()
-    let owner: RemoteOwner
-    let device: LiveDevice
-    let title: String
-}
-
-/// Both navigation paths use this live list. The offline assembly is not a grant.
-@MainActor struct RemotePanel: View {
+struct RemotePanel: View {
     let assembly: LiveRemoteAssembly?
+    @State private var inputMode = "触控"
     @EnvironmentObject private var account: AccountPresentation
-    @State private var devices: [LiveDevice] = []
-    @State private var loadingID: UUID?
-    @State private var listError: String?
-    @State private var listOwner: RemoteOwner?
-    @State private var selected: RemoteSelection?
+    @Environment(\.nativeProductBootstrap) private var productBootstrap
+    @Environment(\.nativeProductInput) private var productInput
 
-    var body: some View {
-        let owner = RemoteOwner.current(account)
-        ScrollView {
-            deviceListView
-                .frame(maxWidth: 580, alignment: .leading)
-                .padding(16)
-                .frame(maxWidth: .infinity)
-        }
-        .task(id: owner) {
-            if listOwner != owner {
-                selected = nil
-                loadingID = nil
-                devices = []
-                listError = nil
-                listOwner = nil
-            }
-            guard let owner else { return }
-            await loadDevices()
-            let remaining = owner.expiresAt.timeIntervalSinceNow
-            if remaining > 0 {
-                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-            }
-            if !Task.isCancelled && owner != RemoteOwner.current(account) && owner == listOwner {
-                selected = nil
-                devices = []
-                listOwner = nil
-            }
-        }
-        .fullScreenCover(item: $selected) { choice in
-            RemoteSessionPage(selection: choice).id(choice.id)
+    @ViewBuilder var body: some View {
+        let contract = ProductSessionContract.bundled
+        if contract.permitsLegacyRemoteFlow {
+            legacyPreview
+        } else if contract == .productSessionV1 {
+            NativeReadOnlyPanel(gateway: productBootstrap?.gateway, input: productInput)
+        } else {
+            Text("无法确认远程会话配置，本次不会连接设备。")
+                .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
-    // MARK: - 设备列表
-
-    private var deviceListView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PanelHeading("选择设备") {
-                Button("刷新") { Task { await loadDevices() } }
-                    .panelButtonStyle()
-                    .disabled(loadingID != nil || RemoteOwner.current(account) == nil)
+    private var legacyPreview: some View {
+        let phase = RemotePresentationPhase(core: assembly?.session.state ?? .idle)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(label(phase)).font(.headline)
+                Spacer()
+                Text("FPS 未测 · 延迟未测").font(.footnote).foregroundStyle(.secondary)
             }
-            if RemoteOwner.current(account) == nil {
-                Text("请先在「登录」页登录，登录后这里显示你账号下的真实设备。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else if loadingID != nil || listOwner != RemoteOwner.current(account) {
-                HStack(spacing: 8) { ProgressView(); Text("正在拉取设备列表…") }
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else if let listError {
-                Text(listError).font(.footnote).foregroundStyle(.red)
-                Button("重试") { Task { await loadDevices() } }
-                    .panelButtonStyle()
-            } else if devices.isEmpty {
-                Text("账号下暂无设备。先在电脑上安装并登录 QFRemote，设备上线后点「刷新」。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else {
-                ForEach(devices) { device in
-                    Button { connect(device) } label: { deviceRow(device) }
-                        .buttonStyle(.plain)
-                        .disabled(!device.canConnect)
-                }
-                Text("选择在线设备后，将重新核对账号权限和设备状态。状态待确认时，请先刷新。")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func title(for device: LiveDevice) -> String {
-        guard let node = device.nodeID,
-              devices.contains(where: { $0.id != device.id && $0.name == device.name }) else { return device.name }
-        return "\(device.name) · \(node.suffix(6))"
-    }
-
-    private func deviceRow(_ device: LiveDevice) -> some View {
-        let state = device.availabilityText
-        let detail = [device.os, device.group].filter { !$0.isEmpty }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 6) {
-            PanelHeading(title(for: device)) {
-                HStack(spacing: 6) {
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(device.canConnect ? Color.green : Color.gray)
-                    Text(state).font(.footnote)
-                    if device.canConnect {
-                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            if !detail.isEmpty {
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .panelCard()
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(title(for: device)))
-        .accessibilityValue(Text(detail.isEmpty ? state : "\(state)，\(detail)"))
-    }
-
-    // MARK: - 动作
-
-    private func loadDevices() async {
-        guard loadingID == nil, !Task.isCancelled, let owner = RemoteOwner.current(account),
-              let credential = account.coordinator.currentCredential() else { return }
-        let ticket = UUID()
-        loadingID = ticket
-        defer { if loadingID == ticket { loadingID = nil } }
-        do {
-            let incoming = try await LiveDeviceAPI().fetchDevices(cookie: credential.bearer,
-                                                                  expectedUser: owner.accountID)
-            guard !Task.isCancelled, loadingID == ticket, owner == RemoteOwner.current(account) else { return }
-            devices = incoming
-            listError = nil
-            listOwner = owner
-        } catch {
-            guard !Task.isCancelled, loadingID == ticket, owner == RemoteOwner.current(account) else { return }
-            devices = []
-            listOwner = owner
-            listError = (error as? RemoteEntryIssue)?.message ?? "未能获取设备列表，请检查网络后重试。"
-        }
-    }
-
-    private func connect(_ device: LiveDevice) {
-        guard selected == nil, loadingID == nil, listError == nil, devices.contains(device),
-              device.canConnect, let owner = listOwner, RemoteOwner.current(account) == owner else { return }
-        selected = RemoteSelection(owner: owner, device: device, title: title(for: device))
-    }
-}
-
-/// Only a new selection or an explicit retry creates a new isolated WebKit instance.
-/// Toolbar changes and rotations keep the current view in the same position.
-@MainActor private struct RemoteSessionPage: View {
-    let selection: RemoteSelection
-    private var device: LiveDevice { selection.device }
-    @EnvironmentObject private var account: AccountPresentation
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var display = SessionDisplayState()
-    @State private var keyboardVisible = false
-    @State private var keyboardDismissals = 0
-
-    private var ownsSession: Bool { RemoteOwner.current(account) == selection.owner }
-
-    var body: some View {
-        let attempt = display.reloadToken
-        GeometryReader { pane in
-            let side = display.usesSideRail(isPad: UIDevice.current.userInterfaceIdiom == .pad,
-                                            width: Double(pane.size.width), height: Double(pane.size.height),
-                                            accessibilitySize: dynamicTypeSize.isAccessibilitySize)
-            sessionSurface(attempt: attempt)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .leading, spacing: 0) {
-                    if side { sideRail }
-                }
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if !side && !display.isImmersive { toolbar }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if display.isImmersive { restoreButton }
-                }
-        }
-        .background(Color.black.ignoresSafeArea())
-        .statusBarHidden(display.isImmersive)
-        .persistentSystemOverlays(display.isImmersive ? .hidden : .automatic)
-        .task(id: attempt) { await checkEntry(attempt) }
-        .task {
-            let remaining = selection.owner.expiresAt.timeIntervalSinceNow
-            if remaining > 0 {
-                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-            }
-            if !Task.isCancelled && !ownsSession { close() }
-        }
-        .onChange(of: ownsSession) { valid in if !valid { close() } }
-        .onChange(of: scenePhase) { phase in
-            if phase == .background {
-                display.didFail("已转入后台，会话页面已关闭。请手动重试以重新核对权限。", attempt: attempt)
-            } else if phase == .active && !ownsSession { close() }
-        }
-        .onDisappear { display.retire() }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            keyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            keyboardVisible = false
-        }
-        .interactiveDismissDisabled()
-        .accessibilityAction(.escape) {
-            if display.shouldDismissOnEscape() { close() }
-        }
-    }
-
-    private func close() {
-        guard !display.isRetired else { return }
-        display.retire()
-        dismiss()
-    }
-
-    private func checkEntry(_ attempt: Int) async {
-        guard !Task.isCancelled, display.accepts(attempt), !display.entryChecked else { return }
-        guard ownsSession, let credential = account.coordinator.currentCredential() else { close(); return }
-        do {
-            try await LiveDeviceAPI().recheck(device, cookie: credential.bearer,
-                                               expectedUser: selection.owner.accountID) {
-                ownsSession && display.accepts(attempt)
-            }
-            guard !Task.isCancelled, display.accepts(attempt) else { return }
-            guard ownsSession else { close(); return }
-            guard scenePhase == .active else {
-                display.didFail("应用已暂停，请回到前台后手动重试。", attempt: attempt)
-                return
-            }
-            display.didCheckEntry(attempt: attempt)
-        } catch {
-            guard !Task.isCancelled, display.accepts(attempt) else { return }
-            guard ownsSession else { close(); return }
-            let issue = (error as? RemoteEntryIssue) ?? (error is URLError ? .network : .unverified)
-            display.didFail(issue.message, attempt: attempt)
-        }
-    }
-
-    @ViewBuilder private func sessionSurface(attempt: Int) -> some View {
-        if !ownsSession || display.isRetired {
-            Color.black
-        } else if case .failure(let message) = display.phase {
-            issue(message, canRetry: true)
-        } else if let nodeID = device.nodeID, let url = LiveDeviceAPI.sessionURL(nodeID: nodeID),
-                  let credential = account.coordinator.currentCredential() {
-            let interactive = display.phase == .pageLoaded && scenePhase == .active
             ZStack {
                 Color.black
-                if display.entryChecked {
-                    RemoteWebView(url: url, cookieHeader: credential.bearer, interactive: interactive,
-                                  keyboardDismissals: keyboardDismissals,
-                                  isCurrent: { ownsSession && display.accepts(attempt) && display.entryChecked },
-                                  onLoaded: { display.didLoadPage(attempt: attempt) },
-                                  onError: { display.didFail($0, attempt: attempt) })
-                        .id(attempt)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(interactive)
-                        .accessibilityHidden(!interactive)
-                }
-                if scenePhase != .active {
-                    Color.black.ignoresSafeArea()
-                } else if display.phase == .loading {
-                    SessionLoadingCover(attempt: attempt, checking: !display.entryChecked, goBack: close)
-                }
+                IdleMetalSurface().accessibilityHidden(true)
+                Text("无已验证画面").foregroundStyle(.white).padding()
             }
-        } else {
-            issue("无法确认设备，请返回列表刷新或重新登录。", canRetry: false)
+            .frame(minHeight: 150, idealHeight: 180)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine)
+            Text(account.account == nil ? "连接需要先验证账号和设备。" : (assembly?.isLive == true ? "真实信令已配置；连接仍需已授权的远端会话及首帧证据。" : "信令端点未配置，当前为离线回退，不伪连接。")).font(.footnote)
+            Picker("本地输入偏好", selection: $inputMode) {
+                Text("触控").tag("触控")
+                Text("键鼠").tag("键鼠")
+            }.pickerStyle(.segmented)
+            Text("偏好仅在本机预览，不向远端发送事件。").font(.caption).foregroundStyle(.secondary)
         }
     }
 
-    private var showingError: Bool {
-        if case .failure = display.phase { return true }
-        return false
-    }
-
-    private func toggleImmersion() {
-        display.toggleImmersion()
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            UISelectionFeedbackGenerator().selectionChanged()
+    private func label(_ phase: RemotePresentationPhase) -> String {
+        switch phase {
+        case .disconnected: return "未连接"
+        case .connecting: return "连接中"
+        case .controlling: return "远控中"
+        case .finishing: return "正在断开"
         }
-    }
-
-    @ViewBuilder private var controls: some View {
-        if keyboardVisible {
-            Button { keyboardDismissals += 1 } label: {
-                Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("remote.hideKeyboard")
-        }
-        if !showingError {
-            Button(action: toggleImmersion) {
-                Label("进入全屏", systemImage: "arrow.up.left.and.arrow.down.right")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityHint("隐藏工具栏。点右上角按钮可退出全屏。")
-            .accessibilityIdentifier("remote.enterImmersive")
-        }
-        Button { close() } label: {
-            Label(display.phase.exitTitle, systemImage: "xmark.circle")
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text(display.phase.exitTitle))
-        .accessibilityHint(Text(display.phase.exitHint))
-        .accessibilityIdentifier("remote.disconnect")
-    }
-
-    private var sideRail: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("当前设备").font(.caption).foregroundStyle(.secondary)
-                Text(selection.title).font(.headline).accessibilityAddTraits(.isHeader)
-                if !device.os.isEmpty { Text(device.os).font(.subheadline) }
-                if !device.group.isEmpty { Text(device.group).font(.subheadline) }
-                Divider()
-                controls
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-        }
-        .frame(width: 200)
-        .background(Color(uiColor: .systemBackground))
-        .overlay(alignment: .trailing) { Divider().allowsHitTesting(false) }
-    }
-
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            Text(selection.title)
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            controls.labelStyle(.iconOnly).font(.system(size: 20, weight: .medium))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .background(Color(uiColor: .systemBackground))
-        .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
-    }
-
-    private var restoreButton: some View {
-        Button(action: toggleImmersion) {
-            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Color.black.opacity(0.78), in: Circle())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("退出全屏")
-        .accessibilityHint("恢复会话工具栏，不会断开。")
-        .accessibilityIdentifier("remote.leaveImmersive")
-        .padding(6)
-    }
-
-    private func issue(_ message: String, canRetry: Bool) -> some View {
-        // Only the failure text and recovery controls scroll, never the interactive canvas.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Label("会话页面不可用", systemImage: "exclamationmark.circle")
-                    .font(.headline).accessibilityAddTraits(.isHeader)
-                Text(message).fixedSize(horizontal: false, vertical: true)
-                if canRetry {
-                    Button("重试加载") { display.retry() }
-                        .accessibilityIdentifier("remote.retry")
-                }
-                Button("返回设备列表") { close() }
-            }
-            .panelButtonStyle()
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemBackground))
     }
 }
 
-/// One coordinator, nonpersistent store, WKNavigation and path monitor per manual
-/// attempt. A page load is never labeled a remote connection or a received frame.
-@MainActor private struct RemoteWebView: UIViewRepresentable {
-    let url: URL
-    let cookieHeader: String
-    let interactive: Bool
-    let keyboardDismissals: Int
-    let isCurrent: () -> Bool
-    let onLoaded: () -> Void
-    let onError: (String) -> Void
+private struct IdleMetalSurface: UIViewRepresentable {
+    func makeUIView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        view.isPaused = true
+        view.isOpaque = false
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: MTKView, context: Context) {}
+}
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(expected: url, isCurrent: isCurrent, onLoaded: onLoaded, onError: onError)
+/// Installation point for a genuine native product account/directory provider.
+/// No provider is supplied by this build. Do not populate this from legacy login.
+private struct NativeProductBootstrapKey: EnvironmentKey {
+    static let defaultValue: ProductNativeBootstrap? = nil
+}
+
+extension EnvironmentValues {
+    var nativeProductBootstrap: ProductNativeBootstrap? {
+        get { self[NativeProductBootstrapKey.self] }
+        set { self[NativeProductBootstrapKey.self] = newValue }
+    }
+}
+
+/// Only a trusted native assembler may supply these paired views of its gateway.
+@MainActor struct NativeProductComposition {
+    let view: ProductNativeBootstrap
+    let input: any NativeProductInput
+}
+
+enum NativeTouchAction: String, Equatable {
+    case tap, key, copy, paste, double, right, scroll
+    var permission: String {
+        switch self {
+        case .copy: return "clipboard:read-host"
+        case .paste: return "clipboard:write-host"
+        default: return "input"
+        }
+    }
+}
+
+struct NativeTouchPayload {
+    var x: Double? = nil
+    var y: Double? = nil
+    var delta: Int? = nil
+    var text: String? = nil
+}
+
+struct NativeTouchReceipt {
+    let scope: ProductViewForeground.Scope
+    let session: String
+    let id: UUID
+    let action: NativeTouchAction
+    let applied: Bool
+    let editable: Bool
+    let text: String?
+}
+
+/// Adapter MUST verify the gateway's receipt and bind the current decoded stream
+/// to its real control session; local mediaID is only a view identity, never a grant.
+@MainActor protocol NativeProductInput {
+    func bindInput(_ stream: ProductViewForeground.Stream) -> (any NativeTouchPort)?
+}
+
+@MainActor protocol NativeTouchPort {
+    var scope: ProductViewForeground.Scope { get }
+    var session: String { get }
+    var mediaID: String { get }
+    func permits(_ permission: String) -> Bool
+    func begin(_ action: NativeTouchAction, expires: ContinuousClock.Instant) async throws -> UUID
+    func finish(_ id: UUID, _ action: NativeTouchAction, _ payload: NativeTouchPayload,
+                expires: ContinuousClock.Instant) async throws -> NativeTouchReceipt
+}
+
+private struct NativeProductInputKey: EnvironmentKey {
+    static let defaultValue: (any NativeProductInput)? = nil
+}
+
+extension EnvironmentValues {
+    var nativeProductInput: (any NativeProductInput)? {
+        get { self[NativeProductInputKey.self] }
+        set { self[NativeProductInputKey.self] = newValue }
+    }
+}
+
+@MainActor private final class NativeTouchGate {
+    private let port: any NativeTouchPort
+    private let scope: ProductViewForeground.Scope
+    private let session: String
+    private let mediaID: String
+    private let validUntil: ContinuousClock.Instant
+    private let alive: () -> Bool
+    private var used: Set<UUID> = []
+    private var valid = true
+    private var running = false
+
+    init?(_ port: any NativeTouchPort, stream: ProductViewForeground.Stream,
+          alive: @escaping () -> Bool) {
+        let session = port.session
+        guard !session.isEmpty, session.utf8.count <= 256,
+              port.scope == stream.scope, port.mediaID == stream.mediaID else { return nil }
+        self.port = port
+        self.scope = stream.scope
+        self.session = session
+        self.mediaID = stream.mediaID
+        self.validUntil = stream.grantedUntil
+        self.alive = alive
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context: Context) -> CGSize? {
-        guard let width = proposal.width, let height = proposal.height,
-              width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
-        return CGSize(width: width, height: height)
+    func invalidate() { valid = false }
+
+    func permits(_ action: NativeTouchAction) -> Bool {
+        valid && ContinuousClock().now < validUntil && alive() &&
+            port.scope == scope && port.session == session && port.mediaID == mediaID &&
+            port.permits(action.permission)
     }
 
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.allowsInlineMediaPlayback = true
-        let webView = WKWebView(frame: .zero, configuration: config)
-        webView.navigationDelegate = context.coordinator
-        webView.isUserInteractionEnabled = false
-        webView.allowsBackForwardNavigationGestures = false
-        webView.scrollView.isScrollEnabled = false
-        webView.scrollView.bounces = false
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
-        context.coordinator.lastKeyboardDismissals = keyboardDismissals
-        context.coordinator.start(webView, header: cookieHeader)
-        return webView
+    func perform(_ action: NativeTouchAction, _ payload: NativeTouchPayload = .init()) async -> NativeTouchReceipt? {
+        guard !running, used.count < 4096, permits(action), !Task.isCancelled,
+              payload.text.map({ $0.utf8.count <= 65_536 }) ?? true else { return nil }
+        let expires = min(validUntil, ContinuousClock().now.advanced(by: .seconds(4)))
+        running = true
+        defer { running = false }
+        do {
+            let id = try await port.begin(action, expires: expires)
+            guard !Task.isCancelled, ContinuousClock().now < expires,
+                  permits(action), used.insert(id).inserted else { return nil }
+            let receipt = try await port.finish(id, action, payload, expires: expires)
+            guard !Task.isCancelled, ContinuousClock().now < expires, permits(action),
+                  receipt.scope == scope, receipt.session == session,
+                  receipt.id == id, receipt.action == action, receipt.applied,
+                  receipt.text.map({ $0.utf8.count <= 65_536 }) ?? true else { return nil }
+            return receipt
+        } catch { return nil }
+    }
+}
+
+@MainActor private final class NativeReadOnlyViewModel: ObservableObject {
+    struct Picture {
+        let image: UIImage
+        let binding: ProductViewForeground.FrameID
+        let sequence: UInt64
+    }
+    @Published var devices: [ProductNativeReadOnlyDevice] = []
+    @Published var picture: Picture?
+    @Published var message = "先刷新已验证设备，再选一台查看。"
+    @Published var busy = false
+    @Published private(set) var control: NativeTouchGate?
+    private let input: (any NativeProductInput)?
+    private let gateway: (any ProductNativeReadOnlyGateway)?
+    private var foreground = false
+    private var active: (ProductViewForeground.FrameID, ProductNativeReadOnlyChannel)?
+    private var openTask, checkTask, pullTask, deadline: Task<Void,Never>?
+    private var epoch = UUID()
+    var configured: Bool { gateway != nil }
+
+    init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
+        self.input = input
+        self.gateway = gateway.flatMap { ProductNativeWire.isTrustedOrigin($0.origin) ? $0 : nil }
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        let owner = context.coordinator
-        webView.isUserInteractionEnabled = interactive && owner.ready && owner.current(webView)
-        if !webView.isUserInteractionEnabled || owner.lastKeyboardDismissals != keyboardDismissals {
-            owner.lastKeyboardDismissals = keyboardDismissals
-            webView.endEditing(true)
+    private lazy var lifecycle = ProductViewForeground(contract: .productSessionV1,
+        ports: gateway.map { [weak self] _ in
+            ProductViewForeground.Ports(
+                current: { [weak self] scope in self?.gateway?.isCurrent(scope) == true },
+                revalidate: { [weak self] id, scope in self?.validate(id, scope) },
+                openReadOnly: { [weak self] id, scope, proof in self?.open(scope, resume: (id,proof)) },
+                cancel: { [weak self] _ in self?.killOperations() },
+                retire: { [weak self] frame in self?.retire(frame) },
+                clear: { [weak self] in self?.picture = nil })
+        })
+
+    func enterForeground() {
+        guard !foreground else { return }
+        foreground = true
+        lifecycle.enterForeground()
+        if lifecycle.phase == .idle && picture == nil && busy == false {
+            message = configured ? "选择已验证设备查看。" : "原生只读服务尚未接入，不会改用旧连接。"
         }
     }
 
-    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
-        coordinator.retire(webView)
+    func enterBackground() {
+        guard foreground else { return }
+        foreground = false
+        dropControl()
+        killOperations()
+        lifecycle.enterBackground()
+        busy = false
+        if lifecycle.phase != .suspended { gateway?.invalidateIntent() }
+        message = lifecycle.phase == .suspended ? "画面已暂停。" : "当前没有可恢复的画面。"
     }
 
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
-        private let expected: URL
-        private let isCurrent: () -> Bool
-        private let onLoaded: () -> Void
-        private let onError: (String) -> Void
-        private let monitor = NWPathMonitor()
-        private var navigation: WKNavigation?
-        private var observedURL: NSKeyValueObservation?
-        private var acceptedAction = false
-        private var acceptedResponse = false
-        private var stopped = false
-        private(set) var ready = false
-        var lastKeyboardDismissals = 0
+    func stop(_ reason: ProductViewForeground.Stop = .explicit) {
+        dropControl()
+        killOperations()
+        gateway?.invalidateIntent()
+        lifecycle.stop(reason)
+        busy = false
+        switch reason { case .logout, .revoked: devices = []; default: break }
+        message = "查看已停止。"
+    }
 
-        init(expected: URL, isCurrent: @escaping () -> Bool,
-             onLoaded: @escaping () -> Void, onError: @escaping (String) -> Void) {
-            self.expected = expected
-            self.isCurrent = isCurrent
-            self.onLoaded = onLoaded
-            self.onError = onError
+    func refreshDevices() {
+        guard let gateway, foreground, !busy, lifecycle.phase == .idle else { return }
+        killOperations()
+        let ticket = epoch
+        busy = true
+        message = "正在核对可查看设备…"
+        checkTask = Task { [weak self] in
+            do {
+                let list = try await gateway.verifiedDevices()
+                guard let self, self.epoch == ticket, self.foreground, !Task.isCancelled else { return }
+                let clean = list.filter { !$0.label.isEmpty && $0.label.utf8.count <= 512 && gateway.isCurrent($0.scope) }
+                guard Set(clean.map(\.id)).count == clean.count else { throw ProductNativeWire.Failure.notAdmitted }
+                self.deadline?.cancel(); self.deadline = nil
+                self.devices = clean
+                self.message = clean.isEmpty ? "没有已验证、可查看的电脑。" : "选择一台电脑查看。"
+                self.busy = false
+            } catch {
+                guard let self, self.epoch == ticket else { return }
+                self.deadline?.cancel(); self.deadline = nil
+                self.devices = []
+                self.message = "无法核对设备，未建立连接。"
+                self.busy = false
+            }
         }
+        armDeadline(nil,ticket:ticket)
+    }
 
-        func current(_ webView: WKWebView) -> Bool {
-            !stopped && webView.navigationDelegate === self && isCurrent()
+    func pick(_ device: ProductNativeReadOnlyDevice) {
+        guard foreground, !busy, devices.contains(device), lifecycle.phase == .idle,
+              gateway?.isCurrent(device.scope) == true else { return }
+        open(device.scope,resume:nil)
+    }
+
+    private func validate(_ id: UUID, _ scope: ProductViewForeground.Scope) {
+        guard let gateway, foreground else { lifecycle.didFail(id); return }
+        let ticket = epoch
+        busy = true
+        message = "正在重新核对原设备的只读权限…"
+        checkTask = Task { [weak self] in
+            let lease = try? await gateway.revalidate(scope)
+            guard let self, self.epoch == ticket, !Task.isCancelled else { return }
+            self.lifecycle.didRevalidate(id,lease:lease)
+            if self.lifecycle.phase == .idle { self.failMessage() }
         }
+        armDeadline(id, ticket:ticket)
+    }
 
-        func retire(_ webView: WKWebView) {
-            guard !stopped else { return }
-            stopped = true
-            ready = false
-            observedURL?.invalidate()
-            observedURL = nil
-            monitor.cancel()
-            navigation = nil
-            webView.navigationDelegate = nil
-            webView.isUserInteractionEnabled = false
-            webView.isHidden = true
-            webView.endEditing(true)
-            webView.stopLoading()
-            webView.loadHTMLString("<!doctype html><title></title>", baseURL: nil)
+    private func open(_ scope: ProductViewForeground.Scope, resume: (UUID,ProductViewForeground.Proof)?) {
+        guard let gateway, foreground, gateway.isCurrent(scope) else {
+            if let id = resume?.0 { lifecycle.didFail(id) }
+            failMessage()
+            return
         }
-
-        private func fail(_ webView: WKWebView, _ message: String) {
-            guard current(webView) else { return }
-            retire(webView)
-            onError(message)
-        }
-
-        func start(_ webView: WKWebView, header: String) {
-            guard current(webView) else { return }
-            monitor.pathUpdateHandler = { [weak self, weak webView] path in
-                guard path.status == .unsatisfied else { return }
-                DispatchQueue.main.async {
-                    guard let self, let webView else { return }
-                    self.fail(webView, RemoteEntryIssue.network.message)
+        let ticket = epoch
+        busy = true
+        message = resume == nil ? "正在打开只读连接…" : "正在切回同一设备…"
+        openTask = Task { [weak self] in
+            do {
+                let channel = try await gateway.open(scope,continuity:resume?.1)
+                guard let self, self.epoch == ticket, self.foreground, !Task.isCancelled else {
+                    channel.close()
+                    return
                 }
-            }
-            monitor.start(queue: .main)
-            let pairs = LiveDeviceAPI.cookiePairs(header)
-            let cookies = pairs.compactMap { pair in
-                HTTPCookie(properties: [.name: pair.name, .value: pair.value,
-                                        .domain: "app.qfremote.top", .path: "/", .secure: "TRUE"])
-            }
-            guard !cookies.isEmpty, cookies.count == pairs.count,
-                  pairs.count == header.split(separator: ";").count,
-                  Set(pairs.map(\.name)).count == pairs.count else {
-                DispatchQueue.main.async { [weak self, weak webView] in
-                    guard let self, let webView else { return }
-                    self.fail(webView, RemoteEntryIssue.accountChanged.message)
+                guard channel.receipt.scope == scope, gateway.isCurrent(scope) else {
+                    channel.close()
+                    if let id = resume?.0 { self.lifecycle.didFail(id) }
+                    self.failMessage()
+                    return
                 }
-                return
+                let binding: ProductViewForeground.FrameID?
+                if let id = resume?.0 { binding = self.lifecycle.didOpenReadOnly(id,stream:channel.receipt) }
+                else { binding = self.lifecycle.admitExplicitView(channel.receipt) }
+                guard let binding else { channel.close(); self.failMessage(); return }
+                self.receive(channel,binding)
+            } catch {
+                guard let self, self.epoch == ticket else { return }
+                if let id = resume?.0 { self.lifecycle.didFail(id) }
+                self.failMessage()
             }
-            let store = webView.configuration.websiteDataStore.httpCookieStore
-            let group = DispatchGroup()
-            for cookie in cookies {
-                group.enter()
-                store.setCookie(cookie) { group.leave() }
-            }
-            group.notify(queue: .main) { [weak self, weak webView] in
-                guard let self, let webView, self.current(webView) else { return }
-                self.observedURL = webView.observe(\.url, options: [.new]) { [weak self] view, _ in
-                    // A same-document navigation need not trigger a full policy callback.
-                    DispatchQueue.main.async { [weak view] in
-                        guard let self, let view, self.current(view), self.ready else { return }
-                        if !RemoteEntryCheck.matchesDocument(view.url, expected: self.expected) {
-                            self.fail(view, RemoteEntryIssue.wrongDocument.message)
-                        }
+        }
+        armDeadline(resume?.0,ticket:ticket)
+    }
+
+    private func receive(_ channel: ProductNativeReadOnlyChannel, _ id: ProductViewForeground.FrameID) {
+        active = (id,channel)
+        message = "等待新解码画面…"
+        armDeadline(id.attempt,ticket:epoch)
+        pullTask = Task { [weak self] in
+            var decoder = ProductNativeWire.Decoder()
+            do {
+                for try await packet in channel.bytes {
+                    guard let self, self.active?.0 == id, self.foreground, !Task.isCancelled,
+                          channel.receipt.grantedUntil > ContinuousClock().now,
+                          self.gateway?.isCurrent(channel.receipt.scope) == true else {
+                        channel.close()
+                        if self?.active?.0 == id { self?.stop(.revoked) }
+                        return
+                    }
+                    for frame in try decoder.append(packet) {
+                        guard let image = Self.decode(frame) else { throw ProductNativeWire.Failure.malformed }
+                        self.picture = Picture(image:image,binding:id,sequence:frame.sequence)
                     }
                 }
-                let request = URLRequest(url: self.expected, cachePolicy: .reloadIgnoringLocalCacheData,
-                                         timeoutInterval: 30)
-                self.navigation = webView.load(request)
-                if self.navigation == nil { self.fail(webView, RemoteEntryIssue.unverified.message) }
-            }
+                try decoder.finish()
+            } catch { }
+            guard let self, self.active?.0 == id else { channel.close(); return }
+            self.lifecycle.didFail(id.attempt)
+            self.failMessage()
         }
+    }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard current(webView), let frame = action.targetFrame else {
-                decisionHandler(.cancel)
-                return
-            }
-            let target = action.request.url
-            if !frame.isMainFrame {
-                // Never promote auxiliary media or a popup to the session document.
-                let local = target.map { RemoteEntryCheck.sameOrigin($0) || $0.absoluteString == "about:blank" ||
-                    $0.absoluteString.hasPrefix("blob:https://app.qfremote.top/") } ?? false
-                decisionHandler(local ? .allow : .cancel)
-                return
-            }
-            guard !acceptedAction, action.request.httpMethod == "GET",
-                  RemoteEntryCheck.matchesDocument(target, expected: expected) else {
-                decisionHandler(.cancel)
-                fail(webView, RemoteEntryIssue.wrongDocument.message)
-                return
-            }
-            acceptedAction = true
-            decisionHandler(.allow)
-        }
+    func canPresent(_ id: ProductViewForeground.FrameID) -> Bool {
+        guard let active, active.0 == id, foreground else { return false }
+        return active.1.receipt.grantedUntil > ContinuousClock().now &&
+            gateway?.isCurrent(active.1.receipt.scope) == true
+    }
 
-        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
-                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-            guard current(webView) else { decisionHandler(.cancel); return }
-            guard response.isForMainFrame else {
-                decisionHandler(response.canShowMIMEType ? .allow : .cancel)
-                return
-            }
-            let http = response.response as? HTTPURLResponse
-            let html = ["text/html", "application/xhtml+xml"].contains(http?.mimeType?.lowercased() ?? "")
-            if let issue = SessionPageIssue.response(isMainFrame: true, status: http?.statusCode,
-                                                     canDisplay: response.canShowMIMEType && html) {
-                decisionHandler(.cancel)
-                fail(webView, issue.message)
-                return
-            }
-            guard acceptedAction, !acceptedResponse,
-                  RemoteEntryCheck.matchesDocument(http?.url, expected: expected) else {
-                decisionHandler(.cancel)
-                fail(webView, RemoteEntryIssue.wrongDocument.message)
-                return
-            }
-            acceptedResponse = true
-            decisionHandler(.allow)
-        }
-
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            fail(webView, SessionPageIssue.processTerminated.message)
-        }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard current(webView), let navigation, navigation === self.navigation, !ready else { return }
-            guard acceptedResponse, RemoteEntryCheck.matchesDocument(webView.url, expected: expected) else {
-                fail(webView, RemoteEntryIssue.wrongDocument.message)
-                return
-            }
-            ready = true
-            onLoaded()
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            report(webView, navigation, error)
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-                     withError error: Error) {
-            report(webView, navigation, error)
-        }
-
-        private func report(_ webView: WKWebView, _ navigation: WKNavigation?, _ error: Error) {
-            guard let navigation, navigation === self.navigation else { return }
-            // Never surface an underlying description containing the request URL or node.
-            switch (error as? URLError)?.code {
-            case .notConnectedToInternet, .networkConnectionLost:
-                fail(webView, RemoteEntryIssue.network.message)
-            case .timedOut:
-                fail(webView, "会话页面加载超时，请检查网络后重试。")
-            default:
-                fail(webView, "未能加载会话页面，请重试或返回设备列表。")
+    func onSurface(_ id: ProductViewForeground.FrameID, sequence: UInt64) {
+        guard canPresent(id), picture?.sequence == sequence else { return }
+        if lifecycle.didPresentDecodedFrame(id,sequence:sequence) {
+            deadline?.cancel(); deadline = nil
+            busy = false
+            message = "正在查看（只读）"
+            if let stream = active?.1.receipt, let port = input?.bindInput(stream) {
+                control = NativeTouchGate(port, stream: stream) { [weak self] in
+                    self?.canPresent(id) == true
+                }
             }
         }
     }
+
+    private func armDeadline(_ id: UUID?, ticket: UUID) {
+        deadline?.cancel()
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            guard let self, self.epoch == ticket, self.busy else { return }
+            if let id { self.lifecycle.didFail(id) }
+            self.killOperations()
+            self.failMessage()
+        }
+    }
+
+    private func failMessage() {
+        gateway?.invalidateIntent()
+        deadline?.cancel(); deadline = nil
+        busy = false
+        message = "未能恢复画面，请重新核对并选择设备。"
+    }
+
+    private func killOperations() {
+        epoch = UUID()
+        openTask?.cancel(); checkTask?.cancel(); deadline?.cancel()
+        openTask = nil; checkTask = nil; deadline = nil
+    }
+
+    private func dropControl() {
+        control?.invalidate()
+        control = nil
+    }
+
+    private func retire(_ id: ProductViewForeground.FrameID) {
+        guard let current = active, current.0 == id else { return }
+        dropControl()
+        active = nil
+        pullTask?.cancel(); pullTask = nil
+        current.1.close()
+    }
+
+    private static func decode(_ frame: ProductNativeWire.Frame) -> UIImage? {
+        guard let bytes = CGDataProvider(data:frame.rgba as CFData),
+              let img = CGImage(width:frame.width,height:frame.height,bitsPerComponent:8,bitsPerPixel:32,
+                                bytesPerRow:frame.width*4,space:CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.last.rawValue),
+                                provider:bytes,decode:nil,shouldInterpolate:false,intent:.defaultIntent)
+        else { return nil }
+        return UIImage(cgImage:img)
+    }
 }
 
-/// Cover the entire existing document during a load, including a retry. A spinner
-/// alone can leave the previous page visible and looking like a current frame.
-private struct SessionLoadingCover: View {
-    let attempt: Int
-    let checking: Bool
-    let goBack: () -> Void
+@MainActor private struct NativeReadOnlyPanel: View {
     @Environment(\.scenePhase) private var scene
-    @State private var feedback = SessionLoadingFeedback()
+    @EnvironmentObject private var account: AccountPresentation
+    @StateObject private var model: NativeReadOnlyViewModel
 
-    private struct Watch: Equatable { let attempt: Int; let active: Bool }
+    init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
+        _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
+    }
 
     var body: some View {
-        let watch = Watch(attempt: attempt, active: scene == .active)
-        GeometryReader { pane in
-            ScrollView {
-                VStack(spacing: 14) {
-                    ProgressView().accessibilityHidden(true)
-                    Text(checking ? "正在核对账号和设备…" : "正在加载会话页面…")
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                    if let hint = feedback.hint(for: watch.attempt, active: watch.active) {
-                        Text(hint)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("remote.loading.hint")
+        VStack(alignment:.leading,spacing:12) {
+            Text("远程查看（只读）").font(.headline).accessibilityAddTraits(.isHeader)
+            if !model.configured {
+                Text("原生只读服务尚未接入，不会改用旧连接。").font(.footnote)
+            } else {
+                Text(model.message).font(.footnote)
+                if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
+                    if let gate = model.control {
+                        NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
+                            .id(picture.binding.attempt)
+                    } else {
+                        NativeReadOnlyImage(picture:picture, presented:model.onSurface)
+                            .frame(minHeight:160).accessibilityLabel("远程电脑只读画面")
                     }
-                    Button(action: goBack) {
-                        Label("返回设备列表", systemImage: "chevron.backward")
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("remote.loading.return")
                 }
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 480)
-                .frame(maxWidth: .infinity, minHeight: max(0, pane.size.height - 32))
-                .padding(16)
+                if model.busy || model.picture != nil {
+                    Button("停止查看", role:.cancel) { model.stop() }.frame(minHeight:44)
+                } else {
+                    Button("刷新已验证设备") { model.refreshDevices() }.frame(minHeight:44)
+                    ForEach(model.devices) { device in
+                        Button("查看 "+device.label) { model.pick(device) }.frame(minHeight:44)
+                    }
+                }
             }
         }
-        .background(Color(uiColor: .systemBackground))
-        .contentShape(Rectangle())
-        .task(id: watch) {
-            guard let ticket = feedback.begin(active: watch.active, attempt: watch.attempt) else { return }
-            do { try await Task.sleep(for: SessionLoadingFeedback.hintDelay) }
-            catch { return }
-            guard !Task.isCancelled else { return }
-            feedback.didWait(ticket)
+        .onAppear { if scene == .active { model.enterForeground() } }
+        .onChange(of:scene) { next in
+            if next != .active { model.enterBackground() }
+            else if next == .active { model.enterForeground() }
         }
-        .onDisappear { _ = feedback.begin(active: false) }
+        .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
+        .onDisappear { model.stop() }
+    }
+}
+
+@MainActor private struct NativeReadOnlyImage: UIViewRepresentable {
+    let picture: NativeReadOnlyViewModel.Picture
+    let presented: (ProductViewForeground.FrameID, UInt64) -> Void
+    var touch: ((NativeTouchAction, NativeTouchPayload) -> Void)? = nil
+
+    final class Surface: UIImageView {
+        var notify: (() -> Void)?
+        var touch: ((NativeTouchAction, NativeTouchPayload) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { notify?() }
+        }
+
+        func addTouchGestures() {
+            let one = UITapGestureRecognizer(target:self, action:#selector(tapped(_:)))
+            let twice = UITapGestureRecognizer(target:self, action:#selector(doubleTapped(_:)))
+            twice.numberOfTapsRequired = 2
+            let hold = UILongPressGestureRecognizer(target:self, action:#selector(held(_:)))
+            let pan = UIPanGestureRecognizer(target:self, action:#selector(scrolled(_:)))
+            pan.maximumNumberOfTouches = 1
+            one.require(toFail: twice)
+            one.require(toFail: hold)
+            one.require(toFail: pan)
+            twice.require(toFail: hold)
+            twice.require(toFail: pan)
+            let gestures: [UIGestureRecognizer] = [one, twice, hold, pan]
+            gestures.forEach { addGestureRecognizer($0) }
+        }
+
+        @objc private func tapped(_ g: UITapGestureRecognizer) { emit(.tap, at:g.location(in:self)) }
+        @objc private func doubleTapped(_ g: UITapGestureRecognizer) { emit(.double, at:g.location(in:self)) }
+        @objc private func held(_ g: UILongPressGestureRecognizer) {
+            if g.state == .began { emit(.right, at:g.location(in:self)) }
+        }
+        @objc private func scrolled(_ g: UIPanGestureRecognizer) {
+            let delta = g.translation(in:self)
+            guard g.state == .ended, abs(delta.y) >= 12, abs(delta.y) > abs(delta.x) else { return }
+            let point = g.location(in:self)
+            emit(.scroll, at:CGPoint(x:point.x-delta.x,y:point.y-delta.y),
+                 delta: Int(max(-640,min(640,-delta.y)).rounded()))
+        }
+
+        private func emit(_ action: NativeTouchAction, at point: CGPoint, delta: Int? = nil) {
+            guard window != nil, let pixels = image?.size,
+                  pixels.width > 0, pixels.height > 0, bounds.width > 0, bounds.height > 0 else { return }
+            let scale = min(bounds.width/pixels.width,bounds.height/pixels.height)
+            let width = pixels.width*scale, height = pixels.height*scale
+            let x = Double((point.x-bounds.midX+width/2)/width)
+            let y = Double((point.y-bounds.midY+height/2)/height)
+            guard (0...1).contains(x), (0...1).contains(y) else { return }
+            touch?(action,.init(x:x,y:y,delta:delta))
+        }
+    }
+
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface(frame:.zero)
+        view.contentMode = .scaleAspectFit
+        view.addTouchGestures()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        view.touch = touch
+        view.isUserInteractionEnabled = touch != nil
+        view.image = picture.image
+        view.notify = { [weak view] in
+            Task { @MainActor in
+                guard let view, view.window != nil, view.image === picture.image else { return }
+                presented(picture.binding,picture.sequence) // fresh CGImage handed to the attached surface
+            }
+        }
+        if view.window != nil { view.notify?() }
+    }
+
+    static func dismantleUIView(_ view: Surface, coordinator: ()) {
+        view.notify = nil
+        view.touch = nil
+        view.image = nil
+    }
+}
+
+
+@MainActor private struct NativeTouchSurface: View {
+    let picture: NativeReadOnlyViewModel.Picture
+    let presented: (ProductViewForeground.FrameID, UInt64) -> Void
+    let gate: NativeTouchGate
+    @State private var text = ""
+    @State private var status = "操作由远端确认"
+    @State private var task: Task<Void,Never>?
+    @State private var timeoutTask: Task<Void,Never>?
+    @FocusState private var keyboard: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NativeReadOnlyImage(picture:picture, presented:presented, touch:send)
+                .frame(minHeight:160).accessibilityLabel("远程电脑画面")
+            if gate.permits(.key) {
+                Button("手动键盘") { if gate.permits(.key) { keyboard = true } }
+                TextField("输入要发往电脑的文字", text:$text)
+                    .focused($keyboard)
+                    .autocorrectionDisabled()
+                    .onTapGesture { if !gate.permits(.key) { keyboard = false } }
+                    .onSubmit {
+                        let value = text
+                        if !value.isEmpty { send(.key,.init(text:value)) }
+                    }
+            }
+            if gate.permits(.copy) { Button("从电脑复制") { send(.copy,.init()) } }
+            if gate.permits(.paste) {
+                Button("粘贴到电脑") {
+                    guard gate.permits(.paste), let value = UIPasteboard.general.string else { return }
+                    send(.paste,.init(text:value))
+                }
+            }
+            Text(status).font(.caption)
+        }
+        .onDisappear {
+            keyboard = false; text = ""
+            timeoutTask?.cancel(); task?.cancel()
+        }
+    }
+
+    private func send(_ action: NativeTouchAction, _ payload: NativeTouchPayload) {
+        guard task == nil, gate.permits(action) else { return }
+        status = "等待宿主回执…"
+        task = Task { @MainActor in
+            defer { timeoutTask?.cancel(); timeoutTask = nil; task = nil }
+            let receipt = await gate.perform(action,payload)
+            guard !Task.isCancelled, gate.permits(action) else { return }
+            guard let receipt else { status = "未确认操作已送达"; return }
+            status = "宿主已确认"
+            if action == .tap { keyboard = receipt.editable == true && gate.permits(.key) }
+            if action == .key, text == payload.text { text = "" }
+            if action == .copy, let value = receipt.text {
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]],
+                    options:[.localOnly:true, .expirationDate:Date().addingTimeInterval(120)])
+            }
+        }
+        timeoutTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard !Task.isCancelled, task != nil else { return }
+            status = "未确认操作已送达"
+            task?.cancel()
+        }
     }
 }

@@ -1,45 +1,27 @@
 import SwiftUI
+import AppleClientServices
 
-/// Until an approved online service is connected, offer local help only.
-/// There is no composer, draft, consent simulation or generated answer here.
 struct AssistantDemoPanel: View {
+    @State private var consent = false
+    @State private var draft = ""
+    @State private var reply: String?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("本机演示 · 在线助手未接入", systemImage: "bubble.left")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Text("这里只提供内置帮助，不会发送问题、申请设备授权或代你操作设备。")
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("演示数据，真实 AI 未接入").font(.headline)
+            Text("授权只允许本机用固定模板演示，不会上传，也不会操作设备。")
+            Toggle("允许本机演示", isOn: $consent)
+            if consent {
+                TextField("试试「如何连接」或「隐私说明」", text: $draft)
+                Button("生成本机演示") {
+                    reply = (try? AssistantDemo.answer(String(draft.prefix(600)), locallyAuthorized: consent))?.reply
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let reply { Text(reply) }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .panelCard()
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("assistant.unavailable")
-
-            Text("本机帮助").font(.headline).accessibilityAddTraits(.isHeader)
-            DisclosureGroup {
-                Text("在「远控」页刷新设备列表。只有身份和在线状态都已确认的设备可选。看不到设备时，请核对两端登录的账号和设备的网络状态。")
-                    .fixedSize(horizontal: false, vertical: true)
-            } label: {
-                Text("为什么找不到设备？")
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44)
-            }
-            .panelCard()
-            .accessibilityIdentifier("assistant.localHelp.devices")
-
-            DisclosureGroup {
-                Text("这里显示的是应用内置说明，不是 AI 回复。查看说明不会上传内容，也不会连接或操作远端设备。")
-                    .fixedSize(horizontal: false, vertical: true)
-            } label: {
-                Text("本机帮助如何使用我的数据？")
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44)
-            }
-            .panelCard()
-            .accessibilityIdentifier("assistant.localHelp.privacy")
         }
-        .multilineTextAlignment(.leading)
+        .onChange(of: consent) { permitted in
+            if !permitted { draft = ""; reply = nil }
+        }
     }
 }

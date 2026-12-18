@@ -11,15 +11,21 @@ struct QFRemoteAppleApp: App {
     ))
     @StateObject private var appearance = AppearancePresentation()
 
+    private let verifiedProduct: NativeProductComposition?
+
+    init() { verifiedProduct = nil }
+
+    /// Used only by trusted app assembly after native account enrollment.
+    init(verifiedProduct: NativeProductComposition) { self.verifiedProduct = verifiedProduct }
+
     var body: some Scene {
         WindowGroup {
             AppleRoot()
                 .environmentObject(account)
                 .environmentObject(appearance)
-                .task {
-                    await account.refresh()
-                    appearance.restored()
-                }
+                .environment(\.nativeProductBootstrap, verifiedProduct?.view)
+                .environment(\.nativeProductInput, verifiedProduct?.input)
+                .task { await account.refresh() }
         }
     }
 }
@@ -30,39 +36,24 @@ private struct AppleRoot: View {
     @Environment(\.scenePhase) private var scene
 
     var body: some View {
-        let start = Date()
-        let dates = appearance.review(account, at: start).redrawDates(from: start)
-        TimelineView(.explicit(dates)) { _ in
-            // Re-evaluate wall time, not a cached timeline tick, after suspension.
-            let now = Date()
-            let review = appearance.review(account, at: now)
-            let visible = appearance.visible(account, at: now)
-            let obsidian = visible.obsidian && AppearancePolicy.allowsObsidian(for: review.tier)
+        TimelineView(.periodic(from: .now, by: 60)) { moment in
+            let tier = account.account?.effectiveTier(at: moment.date) ?? .none
+            let obsidian = appearance.wantsObsidian && AppearancePolicy.allowsObsidian(for: tier)
             Group {
                 if UIDevice.current.userInterfaceIdiom == .pad { PadWorkspace() }
                 else { PhoneNavigation() }
             }
-            .preferredColorScheme(visible.mode == .system ? nil : visible.mode == .dark ? .dark : .light)
-            .tint(obsidian ? Color.qf(.obsidianAccent) : Color.qf(.brand))
-            .onChange(of: review) { _ in
-                appearance.reconcile(account, active: scene == .active)
+            .preferredColorScheme(appearance.scheme)
+            .tint(obsidian ? Color(red: 0.62, green: 0.47, blue: 0.24) : .primary)
+            .onChange(of: tier) { _ in
+                if scene == .active { appearance.reconcileIcon(tier: tier) }
             }
             .onChange(of: scene) { next in
-                if next == .active { appearance.reconcile(account, active: true) }
+                if next == .active { appearance.reconcileIcon(tier: account.account?.effectiveTier(at: Date()) ?? .none) }
             }
-            .onAppear { appearance.reconcile(account, active: scene == .active) }
+            .onAppear {
+                if scene == .active { appearance.reconcileIcon(tier: tier) }
+            }
         }
-    }
-}
-
-extension Color {
-    /// Resolve at the rendered view's traits, not a cached device-wide appearance.
-    static func qf(_ role: QFDesignTokens.ColorKey) -> Color {
-        Color(uiColor: UIColor { traits in
-            let rgb = role.sRGB(dark: traits.userInterfaceStyle == .dark,
-                                increasedContrast: traits.accessibilityContrast == .high)
-            return UIColor(red: CGFloat(rgb.red), green: CGFloat(rgb.green),
-                           blue: CGFloat(rgb.blue), alpha: 1)
-        })
     }
 }

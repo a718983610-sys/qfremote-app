@@ -10,6 +10,9 @@ import zipfile
 
 from check_apple_version import ROOT, verify
 
+if len(sys.argv) not in (4, 5) or (len(sys.argv) == 5 and sys.argv[4] != "--require-product-session-v1"):
+    raise SystemExit("usage: measure_unsigned_ipa.py IPA OUTPUT SOURCE_SHA [--require-product-session-v1]")
+require_product_session = len(sys.argv) == 5
 ipa, output = map(Path, sys.argv[1:3])
 blob = ipa.read_bytes()
 with zipfile.ZipFile(ipa) as z:
@@ -23,6 +26,8 @@ with zipfile.ZipFile(ipa) as z:
     bundle = plist_path.removesuffix("Info.plist")
     raw = z.read(plist_path)
     p = plistlib.loads(raw)
+    if require_product_session and p.get("QFRProductSessionContract") != "qfr.product-session.v1":
+        raise ValueError("IPA is not the explicit qfr.product-session.v1 candidate; no candidate receipt written")
     if "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
         raise ValueError("simulator content is not an iPhone device IPA candidate")
     exe = p.get("CFBundleExecutable")
@@ -51,6 +56,12 @@ metadata = {
     "classification": "UNSIGNED_VALIDATION_CANDIDATE",
     "altStoreDeviceRecognition": "NOT_RUN", "published": False, "gitCommit": sys.argv[3]
 }
+if require_product_session:
+    metadata.update(
+        classification="UNSIGNED_PRODUCT_SESSION_BOUNDARY_CANDIDATE",
+        sessionContract=p["QFRProductSessionContract"],
+        productGateway="NOT_IMPLEMENTED"
+    )
 for filename, data in (("producer-field-map.json", field_map), ("ipa-metadata.json", metadata)):
     with (output / filename).open("x", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
