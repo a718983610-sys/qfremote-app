@@ -1,7 +1,7 @@
 name: Windows installer build + package profile check
 on:
   push:
-    branches: ['ci/parent-nsis-ci-20261212', 'ci/parent-integration*', 'ci/laojiang-win-qfcore-lab-20261218', 'ci/laojiang-qfr-owner-cohort-20261218']
+    branches: ['ci/parent-nsis-ci-20261212', 'ci/parent-integration*', 'ci/laojiang-win-qfcore-lab-20261218', 'ci/laojiang-qfr-owner-cohort-20261218', 'ci/laojiang-win-qfcore-unsigned-20261219']
   workflow_dispatch:
     inputs:
       upload_unsigned_candidate:
@@ -116,7 +116,7 @@ jobs:
           if-no-files-found: ignore
       # Existing push branches still upload evidence only; the isolated lab branch is opt-in by push approval.
       - name: Retain verified unsigned Windows candidate
-        if: ${{ success() && ((github.event_name == 'workflow_dispatch' && inputs.upload_unsigned_candidate) || (github.event_name == 'push' && (github.ref == 'refs/heads/ci/laojiang-win-qfcore-lab-20261218' || github.ref == 'refs/heads/ci/laojiang-qfr-owner-cohort-20261218'))) }}
+        if: ${{ success() && ((github.event_name == 'workflow_dispatch' && inputs.upload_unsigned_candidate) || (github.event_name == 'push' && (github.ref == 'refs/heads/ci/laojiang-win-qfcore-lab-20261218' || github.ref == 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219' || github.ref == 'refs/heads/ci/laojiang-qfr-owner-cohort-20261218'))) }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-unsigned-qfcore-candidate-${{ github.sha }}
