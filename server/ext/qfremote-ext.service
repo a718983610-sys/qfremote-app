@@ -1,7 +1,6 @@
 [Unit]
 Description=QFRemote Extension Service (points + admin, 2.2.0)
-After=network.target meshcentral.service
-Wants=meshcentral.service
+After=network.target
 
 [Service]
 Type=simple

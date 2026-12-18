@@ -1,0 +1,74 @@
+'use strict';
+
+const http = require('node:http');
+const https = require('node:https');
+const { createProductGateway } = require('./gateway.cjs');
+const { createProductNativeGateway, NATIVE_PATH } = require('./native-gateway.cjs');
+
+const ROOT = '/license/api/qfcore';
+function send(res, status, code) {
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store, private',
+    'x-content-type-options': 'nosniff'
+  });
+  res.end(JSON.stringify({ ok: status === 200, code }));
+}
+
+// Only trusted application code can compose the existing read-only gateways.
+// CLI mode never reads authority, secrets, provider paths or network addresses from the environment.
+function createStandalone({ web, native, tls } = {}) {
+  if (web && typeof web.readSessionByHash !== 'function') throw Error('WEB_SESSION_SOURCE_REQUIRED');
+  if (native && !tls) throw Error('NATIVE_TLS_REQUIRED');
+  const webGateway = web && createProductGateway(web.options, web.readSessionByHash);
+  const nativeGateway = native && createProductNativeGateway(native);
+  if ((web && !webGateway) || (native && !nativeGateway)) throw Error('GATEWAY_CONFIGURATION_REFUSED');
+  async function handler(req, res) {
+    try {
+      const pathname = (req.url || '').split('?')[0];
+      if (req.method === 'GET' && pathname === '/health') return send(res, 200, 'LIVE');
+      // A configured gateway alone is not proof of a valid live authority or device.
+      if (req.method === 'GET' && pathname === '/ready') {
+        return send(res, 503, webGateway || nativeGateway ? 'AUTHORITY_NOT_VERIFIED' : 'AUTHORITY_NOT_CONFIGURED');
+      }
+      if (pathname === ROOT + '/native' || pathname.startsWith(ROOT + '/native/')) {
+        if (pathname !== NATIVE_PATH) return send(res, 404, 'NOT_FOUND');
+        return nativeGateway ? await nativeGateway.handle(req, res) : send(res, 503, 'NATIVE_AUTHORITY_UNAVAILABLE');
+      }
+      if (pathname === ROOT || pathname.startsWith(ROOT + '/')) {
+        return webGateway ? await webGateway.handle(req, res) : send(res, 503, 'QFCORE_UNAVAILABLE');
+      }
+      return send(res, 404, 'NOT_FOUND');
+    } catch {
+      if (res.headersSent) return res.destroy();
+      return send(res, 503, 'QFCORE_UNAVAILABLE');
+    }
+  }
+  const options = { headersTimeout: 5000, requestTimeout: 10000, maxHeaderSize: 8192 };
+  return tls ? https.createServer({ ...tls, ...options }, handler) : http.createServer(options, handler);
+}
+
+if (require.main === module) {
+  const value = process.env.QFPRODUCT_PORT ?? '8449';
+  if (!/^(0|[1-9][0-9]{0,4})$/.test(value) || Number(value) > 65535) {
+    console.error('QFPRODUCT_PORT_INVALID');
+    process.exitCode = 1;
+  } else {
+    const server = createStandalone();
+    server.once('error', error => {
+      console.error('QFPRODUCT_START_FAILED', error.code || 'UNKNOWN');
+      process.exitCode = 1;
+    });
+    server.listen(Number(value), '127.0.0.1', () => {
+      console.log('QFPRODUCT_LISTEN 127.0.0.1:' + server.address().port);
+    });
+    const stop = () => {
+      const timer = setTimeout(() => server.closeAllConnections(), 1500);
+      timer.unref();
+      server.close();
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+  }
+}
+module.exports = { createStandalone };

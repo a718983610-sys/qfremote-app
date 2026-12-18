@@ -1,0 +1,22 @@
+[Unit]
+Description=QFRemote 3.0 independent QFCore product-session candidate
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/qfremote-product-session
+ExecStart=/usr/bin/env node /opt/qfremote-product-session/server/product-session/standalone.cjs
+Environment=QFPRODUCT_PORT=8449
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

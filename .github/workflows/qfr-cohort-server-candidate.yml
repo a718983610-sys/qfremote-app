@@ -23,25 +23,14 @@ jobs:
           env -i PATH="$PATH" HOME="$(mktemp -d)" QFEXT_NO_LISTEN=1 \
             node --test server/product-session/*.test.cjs server/ext/touch5-composition.test.cjs \
               server/webapp/tests/touch5-client.test.cjs windows/test/product-touch5.test.cjs windows/test/product-controller-test.js
-      - name: Package the scoped source overlay, not a deployment
+      - name: Package and run the independent QFCore service
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p candidate/stage
-          git archive HEAD server/product-session server/ext/server.js server/ext/touch5-composition.test.cjs | tar -xf - -C candidate/stage
-          git rev-parse HEAD > candidate/stage/COMMIT.txt
-          git rev-parse HEAD^{tree} > candidate/stage/TREE.txt
-          cd candidate/stage
-          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > ../MANIFEST.sha256
-          cp ../MANIFEST.sha256 .
-          sha256sum -c MANIFEST.sha256
-          zip -q -r ../QFRemote-Server-3.0.0-source-overlay.zip .
-          cd ..
-          sha256sum QFRemote-Server-3.0.0-source-overlay.zip > ARCHIVE.sha256
+          bash server/product-session/pack-standalone.sh "$GITHUB_WORKSPACE/candidate"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: server-source-overlay-${{ github.sha }}
+          name: server-independent-${{ github.sha }}
           path: |
-            candidate/QFRemote-Server-3.0.0-source-overlay.zip
+            candidate/QFRemote-Server-3.0.0-independent.zip
             candidate/ARCHIVE.sha256
           if-no-files-found: error
