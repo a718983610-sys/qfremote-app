@@ -34,6 +34,61 @@ abstract interface class QfrTouchPort {
   );
 }
 
+/// Installed only by the authenticated input adapter, not by a view lease.
+abstract interface class QfrTouchRevocationPort implements QfrTouchPort {
+  void Function()? watchRevocation(
+    QfrTouchScope scope,
+    void Function(QfrTouchScope) listener,
+  );
+}
+
+void Function()? watchQfrTouchRevocation(
+  QfrTouchPort port,
+  QfrTouchScope scope,
+  void Function() retire,
+) {
+  if (port is! QfrTouchRevocationPort) return null;
+  var live = true;
+  void Function()? detach;
+  void stop() {
+    live = false;
+    final cancel = detach;
+    detach = null;
+    try {
+      cancel?.call();
+    } catch (_) {}
+  }
+
+  try {
+    final cancel = port.watchRevocation(scope, (incoming) {
+      if (!live ||
+          !identical(incoming.account, scope.account) ||
+          incoming.generation != scope.generation ||
+          incoming.device != scope.device ||
+          incoming.binding != scope.binding ||
+          incoming.access != scope.access ||
+          incoming.session != scope.session) {
+        return;
+      }
+      stop();
+      retire();
+    });
+    if (cancel == null) {
+      stop();
+      return null;
+    }
+    detach = cancel;
+    if (!live) {
+      stop();
+      return null;
+    }
+    return stop;
+  } catch (_) {
+    stop();
+    return null;
+  }
+}
+
 final _operationId = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
 
 final class QfrTouchGate {

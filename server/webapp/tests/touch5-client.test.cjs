@@ -36,3 +36,10 @@ test('gesture distinguishes scrolling, long press and double tap',()=>{
  assert.equal(g(pt(2,2,160),pt(2,2,220),pt(2,2,100)).action,'double');
  assert.equal(g(pt(2,2,0),pt(42,2,220)).action,'ignore');
 });
+test('trusted revoke watch rejects mismatch, consumes once, and ignores late callbacks',()=>{
+ const watch=fn('qfWatchTouchRevocation'); let fire,stops=0,closed=0;
+ assert.equal(watch({},binding,()=>closed++),null);
+ const stop=watch({watchRevocation:(scope,cb)=>{assert.equal(scope.session,binding.session);fire=cb;return ()=>stops++;}},binding,()=>closed++);
+ assert.equal(typeof stop,'function');fire({...binding,revision:'stale'});assert.equal(closed,0);
+ fire(binding);fire(binding);stop();stop();assert.equal(closed,1);assert.equal(stops,1);
+});

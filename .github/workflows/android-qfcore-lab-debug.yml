@@ -1,7 +1,7 @@
 name: QFCore Android lab debug artifact
 on:
   push:
-    branches: [ci/laojiang-android-qfcore-lab-20261218, ci/laojiang-qfr-server-cohort-20261218]
+    branches: [ci/laojiang-android-qfcore-lab-20261218, ci/laojiang-qfr-owner-cohort-20261218]
   workflow_dispatch:
     inputs:
       build_lab_candidate:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    if: ${{ github.repository == 'a718983610-sys/qfremote-app' && ((github.event_name == 'push' && (github.ref == 'refs/heads/ci/laojiang-android-qfcore-lab-20261218' || github.ref == 'refs/heads/ci/laojiang-qfr-server-cohort-20261218')) || (github.event_name == 'workflow_dispatch' && inputs.build_lab_candidate)) }}
+    if: ${{ github.repository == 'a718983610-sys/qfremote-app' && ((github.event_name == 'push' && (github.ref == 'refs/heads/ci/laojiang-android-qfcore-lab-20261218' || github.ref == 'refs/heads/ci/laojiang-qfr-owner-cohort-20261218')) || (github.event_name == 'workflow_dispatch' && inputs.build_lab_candidate)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -35,6 +35,7 @@ jobs:
           test ! -f android-app/android/key.properties
           cd android-app
           flutter pub get --enforce-lockfile
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart
           printf '\nqfr-qfcore-lab=true\n' >> android/gradle.properties
           flutter build apk --debug --dart-define=QFR_SESSION_ENGINE=qfr.product-session.v1
           apk=build/app/outputs/flutter-apk/app-debug.apk

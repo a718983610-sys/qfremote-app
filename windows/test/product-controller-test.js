@@ -308,3 +308,30 @@ test('background candidate cannot outlive the original monotonic view window on 
   assert.deepEqual(await c.resume(),{state:'unavailable'});
   assert.equal(a.requests.length,before);
 });
+test('trusted host revocation clears this product window and drops an in-flight focus response',async t=>{
+  const e=fakeApp(), source=mockClient();
+  e.BrowserWindow.prototype.isFocused=()=>true;
+  let notice, finish, enter;
+  const started=new Promise(resolve=>{enter=resolve});
+  const op='12345678-1234-1234-1234-123456789abc';
+  const binding={account:'fixture',device:null,session:'control-session',revision:'r1'};
+  const authority={resolve(device){
+    binding.device=device;
+    return {binding,port:{
+      permits:scope=>scope==='input',
+      watchRevocation:(b,received)=>{notice=received;return ()=>{};},
+      begin:()=>op,
+      finish:()=>{enter();return new Promise(resolve=>{finish=()=>resolve({...binding,id:op,action:'tap',state:'applied',openKeyboard:true});});}
+    }};
+  }};
+  await mount(e,source,authority);t.after(()=>e.win.destroy());
+  const directory=await e.call('list');
+  source.media(q=>packet(q,frame(),{hold:true}));
+  const first=await e.call('view',directory.devices[0].slot);assert.equal(first.state,'frame');
+  const pending=e.call('touch','tap',{x:.1,y:.2});await started;
+  notice({...binding,session:'other'});assert.equal(e.events.some(x=>x[0]==='qfr-product-clear'),false);
+  notice({...binding});assert.deepEqual(e.events.at(-1),['qfr-product-clear','unavailable']);
+  finish();assert.equal((await pending).state,'unavailable');
+  assert.equal((await e.call('pull',first.turn)).state,'unavailable');
+  assert.equal((await e.call('resume')).state,'unavailable');
+});

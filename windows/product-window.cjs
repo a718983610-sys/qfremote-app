@@ -2,7 +2,7 @@
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {randomUUID} = require('node:crypto');
-const {createTouch} = require('./product-touch5.cjs');
+const {createTouch,watchRevocation} = require('./product-touch5.cjs');
 const {createViewer} = require('./product-readonly.cjs');
 const {createProductNativeClient} = require('./product-native-client.cjs');
 
@@ -39,9 +39,11 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
     const here = () => !destroyed && !win.isDestroyed() && !wc.isDestroyed() &&
       wc.getURL()===url(shell) && wc.mainFrame.url===url(shell);
     const active = () => here() && !sleeping && !locked && !hidden && win.isVisible() && !win.isMinimized();
-    let touch=null,currentFrame=null,touchEpoch=0;
-    const dropTouch=()=>{touchEpoch++;touch=null;currentFrame=null;};
-    win.on('blur',dropTouch);
+    let touch=null,currentFrame=null,touchEpoch=0,touchWatch=null;
+    const dropTouch=()=>{
+      touchEpoch++;touch=null;currentFrame=null;
+      const cancel=touchWatch;touchWatch=null;cancel?.();
+    };
     const send = reason => {
       dropTouch();epoch++;
       try { if (here()) wc.send('qfr-product-clear',reason); } catch (_) {win.destroy();}
@@ -60,7 +62,9 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
     wc.on('unresponsive',quit);
     const hold = ()=>{
       if (hidden) return;
-      hidden=true;resumable=viewer.hide();send('hidden');
+      hidden=true;
+      if(touchWatch){resumable=false;viewer.stop();}else resumable=viewer.hide();
+      send('hidden');
     };
     const show = ()=>{
       if (!hidden || win.isMinimized() || !win.isVisible()) return;
@@ -68,6 +72,7 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
       if (active()) send(resumable?'resume':'refresh');
     };
     const clear = ()=>{resumable=false;viewer.stop();send('unavailable');};
+    win.on('blur',()=>{if(touchWatch)clear();else dropTouch();});
     win.on('hide',hold);win.on('minimize',hold);win.on('restore',show);win.on('show',show);
     const power={
       'lock-screen':()=>{locked=true;clear();},
@@ -93,10 +98,15 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
           if(requestEpoch!==epoch||!active()||event.senderFrame!==wc.mainFrame)return unavailable;
           if(result.state==='frame'){
             if(currentFrame!==result.id){dropTouch();currentFrame=result.id;}
-            if(!touch&&typeof controlAuthority?.resolve==='function'){
+            if(!touchWatch&&typeof controlAuthority?.resolve==='function'){
               const device=currentFrame, receiptEpoch=touchEpoch;
-              touch=createTouch(controlAuthority.resolve(device),device,
-                ()=>requestEpoch===epoch&&receiptEpoch===touchEpoch&&active()&&win.isFocused()&&currentFrame===device,clipboard);
+              const bound=controlAuthority.resolve(device);
+              const allowed=()=>requestEpoch===epoch&&receiptEpoch===touchEpoch&&active()&&currentFrame===device;
+              if(bound?.binding?.device===device){
+                const watch=watchRevocation(bound,()=>{if(allowed())clear();});
+                if(!allowed()){watch?.();return unavailable;}
+                if(watch){touchWatch=watch;touch=createTouch(bound,device,()=>allowed()&&win.isFocused(),clipboard);}
+              }
             }
           }else if(kind==='pull'||kind==='view'||kind==='resume')dropTouch();
           return result;
@@ -112,7 +122,7 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
       }catch{return unavailable;}
     });
     win.once('closed',()=>{
-      destroyed=true; epoch++;
+      destroyed=true; epoch++;dropTouch();
       viewer.dispose();
       for(const [name,fn] of Object.entries(power)) powerMonitor.off(name,fn);
       app.quit();

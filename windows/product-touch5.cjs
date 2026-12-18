@@ -50,4 +50,24 @@ function createTouch(authority,device,alive,clipboard,clock=()=>performance.now(
     }catch{return unavailable;}finally{busy=false;}
   }});
 }
-module.exports={createTouch,normal};
+function qfWatchTouchRevocation(port,binding,retire) {
+  if(!binding||typeof port?.watchRevocation!=='function')return null;
+  const keys=['account','device','session','revision'];
+  const snapshot=Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
+  if(!keys.every(k=>typeof snapshot[k]==='string'&&snapshot[k].length>0&&snapshot[k].length<=256))return null;
+  let active=true,detach=null;
+  const stop=()=>{active=false;const cancel=detach;detach=null;try{cancel?.();}catch{}};
+  try{
+    const cancel=port.watchRevocation(snapshot,notice=>{
+      if(!active||!notice||!keys.every(k=>notice[k]===snapshot[k]))return;
+      stop();retire();
+    });
+    if(typeof cancel!=='function'){stop();return null;}
+    detach=cancel;if(!active){stop();return null;}
+    return stop;
+  }catch{stop();return null;}
+}
+function watchRevocation(authority,retire) {
+  return qfWatchTouchRevocation(authority?.port,authority?.binding,retire);
+}
+module.exports={createTouch,normal,watchRevocation};

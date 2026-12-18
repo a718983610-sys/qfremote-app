@@ -68,6 +68,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   ui.Image? _image;
   Duration? _firstAt;
   QfrTouchGate? _touch;
+  void Function()? _stopTouchWatch;
   ({QfrNativeOpen open, Object proof, Duration firstAt})? _park;
 
   QfrNativeProductBinding get _binding => widget.binding;
@@ -303,6 +304,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               if (_firstAt == null) {
                 _firstAt = _clock.elapsed;
                 _touch = _composeTouch(attempt, lease);
+                if (!_mayView(attempt)) return;
               }
               _status = _touch == null ? '正在查看实时画面（只读）' : '正在查看实时画面';
               oldImage?.dispose();
@@ -339,6 +341,19 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             identical(_lease, lease) &&
             _mayView(open),
       );
+      final watch = watchQfrTouchRevocation(trust.port, id, () {
+        if (identical(_view, open) && identical(_lease, lease)) {
+          _end(open);
+          _status = '宿主已撤回控制，画面已关闭';
+          _refresh();
+        }
+      });
+      if (!_mayView(open)) {
+        watch?.call();
+        return null;
+      }
+      if (watch == null) return null;
+      _stopTouchWatch = watch;
       return [
             QfrTouchAction.tap,
             QfrTouchAction.copy,
@@ -372,6 +387,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _frames = null;
     _firstAt = null;
     _image = null; // lose display eligibility before the native port is called
+    final cancelTouchWatch = _stopTouchWatch;
+    _stopTouchWatch = null;
+    cancelTouchWatch?.call();
     _watchdog?.cancel();
     _watchdog = null;
     image?.dispose();
@@ -438,7 +456,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       final active = _view;
       final proof = _lease?.continuity;
       final firstAt = _firstAt;
-      if (active != null &&
+      if (_stopTouchWatch == null &&
+          active != null &&
           proof != null &&
           firstAt != null &&
           _spentProofs.length < 64 &&

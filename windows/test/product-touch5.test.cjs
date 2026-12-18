@@ -29,3 +29,12 @@ test('only valid bounded action data',()=>{
  a.equal(normal('tap',{x:0.1,y:0.1,account:'spoof'}),null);
  a.equal(normal('scroll',{x:.1,y:.5,delta:9999}),null);
 });
+test('bound revoke watch ignores stale notifications, closes once and detaches',()=>{
+ const {watchRevocation}=require('../product-touch5.cjs');
+ const b={account:'a',device:'d',session:'s',revision:'r'};
+ let fire,retired=0,unsub=0;
+ a.equal(watchRevocation({binding:b,port:{}},()=>retired++),null);
+ const stop=watchRevocation({binding:b,port:{watchRevocation:(scope,cb)=>{a.deepEqual(scope,b);fire=cb;return ()=>unsub++;}}},()=>retired++);
+ fire({...b,session:'wrong'});a.equal(retired,0);fire(b);fire(b);stop();stop();
+ a.equal(retired,1);a.equal(unsub,1);
+});

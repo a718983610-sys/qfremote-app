@@ -73,7 +73,7 @@ test('actual Ext server exposes private control only with complete explicit bund
   const sessionAuthority={current:()=>null,permits:()=>false};
   assert.equal(createExtServer().createTouchSession,undefined);
   assert.equal(createExtServer(undefined,undefined,{sessionAuthority}).createTouchSession,undefined);
-  const s=createExtServer(undefined,undefined,{sessionAuthority,hostInput:{execute:()=>null,verify:()=>false}});
+  const s=createExtServer(undefined,undefined,{sessionAuthority,hostInput:{execute:()=>null,verify:()=>false},hostOwnerFor:()=>null});
   assert.equal(typeof s.createTouchSession,'function');
   assert.equal(s.createTouchSession({}),null);
   assert.equal(s.listening,false);

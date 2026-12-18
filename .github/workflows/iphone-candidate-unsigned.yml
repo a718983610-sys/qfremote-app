@@ -1,7 +1,7 @@
 name: iPhone isolated unsigned build
 on:
   push:
-    branches: [ci/laojiang-iphone-build-check-20261213, ci/laojiang-qfr-server-cohort-20261218]
+    branches: [ci/laojiang-iphone-build-check-20261213, ci/laojiang-qfr-owner-cohort-20261218]
 permissions:
   contents: read
 jobs:

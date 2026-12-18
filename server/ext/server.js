@@ -2315,12 +2315,25 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts) {
       return Object.freeze({ id, consume: receipt => pending(receipt, now()) });
     } });
   }
-  if (touchReceiptPorts?.sessionAuthority && touchReceiptPorts?.hostInput) {
+  if (touchReceiptPorts?.sessionAuthority && touchReceiptPorts?.hostInput &&
+      typeof touchReceiptPorts.hostOwnerFor === 'function') {
     const { createTouchSessionBroker } = require('../product-session/touch5-session.cjs');
-    const createTouchSession = createTouchSessionBroker({
-      authority: touchReceiptPorts.sessionAuthority, host: touchReceiptPorts.hostInput
+    const { requireHostControl } = require('../product-session/host-control-consent.cjs');
+    const ports = new WeakMap();
+    const gate = requireHostControl(touchReceiptPorts.sessionAuthority, touchReceiptPorts.hostOwnerFor, handle => {
+      ports.get(handle)?.close();
+      ports.delete(handle);
     });
-    if (createTouchSession) Object.defineProperty(server, 'createTouchSession', { value: createTouchSession });
+    const create = gate && createTouchSessionBroker({ authority: gate.authority, host: touchReceiptPorts.hostInput });
+    if (create) Object.defineProperty(server, 'createTouchSession', { value: handle => {
+      const port = create(handle);
+      if (!port) return null;
+      const previous=ports.get(handle);
+      if(previous)return previous;
+      const bound=Object.freeze({...port,watchRevocation:(binding,listener)=>gate.watch(handle,binding,listener)});
+      ports.set(handle,bound);
+      return bound;
+    } });
   }
   return server;
 }

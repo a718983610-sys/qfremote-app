@@ -226,6 +226,23 @@ function qfTouchGesture(start,end,last) {
   if(last&&start.t>=last.t&&end.t-last.t<=350&&Math.hypot(end.x-last.x,end.y-last.y)<=20)return {action:'double'};
   return {action:'tap'};
 }
+function qfWatchTouchRevocation(port,binding,retire) {
+  if(!binding||typeof port?.watchRevocation!=='function')return null;
+  const keys=['account','device','session','revision'];
+  const snapshot=Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
+  if(!keys.every(k=>typeof snapshot[k]==='string'&&snapshot[k].length>0&&snapshot[k].length<=256))return null;
+  let active=true,detach=null;
+  const stop=()=>{active=false;const cancel=detach;detach=null;try{cancel?.();}catch{}};
+  try{
+    const cancel=port.watchRevocation(snapshot,notice=>{
+      if(!active||!notice||!keys.every(k=>notice[k]===snapshot[k]))return;
+      stop();retire();
+    });
+    if(typeof cancel!=='function'){stop();return null;}
+    detach=cancel;if(!active){stop();return null;}
+    return stop;
+  }catch{stop();return null;}
+}
 // TOUCH5 CLIENT END
 
 function qfAttachTouchControls(canvas, panel, touch, alive, words) {
@@ -339,12 +356,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     next.disabled = on;
     for (const b of buttons) b.disabled = on;
   }
-  let disposeTouch=null;
+  let disposeTouch=null, stopTouchWatch=null;
   function stopRequest(){
-    if(disposeTouch){disposeTouch();disposeTouch=null;}
-    clearRecovery();
     const previous = active;
     active = null;
+    const unsubscribe=stopTouchWatch;stopTouchWatch=null;unsubscribe?.();
+    if(disposeTouch){disposeTouch();disposeTouch=null;}
+    clearRecovery();
     if (previous) {
       clearTimeout(previous.timer);
       previous.ctrl.abort();
@@ -372,7 +390,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         return;
       }
       const old=active;
-      const recover=old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now()}:null;
+      const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now()}:null;
       closeView('画面已暂停。','The view is paused.');
       if(recover){pending=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
       return;
@@ -496,7 +514,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
           const injected=resolveTouchPort(id,op.ctrl.signal);
           if(injected?.binding?.device===id){
             const touch=qfTouchClient(injected.binding,injected.port,current);
-            if(['tap','copy','paste'].some(touch.available))disposeTouch=qfAttachTouchControls(canvas,panel,touch,current,words);
+            const watch=qfWatchTouchRevocation(injected.port,injected.binding,()=>{
+              if(active===op)closeView('宿主已撤回控制，画面已关闭。','Host revoked control. The view is closed.');
+            });
+            if(!current()){watch?.();return false;}
+            if(watch){stopTouchWatch=watch;
+              if(['tap','copy','paste'].some(touch.available))disposeTouch=qfAttachTouchControls(canvas,panel,touch,current,words);
+            }
           }
         }
         if(disposeTouch)message('正在查看实时画面。操作以宿主回执为准。','Viewing live screen. Actions require a host receipt.');

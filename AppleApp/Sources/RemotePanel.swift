@@ -133,6 +133,11 @@ struct NativeTouchReceipt {
                 expires: ContinuousClock.Instant) async throws -> NativeTouchReceipt
 }
 
+/// Only a trusted native provider can carry an authenticated revoke notice.
+@MainActor protocol NativeTouchRevocationPort: NativeTouchPort {
+    func watchRevocation(_ listener: @escaping (ProductViewForeground.Scope, String, String) -> Void) -> (() -> Void)?
+}
+
 private struct NativeProductInputKey: EnvironmentKey {
     static let defaultValue: (any NativeProductInput)? = nil
 }
@@ -207,6 +212,7 @@ extension EnvironmentValues {
     @Published var message = "先刷新已验证设备，再选一台查看。"
     @Published var busy = false
     @Published private(set) var control: NativeTouchGate?
+    private var stopTouchWatch: (() -> Void)?
     private let input: (any NativeProductInput)?
     private let gateway: (any ProductNativeReadOnlyGateway)?
     private var foreground = false
@@ -243,6 +249,7 @@ extension EnvironmentValues {
     func enterBackground() {
         guard foreground else { return }
         foreground = false
+        if stopTouchWatch != nil { stop(.explicit); return }
         dropControl()
         killOperations()
         lifecycle.enterBackground()
@@ -384,9 +391,21 @@ extension EnvironmentValues {
             deadline?.cancel(); deadline = nil
             busy = false
             message = "正在查看（只读）"
-            if let stream = active?.1.receipt, let port = input?.bindInput(stream) {
-                control = NativeTouchGate(port, stream: stream) { [weak self] in
-                    self?.canPresent(id) == true
+            if let stream = active?.1.receipt,
+               let port = input?.bindInput(stream) as? any NativeTouchRevocationPort,
+               let gate = NativeTouchGate(port, stream: stream, alive: { [weak self] in self?.canPresent(id) == true }) {
+                let scope = stream.scope, session = port.session, media = stream.mediaID
+                let watch = port.watchRevocation { [weak self] gotScope, gotSession, gotMedia in
+                    guard gotScope == scope, gotSession == session, gotMedia == media,
+                          let self, self.active?.0 == id else { return }
+                    self.stop(.revoked)
+                }
+                if let watch, canPresent(id) {
+                    stopTouchWatch = watch
+                    control = gate
+                } else {
+                    watch?()
+                    gate.invalidate()
                 }
             }
         }
@@ -419,6 +438,9 @@ extension EnvironmentValues {
     private func dropControl() {
         control?.invalidate()
         control = nil
+        let detach = stopTouchWatch
+        stopTouchWatch = nil
+        detach?()
     }
 
     private func retire(_ id: ProductViewForeground.FrameID) {
