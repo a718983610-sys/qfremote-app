@@ -31,15 +31,17 @@
   function mountTouch(ticket, actions) {
     if(!Array.isArray(actions)||!actions.length)return;
     showScope(actions);
-    const available=action=>ticket===epoch&&!canvas.hidden&&actions.includes(action);
+    const live=()=>ticket===epoch&&!canvas.hidden;
+    const available=action=>live()&&actions.includes(action);
     const ctr=document.createElement('div'),input=document.createElement('input'),feedback=document.createElement('span');
     const abort=new AbortController(),opts={signal:abort.signal};
     input.type='text';input.autocomplete='off';input.setAttribute('aria-label','远端文字输入');
     feedback.setAttribute('role','status');
+    const buttons=new Map();
     const add=(name,action,fn)=>{
       if(!actions.includes(action))return;
       const button=document.createElement('button');button.type='button';button.textContent=name;
-      button.addEventListener('click',fn,opts);ctr.append(button);
+      button.addEventListener('click',fn,opts);ctr.append(button);buttons.set(name,{action,button});
     };
     const run=async(action,payload={})=>{
       if(!available(action))return;
@@ -49,11 +51,29 @@
       if(r.state==='applied'&&action==='tap'&&r.openKeyboard===true&&available('key'))input.focus();
       return r;
     };
-    add('键盘','key',()=>input.focus());
+    add('键盘','key',()=>{if(available('key'))input.focus();});
     if(actions.includes('key'))ctr.append(input);
     add('发送文字','key',async()=>{const text=input.value;if(!text)return;const r=await run('key',{text});if(r?.state==='applied'&&input.value===text)input.value='';});
     add('复制电脑文本','copy',()=>run('copy'));add('粘贴到电脑','paste',()=>run('paste'));
     ctr.append(feedback);canvas.after(ctr);canvas.tabIndex=0;
+    // Main-process availability is authoritative; only contract the mounted scope.
+    let refreshing=false;
+    const refreshScope=async()=>{
+      if(!live()||refreshing||abort.signal.aborted)return;
+      refreshing=true;
+      let next=[];
+      try { const r=await api.touch('availability'); if(r?.state==='ready'&&Array.isArray(r.actions))next=r.actions; }
+      catch { /* unavailable means no enabled control */ }
+      finally { refreshing=false; }
+      if(!live()||abort.signal.aborted)return;
+      const remaining=actions.filter(action=>next.includes(action));
+      if(remaining.length===actions.length)return;
+      actions=remaining;
+      showScope(actions);
+      for(const {action,button} of buttons.values())if(!actions.includes(action))button.remove();
+      if(!actions.includes('key')){input.value='';input.blur();input.remove();}
+    };
+    const scopeWatch=setInterval(refreshScope,250);
     // Atomic key strokes only: no global hook, no held-key lifecycle in this slice.
     canvas.addEventListener('keydown',e=>{
       if(!e.isTrusted||!available('key')||e.repeat||e.isComposing||e.key==='Escape'||e.key==='Tab'||e.metaKey)return;
@@ -86,7 +106,7 @@
       previous=end;timer=setTimeout(()=>{clear();move('tap',end);},350);
     },opts);
     canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
-    disposeTouch=()=>{clear();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');canvas.style.touchAction=initialTouch;ctr.remove();};
+    disposeTouch=()=>{clearInterval(scopeWatch);clear();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');canvas.style.touchAction=initialTouch;ctr.remove();};
   }
   function blocked() {
     reset();

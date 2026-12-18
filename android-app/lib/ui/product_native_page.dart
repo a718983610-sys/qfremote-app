@@ -610,9 +610,34 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
   Offset? _scrollFrom;
   double _scroll = 0;
   String? _feedback;
+  Timer? _inputWatch;
+  late bool _inputVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    _inputVisible = widget.gate.available(QfrTouchAction.key);
+    if (_inputVisible) {
+      _inputWatch = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        _checkInput();
+      });
+    }
+  }
+
+  bool _checkInput() {
+    if (!_inputVisible) return false;
+    if (widget.gate.available(QfrTouchAction.key)) return true;
+    _inputWatch?.cancel();
+    _inputWatch = null;
+    _focus.unfocus();
+    _text.clear();
+    setState(() => _inputVisible = false);
+    return false;
+  }
 
   @override
   void dispose() {
+    _inputWatch?.cancel();
     _focus.dispose();
     _text.dispose();
     super.dispose();
@@ -622,12 +647,13 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
     QfrTouchAction action,
     Map<String, Object> payload,
   ) async {
+    if (action == QfrTouchAction.key && !_checkInput()) return;
     final receipt = await widget.gate.send(action, payload);
     if (!mounted || !widget.gate.available(action)) return;
     setState(() => _feedback = receipt == null ? '宿主未确认' : '宿主已确认');
     if (receipt?.editable == true &&
         action == QfrTouchAction.tap &&
-        widget.gate.available(QfrTouchAction.key)) {
+        _checkInput()) {
       _focus.requestFocus();
     }
   }
@@ -657,7 +683,7 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final canInput = widget.gate.available(QfrTouchAction.key);
+    final canInput = _inputVisible && widget.gate.available(QfrTouchAction.key);
     return Column(
       children: [
         AspectRatio(
@@ -743,13 +769,14 @@ final class _TouchSurfaceState extends State<_TouchSurface> {
           TextField(
             focusNode: _focus,
             controller: _text,
+            onChanged: (_) { _checkInput(); },
             decoration: const InputDecoration(labelText: '远端文字输入'),
           ),
         Wrap(
           children: [
             if (canInput)
               TextButton(
-                onPressed: _focus.requestFocus,
+                onPressed: () { if (_checkInput()) _focus.requestFocus(); },
                 child: const Text('键盘'),
               ),
             if (canInput)

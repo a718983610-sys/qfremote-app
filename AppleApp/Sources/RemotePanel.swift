@@ -599,17 +599,19 @@ extension EnvironmentValues {
     @State private var task: Task<Void,Never>?
     @State private var timeoutTask: Task<Void,Never>?
     @FocusState private var keyboard: Bool
+    @State private var typingRetired = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             NativeReadOnlyImage(picture:picture, presented:presented, touch:send)
                 .frame(minHeight:160).accessibilityLabel("远程电脑画面")
-            if gate.permits(.key) {
-                Button("手动键盘") { if gate.permits(.key) { keyboard = true } }
+            if !typingRetired && gate.permits(.key) {
+                Button("手动键盘") { if refreshTypingPermission() { keyboard = true } }
                 TextField("输入要发往电脑的文字", text:$text)
                     .focused($keyboard)
                     .autocorrectionDisabled()
-                    .onTapGesture { if !gate.permits(.key) { keyboard = false } }
+                    .onTapGesture { _ = refreshTypingPermission() }
+                    .onChange(of: text) { _ in _ = refreshTypingPermission() }
                     .onSubmit {
                         let value = text
                         if !value.isEmpty { send(.key,.init(text:value)) }
@@ -624,13 +626,27 @@ extension EnvironmentValues {
             }
             Text(status).font(.caption)
         }
+        .task(id: ObjectIdentifier(gate)) { @MainActor in
+            while !Task.isCancelled && refreshTypingPermission() {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+        }
         .onDisappear {
             keyboard = false; text = ""
             timeoutTask?.cancel(); task?.cancel()
         }
     }
 
+    private func refreshTypingPermission() -> Bool {
+        if !typingRetired && gate.permits(.key) { return true }
+        typingRetired = true
+        keyboard = false
+        if !text.isEmpty { text = "" }
+        return false
+    }
+
     private func send(_ action: NativeTouchAction, _ payload: NativeTouchPayload) {
+        if action == .key && !refreshTypingPermission() { return }
         guard task == nil, gate.permits(action) else { return }
         status = "等待宿主回执…"
         task = Task { @MainActor in
@@ -639,7 +655,7 @@ extension EnvironmentValues {
             guard !Task.isCancelled, gate.permits(action) else { return }
             guard let receipt else { status = "未确认操作已送达"; return }
             status = "宿主已确认"
-            if action == .tap { keyboard = receipt.editable == true && gate.permits(.key) }
+            if action == .tap { keyboard = receipt.editable == true && refreshTypingPermission() }
             if action == .key, text == payload.text { text = "" }
             if action == .copy, let value = receipt.text {
                 UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]],
