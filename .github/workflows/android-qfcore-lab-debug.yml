@@ -1,0 +1,56 @@
+name: QFCore Android lab debug artifact
+on:
+  push:
+    branches: [ci/laojiang-android-qfcore-lab-20261218]
+  workflow_dispatch:
+    inputs:
+      build_lab_candidate:
+        description: Build only the isolated debug APK (not a release)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  lab:
+    if: ${{ github.repository == 'a718983610-sys/qfremote-app' && ((github.event_name == 'push' && github.ref == 'refs/heads/ci/laojiang-android-qfcore-lab-20261218') || (github.event_name == 'workflow_dispatch' && inputs.build_lab_candidate)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Build debug-only, independently installable lab APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f android-app/android/key.properties
+          cd android-app
+          flutter pub get --enforce-lockfile
+          printf '\nqfr-qfcore-lab=true\n' >> android/gradle.properties
+          flutter build apk --debug --dart-define=QFR_SESSION_ENGINE=qfr.product-session.v1
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          test -x "$aapt"
+          "$aapt" dump badging "$apk" > /tmp/qfr-android-badging.txt
+          grep -F "package: name='com.qfremote.android.qfcorelab'" /tmp/qfr-android-badging.txt
+          grep -Fx 'application-debuggable' /tmp/qfr-android-badging.txt
+          mkdir -p ../lab-candidate
+          cp "$apk" ../lab-candidate/QFRemote-3.0.0-QFCore-LAB-debug.apk
+          cd ../lab-candidate
+          sha256sum *.apk > MANIFEST.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-qfcore-lab-debug-${{ github.sha }}
+          path: lab-candidate/
+          if-no-files-found: error
+          retention-days: 3
