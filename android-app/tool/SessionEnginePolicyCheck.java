@@ -12,6 +12,11 @@ public final class SessionEnginePolicyCheck {
             throw new AssertionError("Session policy case " + (checked + 1));
         ++checked;
     }
+    private static void candidate(boolean expected, boolean explicit, boolean signing, boolean lab, String variant, String input) {
+        if (SessionEnginePolicy.permitsIdentityCandidate(input, explicit, signing, lab, variant) != expected)
+            throw new AssertionError("Candidate policy case " + (checked + 1));
+        ++checked;
+    }
     public static void main(String[] args) {
         String prefix = "QFR_SESSION_ENGINE=";
         String legacy = encode(prefix + "qfr.legacy.mesh.v1");
@@ -36,6 +41,19 @@ public final class SessionEnginePolicyCheck {
         verify(false, encode("QFR_SESSION_ENGINE") + "," + legacy);
         verify(false, encode(prefix + "qfr.legacy.mesh.v1" + (char) 0));
         verify(false, "////," + legacy);
+        candidate(true, true, false, false, "unsigned", core);
+        candidate(true, true, false, false, "unsigned", other + "," + core);
+        candidate(false, false, false, false, "unsigned", core);
+        candidate(false, true, true, false, "unsigned", core);
+        candidate(false, true, false, true, "unsigned", core);
+        candidate(false, true, false, false, "release", core);
+        candidate(false, true, false, false, "debug", core);
+        candidate(false, true, false, false, null, core);
+        candidate(false, true, false, false, "unsigned", legacy);
+        candidate(false, true, false, false, "unsigned", core + "," + core);
+        candidate(false, true, false, false, "unsigned", legacy + "," + core);
+        candidate(false, true, false, false, "unsigned", null);
+        candidate(false, true, false, false, "unsigned", "!!," + core);
         System.out.println("session-engine-policy: " + checked + " checks passed");
     }
 }
