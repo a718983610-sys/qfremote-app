@@ -1,3 +1,15 @@
+// Build-time selection, never from argv, settings, renderer, login or environment.
+// A product build exits this CommonJS wrapper before any old login, LEA or Mesh code.
+const PRODUCT_ENGINE = 'qfr.product-session.v1';
+if (PRODUCT_ENGINE !== 'qfr.legacy.mesh.v1') {
+  const flavor = require('./build-flavor');
+  if (PRODUCT_ENGINE !== 'qfr.product-session.v1' || flavor.BUILD_FLAVOR !== 'production' ||
+      flavor.TEST_CLIENT_SHA256 !== '') throw new Error('Invalid product configuration');
+  // Native wire is wired, but no approved Windows login provider is shipped.
+  require('./product-window.cjs').start(require('electron'), null);
+  return;
+}
+
 const { app, powerMonitor, BaseWindow, BrowserWindow, WebContentsView, webContents, session, ipcMain, screen, clipboard, shell, safeStorage, dialog, Menu, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');

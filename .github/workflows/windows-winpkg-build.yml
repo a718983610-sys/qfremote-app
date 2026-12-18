@@ -1,8 +1,13 @@
 name: Windows installer build + package profile check
 on:
   push:
-    branches: ['ci/parent-nsis-ci-20261212', 'ci/parent-integration*']
+    branches: ['ci/parent-nsis-ci-20261212', 'ci/parent-integration*', 'ci/laojiang-win-qfcore-lab-20261218']
   workflow_dispatch:
+    inputs:
+      upload_unsigned_candidate:
+        description: 'Retain the verified unsigned 3.0 installer as a CI artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,3 +101,12 @@ jobs:
             /tmp/winpkg-check.json
             /tmp/makensis.log
           if-no-files-found: ignore
+      # Existing push branches still upload evidence only; the isolated lab branch is opt-in by push approval.
+      - name: Retain verified unsigned Windows candidate
+        if: ${{ success() && ((github.event_name == 'workflow_dispatch' && inputs.upload_unsigned_candidate) || (github.event_name == 'push' && github.ref == 'refs/heads/ci/laojiang-win-qfcore-lab-20261218')) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-unsigned-qfcore-candidate-${{ github.sha }}
+          path: /tmp/out/QFRemote-Setup-v3.0.0.exe
+          if-no-files-found: error
+          retention-days: 3

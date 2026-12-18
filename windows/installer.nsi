@@ -211,141 +211,6 @@ Function .onInstFailed
   Call QFRWriteFailedOutcome
 FunctionEnd
 
-; 2.4.5 本机 agent 自愈加固（W-09/W-06/W-10）：
-;   安装器预检不再自写 sc query，改为调同一份 qf-agent-heal.ps1
-;   -Mode Detect，按同一张分类码表裁决（local-ok/service-missing/
-;   msh-missing/service-pending/msh-wrong-target/stale-config/
-;   service-stopped）。中间态（START_PENDING/STOP_PENDING）等 10 秒
-;   再查一次，不当正常放行。runas 失败换 nsExec + Start-Process
-;   -Verb RunAs 再拉一次；修复后复 Detect（最多 4 次、每次隔 5 秒）。
-;   任何跳过/失败都写安装器日志（统一追加进 %TEMP%\qf-agent-heal.log，
-;   与 PS1/App 共用同一份日志，W-09①）。
-;   仍 fail-soft：自愈失败不影响 App 安装与更新；App 启动时另有
-;   自检兜底（windows/agent-heal.js），两者以日志时间戳互斥
-;   （120 秒内不双弹 UAC）。
-Function QFHealAgentMsh
-  ; 2.4.5（W-09/W-06/W-10）：安装器不再自写 sc query＋StrStr 分支，
-  ; 改为调同一份 qf-agent-heal.ps1 -Mode Detect，按同一张分类码表裁决：
-  ;   local-ok → 跳过；service-missing/msh-missing → 跳过；
-  ;   service-pending → 等 10 秒再 Detect 一次（最多 2 次），仍 pending 拉起 Repair；
-  ;   msh-wrong-target/stale-config/service-stopped → 拉起 Repair（提权）。
-  ; 修复后复 Detect 最多 4 次、每次隔 5 秒，确认 local-ok 才算修好。
-  ; 仍 fail-soft：自愈任何一步失败都不影响 App 安装与更新；日志统一
-  ; 追加进 %TEMP%\qf-agent-heal.log（W-09①，与 PS1/App 同一份）：
-  ; 本函数只在 healReturn 写一次，且写在 PS1 Detect/Repair 跑完之后，
-  ; PS1 已写的行在前、安装器行在后；模式 "a" 追加，写前 FileSeek 0 END
-  ; 显式定位到文件尾（2.4.4 教训：Wine 下 FileOpen "a" 曾从文件头覆写，
-  ; 显式 seek 到尾是针对该坑的防护；真机 Windows 上 "a" 本就追加到尾）。
-  ; 绝不用 "w" 打开统一日志——"w" 会截断 PS1/App 已写的内容。
-  ; 寄存器：$R0 句柄/退出码；$R1 nsExec 输出；$R2 StrStr 结果；$R3 pending 重查计数；
-  ; $R4 阶段（0=初始裁决，1=验证轮询）；$R5 日志累积；$R8 验证剩余次数；
-  ; $R9 日志追加临时寄存器（S-013：NSIS 变量名贪婪取 [A-Za-z0-9_]，
-  ; "$R5INSTALLER:" 会被当成未声明变量 R5INSTALLER、静默展开为空，
-  ; 日志累积失效；"${R5}" 是 define 引用同样不对。故两步追加：
-  ; 先把新行写进 $R9，再 StrCpy $R5 "$R5$R9"，日志字节原样保留）。
-  StrCpy $R5 ""
-  StrCpy $R4 0
-  StrCpy $R3 0
-  IfFileExists "$TEMP\qf-agent-heal.ps1" detectRun
-  StrCpy $R9 "INSTALLER: heal script missing, skip$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-detectRun:
-  ClearErrors
-  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$TEMP\qf-agent-heal.ps1" -Mode Detect'
-  Pop $R0
-  Pop $R1
-  StrCmp $R0 "0" detectParsed
-  StrCpy $R9 "INSTALLER: detect exec failed exit=[$R0]$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-detectParsed:
-  StrCmp $R4 1 verifyParse
-  ${StrStr} $R2 $R1 "DETECT: local-ok"
-  StrCmp $R2 "" 0 alreadyCorrect
-  ${StrStr} $R2 $R1 "DETECT: service-missing"
-  StrCmp $R2 "" 0 noAgent
-  ${StrStr} $R2 $R1 "DETECT: msh-missing"
-  StrCmp $R2 "" 0 noMsh
-  ${StrStr} $R2 $R1 "DETECT: service-pending"
-  StrCmp $R2 "" 0 pendingWait
-  ${StrStr} $R2 $R1 "DETECT: msh-wrong-target"
-  StrCmp $R2 "" 0 launchHelper
-  ${StrStr} $R2 $R1 "DETECT: stale-config"
-  StrCmp $R2 "" 0 launchHelper
-  ${StrStr} $R2 $R1 "DETECT: service-stopped"
-  StrCmp $R2 "" 0 launchHelper
-  StrCpy $R9 "INSTALLER: detect unknown output$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-alreadyCorrect:
-  StrCpy $R9 "INSTALLER: skip already correct and running$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-noAgent:
-  StrCpy $R9 "INSTALLER: skip, no Mesh Agent service$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-noMsh:
-  StrCpy $R9 "INSTALLER: skip, no agent msh found$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-pendingWait:
-  IntOp $R3 $R3 + 1
-  IntCmp $R3 2 launchHelper pendingSleep launchHelper
-pendingSleep:
-  StrCpy $R9 "INSTALLER: service pending, wait 10s and re-detect$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Sleep 10000
-  Goto detectRun
-launchHelper:
-  DetailPrint "正在修复本机远程服务配置（需确认一次系统提示）…"
-  StrCpy $R9 "INSTALLER: launch runas$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  ClearErrors
-  ExecShell "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File '$TEMP\qf-agent-heal.ps1'"
-  IfErrors 0 launchVerify
-  StrCpy $R9 "INSTALLER: runas failed, fallback Start-Process$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  nsExec::ExecToStack "$\"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe$\" -NoProfile -Command $\"Start-Process -FilePath '$SYSDIR\WindowsPowerShell\v1.0\powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','$TEMP\qf-agent-heal.ps1' -Verb RunAs -WindowStyle Hidden$\""
-  Pop $R0
-  Pop $R1
-  StrCpy $R9 "INSTALLER: fallback exit=[$R0]$\r$\n"
-  StrCpy $R5 "$R5$R9"
-launchVerify:
-  StrCpy $R4 1
-  StrCpy $R8 4
-  Sleep 5000
-  Goto detectRun
-verifyParse:
-  ${StrStr} $R2 $R1 "DETECT: local-ok"
-  StrCmp $R2 "" 0 verifyOk
-  IntOp $R8 $R8 - 1
-  IntCmp $R8 0 verifyFail verifyWait verifyWait
-verifyWait:
-  Sleep 5000
-  Goto detectRun
-verifyOk:
-  StrCpy $R9 "INSTALLER: msh verified correct$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-verifyFail:
-  StrCpy $R9 "INSTALLER: msh verify failed after retries$\r$\n"
-  StrCpy $R5 "$R5$R9"
-  Goto healReturn
-healReturn:
-  ; W-09①：安装器日志追加进统一日志 %TEMP%\qf-agent-heal.log（与 PS1/
-  ; App 共用），不用独立文件、不用 "w"（"w" 会截断 PS1 已写的内容）。
-  ; "a" 追加＋FileSeek 0 END 显式定位到尾，见函数头注。
-  ClearErrors
-  FileOpen $R0 "$TEMP\qf-agent-heal.log" a
-  IfErrors healEnd
-  FileSeek $R0 0 END
-  FileWrite $R0 $R5
-  FileClose $R0
-healEnd:
-FunctionEnd
-
 Function A1RestoreOldLea
   StrCmp $A1HadBackup "1" 0 restoreDone
   IfFileExists "$TEMP\QFR-LEA-backup\QFRLEA.exe" 0 restoreDone
@@ -575,10 +440,7 @@ appManifestEnd:
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "Publisher" "QFRemote"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation" "$INSTDIR"
 
-  ; 2.4.3 本机 agent 自愈（装后段）：先把提权助手脚本备到临时目录
-  ; （仅约 2KB，不随 App 安装），是否执行由预检函数决定。
-  File "/oname=$TEMP\qf-agent-heal.ps1" "qf-agent-heal.ps1"
-  Call QFHealAgentMsh
+  ; QFCore installer does not change the older Mesh agent or its configuration.
 SectionEnd
 
 Section "隐私锁组件" SEC_LOCK
@@ -812,7 +674,7 @@ SectionEnd
 
 Section "Uninstall"
   ; 卸载全清（3.0.0）：0) 服务端注销→1) 停进程→锁组件清数据→停删服务→
-  ; 删任务→恢复 MeshAgent.msh→删全部文件/目录/注册表→延迟自删。
+  ; 删任务→删本产品文件/目录/注册表→延迟自删。
   ; 逐项 best-effort：单项失败不阻塞卸载。不写卸载日志文件
   ; （日志本身就是残留）；验收靠直接核查（服务/目录/注册表）。
   ; 0) 服务端注销（2026-11-14 站长亲定：卸载时一起删服务端记录）：
@@ -887,25 +749,7 @@ leaUninstDone:
   ; install-lea.ps1 的枚举循环注册，卸载段过去只删主任务名时会残留；
   ; 一并清理（best-effort，删不到也不阻塞卸载；$$ 转义 NSIS 的 $）。
   nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-ScheduledTask -TaskName ''QFRLEA User Helper - *'' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$$false"'
-  ; 4) 恢复 MeshAgent.msh：仅当同目录存在 .qfbak 备份时，把备份拷回
-  ;    再删 .qfbak；无备份不动 .msh。绝不删 Mesh Agent 服务本身。
-  ;    候选目录与 qf-agent-heal.ps1 一致（Program Files → x86 →
-  ;    ProgramData）。
-  ClearErrors
-  ReadEnvStr $R0 "ProgramFiles"
-  IfErrors meshPf86
-  Call un.RestoreMeshAgent
-meshPf86:
-  ClearErrors
-  ReadEnvStr $R0 "ProgramFiles(x86)"
-  IfErrors meshPd
-  Call un.RestoreMeshAgent
-meshPd:
-  ClearErrors
-  ReadEnvStr $R0 "ProgramData"
-  IfErrors meshDone
-  Call un.RestoreMeshAgent
-meshDone:
+  ; 4) Leave external legacy agent configuration and backups unchanged.
   ; 5) 删文件/目录：安装目录、Program Files、两处 ProgramData、
   ;    AppData、%TEMP% 残留、Downloads 下的安装包。
   RMDir /r "$INSTDIR"
@@ -920,8 +764,6 @@ programDataDone:
   RMDir /r "$APPDATA\QFRemote"
   Delete "$TEMP\QFRSetupAdmin.done"
   Delete "$TEMP\qfr-verify.log" ; F-WIN-10（2026-11-15）：卸载全清含校验日志
-  Delete "$TEMP\qf-agent-heal.ps1"
-  Delete "$TEMP\qf-agent-heal.log"
   Delete "$TEMP\qf-system-install.log"
   Delete "$TEMP\qf-lea-install.log"
   Delete "$TEMP\qfremote-boot.log"
@@ -959,10 +801,3 @@ programDataDone:
   FileClose $R0
 unReportEnd:
 SectionEnd
-
-; 卸载用：$R0 = 含 MeshAgent.msh 的目录；有 .qfbak 时拷回并删备份。
-Function un.RestoreMeshAgent
-  IfFileExists "$R0\MeshAgent.msh.qfbak" 0 +3
-    CopyFiles /SILENT "$R0\MeshAgent.msh.qfbak" "$R0\MeshAgent.msh"
-    Delete "$R0\MeshAgent.msh.qfbak"
-FunctionEnd
