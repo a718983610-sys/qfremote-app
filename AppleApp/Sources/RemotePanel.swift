@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import MetalKit
+import UniformTypeIdentifiers
 import QFRemoteAppleRemoteCore
 import AppleClientServices
 
@@ -9,13 +10,14 @@ struct RemotePanel: View {
     @State private var inputMode = "触控"
     @EnvironmentObject private var account: AccountPresentation
     @Environment(\.nativeProductBootstrap) private var productBootstrap
+    @Environment(\.nativeProductInput) private var productInput
 
     @ViewBuilder var body: some View {
         let contract = ProductSessionContract.bundled
         if contract.permitsLegacyRemoteFlow {
             legacyPreview
         } else if contract == .productSessionV1 {
-            NativeReadOnlyPanel(gateway: productBootstrap?.gateway)
+            NativeReadOnlyPanel(gateway: productBootstrap?.gateway, input: productInput)
         } else {
             Text("无法确认远程会话配置，本次不会连接设备。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -81,6 +83,119 @@ extension EnvironmentValues {
     }
 }
 
+/// Only a trusted native assembler may supply these paired views of its gateway.
+@MainActor struct NativeProductComposition {
+    let view: ProductNativeBootstrap
+    let input: any NativeProductInput
+}
+
+enum NativeTouchAction: String, Equatable {
+    case tap, key, copy, paste, double, right, scroll
+    var permission: String {
+        switch self {
+        case .copy: return "clipboard:read-host"
+        case .paste: return "clipboard:write-host"
+        default: return "input"
+        }
+    }
+}
+
+struct NativeTouchPayload {
+    var x: Double? = nil
+    var y: Double? = nil
+    var delta: Int? = nil
+    var text: String? = nil
+}
+
+struct NativeTouchReceipt {
+    let scope: ProductViewForeground.Scope
+    let session: String
+    let id: UUID
+    let action: NativeTouchAction
+    let applied: Bool
+    let editable: Bool
+    let text: String?
+}
+
+/// Adapter MUST verify the gateway's receipt and bind the current decoded stream
+/// to its real control session; local mediaID is only a view identity, never a grant.
+@MainActor protocol NativeProductInput {
+    func bindInput(_ stream: ProductViewForeground.Stream) -> (any NativeTouchPort)?
+}
+
+@MainActor protocol NativeTouchPort {
+    var scope: ProductViewForeground.Scope { get }
+    var session: String { get }
+    var mediaID: String { get }
+    func permits(_ permission: String) -> Bool
+    func begin(_ action: NativeTouchAction, expires: ContinuousClock.Instant) async throws -> UUID
+    func finish(_ id: UUID, _ action: NativeTouchAction, _ payload: NativeTouchPayload,
+                expires: ContinuousClock.Instant) async throws -> NativeTouchReceipt
+}
+
+private struct NativeProductInputKey: EnvironmentKey {
+    static let defaultValue: (any NativeProductInput)? = nil
+}
+
+extension EnvironmentValues {
+    var nativeProductInput: (any NativeProductInput)? {
+        get { self[NativeProductInputKey.self] }
+        set { self[NativeProductInputKey.self] = newValue }
+    }
+}
+
+@MainActor private final class NativeTouchGate {
+    private let port: any NativeTouchPort
+    private let scope: ProductViewForeground.Scope
+    private let session: String
+    private let mediaID: String
+    private let validUntil: ContinuousClock.Instant
+    private let alive: () -> Bool
+    private var used: Set<UUID> = []
+    private var valid = true
+    private var running = false
+
+    init?(_ port: any NativeTouchPort, stream: ProductViewForeground.Stream,
+          alive: @escaping () -> Bool) {
+        let session = port.session
+        guard !session.isEmpty, session.utf8.count <= 256,
+              port.scope == stream.scope, port.mediaID == stream.mediaID else { return nil }
+        self.port = port
+        self.scope = stream.scope
+        self.session = session
+        self.mediaID = stream.mediaID
+        self.validUntil = stream.grantedUntil
+        self.alive = alive
+    }
+
+    func invalidate() { valid = false }
+
+    func permits(_ action: NativeTouchAction) -> Bool {
+        valid && ContinuousClock().now < validUntil && alive() &&
+            port.scope == scope && port.session == session && port.mediaID == mediaID &&
+            port.permits(action.permission)
+    }
+
+    func perform(_ action: NativeTouchAction, _ payload: NativeTouchPayload = .init()) async -> NativeTouchReceipt? {
+        guard !running, used.count < 4096, permits(action), !Task.isCancelled,
+              payload.text.map({ $0.utf8.count <= 65_536 }) ?? true else { return nil }
+        let expires = min(validUntil, ContinuousClock().now.advanced(by: .seconds(4)))
+        running = true
+        defer { running = false }
+        do {
+            let id = try await port.begin(action, expires: expires)
+            guard !Task.isCancelled, ContinuousClock().now < expires,
+                  permits(action), used.insert(id).inserted else { return nil }
+            let receipt = try await port.finish(id, action, payload, expires: expires)
+            guard !Task.isCancelled, ContinuousClock().now < expires, permits(action),
+                  receipt.scope == scope, receipt.session == session,
+                  receipt.id == id, receipt.action == action, receipt.applied,
+                  receipt.text.map({ $0.utf8.count <= 65_536 }) ?? true else { return nil }
+            return receipt
+        } catch { return nil }
+    }
+}
+
 @MainActor private final class NativeReadOnlyViewModel: ObservableObject {
     struct Picture {
         let image: UIImage
@@ -91,6 +206,8 @@ extension EnvironmentValues {
     @Published var picture: Picture?
     @Published var message = "先刷新已验证设备，再选一台查看。"
     @Published var busy = false
+    @Published private(set) var control: NativeTouchGate?
+    private let input: (any NativeProductInput)?
     private let gateway: (any ProductNativeReadOnlyGateway)?
     private var foreground = false
     private var active: (ProductViewForeground.FrameID, ProductNativeReadOnlyChannel)?
@@ -98,7 +215,8 @@ extension EnvironmentValues {
     private var epoch = UUID()
     var configured: Bool { gateway != nil }
 
-    init(gateway: (any ProductNativeReadOnlyGateway)?) {
+    init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
+        self.input = input
         self.gateway = gateway.flatMap { ProductNativeWire.isTrustedOrigin($0.origin) ? $0 : nil }
     }
 
@@ -125,6 +243,7 @@ extension EnvironmentValues {
     func enterBackground() {
         guard foreground else { return }
         foreground = false
+        dropControl()
         killOperations()
         lifecycle.enterBackground()
         busy = false
@@ -133,6 +252,7 @@ extension EnvironmentValues {
     }
 
     func stop(_ reason: ProductViewForeground.Stop = .explicit) {
+        dropControl()
         killOperations()
         gateway?.invalidateIntent()
         lifecycle.stop(reason)
@@ -264,6 +384,11 @@ extension EnvironmentValues {
             deadline?.cancel(); deadline = nil
             busy = false
             message = "正在查看（只读）"
+            if let stream = active?.1.receipt, let port = input?.bindInput(stream) {
+                control = NativeTouchGate(port, stream: stream) { [weak self] in
+                    self?.canPresent(id) == true
+                }
+            }
         }
     }
 
@@ -291,8 +416,14 @@ extension EnvironmentValues {
         openTask = nil; checkTask = nil; deadline = nil
     }
 
+    private func dropControl() {
+        control?.invalidate()
+        control = nil
+    }
+
     private func retire(_ id: ProductViewForeground.FrameID) {
         guard let current = active, current.0 == id else { return }
+        dropControl()
         active = nil
         pullTask?.cancel(); pullTask = nil
         current.1.close()
@@ -314,8 +445,8 @@ extension EnvironmentValues {
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
 
-    init(gateway: (any ProductNativeReadOnlyGateway)?) {
-        _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway))
+    init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
+        _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
     }
 
     var body: some View {
@@ -326,8 +457,13 @@ extension EnvironmentValues {
             } else {
                 Text(model.message).font(.footnote)
                 if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
-                    NativeReadOnlyImage(picture:picture, presented:model.onSurface)
-                        .frame(minHeight:160).accessibilityLabel("远程电脑只读画面")
+                    if let gate = model.control {
+                        NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
+                            .id(picture.binding.attempt)
+                    } else {
+                        NativeReadOnlyImage(picture:picture, presented:model.onSurface)
+                            .frame(minHeight:160).accessibilityLabel("远程电脑只读画面")
+                    }
                 }
                 if model.busy || model.picture != nil {
                     Button("停止查看", role:.cancel) { model.stop() }.frame(minHeight:44)
@@ -341,7 +477,7 @@ extension EnvironmentValues {
         }
         .onAppear { if scene == .active { model.enterForeground() } }
         .onChange(of:scene) { next in
-            if next == .background { model.enterBackground() }
+            if next != .active { model.enterBackground() }
             else if next == .active { model.enterForeground() }
         }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
@@ -352,23 +488,68 @@ extension EnvironmentValues {
 @MainActor private struct NativeReadOnlyImage: UIViewRepresentable {
     let picture: NativeReadOnlyViewModel.Picture
     let presented: (ProductViewForeground.FrameID, UInt64) -> Void
+    var touch: ((NativeTouchAction, NativeTouchPayload) -> Void)? = nil
 
     final class Surface: UIImageView {
         var notify: (() -> Void)?
+        var touch: ((NativeTouchAction, NativeTouchPayload) -> Void)?
         override func didMoveToWindow() {
             super.didMoveToWindow()
             if window != nil { notify?() }
+        }
+
+        func addTouchGestures() {
+            let one = UITapGestureRecognizer(target:self, action:#selector(tapped(_:)))
+            let twice = UITapGestureRecognizer(target:self, action:#selector(doubleTapped(_:)))
+            twice.numberOfTapsRequired = 2
+            let hold = UILongPressGestureRecognizer(target:self, action:#selector(held(_:)))
+            let pan = UIPanGestureRecognizer(target:self, action:#selector(scrolled(_:)))
+            pan.maximumNumberOfTouches = 1
+            one.require(toFail: twice)
+            one.require(toFail: hold)
+            one.require(toFail: pan)
+            twice.require(toFail: hold)
+            twice.require(toFail: pan)
+            let gestures: [UIGestureRecognizer] = [one, twice, hold, pan]
+            gestures.forEach { addGestureRecognizer($0) }
+        }
+
+        @objc private func tapped(_ g: UITapGestureRecognizer) { emit(.tap, at:g.location(in:self)) }
+        @objc private func doubleTapped(_ g: UITapGestureRecognizer) { emit(.double, at:g.location(in:self)) }
+        @objc private func held(_ g: UILongPressGestureRecognizer) {
+            if g.state == .began { emit(.right, at:g.location(in:self)) }
+        }
+        @objc private func scrolled(_ g: UIPanGestureRecognizer) {
+            let delta = g.translation(in:self)
+            guard g.state == .ended, abs(delta.y) >= 12, abs(delta.y) > abs(delta.x) else { return }
+            let point = g.location(in:self)
+            emit(.scroll, at:CGPoint(x:point.x-delta.x,y:point.y-delta.y),
+                 delta: Int(max(-640,min(640,-delta.y)).rounded()))
+        }
+
+        private func emit(_ action: NativeTouchAction, at point: CGPoint, delta: Int? = nil) {
+            guard window != nil, let pixels = image?.size,
+                  pixels.width > 0, pixels.height > 0, bounds.width > 0, bounds.height > 0 else { return }
+            let scale = min(bounds.width/pixels.width,bounds.height/pixels.height)
+            let width = pixels.width*scale, height = pixels.height*scale
+            let x = Double((point.x-bounds.midX+width/2)/width)
+            let y = Double((point.y-bounds.midY+height/2)/height)
+            guard (0...1).contains(x), (0...1).contains(y) else { return }
+            touch?(action,.init(x:x,y:y,delta:delta))
         }
     }
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface(frame:.zero)
         view.contentMode = .scaleAspectFit
+        view.addTouchGestures()
         view.isUserInteractionEnabled = false
         return view
     }
 
     func updateUIView(_ view: Surface, context: Context) {
+        view.touch = touch
+        view.isUserInteractionEnabled = touch != nil
         view.image = picture.image
         view.notify = { [weak view] in
             Task { @MainActor in
@@ -381,6 +562,73 @@ extension EnvironmentValues {
 
     static func dismantleUIView(_ view: Surface, coordinator: ()) {
         view.notify = nil
+        view.touch = nil
         view.image = nil
+    }
+}
+
+
+@MainActor private struct NativeTouchSurface: View {
+    let picture: NativeReadOnlyViewModel.Picture
+    let presented: (ProductViewForeground.FrameID, UInt64) -> Void
+    let gate: NativeTouchGate
+    @State private var text = ""
+    @State private var status = "操作由远端确认"
+    @State private var task: Task<Void,Never>?
+    @State private var timeoutTask: Task<Void,Never>?
+    @FocusState private var keyboard: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NativeReadOnlyImage(picture:picture, presented:presented, touch:send)
+                .frame(minHeight:160).accessibilityLabel("远程电脑画面")
+            if gate.permits(.key) {
+                Button("手动键盘") { if gate.permits(.key) { keyboard = true } }
+                TextField("输入要发往电脑的文字", text:$text)
+                    .focused($keyboard)
+                    .autocorrectionDisabled()
+                    .onTapGesture { if !gate.permits(.key) { keyboard = false } }
+                    .onSubmit {
+                        let value = text
+                        if !value.isEmpty { send(.key,.init(text:value)) }
+                    }
+            }
+            if gate.permits(.copy) { Button("从电脑复制") { send(.copy,.init()) } }
+            if gate.permits(.paste) {
+                Button("粘贴到电脑") {
+                    guard gate.permits(.paste), let value = UIPasteboard.general.string else { return }
+                    send(.paste,.init(text:value))
+                }
+            }
+            Text(status).font(.caption)
+        }
+        .onDisappear {
+            keyboard = false; text = ""
+            timeoutTask?.cancel(); task?.cancel()
+        }
+    }
+
+    private func send(_ action: NativeTouchAction, _ payload: NativeTouchPayload) {
+        guard task == nil, gate.permits(action) else { return }
+        status = "等待宿主回执…"
+        task = Task { @MainActor in
+            defer { timeoutTask?.cancel(); timeoutTask = nil; task = nil }
+            let receipt = await gate.perform(action,payload)
+            guard !Task.isCancelled, gate.permits(action) else { return }
+            guard let receipt else { status = "未确认操作已送达"; return }
+            status = "宿主已确认"
+            if action == .tap { keyboard = receipt.editable == true && gate.permits(.key) }
+            if action == .key, text == payload.text { text = "" }
+            if action == .copy, let value = receipt.text {
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]],
+                    options:[.localOnly:true, .expirationDate:Date().addingTimeInterval(120)])
+            }
+        }
+        timeoutTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard !Task.isCancelled, task != nil else { return }
+            status = "未确认操作已送达"
+            task?.cancel()
+        }
     }
 }

@@ -11,11 +11,20 @@ struct QFRemoteAppleApp: App {
     ))
     @StateObject private var appearance = AppearancePresentation()
 
+    private let verifiedProduct: NativeProductComposition?
+
+    init() { verifiedProduct = nil }
+
+    /// Used only by trusted app assembly after native account enrollment.
+    init(verifiedProduct: NativeProductComposition) { self.verifiedProduct = verifiedProduct }
+
     var body: some Scene {
         WindowGroup {
             AppleRoot()
                 .environmentObject(account)
                 .environmentObject(appearance)
+                .environment(\.nativeProductBootstrap, verifiedProduct?.view)
+                .environment(\.nativeProductInput, verifiedProduct?.input)
                 .task { await account.refresh() }
         }
     }
