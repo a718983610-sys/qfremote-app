@@ -29,10 +29,8 @@ final class QfrNativeProductPage extends StatelessWidget {
       // No route/deep-link table, Navigator, platform WebView or JS handlers.
       // EditableText requires an Overlay for the IME and selection UI.
       // Preserve the fixed product root: this does not add navigation routes.
-      builder: (context, _) => _ProductOverlay(
-        key: ObjectKey(binding),
-        binding: binding,
-      ),
+      builder: (context, _) =>
+          _ProductOverlay(key: ObjectKey(binding), binding: binding),
     );
   }
 }
@@ -595,7 +593,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
 }
 
 final class QfrNativeTouchSurface extends StatefulWidget {
-  const QfrNativeTouchSurface({super.key, required this.image, required this.gate});
+  const QfrNativeTouchSurface({
+    super.key,
+    required this.image,
+    required this.gate,
+  });
   final ui.Image image;
   final QfrTouchGate gate;
 
@@ -620,7 +622,9 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   @override
   void initState() {
     super.initState();
-    _visibleActions = QfrTouchAction.values.where(widget.gate.available).toSet();
+    _visibleActions = QfrTouchAction.values
+        .where(widget.gate.available)
+        .toSet();
     if (_visibleActions.isNotEmpty) {
       _scopeWatch = Timer.periodic(const Duration(milliseconds: 250), (_) {
         _syncPermissions();
@@ -716,103 +720,111 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   @override
   Widget build(BuildContext context) {
     final canInput = _has(QfrTouchAction.key);
+    final previewMaxHeight = MediaQuery.sizeOf(context).height * 0.6;
     return Column(
       children: [
-        AspectRatio(
-          aspectRatio: widget.image.width / widget.image.height,
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              Map<String, Object> position(Offset offset) => {
-                'x': (offset.dx / bounds.maxWidth).clamp(0.0, 1.0),
-                'y': (offset.dy / bounds.maxHeight).clamp(0.0, 1.0),
-              };
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: !_has(QfrTouchAction.tap)
-                    ? null
-                    : (d) => unawaited(
-                        _action(QfrTouchAction.tap, position(d.localPosition)),
-                      ),
-                onDoubleTapDown: !_has(QfrTouchAction.doubleTap)
-                    ? null
-                    : (d) => _tap2 = d.localPosition,
-                onDoubleTap: !_has(QfrTouchAction.doubleTap)
-                    ? null
-                    : () {
-                        final tap = _tap2;
-                        _tap2 = null;
-                        if (tap != null) {
-                          unawaited(
-                            _action(QfrTouchAction.doubleTap, position(tap)),
-                          );
-                        }
-                      },
-                onDoubleTapCancel: !_has(QfrTouchAction.doubleTap)
-                    ? null
-                    : () => _tap2 = null,
-                onLongPressStart: !_has(QfrTouchAction.right)
-                    ? null
-                    : (d) => unawaited(
-                        _action(
-                          QfrTouchAction.right,
-                          position(d.localPosition),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: previewMaxHeight),
+          child: AspectRatio(
+            aspectRatio: widget.image.width / widget.image.height,
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                Map<String, Object> position(Offset offset) => {
+                  'x': (offset.dx / bounds.maxWidth).clamp(0.0, 1.0),
+                  'y': (offset.dy / bounds.maxHeight).clamp(0.0, 1.0),
+                };
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: !_has(QfrTouchAction.tap)
+                      ? null
+                      : (d) => unawaited(
+                          _action(
+                            QfrTouchAction.tap,
+                            position(d.localPosition),
+                          ),
                         ),
-                      ),
-                onVerticalDragStart:
-                    !_has(QfrTouchAction.scroll)
-                    ? null
-                    : (d) {
-                        _scroll = 0;
-                        _scrollFrom = d.localPosition;
-                      },
-                onVerticalDragUpdate:
-                    !_has(QfrTouchAction.scroll)
-                    ? null
-                    : (d) => _scroll += d.delta.dy,
-                onVerticalDragCancel:
-                    !_has(QfrTouchAction.scroll)
-                    ? null
-                    : () {
-                        _scroll = 0;
-                        _scrollFrom = null;
-                      },
-                onVerticalDragEnd: !_has(QfrTouchAction.scroll)
-                    ? null
-                    : (_) {
-                        final from = _scrollFrom;
-                        final delta = (-_scroll).round().clamp(-1200, 1200);
-                        _scroll = 0;
-                        _scrollFrom = null;
-                        if (from != null && delta != 0) {
-                          unawaited(
-                            _action(QfrTouchAction.scroll, {
-                              ...position(from),
-                              'delta': delta,
-                            }),
-                          );
-                        }
-                      },
-                child: RawImage(
-                  key: const ValueKey('qfr-native-first-frame'),
-                  image: widget.image,
-                  fit: BoxFit.fill,
-                ),
-              );
-            },
+                  onDoubleTapDown: !_has(QfrTouchAction.doubleTap)
+                      ? null
+                      : (d) => _tap2 = d.localPosition,
+                  onDoubleTap: !_has(QfrTouchAction.doubleTap)
+                      ? null
+                      : () {
+                          final tap = _tap2;
+                          _tap2 = null;
+                          if (tap != null) {
+                            unawaited(
+                              _action(QfrTouchAction.doubleTap, position(tap)),
+                            );
+                          }
+                        },
+                  onDoubleTapCancel: !_has(QfrTouchAction.doubleTap)
+                      ? null
+                      : () => _tap2 = null,
+                  onLongPressStart: !_has(QfrTouchAction.right)
+                      ? null
+                      : (d) => unawaited(
+                          _action(
+                            QfrTouchAction.right,
+                            position(d.localPosition),
+                          ),
+                        ),
+                  onVerticalDragStart: !_has(QfrTouchAction.scroll)
+                      ? null
+                      : (d) {
+                          _scroll = 0;
+                          _scrollFrom = d.localPosition;
+                        },
+                  onVerticalDragUpdate: !_has(QfrTouchAction.scroll)
+                      ? null
+                      : (d) => _scroll += d.delta.dy,
+                  onVerticalDragCancel: !_has(QfrTouchAction.scroll)
+                      ? null
+                      : () {
+                          _scroll = 0;
+                          _scrollFrom = null;
+                        },
+                  onVerticalDragEnd: !_has(QfrTouchAction.scroll)
+                      ? null
+                      : (_) {
+                          final from = _scrollFrom;
+                          final delta = (-_scroll).round().clamp(-1200, 1200);
+                          _scroll = 0;
+                          _scrollFrom = null;
+                          if (from != null && delta != 0) {
+                            unawaited(
+                              _action(QfrTouchAction.scroll, {
+                                ...position(from),
+                                'delta': delta,
+                              }),
+                            );
+                          }
+                        },
+                  child: RawImage(
+                    key: const ValueKey('qfr-native-first-frame'),
+                    image: widget.image,
+                    fit: BoxFit.fill,
+                  ),
+                );
+              },
+            ),
           ),
         ),
         if (canInput)
           TextField(
             focusNode: _focus,
             controller: _text,
-            onChanged: (_) { _checkInput(); },
+            onChanged: (_) {
+              _checkInput();
+            },
             decoration: const InputDecoration(labelText: '远端文字输入'),
           ),
         Wrap(
           children: [
             if (canInput)
               TextButton(
-                onPressed: () { if (_checkInput()) _focus.requestFocus(); },
+                onPressed: () {
+                  if (_checkInput()) _focus.requestFocus();
+                },
                 child: const Text('键盘'),
               ),
             if (canInput)

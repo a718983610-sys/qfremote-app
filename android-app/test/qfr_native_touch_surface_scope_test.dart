@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/app/session/qf_native_touch5.dart';
@@ -35,11 +38,44 @@ final class ScopePort implements QfrTouchPort {
 }
 
 void main() {
-  Future<void> mount(WidgetTester tester, ScopePort port) async {
+  Future<void> mount(
+    WidgetTester tester,
+    ScopePort port, {
+    double width = 240,
+    ThemeMode theme = ThemeMode.light,
+    GlobalKey? capture,
+    String? fontFamily,
+  }) async {
     final recorder = ui.PictureRecorder();
-    ui.Canvas(recorder).drawColor(const ui.Color(0xff202020), ui.BlendMode.src);
+    final canvas = ui.Canvas(recorder);
+    canvas.drawColor(const ui.Color(0xff283442), ui.BlendMode.src);
+    if (capture != null) {
+      canvas.scale(30);
+      canvas.drawRect(
+        const ui.Rect.fromLTWH(2, 2, 20, 12),
+        ui.Paint()..color = const ui.Color(0xffdfe4eb),
+      );
+      canvas.drawRect(
+        const ui.Rect.fromLTWH(2, 2, 20, 2),
+        ui.Paint()..color = const ui.Color(0xff4b6478),
+      );
+      canvas.drawRect(
+        const ui.Rect.fromLTWH(4, 6, 5, 6),
+        ui.Paint()..color = const ui.Color(0xffb5c8d8),
+      );
+      canvas.drawRect(
+        const ui.Rect.fromLTWH(10, 6, 10, 2),
+        ui.Paint()..color = const ui.Color(0xff748b9e),
+      );
+      canvas.drawRect(
+        const ui.Rect.fromLTWH(10, 10, 7, 2),
+        ui.Paint()..color = const ui.Color(0xffa8bac8),
+      );
+    }
     final picture = recorder.endRecording();
-    final image = picture.toImageSync(24, 16);
+    final image = capture == null
+        ? picture.toImageSync(24, 16)
+        : picture.toImageSync(720, 480);
     addTearDown(image.dispose);
     addTearDown(picture.dispose);
     final gate = QfrTouchGate(
@@ -57,20 +93,102 @@ void main() {
     port.gate = gate;
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 240,
-              child: QfrNativeTouchSurface(
-                key: ObjectKey(gate),
-                image: image,
-                gate: gate,
+        themeMode: theme,
+        theme: ThemeData(fontFamily: fontFamily, brightness: Brightness.light),
+        darkTheme: ThemeData(
+          fontFamily: fontFamily,
+          brightness: Brightness.dark,
+        ),
+        home: RepaintBoundary(
+          key: capture,
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: QfrNativeTouchSurface(
+                  key: ObjectKey(gate),
+                  image: image,
+                  gate: gate,
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  testWidgets(
+    'landscape keeps remote image proportional with space for controls',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 320);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final p = ScopePort({'clipboard:read-host', 'clipboard:write-host'});
+      await mount(tester, p, width: 760);
+      final frame = tester.getSize(
+        find.byKey(const ValueKey('qfr-native-first-frame')),
+      );
+      expect(frame.height, lessThanOrEqualTo(192));
+      expect(frame.width / frame.height, closeTo(1.5, 0.01));
+      expect(find.text('粘贴到电脑').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  final screenshots = Platform.environment['QFR_ANDROID_SCREENS'];
+  if (screenshots != null) {
+    for (final (name, size, theme) in [
+      ('portrait-light', const Size(390, 660), ThemeMode.light),
+      ('landscape-dark', const Size(800, 330), ThemeMode.dark),
+    ]) {
+      testWidgets('capture touched controls $name', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final fontPath = Platform.environment['QFR_ANDROID_FONT'];
+        if (fontPath != null)
+          await tester.runAsync(() async {
+            final bytes = await File(fontPath).readAsBytes();
+            final loader = FontLoader('QfrFixtureCjk')
+              ..addFont(Future.value(ByteData.sublistView(bytes)));
+            await loader.load();
+          });
+        final boundary = GlobalKey();
+        final p = ScopePort({
+          'input',
+          'clipboard:read-host',
+          'clipboard:write-host',
+        });
+        await mount(
+          tester,
+          p,
+          width: size.width - 32,
+          theme: theme,
+          capture: boundary,
+          fontFamily: fontPath == null ? null : 'QfrFixtureCjk',
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final shot = await render.toImage();
+          final ByteData? bytes = await shot.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          await File(
+            '$screenshots/android-$name.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+          shot.dispose();
+        });
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
   }
 
   testWidgets('clipboard-only view contracts the two scopes independently', (

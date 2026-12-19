@@ -33,13 +33,15 @@ jobs:
         run: |
           set -euo pipefail
           test ! -f android-app/android/key.properties
-          cd android-app
+          bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
+          cd android-qfcore-stage
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart
           printf '\nqfr-qfcore-lab=true\n' >> android/gradle.properties
-          flutter build apk --debug --dart-define=QFR_SESSION_ENGINE=qfr.product-session.v1
+          flutter build apk --debug --target=lib/main_qfcore.dart --dart-define=QFR_SESSION_ENGINE=qfr.product-session.v1
           apk=build/app/outputs/flutter-apk/app-debug.apk
           test -s "$apk"
+          python3 "$GITHUB_WORKSPACE/tools/qfr-cohort/check-android-legacy-payload.py" "$apk"
           aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
           test -x "$aapt"
           "$aapt" dump badging "$apk" > /tmp/qfr-android-badging.txt
@@ -86,23 +88,24 @@ jobs:
           node tools/check-release-version.js
           echo "APP_VERSION=3.0.0" >> "$GITHUB_ENV"
           echo "SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
-          cd android-app
+          bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
+          cd android-qfcore-stage
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart
       - name: Assemble QFCore candidate with the ordinary package identity
-        working-directory: android-app/android
+        working-directory: android-qfcore-stage/android
         run: |
           set -euo pipefail
           test ! -f key.properties
           mkdir -p "$GITHUB_WORKSPACE/unsigned-evidence"
           ENGINE64="$(printf %s 'QFR_SESSION_ENGINE=qfr.product-session.v1' | base64 -w0)"
-          ARGS=(-Pqfr-qfcore-identity-candidate=true "-Pdart-defines=$ENGINE64")
+          ARGS=(-Pqfr-qfcore-identity-candidate=true -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$ENGINE64")
           python3 - <<'PY'
           import json, os, re, shutil
           from pathlib import Path
           root = Path(os.environ['GITHUB_WORKSPACE'])
           version = json.loads((root / 'version.json').read_text())
-          declared = re.search(r'^version:\s*(\S+)\s*$', (root / 'android-app/pubspec.yaml').read_text(), re.M).group(1)
+          declared = re.search(r'^version:\s*(\S+)\s*$', (root / 'android-qfcore-stage/pubspec.yaml').read_text(), re.M).group(1)
           assert declared == f"{version['version']}+{version['build']}"
           flutter_sdk = Path(shutil.which('flutter')).resolve().parent.parent
           sdk = Path(os.environ['ANDROID_HOME'])
@@ -120,27 +123,24 @@ jobs:
             echo 'Unexpected release-producing task without signing input' >&2; exit 1
           fi
           bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/build.log" ./gradlew "${ARGS[@]}" --console=plain :app:assembleUnsigned
-          # Verify the final app still ran R8. Every locked Flutter plugin
-          # must have provided a runtime JAR, not a separately shrunk JAR.
+          # The staged native product has no Flutter platform plugins.
+          # Keep final R8 and refuse a legacy plugin pulled in transitively.
           BUILD_LOG="$GITHUB_WORKSPACE/unsigned-evidence/build.log"
           grep -Eq '^> Task :app:minifyUnsignedWithR8([[:space:]]|$)' "$BUILD_LOG"
-          for module in flutter_inappwebview_android flutter_secure_storage open_filex package_info_plus path_provider_android shared_preferences_android sqlite3_flutter_libs url_launcher_android; do
-            grep -Eq "^> Task :${module}:bundleLibRuntimeToJarUnsigned([[:space:]]|$)" "$BUILD_LOG"
-            if grep -Eq "^> Task :${module}:minifyUnsignedWithR8([[:space:]]|$)" "$BUILD_LOG"; then
-              echo "Unexpected intermediate shrink: $module" >&2
-              exit 1
-            fi
-          done
+          if grep -Eqi '^> Task :[^ ]*(inappwebview|meshcentral)' "$BUILD_LOG"; then
+            echo 'Unexpected legacy plugin in staging graph' >&2; exit 1
+          fi
 
       - name: Verify identity and absence of signatures
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/unsigned-evidence"
-          mapfile -t APKS < <(find android-app/build/app/outputs/apk/unsigned -maxdepth 1 -type f -name '*.apk' | sort)
+          mapfile -t APKS < <(find android-qfcore-stage/build/app/outputs/apk/unsigned -maxdepth 1 -type f -name '*.apk' | sort)
           test "${#APKS[@]}" -eq 1
           ARTIFACT="QFRemote-v$APP_VERSION-QFCore-Identity-UNSIGNED-$SHORT_SHA.apk"
           cp "${APKS[0]}" "$OUT/$ARTIFACT"
           APK="$OUT/$ARTIFACT"
+          python3 tools/qfr-cohort/check-android-legacy-payload.py "$APK"
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)
           test -n "$BT"
           AAPT="$ANDROID_HOME/build-tools/$BT/aapt"
