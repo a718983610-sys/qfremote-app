@@ -44,7 +44,7 @@ jobs:
           python3 AppleApp/Distribution/test_touch_scope_presentation.py AppleApp/Sources/RemotePanel.swift "$(command -v swiftc)" 2>&1 | tee "$EVIDENCE/touch-scope-presentation.log"
           swift test --package-path AppleApp/Services --filter ProductSessionContractTests 2>&1 | tee "$EVIDENCE/product-session-tests.log"
           swift test --package-path AppleApp/Services --filter 'ProductDirectoryFeedbackTests|ProductNativeGatewayTests|ProductViewForegroundTests' 2>&1 | tee "$EVIDENCE/device-directory-feedback-tests.log"
-          for NAME in testNativeTransportTimeoutGetsDistinctRetryState testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof; do
+          for NAME in testNativeTransportTimeoutGetsDistinctRetryState testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry testVerifiedCountAndDirectoryAnnouncements testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof; do
             grep -F "$NAME" "$EVIDENCE/device-directory-feedback-tests.log" | grep -F ' passed ('
           done
           for NAME in testOnlyExplicitLegacyMarkerAllowsLegacyRemoteFlow testMissingMalformedAndNewUnknownMarkersFailClosed; do
@@ -82,6 +82,9 @@ jobs:
             --require-product-session-v1 2>&1 | tee "$RUNNER_TEMP/iphone-evidence/ipa-product-contract.log"
           python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/check_ipa_legacy_account.py" QFRemoteApple-product-session-v1-unsigned.ipa \
             | tee "$RUNNER_TEMP/iphone-evidence/ipa-legacy-account-check.log"
+          python3 "$GITHUB_WORKSPACE/tools/qfr-cohort/verify_apple_directory_intake.py" \
+            --ipa-only QFRemoteApple-product-session-v1-unsigned.ipa \
+            | tee "$RUNNER_TEMP/iphone-evidence/ipa-directory-payload.log"
           mv QFRemoteApple-product-session-v1-unsigned.ipa ipa-metadata.json "$RUNNER_TEMP/iphone-evidence/"
       - name: Upload build logs and unsigned candidate if created
         if: always()

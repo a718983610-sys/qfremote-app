@@ -290,7 +290,7 @@ extension EnvironmentValues {
                 guard Set(clean.map(\.id)).count == clean.count else { throw ProductNativeWire.Failure.notAdmitted }
                 self.deadline?.cancel(); self.deadline = nil
                 self.devices = clean
-                self.directoryFeedback = clean.isEmpty ? .empty : .available
+                self.directoryFeedback = .afterVerifiedDirectory(count: clean.count)
                 self.message = self.directoryFeedback.message
                 self.busy = false
             } catch {
@@ -532,6 +532,11 @@ extension EnvironmentValues {
         .onChange(of:scene) { next in
             if next != .active { model.enterBackground() }
             else if next == .active { model.enterForeground() }
+        }
+        .onChange(of: model.directoryFeedback) { next in
+            guard scene == .active, UIAccessibility.isVoiceOverRunning,
+                  let announcement = next.accessibilityAnnouncement else { return }
+            UIAccessibility.post(notification: .announcement, argument: announcement)
         }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }

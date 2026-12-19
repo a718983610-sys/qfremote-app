@@ -2,6 +2,9 @@
 import argparse
 import hashlib
 from pathlib import Path
+import io
+import json
+import plistlib
 import re
 from zipfile import BadZipFile, ZipFile
 
@@ -9,23 +12,45 @@ from verify_android_restore_receipt import COMMIT, HEX, require, small_json
 
 IPA = 'QFRemoteApple-product-session-v1-unsigned.ipa'
 LOG = 'device-directory-feedback-tests.log'
-TESTS = {
-    'ProductDirectoryFeedbackTests': 'testNativeTransportTimeoutGetsDistinctRetryState',
-    'ProductNativeGatewayTests': 'testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry',
-    'ProductViewForegroundTests': 'testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof',
-}
+TESTS = (
+    ('ProductDirectoryFeedbackTests', 'testNativeTransportTimeoutGetsDistinctRetryState'),
+    ('ProductNativeGatewayTests', 'testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry'),
+    ('ProductNativeGatewayTests', 'testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry'),
+    ('ProductDirectoryFeedbackTests', 'testVerifiedCountAndDirectoryAnnouncements'),
+    ('ProductViewForegroundTests', 'testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof'),
+)
+NETWORK_TEXT = '核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
+
+def compiled_directory_feedback(source):
+    with ZipFile(source) as archive:
+        names = archive.namelist()
+        require(len(names) == len(set(names)) <= 4096, 'ambiguous IPA members')
+        roots = [name for name in names if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist', name)]
+        require(len(roots) == 1, 'expected a single top-level app plist')
+        manifest = roots[0]
+        require(0 < archive.getinfo(manifest).file_size <= 1024**2, 'invalid app plist size')
+        executable = plistlib.loads(archive.read(manifest))['CFBundleExecutable']
+        require(isinstance(executable, str) and re.fullmatch(r'[A-Za-z0-9_.-]+', executable)
+                and executable not in {'.', '..'}, 'invalid app executable name')
+        member = manifest.rsplit('/', 1)[0] + '/' + executable
+        require(0 < archive.getinfo(member).file_size <= 48*1024**2, 'invalid app executable size')
+        data = archive.read(member)
+        require(len(data) >= 64 and data[:4] in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf'),
+                'not a supported Mach-O executable header')
+        require(NETWORK_TEXT in data, 'missing compiled directory feedback in top-level app executable')
+    return {'scope':'main-executable-text-only','sha256':hashlib.sha256(data).hexdigest()}
 
 def check_log(log):
     summaries = re.findall(r'^\s*Executed (\d+) tests?, with (\d+) failures?\b', log, re.M)
     require(summaries and max(int(count) for count, _ in summaries) >= len(TESTS) and
             all(int(failures) == 0 for _, failures in summaries), 'XCTest summary is absent, incomplete or failed')
-    for suite, test in TESTS.items():
+    for suite, test in TESTS:
         linux = re.escape(suite + '.' + test)
         apple = re.escape('-[AppleClientServicesTests.' + suite + ' ' + test + ']')
         results = re.findall(r"^Test Case '(?:" + linux + '|' + apple +
                              r")' (passed|failed|skipped)\b", log, re.M)
         require(results == ['passed'], f'required XCTest did not pass exactly once: {test}')
-    return list(TESTS.values())
+    return [test for _, test in TESTS]
 
 def verify(path, revision, checksum):
     require(COMMIT.fullmatch(revision) and HEX.fullmatch(checksum), 'expected full commit and archive SHA-256')
@@ -50,21 +75,30 @@ def verify(path, revision, checksum):
             size = archive.getinfo(IPA).file_size
             require(type(meta.get('sizeBytes')) is int and meta['sizeBytes'] == size and 0 < size <= 96*1024**2,
                     'IPA size mismatch')
-            with archive.open(IPA) as ipa:
-                require(meta.get('sha256') == hashlib.file_digest(ipa, 'sha256').hexdigest(), 'IPA SHA-256 mismatch')
+            raw = archive.read(IPA)
+            require(meta.get('sha256') == hashlib.sha256(raw).hexdigest(), 'IPA SHA-256 mismatch')
+            compiled = compiled_directory_feedback(io.BytesIO(raw))
     return {'classification':'candidate-test-evidence-only','revision':revision,'tests':passed,
+            'compiled_directory_feedback':compiled,
             'log_sha256':hashlib.sha256(test_log).hexdigest(),'device_verified':False,'release_ready':False}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('archive',type=Path)
-    p.add_argument('--commit',required=True)
-    p.add_argument('--sha256',required=True)
+    p.add_argument('--commit')
+    p.add_argument('--sha256')
+    p.add_argument('--ipa-only', action='store_true', help='check raw IPA executable text only')
     a=p.parse_args()
     try:
-        import json
-        print(json.dumps(verify(a.archive,a.commit,a.sha256),sort_keys=True))
-    except (OSError, ValueError, RuntimeError, NotImplementedError, BadZipFile) as exc:
+        if a.ipa_only:
+            require(a.commit is None and a.sha256 is None, '--ipa-only does not accept an outer receipt')
+            require(0 < a.archive.stat().st_size <= 96*1024**2, 'IPA outside size limits')
+            result = compiled_directory_feedback(a.archive)
+        else:
+            require(a.commit is not None and a.sha256 is not None, 'expected commit and archive SHA-256')
+            result = verify(a.archive,a.commit,a.sha256)
+        print(json.dumps(result,sort_keys=True))
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, NotImplementedError, BadZipFile) as exc:
         p.exit(1,f'REJECT: {exc}\n')
 
 if __name__ == '__main__':

@@ -1,6 +1,8 @@
 from pathlib import Path
 import hashlib
 import json
+from io import BytesIO
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -13,13 +15,23 @@ ipa='QFRemoteApple-product-session-v1-unsigned.ipa'
 cases=[
     ('ProductDirectoryFeedbackTests','testNativeTransportTimeoutGetsDistinctRetryState'),
     ('ProductNativeGatewayTests','testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry'),
+    ('ProductNativeGatewayTests','testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry'),
+    ('ProductDirectoryFeedbackTests','testVerifiedCountAndDirectoryAnnouncements'),
     ('ProductViewForegroundTests','testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof'),
 ]
 digest=lambda data: hashlib.sha256(data).hexdigest()
 
 class Evidence(unittest.TestCase):
     def invoke(self, case=None):
-        payload=b'not an installable IPA: offline fixture'
+        stream=BytesIO()
+        root='Payload/QFRemoteApple.app/'
+        state='核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
+        with ZipFile(stream,'w') as app:
+            app.writestr(root+'Info.plist',plistlib.dumps({'CFBundleExecutable':'QFRemoteApple'}))
+            app.writestr(root+'QFRemoteApple',bytes.fromhex('cffaedfe') + bytes(64) +
+                        (b'old app fixture' if case=='old_binary' else state))
+            app.writestr(root+'test-note.txt',state)
+        payload=stream.getvalue()
         meta={'gitCommit':identify,'fileName':ipa,'sizeBytes':len(payload),'sha256':digest(payload),
               'classification':'UNSIGNED_PRODUCT_SESSION_BOUNDARY_CANDIDATE','sessionContract':'qfr.product-session.v1',
               'version':'3.0.0','buildNumber':'3.0.0','published':False}
@@ -29,7 +41,9 @@ class Evidence(unittest.TestCase):
             payload=b'bytes from a different candidate'
         lines=[f"Test Case '-[AppleClientServicesTests.{suite} {name}]' passed (0.001 seconds)."
                for suite,name in cases]
-        lines+=['Executed 3 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds']
+        if case=='old_results':
+            del lines[2:4]
+        lines+=['Executed 5 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds']
         if case=='linux':
             lines=[f"Test Case '{suite}.{name}' passed (0.001 seconds)." for suite,name in cases]+lines[-1:]
         if case=='skipped':
@@ -57,13 +71,23 @@ class Evidence(unittest.TestCase):
                 result=json.loads(r.stdout)
                 self.assertFalse(result['device_verified'])
                 self.assertFalse(result['release_ready'])
-                self.assertEqual(len(result['tests']),3)
+                self.assertEqual(len(result['tests']),5)
+                self.assertEqual(result['compiled_directory_feedback']['scope'], 'main-executable-text-only')
 
     def test_missing_failed_or_wrong_evidence_rejected(self):
         for case in ('partial_run','skipped','contradictory','failed_suite','wrong_revision','no_log','wrong_app','wrong_archive'):
             with self.subTest(case=case):
                 r=self.invoke(case);self.assertNotEqual(r.returncode,0)
                 self.assertIn('REJECT:',r.stderr)
+
+    def test_old_compiled_payload_and_old_log_are_not_current_evidence(self):
+        for case, expected in (('old_binary','missing compiled directory feedback'),
+                               ('old_results','required XCTest')):
+            with self.subTest(case=case):
+                r=self.invoke(case)
+                self.assertNotEqual(r.returncode,0)
+                self.assertIn(expected,r.stderr)
+                self.assertFalse(r.stdout)
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

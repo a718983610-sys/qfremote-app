@@ -2,13 +2,27 @@ import Foundation
 
 /// Presentation only. Neither the directory state nor the label grants view access.
 public enum ProductDirectoryFeedback: Equatable, Sendable {
-    case needsRefresh, checking, unavailable, timedOut, empty, available
+    case needsRefresh, checking, unavailable, timedOut, networkInterrupted, empty
+    case available(count: Int)
+
+    public static func afterVerifiedDirectory(count: Int) -> Self {
+        count > 0 ? .available(count: count) : .empty
+    }
+
+    public var accessibilityAnnouncement: String? {
+        switch self {
+        case .needsRefresh: return nil
+        case .checking, .unavailable, .timedOut, .networkInterrupted, .empty, .available: return message
+        }
+    }
 
     public static func afterDirectoryFailure(_ error: any Error) -> Self {
-        if let transportError = error as? URLError, transportError.code == .timedOut {
-            return .timedOut
+        guard let transportError = error as? URLError else { return .unavailable }
+        switch transportError.code {
+        case .timedOut: return .timedOut
+        case .notConnectedToInternet, .networkConnectionLost: return .networkInterrupted
+        default: return .unavailable
         }
-        return .unavailable
     }
 
     public var message: String {
@@ -17,14 +31,15 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         case .checking: return "正在核对可查看设备…"
         case .unavailable: return "无法核对设备，未建立连接。请重试。"
         case .timedOut: return "核对设备超时，请检查网络后重试。"
+        case .networkInterrupted: return "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。"
         case .empty: return "没有已验证、可查看的电脑。"
-        case .available: return "选择一台电脑查看。"
+        case .available(let count): return "已核对 \(count) 台可查看的电脑。请选择一台。"
         }
     }
 
     public var refreshTitle: String {
         switch self {
-        case .unavailable, .timedOut: return "重新核对设备"
+        case .unavailable, .timedOut, .networkInterrupted: return "重新核对设备"
         case .needsRefresh, .checking, .empty, .available: return "刷新已验证设备"
         }
     }
