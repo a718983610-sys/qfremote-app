@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io' show SocketException;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -86,6 +87,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   List<QfrNativeDevice> _devices = const [];
   String? _nextAfter;
   bool _loadingPage = false;
+  static const _directoryTimeoutNotice = '设备列表加载超时，可重试。';
   String? _directoryNotice;
   Timer? _authExpiry;
 
@@ -171,6 +173,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           !_binding.sameLiveLogin(receipt)) {
         throw const FormatException('Unconfirmed fresh login');
       }
+      _refresh();
 
       final query = _binding.challenge();
       final directory = await _port
@@ -186,11 +189,17 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         receipt.expiresAt.difference(DateTime.now()),
         _logout,
       );
-    } catch (_) {
+    } catch (error) {
       if (receipt != null) _retire(receipt);
       if (_currentAuth(epoch)) {
         _pendingLogin = null;
-        _status = '新登录未获确认';
+        _status = switch (error) {
+          TimeoutException() when receipt != null =>
+            '首次设备核对超时。请检查网络，再重新登录查看设备。',
+          SocketException() when receipt != null =>
+            '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。',
+          _ => '新登录未获确认',
+        };
       }
     } finally {
       if (_currentAuth(epoch)) {
@@ -251,10 +260,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _checkPage(next, challenge, login, after: after);
       _devices = List.unmodifiable([..._devices, ...next.devices]);
       _nextAfter = next.nextAfter;
+      final count = next.devices.length;
+      final end = _nextAfter == null ? '已到列表末尾。' : '';
+      _directoryNotice = count == 0 ? '没有更多设备。' : '已加载 $count 台设备。$end';
     } on TimeoutException {
       if (currentPage()) {
         if (_binding.sameLiveLogin(login)) {
-          _directoryNotice = '设备列表加载超时，可重试。';
+          _directoryNotice = _directoryTimeoutNotice;
         } else {
           _logout();
         }
@@ -306,7 +318,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     );
     _view = attempt;
     _status = '正在核对授权并等待新的首帧';
-    _watchdog = Timer(const Duration(seconds: 22), () => _end(attempt));
+    _watchdog = Timer(
+      const Duration(seconds: 22),
+      () => _end(attempt, watchdogExpired: true),
+    );
     _refresh();
 
     try {
@@ -356,6 +371,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             onDone: () => _end(attempt),
             cancelOnError: true,
           );
+    } on SocketException {
+      _end(attempt, failed: true, openingNetworkError: true);
     } catch (_) {
       _end(attempt, failed: true);
     }
@@ -445,14 +462,22 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     if (parked != null) _stopTransport(parked.open, preserve: false);
   }
 
-  void _end(QfrNativeOpen attempt, {bool failed = false}) {
+  void _end(
+    QfrNativeOpen attempt, {
+    bool failed = false,
+    bool openingNetworkError = false,
+    bool watchdogExpired = false,
+  }) {
     if (!identical(attempt, _view)) return;
+    final firstFrameTimedOut = watchdogExpired && _firstAt == null;
     _forgetView();
     if (failed) {
       _logout();
-      _status = '画面已关闭，请重新登录核对授权';
+      _status = openingNetworkError
+          ? '未能连接查看服务。请检查网络，再重新登录核对设备。'
+          : '画面已关闭，请重新登录核对授权';
     } else {
-      _status = '画面已关闭';
+      _status = firstFrameTimedOut ? '等待首帧超时，未打开画面。请检查网络后重新选择设备。' : '画面已关闭';
     }
     _refresh();
   }
@@ -536,16 +561,51 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     super.dispose();
   }
 
+  Widget _directoryDeviceRow(QfrNativeDevice device) {
+    final enabled = _view == null;
+    final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
+    final identifier = '设备编号：${device.id}';
+    return Semantics(
+      key: ValueKey('qfr-native-device-${device.id}'),
+      container: true,
+      excludeSemantics: true,
+      button: true,
+      enabled: enabled,
+      label: '只读查看，${device.label}，$identifier',
+      onTap: open,
+      child: ListTile(
+        title: Text(device.label),
+        subtitle: Text(identifier),
+        enabled: enabled,
+        onTap: open,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final login = _login;
     final image = _image;
+    final width = MediaQuery.sizeOf(context).width;
+    final largeText = MediaQuery.textScalerOf(context).scale(20) >= 30;
+    final compactToolbar = width < 360 || (width < 560 && largeText);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('QFRemote · 只读查看'),
+        title: Text(compactToolbar ? '只读查看' : 'QFRemote · 只读查看'),
         actions: [
           if (login != null)
-            TextButton(onPressed: _logout, child: const Text('退出登录')),
+            if (compactToolbar)
+              IconButton(
+                onPressed: _logout,
+                tooltip: '退出登录',
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(48),
+                  visualDensity: VisualDensity.standard,
+                ),
+                icon: const Icon(Icons.logout),
+              )
+            else
+              TextButton(onPressed: _logout, child: const Text('退出登录')),
         ],
       ),
       body: SafeArea(
@@ -568,6 +628,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               FilledButton(
                 onPressed: _auth || !_front ? null : _signIn,
                 child: const Text('重新登录以查看设备'),
+              ),
+            if (_auth)
+              Semantics(
+                liveRegion: true,
+                child: Text(_pendingLogin == null ? '正在核对登录状态' : '正在核对可查看设备'),
               ),
             if (_status case final status?)
               Semantics(liveRegion: true, child: Text(status)),
@@ -596,20 +661,60 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   },
                   child: const Text('停止查看'),
                 ),
-              for (final device in _devices)
-                ListTile(
-                  key: ValueKey('qfr-native-device-${device.id}'),
-                  title: Text(device.label),
-                  subtitle: Text(device.id),
-                  enabled: _view == null,
-                  onTap: _view == null ? () => unawaited(_begin(device)) : null,
+              if (_devices.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          liveRegion: true,
+                          child: Text(
+                            '暂无可查看设备',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          '若已在电脑端完成设备登记，请退出后用同一账号重新登录核对。此页面不会绑定设备或开启远程连接。',
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              visualDensity: VisualDensity.standard,
+                            ),
+                            onPressed: _logout,
+                            child: const Text(
+                              '退出并返回登录',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              if (_directoryNotice case final notice? when _view == null)
+              for (final device in _devices) _directoryDeviceRow(device),
+              if (_view == null && _loadingPage)
+                Semantics(
+                  liveRegion: true,
+                  child: const Text('正在加载更多设备，已核对的设备仍可查看。'),
+                )
+              else if (_directoryNotice case final notice? when _view == null)
                 Semantics(liveRegion: true, child: Text(notice)),
               if (_nextAfter != null)
                 TextButton(
                   onPressed: _loadingPage || _view != null ? null : _nextPage,
-                  child: const Text('加载更多设备'),
+                  child: Text(
+                    _directoryNotice == _directoryTimeoutNotice
+                        ? '重试加载更多设备'
+                        : '加载更多设备',
+                  ),
                 ),
             ],
           ],
