@@ -199,7 +199,7 @@ function qfTouchClient(binding, port, alive) {
   let busy=false;
   const available=action=>!!(alive()&&bound&&keys.every(k=>typeof bound[k]==='string'&&bound[k])&&
     scopes.has(action)&&typeof port?.begin==='function'&&typeof port?.finish==='function'&&port?.permits?.(scopes.get(action),bound)===true);
-  return {available,async perform(action,payload){
+  return {available,canStart:action=>!busy&&spent.size<4096&&available(action),async perform(action,payload){
     if(busy||spent.size>=4096)return null;
     busy=true;
     try{
@@ -277,17 +277,29 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     },opts);
   }
   const clipboardAllowed=action=>{try{return alive()&&touch.available(action);}catch{return false;}};
+  let pasteReading=false;
+  const pasteReady=()=>!abort.signal.aborted&&!pasteReading&&clipboardAllowed('paste')&&touch.canStart('paste');
   const syncPermissions=()=>{
     if(field)checkKey();
     copy.disabled=!clipboardAllowed('copy');
-    paste.disabled=!clipboardAllowed('paste');
+    paste.disabled=!pasteReady();
   };
   syncPermissions();
   // Expiry can change each scope independently, even without a user gesture.
   const permissionWatch=setInterval(syncPermissions,250);
   controls.append(copy,paste,feedback);canvas.after(controls);
   copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(true);}catch{report(false);}},opts);
-  paste.addEventListener('click',async()=>{try{if(!touch.available('paste'))return;const text=await navigator.clipboard.readText();if(text.length<=65536)report(!!await touch.perform('paste',{text}));}catch{report(false);}},opts);
+  paste.addEventListener('click',async()=>{
+    try{
+      if(!pasteReady())return;
+      pasteReading=true;syncPermissions();
+      try{
+        const text=await navigator.clipboard.readText();
+        if(!abort.signal.aborted&&alive()&&touch.canStart('paste')&&typeof text==='string'&&text.length<=65536)
+          report(!!await touch.perform('paste',{text}));
+      }finally{pasteReading=false;if(!abort.signal.aborted)syncPermissions();}
+    }catch{report(false);}
+  },opts);
   let start=null,last=null,timer=null;
   const fire=async(action,e,delta)=>{
     if(!touch.available(action))return;

@@ -612,6 +612,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   String? _feedback;
   Timer? _scopeWatch;
   late Set<QfrTouchAction> _visibleActions;
+  bool _readingPaste = false;
 
   bool _has(QfrTouchAction action) =>
       _visibleActions.contains(action) && widget.gate.available(action);
@@ -683,10 +684,18 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     if (!_has(action)) return;
     try {
       if (action == QfrTouchAction.paste) {
-        final data = await Clipboard.getData(Clipboard.kTextPlain);
-        if (!mounted) return;
-        final text = data?.text;
-        if (text != null) await _action(action, {'text': text});
+        if (_readingPaste || !widget.gate.canStart(action)) return;
+        _readingPaste = true;
+        try {
+          final data = await Clipboard.getData(Clipboard.kTextPlain);
+          if (!mounted || !_has(action) || !widget.gate.canStart(action)) {
+            return;
+          }
+          final text = data?.text;
+          if (text != null) await _action(action, {'text': text});
+        } finally {
+          _readingPaste = false;
+        }
         return;
       }
       final result = await widget.gate.send(action, const {});

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/app/session/qf_native_touch5.dart';
 import 'package:qfremote/ui/product_native_page.dart';
@@ -9,6 +11,8 @@ final class ScopePort implements QfrTouchPort {
   ScopePort(this.permissions);
   final Set<String> permissions;
   int delivered = 0;
+  Completer<String>? pending;
+  QfrTouchGate? gate;
 
   @override
   bool permits(String permission, QfrTouchScope scope) =>
@@ -17,6 +21,7 @@ final class ScopePort implements QfrTouchPort {
   @override
   Future<String> begin(QfrTouchAction action, QfrTouchScope scope) async {
     delivered++;
+    if (pending case final waiter?) return waiter.future;
     throw StateError('No operation should be sent by this test');
   }
 
@@ -49,13 +54,18 @@ void main() {
       port,
       () => true,
     );
+    port.gate = gate;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
               width: 240,
-              child: QfrNativeTouchSurface(image: image, gate: gate),
+              child: QfrNativeTouchSurface(
+                key: ObjectKey(gate),
+                image: image,
+                gate: gate,
+              ),
             ),
           ),
         ),
@@ -107,4 +117,103 @@ void main() {
     expect(p.delivered, 0);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('pending operation blocks local clipboard before platform API', (
+    tester,
+  ) async {
+    final p = ScopePort({'input', 'clipboard:write-host'});
+    await mount(tester, p);
+    var reads = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') reads++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final hold = Completer<String>();
+    p.pending = hold;
+    final first = p.gate!.send(QfrTouchAction.key, {'text': 'fixture'});
+    await tester.tap(find.text('粘贴到电脑'));
+    await tester.pump();
+    final during = reads;
+    hold.complete('not-an-operation-id');
+    await first;
+    await tester.tap(find.text('粘贴到电脑'));
+    await tester.pump();
+    expect(during, 0);
+    expect(reads, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+  Future<void> delayedPaste(
+    WidgetTester tester,
+    Future<void> Function(ScopePort oldPort) duringRead, {
+    required int expectedDeliveries,
+  }) async {
+    final old = ScopePort({'clipboard:write-host'});
+    await mount(tester, old);
+    final response = Completer<Object?>();
+    int reads = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) {
+      if (call.method != 'Clipboard.getData') return Future.value(null);
+      reads++;
+      return response.future;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.text('粘贴到电脑'));
+    await tester.pump();
+    expect(reads, 1);
+    await duringRead(old);
+    response.complete({'text': 'fixture-only'});
+    await tester.pump();
+    await tester.pump();
+    expect(old.delivered, expectedDeliveries);
+    expect(reads, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  }
+
+  testWidgets('withdrawn paste scope discards an outstanding clipboard read', (
+    tester,
+  ) async {
+    await delayedPaste(tester, (old) async {
+      old.permissions.remove('clipboard:write-host');
+      await tester.pump(const Duration(milliseconds: 251));
+      expect(find.text('粘贴到电脑'), findsNothing);
+    }, expectedDeliveries: 0);
+  });
+
+  testWidgets('closed surface discards an outstanding clipboard read', (
+    tester,
+  ) async {
+    await delayedPaste(tester, (_) async {
+      await tester.pumpWidget(const SizedBox());
+    }, expectedDeliveries: 0);
+  });
+
+  testWidgets('replacing the session cannot transfer previous clipboard read', (
+    tester,
+  ) async {
+    final next = ScopePort({'clipboard:write-host'});
+    await delayedPaste(tester, (_) async {
+      await mount(tester, next);
+      expect(find.text('粘贴到电脑'), findsOneWidget);
+    }, expectedDeliveries: 0);
+    expect(next.delivered, 0);
+  });
+
+  testWidgets(
+    'two taps during a delayed allowed read result in one delivery attempt',
+    (tester) async {
+      await delayedPaste(tester, (_) async {
+        await tester.tap(find.text('粘贴到电脑'));
+        await tester.pump();
+      }, expectedDeliveries: 1);
+    },
+  );
 }

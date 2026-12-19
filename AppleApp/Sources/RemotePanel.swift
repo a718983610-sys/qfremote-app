@@ -635,9 +635,10 @@ private struct NativeTouchScopePresentation: Equatable {
             if scopes.copy && gate.permits(.copy) { Button("从电脑复制") { send(.copy,.init()) } }
             if scopes.paste && gate.permits(.paste) {
                 Button("粘贴到电脑") {
-                    guard gate.permits(.paste), let value = UIPasteboard.general.string else { return }
+                    guard task == nil, gate.permits(.paste), let value = UIPasteboard.general.string else { return }
                     send(.paste,.init(text:value))
                 }
+                .disabled(task != nil)
             }
             Text(status).font(.caption)
         }

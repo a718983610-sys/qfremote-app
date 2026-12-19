@@ -335,3 +335,50 @@ test('trusted host revocation clears this product window and drops an in-flight 
   assert.equal((await e.call('pull',first.turn)).state,'unavailable');
   assert.equal((await e.call('resume')).state,'unavailable');
 });
+
+for (const scenario of ['valid copy', 'revoked before copy receipt', 'blur and refocus before copy receipt', 'revoked before local paste read']) {
+  test('synthetic clipboard lifecycle: '+scenario,{timeout:4000},async t=>{
+    const e=fakeApp(), source=mockClient();
+    let focused=true, notice, binding, reached, release;
+    const entered=new Promise(resolve=>{reached=resolve;});
+    const writes=[];
+    let reads=0, finishes=0;
+    e.BrowserWindow.prototype.isFocused=()=>focused;
+    e.clipboard={readText(){reads++;return 'local fixture';},writeText(text){writes.push(text);}};
+    const paste=scenario==='revoked before local paste read';
+    const action=paste?'paste':'copy';
+    const id='471e5ce8-c7b7-4111-9a52-3ea12718dc9b';
+    const authority={resolve(device){
+      binding={account:'fixture',device,session:'clipboard-fixture',revision:'rev-1'};
+      return {binding,port:{
+        permits:permission=>permission===(paste?'clipboard:write-host':'clipboard:read-host'),
+        watchRevocation:(_scope,cb)=>{notice=cb;return ()=>{};},
+        begin:()=>paste?new Promise(resolve=>{release=()=>resolve(id);reached();}):id,
+        finish:(kind,op)=>{finishes++;return new Promise(resolve=>{
+          release=()=>resolve({...binding,id:op,action:kind,state:'applied',text:'host fixture'});
+          reached();
+        });}
+      }};
+    }};
+    await mount(e,source,authority);t.after(()=>e.win.destroy());
+    const directory=await e.call('list');
+    source.media(q=>packet(q,frame(),{hold:true}));
+    assert.equal((await e.call('view',directory.devices[0].slot)).state,'frame');
+    const pending=e.call('touch',action,{});
+    await entered;
+    assert.deepEqual(writes,[]);
+    assert.equal(reads,0);
+    if(scenario.startsWith('revoked'))notice({...binding});
+    if(scenario.startsWith('blur')){
+      focused=false;e.win.emit('blur');focused=true;e.win.emit('focus');
+    }
+    if(scenario!=='valid copy'){
+      assert.deepEqual(e.events.at(-1),['qfr-product-clear','unavailable']);
+    }
+    release();
+    assert.equal((await pending).state,scenario==='valid copy'?'applied':'unavailable');
+    assert.deepEqual(writes,scenario==='valid copy'?['host fixture']:[]);
+    assert.equal(reads,0);
+    assert.equal(finishes,paste?0:1);
+  });
+}

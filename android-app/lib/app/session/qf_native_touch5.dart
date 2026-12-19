@@ -115,11 +115,14 @@ final class QfrTouchGate {
     }
   }
 
+  bool canStart(QfrTouchAction action) =>
+      !_busy && _used.length < 4096 && available(action);
+
   Future<QfrTouchReceipt?> send(
     QfrTouchAction action,
     Map<String, Object> payload,
   ) async {
-    if (_busy || _used.length >= 4096 || !available(action)) return null;
+    if (!canStart(action)) return null;
     final value = payload['text'];
     if (value != null &&
         (value is! String ||
