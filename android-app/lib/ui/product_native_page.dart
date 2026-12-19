@@ -86,6 +86,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   List<QfrNativeDevice> _devices = const [];
   String? _nextAfter;
   bool _loadingPage = false;
+  String? _directoryNotice;
   Timer? _authExpiry;
 
   QfrNativeOpen? _view;
@@ -237,6 +238,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     }
     final pageEpoch = ++_pageEpoch;
     _loadingPage = true;
+    _directoryNotice = null;
     _refresh();
     bool currentPage() =>
         _live && _front && _pageEpoch == pageEpoch && identical(_login, login);
@@ -249,6 +251,14 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _checkPage(next, challenge, login, after: after);
       _devices = List.unmodifiable([..._devices, ...next.devices]);
       _nextAfter = next.nextAfter;
+    } on TimeoutException {
+      if (currentPage()) {
+        if (_binding.sameLiveLogin(login)) {
+          _directoryNotice = '设备列表加载超时，可重试。';
+        } else {
+          _logout();
+        }
+      }
     } catch (_) {
       if (currentPage()) _logout();
     } finally {
@@ -457,6 +467,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _devices = const [];
     _nextAfter = null;
     _loadingPage = false;
+    _directoryNotice = null;
     _authExpiry?.cancel();
     _authExpiry = null;
     _forgetView();
@@ -593,6 +604,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   enabled: _view == null,
                   onTap: _view == null ? () => unawaited(_begin(device)) : null,
                 ),
+              if (_directoryNotice case final notice? when _view == null)
+                Semantics(liveRegion: true, child: Text(notice)),
               if (_nextAfter != null)
                 TextButton(
                   onPressed: _loadingPage || _view != null ? null : _nextPage,

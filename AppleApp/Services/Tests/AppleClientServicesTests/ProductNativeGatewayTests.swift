@@ -70,6 +70,48 @@ final class ProductNativeGatewayTests: XCTestCase {
         XCTAssertEqual(closed.value,1)
     }
 
+    @MainActor func testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry() async throws {
+        let helper = NativeEndpointExample()
+        let target = E.Target.production(.ios)
+        let login = try Login(helper, target)
+        var events: [String] = [], timeoutOnce = true
+        let gateway = ProductNativeHTTPSGateway(target: target, login: login, sha256: helper.sha,
+                                                wall: { helper.now }) { req in
+            let payload = try Self.metadata(helper, request: req)
+            guard case .directory(let after) = req.action else {
+                events.append("identify")
+                return .fixture(helper.response(target, E.json), payload)
+            }
+            events.append(after ?? "first")
+            var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+            let prototype = try XCTUnwrap((fields["devices"] as? [[String: Any]])?.first)
+            if after == nil {
+                fields["devices"] = (1...32).map {
+                    prototype.merging(["id": String(format: "pc-%02d", $0)]) { _, new in new }
+                }
+                fields["nextAfter"] = "pc-32"
+            } else {
+                XCTAssertEqual(after, "pc-32")
+                if timeoutOnce {
+                    timeoutOnce = false
+                    throw URLError(.timedOut)
+                }
+                fields["devices"] = [prototype.merging(["id": "pc-33"]) { _, new in new }]
+            }
+            return .fixture(helper.response(target, E.json), try JSONSerialization.data(withJSONObject: fields))
+        }
+        do {
+            _ = try await gateway.verifiedDevices()
+            XCTFail("a partial directory must not be returned as available")
+        } catch {
+            XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(error), .timedOut)
+        }
+        let rows = try await gateway.verifiedDevices()
+        XCTAssertEqual(rows.count, 33)
+        XCTAssertEqual(rows.last?.id, "pc-33")
+        XCTAssertEqual(events, ["identify", "first", "pc-32", "identify", "first", "pc-32"])
+    }
+
     @MainActor private final class Login: ProductNativeLoginProvider {
         var currentIdentity:E.Identity?
         let c:ProductNativeCredentials

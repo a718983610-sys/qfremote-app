@@ -22,5 +22,30 @@ if (profile.match(/^version: (.+)$/m)?.[1] !== `${version.version}+${version.bui
 JS
 test ! -e "$tmp/android-app/android/key.properties"
 printf '%s\n' "$revision" > "$tmp/android-app/SOURCE-REVISION.txt"
+# A clean staged tree and a passing build prove neither the product wiring
+# nor a restore on a verified host. Record this distinction in CI artifacts.
+node - "$tmp/android-app" "$revision" <<'JS'
+const { lstatSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const [stage, revision] = process.argv.slice(2);
+const expected = [
+  'lib/app/session/qf_readonly_foreground.dart',
+  'lib/app/session/qf_readonly_lifecycle.dart',
+];
+const missing = expected.filter(file => !lstatSync(join(stage, file), {
+  throwIfNoEntry: false,
+})?.isFile());
+const receipt = {
+  schema: 'qfr.android.readonly-restore-stage.v1',
+  scope: 'standalone-foreground-helper-pair',
+  revision,
+  sources: missing.length ? 'incomplete' : 'present',
+  missing,
+  product_restore_verified: false,
+  reason: missing.length ? 'RESTORE_SOURCE_MISSING' : 'PRODUCT_WIRING_UNVERIFIED',
+};
+writeFileSync(join(stage, 'readonly-restore-status.json'),
+  JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
+JS
 mkdir -- "$out"
 cp -a "$tmp/android-app/." "$out/"

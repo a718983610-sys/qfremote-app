@@ -294,10 +294,10 @@ extension EnvironmentValues {
                 self.message = self.directoryFeedback.message
                 self.busy = false
             } catch {
-                guard let self, self.epoch == ticket else { return }
+                guard let self, self.epoch == ticket, self.foreground, !Task.isCancelled else { return }
                 self.deadline?.cancel(); self.deadline = nil
                 self.devices = []
-                self.directoryFeedback = .unavailable
+                self.directoryFeedback = .afterDirectoryFailure(error)
                 self.message = self.directoryFeedback.message
                 self.busy = false
             }

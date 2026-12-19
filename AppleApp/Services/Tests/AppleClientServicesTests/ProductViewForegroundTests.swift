@@ -140,6 +140,42 @@ final class ProductViewForegroundTests: XCTestCase {
         }
     }
 
+    @MainActor func testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof() async throws {
+        let f = Fixture()
+        let old = try f.suspendAfterFrame()
+        let first = try f.startResume()
+        f.coordinator.enterBackground()
+        XCTAssertEqual(f.coordinator.phase, .suspended)
+        XCTAssertEqual(f.canceled, [first])
+        f.permit(first)
+        XCTAssertTrue(f.opens.isEmpty)
+
+        let second = try f.startResume()
+        XCTAssertNotEqual(first, second)
+        f.permit(first)
+        XCTAssertTrue(f.opens.isEmpty)
+        f.permit(second)
+        XCTAssertEqual(f.opens.map(\.0), [second])
+        XCTAssertFalse(f.coordinator.didPresentDecodedFrame(old, sequence: 2))
+        let replacement = try XCTUnwrap(f.coordinator.didOpenReadOnly(
+            second, stream: f.stream("replacement", proof: "fresh")))
+        XCTAssertEqual(f.coordinator.phase, .waitingForFreshFrame)
+        XCTAssertTrue(f.coordinator.didPresentDecodedFrame(replacement, sequence: 1))
+    }
+
+    @MainActor func testInterruptedRevalidationDoesNotExtendOriginalExpiry() async throws {
+        let f = Fixture()
+        _ = try f.suspendAfterFrame()
+        f.now = f.now.advanced(by: .seconds(89))
+        let first = try f.startResume()
+        f.coordinator.enterBackground()
+        f.now = f.now.advanced(by: .seconds(1))
+        f.coordinator.enterForeground()
+        XCTAssertEqual(f.requested, [first])
+        XCTAssertTrue(f.opens.isEmpty)
+        XCTAssertEqual(f.coordinator.phase, .idle)
+    }
+
     @MainActor func testLateOpenIsRetiredAndSecondBackgroundDoesNotQueueRetry() async throws {
         let f = Fixture()
         _ = try f.suspendAfterFrame()

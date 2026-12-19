@@ -164,6 +164,15 @@ import Foundation
                 return
             }
         }
+        // Revalidation does not consume the proof. Cancel this request and
+        // keep the original deadline, but never retry after open has started.
+        if case .revalidating(let request, let retained) = state,
+           retained.until > at, ports.current(retained.stream.scope) {
+            state = .suspended(retained)
+            ports.clear()
+            ports.cancel(request)
+            return
+        }
         if case .suspended = state { return }
         stop(.transportFailure)
     }

@@ -1,6 +1,15 @@
+import Foundation
+
 /// Presentation only. Neither the directory state nor the label grants view access.
 public enum ProductDirectoryFeedback: Equatable, Sendable {
     case needsRefresh, checking, unavailable, timedOut, empty, available
+
+    public static func afterDirectoryFailure(_ error: any Error) -> Self {
+        if let transportError = error as? URLError, transportError.code == .timedOut {
+            return .timedOut
+        }
+        return .unavailable
+    }
 
     public var message: String {
         switch self {

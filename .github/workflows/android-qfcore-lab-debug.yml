@@ -36,7 +36,7 @@ jobs:
           bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
           cd android-qfcore-stage
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart test/product_directory_timeout_test.dart
           printf '\nqfr-qfcore-lab=true\n' >> android/gradle.properties
           flutter build apk --debug --target=lib/main_qfcore.dart --dart-define=QFR_SESSION_ENGINE=qfr.product-session.v1
           apk=build/app/outputs/flutter-apk/app-debug.apk
@@ -49,8 +49,9 @@ jobs:
           grep -Fx 'application-debuggable' /tmp/qfr-android-badging.txt
           mkdir -p ../lab-candidate
           cp "$apk" ../lab-candidate/QFRemote-3.0.0-QFCore-LAB-debug.apk
+          cp readonly-restore-status.json ../lab-candidate/
           cd ../lab-candidate
-          sha256sum *.apk > MANIFEST.sha256
+          sha256sum *.apk readonly-restore-status.json > MANIFEST.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-qfcore-lab-debug-${{ github.sha }}
@@ -91,7 +92,7 @@ jobs:
           bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
           cd android-qfcore-stage
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart test/product_gateway_retry_test.dart
+          flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart test/product_gateway_retry_test.dart test/product_directory_timeout_test.dart
       - name: Assemble QFCore candidate with the ordinary package identity
         working-directory: android-qfcore-stage/android
         run: |
@@ -140,6 +141,7 @@ jobs:
           ARTIFACT="QFRemote-v$APP_VERSION-QFCore-Identity-UNSIGNED-$SHORT_SHA.apk"
           cp "${APKS[0]}" "$OUT/$ARTIFACT"
           APK="$OUT/$ARTIFACT"
+          cp android-qfcore-stage/readonly-restore-status.json "$OUT/"
           python3 tools/qfr-cohort/check-android-legacy-payload.py "$APK"
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)
           test -n "$BT"
@@ -199,10 +201,15 @@ jobs:
           from zoneinfo import ZoneInfo
           apk = Path(os.environ['APK'])
           version = json.loads(Path('version.json').read_text())
+          restore = json.loads((apk.parent / 'readonly-restore-status.json').read_text())
+          assert restore['revision'] == os.environ['GITHUB_SHA']
+          assert restore['product_restore_verified'] is False
           channel = {'version': version['version'], 'build': version['build'], 'commit': os.environ['GITHUB_SHA'],
                      'built_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds'),
                      'channel': 'qfcore-identity-candidate-unsigned-not-for-release',
-                     'engine': 'qfr.product-session.v1', 'native_authority': 'not_injected', 'artifact': apk.name}
+                     'engine': 'qfr.product-session.v1', 'native_authority': 'not_injected', 'artifact': apk.name,
+                     'readonly_restore_verified': restore['product_restore_verified'],
+                     'readonly_restore_receipt_sha256': hashlib.sha256((apk.parent / 'readonly-restore-status.json').read_bytes()).hexdigest()}
           (apk.parent / 'build-channel.json').write_text(json.dumps(channel, indent=2) + '\n')
           identity = {'artifact': apk.name, 'bytes': apk.stat().st_size, 'sha256': hashlib.sha256(apk.read_bytes()).hexdigest()}
           (apk.parent / 'apk-identity.json').write_text(json.dumps(identity, indent=2) + '\n')
@@ -218,6 +225,7 @@ jobs:
             unsigned-evidence/*.apk
             unsigned-evidence/apk-identity.json
             unsigned-evidence/build-channel.json
+            unsigned-evidence/readonly-restore-status.json
             unsigned-evidence/apk-structure.txt
             unsigned-evidence/apksigner-exit.txt
             unsigned-evidence/aapt-badging.txt

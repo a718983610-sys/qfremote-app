@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 import AppleClientServices
 
@@ -7,6 +8,13 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.message, "无法核对设备，未建立连接。请重试。")
         XCTAssertEqual(ProductDirectoryFeedback.timedOut.refreshTitle, "重新核对设备")
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.refreshTitle, "重新核对设备")
+    }
+
+    func testNativeTransportTimeoutGetsDistinctRetryState() {
+        XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.timedOut)), .timedOut)
+        XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.notConnectedToInternet)), .unavailable)
+        XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(ProductNativeWire.Failure.notAdmitted), .unavailable)
+        XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(ProductNativeWire.Failure.malformed), .unavailable)
     }
 
     func testCheckingEmptyAndReadyAreNotFrameRecovery() {
