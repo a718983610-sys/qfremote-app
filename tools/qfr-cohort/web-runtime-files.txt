@@ -1,5 +1,5 @@
 ASSETS.json
-app-325d9e0c.css
+@app.css
 @app.js
 assets/avatar-placeholder.svg
 assets/pay-alipay-18.png
@@ -20,11 +20,11 @@ index.html
 locales/en.json
 locales/zh-CN.json
 qf-runtime-37d25f8c.js
-qf-schema-f7faaaae.js
-qf-tokens-29c15a90.css
-qf-ui-890b7a4f.js
+@qf-schema.js
+@qf-tokens.css
+@qf-ui.js
 session-channels.mjs
-session-fa5f61e4.css
+session-9fadd6f8.css
 theme-icon-entry.mjs
 theme-icon-switch.mjs
 theme-picker.mjs

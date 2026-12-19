@@ -5,6 +5,7 @@ const https = require('node:https');
 const { createProductGateway } = require('./gateway.cjs');
 const { createProductNativeGateway, NATIVE_PATH } = require('./native-gateway.cjs');
 
+const { createFeedback, loadFeedbackCredential, PATH: FEEDBACK_PATH } = require('./feedback.cjs');
 const ROOT = '/license/api/qfcore';
 function send(res, status, code) {
   res.writeHead(status, {
@@ -17,15 +18,24 @@ function send(res, status, code) {
 
 // Only trusted application code can compose the existing read-only gateways.
 // CLI mode never reads authority, secrets, provider paths or network addresses from the environment.
-function createStandalone({ web, native, tls } = {}) {
+function createStandalone({ web, native, tls, feedback, feedbackCredential } = {}) {
+  if(feedbackCredential!==undefined){
+    if(feedback!==undefined||!feedbackCredential||
+       (!tls&&typeof feedbackCredential.verifyPeer!=='function'))throw Error('FEEDBACK_TRUSTED_TRANSPORT_REQUIRED');
+    feedback=loadFeedbackCredential(feedbackCredential.file,{
+      verifyPeer:feedbackCredential.verifyPeer,inspectAttachment:feedbackCredential.inspectAttachment,
+    });
+  }
   if (web && typeof web.readSessionByHash !== 'function') throw Error('WEB_SESSION_SOURCE_REQUIRED');
   if (native && !tls) throw Error('NATIVE_TLS_REQUIRED');
   const webGateway = web && createProductGateway(web.options, web.readSessionByHash);
   const nativeGateway = native && createProductNativeGateway(native);
   if ((web && !webGateway) || (native && !nativeGateway)) throw Error('GATEWAY_CONFIGURATION_REFUSED');
+  const feedbackIngress = feedback && createFeedback(feedback);
   async function handler(req, res) {
     try {
       const pathname = (req.url || '').split('?')[0];
+      if (pathname === FEEDBACK_PATH) return feedbackIngress ? await feedbackIngress(req, res) : send(res, 503, 'FEEDBACK_NOT_CONFIGURED');
       if (req.method === 'GET' && pathname === '/health') return send(res, 200, 'LIVE');
       // A configured gateway alone is not proof of a valid live authority or device.
       if (req.method === 'GET' && pathname === '/ready') {

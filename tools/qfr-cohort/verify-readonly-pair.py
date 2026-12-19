@@ -72,20 +72,18 @@ def verify(a):
         app = manifest["files"]["app.js"]
         require(isinstance(app,str) and re.fullmatch(r"app-[0-9a-f]{8}\.js",app),"invalid committed app filename")
         allow = committed(a.repo,a.commit,"tools/qfr-cohort/web-runtime-files.txt").decode().splitlines()
-        w = {"web/" + (app if n=="@app.js" else n) for n in allow}
+        w = {"web/" + (manifest["files"][n[1:]] if n.startswith("@") else n) for n in allow}
         require(len(allow)==len(w)==30 and wf==w|{"BUILD-COHORT.json","MANIFEST.sha256"}, "web: file set mismatch")
         for n in w:
             require(web.read(n)==committed(a.repo,a.commit,"server/webapp/"+n[4:]), f"web: source bytes mismatch: {n}")
-        root = "server/product-session/"
-        source = git(a.repo,"ls-tree","--name-only","-r",a.commit,"--",root).decode().splitlines()
-        allowed = {n for n in source if n.startswith(root) and "/" not in n[len(root):]
-                   and n.endswith(".cjs") and not n.endswith(".test.cjs") and not n[len(root):].startswith("test-")}
-        allowed.update({root+"standalone.test.cjs",root+"qfremote-product-session.service",
-                        root+"STANDALONE.zh-Hans.md","server/ext/qfremote-ext.service"})
+        source = committed(a.repo,a.commit,"tools/qfr-cohort/server-runtime-files.txt").decode().splitlines()
+        allowed = set(source)
+        require(len(source)==len(allowed) and all(re.fullmatch(r"server/product-session/[a-zA-Z0-9.-]+", n)
+                for n in allowed), "server: invalid allowlist")
         require(sf==allowed|{"README.zh-CN.md","COMMIT.txt","TREE.txt","MANIFEST.sha256"}, "server: file set mismatch")
         for n in allowed:
             require(server.read(n)==committed(a.repo,a.commit,n), f"server: source bytes mismatch: {n}")
-        require(server.read("README.zh-CN.md")==server.read(root+"STANDALONE.zh-Hans.md"), "server: README mismatch")
+        require(server.read("README.zh-CN.md")==server.read("server/product-session/STANDALONE.zh-Hans.md"), "server: README mismatch")
         print(json.dumps({"revision":a.commit,"tree":tree,"web_files":len(w),"server_source_files":len(allowed),
                           "classification":"offline-provenance-only"},sort_keys=True))
 

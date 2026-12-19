@@ -11,13 +11,14 @@ trap 'rm -rf -- "$temp"' EXIT
 stage="$temp/stage"
 mkdir -p "$stage" "$out"
 # Read from the exact committed tree; no ignored files, in-progress edits or machine settings.
-git -C "$repo" ls-tree --name-only -r "$commit" -- server/product-session |
-  grep -E '^server/product-session/[^/]+\.cjs$' |
-  grep -Ev '/test-|\.test\.cjs$' > "$temp/paths"
-printf '%s\n' server/product-session/standalone.test.cjs \
-  server/product-session/qfremote-product-session.service \
-  server/product-session/STANDALONE.zh-Hans.md server/ext/qfremote-ext.service >> "$temp/paths"
+git -C "$repo" show "$commit:tools/qfr-cohort/server-runtime-files.txt" > "$temp/paths"
 mapfile -t paths < "$temp/paths"
+(("${#paths[@]}" > 0))
+for member in "${paths[@]}"; do
+  [[ $member =~ ^server/product-session/[a-zA-Z0-9.-]+$ ]] || {
+    echo 'Unexpected standalone server manifest path' >&2; exit 2;
+  }
+done
 git -C "$repo" archive "$commit" -- "${paths[@]}" | tar -xf - -C "$stage"
 printf '%s\n' "$commit" > "$stage/COMMIT.txt"
 printf '%s\n' "$tree" > "$stage/TREE.txt"

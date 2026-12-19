@@ -382,8 +382,8 @@ function renderNavs() {
     (S.isAdmin ? `<button type="button" role="menuitem" tabindex="-1" data-nav="admin" class="${a === 'admin' ? 'on' : ''}">${ic('gear')}<span>站长管理</span></button>` : '') +
     `<a role="menuitem" tabindex="-1" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener">${ic('globe')}<span>官方网站</span></a>` +
     `<button type="button" role="menuitem" tabindex="-1" data-nav="logout" class="red">${ic('logout')}<span>登出</span></button>`;
-  $('#bnav').innerHTML = BTABS.map(i => navBtn(i, a, '')).join('');
-  $('#acctChip').innerHTML = `<span data-my-avatar="34">${myAvatarHtml(34)}</span><b id="acctNickname" data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
+  $('#bnav').innerHTML = BTABS.map(i => `<button type="button" class="bnav-item${i.route === a ? ' on' : ''}" data-nav="${i.route}" aria-label="${i.label}"><span class="bnav-glyph">${ic(i.icon)}</span><span class="bnav-label">${i.label}</span></button>`).join('');
+  $('#acctChip').innerHTML = `<span data-my-avatar="28">${myAvatarHtml(28)}</span><b id="acctNickname" data-my-nick title="${esc(myEffectiveNickname())}">${esc(myEffectiveNickname())}</b>${frBdgHtml()}`;
   $('#sidebar .sideid').title = routeMeta('profile').title;
   $('#acctChip').setAttribute('aria-labelledby', 'acctNickname acctChip');
   document.querySelectorAll('#sidebar .nav:not([title])').forEach(el => { el.title = el.textContent.trim(); });
@@ -521,7 +521,7 @@ let MyProfile = null;
 function profileAvatarHtml(p, size) {
   size = size || 40;
   if (p && p.hasAvatar && p.avatarUrl) return `<img class="qf-avatar av-dyn" style="--av-size:${size}px" src="${esc(p.avatarUrl)}" alt="头像">`;
-  return `<img class="qf-avatar qf-avatar-ph av-dyn" style="--av-size:${size}px" src="assets/avatar-placeholder.svg" alt="默认头像">`;
+  return `<span class="qfr-avatar-mark" style="--av-size:${size}px" aria-label="默认头像" role="img"><img data-theme-icon="core" src="assets/theme/icon-standard-core-1024.png" alt="" width="${size}" height="${size}"></span>`;
 }
 function myAvatarHtml(size) { return profileAvatarHtml(MyProfile, size); }
 function myEffectiveNickname() { return (MyProfile && MyProfile.effectiveNickname) || S.displayName || S.user || ''; }
@@ -915,7 +915,7 @@ QFComponents.register('app-shell', {
     if (!top || document.getElementById('copyRouteLink')) return;
     var b = document.createElement('button'); b.type = 'button'; b.id = 'copyRouteLink';
     b.className = 'iconbtn'; b.setAttribute('aria-label', '复制当前页面链接'); b.title = '复制当前页面链接';
-    b.innerHTML = ic('copy'); b.onclick = copyLink; top.appendChild(b);
+    b.innerHTML = ic('copy'); b.onclick = copyLink; (top.querySelector(".top-utilities") || top).insertBefore(b, top.querySelector(".acctwrap"));
   }
   document.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-go],[data-nav]'); if (!el) return;

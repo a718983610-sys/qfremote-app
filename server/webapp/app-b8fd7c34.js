@@ -5,22 +5,29 @@
  * 加载顺序第 4 位（最后）。 */
 'use strict';
 
-// Read once from the server-rendered deployment shell; the URL, storage
-// and device name cannot select a different transport. This protects client
-// routing only: all actual account/device authorization must be server-side.
-const QF_PRODUCT_SESSION_ENGINE = document.documentElement.getAttribute('data-qfr-session-engine');
-function meshRouteAvailable() {
-  return QF_PRODUCT_SESSION_ENGINE === null || QF_PRODUCT_SESSION_ENGINE === 'legacy';
-}
+// This candidate has one transport. HTML attributes, URLs and persisted
+// preferences cannot re-enable the retired console engine.
+function meshRouteAvailable() { return false; }
 function renderPendingCoreGateway(view) {
   const title = document.createElement('h1');
   title.className = 'pt';
-  title.textContent = '远程会话服务暂未就绪';
   const status = document.createElement('p');
   status.className = 'psub';
   status.setAttribute('role', 'status');
-  status.textContent = '当前版本未接入受信的 QFCore 会话服务，未向旧引擎发起连接。';
-  view.replaceChildren(title, status);
+  const go = document.createElement('button');
+  const en = /^en(?:-|$)/i.test(document.documentElement.lang || '');
+  if (en) {
+    title.textContent = 'This session link is no longer supported';
+    status.textContent = 'Open My devices and select an authorized device. No connection was made.';
+  } else {
+    title.textContent = '这个会话链接已停用';
+    status.textContent = '请打开设备目录，重新选择已授权的设备。当前未建立连接。';
+  }
+  go.type = 'button';
+  go.className = 'btn mt-10';
+  go.textContent = en ? 'Open My devices' : '打开我的设备';
+  go.addEventListener('click', () => navigate('devices'));
+  view.replaceChildren(title, status, go);
 }
 
 const QF_PRODUCT_DIRECTORY_PATH = '/license/api/qfcore/directory';
@@ -247,6 +254,7 @@ function qfWatchTouchRevocation(port,binding,retire) {
 
 function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const controls=document.createElement('div');
+  controls.className='qf-product-touch-controls';
   const make=(zh,en)=>{const b=document.createElement('button');b.type='button';b.textContent=words(zh,en);return b;};
   const copy=make('复制电脑文本','Copy from computer'),paste=make('粘贴到电脑','Paste to computer');
   const feedback=document.createElement('span');feedback.setAttribute('role','status');
@@ -288,7 +296,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   // Expiry can change each scope independently, even without a user gesture.
   const permissionWatch=setInterval(syncPermissions,250);
   controls.append(copy,paste,feedback);canvas.after(controls);
-  copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(true);}catch{report(false);}},opts);
+  copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(clipboardAllowed('copy'));}catch{report(false);}},opts);
   paste.addEventListener('click',async()=>{
     try{
       if(!pasteReady())return;
@@ -360,16 +368,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const list = node('div');
   list.id = 'qfProductDevices';
   const actions = node('div', 'flex-row mt-10');
-  const refresh = button(words('刷新目录', 'Refresh directory'), 'btn sm ghost');
+  const refresh = button(words('刷新目录', 'Refresh directory'), 'btn sm ghost task-action--quiet');
   refresh.id = 'qfProductRefresh';
-  const next = button(words('下一页', 'Next page'), 'btn sm ghost');
+  const next = button(words('下一页', 'Next page'), 'btn sm ghost task-action--outline');
   next.id = 'qfProductNext';
   actions.append(refresh, next);
   const canvas=node('canvas');
   canvas.id='qfProductCanvas';canvas.hidden=true;canvas.width=1;canvas.height=1;
   canvas.style.maxWidth='100%';
   canvas.setAttribute('aria-label',words('只读远程实时画面','Read-only remote live view'));
-  const stopView=button(words('停止查看','Stop viewing'),'btn ghost');
+  const stopView=button(words('停止查看','Stop viewing'),'btn ghost task-action--outline');
   stopView.hidden=true;stopView.style.display='none';
   if(QF_VIEW_ON)panel.append(status,canvas,stopView,list,actions);
   else panel.append(status,list,actions);
@@ -419,8 +427,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   function closeView(zh,en){
     if(active?.kind!=='view'&&!pending)return;
+    const target = active?.trigger || pending?.trigger;
+    const focused = document.activeElement;
+    const ownsFocus=focused===stopView||!!focused?.closest('.qf-product-touch-controls');
     stopRequest();
-    if(alive()){setBusy(false);message(zh,en);}
+    if(alive()){
+      setBusy(false);message(zh,en);
+      if(ownsFocus&&document.visibilityState==='visible'&&
+          (document.activeElement===focused||document.activeElement===document.body)){
+        (target?.isConnected?target:refresh).focus({preventScroll:true});
+      }
+    }
   }
   function stopHiddenView(){
     if(document.visibilityState!=='visible'){
@@ -429,7 +446,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         return;
       }
       const old=active;
-      const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now()}:null;
+      const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now(),trigger:old.trigger}:null;
       closeView('画面已暂停。','The view is paused.');
       if(recover){pending=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
       return;
@@ -444,7 +461,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         if(alive()){stopRequest();setBusy(false);message('恢复失败，请重新选择设备。','Could not restore. Select the device again.');}
         return;
       }
-      startView(current.id,current.proof);
+      startView(current.id,current.proof,current.trigger);
     },Math.max(0,1300-(performance.now()-current.at)));
   }
   function openFresh() {
@@ -481,9 +498,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const ops = node('span', 'ops');
       const textView=QF_VIEW_ON?words('查看实时画面（只读）','View live screen (read only)')
         :words('检查会话服务','Check session service');
-      const check=button(textView,'btn sm ghost');
+      const check=button(textView,'btn sm ghost task-action--primary');
       check.setAttribute('aria-label',textView+': '+d.name+' · '+d.id);
-      check.addEventListener('click',()=>QF_VIEW_ON?startView(d.id):start('session',d.id,check));
+      check.addEventListener('click',()=>QF_VIEW_ON?startView(d.id,null,check):start('session',d.id,check));
       ops.append(check);
       row.append(text, pill, ops);
       buttons.push(check);
@@ -533,10 +550,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }, 6500);
     return qfPostProduct(kind, selector, op.ctrl.signal).then(result => finish(op, result));
   }
-  function startView(id,requestedProof=null){
+  function startView(id,requestedProof=null,trigger=null){
     if(!QF_VIEW_ON||!alive()||active||document.visibilityState!=='visible'||!devices.has(id))return;
-    const op={kind:'view',id,ctrl:new AbortController(),timer:null,frame:false,proof:null};
+    const moveFocus=trigger&&document.activeElement===trigger;
+    const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
     active=op;setBusy(true);stopView.hidden=false;stopView.style.display='';
+    if(moveFocus)stopView.focus({preventScroll:true});
     message('正在核对授权并等待首帧…','Checking authorization and waiting for the first frame…');
     op.timer=setTimeout(()=>closeView('画面已关闭：查看等待超时。','The view closed: timed out.'),22000);
     qfReadNativeView(id,op.ctrl.signal,(w,h,rgba,proof)=>{
@@ -663,31 +682,8 @@ function controlNodeGroups(reply) {
       typeof node._id === 'string' && node._id.trim() === node._id && node._id.length > 0))) return null;
   return groups;
 }
-function fetchControlNodes(timeoutMs, responseid = 'qf-nodes-probe') {
-  if (!meshRouteAvailable()) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    let done = false, ws, timer;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      try { ws?.close(); } catch (e) {}
-      resolve(v);
-    };
-    try {
-      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      ws = new WebSocket(proto + location.host + '/control.ashx');
-    } catch (e) { finish(null); return; }
-    timer = setTimeout(() => finish(null), timeoutMs || CONTROL_PROBE_MS);
-    ws.onopen = () => { try { ws.send(JSON.stringify({ action: 'nodes', responseid })); } catch (e) { finish(null); } };
-    ws.onmessage = (ev) => {
-      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m && m.responseid === responseid) finish(controlNodeGroups(m));
-    };
-    ws.onerror = () => finish(null);
-    ws.onclose = () => finish(null);
-  });
-}
+function fetchControlNodes() { return Promise.resolve(null); }
+
 /* X-05：慢源探测单入口——开一条浏览器直连 /control.ashx 的 WS 取全量 nodes。
    只在真正需要节点 id 时调用（见 fetchNodeMap 的 deferSlow），设备页首屏不调。 */
 function startSlowProbe() {
@@ -1232,16 +1228,17 @@ Views.login = function (root, extra) {
       <div class="field"><label for="li-pass">密码</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="请输入密码"><p class="ferr" id="li-err" hidden></p></div>
       <label class="check-row check-row-m46 fs-13x5"><input type="checkbox" id="li-rem">记住此设备（30 天内免登录）</label>
       <label class="check-row check-row-m014 fs-13x5"><input type="checkbox" id="li-save">记住账号（下次打开自动填充账号，密码每次手动输入）</label>
-      <button class="btn block" id="li-btn" type="submit">登录</button>
+      <button class="btn block task-action--primary" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
     <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
     <div class="note blue" data-login-guide>如账号受限，可查看状态、申诉或联系客服。试用或密钥到期后，请按页面提示办理。</div>
     <div id="authTools"></div>
     <button class="kf-btn" data-act="go-support"><span class="tile">${ic('headset')}</span>智能客服<small>未登录也可咨询</small><span class="chev">${ic('chevR')}</span></button>
-    <button class="btn block black mt-12" data-act="go-purchase">购买密钥</button>
+    <button class="btn block mt-12 task-action--quiet" data-act="go-purchase">购买密钥</button>
     <button class="txtlink" data-act="go-status">查询密钥</button>
     <button class="txtlink" data-act="go-rebind">申诉换绑设备</button>
+    <a class="txtlink auth-feedback" href="https://qfremote.top/#feedback" target="_blank" rel="noopener noreferrer">提交产品反馈</a>
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
@@ -1507,7 +1504,7 @@ Views.register = function (root) {
       <div class="field"><label for="rg-pass2">确认密码</label><input id="rg-pass2" maxlength="64" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请再次输入密码"></div>
       <label class="check-row check-row-mb14 fs-13x5"><input type="checkbox" id="rg-agree">我已阅读并同意《用户协议》与《隐私说明》</label>
       <div class="note err" id="rg-err" role="alert" hidden></div>
-      <button class="btn block" id="rg-btn" type="submit">注册并开通试用</button>
+      <button class="btn block task-action--primary" id="rg-btn" type="submit">注册并开通试用</button>
     </form>
     <div class="authlinks"><span>已有账号？</span><a href="#back" data-act="back">返回登录</a></div>
     <div class="note warn">同一设备与同一网络地址只能注册一个账号。如提示已注册，请使用原账号登录，或通过申诉处理。</div>
@@ -1576,27 +1573,15 @@ Views.home = async function (view, param, seq) {
     rowHtml('file', '账号最近登录', recentAccountLoginText(S.stats, S.user) + ' · 不含设备来源', 'profile');
   // 设备
   const devBox = $('#homeDev', view);
-  if (!meshRouteAvailable()) {
-    // Never present the old stats device snapshot as an authoritative product directory.
-    const hint = document.createElement('p');
-    hint.className = 'psub';
-    hint.textContent = QF_PRODUCT_SESSION_ENGINE === 'qfcore' ? '设备状态以受信目录核对结果为准。' : '设备目录暂未就绪。';
-    devBox.replaceChildren(hint);
-    if (QF_PRODUCT_SESSION_ENGINE === 'qfcore') {
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'txtlink cardmore';
-      link.setAttribute('data-go', 'devices');
-      link.textContent = '查看已授权设备';
-      devBox.appendChild(link);
-    }
-  } else {
-    const devs = (S.stats && S.stats.devices) || [];
-    devBox.innerHTML = !statsKnown
-      ? QFComponents.render('empty-state',{title:'设备状态确认中', sub:'正在确认您的设备列表，确认完成前不显示暂无设备。'})
-      : (devs.length ? devs.map(d => devRowHtml(d)).join('') + `<button class="txtlink cardmore" data-go="devices">查看全部设备</button>`
-      : deviceEmptyHtml('未添加设备', '未添加设备。被控端安装并上线后会出现在这里。'));
-  }
+  const hint = document.createElement('p');
+  hint.className = 'psub';
+  hint.textContent = '设备状态以受信目录核对结果为准。';
+  const link = document.createElement('button');
+  link.type = 'button';
+  link.className = 'txtlink cardmore';
+  link.setAttribute('data-go', 'devices');
+  link.textContent = '查看已授权设备';
+  devBox.replaceChildren(hint, link);
   // 付费与激活
   const pay = $('#homePay', view);
   const pts = S.points && (S.points.balance != null ? S.points.balance : (S.points.points != null ? S.points.points : null));
@@ -1606,7 +1591,6 @@ Views.home = async function (view, param, seq) {
     rowHtml('monitor', '设备名额', !licKnown ? '名额确认中' : `电脑 ${lic.slots ? Number(lic.slots.pc) || 0 : 0} / ${slotMaxText(lic.slots,'pcMax')} · 手机 ${lic.slots ? Number(lic.slots.mobile) || 0 : 0} / ${slotMaxText(lic.slots,'mobileMax')} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
     rowHtml('award', 'QFRemote 积分商城', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
-  bindDevRows(view);
   if (!licKnown || !statsKnown) {
     const retry = $('#homeRetry', view);
     const refresh = () => {
@@ -1703,40 +1687,15 @@ async function resolveDeviceId(name) {
   if (r.json && typeof r.json === 'object') return r.json;
   return { ok: false, code: 'TIMEOUT' };
 }
-function sessionDeepLink(nodeid, vm) {
-  return QF_CANON_ORIGIN + '/?node=' + encodeURIComponent(bareNodeId(nodeid)) + '&viewmode=' + vm + '&qfm=frame&hide=31';
-}
+function sessionDeepLink() { return null; }
 
 /* ---------- 预热（phase-0 E8：Chromium 节流冷启 18–39s，预热是承重项） ---------- */
 const QF_PRE = { frame: null, nodeid: '', vm: 0, ready: false, t0: 0, warmMs: 0, navGen: 0, owner: '' };
 /* W-08：预热框导航世代号——每次 frameNavigate/location.replace 前 ++navGen，
    onload 闭包捕获当时的世代值，回调首行比对，不符即丢弃（晚到回调不得把正在
    升格的会话框又导航去别的设备）。frameNavigate 本身也 ++navGen（见该函数）。 */
-function startSessionPreheat() {
-  if (!meshRouteAvailable()) return;
-  if (QF_PRE.frame && QF_PRE.owner === (S.user || '')) return;
-  if (QF_PRE.frame) destroySessionFrame();
-  const f = document.createElement('iframe');
-  f.className = 'qf-preheat'; f.id = 'qfPreheat'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
-  QF_PRE.t0 = performance.now(); QF_PRE.ready = false;
-  f.onload = () => { QF_PRE.ready = true; QF_PRE.warmMs = Math.round(performance.now() - QF_PRE.t0); };
-  f.src = QF_CANON_ORIGIN + '/?hide=31&qfm=warm';
-  document.body.appendChild(f);
-  QF_PRE.frame = f; QF_PRE.owner = S.user || '';
-}
-function upgradePreheat(nodeid, vm) {
-  if (!meshRouteAvailable()) return;
-  const id = bareNodeId(nodeid);
-  /* DS P1-1 硬门禁：会话已升格（Sess.active）或框已非预热态时，设备页的晚到
-     回调绝不对活动会话框执行 replace 导航（串设备/断连）。W-14 再加一道：
-     路由已切会话即不升级——拦住 teardown→active 之间的 await 窗口。 */
-  if (Sess.active || (S && S.route && S.route.name === 'session') || !QF_PRE.frame || !QF_PRE.frame.classList.contains('qf-preheat')) return;
-  if (!id) return;
-  if (QF_PRE.nodeid === id && QF_PRE.vm === vm) return;
-  QF_PRE.nodeid = id; QF_PRE.vm = vm; QF_PRE.ready = false; QF_PRE.t0 = performance.now(); QF_PRE.owner = S.user || '';
-  armFrameLoad(null, null); // W-08：预热导航也带世代校验（只置 ready，不触发 onFrameLoad）
-  frameNavigate(sessionDeepLink(id, vm));
-}
+function startSessionPreheat() {}
+function upgradePreheat() {}
 
 /* ---------- 会话运行态 ---------- */
 const Sess = {
@@ -2094,33 +2053,9 @@ function armFrameLoad(view, onload) {
 }
 
 /* 八入口唯一收敛点：kind ∈ desktop/terminal/files；ctx.name 必备，ctx.nodeid 为数据携带 id（可缺） */
-function openSession(kind, ctx) {
-  if (!meshRouteAvailable()) {
-    toast('当前版本的 QFCore 会话服务暂未就绪。', 'warn');
-    return;
-  }
-  ctx = ctx || {};
-  const name = ctx.name || '';
-  const nodeid = bareNodeId(ctx.nodeid || '') || nodeIdFor(name);
-  QF_SESS_CTX = { kind: QF_SESSION_VM[kind] ? kind : 'desktop', name, nodeid };
-  try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {}
-  if (!name && !nodeid) { navigate('devices'); return; }
-  /* 已在会话中再开会话（换设备/邀请打开等）：原地切换，不走 hash 导航——引擎框是
-     联合历史的最新导航者时，顶层 hash 赋值会被浏览器回卷并派发 popstate，把导航
-     吞回旧会话（影子 rig 实证，联合历史污染即 phase-0 条 12 的本体）。 */
-  if (Sess.active && S.route && S.route.name === 'session') {
-    const view = $('#view');
-    try { history.replaceState(null, '', '#session/' + encodeURIComponent(name || nodeid)); } catch (e) {}
-    if (view) { Views.session(view, name || nodeid); return; }
-  }
-  navigate('session', name || nodeid);
-  /* 兜底：hash 导航若仍被联合历史吞掉（会话未在 350ms 内激活），replaceState 复位后直渲 */
-  setTimeout(() => {
-    if (!Sess.active && QF_SESS_CTX && QF_SESS_CTX.name === name && QF_SESS_CTX.nodeid === nodeid && parseRoute().name === 'session') {
-      try { history.replaceState(null, '', '#session/' + encodeURIComponent(name || nodeid)); } catch (e) {}
-      render();
-    }
-  }, 350);
+function openSession() {
+  toast('请从「我的设备」选择已授权的设备。', 'info');
+  navigate('devices');
 }
 
 function sessionMarkup(name, kind) {
@@ -2164,7 +2099,6 @@ function sessionMarkup(name, kind) {
           <button class="sv-btn sv-btn--primary" data-act="retry">重试</button>
           <button class="sv-btn" data-act="mask-back">返回设备详情</button>
           <button class="sv-btn" data-act="mask-list">回设备列表</button>
-          <button class="sv-btn" data-act="compat" id="qfCompatBtn" hidden>兼容模式打开</button>
           <button class="sv-btn" data-act="copy-log" id="qfCopyLogBtn">复制诊断日志</button>
         </div>
       </div></div>
@@ -2475,64 +2409,10 @@ function wireDesktopTools(root, closeSheet) {
 }
 
 /* ---------- 会话视图 ---------- */
-Views.session = async function (view, param) {
-  if (!meshRouteAvailable()) {
-    teardownSession(true);
-    QF_SESS_CTX = null;
-    renderPendingCoreGateway(view);
-    return;
-  }
-  teardownSession();
-  Sess.active = true; // W-14：active 在 teardown 之后的第一行置位（任何 await 之前），缩窄升级窗口
-  const gen = Sess.gen;
-  const ctx = (QF_SESS_CTX && (QF_SESS_CTX.name === param || QF_SESS_CTX.nodeid === param)) ? QF_SESS_CTX : null;
-  if (!ctx && param) {
-    let closed = '';
-    try { closed = sessionStorage.getItem('qfSessClosed') || ''; } catch (e) {}
-    let closedList = []; try { closedList = JSON.parse(closed || '[]'); if (!Array.isArray(closedList)) closedList = [closed]; } catch (e) { closedList = closed ? [closed] : []; }
-    if (closedList.includes(param) || closedList.includes(bareNodeId(param))) { try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {} navigate('devices'); return; }
-  }
-  const kind = ctx ? ctx.kind : 'desktop';
-  let name = ctx ? (ctx.name || '') : '';
-  let nodeid = ctx ? bareNodeId(ctx.nodeid || '') : '';
-  if (!ctx && param) {
-    /* DS P2-3：无 ctx 直达/刷新时 param 可能是裸 nodeid（邀请打开的会话
-       URL 规范化为 #session/<nodeid>）——先按 id 反查设备名（byId 映射，
-       邀请行同款口径），命中即按 id 定址，不再无条件当设备名解析。 */
-    const byIdName = (nodeMapCache && nodeMapCache.byId && nodeMapCache.byId.get(bareNodeId(param))) || '';
-    if (byIdName) { nodeid = bareNodeId(param); name = byIdName; }
-  }
-  if (!name && param && param !== nodeid) name = param;
-  if (!nodeid && name) nodeid = nodeIdFor(name);
-  Sess.name = name; Sess.nodeid = nodeid; Sess.kind = kind; Sess.vm = QF_SESSION_VM[kind] || 11;
-  Sess.effKind = kind; Sess.effVm = Sess.vm; Sess.clickT0 = performance.now(); sessAttempt('resolving');
-  try { Sess.kbMode = localStorage.getItem('qfKbMode') || 'auto'; } catch (e) { Sess.kbMode = 'auto'; }
-  view.innerHTML = sessionMarkup(name, kind);
-  const layerEl = view.querySelector('.qf-session-layer');
-  if (layerEl) layerEl.classList.add('qf-ext');   // 会话框为 body 级升格框：层转透明让位（见 session.css 正式版补充 3）
-  Sess.root = $('#qfViewer', view);
-  wireSession(view);
-  history.pushState({ qfSessTrap: 1 }, '', location.href);
-  Sess.trapArmed = true;
-  if (!nodeid && name) {
-    // W-03：解析是连接中的第一阶段（文案「正在解析设备…」），总闸 10 秒——
-    // 超时即 TIMEOUT 遮罩，不再 await 死等（与 resolve 自身 8 秒叠加最坏 10 秒）。
-    setStage(view, 'resolving');
-    const r = await Promise.race([
-      resolveDeviceId(name).catch(() => ({ ok: false, code: 'TIMEOUT' })),
-      new Promise((res2) => setTimeout(() => res2({ ok: false, code: 'TIMEOUT' }), 10000)),
-    ]);
-    if (gen !== Sess.gen || !Sess.active) return;
-    if (r && r.ok && r.nodeid) { nodeid = bareNodeId(r.nodeid); Sess.nodeid = nodeid; if (r.name) { Sess.name = r.name; const t = $('#qfTitle', view); if (t) t.textContent = r.name; } }
-    else if (r && r.code === 'NOT_FOUND' && !ctx && param && name === param) {
-      /* DS P2-3 兜底：名称解析已确证无此设备名的深链 param 按裸 nodeid
-         直达（映射未预热时 byId 反查未命中走此路），不再假报未找到。 */
-      nodeid = bareNodeId(param); Sess.nodeid = nodeid;
-    }
-    else { if (r && r.nodeid) Sess.nodeid = bareNodeId(r.nodeid); showSessionMask(view, (r && r.code) || 'TIMEOUT', r); return; }   // DS P2-2：OFFLINE 等失败响应带 nodeid 时先落 Sess.nodeid，邀请不再必空
-  }
-  if (!nodeid) { showSessionMask(view, 'NOT_FOUND', null); return; }
-  buildSessionFrame(view);
+Views.session = function (view) {
+  teardownSession(true);
+  QF_SESS_CTX = null;
+  renderPendingCoreGateway(view);
 };
 
 function sessionDeepLinkCurrent() { return sessionDeepLink(Sess.nodeid, Sess.vm); }
@@ -2540,123 +2420,9 @@ function sessionDeepLinkCurrent() { return sessionDeepLink(Sess.nodeid, Sess.vm)
    且当框的当前条目落后于顶层条目时，提交瞬间把顶层 URL 回卷到框上次导航时的位置
    （影子 rig 实证：会话中切换设备被打回旧会话），replace 只覆写框的当前条目、
    不新增、不回卷（phase-0 条 12「SPA 接管返回语义」的落地式）。 */
-function frameNavigate(url) {
-  const f = Sess.frame || QF_PRE.frame;
-  if (!f) return;
-  const sg = Sess.gen; // 扫表 S10：replace 抛错后的 300ms 重试须认会话代次，旧会话的重试不得导航已拆/重建的帧
-  QF_PRE.navGen++; // W-08：每次导航递增世代号（armFrameLoad 的闭包据此校验）
-  try { f.contentWindow.location.replace(url); return; } catch (e) {
-    // X-10：replace 抛错不再无条件回落 src 赋值（src 会在联合历史里新增条目、
-    // 把顶层 URL 回卷）。只在帧未挂载（contentWindow 为 null）时才允许 src；
-    // 否则先记日志、300ms 后重试一次 replace，两次都失败才 src 并打标记，
-    // 供哨兵下一轮 probeFrame 时优先按「可能回卷」处理（即时复位顶层 URL）。
-    Sess.navFallback = 'replace-throw';
-    try { console.debug('[qf-sess] frameNavigate replace 抛错，300ms 后重试一次。'); } catch (e2) {}
-    if (!f.contentWindow) { try { f.src = url; } catch (e2) {} Sess.navFallback = 'src-fallback'; return; }
-    const retryGen = QF_PRE.navGen, retrySessGen = Sess.gen;
-    setTimeout(() => {
-      if (retryGen !== QF_PRE.navGen || retrySessGen !== Sess.gen) return;
-      try { f.contentWindow.location.replace(url); }
-      catch (e2) { try { f.src = url; } catch (e3) {} Sess.navFallback = 'src-fallback'; }
-    }, 300);
-  }
-}
+function frameNavigate() {}
+async function buildSessionFrame(view) { renderPendingCoreGateway(view); }
 
-async function buildSessionFrame(view, preflightResult) {
-  Sess.attemptGen++; sessAttempt('preflight');
-  Sess.pendingVm = 0; Sess.morphRetryAt = 0; Sess.morphTryVm = 0; // DS P2-1：新一轮构建起算，旧待办形态清零
-  Sess.reloaded = false; Sess.guardN = 0; Sess.guardToastShown = false; Sess.discN = 0; Sess.blankSince = 0; Sess.connectN = 0; Sess.lastConnectTry = 0;
-  Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
-  Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
-  Sess.maskCode = ''; Sess.navFallback = ''; Sess.preflight = null; Sess.webappReady = false; Sess.identityCheck = '';
-  /* W-01 会话建立预检（Sess.t0 置位之前）：先问服务端这台设备在线吗——
-     online:false 或 fresh:false（stale）时直接 OFFLINE 遮罩，不挂 iframe；
-     预检本身超时/网络失败时回 TIMEOUT 码进遮罩，不静默进框；预检失败不得
-     降级为「跳过预检继续建会话」，否则等于没修。结果记入 Sess.preflight
-     供哨兵与日志复用。独立总预算 8 秒（checkPresence 内置）。 */
-  const gen0 = Sess.gen;
-  setStage(view, 'preflight');
-  // retryFromMask 已通过的预检可复用（同一 nodeid、刚通过），不重复发请求。
-  const pre = (preflightResult && preflightResult.nodeid === Sess.nodeid && preflightResult.code === 'ONLINE')
-    ? preflightResult
-    : await checkPresence(Sess.nodeid);
-  if (gen0 !== Sess.gen || !Sess.active) return;
-  Sess.preflight = pre;
-  try { console.debug('[qf-sess] preflight node=' + Sess.nodeid + ' code=' + (pre && pre.code)); } catch (e) {}
-  if (pre && pre.code === 'AUTH') { sessionDied('preflight'); return; }
-  if (!pre || !pre.ok || pre.code === 'TIMEOUT') { Sess.state = 'failed'; showSessionMask(view, 'TIMEOUT', { preflight: pre, stage: 'preflight' }); return; }
-  if (pre.code === 'NOT_FOUND') { Sess.state = 'failed'; showSessionMask(view, 'NOT_FOUND', { preflight: pre }); return; }
-  if (pre.code === 'OFFLINE' || pre.code === 'STALE' || pre.fresh === false) {
-    Sess.state = 'failed';
-    showSessionMask(view, 'OFFLINE', { preflight: pre });
-    return;
-  }
-  /* 防御 (a)：W-01 通过后、挂 iframe 之前，以控制 WS 核对会话身份——
-     当前会话可见节点含目标设备才算绑定一致。失配或探针失败都不能复用
-     预热框；两者仍可正常新建并经过既有的挂后校验。 */
-  const identity = await checkSessionIdentity(Sess.nodeid);
-  if (gen0 !== Sess.gen || !Sess.active) return;
-  Sess.identityCheck = identity.status;
-  try { console.debug('[qf-sess] identity node=' + Sess.nodeid + ' status=' + identity.status); } catch (e) {}
-  const identityConfirmed = identity.status === 'match';
-  /* RC-07：挂 iframe 之前按宣告列表选址——列表为空/取失败/三级耗尽时进
-     降级态遮罩，不建连、不用硬编码地址兜底（QF-RELAY-1 §2.2/§2.3）。 */
-  const relaySel = await sessSelectRelay(view, gen0);
-  if (gen0 !== Sess.gen || !Sess.active) return;
-  if (!relaySel.ok) {
-    if (relaySel.code === 'ABORTED') return;
-    Sess.state = 'failed';
-    showSessionMask(view, 'RELAY_DEGRADED', { relay: relaySel.code, reason: relaySel.reason || '' });
-    return;
-  }
-  Sess.t0 = performance.now(); Sess.state = 'connecting'; sessAttempt('connecting');
-  Sess.sm = QFSessionSM({ now: performance.now() }); // S-075：新会话即建状态机
-  setStage(view, 'iframe-attach');
-  /* 新一轮构建取代旧终态卡（如从候选列表点选进入）：先收卡，失败再由哨兵重新升卡 */
-  const m0 = view.querySelector('#qfMask'); if (m0) m0.hidden = true; Sess.mask = null;
-  /* 会话框恒为 body 级永驻框（预热框原地升格）：iframe 换父节点必被浏览器重载
-     （影子 rig 微实测证实），故全程不移动节点——同设备同形态直接升格续用，
-     异设备只换 src（一次正当导航）。层内 #qfFrameSlot 只作几何标尺。 */
-  if (!QF_PRE.frame) startSessionPreheat();
-  const f = QF_PRE.frame;
-  Sess.linkedVm = Sess.vm;
-  /* W-04 复用三重门，缺一即走换 src 重建（不得原样升格失败/未 ready 的旧框）：
-     (a) QF_PRE.ready === true；(b) 框内当前文档 href 同时含 node=<id> 与
-     qfm=frame（与 probeFrame 的身份口径同款）；(c) 上次会话非 failed 终态
-     （同一 nodeid/vm 组合失败过不得复用，见 showSessionMask 的 lastFail 记录）。 */
-  let reuseOk = false;
-  if (QF_PRE.owner === (S.user || '') && QF_PRE.nodeid === Sess.nodeid && QF_PRE.vm === Sess.vm && QF_PRE.ready === true
-      && identityConfirmed // 防御 (a)：未核实目标设备时不得原样复用预热框
-      && !(Sess.lastFailCode && Sess.lastFailNodeid === Sess.nodeid && Sess.lastFailVm === Sess.vm)) {
-    try {
-      const href = String(f.contentWindow && f.contentWindow.location.href || '');
-      reuseOk = href.indexOf('node=' + Sess.nodeid) >= 0 && href.indexOf('qfm=frame') >= 0;
-    } catch (e) { reuseOk = false; }
-  }
-  if (!reuseOk) {
-    QF_PRE.nodeid = Sess.nodeid; QF_PRE.vm = Sess.vm; QF_PRE.ready = false; QF_PRE.t0 = performance.now(); QF_PRE.owner = S.user || '';
-    Sess.frame = f;
-    armFrameLoad(view, () => onFrameLoad(view, Sess.gen)); // W-08：换 src 导航带世代校验
-    frameNavigate(sessionDeepLinkCurrent());
-  } else {
-    armFrameLoad(view, () => onFrameLoad(view, Sess.gen));
-    onFrameLoad(view, Sess.gen);
-  }
-  let bd = document.getElementById('qfSessBackdrop');
-  if (!bd) { bd = document.createElement('div'); bd.id = 'qfSessBackdrop'; bd.className = 'qf-session-backdrop'; }
-  if (bd.nextSibling !== f) f.parentNode.insertBefore(bd, f);
-  f.classList.remove('qf-preheat'); f.classList.add('qf-session-frame');
-  f.id = 'qfFrame'; f.title = '远程画面'; f.setAttribute('aria-label', '远程画面');
-  f.removeAttribute('aria-hidden'); f.tabIndex = 0;
-  Sess.frame = f; Sess.adopted = true;
-  if (Sess.layers) Sess.layers.sync();
-  /* 顶层 URL 规范化：本会话路由应恒为当前会话（防引擎内部历史回卷，条 12） */
-  try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
-  syncSessionFrameGeometry();
-  sessDelay(() => syncSessionFrameGeometry(), 80);
-  startSentinel(view);
-}
-/* 会话框几何 = 层内标尺槽的视口矩形（槽带 .sv-canvas 类，几何与 DS 画布全等） */
 function syncSessionFrameGeometry() {
   const f = Sess.frame, slot = document.getElementById('qfFrameSlot');
   if (!f || !slot || !slot.isConnected) return;
@@ -2747,15 +2513,8 @@ function tryGo(vm) {
    agent.id<=4 的设备先走会话查询、框内等不到回执会空转（笔记本实测），故不用；
    直建分支不经会话选择器，无误点面。
    返回值：是否实际调了一次 connect*（哨兵 lost 态据此计真实重连次数）。 */
-function sessionFrameTarget(w) {
-  try {
-    const url = new URL(w.location.href);
-    const q = url.searchParams;
-    return !!Sess.nodeid && url.origin + url.pathname === QF_CANON_ORIGIN + '/' &&
-      q.getAll('node').length === 1 && q.get('node') === Sess.nodeid &&
-      q.getAll('qfm').length === 1 && q.get('qfm') === 'frame';
-  } catch (e) { return false; }
-}
+function sessionFrameTarget() { return false; }
+
 function driveConnect() {
   try {
     if (!Sess.active || (Sess.state !== 'connecting' && Sess.state !== 'lost') || !Sess.frame) return false;
@@ -3515,11 +3274,6 @@ function wireSession(view) {
     try { await navigator.clipboard.writeText(txt); toast('诊断日志已复制，包含错误码与发生时间。', 'ok'); /* C §5.1 */
     } catch (e) { toast('复制失败，请手动记录错误码。', 'warn'); }
   };
-  act('compat').onclick = () => {
-    /* 兼容模式＝用户主动触发的顶层打开（哨兵第 3 级），离开融合视图、事后审计有记 */
-    const url = Sess.nodeid ? sessionDeepLink(Sess.nodeid, Sess.vm).replace('&qfm=frame&hide=31', '') : QF_CANON_ORIGIN;
-    location.assign(url);
-  };
   $('#qfDiscGo', view).onclick = () => exitSession();
   $('#qfDiscList', view).onclick = () => exitSession(true);
   wireSendSheet(view);
@@ -3924,277 +3678,14 @@ function wireSendSheet(view) {
 }
 
 /* ================= 设备 ================= */
-Views.devices = async function (view, param, seq) {
-  const gen = S.sessGen; // WEB244 8222058：换账号后旧设备页回包整段作废
-  const stale = () => gen !== S.sessGen || (seq != null && seq !== renderSeq) || !view.isConnected;
-  if (QF_PRODUCT_SESSION_ENGINE === 'qfcore') return renderProductDirectory(view, seq);
-  if (!meshRouteAvailable()) { renderPendingCoreGateway(view); return; }
-  view.innerHTML = `<h1 class="pt">我的设备</h1><p class="psub">设备由站长分配或好友共享给您。在线设备可直接发起远程桌面、文件管理与远程终端。</p>
-    <div class="tabs"><button class="on" data-tab="all">全部设备</button><button data-tab="mine">我的设备</button><button data-tab="shared">好友共享</button><button id="devListRefresh" type="button">刷新状态</button><span id="devListAt" class="text-sub fs-12" style="align-self:center"></span></div>
-    <div id="devOwnedState" aria-live="polite"></div>
-    <div id="devList"><div class="card"><div class="skel sk-h52"></div></div></div>
-    <div class="note blue">可把文件发送到同账号的另一台设备（单文件上限 200 MB，离线暂存 24 小时）：在「我的文件」页选择「发送文件到其他设备」即可。</div>`;
-  // 预取：进页面即并行拉节点映射（快源先回、慢源后台回填），不阻塞列表渲染；
-  // 落地后把节点 id 盖进设备行（数据携带解析），并把上次会话设备升级为深链预热。
-  // X-05：首屏传 deferSlow——慢源控制 WS 不在首屏并行另开（见 fetchNodeMap），
-  // 首屏只剩 /lock/devices＋/home/api/stats＋/api/friends/me 三路 HTTP 取数，
-  // 共用服务端 5 秒缓存＋单飞的一条控制 WS；共享设备 id 缺失时由点按的
-  // resolve 端点兜底。
-  fetchNodeMap({ deferSlow: true }).then(() => {
-    if (stale() || S.route.name !== 'devices') return;   // DS P1-1：晚到回调世代校验——已离开设备页/已重渲即整段丢弃，不升级预热框
-    refreshDevRowIds(view);
-    try { const last = localStorage.getItem('qfLastSessionDevice'); const id = last && nodeIdFor(last); if (id) upgradePreheat(id, 11); } catch (e) {}
-  }).catch(() => {});
-  const st = await api('/home/api/stats');
-  if (stale()) return; // 扫表 S7：stats 在飞期间已切页/重渲，旧账号回填不得写 S.stats、不得画旧设备列表
-  const ownedSnapshot = r => r.status === 200 && r.json?.ok === true &&
-    (r.json.user == null || r.json.user === S.user) && Array.isArray(r.json.devices) &&
-    r.json.devices.every(d => d && typeof d.name === 'string');
-  const cached = S.stats && Array.isArray(S.stats.devices) &&
-    (S.stats.user == null || S.stats.user === S.user) ? S.stats.devices : [];
-  let mineKnown = ownedSnapshot(st);
-  const ownedRecovery = r => r.status === 200 ? '' : (ERR_RECOVERY[errKind(r)] || '');
-  let mineHint = mineKnown ? '' : ownedRecovery(st);
-  // 后端 {ok:true, devices:null} 只证明统计页面能打开，不证明自有设备列表为空。
-  const hidePresence = d => ({ ...d, online: false, onlineUnknown: true });
-  const ownedRows = devices => devices.map(d => typeof d.online !== 'boolean' || d.stale === true ? hidePresence(d) : d);
-  let mine = mineKnown ? ownedRows(st.json.devices) : cached.filter(d => d && typeof d.name === 'string').map(hidePresence);
-  const updateOwnedCache = json => {
-    S.stats = json;
-    try { QFStore.setDoc('devices', json.devices); QFStore._devicesAt = Date.now(); } catch (e) {}
-  };
-  if (mineKnown) updateOwnedCache(st.json);
-  let shared = [];
-  const fm = await api('/api/friends/me');
-  if (stale()) return; // 扫表 S7：同上，共享列表回包亦然
-  const sharedKnown = fm.status === 200 && fm.json?.ok === true && Array.isArray(fm.json.sharesIn) &&
-    fm.json.sharesIn.every(s => s && typeof s.owner === 'string' && s.owner.trim());
-  if (sharedKnown) shared = fm.json.sharesIn.map(s => ({ name: s.meshName || s.name || '共享设备组', nodeid: bareNodeId(s.nodeid || s.nodeId || s.meshId || s.id || ''), os: '好友共享 · ' + ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'), group: s.owner || '', online: false, onlineUnknown: true })); // 批A-A2：档位判法对齐好友页与服务端词表 operate/view；X-07：共享行在线态未知，不得写死离线
-  const box = $('#devList', view);
-  const paint = (tab) => {
-    // 批A-A4：三页签分开渲染——'all' 合并我的与共享；共享行归属读映射字段 group（原误读 d.from 永不显示）
-    const mineRows = mine.map(d => devRowHtml(d, true));
-    const sharedRows = shared.map(d => devRowHtml({ name: d.name || d.device || '', nodeid: d.nodeid || '', os: d.os || '好友共享', group: d.group || '', online: !!d.online, onlineUnknown: !!d.onlineUnknown }));
-    let rows, emptyHtml;
-    if (tab === 'shared') {
-      rows = sharedRows;
-      emptyHtml = deviceEmptyHtml('暂无好友共享的设备', '好友把设备共享给您后，将显示在这里。');
-    } else if (tab === 'mine') {
-      rows = mineRows;
-      emptyHtml = deviceEmptyHtml('未添加设备', '未添加设备。设备上线后将显示在这里。');
-    } else {
-      rows = mineRows.concat(sharedRows);
-      emptyHtml = deviceEmptyHtml('未添加设备', '未添加设备。设备上线后，或好友将设备共享给您后，将显示在这里。');
-    }
-    const sharedUnavailable = tab !== 'mine' && !sharedKnown;
-    const notice = sharedUnavailable ? '<div class="note warn" role="status">暂时无法确认好友共享的设备。 <button type="button" class="btn sm grey" data-retry-shared>重试</button></div>' : '';
-    const ownedState = $('#devOwnedState', view);
-    ownedState.innerHTML = tab !== 'shared' && !mineKnown
-      ? '<div class="note warn">暂时无法确认自有设备列表。 <span id="devOwnedHint">' + esc(mineHint) + '</span> <button type="button" class="btn sm grey" data-retry-owned>重试自有设备</button></div>' : '';
-    const retryOwned = $('[data-retry-owned]', ownedState);
-    if (retryOwned) retryOwned.onclick = () => refreshDevStates();
-    if (tab !== 'shared' && !mineKnown) emptyHtml = '';
-    box.innerHTML = `<div class="card">${notice}${rows.length ? rows.join('') : sharedUnavailable ? '' : emptyHtml}</div>`;
-    const retryShared = $('[data-retry-shared]', box);
-    if (retryShared) retryShared.onclick = () => render();
-    box.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
-    bindDevRows(box);
-  };
-  let curTab = 'all';
-  paint(curTab);
-  /* UX 设备列表状态局部刷新：只 patch 对应行的 pill/操作钮，不整表重绘
-     （保页签/滚动/已展开状态）；手动按钮 + 30 秒自动一轮，离页自停。 */
-  // 复用上方 822 stale 守卫（含 sessGen，更严）
-  const patchDevRow = (name, online, owned) => {
-    box.querySelectorAll('.dev[data-devname]').forEach(row => {
-      if (row.getAttribute('data-devname') !== name || row.hasAttribute('data-owned-device') !== owned) return;
-      const pill = row.querySelector('.pill'), ops = row.querySelector('.ops');
-      if (pill) { pill.className = 'pill' + (online === true ? ' ok' : (online === false ? ' off' : ' unknown')); pill.textContent = online === true ? '在线' : (online === false ? '离线' : '状态未知'); }
-      if (ops) {
-        const nid = nodeIdFor(name), na = nid ? ` data-nodeid="${esc(nid)}"` : '';
-        ops.innerHTML = (online === true ? `<button class="btn sm" data-remote="${esc(name)}"${na}>远程桌面</button><button class="btn sm ghost" data-files="${esc(name)}"${na}>文件管理</button>` : '')
-          + `<button class="btn sm grey" data-detail="${esc(name)}">详情</button>`;
-        bindDevRows(row);
-      }
-    });
-  };
-  let devRefreshing = false;
-  const refreshDevStates = async () => {
-    if (devRefreshing || stale()) return; devRefreshing = true;
-    const btn = $('#devListRefresh', view); if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
-    const trigger = $('[data-retry-owned]', view);
-    let restoreOwnedFocus = false;
+Views.devices = function (view, param, seq) {
+  return renderProductDirectory(view, seq);
+};
 
-    try {
-      const r = await api('/home/api/stats');
-      if (stale()) return;
-      const confirmed = ownedSnapshot(r);
-      if (confirmed && !mineKnown) {
-        mine = ownedRows(r.json.devices);
-        mineKnown = true;
-        updateOwnedCache(r.json);
-        restoreOwnedFocus = !!trigger && document.activeElement === trigger;
-        if (curTab !== 'shared') paint(curTab);
-      } else if (confirmed) {
-        updateOwnedCache(r.json);
-        const rows = ownedRows(r.json.devices);
-        rows.forEach(d => {
-          const m = mine.find(x => x.name === d.name);
-          if (m) { m.online = d.online; m.onlineUnknown = d.onlineUnknown; }
-          patchDevRow(d.name, d.onlineUnknown ? null : d.online, true);
-        });
-      } else {
-        const lost = mineKnown;
-        mineKnown = false;
-        mineHint = ownedRecovery(r);
-        mine = mine.map(hidePresence);
-        if (curTab !== 'shared') {
-          if (lost) paint(curTab);
-          else {
-            const hint = $('#devOwnedHint', view); if (hint) hint.textContent = mineHint;
-            mine.forEach(d => patchDevRow(d.name, null, true));
-          }
-        }
-      }
-      for (const d of shared) {
-        if (stale()) return;
-        const id = d.nodeid || nodeIdFor(d.name); if (!id) continue;
-        try { const pre = await checkPresence(id);
-          if (pre && pre.code === 'ONLINE') { d.online = true; d.onlineUnknown = false; patchDevRow(d.name, true, false); }
-          else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { d.online = false; d.onlineUnknown = false; patchDevRow(d.name, false, false); }
-          else patchDevRow(d.name, null, false);
-        } catch (e) { patchDevRow(d.name, null, false); }
-      }
-      const at = $('#devListAt', view); if (at && !stale()) at.textContent = confirmed
-        ? '自有设备状态 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
-        : '自有设备状态未确认';
-    } finally {
-      devRefreshing = false;
-      if (!stale() && btn) {
-        btn.disabled = false;
-        btn.textContent = '刷新状态';
-        if (restoreOwnedFocus && document.activeElement === document.body) btn.focus();
-      }
-    }
-  };
-  const _dlr = $('#devListRefresh', view); if (_dlr) _dlr.onclick = () => refreshDevStates();
-  const devTimer = setInterval(() => { if (stale()) { clearInterval(devTimer); return; } refreshDevStates(); }, 30000);
-  view.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => {
-    view.querySelectorAll('[data-tab]').forEach(x => x.classList.remove('on')); el.classList.add('on'); curTab = el.getAttribute('data-tab'); paint(curTab);
-  });
-  // 共享设备补在线态：节点图落地后按 nodeid/名称查 presence，确认在线才给连接入口
-  if (shared.length) {
-    (async () => {
-      try { await fetchNodeMap(); } catch (e) {}
-      let changed = false;
-      for (const d of shared) {
-        if (stale()) return;
-        const id = d.nodeid || nodeIdFor(d.name);
-        if (!id) continue;
-        d.nodeid = id;
-        try {
-          const pre = await checkPresence(id);
-          if (pre && pre.code === 'ONLINE') { d.online = true; d.onlineUnknown = false; changed = true; }
-          else if (pre && (pre.code === 'OFFLINE' || pre.code === 'STALE')) { d.online = false; d.onlineUnknown = false; changed = true; }
-        } catch (e) {}
-      }
-      if (changed && !stale()) paint(curTab);
-    })();
-  }
+Views.device = function(view) {
+  renderPendingCoreGateway(view);
 };
-// Same authenticated model generation and target can share one in-flight read
-// across redundant renders. A result is never reused as a later snapshot.
-let detailPresenceFlight = null;
-function readDetailPresence(pid, gen) {
-  if (detailPresenceFlight?.pid === pid && detailPresenceFlight.gen === gen) return detailPresenceFlight.promise;
-  const record = { pid, gen, promise: null };
-  record.promise = api('/api/device/presence?nodeid=' + encodeURIComponent(pid), { timeoutMs: 8000, retry: false })
-    .finally(() => { if (detailPresenceFlight === record) detailPresenceFlight = null; });
-  detailPresenceFlight = record;
-  return record.promise;
-}
-Views.device = async function (view, name, seq) {
-  if (!meshRouteAvailable()) { renderPendingCoreGateway(view); return; }
-  const gen = S.sessGen;
-  const alive = () => S.sessGen === gen && (seq == null || seq === renderSeq) &&
-    S.route.name === 'device' && view.isConnected;
-  if (!S.stats) {
-    try {
-      const st = await api('/home/api/stats');
-      if (!alive()) return;
-      if (st.status === 200 && st.json?.ok === true && Array.isArray(st.json.devices) &&
-          (st.json.user == null || st.json.user === S.user)) S.stats = st.json;
-    } catch (e) {}
-    if (!alive()) return;
-  }
-  const stats = S.stats;
-  const matches = Array.isArray(stats?.devices) && (stats.user == null || stats.user === S.user)
-    ? stats.devices.filter(x => x && x.name === name) : [];
-  const d = matches.length === 1 ? matches[0] : { name, os: '', group: '' };
-  // 缓存的 online 位是旧快照，不作为本页打开连接入口的依据。
-  const dis = ' disabled';
-  view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a href="#devices" data-back>← 返回我的设备</a></p>
-    <div class="card"><div class="dev dev-flat"><span class="devic">${ic('monitor')}</span><span><b class="fs-17">${esc(d.name)}</b><small>${esc(d.os || '')} · <span data-devheadstate>状态核对中</span> <span data-devtime class="text-sub"></span></small></span><span class="ops" id="devHeadOps"><span class="pill unknown">正在核对设备状态</span></span></div></div>
-    <div class="grid2"><div class="card" id="devConnCard"><h3>连接</h3>
-      <button class="row" data-remote="${esc(d.name)}"${dis}><span class="tile">${ic('monitor')}</span><span><b>远程桌面</b><small>画面与键鼠控制</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-files="${esc(d.name)}"${dis}><span class="tile">${ic('folder')}</span><span><b>文件管理</b><small>浏览、上传与下载被控端文件</small></span><span class="chev">${ic('chevR')}</span></button><button class="row" data-terminal="${esc(d.name)}"${dis}><span class="tile">${ic('file')}</span><span><b>远程终端</b><small>命令行会话</small></span><span class="chev">${ic('chevR')}</span></button>
-      <p class="flex-row mt-10"><button class="btn sm" data-remote="${esc(d.name)}"${dis}>远程桌面</button><button class="btn sm ghost" data-files="${esc(d.name)}"${dis}>文件管理</button><button class="btn sm grey" data-terminal="${esc(d.name)}"${dis}>远程终端</button></p>
-      <p class="ev-meta">使用限制说明：被控设备进入 Windows 恢复环境（WinRE）期间，远程桌面、文件管理与远程终端均不可用，设备退出恢复环境并正常启动后将自动恢复连接。需要管理员授权时，被控设备将显示系统原生确认窗口，须由设备前人员确认；本软件不会代替用户确认，也不会绕过系统安全桌面。</p></div>
-    <div class="card"><h3>设备信息</h3><div class="tblwrap fit"><table>
-      <tr><th>系统</th><td>${esc(d.os || '—')}</td></tr><tr><th>分组</th><td>${esc(d.group || '默认分组')}</td></tr>
-      <tr><th>状态</th><td><span data-devstatus role="status">状态核对中</span> <button class="btn sm ghost" id="devRefresh" type="button">刷新状态</button></td></tr>
-      <tr><th>页面探针耗时</th><td class="num">—</td></tr><tr><th>码率</th><td class="num">—</td></tr><tr><th>编码</th><td>—</td></tr><tr><th>分辨率</th><td class="num">—</td></tr><tr><th>路径</th><td>—</td></tr>
-      <tr><th>共享状态</th><td>以好友页共享设置为准</td></tr><tr><th>屏幕锁</th><td>在本页下方「屏幕锁」面板中管理（仅设备所有者）</td></tr></table><p class="ev-meta">设备详情页不读取远端会话的码率、编码、分辨率或路径；无可确认数据，显示 —。</p></div></div></div>
-    <div class="card" id="lockCard"><h3>屏幕锁</h3><div id="lockBody"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h3>共享与安全</h3>
-      ${rowHtml('users', '共享给好友', '在好友页选择好友后共享此设备（只看 / 可操作两档）', 'friends')}
-      <button class="row" id="goLockPanel"><span class="tile">${ic('lock')}</span><span><b>屏幕锁</b><small>开启后被控端屏幕熄灭，只保留密码输入框；在本页上方「屏幕锁」面板中管理</small></span><span class="chev">${ic('chevR')}</span></button>
-    </div>`;
-  bindDevRows(view);
-  view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
-  const gl = $('#goLockPanel', view);
-  if (gl) gl.onclick = () => { const c = $('#lockCard', view); if (c) c.scrollIntoView({ behavior: uxScrollBehavior(), block: 'start' }); };
-  initLockPanel(view, d.name);
-  // WR07：仅信本次 HTTP 结果中的同设备读回，不用列表快照或失败回包放行。
-  const refresh = $('#devRefresh', view);
-  const status = view.querySelector('[data-devstatus]');
-  let reading = false;
-  const current = () => alive() && status.isConnected;
-  const refreshDevState = async () => {
-    if (!current() || reading) return;
-    reading = true;
-    refresh.setAttribute('aria-disabled', 'true');
-    setDevConnState(view, d.name, null, true);
-    try {
-      // 当前详情仍是名称路由；已知同名歧义不猜，也不发探针。
-      if (!name || matches.length > 1) { setDevConnState(view, d.name, null); return; }
-      let pid = nodeIdFor(name);
-      if (!pid && !d.nodeid) {
-        try { await fetchNodeMap(); } catch (e) {}
-        pid = nodeIdFor(name);
-      }
-      if (!current()) return;
-      const listed = typeof d.nodeid === 'string' ? bareNodeId(d.nodeid) : '';
-      if (listed && pid && listed !== pid) { setDevConnState(view, d.name, null); return; }
-      pid = listed || pid;
-      if (!pid) { setDevConnState(view, d.name, null); return; }
-      const res = await readDetailPresence(pid, gen);
-      if (!current()) return;
-      const pre = res.json;
-      const same = res.status === 200 && pre?.ok === true && pre.nodeid === pid && pre.name === name;
-      const online = same && pre.code === 'ONLINE' && pre.online === true && pre.fresh === true ? true :
-        same && pre.code === 'OFFLINE' && pre.online === false && pre.fresh === false ? false : null;
-      setDevConnState(view, d.name, online);
-    } catch (e) {
-      if (current()) setDevConnState(view, d.name, null);
-    } finally {
-      reading = false;
-      if (current()) refresh.removeAttribute('aria-disabled');
-    }
-  };
-  refresh.onclick = refreshDevState;
-  refreshDevState();
-};
-/* WR07：详情页连接区统一刷新，未知与核对中均禁用连接。 */
+
 function setDevConnState(view, name, online, pending = false) {
   const label = online === true ? '在线' : (online === false ? '离线' : pending ? '状态核对中' : '状态未知');
   const card = $('#devConnCard', view);
@@ -4670,51 +4161,6 @@ function mountFileSend(container, opts) {
     setTimeout(() => { barWrap.hidden = true; }, 600);
   };
 }
-/* A transport failure is not evidence that the attached invite is bad.
-   Read the small invite envelope only; a reserved filename is not a reason
-   to buffer an ordinary file in the browser. */
-async function readSessionInvite(id) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), API_TIMEOUT_MS);
-  const maxBytes = 8192;
-  let reader;
-  try {
-    const response = await fetch('/license/api/files/' + encodeURIComponent(id) + '/download',
-      { credentials: 'include', signal: ctl.signal, redirect: 'error' });
-    if (response.status !== 200 || /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') || '')) {
-      return { state: 'unavailable' };
-    }
-    reader = response.body?.getReader();
-    if (!reader) return { state: 'unavailable' };
-    if (Number(response.headers.get('Content-Length')) > maxBytes) return { state: 'invalid' };
-    const decoder = new TextDecoder('utf-8', { fatal: true });
-    let bytes = 0, text = '';
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      bytes += part.value.byteLength;
-      if (bytes > maxBytes) return { state: 'invalid' };
-      try { text += decoder.decode(part.value, { stream: true }); } catch (_) { return { state: 'invalid' }; }
-    }
-    try {
-      const value = JSON.parse(text + decoder.decode());
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return { state: 'invalid' };
-      const legalKinds = ['desktop', 'terminal', 'files'];
-      const vmType = typeof value.vm;
-      const vm = (vmType === 'number' || vmType === 'string') && /^1[123]$/.test(String(value.vm)) ? Number(value.vm) : null;
-      return { state: 'read', payload: { kind: value.kind, nodeid: value.nodeid, from: value.from, vm,
-        kind2: legalKinds.includes(value.kind2) ? value.kind2 : null,
-        mode: legalKinds.includes(value.mode) ? value.mode : null } };
-    } catch (_) { return { state: 'invalid' }; }
-  } catch (_) {
-    return { state: 'unavailable' };
-  } finally {
-    clearTimeout(timer);
-    // Cancel without waiting on a server that has not finished its body.
-    if (reader) { reader.cancel().catch(() => {}); reader.releaseLock(); }
-    else ctl.abort();
-  }
-}
 let inboxSeq = 0, sentSeq = 0;
 async function loadInboxList(root, seq, { force = false } = {}) {
   const box = $('#inboxList', root); if (!box) return;
@@ -4722,78 +4168,28 @@ async function loadInboxList(root, seq, { force = false } = {}) {
   // Late responses must not paint another page or account.
   const stale = () => gen !== S.sessGen || mySeq !== inboxSeq || (seq != null && seq !== renderSeq) || !box.isConnected;
   box.innerHTML = '<div role="status" class="skel sk-h52" aria-label="正在查询待接收文件"></div>';
-  const [nm, stats] = await Promise.all([
-    fetchNodeMap({ force }).catch(() => null),
-    force || !Array.isArray(S.stats?.devices)
-      ? api('/home/api/stats').then(r => r.ok === true && r.json?.ok === true ? r.json : null)
-      : S.stats,
-  ]);
+  // This page can read the account control mailbox, not per-device inboxes.
+  const listing = await api('/license/api/files/inbox?node=' + encodeURIComponent(QF_CTRL_MAILBOX));
   if (stale()) return;
-  const devs = Array.isArray(stats?.devices) ? stats.devices : null;
-  const targets = (devs || []).filter(d => d && nm && nm.byName.has(d.name));
-  let incomplete = !devs || !nm || nm.lockStatus !== 'ok' || nm.lockPartial || targets.length !== devs.length;
-  const all = [];
-  const collect = (r, name, ctrl = false) => {
-    if (r.ok !== true || r.json?.ok !== true || !Array.isArray(r.json.files) ||
-        !r.json.files.every(f => f && typeof f.id === 'string' && f.id && typeof f.filename === 'string')) {
-      incomplete = true;
-      return;
-    }
-    all.push(...r.json.files.map(f => ({ ...f, _toName: name, _ctrl: ctrl })));
-  };
-  for (const d of targets) {
-    const r = await api('/license/api/files/inbox?node=' + encodeURIComponent(nm.byName.get(d.name)));
-    if (stale()) return;
-    collect(r, d.name);
-  }
-  /* 2.4.0 发送到手机：控制端邮箱也是独立来源，不把查询失败当作空箱。 */
-  const ctrlR = await api('/license/api/files/inbox?node=' + encodeURIComponent(QF_CTRL_MAILBOX));
-  if (stale()) return;
-  collect(ctrlR, '这台手机', true);
+  const records = listing.json?.files;
+  const incomplete = listing.ok !== true || listing.json?.ok !== true || !Array.isArray(records) ||
+    !records.every(f => f && typeof f.id === 'string' && f.id && typeof f.filename === 'string');
+  const all = incomplete ? [] : records;
   if (!incomplete && !all.length) {
-    box.innerHTML = QFComponents.render('empty-state', {title:'暂无待接收文件', sub:'其他设备发送给您的文件将显示在这里（暂存 24 小时）。'});
+    box.innerHTML = `<div class="file-empty"><span class="file-empty-glyph" aria-hidden="true">${ic('file')}</span>
+      <div><b>暂无待接收文件</b><p>这个收件箱只显示发给控制端的文件。设备收件箱暂未开放。</p></div></div>`;
     return;
   }
   const notice = incomplete ? `<div class="note ${all.length ? 'warn' : 'err'}" role="status">${all.length ? '待接收列表不完整，以下只显示已确认的结果。' : '暂时无法确认待接收列表。'} <button type="button" class="btn sm grey" data-retry-inbox>重试</button></div>` : '';
   box.innerHTML = notice + all.map(f => {
-    const fromName = (f.fromNode && nm?.byId.get(f.fromNode)) || (f.fromNode ? '其他设备' : '网页端');
-    const inv = f._ctrl && !QF_INVITE_REJECTED.has(f.id) && /^qf-invite-([A-Za-z0-9_-]+)\.json$/.exec(f.filename || '');
-    if (inv) {
-      const targetName = nm?.byId.get(inv[1]) || '远程设备';
-      return `<div class="dev"><span class="devic">${ic('phone')}</span><span class="devtx"><b>会话邀请：${esc(targetName)}</b><small>来自 ${esc(fromName)} · 发送到这台手机 · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-open-invite="${esc(f.id)}" data-inv-node="${esc(inv[1])}">打开会话</button></span></div>`;
+    const fromName = f.fromNode ? '其他设备' : '网页端';
+    if (/^qf-invite-[A-Za-z0-9_-]+\.json$/.test(f.filename)) {
+      return `<div class="file-row"><span class="file-glyph">${ic('phone')}</span><span class="file-info"><b>旧会话邀请</b><small>旧会话邀请暂不能在 3.0 打开。</small></span><span class="file-state">暂未开放</span></div>`;
     }
-    return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 来自 ${esc(fromName)} · 接收到 ${esc(f._toName)} · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}">下载</button></span><div class="bar basis-full" data-dlbar="${esc(f.id)}" hidden><i style="width:0%"></i></div></div>`;
+    return `<div class="file-row"><span class="file-glyph">${ic('file')}</span><span class="file-info"><b>${esc(f.filename)}</b><small><span class="tabular-data">${esc(fmtSize(f.size))}</span> · ${esc(fromName)} · <span class="tabular-data">${esc(fmtRemain(f.expiresAt))}</span></small></span><button class="file-download" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}" aria-label="下载 ${esc(f.filename)}">下载</button><div class="bar" data-dlbar="${esc(f.id)}" hidden><i style="width:0%"></i></div></div>`;
   }).join('');
   const retry = $('[data-retry-inbox]', box);
   if (retry) retry.onclick = () => loadInboxList(root, seq, { force: true });
-  box.querySelectorAll('[data-open-invite]').forEach(btn => btn.onclick = async () => {
-    const id = btn.getAttribute('data-open-invite'), nodeid = bareNodeId(btn.getAttribute('data-inv-node') || '');
-    btn.disabled = true; btn.textContent = '校验中…';
-    /* DS P2-5：ack 前先取回载荷校验——kind/nodeid/from 须与文件名一致，
-       只凭文件名不认邀请；不合法按普通文件处理（登记后重渲为下载行）。 */
-    const inviteGen = S.sessGen;
-    const result = await readSessionInvite(id);
-    if (inviteGen !== S.sessGen || stale() || !box.contains(btn)) return;
-    if (result.state === 'unavailable') {
-      btn.disabled = false; btn.textContent = '打开会话';
-      toast('暂时无法读取会话邀请，未打开。请刷新列表或稍后重试。', 'err');
-      return;
-    }
-    const payload = result.payload;
-    const valid = result.state === 'read' && !!payload && payload.kind === 'session' &&
-      typeof payload.nodeid === 'string' && !!nodeid && bareNodeId(payload.nodeid) === nodeid &&
-      typeof payload.from === 'string' && !!payload.from.trim();
-    if (!valid) {
-      QF_INVITE_REJECTED.add(id);
-      toast('这条会话邀请的内容校验未通过，已按普通文件处理。', 'warn');
-      loadInboxList(root, seq);
-      return;
-    }
-    btn.textContent = '打开中…';
-    const kind = QF_SESSION_KIND[payload.vm] || payload.kind2 || (['desktop','terminal','files'].includes(payload.mode) ? payload.mode : 'desktop');
-    try { openSession(kind, { name: nm?.byId.get(nodeid) || '', nodeid }); await api('/license/api/files/' + encodeURIComponent(id) + '/ack', { method: 'POST', json: {} }); }
-    catch(e){ btn.disabled=false; btn.textContent='打开会话'; toast('邀请打开失败，已保留可重试。','err'); }
-  });
   box.querySelectorAll('[data-dl]').forEach(btn => btn.onclick = async () => {
     const id = btn.getAttribute('data-dl'), fn = btn.getAttribute('data-fn');
     const barEl = box.querySelector('[data-dlbar="' + CSS.escape(id) + '"]');
@@ -4868,28 +4264,23 @@ async function loadSentList(root, seq) {
     return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
   }).join('');
 }
-Views.files = async function (view, name, seq) {
-  const legacyDevices = meshRouteAvailable();
-  if (legacyDevices && !S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
-  const devs = (S.stats && S.stats.devices) || [];
-  const devicePart = legacyDevices ? `<p class="psub">浏览单台设备的文件请进入设备详情或远程桌面；把文件发到同账号的另一台设备，可直接在本页发送与接收。</p>
-    <div class="card"><h2 class="section-title">选择设备进入文件管理</h2><div id="fileDevs">${devs.length ? devs.map(devRowHtml).join('') : QFComponents.render('empty-state',{title:'暂无设备', sub:'设备上线后可进入文件管理。'})}</div></div>
-    <div class="card"><h2 class="section-title">发送到我的其他设备</h2><div id="fileSendBox"></div></div>`
-    : '<p class="psub">设备文件会话暂未就绪。此页保留账号文件记录，不使用旧设备列表。</p>';
-  view.innerHTML = `<h1 class="pt">我的文件</h1>${devicePart}
-    <div class="card"><h2 class="section-title">待接收</h2><div id="inboxList"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h2 class="section-title">我发出的</h2><div id="sentList"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h2 class="section-title">${t('files.auditTitle')}</h2><div id="auditList"><div class="skel sk-h52"></div></div></div>
-    <div class="card"><h2 class="section-title">${t('rec.title')}</h2><div id="recList"><div class="skel sk-h52"></div></div><div id="recPlayer" hidden></div></div>`;
-  if (legacyDevices) {
-    bindDevRows(view);
-    mountFileSend($('#fileSendBox', view));
-  }
+Views.files = function (view, name, seq) {
+  view.innerHTML = `<header class="file-header"><div class="file-title"><p class="file-kicker"><span>工作台</span><span aria-hidden="true">／</span>文件</p><h1 class="pt">我的文件</h1><p class="psub">接收文件和查看记录。设备文件会话暂未开放。</p></div>
+    <button type="button" class="file-directory" id="files-device-directory">${ic('monitor')}<span>查看已授权设备</span></button></header>
+    <div class="files-layout">
+      <section class="file-panel file-primary" aria-labelledby="file-inbox-title"><div class="file-panel-header"><div><h2 id="file-inbox-title">待接收</h2><p>控制端收件箱</p></div>${ic('file')}</div><div id="inboxList"><div class="skel sk-h52"></div></div></section>
+      <section class="file-panel file-history" aria-labelledby="file-history-title">
+        <div class="file-panel-header"><div><h2 id="file-history-title">操作记录</h2><p>查发出文件、传输回执和录像</p></div></div>
+        <div class="file-history-block"><h3>我发出的</h3><div id="sentList"><div class="skel sk-h52"></div></div></div>
+        <div class="file-history-block"><h3>${t('files.auditTitle')}</h3><div id="auditList"><div class="skel sk-h52"></div></div></div>
+        <div class="file-history-block"><h3>${t('rec.title')}</h3><div id="recList"><div class="skel sk-h52"></div></div><div id="recPlayer" hidden></div></div>
+      </section>
+    </div>`;
+  $('#files-device-directory', view).onclick = () => navigate('devices');
   loadInboxList(view, seq);
   loadSentList(view, seq);
   mountAuditList(view, seq);
   mountRecList(view, seq);
-  if (legacyDevices && name) toast('已定位设备：' + name + '，点「文件管理」进入。', 'info');
 };
 /* RC-08：只读取本人的传输审计；空表必须来自有效响应。 */
 const auditLoads = new WeakMap();
@@ -8405,7 +7796,7 @@ Views.profile = async function (view, param, seq) {
   const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = slotMaxText(lic.slots, 'mobileMax');
   const licSeatMax = (licPcMax === '不限' || licMoMax === '不限') ? '不限' : (licPcMax + licMoMax);
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
-    <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
+    <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost task-action--outline" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
     <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
     <div class="card"><a class="row row-link" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener"><span class="tile">${ic('globe')}</span><span><b>官方网站</b><small>打开 QFRemote 官网（软件下载与版本公告）</small></span><span class="chev">${ic('chevR')}</span></a></div>
     <div class="card" id="pf-activity" hidden></div>
@@ -8445,11 +7836,12 @@ Views.profile = async function (view, param, seq) {
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
       ${rowHtml('forum', '意见反馈', '提交后进入处理队列', null, null, 'feedback')}
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
-        '<button class="btn sm ghost" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
+        '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}
       ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
+    <div class="card" id="pf-qfcore-guide"><h3>远程连接与权限</h3><p class="text-sub">QFCore 候选按设备与会话核对授权。查看、操作与剪贴板权限分开。AI 桥接暂未开放。</p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#qfcore-guide" target="_blank" rel="noopener noreferrer">打开内核指南</a></div>
     <div class="card" id="pf-lea"><h3>本机助手（API 密钥）</h3><div id="pf-lea-body"><div class="skel sk-h40"></div></div></div>`;
   wireProfileKey(view, lic, seq);
   mountProfileActivity(view);

@@ -10,7 +10,7 @@ const origin='https://clipboard-ui-fixture.invalid';
  const b=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true});
  try{
   for(const width of [390,1280]){
-   for(const mode of ['copy-positive','copy-retired','paste-retired','paste-revoked']){
+   for(const mode of ['copy-positive','copy-retired','copy-permission-change-after-write','paste-retired','paste-revoked']){
     const p=await b.newPage({viewport:{width,height:750}}),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     try{
@@ -24,7 +24,7 @@ const origin='https://clipboard-ui-fixture.invalid';
       let resolvePaste;
       Object.defineProperty(navigator,'clipboard',{value:{
        readText(){trace.reads++;return new Promise(resolve=>{resolvePaste=resolve;});},
-       async writeText(text){trace.writes.push(text);}
+       async writeText(text){trace.writes.push(text);if(mode==='copy-permission-change-after-write')await new Promise(resolve=>{fixtures.writeDone=resolve;});}
       }});
       window.releasePaste=()=>resolvePaste('old paste fixture');
       function mount(session){
@@ -54,6 +54,12 @@ const origin='https://clipboard-ui-fixture.invalid';
      const copy=mode.startsWith('copy');
      await p.getByRole('button',{name:copy?'复制电脑文本':'粘贴到电脑'}).click();
      await p.waitForFunction(copy?()=>typeof fixtures.oldCopy==='function':()=>trace.reads===1);
+     const changedDuringWrite=mode==='copy-permission-change-after-write';
+     if(changedDuringWrite){
+       await p.evaluate(()=>fixtures.oldCopy());
+       await p.waitForFunction(()=>typeof fixtures.writeDone==='function');
+       await p.evaluate(()=>{window.revoke();fixtures.writeDone();});
+     }
      if(mode.endsWith('retired'))await p.evaluate(()=>window.swap());
      if(mode.endsWith('revoked'))await p.evaluate(()=>window.revoke());
      const observed=await p.evaluate(async copy=>{
@@ -66,7 +72,7 @@ const origin='https://clipboard-ui-fixture.invalid';
      if(mode==='copy-positive'){
       a.deepEqual(observed.writes,['old clipboard fixture']);a.equal(observed.feedback,'宿主已确认');
      }else{
-      a.deepEqual(observed.writes,[]);a.notEqual(observed.feedback,'宿主已确认');
+      a.deepEqual(observed.writes,changedDuringWrite?['old clipboard fixture']:[]);a.notEqual(observed.feedback,'宿主已确认');
      }
      a.deepEqual(observed.attempts,copy?[['old','copy']]:[]);
      a.equal(observed.reads,copy?0:1);

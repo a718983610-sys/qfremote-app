@@ -1,0 +1,95 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const {Readable}=require('node:stream');
+const {createFeedback,validate,PATH}=require('./feedback.cjs');
+const origin='https://feedback-fixture.invalid';
+const fixed={id:'986f6bf8-7392-4dda-82f7-70f8e89c5274',type:'connection',title:'连接体验',description:'这是一条离线反馈夹具',contact:'',honey:'',attachment:null};
+async function request(handler, body=fixed, opts={}) {
+  const bytes=Buffer.from(JSON.stringify(body));
+  const req=Readable.from([bytes]);req.url=PATH;req.method=opts.method||'POST';req.headersDistinct={
+    origin:[opts.origin||origin],host:['feedback-fixture.invalid'],'sec-fetch-site':['same-origin'],
+    'content-type':['application/json'],'content-length':[String(bytes.length)]};
+  if(opts.forwarded)req.headersDistinct['x-forwarded-proto']=['https'];
+  req.socket={encrypted:opts.encrypted!==false,remoteAddress:'127.0.0.1'};
+  let status,headers,data;const res={writeHead(s,h){status=s;headers=h;},end(v){data=JSON.parse(v);}};
+  await handler(req,res);return {status,headers,data};
+}
+test('confirmed relay acceptance gets one receipt, identical retry does not deliver twice',async()=>{
+  let n=0;const client=createFeedback({origin,deliver:async()=>{n++;return true;}});
+  for(let i=0;i<2;i++){const r=await request(client);a.equal(r.status,202);a.equal(r.data.id,fixed.id);}
+  a.equal(n,1);
+});
+test('unconfirmed relay remains retryable with the same request identifier',async()=>{
+  let n=0;const client=createFeedback({origin,deliver:async()=>++n>1});
+  a.equal((await request(client)).status,503);a.equal((await request(client)).status,202);
+});
+test('untrusted browser origin, no trusted peer, and read method do not deliver',async()=>{
+  const client=createFeedback({origin,deliver:async()=>{throw Error('must not call relay');}});
+  a.equal((await request(client,fixed,{origin:'https://other-fixture.invalid'})).status,403);
+  a.equal((await request(client,fixed,{encrypted:false,forwarded:true})).status,403);
+  a.equal((await request(client,fixed,{method:'GET'})).status,405);
+});
+test('form schema rejects unrecognized fields and unusable attachment',()=>{
+  a.equal(validate({...fixed,extra:'not part of the contract'}),null);
+  a.equal(validate({...fixed,attachment:'aGVsbG8='}),null);
+  a.equal(validate({...fixed,honey:'not empty'}),null);
+  a.ok(validate(fixed));
+});
+test('limits attempts and emits a retry time without reporting success',async()=>{
+  const client=createFeedback({origin,deliver:async()=>true});
+  for(let i=0;i<12;i++)a.equal((await request(client)).status,202);
+  const r=await request(client);a.equal(r.status,429);a.equal(r.data.ok,false);a.equal(r.headers['Retry-After'],'600');
+});
+test('attachment needs a trusted inspection acknowledgement before relay',async()=>{
+  const img=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(16)]).toString('base64');
+  let sent=0;
+  const handler=createFeedback({origin,deliver:async()=>{sent++;return true;}});
+  const r=await request(handler,{...fixed,attachment:img});
+  a.equal(r.status,422);a.equal(sent,0);
+});
+test('parallel retries wait for single attachment inspection and delivery',async()=>{
+  let release,notify;
+  const started=new Promise(resolve=>{notify=resolve;});
+  let sent=0;
+  const handler=createFeedback({origin,inspectAttachment:()=>new Promise(resolve=>{release=resolve;notify();}),deliver:async()=>{sent++;return true;}});
+  const img=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(16)]).toString('base64');
+  const body={...fixed,attachment:img};
+  const first=request(handler,body);await started;
+  a.equal((await request(handler,body)).status,409);
+  release(img);a.equal((await first).status,202);
+  a.equal((await request(handler,body)).status,202);a.equal(sent,1);
+});
+test('relay uses the trusted processor output, not the uploaded bytes',async()=>{
+  const sample=marker=>Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(16,marker)]).toString('base64');
+  const uploaded=sample(7),canonical=sample(0);let relayed=null;
+  const handler=createFeedback({origin,inspectAttachment:async()=>canonical,deliver:async content=>{relayed=content.attachment;return true;}});
+  a.equal((await request(handler,{...fixed,attachment:uploaded})).status,202);
+  a.equal(relayed.base64,canonical);a.notEqual(relayed.base64,uploaded);
+});
+test('a boolean inspector result is not an approved replacement image',async()=>{
+  const uploaded=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(16)]).toString('base64');
+  let delivery=0;
+  const handler=createFeedback({origin,inspectAttachment:async()=>true,deliver:async()=>{delivery++;return true;}});
+  a.equal((await request(handler,{...fixed,attachment:uploaded})).status,422);
+  a.equal(delivery,0);
+});
+
+test('trusted composition reads a restricted credential but does not open networking', async t=>{
+  const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
+  const {loadFeedbackCredential}=require('./feedback.cjs');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-feedback-config-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file=path.join(root,'feedback.json');
+  const value={origin,relayUrl:'https://relay-fixture.invalid/receive',apiKey:'local-unit-fixture',recipient:'review@example.invalid'};
+  fs.writeFileSync(file,JSON.stringify(value),{mode:0o600});
+  const feedback=loadFeedbackCredential(file);
+  a.equal(feedback.origin,origin);a.equal(typeof feedback.deliver,'function');
+  a.equal(JSON.stringify(feedback).includes('@'),false);
+  fs.chmodSync(file,0o644);
+  a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
+  const sym=path.join(root,'link');fs.symlinkSync(file,sym);
+  a.throws(()=>loadFeedbackCredential(sym),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
+  a.throws(()=>loadFeedbackCredential(path.join(root,'absent')),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
+  fs.chmodSync(file,0o600);fs.writeFileSync(file,JSON.stringify({...value,unexpected:true}));
+  a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
+});

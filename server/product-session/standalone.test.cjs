@@ -7,16 +7,12 @@ const {readFileSync}=require('node:fs');
 const {createInterface}=require('node:readline');
 const path=require('node:path');
 
-test('replacement units never start Mesh or require root',()=>{
-  for(const p of ['../ext/qfremote-ext.service','qfremote-product-session.service']){
-    const u=readFileSync(path.join(__dirname,p),'utf8');
-    assert.doesNotMatch(u,/meshcentral\.service/i);
-    if(p.startsWith('qfremote-')){
-      assert.match(u,/^DynamicUser=yes$/m);
-      assert.match(u,/^ProtectSystem=strict$/m);
-      assert.match(u,/^ExecStart=.*standalone\.cjs$/m);
-    }
-  }
+test('standalone unit never starts Mesh or requires root',()=>{
+  const u=readFileSync(path.join(__dirname,'qfremote-product-session.service'),'utf8');
+  assert.doesNotMatch(u,/meshcentral\.service/i);
+  assert.match(u,/^DynamicUser=yes$/m);
+  assert.match(u,/^ProtectSystem=strict$/m);
+  assert.match(u,/^ExecStart=.*standalone\.cjs$/m);
 });
 
 test('clean packaged entrypoint binds loopback, distinguishes ready, never falls back', {timeout:8000},async t=>{
@@ -31,6 +27,7 @@ test('clean packaged entrypoint binds loopback, distinguishes ready, never falls
   const cases=[
     ['/health','GET',200,'LIVE'],
     ['/ready','GET',503,'AUTHORITY_NOT_CONFIGURED'],
+    ['/api/qfr-feedback/v1','POST',503,'FEEDBACK_NOT_CONFIGURED'],
     ['/license/api/qfcore/directory','GET',503,'QFCORE_UNAVAILABLE'],
     ['/license/api/qfcore/native/v1','POST',503,'NATIVE_AUTHORITY_UNAVAILABLE'],
     ['/license/api/qfcore/native/other','POST',404,'NOT_FOUND'],
@@ -50,6 +47,7 @@ test('clean packaged entrypoint binds loopback, distinguishes ready, never falls
 test('untrusted authority composition fails closed before listen', ()=>{
   const {createStandalone}=require('./standalone.cjs');
   assert.throws(()=>createStandalone({native:{}}), /NATIVE_TLS_REQUIRED/);
+  assert.throws(()=>createStandalone({feedbackCredential:{file:'/not-read.json'}}),/FEEDBACK_TRUSTED_TRANSPORT_REQUIRED/);
   assert.throws(()=>createStandalone({web:{}}), /WEB_SESSION_SOURCE_REQUIRED/);
   assert.throws(()=>createStandalone({web:{options:{},readSessionByHash:()=>null}}), /GATEWAY_CONFIGURATION_REFUSED/);
 });

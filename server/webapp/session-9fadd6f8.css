@@ -2029,3 +2029,10 @@
 }
 #qfDesktopTools :disabled{opacity:.65;cursor:not-allowed}
 #qfDesktopTools .sv-sheet__sub{white-space:normal;overflow-wrap:anywhere}
+
+#qfProductDirectory .qf-product-touch-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block:12px; }
+#qfProductDirectory .qf-product-touch-controls :is(button,input) { min-height:44px; font:inherit; }
+#qfProductDirectory .qf-product-touch-controls button { border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+#qfProductDirectory .qf-product-touch-controls input { min-width:0; flex:1 1 180px; padding:6px 10px; }
+#qfProductDirectory .qf-product-touch-controls [role="status"]{ flex:1 1 100%; }
+#qfProductDirectory .qf-product-touch-controls [role="status"]:empty{ display:none; }

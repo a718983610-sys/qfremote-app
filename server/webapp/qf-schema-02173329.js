@@ -198,12 +198,6 @@ const BTABS = [
   { icon: 'user', label: '我的', route: 'profile' }
 ];
 
-/* 引擎同源入口（CANON）：会话融合视图的 iframe 与预热框都挂在本站同源的
-   /console-engine 反代路径下（2026-10-28 域名修复口径）。旧「点设备顶层跳原生页」
-   动线已于 2.4.0 退役：深链只在框内使用（/?node=<裸 id>&viewmode=<11|12|13>
-   &qfm=frame&hide=31，见会话融合视图段）；顶层打开仅保留为哨兵错误卡里用户
-   主动触发的兼容模式。viewmode 10＝原生设备页，融合视图永不使用。 */
-const QF_CANON_ORIGIN = location.origin + '/console-engine'; // 2026-10-28 域名修复：原写死裸 IP 8443 废止，改同源 /console-engine（nginx 同源反代到原生页），桌面会话全程留在当前域名
 /* 官网入口（站长 2026-10-26 11:12 令补）：三容器登出上方独立行＋「我的」页独立行，
    不进 MENU34、不占 BTABS，#34 次序不动；新标签打开官网。 */
 const QF_WEBSITE_URL = 'https://qfremote.top/'; // 2026-10-28 域名修复：官网已迁 qfremote.top，不再跳 GitHub Pages 临时站
@@ -256,7 +250,6 @@ const QF_CAP_DEFS = [
 ];
 /* DS P2-5：邀请载荷校验未通过的文件 id——本页生命周期内按普通文件
    展示，不再凭文件名当邀请渲染。 */
-const QF_INVITE_REJECTED = new Set();
 /* 申诉结果块白名单净化（C-01）：垫片返回整页 HTML，组件只取结果块再入 DOM，
    入 DOM 前一律经此净化——标签/属性白名单＋站内链接白名单，杜绝把组件安全
    寄托于垫片一侧的转义纪律：

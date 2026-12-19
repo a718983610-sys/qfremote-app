@@ -273,9 +273,15 @@ test('cookie, CORS, HTTP, proof-only recovery, wrong roles, tamper and expired c
     {token_id:nonce()},{account_id:'wrong-id'},{login_generation:a.l.login_generation+1},
     {proof_key:'broken'},{purpose:'remote-input'},{application:'browser'},{application:'windows'},
     {issued_at_unix:now()-10,expires_at_unix:now()-1},{expires_at_unix:now()+121},
-    {expires_at_unix:now()+20,issued_at_unix:now()+1}]) {
+  ]) {
     assert.equal((await f.go(a,{action:'directory'},{token:f.ticket(a,over)})).status,401);
   }
+  // Keep the timing case separate. A one-second lead can elapse while the
+  // local HTTPS request is in flight, so capture and check the premise.
+  const before=now(), notBefore=before+10;
+  const verdict=await f.go(a,{action:'directory'},{token:f.ticket(a,{expires_at_unix:before+20,issued_at_unix:notBefore})});
+  assert.ok(now()<notBefore,'fixture budget elapsed; not a valid future-issuance observation');
+  assert.equal(verdict.status,401,'credential outside its validity window must be denied');
   assert.equal((await f.go(a,{action:'directory'},{token:f.ticket(a,{},'untrusted')})).status,401);
   assert.equal((await f.go(a,{action:'directory'},{proofSigner:generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey})).status,401);
   assert.equal((await f.go(a,{action:'directory'},{stamp:now()-9})).status,401);

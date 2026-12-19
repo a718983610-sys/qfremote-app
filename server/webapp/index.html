@@ -13,9 +13,9 @@
 /* G8 深色偏好预应用（防闪白）：app.js 加载前先落 data-theme；有存储偏好用存储值，无存储偏好跟随系统主题（2026-11-14 站长明确） */
 try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'light') { document.documentElement.setAttribute('data-theme', _t); } else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.setAttribute('data-theme', 'dark'); } } catch (e) {}
 </script>
-<link rel="stylesheet" href="qf-tokens-29c15a90.css">
-<link rel="stylesheet" href="app-325d9e0c.css">
-<link rel="stylesheet" href="session-fa5f61e4.css">
+<link rel="stylesheet" href="qf-tokens-daf32cc7.css">
+<link rel="stylesheet" href="app-6790d774.css">
+<link rel="stylesheet" href="session-9fadd6f8.css">
 <link rel="icon" type="image/x-icon" href="favicon-6039b948.ico">
 </head>
 <body>
@@ -29,19 +29,21 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
       <div class="main">
         <div class="top" role="banner">
           <button class="burger" id="burgerBtn" aria-label="打开主菜单" aria-expanded="false" aria-controls="drawer"></button>
+          <span class="workbench-label">工作台</span>
           <div class="search" id="topSearch"></div>
-          <div class="grow"></div>
-          <span class="online unknown" id="svcState" role="status" aria-label="服务状态未知"><i></i>服务状态未知</span>
-          <button class="iconbtn" id="bellBtn" aria-label="通知"></button>
-          <span class="acctwrap">
-            <button class="uchip" id="acctChip" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" aria-label="账户菜单"></button>
-            <span class="acctmenu" id="acctMenu" role="menu" aria-label="账户菜单"></span>
-          </span>
+          <div class="top-utilities" aria-label="工作台操作">
+            <span class="online unknown" id="svcState" role="status" aria-label="服务状态未知"><i></i>服务状态未知</span>
+            <button class="iconbtn" id="bellBtn" aria-label="通知"></button>
+            <span class="acctwrap">
+              <button class="uchip" id="acctChip" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" aria-label="账户菜单"></button>
+              <span class="acctmenu" id="acctMenu" role="menu" aria-label="账户菜单"></span>
+            </span>
+          </div>
         </div>
         <main id="view" aria-live="polite"></main>
         <footer>
-          <details class="membership-info"><summary>普通与 Pro 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt>Pro 会员</dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
-          <div class="foot">QFRemote 3.0 · 让远程连接更简单</div>
+          <details class="membership-info"><summary>普通与 <span class="qf-pro-type">Pro</span> 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt><span class="qf-pro-type">Pro 会员</span></dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
+          <div class="foot">QFRemote 3.0 · <a href="https://qfremote.top/help/#qfcore-guide" target="_blank" rel="noopener noreferrer">内核与权限说明</a> · <a href="https://qfremote.top/#feedback" target="_blank" rel="noopener noreferrer">提交反馈</a></div>
         </footer>
       </div>
     </div>
@@ -71,9 +73,9 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
 
 <script type="module" src="theme-icon-entry.mjs"></script>
 <script type="module" src="theme-picker.mjs"></script>
-<script src="qf-schema-f7faaaae.js"></script>
+<script src="qf-schema-02173329.js"></script>
 <script src="qf-runtime-37d25f8c.js"></script>
-<script src="qf-ui-890b7a4f.js"></script>
-<script src="app-bce32a4c.js"></script>
+<script src="qf-ui-c92d1eba.js"></script>
+<script src="app-b8fd7c34.js"></script>
 </body>
 </html>

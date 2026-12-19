@@ -1,11 +1,17 @@
 """Build a strictly allow-listed static QA package, not a deployment."""
 from pathlib import Path, PurePosixPath
+from argparse import ArgumentParser
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from hashlib import sha256
 import json
 import re
 import subprocess
 import sys
+
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("output")
+parser.add_argument("--require-no-mc", action="store_true", help="reject embedded legacy transport before emitting an archive")
+args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[2]
 web = root / "server/webapp"
@@ -31,12 +37,13 @@ def pinned(path):
 
 pinned(root / "tools/qfr-cohort/build-readonly-web-zip.py")
 names = pinned(root / "tools/qfr-cohort/web-runtime-files.txt").decode().splitlines()
-app = json.loads(pinned(web / "ASSETS.json"))["files"]["app.js"]
+assets = json.loads(pinned(web / "ASSETS.json"))["files"]
+app = assets["app.js"]
 if not isinstance(app, str) or not re.fullmatch(r"app-[a-f0-9]{8}\.js", app):
     raise ValueError("invalid app runtime filename")
 if names.count("@app.js") != 1:
     raise ValueError("app runtime placeholder must occur exactly once")
-names = [app if name == "@app.js" else name for name in names]
+names = [assets[name[1:]] if name.startswith("@") else name for name in names]
 files = {}
 for name in names:
     p = PurePosixPath(name)
@@ -47,6 +54,16 @@ for name in names:
         raise ValueError("missing runtime file")
     files[name] = pinned(f)
 assert len(files) == 30
+from importlib.util import spec_from_file_location, module_from_spec
+import os
+policy_path = root / "tools/qfr-cohort/check-public-contact-policy.py"
+pinned(policy_path)
+policy_spec = spec_from_file_location("public_contact_policy", policy_path)
+policy = module_from_spec(policy_spec)
+policy_spec.loader.exec_module(policy)
+if policy.findings(files, os.environ.get("QFR_PRIVATE_CONTACT_MARKERS", "").splitlines()):
+    raise ValueError("public contact policy rejected the candidate; no ZIP emitted")
+
 for name in json.loads(files["ASSETS.json"])["files"].values():
     m = re.search(r"-([a-f0-9]{8})\.[^.]+$", name)
     assert m and sha256(files[name]).hexdigest()[:8] == m[1]
@@ -62,9 +79,22 @@ files = {"web/"+n: data for n,data in files.items()}
 files["BUILD-COHORT.json"] = (json.dumps({"revision":commit,"version":v["version"],"build":v["build"],"role":"readonly-lab-static"},sort_keys=True)+"\n").encode()
 manifest = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name,data in sorted(files.items()))
 files["MANIFEST.sha256"] = manifest.encode()
-with ZipFile(sys.argv[1], "x") as z:
-    for name, value in sorted(files.items()):
-        info = ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
-        info.create_system = 3  # Unix archive metadata, independent of the builder.
-        info.external_attr = 0o100644 << 16
-        z.writestr(info, value, compress_type=ZIP_DEFLATED, compresslevel=6)
+def write_zip(output):
+    with ZipFile(output, "x") as z:
+        for name, value in sorted(files.items()):
+            info = ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
+            info.create_system = 3  # Unix archive metadata, independent of the builder.
+            info.external_attr = 0o100644 << 16
+            z.writestr(info, value, compress_type=ZIP_DEFLATED, compresslevel=6)
+
+if args.require_no_mc:
+    from tempfile import TemporaryDirectory
+    check = root / "tools/qfr-cohort/check-web-legacy-payload.py"
+    pinned(check)
+    with TemporaryDirectory() as temp:
+        probe = Path(temp) / "probe.zip"
+        write_zip(probe)
+        status = subprocess.run([sys.executable, str(check), str(probe)]).returncode
+        if status:
+            raise SystemExit(status)
+write_zip(args.output)
