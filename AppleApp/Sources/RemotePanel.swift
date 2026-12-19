@@ -516,7 +516,7 @@ extension EnvironmentValues {
                 if model.directoryFeedback == .checking {
                     ProgressView().accessibilityHidden(true)
                     Button(role: .cancel) { model.cancelDirectoryRefresh() } label: {
-                        directoryActionLabel("取消核对")
+                        directoryActionLabel("停止核对设备")
                     }
                     .buttonStyle(.bordered)
                 } else if model.busy || model.picture != nil {

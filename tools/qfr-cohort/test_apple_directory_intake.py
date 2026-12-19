@@ -28,14 +28,16 @@ class Evidence(unittest.TestCase):
         root='Payload/QFRemoteApple.app/'
         state='核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
         same_name='如果设备同名，请核对名称下方的设备编号。'.encode()
-        cancel_label='取消核对'.encode()
+        cancel_label='停止核对设备'.encode()
+        prior_cancel_label='取消核对'.encode()
         cancel_status='已取消设备核对，可重新刷新。'.encode()
         with ZipFile(stream,'w') as app:
             app.writestr(root+'Info.plist',plistlib.dumps({'CFBundleExecutable':'QFRemoteApple'}))
             app.writestr(root+'QFRemoteApple',bytes.fromhex('cffaedfe') + bytes(64) +
                         (b'old app fixture' if case=='old_binary' else state) +
                         (b'' if case=='old_label' else same_name) +
-                        (b'' if case=='cancel_in_resource' else cancel_label) +
+                        (b'' if case=='cancel_in_resource' else
+                         prior_cancel_label if case=='prior_cancel_label' else cancel_label) +
                         (b'' if case=='no_cancel_status' else cancel_status))
             app.writestr(root+'test-note.txt',state+cancel_label+cancel_status)
         payload=stream.getvalue()
@@ -104,6 +106,7 @@ class Evidence(unittest.TestCase):
 
     def test_cancellation_requires_main_binary_and_both_fixture_results(self):
         for case, expected in (('cancel_in_resource','missing compiled directory cancel action'),
+                               ('prior_cancel_label','missing compiled directory cancel action'),
                                ('no_cancel_status','missing compiled directory cancel status'),
                                ('no_cancel_log','missing directory cancel fixture log'),
                                ('partial_cancel_log','directory cancel fixture cases incomplete'),

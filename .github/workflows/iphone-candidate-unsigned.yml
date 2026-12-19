@@ -42,6 +42,7 @@ jobs:
           EVIDENCE="$RUNNER_TEMP/iphone-evidence"
           python3 AppleApp/Distribution/test_apple_version.py 2>&1 | tee "$EVIDENCE/ipa-measurement-guards.log"
           python3 AppleApp/Distribution/test_touch_scope_presentation.py AppleApp/Sources/RemotePanel.swift "$(command -v swiftc)" 2>&1 | tee "$EVIDENCE/touch-scope-presentation.log"
+          python3 tools/qfr-cohort/test_apple_directory_intake.py 2>&1 | tee "$EVIDENCE/ipa-directory-intake-regression.log"
           python3 tools/qfr-cohort/test_apple_directory_cancel_fixture.py "$PWD" "$(command -v swiftc)" 2>&1 | tee "$EVIDENCE/device-directory-cancel-fixture.log"
           swift test --package-path AppleApp/Services --filter ProductSessionContractTests 2>&1 | tee "$EVIDENCE/product-session-tests.log"
           swift test --package-path AppleApp/Services --filter 'ProductDirectoryFeedbackTests|ProductNativeGatewayTests|ProductViewForegroundTests' 2>&1 | tee "$EVIDENCE/device-directory-feedback-tests.log"
@@ -84,7 +85,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/AppleApp/Distribution/check_ipa_legacy_account.py" QFRemoteApple-product-session-v1-unsigned.ipa \
             | tee "$RUNNER_TEMP/iphone-evidence/ipa-legacy-account-check.log"
           python3 "$GITHUB_WORKSPACE/tools/qfr-cohort/verify_apple_directory_intake.py" \
-            --ipa-only QFRemoteApple-product-session-v1-unsigned.ipa \
+            --ipa-only QFRemoteApple-product-session-v1-unsigned.ipa 2>&1 \
             | tee "$RUNNER_TEMP/iphone-evidence/ipa-directory-payload.log"
           mv QFRemoteApple-product-session-v1-unsigned.ipa ipa-metadata.json "$RUNNER_TEMP/iphone-evidence/"
       - name: Upload build logs and unsigned candidate if created
