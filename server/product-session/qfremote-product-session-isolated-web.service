@@ -1,0 +1,22 @@
+[Unit]
+Description=QFRemote 3.0 isolated signed QFCore Web candidate
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+WorkingDirectory=/opt/qfremote-product-session
+ExecStart=/usr/bin/node /opt/qfremote-product-session/server/product-session/signed-web-service.cjs
+EnvironmentFile=/etc/qfremote-product-session/review-scope.env
+UnsetEnvironment=NODE_OPTIONS NODE_PATH
+Restart=on-failure
+RestartSec=2
+RestartPreventExitStatus=1
+TimeoutStopSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+UMask=0077

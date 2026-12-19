@@ -27,6 +27,9 @@ test('clean packaged entrypoint binds loopback, distinguishes ready, never falls
   const cases=[
     ['/health','GET',200,'LIVE'],
     ['/ready','GET',503,'AUTHORITY_NOT_CONFIGURED'],
+    ['/license/api/me','GET',503,'WEB_LOGIN_UNAVAILABLE'],
+    ['/license/api/me','POST',404,'NOT_FOUND'],
+    ['/license/api/login','POST',404,'NOT_FOUND'],
     ['/api/qfr-feedback/v1','POST',503,'FEEDBACK_NOT_CONFIGURED'],
     ['/license/api/qfcore/directory','GET',503,'QFCORE_UNAVAILABLE'],
     ['/license/api/qfcore/native/v1','POST',503,'NATIVE_AUTHORITY_UNAVAILABLE'],

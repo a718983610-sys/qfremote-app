@@ -36,6 +36,11 @@ function createStandalone({ web, native, tls, feedback, feedbackCredential } = {
     try {
       const pathname = (req.url || '').split('?')[0];
       if (pathname === FEEDBACK_PATH) return feedbackIngress ? await feedbackIngress(req, res) : send(res, 503, 'FEEDBACK_NOT_CONFIGURED');
+      // This standalone does not own browser sign-in, even when the Web
+      // directory gateway is configured. A missing account handler is not logout.
+      if (req.method === 'GET' && pathname === '/license/api/me') {
+        return send(res, 503, 'WEB_LOGIN_UNAVAILABLE');
+      }
       if (req.method === 'GET' && pathname === '/health') return send(res, 200, 'LIVE');
       // A configured gateway alone is not proof of a valid live authority or device.
       if (req.method === 'GET' && pathname === '/ready') {

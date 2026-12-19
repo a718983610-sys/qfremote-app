@@ -40,7 +40,7 @@ unzip -q "$temp/$zipname" -d "$temp/unpacked"
 (
   cd "$temp/unpacked"
   sha256sum -c MANIFEST.sha256
-  env -i PATH="$PATH" HOME="$temp/home" node --test server/product-session/standalone.test.cjs
+  env -i PATH="$PATH" HOME="$temp/home" node --test server/product-session/standalone.test.cjs server/product-session/signed-web-package.test.cjs
 )
 mv -- "$temp/$zipname" "$out/$zipname"
 (cd "$out"; sha256sum "$zipname" > ARCHIVE.sha256)
