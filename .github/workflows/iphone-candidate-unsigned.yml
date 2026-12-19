@@ -42,6 +42,7 @@ jobs:
           EVIDENCE="$RUNNER_TEMP/iphone-evidence"
           python3 AppleApp/Distribution/test_apple_version.py 2>&1 | tee "$EVIDENCE/ipa-measurement-guards.log"
           python3 AppleApp/Distribution/test_touch_scope_presentation.py AppleApp/Sources/RemotePanel.swift "$(command -v swiftc)" 2>&1 | tee "$EVIDENCE/touch-scope-presentation.log"
+          python3 tools/qfr-cohort/test_apple_directory_cancel_fixture.py "$PWD" "$(command -v swiftc)" 2>&1 | tee "$EVIDENCE/device-directory-cancel-fixture.log"
           swift test --package-path AppleApp/Services --filter ProductSessionContractTests 2>&1 | tee "$EVIDENCE/product-session-tests.log"
           swift test --package-path AppleApp/Services --filter 'ProductDirectoryFeedbackTests|ProductNativeGatewayTests|ProductViewForegroundTests' 2>&1 | tee "$EVIDENCE/device-directory-feedback-tests.log"
           for NAME in testNativeTransportTimeoutGetsDistinctRetryState testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry testVerifiedCountAndDirectoryAnnouncements testSameNameDeviceRowsKeepDistinctIDsAndReadOnlyAction testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof; do

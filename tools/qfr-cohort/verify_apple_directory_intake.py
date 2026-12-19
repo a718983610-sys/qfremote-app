@@ -12,6 +12,13 @@ from verify_android_restore_receipt import COMMIT, HEX, require, small_json
 
 IPA = 'QFRemoteApple-product-session-v1-unsigned.ipa'
 LOG = 'device-directory-feedback-tests.log'
+CANCEL_LOG = 'device-directory-cancel-fixture.log'
+CANCEL_CASES = tuple(
+    f'PASS: duplicate suppressed; cancel retires old {event}; retry completes; idle cancel has no effect'
+    for event in ('success', 'failure')
+)
+CANCEL_LABEL = '取消核对'.encode()
+CANCEL_STATUS = '已取消设备核对，可重新刷新。'.encode()
 TESTS = (
     ('ProductDirectoryFeedbackTests', 'testNativeTransportTimeoutGetsDistinctRetryState'),
     ('ProductNativeGatewayTests', 'testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry'),
@@ -41,6 +48,8 @@ def compiled_directory_feedback(source):
                 'not a supported Mach-O executable header')
         require(NETWORK_TEXT in data, 'missing compiled directory feedback in top-level app executable')
         require(SAME_NAME_HINT in data, 'missing compiled same-name device hint in top-level app executable')
+        require(CANCEL_LABEL in data, 'missing compiled directory cancel action in top-level app executable')
+        require(CANCEL_STATUS in data, 'missing compiled directory cancel status in top-level app executable')
     return {'scope':'main-executable-text-only','sha256':hashlib.sha256(data).hexdigest()}
 
 def check_log(log):
@@ -73,6 +82,12 @@ def verify(path, revision, checksum):
             require(LOG in names and 0 < archive.getinfo(LOG).file_size <= 2*1024**2, 'missing or oversized test log')
             test_log = archive.read(LOG)
             passed = check_log(test_log.decode('utf-8'))
+            require(CANCEL_LOG in names and 0 < archive.getinfo(CANCEL_LOG).file_size <= 256*1024,
+                    'missing directory cancel fixture log or invalid size')
+            cancel_log = archive.read(CANCEL_LOG)
+            cancel_results = tuple(line for line in cancel_log.decode('utf-8').splitlines()
+                                   if line.startswith('PASS:'))
+            require(cancel_results == CANCEL_CASES, 'directory cancel fixture cases incomplete or duplicated')
             require([name for name in names if name.lower().endswith('.ipa')] == [IPA],
                     'unexpected IPA member')
             size = archive.getinfo(IPA).file_size
@@ -83,7 +98,8 @@ def verify(path, revision, checksum):
             compiled = compiled_directory_feedback(io.BytesIO(raw))
     return {'classification':'candidate-test-evidence-only','revision':revision,'tests':passed,
             'compiled_directory_feedback':compiled,
-            'log_sha256':hashlib.sha256(test_log).hexdigest(),'device_verified':False,'release_ready':False}
+            'log_sha256':hashlib.sha256(test_log).hexdigest(),
+            'cancel_fixture_sha256':hashlib.sha256(cancel_log).hexdigest(),'device_verified':False,'release_ready':False}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

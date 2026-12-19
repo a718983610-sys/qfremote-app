@@ -28,12 +28,16 @@ class Evidence(unittest.TestCase):
         root='Payload/QFRemoteApple.app/'
         state='核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
         same_name='如果设备同名，请核对名称下方的设备编号。'.encode()
+        cancel_label='取消核对'.encode()
+        cancel_status='已取消设备核对，可重新刷新。'.encode()
         with ZipFile(stream,'w') as app:
             app.writestr(root+'Info.plist',plistlib.dumps({'CFBundleExecutable':'QFRemoteApple'}))
             app.writestr(root+'QFRemoteApple',bytes.fromhex('cffaedfe') + bytes(64) +
                         (b'old app fixture' if case=='old_binary' else state) +
-                        (b'' if case=='old_label' else same_name))
-            app.writestr(root+'test-note.txt',state)
+                        (b'' if case=='old_label' else same_name) +
+                        (b'' if case=='cancel_in_resource' else cancel_label) +
+                        (b'' if case=='no_cancel_status' else cancel_status))
+            app.writestr(root+'test-note.txt',state+cancel_label+cancel_status)
         payload=stream.getvalue()
         meta={'gitCommit':identify,'fileName':ipa,'sizeBytes':len(payload),'sha256':digest(payload),
               'classification':'UNSIGNED_PRODUCT_SESSION_BOUNDARY_CANDIDATE','sessionContract':'qfr.product-session.v1',
@@ -64,6 +68,12 @@ class Evidence(unittest.TestCase):
                 z.writestr('ipa-metadata.json',json.dumps(meta))
                 if case!='no_log':
                     z.writestr('device-directory-feedback-tests.log','\n'.join(lines))
+                if case!='no_cancel_log':
+                    passes=['PASS: duplicate suppressed; cancel retires old '+event+
+                            '; retry completes; idle cancel has no effect' for event in ('success','failure')]
+                    if case=='partial_cancel_log': passes=passes[:1]
+                    if case=='duplicate_cancel_log': passes.append(passes[0])
+                    z.writestr('device-directory-cancel-fixture.log','\n'.join(passes))
             return subprocess.run([sys.executable,str(tool),str(zpath),'--commit',identify,
                 '--sha256','0'*64 if case=='wrong_archive' else digest(zpath.read_bytes())],capture_output=True,text=True)
 
@@ -86,6 +96,18 @@ class Evidence(unittest.TestCase):
     def test_old_compiled_payload_and_old_log_are_not_current_evidence(self):
         for case, expected in (('old_binary','missing compiled directory feedback'),
                                ('old_results','required XCTest'),('old_label','missing compiled same-name device hint')):
+            with self.subTest(case=case):
+                r=self.invoke(case)
+                self.assertNotEqual(r.returncode,0)
+                self.assertIn(expected,r.stderr)
+                self.assertFalse(r.stdout)
+
+    def test_cancellation_requires_main_binary_and_both_fixture_results(self):
+        for case, expected in (('cancel_in_resource','missing compiled directory cancel action'),
+                               ('no_cancel_status','missing compiled directory cancel status'),
+                               ('no_cancel_log','missing directory cancel fixture log'),
+                               ('partial_cancel_log','directory cancel fixture cases incomplete'),
+                               ('duplicate_cancel_log','directory cancel fixture cases incomplete')):
             with self.subTest(case=case):
                 r=self.invoke(case)
                 self.assertNotEqual(r.returncode,0)

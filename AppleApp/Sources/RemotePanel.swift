@@ -274,6 +274,14 @@ extension EnvironmentValues {
         message = "查看已停止。"
     }
 
+    func cancelDirectoryRefresh() {
+        guard directoryFeedback == .checking else { return }
+        killOperations()
+        gateway?.invalidateIntent()
+        busy = false
+        message = "已取消设备核对，可重新刷新。"
+    }
+
     func refreshDevices() {
         guard let gateway, foreground, !busy, lifecycle.phase == .idle else { return }
         killOperations()
@@ -507,13 +515,21 @@ extension EnvironmentValues {
                 }
                 if model.directoryFeedback == .checking {
                     ProgressView().accessibilityHidden(true)
+                    Button(role: .cancel) { model.cancelDirectoryRefresh() } label: {
+                        directoryActionLabel("取消核对")
+                    }
+                    .buttonStyle(.bordered)
                 } else if model.busy || model.picture != nil {
-                    Button("停止查看", role:.cancel) { model.stop() }.frame(minHeight:44)
+                    Button(role: .cancel) { model.stop() } label: {
+                        directoryActionLabel("停止查看")
+                    }
+                    .buttonStyle(.bordered)
                 } else {
-                    Button(model.directoryFeedback.refreshTitle) { model.refreshDevices() }
-                        .font(.subheadline.weight(.semibold))
-                        .tint(surface(.workAccent))
-                        .frame(minHeight:44)
+                    Button { model.refreshDevices() } label: {
+                        directoryActionLabel(model.directoryFeedback.refreshTitle)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(surface(.workAccent))
                     if model.devices.count > 1 {
                         Text(verbatim: ProductDirectoryFeedback.sameNameHint)
                             .font(.footnote).foregroundStyle(.secondary)
@@ -557,6 +573,15 @@ extension EnvironmentValues {
         }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }
+    }
+
+    private func directoryActionLabel(_ title: String) -> some View {
+        Text(verbatim: title)
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private func surface(_ key: QFDesignTokens.ColorKey) -> Color {
