@@ -14,3 +14,4 @@ test/qf_native_touch5_test.dart
 test/qf_native_touch_revocation_test.dart
 test/qfr_native_touch_surface_scope_test.dart
 test/qfr_qfcore_entry_test.dart
+test/product_gateway_retry_test.dart

@@ -840,7 +840,11 @@ async function checkSessionInner(silent, opts) {
   const me = await api('/license/api/me');
   // W-09：丢弃点只记 gen 新旧值（不记任何会话内容），便于排障时区分「丢弃」与「未返回」。
   if (gen !== S.sessGen) { try { console.debug('[qf-sess] checkSession /me 迟到丢弃：gen ' + gen + ' -> ' + S.sessGen); } catch (e) {} return S.auth === 'in'; } // DS-R49：旧代数迟到响应，不写状态、不作处置
-  if (probe) probe.signInUnavailable = QF_VIEW_ON && (me.status === 404 || me.status === 503);
+  if (probe) {
+    // A transport/upstream error says nothing about whether this user signed out.
+    probe.signInUnavailable = QF_VIEW_ON && (me.status === 0 || me.status === 404 || me.status >= 500);
+    probe.signInHint = me.status === 0 ? 'network' : 'service';
+  }
   if (me.status === 200 && me.json && me.json.ok) {
     // 同一响应只走一条路：先 forceLogout（设备门），再 activeBan（封禁锁定）
     if (me.json.forceLogout) {
@@ -1225,7 +1229,7 @@ function showAuth(kind, extra) {
   if (kind === 'login-unavailable') {
     root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
       <h1>暂时无法登录</h1>
-      <p class="psub" role="status">当前入口没有可用的登录服务，请稍后重新检查。此时无需输入账号或密码。</p>
+      <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
     </div></div>`;
     $('#qf-recheck-sign-in', root).onclick = () => location.reload();
@@ -8728,7 +8732,7 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     checkSession(true, { noDied: true, probe }).then(ok => {
       waitingForColdIdentity = false;
       if (probe.gated || BanLock.active()) return;
-      if (probe.signInUnavailable) { S.auth = 'out'; showAuth('login-unavailable'); return; }
+      if (probe.signInUnavailable) { S.auth = 'out'; showAuth('login-unavailable', { hint: probe.signInHint }); return; }
       if (!ok || !probe.confirmed) { S.auth = 'out'; showAuth('login', { notice: '暂时无法确认登录状态，请重新登录或稍后再试。' }); return; }
       if (presentRestricted(S.license)) return;
       location.hash = '#home'; showShell();
@@ -8746,7 +8750,7 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
       if ((shell && !shell.hidden) || (auth && !auth.hidden && auth.childElementCount)) return;
       if (BanLock.active() || presentRestricted(S.license)) return;
       if (ok && S.auth === 'in') _landAfterLogin();
-      else showAuth(probe.signInUnavailable ? 'login-unavailable' : 'login');
+      else showAuth(probe.signInUnavailable ? 'login-unavailable' : 'login', { hint: probe.signInHint });
     };
     checkSession(true, { probe }).then(presentColdBoot)
       .catch(() => presentColdBoot(S.auth === 'in')); // P0-J 移植：异常落登录表单不卡加载

@@ -16,7 +16,7 @@
   const dark=matchMedia('(prefers-color-scheme: dark)');
   const theme=()=>document.documentElement.dataset.theme=dark.matches?'dark':'light';
   theme();dark.addEventListener('change',theme);
-  let epoch=0, disposeTouch=null;
+  let epoch=0, disposeTouch=null, waitingForNetwork=false;
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
     status.textContent=title;detail.textContent=copy;
@@ -120,8 +120,20 @@
     canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
     disposeTouch=()=>{clearInterval(scopeWatch);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();};
   }
-  function blocked() {
+  function blocked(reason='directory') {
     reset();
+    if (!api) {
+      refresh.disabled=true;
+      return say('当前版本无法核验设备','只读服务未接入，本次没有连接设备。');
+    }
+    if (reason==='offline'||navigator.onLine===false) {
+      waitingForNetwork=true;
+      refresh.disabled=true;
+      return say('网络已断开','没有显示远程画面。网络恢复后可手动刷新设备。');
+    }
+    waitingForNetwork=false;
+    if (reason==='view') return say('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
+    if (reason==='stop') return say('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
     say('暂时无法核验账号与设备','没有打开远程画面。请在账号服务可用后刷新设备。');
   }
   function row(d) {
@@ -144,6 +156,7 @@
     return el;
   }
   async function load(more=false) {
+    if (navigator.onLine===false) return blocked('offline');
     reset();const ticket=epoch;refresh.disabled=true;
     say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
     try {
@@ -173,7 +186,7 @@
           if(ticket!==epoch)return;
           packet=await api.pull(packet.turn);continue;
         }
-        if (packet.state!=='frame') return blocked();
+        if (packet.state!=='frame') return blocked('view');
         const {width,height,pixels,turn,id}=packet;
         if (!Number.isInteger(width)||width<1||width>960||!Number.isInteger(height)||height<1||height>540||
             !(pixels instanceof Uint8Array)||pixels.length!==width*height*4) throw Error('invalid frame');
@@ -194,7 +207,7 @@
         packet=await api.pull(turn);
       }
     } catch (_) {
-      if (epoch===ticket) {blocked();api.stop().catch(()=>{});}
+      if (epoch===ticket) {blocked('view');api.stop().catch(()=>{});}
     }
   }
   async function disconnect() {
@@ -203,18 +216,23 @@
     try {
       const reply=await api.stop();
       if (epoch!==ticket) return;
-      if (reply.state!=='stopped') return blocked();
+      if (reply.state!=='stopped') return blocked('stop');
       refresh.disabled=false;refresh.focus();
       say('已停止查看','不会自动重新连接。请刷新设备后再选择。');
-    } catch (_) { if (epoch===ticket) blocked(); }
+    } catch (_) { if (epoch===ticket) blocked('stop'); }
   }
   refresh.addEventListener('click',()=>load());
   next.addEventListener('click',()=>load(true));
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !stop.hidden) disconnect();});
-  if (!api) {blocked();refresh.disabled=true;return;}
+  if (!api) {blocked();return;}
   window.addEventListener('pagehide',()=>{reset();api.stop().catch(()=>{});});
-  window.addEventListener('offline',()=>{blocked();api.stop().catch(()=>{});});
+  window.addEventListener('offline',()=>{blocked('offline');api.stop().catch(()=>{});});
+  window.addEventListener('online',()=>{
+    if (!waitingForNetwork||navigator.onLine===false) return;
+    waitingForNetwork=false;reset();
+    say('网络已恢复','请手动刷新设备。不会自动重新连接。');
+  });
   api.onReset(reason=>{
     if (reason==='resume') return view(null);
     if (reason==='hidden'||reason==='refresh') {reset();say('画面已清除','请刷新设备。');return;}

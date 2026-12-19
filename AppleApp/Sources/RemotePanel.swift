@@ -209,7 +209,8 @@ extension EnvironmentValues {
     }
     @Published var devices: [ProductNativeReadOnlyDevice] = []
     @Published var picture: Picture?
-    @Published var message = "先刷新已验证设备，再选一台查看。"
+    @Published var message = ProductDirectoryFeedback.needsRefresh.message
+    @Published private(set) var directoryFeedback: ProductDirectoryFeedback = .needsRefresh
     @Published var busy = false
     @Published private(set) var control: NativeTouchGate?
     private var stopTouchWatch: (() -> Void)?
@@ -242,7 +243,7 @@ extension EnvironmentValues {
         foreground = true
         lifecycle.enterForeground()
         if lifecycle.phase == .idle && picture == nil && busy == false {
-            message = configured ? "选择已验证设备查看。" : "原生只读服务尚未接入，不会改用旧连接。"
+            message = configured ? directoryFeedback.message : "原生只读服务尚未接入，不会改用旧连接。"
         }
     }
 
@@ -264,7 +265,12 @@ extension EnvironmentValues {
         gateway?.invalidateIntent()
         lifecycle.stop(reason)
         busy = false
-        switch reason { case .logout, .revoked: devices = []; default: break }
+        switch reason {
+        case .logout, .revoked:
+            devices = []
+            directoryFeedback = .needsRefresh
+        default: break
+        }
         message = "查看已停止。"
     }
 
@@ -273,7 +279,9 @@ extension EnvironmentValues {
         killOperations()
         let ticket = epoch
         busy = true
-        message = "正在核对可查看设备…"
+        devices = []
+        directoryFeedback = .checking
+        message = directoryFeedback.message
         checkTask = Task { [weak self] in
             do {
                 let list = try await gateway.verifiedDevices()
@@ -282,17 +290,19 @@ extension EnvironmentValues {
                 guard Set(clean.map(\.id)).count == clean.count else { throw ProductNativeWire.Failure.notAdmitted }
                 self.deadline?.cancel(); self.deadline = nil
                 self.devices = clean
-                self.message = clean.isEmpty ? "没有已验证、可查看的电脑。" : "选择一台电脑查看。"
+                self.directoryFeedback = clean.isEmpty ? .empty : .available
+                self.message = self.directoryFeedback.message
                 self.busy = false
             } catch {
                 guard let self, self.epoch == ticket else { return }
                 self.deadline?.cancel(); self.deadline = nil
                 self.devices = []
-                self.message = "无法核对设备，未建立连接。"
+                self.directoryFeedback = .unavailable
+                self.message = self.directoryFeedback.message
                 self.busy = false
             }
         }
-        armDeadline(nil,ticket:ticket)
+        armDeadline(nil, ticket: ticket, checkingDirectory: true)
     }
 
     func pick(_ device: ProductNativeReadOnlyDevice) {
@@ -411,25 +421,31 @@ extension EnvironmentValues {
         }
     }
 
-    private func armDeadline(_ id: UUID?, ticket: UUID) {
+    private func armDeadline(_ id: UUID?, ticket: UUID, checkingDirectory: Bool = false) {
         deadline?.cancel()
         deadline = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             guard let self, self.epoch == ticket, self.busy else { return }
             if let id { self.lifecycle.didFail(id) }
             self.killOperations()
-            self.failMessage()
+            self.failMessage(checkingDirectory: checkingDirectory)
         }
     }
 
-    private func failMessage() {
+    private func failMessage(checkingDirectory: Bool = false) {
         gateway?.invalidateIntent()
         deadline?.cancel(); deadline = nil
         busy = false
-        message = "未能恢复画面，请重新核对并选择设备。"
+        if checkingDirectory {
+            directoryFeedback = .timedOut
+            message = directoryFeedback.message
+        } else {
+            message = "未能恢复画面，请重新核对并选择设备。"
+        }
     }
 
     private func killOperations() {
+        if directoryFeedback == .checking { directoryFeedback = .needsRefresh }
         epoch = UUID()
         openTask?.cancel(); checkTask?.cancel(); deadline?.cancel()
         openTask = nil; checkTask = nil; deadline = nil
@@ -489,10 +505,12 @@ extension EnvironmentValues {
                             .frame(minHeight:160).accessibilityLabel("远程电脑只读画面")
                     }
                 }
-                if model.busy || model.picture != nil {
+                if model.directoryFeedback == .checking {
+                    ProgressView().accessibilityHidden(true)
+                } else if model.busy || model.picture != nil {
                     Button("停止查看", role:.cancel) { model.stop() }.frame(minHeight:44)
                 } else {
-                    Button("刷新已验证设备") { model.refreshDevices() }
+                    Button(model.directoryFeedback.refreshTitle) { model.refreshDevices() }
                         .font(.subheadline.weight(.semibold))
                         .tint(surface(.workAccent))
                         .frame(minHeight:44)

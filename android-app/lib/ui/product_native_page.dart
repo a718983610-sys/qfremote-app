@@ -74,7 +74,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   final _spentProofs = HashSet<Object>.identity();
   final _retiredAccounts = Expando<bool>();
   bool _front = false;
-  bool _checking = true;
+  bool _checking = false;
   bool _paired = false;
   bool _auth = false;
   bool _disposed = false;
@@ -116,6 +116,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   }
 
   Future<void> _probe() async {
+    if (!_live || _checking || _paired) return;
+    _checking = true;
+    _refresh();
     try {
       final challenge = _binding.challenge();
       final marker = await _port
@@ -124,6 +127,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       if (!_live) return;
       _paired = _binding.acceptsMarker(challenge, marker);
     } catch (_) {
+      if (!_live) return;
       _paired = false;
     }
     _checking = false;
@@ -537,8 +541,18 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            if (_checking) const Text('正在核对只读网关'),
-            if (!_checking && !_paired) const Text('当前构建的只读网关未通过核对'),
+            if (_checking)
+              Semantics(liveRegion: true, child: const Text('正在核对只读网关')),
+            if (!_checking && !_paired) ...[
+              Semantics(
+                liveRegion: true,
+                child: const Text('暂未通过只读网关核对。请检查网络后重试。'),
+              ),
+              OutlinedButton(
+                onPressed: _front ? _probe : null,
+                child: const Text('重新核对网关'),
+              ),
+            ],
             if (_paired && login == null)
               FilledButton(
                 onPressed: _auth || !_front ? null : _signIn,
