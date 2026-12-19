@@ -386,6 +386,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
   let pending=null,resumeTimer=null;
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
+  let expired = false;
   let disposed = false, active = null, cursor = null, devices = new Map(), buttons = [];
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
@@ -439,6 +440,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       }
     }
   }
+  function expireDirectory(zh,en){
+    if (!alive()) return;
+    expired = true;
+    stopRequest();
+    clearRows();
+    setBusy(false);
+    refresh.disabled = true;
+    message(zh,en);
+    status.tabIndex = -1;
+    if (document.visibilityState === 'visible') status.focus({preventScroll:true});
+  }
   function stopHiddenView(){
     if(document.visibilityState!=='visible'){
       if(active?.kind!=='view'){
@@ -465,6 +477,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     },Math.max(0,1300-(performance.now()-current.at)));
   }
   function openFresh() {
+    if (expired) return;
     stopRequest();
     clearRows();
     if (!alive()) return;
@@ -516,14 +529,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       clearRows();
       return;
     }
+    if (result.kind === 'unauthenticated') {
+      expireDirectory('登录状态已失效，请重新登录后刷新目录。', 'Sign in again, then refresh the directory.');
+      return;
+    }
     if (result.kind === 'page') paintPage(result.page);
     else if (result.kind === 'session-unready') {
       message('远程会话服务暂未就绪。没有建立连接，也未切换到旧通道。',
         'The remote session service is not ready. No connection or legacy fallback was made.');
     } else {
       clearRows();
-      if (result.kind === 'unauthenticated') message('登录状态已失效，请重新登录后刷新目录。', 'Sign in again, then refresh the directory.');
-      else if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
+      if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
       else if (op.kind === 'directory') message('设备目录暂未就绪，请稍后刷新。', 'The device directory is not ready. Try refreshing later.');
       else message('无法核对会话服务。没有建立远程连接，请先刷新目录。', 'The session service could not be verified. No remote connection was made. Refresh the directory first.');
     }
@@ -534,7 +550,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
 
   function start(kind, selector, trigger) {
-    if (!alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
+    if (expired || !alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
     stopRequest();
     if (kind === 'directory') clearRows();
     if (navigator.onLine === false) { openFresh(); return; }
@@ -551,7 +567,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     return qfPostProduct(kind, selector, op.ctrl.signal).then(result => finish(op, result));
   }
   function startView(id,requestedProof=null,trigger=null){
-    if(!QF_VIEW_ON||!alive()||active||document.visibilityState!=='visible'||!devices.has(id))return;
+    if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||!devices.has(id))return;
     const moveFocus=trigger&&document.activeElement===trigger;
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
     active=op;setBusy(true);stopView.hidden=false;stopView.style.display='';
@@ -587,7 +603,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       return true;
     },pageKey,requestedProof).catch(()=> 'unavailable').then(result=>{
       if(active!==op)return;
-      if(result==='unauthenticated')closeView('登录状态已失效。画面已关闭。','Sign-in expired. The view is closed.');
+      if(result==='unauthenticated')expireDirectory('登录状态已失效。画面已关闭。','Sign-in expired. The view is closed.');
       else if(op.frame)closeView('画面已关闭。需要时可重新查看；不会切到旧引擎。','The view is closed. You can reopen it; no legacy fallback.');
       else closeView('未收到实时首帧，未建立画面。','No live first frame was received.');
     });
