@@ -34,7 +34,12 @@ jobs:
       - name: Install windows dependencies
         working-directory: windows
         run: npm ci --no-audit --no-fund
+      - name: Build QFCore-only win-unpacked payload on dedicated candidate branch
+        if: github.ref == 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219'
+        working-directory: windows
+        run: bash tools/build-qfcore-win-unpacked.sh "$PWD/dist"
       - name: Build win-unpacked payload
+        if: github.ref != 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219'
         working-directory: windows
         run: |
           node tools/gen_build_info.js
