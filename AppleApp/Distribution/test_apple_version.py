@@ -71,6 +71,8 @@ class VersionContract(unittest.TestCase):
             if product_required:
                 self.assertEqual(data['sessionContract'], 'qfr.product-session.v1')
                 self.assertEqual(data['productGateway'], 'NOT_IMPLEMENTED')
+                self.assertEqual(data['productGatewayEvidence'], 'NOT_MEASURED_BY_ARCHIVE_CHECK')
+                self.assertEqual(data['nativeAuthorityEvidence'], 'NOT_MEASURED_BY_ARCHIVE_CHECK')
             else:
                 self.assertEqual(data['classification'], 'UNSIGNED_VALIDATION_CANDIDATE')
 

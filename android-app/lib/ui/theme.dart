@@ -773,8 +773,13 @@ class QfTheme {
   static ThemeData _build(QfPalette p) {
     final onCard = p.onCard;
     final onCardDim = p.onCardDim;
-    final radiusMd = BorderRadius.circular(QfScale.radiusMd);
-    final radiusLg = BorderRadius.circular(QfScale.radiusLg);
+    final radiusMd = BorderRadius.circular(QfDesignTokens.calmControlRadius);
+    final radiusLg = BorderRadius.circular(QfDesignTokens.calmCardRadius);
+    final standard = p._catalog == null;
+    final calmPage = p.isDark ? QfDesignTokens.calmPageDark : QfDesignTokens.calmPageLight;
+    final calmLine = p.isDark ? QfDesignTokens.calmLineDark : QfDesignTokens.calmLineLight;
+    final calmSurface = p.isDark ? QfDesignTokens.calmSurfaceDark : QfDesignTokens.calmSurfaceLight;
+    final calmSoft = p.isDark ? QfDesignTokens.calmSoftDark : QfDesignTokens.calmSoftLight;
     return ThemeData(
       extensions: [p],
       // 标准主题保持主文字黑白；已核验的目录主题取原始强调色，不用 fromSeed 推导。
@@ -786,14 +791,14 @@ class QfTheme {
         onSecondary: p.textPrimary,
         error: p.danger,
         onError: p.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
-        surface: p.surface0,
+        surface: standard ? calmSurface : p.surface0,
         onSurface: p.textPrimary,
         surfaceContainerHighest: p.bg2,
         outline: p.lineDefault,
         outlineVariant: p.lineDefault,
       ),
       useMaterial3: true,
-      scaffoldBackgroundColor: p.pageColor,
+      scaffoldBackgroundColor: standard ? calmPage : p.pageColor,
       // 6 项定夺⑤：安卓路由转场走 QfPageTransitionsBuilder（reduced
       // motion 时零时长直出）；其余平台不写，沿用 Flutter 默认。
       pageTransitionsTheme: const PageTransitionsTheme(
@@ -802,12 +807,12 @@ class QfTheme {
         },
       ),
       textTheme: TextTheme(
-        bodyMedium: TextStyle(fontSize: QfScale.fs14, color: onCard),
-        bodySmall: TextStyle(fontSize: QfScale.fs12, color: onCardDim),
+        bodyMedium: TextStyle(fontSize: QfScale.fs14, height: 1.57, letterSpacing: 0, color: onCard),
+        bodySmall: TextStyle(fontSize: QfScale.fs12, height: 1.5, letterSpacing: 0, color: onCardDim),
         titleMedium: TextStyle(
-            fontSize: QfScale.fs16, fontWeight: FontWeight.w600, color: onCard),
+            fontSize: QfScale.fs16, height: 1.4, letterSpacing: 0, fontWeight: FontWeight.w600, color: onCard),
         titleLarge: TextStyle(
-            fontSize: QfScale.fs20, fontWeight: FontWeight.w600, color: onCard),
+            fontSize: QfScale.fs20, height: 1.35, letterSpacing: 0.15, fontFamily: 'serif', fontWeight: FontWeight.w600, color: onCard),
         labelLarge: TextStyle(
             fontSize: QfScale.fs14, fontWeight: FontWeight.w600, color: onCard),
       ),
@@ -841,7 +846,8 @@ class QfTheme {
           // 6 项定夺②灰阶审计合并：描边边框与卡片边框二选一，描边并入
           // lineDefault（旧 lineStrong #3F3F46／#D4D4D8 只剩 token 定义，
           // 常驻界面不再出现；focus 态描边仍走 brand，不计入常驻）。
-          side: BorderSide(color: p.lineDefault),
+          side: BorderSide(color: standard ? calmLine : p.lineDefault),
+          backgroundColor: standard ? calmSoft : null,
           // 遗留①：与 FilledButton 同口径——视觉 40＋shrinkWrap，
           // 命中区由外层 QfButtonTapTarget 补到 44。
           minimumSize: const Size(0, QfScale.buttonVisualHeight),
@@ -870,7 +876,7 @@ class QfTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: p.cardColor,
+        backgroundColor: standard ? calmSurface : p.cardColor,
         surfaceTintColor: Colors.transparent,
         // A §5 材质遮罩：浅 rgba(17,17,19,.32)／深 rgba(0,0,0,.56)。
         barrierColor: p.scrim,

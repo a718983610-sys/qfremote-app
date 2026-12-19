@@ -231,6 +231,16 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: EdgeInsets.fromLTRB(16, QfScale.listTopGap,
                   16, 20 + MediaQuery.of(context).padding.bottom),
               children: [
+                _section('远程连接与权限'),
+                _group([
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'QFCore 候选：只对已授权设备开放当前版本支持的能力。查看、操作与剪贴板权限分开。AI 桥接暂未开放。',
+                      style: TextStyle(color: p.onCardDim, height: 1.5),
+                    ),
+                  ),
+                ]),
                 _section('通用'),
                 _group([
                   _row(

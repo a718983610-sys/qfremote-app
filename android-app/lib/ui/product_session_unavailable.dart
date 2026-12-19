@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
@@ -45,9 +46,29 @@ class ProductSessionUnavailable extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     product
-                        ? '此构建尚未接入新版会话服务，未连接任何设备。'
+                        ? '此构建尚未接入 QFCore 会话服务，未连接任何设备；AI 桥接尚未开放。'
                         : '此构建缺少有效的会话配置，未连接任何设备。',
                     style: theme.textTheme.bodyLarge,
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      var opened = false;
+                      try {
+                        opened = await const MethodChannel('qfremote/bridge')
+                                .invokeMethod<bool>('support.openFeedback') ??
+                            false;
+                      } on PlatformException {
+                        opened = false;
+                      } on MissingPluginException {
+                        opened = false;
+                      }
+                      if (!opened && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('无法打开浏览器，请稍后重试。')),
+                        );
+                      }
+                    },
+                    child: const Text('提交反馈'),
                   ),
                 ],
               ),

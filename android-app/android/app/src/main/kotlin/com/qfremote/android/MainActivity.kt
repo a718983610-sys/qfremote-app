@@ -40,6 +40,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qfremote/bridge")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "support.openFeedback" -> {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qfremote.top/#feedback")))
+                            result.success(true)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            result.success(false)
+                        }
+                    }
                     "icon.setPro" -> {
                         val pro = call.argument<Boolean>("pro") ?: false
                         result.success(LauncherIcons.select(packageManager, packageName, pro))

@@ -9,6 +9,9 @@ assert 'if scopes.copy && gate.permits(.copy)' in surface
 assert 'if scopes.paste && gate.permits(.paste)' in surface
 assert 'if scopes.key && gate.permits(.key)' in surface
 assert 'keyboard = false' in surface and 'text = ""' in surface
+assert '.frame(minWidth:44,minHeight:44,alignment:.leading)' in surface, 'touch label frame undersized'
+assert '.contentShape(Rectangle())' in surface
+assert surface.count('actionLabel(') == 4
 assert '.id(ObjectIdentifier(gate))' in source
 tests = """
 func scenario(_ initial: (Bool,Bool,Bool), _ later: (Bool,Bool,Bool), _ expected: (Bool,Bool,Bool)) {

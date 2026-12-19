@@ -6,17 +6,27 @@ import QFRemoteAppleCore
 @main
 @MainActor
 struct QFRemoteAppleApp: App {
-    @StateObject private var account = AccountPresentation(coordinator: AccountCoordinator(
-        api: LiveNativeAccountAPI(deviceID: UIDevice.current.identifierForVendor?.uuidString ?? ""), vault: KeychainVault(service: "top.qfremote.apple.p0.session")
-    ))
+    @StateObject private var account: AccountPresentation
     @StateObject private var appearance = AppearancePresentation()
 
     private let verifiedProduct: NativeProductComposition?
 
-    init() { verifiedProduct = nil }
+    init() {
+        verifiedProduct = nil
+        _account = StateObject(wrappedValue: Self.makeAccount(UnconfiguredNativeAccountAPI()))
+    }
 
-    /// Used only by trusted app assembly after native account enrollment.
-    init(verifiedProduct: NativeProductComposition) { self.verifiedProduct = verifiedProduct }
+    /// Trusted assembly must inject native authority; never convert a web Cookie into a bearer.
+    init(verifiedProduct: NativeProductComposition, accountAPI: any NativeAccountAPI) {
+        self.verifiedProduct = verifiedProduct
+        _account = StateObject(wrappedValue: Self.makeAccount(accountAPI))
+    }
+
+    private static func makeAccount(_ api: any NativeAccountAPI) -> AccountPresentation {
+        AccountPresentation(coordinator: AccountCoordinator(
+            api: api, vault: KeychainVault(service: "top.qfremote.apple.p0.native-session.v1")
+        ))
+    }
 
     var body: some Scene {
         WindowGroup {

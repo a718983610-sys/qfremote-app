@@ -57,6 +57,11 @@ struct AppearancePanel: View {
             if let issue = appearance.iconIssue { Text(issue).foregroundStyle(.secondary) }
             Text("外观只在本机变化。自定义主题生成、上传、保存及同步均未接入。")
                 .font(.footnote)
+            Text("远程连接与权限").font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text("QFCore 候选按设备与会话核对授权。查看、操作与剪贴板权限分开。AI 桥接暂未开放。")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

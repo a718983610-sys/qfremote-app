@@ -60,7 +60,10 @@ if require_product_session:
     metadata.update(
         classification="UNSIGNED_PRODUCT_SESSION_BOUNDARY_CANDIDATE",
         sessionContract=p["QFRProductSessionContract"],
-        productGateway="NOT_IMPLEMENTED"
+        # Legacy conservative status is retained for prior receipt readers.
+        productGateway="NOT_IMPLEMENTED",
+        productGatewayEvidence="NOT_MEASURED_BY_ARCHIVE_CHECK",
+        nativeAuthorityEvidence="NOT_MEASURED_BY_ARCHIVE_CHECK"
     )
 for filename, data in (("producer-field-map.json", field_map), ("ipa-metadata.json", metadata)):
     with (output / filename).open("x", encoding="utf-8") as f:

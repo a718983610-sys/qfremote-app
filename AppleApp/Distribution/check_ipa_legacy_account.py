@@ -1,0 +1,38 @@
+"""Reject known retired web-account/engine markers in an Apple iPhoneOS archive."""
+import plistlib
+import re
+import sys
+from zipfile import ZipFile
+
+markers = ("qf-login", "x-qf-login-result", "/console-engine", "control.ashx", "meshcentral")
+marker_bytes = {mark: tuple(mark.encode(codec) for codec in ("ascii", "utf-16le", "utf-16be"))
+                for mark in markers}
+with ZipFile(sys.argv[1]) as z:
+    entries = z.infolist()
+    names = {e.filename for e in entries}
+    if (len(names) != len(entries) or any(e.file_size > 128 * 1024 * 1024 for e in entries)
+            or sum(e.file_size for e in entries) > 384 * 1024 * 1024 or z.testzip() is not None):
+        sys.exit("Unexpected IPA archive members or CRC")
+    plists = [n for n in names if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n)]
+    if len(plists) != 1:
+        sys.exit("Expected one iPhoneOS application")
+    main = plists[0]
+    p = plistlib.loads(z.read(main))
+    exe = p.get("CFBundleExecutable")
+    if not isinstance(exe, str) or "/" in exe or p.get("QFRProductSessionContract") != "qfr.product-session.v1":
+        sys.exit("Expected an explicitly assembled QFCore application")
+    executable = main.rsplit("/", 1)[0]+"/"+exe
+    if executable not in names or "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
+        sys.exit("Invalid Apple device app payload")
+    hits = []
+    for n in sorted(names):
+        if not n.startswith("Payload/") or n.endswith("/"):
+            continue
+        data = z.read(n).lower()
+        found = [mark for mark, encodings in marker_bytes.items()
+                 if mark in n.lower() or any(encoded in data for encoded in encodings)]
+        if found:
+            hits.append(f"{n}: {', '.join(found)}")
+if hits:
+    sys.exit("Known legacy Apple account/engine markers remain:\n"+"\n".join(hits))
+print("No configured legacy Apple login/engine markers in device IPA payload; this is not native login verification.")

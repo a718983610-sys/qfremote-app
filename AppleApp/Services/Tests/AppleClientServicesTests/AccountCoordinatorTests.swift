@@ -115,3 +115,30 @@ final class AccountCoordinatorTests: XCTestCase {
     }
 
 }
+
+extension AccountCoordinatorTests {
+    @MainActor
+    func testWithoutNativeAuthorityDoesNotRestoreAnOldLocalCredential() async throws {
+        let vault = MemoryVault()
+        vault.saved = ShortCredential(bearer: "fixture-only", expiresAt: Date().addingTimeInterval(75),
+                                      deviceID: "old-fixture-device")
+        // A blocked storage read would produce a different error if revalidation consulted the vault.
+        vault.failRead = true
+        let coordinator = AccountCoordinator(api: UnconfiguredNativeAccountAPI(), vault: vault)
+        XCTAssertFalse(coordinator.canAuthenticate)
+        do {
+            try await coordinator.revalidate()
+            XCTFail("unconfigured entry must not restore a session")
+        } catch {
+            XCTAssertEqual(error as? ClientServiceError, .unavailable)
+        }
+        do {
+            try await coordinator.signIn(username: "fixture", password: "fixture-only")
+            XCTFail("unconfigured entry must not accept a password")
+        } catch {
+            XCTAssertEqual(error as? ClientServiceError, .unavailable)
+        }
+        XCTAssertNil(coordinator.account)
+        XCTAssertEqual(vault.saved?.deviceID, "old-fixture-device")
+    }
+}

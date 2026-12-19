@@ -463,6 +463,7 @@ extension EnvironmentValues {
 }
 
 @MainActor private struct NativeReadOnlyPanel: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scene
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
@@ -472,12 +473,12 @@ extension EnvironmentValues {
     }
 
     var body: some View {
-        VStack(alignment:.leading,spacing:12) {
-            Text("远程查看（只读）").font(.headline).accessibilityAddTraits(.isHeader)
+        VStack(alignment:.leading,spacing:14) {
+            Text("远程查看（只读）").font(.system(.title3, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
             if !model.configured {
-                Text("原生只读服务尚未接入，不会改用旧连接。").font(.footnote)
+                Text("QFCore 原生查看服务尚未接入。不会改用旧连接，AI 桥接尚未开放。").font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
             } else {
-                Text(model.message).font(.footnote)
+                Text(model.message).font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
                 if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
                     if let gate = model.control {
                         NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
@@ -491,12 +492,23 @@ extension EnvironmentValues {
                 if model.busy || model.picture != nil {
                     Button("停止查看", role:.cancel) { model.stop() }.frame(minHeight:44)
                 } else {
-                    Button("刷新已验证设备") { model.refreshDevices() }.frame(minHeight:44)
+                    Button("刷新已验证设备") { model.refreshDevices() }
+                        .font(.subheadline.weight(.semibold))
+                        .tint(surface(.workAccent))
+                        .frame(minHeight:44)
                     ForEach(model.devices) { device in
                         Button("查看 "+device.label) { model.pick(device) }.frame(minHeight:44)
                     }
                 }
             }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(surface(.calmSurface), in: RoundedRectangle(cornerRadius: CGFloat(QFDesignTokens.calmCardRadius)))
+        .overlay {
+            RoundedRectangle(cornerRadius: CGFloat(QFDesignTokens.calmCardRadius))
+                .strokeBorder(surface(.calmLine), lineWidth: 1)
+                .allowsHitTesting(false)
         }
         .onAppear { if scene == .active { model.enterForeground() } }
         .onChange(of:scene) { next in
@@ -506,6 +518,14 @@ extension EnvironmentValues {
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }
     }
+
+    private func surface(_ key: QFDesignTokens.ColorKey) -> Color {
+        let rgb = QFDesignTokens.rgb(key, dark: colorScheme == .dark)
+        return Color(red: Double((rgb >> 16) & 255) / 255,
+                     green: Double((rgb >> 8) & 255) / 255,
+                     blue: Double(rgb & 255) / 255)
+    }
+
 }
 
 @MainActor private struct NativeReadOnlyImage: UIViewRepresentable {
@@ -621,7 +641,7 @@ private struct NativeTouchScopePresentation: Equatable {
             NativeReadOnlyImage(picture:picture, presented:presented, touch:send)
                 .frame(minHeight:160).accessibilityLabel("远程电脑画面")
             if scopes.key && gate.permits(.key) {
-                Button("手动键盘") { if refreshTypingPermission() { keyboard = true } }
+                Button { if refreshTypingPermission() { keyboard = true } } label: { actionLabel("手动键盘") }
                 TextField("输入要发往电脑的文字", text:$text)
                     .focused($keyboard)
                     .autocorrectionDisabled()
@@ -632,12 +652,12 @@ private struct NativeTouchScopePresentation: Equatable {
                         if !value.isEmpty { send(.key,.init(text:value)) }
                     }
             }
-            if scopes.copy && gate.permits(.copy) { Button("从电脑复制") { send(.copy,.init()) } }
+            if scopes.copy && gate.permits(.copy) { Button { send(.copy,.init()) } label: { actionLabel("从电脑复制") } }
             if scopes.paste && gate.permits(.paste) {
-                Button("粘贴到电脑") {
+                Button {
                     guard task == nil, gate.permits(.paste), let value = UIPasteboard.general.string else { return }
                     send(.paste,.init(text:value))
-                }
+                } label: { actionLabel("粘贴到电脑") }
                 .disabled(task != nil)
             }
             Text(status).font(.caption)
@@ -651,6 +671,11 @@ private struct NativeTouchScopePresentation: Equatable {
             keyboard = false; text = ""
             timeoutTask?.cancel(); task?.cancel()
         }
+    }
+
+    private func actionLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title).frame(minWidth:44,minHeight:44,alignment:.leading)
+            .contentShape(Rectangle())
     }
 
     @discardableResult
