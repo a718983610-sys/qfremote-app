@@ -27,7 +27,7 @@ function createSignedWebStandalone(configuration) {
     if(!signed) return refuse();
     return createStandalone({
       tls:{key:tls.key,cert:tls.cert,minVersion:'TLSv1.2'},
-      web:{readSessionByHash,options:{origin,pins:signed.pins,
+      web:{readSessionByHash,options:{origin,signinStatus:true,pins:signed.pins,
         ports:Object.freeze({...signed.ports,fetchSelected})}}
     });
   } catch {

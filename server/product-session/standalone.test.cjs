@@ -32,6 +32,7 @@ test('clean packaged entrypoint binds loopback, distinguishes ready, never falls
     ['/license/api/login','POST',404,'NOT_FOUND'],
     ['/api/qfr-feedback/v1','POST',503,'FEEDBACK_NOT_CONFIGURED'],
     ['/license/api/qfcore/directory','GET',503,'QFCORE_UNAVAILABLE'],
+    ['/license/api/qfcore/signin-status','POST',503,'QFCORE_UNAVAILABLE'],
     ['/license/api/qfcore/native/v1','POST',503,'NATIVE_AUTHORITY_UNAVAILABLE'],
     ['/license/api/qfcore/native/other','POST',404,'NOT_FOUND'],
     ['/admin','GET',404,'NOT_FOUND'],

@@ -56,14 +56,15 @@ function map(db,e) {
   one(db,'INSERT INTO subjects VALUES(?,?,?)',e.ledger_subject,id,e.review_sha256);
   return {account_id:id,mapping_revision:revision};
 }
-function checkExistingSession(readSessionByHash,h,labelHash,expiry) {
+function checkExistingSession(readSessionByHash,h,labelHash,expiry,principal) {
   const s=sync(readSessionByHash(h));
   requireTrue(s && typeof s.user==='string' && s.user.length>0 && s.user.length<=128 && sha(s.user)===labelHash);
   requireTrue(s.exp===expiry && expiry>Date.now() && Math.floor(expiry/1000)>now());
+  if (s.principal !== undefined) requireTrue(s.principal===principal);
 }
 function recordLogin(db,a,e,readSessionByHash) {
   requireTrue(a.principal===e.principal_sha256 && a.mapping_revision===e.mapping_revision);
-  checkExistingSession(readSessionByHash,e.session_hash,e.subject_sha256,e.http_expires_at_ms);
+  checkExistingSession(readSessionByHash,e.session_hash,e.subject_sha256,e.http_expires_at_ms,a.principal);
   const id=makeId('qfl_'),generation=a.login_counter+1;
   positive(generation);
   one(db,'INSERT INTO logins VALUES(?,?,?,?,?,?,?,?,1)',id,e.session_hash,e.subject_sha256,
@@ -76,7 +77,7 @@ function liveLogin(db,h,readSessionByHash,channel) {
   requireTrue(l && l.channel===channel);
   const a=account(db,l.account_id);
   requireTrue(l.mapping_revision===a.mapping_revision);
-  checkExistingSession(readSessionByHash,h,l.subject_hash,l.http_expires_at_ms);
+  checkExistingSession(readSessionByHash,h,l.subject_hash,l.http_expires_at_ms,a.principal);
   return {a,l};
 }
 function readMeta(a,license,pins) {

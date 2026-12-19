@@ -39,7 +39,7 @@
   "empty.local": "Local ID",
   "empty.noLocal": "— (local ID unavailable)",
   "empty.license": "License",
-  "empty.deviceNote": "Devices assigned by the site owner or shared by friends appear here after the host is installed and online.",
+  "empty.deviceNote": "Only devices available to this account are shown. If your host is missing, check its version, signed-in account, and enrollment status.",
   "empty.buy": "Buy a key",
   "empty.reload": "Reload",
   "menu.open": "Open main menu"

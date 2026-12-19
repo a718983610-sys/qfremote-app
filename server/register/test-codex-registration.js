@@ -5,7 +5,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { serviceFixture } = require('../../tests/service-fixture.cjs');
 const valid = { username: 'Alice001', password: 'fixture-password-123', password2: 'fixture-password-123' };
-const fixture = (t, opts) => serviceFixture(t, 'server/register/server.js', 'QFREG_CONFIG', opts);
+async function fixture(t,opts) {
+  const f=await serviceFixture(t,'server/register/server.js','QFREG_CONFIG',{...opts,registrationExcludedIPs:'93.184.216.90'});
+  return {...f, request:(route,options={})=>f.request(route,{
+    ...options,headers:{'cf-connecting-ip':'93.184.216.34',...options.headers}
+  })};
+}
+test('unverified origin does not create account, IP quota, device-window or log', async t=>{
+  const f=await serviceFixture(t,'server/register/server.js','QFREG_CONFIG',{registrationExcludedIPs:'93.184.216.90'});
+  const r=await f.request('/api/register',{method:'POST',body:valid});
+  assert.equal(r.status,503);assert.equal(r.json.code,'REGISTER_ORIGIN_UNVERIFIED');
+  assert.equal(f.commands.length,0);assert.equal(fs.existsSync(path.join(f.dir,'state.json')),false);
+});
 test('registration keeps normalized account pending when license receipt is unavailable, without auditing password', async t => {
   const f = await fixture(t);
   const r = await f.request('/api/register', { method: 'POST', body: valid });

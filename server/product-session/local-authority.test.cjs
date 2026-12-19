@@ -571,3 +571,43 @@ test('verified login refuses missing live session and refuses stale mapping afte
   refused(f.instance.apply(f.envelope(input)));
   assert.equal(f.apply({...input,mapping_revision:r.mapping_revision}).account_id,a.account_id);
 });
+
+test('private verified Web bootstrap records a fresh pinned login without registering a device',t=>{
+  const {createLoginAttestationIssuer}=require('./login-attestation-issuer.cjs');
+  const {openVerifiedWebLoginAuthority}=require('./pilot-onboarding.cjs');
+  const f=setup(t);
+  const root=path.join(f.root,'verified'); fs.mkdirSync(root,{mode:0o700});
+  const issuer='independent-signin', kp=generateKeyPairSync('ed25519');
+  const subject=nonce(), principal=digest('qfr.product-subject/1\n'+issuer+'\n'+subject);
+  const account=f.mapping({principal_sha256:principal,origin:'verified_registration'});
+  let row=null, readCount=0;
+  const attest=createLoginAttestationIssuer({...base,issuer,publicKey:kp.publicKey,
+    readAuthenticatedSession:h=>{readCount++;return row?.session_hash===h?row:null;},
+    signAttestation:bytes=>sign(null,bytes,kp.privateKey)});
+  const signIn={issuer,key:kp.publicKey,readCurrent:attest};
+  const authority={...f.cfg,root};
+  const setupInput={authority,signIn,approvalSha256:nonce()};
+  const service=openVerifiedWebLoginAuthority(setupInput,{bootstrap:true});
+  assert.ok(service);t.after(()=>service.close());
+  const map=service.apply(f.envelope(account));assert.equal(map.ok,true);
+  const sess=f.login(account,map.value);
+  const {account_id,...unsigned}=sess.e;
+  const verified={...unsigned,action:'verified_login'};
+  refused(service.apply(f.envelope(sess.e)));
+  refused(service.apply(f.envelope(verified)));
+  row={session_hash:sess.h,channel:'web',subject_id:subject,user:loginName,
+    http_expires_at_ms:sess.e.http_expires_at_ms,authenticated_at_unix:now(),status:'active',revision:1};
+  const recorded=service.apply(f.envelope(verified));assert.equal(recorded.ok,true);
+  assert.equal(recorded.value.account_id,map.value.account_id);
+  refused(service.apply(f.envelope(f.bind({...sess,m:account,a:map.value,session:recorded.value}))));
+  assert.equal(service.publish(sess.h).ok,true);
+  const ports=createSignedAuthorityPorts(service.verifierConfig).ports;
+  const signedIn=ports.resolveVerifiedLogin(sess.ref,now());
+  assert.deepEqual(ports.readBindingPage(signedIn.loginHandle,null,32).ids,[]);
+  row={...row,subject_id:nonce(),revision:2}; // same label and HTTP cookie are insufficient
+  assert.equal(ports.resolveVerifiedLogin(sess.ref,now()),null);
+  assert.equal(service.publish(sess.h).ok,false);
+  assert.ok(readCount>=6);
+  assert.equal(openLocalAuthority(authority),null);
+  assert.equal(openVerifiedWebLoginAuthority({...setupInput,approvalSha256:nonce()}),null);
+});

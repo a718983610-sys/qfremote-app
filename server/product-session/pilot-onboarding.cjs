@@ -190,4 +190,44 @@ function openPilotOnboarding(config,{bootstrap=false}={}){
       verifierConfig:authority.verifierConfig,readRevocations:authority.readRevocations,close:authority.close});
   }catch{authority?.close();return null;}
 }
-module.exports={openPilotOnboarding,createLoginAttestationVerifier};
+// Private isolated Web sign-in intake. Trust the existing authenticated session
+// and a different, pinned login producer jointly. There is no raw password,
+// account auto-mapping, device enrollment, legacy login, or public route here.
+function openVerifiedWebLoginAuthority(config,{bootstrap=false}={}) {
+  let authority;
+  try {
+    const input=fields(config,['authority','signIn','approvalSha256']);
+    checkHash(input.approvalSha256);
+    const cfg={...input.authority,keyByRole:Object.freeze({...input.authority.keyByRole})};
+    const wire=makeWire(cfg);
+    const source=fields(input.signIn,['issuer','key','readCurrent']);
+    const pin=keyPin(source.key);
+    requireTrue(wire.channel==='web'&&Object.values(cfg.keyByRole).every(k=>keyPin(k)!==pin));
+    const check=createLoginAttestationVerifier({issuer:source.issuer,deployment:cfg.deployment,
+      channel:'web',key:source.key,readSession:cfg.readSessionByHash,readCurrent:source.readCurrent});
+    requireTrue(check);
+    const storeFence=sha(canon({lane:'verified-web-login',approval:input.approvalSha256,
+      issuer:source.issuer,public_key_sha256:pin}));
+    authority=openLocalAuthority({...cfg,readSessionByHash:h=>check(h)},{bootstrap,storeFence});
+    requireTrue(authority);
+    function apply(data) {
+      return protect(()=>{
+        const bytes=digestBuffers(data,8192), {e}=wire.decode(bytes);
+        if(e.action==='verified_login') {
+          const current=check(e.session_hash,true);
+          requireTrue(current&&e.principal_sha256===current.principal&&
+            e.subject_sha256===sha(current.user)&&e.http_expires_at_ms===current.exp);
+        } else {
+          requireTrue(['map','logout','retire'].includes(e.action));
+        }
+        const result=authority.apply(bytes);
+        requireTrue(result.ok);
+        return result;
+      });
+    }
+    return Object.freeze({apply,publish:authority.publish,refresh:authority.refresh,
+      verifierConfig:authority.verifierConfig,close:authority.close});
+  } catch {authority?.close();return null;}
+}
+
+module.exports={openPilotOnboarding,createLoginAttestationVerifier,openVerifiedWebLoginAuthority};

@@ -39,6 +39,7 @@ const path = require('path');
 const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
+const {edgeRegistrationIP,registrationExclusions}=require('../registration-ip.cjs');
 
 /* ===== 许可注册门（阶段 C-2）：经内网接口问扩展服务（唯一写者），本服务不直写许可状态 ===== */
 const LIC_SECRET_FILE = process.env.QFLIC_SECRET_FILE || '/opt/qfremote-license/internal.secret';
@@ -177,6 +178,9 @@ async function retryProvisioningPending(state, sendFn, now, username) {
 function main() {
   const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
   const PAGE = fs.readFileSync(path.join(__dirname, 'register.html'), 'utf8');
+  const bind = cfg.bind || '127.0.0.1';
+  if (bind !== '127.0.0.1' && bind !== '::1') throw Error('REGISTER_REQUIRES_LOCAL_EDGE');
+  const excludedIPs=registrationExclusions(process.env.QFR_REGISTRATION_EXCLUDED_IPS);
   const stateFile = cfg.stateFile, logFile = cfg.logFile, accountsFile = cfg.accountsFile;
 
   let state = { devices: {}, ipWindows: {} };
@@ -222,14 +226,6 @@ function main() {
     });
   }
 
-  function clientIp(req) {
-    // 只认本机回环来的 X-Forwarded-For（将来若挂反代在本机），其余一律用连接地址
-    const remote = req.socket.remoteAddress || '';
-    if ((remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1') && req.headers['x-forwarded-for']) {
-      return String(req.headers['x-forwarded-for']).split(',')[0].trim();
-    }
-    return remote.replace(/^::ffff:/, '');
-  }
   function parseCookies(req) {
     const out = {};
     String(req.headers.cookie || '').split(';').forEach(p => {
@@ -246,7 +242,11 @@ function main() {
 
   async function handleRegister(req, res) {
     const now = Date.now();
-    const ip = clientIp(req);
+    const ip = edgeRegistrationIP(req,excludedIPs);
+    if (!ip) {
+      req.resume();
+      return sendJson(res,503,{ok:false,code:'REGISTER_ORIGIN_UNVERIFIED',msg:'暂时无法核验注册请求来源，请稍后重试。'});
+    }
     const cookies = parseCookies(req);
     const did = cookies.qfr_did || '';
     const dkey = deviceKeyOf(ip, did);
@@ -295,6 +295,7 @@ function main() {
     const licDeviceHash = crypto.createHash('sha256').update('did:' + (did || '')).digest('hex');
     const regChk = await licInternal('/internal/license/register-check', { deviceHash: did ? licDeviceHash : '', ip });
     if (regChk && regChk.ok && regChk.allow === false) {
+      if (regChk.reason==='origin-unverified') return sendJson(res,503,{ok:false,code:'REGISTER_ORIGIN_UNVERIFIED',msg:'暂时无法核验注册请求来源，请稍后重试。'});
       log({ ev: 'reg-ledger-reject', dev: devTag, ip, reason: regChk.reason || '' });
       return sendJson(res, 200, { ok: false, msg: L6_MSG });
     }
@@ -438,8 +439,8 @@ function main() {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('not found');
   });
-  server.listen(cfg.port || 8444, cfg.bind || '0.0.0.0', () => {
-    console.log('qfremote-register listening on ' + (cfg.bind || '0.0.0.0') + ':' + (cfg.port || 8444));
+  server.listen(cfg.port || 8444, bind, () => {
+    console.log('qfremote-register listening on ' + bind + ':' + (cfg.port || 8444));
   });
 }
 

@@ -692,7 +692,7 @@ const QF_I18N_ZH = {
   'empty.local': '本机 ID',
   'empty.noLocal': '—（无本机标识接口）',
   'empty.license': '许可',
-  'empty.deviceNote': '设备由站长分配或好友共享；被控端安装并上线后会出现在这里。',
+  'empty.deviceNote': '仅显示当前账号可用的设备。若自己的被控端未显示，请检查版本、登录账号和设备登记状态。',
   'empty.buy': '购买密钥',
   'empty.reload': '重新加载',
   'menu.open': '打开主菜单',

@@ -501,12 +501,25 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.addEventListener('click',()=>closeView('画面已关闭。','The view is closed.'));
   releaseProductDirectory = abandon;
 
-  function paintPage(page) {
+  function paintPage(page, after) {
     clearRows();
     cursor = page.nextAfter;
     next.hidden = cursor === null;
     if (!page.devices.length) {
+      if (after !== null) {
+        message('后面没有更多设备。点“刷新目录”回到第一页。', 'No more devices. Refresh the directory to return to the first page.');
+        return;
+      }
       message('当前没有可展示的已授权设备。', 'There are no authorized devices to display.');
+      const help = node('div', 'mt-10');
+      help.id = 'qfProductEnrollmentHelp';
+      help.append(
+        node('h2', 'subh', words('在要被控的电脑上完成登记', 'Enroll from the computer you want to access')),
+        node('p', 'psub', words(
+          '本机登记暂未在这版开放。这页不会自动绑定设备，也不会接管旧版设备。已经完成登记的设备，可点“刷新目录”重新核对。',
+          'Local enrollment is not available in this build. This page does not enroll devices or take over older installations. If a device is already enrolled, refresh the directory to check again.'))
+      );
+      list.append(help);
       return;
     }
     message('已核对本页设备。会话需另行核对，当前未连接。', 'This page is verified. No remote session is connected.');
@@ -524,9 +537,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const check=button(textView,'btn sm ghost task-action--primary');
       check.setAttribute('aria-label',textView+': '+d.name+' · '+d.id);
       check.addEventListener('click',()=>QF_VIEW_ON?startView(d.id,null,check):start('session',d.id,check));
-      ops.append(check);
+      const guideLabel = words('下载设备说明', 'Download device guide');
+      const guide = button(guideLabel,'btn sm ghost task-action--outline');
+      guide.setAttribute('aria-label',guideLabel+words('：', ': ')+d.name);
+      guide.addEventListener('click',()=>{
+        if (!expired && alive() && devices.get(d.id) === d && guide.isConnected && !guide.disabled) {
+          downloadApiManual(d.id);
+        }
+      });
+      ops.append(check, guide);
       row.append(text, pill, ops);
-      buttons.push(check);
+      buttons.push(check, guide);
       list.append(row);
     }
   }
@@ -543,7 +564,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       expireDirectory('登录状态已失效，请先重新检查登录。', 'Sign-in expired. Check sign-in before opening the directory.');
       return;
     }
-    if (result.kind === 'page') paintPage(result.page);
+    if (result.kind === 'page') paintPage(result.page, op.selector);
     else if (result.kind === 'session-unready') {
       message('远程会话服务暂未就绪。没有建立连接，也未切换到旧通道。',
         'The remote session service is not ready. No connection or legacy fallback was made.');
@@ -564,7 +585,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     stopRequest();
     if (kind === 'directory') clearRows();
     if (navigator.onLine === false) { openFresh(); return; }
-    const op = { kind, ctrl: new AbortController(), timer: null, trigger,
+    const op = { kind, selector, ctrl: new AbortController(), timer: null, trigger,
       restoreFocus: !!trigger && document.activeElement === trigger };
     active = op;
     setBusy(true);
@@ -7386,26 +7407,15 @@ Views.points = async function (view) {
 
 /* API 说明书下载（站长令 2026-11-18）：API 页+登录页入口，已提交的密钥订单确认完成后弹问。
    说明书供用户自己看或丢给可操作 AI 照着操作。 */
-const API_MANUAL_TEXT = [
-  '# QFRemote API 说明书', '',
-  '把本文件丢给可操作 AI，或自己照着调用。API 密钥即权限：持有密钥即可操作绑定设备，无需逐次确认。', '',
-  '## 密钥管理（登录态）',
-  '- GET /api/lea/v1/keys 列出密钥',
-  '- POST /api/lea/v1/keys 生成密钥（须账号密码二次确认，明文只显示一次）',
-  '- POST /api/lea/v1/keys/{key_id}/revoke 吊销单把',
-  '- POST /api/lea/v1/keys/revoke-all 吊销全部', '',
-  '## 设备与会话',
-  '- GET /api/device/presence 设备在线状态',
-  '- POST /api/device/resolve 解析设备',
-  '- 桥接会话：开会话后经快照/鼠标/键盘逐键操作（文本直输关闭）', '',
-  '## 安全',
-  '- 密钥泄露立即吊销；吊销后调用一律拒绝。',
-  '- 不要把密钥发到公开渠道。'
-].join('\n');
-function downloadApiManual() {
-  const blob = new Blob([API_MANUAL_TEXT], { type: 'text/markdown;charset=utf-8' });
+const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（预览）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 正式开放后的使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。查看权限不等于控制权限。3.0 正式 AI 桥接尚未开放，当前没有可用的正式密钥，不使用旧接口或替代凭据。\n";
+function downloadApiManual(deviceId = null) {
+  if (deviceId !== null && !qfProductId(deviceId)) return;
+  const deviceNote = deviceId === null ? '' :
+    '\n## 本设备的目录标识\n设备 ID：`'+deviceId+'`\n此说明从当前账号已核对的设备目录生成，不含密钥。ID 仅用于核对设备，不代表在线或有控制权。3.0 正式桥接尚未开放。\n';
+  const blob = new Blob([API_MANUAL_TEXT, deviceNote], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'QFRemote-API说明书.md';
+  a.href = URL.createObjectURL(blob);
+  a.download = deviceId === null ? 'QFRemote-API说明书.md' : 'QFRemote-设备接入说明.md';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -7416,7 +7426,6 @@ function bindApiManualLinks(root) {
   });
 }
 
-let _akPendingPlain = '';
 // The LEA list is a read receipt. A missing list or ownership mismatch
 // does not establish an empty inventory or authorize displaying another account.
 function ownedApiKeyList(response, owner) {
@@ -7441,13 +7450,35 @@ Views.apikeys = async function (view) {
   const owner = S.user, generation = S.sessGen;
   const prior = $('#akBody', view);
   const returnFocus = prior?.contains(document.activeElement);
+  if (QF_VIEW_ON) {
+    view.innerHTML = `<h1 class="pt">API 密钥</h1>
+      <p class="psub">了解如何让可信的外部 AI 智能助手使用已授权的设备。</p>
+      <section class="card" aria-labelledby="qfr-api-preview-title">
+        <h2 class="subh" id="qfr-api-preview-title">接入步骤</h2>
+        <ol style="padding-inline-start:1.25em">
+          <li><strong>下载、登录并绑定本机</strong><p class="text-sub">在要被控的电脑下载安装并登录，在本机确认登记。设备出现在「我的设备」后再继续。自动绑定还未接通。</p></li>
+          <li><strong>生成 API 密钥</strong><p class="text-sub">开放后选择已登记的设备和允许的操作，自行生成；不用时在本页撤销。</p></li>
+          <li><strong>把说明书交给可信的 AI</strong><p class="text-sub">说明书不含密钥。它帮助 AI 识别授权设备、连接范围和失败提示；密钥另填在可信工具的凭据设置，不发到对话里。</p></li>
+        </ol>
+        <p class="text-sub">准备接入时要一并提供对应设备的说明书。设备 ID 可在<a href="#devices">我的设备</a>选择“下载设备说明”核对；密钥单独保管，不写入说明书。</p>
+        <p id="qfr-api-preview-status" role="status"><strong>3.0 API 桥接尚未开放</strong>。本版只能下载预览说明书，不能生成密钥。</p>
+        <div class="flex-row mt-10" id="qfr-api-preview-actions">
+          <button type="button" class="btn" style="min-height:44px;opacity:.55;cursor:not-allowed" disabled aria-describedby="qfr-api-preview-status">生成 API 密钥</button>
+          <button type="button" class="btn ghost task-action--outline" style="min-height:44px" data-api-manual>下载 API 说明书</button>
+        </div>
+      </section>`;
+    bindApiManualLinks(view);
+    if (returnFocus) view.querySelector('[data-api-manual]').focus({preventScroll:true});
+    return;
+  }
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
     <p class="m-6-0-10">${API_MANUAL_LINK}</p><div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="正在读取 API 密钥" tabindex="-1"></div></div></div>`;
   const box = $('#akBody', view);
   const loading = $('[role="status"]', box);
   if (returnFocus) loading.focus({preventScroll:true});
-  const current = () => box.isConnected && S.sessGen === generation && S.user === owner;
+  const current = () => box.isConnected && S.auth === 'in' && S.sessGen === generation && S.user === owner;
   bindApiManualLinks(view);
+  const mutationConfirmed = r => r?.status === 200 && r.ok === true && r.json?.ok === true;
   const r = await api('/api/lea/v1/keys');
   if (!current()) return;
   const restore = document.activeElement === loading;
@@ -7496,7 +7527,7 @@ Views.apikeys = async function (view) {
         const keyScope = b.getAttribute('data-scope') || '';
         const gen0 = S.sessGen; // 扫表 S13：确认框等待期间换账号，旧账号的密钥吊销不得发到新账号头上
         confirmModal('撤销密钥', '确定吊销该密钥吗？吊销后它立即失效，可操作 AI 再用它调用会被拒绝。', '撤销', () => onceFlight('api-revoke:' + keyId, async () => {
-          if (gen0 !== S.sessGen) return;
+          if (gen0 !== S.sessGen || !current()) return;
           // C1：自助链接的 Key 走无密码吊销接口（控制台会话即够）；
           // 控制台生成的 Key 仍须密码二次确认（T30 不动）。
           let rr;
@@ -7505,10 +7536,11 @@ Views.apikeys = async function (view) {
           } else {
             const pw = pwEl ? pwEl.value : '';
             if (!pw) { toast('撤销密钥须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
+            pwEl.value = '';
             rr = await api('/api/lea/v1/keys/' + encodeURIComponent(keyId) + '/revoke', { method: 'POST', json: { password: pw } });
           }
-          if (gen0 !== S.sessGen) return;
-          if (rr.json && rr.json.ok) {
+          if (gen0 !== S.sessGen || !current()) return;
+          if (mutationConfirmed(rr)) {
             // C1：吊销的是本机自助 Key 时，清本机凭据（USH 内 DPAPI 文件），
             // 否则本机仍拿着一把已吊销的 Key（下次链接会先清掉，但立即清更干净）。
             if (isSelfBind && window.qfLea && keyScope) {
@@ -7545,21 +7577,27 @@ Views.apikeys = async function (view) {
     bindRevoke(listEl);
   };
   bindRevoke(box);
-  if (_akPendingPlain && newEl && !newEl.innerHTML) { newEl.innerHTML = `<div class="note warn" style="margin:0">上次生成的密钥明文（只显示一次）：</div><input type="text" readonly value="${esc(_akPendingPlain)}" style="width:100%;height:38px;margin-top:8px;border:1px solid var(--btn-line);border-radius:10px;padding:0 12px;font-size:16px">`; }
   if (genBtn) genBtn.onclick = async () => {
     const pw = pwEl ? pwEl.value : '';
     if (!pw) { toast('请先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
     genBtn.disabled = true; genBtn.textContent = '生成中…';
+    pwEl.value = '';
+    newEl.replaceChildren();
     const rr = await api('/api/lea/v1/keys', { method: 'POST', json: { password: pw } });
+    if (!current()) return;
     genBtn.disabled = false; genBtn.textContent = '生成 API 密钥';
-    if (pwEl) pwEl.value = '';
-    if (rr.json && rr.json.ok && rr.json.key) {
-      const plain = rr.json.key; _akPendingPlain = plain;
-      newEl.innerHTML = `<div class="note warn m-0">请立即复制保存：关闭后不再明文展示。</div>
-        <div class="flex-row mt-8"><input class="mini-input2-sm" id="ak-plain" type="text" readonly value="${esc(plain)}"><button class="btn sm" id="ak-copy">复制</button></div>`;
+    const record = rr?.json?.record;
+    if (mutationConfirmed(rr) && typeof rr.json.key === 'string' && rr.json.key.length > 0 &&
+        record?.account_id === owner && typeof record.device_scope === 'string' && record.device_scope) {
+      newEl.innerHTML = `<div class="note warn m-0">密钥仅在本次展示。只保存到可信凭据设置中。</div>
+        <div class="flex-row mt-8"><input aria-label="本次生成的密钥" class="mini-input2-sm" id="ak-plain" type="text" readonly value="${esc(rr.json.key)}"><button class="btn sm" id="ak-copy">复制</button><button class="btn sm ghost" id="ak-hide">隐藏密钥</button></div>`;
+      $('#ak-hide', box).onclick = () => { newEl.replaceChildren(); if (current()) genBtn.focus(); };
       const copyBtn = $('#ak-copy', box);
       if (copyBtn) copyBtn.onclick = async () => {
-        try { await navigator.clipboard.writeText(plain); toast('已复制。', 'ok'); }
+        if (!current()) return;
+        const value = $('#ak-plain', box)?.value;
+        if (!value) return;
+        try { await navigator.clipboard.writeText(value); if (current()) toast('已复制。', 'ok'); }
         catch (e) {
           const input = $('#ak-plain', box);
           if (input) { input.select(); try { if (document.execCommand('copy')) toast('已复制。', 'ok'); else toast('复制失败，请手动选中复制。', 'err'); } catch (e2) { toast('复制失败，请手动选中复制。', 'err'); } }
@@ -7570,20 +7608,21 @@ Views.apikeys = async function (view) {
       // 只刷新列表，不重建整页——明文只显示一次，不能被刷新冲掉。
       refreshList();
     } else if (outEl) {
-      outEl.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '生成失败，请稍后再试。'))}</div>`;
+      outEl.innerHTML = `<div class="note err m-0">${esc('未能确认生成结果，请先核对密钥列表，不要重复提交。')}</div>`;
     }
   };
   const allBtn = $('#ak-revoke-all', box);
   if (allBtn) allBtn.onclick = () => {
     const gen0 = S.sessGen; // 扫表 S13：同上，吊销全部是不可恢复操作，更不得错账号执行
     confirmModal('吊销全部密钥', '确定吊销该账号全部 API 密钥吗？全部密钥立即失效，可操作 AI 立即失权，不可恢复。', '吊销全部', () => onceFlight('api-revoke-all', async () => {
-      if (gen0 !== S.sessGen) return;
+      if (gen0 !== S.sessGen || !current()) return;
       const pw = pwEl ? pwEl.value : '';
       if (!pw) { toast('吊销全部须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
+      pwEl.value = '';
       const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: { password: pw } });
-      if (gen0 !== S.sessGen) return;
+      if (gen0 !== S.sessGen || !current()) return;
       const allOut = $('#ak-all-out', box);
-      if (rr.json && rr.json.ok) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），可操作 AI 立即失权。', 'ok'); Views.apikeys(view); }
+      if (mutationConfirmed(rr)) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），可操作 AI 立即失权。', 'ok'); Views.apikeys(view); }
       else if (allOut) allOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '吊销失败，请稍后再试。'))}</div>`;
     }));
   };
@@ -7593,11 +7632,11 @@ Views.apikeys = async function (view) {
   if (allSbBtn) allSbBtn.onclick = () => {
     const gen0 = S.sessGen;
     confirmModal('吊销自助链接密钥', '确定吊销该账号全部自助链接的 API 密钥吗？控制台手动生成的密钥不受影响。吊销后可操作 AI 立即失权，不可恢复。', '吊销', async () => {
-      if (gen0 !== S.sessGen) return;
+      if (gen0 !== S.sessGen || !current()) return;
       const rr = await api('/api/lea/v1/self-bind/revoke-all', { method: 'POST' });
-      if (gen0 !== S.sessGen) return;
+      if (gen0 !== S.sessGen || !current()) return;
       const allOut = $('#ak-all-out', box);
-      if (rr.json && rr.json.ok) {
+      if (mutationConfirmed(rr)) {
         if (window.qfLea) { try { await window.qfLea.clearCredential(); } catch (e) { /* best-effort */ } }
         toast('自助链接密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个）。', 'ok'); Views.apikeys(view);
       }

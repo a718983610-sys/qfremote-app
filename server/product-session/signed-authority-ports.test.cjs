@@ -233,7 +233,7 @@ test('existing gateway HTTP binds the signed authority read to the exact current
   const origin='https://portal.example.invalid';
   let realSession={user:'old-title-never-used-for-authorization',siteadmin:0,exp:f.context.expiresAtMs};
   let returned=0;
-  const gw=createProductGateway({origin,pins:f.auth.pins,
+  const gw=createProductGateway({origin,pins:f.auth.pins,signinStatus:true,
     verifyHttpsPeer:s=>peers.has(s),
     ports:{...f.auth.ports,async fetchSelected(h,scope){returned++;return {id:scope.device_id,name:'已核设备',
       platform:'windows',online:true,busy:false,capabilities:['ViewDesktop']};}}
@@ -249,11 +249,23 @@ test('existing gateway HTTP binds the signed authority read to the exact current
       res=>{let got='';res.on('data',c=>got+=c);res.on('end',()=>resolve([res.statusCode,JSON.parse(got)]));});
     req.on('error',reject);req.end(raw);
   });
+  assert.deepEqual(await post('signin-status',{}),[200,{ok:true,code:'SIGNED_IN_VERIFIED'}]);
+  assert.equal(returned,0,'identity readiness must not call the device provider');
+  const headBefore=f.committed.headCalls;
+  assert.deepEqual(await post('signin-status',{after:D}),[400,{ok:false,code:'BAD_REQUEST'}]);
+  assert.equal(f.committed.headCalls,headBefore);
+  f.committed.wrongDigest=true;
+  assert.deepEqual(await post('signin-status',{}),[503,{ok:false,code:'QFCORE_UNAVAILABLE'}]);
+  f.committed.wrongDigest=false;
   const [status,page]=await post('directory',{});assert.equal(status,200);
   assert.deepEqual(page.devices.map(d=>d.id),[D]);assert.equal(returned,1);
   assert.deepEqual(await post('session',{deviceId:D}),[503,{ok:false,code:'QFCORE_SESSION_UNAVAILABLE'}]);
   assert.equal(returned,1);
+  f.publish('page',null,{page_after:null,ids:[],has_more:false});
+  assert.deepEqual(await post('signin-status',{}),[200,{ok:true,code:'SIGNED_IN_VERIFIED'}]);
+  assert.equal(returned,1);
   realSession=null;
+  assert.deepEqual(await post('signin-status',{}),[401,{ok:false,code:'UNAUTHENTICATED'}]);
   assert.deepEqual(await post('directory',{}),[401,{ok:false,code:'UNAUTHENTICATED'}]);
   assert.equal(returned,1);
 });

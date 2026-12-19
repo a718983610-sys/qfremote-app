@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {publicRegistrationIP,registrationExclusions}=require('../registration-ip.cjs');
 
 const PLANS = {
   trial: { id: 'trial', name: 'QFRemote 试用套餐', price: 0, days: 3 },
@@ -125,6 +126,8 @@ function defaultState() {
 
 function createLicenseCore(opts) {
   const dir = (opts && opts.dir) || '/opt/qfremote-license';
+  const registrationExcluded=registrationExclusions(opts?.registrationServerIPs ?? process.env.QFR_REGISTRATION_EXCLUDED_IPS);
+  const registrationLedgerIP=ip=>publicRegistrationIP(ip,registrationExcluded);
   const stateFile = path.join(dir, 'state.json');
   const configFile = path.join(dir, 'config.json');
   const bansLog = path.join(dir, 'bans.jsonl');
@@ -1253,8 +1256,13 @@ function createLicenseCore(opts) {
 
   // ---------- 注册门 ----------
   function registerCheck(deviceHash, ip, now) {
+    if (registrationExcluded===null && ip) return {allow:false,reason:'origin-unverified'};
     if (deviceHash && state.regLedger.byDevice[deviceHash]) return { allow: false, reason: 'device' };
-    if (ip && state.regLedger.byIp[ip]) return { allow: false, reason: 'ip' };
+    const key=registrationLedgerIP(ip);
+    if (key && (Object.hasOwn(state.regLedger.byIp,key) ||
+        (key.includes(':') && Object.keys(state.regLedger.byIp).some(prior=>registrationLedgerIP(prior)===key)))) {
+      return { allow: false, reason: 'ip' };
+    }
     return { allow: true };
   }
   function registerSuccess(username, deviceHash, ip, now) {
@@ -1262,7 +1270,8 @@ function createLicenseCore(opts) {
     const snapshot = structuredClone(state);
     try {
       if (deviceHash) state.regLedger.byDevice[deviceHash] = { username, at: now };
-      if (ip) state.regLedger.byIp[ip] = { username, at: now };
+      const key=registrationLedgerIP(ip);
+      if (key) state.regLedger.byIp[key] = { username, at: now };
       ensureAccount(username, now, { fromRegister: true });
       // 定版（站长 17:01）：注册成功即自动发放试用密钥并入账——同 5×5 格式与
       // 全局唯一规则，来源「免费发放」，状态「已激活」，到期＝注册时刻＋72 小时，
@@ -1281,6 +1290,29 @@ function createLicenseCore(opts) {
       throw err;
     }
     return state.accounts[username];
+  }
+
+  // Trusted composition only. No public endpoint and no username-only deletion.
+  // The local authority confirms a disabled stable subject and attests exact row ownership.
+  function purgeRegistrationLedger({account,subject}={}) {
+    if (typeof opts?.verifyClosedRegistrationRows!=='function'||
+        typeof account!=='string'||typeof subject!=='string'||!account||!subject) return {ok:false,noEffect:true};
+    let approval;
+    try { approval=opts.verifyClosedRegistrationRows({account,subject}); }
+    catch { return {ok:false,noEffect:true}; }
+    if (approval?.account!==account||approval.subject!==subject||!Array.isArray(approval.rows)) return {ok:false,noEffect:true};
+    const buckets=['byDevice','byIp'];
+    const actual=buckets.flatMap(bucket=>Object.entries(state.regLedger[bucket])
+      .filter(([,row])=>row?.username===account).map(([key,row])=>({bucket,key,at:row.at})));
+    if (approval.rows.length!==actual.length||actual.some(r=>!Number.isSafeInteger(r.at)||
+        approval.rows.filter(x=>x&&x.bucket===r.bucket&&x.key===r.key&&x.at===r.at).length!==1)) return {ok:false,noEffect:true};
+    if(!actual.length)return {ok:true,removed:0};
+    const snapshot=structuredClone(state);
+    try {
+      for(const row of actual)delete state.regLedger[row.bucket][row.key];
+      save();
+    } catch (e) {state=snapshot;throw e;}
+    return {ok:true,removed:actual.length};
   }
 
   // ---------- Pro 权益（写入方：购买/积分兑换；到期自动降级） ----------
@@ -2185,7 +2217,7 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,

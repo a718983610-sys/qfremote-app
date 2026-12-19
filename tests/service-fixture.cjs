@@ -50,7 +50,7 @@ async function serviceFixture(t, relative, configEnv, options = {}) {
   const sandbox = {
     module, exports: module.exports, __dirname: path.dirname(filename), __filename: filename,
     Buffer, URL, URLSearchParams, Date, Promise, setImmediate, clearImmediate,
-    process: { env: { [configEnv]: path.join(dir, 'config.json'), QFLIC_SECRET_FILE: path.join(dir, 'absent-internal-token'), QFLIC_MIRROR_FILE: path.join(dir, 'mirror.json') }, pid: process.pid },
+    process: { env: { [configEnv]: path.join(dir, 'config.json'), QFLIC_SECRET_FILE: path.join(dir, 'absent-internal-token'), QFLIC_MIRROR_FILE: path.join(dir, 'mirror.json'), ...(options.registrationExcludedIPs ? {QFR_REGISTRATION_EXCLUDED_IPS: options.registrationExcludedIPs} : {}) }, pid: process.pid },
     console: { log: (...a) => logs.push(a.join(' ')), error: (...a) => logs.push(a.join(' ')) },
     setTimeout(fn, ms, ...a) { const id = setTimeout(fn, ms, ...a); timers.add(id); return id; },
     setInterval(fn, ms, ...a) { const id = setInterval(fn, ms, ...a); timers.add(id); return id; },

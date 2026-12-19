@@ -8,6 +8,7 @@ const { once } = require('node:events');
 const { createVerifiedAccountSource } = require('./authority-boundary.cjs');
 const SCHEMA = 'qfr.product-session.v1';
 const DIRECTORY = '/license/api/qfcore/directory';
+const SIGNIN_STATUS = '/license/api/qfcore/signin-status';
 const SESSION = '/license/api/qfcore/session';
 const VIEW = '/license/api/qfcore/view';
 const VIEW_MIME = 'application/vnd.qfr.view-rgba.v1';
@@ -107,7 +108,8 @@ async function readSelector(req, signal) {
   const body=Buffer.concat(chunks).toString('utf8');
   const match = /^[ \t\r\n]*\{[ \t\r\n]*(?:"(after|deviceId)"[ \t\r\n]*:[ \t\r\n]*"([A-Za-z0-9_.-]{1,96})"[ \t\r\n]*)?\}[ \t\r\n]*$/.exec(body);
   if (!match || (match[2] !== undefined && !validId(match[2])) ||
-      (req.url !== DIRECTORY ? match[1] !== 'deviceId' : match[1] === 'deviceId')) fail('invalid');
+      (req.url === SIGNIN_STATUS ? match[1] !== undefined :
+          req.url === DIRECTORY ? match[1] === 'deviceId' : match[1] !== 'deviceId')) fail('invalid');
   return match[2] ?? null;
 }
 
@@ -170,14 +172,14 @@ function createProductGateway(options, readSessionByHash) {
   let inFlight = 0;
   const viewing=new Set(), continuation=newContinuity();
 
-  function login(hash,now) {
+  function login(hash,now,unconfirmed='login') {
     const s = readSessionByHash(hash);
     if (!s || !label(s.user) || !positive(s.exp) || s.exp <= now*1000 || s.exp <= Date.now()) fail('login');
     const ref=Object.freeze({sessionHash:hash,subject:s.user,expiresAtMs:s.exp});
     // The ext session itself has no stable identity or login generation.
-    const user=project(p.resolveVerifiedLogin(ref,now),['loginHandle','account_id','login_id','login_generation'],'login');
+    const user=project(p.resolveVerifiedLogin(ref,now),['loginHandle','account_id','login_id','login_generation'],unconfirmed);
     if (!validId(user.account_id) || !validId(user.login_id) || !positive(user.login_generation) ||
-        !user.loginHandle || typeof user.loginHandle!=='object' || Array.isArray(user.loginHandle)) fail('login');
+        !user.loginHandle || typeof user.loginHandle!=='object' || Array.isArray(user.loginHandle)) fail(unconfirmed);
     return {...user,ref};
   }
 
@@ -367,7 +369,8 @@ function createProductGateway(options, readSessionByHash) {
     res.once('close',gone);
     let counted=false;
     try {
-      if(req.method!=='POST'||(req.url!==DIRECTORY && req.url!==SESSION && req.url!==VIEW)) fail('invalid');
+      const signInCheck = req.url===SIGNIN_STATUS && options.signinStatus===true;
+      if(req.method!=='POST'||(!signInCheck && req.url!==DIRECTORY && req.url!==SESSION && req.url!==VIEW)) fail('invalid');
       checkTransport(req,origin,host,verifyHttpsPeer);
       const hash=extSessionHash(req.headersDistinct);
       if(inFlight>=MAX_IN_FLIGHT) fail('unavailable');
@@ -379,6 +382,15 @@ function createProductGateway(options, readSessionByHash) {
       if(ph||rh){
         if(req.url!==VIEW||ph?.length!==1||!isPage(ph[0])||(rh&&(rh.length!==1||!isProof(rh[0]))))fail('invalid');
         resume={page:ph[0],proof:rh?.[0]};
+      }
+      if (signInCheck) {
+        // Confirm an already-authenticated stable subject, without creating a
+        // session, returning a user identifier, or asking for any device grant.
+        // The signed consumer checks its current head and durable checkpoint.
+        login(hash,p.clock(),'unavailable');
+        if (signal.aborted) fail('unavailable');
+        send(200,{ok:true,code:'SIGNED_IN_VERIFIED'});
+        return;
       }
       await query(hash,req.url,selector,signal,send,res,resume);
     } catch(e) {

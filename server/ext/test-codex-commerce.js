@@ -91,12 +91,12 @@ test('six rejected fake receipts freeze submission until Shanghai midnight', t =
 });
 test('registration records device and IP and opens exactly one software trial', t => {
   const { lic } = fixture(t);
-  lic.registerSuccess('alice001', 'fixture-device-hash', '192.0.2.1', T);
-  assert.equal(lic.registerCheck('fixture-device-hash', '192.0.2.2').allow, false);
-  assert.equal(lic.registerCheck('other-device', '192.0.2.1').allow, false);
+  lic.registerSuccess('alice001', 'fixture-device-hash', '93.184.216.34', T);
+  assert.equal(lic.registerCheck('fixture-device-hash', '93.184.216.35').allow, false);
+  assert.equal(lic.registerCheck('other-device', '93.184.216.34').allow, false);
   const v = lic.buildStatusView('alice001', T + 1);
   assert.ok(v.trialExpiresMs > T);
-  lic.registerSuccess('alice001', 'fixture-device-hash', '192.0.2.1', T + 1);
+  lic.registerSuccess('alice001', 'fixture-device-hash', '93.184.216.34', T + 1);
   assert.equal(lic.accountKeys('alice001').length, 1);
   assert.equal(lic.buildStatusView('alice001', T + 1).trialExpiresMs, v.trialExpiresMs);
 });

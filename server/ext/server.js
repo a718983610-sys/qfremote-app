@@ -2717,7 +2717,8 @@ async function dispatchExt(req, res, product, nativeProduct) {
       if (req.method === 'POST' && p === '/internal/license/register-success') {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        lic.registerSuccess(username, String(body.deviceHash || ''), String(body.ip || ''), now);
+        const registrationIP = lic.registrationLedgerIP(body.ip);
+        lic.registerSuccess(username, String(body.deviceHash || ''), registrationIP, now);
         // 注册时填邀请码：绑定失败不影响注册成功（补填窗内可再绑）
         let invite = null;
         if (growthLedger && body.inviteCode) {
@@ -2725,7 +2726,7 @@ async function dispatchExt(req, res, product, nativeProduct) {
             const reg = lic.state().regLedger || { byDevice: {}, byIp: {} };
             const codeRec = growthLedger._store().codes[String(body.inviteCode).trim().toUpperCase()];
             const inviter = codeRec ? (codeRec.official ? codeRec.beneficiary : codeRec.owner) : null;
-            const dh = String(body.deviceHash || ''), ip = String(body.ip || '');
+            const dh = String(body.deviceHash || ''), ip = registrationIP;
             invite = growthLedger.bindInvite({
               invitee: username, code: body.inviteCode, registeredAt: now,
               sameDeviceAsInviter: !!(inviter && dh && reg.byDevice[dh] && reg.byDevice[dh].username === inviter),

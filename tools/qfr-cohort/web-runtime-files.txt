@@ -19,7 +19,7 @@ favicon-6039b948.ico
 index.html
 locales/en.json
 locales/zh-CN.json
-qf-runtime-37d25f8c.js
+@qf-runtime.js
 @qf-schema.js
 @qf-tokens.css
 @qf-ui.js

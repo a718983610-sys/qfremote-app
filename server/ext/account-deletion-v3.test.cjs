@@ -1,0 +1,92 @@
+'use strict';
+const {test}=require('node:test');
+const a=require('node:assert/strict');
+const {createDeletionV3,DAY,STEPS}=require('./account-deletion-v3.cjs');
+function fixture(){
+ let now=1_800_000_000_000;
+ let saved=null, savesFail=false;
+ let owner='subject-A';
+ const touched=[];
+ const make=()=>createDeletionV3({
+   now:()=>now, read:()=>structuredClone(saved), write:(_account,before,value)=>{
+     if(savesFail) throw Error('fixture write failed');
+     a.deepEqual(saved,before);
+     saved=structuredClone(value);
+   },
+   verifyRequest:async()=>({subject:owner}),
+   currentSubject:async()=>owner,
+ });
+ const steps=Object.fromEntries(STEPS.map(id=>[id,async r=>{touched.push([id,r.subject]);return {ok:true};}]));
+ return {make, steps, touched, tick:ms=>{now+=ms}, other:s=>{owner=s}, lockWrites:()=>{savesFail=true}};
+}
+const input={account:'fixture-user',confirmText:'注销'};
+test('15 exact days and authenticated login strictly before the boundary cancels across restart',async()=>{
+ const f=fixture(); const c=f.make();
+ const r=await c.request(input);
+ a.equal(r.executeAfter-r.requestedAt,15*DAY);
+ f.tick(15*DAY-1);
+ a.equal(f.make().onVerifiedLogin('fixture-user','subject-A').status,'cancelled');
+ a.equal(f.make().status('fixture-user').status,'cancelled');
+ f.tick(1); a.equal((await f.make().runDue('fixture-user',f.steps)).status,'not_due');
+ a.deepEqual(f.touched,[]);
+});
+test('at exact boundary login does not cancel; every mandatory scope precedes final deletion',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.tick(15*DAY);
+ a.equal(c.onVerifiedLogin('fixture-user','subject-A').status,'too_late');
+ a.equal((await c.runDue('fixture-user',f.steps)).status,'executed');
+ a.deepEqual(f.touched.map(x=>x[0]),STEPS);
+ a.equal(STEPS.at(-1),'delete-account');
+ a.equal((await f.make().runDue('fixture-user',f.steps)).status,'not_due');
+});
+test('required scope missing means no partial side effects',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.tick(15*DAY);
+ delete f.steps['fingerprint-bindings'];
+ a.equal((await c.runDue('fixture-user',f.steps)).status,'blocked');
+ a.deepEqual(f.touched,[]);
+});
+test('account name reused by another subject cannot cancel or be cleared',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.other('subject-B');
+ a.equal(c.onVerifiedLogin('fixture-user','subject-B').status,'no_match');
+ f.tick(15*DAY);
+ a.equal((await c.runDue('fixture-user',f.steps)).status,'blocked');
+ a.deepEqual(f.touched,[]);
+});
+test('a failed cleanup blocks subsequent stages and successful stages are not replayed',async()=>{
+ const f=fixture();let c=f.make();await c.request(input);f.tick(15*DAY);
+ const step=f.steps['registration-ledger'];
+ f.steps['registration-ledger']=async()=>({ok:false,noEffect:true});
+ const r=await c.runDue('fixture-user',f.steps);
+ a.equal(r.status,'incomplete');a.ok(!f.touched.some(x=>x[0]==='delete-account'));
+ f.steps['registration-ledger']=step;
+ c=f.make();a.equal((await c.runDue('fixture-user',f.steps)).status,'executed');
+ a.equal(f.touched.filter(x=>x[0]==='fingerprint-bindings').length,1);
+});
+test('unpersisted login cancellation is not acknowledged',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.lockWrites();
+ a.equal(c.onVerifiedLogin('fixture-user','subject-A').status,'blocked');
+ a.equal(c.status('fixture-user').status,'pending');
+});
+test('successful cleanup with no final persisted receipt is never reported completed',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.tick(15*DAY);
+ f.steps['delete-account']=async()=>{f.lockWrites();return {ok:true};};
+ a.equal((await c.runDue('fixture-user',f.steps)).status,'uncertain');
+ a.notEqual(c.status('fixture-user').status,'executed');
+});
+test('parallel sweep is excluded and an in-flight state blocks restart replay',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.tick(15*DAY);
+ let entered,release;
+ const began=new Promise(resolve=>entered=resolve), wait=new Promise(resolve=>release=resolve);
+ f.steps['sessions']=async()=>{entered();await wait;return {ok:true};};
+ const running=c.runDue('fixture-user',f.steps);
+ await began;
+ a.equal((await c.runDue('fixture-user',f.steps)).status,'in_progress');
+ a.equal((await f.make().runDue('fixture-user',f.steps)).status,'uncertain');
+ release();a.equal((await running).status,'executed');
+});
+test('unknown cleanup outcome stays uncertain and cannot automatically resume',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.tick(15*DAY);
+ f.steps['sessions']=async()=>({ok:false});
+ a.equal((await c.runDue('fixture-user',f.steps)).status,'uncertain');
+ a.equal((await f.make().runDue('fixture-user',f.steps)).status,'uncertain');
+ a.deepEqual(f.touched,[['disable-account','subject-A']]);
+});

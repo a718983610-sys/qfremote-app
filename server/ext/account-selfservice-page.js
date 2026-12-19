@@ -2,7 +2,7 @@
 /* 账号安全页（自助改密/注销）：GET /account/security，登录后可达。
  * 纯静态页 + fetch 调 /license/api/account/*；密码只经 HTTPS 提交，
  * 不落 localStorage、不回显。 */
-function accountSecurityPageHtml() {
+function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>账号安全 - QFRemote</title>'
@@ -20,14 +20,16 @@ function accountSecurityPageHtml() {
     + '<label>再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
     + '<button id="cp-btn">确认修改</button><div class="msg" id="cp-msg"></div>'
     + '<p class="note">修改成功后全部登录会话失效，须用新密码重新登录。</p></div>'
-    + '<div class="card"><h2>注销账号</h2><div id="del-state" class="note" role="status">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
+    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
     + '<div id="del-form" hidden><label>账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<label>请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
     + '<button class="danger" id="del-btn">提交注销申请</button></div>'
     + '<div id="del-cancel" hidden><label>账号密码（撤销核验）</label><input id="cancel-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<button class="ghost" id="cancel-btn">撤销注销申请</button></div>'
     + '<div class="msg" id="del-msg" role="status"></div>'
-    + '<p class="note">注销申请受理后有 7 天冷静期，期内可撤销。到期不代表已注销，账号、设备绑定、密钥权益与个人资料按清单处理后不可恢复。订单与审计记录依法留存。</p></div>'
+    + (deletionV3
+      ? '<p class="note">确认后进入 15 天冷静期。期间重新登录并通过核验，会自动取消注销。到期未重新登录才开始处理；处理完成后不可恢复。设备、机器指纹绑定、注册台账、密钥、会话、账号关联和个人资料按清单处理，必要订单与审计依法留存。</p></div>'
+      : '<p class="note">注销申请受理后有 7 天冷静期，期内可撤销。到期不代表已注销，账号、设备绑定、密钥权益与个人资料按清单处理后不可恢复。订单与审计记录依法留存。</p></div>')
     + '</div><script>'
     + 'function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json()})}'
     + 'function show(id,j){var e=document.getElementById(id);e.textContent=j.msg||(j.ok?"完成":"失败");e.className="msg "+(j.ok?"ok":"err")}'
@@ -38,6 +40,7 @@ function accountSecurityPageHtml() {
 (function () {
   var el = function (id) { return document.getElementById(id); };
   var retry = el('del-retry');
+  var v3 = ${deletionV3 === true};
   function state(text, action) {
     el('del-state').textContent = text;
     el('del-form').hidden = action !== 'request';
@@ -57,9 +60,11 @@ function accountSecurityPageHtml() {
       // A past deadline alone does not establish completion. The server
       // decides cancellation eligibility, not the clock on this device.
       return state('注销申请已提交，尚未确认处理完成。冷静期截止：' +
-        deadline.toLocaleString() + '。能否撤销以服务器核验为准。', 'cancel');
+        deadline.toLocaleString() + (v3 ? '。冷静期内重新登录并通过核验可取消。' : '。能否撤销以服务器核验为准。'),
+        v3 ? undefined : 'cancel');
     }
     if (j.status === 'cancelled') return state('上一笔注销申请已撤销。', 'request');
+    if (v3 && j.status === 'uncertain') return state('注销结果待核对，尚未确认完成。', 'retry');
     if (j.status === 'executed') return state('服务器已记录注销执行完成。注销不等于清除应留存的订单和审计记录。');
     if (j.status !== undefined) return unavailable();
     state('当前没有进行中的注销申请。', 'request');
