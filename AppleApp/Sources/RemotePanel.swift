@@ -514,8 +514,25 @@ extension EnvironmentValues {
                         .font(.subheadline.weight(.semibold))
                         .tint(surface(.workAccent))
                         .frame(minHeight:44)
+                    if model.devices.count > 1 {
+                        Text(verbatim: ProductDirectoryFeedback.sameNameHint)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(model.devices) { device in
-                        Button("查看 "+device.label) { model.pick(device) }.frame(minHeight:44)
+                        let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
+                        Button { model.pick(device) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: row.action).font(.body.weight(.semibold))
+                                Text(verbatim: row.identifier).font(.footnote.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
                     }
                 }
             }

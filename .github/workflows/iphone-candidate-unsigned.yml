@@ -44,7 +44,7 @@ jobs:
           python3 AppleApp/Distribution/test_touch_scope_presentation.py AppleApp/Sources/RemotePanel.swift "$(command -v swiftc)" 2>&1 | tee "$EVIDENCE/touch-scope-presentation.log"
           swift test --package-path AppleApp/Services --filter ProductSessionContractTests 2>&1 | tee "$EVIDENCE/product-session-tests.log"
           swift test --package-path AppleApp/Services --filter 'ProductDirectoryFeedbackTests|ProductNativeGatewayTests|ProductViewForegroundTests' 2>&1 | tee "$EVIDENCE/device-directory-feedback-tests.log"
-          for NAME in testNativeTransportTimeoutGetsDistinctRetryState testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry testVerifiedCountAndDirectoryAnnouncements testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof; do
+          for NAME in testNativeTransportTimeoutGetsDistinctRetryState testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry testVerifiedCountAndDirectoryAnnouncements testSameNameDeviceRowsKeepDistinctIDsAndReadOnlyAction testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof; do
             grep -F "$NAME" "$EVIDENCE/device-directory-feedback-tests.log" | grep -F ' passed ('
           done
           for NAME in testOnlyExplicitLegacyMarkerAllowsLegacyRemoteFlow testMissingMalformedAndNewUnknownMarkersFailClosed; do

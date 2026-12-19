@@ -34,6 +34,17 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         XCTAssertNil(ProductDirectoryFeedback.needsRefresh.accessibilityAnnouncement)
     }
 
+    func testSameNameDeviceRowsKeepDistinctIDsAndReadOnlyAction() {
+        let first = ProductDirectoryFeedback.deviceRow(name: "同名工作电脑", id: "pc-01")
+        let second = ProductDirectoryFeedback.deviceRow(name: "同名工作电脑", id: "pc-02")
+        XCTAssertEqual(first.action, "只读查看 同名工作电脑")
+        XCTAssertEqual(first.identifier, "设备编号：pc-01")
+        XCTAssertEqual(second.identifier, "设备编号：pc-02")
+        XCTAssertEqual(first.accessibilityLabel, "只读查看，同名工作电脑，设备编号：pc-01")
+        XCTAssertNotEqual(first.accessibilityLabel, second.accessibilityLabel)
+        XCTAssertEqual(ProductDirectoryFeedback.sameNameHint, "如果设备同名，请核对名称下方的设备编号。")
+    }
+
     func testCheckingEmptyAndReadyAreNotFrameRecovery() {
         let states: [ProductDirectoryFeedback] = [.needsRefresh, .checking, .empty, .available(count: 1)]
         XCTAssertEqual(states.map(\.message), [

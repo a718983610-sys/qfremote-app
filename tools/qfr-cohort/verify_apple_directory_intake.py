@@ -17,8 +17,10 @@ TESTS = (
     ('ProductNativeGatewayTests', 'testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry'),
     ('ProductNativeGatewayTests', 'testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry'),
     ('ProductDirectoryFeedbackTests', 'testVerifiedCountAndDirectoryAnnouncements'),
+    ('ProductDirectoryFeedbackTests', 'testSameNameDeviceRowsKeepDistinctIDsAndReadOnlyAction'),
     ('ProductViewForegroundTests', 'testSecondBackgroundBeforeOpenPreservesOnlyUnspentProof'),
 )
+SAME_NAME_HINT = '如果设备同名，请核对名称下方的设备编号。'.encode()
 NETWORK_TEXT = '核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
 
 def compiled_directory_feedback(source):
@@ -38,6 +40,7 @@ def compiled_directory_feedback(source):
         require(len(data) >= 64 and data[:4] in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf'),
                 'not a supported Mach-O executable header')
         require(NETWORK_TEXT in data, 'missing compiled directory feedback in top-level app executable')
+        require(SAME_NAME_HINT in data, 'missing compiled same-name device hint in top-level app executable')
     return {'scope':'main-executable-text-only','sha256':hashlib.sha256(data).hexdigest()}
 
 def check_log(log):

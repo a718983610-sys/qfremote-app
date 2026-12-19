@@ -5,6 +5,20 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
     case needsRefresh, checking, unavailable, timedOut, networkInterrupted, empty
     case available(count: Int)
 
+    public static let sameNameHint = "如果设备同名，请核对名称下方的设备编号。"
+
+    public struct DeviceRow: Equatable, Sendable {
+        public let action: String
+        public let identifier: String
+        public let accessibilityLabel: String
+    }
+
+    public static func deviceRow(name: String, id: String) -> DeviceRow {
+        let identifier = "设备编号：\(id)"
+        return DeviceRow(action: "只读查看 \(name)", identifier: identifier,
+                         accessibilityLabel: "只读查看，\(name)，\(identifier)")
+    }
+
     public static func afterVerifiedDirectory(count: Int) -> Self {
         count > 0 ? .available(count: count) : .empty
     }
