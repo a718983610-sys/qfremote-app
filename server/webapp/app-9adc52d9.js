@@ -372,7 +372,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   refresh.id = 'qfProductRefresh';
   const next = button(words('下一页', 'Next page'), 'btn sm ghost task-action--outline');
   next.id = 'qfProductNext';
-  actions.append(refresh, next);
+  const recheckLogin = button(words('重新检查登录', 'Check sign-in again'), 'btn sm ghost task-action--outline');
+  recheckLogin.hidden = true;
+  recheckLogin.style.display = 'none';
+  recheckLogin.onclick = () => {
+    if (expired && alive()) window.location.reload();
+  };
+  actions.append(refresh, next, recheckLogin);
   const canvas=node('canvas');
   canvas.id='qfProductCanvas';canvas.hidden=true;canvas.width=1;canvas.height=1;
   canvas.style.maxWidth='100%';
@@ -447,6 +453,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     clearRows();
     setBusy(false);
     refresh.disabled = true;
+    refresh.hidden = true;
+    refresh.style.display = 'none';
+    recheckLogin.hidden = false;
+    recheckLogin.style.display = '';
     message(zh,en);
     status.tabIndex = -1;
     if (document.visibilityState === 'visible') status.focus({preventScroll:true});
@@ -530,7 +540,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       return;
     }
     if (result.kind === 'unauthenticated') {
-      expireDirectory('登录状态已失效，请重新登录后刷新目录。', 'Sign in again, then refresh the directory.');
+      expireDirectory('登录状态已失效，请先重新检查登录。', 'Sign-in expired. Check sign-in before opening the directory.');
       return;
     }
     if (result.kind === 'page') paintPage(result.page);
@@ -830,6 +840,7 @@ async function checkSessionInner(silent, opts) {
   const me = await api('/license/api/me');
   // W-09：丢弃点只记 gen 新旧值（不记任何会话内容），便于排障时区分「丢弃」与「未返回」。
   if (gen !== S.sessGen) { try { console.debug('[qf-sess] checkSession /me 迟到丢弃：gen ' + gen + ' -> ' + S.sessGen); } catch (e) {} return S.auth === 'in'; } // DS-R49：旧代数迟到响应，不写状态、不作处置
+  if (probe) probe.signInUnavailable = QF_VIEW_ON && (me.status === 404 || me.status === 503);
   if (me.status === 200 && me.json && me.json.ok) {
     // 同一响应只走一条路：先 forceLogout（设备门），再 activeBan（封禁锁定）
     if (me.json.forceLogout) {
@@ -1211,6 +1222,15 @@ function showAuth(kind, extra) {
   var _bf = document.getElementById('bootFail'); if (_bf) _bf.style.display = 'none';   // W4-2 启动兜底隐藏（内联脚本被拦截时的双保险）
   if (kind === 'register') return Views.register(root, extra);
   if (kind === 'gate') return Views.gate(root, extra);
+  if (kind === 'login-unavailable') {
+    root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
+      <h1>暂时无法登录</h1>
+      <p class="psub" role="status">当前入口没有可用的登录服务，请稍后重新检查。此时无需输入账号或密码。</p>
+      <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
+    </div></div>`;
+    $('#qf-recheck-sign-in', root).onclick = () => location.reload();
+    return;
+  }
   const lp = Views.login(root, extra);
   if (parseRoute().name === 'appeal') authTool(root, 'appeal');
   return lp;
@@ -8708,6 +8728,7 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     checkSession(true, { noDied: true, probe }).then(ok => {
       waitingForColdIdentity = false;
       if (probe.gated || BanLock.active()) return;
+      if (probe.signInUnavailable) { S.auth = 'out'; showAuth('login-unavailable'); return; }
       if (!ok || !probe.confirmed) { S.auth = 'out'; showAuth('login', { notice: '暂时无法确认登录状态，请重新登录或稍后再试。' }); return; }
       if (presentRestricted(S.license)) return;
       location.hash = '#home'; showShell();
@@ -8718,14 +8739,16 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
     // 返回，无缓存新浏览器停在加载页（503 不递增才正常出登录页）。防竞态
     // 改看当前呈现：主壳或 authRoot（登录/注册/受限门/强制下线门）已有人
     // 接管呈现才让位；无人呈现时按当前身份落点，首次判定必呈现目标界面。
+    const probe = {};
     const presentColdBoot = (ok) => {
       const shell = document.getElementById('shellRoot');
       const auth = document.getElementById('authRoot');
       if ((shell && !shell.hidden) || (auth && !auth.hidden && auth.childElementCount)) return;
       if (BanLock.active() || presentRestricted(S.license)) return;
-      if (ok && S.auth === 'in') _landAfterLogin(); else showAuth('login');
+      if (ok && S.auth === 'in') _landAfterLogin();
+      else showAuth(probe.signInUnavailable ? 'login-unavailable' : 'login');
     };
-    checkSession(true).then(presentColdBoot)
+    checkSession(true, { probe }).then(presentColdBoot)
       .catch(() => presentColdBoot(S.auth === 'in')); // P0-J 移植：异常落登录表单不卡加载
   }
 })();
