@@ -60,7 +60,7 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
       const r=load(account);
       if(!r||r.subject!==subject)return {status:'no_match'};
       const t=stamp();
-      if(r.status==='executing'||r.status==='executed'||t>=r.executeAfter)return {status:'too_late'};
+      if(r.status==='executing'||r.status==='executed'||(r.status==='pending'&&t>=r.executeAfter))return {status:'too_late'};
       if(r.status!=='pending')return {status:'no_match'};
       persist(account,r,{...r,status:'cancelled',cancelledAt:t});
       return {status:'cancelled'};
