@@ -89,6 +89,46 @@ void main() {
     },
   );
 
+  testWidgets(
+    'installed version uses package metadata only on request and falls back honestly',
+    (tester) async {
+      const bridge = MethodChannel('qfremote/bridge');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(bridge, (call) async {
+        calls.add(call);
+        if (calls.length == 1) {
+          return {'versionName': '3.8.1', 'versionCode': 38019};
+        }
+        if (calls.length == 2) {
+          return {'versionName': 'unknown', 'versionCode': -1};
+        }
+        return 'unexpected reply shape';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+      product.main();
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      final read = find.widgetWithText(OutlinedButton, '查看本机安装版本');
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await tester.pumpAndSettle();
+      expect(find.text('本机安装版本：3.8.1；构建号：38019。'), findsOneWidget);
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await tester.pumpAndSettle();
+      expect(find.text('本机安装版本：未读取；构建号：未读取。'), findsOneWidget);
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await tester.pumpAndSettle();
+      expect(find.text('本机安装版本：未读取；构建号：未读取。'), findsOneWidget);
+      expect(calls.map((call) => call.method), List.filled(3, 'app.readInstalledVersion'));
+      expect(calls.every((call) => call.arguments == null), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final opened in [false, true]) {
     testWidgets(
       'unavailable page offers help without opening on launch (browser=$opened)',

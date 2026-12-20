@@ -48,6 +48,24 @@ class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                    "app.readInstalledVersion" -> {
+                        try {
+                            @Suppress("DEPRECATION")
+                            val info = packageManager.getPackageInfo(packageName, 0)
+                            @Suppress("DEPRECATION")
+                            val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                info.longVersionCode
+                            } else {
+                                info.versionCode.toLong()
+                            }
+                            result.success(mapOf(
+                                "versionName" to info.versionName,
+                                "versionCode" to versionCode,
+                            ))
+                        } catch (_: PackageManager.NameNotFoundException) {
+                            result.success(null)
+                        }
+                    }
                     "icon.setPro" -> {
                         val pro = call.argument<Boolean>("pro") ?: false
                         result.success(LauncherIcons.select(packageManager, packageName, pro))

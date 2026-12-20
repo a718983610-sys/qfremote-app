@@ -30,6 +30,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   // Once revealed, keep the local fallback visible while browser retries run.
   bool _manualHelpVisible = false;
   bool _showReleaseGuide = false;
+  bool _readingInstalledVersion = false;
+  String? _installedVersionText;
   Object? _copyAttempt;
   String? _copyHelpStatus;
 
@@ -88,6 +90,43 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       _helpFailed = !opened;
       _openTimedOut = timedOut;
       if (!opened) _manualHelpVisible = true;
+    });
+  }
+
+  Future<void> _readInstalledVersion() async {
+    if (!widget.product || _readingInstalledVersion) return;
+    setState(() {
+      _readingInstalledVersion = true;
+      _installedVersionText = '正在读取本机安装版本…';
+    });
+    const fallback = '未读取';
+    var name = fallback;
+    var code = fallback;
+    try {
+      final reply = await const MethodChannel('qfremote/bridge')
+          .invokeMethod<Object?>('app.readInstalledVersion')
+          .timeout(_helpReceiptTimeout);
+      final info = reply is Map<Object?, Object?> ? reply : null;
+      final candidate = info?['versionName'];
+      final build = info?['versionCode'];
+      if (candidate is String &&
+          RegExp(r'^[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:[-+][A-Za-z0-9.-]{1,32})?$')
+              .hasMatch(candidate) &&
+          candidate == candidate.trim()) {
+        name = candidate;
+      }
+      if (build is int && build > 0) code = build.toString();
+    } on TimeoutException {
+      // No verified result from the local package manager.
+    } on PlatformException {
+      // Do not substitute the official release version.
+    } on MissingPluginException {
+      // Older shells may not implement this optional lookup.
+    }
+    if (!mounted) return;
+    setState(() {
+      _readingInstalledVersion = false;
+      _installedVersionText = '本机安装版本：$name；构建号：$code。';
     });
   }
 
@@ -183,6 +222,24 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     ),
                     if (_copyHelpStatus case final status?)
                       Semantics(liveRegion: true, child: Text(status)),
+                  ],
+                  if (widget.product) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          visualDensity: VisualDensity.standard,
+                        ),
+                        onPressed: _readingInstalledVersion
+                            ? null
+                            : _readInstalledVersion,
+                        child: const Text('查看本机安装版本', textAlign: TextAlign.center),
+                      ),
+                    ),
+                    if (_installedVersionText case final version?)
+                      Semantics(liveRegion: true, child: Text(version)),
                   ],
                   if (widget.product)
                     _manualReleaseGuide(theme),
