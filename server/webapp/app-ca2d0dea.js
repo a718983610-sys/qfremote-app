@@ -744,7 +744,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         'The remote session service is not ready. No connection or legacy fallback was made.');
     } else {
       clearRows();
-      if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
+      if (result.kind === 'denied' && op.kind === 'directory') message(
+        '当前账号不能读取设备目录。取得目录权限后，再点“刷新目录”核对。',
+        'This account cannot read the device directory. Once you have directory access, select Refresh directory to check again.');
+      else if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
       else if (op.networkRecovery) message('网络已恢复，但自动核对未完成。点“刷新目录”重试；不会恢复旧画面。', 'Network restored, but the directory check did not complete. Select Refresh directory to retry; the old view will not resume.');
       else if (op.kind === 'directory' && result.kind === 'timeout') message(
         '核对设备目录超时。请检查网络，再点“刷新目录”。',
