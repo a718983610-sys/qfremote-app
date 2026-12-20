@@ -651,6 +651,16 @@ test('official help search and shortcuts',async t=>{
           assert.match(steps[0],/本机.*平台.*版本.*复现/);
           assert.match(steps[1],/截图非必需.*遮住账号、设备编号和远程画面/s);
           assert.match(steps[2],/密码、验证码、完整密钥.*日志原件/s);
+          const versions=check.locator('#feedback-version-sources');
+          assert.equal(await versions.count(),1);
+          assert.deepEqual(await versions.locator('dt').allTextContents(),['Windows','Android','iPhone / iPad','网页']);
+          const sources=await versions.locator('dd').allTextContents();
+          assert.match(sources[0],/查看本机安装版本/);
+          assert.match(sources[1],/帮助.*查看本机安装版本/);
+          assert.match(sources[2],/设置.*本机应用版本.*构建号/);
+          assert.match(sources[3],/我的.*当前网页构建.*不是本机安装版本/);
+          assert.match(await check.locator('#feedback-version-note').innerText(),/未读取.*不要拿官网发布版本代替/);
+          assert.equal(await versions.locator('button,form,input,a[href^="http"]').count(),0);
           assert.equal(await contact.locator('form,input,textarea,a[href^="mailto:"]').count(),0);
           const back=contact.getByRole('link',{name:'返回反馈说明',exact:true});
           await p.keyboard.press('Tab');
