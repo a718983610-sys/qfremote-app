@@ -65,11 +65,23 @@ test('ordinary visitors can find the right update path for all four platforms',a
         ['apple', /尚未开放下载/, /不要先删除旧版/,'/3.0/#preview-release-apple'],
         ['web', /无需安装或卸载/, /保存.*刷新/s,'#web-access'],
       ];
+      const versionPaths={
+        windows:/设置.*已安装的应用.*QFRemote.*未读取/,
+        android:/设置.*应用信息.*QFRemote.*未读取/,
+        apple:/旧测试包.*设置.*本机应用版本.*构建号.*未读取/,
+        web:/帮助与反馈.*当前网页构建标识.*未读取/,
+      };
+      assert.match(await guide.locator('#upgrade-version-note').textContent({timeout:900}),/官网发布版本.*不是.*本机/);
       for(const [id,status,step,href] of expectations){
         const card=guide.locator('#upgrade-'+id);
         const visible=await card.innerText();
         assert.match(visible,status);
         assert.match(visible,step);
+        const localVersion=card.locator('[data-upgrade-local-version]');
+        assert.equal(await localVersion.count(),1);
+        assert.ok(await localVersion.isVisible());
+        assert.match(await localVersion.innerText(),versionPaths[id]);
+        assert.equal(await localVersion.locator('a,input,button').count(),0);
         const link=card.locator('a[href="'+href+'"]');
         assert.equal(await link.count(),1);
         await link.click();
