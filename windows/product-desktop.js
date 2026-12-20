@@ -384,10 +384,14 @@
       }
       const restoreFocus=nativeRestoreFocus;
       nativeRestoreFocus=false;
-      if (reason==='resume') return view(null);
-      if (reason==='refresh') {
+      if (reason==='resume' && typeof api.resume==='function') return view(null);
+      if (reason==='refresh'||reason==='resume') {
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
-        reset();say('画面已清除','请刷新设备。');
+        reset();
+        if (reason==='resume') {
+          say('当前版本无法自动恢复查看','未显示远程画面。请刷新设备后重新选择。');
+          api.stop().catch(()=>{});
+        } else say('画面已清除','请刷新设备。');
         if (restoreFocus && document.visibilityState==='visible' &&
             (document.activeElement===document.body || document.activeElement===refresh)) refresh.focus();
         return;
