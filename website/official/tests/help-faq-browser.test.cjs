@@ -89,6 +89,34 @@ test('official help search and shortcuts',async t=>{
           assert.deepEqual(outbound,[]);
         }finally{await p.close();}
       });
+    await each('directory return reopens a filtered destination and restores keyboard focus',async p=>{
+      await p.setViewportSize({width:320,height:650});
+      const field=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const directory=p.locator('#directory-recovery'), connection=p.locator('#connection');
+      // The same search state can exist on a different topic hash or the destination hash.
+      for (const hash of ['#contact','#directory-recovery']){
+        await p.goto(entry+hash);
+        await field.fill('完全不匹配的词');
+        assert.equal(await connection.isVisible(),false);
+        const back=p.locator('#contact').getByRole('link',{name:'返回设备目录排查',exact:true});
+        const historyLength=await p.evaluate(()=>history.length);
+        await back.press('Enter');
+        await p.waitForURL(u=>u.hash==='#directory-recovery');
+        await p.waitForFunction(()=>document.activeElement.id==='directory-recovery');
+        assert.ok(await directory.isVisible());
+        assert.equal(await field.inputValue(),'');
+        assert.equal(await p.evaluate(()=>history.length),historyLength+Number(hash!=='#directory-recovery'));
+        await p.keyboard.press('Tab');
+        assert.equal(await p.evaluate(()=>document.activeElement.hash),'#qfcore-guide');
+      }
+      // A query that already includes the destination should not be cleared.
+      await p.goto(entry+'#contact');
+      await field.fill('连接中断');
+      assert.ok(await connection.isVisible());
+      await p.locator('#contact').getByRole('link',{name:'返回设备目录排查',exact:true}).press('Enter');
+      await p.waitForFunction(()=>document.activeElement.id==='directory-recovery');
+      assert.equal(await field.inputValue(),'连接中断');
+    });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});

@@ -52,7 +52,10 @@ test('explicit FAQ jump restores a filtered-out target and clears empty state',(
 });
 test('repeated current anchor restores hidden FAQ; unrelated visible jump retains search',()=>{
   const f=fixture('static','#install');f.query('会员');
-  f.document.fire('click',{target:{closest:sel=>sel==='a[href^="#"]'?{hash:'#install'}:null}});
+  const target={closest:sel=>sel==='a[href^="#"]'?{hash:'#install',hasAttribute:()=>false}:null};
+  f.document.fire('click',{target,button:0,ctrlKey:true});
+  assert.equal(f.install.hidden,true);assert.equal(f.search.value,'会员');
+  f.document.fire('click',{target,button:0});
   assert.equal(f.install.hidden,false);assert.equal(f.search.value,'');
   f.query('会员');f.change('#keys');assert.equal(f.search.value,'会员');
 });

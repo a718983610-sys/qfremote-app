@@ -270,6 +270,18 @@ if(search){
     event.preventDefault();
     goAnchor(id,'answer');
   });
+  document.getElementById('main')?.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+    const link=event.target.closest(':is(#qfcore-guide,#stop-or-revoke,#contact) a[href="#directory-recovery"]');
+    if(!link||link.target||document.body.dataset.mode!=='static'||!document.getElementById('directory-recovery'))return;
+    // Visible destinations keep native anchor behavior. Reveal a filtered result first.
+    if(!document.getElementById('connection')?.hidden)return;
+    if(link.hash!==location.hash){
+      try{history.pushState(history.state,'',link.hash);}catch(_){return;}
+    }
+    event.preventDefault();
+    goAnchor('directory-recovery','answer');
+  });
   let composing=false;
   search.addEventListener('compositionstart',()=>{composing=true;});
   search.addEventListener('compositionend',()=>{composing=false;filterFaq();});
