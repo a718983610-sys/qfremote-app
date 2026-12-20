@@ -761,7 +761,8 @@ QFComponents.register('app-shell', {
  * 会话路由不介入（远控返回链沿用既有约定）。 */
 (function () {
   var CAP = 60;
-  var entries = [], idx = -1, seq = 0;
+  var entries = [], idx = -1, seq = 0, historyInput = 0;
+  function noteHistoryInput() { historyInput++; }
   function sanitize(hash) {
     var h = String(hash || '#home');
     if (h.indexOf('#session') === 0) return null;
@@ -784,9 +785,15 @@ QFComponents.register('app-shell', {
     var h = sanitize(location.hash); if (!h) return;
     for (var i = entries.length - 1; i >= 0; i--) {
       if (entries[i].hash === h) { idx = i;
-        var e = entries[i];
-        requestAnimationFrame(function () { window.scrollTo(0, e.y || 0);
-          var f = e.focus && document.getElementById(e.focus);
+        var e = entries[i], hash = location.hash, input = historyInput;
+        var y = e.y || 0, scrollAtDispatch = window.scrollY;
+        var focusAtDispatch = document.activeElement, focusID = e.focus;
+        requestAnimationFrame(function () {
+          var active = document.activeElement;
+          if (location.hash !== hash || historyInput !== input || window.scrollY !== scrollAtDispatch ||
+              (active !== focusAtDispatch && (active !== document.body || focusAtDispatch?.isConnected))) return;
+          if (window.scrollY !== y) window.scrollTo(0, y);
+          var f = focusID && document.getElementById(focusID);
           if (f && f.focus) try { f.focus({ preventScroll: true }); } catch (err) {}
         }); return; }
     }
@@ -805,6 +812,9 @@ QFComponents.register('app-shell', {
   }
   function init() {
     record(); syncAriaCurrent();
+    for (var type of ['keydown', 'pointerdown', 'wheel', 'touchstart']) {
+      document.addEventListener(type, noteHistoryInput, { capture: true, passive: true });
+    }
     window.addEventListener('hashchange', function () { restore(); syncAriaCurrent(); });
     document.addEventListener('input', function (e) {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'password')

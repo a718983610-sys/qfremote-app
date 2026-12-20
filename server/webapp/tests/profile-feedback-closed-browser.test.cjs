@@ -104,6 +104,40 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       await panel.getByRole('link',{name:'返回「我的」',exact:true}).press('Enter');
       await row.waitFor();
       assert.ok(await row.evaluate(el=>el===document.activeElement),'explicit return restores the feedback opener');
+      if(width===390){
+        await p.clock.install();
+        await row.scrollIntoViewIfNeeded();
+        await row.press('Enter');
+        await panel.waitFor();
+        await p.clock.pauseAt(await p.evaluate(()=>Date.now()+300));
+        await panel.getByRole('link',{name:'返回「我的」',exact:true}).press('Enter');
+        await p.waitForURL(/#profile$/);
+        await p.waitForFunction(()=>document.activeElement.matches('#pfSec [data-action="feedback"]'));
+        assert.ok(await p.evaluate(()=>window.scrollY>100),'test needs a saved position away from the top');
+        const length=await p.evaluate(()=>history.length);
+        // Move the viewport before the queued restoration frame can run.
+        await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+        assert.equal(await p.evaluate(()=>window.scrollY),0);
+        await p.evaluate(()=>{
+          const original=window.scrollTo;
+          const writes=[];
+          window.reviewLateScroll=writes;
+          window.scrollTo=function(...args){
+            const nextY=typeof args[0]==='number'?args[1]:args[0]?.top;
+            if(nextY!=null&&nextY!==window.scrollY)writes.push(nextY);
+            return original.apply(window,args);
+          };
+          window.reviewRemoveScrollSpy=()=>{window.scrollTo=original;};
+        });
+        await p.clock.runFor(34);
+        // A second callback may scroll back to zero after the first jump.
+        // Verify the absence of both writes, not merely the final position.
+        assert.deepEqual(await p.evaluate(()=>window.reviewLateScroll),[],'late restorations moved the viewport');
+        assert.equal(await p.evaluate(()=>window.scrollY),0,'a late restore must not undo a deliberate scroll');
+        await p.evaluate(()=>window.reviewRemoveScrollSpy());
+        assert.equal(await p.evaluate(()=>history.length),length);
+        await p.clock.resume();
+      }
       const change=p.locator('#pfSec [data-action="change-password"]');
       await change.press('Enter');
       const recovery=p.getByRole('link',{name:'查看官方账号恢复说明',exact:true});

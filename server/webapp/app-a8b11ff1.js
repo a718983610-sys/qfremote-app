@@ -1509,7 +1509,14 @@ function _restoreRouteState(key) {
   });
   const y = st.scrollY || 0;
   window.scrollTo(0, y);
-  requestAnimationFrame(() => { if (_renderedKey === key) window.scrollTo(0, y); });   // 等异步列表撑高后补一次
+  const restoredY = window.scrollY, restoredFocus = document.activeElement, paint = renderSeq;
+  // A taller list may allow the saved position on the next paint, but do
+  // not override a new render, a scroll by the reader, or an explicit focus move.
+  requestAnimationFrame(() => {
+    if (_renderedKey === key && renderSeq === paint &&
+        window.scrollY === restoredY && document.activeElement === restoredFocus &&
+        restoredY !== y) window.scrollTo(0, y);
+  });
   return true;
 }
 function navigate(name, param, opts) {
