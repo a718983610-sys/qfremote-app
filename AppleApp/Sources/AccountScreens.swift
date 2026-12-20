@@ -71,14 +71,27 @@ struct AccountPanel: View {
             } else {
                 Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
+            if model.account == nil && model.configured {
+                Text("打开网页前会清空此处输入的密码，不会把密码发送给网页。只查看帮助地址不影响输入。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("账号帮助与官方入口")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             ForEach(AccountWebDestination.allCases) { destination in
-                Button(destination.title) {
+                Button {
                     password = ""
                     webDestination = destination
+                } label: {
+                    Text(destination.title)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.bordered)
                 .accessibilityHint(destination == .closure ? "只打开说明，不会提交或撤回注销。" :
                                    (destination == .recovery ? "只打开说明，不会重置密码。" :
                                     (destination == .feedback ? "只打开说明，不会提交反馈。" : "")))

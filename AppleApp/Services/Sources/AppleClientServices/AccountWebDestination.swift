@@ -12,8 +12,8 @@ public enum AccountWebDestination: String, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .register: return "注册账号"
-        case .purchase: return "购买密钥"
+        case .register: return "到网页注册账号"
+        case .purchase: return "到网页购买密钥"
         case .recovery: return "查看账号恢复说明"
         case .closure: return "查看账户注销说明"
         case .feedback: return "查看求助与反馈说明"
