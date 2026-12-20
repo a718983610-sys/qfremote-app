@@ -39,8 +39,11 @@ function menuSet(on,focus=false){
 }
 if(toggle&&menu){
   toggle.addEventListener('click',()=>menuSet(menu.hidden));
+  const modified=e=>e.altKey||e.ctrlKey||e.metaKey||e.shiftKey;
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&!menu.hidden)menuSet(false,true);
+    if(e.key!=='Escape'||menu.hidden||e.defaultPrevented||e.isComposing||modified(e))return;
+    e.preventDefault();
+    menuSet(false,true);
   });
   const inside=target=>menu.contains(target)||toggle.contains(target);
   // This is a disclosure, not a modal. Let Tab continue into the page without
@@ -50,7 +53,12 @@ if(toggle&&menu){
   }
   document.addEventListener('focusin',closeOutside);
   document.addEventListener('click',closeOutside);
-  menu.addEventListener('click',e=>{if(e.target.closest('a'))menuSet(false);});
+  menu.addEventListener('click',e=>{
+    const link=e.target.closest('a[href]');
+    if(!link||e.defaultPrevented||e.button!==0||modified(e)||
+       (link.target&&link.target!=='_self')||link.hasAttribute('download'))return;
+    menuSet(false);
+  });
   const basic=document.getElementById('mobile-basic-nav');
   const revealMenu=()=>{
     if(basic)basic.hidden=true;

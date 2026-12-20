@@ -189,6 +189,52 @@ test('keyboard focus follows the responsive public navigation', async t => {
       assert.notEqual(await active(p),'BODY');
     }finally{await p.close();}
   });
+  await t.test('opening a destination separately does not dismiss the current narrow menu',async()=>{
+    const p=await pageFor('/help/',320);
+    try{
+      const toggle=p.locator('#menu-toggle'), menu=p.locator('#mobile-menu');
+      const link=menu.getByRole('link',{name:'下载',exact:true});
+      await toggle.press('Enter');
+      await link.focus();
+      // Observe the app's click handler, but keep all navigation in the fixture.
+      await p.evaluate(()=>window.addEventListener('click',event=>{
+        if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)event.preventDefault();
+      }));
+      for(const mod of ['ctrlKey','metaKey','shiftKey','altKey']){
+        await link.evaluate((a,mod)=>a.dispatchEvent(new MouseEvent('click',{
+          [mod]:true,bubbles:true,cancelable:true,
+        })),mod);
+        assert.equal(await toggle.getAttribute('aria-expanded'),'true',mod);
+        assert.equal(await link.evaluate(a=>a===document.activeElement),true,mod);
+      }
+      await link.press('Enter');
+      await p.waitForURL('**/download/');
+      assert.equal(await p.locator('#menu-toggle').getAttribute('aria-expanded'),'false');
+    }finally{await p.close();}
+  });
+  await t.test('menu Escape respects reserved or already handled shortcuts but closes normally',async()=>{
+    const p=await pageFor('/help/',320);
+    try{
+      const toggle=p.locator('#menu-toggle'), menu=p.locator('#mobile-menu');
+      const first=menu.getByRole('link',{name:'首页',exact:true});
+      await toggle.press('Enter');
+      await first.focus();
+      for(const mode of ['ctrlKey','altKey','isComposing','alreadyHandled']){
+        await first.evaluate((a,mode)=>{
+          const event=new KeyboardEvent('keydown',{key:'Escape',[mode]:true,bubbles:true,cancelable:true});
+          if(mode==='alreadyHandled')event.preventDefault();
+          a.dispatchEvent(event);
+        },mode);
+        assert.equal(await toggle.getAttribute('aria-expanded'),'true',mode);
+        assert.equal(await first.evaluate(a=>a===document.activeElement),true,mode);
+      }
+      await p.keyboard.press('Escape');
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+      assert.equal(await active(p),'menu-toggle');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>Boolean(document.activeElement.closest('main'))),true);
+    }finally{await p.close();}
+  });
   await t.test('narrowing does not steal focus from a FAQ input', async () => {
     const p = await pageFor('/help/',1280);
     try {
