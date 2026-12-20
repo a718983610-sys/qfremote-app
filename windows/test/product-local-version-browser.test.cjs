@@ -93,6 +93,17 @@ test('Windows reads the local app version only on request, independently of the 
         assert.equal(await p.evaluate(()=>calls.version),0);
       }
       await guide.locator('summary').press('Enter');
+      if(mode==='valid'){
+        const feedback=p.locator('#official-feedback');
+        await feedback.locator('summary').press('Enter');
+        const jump=feedback.getByRole('link',{name:'跳到本机版本按钮',exact:true});
+        const before=await p.evaluate(()=>JSON.stringify(calls));
+        await jump.press('Enter',{timeout:1000});
+        await p.waitForURL(u=>u.hash==='#installed-version-check');
+        await p.waitForFunction(()=>document.activeElement.id==='installed-version-check');
+        assert.equal(await p.evaluate(()=>JSON.stringify(calls)),before,'navigation must not read, view or copy');
+        assert.equal(await result.innerText(),'');
+      }
       await button.press('Enter');
       if(mode==='timeout-late'){
         await result.getByText('正在读取本机安装版本…',{exact:true}).waitFor();
@@ -159,6 +170,12 @@ test('Windows reads the local app version only on request, independently of the 
           }else{
             await note.getByText('已复制本机版本。',{exact:true}).waitFor();
             assert.equal(await p.evaluate(()=>lastCopiedAddress),'QFRemote Windows 本机安装版本：'+renderedVersion);
+            const back=p.getByRole('link',{name:'返回反馈准备说明',exact:true});
+            const beforeReturn=await p.evaluate(()=>JSON.stringify(calls));
+            await back.press('Enter',{timeout:1000});
+            await p.waitForURL(u=>u.hash==='#official-feedback-note');
+            await p.waitForFunction(()=>document.activeElement.id==='official-feedback-note');
+            assert.equal(await p.evaluate(()=>JSON.stringify(calls)),beforeReturn);
           }
           assert.equal(await p.evaluate(()=>calls.writes),before+1);
         }
