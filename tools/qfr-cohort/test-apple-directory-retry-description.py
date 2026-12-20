@@ -1,0 +1,27 @@
+"""Verify source wiring for the Apple directory retry; not a VoiceOver runtime test."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+STATE = (ROOT / "AppleApp/Services/Sources/AppleClientServices/ProductDirectoryFeedback.swift").read_text()
+PANEL = (ROOT / "AppleApp/Sources/RemotePanel.swift").read_text()
+
+
+class AppleDirectoryRetry(unittest.TestCase):
+    def test_unconfirmed_clearly_differs_from_empty(self):
+        self.assertTrue('设备列表未确认，未显示设备，也没有建立连接。' in STATE)
+        self.assertTrue('核对设备超时，未显示设备列表。' in STATE)
+        self.assertIn('guard self == .empty else { return nil }', STATE)
+
+    def test_only_directory_failures_have_retry_specific_hint(self):
+        self.assertTrue('public var retryAccessibilityHint: String?' in STATE)
+        hint = STATE.split('public var retryAccessibilityHint: String?',1)[1].split('public var refreshTitle',1)[0]
+        for state in ['.unavailable', '.timedOut', '.networkInterrupted']:
+            self.assertIn('case '+state+':', hint)
+        self.assertIn('case .needsRefresh, .checking, .empty, .available, .cancelled, .interrupted: return nil', hint)
+        self.assertIn('directoryRefreshButton(title: model.directoryFeedback.refreshTitle)\n                        .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))', PANEL)
+        self.assertIn('Button { model.refreshDevices() }', PANEL)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

@@ -4,10 +4,20 @@ import AppleClientServices
 
 final class ProductDirectoryFeedbackTests: XCTestCase {
     func testDirectoryTimeoutAndFailureHaveADeviceRetry() {
-        XCTAssertEqual(ProductDirectoryFeedback.timedOut.message, "核对设备超时，请检查网络后重试。")
-        XCTAssertEqual(ProductDirectoryFeedback.unavailable.message, "无法核对设备，未建立连接。请重试。")
+        XCTAssertEqual(ProductDirectoryFeedback.timedOut.message, "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。")
+        XCTAssertEqual(ProductDirectoryFeedback.unavailable.message, "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。")
         XCTAssertEqual(ProductDirectoryFeedback.timedOut.refreshTitle, "重新核对设备")
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.refreshTitle, "重新核对设备")
+    }
+
+    func testDirectoryRetryHintsDoNotAppearOnVerifiedOrCancelledStates() {
+        XCTAssertTrue(ProductDirectoryFeedback.unavailable.retryAccessibilityHint?.contains("未确认") == true)
+        XCTAssertTrue(ProductDirectoryFeedback.timedOut.retryAccessibilityHint?.contains("超时") == true)
+        XCTAssertTrue(ProductDirectoryFeedback.networkInterrupted.retryAccessibilityHint?.contains("网络") == true)
+        let regular: [ProductDirectoryFeedback] = [
+            .needsRefresh, .checking, .empty, .available(count: 1), .cancelled, .interrupted
+        ]
+        for state in regular { XCTAssertNil(state.retryAccessibilityHint) }
     }
 
     func testOfficialHelpOnlyForDirectoryFailures() {

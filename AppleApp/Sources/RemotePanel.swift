@@ -590,6 +590,7 @@ extension EnvironmentValues {
                         }
                     }
                     directoryRefreshButton(title: model.directoryFeedback.refreshTitle)
+                        .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))
                     if scene == .active, model.directoryFeedback.offersOfficialFailureHelp,
                        let help = AccountWebDestination.feedback.url {
                         officialHelp(help)

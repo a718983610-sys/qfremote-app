@@ -93,8 +93,8 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         switch self {
         case .needsRefresh: return "先刷新已验证设备，再选一台查看。"
         case .checking: return "正在核对可查看设备…"
-        case .unavailable: return "无法核对设备，未建立连接。请重试。"
-        case .timedOut: return "核对设备超时，请检查网络后重试。"
+        case .unavailable: return "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。"
+        case .timedOut: return "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。"
         case .networkInterrupted: return "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。"
         case .empty: return "没有已验证、可查看的电脑。"
         case .cancelled: return "已取消设备核对，可重新核对设备。"
@@ -119,6 +119,16 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
     public var emptyNextStep: String? {
         guard self == .empty else { return nil }
         return "若已在电脑端完成设备登记，请确认两端使用同一账号，再点“重新核对设备”。这一页不会绑定设备或开启远程连接。"
+    }
+
+    /// Recovery guidance when VoiceOver lands on the retry button after an announcement.
+    public var retryAccessibilityHint: String? {
+        switch self {
+        case .unavailable: return "设备列表未确认。再次核对不会开启远程查看。"
+        case .timedOut: return "上次核对超时，请检查网络后重试。"
+        case .networkInterrupted: return "网络连接中断或不可用，请恢复后重试。"
+        case .needsRefresh, .checking, .empty, .available, .cancelled, .interrupted: return nil
+        }
     }
 
     public var refreshTitle: String {
