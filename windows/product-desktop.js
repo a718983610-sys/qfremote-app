@@ -13,25 +13,45 @@
   const firstDeviceHelp=byId('first-device-help'), versionHelp=byId('directory-version-help');
   const helpPanels=[help,firstDeviceHelp,versionHelp];
   const helpOwnsFocus=el=>helpPanels.some(panel=>panel?.contains(el));
+  // All of these shortcuts write to the same OS clipboard. A panel may
+  // hide its receipt, but it cannot cancel an already issued OS write.
+  let helpClipboardAttempt=null;
+  const helpCopyControls=[];
+  const helpCopyBlocked='另一项复制还在等待确认。可手动复制上方地址；不会自动重试。';
+  function markHelpCopyBusy(busy) {
+    for (const {copy,receipt} of helpCopyControls) {
+      if (busy) copy.setAttribute('aria-disabled','true');
+      else {
+        copy.removeAttribute('aria-disabled');
+        if (receipt.textContent===helpCopyBlocked) receipt.textContent='';
+      }
+    }
+  }
   function wireHelpCopy(container, isVisible) {
     const input=container.querySelector('input[readonly]');
     const copy=container.querySelector('[data-help-copy]');
     const receipt=container.querySelector('[data-help-copy-status]');
     if (!input || !copy || !receipt) return ()=>{};
     input.addEventListener('focus',()=>input.select());
+    helpCopyControls.push({copy,receipt});
     let pending=null, waitingNotice=null;
     const resetCopy=()=>{
       pending=null;
       if (waitingNotice!==null) clearTimeout(waitingNotice);
       waitingNotice=null;
-      copy.removeAttribute('aria-disabled');
       receipt.textContent='';
     };
     copy.addEventListener('click',async()=>{
       if (pending || !isVisible()) return;
+      if (helpClipboardAttempt) {
+        receipt.textContent=helpCopyBlocked;
+        return;
+      }
       const attempt={};
-      pending=attempt;
-      copy.setAttribute('aria-disabled','true');
+      pending=helpClipboardAttempt=attempt;
+      // An older success is not a receipt for the current clipboard value.
+      for (const control of helpCopyControls) control.receipt.textContent='';
+      markHelpCopyBusy(true);
       receipt.textContent='正在复制，也可手动复制上方地址。';
       waitingNotice=setTimeout(()=>{
         waitingNotice=null;
@@ -45,6 +65,12 @@
         await navigator.clipboard.writeText(input.defaultValue);
         confirmed=true;
       } catch (_) {}
+      finally {
+        if (helpClipboardAttempt===attempt) {
+          helpClipboardAttempt=null;
+          markHelpCopyBusy(false);
+        }
+      }
       if (pending!==attempt || !isVisible()) return;
       resetCopy();
       if (confirmed) receipt.textContent='已复制官方地址。';

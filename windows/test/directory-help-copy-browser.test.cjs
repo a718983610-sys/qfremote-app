@@ -167,12 +167,73 @@ test('persistent help supports explicit keyboard copying of each public route',a
     if(anchor==='expiry-next-steps'){
       await result.getByText(/正在复制/).waitFor();
       await summary.press('Enter');
-      await page.evaluate(()=>window.finishExpiry());
       await summary.press('Enter');
-      assert.equal(await result.innerText(),'');
+      const other=details.getByRole('button',{name:'复制账户注销说明地址',exact:true});
+      const otherReceipt=details.locator('#account-closure-url-copy-status');
+      await other.press('Enter');
+      assert.match(await otherReceipt.innerText(),/另一项复制/);
+      assert.deepEqual(await page.evaluate(()=>writes),routes.slice(0,3).map(([, ,anchor])=>'https://qfremote.top/help/#'+anchor));
+      await page.evaluate(()=>window.finishExpiry());
+      await page.waitForFunction(()=>!document.querySelector('#account-closure-url-copy-status').textContent);
+      assert.equal(await result.innerText(),'','closing the original panel discards its late receipt');
     }
   }
   assert.deepEqual(await page.evaluate(()=>writes),routes.map(([, ,anchor])=>'https://qfremote.top/help/#'+anchor));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(external,[]);
+});
+
+test('only one help address write can be pending across open, closed and reopened panels',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:620}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(1800);
+  const external=[];
+  await page.addInitScript(()=>{
+    window.writes=[];
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:address=>{
+      writes.push(address);
+      if(writes.length===1)return new Promise(resolve=>{window.finishFirstHelpWrite=resolve;});
+      return Promise.resolve();
+    }}});
+  });
+  await page.route('**/*',async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
+    const f=path.resolve(root,'.'+u.pathname);
+    if(!f.startsWith(root+path.sep))return route.abort();
+    try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+    catch{return route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+'/product-desktop.html');
+  const contact=page.locator('#bridge-help').getByRole('button',{name:'复制官网帮助地址',exact:true});
+  const receipt=page.locator('#bridge-help [data-help-copy-status]');
+  const summary=page.locator('#official-feedback summary');
+  const closure=page.getByRole('button',{name:'复制账户注销说明地址',exact:true});
+  const closureReceipt=page.locator('#account-closure-url-copy-status');
+  await contact.press('Enter');
+  await receipt.getByText(/正在复制/).waitFor();
+  await summary.press('Enter');
+  await closure.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>writes),['https://qfremote.top/help/#contact']);
+  assert.equal(await closure.getAttribute('aria-disabled'),'true');
+  assert.match(await closureReceipt.innerText(),/另一项复制.*手动复制/);
+  const address=page.locator('#account-closure-url');
+  await address.focus();
+  assert.equal(await address.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'https://qfremote.top/help/#account-closure');
+  await summary.press('Enter');
+  await summary.press('Enter');
+  await closure.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>writes),['https://qfremote.top/help/#contact']);
+  await page.evaluate(()=>window.finishFirstHelpWrite());
+  await receipt.getByText('已复制官方地址。',{exact:true}).waitFor();
+  assert.equal(await closure.getAttribute('aria-disabled'),null);
+  assert.equal(await closureReceipt.innerText(),'');
+  assert.ok(await closure.evaluate(el=>el===document.activeElement));
+  await closure.press('Enter');
+  await closureReceipt.getByText('已复制官方地址。',{exact:true}).waitFor();
+  assert.equal(await receipt.innerText(),'');
+  assert.deepEqual(await page.evaluate(()=>writes),['https://qfremote.top/help/#contact','https://qfremote.top/help/#account-closure']);
   assert.deepEqual(external,[]);
 });
