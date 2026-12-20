@@ -137,6 +137,33 @@ test('actual official tab groups',async t=>{
       await p.waitForURL('**/pricing/#pricing-purchase');
       assert.equal(await p.evaluate(()=>document.activeElement.id),'pricing-purchase');
     },{viewport:{width,height:700},javaScriptEnabled:js,reducedMotion:'reduce'});
+    for(const [width,js] of [[320,true],[1280,false]]) await each('an already-paid visitor can check the original order without checkout '+width,async p=>{
+      const outbound=[];
+      await p.route('**/*',r=>{
+        const req=r.request();
+        if(req.url().startsWith(entry+'/')&&req.method()==='GET')return r.continue();
+        outbound.push(new URL(req.url()).origin);
+        return r.abort();
+      });
+      for(const [hash,region,label] of [
+        ['#pricing-purchase','#pricing-purchase','已付款？先核对原订单'],
+        ['#pricing-web-eligibility','details:has(#pricing-web-eligibility)','已付款但网页版仍不可用？先核对原订单'],
+      ]){
+        await p.goto(entry+'/pricing/'+hash);
+        const source=p.locator(region);
+        const next=source.getByRole('link',{name:label,exact:true});
+        await next.waitFor({state:'visible',timeout:1000});
+        assert.equal(await next.getAttribute('href'),'/help/#entitlement-unconfirmed');
+        await next.press('Enter');
+        await p.waitForURL('**/help/#entitlement-unconfirmed');
+        await p.waitForFunction(()=>document.activeElement.id==='entitlement-unconfirmed');
+        const guide=p.locator('#entitlement-unconfirmed');
+        assert.match(await guide.innerText(),/原下单渠道.*不要重复付款/s);
+        assert.equal(await guide.locator('form,input,button,a[href^="/pricing/"]').count(),0);
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      assert.deepEqual(outbound,[]);
+    },{viewport:{width,height:700},javaScriptEnabled:js,reducedMotion:'reduce'});
     for(const [width,js] of [[320,true],[1280,false]]) await each('expiry help routes trial, renewal and web eligibility separately '+width,async p=>{
       await p.goto(entry+'/help/#expiry-next-steps');
       const faq=p.locator('#expiry');
@@ -151,7 +178,9 @@ test('actual official tab groups',async t=>{
         assert.ok((await link.boundingBox()).height>=44);
         assert.equal(await link.getAttribute('href'),'/pricing/'+hash);
       }
-      assert.match(await faq.innerText(),/用原账号在客户端或控制台登录页选择「查询密钥」/);
+      const recheck=faq.getByRole('link',{name:'权益未核对或已付款：先核对原订单',exact:true});
+      assert.equal(await recheck.getAttribute('href'),'#entitlement-unconfirmed');
+      assert.match(await faq.locator('#entitlement-unconfirmed').innerText(),/用原账号在正式客户端或控制台登录页选择「查询密钥」/);
       assert.match(await faq.innerText(),/未核对不等于已过期.*不要重复付款/s);
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
       if(js&&process.env.QF_EXPIRY_SHOT)await faq.screenshot({path:process.env.QF_EXPIRY_SHOT});
