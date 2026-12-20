@@ -25,9 +25,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   bool _openingHelp = false;
   bool _openTimedOut = false;
   bool _helpFailed = false;
-  bool _manualHelpRequested = false;
-
-  bool get _manualHelpVisible => _helpFailed || _manualHelpRequested;
+  // Once revealed, keep the local fallback visible while browser retries run.
+  bool _manualHelpVisible = false;
   Object? _copyAttempt;
   String? _copyHelpStatus;
 
@@ -64,8 +63,6 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       _openingHelp = true;
       _openTimedOut = false;
       _helpFailed = false;
-      _copyAttempt = null;
-      _copyHelpStatus = null;
     });
     var opened = false;
     var timedOut = false;
@@ -87,6 +84,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       _openingHelp = false;
       _helpFailed = !opened;
       _openTimedOut = timedOut;
+      if (!opened) _manualHelpVisible = true;
     });
   }
 
@@ -157,13 +155,13 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       ),
                     ),
                   // An Android launch receipt cannot confirm that the page loaded.
-                  if (!_openingHelp && !_manualHelpVisible)
+                  if (!_manualHelpVisible)
                     TextButton(
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                         visualDensity: VisualDensity.standard,
                       ),
-                      onPressed: () => setState(() => _manualHelpRequested = true),
+                      onPressed: () => setState(() => _manualHelpVisible = true),
                       child: const Text('手动查看帮助地址'),
                     ),
                   if (_manualHelpVisible) ...[
