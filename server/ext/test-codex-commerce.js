@@ -15,7 +15,7 @@ function fixture(t) {
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ shadow: false, shotPayEnabled: true }));
   // Only this newly created, isolated ledger may start empty. Restart checks
   // below deliberately omit fresh mode so missing/corrupt state still fails.
-  const lic = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json'), allowEmptyState: true });
+  const lic = createLicenseCore({ dir, clock:()=>T, mirrorFile: path.join(dir, 'mirror.json'), allowEmptyState: true });
   const orders = () => createOrdersCore({ dir, lic });
   const pay = orders();
   return { dir, lic, pay, orders };
@@ -106,7 +106,7 @@ test('generated activation code is redeemed once and persists ownership', t => {
   assert.ok(key.str, JSON.stringify(key));
   assert.equal(lic.claimByKeyString('alice001', key.str, T + 1).ok, true);
   assert.equal(lic.claimByKeyString('alice001', key.str, T + 2).code, 'ALREADY_ACTIVE');
-  const reloaded = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json') });
+  const reloaded = createLicenseCore({ dir, clock:()=>T, mirrorFile: path.join(dir, 'mirror.json') });
   assert.equal(reloaded.state().keys[key.id].username, 'alice001');
   assert.equal(reloaded.accountKeys('alice001').length, 1);
 });
@@ -114,7 +114,7 @@ test('paid purchase grants web entitlement and preserves order idempotency after
   const { lic, dir } = fixture(t);
   const first = lic.grantPurchase('alice001', 'd7', 'paid', T, { orderId: 'fixture-order-001' });
   assert.ok(first.key);
-  const reloaded = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json') });
+  const reloaded = createLicenseCore({ dir, clock:()=>T, mirrorFile: path.join(dir, 'mirror.json') });
   const again = reloaded.grantPurchase('alice001', 'd7', 'paid', T + 1, { orderId: 'fixture-order-001' });
   assert.equal(again.duplicated, true); assert.equal(again.key.id, first.key.id);
   assert.equal(reloaded.accountKeys('alice001').length, 1);
@@ -150,7 +150,7 @@ test('paid extension stacks once and retry after restart does not add time again
   const extended = lic.grantPurchase('alice001', 'd7', 'paid', T + 1, { orderId: 'fixture-stack-order' });
   assert.equal(extended.stacked, true); assert.equal(extended.key.id, key.id);
   assert.equal(extended.newExpiresMs, oldExpiry + 7 * 86400000);
-  const reloaded = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json') });
+  const reloaded = createLicenseCore({ dir, clock:()=>T, mirrorFile: path.join(dir, 'mirror.json') });
   const retried = reloaded.grantPurchase('alice001', 'd7', 'paid', T + 2, { orderId: 'fixture-stack-order' });
   assert.equal(retried.duplicated, true);
   assert.equal(retried.key.expiresBaseMs, oldExpiry + 7 * 86400000);

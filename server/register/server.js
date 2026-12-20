@@ -59,7 +59,7 @@ function licInternal(pathname, payload) {
     r.write(body); r.end();
   });
 }
-const L6_MSG = '该设备或网络已注册过账号。根据注册规则，同一设备、同一网络只能注册一个账号，本次注册未完成。如有疑问，请联系智能客服。';
+const L6_MSG = '短时间内注册次数过多，请稍后重试。';
 
 const CONFIG_PATH = process.env.QFREG_CONFIG || '/opt/qfremote-register/config.json';
 let _WebSocket = null;

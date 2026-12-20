@@ -1268,7 +1268,7 @@ function createLicenseCore(opts) {
     rows.push({username,at});
     Object.defineProperty(index,key,{value:rows.length===1?rows[0]:rows,writable:true,enumerable:true,configurable:true});
   }
-  function registerCheck(deviceHash, ip, now=Date.now()) {
+  function registerCheck(deviceHash, ip, now=clock()) {
     const recent=rows=>rows.filter(r=>r.at>now-600000).length;
     if(recent(ledgerRows(state.regLedger.byDevice,deviceHash))>=6)return {allow:false,reason:'device'};
     const key=registrationLedgerIP(ip);
