@@ -1528,6 +1528,7 @@ async function render() {
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
   // UX-KA 返回判定：新路由 == 栈顶前一位即返回（浏览器后退/页内返回钮同口径），恢复其滚动/筛选
   const _key = _routeKey(S.route);
+  const _leavingFeedback = _key === 'profile' && _renderedKey === 'feedback';
   const _isBack = _key !== _renderedKey && _navStack.length >= 2 && _navStack[_navStack.length - 2] === _key;
   if (_key !== _renderedKey) {
     if (_renderedKey) _saveRouteState();
@@ -1543,6 +1544,8 @@ async function render() {
   void view.offsetWidth;
   if (S.route.name === 'session') view.classList.add('view-session');
   const fn = Views[S.route.name] || Views.home;
+  const _feedbackFocus = _leavingFeedback &&
+    (document.activeElement === document.body || view.contains(document.activeElement));
   view.innerHTML = '';
   try { await fn(view, S.route.param, seq); }
   catch (e) { if (seq === renderSeq) view.innerHTML = stateBox('页面加载失败', '页面组件出现异常，请重新加载。', true), bindRetry(view, render); }
@@ -1550,6 +1553,13 @@ async function render() {
     // UX-KA 返回恢复（论坛 memo 武装时让它自己的恢复生效，不双恢复打架）；前进/刷新回顶部
     const _forumMemo = S.route.name === 'forum' && typeof forumMemoArmed !== 'undefined' && forumMemoArmed;
     if (!(_isBack && !_forumMemo && _restoreRouteState(_key))) window.scrollTo(0, 0);
+    // Both Back and the in-view return should lead to the original action,
+    // without taking focus from an unrelated control the user is operating.
+    if (_feedbackFocus && document.visibilityState === 'visible' && document.activeElement === document.body) {
+      const opener = view.querySelector('#pfSec [data-action="feedback"]');
+      opener?.focus({preventScroll:true});
+      opener?.scrollIntoView({block:'nearest'});
+    }
   }
   refreshFriendBadge(false).catch(() => {});
 }
@@ -8904,7 +8914,7 @@ Views.profile = async function (view, param, seq) {
      有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
   const pfSecActions = {
     'change-password': () => QF_VIEW_ON
-      ? showModal('更改密码', '<p>自助更改密码尚未接入此候选版，不是等待管理员批准。不要在聊天或工单里发送密码。</p>', [{ label: '知道了', primary: true }])
+      ? showModal('更改密码', '<p>自助更改密码尚未接入此候选版，不是等待管理员批准。不要在聊天或工单里发送密码。</p><p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看官方账号恢复说明</a></p>', [{ label: '知道了', primary: true }])
       : showModal('更改密码', '<p>网页暂不支持自助改密。忘记密码请走官方账号找回流程，不要在聊天或工单里发送密码。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
