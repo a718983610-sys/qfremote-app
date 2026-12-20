@@ -1619,6 +1619,10 @@ let returnSignInRetryFocus = (() => {
 const AUTH_RECOVERY_GUIDE_URL = 'https://qfremote.top/help/#account-recovery';
 const LOGIN_SERVICE_GUIDE_URL = 'https://qfremote.top/help/#login-service-unavailable';
 const AUTH_FEEDBACK_GUIDE_URL = 'https://qfremote.top/help/#contact';
+const FEEDBACK_CHECKLIST_URL = 'https://qfremote.top/help/#feedback-privacy-checklist';
+function authFeedbackChecklistLink() {
+  return `<a class="txtlink auth-feedback" href="${FEEDBACK_CHECKLIST_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看反馈资料与脱敏清单</a>`;
+}
 function feedbackWebBuildField(id) {
   return `<div class="field">
     ${WEB_CLIENT_ASSET_ID ? `<label for="${id}">当前网页构建标识</label>
@@ -1647,6 +1651,7 @@ function authPublicAddresses({includeFeedback = false, loginUnavailable = false}
       ? field('auth-service-address', '官网登录服务排查地址', LOGIN_SERVICE_GUIDE_URL)
       : field('auth-recovery-address', '官网账号恢复说明地址', AUTH_RECOVERY_GUIDE_URL)}
     ${includeFeedback ? field('auth-feedback-address', '官网反馈说明地址', AUTH_FEEDBACK_GUIDE_URL) : ''}
+    ${includeFeedback || loginUnavailable ? field('auth-feedback-checklist-address', '官网反馈脱敏清单地址', FEEDBACK_CHECKLIST_URL) : ''}
   </details>`;
 }
 function wireAuthPublicAddresses(root) {
@@ -1671,6 +1676,8 @@ function showAuth(kind, extra) {
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
+      ${authFeedbackChecklistLink()}
+      <p class="hint" id="auth-feedback-note">说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
       ${authPublicAddresses({loginUnavailable:true})}
       ${authFeedbackWebBuild()}
     </div></div>`;
@@ -1749,7 +1756,8 @@ Views.login = function (root, extra) {
     <button class="txtlink" data-act="go-status" aria-controls="authTools" aria-expanded="false">查询密钥</button>
     <button class="txtlink" data-act="go-rebind" aria-controls="authTools" aria-expanded="false">申诉换绑设备</button>
     <a class="txtlink auth-feedback" href="${AUTH_FEEDBACK_GUIDE_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
-    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
+    ${authFeedbackChecklistLink()}
+    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
     ${authPublicAddresses({includeFeedback:true})}
     ${authFeedbackWebBuild()}
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
@@ -7301,7 +7309,7 @@ Views.feedback = function (view) {
       ${feedbackWebBuildField('qfFeedbackBuild')}
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
-        <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#feedback-privacy-checklist" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
+        <a class="btn sm ghost task-action--outline" href="${FEEDBACK_CHECKLIST_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
         <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
       </div>
     </section>`;

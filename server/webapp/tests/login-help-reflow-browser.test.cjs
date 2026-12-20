@@ -36,6 +36,15 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     const feedback=p.getByRole('link',{name:'查看官方反馈说明',exact:true});
     assert.ok(await guide.isVisible());
     assert.ok(await feedback.isVisible());
+    const checklist=p.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});
+    assert.equal(await checklist.count(),1,'guest login must expose the checklist directly');
+    assert.equal(await checklist.getAttribute('href'),'https://qfremote.top/help/#feedback-privacy-checklist');
+    assert.equal(await checklist.getAttribute('target'),'_blank');
+    assert.match(await checklist.getAttribute('rel'),/noreferrer/);
+    await feedback.focus();
+    await p.keyboard.press('Tab');
+    assert.ok(await checklist.evaluate(el=>el===document.activeElement));
+
     const shape=await help.evaluate(el=>({
       room:el.clientWidth, rendered:el.scrollWidth, height:el.getBoundingClientRect().height,
       page:document.documentElement.scrollWidth,
@@ -63,6 +72,7 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     for(const [label,url] of [
       ['官网账号恢复说明地址',await guide.getAttribute('href')],
       ['官网反馈说明地址',await feedback.getAttribute('href')],
+      ['官网反馈脱敏清单地址',await checklist.getAttribute('href')],
     ]){
       const field=manual.getByRole('textbox',{name:label,exact:true});
       await p.keyboard.press('Tab');

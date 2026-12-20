@@ -70,7 +70,19 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
       const address=manual.getByRole('textbox',{name:'官网登录服务排查地址'});
       assert.ok(await address.evaluate(el=>el===document.activeElement&&el.readOnly));
       assert.equal(await address.inputValue(),await guide.getAttribute('href'));
-      assert.equal(await manual.getByRole('textbox').count(),1);
+      const checklist=p.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});
+      assert.equal(await checklist.count(),1,'the sign-in failure view must expose private prep help');
+      const checklistUrl='https://qfremote.top/help/#feedback-privacy-checklist';
+      assert.equal(await checklist.getAttribute('href'),checklistUrl);
+      assert.equal(await checklist.getAttribute('target'),'_blank');
+      assert.match(await checklist.getAttribute('rel'),/noreferrer/);
+      const checklistAddress=manual.getByRole('textbox',{name:'官网反馈脱敏清单地址',exact:true});
+      await p.keyboard.press('Tab');
+      assert.deepEqual(await checklistAddress.evaluate(el=>[
+        el.readOnly, el===document.activeElement, el.value.slice(el.selectionStart,el.selectionEnd)
+      ]),[true,true,checklistUrl]);
+      assert.equal(await manual.getByRole('textbox').count(),2);
+      assert.equal(p.context().pages().length,1);
       assert.equal(await p.locator('#loginForm').count(),0);
       const n=authority.length;
       assert.ok(n>=1 && authority.every(code=>code===503));
