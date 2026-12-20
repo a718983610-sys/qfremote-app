@@ -38,6 +38,8 @@ test('verified empty directory reaches real local official help without offering
       await p.goto(appOrigin+'/#devices');
       const panel=p.locator('#qfProductDirectory'), empty=panel.locator('#qfProductEnrollmentHelp');
       await empty.getByRole('heading',{name:'准备接入第一台设备'}).waitFor();
+      assert.equal(await panel.getByRole('list',{name:'已核对的设备'}).count(),0);
+      assert.equal(await empty.getByRole('listitem').count(),3,'the setup steps retain their own list');
       assert.match(await empty.innerText(),/自助登记暂未开放/);
       const link=empty.getByRole('link',{name:'查看官方接入指南'});
       const [popup]=await Promise.all([ctx.waitForEvent('page'),link.press('Enter')]);

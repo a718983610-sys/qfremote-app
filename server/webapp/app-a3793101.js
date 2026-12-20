@@ -443,6 +443,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     devices = new Map();
     buttons = [];
     list.replaceChildren();
+    list.removeAttribute('role');
+    list.removeAttribute('aria-label');
     refresh.textContent = refreshLabel;
     next.textContent = nextLabel;
     next.hidden = true;
@@ -637,6 +639,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       list.append(help);
       return;
     }
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', words('已核对的设备', 'Verified devices'));
     const names = page.devices.map(d => d.name.trim().normalize('NFKC').toLowerCase());
     if (new Set(names).size < names.length) message(
       '已核对本页设备，当前未连接。有同名设备时，请核对设备编号。',
@@ -645,6 +649,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     for (const d of page.devices) {
       devices.set(d.id, d);
       const row = node('div', 'dev');
+      row.setAttribute('role', 'listitem');
       row.setAttribute('data-qf-product-row', '');
       const text = node('span', 'devtx');
       const deviceDetails = node('small');

@@ -24,7 +24,7 @@ test('expired directory clears rows and preserves keyboard ownership',async t=>{
       if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,displayName:'fixture',devices:[]}});
       if(u.pathname==='/license/api/qfcore/directory'){
         requests.push(req.method()+' directory');
-        if(requests.length===1&&scenario!=='background initial check')return route.fulfill({headers:{'cache-control':'no-store'},json:{ok:true,schema:'qfr.product-session.v1',devices:[{id:'DEMO-1',name:'演示电脑',platform:'Windows',online:true,busy:false}],nextAfter:null}});
+        if(requests.length===1&&scenario!=='background initial check')return route.fulfill({headers:{'cache-control':'no-store'},json:{ok:true,schema:'qfr.product-session.v1',devices:[{id:'DEMO-1',name:'演示电脑',platform:'Windows',online:true,busy:false},{id:'DEMO-2',name:'备用电脑',platform:'Windows',online:false,busy:false}],nextAfter:null}});
         await held;
         return route.fulfill({status:401,headers:{'cache-control':'no-store'},json:{ok:false,code:'UNAUTHENTICATED'}});
       }
@@ -43,6 +43,12 @@ test('expired directory clears rows and preserves keyboard ownership',async t=>{
       const active=el=>el===document.activeElement;
       if(scenario!=='background initial check'){
         await rows.first().waitFor();
+        const verified = panel.getByRole('list',{name:'已核对的设备'});
+        assert.equal(await verified.count(),1,'assistive technology has no named device list');
+        const items=verified.getByRole('listitem');
+        assert.equal(await items.count(),2);
+        assert.match(await items.nth(0).innerText(),/演示电脑.*DEMO-1/s);
+        assert.match(await items.nth(1).innerText(),/备用电脑.*DEMO-2.*离线/s);
         await refresh.press('Enter');
       }
       await status.getByText(/正在核对设备目录/).waitFor();
@@ -53,6 +59,7 @@ test('expired directory clears rows and preserves keyboard ownership',async t=>{
       assert.equal(await retry.isVisible(),true);
       assert.equal(await refresh.isVisible(),false);
       assert.equal(await rows.count(),0);
+      assert.equal(await panel.getByRole('list',{name:'已核对的设备'}).count(),0,'expired rows cannot remain a named list');
       assert.equal(await panel.locator('#qfProductCanvas').isVisible(),false);
       if(scenario==='keyboard refresh'){
         assert.equal(await status.evaluate(active),true,'keyboard refresh needs the expiry announcement');
