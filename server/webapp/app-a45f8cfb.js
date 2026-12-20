@@ -8929,6 +8929,7 @@ Views.profile = async function (view, param, seq) {
   const buildCopyStatus = $('#pf-web-build-copy-status', view);
   if (buildSelect && buildPicker && buildValue && buildCopy && buildCopyStatus) {
     let buildPickerRevision = 0;
+    buildValue.addEventListener('focus', () => buildValue.select());
     const setBuildPicker = opening => {
       buildPickerRevision++;
       buildCopyStatus.textContent = '';
@@ -8937,7 +8938,6 @@ Views.profile = async function (view, param, seq) {
       buildSelect.textContent = opening ? '收起网页构建标识' : '选取网页构建标识';
       if (opening) {
         buildValue.focus();
-        buildValue.select();
       } else buildSelect.focus();
     };
     buildSelect.onclick = () => setBuildPicker(buildPicker.hidden);
@@ -8968,11 +8968,11 @@ Views.profile = async function (view, param, seq) {
         profileBuildCopyPending = false;
         buildCopy.removeAttribute('aria-disabled');
       }
-      if (stalled || !current()) return;
+      if (!current()) return;
       buildCopyStatus.textContent = copied ? '已复制网页构建标识。' : '未能复制，可手动复制上面的标识。';
-      if (!copied && document.activeElement === buildCopy && document.visibilityState === 'visible') {
+      // A settled copy replaces the waiting notice, but a late denial does not move focus.
+      if (!copied && !stalled && document.activeElement === buildCopy && document.visibilityState === 'visible') {
         buildValue.focus();
-        buildValue.select();
       }
     };
     buildPicker.addEventListener('keydown', event => {

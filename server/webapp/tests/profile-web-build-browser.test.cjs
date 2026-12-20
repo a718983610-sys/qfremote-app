@@ -13,9 +13,10 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
   t.after(()=>browser.close());
   const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
   const build=asset.match(/^app-([a-f0-9]{8})\.js$/)[1];
-  for(const [width,unlabelled,storage] of [[390,false,'writable'],[1280,true,'writable'],[390,false,'quota'],[390,false,'denied']]) await t.test(width+'px '+storage,async()=>{
+  for(const [width,unlabelled,storage] of [[390,false,'writable'],[1280,true,'writable'],[390,false,'quota'],[390,false,'denied'],[390,false,'slow-denied'],[1280,false,'slow-success']]) await t.test(width+'px '+storage,async()=>{
     const page=await browser.newPage({viewport:{width,height:800},colorScheme:storage==='denied'?'dark':'light'});
     page.setDefaultTimeout(2200);
+    if(storage.startsWith('slow-')) await page.clock.install();
     await page.addInitScript(storage=>{
       const read=Storage.prototype.getItem,write=Storage.prototype.setItem;
       Storage.prototype.getItem=function(key){
@@ -33,6 +34,9 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         window.copyValues.push(value);
         if(storage==='denied')throw new Error('clipboard denied');
         if(storage==='quota')return new Promise(resolve=>{window.finishBuildCopy=resolve;});
+        if(storage.startsWith('slow-'))return new Promise((resolve,reject)=>{
+          window.finishBuildCopy=()=>storage==='slow-denied'?reject(new Error('Late denial')):resolve();
+        });
       }}});
     },storage);
     const releases=[],errors=[],requests=[];
@@ -137,6 +141,20 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
           await page.waitForFunction(()=>!document.getElementById('pf-web-build-copy').hasAttribute('aria-disabled'));
           assert.equal(await copyStatus.textContent(),'');
           assert.ok(await field.evaluate(el=>el===document.activeElement));
+        }else if(storage.startsWith('slow-')){
+          await copyStatus.getByText(/正在等待/).waitFor();
+          await page.clock.fastForward(5200);
+          await copyStatus.getByText(/尚未收到复制确认/).waitFor();
+          assert.equal(await copy.getAttribute('aria-disabled'),'true');
+          await copy.press('Enter');
+          assert.equal(await page.evaluate(()=>window.copyWrites),1);
+          await page.evaluate(()=>window.finishBuildCopy());
+          await page.waitForFunction(()=>!document.getElementById('pf-web-build-copy').hasAttribute('aria-disabled'));
+          assert.equal(await copyStatus.textContent(),storage==='slow-success'?'已复制网页构建标识。':'未能复制，可手动复制上面的标识。');
+          assert.ok(await copy.evaluate(el=>el===document.activeElement));
+          await page.keyboard.press('Shift+Tab');
+          assert.ok(await field.evaluate(el=>el===document.activeElement));
+          assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),build);
         }else if(storage==='denied'){
           await copyStatus.getByText(/未能复制/).waitFor();
           assert.ok(await field.evaluate(el=>el===document.activeElement&&el.selectionEnd===el.value.length));
