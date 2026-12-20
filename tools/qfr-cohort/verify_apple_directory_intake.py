@@ -17,8 +17,8 @@ CANCEL_CASES = tuple(
     f'PASS: duplicate suppressed; cancel retires old {event}; retry completes; idle cancel has no effect'
     for event in ('success', 'failure')
 )
-CANCEL_LABEL = '取消核对'.encode()
-CANCEL_STATUS = '已取消设备核对，可重新刷新。'.encode()
+CANCEL_LABEL = '停止核对设备'.encode()
+CANCEL_STATUS = '已取消设备核对，可重新核对设备。'.encode()
 TESTS = (
     ('ProductDirectoryFeedbackTests', 'testNativeTransportTimeoutGetsDistinctRetryState'),
     ('ProductNativeGatewayTests', 'testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry'),

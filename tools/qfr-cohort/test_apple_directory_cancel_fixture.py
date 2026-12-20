@@ -44,10 +44,14 @@ enum ProductNativeWire {
     var epoch = UUID()
     var openTask, checkTask, deadline: Task<Void, Never>?
     var devices: [ProductNativeReadOnlyDevice] = []
+    var presentationScope: String?
+    var deadlineOperation: ProductDirectoryFeedback.Operation?
     var directoryFeedback: ProductDirectoryFeedback = .needsRefresh
     var message = ProductDirectoryFeedback.needsRefresh.message
     init(_ gateway: FixtureGateway) { self.gateway = gateway }
-    func armDeadline(_ id: UUID?, ticket: UUID, checkingDirectory: Bool) {}
+    func armDeadline(_ id: UUID?, ticket: UUID, operation: ProductDirectoryFeedback.Operation) {
+        deadlineOperation = operation
+    }
 """ + directory + kill + r"""
 }
 @main struct Runner {
@@ -61,12 +65,13 @@ enum ProductNativeWire {
             let before = surface.epoch
             surface.refreshDevices()
             precondition(surface.epoch == before)
-            precondition(gateway.pending.count == 1)
+            precondition(gateway.pending.count == 1 && surface.deadlineOperation == .directory)
+            surface.presentationScope = "obsolete-fixture-presentation"
             surface.cancelDirectoryRefresh()
             precondition(!surface.busy && surface.checkTask == nil && old.isCancelled)
-            precondition(surface.epoch != before && surface.directoryFeedback == .needsRefresh)
+            precondition(surface.epoch != before && surface.directoryFeedback == .cancelled)
             precondition(gateway.invalidations == 1 && surface.devices.isEmpty)
-            precondition(surface.message == "已取消设备核对，可重新刷新。")
+            precondition(surface.message == "已取消设备核对，可重新核对设备。" && surface.presentationScope == nil)
             surface.refreshDevices()
             await gateway.waitForCalls(2)
             let current = surface.checkTask!

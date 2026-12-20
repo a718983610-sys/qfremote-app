@@ -3,7 +3,10 @@
   const byId = id => document.getElementById(id);
   const panel=byId('panel'), status=byId('status'), detail=byId('detail'), list=byId('devices');
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
-  const api=window.qfrProduct;
+  // Renderer and preload can come from different versions after an update.
+  const bridge=window.qfrProduct;
+  let api=bridge && ['list','view','stop','onReset'].every(method=>typeof bridge[method]==='function')
+    ? bridge : null;
   const target=byId('view-target');
   function showTarget(device=null) {
     if (!target) return;
@@ -334,6 +337,21 @@
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !stop.hidden) disconnect();});
   if (!api) {blocked();return;}
   let offlineRestoreFocus=false;
+  try {
+    api.onReset(reason=>{
+      if (!api) return;
+      if (reason==='resume') return view(null);
+      if (reason==='hidden'||reason==='refresh') {
+        if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
+        reset();say('画面已清除','请刷新设备。');return;
+      }
+      blocked();
+    });
+  } catch (_) {
+    api=null;
+    blocked();
+    return;
+  }
   window.addEventListener('pagehide',()=>{offlineRestoreFocus=false;reset();api.stop().catch(()=>{});});
   window.addEventListener('offline',()=>{
     const focused=document.activeElement;
@@ -352,14 +370,6 @@
     waitingForNetwork=false;reset();
     say('网络已恢复','请手动刷新设备。不会自动重新连接。');
     if (claimFocus) refresh.focus();
-  });
-  api.onReset(reason=>{
-    if (reason==='resume') return view(null);
-    if (reason==='hidden'||reason==='refresh') {
-      if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
-      reset();say('画面已清除','请刷新设备。');return;
-    }
-    blocked();
   });
   load();
 })();

@@ -3,6 +3,7 @@ import hashlib
 import json
 from io import BytesIO
 import plistlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,14 +23,27 @@ cases=[
 ]
 digest=lambda data: hashlib.sha256(data).hexdigest()
 
+app_root=tool.resolve().parents[2]
+def current_cancel_markers():
+    view=(app_root/'AppleApp/Sources/RemotePanel.swift').read_text()
+    feedback=(app_root/'AppleApp/Services/Sources/AppleClientServices/ProductDirectoryFeedback.swift').read_text()
+    action=re.search(r'Button\(role: \.cancel\) \{ model\.cancelDirectoryRefresh\(\) \} label: \{\s*directoryActionLabel\("([^"]+)"\)',view)
+    status=re.search(r'case \.cancelled: return "([^"]+)"',feedback)
+    if not action or not status:
+        raise AssertionError('ordinary directory cancellation wording was not found in app source')
+    return action.group(1).encode(),status.group(1).encode()
+
 class Evidence(unittest.TestCase):
     def invoke(self, case=None):
         stream=BytesIO()
         root='Payload/QFRemoteApple.app/'
         state='核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
         same_name='如果设备同名，请核对名称下方的设备编号。'.encode()
-        cancel_label='取消核对'.encode()
-        cancel_status='已取消设备核对，可重新刷新。'.encode()
+        cancel_label='停止核对设备'.encode()
+        cancel_status='已取消设备核对，可重新核对设备。'.encode()
+        if case=='current_source': cancel_label,cancel_status=current_cancel_markers()
+        if case=='old_cancel_action': cancel_label='取消核对'.encode()
+        if case=='old_cancel_status': cancel_status='已取消设备核对，可重新刷新。'.encode()
         with ZipFile(stream,'w') as app:
             app.writestr(root+'Info.plist',plistlib.dumps({'CFBundleExecutable':'QFRemoteApple'}))
             app.writestr(root+'QFRemoteApple',bytes.fromhex('cffaedfe') + bytes(64) +
@@ -87,6 +101,11 @@ class Evidence(unittest.TestCase):
                 self.assertEqual(len(result['tests']),6)
                 self.assertEqual(result['compiled_directory_feedback']['scope'], 'main-executable-text-only')
 
+    def test_actual_ordinary_cancellation_copy_matches_the_receipt_gate(self):
+        r=self.invoke('current_source')
+        self.assertEqual(r.returncode,0,r.stderr)
+        self.assertFalse(json.loads(r.stdout)['device_verified'])
+
     def test_missing_failed_or_wrong_evidence_rejected(self):
         for case in ('partial_run','skipped','contradictory','failed_suite','wrong_revision','no_log','wrong_app','wrong_archive'):
             with self.subTest(case=case):
@@ -105,6 +124,8 @@ class Evidence(unittest.TestCase):
     def test_cancellation_requires_main_binary_and_both_fixture_results(self):
         for case, expected in (('cancel_in_resource','missing compiled directory cancel action'),
                                ('no_cancel_status','missing compiled directory cancel status'),
+                               ('old_cancel_action','missing compiled directory cancel action'),
+                               ('old_cancel_status','missing compiled directory cancel status'),
                                ('no_cancel_log','missing directory cancel fixture log'),
                                ('partial_cancel_log','directory cancel fixture cases incomplete'),
                                ('duplicate_cancel_log','directory cancel fixture cases incomplete')):
