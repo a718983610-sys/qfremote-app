@@ -11,25 +11,25 @@ public enum QFDesignTokens {
                 case .info: return 0xD4D4D8
                 case .lineDefault: return 0x27272A
                 case .link: return 0xFFFFFF
-                case .linkUnderline: return 0x52525B
+                case .linkUnderline: return 0x525252
                 case .success: return 0x22C55E
-                case .surface0: return 0x08090A
-                case .surface1: return 0x111113
-                case .textPrimary: return 0xF7F7F8
-                case .textSecondary: return 0xA1A1AA
+                case .surface0: return 0x090909
+                case .surface1: return 0x111111
+                case .textPrimary: return 0xF7F7F7
+                case .textSecondary: return 0xA4A4A4
                 case .warning: return 0xFB923C
                 case .obsidianAccent: return 0xC9A45C
-                case .calmPage: return 0x151619
-                case .calmSurface: return 0x1C1D21
-                case .calmLine: return 0x303136
-                case .calmSoft: return 0x27282D
-                case .calmInk: return 0xF1F0ED
-                case .calmMuted: return 0xAAADB6
-                case .calmOnAction: return 0x202226
-                case .workAccent: return 0xF3AB90
-                case .workAccentOn: return 0x352016
-                case .workAccentWash: return 0x392925
-                case .workAccentEdge: return 0x694035
+                case .calmPage: return 0x161616
+                case .calmSurface: return 0x1D1D1D
+                case .calmLine: return 0x333333
+                case .calmSoft: return 0x292929
+                case .calmInk: return 0xF1F1F1
+                case .calmMuted: return 0xADADAD
+                case .calmOnAction: return 0x222222
+                case .workAccent: return 0xF1F1F1
+                case .workAccentOn: return 0x171717
+                case .workAccentWash: return 0x292929
+                case .workAccentEdge: return 0x737373
             }
         }
         switch key {
@@ -37,26 +37,26 @@ public enum QFDesignTokens {
         case .danger: return 0xDC2626
         case .info: return 0x3F3F46
         case .lineDefault: return 0xE4E4E7
-        case .link: return 0x09090B
-        case .linkUnderline: return 0xA1A1AA
+        case .link: return 0x090909
+        case .linkUnderline: return 0xA2A2A2
         case .success: return 0x16A34A
         case .surface0: return 0xFFFFFF
-        case .surface1: return 0xF7F7F8
-        case .textPrimary: return 0x09090B
-        case .textSecondary: return 0x52525B
+        case .surface1: return 0xF7F7F7
+        case .textPrimary: return 0x090909
+        case .textSecondary: return 0x525252
         case .warning: return 0xEA580C
         case .obsidianAccent: return 0x7D5B28
-        case .calmPage: return 0xF5F5F3
+        case .calmPage: return 0xF5F5F5
         case .calmSurface: return 0xFFFFFF
-        case .calmLine: return 0xE7E7E4
-        case .calmSoft: return 0xEEEEEB
-        case .calmInk: return 0x23262B
-        case .calmMuted: return 0x5E626A
+        case .calmLine: return 0xE7E7E7
+        case .calmSoft: return 0xEEEEEE
+        case .calmInk: return 0x252525
+        case .calmMuted: return 0x626262
         case .calmOnAction: return 0xFFFFFF
-        case .workAccent: return 0x87432F
+        case .workAccent: return 0x242424
         case .workAccentOn: return 0xFFFFFF
-        case .workAccentWash: return 0xF4E6DD
-        case .workAccentEdge: return 0xE7CBBB
+        case .workAccentWash: return 0xEAEAEA
+        case .workAccentEdge: return 0xA7A7A7
         }
     }
     public static let fs11 = 11

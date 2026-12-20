@@ -83,6 +83,22 @@ function foreground({text, bg, surface}) {
 function onAccent(hex) {
   return luminance(hex) >= Math.sqrt(1.05 * .05) - .05 ? '#000000' : '#ffffff';
 }
+function gray(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex ?? '')) return undefined;
+  const level = luminance(hex);
+  const srgb = level <= .0031308 ? 12.92 * level : 1.055 * level ** (1 / 2.4) - .055;
+  const byte = Math.round(srgb * 255).toString(16).padStart(2,'0');
+  return '#' + byte.repeat(3);
+}
+// Treat returned palettes as preferences, not permission to reintroduce colored chrome.
+// Preserve their luminance and contrast; only the verified Pro dark theme uses gold.
+function presentationColors(theme) {
+  const colors = Object.fromEntries(['bg','surface','text','accent'].map(k => [k, gray(theme.colors[k])]));
+  if (theme.tier === 'pro' && theme.mode === 'dark') {
+    colors.accent = theme.id === 'pro-gold-night' ? '#e3c078' : '#c9a45c';
+  }
+  return colors;
+}
 export function applyTheme(doc, theme) {
   if (!validTheme(theme)) return null;
   ensureStyle(doc);
@@ -94,9 +110,10 @@ export function applyTheme(doc, theme) {
   const usesPalette = !['classic','mono-dark'].includes(theme.id);
   if (usesPalette) root.setAttribute('data-qf-palette-mode', theme.mode);
   else root.removeAttribute('data-qf-palette-mode');
-  for (const color of ['bg','surface','accent']) root.style.setProperty('--qf-theme-' + color, theme.colors[color]);
-  root.style.setProperty('--qf-theme-text', foreground(theme.colors));
-  root.style.setProperty('--qf-theme-on-accent', onAccent(theme.colors.accent));
+  const colors = presentationColors(theme);
+  for (const color of ['bg','surface','accent']) root.style.setProperty('--qf-theme-' + color, colors[color]);
+  root.style.setProperty('--qf-theme-text', foreground(colors));
+  root.style.setProperty('--qf-theme-on-accent', onAccent(colors.accent));
   if (typeof win?.useAccountThemeMode === 'function') win.useAccountThemeMode(theme.mode);
   else root.setAttribute('data-theme', theme.mode);
   // The entitlement entry owns the official full vs core icon selection.
@@ -222,9 +239,10 @@ function renderPicker(doc, data, current, retry, operation) {
     btn.innerHTML = '<div class="qf-theme-sw"></div><b></b><br><small></small>';
     const preview = btn.firstElementChild;
     preview.setAttribute('aria-hidden','true');
-    preview.style.background = t.colors.bg;
-    preview.style.setProperty('--sw-surface', t.colors.surface);
-    preview.style.setProperty('--sw-accent', t.colors.accent);
+    const colors = presentationColors(t);
+    preview.style.background = colors.bg;
+    preview.style.setProperty('--sw-surface', colors.surface);
+    preview.style.setProperty('--sw-accent', colors.accent);
     btn.querySelector('b').textContent = t.name;
     btn.querySelector('small').textContent = (t.tier === 'pro' ? 'Pro' : '普通') +
       (btn.disabled ? (t.id === 'custom' && data.proActive ? ' · 请先上传图标' : ' · 未开通') : '');

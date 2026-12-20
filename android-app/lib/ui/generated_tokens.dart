@@ -10,46 +10,46 @@ abstract final class QfDesignTokens {
   static const Color infoDark = Color(0xFFD4D4D8);
   static const Color lineDefaultLight = Color(0xFFE4E4E7);
   static const Color lineDefaultDark = Color(0xFF27272A);
-  static const Color linkLight = Color(0xFF09090B);
+  static const Color linkLight = Color(0xFF090909);
   static const Color linkDark = Color(0xFFFFFFFF);
-  static const Color linkUnderlineLight = Color(0xFFA1A1AA);
-  static const Color linkUnderlineDark = Color(0xFF52525B);
+  static const Color linkUnderlineLight = Color(0xFFA2A2A2);
+  static const Color linkUnderlineDark = Color(0xFF525252);
   static const Color successLight = Color(0xFF16A34A);
   static const Color successDark = Color(0xFF22C55E);
   static const Color surface0Light = Color(0xFFFFFFFF);
-  static const Color surface0Dark = Color(0xFF08090A);
-  static const Color surface1Light = Color(0xFFF7F7F8);
-  static const Color surface1Dark = Color(0xFF111113);
-  static const Color textPrimaryLight = Color(0xFF09090B);
-  static const Color textPrimaryDark = Color(0xFFF7F7F8);
-  static const Color textSecondaryLight = Color(0xFF52525B);
-  static const Color textSecondaryDark = Color(0xFFA1A1AA);
+  static const Color surface0Dark = Color(0xFF090909);
+  static const Color surface1Light = Color(0xFFF7F7F7);
+  static const Color surface1Dark = Color(0xFF111111);
+  static const Color textPrimaryLight = Color(0xFF090909);
+  static const Color textPrimaryDark = Color(0xFFF7F7F7);
+  static const Color textSecondaryLight = Color(0xFF525252);
+  static const Color textSecondaryDark = Color(0xFFA4A4A4);
   static const Color warningLight = Color(0xFFEA580C);
   static const Color warningDark = Color(0xFFFB923C);
   static const Color obsidianAccentLight = Color(0xFF7D5B28);
   static const Color obsidianAccentDark = Color(0xFFC9A45C);
-  static const Color calmPageLight = Color(0xFFF5F5F3);
-  static const Color calmPageDark = Color(0xFF151619);
+  static const Color calmPageLight = Color(0xFFF5F5F5);
+  static const Color calmPageDark = Color(0xFF161616);
   static const Color calmSurfaceLight = Color(0xFFFFFFFF);
-  static const Color calmSurfaceDark = Color(0xFF1C1D21);
-  static const Color calmLineLight = Color(0xFFE7E7E4);
-  static const Color calmLineDark = Color(0xFF303136);
-  static const Color calmSoftLight = Color(0xFFEEEEEB);
-  static const Color calmSoftDark = Color(0xFF27282D);
-  static const Color calmInkLight = Color(0xFF23262B);
-  static const Color calmInkDark = Color(0xFFF1F0ED);
-  static const Color calmMutedLight = Color(0xFF5E626A);
-  static const Color calmMutedDark = Color(0xFFAAADB6);
+  static const Color calmSurfaceDark = Color(0xFF1D1D1D);
+  static const Color calmLineLight = Color(0xFFE7E7E7);
+  static const Color calmLineDark = Color(0xFF333333);
+  static const Color calmSoftLight = Color(0xFFEEEEEE);
+  static const Color calmSoftDark = Color(0xFF292929);
+  static const Color calmInkLight = Color(0xFF252525);
+  static const Color calmInkDark = Color(0xFFF1F1F1);
+  static const Color calmMutedLight = Color(0xFF626262);
+  static const Color calmMutedDark = Color(0xFFADADAD);
   static const Color calmOnActionLight = Color(0xFFFFFFFF);
-  static const Color calmOnActionDark = Color(0xFF202226);
-  static const Color workAccentLight = Color(0xFF87432F);
-  static const Color workAccentDark = Color(0xFFF3AB90);
+  static const Color calmOnActionDark = Color(0xFF222222);
+  static const Color workAccentLight = Color(0xFF242424);
+  static const Color workAccentDark = Color(0xFFF1F1F1);
   static const Color workAccentOnLight = Color(0xFFFFFFFF);
-  static const Color workAccentOnDark = Color(0xFF352016);
-  static const Color workAccentWashLight = Color(0xFFF4E6DD);
-  static const Color workAccentWashDark = Color(0xFF392925);
-  static const Color workAccentEdgeLight = Color(0xFFE7CBBB);
-  static const Color workAccentEdgeDark = Color(0xFF694035);
+  static const Color workAccentOnDark = Color(0xFF171717);
+  static const Color workAccentWashLight = Color(0xFFEAEAEA);
+  static const Color workAccentWashDark = Color(0xFF292929);
+  static const Color workAccentEdgeLight = Color(0xFFA7A7A7);
+  static const Color workAccentEdgeDark = Color(0xFF737373);
   static const double fs11 = 11.0;
   static const double fs12 = 12.0;
   static const double fs13 = 13.0;
@@ -99,24 +99,24 @@ abstract final class QfDesignTokens {
   ) =>
       switch ((id, dark)) {
       ('paper', false) => const (
-        page: Color(0xFFFAF9F6), card: Color(0xFFFFFFFF),
-        text: Color(0xFF1C1C1E), accent: Color(0xFF3A3A3C),
+        page: Color(0xFFFAFAFA), card: Color(0xFFFFFFFF),
+        text: Color(0xFF1C1C1C), accent: Color(0xFF3A3A3A),
       ),
       ('graphite', true) => const (
-        page: Color(0xFF1C1C1E), card: Color(0xFF2C2C2E),
-        text: Color(0xFFF2F2F7), accent: Color(0xFFD1D1D6),
+        page: Color(0xFF1C1C1C), card: Color(0xFF2C2C2C),
+        text: Color(0xFFF2F2F2), accent: Color(0xFFD1D1D1),
       ),
       ('pro-black-gold', true) => const (
-        page: Color(0xFF0A0A0A), card: Color(0xFF161310),
-        text: Color(0xFFF5EAD2), accent: Color(0xFFC9A45C),
+        page: Color(0xFF0A0A0A), card: Color(0xFF151515),
+        text: Color(0xFFF5F5F5), accent: Color(0xFFC9A45C),
       ),
       ('pro-gold-night', true) => const (
-        page: Color(0xFF12100C), card: Color(0xFF1E1A13),
-        text: Color(0xFFFFF6E0), accent: Color(0xFFE3C078),
+        page: Color(0xFF111111), card: Color(0xFF1C1C1C),
+        text: Color(0xFFF7F7F7), accent: Color(0xFFE3C078),
       ),
       ('custom', true) => const (
-        page: Color(0xFF0A0A0A), card: Color(0xFF161310),
-        text: Color(0xFFF5EAD2), accent: Color(0xFFC9A45C),
+        page: Color(0xFF0A0A0A), card: Color(0xFF151515),
+        text: Color(0xFFF5F5F5), accent: Color(0xFFC9A45C),
       ),
         _ => null,
       };

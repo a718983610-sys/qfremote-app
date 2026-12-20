@@ -54,7 +54,7 @@ private struct AppleRoot: View {
                 else { PhoneNavigation() }
             }
             .preferredColorScheme(appearance.scheme)
-            .tint(obsidian ? Color(red: 0.62, green: 0.47, blue: 0.24) : .primary)
+            .tint(obsidian ? Color.qf(.obsidianAccent) : Color.qf(.brand))
             .onChange(of: tier) { _ in
                 if scene == .active { appearance.reconcileIcon(tier: tier) }
             }
@@ -65,5 +65,16 @@ private struct AppleRoot: View {
                 if scene == .active { appearance.reconcileIcon(tier: tier) }
             }
         }
+    }
+}
+
+private extension Color {
+    static func qf(_ token: QFDesignTokens.ColorKey) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = QFDesignTokens.rgb(token, dark: traits.userInterfaceStyle == .dark)
+            return UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
     }
 }

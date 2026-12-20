@@ -295,7 +295,7 @@ class QfPalette extends ThemeExtension<QfPalette> {
       ? const Color(0xFF27272A)
       : const Color(0xFFE4E4E7);
   Color get onCard => textPrimary;
-  Color get onCardDim => isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+  Color get onCardDim => textSecondary;
 
   /// 品牌标牌面：浅色底用黑牌 #000000 承载、深色底用白牌承载
   /// （三端口径：不许白字标直接上白底；牌内只放 logo 图，无文字）。
@@ -798,6 +798,11 @@ class QfTheme {
         outlineVariant: p.lineDefault,
       ),
       useMaterial3: true,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: p.brand,
+        selectionColor: p.brand.withValues(alpha: .24),
+        selectionHandleColor: p.brand,
+      ),
       scaffoldBackgroundColor: standard ? calmPage : p.pageColor,
       // 6 项定夺⑤：安卓路由转场走 QfPageTransitionsBuilder（reduced
       // motion 时零时长直出）；其余平台不写，沿用 Flutter 默认。

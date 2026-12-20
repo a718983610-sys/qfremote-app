@@ -3,17 +3,17 @@
   --font-sans: "Inter", "Inter Variable", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   --bg0: #FFFFFF;
-  --bg1: #F7F7F8;
-  --bg2: #F0F0F2;
-  --bg3: #E8E8EB;
-  --bg4: #DFDFE3;
-  --bg5: #D6D6DB;
-  --text-1: #09090B;
-  --text-2: #52525B;
-  --text-3: #6E6E78;
-  --text-disabled: #A1A1AA;
+  --bg1: #F7F7F7;
+  --bg2: #F0F0F0;
+  --bg3: #E8E8E8;
+  --bg4: #DFDFDF;
+  --bg5: #D6D6D6;
+  --text-1: #090909;
+  --text-2: #525252;
+  --text-3: #6F6F6F;
+  --text-disabled: #A2A2A2;
   --line: #E4E4E7;
-  --line-strong: #D4D4D8;
+  --line-strong: #D4D4D4;
   --bg: var(--bg0);
   --surface-0: var(--bg3);
   --surface-1: var(--bg1);
@@ -22,15 +22,15 @@
   --sel-bg: var(--bg3);
   --btn-line: var(--line-strong);
   --line-hover: var(--line-strong);
-  --hover-ov: rgba(17, 17, 19, .04);
-  --sel-ov: rgba(17, 17, 19, .06);
-  --press-ov: rgba(17, 17, 19, .10);
+  --hover-ov: rgba(17,17,17, .04);
+  --sel-ov: rgba(17,17,17, .06);
+  --press-ov: rgba(17,17,17, .10);
   --brand: #000000;
   --brand-rgb: 0, 0, 0;
-  --brand-press: #18181B;
+  --brand-press: #181818;
   --on-brand: #FFFFFF;
-  --link: #09090B;
-  --link-underline: #A1A1AA;
+  --link: #090909;
+  --link-underline: #A2A2A2;
   --on-status: #FFFFFF;
   --success: #16A34A;
   --success-rgb: 22, 163, 74;
@@ -52,8 +52,8 @@
   --space-6: 32px;
   --space-7: 48px;
   --space-8: 64px;
-  --shadow-e1: 0 1px 2px rgba(17, 17, 19, .06);
-  --shadow-e2: 0 1px 2px rgba(17, 17, 19, .06), 0 8px 24px rgba(17, 17, 19, .08);
+  --shadow-e1: 0 1px 2px rgba(17,17,17, .06);
+  --shadow-e2: 0 1px 2px rgba(17,17,17, .06), 0 8px 24px rgba(17,17,17, .08);
   --shadow: var(--shadow-e2);
   --d0: 60ms;
   --d1: 110ms;
@@ -79,21 +79,32 @@
   --ease-x: var(--e-x);
   --ease-q: var(--e-q);
   --ease-c: var(--e-c);
-  --overlay-scrim: rgba(17, 17, 19, .32);
+  --overlay-scrim: rgba(17,17,17, .32);
+  --calm-page: #F5F5F5;
+  --calm-surface: #FFFFFF;
+  --calm-line: #E7E7E7;
+  --calm-soft: #EEEEEE;
+  --calm-ink: #252525;
+  --calm-muted: #626262;
+  --calm-onaction: #FFFFFF;
+  --work-accent: #242424;
+  --work-accenton: #FFFFFF;
+  --work-accentwash: #EAEAEA;
+  --work-accentedge: #A7A7A7;
 }
 html[data-theme="dark"] {
-  --bg0: #08090A;
-  --bg1: #121214;
-  --bg2: #1C1C1E;
-  --bg3: #17181A;
-  --bg4: #1F2023;
-  --bg5: #27272A;
-  --text-1: #F7F7F8;
-  --text-2: #A1A1AA;
-  --text-3: #8A8A93;
-  --text-disabled: #5A5B64;
+  --bg0: #090909;
+  --bg1: #121212;
+  --bg2: #1C1C1C;
+  --bg3: #181818;
+  --bg4: #202020;
+  --bg5: #272727;
+  --text-1: #F7F7F7;
+  --text-2: #A4A4A4;
+  --text-3: #8B8B8B;
+  --text-disabled: #5B5B5B;
   --line: #27272A;
-  --line-strong: #3F3F46;
+  --line-strong: #404040;
   --bg: var(--bg0);
   --surface-0: var(--bg3);
   --surface-1: var(--bg1);
@@ -102,15 +113,15 @@ html[data-theme="dark"] {
   --sel-bg: var(--bg3);
   --btn-line: var(--line-strong);
   --line-hover: var(--line-strong);
-  --hover-ov: rgba(255, 255, 255, .06);
-  --sel-ov: rgba(255, 255, 255, .09);
-  --press-ov: rgba(255, 255, 255, .13);
+  --hover-ov: rgba(255,255,255, .06);
+  --sel-ov: rgba(255,255,255, .09);
+  --press-ov: rgba(255,255,255, .13);
   --brand: #FFFFFF;
   --brand-rgb: 255, 255, 255;
-  --brand-press: #EFEFF1;
+  --brand-press: #EFEFEF;
   --on-brand: #000000;
   --link: #FFFFFF;
-  --link-underline: #52525B;
+  --link-underline: #525252;
   --success: #22C55E;
   --success-rgb: 34, 197, 94;
   --danger: #F87171;
@@ -120,10 +131,21 @@ html[data-theme="dark"] {
   --info: #D4D4D8;
   --info-rgb: 212, 212, 216;
   --tile-bg: #FFFFFF;
-  --shadow-e1: inset 0 1px 0 rgba(255, 255, 255, .04), 0 1px 2px rgba(0, 0, 0, .36);
-  --shadow-e2: inset 0 1px 0 rgba(255, 255, 255, .04), 0 8px 24px rgba(0, 0, 0, .36);
+  --shadow-e1: inset 0 1px 0 rgba(255,255,255, .04), 0 1px 2px rgba(0,0,0, .36);
+  --shadow-e2: inset 0 1px 0 rgba(255,255,255, .04), 0 8px 24px rgba(0,0,0, .36);
   --shadow: var(--shadow-e2);
-  --overlay-scrim: rgba(0, 0, 0, .32);
+  --overlay-scrim: rgba(0,0,0, .32);
+  --calm-page: #161616;
+  --calm-surface: #1D1D1D;
+  --calm-line: #333333;
+  --calm-soft: #292929;
+  --calm-ink: #F1F1F1;
+  --calm-muted: #ADADAD;
+  --calm-onaction: #222222;
+  --work-accent: #F1F1F1;
+  --work-accenton: #171717;
+  --work-accentwash: #292929;
+  --work-accentedge: #737373;
 }
 /* END GENERATED DESIGN TOKENS */
 
@@ -139,7 +161,12 @@ button { font-family: inherit; }
 button:disabled { cursor: default; }
 input, textarea, select { font-family: inherit; }
 input::placeholder { color: var(--text-2); }
-::selection { background: rgba(var(--brand-rgb), .24); }
+html { color-scheme: light; accent-color: var(--brand); }
+html[data-theme="dark"] { color-scheme: dark; }
+::selection { background: rgba(var(--brand-rgb), .24); color: var(--text-1); }
+@media (forced-colors: active) {
+  ::selection { background: Highlight; color: HighlightText; }
+}
 
 /* Explicit opt-in: native shell primary and secondary actions.
    Device cards, toolbars, plain links and compact offline buttons keep their own dimensions. */

@@ -241,7 +241,7 @@ void main() {
     const night = QfPalette(QfThemeMode.dark, catalogId: 'pro-gold-night');
     expect(ordinary.brand, Colors.white);
     expect(gold.brand, const Color(0xffc9a45c));
-    expect(gold.cardColor, const Color(0xff161310));
+    expect(gold.cardColor, const Color(0xff151515));
     expect(night.pageColor, const Color(0xff12100c));
     expect(night.brand, const Color(0xffe3c078));
     expect(gold.tileFill, ordinary.tileFill);

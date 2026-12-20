@@ -489,8 +489,11 @@
       if (t === 'dark') document.documentElement.dataset.theme = 'dark';
       else delete document.documentElement.dataset.theme;
       const style = document.documentElement.style;
-      if (palette && palette.mode === t && /^#[0-9a-f]{6}$/i.test(palette.accent)) {
-        style.setProperty('--qf-account-accent', palette.accent);
+      const accent = typeof palette?.accent === 'string' ? palette.accent.toLowerCase() : '';
+      const neutral = /^#([0-9a-f]{2})\1\1$/.test(accent);
+      const gold = t === 'dark' && ['#c9a45c', '#e3c078'].includes(accent);
+      if (palette?.mode === t && (neutral || gold)) {
+        style.setProperty('--qf-account-accent', accent);
       } else style.removeProperty('--qf-account-accent');
     });
     load().catch(() => {

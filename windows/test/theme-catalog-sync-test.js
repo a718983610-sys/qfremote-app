@@ -83,7 +83,7 @@ function fixture() {
   check('only selector completions',reads.length===1);
   trigger('list'); trigger('custom',{webContentsId:25});
   reads[2].done(reply('paper',false)); await flush(); reads[1].done(reply('pro-black-gold')); await flush();
-  check('latest only; no Pro lease after normal',s.deviceThemeAccent().accent==='#3a3a3c' && icons.at(-1)==='icon.png' && !timers.size);
+  check('latest only; no Pro lease after normal',s.deviceThemeAccent().accent==='#3a3a3a' && icons.at(-1)==='icon.png' && !timers.size);
   trigger();s.clearAccountPresentation();s.gateUsername='fixtureB';
   reads[3].done(reply('pro-gold-night'));await flush();
   check('switch drops late result',!s.deviceThemeAccent() && !timers.size && sent.at(-1)[2]===null);

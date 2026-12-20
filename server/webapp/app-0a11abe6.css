@@ -1360,3 +1360,12 @@ body{font-family:var(--qfr-copy)}
   #view #qfProductDirectory #qfProductStop {border:2px solid ButtonText;color:ButtonText;background:ButtonFace}
   #view #qfProductDirectory #qfProductStop:focus-visible {outline-color:Highlight}
 }
+
+/* Product chrome never inherits the browser's blue form or selection accent. */
+html { color-scheme: light; accent-color: var(--brand); }
+html[data-theme="dark"] { color-scheme: dark; }
+::selection { background: var(--work-accentwash); color: var(--calm-ink); }
+html[data-qf-theme="custom"] img[data-theme-icon] { filter: grayscale(1); }
+@media (forced-colors: active) {
+  ::selection { background: Highlight; color: HighlightText; }
+}
