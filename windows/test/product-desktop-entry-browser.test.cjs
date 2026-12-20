@@ -32,7 +32,13 @@ test('ordinary first launch without the native bridge shows a safe help state', 
   await status.getByText('当前版本无法核验设备',{exact:true}).waitFor({timeout:2500});
   const help = page.locator('#bridge-help');
   assert.equal(await help.isVisible(),true);
-  assert.equal(await help.locator('input[readonly]').inputValue(),'https://qfremote.top/help/#contact');
+  const address=help.getByRole('textbox',{name:'官网帮助地址'});
+  assert.equal(await address.inputValue(),'https://qfremote.top/help/#contact');
+  await page.keyboard.press('Tab');
+  assert.equal(await address.evaluate(el=>el===document.activeElement),true,
+    'the first available keyboard stop is the read-only help address');
+  await page.keyboard.press('Control+a');
+  assert.equal(await address.evaluate(el=>el.readOnly&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
   assert.equal(await page.getByRole('button',{name:'刷新设备'}).isDisabled(),true);
   assert.equal(await page.locator('canvas').isVisible(),false);
   assert.deepEqual(outside,[]);

@@ -1393,6 +1393,21 @@ function showShell() {
   render();
   startSessionPreheat();   // 登录即预热引擎源（phase-0 E8 承重项，会话打开时收编加速）
 }
+const SIGN_IN_RECHECK_FOCUS = 'qfSignInRecheckFocusAt';
+let returnSignInRetryFocus = (() => {
+  // Per-history-entry UI hint only. Consume on reload even if sign-in recovers.
+  try {
+    const state = history.state;
+    if (!state || !Object.hasOwn(state, SIGN_IN_RECHECK_FOCUS)) return false;
+    const stamp = state[SIGN_IN_RECHECK_FOCUS];
+    const rest = { ...state };
+    delete rest[SIGN_IN_RECHECK_FOCUS];
+    history.replaceState(rest, '');
+    const age = Date.now() - stamp;
+    return performance.getEntriesByType('navigation')[0]?.type === 'reload' &&
+      Number.isFinite(stamp) && age >= 0 && age <= 30000;
+  } catch (_) { return false; }
+})();
 function showAuth(kind, extra) {
   concealProfileKey();
   resetNavOverlays();   // WEB244 e5d8f54 D02 壳隐藏即复位抽屉/遮罩/body 类/焦点状态
@@ -1411,7 +1426,23 @@ function showAuth(kind, extra) {
       <div class="authlinks"><a href="https://qfremote.top/help/" target="_blank" rel="noopener noreferrer">打开官网帮助</a></div>
       <p class="hint">如果仍无法登录，可先查看帮助。无需在帮助页填写账号密码。</p>
     </div></div>`;
-    $('#qf-recheck-sign-in', root).onclick = () => location.reload();
+    const retry = $('#qf-recheck-sign-in', root);
+    const restore = returnSignInRetryFocus;
+    returnSignInRetryFocus = false;
+    if (restore && document.visibilityState === 'visible' && document.activeElement === document.body) {
+      retry.focus({ preventScroll: true });
+    }
+    retry.onclick = event => {
+      if (event.detail === 0 && document.activeElement === retry) {
+        try {
+          const state = history.state;
+          if (state === null || (typeof state === 'object' && !Array.isArray(state))) {
+            history.replaceState({ ...state, [SIGN_IN_RECHECK_FOCUS]: Date.now() }, '');
+          }
+        } catch (_) { /* retry still works when history state is unavailable */ }
+      }
+      location.reload();
+    };
     return;
   }
   const lp = Views.login(root, extra);
