@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('a directory does not misrepresent what an older preload can show',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['first-page-without-next','empty-page-without-next','last-page-without-next','next-supported'])
+  for(const mode of ['first-page-without-next','empty-page-without-next','last-page-without-next','next-supported','verified-empty'])
     await t.test(mode,async()=>{
       const page=await browser.newPage({viewport:{width:420,height:480}});
       page.setDefaultTimeout(2100);
@@ -24,7 +24,7 @@ test('a directory does not misrepresent what an older preload can show',async t=
         window.qfrProduct={
           list:async()=>{
             seen.list++;
-            return {state:'directory',more:mode!=='last-page-without-next',devices:mode==='empty-page-without-next'?[]:[a]};
+            return {state:'directory',more:!['last-page-without-next','verified-empty'].includes(mode),devices:(mode==='empty-page-without-next'||(mode==='verified-empty'&&seen.list===1))?[]:[a]};
           },
           onReset:()=>{},
           stop:async()=>({state:'stopped'}),
@@ -47,12 +47,30 @@ test('a directory does not misrepresent what an older preload can show',async t=
         await page.goto(origin+'/product-desktop.html');
         const status=page.locator('#status'), detail=page.locator('#detail'), next=page.locator('#next'), refresh=page.locator('#refresh');
         await page.waitForFunction(()=>!document.getElementById('refresh').disabled);
-        if(mode==='next-supported'){
+        const guide=page.getByRole('textbox',{name:'官方接入指南地址'});
+        if(mode==='verified-empty'){
+          assert.equal(await guide.isVisible(),true,'verified empty directory must provide the official first-device guide');
+          assert.equal(await guide.inputValue(),'https://qfremote.top/help/#qfcore-guide');
+          assert.equal(await page.getByText(/自助登记暂未开放/).isVisible(),true);
+          assert.equal(await page.locator('#bridge-help-url').isVisible(),false);
+          await page.keyboard.press('Tab');
+          assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
+          await page.keyboard.press('Tab');
+          assert.equal(await guide.evaluate(el=>el===document.activeElement),true);
+          await page.keyboard.press('Control+a');
+          assert.equal(await guide.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await guide.inputValue());
+          await page.keyboard.press('Shift+Tab');
+          await page.keyboard.press('Enter');
+          await page.getByRole('button',{name:/只读查看 已核对电脑/}).waitFor();
+          assert.equal(await guide.isVisible(),false);
+          assert.deepEqual(await page.evaluate(()=>window.calls),{list:2,page:0,view:0});
+        }else if(mode==='next-supported'){
           assert.equal(await next.isVisible(),true);
           await next.press('Enter');
           await page.getByText('第二台电脑',{exact:true}).waitFor();
           assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,page:1,view:0});
         }else{
+          assert.equal(await guide.isVisible(),false,'partial or nonempty directory is not a verified first-device case');
           assert.equal(await next.isVisible(),false,'showing an unavailable next-page action is misleading');
           if(mode==='empty-page-without-next'){
             assert.match(await status.innerText(),/此页暂无可查看的设备/);

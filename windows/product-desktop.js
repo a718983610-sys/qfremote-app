@@ -8,6 +8,8 @@
   let api=bridge && ['list','view','stop','onReset'].every(method=>typeof bridge[method]==='function')
     ? bridge : null;
   const target=byId('view-target'), help=byId('bridge-help');
+  const firstDeviceHelp=byId('first-device-help');
+  const helpOwnsFocus=el=>Boolean(help?.contains(el)||firstDeviceHelp?.contains(el));
   function showTarget(device=null) {
     if (!target) return;
     target.hidden=!device;
@@ -38,6 +40,7 @@
     showScope();
     showTarget();
     if (help) help.hidden=true;
+    if (firstDeviceHelp) firstDeviceHelp.hidden=true;
     list.replaceChildren();
     list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -249,6 +252,7 @@
           return;
         }
         say('暂无可查看的设备','如已在电脑端登记，请确认两端使用同一账号，再点“重新核对设备”。此操作不会绑定设备或开启连接。');
+        if (firstDeviceHelp) firstDeviceHelp.hidden=false;
         refresh.textContent='重新核对设备';refresh.setAttribute('aria-describedby','detail');
         focusResult(more ? status : refresh);
         return;
@@ -372,7 +376,7 @@
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
       focused===stop || focused===canvas || focused===refresh || focused===next ||
-      list.contains(focused) || help?.contains(focused)===true;
+      list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
     api.stop().catch(()=>{});
   });
@@ -380,7 +384,7 @@
     if (!waitingForNetwork||navigator.onLine===false) return;
     const claimFocus=offlineRestoreFocus && document.visibilityState==='visible' &&
       (document.activeElement===document.body || document.activeElement===refresh ||
-       help?.contains(document.activeElement)===true);
+       helpOwnsFocus(document.activeElement));
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
     say('网络已恢复','请手动刷新设备。不会自动重新连接。');

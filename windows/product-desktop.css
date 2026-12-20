@@ -53,9 +53,9 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 
 #view-target { margin-top:8px; color:var(--text-1); font-weight:600; overflow-wrap:anywhere; }
 
-#bridge-help { max-width:360px; margin:18px auto 0; text-align:left; color:var(--text-2); }
-#bridge-help label { display:block; margin-top:10px; color:var(--text-1); font-weight:500; }
-#bridge-help input { display:block; width:100%; min-width:0; min-height:44px; margin-top:4px; padding:8px 10px;
+.directory-help { max-width:360px; margin:18px auto 0; text-align:left; color:var(--text-2); }
+.directory-help label { display:block; margin-top:10px; color:var(--text-1); font-weight:500; }
+.directory-help input { display:block; width:100%; min-width:0; min-height:44px; margin-top:4px; padding:8px 10px;
   border:1px solid var(--line-strong); border-radius:8px; background:var(--bg1); color:var(--text-1);
   font:inherit; user-select:text; -webkit-user-select:text; }
-#bridge-help input:focus-visible { outline:2px solid var(--text-1); outline-offset:2px; }
+.directory-help input:focus-visible { outline:2px solid var(--text-1); outline-offset:2px; }
