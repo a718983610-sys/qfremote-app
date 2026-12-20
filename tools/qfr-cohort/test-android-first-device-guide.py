@@ -20,10 +20,15 @@ class AndroidFirstDeviceGuide(unittest.TestCase):
         self.assertIn("长按复制", empty)
         self.assertNotRegex(empty, r"support\.openFeedback|MethodChannel|Clipboard\.setData|_begin\(")
 
-    def test_existing_exit_remains_first_and_other_directory_states_do_not_offer_the_guide(self):
+    def test_guide_precedes_the_optional_sign_out_and_other_states_do_not_offer_it(self):
         self.assertIn("退出并返回登录", empty)
         self.assertIn("SelectableText(", empty)
-        self.assertLess(empty.index("退出并返回登录"), empty.index("SelectableText("))
+        self.assertLess(empty.index("SelectableText("), empty.index("退出并返回登录"))
+        self.assertIn("只看说明不必退出", empty)
+        self.assertIn("退出不会自动登录、绑定设备或开启远程连接", empty)
+        self.assertIn("重新登录以查看设备", empty)
+        self.assertEqual(empty.count("onPressed: _logout"), 1)
+        self.assertNotRegex(empty, r"onPressed:\s*_signIn|_port\.directory")
         other = body.split("if (_devices.isNotEmpty", 1)[1]
         self.assertNotIn("_firstDeviceGuideAddress", other)
         profile = (ROOT / "tools/qfr-cohort/android-product/files.txt").read_text().splitlines()

@@ -845,9 +845,30 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          '若已在电脑端完成设备登记，请退出后用同一账号重新登录核对。此页面不会绑定设备或开启远程连接。',
+                          '当前账号已完成本次设备核对，但没有可查看设备。若已在电脑端完成设备登记，先确认是同一账号。',
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '官方接入指南',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          '3.0 自助登记暂未开放。开放后由设备拥有者自行选择权限，不需要站长审批。只看说明不必退出；可长按复制地址查看指南。',
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          _firstDeviceGuideAddress,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          '如果已确认是同一账号且需要重新核对，先点“退出并返回登录”，再点“重新登录以查看设备”。退出不会自动登录、绑定设备或开启远程连接。',
+                        ),
+                        const SizedBox(height: 8),
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton(
@@ -861,23 +882,6 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                               textAlign: TextAlign.center,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            '官方接入指南',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          '3.0 自助登记暂未开放。开放后由设备拥有者自行选择权限，不需要站长审批。此页不会登记设备；可长按复制地址查看指南。',
-                        ),
-                        const SizedBox(height: 4),
-                        SelectableText(
-                          _firstDeviceGuideAddress,
-                          style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ],
                     ),

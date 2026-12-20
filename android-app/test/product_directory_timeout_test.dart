@@ -198,12 +198,13 @@ void main() {
           of: find.byType(ListView),
           matching: find.byType(Scrollable),
         ).first;
-        await tester.scrollUntilVisible(guide, 120, scrollable: listScroll);
+        await tester.scrollUntilVisible(guide, -120, scrollable: listScroll);
         expect(guide.hitTestable(), findsOneWidget);
         expect(find.textContaining('3.0 自助登记暂未开放'), findsOneWidget);
+        expect(find.textContaining('只看说明不必退出'), findsOneWidget);
         expect(port.logouts, 0);
         expect(port.opens, 0);
-        await tester.scrollUntilVisible(action, -120, scrollable: listScroll);
+        await tester.scrollUntilVisible(action, 120, scrollable: listScroll);
         await tester.tap(action);
         await tester.pumpAndSettle();
         expect(port.logouts, 1);

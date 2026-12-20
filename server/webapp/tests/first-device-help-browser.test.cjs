@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {chromium}=require('playwright');
-const web=path.join(__dirname,'..'), official=path.resolve(__dirname,'../../../website/official');
+const web=process.env.QFR_WEB_ROOT||path.join(__dirname,'..'), official=path.resolve(__dirname,'../../../website/official');
 const appOrigin='https://client-review.invalid', helpOrigin='https://qfremote.top';
 const type={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.json':'application/json','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 test('verified empty directory reaches real local official help without offering enrollment',async t=>{
@@ -58,6 +58,12 @@ test('verified empty directory reaches real local official help without offering
       assert.match(await guide.innerText(),/AI 桥接尚未开放/);
       assert.match(await guide.innerText(),/正常登记无需站长审批/);
       assert.match(await guide.innerText(),/权限由设备拥有者自行选择/);
+      const android=guide.locator('#qfcore-guide-android-reauth');
+      assert.equal(await android.count(),1,'official first-device help must distinguish Android preview recheck');
+      assert.match(await android.innerText(),/已在电脑端登记.*Android 预览.*退出并返回登录.*重新登录以查看设备/s);
+      assert.match(await android.innerText(),/只是查看说明，不必退出/);
+      assert.equal(await android.locator('a,button,form,input').count(),0);
+
       assert.equal(await guide.locator('form,button').count(),0);
       assert.ok(await popup.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       if(width===390&&process.env.QF_FIRST_GUIDE_SHOT)await guide.screenshot({path:process.env.QF_FIRST_GUIDE_SHOT});
