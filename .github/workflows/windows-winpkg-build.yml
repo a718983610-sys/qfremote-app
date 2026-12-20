@@ -32,6 +32,7 @@ jobs:
           set -o pipefail
           PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/test_qfcore_companion_pe.py
           PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/test_bind_qfcore_companion_inputs.py
+          PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/test_check_qfcore_source_inputs.py
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/check_qfcore_source_inputs.py --revision "$GITHUB_SHA" | tee /tmp/qfcore-source-inputs.json
       - name: Install makensis / 7z / wine

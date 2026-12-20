@@ -6,6 +6,7 @@ import re
 import json
 from pathlib import Path
 import stat
+import subprocess
 
 from check_qfcore_companions import scan
 from read_qfcore_companion_pe import read_x64_executable
@@ -40,16 +41,47 @@ def inspect(root):
         report.append(row)
     return report
 
+def verify_revision(root, revision):
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=root, stderr=subprocess.PIPE, timeout=15
+        )
+
+    try:
+        git_root = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
+        head = git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+        if git_root != root.resolve() or head != revision:
+            return "requested revision does not match the checkout HEAD"
+        # A commit label cannot describe a dirty, untracked or ignored companion.
+        # Other unrelated working-copy files need not be included in this inventory.
+        dirty = git("status", "--porcelain=v1", "-z", "--untracked-files=all",
+                    "--ignored=matching", "--", *INPUTS)
+        if dirty:
+            return "a companion input is not clean in the requested revision"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "could not verify the checkout HEAD and companion input provenance"
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision")
     args = parser.parse_args()
     if args.revision is not None and not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("full checkout revision required")
+    scope = "x64 PE input inventory/known markers only; no installer or release approval"
+    if args.revision is not None:
+        reason = verify_revision(ROOT, args.revision)
+        if reason is not None:
+            print(json.dumps({"status": "BLOCKED_PREBUILD", "scope": scope,
+                              "companions": [], "revision": None,
+                              "requested_revision": args.revision, "reason": reason},
+                             ensure_ascii=False, indent=2))
+            return 1
     rows = inspect(ROOT)
     passed = all(r["status"] == "NO_KNOWN_MARKERS" for r in rows)
     print(json.dumps({"status": "PREBUILD_OK" if passed else "BLOCKED_PREBUILD",
-                      "scope": "x64 PE input inventory/known markers only; no installer or release approval",
+                      "scope": scope,
                       "companions": rows, "revision": args.revision}, ensure_ascii=False, indent=2))
     return 0 if passed else 1
 
