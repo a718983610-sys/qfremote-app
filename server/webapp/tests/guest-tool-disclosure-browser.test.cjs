@@ -54,9 +54,27 @@ test('ordinary guest tool switch announces only the visible disclosure',async t=
       await purchase.press('Enter');
       assert.deepEqual(await expanded(),['go-purchase']);
       assert.equal(await p.evaluate(()=>document.activeElement.id),'guest-plan-title');
-      await p.getByRole('button',{name:'关闭套餐预览',exact:true}).press('Enter');
+      const plan=p.locator('#guest-plan-list button[data-plan]').first();
+      await plan.press('Enter');
+      const toLogin=p.locator('#guest-plan-list button[data-act="guest-login"]:visible');
+      await toLogin.focus();
+      for(const fixture of [{ctrlKey:true},{altKey:true},{metaKey:true},{shiftKey:true},{isComposing:true}]){
+        const allowed=await toLogin.evaluate((el,fixture)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+          key:'Escape',bubbles:true,cancelable:true,...fixture,
+        })),fixture);
+        assert.equal(allowed,true,'modified/composing Escape should remain available');
+        assert.equal(await plan.getAttribute('aria-expanded'),'true');
+      }
+      await p.keyboard.press('Escape');
+      assert.equal(await plan.getAttribute('aria-expanded'),'false');
+      assert.deepEqual(await expanded(),['go-purchase']);
+      assert.equal(await plan.evaluate(el=>el===document.activeElement),true);
+      await p.keyboard.press('Escape');
       assert.deepEqual(await expanded(),[]);
       assert.equal(await purchase.evaluate(el=>el===document.activeElement),true);
+      await purchase.press('Enter');
+      await p.getByRole('button',{name:'关闭套餐预览',exact:true}).press('Enter');
+      assert.deepEqual(await expanded(),[]);
       const support=p.locator('#authRoot [data-act="go-support"]');
       await support.press('Enter');
       assert.deepEqual(await expanded(),['go-support']);

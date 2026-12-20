@@ -1871,6 +1871,11 @@ Views.login = function (root, extra) {
     if (act === 'go-rebind') authTool(root, 'rebind');
   }));
 };
+function isGuestPreviewEscape(event) {
+  return event.key === 'Escape' && !event.defaultPrevented && !event.repeat &&
+    !event.isComposing && event.keyCode !== 229 &&
+    !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
 /* 登录页四入口的同卡工具区（全状态可达：客服/购买/查询/换绑均不要求先登录） */
 function authTool(root, kind, opts) {
   const box = $('#authTools', root); if (!box) return;
@@ -1913,7 +1918,7 @@ function authTool(root, kind, opts) {
     box.innerHTML = `<section class="card mt-16" aria-labelledby="guest-plan-title">
       <h3 id="guest-plan-title" tabindex="-1">查看可购买套餐</h3>
       <p class="text-sub">现在只预览套餐，未创建订单。决定购买后，请先登录再操作。</p>
-      <button class="btn sm ghost mb-10" type="button" id="guest-plan-close">关闭套餐预览</button>
+      <button class="btn sm ghost mb-10" type="button" id="guest-plan-close" aria-keyshortcuts="Escape">关闭套餐预览</button>
       <div id="guest-plan-list"></div>
     </section>`;
     const title = $('#guest-plan-title', box);
@@ -1922,7 +1927,14 @@ function authTool(root, kind, opts) {
       box.replaceChildren();
       $(target, root)?.focus();
     };
-    $('#guest-plan-close', box).onclick = () => close('[data-act="go-purchase"]');
+    const closePreview = () => close('[data-act="go-purchase"]');
+    $('#guest-plan-close', box).onclick = closePreview;
+    title.closest('section')?.addEventListener('keydown', event => {
+      if (!isGuestPreviewEscape(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closePreview();
+    });
     Views.purchase($('#guest-plan-list', box), null, 0, { guest: true, onGuestLogin: () => close('#li-user') });
     title.focus();
     return;
@@ -7533,6 +7545,13 @@ Views.purchase = async function (view, param, _s, opts) {
     paintHeads();
     list.querySelector('[data-plan="' + planId + '"]')?.focus();
   }
+  if (guest) list.addEventListener('keydown', event => {
+    if (!isGuestPreviewEscape(event) || !expanded || !alive()) return;
+    if (event.target.closest('[data-planitem]')?.getAttribute('data-planitem') !== expanded) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeGuestDrawer(expanded);
+  });
   function startTimer(planId, deadlineMs) {
     stopTimer();
     if (!Number.isFinite(deadlineMs)) return; // WEB244 e5d8f54 B03：无效期限不建计时器
@@ -7567,12 +7586,6 @@ Views.purchase = async function (view, param, _s, opts) {
         if (!alive()) return;
         if (typeof opts.onGuestLogin === 'function') opts.onGuestLogin();
         else { showAuth('login'); $('#li-user').focus(); }
-      };
-      dr.onkeydown = (event) => {
-        if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeGuestDrawer(planId);
       };
       bindDrawerOps(planId);
       return;
