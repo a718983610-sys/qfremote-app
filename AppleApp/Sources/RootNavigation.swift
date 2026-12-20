@@ -34,6 +34,24 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 
 }
 
+// Keep system text scaling and contrast, including accessibility sizes.
+extension View {
+    func qfrSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return self
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay(shape.strokeBorder(Color(uiColor: .separator), lineWidth: 1))
+            .shadow(color: .black.opacity(0.035), radius: 6, y: 2)
+    }
+    func qfrInput() -> some View {
+        self.padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 struct PhoneNavigation: View {
     var body: some View {
         NavigationStack {
@@ -45,7 +63,7 @@ struct PhoneNavigation: View {
                         }
                     }
                 } header: {
-                    Text("工程预览，部分功能尚不可用")
+                    Text("3.0 预览 · 部分功能暂未开放")
                 }
             }
             .navigationTitle("QFRemote")
@@ -67,7 +85,7 @@ struct PadWorkspace: View {
                         }
                     }
                 } header: {
-                    Text("工作台 · P0")
+                    Text("3.0 预览")
                 }
             }
             .navigationTitle("QFRemote")
@@ -92,31 +110,41 @@ struct SectionScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if section == .signIn {
-                    Image("BrandCore")
-                        .renderingMode(.original)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
-                        .accessibilityLabel("QFRemote 品牌核心标")
+                    HStack(spacing: 12) {
+                        Image("BrandCore")
+                            .renderingMode(.original)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 44, height: 44)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("QFRemote").font(.system(.title, design: .rounded).weight(.semibold))
+                            Text("3.0 预览").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 if section == .signIn { AccountPanel() }
-                if section == .devices { DeviceEntitlementPanel() }
+                if section == .devices { VStack(alignment: .leading, spacing: 12) { DeviceEntitlementPanel() }.qfrSurface() }
                 if section == .files { SystemIntegrationPanel() }
                 if section == .assistant { AssistantDemoPanel() }
-                if section == .membership || section == .settings { LifecyclePanel() }
+                if section == .membership || section == .settings { VStack(alignment: .leading, spacing: 12) { LifecyclePanel() }.qfrSurface() }
                 if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
-                if section == .membership { ActivityMembershipPanel() }
-                if section == .membership { MembershipComparisonPanel() }
+                if section == .membership { VStack(alignment: .leading, spacing: 12) { ActivityMembershipPanel() }.qfrSurface() }
+                if section == .membership { VStack(alignment: .leading, spacing: 12) { MembershipComparisonPanel() }.qfrSurface() }
                 if section == .remote { RemotePanel(assembly: dependencies) }
                 if section == .workspace {
                     Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: 580, alignment: .leading)
+            .font(.subheadline)
+            .lineSpacing(3)
+            .frame(maxWidth: section == .remote ? .infinity : 640, alignment: .leading)
             .padding()
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(section.title)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if section == .remote && ProductSessionContract.bundled.permitsLegacyRemoteFlow && dependencies == nil {
                 dependencies = LiveRemoteAssembly()
@@ -134,5 +162,8 @@ private struct SectionLabel: View {
         let active = appearance.wantsObsidian && account.account?.effectiveTier(at: Date()) == .pro
         let variants: [AppSection: String] = [.settings: "gearshape.fill", .files: "folder.fill", .membership: "star.fill", .signIn: "person.crop.circle.fill"]
         Label(section.title, systemImage: active ? variants[section, default: section.symbol] : section.symbol)
+            .font(.body.weight(.medium))
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 }

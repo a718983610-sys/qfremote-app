@@ -52,29 +52,54 @@ struct AccountPanel: View {
     @State private var webDestination: AccountWebDestination?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if model.account != nil {
-                Button("退出登录") { Task { await model.signOut() } }.disabled(model.busy)
-            } else if model.configured {
-                TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("密码", text: $password).textContentType(.password)
-                Button("登录") {
-                    let entered = password
-                    password = ""
-                    Task { await model.signIn(username, entered) }
-                }.disabled(model.busy || username.isEmpty || password.isEmpty)
-            } else {
-                Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
-            }
-            ForEach(AccountWebDestination.allCases) { destination in
-                Button(destination.title) {
-                    password = ""
-                    webDestination = destination
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                if model.account != nil {
+                    Label("已登录", systemImage: "checkmark.circle").font(.headline)
+                    Button("退出登录") { Task { await model.signOut() } }
+                        .buttonStyle(.bordered).controlSize(.large).disabled(model.busy)
+                } else if model.configured {
+                    Text("使用账号登录").font(.headline)
+                    TextField("账号", text: $username)
+                        .textContentType(.username).textInputAutocapitalization(.never)
+                        .autocorrectionDisabled().qfrInput()
+                    SecureField("登录密码", text: $password).textContentType(.password).qfrInput()
+                    Button {
+                        let entered = password
+                        password = ""
+                        Task { await model.signIn(username, entered) }
+                    } label: {
+                        Text(model.busy ? "正在登录…" : "登录")
+                            .font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 26)
+                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonBorderShape(.roundedRectangle(radius: 10))
+                    .disabled(model.busy || username.isEmpty || password.isEmpty)
+                } else {
+                    Label("登录暂未开放", systemImage: "person.crop.circle").font(.headline)
+                    Text("此预览版还无法核验账号。你仍可浏览功能说明或打开反馈窗口。").foregroundStyle(.secondary)
                 }
-            }
-            Text("这些操作在 QFRemote 官方网页完成。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
-                .font(.footnote)
-            if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
+                if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
+            }.qfrSurface()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("账号与帮助").font(.headline)
+                ForEach(AccountWebDestination.allCases) { destination in
+                    Button {
+                        password = ""
+                        webDestination = destination
+                    } label: {
+                        HStack {
+                            Text(destination.title).font(.body.weight(.medium))
+                            Spacer()
+                            Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityHint("在官方网页打开")
+                    if destination != AccountWebDestination.allCases.last { Divider() }
+                }
+            }.qfrSurface()
+            Text("官网可能需要单独登录。App 不会把你的密码发给网页。")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .sheet(item: $webDestination, onDismiss: {
             if model.account != nil { Task { await model.refresh() } }
@@ -108,7 +133,8 @@ struct DeviceEntitlementPanel: View {
                 }
             }
         } else {
-            Text("没有已核实的设备清单。普通：电脑 2 台、移动 2 台（Android/iPhone/iPad 共用）；Pro：UNLIMITED。")
+            Label("暂无已核验的设备", systemImage: "laptopcomputer.and.iphone").font(.headline)
+            Text("登录后可查看自己账号下的设备。普通会员可绑定 2 台电脑和 2 台移动设备，Pro 不限绑定名额。").foregroundStyle(.secondary)
         }
     }
 }

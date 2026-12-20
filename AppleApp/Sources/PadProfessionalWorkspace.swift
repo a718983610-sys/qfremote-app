@@ -15,8 +15,8 @@ struct PadProfessionalWorkspace: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("iPad 工作台").font(.title.bold())
-                Text("本机布局，未接远端。").foregroundStyle(.secondary)
+                Text("iPad 工作台").font(.title.weight(.semibold))
+                Text("当前仅预览布局，尚未连接远程设备。").foregroundStyle(.secondary)
                 if verifiedPro {
                     Picker("本机聚焦", selection: $focus) {
                         ForEach(Slot.allCases, id: \.self) { Text("目标 \($0.rawValue)").tag($0) }
@@ -27,13 +27,14 @@ struct PadProfessionalWorkspace: View {
                         VStack(alignment: .leading) { slot(.a); slot(.b) }
                     }
                 } else {
-                    Text("双目标需经服务端确认 Pro；没有可用会话时不会显示在连接中。")
+                    Text("核验 Pro 权益后，可在这里并排查看两台设备。")
                     slot(.a)
                 }
                 Toggle("显示本机文件面板", isOn: $showsFiles)
+                    .frame(minHeight: 44)
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                 if showsFiles { SystemIntegrationPanel() }
-                Text("NOT_IMPLEMENTED：Apple Pencil 标注、真实外接屏输出、系统 PiP、远端键鼠、两个实时被控端。")
+                Text("Apple Pencil 标注、外接屏、画中画、远端键鼠和双机实时连接暂未开放。")
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding()
         }
@@ -46,7 +47,6 @@ struct PadProfessionalWorkspace: View {
             if focus == slot && verifiedPro { Text("当前本机焦点").font(.caption) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .qfrSurface()
     }
 }
