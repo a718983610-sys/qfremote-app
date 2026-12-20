@@ -24,6 +24,34 @@ test('ordinary visitors can find the right update path for all four platforms',a
     });
     try{
       await p.goto(origin+'/download/');
+      const install=p.locator('#install-steps');
+      const startingPoint=install.getByRole('navigation',{name:'按使用状态选择下一步'});
+      assert.equal(await startingPoint.count(),1);
+      for(const [name,hash] of [
+        ['已有客户端：先看更新排查','#upgrade-platforms'],
+        ['iPhone / iPad：查看发布状态','#apple'],
+        ['网页：无需安装','#web-access'],
+      ]){
+        await p.goto(origin+'/download/#install-steps');
+        const link=startingPoint.getByRole('link',{name,exact:true});
+        assert.ok((await link.boundingBox()).height>=44);
+        await link.press('Enter');
+        await p.waitForURL(origin+'/download/'+hash);
+        assert.ok(await p.locator(hash).evaluate(el=>el===document.activeElement));
+      }
+      for(const [panel,platform] of [
+        ['#install-platform-panel-0','windows'],
+        ['#install-platform-panel-1','android'],
+        ['#apple-install-guide','apple'],
+      ]){
+        await p.goto(origin+'/download/'+panel);
+        const route=p.locator(panel).getByRole('link',{name:'已安装？查看本平台更新排查',exact:true});
+        assert.equal(await route.getAttribute('href'),'#upgrade-'+platform);
+        await route.press('Enter');
+        await p.waitForURL(origin+'/download/#upgrade-'+platform);
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'upgrade-'+platform);
+      }
+      await p.goto(origin+'/download/');
       await p.getByRole('link',{name:'已有客户端？查看更新与排查',exact:true}).click();
       await p.waitForURL(origin+'/download/#upgrade');
       const guide=p.locator('#upgrade');

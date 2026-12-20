@@ -99,7 +99,7 @@ def check(root=ROOT):
     # Apple exposes only explicit preview and help sections, never a package.
     apple_help_links = {
         "/changelog/#v3-0-0", "#apple-install-guide",
-        "#apple", "/help/#apple-install-answer",
+        "#apple", "/help/#apple-install-answer", "#upgrade-apple",
     }
     if (apple["copy"] or set(apple["links"]) != apple_help_links
             or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
