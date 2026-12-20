@@ -303,6 +303,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
                       title: const Text('账号恢复说明'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialAccountRecoveryAddress),
                       childrenPadding: const EdgeInsets.only(bottom: 12),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -315,6 +317,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
                       title: const Text('账户注销说明'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialClosureAddress),
                       childrenPadding: const EdgeInsets.only(bottom: 12),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -327,6 +331,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
                       title: const Text('权益与到期说明'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialEntitlementHelpAddress),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('连接尚未核对不代表会员已过期。可长按复制地址，在浏览器查看；此处不会购买或续费。'),
@@ -372,6 +378,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     );
   }
 
+  void _onHelpTopicExpanded(bool expanded, String address) {
+    if (expanded || _copyReceiptAddress != address) return;
+    // Hiding this topic invalidates its UI receipt, not the OS clipboard write.
+    setState(() {
+      _copyReceiptAddress = null;
+      _copyHelpStatus = null;
+    });
+  }
+
   Widget _versionCopyAction(String version) {
     return TextButton(
       style: TextButton.styleFrom(
@@ -413,8 +428,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                 minimumSize: const Size(48, 48),
                 visualDensity: VisualDensity.standard,
               ),
-              onPressed: () =>
-                  setState(() => _showReleaseGuide = !_showReleaseGuide),
+              onPressed: () => setState(() {
+                _showReleaseGuide = !_showReleaseGuide;
+                if (!_showReleaseGuide &&
+                    (_copyReceiptAddress == _officialAndroidReleaseAddress ||
+                        _copyReceiptAddress == _officialAndroidRemovalAddress)) {
+                  _copyReceiptAddress = null;
+                  _copyHelpStatus = null;
+                }
+              }),
               child: Text(
                 _showReleaseGuide
                     ? '收起 Android 官网版本地址'

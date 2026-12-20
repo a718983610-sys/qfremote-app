@@ -595,6 +595,59 @@ void main() {
   });
 
   testWidgets(
+    'closing an Android account help topic discards its clipboard receipt only',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final receipt = Completer<void>();
+      final writes = <Object?>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          writes.add(call.arguments);
+          if (writes.length == 1) await receipt.future;
+        }
+        return null;
+      });
+      addTearDown(() {
+        if (!receipt.isCompleted) receipt.complete();
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      product.main();
+      await tester.pumpAndSettle();
+      final heading = find.text('账号恢复说明');
+      final copy = find.widgetWithText(TextButton, '复制账号恢复说明地址');
+      Future<void> toggle() async {
+        await tester.ensureVisible(heading);
+        await tester.tap(heading);
+        await tester.pumpAndSettle();
+      }
+      await toggle();
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pump();
+      expect(writes, [
+        {'text': 'https://qfremote.top/help/#account-recovery'},
+      ]);
+      await toggle();
+      await toggle();
+      expect(find.textContaining('正在等待系统确认复制'), findsNothing);
+      expect(tester.widget<TextButton>(copy).onPressed, isNull);
+      receipt.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('已复制官方地址。'), findsNothing);
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(writes, hasLength(2));
+      expect(find.text('已复制官方地址。'), findsOneWidget);
+      await toggle();
+      await toggle();
+      expect(find.text('已复制官方地址。'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'slow clipboard receipt keeps selection available and permits retry only after settlement',
     (tester) async {
       const support = MethodChannel('qfremote/bridge');
