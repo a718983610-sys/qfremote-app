@@ -330,6 +330,7 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
       panel.tabIndex=0;
       tab.addEventListener('click',()=>select(choice,{rewrite:true}));
       tab.addEventListener('keydown',event=>{
+        if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
         const n=event.key==='ArrowRight'?(i+1)%pairs.length:
           event.key==='ArrowLeft'?(i+pairs.length-1)%pairs.length:
           event.key==='Home'?0:event.key==='End'?pairs.length-1:null;
@@ -340,9 +341,25 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
     }
     rail.hidden=false;
     select(choiceFor(location.hash)||pairs[0]);
+    let historyFocus;
+    const losesFocus=(choice,active)=>pairs.some(pair=>pair!==choice&&
+      (pair.tab===active||pair.panel.contains(active)));
+    window.addEventListener('popstate',()=>{
+      const choice=choiceFor(location.hash);
+      // Some browsers clear focus as they try to target the still hidden panel.
+      historyFocus=choice&&losesFocus(choice,document.activeElement)?location.hash:null;
+    });
     window.addEventListener('hashchange',()=>{
       const choice=choiceFor(location.hash);
-      if(choice)select(choice);
+      const fromHistory=historyFocus===location.hash;
+      historyFocus=null;
+      if(!choice)return;
+      const active=document.activeElement;
+      const losingFocus=losesFocus(choice,active)||(fromHistory&&active===document.body);
+      select(choice);
+      // History must not steal external focus, but a tab or panel that is
+      // becoming inactive cannot remain the keyboard's starting point.
+      if(losingFocus)choice.tab.focus({preventScroll:true});
     });
     document.addEventListener('click',event=>{
       if(event.defaultPrevented||event.button>0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;

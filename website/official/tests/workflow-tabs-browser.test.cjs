@@ -470,6 +470,42 @@ test('actual official tab groups',async t=>{
       assert.equal(await p.locator('#faq').isVisible(),true);
       assert.equal(await p.locator('#install').evaluate(el=>el.open),false);
     },{viewport:{width:320,height:620},reducedMotion:'reduce'});
+    for(const [route,prefix] of [['/','workflows'],['/download/','install-platform'],['/3.0/','topic-journey']]) await each(route+' keyboard tabs preserve modified browser shortcuts',async p=>{
+      await p.goto(entry+route+'#'+prefix+'-panel-0');
+      const tabs=p.getByRole('tab');
+      const first=tabs.first();
+      const hash=new URL(p.url()).hash;
+      await first.focus();
+      for(const [key,mod] of [['ArrowLeft','altKey'],['Home','ctrlKey'],['End','metaKey'],['ArrowRight','shiftKey']]){
+        const accepted=await first.evaluate((el,[key,mod])=>el.dispatchEvent(new KeyboardEvent('keydown',{
+          key,[mod]:true,bubbles:true,cancelable:true,
+        })),[key,mod]);
+        assert.equal(accepted,true,key+' '+mod+' must not be consumed by the tab strip');
+        assert.equal(new URL(p.url()).hash,hash);
+        assert.equal(await first.getAttribute('aria-selected'),'true');
+        assert.equal(await first.evaluate(el=>el===document.activeElement),true);
+      }
+      await p.keyboard.press('ArrowRight');
+      assert.equal(await tabs.nth(1).getAttribute('aria-selected'),'true');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),prefix+'-panel-1');
+    },{viewport:{width:320,height:620},reducedMotion:'reduce'});
+    await each('going back to another guide does not leave keyboard focus on the inactive Windows tab',async p=>{
+      await p.goto(entry+'/download/#install-platform-panel-1');
+      await p.locator('a[href="#install-platform-panel-0"]').press('Enter');
+      await p.waitForURL('**/#install-platform-panel-0');
+      await p.waitForFunction(()=>document.activeElement.id==='install-platform-panel-0');
+      const windows=p.getByRole('tab',{name:'Windows'});
+      const android=p.getByRole('tab',{name:'Android'});
+      await windows.focus();
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'install-platform-tab-0');
+      await p.goBack();
+      await p.waitForURL('**/#install-platform-panel-1');
+      await p.waitForFunction(()=>document.querySelector('#install-platform-tab-1')?.getAttribute('aria-selected')==='true');
+      assert.equal(await android.evaluate(el=>el===document.activeElement),true);
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'install-platform-panel-1');
+    });
     await each('history restrictions do not block keyboard selection or focus',async p=>{
       await p.addInitScript(()=>{history.replaceState=()=>{throw new Error('fixture: history unavailable');};});
       await p.goto(entry+'/download/#install-platform-panel-1');
