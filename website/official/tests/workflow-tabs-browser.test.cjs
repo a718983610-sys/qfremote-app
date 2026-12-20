@@ -465,6 +465,26 @@ test('actual official tab groups',async t=>{
         assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
       },{viewport:{width,height:720},javaScriptEnabled:js,reducedMotion:'reduce'});
     }
+    await each('deferred install focus cannot override a reader who already moved to the tab',async p=>{
+      await p.clock.install();
+      await p.goto(entry+'/download/');
+      // Freeze the frame callback so we can move focus before it is allowed to run.
+      await p.clock.pauseAt(await p.evaluate(()=>Date.now()+100));
+      await p.locator('a[href="#install-platform-panel-1"]').press('Enter');
+      await p.waitForURL('**/download/#install-platform-panel-1');
+      const panel=p.locator('#install-platform-panel-1');
+      const android=p.getByRole('tab',{name:'Android',exact:true});
+      await panel.focus(); // Model the browser having already focused the fragment.
+      await p.keyboard.press('Shift+Tab');
+      assert.ok(await android.evaluate(el=>el===document.activeElement));
+      await p.clock.runFor(34);
+      assert.ok(await android.evaluate(el=>el===document.activeElement),'late shortcut callback stole focus from the active tab');
+      const length=await p.evaluate(()=>history.length);
+      await p.keyboard.press('Home');
+      await p.waitForURL('**/download/#install-platform-panel-0');
+      assert.equal(await p.evaluate(()=>history.length),length);
+      assert.ok(await p.getByRole('tab',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
+    });
     await each('an explicit install shortcut enters its panel; arrows replace only the existing guide hash',async p=>{
       await p.goto(entry+'/download/');
       await p.locator('a[href="#install-platform-panel-1"]').press('Enter');

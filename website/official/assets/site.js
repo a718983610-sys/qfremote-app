@@ -343,6 +343,10 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
 });
 })();
 (()=>{
+  let tabInteraction = 0;
+  const observeTabInteraction = () => { tabInteraction++; };
+  document.addEventListener('keydown',observeTabInteraction,true);
+  document.addEventListener('pointerdown',observeTabInteraction,true);
   function panelRef(hash){
     if(!hash)return '';
     if(hash.startsWith('#/')){
@@ -426,10 +430,14 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
       const choice=link&&choiceFor(link.hash);
       if(!choice||link.target&&link.target!=='_self')return;
       select(choice);
-      // Let the real link own the hash/history. Move focus only for the explicit
-      // link action, never for cold entry or back/forward history.
+      // Native anchor navigation owns the hash/history and may focus the panel
+      // before the next paint. A later user action must win over our fallback.
+      const interaction=tabInteraction, origin=document.activeElement;
       requestAnimationFrame(()=>{
-        if(location.hash===link.hash)choice.panel.focus({preventScroll:true});
+        const active=document.activeElement;
+        if(location.hash!==link.hash||tabInteraction!==interaction||
+           (active!==origin&&active!==document.body))return;
+        if(active!==choice.panel)choice.panel.focus({preventScroll:true});
       });
     });
   });
