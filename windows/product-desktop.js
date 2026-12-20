@@ -577,7 +577,6 @@
     if (!installedCopy || !installedSelect) return;
     installedSelect.value=version ? 'QFRemote Windows 本机安装版本：'+version : '';
     installedCopy.hidden=!version;
-    installedStatus?.classList.toggle('has-selectable-copy',!!version);
   };
   installedCheck?.addEventListener('click',async()=>{
     if (!installedStatus || installedCheck.getAttribute('aria-disabled')==='true') return;

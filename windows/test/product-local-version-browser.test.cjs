@@ -4,21 +4,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'));
 const origin='https://windows-installed-version.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
 test('Windows reads the local app version only on request, independently of the device directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read','timeout-late'])await t.test(mode,async()=>{
-    const p=await browser.newPage({viewport:{width:mode==='older-shell'?960:320,height:610}});
+  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read','timeout-late','long-visible'])await t.test(mode,async()=>{
+    const p=await browser.newPage({viewport:{width:mode==='older-shell'?960:mode==='long-visible'?195:320,height:610}});
     p.setDefaultTimeout(1800);
-    const known=mode==='valid'||mode==='repeat-read';
+    const known=['valid','repeat-read','long-visible'].includes(mode);
+    const renderedVersion=mode==='long-visible'?'12345.12345.12345-'+ 'r'.repeat(36)+'+'+'b'.repeat(36):'3.8.1-preview.2';
     const external=[],faults=[];
     if(mode==='timeout-late')await p.clock.install();
     p.on('pageerror',e=>faults.push(e.message));
-    await p.addInitScript(mode=>{
+    await p.addInitScript(({mode,renderedVersion})=>{
       window.calls={list:0,version:0,view:0,writes:0};
       Object.defineProperty(navigator,'clipboard',{value:{
         writeText:async value=>{calls.writes++;window.lastCopiedAddress=value;},
@@ -39,9 +40,9 @@ test('Windows reads the local app version only on request, independently of the 
         if(mode==='repeat-read'&&calls.version===2){
           return new Promise(resolve=>{window.finishRead=()=>resolve(null);});
         }
-        return mode==='valid'||mode==='repeat-read'?'3.8.1-preview.2':'未验证版本';
+        return ['valid','repeat-read','long-visible'].includes(mode)?renderedVersion:'未验证版本';
       };
-    },mode);
+    },{mode,renderedVersion});
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
@@ -61,6 +62,12 @@ test('Windows reads the local app version only on request, independently of the 
       assert.equal(await selected.isVisible(),false);
       assert.equal(await p.evaluate(()=>calls.version),0);
       const guide=p.locator('#windows-removal-help');
+      const summary=guide.locator('summary');
+      if(mode==='valid'){
+        assert.ok((await summary.boundingBox()).height>=44,'uninstall disclosure needs a 44px target');
+        await summary.focus();
+        assert.equal(await summary.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+      }
       await guide.locator('summary').press('Enter',{timeout:1300});
       const address=guide.getByRole('textbox');
       await address.focus();
@@ -89,18 +96,28 @@ test('Windows reads the local app version only on request, independently of the 
         assert.deepEqual(external,[]);
         return;
       }
-      await result.getByText(known?'本机安装版本：3.8.1-preview.2。':'本机安装版本：未读取。',{exact:true}).waitFor();
+      await result.getByText(known?'本机安装版本：'+renderedVersion+'。':'本机安装版本：未读取。',{exact:true}).waitFor();
       assert.ok(await button.evaluate(el=>document.activeElement===el));
       if(known){
         await selected.waitFor();
         await p.keyboard.press('Tab');
         assert.ok(await selected.evaluate(el=>document.activeElement===el&&el.readOnly));
         assert.equal(await selected.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),
-          'QFRemote Windows 本机安装版本：3.8.1-preview.2');
+          'QFRemote Windows 本机安装版本：'+renderedVersion);
         const label=p.getByText('只含本机安装版本，不含账号、设备编号或日志。',{exact:true});
         assert.equal(await label.isVisible(),true);
       }else{
         assert.equal(await selected.isVisible(),false);
+      }
+      if(mode==='long-visible'){
+        await result.evaluate(el=>{el.style.fontSize='28px';});
+        assert.match(await result.innerText(),/12345/);
+        const box=await result.evaluate(el=>{
+          const css=getComputedStyle(el),r=el.getBoundingClientRect();
+          return {width:r.width,height:r.height,clipped:css.clipPath!=='none'||el.scrollWidth>el.clientWidth,inside:r.right<=innerWidth};
+        });
+        assert.ok(box.width>=48&&box.height>=44&&box.inside&&!box.clipped,JSON.stringify(box));
+        assert.equal(await selected.inputValue(),'QFRemote Windows 本机安装版本：'+renderedVersion);
       }
       if(mode==='repeat-read'){
         await button.press('Enter');
@@ -113,7 +130,7 @@ test('Windows reads the local app version only on request, independently of the 
       }
       assert.deepEqual(await p.evaluate(()=>calls),{
         list:mode==='bridge-missing'?0:1,
-        version:mode==='repeat-read'?2:['valid','format-invalid'].includes(mode)?1:0,view:0,writes:mode==='valid'?1:0
+        version:mode==='repeat-read'?2:['valid','format-invalid','long-visible'].includes(mode)?1:0,view:0,writes:mode==='valid'?1:0
       });
       assert.equal(await p.locator('canvas').isVisible(),false);
       assert.equal(await p.locator('#bridge-help').isVisible(),true);
