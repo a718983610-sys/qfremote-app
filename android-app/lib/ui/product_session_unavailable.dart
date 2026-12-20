@@ -295,6 +295,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       ] else
                         Semantics(liveRegion: true, child: Text(version)),
                   ],
+                  if (widget.product) const ProductDirectoryHelp(),
                   if (widget.product)
                     _manualReleaseGuide(theme),
                 ],
@@ -362,6 +363,35 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
           ],
         ],
       ),
+    );
+  }
+}
+
+
+/// Public, local-only instructions for a directory that could not be checked.
+/// The address is selectable even when the device is offline.
+final class ProductDirectoryHelp extends StatelessWidget {
+  const ProductDirectoryHelp({super.key});
+
+  static const _address = 'https://qfremote.top/help/#directory-recovery';
+
+  @override
+  Widget build(BuildContext context) {
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 12),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: const Text('设备目录排查'),
+      children: [
+        const Text(
+          '网络恢复不代表设备已核对。可长按复制官网地址，再在浏览器中打开说明。此操作不会重新连接或提交反馈。',
+        ),
+        const SizedBox(height: 4),
+        SelectableText(
+          _address,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     );
   }
 }

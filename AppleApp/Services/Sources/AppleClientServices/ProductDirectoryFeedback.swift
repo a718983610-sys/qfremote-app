@@ -122,6 +122,11 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         }
     }
 
+    public var directoryFailureGuideURL: URL? {
+        guard offersOfficialFailureHelp else { return nil }
+        return URL(string: "https://qfremote.top/help/#directory-recovery")
+    }
+
     public var firstDeviceGuideURL: URL? {
         guard self == .empty else { return nil }
         return URL(string: "https://qfremote.top/help/#qfcore-guide")

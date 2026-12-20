@@ -22,12 +22,16 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
 
     func testOfficialHelpOnlyForDirectoryFailures() {
         for code: URLError.Code in [.badServerResponse, .timedOut, .notConnectedToInternet, .networkConnectionLost] {
-            XCTAssertTrue(ProductDirectoryFeedback.afterDirectoryFailure(URLError(code)).offersOfficialFailureHelp)
+            let state = ProductDirectoryFeedback.afterDirectoryFailure(URLError(code))
+            XCTAssertTrue(state.offersOfficialFailureHelp)
+            XCTAssertEqual(state.directoryFailureGuideURL?.absoluteString,
+                           "https://qfremote.top/help/#directory-recovery")
         }
         for state: ProductDirectoryFeedback in [
             .needsRefresh, .checking, .empty, .available(count: 1), .cancelled, .interrupted
         ] {
             XCTAssertFalse(state.offersOfficialFailureHelp)
+            XCTAssertNil(state.directoryFailureGuideURL)
         }
         XCTAssertEqual(AccountWebDestination.feedback.url?.absoluteString, "https://qfremote.top/help/#contact")
     }

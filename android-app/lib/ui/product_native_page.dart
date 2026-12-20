@@ -81,6 +81,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   static const _probeUnavailable = '连接服务暂时无法核对。未建立连接，请稍后再试。';
   String _probeMessage = _probeUnavailable;
   bool _auth = false;
+  bool _firstDirectoryUnconfirmed = false;
   bool _disposed = false;
   int _authEpoch = 0;
   int _pageEpoch = 0;
@@ -172,6 +173,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     if (!_front || !_paired || _auth || _login != null) return;
     final epoch = ++_authEpoch;
     _auth = true;
+    _firstDirectoryUnconfirmed = false;
     _status = null;
     _refresh();
     QfrNativeLogin? receipt;
@@ -213,6 +215,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       if (receipt != null) _retire(receipt);
       if (_currentAuth(epoch)) {
         _pendingLogin = null;
+        _firstDirectoryUnconfirmed = checkingFirstDirectory;
         _status = switch (error) {
           TimeoutException() when checkingFirstDirectory =>
             '首次设备核对超时，未显示设备。请检查网络，再点“重新登录以查看设备”。',
@@ -540,6 +543,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _forgetView();
     _spentProofs.clear();
     _status = notice;
+    _firstDirectoryUnconfirmed = false;
     if (login != null) _retire(login);
     if (pending != null) _retire(pending);
     _refresh();
@@ -739,6 +743,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               ),
             if (_status case final status?)
               Semantics(liveRegion: true, child: Text(status)),
+            if (_front && !_auth && _firstDirectoryUnconfirmed)
+              const ProductDirectoryHelp(),
             if (login != null && _front && _binding.sameLiveLogin(login)) ...[
               if (_view != null || _park != null)
                 SizedBox(
@@ -905,6 +911,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 )
               else if (_directoryNotice case final notice? when _view == null)
                 Semantics(liveRegion: true, child: Text(notice)),
+              if (_view == null && _park == null && !_loadingPage &&
+                  (_directoryNotice == _directoryTimeoutNotice ||
+                   _directoryNotice == _directoryInterruptedNotice))
+                const ProductDirectoryHelp(),
               if (_view == null && _park == null && !_loadingPage && _devices.length >= 8)
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),

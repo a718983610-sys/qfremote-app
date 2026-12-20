@@ -601,9 +601,15 @@ extension EnvironmentValues {
                         directoryRefreshButton(title: model.directoryFeedback.refreshTitle)
                         .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))
                     }
-                    if scene == .active, model.directoryFeedback.offersOfficialFailureHelp,
-                       let help = AccountWebDestination.feedback.url {
-                        officialHelp(help)
+                    if scene == .active,
+                       let guide = model.directoryFeedback.directoryFailureGuideURL {
+                        Link(destination: guide) {
+                            directoryActionLabel("查看设备目录排查说明")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityHint("只打开官网说明，不会重新连接或提交反馈。")
+                        manualHelpAddress(guide, copyTitle: "复制设备目录排查地址",
+                                          disclosureTitle: "手动查看设备目录排查地址")
                     }
                     if !model.devices.isEmpty {
                         verifiedDeviceDirectory
