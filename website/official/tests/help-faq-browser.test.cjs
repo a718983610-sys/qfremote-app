@@ -180,6 +180,36 @@ test('official help search and shortcuts',async t=>{
         await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
       }finally{await p.close();}
     });
+    for(const scripts of [true,false])await t.test('unconfirmed entitlement offers a non-payment next step; JS='+scripts,async()=>{
+      const p=await browser.newPage({viewport:{width:320,height:690},javaScriptEnabled:scripts});
+      p.setDefaultTimeout(1900);
+      try{
+        await p.goto(entry);
+        const faq=p.locator('#expiry');
+        if(scripts){
+          const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+          await search.fill('已付款 仍不可用');
+          await search.press('Enter');
+          assert.ok(await faq.locator('summary').evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Enter');
+        }else{
+          await faq.locator('summary').press('Enter');
+        }
+        const route=faq.getByRole('link',{name:'权益未核对或已付款：先核对原订单',exact:true});
+        await route.press('Enter');
+        await p.waitForURL(u=>u.hash==='#entitlement-unconfirmed');
+        await p.waitForFunction(()=>document.activeElement.id==='entitlement-unconfirmed');
+        const guide=faq.locator('#entitlement-unconfirmed');
+        assert.match(await guide.innerText(),/不等于已过期.*原账号.*查询密钥.*不要重复付款/s);
+        assert.equal(await guide.locator('form, input, a[href^="/pricing/"]').count(),0);
+        await p.keyboard.press('Tab');
+        const recovery=guide.getByRole('link',{name:'无法登录？查看账号恢复说明',exact:true});
+        assert.ok(await recovery.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Enter');
+        await p.waitForURL(u=>u.hash==='#account-recovery');
+        await p.waitForFunction(()=>document.activeElement.id==='account-recovery');
+      }finally{await p.close();}
+    });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});
