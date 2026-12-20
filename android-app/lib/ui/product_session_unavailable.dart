@@ -425,6 +425,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('连接尚未核对不代表会员已过期，是否到期以原账号显示的实际状态为准。可长按复制地址查看；此处不会购买或续费。'),
+                        const Text('Pro 到期后，普通会员仍在有效期内才可继续使用普通权益。超额设备暂停访问，不删除设备记录。权益恢复后也要重新核对设备。'),
                         const SelectableText(_officialEntitlementHelpAddress),
                         _publicCopyAction(_officialEntitlementHelpAddress, '复制权益说明地址'),
                         ..._publicCopyReceipt(_officialEntitlementHelpAddress),

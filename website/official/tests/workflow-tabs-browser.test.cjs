@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_SITE_ROOT||path.join(__dirname,'..'));
 
 test('actual official tab groups',async t=>{
   const server=http.createServer(async(req,res)=>{
@@ -182,6 +182,15 @@ test('actual official tab groups',async t=>{
       assert.equal(await recheck.getAttribute('href'),'#entitlement-unconfirmed');
       assert.match(await faq.locator('#entitlement-unconfirmed').innerText(),/用原账号在正式客户端或控制台登录页选择「查询密钥」/);
       assert.match(await faq.innerText(),/未核对不等于已过期.*不要重复付款/s);
+      const proHelp=faq.getByRole('link',{name:'查看 Pro 到期后的设备处理说明',exact:true});
+      assert.equal(await proHelp.count(),1);
+      assert.equal(await proHelp.getAttribute('href'),'/pricing/#pricing-pro');
+      await proHelp.press('Enter');
+      await p.waitForURL(entry+'/pricing/#pricing-pro');
+      const pro=p.locator('#pricing-pro').getByRole('row').filter({hasText:'到期后'});
+      assert.match(await pro.innerText(),/普通会员仍在有效期内.*超额设备.*不删除.*重新核对设备/s);
+      await p.goBack();
+      await p.waitForURL(entry+'/help/#expiry-next-steps');
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
       if(js&&process.env.QF_EXPIRY_SHOT)await faq.screenshot({path:process.env.QF_EXPIRY_SHOT});
       for(const [label,hash] of targets){
