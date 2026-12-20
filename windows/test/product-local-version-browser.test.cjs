@@ -66,7 +66,7 @@ test('Windows reads the local app version only on request, independently of the 
     try{
       await p.goto(origin+'/product-desktop.html');
       await p.locator('#bridge-help').waitFor();
-      const button=p.getByRole('button',{name:'查看本机安装版本'});
+      const button=p.locator('#installed-version-check');
       const result=p.locator('#installed-version-status');
       const selected=p.locator('#installed-version-select');
       const returnNav=p.getByRole('navigation',{name:'本机安装版本相关指引'});
@@ -97,6 +97,7 @@ test('Windows reads the local app version only on request, independently of the 
         await p.keyboard.press('Enter');
         assert.ok(await button.evaluate(el=>el===document.activeElement));
         assert.equal(await result.innerText(),'');
+        assert.equal(await button.innerText(),'查看本机安装版本');
         assert.equal(await returnNav.isVisible(),false);
         assert.equal(await selected.inputValue(),'');
         assert.equal(await p.evaluate(()=>JSON.stringify(calls)),callsBefore,'dismissing does not read version, copy or open a session');
@@ -154,9 +155,10 @@ test('Windows reads the local app version only on request, independently of the 
         await result.getByText('正在读取本机安装版本…',{exact:true}).waitFor();
         await p.clock.fastForward(5200);
         await result.getByText('读取本机安装版本超时。可重新读取。',{exact:true}).waitFor();
-        await returnWithoutVersion({update:true});
-        await button.press('Enter');
+        assert.equal(await button.innerText(),'重新读取本机安装版本','timeout must give the visible control its promised retry label');
+        await p.getByRole('button',{name:'重新读取本机安装版本',exact:true}).press('Enter');
         await result.getByText('本机安装版本：3.8.1-preview.2。',{exact:true}).waitFor();
+        assert.equal(await button.innerText(),'查看本机安装版本');
         await p.evaluate(()=>window.finishLate());
         await p.waitForFunction(()=>document.getElementById('installed-version-select').value.includes('3.8.1-preview.2'));
         assert.doesNotMatch(await result.innerText(),/9\.9\.9/);
@@ -165,6 +167,7 @@ test('Windows reads the local app version only on request, independently of the 
         return;
       }
       await result.getByText(known?'本机安装版本：'+renderedVersion+'。':'本机安装版本：未读取。',{exact:true}).waitFor();
+      assert.equal(await button.innerText(),mode==='format-invalid'?'重新读取本机安装版本':'查看本机安装版本');
       assert.ok(await button.evaluate(el=>document.activeElement===el));
       if(known){
         await selected.waitFor();

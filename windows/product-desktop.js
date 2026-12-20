@@ -611,6 +611,10 @@
   const installedCopy=byId('installed-version-copy'), installedSelect=byId('installed-version-select');
   const installedNavigation=byId('installed-version-navigation');
   const installedDismiss=byId('installed-version-dismiss');
+  const installedDefaultLabel=installedCheck?.textContent;
+  const setInstalledRetryLabel=retry=>{
+    if (installedCheck) installedCheck.textContent=retry?'重新读取本机安装版本':installedDefaultLabel;
+  };
   let installedCopyText='';
   const resetInstalledCopy=installedCopy?wireHelpCopy(installedCopy,()=>!installedCopy.hidden,{
     readValue:()=>installedCopyText, subject:'版本', success:'已复制本机版本。'
@@ -628,6 +632,7 @@
     if (installedNavigation) installedNavigation.hidden=true;
     if (installedDismiss) installedDismiss.hidden=true;
     installedStatus.textContent='';
+    setInstalledRetryLabel(false);
     installedCheck?.focus();
   };
   byId('installed-version-close')?.addEventListener('click',()=>{
@@ -643,8 +648,9 @@
     if (installedNavigation) installedNavigation.hidden=true;
     installedStatus.textContent='正在读取本机安装版本…';
     let version=null, expired=false, timer;
+    const canReadVersion=typeof bridge?.installedVersion === 'function';
     try {
-      if (typeof bridge?.installedVersion === 'function') {
+      if (canReadVersion) {
         version=await Promise.race([
           bridge.installedVersion(),
           new Promise(resolve=>{ timer=setTimeout(()=>{expired=true;resolve(null);},5000); })
@@ -655,6 +661,7 @@
       /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[A-Za-z0-9.-]{1,36})?(?:\+[A-Za-z0-9.-]{1,36})?$/.test(version);
     installedStatus.textContent=expired?'读取本机安装版本超时。可重新读取。':
       '本机安装版本：'+(known?version:'未读取')+'。';
+    setInstalledRetryLabel(canReadVersion && !known);
     showInstalledCopy(known?version:null);
     // A version read can fail without losing the reader's way back to help.
     if (installedNavigation) installedNavigation.hidden=false;
