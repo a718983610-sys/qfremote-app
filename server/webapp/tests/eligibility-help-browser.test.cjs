@@ -5,19 +5,21 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(process.env.QFR_WEB_ROOT || path.join(__dirname,'..')), origin='https://eligibility-guide.invalid';
+const official=path.resolve(__dirname,'../../../website/official'), guideOrigin='https://qfremote.top';
 const scheme={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 test('ordinary Web visitors are not directed to buy again when eligibility is unconfirmed',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox']});
   t.after(()=>browser.close());
   for(const [code, title, width] of [['PENDING','网页版资格待确认',390],['G2','试用已到期',1280],['G4','网页版尚未开通',320],['G5','密钥已过期',390]])await t.test(code,async()=>{
-    const p=await browser.newPage({viewport:{width,height:720}});
+    const context=await browser.newContext({viewport:{width,height:720}});
+    const p=await context.newPage();
     const writes=[],external=[];
     let holdRecheck=false,release,rechecks=0;
-    await p.route('**/*',async route=>{
+    await context.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
-      if(u.origin!==origin){external.push(u.href);return route.abort();}
+      if(u.origin!==origin&&u.origin!==guideOrigin){external.push(u.href);return route.abort();}
       if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
-      if(u.pathname==='/license/api/me'){
+      if(u.origin===origin&&u.pathname==='/license/api/me'){
         if(holdRecheck){
           rechecks++;
           await new Promise(resolve=>{release=resolve;});
@@ -26,8 +28,9 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
           {ok:true,username:'fixture',hasKey:true}:
           {ok:true,username:'fixture',hasKey:true,webEnabled:false,decision:{allow:false,code}}});
       }
-      const f=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
-      if(!f.startsWith(root+path.sep))return route.abort();
+      const source=u.origin===origin?root:official;
+      const f=path.resolve(source,'.'+(u.pathname.endsWith('/')?u.pathname+'index.html':u.pathname));
+      if(!f.startsWith(source+path.sep))return route.abort();
       try{return await route.fulfill({body:await fs.readFile(f),contentType:scheme[path.extname(f)]});}
       catch{return route.fulfill({status:404,body:''});}
     });
@@ -59,14 +62,25 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
       assert.ok(await summary.evaluate(el=>el===document.activeElement));
       if(code==='PENDING'){
         assert.equal(await p.locator('#gt-buy,#gt-key').count(),0);
-        assert.match(await p.locator('#gt-info').innerText(),/不代表已过期.*不要重复付款/);
+        assert.match(await p.locator('#gt-info').innerText(),/不代表已过期.*网络恢复.*重新检查资格.*不用退出.*不要重复付款/);
+        const receipt=p.locator('#gt-recheck-status');
+        assert.equal(await p.locator('#gt-recheck').getAttribute('aria-describedby'),await receipt.getAttribute('id'));
+        const [help]=await Promise.all([context.waitForEvent('page'),guide.press('Enter')]);
+        try{
+          await help.waitForURL(guideOrigin+'/help/#entitlement-unconfirmed',{waitUntil:'domcontentloaded'});
+          const steps=help.locator('#entitlement-unconfirmed');
+          assert.equal(await steps.isVisible(),true);
+          assert.match(await steps.innerText(),/权益未核对不等于已过期.*原账号.*已登录网页版.*重新检查资格.*不用退出.*还在登录页.*查询密钥.*原下单渠道.*不要重复付款/s);
+          assert.equal(await steps.locator('form,input,button,a[href^="/pricing/"]').count(),0);
+        }finally{await help.close();}
+
       }else{
         assert.equal(await p.locator('#gt-buy').isVisible(),true);
       }
       const original=p.getByRole('link',{name:'已付款？查看原订单核对说明',exact:true});
       if(code==='G2'||code==='G5'){
         const copy=await p.locator('#gt-info').innerText();
-        assert.match(copy,/已付款.*原订单.*不要重复付款/);
+        assert.match(copy,/已付款.*原订单.*不要重复付款.*重新检查资格/);
         assert.equal(await original.count(),1);
         assert.equal(await original.getAttribute('href'),'https://qfremote.top/help/#entitlement-unconfirmed');
         assert.equal(await original.getAttribute('target'),'_blank');
@@ -95,6 +109,6 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
       }
       assert.deepEqual(writes,[]);
       assert.deepEqual(external,[]);
-    }finally{release?.();await p.close();}
+    }finally{release?.();await context.close();}
   });
 });

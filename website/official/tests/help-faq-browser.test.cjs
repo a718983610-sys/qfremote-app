@@ -221,7 +221,7 @@ test('official help search and shortcuts',async t=>{
         await p.waitForURL(u=>u.hash==='#entitlement-unconfirmed');
         await p.waitForFunction(()=>document.activeElement.id==='entitlement-unconfirmed');
         const guide=faq.locator('#entitlement-unconfirmed');
-        assert.match(await guide.innerText(),/不等于已过期.*原账号.*查询密钥.*不要重复付款/s);
+        assert.match(await guide.innerText(),/不等于已过期.*原账号.*已登录网页版.*重新检查资格.*不用退出.*还在登录页.*查询密钥.*不要重复付款/s);
         assert.equal(await guide.locator('form, input, a[href^="/pricing/"]').count(),0);
         await p.keyboard.press('Tab');
         const recovery=guide.getByRole('link',{name:'无法登录？查看账号恢复说明',exact:true});
@@ -232,11 +232,13 @@ test('official help search and shortcuts',async t=>{
         const recoverySection=p.locator('#account-recovery');
         assert.match(await recoverySection.innerText(),/服务不可用不等于密码错误/);
         assert.match(await recoverySection.innerText(),/能登录但已付款仍不可用.*先核对原订单/s);
-        const appeal=recoverySection.getByRole('link',{name:'查看账号受限与申诉说明',exact:true});
-        await p.keyboard.press('Tab');
-        assert.ok(await appeal.evaluate(el=>el===document.activeElement));
-        const back=recoverySection.getByRole('link',{name:'已付款？返回原订单核对说明',exact:true});
-        await back.press('Enter',{timeout:1100});
+        const sources=['返回网络排查','查看账号受限与申诉说明','查看正式版与预览状态','查看账户注销说明','已付款？返回原订单核对说明'];
+        for(const name of sources){
+          await p.keyboard.press('Tab');
+          const link=recoverySection.getByRole('link',{name,exact:true});
+          assert.ok(await link.evaluate(el=>el===document.activeElement),'keyboard should reach '+name+' in document order');
+        }
+        await p.keyboard.press('Enter');
         await p.waitForURL(u=>u.hash==='#entitlement-unconfirmed');
         await p.waitForFunction(()=>document.activeElement.id==='entitlement-unconfirmed');
         assert.equal(await recoverySection.locator('form, input, a[href^="/pricing/"]').count(),0);
@@ -273,7 +275,8 @@ test('official help search and shortcuts',async t=>{
       await p.waitForFunction(()=>document.activeElement.id==='login-service-unavailable');
       const answer=p.locator('#login-service-unavailable');
       assert.match(await answer.innerText(),/不等于密码错误.*不必重新注册/);
-      assert.equal(await answer.locator('form,input,a').count(),0);
+      assert.equal(await answer.locator('form,input').count(),0);
+      assert.deepEqual(await answer.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#network-step-login']);
       await search.fill('忘记密码');
       assert.equal(await service.isVisible(),false);
       assert.equal(await lost.isVisible(),true);
