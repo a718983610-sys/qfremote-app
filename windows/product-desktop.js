@@ -267,8 +267,9 @@
     const state=document.createElement('span'), dot=document.createElement('span');
     state.className='state';state.id='qf-directory-status-'+index;
     dot.className='dot';dot.setAttribute('aria-hidden','true');
+    const canStream=hasFrameStream();
     const permitted=d.available===true&&d.online===true&&d.busy!==true;
-    const allowed=permitted&&hasFrameStream();
+    const allowed=permitted&&canStream;
     if (allowed) state.classList.add('available');
     else if (d.online&&d.busy) state.classList.add('busy');
     state.append(dot,!d.online?'离线':d.busy?'使用中':permitted?'在线':'只读查看未开放');
@@ -280,10 +281,10 @@
       const hint=document.createElement('p');
       hint.className='directory-action-hint';
       hint.id='qf-directory-action-hint-'+index;
-      hint.textContent=!d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
+      hint.textContent=!canStream?'当前版本不能连续显示远程画面，请查看上方 Windows 官网版本地址。':
+        !d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
         d.busy?`等设备空闲后，点“${refreshLabel}”重新核对。`:
-        permitted&&!hasFrameStream()?'当前版本不能连续显示远程画面。':
-        `当前不能只读查看。点“${refreshLabel}”核对状态。`;
+        '当前未开放只读查看。如需查看，请向设备管理者确认。';
       device.append(hint);
       descriptions.push(hint.id);
     }

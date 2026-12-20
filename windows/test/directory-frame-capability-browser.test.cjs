@@ -11,8 +11,10 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('an older Windows bridge lists verified devices without offering unsupported viewing',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const scenario of ['older','complete','verified-empty']) await t.test(scenario,async()=>{
-    const p=await browser.newPage({viewport:{width:420,height:680}});
+  for(const scenario of ['older','complete','verified-empty','older-mixed','complete-mixed']) await t.test(scenario,async()=>{
+    const mixed=scenario.endsWith('-mixed');
+    const legacy=scenario.startsWith('older');
+    const p=await browser.newPage({viewport:{width:mixed?320:420,height:680}});
     p.setDefaultTimeout(2600);
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
@@ -28,14 +30,19 @@ test('an older Windows bridge lists verified devices without offering unsupporte
         onReset:()=>{},
         list:async()=>{
           window.calls.list++;
-          return {state:'directory',more:false,devices:scenario==='verified-empty'?[]:[
-            {name:'演示电脑',id:'DEMO-01',slot:'demo',platform:'Windows',available:true,online:true,busy:false}
-          ]};
+          const device={name:'演示电脑',id:'DEMO-01',slot:'demo',platform:'Windows',available:true,online:true,busy:false};
+          const devices=scenario==='verified-empty'?[]:[device];
+          if(scenario.endsWith('-mixed'))devices.push(
+            {...device,name:'离线夹具',id:'DEMO-02',slot:'offline',online:false},
+            {...device,name:'忙碌夹具',id:'DEMO-03',slot:'busy',busy:true},
+            {...device,name:'未开放夹具',id:'DEMO-04',slot:'unavailable',available:false},
+          );
+          return {state:'directory',more:false,devices};
         },
         view:async()=>{window.calls.view++;return {state:'unavailable'};},
         stop:async()=>{window.calls.stop++;return {state:'stopped'};},
       };
-      if(scenario==='complete')window.qfrProduct.pull=async()=>({state:'ended'});
+      if(scenario.startsWith('complete'))window.qfrProduct.pull=async()=>({state:'ended'});
     },scenario);
     try {
       await p.goto(origin+'/product-desktop.html');
@@ -44,7 +51,27 @@ test('an older Windows bridge lists verified devices without offering unsupporte
       const version=p.getByRole('textbox',{name:'Windows 官网版本地址'});
       const button=p.getByRole('button',{name:/只读查看 演示电脑/});
       await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
-      if(scenario==='verified-empty'){
+      if(mixed){
+        const states=[
+          ['离线夹具','离线','设备联网后，点“刷新设备”重新核对。'],
+          ['忙碌夹具','使用中','等设备空闲后，点“刷新设备”重新核对。'],
+          ['未开放夹具','只读查看未开放','当前未开放只读查看。如需查看，请向设备管理者确认。'],
+        ];
+        for(const [name,statusLabel,hint] of states) {
+          const row=p.locator('#devices li').filter({hasText:name});
+          const action=row.getByRole('button',{name:new RegExp('只读查看 '+name)});
+          assert.equal(await row.locator('.state').innerText(),statusLabel);
+          assert.equal(await action.isDisabled(),true);
+          assert.equal(await row.locator('.directory-action-hint').innerText(),
+            legacy?'当前版本不能连续显示远程画面，请查看上方 Windows 官网版本地址。':hint);
+          const described=(await action.getAttribute('aria-describedby')).split(' ');
+          assert.deepEqual(described,[await row.locator('.state').getAttribute('id'),
+            await row.locator('.directory-action-hint').getAttribute('id')]);
+        }
+        assert.equal(await button.isEnabled(),!legacy);
+        assert.equal(await version.isVisible(),legacy);
+        assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      }else if(scenario==='verified-empty'){
         assert.equal(await button.count(),0);
         assert.equal(await version.isVisible(),false);
         assert.match(await status.innerText(),/暂无可查看的设备/);
