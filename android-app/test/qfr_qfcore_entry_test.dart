@@ -166,6 +166,7 @@ void main() {
       final messenger = tester.binding.defaultBinaryMessenger;
       final writes = <Object?>[];
       final firstReceipt = Completer<Object?>();
+      final secondReceipt = Completer<Object?>();
       var reads = 0;
       messenger.setMockMethodCallHandler(bridge, (call) async {
         expect(call.method, 'app.readInstalledVersion');
@@ -176,10 +177,13 @@ void main() {
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method != 'Clipboard.setData') return null;
         writes.add(call.arguments);
-        return writes.length == 1 ? await firstReceipt.future : null;
+        if (writes.length == 1) return await firstReceipt.future;
+        if (writes.length == 2) return await secondReceipt.future;
+        return null;
       });
       addTearDown(() {
         if (!firstReceipt.isCompleted) firstReceipt.complete();
+        if (!secondReceipt.isCompleted) secondReceipt.complete();
         messenger.setMockMethodCallHandler(bridge, null);
         messenger.setMockMethodCallHandler(SystemChannels.platform, null);
       });
@@ -208,10 +212,21 @@ void main() {
       expect(find.text('已复制本机版本。'), findsNothing);
       await tester.ensureVisible(copy);
       await tester.tap(copy);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.textContaining('未收到复制确认'), findsOneWidget);
+      expect(tester.widget<TextButton>(copy).onPressed, isNull);
+      secondReceipt.completeError(PlatformException(code: 'clipboard-denied'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('未收到复制确认'), findsNothing);
+      expect(find.text('无法复制，可手动选择上方版本。'), findsOneWidget);
+      expect(tester.widget<TextButton>(copy).onPressed, isNotNull);
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
       await tester.pumpAndSettle();
       expect(find.text('已复制本机版本。'), findsOneWidget);
       expect(writes.last, {'text': '本机安装版本：3.8.2；构建号：38012。'});
-      expect(writes, hasLength(2));
+      expect(writes, hasLength(3));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -728,8 +743,8 @@ void main() {
         true,
         reason: 'missing guidance after clipboard receipt timeout',
       );
-      expect(find.textContaining('未收到复制确认'), findsOneWidget);
-      expect(find.text('已复制帮助地址。'), findsNothing);
+      expect(find.textContaining('未收到复制确认'), findsNothing);
+      expect(find.text('已复制帮助地址。'), findsOneWidget);
       expect(writes, 1);
       await tester.ensureVisible(copy);
       await tester.tap(copy);

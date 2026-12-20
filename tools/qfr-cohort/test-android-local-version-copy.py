@@ -24,7 +24,7 @@ class AndroidVersionCopy(unittest.TestCase):
         self.assertNotIn("_copyAttempt = null", read)
         copy = UI.split("Future<void> _copyLocalText(", 1)[1].split("@override", 1)[0]
         self.assertIn("await Clipboard.setData(ClipboardData(text: address));", copy)
-        self.assertIn("if (!stalled && _copyReceiptAddress == address)", copy)
+        self.assertIn("if (_copyReceiptAddress == address)", copy)
         self.assertIn("_copyAttempt = null;", copy)
 
 

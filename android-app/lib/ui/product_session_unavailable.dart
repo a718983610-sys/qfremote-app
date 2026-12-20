@@ -81,10 +81,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     });
     // A short UI deadline is not cancellation of the write sent to Android.
     // Keep all explicit copy buttons gated until that write actually settles.
-    var stalled = false;
     final timer = Timer(_helpReceiptTimeout, () {
       if (!mounted || _copyAttempt != attempt || _copyReceiptAddress != address) return;
-      stalled = true;
       setState(() {
         _copyHelpStatus = '未收到复制确认，可手动选择上方$subject。不会自动重试。';
       });
@@ -105,7 +103,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       if (mounted && _copyAttempt == attempt) {
         setState(() {
           _copyAttempt = null;
-          if (!stalled && _copyReceiptAddress == address) _copyHelpStatus = status;
+          // A late receipt is useful only if this address or version still owns the status.
+          if (_copyReceiptAddress == address) _copyHelpStatus = status;
         });
       }
     }

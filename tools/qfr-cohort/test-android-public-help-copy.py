@@ -22,14 +22,14 @@ class AndroidPublicHelpCopy(unittest.TestCase):
         self.assertIn("_copyAttempt != attempt || _copyReceiptAddress != address", UI)
         self.assertIn("onPressed: _copyAttempt == null ? () => _copyPublicAddress(address) : null", UI)
 
-    def test_slow_receipt_does_not_release_the_underlying_write_or_claim_late_success(self):
+    def test_slow_receipt_keeps_write_locked_and_reports_result_for_current_topic(self):
         body = UI.split("Future<void> _copyLocalText", 1)[1].split("Future<void> _openHelp", 1)[0]
         self.assertIn("Timer(_helpReceiptTimeout, ()", body)
         wait, native = body.split("await Clipboard.setData", 1)
         self.assertNotIn("_copyAttempt = null", wait)
         self.assertNotIn(".timeout(", native)
         self.assertIn("timer.cancel();", native)
-        self.assertIn("if (!stalled && _copyReceiptAddress == address) _copyHelpStatus = status;", native)
+        self.assertIn("if (_copyReceiptAddress == address) _copyHelpStatus = status;", native)
         self.assertNotIn("再次尝试复制", wait)
 
 if __name__ == "__main__":
