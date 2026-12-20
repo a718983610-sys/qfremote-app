@@ -50,6 +50,16 @@ test('ordinary visitors can find the right update path for all four platforms',a
         assert.equal(await p.locator(expected.hash).isVisible(),true);
         if(expected.pathname!=='/download/')await p.goBack();
       }
+      await p.locator('#web-access').getByRole('link',{name:'网页打不开或没更新？',exact:true}).press('Enter',{timeout:1100});
+      await p.waitForURL(origin+'/download/#upgrade-web');
+      assert.ok(await p.locator('#upgrade-web').evaluate(el=>document.activeElement===el));
+      await p.goto(origin+'/3.0/#preview-release-apple');
+      const applePreview=p.locator('#preview-release-apple');
+      await applePreview.getByRole('link',{name:'查看 Apple 安装与续签说明',exact:true}).press('Enter',{timeout:1100});
+      await p.waitForURL(origin+'/download/#apple-install-guide');
+      assert.ok(await p.locator('#apple-install-guide').isVisible());
+      assert.match(await p.locator('#apple').innerText(),/尚未开放下载/);
+      assert.equal(await p.locator('#apple a[href*=".ipa"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await p.goto(origin+'/help/');

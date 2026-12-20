@@ -191,6 +191,30 @@ test('download checksum uses the actual public card',async t=>{
       assert.equal(await a.locator('.sha-value').isVisible(),true);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     },{javaScriptEnabled:false,viewport:{width:320,height:680},reducedMotion:'reduce'});
+    for(const scripts of [true,false])await each('Android verification gives executable desktop steps and exactly the APK checksum; JS='+scripts,async(p,a,b)=>{
+      const from=p.locator('#install-platform-panel-1');
+      await p.locator('#android').getByRole('link',{name:'查看 Android 安装说明',exact:true}).press('Enter',{timeout:1100});
+      await from.getByRole('link',{name:'查看 Android 校验步骤',exact:true}).press('Enter',{timeout:1100});
+      await p.waitForURL('**/download/#android-checksum-guide');
+      const summary=p.locator('#android-checksum-guide'),guide=summary.locator('..');
+      assert.ok(await summary.evaluate(el=>document.activeElement===el));
+      if(!await guide.evaluate(el=>el.open))await p.keyboard.press('Enter');
+      assert.deepEqual(await guide.locator('.code-line').allTextContents(),[
+        'Get-FileHash -Algorithm SHA256 -LiteralPath ".\\QFRemote-v2.4.4.apk"',
+        'shasum -a 256 "./QFRemote-v2.4.4.apk"',
+        'sha256sum "./QFRemote-v2.4.4.apk"',
+      ]);
+      assert.match(await guide.innerText(),/没有电脑.*不等于已校验/s);
+      await b.locator('summary').click();
+      assert.equal(await b.locator('.sha-value').isVisible(),false);
+      await guide.getByRole('link',{name:'对照 Android 安装包校验值',exact:true}).press('Enter');
+      await p.waitForURL('**/download/#android-checksum');
+      assert.ok(await b.locator('summary').evaluate(el=>document.activeElement===el));
+      if(!await b.evaluate(el=>el.open))await p.keyboard.press('Enter');
+      assert.match(await b.locator('.sha-value').innerText(),/^[a-f0-9]{64}$/i);
+      assert.notEqual(await b.locator('.sha-value').innerText(),await a.locator('.sha-value').innerText());
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    },{javaScriptEnabled:scripts,viewport:{width:320,height:680},reducedMotion:'reduce'});
     await each('without scripts the checksum is still readable and unusable copy controls are hidden',async(p,a,b,c)=>{
       assert.equal(await a.locator('.sha-value').isVisible(),true);
       assert.equal(await c(a).isVisible(),false);
