@@ -245,6 +245,59 @@ void main() {
     },
   );
 
+  testWidgets('manual official help works after a browser launch receipt', (
+    tester,
+  ) async {
+    const url = 'https://qfremote.top/help/#contact';
+    const support = MethodChannel('qfremote/bridge');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var launches = 0;
+    final writes = <Object?>[];
+    messenger.setMockMethodCallHandler(support, (call) async {
+      expect(call.method, 'support.openFeedback');
+      launches++;
+      return true;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') writes.add(call.arguments);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(support, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    product.main();
+    await tester.pumpAndSettle();
+    final launch = find.text('查看官方反馈说明');
+    final reveal = find.text('手动查看帮助地址');
+    await tester.ensureVisible(launch);
+    await tester.tap(launch);
+    await tester.pumpAndSettle();
+    expect(find.text(url), findsNothing);
+    await tester.ensureVisible(reveal);
+    await tester.tap(reveal);
+    await tester.pumpAndSettle();
+    expect(launches, 1);
+    expect(writes, isEmpty);
+    expect(find.byWidgetPredicate(
+      (widget) => widget is SelectableText && widget.data == url,
+    ), findsOneWidget);
+
+    final copy = find.text('复制帮助地址');
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(writes, [<String, dynamic>{'text': url}]);
+    await tester.ensureVisible(launch);
+    await tester.tap(launch);
+    await tester.pumpAndSettle();
+    expect(launches, 2);
+    expect(find.text(url), findsOneWidget);
+    expect(writes, hasLength(1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('lost browser receipt exposes help without a duplicate launch', (
     tester,
   ) async {

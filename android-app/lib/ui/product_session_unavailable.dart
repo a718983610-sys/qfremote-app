@@ -25,11 +25,14 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   bool _openingHelp = false;
   bool _openTimedOut = false;
   bool _helpFailed = false;
+  bool _manualHelpRequested = false;
+
+  bool get _manualHelpVisible => _helpFailed || _manualHelpRequested;
   Object? _copyAttempt;
   String? _copyHelpStatus;
 
   Future<void> _copyHelpAddress() async {
-    if (!_helpFailed || _copyAttempt != null) return;
+    if (!_manualHelpVisible || _copyAttempt != null) return;
     final attempt = Object();
     setState(() {
       _copyAttempt = attempt;
@@ -153,7 +156,17 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         style: theme.textTheme.bodyMedium,
                       ),
                     ),
-                  if (_helpFailed) ...[
+                  // An Android launch receipt cannot confirm that the page loaded.
+                  if (!_openingHelp && !_manualHelpVisible)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        visualDensity: VisualDensity.standard,
+                      ),
+                      onPressed: () => setState(() => _manualHelpRequested = true),
+                      child: const Text('手动查看帮助地址'),
+                    ),
+                  if (_manualHelpVisible) ...[
                     const SizedBox(height: 8),
                     SelectableText(
                       _officialHelpAddress,
