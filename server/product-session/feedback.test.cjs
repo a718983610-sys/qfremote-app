@@ -94,12 +94,13 @@ test('trusted composition reads a restricted credential but does not open networ
   a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
 });
 test('receipt confirmation must match the exact inbox message, never a 202 or different ID',async()=>{
-  let match=false;
-  const service=createFeedback({origin,deliver:async()=>true,
+  let match=false,sends=0;
+  const service=createFeedback({origin,deliver:async()=>{sends++;return true;},
     confirmInbox:async id=>({inbox:true,id:match?id:'not-this-receipt'})});
   a.equal((await request(service)).status,503);
   match=true;
   const result=await request(service);
   a.equal(result.data.id,fixed.id);
   a.equal(result.data.code,'DELIVERED');
+  a.equal(sends,1);
 });

@@ -13,8 +13,11 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
   const body={id:'986f6bf8-7392-4dda-82f7-70f8e89c5274',type:'connection',
     title:'本地验收',description:'隔离服务验证，不会发送邮件',contact:'',honey:'',attachment:null};
   const peers=new WeakSet();
-  let attempts=0;
-  const configured=createStandalone({feedback:{origin,
+  let attempts=0,verified=false;
+  const configured=createStandalone({inbox:{
+    verifiedFor:site=>verified&&site===origin,
+    confirm:async id=>({inbox:true,id})
+  },feedback:{origin,
     verifyPeer:socket=>peers.has(socket),
     deliver:async message=>{
       assert.equal(message.id,body.id);
@@ -43,8 +46,11 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
     if(id)assert.equal(value.body.id,id);
   }
   expectResult(await post(disabled),503,'FEEDBACK_NOT_CONFIGURED');
+  expectResult(await post(configured),503,'FEEDBACK_NOT_CONFIGURED');
+  assert.equal(attempts,0);
+  verified=true;
   expectResult(await post(configured),503,'NOT_DELIVERED');
-  expectResult(await post(configured),202,'RECEIVED',body.id);
-  expectResult(await post(configured),202,'RECEIVED',body.id);
+  expectResult(await post(configured),200,'DELIVERED',body.id);
+  expectResult(await post(configured),200,'DELIVERED',body.id);
   assert.equal(attempts,2,'confirmed retry must not deliver again');
 });
