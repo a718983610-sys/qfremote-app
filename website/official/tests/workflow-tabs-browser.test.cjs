@@ -227,6 +227,18 @@ test('actual official tab groups',async t=>{
           const order=p.locator('#entitlement-unconfirmed');
           assert.match(await order.innerText(),/原下单渠道.*不要重复付款/s);
           assert.equal(await order.locator('form,input,button').count(),0);
+          const resume=faq.getByRole('link',{name:'从续费规则来的？返回刚才的入口',exact:true});
+          assert.equal(await resume.count(),1,'renewal readers need to resume at the same opener');
+          assert.ok((await resume.boundingBox()).height>=44);
+          await p.keyboard.press('Tab');
+          assert.ok(await order.getByRole('link',{name:'无法登录？查看账号恢复说明'}).evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Tab');
+          assert.ok(await resume.evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Enter');
+          await p.waitForURL('**/pricing/#pricing-renewal-order');
+          await p.waitForFunction(()=>document.activeElement.id==='pricing-renewal-order');
+          assert.ok(await localHelp.evaluate(el=>el===document.activeElement));
+          assert.ok(await renewal.isVisible());
           await p.goto(entry+'/pricing/#pricing-renewal');
           await p.waitForFunction(()=>document.activeElement.id==='pricing-renewal');
           await p.keyboard.press('Tab');
