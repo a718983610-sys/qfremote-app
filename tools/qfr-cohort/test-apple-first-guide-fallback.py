@@ -8,7 +8,12 @@ PANEL = (ROOT / "AppleApp/Sources/RemotePanel.swift").read_text()
 MODEL = (ROOT / "AppleApp/Services/Sources/AppleClientServices/ProductDirectoryFeedback.swift").read_text()
 NATIVE = PANEL.split("private struct NativeReadOnlyPanel: View", 1)[1]
 EMPTY = NATIVE.split("if scene == .active, let hint = model.directoryFeedback.emptyNextStep {", 1)[1]
-EMPTY = EMPTY.split("Button { model.refreshDevices() }", 1)[0]
+# Stop before the sibling refresh UI, whether inlined or shared by top/footer.
+EMPTY = re.split(
+    r"Button \{ model\.refreshDevices\(\) \}|"
+    r"directoryRefreshButton\(title: model\.directoryFeedback\.refreshTitle\)",
+    EMPTY, maxsplit=1,
+)[0]
 
 
 class FirstGuideFallback(unittest.TestCase):

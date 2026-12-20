@@ -587,17 +587,17 @@ extension EnvironmentValues {
                             manualHelpAddress(guide, copyTitle: "复制接入指南地址")
                         }
                     }
-                    Button { model.refreshDevices() } label: {
-                        directoryActionLabel(model.directoryFeedback.refreshTitle)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(surface(.workAccent))
+                    directoryRefreshButton(title: model.directoryFeedback.refreshTitle)
                     if scene == .active, model.directoryFeedback.offersOfficialFailureHelp,
                        let help = AccountWebDestination.feedback.url {
                         officialHelp(help)
                     }
                     if !model.devices.isEmpty {
                         verifiedDeviceDirectory
+                    }
+                    if scene == .active && model.devices.count >= 8 {
+                        directoryRefreshButton(title: "重新核对上述设备")
+                            .accessibilityHint("只刷新设备列表，不会开启查看。")
                     }
                 }
             }
@@ -653,6 +653,14 @@ extension EnvironmentValues {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    private func directoryRefreshButton(title: String) -> some View {
+        Button { model.refreshDevices() } label: {
+            directoryActionLabel(title)
+        }
+        .buttonStyle(.bordered)
+        .tint(surface(.workAccent))
     }
 
     private func officialHelp(_ feedbackHelp: URL) -> some View {
