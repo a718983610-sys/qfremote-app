@@ -57,7 +57,7 @@ test('a failed directory offers contextual help without treating the account as 
       await p.evaluate(()=>window.reviewNetwork(false));
       assert.equal(await help.isVisible(),false);
       assert.equal(await refresh.isDisabled(),true);
-      await p.waitForFunction(()=>document.activeElement===document.body);
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'qfProductStatus');
       const acct=p.locator('#acctChip');
       if(width===1280)await acct.focus();
       await p.evaluate(()=>window.reviewNetwork(true));

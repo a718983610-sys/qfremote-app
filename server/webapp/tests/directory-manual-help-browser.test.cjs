@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=process.env.QFR_WEB_ROOT ? path.resolve(process.env.QFR_WEB_ROOT) : path.resolve(__dirname,'..');
 const origin='https://directory-manual-help.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
@@ -80,10 +80,32 @@ test('Web devices exposes the right manual official address without opening a po
       await page.evaluate(()=>window.reviewNetwork(false));
       assert.equal(await outage.isVisible(),false);
       assert.equal(await refresh.getAttribute('aria-describedby'),null);
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'qfProductStatus');
       await page.evaluate(()=>window.reviewNetwork(true));
       await help.waitFor();
       await page.waitForFunction(()=>document.activeElement===document.querySelector("#qfProductRefresh"));
       assert.equal(await outage.locator('input').isVisible(),false);
+      await expectRetry();
+      // Losing and regaining connectivity in one event turn still returns to Retry.
+      await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
+      await page.evaluate(()=>{window.reviewNetwork(false);window.reviewNetwork(true);});
+      await help.waitFor();
+      await page.waitForFunction(()=>document.activeElement.id==='qfProductRefresh');
+      await expectRetry();
+
+      // Moving elsewhere while offline takes priority over the automatic recovery.
+      await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
+      await page.evaluate(()=>{
+        window.reviewNetwork(false);
+        const elsewhere=document.createElement('button');
+        elsewhere.id='fixture-elsewhere';
+        elsewhere.textContent='Elsewhere';
+        document.body.append(elsewhere);
+        elsewhere.focus();
+        window.reviewNetwork(true);
+      });
+      await help.waitFor();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'fixture-elsewhere');
       await expectRetry();
       mode='empty';
       await refresh.press('Enter');
@@ -98,7 +120,7 @@ test('Web devices exposes the right manual official address without opening a po
       assert.equal(await setup.count(),0);
       assert.equal(await outage.isVisible(),false);
       assert.equal(page.context().pages().length,1);
-      assert.deepEqual(calls,['outage','outage','empty','ready']);
+      assert.deepEqual(calls,['outage','outage','outage','outage','empty','ready']);
       assert.deepEqual(external,[]);
       assert.deepEqual(faults,[]);
     }finally{await page.close();}

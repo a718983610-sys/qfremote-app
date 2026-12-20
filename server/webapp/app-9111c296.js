@@ -496,7 +496,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
     !BanLock.active() && !QFHooks.isRestrictedEntry();
   let viewReturnDescription = null;
-  const message = (zh, en) => {
+  const message = (zh, en, handOffHelpFocus = false) => {
     if (viewReturnDescription) {
       const old = viewReturnDescription;
       const remaining = (old.getAttribute('aria-describedby') || '').split(/\s+/)
@@ -506,6 +506,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       viewReturnDescription = null;
     }
     status.textContent = words(zh, en);
+    // Set a durable focus target before hiding the focused help address.
+    if (handOffHelpFocus && document.visibilityState === 'visible') status.focus({preventScroll:true});
     showOutageHelp(false);
   };
   function clearRows() {
@@ -620,7 +622,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if(backgroundDirectoryRetryFocus){
       backgroundDirectoryRetryFocus=false;
       if(!waitingForNetwork && navigator.onLine !== false && !expired && alive() &&
-         !active && !refresh.disabled && document.activeElement === document.body) refresh.focus();
+         !active && !refresh.disabled && (document.activeElement === document.body ||
+           document.activeElement === status)) refresh.focus();
     }
     if(!pending||resumeTimer!==null)return;
     message('正在恢复到刚才的设备…','Restoring the view on the same device…');
@@ -639,12 +642,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function openFresh(event) {
     if (expired) return;
     const interruptedPage = event?.type === 'pagehide' && active?.kind === 'directory' && active.selector !== null;
+    let handOffHelpFocus = false;
     if (event?.type === 'offline') {
       const focused = document.activeElement;
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
+      handOffHelpFocus = focused === outageHelp || outageAddress.contains(focused);
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
+        (focused === status && (offlineRestoreFocus || active?.restoreFromStatus || backgroundDirectoryRetryFocus)) ||
         focused === stopView || focused === refresh || focused === next ||
-        focused === outageHelp || outageAddress.contains(focused) || focused === pageJump || focused === pageTop || list.contains(focused);
+        handOffHelpFocus || focused === pageJump || focused === pageTop || list.contains(focused);
     } else if (event?.type === 'pagehide') {
       offlineRestoreFocus = false;
       const focused = document.activeElement;
@@ -659,7 +665,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
     refresh.disabled = waitingForNetwork;
     if (waitingForNetwork) {
-      message('网络已断开，画面和旧目录已清除。前台恢复网络时可自动核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. The directory can be checked automatically when the page is visible; otherwise, return to refresh it manually.');
+      message('网络已断开，画面和旧目录已清除。前台恢复网络时可自动核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. The directory can be checked automatically when the page is visible; otherwise, return to refresh it manually.', handOffHelpFocus);
       return;
     }
     if (interruptedPage) {
@@ -682,7 +688,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
     const focused = document.activeElement;
     const restoreFocus = offlineRestoreFocus &&
-      (focused === document.body || focused === refresh || focused === outageHelp || outageAddress.contains(focused));
+      (focused === document.body || focused === refresh || focused === status || focused === outageHelp || outageAddress.contains(focused));
     offlineRestoreFocus = false;
     waitingForNetwork = false;
     refresh.disabled = false;
@@ -900,7 +906,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       status.tabIndex = -1;
       status.focus();
     } else if (op.restoreFocus && document.visibilityState === 'visible' &&
-        (focused === document.body || focused === op.trigger)) {
+        (focused === document.body || focused === op.trigger || (op.restoreFromStatus && focused === status))) {
       const usable = el => el?.isConnected && !el.hidden && !el.disabled;
       const target = usable(op.trigger) ? op.trigger : op.trigger === next && usable(refresh) ? refresh : null;
       if (target && focused !== target) target.focus({ preventScroll: true });
@@ -914,6 +920,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     else if (kind === 'directory') next.removeAttribute('aria-describedby');
     if (navigator.onLine === false) { openFresh(); return; }
     const op = { kind, selector, ctrl: new AbortController(), timer: null, trigger, networkRecovery,
+      restoreFromStatus: networkRecovery && restoreNetworkFocus && document.activeElement === status,
       restoreFocus: !!trigger && (restoreNetworkFocus || document.activeElement === trigger) };
     active = op;
     setBusy(true);
