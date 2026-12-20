@@ -7268,9 +7268,10 @@ Views.feedback = function (view) {
     <section class="card" id="qfFeedbackStatus" aria-labelledby="qfFeedbackStatusTitle">
       <h2 class="section-title" id="qfFeedbackStatusTitle">官网反馈表单暂未开放</h2>
       <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
-      <p class="text-sub">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
+      <p class="text-sub" id="qfFeedbackPrep">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。不要发送验证码或日志原件。</p>
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
+        <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#feedback-privacy-checklist" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
         <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
       </div>
     </section>`;
