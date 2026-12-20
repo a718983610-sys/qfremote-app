@@ -71,6 +71,16 @@ test('a visitor can distinguish release, preview, and current four-platform entr
         await p.waitForURL(origin+'/download/'+target);
         await p.waitForFunction(id=>document.activeElement.id===id,target.slice(1));
       }
+      const appleCard=p.locator('#apple');
+      const appleWeb=appleCard.getByRole('link',{name:'先看网页版使用条件',exact:true});
+      assert.equal(await appleWeb.count(),1,'Apple visitors without a package need a clear browser option');
+      assert.ok((await appleWeb.boundingBox()).height>=44);
+      assert.match(await appleCard.innerText(),/没有可下载的正式历史版本/);
+      await appleWeb.press('Enter');
+      await p.waitForURL(origin+'/download/#web-access');
+      await p.waitForFunction(()=>document.activeElement.id==='web-access');
+      assert.match(await p.locator('#web-access').innerText(),/无需安装包.*免费试用不包含网页版远程控制.*有效授权/s);
+      assert.equal(await appleCard.locator('a[href*="/dl/"],a[href$=".ipa"]').count(),0);
       assert.equal(await nav.locator('a[href^="https:"],a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await p.goto(origin+'/help/#contact');

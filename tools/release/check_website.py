@@ -97,12 +97,13 @@ def check(root=ROOT):
             raise ValueError(f"{platform}: release manifest, displayed fields, link or copy value differ")
     apple = cards["apple"]
     # Apple exposes only explicit local navigation and preview/help, never a package.
-    apple_help_links = {
+    apple_help_links = (
         "/changelog/#v3-0-0", "#apple-install-guide",
         "#apple", "/help/#apple-install-answer", "#upgrade-apple", "#download-platform-apple",
-        "/3.0/#preview-release-apple",
-    }
-    if (apple["copy"] or set(apple["links"]) != apple_help_links
+        "/changelog/#v3-0-0",
+        "/3.0/#preview-release-apple", "#web-access",
+    )
+    if (apple["copy"] or sorted(apple["links"]) != sorted(apple_help_links)
             or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
         raise ValueError("unverified Apple package metadata")
     expected_plans = [("1 天", "2"), ("7 天", "6"), ("30 天", "9.9"), ("永久", "18")]
