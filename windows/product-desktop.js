@@ -353,7 +353,7 @@
   refresh.addEventListener('click',()=>load());
   next.addEventListener('click',()=>load(true));
   stop.addEventListener('click',disconnect);
-  window.addEventListener('keydown',e=>{if (e.key==='Escape' && !stop.hidden) disconnect();});
+  window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   if (!api) {blocked();return;}
   let offlineRestoreFocus=false;
   try {
