@@ -1187,9 +1187,9 @@ body{background:var(--calm-page);color:var(--calm-ink)}
 #shellRoot .top-utilities .uchip{display:flex;gap:8px;padding-inline:8px}
 #shellRoot .top-utilities :is(.iconbtn,.uchip):is(:hover,:focus-visible),#shellRoot #burgerBtn:is(:hover,:focus-visible){background:var(--calm-soft)}
 #shellRoot .top-utilities svg.ic,#shellRoot #burgerBtn svg.ic{width:19px;height:19px}
-.qfr-avatar-mark{display:grid;place-items:center;flex:none;width:var(--av-size);height:var(--av-size);border-radius:50%;background:#f1f0ed;overflow:visible}
+.qfr-avatar-mark{--av-size:38px;display:grid;place-items:center;flex:none;width:var(--av-size);height:var(--av-size);border-radius:50%;background:var(--calm-soft);overflow:visible}
 .qfr-avatar-mark>img{display:block;object-fit:contain;object-position:center;width:100%;height:100%;transform:none;filter:none;border:0}
-html[data-pro-icon="pro"] .qfr-avatar-mark{background:#252321}
+html[data-pro-icon="pro"] .qfr-avatar-mark{background:var(--web-pro-avatar-backing)}
 #shellRoot #bnav .bnav-item{display:grid;grid-template-rows:29px auto;justify-items:center;gap:3px;min-height:52px;font-size:12px;font-weight:500;line-height:16px;box-shadow:none}
 #shellRoot #bnav .bnav-glyph{display:grid;place-items:center;width:52px;height:27px;border-radius:999px}
 #shellRoot #bnav .bnav-glyph svg{width:19px;height:19px;margin:0}
@@ -1292,23 +1292,21 @@ html #shellRoot #topSearch:focus-within{border-color:var(--work-accentedge)}
   --qfr-utility:system-ui,"Segoe UI","PingFang SC","Microsoft YaHei UI","Noto Sans CJK SC",sans-serif;
   --qfr-latin:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif;
   --qfr-pro:Georgia,"Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
-  --qfr-pro-ink:#704419;
-  --qfr-pro-flash:#885320;
 }
-html[data-theme="dark"]{--qfr-pro-ink:#ecc87e;--qfr-pro-flash:#ffe8af}
 body{font-family:var(--qfr-copy)}
 #view h1.pt,#view .file-header h1.pt,.auth h1{font-family:var(--qfr-display);font-weight:700;letter-spacing:.012em}
 #view :is(.card h2,.file-panel-header h2){font-family:var(--qfr-copy);letter-spacing:0}
 #view :is(.btn,.file-directory,.file-download,.file-info b),.auth :is(button,label),#shellRoot .bnav-label{font-family:var(--qfr-utility);font-weight:550}
 #view .tabular-data{font-family:var(--qfr-latin);font-variant-numeric:tabular-nums lining-nums;letter-spacing:.015em}
-.qf-pro-type{font-family:var(--qfr-pro);font-weight:700;color:var(--qfr-pro-ink);letter-spacing:.018em}
+.qf-pro-type{font-family:var(--qfr-pro);font-weight:700;color:var(--calm-ink);letter-spacing:.018em}
+html[data-pro-icon="pro"] .qf-pro-type{color:var(--web-pro-label-ink)}
 @supports((background-clip:text) or (-webkit-background-clip:text)){
- .qf-pro-type{background:linear-gradient(100deg,var(--qfr-pro-ink) 35%,var(--qfr-pro-flash) 53%,var(--qfr-pro-ink) 70%) 0 50%/220% 100% no-repeat;background-clip:text;-webkit-background-clip:text;color:transparent}
- details[open]>summary .qf-pro-type{animation:qfr-pro-glint .8s ease-out 1}
+ html[data-pro-icon="pro"] .qf-pro-type{background:linear-gradient(100deg,var(--web-pro-label-ink) 35%,var(--web-pro-label-glint) 53%,var(--web-pro-label-ink) 70%) 0 50%/220% 100% no-repeat;background-clip:text;-webkit-background-clip:text;color:transparent}
+ html[data-pro-icon="pro"] details[open]>summary .qf-pro-type{animation:qfr-pro-glint .8s ease-out 1}
 }
 @keyframes qfr-pro-glint{from{background-position:100% 50%}to{background-position:0 50%}}
-@media(prefers-reduced-motion:reduce){details[open]>summary .qf-pro-type{animation:none}}
-@media(forced-colors:active){.qf-pro-type{background:none;color:CanvasText}}
+@media(prefers-reduced-motion:reduce){html[data-pro-icon="pro"] details[open]>summary .qf-pro-type{animation:none}}
+@media(forced-colors:active){html .qf-pro-type,html[data-pro-icon="pro"] .qf-pro-type{background:none;color:CanvasText}}
 
 /* Action emphasis is a task decision, not an all-or-nothing border rule. */
 #view .btn.task-action--primary,#authRoot .btn.task-action--primary{

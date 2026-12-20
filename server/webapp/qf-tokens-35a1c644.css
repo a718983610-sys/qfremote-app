@@ -215,6 +215,9 @@
   --calm-soft: #EEEEEE;
   --calm-ink: #252525;
   --calm-muted: #626262;
+  --web-pro-avatar-backing: #252525;
+  --web-pro-label-ink: #704419;
+  --web-pro-label-glint: #885320;
   --calm-onaction: #FFFFFF;
   --work-accent: #242424;
   --work-accenton: #FFFFFF;
@@ -322,6 +325,9 @@
   --calm-soft: #292929;
   --calm-ink: #F1F1F1;
   --calm-muted: #ADADAD;
+  --web-pro-avatar-backing: #252525;
+  --web-pro-label-ink: #ecc87e;
+  --web-pro-label-glint: #ffe8af;
   --calm-onaction: #222222;
   --work-accent: #F1F1F1;
   --work-accenton: #171717;
