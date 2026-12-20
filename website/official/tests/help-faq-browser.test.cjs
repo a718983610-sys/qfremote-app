@@ -208,6 +208,18 @@ test('official help search and shortcuts',async t=>{
         await p.keyboard.press('Enter');
         await p.waitForURL(u=>u.hash==='#account-recovery');
         await p.waitForFunction(()=>document.activeElement.id==='account-recovery');
+        const recoverySection=p.locator('#account-recovery');
+        assert.match(await recoverySection.innerText(),/服务不可用不等于密码错误/);
+        assert.match(await recoverySection.innerText(),/能登录但已付款仍不可用.*先核对原订单/s);
+        const appeal=recoverySection.getByRole('link',{name:'查看账号受限与申诉说明',exact:true});
+        await p.keyboard.press('Tab');
+        assert.ok(await appeal.evaluate(el=>el===document.activeElement));
+        const back=recoverySection.getByRole('link',{name:'已付款？返回原订单核对说明',exact:true});
+        await back.press('Enter',{timeout:1100});
+        await p.waitForURL(u=>u.hash==='#entitlement-unconfirmed');
+        await p.waitForFunction(()=>document.activeElement.id==='entitlement-unconfirmed');
+        assert.equal(await recoverySection.locator('form, input, a[href^="/pricing/"]').count(),0);
+        if(scripts)assert.equal(await p.locator('#faq-search').inputValue(),'已付款 仍不可用');
       }finally{await p.close();}
     });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
