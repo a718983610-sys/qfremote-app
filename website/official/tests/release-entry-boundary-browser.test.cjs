@@ -56,6 +56,22 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       ]);
       assert.equal(await p.locator('#apple a[href$=".ipa"]').count(),0);
       assert.equal(await p.locator('#web-access a[href="https://app.qfremote.top"]').count(),1);
+      const nav=p.getByRole('navigation',{name:'按平台查看下载与使用状态',exact:true});
+      for(const [name,target] of [
+        ['Windows · 正式版 2.4.4','#windows'],
+        ['Android · 正式版 2.4.4','#android'],
+        ['iPhone / iPad · 暂无下载','#apple'],
+        ['网页 · 现有控制台','#web-access'],
+      ]){
+        const control=nav.getByRole('link',{name,exact:true});
+        await control.waitFor({state:'visible',timeout:900});
+        assert.ok((await control.boundingBox()).height>=44);
+        assert.equal(await control.getAttribute('href'),target);
+        await control.press('Enter');
+        await p.waitForURL(origin+'/download/'+target);
+        await p.waitForFunction(id=>document.activeElement.id===id,target.slice(1));
+      }
+      assert.equal(await nav.locator('a[href^="https:"],a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await p.goto(origin+'/help/#contact');
       const feedback=p.locator('#contact');

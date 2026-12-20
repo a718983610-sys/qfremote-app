@@ -112,3 +112,8 @@ html { accent-color: var(--accent); }
 /* A text-only reserved slot must grow at narrow widths rather than clip its notice. */
 .slot.stage-slot[data-slot] { aspect-ratio: auto; grid-template-rows: auto auto auto; }
 .stage-slot[data-slot] .shot-awaiting { min-block-size: clamp(112px, 19vw, 224px); padding: 16px; overflow-wrap: anywhere; }
+
+/* Release shortcuts identify status and wrap on smaller screens. */
+.download-rail a { min-height: 44px; max-inline-size: 100%; }
+.download-rail a span { min-inline-size: 0; overflow-wrap: anywhere; }
+.download-rail a svg { flex: none; }
