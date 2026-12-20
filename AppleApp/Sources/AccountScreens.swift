@@ -55,6 +55,7 @@ struct AccountPanel: View {
     @State private var webDestination: AccountWebDestination?
     @State private var showManualAccountHelp = false
     @State private var copiedAccountHelp: URL?
+    @AccessibilityFocusState private var accountHelpHeadingFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -137,6 +138,18 @@ struct AccountPanel: View {
                 if let checklist = AccountWebDestination.feedbackChecklistURL {
                     manualAccountHelpRow(title: "反馈前脱敏清单", url: checklist)
                 }
+                Button {
+                    showManualAccountHelp = false
+                    if UIAccessibility.isVoiceOverRunning {
+                        accountHelpHeadingFocused = true
+                    }
+                } label: {
+                    Text("收起账号帮助地址")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
@@ -145,6 +158,7 @@ struct AccountPanel: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 44, alignment: .leading)
+                .accessibilityFocused($accountHelpHeadingFocused)
         }
         .onChange(of: showManualAccountHelp) { expanded in
             if !expanded { copiedAccountHelp = nil }
@@ -465,6 +479,7 @@ private struct EntitlementHelpAddress: View {
     let copyTitle: String
     @State private var showExpiryAddress = false
     @State private var requestedExpiryCopy = false
+    @AccessibilityFocusState private var expiryHelpHeadingFocused: Bool
 
     var body: some View {
         DisclosureGroup(isExpanded: $showExpiryAddress) {
@@ -499,12 +514,26 @@ private struct EntitlementHelpAddress: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Button {
+                    showExpiryAddress = false
+                    if UIAccessibility.isVoiceOverRunning {
+                        expiryHelpHeadingFocused = true
+                    }
+                } label: {
+                    Text("收起说明地址")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(Text("收起说明地址：\(disclosureTitle)"))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             Text(disclosureTitle)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 44, alignment: .leading)
+                .accessibilityFocused($expiryHelpHeadingFocused)
         }
         .onChange(of: showExpiryAddress) { expanded in
             if !expanded { requestedExpiryCopy = false }

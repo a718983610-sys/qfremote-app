@@ -56,6 +56,11 @@ class EntitlementHelp(unittest.TestCase):
         self.assertIn('@State private var requestedExpiryCopy = false', component)
         self.assertIn('Text(copyTitle)', component)
         self.assertIn('Text(disclosureTitle)', component)
+        self.assertIn('showExpiryAddress = false', component.split('Button {')[-1])
+        self.assertIn('expiryHelpHeadingFocused = true', component)
+        self.assertIn('.accessibilityFocused($expiryHelpHeadingFocused)', component)
+        self.assertIn('Text("收起说明地址")', component)
+        self.assertEqual(component.count('UIPasteboard.general.setItems('),1)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -33,6 +33,14 @@ class ManualAppleAccountHelp(unittest.TestCase):
         for anchor in ['account-recovery', 'account-closure', 'contact']:
             self.assertIn(f'target.fragment = "{anchor}"', URLS)
 
+    def test_close_returns_to_account_help_and_never_repeats_copy(self):
+        summary = PANEL.split('private var manualAccountHelp: some View', 1)[1].split('private func manualAccountHelpRow', 1)[0]
+        self.assertIn('Text("收起账号帮助地址")', summary)
+        self.assertIn('showManualAccountHelp = false', summary)
+        self.assertIn('accountHelpHeadingFocused = true', summary)
+        self.assertIn('.accessibilityFocused($accountHelpHeadingFocused)', summary)
+        self.assertNotRegex(summary, r'UIPasteboard|URLSession|openURL')
+
     def test_copy_is_user_initiated_local_and_receipt_belongs_to_selected_row(self):
         self.assertIn('private var manualAccountHelp: some View', PANEL)
         manual = PANEL.split('private var manualAccountHelp: some View', 1)[1]
