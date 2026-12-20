@@ -386,6 +386,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   list.id = 'qfProductDevices';
   const actions = node('div', 'flex-row mt-10');
   const refreshLabel = words('刷新目录', 'Refresh directory');
+  const retryDirectoryLabel = { zh: '重试核对目录', en: 'Retry directory check' };
   const refresh = button(refreshLabel, 'btn sm ghost task-action--quiet');
   refresh.id = 'qfProductRefresh';
   const firstPageLabel = words('返回第一页', 'Back to first page');
@@ -481,6 +482,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     list.removeAttribute('role');
     list.removeAttribute('aria-label');
     refresh.textContent = refreshLabel;
+    refresh.removeAttribute('aria-describedby');
     next.textContent = nextLabel;
     next.hidden = pageJump.hidden = true;
     next.removeAttribute('aria-describedby');
@@ -793,17 +795,24 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         '当前账号不能读取设备目录。取得目录权限后，再点“刷新目录”核对。',
         'This account cannot read the device directory. Once you have directory access, select Refresh directory to check again.');
       else if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
-      else if (op.networkRecovery) message('网络已恢复，但自动核对未完成。点“刷新目录”重试；不会恢复旧画面。', 'Network restored, but the directory check did not complete. Select Refresh directory to retry; the old view will not resume.');
+      else if (op.networkRecovery && op.kind === 'directory') message(
+        `网络已恢复，但自动核对未完成。可点“${retryDirectoryLabel.zh}”；不会恢复旧画面。`,
+        `Network restored, but the directory check did not complete. Select ${retryDirectoryLabel.en}; the old view will not resume.`);
       else if (op.kind === 'directory' && result.kind === 'timeout') message(
-        '核对设备目录超时。请检查网络，再点“刷新目录”。',
-        'The device directory check timed out. Check your network, then select Refresh directory.');
+        `核对设备目录超时。请检查网络，再点“${retryDirectoryLabel.zh}”。`,
+        `The device directory check timed out. Check your network, then select ${retryDirectoryLabel.en}.`);
       else if (op.kind === 'directory') message(
-        '暂时无法核对设备目录。设备未确认，请稍后点“刷新目录”重试。',
-        'Could not verify the device directory. Devices were not confirmed. Select Refresh directory to try again later.');
+        `暂时无法核对设备目录。未显示设备列表，可点“${retryDirectoryLabel.zh}”。`,
+        `Could not verify the device directory. No device list is shown. Select ${retryDirectoryLabel.en}.`);
       else message('无法核对会话服务。没有建立远程连接，请先刷新目录。', 'The session service could not be verified. No remote connection was made. Refresh the directory first.');
     }
-    showOutageHelp(op.kind === 'directory' && op.selector === null &&
-      (result.kind === 'unavailable' || result.kind === 'timeout'));
+    const firstPageUnconfirmed = op.kind === 'directory' && op.selector === null &&
+      (result.kind === 'unavailable' || result.kind === 'timeout');
+    if (firstPageUnconfirmed) {
+      refresh.textContent = words(retryDirectoryLabel.zh, retryDirectoryLabel.en);
+      refresh.setAttribute('aria-describedby', status.id);
+    }
+    showOutageHelp(firstPageUnconfirmed);
     setBusy(false);
     const focused = document.activeElement;
     if (op.restoreFocus && op.trigger === next && result.kind === 'page' &&
