@@ -83,6 +83,10 @@ test('directory keyboard jump reaches just the paging button without opening a d
           await page.getByText('已核对的下一页',{exact:true}).waitFor();
           assert.equal(await jump.isVisible(),false);
           assert.deepEqual(await page.evaluate(()=>calls),{list:1,next:2,view:0,stop:0});
+          const back=page.locator('#directory-top');
+          await back.press('Enter',{timeout:1400});
+          assert.ok(await refresh.evaluate(el=>document.activeElement===el));
+          assert.deepEqual(await page.evaluate(()=>calls),{list:1,next:2,view:0,stop:0});
         }
       }else{
         assert.equal(await jump.isVisible(),false);

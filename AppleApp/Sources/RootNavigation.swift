@@ -83,39 +83,57 @@ struct PadWorkspace: View {
     }
 }
 
+enum NativeDirectoryTopAnchor: Hashable { case header }
+
+private struct ScrollToDirectoryTopKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    var scrollToDirectoryTop: () -> Void {
+        get { self[ScrollToDirectoryTopKey.self] }
+        set { self[ScrollToDirectoryTopKey.self] = newValue }
+    }
+}
+
 struct SectionScreen: View {
     let section: AppSection
     @EnvironmentObject private var account: AccountPresentation
     @State private var dependencies: LiveRemoteAssembly?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if section == .signIn {
-                    Image("BrandCore")
-                        .renderingMode(.original)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
-                        .accessibilityLabel("QFRemote 品牌核心标")
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if section == .signIn {
+                        Image("BrandCore")
+                            .renderingMode(.original)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 40, height: 40)
+                            .accessibilityLabel("QFRemote 品牌核心标")
+                    }
+                    if section == .signIn { AccountPanel() }
+                    if section == .devices { DeviceEntitlementPanel() }
+                    if section == .files { SystemIntegrationPanel() }
+                    if section == .assistant { AssistantDemoPanel() }
+                    if section == .membership || section == .settings { LifecyclePanel() }
+                    if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
+                    if section == .settings { LocalClientVersionPanel() }
+                    if section == .membership { ActivityMembershipPanel() }
+                    if section == .membership { MembershipComparisonPanel() }
+                    if section == .remote { RemotePanel(assembly: dependencies) }
+                    if section == .workspace {
+                        Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
+                    }
                 }
-                if section == .signIn { AccountPanel() }
-                if section == .devices { DeviceEntitlementPanel() }
-                if section == .files { SystemIntegrationPanel() }
-                if section == .assistant { AssistantDemoPanel() }
-                if section == .membership || section == .settings { LifecyclePanel() }
-                if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
-                if section == .settings { LocalClientVersionPanel() }
-                if section == .membership { ActivityMembershipPanel() }
-                if section == .membership { MembershipComparisonPanel() }
-                if section == .remote { RemotePanel(assembly: dependencies) }
-                if section == .workspace {
-                    Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
-                }
+                .frame(maxWidth: 580, alignment: .leading)
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .frame(maxWidth: 580, alignment: .leading)
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .center)
+            .environment(\.scrollToDirectoryTop, {
+                proxy.scrollTo(NativeDirectoryTopAnchor.header, anchor: .top)
+            })
         }
         .navigationTitle(section.title)
         .onAppear {

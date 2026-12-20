@@ -522,6 +522,7 @@ extension EnvironmentValues {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.scenePhase) private var scene
+    @Environment(\.scrollToDirectoryTop) private var scrollToDirectoryTop
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
     @State private var copiedHelpAddress: URL? = nil
@@ -533,6 +534,7 @@ extension EnvironmentValues {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             Text("远程查看（只读）").font(.system(.title3, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
+                .id(NativeDirectoryTopAnchor.header)
             if !model.configured {
                 Text("当前版本尚未接入 QFCore 原生查看服务，不会尝试连接或退回旧通道。AI 桥接尚未开放。")
                     .font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
@@ -609,6 +611,13 @@ extension EnvironmentValues {
                     if scene == .active && model.devices.count >= 8 {
                         directoryRefreshButton(title: "重新核对上述设备")
                             .accessibilityHint("只刷新设备列表，不会开启查看。")
+                    }
+                    if scene == .active && model.devices.count >= 8 {
+                        Button { scrollToDirectoryTop() } label: {
+                            directoryActionLabel("回到设备列表开头")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityHint("只滚动，不会刷新或开启查看。")
                     }
                 }
                 if scene == .active, let target = model.viewTarget {

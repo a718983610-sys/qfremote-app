@@ -93,6 +93,10 @@ test('Web keyboard users can skip a directory page without automatically loading
           assert.equal(await jump.isVisible(),false);
           assert.equal(await next.isVisible(),false);
           assert.deepEqual(calls,[{},{after:'DEMO-31'}]);
+          const back=panel.locator('#qfProductDirectoryTop');
+          await back.press('Enter',{timeout:1400});
+          assert.ok(await status.evaluate(el=>document.activeElement===el));
+          assert.deepEqual(calls,[{},{after:'DEMO-31'}]);
         }
         assert.deepEqual(faults,[]);
       }finally{await p.close();}

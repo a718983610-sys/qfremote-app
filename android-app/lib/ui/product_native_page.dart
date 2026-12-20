@@ -72,6 +72,7 @@ final class _ProductSurface extends StatefulWidget {
 final class _ProductSurfaceState extends State<_ProductSurface>
     with WidgetsBindingObserver {
   final _clock = Stopwatch()..start();
+  final _directoryScroll = ScrollController();
   final _spentProofs = HashSet<Object>.identity();
   final _retiredAccounts = Expando<bool>();
   bool _front = false;
@@ -601,6 +602,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
     _logout();
+    _directoryScroll.dispose();
     super.dispose();
   }
 
@@ -710,6 +712,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       ),
       body: SafeArea(
         child: ListView(
+          controller: _directoryScroll,
           padding: const EdgeInsets.all(24),
           children: [
             if (_checking)
@@ -902,6 +905,16 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 )
               else if (_directoryNotice case final notice? when _view == null)
                 Semantics(liveRegion: true, child: Text(notice)),
+              if (_view == null && _park == null && !_loadingPage && _devices.length >= 8)
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () {
+                    if (_directoryScroll.hasClients) {
+                      _directoryScroll.jumpTo(_directoryScroll.position.minScrollExtent);
+                    }
+                  },
+                  child: const Text('回到设备列表开头'),
+                ),
               if (_nextAfter != null)
                 SizedBox(
                   width: double.infinity,

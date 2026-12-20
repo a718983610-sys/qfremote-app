@@ -403,6 +403,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   pageJump.id = 'qfProductJumpNext';
   pageJump.hidden = true;
   pageJump.setAttribute('aria-controls', next.id);
+  const pageTop = button(words('回到设备列表开头', 'Back to start of device list'), 'btn sm ghost task-action--outline');
+  pageTop.id = 'qfProductDirectoryTop';
+  pageTop.hidden = true;
+  pageTop.setAttribute('aria-controls', status.id);
+  status.tabIndex = -1;
   const recheckLogin = button(words('重新检查登录', 'Check sign-in again'), 'btn sm ghost task-action--outline');
   recheckLogin.hidden = true;
   recheckLogin.style.display = 'none';
@@ -477,8 +482,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,outageAddress);
-  else panel.append(status,pageJump,list,pageCount,actions,outageAddress);
+  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
+  else panel.append(status,pageJump,list,pageCount,actions,pageTop,outageAddress);
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
@@ -515,7 +520,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.textContent = refreshLabel;
     refresh.removeAttribute('aria-describedby');
     next.textContent = nextLabel;
-    next.hidden = pageJump.hidden = true;
+    next.hidden = pageJump.hidden = pageTop.hidden = true;
     next.removeAttribute('aria-describedby');
   }
   function setBusy(on) {
@@ -523,6 +528,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
     pageJump.hidden = on || expired || waitingForNetwork || next.hidden || devices.size === 0;
+    pageTop.hidden = on || expired || waitingForNetwork ||
+      (devices.size < 8 && refresh.textContent !== firstPageLabel);
     for (const {button: b, available} of buttons) b.disabled = on || !available;
   }
   let disposeTouch=null, stopTouchWatch=null;
@@ -637,7 +644,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
         focused === stopView || focused === refresh || focused === next ||
-        focused === outageHelp || outageAddress.contains(focused) || focused === pageJump || list.contains(focused);
+        focused === outageHelp || outageAddress.contains(focused) || focused === pageJump || focused === pageTop || list.contains(focused);
     } else if (event?.type === 'pagehide') {
       offlineRestoreFocus = false;
       const focused = document.activeElement;
@@ -979,6 +986,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   pageJump.addEventListener('click', () => {
     if (alive() && !pageJump.hidden && !next.hidden && !next.disabled) next.focus();
   });
+  pageTop.addEventListener('click', () => { if (alive() && !pageTop.hidden && !active) status.focus(); });
   next.addEventListener('click', () => { if (!active && cursor !== null) start('directory', cursor, next); });
   return start('directory', null);
 }

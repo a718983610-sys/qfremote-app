@@ -2,7 +2,7 @@
 (() => {
   const byId = id => document.getElementById(id);
   const panel=byId('panel'), status=byId('status'), detail=byId('detail'), list=byId('devices');
-  const pageJump=byId('jump-to-next');
+  const pageJump=byId('jump-to-next'), pageTop=byId('directory-top');
   const pageCount=byId('directory-page-count');
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
   // Renderer and preload can come from different versions after an update.
@@ -114,6 +114,8 @@
   }
   function syncPageJump() {
     if (pageJump) pageJump.hidden=next.hidden||next.disabled||list.childElementCount===0;
+    if (pageTop) pageTop.hidden=next.disabled||refresh.disabled||
+      (list.childElementCount<8&&refresh.textContent!=='返回第一页');
   }
   function reset() {
     epoch++;if(disposeTouch){disposeTouch();disposeTouch=null;}
@@ -130,9 +132,9 @@
     canvas.hidden=true;canvas.width=1;canvas.height=1;
     next.hidden=stop.hidden=true;next.disabled=false;refresh.hidden=false;refresh.disabled=false;
     next.removeAttribute('aria-describedby');
-    syncPageJump();
     waitingForFirstFrame=false;directoryFocusPending=false;stop.textContent='停止查看';
     refresh.textContent='刷新设备';refresh.removeAttribute('aria-describedby');
+    syncPageJump();
   }
   async function askTouch(action,payload) {
     // An optional control bridge failure is not a host acknowledgement.
@@ -528,6 +530,7 @@
   refresh.addEventListener('click',()=>load());
   next.addEventListener('click',()=>load(true));
   pageJump?.addEventListener('click',()=>{if (!pageJump.hidden && !next.hidden && !next.disabled) next.focus();});
+  pageTop?.addEventListener('click',()=>{if (!pageTop.hidden&&!refresh.disabled) refresh.focus();});
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   const installedCheck=byId('installed-version-check'), installedStatus=byId('installed-version-status');
@@ -568,7 +571,7 @@
       if (reason==='hidden') {
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
-          viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump ||
+          viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
           list.contains(focused) || helpOwnsFocus(focused);
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
         reset();say('画面已清除','请刷新设备。');return;
@@ -600,7 +603,7 @@
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
-      viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump ||
+      viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
       list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
     api.stop().catch(()=>{});
