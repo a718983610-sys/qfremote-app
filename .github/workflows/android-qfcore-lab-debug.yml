@@ -72,7 +72,9 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
-          python3 tools/qfr-cohort/check-android-ordinary-entry.py android-qfcore-stage/lib/main_qfcore.dart
+          python3 tools/qfr-cohort/test_android_ordinary_entry.py
+          python3 tools/qfr-cohort/check-android-ordinary-entry.py \
+            android-qfcore-stage/lib/main_qfcore.dart --expected-revision "$GITHUB_SHA"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin

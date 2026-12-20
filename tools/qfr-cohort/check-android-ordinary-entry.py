@@ -8,17 +8,22 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+ENTRYPATH = "android-app/lib/main_qfcore.dart"
 
 CLOSED_MAIN = re.compile(r"(?m)^\s*void\s+main\s*\(\s*\)\s*=>\s*runQfrProduct\s*\(\s*\)\s*;")
 CONFIGURATION_GATE = re.compile(r'binding\s*!=\s*null\s*&&\s*binding\.configured')
 UNAVAILABLE_WIDGET = re.compile(r'const\s+ProductSessionUnavailable\(\s*product:\s*true\s*\)')
 
 
-def report(status, code, detail):
+def report(status, code, detail, revision=None):
     print(json.dumps({
         'code': code,
         'detail': detail,
         'scope': 'staged-source-only',
+        'revision': revision,
         'ordinary_candidate_ready': False,
         'device_verified': False,
         'release_ready': False,
@@ -26,22 +31,52 @@ def report(status, code, detail):
     return status
 
 
+def matches_frozen_entry(path, data, revision):
+    marker = path.parent.parent / "SOURCE-REVISION.txt"
+    if path.name != "main_qfcore.dart" or path.parent.name != "lib" or path.is_symlink() or marker.is_symlink():
+        return False
+    try:
+        if marker.read_bytes() != (revision + "\n").encode("ascii"):
+            return False
+        head = subprocess.check_output(
+            ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=ROOT,
+            stderr=subprocess.PIPE, timeout=12,
+        ).decode("ascii").strip()
+        if head != revision:
+            return False
+        actual = subprocess.check_output(
+            ["git", "show", f"{revision}:{ENTRYPATH}"], cwd=ROOT,
+            stderr=subprocess.PIPE, timeout=12,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return actual == data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('staged_main', type=Path)
+    parser.add_argument('--expected-revision', help='Require the exact checkout and matching staged entry.')
     args = parser.parse_args()
+    revision = args.expected_revision
+    if revision is not None and not re.fullmatch(r'[0-9a-f]{40}', revision):
+        parser.error('--expected-revision must be a full commit identifier')
     try:
-        source = args.staged_main.read_text(encoding='utf-8')
+        data = args.staged_main.read_bytes()
+        source = data.decode('utf-8')
     except (OSError, UnicodeError):
         return report(4, 'ANDROID_STAGED_ENTRY_UNREADABLE',
                       'Cannot read the staged ordinary Android entry.')
+    if revision is not None and not matches_frozen_entry(args.staged_main, data, revision):
+        return report(5, 'ANDROID_STAGED_REVISION_UNVERIFIED',
+                      'The stage marker, checked-out revision or staged entry bytes do not match.')
     if all(pattern.search(source) for pattern in (CLOSED_MAIN, CONFIGURATION_GATE, UNAVAILABLE_WIDGET)):
         return report(2, 'ANDROID_NATIVE_AUTHORITY_NOT_COMPOSED',
                       'The compiled entry would show the unavailable/help screen only. '
-                      'Ordinary-identity packaging was not started.')
+                      'Ordinary-identity packaging was not started.', revision)
     return report(3, 'ANDROID_NATIVE_ENTRY_REVIEW_REQUIRED',
                   'The entry does not match the known unavailable stub. This does not prove '
-                  'trusted composition; review it before starting ordinary-identity packaging.')
+                  'trusted composition; review it before starting ordinary-identity packaging.', revision)
 
 
 if __name__ == '__main__':
