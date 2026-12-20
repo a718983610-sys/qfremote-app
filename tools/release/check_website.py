@@ -124,6 +124,8 @@ def check(root=ROOT):
         for phrase in phrases:
             if phrase not in text:
                 raise ValueError(f"{route}: missing disclosure: {phrase}")
+        if route == "/3.0/" and re.search(r"3\.0\s*正式发布(?!前|后|时)", text):
+            raise ValueError("preview page claims that 3.0 is already released")
         if re.search(r"随\s*3\.0\s*发布|会自动续签|数据不丢|一枚密钥仅可绑定|不限设备数量|自动降级为普通权益", text):
             raise ValueError(f"{route}: unverified release or membership promise")
     print(f"{len(pages)} website pages: {len(seen)} local images, internal links, policies, "

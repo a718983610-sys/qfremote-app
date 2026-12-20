@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 from playwright.sync_api import expect, sync_playwright
 
 SITE = Path(__file__).resolve().parents[2] / "website" / "official"
-SHOTS = SITE / "assets" / "shots"
+SHOTS = Path(__file__).resolve().parent / "site-shot-archive" / "assets" / "shots"
 ORIGIN = "https://official.invalid"
 PAGES = {"/": ("H", 5), "/features/": ("F", 3), "/download/": ("D", 1), "/3.0/": ("T", 8),
          "/pricing/": ("", 0), "/help/": ("", 0), "/changelog/": ("", 0)}
@@ -39,9 +39,8 @@ def verify_panels():
 
 
 MEASURE = """async figure => {
-    const image = figure.querySelector('img');
+    const notice = figure.querySelector('.shot-awaiting');
     const caption = figure.querySelector('figcaption');
-    await image.decode();
     await document.fonts.ready;
     const bounds = figure.getBoundingClientRect();
     const inside = node => {
@@ -52,18 +51,13 @@ MEASURE = """async figure => {
             && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
     };
     return {
-        source: new URL(image.currentSrc).pathname,
-        noPlaceholder: getComputedStyle(figure, "::before").borderStyle !== "dashed",
-        decoded: image.naturalWidth > 0 && image.naturalHeight > 0
-            && image.naturalWidth === Number(image.getAttribute('width'))
-            && image.naturalHeight === Number(image.getAttribute('height')),
-        contained: inside(image) && getComputedStyle(image).objectFit === 'contain'
-            && bounds.left >= -1 && bounds.right <= innerWidth + 1,
-        caption: inside(caption) && caption.textContent.includes('3.0 预览')
+        noMedia: !figure.querySelector('img,picture,source,video,canvas,svg,iframe,object,embed'),
+        contained: inside(notice) && bounds.left >= -1 && bounds.right <= innerWidth + 1,
+        caption: inside(caption) && caption.textContent.includes('待新版实拍')
             && parseFloat(getComputedStyle(caption).fontSize) >= 12
             && caption.scrollHeight <= caption.clientHeight + 1
             && caption.scrollWidth <= caption.clientWidth + 1
-            && image.getBoundingClientRect().bottom <= caption.getBoundingClientRect().top + 1,
+            && notice.getBoundingClientRect().bottom <= caption.getBoundingClientRect().top + 1,
     };
 }"""
 
@@ -71,12 +65,12 @@ MEASURE = """async figure => {
 def verify_install_guides(page):
     # All three cards previously sent users to a FAQ about the controlled PC.
     # A valid fragment is insufficient: check the actual revealed platform content.
-    for platform, target, keyword in (
-        ("windows", "install-platform-panel-0", "EXE"),
-        ("android", "install-platform-panel-1", "APK"),
-        ("apple", "apple-install-guide", "AltStore"),
+    for platform, target, keyword, label in (
+        ("windows", "install-platform-panel-0", "EXE", "查看 Windows 安装说明"),
+        ("android", "install-platform-panel-1", "APK", "查看 Android 安装说明"),
+        ("apple", "apple-install-guide", "AltStore", "查看 Apple 安装与续签说明"),
     ):
-        link = page.locator("#" + platform).get_by_role("link", name="查看安装说明")
+        link = page.locator("#" + platform).get_by_role("link", name=label, exact=True)
         link.click()
         expect(page).to_have_url(f"{ORIGIN}/download/#{target}")
         guide = page.locator("#" + target)
@@ -91,11 +85,11 @@ def verify_install_guides(page):
 
 def verify_copy(page):
     # No system clipboard access. Verify the value passed to the browser and
-    # both user-visible outcomes, including a failed legacy fallback.
+    # both card-level outcomes; modern write rejection must not retry.
     release = json.loads(RELEASE.read_text(encoding="utf-8"))
-    for platform, entry in (("windows", release), ("android", release["android"])):
+    for platform, title, entry in (("windows", "Windows", release), ("android", "Android", release["android"])):
         card = page.locator("#" + platform)
-        button = card.get_by_role("button", name="复制 SHA-256")
+        button = card.get_by_role("button", name=f"复制 {title} 安装包 SHA-256", exact=True)
         expect(card.locator(".sha-value")).to_have_text(entry["sha256"])
         for succeeds in (True, False):
             page.evaluate("""ok => {
@@ -109,9 +103,9 @@ def verify_copy(page):
                 document.execCommand = () => false;
             }""", succeeds)
             button.click()
-            toast = page.locator("#toast")
-            expect(toast).to_be_visible()
-            expect(toast).to_have_text("已复制完整 SHA-256" if succeeds else "复制失败，请手动选择校验码复制。")
+            receipt = card.locator("[data-copy-status]")
+            expect(receipt).to_be_visible()
+            expect(receipt).to_have_text("已复制完整 SHA-256。" if succeeds else "未能复制。可选择该安装包的校验值后手动复制。")
             expect(button).to_be_enabled()
             expect(button).to_be_focused()
             if page.evaluate("window.copied") != [entry["sha256"]]:
@@ -165,17 +159,8 @@ def verify_layout(executable):
                         if tab.get_attribute("aria-selected") != "true":
                             raise ValueError(f"tab did not activate for {slot}")
                     figure.scroll_into_view_if_needed()
-                    # The browser may not have scheduled a lazy load in the
-                    # same animation frame as the scroll.
-                    page.wait_for_function(
-                        """id => {
-                            const img = document.querySelector('figure[data-slot="' + id + '"] img');
-                            return img.complete && img.naturalWidth > 0;
-                        }""", arg=slot)
                     metrics = figure.evaluate(MEASURE)
-                    filename, = SHOTS.glob(f"{slot}-*.png")
-                    if (metrics["source"] != f"/assets/shots/{filename.name}"
-                            or not all(metrics.values())):
+                    if not all(metrics.values()):
                         raise ValueError(f"{width}x{height} {slot}: {metrics}")
                 if url == "/download/":
                     verify_copy(page)
@@ -185,7 +170,7 @@ def verify_layout(executable):
                     raise ValueError(f"horizontal page overflow at {width}x{height}: {url}")
                 if rejected or errors:
                     raise ValueError(f"unexpected requests: {rejected}; page errors: {errors}")
-                print(f"{width}x{height} {url}: {count} decoded, contained and captioned")
+                print(f"{width}x{height} {url}: {count} text-only slots, contained and captioned")
         context.close()
         browser.close()
 

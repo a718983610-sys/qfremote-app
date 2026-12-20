@@ -23,6 +23,14 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       catch{return route.fulfill({status:404,body:''});}
     });
     try{
+      for(const [route,count] of [['/',5],['/features/',3],['/download/',1],['/3.0/',8]]){
+        await p.goto(origin+route);
+        const placeholders=p.locator('figure[data-slot]');
+        assert.equal(await placeholders.count(),count);
+        assert.equal(await placeholders.locator('img, picture, video, canvas').count(),0,route);
+        assert.equal(await placeholders.locator('figcaption').filter({hasText:'待新版实拍'}).count(),count,route);
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
       await p.goto(origin+'/');
       const preview=p.getByRole('main').getByRole('link',{name:'查看 3.0 预览（未发布）',exact:true});
       assert.equal(await preview.isVisible(),true);

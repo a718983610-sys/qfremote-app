@@ -108,3 +108,7 @@ html { accent-color: var(--accent); }
 
 .shot-awaiting { background: var(--surface); color: var(--fg); min-block-size: clamp(160px, 29vw, 330px); display: grid; align-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center; }
 .shot-awaiting span { color: var(--muted); font-size: .875rem; }
+
+/* A text-only reserved slot must grow at narrow widths rather than clip its notice. */
+.slot.stage-slot[data-slot] { aspect-ratio: auto; grid-template-rows: auto auto auto; }
+.stage-slot[data-slot] .shot-awaiting { min-block-size: clamp(112px, 19vw, 224px); padding: 16px; overflow-wrap: anywhere; }

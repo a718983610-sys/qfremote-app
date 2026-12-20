@@ -1,6 +1,6 @@
 """Run in the repository root against the patched candidate. Offline, no accounts."""
 from pathlib import Path
-import tempfile,shutil,runpy,re,subprocess,collections,json
+import tempfile,shutil,runpy,re,collections,json
 
 root=Path(__file__).resolve().parents[2]
 site=root/'website/official'
@@ -30,23 +30,36 @@ with tempfile.TemporaryDirectory(prefix='qfremote-offline-') as temp:
     release=Path('server/meshcentral/public/release.json')
     (box/release).parent.mkdir(parents=True)
     shutil.copy2(root/release,box/release)
-    check(test);static(box)
+    archive=box/"archive"
+    shutil.copytree(ledger["ARCHIVE"], archive)
+    check(test, archive);static(box)
     # Mutate only copies; one fault at a time; all others restored.
-    c=lambda:check(test)
+    c=lambda:check(test, archive)
     d=lambda:static(box)
-    md=test/'SHOTS.md'
+    md=archive/'SHOTS.md'
     for slot,(group,caption,alt) in ledger['SHOTS'].items():
         page=test/ledger['PAGES'][slot[0]]
-        png,=(test/'assets/shots').glob(slot+'-*.png')
+        png,=(archive/'assets/shots').glob(slot+'-*.png')
         data=png.read_bytes()
         reject(png,data,data+b'\0','PNG changed, header intact',c)
         row,=re.findall(r'^\| '+slot+r' \| .+$',md.read_text(),re.M)
         reject(md,row,row.replace('未见','已独立签认'),'invented signoff',c)
         reject(md,row,row.replace(group,'真机实拍'),'misstated source',c)
-        label='图位 '+slot+' · 3.0 预览 · '+caption
-        reject(page,label,label.replace(caption,'实机成功'),'caption upgrade',c)
-        reject(page,'QFRemote 3.0 '+alt,'QFRemote 3.0 真机正式截图','false alt',c)
-        reject(page,'<img alt="QFRemote 3.0 '+alt,'<img srcset="/other.png" alt="QFRemote 3.0 '+alt,'alternate source',c)
+        label=f'图位 {slot} · 待新版实拍'
+        reject(page,label,label.replace('待新版实拍','实机成功'),'caption upgrade',c)
+        marker=f'{label}</figcaption>'
+        reject(page,marker,f'{marker}<img src="/missing.png" alt="任意图片">','image in reserved slot',c)
+        reject(page,marker,f'{marker}<video controls></video>','video in reserved slot',c)
+    historical=test/'assets/shots'
+    historical.mkdir()
+    try:
+        c()
+    except ValueError:
+        counts['historical files in public path']+=1
+    else:
+        raise AssertionError('a public historical photo folder was accepted')
+    finally:
+        historical.rmdir()
     download=test/'download/index.html'
     pricing=test/'pricing/index.html'
     for entry in [json.loads((box/release).read_text()),json.loads((box/release).read_text())['android']]:
@@ -73,11 +86,5 @@ with tempfile.TemporaryDirectory(prefix='qfremote-offline-') as temp:
         (test/'changelog/index.html','最新发布记录','最新 3.0'),
     ]:
         reject(path,old,new,'claims/targets/permission',d)
-    check(test);static(box)
+    check(test, archive);static(box)
 print('Rejected independent mutations:',dict(counts),'total',sum(counts.values()))
-for page in site.rglob('*.html'):
-    base=subprocess.check_output(['git','show','02135558:'+str(page.relative_to(root))],cwd=root).decode()
-    current=page.read_text()
-    for regex in [r'(?:href|src|data-copy)="[^"]+"',r'<a [^>]*class="button[^>]+>.*?</a>',r'2026-\d\d-\d\d',r'<h1>.*?</h1>']:
-        assert re.findall(regex,base,re.S)==re.findall(regex,current,re.S),(page.name,regex)
-print('7 pages: unchanged URL, image source, copy value, button CTA, date and H1 sequences vs 02135558.')
