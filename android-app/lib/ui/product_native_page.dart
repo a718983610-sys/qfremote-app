@@ -84,6 +84,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   int _authEpoch = 0;
   int _pageEpoch = 0;
   String? _status;
+  ({QfrNativeDevice device, String hint})? _rowOutcome;
   QfrNativeLogin? _login;
   QfrNativeLogin? _pendingLogin;
   List<QfrNativeDevice> _devices = const [];
@@ -268,6 +269,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _loadingPage = true;
     _directoryNotice = null;
     _status = null; // The explicit directory request supersedes the prior view result.
+    _rowOutcome = null;
     _refresh();
     bool currentPage() =>
         _live && _front && _pageEpoch == pageEpoch && identical(_login, login);
@@ -336,6 +338,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         !_devices.any(chosen.sameScope)) {
       return;
     }
+    _rowOutcome = null;
     final attempt = QfrNativeOpen(
       challenge: _binding.challenge(),
       login: login,
@@ -505,10 +508,14 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     } else {
       if (!noFrameWasShown) {
         _status = '画面已关闭';
-      } else if (watchdogExpired) {
-        _status = '等待首帧超时，未打开画面。请检查网络后重新选择设备。';
       } else {
-        _status = '未收到首帧，未显示画面。请检查设备和网络，再重新选择设备。';
+        _rowOutcome = (
+          device: attempt.device,
+          hint: '未显示画面。设备和网络正常后，可再次选择此设备。',
+        );
+        _status = watchdogExpired
+            ? '等待首帧超时，未打开画面。请检查网络后重新选择设备。'
+            : '未收到首帧，未显示画面。请检查设备和网络，再重新选择设备。';
       }
     }
     _refresh();
@@ -522,6 +529,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final pending = _pendingLogin;
     _login = _pendingLogin = null;
     _devices = const [];
+    _rowOutcome = null;
     _nextAfter = null;
     _loadingPage = false;
     _directoryNotice = null;
@@ -546,6 +554,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     if (front == _front) return;
     _front = front;
     if (!front) {
+      _rowOutcome = null;
       _pageEpoch++;
       if (_loadingPage) _directoryNotice = _directoryInterruptedNotice;
       _loadingPage = false;
@@ -608,6 +617,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
     final identifier = '设备编号：${device.id}';
     final blockedHint = enabled ? null : '请先点“$closeViewLabel”，再选择设备。';
+    final previous = _rowOutcome;
+    final returnHint = enabled && previous != null && previous.device.sameScope(device)
+        ? previous.hint
+        : null;
     return Semantics(
       key: ValueKey('qfr-native-device-${device.id}'),
       container: true,
@@ -615,7 +628,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       button: true,
       enabled: enabled,
       label: '只读查看，${device.label}，$identifier',
-      hint: blockedHint,
+      hint: blockedHint ?? returnHint,
       onTap: open,
       child: ListTile(
         title: Text(device.label),
@@ -625,6 +638,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           children: [
             Text(identifier),
             if (blockedHint != null) Text(blockedHint),
+            if (returnHint != null) Text(returnHint),
           ],
         ),
         enabled: enabled,
@@ -730,7 +744,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               if (_view != null || _park != null)
                 TextButton(
                   onPressed: () {
+                    final cancelled = _view;
                     _forgetView();
+                    _rowOutcome = waitingForFirstFrame && cancelled != null
+                        ? (device: cancelled.device, hint: '已取消查看，可再次选择此设备。')
+                        : null;
                     _status = waitingForFirstFrame
                         ? '已取消查看。可重新选择设备。'
                         : '画面已关闭';

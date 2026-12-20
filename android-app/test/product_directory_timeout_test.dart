@@ -247,6 +247,10 @@ void main() {
           userStopped ? findsNothing : findsOneWidget,
         );
         if (userStopped) expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
+        final selected = find.byKey(const ValueKey('qfr-native-device-one'));
+        expect(find.descendant(of: selected, matching: find.text(
+          userStopped ? '已取消查看，可再次选择此设备。' : '未显示画面。设备和网络正常后，可再次选择此设备。',
+        )), findsOneWidget);
         expect(
           find.byKey(const ValueKey('qfr-native-first-frame')),
           findsNothing,
@@ -567,6 +571,11 @@ void main() {
     expect(ready.hint, isEmpty);
     expect(ready.hasAction(SemanticsAction.tap), isTrue);
     expect(find.text(hint), findsNothing);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final returned = tester.getSemantics(row).getSemanticsData();
+    expect(returned.hint, '已取消查看，可再次选择此设备。');
+    expect(returned.hasAction(SemanticsAction.tap), isTrue);
     pending.completeError(const SocketException('late local fixture'));
     await tester.pumpAndSettle();
     expect(target, findsNothing);
