@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter/material.dart' show SelectableText, TextButton;
+import 'package:flutter/material.dart' show OutlinedButton, SelectableText, TextButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/main_qfcore.dart' as product;
@@ -20,6 +20,70 @@ void main() {
         ),
         findsNothing,
       );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'the unavailable product offers a separate manual Android release address',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 440);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const bridge = MethodChannel('qfremote/bridge');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final bridgeCalls = <String>[];
+      final clipboardWrites = <Object?>[];
+      messenger.setMockMethodCallHandler(bridge, (call) async {
+        bridgeCalls.add(call.method);
+        return false;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboardWrites.add(call.arguments);
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(bridge, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      product.main();
+      await tester.pumpAndSettle();
+      final reveal = find.widgetWithText(
+        OutlinedButton,
+        '手动查看 Android 官网版本地址',
+      );
+      final address = find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            widget.data == 'https://qfremote.top/download/#android',
+      );
+      expect(address, findsNothing);
+      await tester.ensureVisible(reveal);
+      final bounds = tester.getRect(reveal);
+      expect(bounds.height, greaterThanOrEqualTo(48));
+      expect(bounds.right, lessThanOrEqualTo(320));
+      await tester.tap(reveal);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(address);
+      expect(address.hitTestable(), findsOneWidget);
+      expect(find.textContaining('不代表本机版本'), findsOneWidget);
+      expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
+      final close = find.widgetWithText(
+        OutlinedButton,
+        '收起 Android 官网版本地址',
+      );
+      await tester.ensureVisible(close);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(address, findsNothing);
+      expect(bridgeCalls, isEmpty);
+      expect(clipboardWrites, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

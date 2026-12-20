@@ -19,6 +19,8 @@ class ProductSessionUnavailable extends StatefulWidget {
 
 class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   static const _officialHelpAddress = "https://qfremote.top/help/#contact";
+  static const _officialAndroidReleaseAddress =
+      'https://qfremote.top/download/#android';
 
   static const _helpReceiptTimeout = Duration(seconds: 5);
 
@@ -27,6 +29,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   bool _helpFailed = false;
   // Once revealed, keep the local fallback visible while browser retries run.
   bool _manualHelpVisible = false;
+  bool _showReleaseGuide = false;
   Object? _copyAttempt;
   String? _copyHelpStatus;
 
@@ -181,11 +184,53 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     if (_copyHelpStatus case final status?)
                       Semantics(liveRegion: true, child: Text(status)),
                   ],
+                  if (widget.product)
+                    _manualReleaseGuide(theme),
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _manualReleaseGuide(ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: () =>
+                  setState(() => _showReleaseGuide = !_showReleaseGuide),
+              child: Text(
+                _showReleaseGuide
+                    ? '收起 Android 官网版本地址'
+                    : '手动查看 Android 官网版本地址',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          if (_showReleaseGuide) ...[
+            const SizedBox(height: 8),
+            Text(
+              '长按复制下方地址，在浏览器查看官网发布说明。官网发布记录不代表本机版本，不会自动下载或更新。',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              _officialAndroidReleaseAddress,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ],
       ),
     );
   }
