@@ -174,8 +174,12 @@ test('persistent help supports explicit keyboard copying of each public route',a
     }
     if(anchor==='expiry-next-steps'){
       await result.getByText(/正在复制/).waitFor();
-      await summary.press('Enter');
-      await summary.press('Enter');
+      const close=details.getByRole('button',{name:'收起帮助与反馈',exact:true});
+      assert.equal(await close.count(),1,'a long public help disclosure needs a close action at the end');
+      await close.press('Enter');
+      assert.ok(await summary.evaluate(el=>el===document.activeElement));
+      assert.equal(await details.evaluate(el=>el.open),false);
+      await page.keyboard.press('Enter');
       const other=details.getByRole('button',{name:'复制账户注销说明地址',exact:true});
       const otherReceipt=details.locator('#account-closure-url-copy-status');
       await other.press('Enter');
@@ -186,7 +190,26 @@ test('persistent help supports explicit keyboard copying of each public route',a
       assert.equal(await result.innerText(),'','closing the original panel discards its late receipt');
     }
   }
-  assert.deepEqual(await page.evaluate(()=>writes),routes.map(([, ,anchor])=>'https://qfremote.top/help/#'+anchor));
+  const writesBeforeClose=routes.map(([, ,anchor])=>'https://qfremote.top/help/#'+anchor);
+  for(const [id,label,lastLink] of [
+    ['official-feedback','收起帮助与反馈','返回帮助主题目录：API 预览说明'],
+    ['windows-update-help','收起更新排查','跳到本机版本按钮'],
+    ['windows-removal-help','收起卸载指引','返回卸载指引标题'],
+  ]){
+    const panel=page.locator('#'+id), heading=panel.locator('summary');
+    if(!await panel.evaluate(el=>el.open))await heading.press('Enter');
+    const close=panel.getByRole('button',{name:label,exact:true});
+    assert.equal(await close.count(),1);
+    assert.ok((await close.boundingBox()).height>=44);
+    await panel.getByRole('link',{name:lastLink,exact:true}).focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await close.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.equal(await panel.evaluate(el=>el.open),false);
+    assert.ok(await heading.evaluate(el=>el===document.activeElement));
+    assert.equal(await close.count(),0);
+    assert.deepEqual(await page.evaluate(()=>writes),writesBeforeClose);
+  }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(external,[]);
 });

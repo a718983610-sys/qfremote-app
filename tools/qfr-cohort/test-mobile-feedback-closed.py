@@ -34,7 +34,8 @@ class MobileFeedback(unittest.TestCase):
 
     def test_official_checklist_explains_android_shortcut_without_claiming_release(self):
         website = (ROOT / 'website/official/help/index.html').read_text()
-        row = website.split('<dt>Android</dt><dd>', 1)[1].split('</dd>', 1)[0]
+        version_sources = website.split('<dl id="feedback-version-sources">', 1)[1].split('</dl>', 1)[0]
+        row = version_sources.split('<dt>Android</dt><dd>', 1)[1].split('</dd>', 1)[0]
         self.assertIn('3.0 预览', row)
         self.assertIn('跳到本机版本按钮', row)
         self.assertIn('再点「查看本机安装版本」', row)
