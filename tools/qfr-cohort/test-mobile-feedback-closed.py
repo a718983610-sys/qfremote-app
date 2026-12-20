@@ -21,7 +21,11 @@ class MobileFeedback(unittest.TestCase):
 
     def test_android_feedback_explains_where_to_find_only_the_local_version(self):
         notes = ANDROID.split("'帮助与反馈'", 1)[1].split("_openingHelp ? null : _openHelp", 1)[0]
-        self.assertIn('往下点“查看本机安装版本”', notes)
+        self.assertIn('点“跳到本机版本按钮”后，再点“查看本机安装版本”', notes)
+        self.assertIn('onPressed: _focusInstalledVersion', notes)
+        self.assertIn("child: const Text('跳到本机版本按钮')", notes)
+        self.assertIn('minimumSize: const Size(48, 48)', notes)
+        self.assertNotRegex(notes, r'Clipboard|invokeMethod|onPressed:\s*_readInstalledVersion')
         self.assertIn('只复制版本和构建号', notes)
         self.assertIn('不要用官网发布版本替代', notes)
         self.assertIn("child: const Text('查看本机安装版本'", ANDROID)
@@ -35,8 +39,12 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('"查看本机安装版本"', ACCOUNT)
         manual = ACCOUNT.split('private var manualAccountHelp: some View', 1)[1].split('private struct OfficialSafari', 1)[0]
         remote = PANEL.split('private func officialHelp(', 1)[1].split('private func manualHelpAddress(', 1)[0]
-        for help_view in (manual, remote):
-            self.assertIn('FeedbackLocalVersionNote()', help_view)
+        primary = ACCOUNT.split('struct AccountPanel: View', 1)[1].split('private var manualAccountHelp', 1)[0]
+        self.assertIn('FeedbackLocalVersionNote()', primary)
+        self.assertNotIn('FeedbackLocalVersionNote()', manual)
+        self.assertEqual(primary.count('FeedbackLocalVersionNote()'), 1)
+        self.assertIn('FeedbackLocalVersionNote()', remote.split('if let checklist', 1)[0])
+        self.assertEqual(remote.count('FeedbackLocalVersionNote()'), 1)
         note = ACCOUNT.split('struct FeedbackLocalVersionNote: View', 1)[1].split('struct LocalClientVersionPanel', 1)[0]
         for part in ('设置 → 本机应用版本 → 查看本机安装版本', '只复制版本和构建号', '不要用官网发布版本替代'):
             self.assertIn(part, note)

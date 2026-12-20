@@ -96,7 +96,6 @@ struct AccountPanel: View {
                                    (destination == .recovery ? "只打开说明，不会重置密码。" :
                                     (destination == .feedback ? "只打开说明，不会提交反馈。" : "")))
             }
-            manualAccountHelp
             Text("注销说明不是受理回执。此候选版不能申请或撤回注销，15 天冷静期只是计划。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -105,6 +104,8 @@ struct AccountPanel: View {
                 .font(.footnote)
             Text("先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。")
                 .font(.footnote)
+            FeedbackLocalVersionNote()
+            manualAccountHelp
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
         }
         .sheet(item: $webDestination, onDismiss: {
@@ -135,7 +136,6 @@ struct AccountPanel: View {
                 }
                 if let checklist = AccountWebDestination.feedbackChecklistURL {
                     manualAccountHelpRow(title: "反馈前脱敏清单", url: checklist)
-                    FeedbackLocalVersionNote()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

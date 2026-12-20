@@ -287,8 +287,16 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                   if (widget.product) ...[
                     const SizedBox(height: 4),
                     Text(
-                      '需要记录版本时，往下点“查看本机安装版本”。只复制版本和构建号；查不到就记“未读取”，不要用官网发布版本替代。',
+                      '需要记录版本时，点“跳到本机版本按钮”后，再点“查看本机安装版本”。只复制版本和构建号；查不到就记“未读取”，不要用官网发布版本替代。',
                       style: theme.textTheme.bodyMedium,
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        visualDensity: VisualDensity.standard,
+                      ),
+                      onPressed: _focusInstalledVersion,
+                      child: const Text('跳到本机版本按钮'),
                     ),
                   ],
                   TextButton(

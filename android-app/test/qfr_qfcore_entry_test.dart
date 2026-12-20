@@ -135,8 +135,17 @@ void main() {
       product.main();
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
+      final jump = find.widgetWithText(TextButton, '跳到本机版本按钮');
       final read = find.widgetWithText(OutlinedButton, '查看本机安装版本');
-      await tester.ensureVisible(read);
+      await tester.ensureVisible(jump);
+      expect(jump.hitTestable(), findsOneWidget);
+      expect(tester.getSize(jump).height, greaterThanOrEqualTo(48));
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+      expect(read.hitTestable(), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(read).focusNode!.hasFocus, isTrue);
+      expect(calls, isEmpty);
+      expect(writes, isEmpty);
       await tester.tap(read);
       await tester.pumpAndSettle();
       final version = find.byWidgetPredicate(

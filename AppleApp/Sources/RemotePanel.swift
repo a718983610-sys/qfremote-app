@@ -774,6 +774,7 @@ extension EnvironmentValues {
             Text("先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。")
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            FeedbackLocalVersionNote()
             Link(destination: feedbackHelp) {
                 directoryActionLabel("查看官方反馈说明")
             }
@@ -782,7 +783,6 @@ extension EnvironmentValues {
             if let checklist = AccountWebDestination.feedbackChecklistURL {
                 manualHelpAddress(checklist, copyTitle: "复制脱敏清单地址",
                                   disclosureTitle: "查看脱敏清单地址")
-                FeedbackLocalVersionNote()
             }
             if let permissionGuide = URL(string: "https://qfremote.top/help/#stop-or-revoke") {
                 Link(destination: permissionGuide) {
