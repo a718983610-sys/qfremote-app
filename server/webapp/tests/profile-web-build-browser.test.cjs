@@ -27,7 +27,13 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         return write.call(this,key,value);
       };
       window.copyWrites=0;
-      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.copyWrites++;}}});
+      window.copyValues=[];
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{
+        window.copyWrites++;
+        window.copyValues.push(value);
+        if(storage==='denied')throw new Error('clipboard denied');
+        if(storage==='quota')return new Promise(resolve=>{window.finishBuildCopy=resolve;});
+      }}});
     },storage);
     const releases=[],errors=[],requests=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -92,6 +98,7 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       assert.equal(await picker.isVisible(),false);
       if(unlabelled){
         assert.equal(await selectBuild.count(),0);
+        assert.equal(await section.getByRole('button',{name:'复制网页构建标识',exact:true}).count(),0);
       }else{
         await selectBuild.waitFor();
         await selectBuild.press('Enter');
@@ -113,8 +120,30 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         assert.equal(await picker.isVisible(),false);
         assert.equal(await selectBuild.getAttribute('aria-expanded'),'false');
         assert.ok(await selectBuild.evaluate(el=>document.activeElement===el));
+        assert.equal(await page.evaluate(()=>window.copyWrites),0);
+        await selectBuild.press('Enter');
+        const copy=section.getByRole('button',{name:'复制网页构建标识',exact:true});
+        const copyStatus=section.locator('#pf-web-build-copy-status');
+        assert.equal(await copy.count(),1,'missing explicit copy action for the loaded build');
+        await copy.press('Enter');
+        if(storage==='quota'){
+          await copyStatus.getByText(/正在等待/).waitFor();
+          await copy.press('Enter');
+          assert.equal(await page.evaluate(()=>window.copyWrites),1);
+          await copy.press('Escape');
+          assert.equal(await picker.isVisible(),false);
+          await selectBuild.press('Enter');
+          await page.evaluate(()=>window.finishBuildCopy());
+          await page.waitForFunction(()=>!document.getElementById('pf-web-build-copy').hasAttribute('aria-disabled'));
+          assert.equal(await copyStatus.textContent(),'');
+          assert.ok(await field.evaluate(el=>el===document.activeElement));
+        }else if(storage==='denied'){
+          await copyStatus.getByText(/未能复制/).waitFor();
+          assert.ok(await field.evaluate(el=>el===document.activeElement&&el.selectionEnd===el.value.length));
+        }else await copyStatus.getByText('已复制网页构建标识。',{exact:true}).waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.copyValues),[build]);
       }
-      assert.equal(await page.evaluate(()=>window.copyWrites),0);
+      assert.equal(await page.evaluate(()=>window.copyWrites),unlabelled?0:1);
       await button.press('Enter');
       await status.getByText(/Android：2\.4\.3/).waitFor();
       assert.equal(await line.innerText(),before);

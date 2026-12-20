@@ -8601,6 +8601,7 @@ function wireProfileKey(view, lic, seq) {
 }
 
 /* ================= 我的（我的账户） ================= */
+let profileBuildCopyPending = false;
 Views.profile = async function (view, param, seq) {
   const gen = S.sessGen; // WEB244 8222058
   const stale = () => gen !== S.sessGen || !view.isConnected;
@@ -8663,6 +8664,8 @@ Views.profile = async function (view, param, seq) {
         <label for="pf-web-build-value">网页构建标识</label>
         <input id="pf-web-build-value" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="pf-web-build-note">
         <p id="pf-web-build-note" class="hint">只包含这次加载的网页构建标识，不含账号或设备编号。</p>
+        <button class="btn sm ghost task-action--outline" type="button" id="pf-web-build-copy" aria-describedby="pf-web-build-note">复制网页构建标识</button>
+        <p class="hint" id="pf-web-build-copy-status" role="status"></p>
       </div>` : ''}
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
@@ -8820,8 +8823,13 @@ Views.profile = async function (view, param, seq) {
   const buildSelect = $('#pf-web-build-select', view);
   const buildPicker = $('#pf-web-build-picker', view);
   const buildValue = $('#pf-web-build-value', view);
-  if (buildSelect && buildPicker && buildValue) {
+  const buildCopy = $('#pf-web-build-copy', view);
+  const buildCopyStatus = $('#pf-web-build-copy-status', view);
+  if (buildSelect && buildPicker && buildValue && buildCopy && buildCopyStatus) {
+    let buildPickerRevision = 0;
     const setBuildPicker = opening => {
+      buildPickerRevision++;
+      buildCopyStatus.textContent = '';
       buildPicker.hidden = !opening;
       buildSelect.setAttribute('aria-expanded', String(opening));
       buildSelect.textContent = opening ? '收起网页构建标识' : '选取网页构建标识';
@@ -8831,6 +8839,40 @@ Views.profile = async function (view, param, seq) {
       } else buildSelect.focus();
     };
     buildSelect.onclick = () => setBuildPicker(buildPicker.hidden);
+    buildCopy.onclick = async () => {
+      if (buildPicker.hidden || !buildCopy.isConnected) return;
+      if (profileBuildCopyPending) {
+        buildCopyStatus.textContent = '仍在等待浏览器确认，您可以手动复制上面的标识。';
+        return;
+      }
+      const revision = buildPickerRevision;
+      const current = () => !stale() && (seq == null || seq === renderSeq)
+        && S.route.name === 'profile' && buildCopy.isConnected
+        && !buildPicker.hidden && revision === buildPickerRevision;
+      profileBuildCopyPending = true;
+      buildCopy.setAttribute('aria-disabled', 'true');
+      buildCopyStatus.textContent = '正在等待浏览器确认复制…';
+      let stalled = false, copied = false;
+      const timer = setTimeout(() => {
+        stalled = true;
+        if (current()) buildCopyStatus.textContent = '尚未收到复制确认，可手动复制上面的标识。';
+      }, 5000);
+      try {
+        await navigator.clipboard.writeText(WEB_CLIENT_ASSET_ID);
+        copied = true;
+      } catch (_) { /* Manual selection stays available. */ }
+      finally {
+        clearTimeout(timer);
+        profileBuildCopyPending = false;
+        buildCopy.removeAttribute('aria-disabled');
+      }
+      if (stalled || !current()) return;
+      buildCopyStatus.textContent = copied ? '已复制网页构建标识。' : '未能复制，可手动复制上面的标识。';
+      if (!copied && document.activeElement === buildCopy && document.visibilityState === 'visible') {
+        buildValue.focus();
+        buildValue.select();
+      }
+    };
     buildPicker.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || event.isComposing || buildPicker.hidden) return;
       event.preventDefault();
