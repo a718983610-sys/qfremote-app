@@ -1,0 +1,68 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+const root = path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'));
+const origin = 'https://windows-help-topic-index.invalid';
+const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+
+test('Windows public help can reach each topic without traversing unrelated copy controls',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for (const width of [320,960])await t.test(width+'px',async()=>{
+    const p=await browser.newPage({viewport:{width,height:610},reducedMotion:'reduce'});
+    p.setDefaultTimeout(2500);
+    const external=[],errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    await p.addInitScript(()=>{
+      window.copyCalls=0;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{copyCalls++;}}});
+    });
+    await p.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await p.goto(origin+'/product-desktop.html');
+      const section=p.locator('#official-feedback');
+      await section.getByText('帮助与反馈',{exact:true}).press('Enter');
+      const topics=section.getByRole('navigation',{name:'按主题查看帮助'});
+      assert.equal(await topics.count(),1);
+      const checks=[
+        ['反馈','official-feedback','https://qfremote.top/help/#contact'],
+        ['账号恢复','account-recovery','https://qfremote.top/help/#account-recovery'],
+        ['权益与到期','entitlement-help','https://qfremote.top/help/#expiry-next-steps'],
+        ['设备目录','directory-recovery','https://qfremote.top/help/#directory-recovery'],
+        ['账户注销','account-closure','https://qfremote.top/help/#account-closure'],
+      ];
+      for(const [name,id,url] of checks){
+        const jump=topics.getByRole('link',{name,exact:true});
+        assert.ok((await jump.boundingBox()).height>=44);
+        await jump.press('Enter');
+        await p.waitForURL(url=>url.hash==='#'+id+'-note');
+        assert.equal(await p.evaluate(()=>document.activeElement.id),id+'-note');
+        await p.keyboard.press('Tab');
+        const input=section.locator('#'+id+'-url');
+        assert.ok(await input.evaluate(el=>el===document.activeElement&&el.readOnly));
+        assert.equal(await input.inputValue(),url);
+      }
+      const back=section.getByRole('link',{name:'返回帮助主题目录',exact:true});
+      await back.press('Enter');
+      await p.waitForURL(url=>url.hash==='#windows-help-topics');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'windows-help-topics');
+      await p.keyboard.press('Tab');
+      assert.ok(await topics.getByRole('link',{name:'反馈',exact:true}).evaluate(el=>el===document.activeElement));
+      assert.equal(await p.evaluate(()=>copyCalls),0);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.deepEqual(external,[]);
+      assert.deepEqual(errors,[]);
+    }finally{await p.close();}
+  });
+});
