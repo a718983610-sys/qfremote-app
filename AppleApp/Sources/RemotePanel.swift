@@ -220,7 +220,15 @@ extension EnvironmentValues {
     private var active: (ProductViewForeground.FrameID, ProductNativeReadOnlyChannel)?
     private var openTask, checkTask, pullTask, deadline: Task<Void,Never>?
     private var epoch = UUID()
+    // Presentation only: never used to begin a connection or grant access.
+    private var presentationScope: ProductViewForeground.Scope?
+    var viewTarget: ProductNativeReadOnlyDevice? {
+        guard foreground, waitingToShowView || picture != nil,
+              let scope = presentationScope, gateway?.isCurrent(scope) == true else { return nil }
+        return devices.first { $0.scope == scope }
+    }
     var configured: Bool { gateway != nil }
+    var waitingToShowView: Bool { busy && directoryFeedback != .checking }
 
     init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
         self.input = input
@@ -255,11 +263,14 @@ extension EnvironmentValues {
         killOperations()
         lifecycle.enterBackground()
         busy = false
+        directoryFeedback = directoryFeedback.endingCheck(.interrupted)
         if lifecycle.phase != .suspended { gateway?.invalidateIntent() }
         message = lifecycle.phase == .suspended ? "画面已暂停。" : "当前没有可恢复的画面。"
     }
 
     func stop(_ reason: ProductViewForeground.Stop = .explicit) {
+        let wasCheckingDirectory = directoryFeedback == .checking
+        let wasWaitingForView = waitingToShowView
         dropControl()
         killOperations()
         gateway?.invalidateIntent()
@@ -269,9 +280,27 @@ extension EnvironmentValues {
         case .logout, .revoked:
             devices = []
             directoryFeedback = .needsRefresh
-        default: break
+        default:
+            directoryFeedback = directoryFeedback.endingCheck(.interrupted)
         }
-        message = "查看已停止。"
+        if wasCheckingDirectory && directoryFeedback == .interrupted {
+            message = directoryFeedback.message
+        } else if case .explicit = reason, wasWaitingForView {
+            message = "已取消查看。可重新选择设备。"
+        } else if case .revoked = reason {
+            message = "原设备授权已失效。已清除画面和设备列表，请重新核对设备。"
+        } else {
+            message = "查看已停止。"
+        }
+    }
+
+    func cancelDirectoryRefresh() {
+        guard directoryFeedback == .checking else { return }
+        killOperations()
+        gateway?.invalidateIntent()
+        busy = false
+        directoryFeedback = directoryFeedback.endingCheck(.cancelled)
+        message = directoryFeedback.message
     }
 
     func refreshDevices() {
@@ -290,7 +319,7 @@ extension EnvironmentValues {
                 guard Set(clean.map(\.id)).count == clean.count else { throw ProductNativeWire.Failure.notAdmitted }
                 self.deadline?.cancel(); self.deadline = nil
                 self.devices = clean
-                self.directoryFeedback = clean.isEmpty ? .empty : .available
+                self.directoryFeedback = .afterVerifiedDirectory(count: clean.count)
                 self.message = self.directoryFeedback.message
                 self.busy = false
             } catch {
@@ -302,7 +331,7 @@ extension EnvironmentValues {
                 self.busy = false
             }
         }
-        armDeadline(nil, ticket: ticket, checkingDirectory: true)
+        armDeadline(nil, ticket: ticket, operation: .directory)
     }
 
     func pick(_ device: ProductNativeReadOnlyDevice) {
@@ -314,24 +343,27 @@ extension EnvironmentValues {
     private func validate(_ id: UUID, _ scope: ProductViewForeground.Scope) {
         guard let gateway, foreground else { lifecycle.didFail(id); return }
         let ticket = epoch
+        presentationScope = scope
         busy = true
         message = "正在重新核对原设备的只读权限…"
         checkTask = Task { [weak self] in
             let lease = try? await gateway.revalidate(scope)
             guard let self, self.epoch == ticket, !Task.isCancelled else { return }
             self.lifecycle.didRevalidate(id,lease:lease)
-            if self.lifecycle.phase == .idle { self.failMessage() }
+            if self.lifecycle.phase == .idle { self.failMessage(.resumeView) }
         }
-        armDeadline(id, ticket:ticket)
+        armDeadline(id, ticket:ticket, operation: .resumeView)
     }
 
     private func open(_ scope: ProductViewForeground.Scope, resume: (UUID,ProductViewForeground.Proof)?) {
+        let operation: ProductDirectoryFeedback.Operation = resume == nil ? .initialView : .resumeView
         guard let gateway, foreground, gateway.isCurrent(scope) else {
             if let id = resume?.0 { lifecycle.didFail(id) }
-            failMessage()
+            failMessage(operation)
             return
         }
         let ticket = epoch
+        presentationScope = scope
         busy = true
         message = resume == nil ? "正在打开只读连接…" : "正在切回同一设备…"
         openTask = Task { [weak self] in
@@ -344,27 +376,28 @@ extension EnvironmentValues {
                 guard channel.receipt.scope == scope, gateway.isCurrent(scope) else {
                     channel.close()
                     if let id = resume?.0 { self.lifecycle.didFail(id) }
-                    self.failMessage()
+                    self.failMessage(operation)
                     return
                 }
                 let binding: ProductViewForeground.FrameID?
                 if let id = resume?.0 { binding = self.lifecycle.didOpenReadOnly(id,stream:channel.receipt) }
                 else { binding = self.lifecycle.admitExplicitView(channel.receipt) }
-                guard let binding else { channel.close(); self.failMessage(); return }
-                self.receive(channel,binding)
+                guard let binding else { channel.close(); self.failMessage(operation); return }
+                self.receive(channel,binding,operation:operation)
             } catch {
                 guard let self, self.epoch == ticket else { return }
                 if let id = resume?.0 { self.lifecycle.didFail(id) }
-                self.failMessage()
+                self.failMessage(operation, error: error)
             }
         }
-        armDeadline(resume?.0,ticket:ticket)
+        armDeadline(resume?.0,ticket:ticket,operation:operation)
     }
 
-    private func receive(_ channel: ProductNativeReadOnlyChannel, _ id: ProductViewForeground.FrameID) {
+    private func receive(_ channel: ProductNativeReadOnlyChannel, _ id: ProductViewForeground.FrameID,
+                         operation: ProductDirectoryFeedback.Operation) {
         active = (id,channel)
         message = "等待新解码画面…"
-        armDeadline(id.attempt,ticket:epoch)
+        armDeadline(id.attempt,ticket:epoch,operation:operation)
         pullTask = Task { [weak self] in
             var decoder = ProductNativeWire.Decoder()
             do {
@@ -385,7 +418,7 @@ extension EnvironmentValues {
             } catch { }
             guard let self, self.active?.0 == id else { channel.close(); return }
             self.lifecycle.didFail(id.attempt)
-            self.failMessage()
+            self.failMessage(operation)
         }
     }
 
@@ -421,31 +454,31 @@ extension EnvironmentValues {
         }
     }
 
-    private func armDeadline(_ id: UUID?, ticket: UUID, checkingDirectory: Bool = false) {
+    private func armDeadline(_ id: UUID?, ticket: UUID, operation: ProductDirectoryFeedback.Operation) {
         deadline?.cancel()
         deadline = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             guard let self, self.epoch == ticket, self.busy else { return }
             if let id { self.lifecycle.didFail(id) }
             self.killOperations()
-            self.failMessage(checkingDirectory: checkingDirectory)
+            self.failMessage(operation, error: URLError(.timedOut))
         }
     }
 
-    private func failMessage(checkingDirectory: Bool = false) {
+    private func failMessage(_ operation: ProductDirectoryFeedback.Operation, error: (any Error)? = nil) {
+        presentationScope = nil
         gateway?.invalidateIntent()
         deadline?.cancel(); deadline = nil
         busy = false
-        if checkingDirectory {
-            directoryFeedback = .timedOut
-            message = directoryFeedback.message
-        } else {
-            message = "未能恢复画面，请重新核对并选择设备。"
+        if case .directory = operation {
+            directoryFeedback = error.map(ProductDirectoryFeedback.afterDirectoryFailure) ?? .timedOut
         }
+        message = error.map { operation.failureMessage(for: $0) } ?? operation.failureMessage
     }
 
     private func killOperations() {
-        if directoryFeedback == .checking { directoryFeedback = .needsRefresh }
+        // Callers own the terminal directory state; cancel only the outstanding work.
+        presentationScope = nil
         epoch = UUID()
         openTask?.cancel(); checkTask?.cancel(); deadline?.cancel()
         openTask = nil; checkTask = nil; deadline = nil
@@ -483,6 +516,7 @@ extension EnvironmentValues {
     @Environment(\.scenePhase) private var scene
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
+    @State private var helpAddressCopied = false
 
     init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
         _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
@@ -492,9 +526,63 @@ extension EnvironmentValues {
         VStack(alignment:.leading,spacing:14) {
             Text("远程查看（只读）").font(.system(.title3, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
             if !model.configured {
-                Text("QFCore 原生查看服务尚未接入。不会改用旧连接，AI 桥接尚未开放。").font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
+                Text("当前版本尚未接入 QFCore 原生查看服务，不会尝试连接或退回旧通道。AI 桥接尚未开放。")
+                    .font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let releaseStatus = URL(string: "https://qfremote.top/download/#apple") {
+                    Link(destination: releaseStatus) {
+                        directoryActionLabel("查看 Apple 端发布状态（官网）")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Text("官网反馈表单暂未开放，可先查看官方求助与反馈说明。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let feedbackHelp = URL(string: "https://qfremote.top/help/#contact") {
+                    Link(destination: feedbackHelp) {
+                        directoryActionLabel("查看官方反馈说明")
+                    }
+                    .buttonStyle(.bordered)
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("可复制下方地址，再粘贴到浏览器地址栏。")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(verbatim: feedbackHelp.absoluteString)
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                            Button {
+                                copyOfficialHelpAddress(feedbackHelp)
+                            } label: {
+                                directoryActionLabel("复制帮助地址")
+                            }
+                            .buttonStyle(.bordered)
+                            if helpAddressCopied {
+                                Text("已复制官方帮助地址。")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                    } label: {
+                        directoryActionLabel("浏览器打不开？")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             } else {
                 Text(model.message).font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
+                if scene == .active, let target = model.viewTarget {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: "所选设备：\(target.label)").font(.body.weight(.semibold))
+                        Text(verbatim: "设备编号：\(target.id)").font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
                 if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
                     if let gate = model.control {
                         NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
@@ -507,15 +595,45 @@ extension EnvironmentValues {
                 }
                 if model.directoryFeedback == .checking {
                     ProgressView().accessibilityHidden(true)
+                    Button(role: .cancel) { model.cancelDirectoryRefresh() } label: {
+                        directoryActionLabel("停止核对设备")
+                    }
+                    .buttonStyle(.bordered)
                 } else if model.busy || model.picture != nil {
-                    Button("停止查看", role:.cancel) { model.stop() }.frame(minHeight:44)
+                    Button(role: .cancel) { model.stop() } label: {
+                        directoryActionLabel(model.waitingToShowView ? "取消查看" : "停止查看")
+                    }
+                    .buttonStyle(.bordered)
                 } else {
-                    Button(model.directoryFeedback.refreshTitle) { model.refreshDevices() }
-                        .font(.subheadline.weight(.semibold))
-                        .tint(surface(.workAccent))
-                        .frame(minHeight:44)
+                    if scene == .active, let hint = model.directoryFeedback.emptyNextStep {
+                        Text(verbatim: hint)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button { model.refreshDevices() } label: {
+                        directoryActionLabel(model.directoryFeedback.refreshTitle)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(surface(.workAccent))
+                    if let hint = ProductDirectoryFeedback.sameNameHint(for: model.devices.map(\.label)) {
+                        Text(verbatim: hint)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(model.devices) { device in
-                        Button("查看 "+device.label) { model.pick(device) }.frame(minHeight:44)
+                        let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
+                        Button { model.pick(device) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: row.action).font(.body.weight(.semibold))
+                                Text(verbatim: row.identifier).font(.footnote.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
                     }
                 }
             }
@@ -533,8 +651,30 @@ extension EnvironmentValues {
             if next != .active { model.enterBackground() }
             else if next == .active { model.enterForeground() }
         }
+        .onChange(of: model.directoryFeedback) { next in
+            guard scene == .active, UIAccessibility.isVoiceOverRunning,
+                  let announcement = next.accessibilityAnnouncement else { return }
+            UIAccessibility.post(notification: .announcement, argument: announcement)
+        }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }
+    }
+
+    private func copyOfficialHelpAddress(_ url: URL) {
+        UIPasteboard.general.string = url.absoluteString
+        helpAddressCopied = true
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: "已复制官方帮助地址。")
+        }
+    }
+
+    private func directoryActionLabel(_ title: String) -> some View {
+        Text(verbatim: title)
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private func surface(_ key: QFDesignTokens.ColorKey) -> Color {

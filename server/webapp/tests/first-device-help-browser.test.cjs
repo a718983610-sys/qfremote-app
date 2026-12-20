@@ -1,0 +1,65 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const fs=require('node:fs/promises');
+const {chromium}=require('playwright');
+const web=path.join(__dirname,'..'), official=path.resolve(__dirname,'../../../website/official');
+const appOrigin='https://client-review.invalid', helpOrigin='https://qfremote.top';
+const type={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.json':'application/json','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
+test('verified empty directory reaches real local official help without offering enrollment',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const width of [390,1280])await t.test(width+'px',async()=>{
+    const ctx=await browser.newContext({viewport:{width,height:820},reducedMotion:'reduce'});
+    let available=true;
+    const calls=[];
+    await ctx.route('**/*',async route=>{
+      const request=route.request(), u=new URL(request.url());
+      if(u.origin===appOrigin){
+        if(u.pathname==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
+        if(u.pathname==='/license/api/qfcore/directory'){
+          calls.push(request.method());
+          return route.fulfill({status:available?200:503,headers:{'cache-control':'no-store'},
+            json:available?{ok:true,schema:'qfr.product-session.v1',devices:[],nextAfter:null}:{ok:false,code:'UNAVAILABLE'}});
+        }
+        if(u.pathname.startsWith('/license/api/qfcore/')) {calls.push(u.pathname);return route.abort();}
+        if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,displayName:'fixture',devices:[]}});
+      }
+      const root=u.origin===appOrigin?path.resolve(web):u.origin===helpOrigin?official:null;
+      if(!root||request.method()!=='GET')return route.abort();
+      const file=path.resolve(root,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      if(!file.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(file),contentType:type[path.extname(file)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      const p=await ctx.newPage();p.setDefaultTimeout(2800);
+      await p.goto(appOrigin+'/#devices');
+      const panel=p.locator('#qfProductDirectory'), empty=panel.locator('#qfProductEnrollmentHelp');
+      await empty.getByRole('heading',{name:'准备接入第一台设备'}).waitFor();
+      assert.match(await empty.innerText(),/自助登记暂未开放/);
+      const link=empty.getByRole('link',{name:'查看官方接入指南'});
+      const [popup]=await Promise.all([ctx.waitForEvent('page'),link.press('Enter')]);
+      await popup.waitForLoadState('domcontentloaded');
+      assert.equal(new URL(popup.url()).hash,'#qfcore-guide');
+      const guide=popup.locator('#qfcore-guide');
+      assert.equal(await guide.count(),1,'web-client help destination is a missing fragment');
+      assert.equal(await guide.getByRole('heading',{name:'首台设备接入与权限'}).isVisible(),true);
+      assert.match(await guide.innerText(),/自助登记暂未开放/);
+      assert.match(await guide.innerText(),/不会绑定/);
+      assert.match(await guide.innerText(),/AI 桥接尚未开放/);
+      assert.equal(await guide.locator('form,button').count(),0);
+      assert.ok(await popup.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(width===390&&process.env.QF_FIRST_GUIDE_SHOT)await guide.screenshot({path:process.env.QF_FIRST_GUIDE_SHOT});
+      await popup.close();
+      assert.equal(new URL(p.url()).hash,'#devices');
+      assert.equal(await p.getByRole('link',{name:'查看求助与反馈说明',exact:true}).getAttribute('href'),helpOrigin+'/help/#contact');
+      available=false;
+      await panel.locator('#qfProductRefresh').press('Enter');
+      await panel.getByText(/暂时无法核对设备目录/).waitFor();
+      assert.equal(await empty.count(),0,'failed lookup is not a verified empty directory');
+      assert.deepEqual(calls,['POST','POST']);
+    }finally{await ctx.close();}
+  });
+});

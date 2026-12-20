@@ -71,10 +71,21 @@ final class ProductNativeGatewayTests: XCTestCase {
     }
 
     @MainActor func testLaterPageTimeoutRequiresACompleteFreshDirectoryRetry() async throws {
+        try await checkFreshDirectoryAfterNetworkFailure(.timedOut, ProductDirectoryFeedback.timedOut.message)
+    }
+
+    @MainActor func testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry() async throws {
+        try await checkFreshDirectoryAfterNetworkFailure(.networkConnectionLost,
+            "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。")
+    }
+
+    @MainActor private func checkFreshDirectoryAfterNetworkFailure(
+        _ code: URLError.Code, _ expectedMessage: String
+    ) async throws {
         let helper = NativeEndpointExample()
         let target = E.Target.production(.ios)
         let login = try Login(helper, target)
-        var events: [String] = [], timeoutOnce = true
+        var events: [String] = [], failOnce = true
         let gateway = ProductNativeHTTPSGateway(target: target, login: login, sha256: helper.sha,
                                                 wall: { helper.now }) { req in
             let payload = try Self.metadata(helper, request: req)
@@ -92,9 +103,9 @@ final class ProductNativeGatewayTests: XCTestCase {
                 fields["nextAfter"] = "pc-32"
             } else {
                 XCTAssertEqual(after, "pc-32")
-                if timeoutOnce {
-                    timeoutOnce = false
-                    throw URLError(.timedOut)
+                if failOnce {
+                    failOnce = false
+                    throw URLError(code)
                 }
                 fields["devices"] = [prototype.merging(["id": "pc-33"]) { _, new in new }]
             }
@@ -104,7 +115,7 @@ final class ProductNativeGatewayTests: XCTestCase {
             _ = try await gateway.verifiedDevices()
             XCTFail("a partial directory must not be returned as available")
         } catch {
-            XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(error), .timedOut)
+            XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(error).message, expectedMessage)
         }
         let rows = try await gateway.verifiedDevices()
         XCTAssertEqual(rows.count, 33)

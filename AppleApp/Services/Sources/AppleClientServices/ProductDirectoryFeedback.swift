@@ -2,13 +2,91 @@ import Foundation
 
 /// Presentation only. Neither the directory state nor the label grants view access.
 public enum ProductDirectoryFeedback: Equatable, Sendable {
-    case needsRefresh, checking, unavailable, timedOut, empty, available
+    case needsRefresh, checking, unavailable, timedOut, networkInterrupted, empty
+    case available(count: Int)
+    case cancelled, interrupted
+
+    public enum Operation: Equatable, Sendable {
+        case directory, initialView, resumeView
+
+        public var failureMessage: String {
+            switch self {
+            case .directory: return ProductDirectoryFeedback.timedOut.message
+            case .initialView: return "本次只读查看未完成。请重新核对并选择设备。"
+            case .resumeView: return "未能恢复刚才的画面。请重新核对并选择设备。"
+            }
+        }
+
+        public func failureMessage(for error: any Error) -> String {
+            if self == .directory { return ProductDirectoryFeedback.afterDirectoryFailure(error).message }
+            guard let transportError = error as? URLError else { return failureMessage }
+            let action = self == .initialView ? "打开只读查看" : "恢复刚才的画面"
+            let detail: String
+            switch transportError.code {
+            case .notConnectedToInternet: detail = "网络不可用"
+            case .networkConnectionLost: detail = "连接已中断"
+            case .timedOut: detail = "等待超时"
+            default: return failureMessage
+            }
+            return "\(action)未完成：\(detail)。请检查网络后，重新核对并选择设备。"
+        }
+    }
+
+    public enum CheckEnd: Sendable { case cancelled, interrupted }
+
+    public func endingCheck(_ reason: CheckEnd) -> Self {
+        guard self == .checking else { return self }
+        switch reason {
+        case .cancelled: return .cancelled
+        case .interrupted: return .interrupted
+        }
+    }
+
+    public static let sameNameHint = "如果设备同名，请核对名称下方的设备编号。"
+
+    public static func sameNameHint(for displayedNames: [String]) -> String? {
+        var seen = Set<String>()
+        for name in displayedNames {
+            // Presentation only: similar labels do not change device identity.
+            let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .widthInsensitive],
+                         locale: Locale(identifier: "en_US_POSIX"))
+            if !key.isEmpty && !seen.insert(key).inserted { return sameNameHint }
+        }
+        return nil
+    }
+
+
+    public struct DeviceRow: Equatable, Sendable {
+        public let action: String
+        public let identifier: String
+        public let accessibilityLabel: String
+    }
+
+    public static func deviceRow(name: String, id: String) -> DeviceRow {
+        let identifier = "设备编号：\(id)"
+        return DeviceRow(action: "只读查看 \(name)", identifier: identifier,
+                         accessibilityLabel: "只读查看，\(name)，\(identifier)")
+    }
+
+    public static func afterVerifiedDirectory(count: Int) -> Self {
+        count > 0 ? .available(count: count) : .empty
+    }
+
+    public var accessibilityAnnouncement: String? {
+        switch self {
+        case .needsRefresh: return nil
+        case .checking, .unavailable, .timedOut, .networkInterrupted, .empty, .available, .cancelled, .interrupted: return message
+        }
+    }
 
     public static func afterDirectoryFailure(_ error: any Error) -> Self {
-        if let transportError = error as? URLError, transportError.code == .timedOut {
-            return .timedOut
+        guard let transportError = error as? URLError else { return .unavailable }
+        switch transportError.code {
+        case .timedOut: return .timedOut
+        case .notConnectedToInternet, .networkConnectionLost: return .networkInterrupted
+        default: return .unavailable
         }
-        return .unavailable
     }
 
     public var message: String {
@@ -17,15 +95,23 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         case .checking: return "正在核对可查看设备…"
         case .unavailable: return "无法核对设备，未建立连接。请重试。"
         case .timedOut: return "核对设备超时，请检查网络后重试。"
+        case .networkInterrupted: return "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。"
         case .empty: return "没有已验证、可查看的电脑。"
-        case .available: return "选择一台电脑查看。"
+        case .cancelled: return "已取消设备核对，可重新核对设备。"
+        case .interrupted: return "设备核对已中断，请重新核对设备。"
+        case .available(let count): return "已核对 \(count) 台可查看的电脑。请选择一台。"
         }
+    }
+
+    public var emptyNextStep: String? {
+        guard self == .empty else { return nil }
+        return "若已在电脑端完成设备登记，请确认两端使用同一账号，再点“重新核对设备”。这一页不会绑定设备或开启远程连接。"
     }
 
     public var refreshTitle: String {
         switch self {
-        case .unavailable, .timedOut: return "重新核对设备"
-        case .needsRefresh, .checking, .empty, .available: return "刷新已验证设备"
+        case .unavailable, .timedOut, .networkInterrupted, .empty, .cancelled, .interrupted: return "重新核对设备"
+        case .needsRefresh, .checking, .available: return "刷新已验证设备"
         }
     }
 }

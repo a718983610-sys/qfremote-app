@@ -12,3 +12,15 @@
 .faq-clear:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}
 .faq-feedback{margin:8px 0 0}
 .faq-feedback:empty{margin:0}
+.faq-empty{display:grid;justify-items:start;gap:8px}
+.faq-empty p{margin:0}
+.faq-empty a{min-height:44px;max-width:100%;white-space:normal}
+@media(max-width:260px){
+  .faq-tools .search-box{flex-wrap:wrap}
+  .faq-tools .search-box input{min-width:44px}
+  .faq-tools .search-box>svg{display:none}
+  .faq-clear{width:100%;text-align:left}
+}
+.mobile-help-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.mobile-help-actions a{min-height:44px;max-width:100%;text-align:center;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:340px){.mobile-help-actions a{flex:1 1 100%}}

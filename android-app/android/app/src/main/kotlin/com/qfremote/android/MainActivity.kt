@@ -42,7 +42,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "support.openFeedback" -> {
                         try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qfremote.top/#feedback")))
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qfremote.top/help/#contact")))
                             result.success(true)
                         } catch (_: android.content.ActivityNotFoundException) {
                             result.success(false)

@@ -12,39 +12,90 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     + 'input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd0d5;border-radius:8px;font-size:15px}'
     + 'button{margin-top:16px;padding:10px 18px;border:0;border-radius:8px;background:#1877f2;color:#fff;font-size:15px;cursor:pointer}'
     + 'button.danger{background:#d92d20}button.ghost{background:#e4e6eb;color:#1c1e21}'
+    + 'button[aria-disabled="true"]{cursor:wait;opacity:.75}.back{display:inline-flex;align-items:center;min-height:44px;color:#1256a3}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline:2px solid #1256a3;outline-offset:3px}'
     + '.msg{margin-top:12px;font-size:14px}.err{color:#d92d20}.ok{color:#067647}.note{font-size:13px;color:#606770;line-height:1.6}</style></head><body>'
-    + '<div class="wrap"><h1>账号安全</h1>'
+    + '<main class="wrap"><a class="back" href="/home">返回个人主页</a><h1>账号安全</h1>'
     + '<div class="card"><h2>修改密码</h2>'
-    + '<label>当前密码</label><input id="cp-old" type="password" autocomplete="current-password" maxlength="256">'
-    + '<label>新密码（至少 8 位，含字母与数字）</label><input id="cp-new" type="password" autocomplete="new-password" maxlength="64">'
-    + '<label>再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
-    + '<button id="cp-btn">确认修改</button><div class="msg" id="cp-msg"></div>'
+    + '<label for="cp-old">当前密码</label><input id="cp-old" type="password" autocomplete="current-password" maxlength="256">'
+    + '<label for="cp-new">新密码（至少 8 位，含字母与数字）</label><input id="cp-new" type="password" autocomplete="new-password" maxlength="64">'
+    + '<label for="cp-new2">再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
+    + '<button type="button" id="cp-btn">确认修改</button><div class="msg" id="cp-msg" role="status" aria-atomic="true"></div>'
     + '<p class="note">修改成功后全部登录会话失效，须用新密码重新登录。</p></div>'
-    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
-    + '<div id="del-form" hidden><label>账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
-    + '<label>请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
+    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status" tabindex="-1">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
+    + '<div id="del-form" hidden><label for="del-pw">账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
+    + '<label for="del-confirm">请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
     + '<button class="danger" id="del-btn">提交注销申请</button></div>'
-    + '<div id="del-cancel" hidden><label>账号密码（撤销核验）</label><input id="cancel-pw" type="password" autocomplete="current-password" maxlength="256">'
+    + '<div id="del-cancel" hidden><label for="cancel-pw">账号密码（撤销核验）</label><input id="cancel-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<button class="ghost" id="cancel-btn">撤销注销申请</button></div>'
     + '<div class="msg" id="del-msg" role="status"></div>'
     + (deletionV3
       ? '<p class="note">确认后进入 15 天冷静期。期间重新登录并通过核验，会自动取消注销。到期未重新登录才开始处理；处理完成后不可恢复。设备、机器指纹绑定、注册台账、密钥、会话、账号关联和个人资料按清单处理，必要订单与审计依法留存。</p></div>'
       : '<p class="note">注销申请受理后有 7 天冷静期，期内可撤销。到期不代表已注销，账号、设备绑定、密钥权益与个人资料按清单处理后不可恢复。订单与审计记录依法留存。</p></div>')
-    + '</div><script>'
-    + 'function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json()})}'
+    + '</main><script>'
     + 'function show(id,j){var e=document.getElementById(id);e.textContent=j.msg||(j.ok?"完成":"失败");e.className="msg "+(j.ok?"ok":"err")}'
-    + 'document.getElementById("cp-btn").onclick=function(){var b=this;b.disabled=true;'
-    + 'post("/license/api/account/change-password",{currentPassword:document.getElementById("cp-old").value,newPassword:document.getElementById("cp-new").value,newPassword2:document.getElementById("cp-new2").value})'
-    + '.then(function(j){show("cp-msg",j);if(j.ok)setTimeout(function(){location.href="/"},1500)}).catch(function(){show("cp-msg",{msg:"网络异常，请稍后再试。"})}).finally(function(){b.disabled=false})};'
     + `
+(function () {
+  var old = document.getElementById('cp-old');
+  var next = document.getElementById('cp-new');
+  var confirm = document.getElementById('cp-new2');
+  var button = document.getElementById('cp-btn');
+  var status = document.getElementById('cp-msg');
+  var busy = false;
+  function setBusy(on) {
+    busy = on;
+    old.readOnly = next.readOnly = confirm.readOnly = on;
+    if (on) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+  }
+  async function changePassword() {
+    if (busy) return;
+    setBusy(true);
+    status.className = 'msg';
+    status.textContent = '正在核对改密结果…';
+    var changed = false;
+    try {
+      var options = {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({currentPassword: old.value, newPassword: next.value, newPassword2: confirm.value})
+      };
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        options.signal = AbortSignal.timeout(30000);
+      }
+      var response = await fetch('/license/api/account/change-password', options);
+      var receipt = await response.json();
+      if (!response.ok || !receipt || typeof receipt.ok !== 'boolean') throw Error('missing receipt');
+      show('cp-msg', receipt);
+      if (receipt.ok) {
+        changed = true;
+        old.value = next.value = confirm.value = '';
+        setTimeout(function () { location.href = '/'; }, 1500);
+      }
+    } catch (e) {
+      show('cp-msg', {msg: '改密结果未确认。请先核对能否登录，再决定是否重试。'});
+    } finally {
+      if (!changed) setBusy(false);
+    }
+  }
+  button.onclick = changePassword;
+  confirm.onkeydown = function (event) {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.isComposing ||
+        event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    changePassword();
+  };
+})();
 (function () {
   var el = function (id) { return document.getElementById(id); };
   var retry = el('del-retry');
+  var querying = false;
   var v3 = ${deletionV3 === true};
   function state(text, action) {
-    el('del-state').textContent = text;
+    var status = el('del-state');
+    var moveFocus = action !== 'retry' && document.activeElement === retry;
+    status.textContent = text;
     el('del-form').hidden = action !== 'request';
     el('del-cancel').hidden = action !== 'cancel';
+    if (moveFocus) status.focus();
     retry.hidden = action !== 'retry';
   }
   function unavailable(status) {
@@ -53,6 +104,9 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   }
   function renderStatus(j) {
     if (!j || j.ok !== true || typeof j.pending !== 'boolean') return unavailable();
+    if (v3 && j.status === 'cleanup_pending') {
+      return state('已开始清理账号，尚未完成。请稍后重新查询，无需重复提交。', 'retry');
+    }
     if (j.pending) {
       var deadline = new Date(j.executeAfter);
       if (j.status !== 'pending' || !Number.isFinite(j.executeAfter) || j.executeAfter <= 0 ||
@@ -69,8 +123,11 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     if (j.status !== undefined) return unavailable();
     state('当前没有进行中的注销申请。', 'request');
   }
-  async function refreshDel() {
-    state('正在查询注销状态…');
+  async function refreshDel(fromRetry) {
+    if (querying) return;
+    querying = true;
+    if (fromRetry) retry.setAttribute?.('aria-disabled', 'true');
+    state('正在查询注销状态…', fromRetry ? 'retry' : undefined);
     try {
       var options = { cache: 'no-store' };
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -80,6 +137,10 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
       if (!response.ok) return unavailable(response.status);
       renderStatus(await response.json());
     } catch (e) { unavailable(); }
+    finally {
+      querying = false;
+      if (fromRetry) retry.removeAttribute?.('aria-disabled');
+    }
   }
   function showReceipt(httpOK, j, cancel) {
     if (httpOK && j && j.ok === true) {
@@ -114,7 +175,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   retry.onclick = function () {
     if (retry.hidden) return;
     el('del-msg').textContent = '';
-    return refreshDel();
+    return refreshDel(true);
   };
   el('del-btn').onclick = function () {
     if (el('del-form').hidden) return;

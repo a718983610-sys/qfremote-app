@@ -1,8 +1,38 @@
 (()=>{ "use strict";
 const menu=document.getElementById('mobile-menu'),toggle=document.getElementById('menu-toggle'),main=document.getElementById('main'),toast=document.getElementById('toast');let toastTimer;const mobile=matchMedia('(max-width:920px)');
+const desktopNav='.site-head .nav a,.site-head .nav-cta,.desktop-cta a';
+const compactNav='#menu-toggle,#mobile-menu a,#mobile-basic-nav a';
+const insideNav=(target,selector)=>Boolean(target?.closest(selector));
+// CSS can hide a navigation item before the media-change event reaches script.
+let lastNavFocus=document.activeElement;
+document.addEventListener('focusin',e=>{lastNavFocus=e.target;});
+document.addEventListener('pointerdown',()=>{lastNavFocus=null;});
+function resizeNav(e){
+  const active=document.activeElement;
+  const source=active===document.body?lastNavFocus:active;
+  if(e.matches){
+    if(insideNav(source,desktopNav)){
+      const destination=toggle&&!toggle.hidden?toggle:document.querySelector('#mobile-basic-nav a');
+      destination?.focus();
+    }
+    return;
+  }
+  menuSet(false);
+  if(!insideNav(source,compactNav))return;
+  const link=source.closest('a');
+  const match=link&&Array.from(document.querySelectorAll(desktopNav)).find(item=>item.href===link.href);
+  // The 3.0 topic only has some of the compact destinations on desktop.
+  // Continue in that page's content when there is no equivalent link.
+  const next=match||document.querySelector('.site-head .nav [aria-current="page"]')||main;
+  next?.focus({preventScroll:true});
+}
+if(mobile.addEventListener)mobile.addEventListener('change',resizeNav);
+else if(mobile.addListener)mobile.addListener(resizeNav);
 function menuSet(on,focus=false){
   if(!menu||!toggle)return;
   menu.hidden=!on;
+  // A newly opened short menu should start at its first destination.
+  if(on)menu.scrollTop=0;
   toggle.setAttribute('aria-expanded',String(on));
   toggle.setAttribute('aria-label',on?'关闭菜单':'打开菜单');
   if(focus)toggle.focus();
@@ -21,35 +51,141 @@ if(toggle&&menu){
   document.addEventListener('focusin',closeOutside);
   document.addEventListener('click',closeOutside);
   menu.addEventListener('click',e=>{if(e.target.closest('a'))menuSet(false);});
-  function resizeMenu(e){
-    if(e.matches)return;
-    const active=document.activeElement;
-    const transferFocus=inside(active);
-    const current=active?.closest('a');
-    menuSet(false);
-    if(!transferFocus)return;
-    const destination=current&&Array.from(document.querySelectorAll('.nav a,.desktop-cta a'))
-      .find(item=>item.href===current.href);
-    const next=destination||document.querySelector('.nav [aria-current="page"]')||main;
-    next?.focus({preventScroll:true});
-  }
-  if(mobile.addEventListener)mobile.addEventListener('change',resizeMenu);
-  else if(mobile.addListener)mobile.addListener(resizeMenu);
+  const basic=document.getElementById('mobile-basic-nav');
+  const revealMenu=()=>{
+    if(basic)basic.hidden=true;
+    toggle.hidden=false;
+  };
+  if(basic?.contains(document.activeElement)){
+    const onLeave=e=>{
+      if(basic.contains(e.relatedTarget))return;
+      basic.removeEventListener('focusout',onLeave);
+      revealMenu();
+    };
+    basic.addEventListener('focusout',onLeave);
+  }else revealMenu();
 }
 function notify(t){if(!toast)return;toast.textContent=t;toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.hidden=true},3300)}
-function fallbackCopy(text){const input=document.createElement('textarea');input.value=text;input.setAttribute('readonly','');input.style.position='fixed';input.style.left='-9999px';document.body.append(input);input.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}input.remove();return ok;}
-document.addEventListener('click',async e=>{const btn=e.target.closest('[data-copy]');if(!btn)return;const value=btn.dataset.copy;btn.disabled=true;let ok=false;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);ok=true;}else ok=fallbackCopy(value);}catch(e){ok=fallbackCopy(value)}finally{btn.disabled=false;btn.focus({preventScroll:true});notify(ok?'已复制完整 SHA-256':'复制失败，请手动选择校验码复制。');}});
-document.querySelector('.skip')?.addEventListener('click',e=>{e.preventDefault();main.focus();main.scrollIntoView({block:'start'});});
+function fallbackCopy(text){
+  const previous=document.activeElement;
+  const input=document.createElement('textarea');
+  input.value=text;input.readOnly=true;input.style.position='fixed';input.style.left='-9999px';
+  document.body.append(input);input.select();
+  try{return !!document.execCommand('copy');}catch(_){return false;}
+  finally{input.remove();previous?.focus({preventScroll:true});}
+}
+const checksumCards=[...document.querySelectorAll('details:has([data-copy])')].flatMap(card=>{
+  const button=card.querySelector('[data-copy]'),value=card.querySelector('.sha-value'),status=card.querySelector('[data-copy-status]');
+  if(!button||!value||!status)return [];
+  const manual=document.createElement('button');
+  manual.type='button';manual.className='copy-btn';manual.textContent='选择校验值';manual.hidden=true;
+  const platform=button.dataset.checksumPlatform;
+  if(platform)manual.setAttribute('aria-label','选择 '+platform+' 安装包校验值');
+  status.after(manual);button.hidden=false;
+  return [{button,value,status,manual}];
+});
+let checksumBusy=false;
+const confirmedChecksum=({button,value})=>{
+  const displayed=value.textContent.trim();
+  return /^[a-f0-9]{64}$/i.test(displayed)&&button.dataset.copy===displayed?displayed:'';
+};
+for(const entry of checksumCards){
+  const {button,value,status,manual}=entry;
+  manual.addEventListener('click',()=>{
+    if(!confirmedChecksum(entry)){status.textContent='校验码未确认，请刷新页面后核对。';manual.hidden=true;return;}
+    value.tabIndex=-1;value.focus({preventScroll:true});
+    value.scrollIntoView({block:'nearest',inline:'nearest'});
+    const selection=window.getSelection();
+    if(selection){
+      const range=document.createRange();
+      range.selectNodeContents(value);selection.removeAllRanges();selection.addRange(range);
+      status.textContent='已选中该安装包的校验值，请手动复制。';
+    }
+  });
+  button.addEventListener('click',async()=>{
+    if(checksumBusy)return;
+    const text=confirmedChecksum(entry);manual.hidden=true;
+    if(!text){status.textContent='校验码未确认，请刷新页面后核对。';return;}
+    checksumBusy=true;
+    checksumCards.forEach(({button:b})=>b.setAttribute('aria-disabled','true'));
+    status.textContent='正在复制校验值…';
+    let stalled=false;
+    const timer=setTimeout(()=>{
+      stalled=true;
+      status.textContent='浏览器尚未确认复制结果。可选择安装包的校验值后手动复制。';
+      // Selection does not issue a clipboard request, so either package remains usable.
+      checksumCards.forEach(({manual:select})=>{select.hidden=false;});
+    },8000);
+    let copied=false;
+    try{
+      if(window.isSecureContext&&typeof navigator.clipboard?.writeText==='function'){
+        await navigator.clipboard.writeText(text);copied=true;
+      }else copied=fallbackCopy(text);
+    }catch(_){/* Do not start another clipboard write after a rejected modern request. */}
+    finally{
+      clearTimeout(timer);checksumBusy=false;
+      checksumCards.forEach(({button:b})=>b.removeAttribute('aria-disabled'));
+      status.textContent=copied?'已复制完整 SHA-256。':'未能复制。可选择该安装包的校验值后手动复制。';
+      // A late receipt must not remove a fallback the user may now be focused on.
+      if(!stalled)manual.hidden=copied;
+    }
+  });
+}
 const search=document.getElementById('faq-search');
+let renderedFaqInput='';
 const titles={home:'QFRemote 远程控制软件 | 官方网站',features:'产品功能 | QFRemote',pricing:'价格套餐 | QFRemote',download:'下载中心 | QFRemote',changelog:'更新日志 | QFRemote',help:'帮助中心 | QFRemote'};
-function goAnchor(id){if(!id)return;const aliases={'auto-reconnect':'remote','guide':'faq','guide-key':'keys','faq-q2':'mobile','faq-q3':'connection','faq-q4':'connection','faq-q5':'keys','faq-q7':'install'};const el=document.getElementById(id)||document.getElementById(aliases[id]);if(!el)return;const faq=el.closest('#faq-list details');if(faq?.hidden&&search){search.value='';filterFaq();}for(let node=el;node;node=node.parentElement){if(node.tagName==='DETAILS')node.open=true;}requestAnimationFrame(()=>el.scrollIntoView({block:'start'}));}
-function route(){if(document.body.dataset.mode!=='preview'||location.hash==='#main')return;const m=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);const raw=m?m[1]:'';const key=raw||'home';const page=Object.hasOwn(titles,key)?key:'home';let anchor='';try{anchor=m&&m[2]?decodeURIComponent(m[2]):''}catch(e){}document.querySelectorAll('[data-page]').forEach(x=>x.hidden=x.dataset.page!==page);document.querySelectorAll('[data-nav]').forEach(x=>{if(x.dataset.nav===page)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});document.title=titles[page];menuSet(false);if(anchor)goAnchor(anchor);else window.scrollTo({top:0,behavior:'instant'});}
+function goAnchor(id,focusQuestion=false){if(!id)return;const aliases={'auto-reconnect':'remote','guide':'faq','guide-key':'keys','faq-q2':'mobile','faq-q3':'connection','faq-q4':'connection','faq-q5':'keys','faq-q7':'install'};const el=document.getElementById(id)||document.getElementById(aliases[id]);if(!el)return;const faq=el.closest('#faq-list details');if(faq?.hidden&&search){search.value='';filterFaq();}for(let node=el;node;node=node.parentElement){if(node.tagName==='DETAILS')node.open=true;}requestAnimationFrame(()=>{
+  el.scrollIntoView({block:'start'});
+  if(focusQuestion==='answer')el.focus({preventScroll:true});
+  else if(focusQuestion&&faq)faq.querySelector(':scope > summary')?.focus({preventScroll:true});
+});}
+function route(){if(document.body.dataset.mode!=='preview'||(location.hash==='#main'||location.hash==='#main-title'))return;const m=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);const raw=m?m[1]:'';const key=raw||'home';const page=Object.hasOwn(titles,key)?key:'home';let anchor='';try{anchor=m&&m[2]?decodeURIComponent(m[2]):''}catch(e){}document.querySelectorAll('[data-page]').forEach(x=>x.hidden=x.dataset.page!==page);document.querySelectorAll('[data-nav]').forEach(x=>{if(x.dataset.nav===page)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});document.title=titles[page];menuSet(false);if(anchor)goAnchor(anchor);else window.scrollTo({top:0,behavior:'instant'});}
 if(document.body.dataset.mode==='preview'){window.addEventListener('hashchange',route);route();document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#/"]');if(link&&link.hash===location.hash){e.preventDefault();route();}});}else if(document.body.dataset.mode==='static'){const legacy=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);if(legacy&&Object.hasOwn(titles,legacy[1]||'home')){const k=legacy[1]||'home';const target=k==='home'?'/':'/'+k+'/';location.replace(target+(legacy[2]?'#'+legacy[2]:''));}else{window.addEventListener('hashchange',staticAnchor);staticAnchor();}}else if(document.body.dataset.mode==='topic'){window.addEventListener('hashchange',staticAnchor);staticAnchor();}
-function staticAnchor(){if(!location.hash||location.hash==='#main')return;try{goAnchor(decodeURIComponent(location.hash.slice(1)))}catch(e){}}
+function staticAnchor(event){
+  if(event?.oldURL&&event.oldURL.endsWith('#pricing-web-eligibility')){
+    const previous=history.state?.qfrPricingViewport;
+    if(previous?.hash===location.hash&&Number.isSafeInteger(previous.top)&&previous.top>=0)pricingRestore=previous.top;
+  }
+  if(restorePricingViewport()||!location.hash||(location.hash==='#main'||location.hash==='#main-title'))return;try{goAnchor(decodeURIComponent(location.hash.slice(1)))}catch(e){}}
+// Save the reader's position only when following pricing's own eligibility link.
+const pricingEligibility=document.querySelector('#pricing-purchase a[href="#pricing-web-eligibility"]');
+let pricingHash=window.location?.hash||'';
+var pricingRestore=null;
+function restorePricingViewport(){
+  if(!Number.isSafeInteger(pricingRestore))return false;
+  const position=pricingRestore;
+  pricingRestore=null;
+  requestAnimationFrame(()=>window.scrollTo({top:position,behavior:'instant'}));
+  return true;
+}
+if(pricingEligibility){
+  pricingEligibility.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+    if(location.hash!==''&&location.hash!=='#pricing-purchase')return;
+    try{
+      history.replaceState({...history.state,qfrPricingViewport:{hash:location.hash,top:Math.round(window.scrollY)}},'');
+      // The accepted click records the destination before native navigation events.
+      pricingHash=pricingEligibility.hash;
+    }catch(_){}
+  });
+  window.addEventListener('popstate',event=>{
+    const from=pricingHash;
+    // A rapid Back can occur before the previous hashchange callback ran.
+    pricingHash=location.hash;
+    const previous=event.state?.qfrPricingViewport;
+    if(from!=='#pricing-web-eligibility'||previous?.hash!==location.hash||
+       !Number.isSafeInteger(previous.top)||previous.top<0)return;
+    pricingRestore=previous.top;
+    // Empty fragments are ignored by the generic anchor handler.
+    if(!location.hash)restorePricingViewport();
+  });
+  window.addEventListener('hashchange',()=>{pricingHash=location.hash;});
+}
 function faqText(value){return value.normalize('NFKC').toLocaleLowerCase().trim();}
 function filterFaq(){
   if(!search)return;
-  const query=faqText(search.value);
+  renderedFaqInput=search.value;
+  const query=faqText(renderedFaqInput);
   const terms=query?query.split(/\s+/):[];
   let visible=0;
   document.querySelectorAll('#faq-list details').forEach(item=>{
@@ -68,10 +204,59 @@ function filterFaq(){
   }
 }
 if(search){
+  // Only an explicit FAQ shortcut moves focus; loading a deep link or using Back does not.
+  document.querySelector('.support-shortcuts')?.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+    const link=event.target.closest('a[href^="#"]');
+    if(!link||link.target||document.body.dataset.mode==='preview')return;
+    let id='';
+    try{id=decodeURIComponent(link.hash.slice(1));}catch(_){return;}
+    const question=document.getElementById(id);
+    if(!question?.matches('#faq-list details'))return;
+    if(link.hash!==location.hash) {
+      try{history.pushState(history.state,'',link.hash);}catch(_){return;}
+    }
+    event.preventDefault();
+    goAnchor(id,true);
+  });
+  for(const section of ['install-platform-help','private-support-option']) document.getElementById(section)?.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+    const link=event.target.closest('a[href^="#"]');
+    const id=link?.hash.slice(1);
+    if(!['windows-install-answer','android-install-answer','apple-install-answer','account-appeal-steps'].includes(id))return;
+    if(!document.getElementById(id))return;
+    if(link.hash!==location.hash){
+      try{history.pushState(history.state,'',link.hash);}catch(_){return;}
+    }
+    event.preventDefault();
+    goAnchor(id,'answer');
+  });
   let composing=false;
   search.addEventListener('compositionstart',()=>{composing=true;});
   search.addEventListener('compositionend',()=>{composing=false;filterFaq();});
   search.addEventListener('input',event=>{if(!composing&&!event?.isComposing)filterFaq();});
+  // On Back, the browser may restore the query after the initial page setup.
+  // Synchronize the list without moving focus or storing the query ourselves.
+  window.addEventListener('pageshow',()=>{
+    const syncRestoredFaq=()=>{
+      if(!composing&&search.value!==renderedFaqInput)filterFaq();
+    };
+    syncRestoredFaq();
+    requestAnimationFrame(syncRestoredFaq);
+  });
+  search.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.defaultPrevented||event.repeat||composing||event.isComposing||
+       event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!faqText(search.value))return;
+    filterFaq();
+    const summary=document.querySelector('#faq-list details:not([hidden]) > summary');
+    if(!summary)return;
+    event.preventDefault();
+    summary.focus();
+  });
+  document.getElementById('faq-edit-query')?.addEventListener('click',()=>{
+    search.focus();
+    search.select();
+  });
   document.getElementById('faq-clear')?.addEventListener('click',()=>{
     search.value='';
     search.focus();
@@ -83,7 +268,7 @@ if(search){
     if(search.value)filterFaq();
   }
 }
-if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash&&link.hash!=='#main')staticAnchor();});
+if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash&&link.hash!=='#main'&&link.hash!=='#main-title')staticAnchor();});
 })();
 (()=>{
   function panelRef(hash){

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,10 +7,85 @@ import 'theme.dart';
 
 /// Native, local-only state. Never mount the legacy shell underneath this
 /// page: a same-document navigation may start its iframe before Dart hears it.
-class ProductSessionUnavailable extends StatelessWidget {
+class ProductSessionUnavailable extends StatefulWidget {
   const ProductSessionUnavailable({super.key, required this.product});
 
   final bool product;
+
+  @override
+  State<ProductSessionUnavailable> createState() =>
+      _ProductSessionUnavailableState();
+}
+
+class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
+  static const _officialHelpAddress = "https://qfremote.top/help/#contact";
+
+  static const _helpReceiptTimeout = Duration(seconds: 5);
+
+  bool _openingHelp = false;
+  bool _openTimedOut = false;
+  bool _helpFailed = false;
+  Object? _copyAttempt;
+  String? _copyHelpStatus;
+
+  Future<void> _copyHelpAddress() async {
+    if (!_helpFailed || _copyAttempt != null) return;
+    final attempt = Object();
+    setState(() {
+      _copyAttempt = attempt;
+      _copyHelpStatus = '正在等待系统确认复制，可手动选择上方地址。';
+    });
+    var status = '无法复制，可手动输入上方地址。';
+    try {
+      await Clipboard.setData(
+        const ClipboardData(text: _officialHelpAddress),
+      ).timeout(_helpReceiptTimeout);
+      status = '已复制帮助地址。';
+    } on TimeoutException {
+      status = '未收到复制确认，可手动输入上方地址，或再次尝试复制。';
+    } on PlatformException {
+      // Leave the manual path visible.
+    } on MissingPluginException {
+      // Leave the manual path visible.
+    }
+    if (!mounted || _copyAttempt != attempt) return;
+    setState(() {
+      _copyAttempt = null;
+      _copyHelpStatus = status;
+    });
+  }
+
+  Future<void> _openHelp() async {
+    if (_openingHelp) return;
+    setState(() {
+      _openingHelp = true;
+      _openTimedOut = false;
+      _helpFailed = false;
+      _copyAttempt = null;
+      _copyHelpStatus = null;
+    });
+    var opened = false;
+    var timedOut = false;
+    try {
+      opened =
+          await const MethodChannel('qfremote/bridge')
+              .invokeMethod<bool>('support.openFeedback')
+              .timeout(_helpReceiptTimeout) ??
+          false;
+    } on TimeoutException {
+      timedOut = true;
+    } on PlatformException {
+      opened = false;
+    } on MissingPluginException {
+      opened = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _openingHelp = false;
+      _helpFailed = !opened;
+      _openTimedOut = timedOut;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +96,8 @@ class ProductSessionUnavailable extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: QfTheme.light(),
       darkTheme: QfTheme.dark(),
-      builder: (context, _) => _body(context),
+      // Text selection needs a local overlay, not a route or Navigator.
+      builder: (context, _) => Overlay.wrap(child: _body(context)),
     );
   }
 
@@ -39,37 +117,59 @@ class ProductSessionUnavailable extends StatelessWidget {
                   Semantics(
                     header: true,
                     child: Text(
-                      product ? '远程连接尚未开放' : '连接配置不可用',
+                      widget.product ? '远程连接尚未开放' : '连接配置不可用',
                       style: theme.textTheme.headlineSmall,
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    product
+                    widget.product
                         ? '此构建尚未接入 QFCore 会话服务，未连接任何设备；AI 桥接尚未开放。'
                         : '此构建缺少有效的会话配置，未连接任何设备。',
                     style: theme.textTheme.bodyLarge,
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      var opened = false;
-                      try {
-                        opened = await const MethodChannel('qfremote/bridge')
-                                .invokeMethod<bool>('support.openFeedback') ??
-                            false;
-                      } on PlatformException {
-                        opened = false;
-                      } on MissingPluginException {
-                        opened = false;
-                      }
-                      if (!opened && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('无法打开浏览器，请稍后重试。')),
-                        );
-                      }
-                    },
-                    child: const Text('提交反馈'),
+                  const SizedBox(height: 12),
+                  Text(
+                    '官网反馈表单暂未开放，可先查看官方求助与反馈说明。',
+                    style: theme.textTheme.bodyMedium,
                   ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    onPressed: _openingHelp ? null : _openHelp,
+                    child: const Text('查看官方反馈说明'),
+                  ),
+                  if (_openingHelp || _helpFailed)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _openingHelp
+                            ? '正在打开浏览器…'
+                            : _openTimedOut
+                            ? '未收到浏览器打开确认。可使用下方地址，或确认未打开后重试。'
+                            : '无法打开浏览器。可手动打开 qfremote.top 帮助中心：复制下方地址，或再试一次。',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  if (_helpFailed) ...[
+                    const SizedBox(height: 8),
+                    SelectableText(
+                      _officialHelpAddress,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        visualDensity: VisualDensity.standard,
+                      ),
+                      onPressed: _copyAttempt == null ? _copyHelpAddress : null,
+                      child: const Text('复制帮助地址'),
+                    ),
+                    if (_copyHelpStatus case final status?)
+                      Semantics(liveRegion: true, child: Text(status)),
+                  ],
                 ],
               ),
             ),

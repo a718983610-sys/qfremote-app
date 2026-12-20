@@ -4,6 +4,14 @@
   const panel=byId('panel'), status=byId('status'), detail=byId('detail'), list=byId('devices');
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
   const api=window.qfrProduct;
+  const target=byId('view-target');
+  function showTarget(device=null) {
+    if (!target) return;
+    target.hidden=!device;
+    target.textContent=device?'所选设备：'+device.name+' · 设备编号：'+device.id:'';
+    if (device) stop.setAttribute('aria-describedby',target.id);
+    else stop.removeAttribute('aria-describedby');
+  }
   const mode=document.querySelector('header .tag'),modeNote=document.querySelector('.foot span');
   function showScope(actions=[]){
     const input=actions.some(a=>['tap','key','double','right','scroll'].includes(a));
@@ -16,7 +24,8 @@
   const dark=matchMedia('(prefers-color-scheme: dark)');
   const theme=()=>document.documentElement.dataset.theme=dark.matches?'dark':'light';
   theme();dark.addEventListener('change',theme);
-  let epoch=0, disposeTouch=null, waitingForNetwork=false;
+  let epoch=0, disposeTouch=null, waitingForNetwork=false, requiresNewSelection=false;
+  let waitingForFirstFrame=false, directoryFocusPending=false;
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
     status.textContent=title;detail.textContent=copy;
@@ -24,9 +33,13 @@
   function reset() {
     epoch++;if(disposeTouch){disposeTouch();disposeTouch=null;}
     showScope();
+    showTarget();
     list.replaceChildren();
+    list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
-    next.hidden=stop.hidden=true;refresh.hidden=false;refresh.disabled=false;
+    next.hidden=stop.hidden=true;next.disabled=false;refresh.hidden=false;refresh.disabled=false;
+    waitingForFirstFrame=false;directoryFocusPending=false;stop.textContent='停止查看';
+    refresh.textContent='刷新设备';refresh.removeAttribute('aria-describedby');
   }
   function mountTouch(ticket, actions) {
     if(!Array.isArray(actions)||!actions.length)return;
@@ -124,60 +137,139 @@
     reset();
     if (!api) {
       refresh.disabled=true;
+      byId('bridge-help').hidden=false;
       return say('当前版本无法核验设备','只读服务未接入，本次没有连接设备。');
     }
     if (reason==='offline'||navigator.onLine===false) {
       waitingForNetwork=true;
+      requiresNewSelection=true;
       refresh.disabled=true;
       return say('网络已断开','没有显示远程画面。网络恢复后可手动刷新设备。');
     }
     waitingForNetwork=false;
     if (reason==='view') return say('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
     if (reason==='stop') return say('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
+    if (reason==='next') return say('未能核验下一页设备','已清除旧设备列表。请刷新设备，从第一页重新核验。');
     say('暂时无法核验账号与设备','没有打开远程画面。请在账号服务可用后刷新设备。');
   }
-  function row(d) {
+  function row(d,index,refreshLabel) {
     const el=document.createElement('li');
     const device=document.createElement('div'), name=document.createElement('strong');
     const category=document.createElement('p'), id=document.createElement('code');
     device.className='device';
     name.textContent=d.name;id.textContent=d.id;
-    category.append(d.platform+' · ',id);device.append(name,category);
+    category.append(d.platform+' · 设备编号：',id);device.append(name,category);
     const state=document.createElement('span'), dot=document.createElement('span');
-    state.className='state';dot.className='dot';
-    const allowed=d.available===true;
+    state.className='state';state.id='qf-directory-status-'+index;
+    dot.className='dot';dot.setAttribute('aria-hidden','true');
+    const allowed=d.available===true&&d.online===true&&d.busy!==true;
     if (allowed) state.classList.add('available');
+    else if (d.online&&d.busy) state.classList.add('busy');
     state.append(dot,!d.online?'离线':d.busy?'使用中':allowed?'在线':'只读查看未开放');
     const button=document.createElement('button');
     button.type='button';button.textContent='只读查看';button.disabled=!allowed;
-    button.setAttribute('aria-label','只读查看 '+d.name+' · '+d.id);
-    button.addEventListener('click',()=>view(d.slot));
+    button.setAttribute('aria-label','只读查看 '+d.name+' · 设备编号：'+d.id);
+    const descriptions=[state.id];
+    if (!allowed) {
+      const hint=document.createElement('p');
+      hint.className='directory-action-hint';
+      hint.id='qf-directory-action-hint-'+index;
+      hint.textContent=!d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
+        d.busy?`等设备空闲后，点“${refreshLabel}”重新核对。`:
+        `当前不能只读查看。点“${refreshLabel}”核对状态。`;
+      device.append(hint);
+      descriptions.push(hint.id);
+    }
+    button.setAttribute('aria-describedby',descriptions.join(' '));
+    button.addEventListener('click',()=>view(d.slot,{name:d.name,id:d.id}));
     el.append(device,state,button);
     return el;
   }
   async function load(more=false) {
     if (navigator.onLine===false) return blocked('offline');
-    reset();const ticket=epoch;refresh.disabled=true;
-    say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
+    if (more && (next.disabled || next.hidden)) return;
+    const trigger = more ? next : refresh;
+    const restoreDirectoryFocus = document.activeElement === trigger;
+    const focusResult = target => {
+      const focused = document.activeElement;
+      if (restoreDirectoryFocus && !target.disabled && !target.hidden &&
+          document.visibilityState === 'visible' &&
+          (focused === trigger || focused === document.body)) {
+        target.focus({preventScroll: target === trigger});
+      }
+    };
+    const directoryFailed = () => {
+      blocked(more?'next':'directory');
+      focusResult(refresh);
+    };
+    const retained = more ? Array.from(list.querySelectorAll('button'), b=>[b,b.disabled]) : [];
+    if (more) {
+      epoch++;next.disabled=true;
+      for (const [b] of retained) b.disabled=true;
+    } else reset();
+    const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
+    list.setAttribute('aria-busy','true');
+    if (more) say('正在核对下一页','当前页暂不能查看，核对结束后可继续。','list');
+    else say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
     try {
       const p=await (more?api.next():api.list());
       if (epoch!==ticket) return;
-      if (p.state!=='directory') return blocked();
-      refresh.disabled=false;next.hidden=!p.more;
-      if (!p.devices.length) return say('暂无可查看的设备','当前账号未查到已授权的设备。');
-      say('已获授权的设备','如果设备同名，请核对名称下方的设备编号。','list');
-      list.replaceChildren(...p.devices.map(row));
-    } catch (_) { if (epoch===ticket) blocked(); }
+      list.removeAttribute('aria-busy');
+      if (more && p.state==='directory-timeout') {
+        next.disabled=refresh.disabled=false;
+        for (const [b,disabled] of retained) b.disabled=disabled;
+        say('下一页加载超时','当前页仍可查看。可点“下一页”重试。','list');
+        focusResult(next);
+        return;
+      }
+      if (p.state!=='directory') return directoryFailed();
+      refresh.disabled=next.disabled=false;next.hidden=!p.more;
+      if (more) refresh.textContent='返回第一页';
+      if (!p.devices.length) {
+        list.replaceChildren();
+        if (more) {
+          say('已到设备列表末尾','没有更多设备。点“返回第一页”可重新核对目录。');
+          refresh.setAttribute('aria-describedby','detail');
+          focusResult(refresh);
+          return;
+        }
+        say('暂无可查看的设备','如已在电脑端登记，请确认两端使用同一账号，再点“重新核对设备”。此操作不会绑定设备或开启连接。');
+        refresh.textContent='重新核对设备';refresh.setAttribute('aria-describedby','detail');
+        focusResult(more ? status : refresh);
+        return;
+      }
+      const names=p.devices.map(d=>d.name.trim().normalize('NFKC').toLowerCase());
+      const duplicate=new Set(names).size<names.length;
+      say('已获授权的设备',duplicate?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。','list');
+      list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent)));
+      focusResult(more ? status : refresh);
+    } catch (_) { if (epoch===ticket) directoryFailed(); }
+    finally { if (epoch===ticket) directoryFocusPending=false; }
   }
   const draw=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-  async function view(slot) {
+  async function view(slot,selected=null) {
+    if (navigator.onLine===false || waitingForNetwork) return;
+    if (!slot && requiresNewSelection) return;
+    if (slot) requiresNewSelection=false;
     reset();const ticket=epoch;
+    waitingForFirstFrame=true;stop.textContent='取消查看';
+    showTarget(slot?selected:null);
     refresh.hidden=true;stop.hidden=false;stop.focus();
     say('正在等待首帧','核对通过后才会显示画面。','view');
+    const returnToDirectory = (update) => {
+      const focused=document.activeElement;
+      const owned=focused===stop || focused===canvas;
+      update();
+      if (owned && document.visibilityState==='visible' && !refresh.disabled &&
+          (document.activeElement===focused || document.activeElement===document.body)) {
+        refresh.focus();
+      }
+    };
+
     try {
       let packet=await (slot?api.view(slot):api.resume()), first=true;
       while (ticket===epoch) {
-        if (packet.state==='ended') {reset();say('本次查看已结束','需要继续时，请刷新设备。');return;}
+        if (packet.state==='ended') return returnToDirectory(()=>{reset();say('本次查看已结束','需要继续时，请刷新设备。');});
         if (packet.state==='renewing') {
           if(disposeTouch){disposeTouch();disposeTouch=null;}
           canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -186,7 +278,7 @@
           if(ticket!==epoch)return;
           packet=await api.pull(packet.turn);continue;
         }
-        if (packet.state!=='frame') return blocked('view');
+        if (packet.state!=='frame') return returnToDirectory(()=>blocked('view'));
         const {width,height,pixels,turn,id}=packet;
         if (!Number.isInteger(width)||width<1||width>960||!Number.isInteger(height)||height<1||height>540||
             !(pixels instanceof Uint8Array)||pixels.length!==width*height*4) throw Error('invalid frame');
@@ -194,31 +286,38 @@
         const ctx=canvas.getContext('2d',{alpha:false});
         ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);
         canvas.hidden=false;
+        waitingForFirstFrame=false;stop.textContent='停止查看';
         await draw();
         if (first) await draw();
         if (ticket!==epoch) return;
         if (first) {
           const access=typeof api.touch==='function'?await api.touch('availability'):{state:'unavailable'};
           if(ticket!==epoch)return;
-          if(access.state==='ready'&&access.actions?.length){mountTouch(ticket,access.actions);say('远程会话','设备编号：'+id,'view');}
-          else say('正在只读查看','设备编号：'+id,'view');
+          const picked=slot && selected && selected.id===id;
+          const line=picked?'已收到所选设备画面。':'设备编号：'+id;
+          showTarget(picked?selected:null);
+          if(access.state==='ready'&&access.actions?.length){mountTouch(ticket,access.actions);say('远程会话',line,'view');}
+          else say('正在只读查看',line,'view');
           first=false;
         }
         packet=await api.pull(turn);
       }
     } catch (_) {
-      if (epoch===ticket) {blocked('view');api.stop().catch(()=>{});}
+      if (epoch===ticket) {returnToDirectory(()=>blocked('view'));api.stop().catch(()=>{});}
     }
   }
   async function disconnect() {
+    const canceling=waitingForFirstFrame;
     reset(); const ticket=epoch;
-    refresh.disabled=true;say('正在停止查看','已清除画面。');
+    refresh.disabled=true;
+    if (canceling) say('正在取消查看','本机未显示画面。');
+    else say('正在停止查看','已清除画面。');
     try {
       const reply=await api.stop();
       if (epoch!==ticket) return;
       if (reply.state!=='stopped') return blocked('stop');
       refresh.disabled=false;refresh.focus();
-      say('已停止查看','不会自动重新连接。请刷新设备后再选择。');
+      say(canceling?'已取消查看':'已停止查看','不会自动重新连接。请刷新设备后再选择。');
     } catch (_) { if (epoch===ticket) blocked('stop'); }
   }
   refresh.addEventListener('click',()=>load());
@@ -226,16 +325,32 @@
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !stop.hidden) disconnect();});
   if (!api) {blocked();return;}
-  window.addEventListener('pagehide',()=>{reset();api.stop().catch(()=>{});});
-  window.addEventListener('offline',()=>{blocked('offline');api.stop().catch(()=>{});});
+  let offlineRestoreFocus=false;
+  window.addEventListener('pagehide',()=>{offlineRestoreFocus=false;reset();api.stop().catch(()=>{});});
+  window.addEventListener('offline',()=>{
+    const focused=document.activeElement;
+    // Directory actions disappear during the offline reset. A pending keyboard
+    // trigger may already have lost focus when it was disabled.
+    offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
+      focused===stop || focused===canvas || focused===refresh || focused===next || list.contains(focused);
+    blocked('offline');
+    api.stop().catch(()=>{});
+  });
   window.addEventListener('online',()=>{
     if (!waitingForNetwork||navigator.onLine===false) return;
+    const claimFocus=offlineRestoreFocus && document.visibilityState==='visible' &&
+      (document.activeElement===document.body || document.activeElement===refresh);
+    offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
     say('网络已恢复','请手动刷新设备。不会自动重新连接。');
+    if (claimFocus) refresh.focus();
   });
   api.onReset(reason=>{
     if (reason==='resume') return view(null);
-    if (reason==='hidden'||reason==='refresh') {reset();say('画面已清除','请刷新设备。');return;}
+    if (reason==='hidden'||reason==='refresh') {
+      if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
+      reset();say('画面已清除','请刷新设备。');return;
+    }
     blocked();
   });
   load();

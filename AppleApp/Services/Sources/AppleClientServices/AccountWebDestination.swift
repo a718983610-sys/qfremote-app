@@ -14,7 +14,7 @@ public enum AccountWebDestination: String, CaseIterable, Identifiable {
         case .register: return "注册账号"
         case .purchase: return "购买密钥"
         case .recovery: return "找回账号"
-        case .feedback: return "提交反馈"
+        case .feedback: return "查看求助与反馈说明"
         }
     }
 
@@ -30,8 +30,8 @@ public enum AccountWebDestination: String, CaseIterable, Identifiable {
         case .recovery: target.path = "/appeal"
         case .feedback:
             target.host = "qfremote.top"
-            target.path = "/"
-            target.fragment = "feedback"
+            target.path = "/help/"
+            target.fragment = "contact"
         }
         return target.url
     }

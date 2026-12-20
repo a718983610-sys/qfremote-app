@@ -24,3 +24,15 @@
 .release-search__controls input::-webkit-search-cancel-button { appearance: none; }
 .release-search__controls button { min-width: 64px; padding-inline: 12px; }
 #release-search-status { min-height: 1.65em; }
+
+.release-search__actions:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.release-search__actions a {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}

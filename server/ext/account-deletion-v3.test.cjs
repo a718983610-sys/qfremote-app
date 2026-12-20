@@ -90,3 +90,40 @@ test('unknown cleanup outcome stays uncertain and cannot automatically resume',a
  a.equal((await f.make().runDue('fixture-user',f.steps)).status,'uncertain');
  a.deepEqual(f.touched,[['disable-account','subject-A']]);
 });
+test('an already cancelled request does not block an ordinary login after its former deadline',async()=>{
+ const f=fixture();const c=f.make();const first=await c.request(input);
+ f.tick(15*DAY-1);
+ a.equal(c.onVerifiedLogin(input.account,'subject-A').status,'cancelled');
+ f.tick(2);
+ const restarted=f.make();
+ a.equal(restarted.onVerifiedLogin(input.account,'subject-A').status,'no_match');
+ a.equal(restarted.status(input.account).status,'cancelled');
+ const next=await restarted.request(input);
+ a.equal(next.status,'pending');
+ a.ok(next.requestedAt>first.executeAfter);
+ a.equal(next.executeAfter-next.requestedAt,15*DAY);
+ a.deepEqual(f.touched,[]);
+});
+test('after cleanup has started a retryable step is not shown as a fresh 15-day request',async()=>{
+ const f=fixture();const c=f.make();const first=await c.request(input);f.tick(15*DAY);
+ const cleanup=f.steps['registration-ledger'];
+ f.steps['registration-ledger']=async()=>({ok:false,noEffect:true});
+ a.equal((await c.runDue(input.account,f.steps)).status,'incomplete');
+ const restarted=f.make();
+ const expected={status:'cleanup_pending',requestedAt:first.requestedAt,executeAfter:first.executeAfter};
+ a.deepEqual(restarted.status(input.account),expected);
+ a.deepEqual(await restarted.request(input),expected);
+ a.equal(restarted.onVerifiedLogin(input.account,'subject-A').status,'too_late');
+ a.ok(!f.touched.some(([step])=>step==='delete-account'));
+ f.steps['registration-ledger']=cleanup;
+ a.equal((await restarted.runDue(input.account,f.steps)).status,'executed');
+ a.deepEqual(f.touched.map(([step])=>step),STEPS);
+});
+test('a backwards clock correction cannot undo cleanup that has already started',async()=>{
+ const f=fixture();const c=f.make();await c.request(input);f.tick(15*DAY);
+ f.steps['registration-ledger']=async()=>({ok:false,noEffect:true});
+ a.equal((await c.runDue(input.account,f.steps)).status,'incomplete');
+ f.tick(-1);
+ a.equal(f.make().onVerifiedLogin(input.account,'subject-A').status,'too_late');
+ a.equal(f.make().status(input.account).status,'cleanup_pending');
+});

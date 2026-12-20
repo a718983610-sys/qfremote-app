@@ -93,6 +93,38 @@ test('download checksum uses the actual public card',async t=>{
       await p.evaluate(()=>operations[0].resolve());
       assert.equal(await status(a).textContent(),'已复制完整 SHA-256。');
     });
+    await each('a stalled clipboard still allows keyboard users to select either package without a second write',async(p,a,b,c,status)=>{
+      await p.clock.install();
+      await c(a).press('Enter');
+      await p.clock.runFor(8100);
+      for(const [row,platform] of [[a,'Windows'],[b,'Android']]){
+        const manual=row.getByRole('button',{name:'选择 '+platform+' 安装包校验值',exact:true});
+        assert.equal(await manual.isVisible(),true,platform+' manual alternative must be available');
+        await c(row).focus();
+        await p.keyboard.press('Tab');
+        assert.equal(await manual.evaluate(x=>x===document.activeElement),true);
+        await p.keyboard.press('Enter');
+        assert.equal(await p.evaluate(()=>getSelection().toString()),await row.locator('.sha-value').textContent());
+      }
+      assert.deepEqual(await p.evaluate(()=>[attempts.length,legacy]),[1,0]);
+      assert.doesNotMatch(await status(a).textContent(),/已复制/);
+      if(process.env.EVIDENCE_DIR){
+        await b.locator('[data-copy-status]').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await p.screenshot({path:process.env.EVIDENCE_DIR+'/checksum-stall-320.png'});
+      }
+    },{viewport:{width:320,height:620},colorScheme:'dark'});
+    await each('a late successful receipt does not hide the already focused manual alternative',async(p,a,b,c,status)=>{
+      await p.clock.install();
+      await c(a).press('Enter');
+      await p.clock.runFor(8100);
+      const manual=a.getByRole('button',{name:'选择 Windows 安装包校验值',exact:true});
+      assert.equal(await manual.isVisible(),true);
+      await manual.focus();
+      await p.evaluate(()=>operations[0].resolve());
+      assert.equal(await manual.evaluate(x=>x===document.activeElement),true);
+      assert.equal(await status(a).textContent(),'已复制完整 SHA-256。');
+      assert.equal(await c(b).getAttribute('aria-disabled'),null);
+    });
     await each('mismatched or malformed checksum never reaches a copy method',async(p,a,b,c,status)=>{
       await c(a).evaluate(x=>{x.dataset.copy='a'.repeat(64)});
       await c(a).click();
@@ -120,6 +152,45 @@ test('download checksum uses the actual public card',async t=>{
         assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
     },{viewport:{width:320,height:620},colorScheme:'dark'});
+    await each('manual selection distinguishes both platforms and selects the exact visible value',async(p,a,b,c,status)=>{
+      for(const [i, row, platform] of [[0,a,'Windows'],[1,b,'Android']]){
+        const code=row.locator('.sha-value');
+        const sha=await code.textContent();
+        await c(row).press('Enter');
+        await p.evaluate(n=>operations[n].reject(new Error('simulated clipboard denial')),i);
+        const manual=row.getByRole('button',{name:'选择 '+platform+' 安装包校验值',exact:true});
+        assert.equal(await manual.count(),1,'manual button must name its platform');
+        assert.ok((await manual.boundingBox()).height>=44);
+        await p.keyboard.press('Tab');
+        assert.equal(await manual.evaluate(x=>x===document.activeElement),true);
+        await p.keyboard.press('Enter');
+        assert.equal(await code.evaluate(x=>x===document.activeElement),true);
+        assert.equal(await p.evaluate(()=>getSelection().toString()),sha);
+        assert.match(await status(row).textContent(),/请手动复制/);
+        assert.equal(await p.evaluate(()=>legacy),0);
+        assert.equal(await p.evaluate(()=>attempts.length),i+1);
+        if(platform==='Android'&&process.env.EVIDENCE_DIR)
+          await p.screenshot({path:process.env.EVIDENCE_DIR+'/checksum-manual-320.png'});
+      }
+    },{viewport:{width:320,height:560},colorScheme:'dark',reducedMotion:'reduce'});
+    await each('Windows verification explains where to start and returns to the exact checksum without scripts',async(p,a,b)=>{
+      const guide=p.locator('details').filter({has:p.getByText('怎样校验 Windows 安装包？',{exact:true})});
+      assert.match(await guide.textContent(),/文件资源管理器.*下载文件所在的文件夹.*地址栏.*powershell/);
+      assert.match(await guide.locator('.code-line').textContent(),/^Get-FileHash -Algorithm SHA256 -LiteralPath /);
+      const destination=guide.getByRole('link',{name:'对照 Windows 安装包校验值',exact:true});
+      await a.locator('summary').click();
+      assert.equal(await a.locator('.sha-value').isVisible(),false);
+      if(process.env.GUIDE_EVIDENCE)
+        await guide.screenshot({path:process.env.GUIDE_EVIDENCE+'/windows-verification-320.png'});
+      await destination.focus();
+      await p.keyboard.press('Enter');
+      assert.equal(new URL(p.url()).hash,'#windows-checksum');
+      assert.equal(await a.locator('summary').evaluate(x=>x===document.activeElement),true);
+      await p.keyboard.press('Enter');
+      assert.match(await a.locator('.sha-value').textContent(),/^[a-f0-9]{64}$/i);
+      assert.equal(await a.locator('.sha-value').isVisible(),true);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    },{javaScriptEnabled:false,viewport:{width:320,height:680},reducedMotion:'reduce'});
     await each('without scripts the checksum is still readable and unusable copy controls are hidden',async(p,a,b,c)=>{
       assert.equal(await a.locator('.sha-value').isVisible(),true);
       assert.equal(await c(a).isVisible(),false);

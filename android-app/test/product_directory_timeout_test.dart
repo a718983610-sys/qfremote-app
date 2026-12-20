@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show SemanticsAction, SemanticsFlag;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -37,11 +37,14 @@ final marker = utf8.encode(
 final class DirectoryPort implements QfrNativeProductPort {
   final paged = <(String, Completer<QfrNativeDirectory>, QfrNativeDirectory)>[];
   List<QfrNativeDevice> firstDevices = const [firstDevice];
+  List<QfrNativeDevice> continuationDevices = const [nextDevice];
   int logouts = 0;
   int logins = 0;
   int opens = 0;
   int stops = 0;
   Object? openError;
+  bool emptyView = false;
+  StreamController<List<int>>? emptyFrames;
   Completer<QfrNativeLease>? holdOpen;
   Completer<QfrNativeDirectory>? holdFirstPage;
   Completer<void>? holdLogin;
@@ -95,7 +98,7 @@ final class DirectoryPort implements QfrNativeProductPort {
       QfrNativeDirectory(
         login: login,
         nonce: request.nonce,
-        devices: const [nextDevice],
+        devices: continuationDevices,
       ),
     ));
     return pending.future;
@@ -107,6 +110,17 @@ final class DirectoryPort implements QfrNativeProductPort {
     final held = holdOpen;
     holdOpen = null;
     if (held != null) return held.future;
+    if (emptyView) {
+      final stream = emptyFrames = StreamController<List<int>>(sync: true);
+      return QfrNativeLease(
+        login: request.login,
+        nonce: request.challenge.nonce,
+        device: request.device,
+        origin: request.challenge.origin,
+        mime: qfrNativeFrameMime,
+        bytes: stream.stream,
+      );
+    }
     throw openError ?? StateError('Unexpected open in directory fixture');
   }
 
@@ -197,9 +211,17 @@ void main() {
         await tester.tap(find.text('测试设备一'));
         await tester.pump();
         expect(find.text('正在核对授权并等待新的首帧'), findsOneWidget);
+        expect(find.text('选择设备查看（只读）'), findsNothing);
+        final cancel = find.widgetWithText(TextButton, '取消查看');
+        expect(cancel, findsOneWidget);
+        expect(find.text('停止查看'), findsNothing);
         if (userStopped) {
-          await tester.tap(find.text('停止查看'));
+          await tester.tap(cancel);
           await tester.pumpAndSettle();
+          expect(cancel, findsNothing);
+          expect(find.text('选择设备查看（只读）'), findsOneWidget);
+          expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
+          expect(port.opens, 1);
         }
         await tester.pump(const Duration(seconds: 23));
         await tester.pumpAndSettle();
@@ -208,7 +230,7 @@ void main() {
           find.text(waitExpired),
           userStopped ? findsNothing : findsOneWidget,
         );
-        if (userStopped) expect(find.text('画面已关闭'), findsOneWidget);
+        if (userStopped) expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('qfr-native-first-frame')),
           findsNothing,
@@ -225,10 +247,85 @@ void main() {
         );
         expect(port.opens, 1);
         expect(port.logouts, 0);
+        if (userStopped) expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );
   }
+  testWidgets('directory work replaces an earlier view notice', (tester) async {
+    final held = Completer<QfrNativeLease>();
+    final port = DirectoryPort()..holdOpen = held;
+    await signIn(tester, fixture: port);
+    await tester.tap(find.text('测试设备一'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 23));
+    await tester.pumpAndSettle();
+    final timeout = find.text('等待首帧超时，未打开画面。请检查网络后重新选择设备。');
+    expect(timeout, findsOneWidget);
+    await tester.tap(find.text('加载更多设备'));
+    await tester.pump();
+    expect(find.text('正在加载更多设备，已核对的设备仍可查看。'), findsOneWidget);
+    expect(timeout, findsNothing, reason: 'stale view notice must not compete with the active directory status');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('重试加载更多设备'), findsOneWidget);
+    held.completeError(const SocketException('late fixture view'));
+    port.paged.first.$2.complete(port.paged.first.$3);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备二'), findsNothing);
+    expect(timeout, findsNothing);
+    await tester.tap(find.text('重试加载更多设备'));
+    await tester.pump();
+    expect(port.paged.map((p) => p.$1), ['one', 'one']);
+    port.paged.last.$2.complete(port.paged.last.$3);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备二'), findsOneWidget);
+    expect(find.text('选择设备查看（只读）'), findsOneWidget);
+    expect(port.opens, 1);
+    expect(port.stops, 1);
+    expect(port.logouts, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('view ending without any frame explains a manual retry', (
+    tester,
+  ) async {
+    final port = DirectoryPort()..emptyView = true;
+    await signIn(tester, fixture: port);
+    await tester.tap(find.text('测试设备一'));
+    await tester.pump();
+    unawaited(port.emptyFrames!.close());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    });
+    await tester.pumpAndSettle();
+    final notice = find.text('未收到首帧，未显示画面。请检查设备和网络，再重新选择设备。');
+    expect(notice, findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).join(' | '));
+    expect(find.text('画面已关闭'), findsNothing);
+    expect(find.textContaining('等待首帧超时'), findsNothing);
+    expect(find.byKey(const ValueKey('qfr-native-first-frame')), findsNothing);
+    expect(find.text('测试设备一').hitTestable(), findsOneWidget);
+    expect(port.opens, 1);
+    expect(port.stops, 1);
+    expect(port.logouts, 0);
+    await tester.pump(const Duration(seconds: 24));
+    expect(notice, findsOneWidget);
+    expect(port.opens, 1);
+    await tester.tap(find.text('测试设备一'));
+    await tester.pump();
+    unawaited(port.emptyFrames!.close());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    });
+    await tester.pumpAndSettle();
+    expect(port.opens, 2);
+    expect(port.stops, 2);
+    expect(port.logouts, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final network in [true, false]) {
     testWidgets('open failure gives accurate next action (network=$network)', (
       tester,
@@ -262,6 +359,7 @@ void main() {
     await signIn(tester, fixture: port, expectDevices: false);
     final empty = find.text('暂无可查看设备');
     expect(empty, findsOneWidget);
+    expect(find.text('选择设备查看（只读）'), findsNothing);
     expect(find.textContaining('电脑端完成设备登记'), findsOneWidget);
     expect(find.text('加载更多设备'), findsNothing);
     final semantics = tester.ensureSemantics();
@@ -389,6 +487,11 @@ void main() {
         ];
       await signIn(tester, fixture: fixture, expectDevices: false);
       expect(find.text('同名工作电脑'), findsNWidgets(2));
+      final heading = find.text('选择设备查看（只读）');
+      expect(heading, findsOneWidget);
+      expect(tester.getSemantics(heading).hasFlag(SemanticsFlag.isHeader), isTrue);
+      final firstRow = find.byKey(const ValueKey('qfr-native-device-one'));
+      expect(tester.getRect(heading).bottom, lessThanOrEqualTo(tester.getRect(firstRow).top));
       for (final id in ['one', 'two']) {
         final row = find.byKey(ValueKey('qfr-native-device-$id'));
         final info = tester.getSemantics(row).getSemanticsData();
@@ -401,6 +504,90 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('waiting shows the chosen device number and clears it on cancel', (tester) async {
+    tester.view.physicalSize = const Size(320, 790);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    final pending = Completer<QfrNativeLease>();
+    final port = DirectoryPort()
+      ..holdOpen = pending
+      ..firstDevices = const [
+        QfrNativeDevice(id: 'first-pc', label: 'Office PC', binding: 1, access: 1),
+        QfrNativeDevice(id: 'second-pc', label: 'Office PC', binding: 1, access: 1),
+      ];
+    await signIn(tester, fixture: port, expectDevices: false);
+    final target = find.byKey(const ValueKey('qfr-current-view-target'));
+    expect(target, findsNothing);
+    final row = find.byKey(const ValueKey('qfr-native-device-second-pc'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(target, findsOneWidget, reason: 'waiting must name the selected device, not just say to wait');
+    final label = tester.getSemantics(target).getSemanticsData().label;
+    expect(label, contains('Office PC'));
+    expect(label, contains('second-pc'));
+    expect(label, isNot(contains('first-pc')));
+    final cancel = find.text('取消查看');
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(target, findsNothing);
+    pending.completeError(const SocketException('late local fixture'));
+    await tester.pumpAndSettle();
+    expect(target, findsNothing);
+    expect(port.opens, 1);
+    expect(port.stops, 1);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('same-name hint appears after a later verified page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    final fixture = DirectoryPort()
+      ..firstDevices = const [
+        QfrNativeDevice(id: 'one', label: 'Office PC', binding: 1, access: 1),
+      ]
+      ..continuationDevices = const [
+        QfrNativeDevice(id: 'two', label: 'OFFICE PC', binding: 1, access: 1),
+      ];
+    await signIn(tester, fixture: fixture, expectDevices: false);
+    final hint = find.text('有同名设备，请核对设备编号后选择。');
+    expect(hint, findsNothing);
+    await tester.tap(find.text('加载更多设备'));
+    await tester.pump();
+    expect(hint, findsNothing);
+    fixture.paged.single.$2.complete(fixture.paged.single.$3);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+    expect(tester.getSemantics(hint).hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+    for (final id in ['one','two']) {
+      final row = find.byKey(ValueKey('qfr-native-device-$id'));
+      expect(tester.getSemantics(row).getSemanticsData().label, contains('设备编号：$id'));
+    }
+    expect(tester.takeException(), isNull);
+    expect(fixture.opens, 0);
+    final logout = find.byTooltip('退出登录');
+    await tester.tap(logout);
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing);
+    expect(fixture.logouts, 1);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final timeout in [true, false]) {
     testWidgets(
@@ -510,8 +697,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('测试设备二'), findsNothing);
       expect(find.text('测试设备一'), findsOneWidget);
-      await tester.tap(find.text('加载更多设备'));
+      expect(port.paged, hasLength(1));
+      expect(port.opens, 0);
+      final notice = find.text('加载更多设备已中断。已核对的设备仍可查看，可重试。');
+      expect(notice, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: notice,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      final retry = find.widgetWithText(TextButton, '重试加载更多设备');
+      expect(retry, findsOneWidget);
+      await tester.tap(retry);
       await tester.pump();
+      expect(port.paged.map((p) => p.$1), ['one', 'one']);
+      expect(notice, findsNothing);
       port.paged.last.$2.complete(port.paged.last.$3);
       await tester.pumpAndSettle();
       expect(find.text('测试设备二'), findsOneWidget);
@@ -519,17 +724,41 @@ void main() {
     },
   );
 
-  testWidgets('a directory account rejection still clears the whole list', (
-    tester,
-  ) async {
-    final port = await signIn(tester);
-    await tester.tap(find.text('加载更多设备'));
-    await tester.pump();
-    port.paged.last.$2.completeError(StateError('No active login'));
-    await tester.pumpAndSettle();
-    expect(port.logouts, 1);
-    expect(find.text('测试设备一'), findsNothing);
-    expect(find.text('重新登录以查看设备'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
+  for (final network in [true, false]) {
+    testWidgets('page failure gives a safe sign-in path (network=$network)', (
+      tester,
+    ) async {
+      final port = await signIn(tester);
+      await tester.tap(find.text('加载更多设备'));
+      await tester.pump();
+      port.paged.last.$2.completeError(
+        network
+            ? const SocketException('fixture transport offline')
+            : StateError('fixture account not confirmed'),
+      );
+      await tester.pumpAndSettle();
+      expect(port.logouts, 1);
+      expect(find.text('测试设备一'), findsNothing);
+      final retry = find.text('重新登录以查看设备');
+      expect(retry, findsOneWidget);
+      final message = network
+          ? '加载更多设备时网络中断。请检查网络，再重新登录查看设备。'
+          : '未能继续核对设备。请重新登录查看设备。';
+      expect(find.text(message), findsOneWidget);
+      expect(find.ancestor(
+        of: find.text(message),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.liveRegion == true,
+        ),
+      ), findsOneWidget);
+      expect(port.logins, 1);
+      expect(port.opens, 0);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(port.logins, 2);
+      expect(find.text(message), findsNothing);
+      expect(find.text('测试设备一'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 }

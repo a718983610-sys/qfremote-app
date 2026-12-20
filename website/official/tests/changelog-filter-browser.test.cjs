@@ -3,7 +3,7 @@ const {test,after,before}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {chromium}=require(require.resolve('playwright',{paths:[path.resolve(__dirname,'../../../server/webapp/tests')]}));
+const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.QF_CHROMIUM||undefined});});
@@ -102,3 +102,133 @@ test('IME keeps the list stable during composition; malformed anchors are ignore
   await input.press('Escape');
   assert.deepEqual(await versions(p),before);
 });
+test('a visitor searching for 3.0 can open the clearly labeled preview from zero results',async t=>{
+  const p=await open(t,{width:320});
+  await query(p).fill('Ｖ３．０．０');
+  assert.deepEqual(await versions(p),[]);
+  assert.equal(await query(p).evaluate(el=>el===document.activeElement),true);
+  const preview=p.getByRole('link',{name:'查看 3.0 预告（未发布）',exact:true});
+  assert.equal(await preview.count(),1,'missing preview route in zero-result state');
+  assert.equal(await preview.isVisible(),true);
+  assert.ok((await preview.boundingBox()).height>=44);
+  if(process.env.EVIDENCE_DIR) await p.locator('#release-search').screenshot({path:process.env.EVIDENCE_DIR+'/preview-search-320.png'});
+  await preview.press('Enter');
+  await p.waitForURL('**/3.0/');
+  assert.equal(await p.locator('main h1').isVisible(),true);
+});
+test('ordinary unmatched search offers help, and clearing or matching hides recovery links',async t=>{
+  const p=await open(t,{width:195});
+  const help=p.locator('#release-search').getByRole('link',{name:'到帮助中心查找'});
+  const preview=p.locator('#release-search').getByRole('link',{name:/3.0 预告/});
+  await query(p).fill('不存在的版本');
+  assert.equal(await help.isVisible(),true);
+  assert.equal(await preview.isVisible(),false);
+  assert.ok((await help.boundingBox()).height>=44);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),195);
+  await query(p).fill('1.0.5');
+  assert.equal(await help.isVisible(),false);
+  assert.deepEqual(await versions(p),['v1.0.5']);
+  await query(p).fill('东西没有');
+  await query(p).press('Escape');
+  assert.equal(await help.isVisible(),false);
+  await query(p).fill('东西没有');
+  await help.press('Enter');
+  await p.waitForURL('**/help/');
+  assert.equal(await p.locator('main h1').isVisible(),true);
+});
+test('Enter moves to the first published match, including in an older section',async t=>{
+  const p=await open(t,{width:320});
+  const input=query(p);
+  await input.fill('远程服务的连接配置');
+  const start=await p.evaluate(()=>[location.href,history.length]);
+  await input.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'v2.4.4','回车未把焦点交给第一条已发布记录');
+  assert.deepEqual(await p.evaluate(()=>[location.href,history.length]),start);
+  await input.fill('Ｖ１．０．５');
+  await input.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'v1.0.5');
+  assert.equal(await input.inputValue(),'Ｖ１．０．５');
+});
+test('Enter on no match focuses the right recovery without navigating',async t=>{
+  const p=await open(t,{width:195});
+  const input=query(p);
+  const initial=p.url();
+  await input.fill('不存在的版本');
+  await input.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'到帮助中心查找');
+  assert.equal(p.url(),initial);
+  await input.fill('3.0.0');
+  await input.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'release-preview-link');
+  assert.equal(p.url(),initial);
+  if(process.env.QF_CHANGELOG_SHOT) {
+    await p.setViewportSize({width:320,height:740});
+    await p.screenshot({path:process.env.QF_CHANGELOG_SHOT});
+  }
+});
+test('Enter leaves an empty or composing version input alone',async t=>{
+  const p=await open(t);
+  const input=query(p);
+  await input.press('Enter');
+  assert.equal(await input.evaluate(e=>document.activeElement===e),true);
+  await input.fill('v2.4.4');
+  await input.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true})));
+  await input.press('Enter');
+  assert.equal(await input.evaluate(e=>document.activeElement===e),true);
+  await input.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true})));
+  await input.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'v2.4.4');
+});
+test('Escape from a focused old-version result returns to search and restores the prior folded list',async t=>{
+  const p=await open(t,{width:320});
+  const search=query(p), older=p.locator('#older-versions');
+  assert.equal(await older.getAttribute('open'),null);
+  await search.fill('v1.0.5');
+  await search.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'v1.0.5');
+  await p.keyboard.press('Escape');
+  assert.equal(await search.evaluate(e=>e===document.activeElement),true);
+  assert.equal(await search.inputValue(),'');
+  assert.equal(await older.getAttribute('open'),null);
+  assert.match(await found(p).textContent(),/恢复全部/);
+  if(process.env.QF_ESCAPE_SHOT)await p.locator('#release-search').screenshot({path:process.env.QF_ESCAPE_SHOT});
+});
+test('Escape from a recovery link resets search, but Escape elsewhere keeps the query',async t=>{
+  const p=await open(t,{width:320});
+  const input=query(p);
+  await input.fill('3.0.0');
+  await input.press('Enter');
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'release-preview-link');
+  await p.keyboard.press('Escape');
+  assert.equal(await input.evaluate(e=>e===document.activeElement),true);
+  assert.equal(await input.inputValue(),'');
+  await input.fill('v2.4.4');
+  await p.getByRole('link',{name:'最新版本'}).focus();
+  await p.keyboard.press('Escape');
+  assert.equal(await input.inputValue(),'v2.4.4');
+  assert.deepEqual(await versions(p),['v2.4.4']);
+});
+for(const [route,term] of [['help','没有匹配的版本记录'],['3.0','3.0.0']]){
+  test('Back from '+route+' keeps the changelog consistent with the restored search field',async t=>{
+    const p=await open(t,{width:320});
+    const search=query(p);
+    await search.fill(term);
+    await search.press('Enter');
+    await p.keyboard.press('Enter');
+    await p.waitForURL('**/'+route+'/');
+    await p.goBack({waitUntil:'load'});
+    await p.waitForURL('**/changelog/');
+    assert.equal(await search.inputValue(),term);
+    await found(p).getByText(/未找到已发布版本/).waitFor();
+    assert.deepEqual(await versions(p),[]);
+    assert.equal(await p.locator('#release-preview-link').isVisible(),route==='3.0');
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(route==='3.0'&&process.env.QF_CHANGELOG_BACK_SHOT)
+      await p.locator('#release-search').screenshot({path:process.env.QF_CHANGELOG_BACK_SHOT});
+    await search.fill('v1.0.5');
+    assert.deepEqual(await versions(p),['v1.0.5']);
+    assert.equal(await p.locator('#release-search-actions').isVisible(),false);
+    await search.press('Escape');
+    assert.equal(await p.locator('#older-versions').getAttribute('open'),null);
+  });
+}

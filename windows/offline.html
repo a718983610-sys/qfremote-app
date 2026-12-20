@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<title>暂时连不上服务器 | QFRemote</title>
 <link rel="stylesheet" href="shared.css">
 <style>
   html, body { height:100%; overflow:hidden; }
@@ -33,7 +34,7 @@
     border:2px solid var(--bg2);
     animation: pulse 1.6s ease-in-out infinite;
   }
-  .title { font-size:24px; font-weight:600; line-height:32px; letter-spacing:-.01em; margin-top:16px; color:var(--text-1); }
+  .title { font-size:24px; font-weight:600; line-height:32px; letter-spacing:-.01em; margin:16px 0 0; color:var(--text-1); }
   .desc { font-size:14px; line-height:22px; color:var(--text-2); margin-top:8px; }
   .kv { width:100%; margin-top:16px; border-top:1px solid var(--line); text-align:left; }
   .kv .r { display:flex; justify-content:space-between; gap:16px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; line-height:20px; }
@@ -57,6 +58,12 @@
   .btn:active { transform: scale(.985); }
   .btn.secondary { background:var(--bg2); color:var(--text-1); border:1px solid var(--line); }
   .btn.secondary:hover { background:var(--sel-ov); }
+  .manual-copy[hidden], #manualCopy[hidden], #startupHelp[hidden] { display:none; }
+  #startupHelpText { min-height:52px; resize:none; }
+  .manual-copy { width:100%; margin-top:8px; text-align:left; }
+  .manual-copy label { display:block; font-size:13px; margin-bottom:4px; }
+  .manual-copy textarea { width:100%; min-height:110px; resize:vertical; box-sizing:border-box; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg2); color:var(--text-1); font:inherit; user-select:text; -webkit-user-select:text; }
+  .copy-status { min-height:20px; margin-top:8px; font-size:13px; line-height:20px; color:var(--text-2); }
   .foot { font-size:12px; line-height:18px; color:var(--text-2); margin-top:16px; }
   @media(max-width:420px), (max-height:540px) {
     .card { padding:16px; }
@@ -79,9 +86,9 @@
 </style>
 </head>
 <body>
-  <div class="card elev-1" tabindex="0" role="region" aria-label="连接状态与重试">
+  <div class="card elev-1" tabindex="0" role="region" aria-labelledby="connection-title">
     <div class="tile"><img data-qfr-brand="standard-a" src="build/icon.png" alt="QFRemote"><span class="dot"></span></div>
-    <div class="title">暂时连不上服务器</div>
+    <h1 class="title" id="connection-title">暂时连不上服务器</h1>
     <div class="desc">请检查本机网络。<br>倒计时结束后会自动重试，也可以立即重试。</div>
     <div class="kv">
       <div class="r"><span class="k">错误码</span><span class="v mono" id="errCode">—</span></div>
@@ -92,15 +99,28 @@
     <div class="count" id="count"></div>
     <div class="acts">
       <a class="btn" id="retry" href="#">立即重试</a>
-      <button class="btn secondary" id="copyBtn" type="button">复制日志</button>
+      <button class="btn secondary" id="copyBtn" type="button" aria-describedby="copyScope">复制日志</button>
+      <button class="btn secondary" id="startupHelp" type="button" aria-controls="startupHelpBox" hidden>查看官网帮助地址</button>
+      <button class="btn secondary" id="manualCopy" type="button" aria-controls="manualCopyBox" hidden>选中诊断文本</button>
     </div>
-    <div class="foot">复制日志只包含时间、错误码、目标主机和连续失败次数。</div>
+    <div id="copyStatus" class="copy-status" role="status" aria-atomic="true"></div>
+    <div id="manualCopyBox" class="manual-copy" hidden>
+      <label for="manualCopyText">连接诊断文本</label>
+      <textarea id="manualCopyText" readonly rows="5" spellcheck="false" aria-describedby="copyStatus"></textarea>
+    </div>
+    <div id="startupHelpBox" class="manual-copy" hidden>
+      <label for="startupHelpText">官网帮助地址</label>
+      <textarea id="startupHelpText" readonly rows="2" spellcheck="false" aria-describedby="startupHelpHint">https://qfremote.top/help/#contact</textarea>
+      <p id="startupHelpHint" class="foot">按 Ctrl+C 复制，再粘贴到浏览器地址栏。官网反馈表单暂未开放。</p>
+    </div>
+    <div id="copyScope" class="foot">复制日志只包含时间、错误码、目标主机和连续失败次数。</div>
   </div>
 <script>
   var q = new URLSearchParams(location.search);
   if (q.get('t') === 'dark') document.documentElement.dataset.theme = 'dark';
   if (q.get('reason') === 'startup-timeout') {
-    document.querySelector('.title').textContent = '控制台响应超时';
+    document.getElementById('connection-title').textContent = '控制台响应超时';
+    document.title = '控制台响应超时 | QFRemote';
     document.querySelector('.desc').textContent = '尚未收到控制台页面。你可以重试；服务器是否离线尚未确认。';
   }
   var consoleHome = 'https://app.qfremote.top/';
@@ -129,20 +149,67 @@
   btn.setAttribute('href', target);
   function go() { location.href = target; }
   btn.addEventListener('click', function (e) { e.preventDefault(); go(); });
-  document.getElementById('copyBtn').addEventListener('click', function () {
-    var text = 'QFRemote 断线日志\n提示时间：' + shownAt + '\n错误码：' + (q.get('code') || '—')
-      + '\n目标：' + host + '\n连续失败：' + failures;
-    var b = document.getElementById('copyBtn');
-    function done(ok) { b.textContent = ok ? '已复制' : '复制失败'; setTimeout(function () { b.textContent = '复制日志'; }, 2000); }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-    else done(false);
+  var copyBtn = document.getElementById('copyBtn');
+  var copyStatus = document.getElementById('copyStatus');
+  if (q.get('reason') === 'startup-timeout') {
+    var startupHelp = document.getElementById('startupHelp');
+    startupHelp.hidden = false;
+    startupHelp.addEventListener('click', function () {
+      clearTimeout(retryTimer);
+      el.textContent = '自动重试已暂停。查看帮助后可点「立即重试」。';
+      document.getElementById('startupHelpBox').hidden = false;
+      var address = document.getElementById('startupHelpText');
+      address.focus();
+      address.select();
+    });
+  }
+  var manualCopy = document.getElementById('manualCopy');
+  var manualCopyBox = document.getElementById('manualCopyBox');
+  var manualCopyText = document.getElementById('manualCopyText');
+  var text = 'QFRemote 连接诊断\n提示时间：' + shownAt + '\n错误码：' + (q.get('code') || '—')
+    + '\n目标：' + host + '\n连续失败：' + failures;
+  manualCopy.addEventListener('click', function () {
+    clearTimeout(retryTimer);
+    el.textContent = '自动重试已暂停。复制后可点「立即重试」。';
+    manualCopyText.value = text;
+    manualCopyBox.hidden = false;
+    manualCopyText.focus();
+    manualCopyText.select();
+    copyStatus.textContent = '已选中诊断文本，请按 Ctrl+C 手动复制。';
+  });
+  copyBtn.addEventListener('click', async function () {
+    if (copyBtn.getAttribute('aria-disabled') === 'true') return;
+    // Preserve the recovery screen as soon as a user asks to copy. A native
+    // clipboard receipt may arrive after the reconnect countdown would end.
+    clearTimeout(retryTimer);
+    el.textContent = '自动重试已暂停。复制后可点「立即重试」。';
+    copyBtn.setAttribute('aria-disabled', 'true');
+    manualCopy.hidden = false;
+    copyStatus.textContent = '正在等待复制确认，也可手动复制日志。';
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      copyStatus.textContent = '已复制日志。';
+      // Do not hide a fallback the user has already focused or selected.
+      if (manualCopyBox.hidden && document.activeElement !== manualCopy) {
+        manualCopy.hidden = true;
+        manualCopyText.value = '';
+      }
+
+    } catch (_) {
+      manualCopy.hidden = false;
+      copyStatus.textContent = '未能复制日志。可重试，或选中诊断文本后手动复制。';
+    } finally {
+      copyBtn.removeAttribute('aria-disabled');
+    }
   });
   var left = delay;
+  var retryTimer;
   function render() {
     el.innerHTML = '将在 <b>' + left + '</b> 秒后自动重试';
     if (left <= 0) { go(); return; }
     left--;
-    setTimeout(render, 1000);
+    retryTimer = setTimeout(render, 1000);
   }
   render();
 </script>

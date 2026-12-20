@@ -77,6 +77,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   bool _front = false;
   bool _checking = false;
   bool _paired = false;
+  static const _probeUnavailable = '连接服务暂时无法核对。未建立连接，请稍后再试。';
+  String _probeMessage = _probeUnavailable;
   bool _auth = false;
   bool _disposed = false;
   int _authEpoch = 0;
@@ -88,6 +90,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   String? _nextAfter;
   bool _loadingPage = false;
   static const _directoryTimeoutNotice = '设备列表加载超时，可重试。';
+  static const _directoryInterruptedNotice = '加载更多设备已中断。已核对的设备仍可查看，可重试。';
   String? _directoryNotice;
   Timer? _authExpiry;
 
@@ -129,9 +132,17 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           .timeout(const Duration(seconds: 8));
       if (!_live) return;
       _paired = _binding.acceptsMarker(challenge, marker);
-    } catch (_) {
+      if (!_paired) {
+        _probeMessage = '未能验证连接服务的来源。请确认使用官方版本，再重新核对。';
+      }
+    } catch (error) {
       if (!_live) return;
       _paired = false;
+      _probeMessage = switch (error) {
+        TimeoutException() => '核对连接服务超时。请检查网络后重试。',
+        SocketException() => '暂时连不上连接服务。请检查网络后重试。',
+        _ => _probeUnavailable,
+      };
     }
     _checking = false;
     _refresh();
@@ -248,6 +259,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final pageEpoch = ++_pageEpoch;
     _loadingPage = true;
     _directoryNotice = null;
+    _status = null; // The explicit directory request supersedes the prior view result.
     _refresh();
     bool currentPage() =>
         _live && _front && _pageEpoch == pageEpoch && identical(_login, login);
@@ -268,11 +280,17 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         if (_binding.sameLiveLogin(login)) {
           _directoryNotice = _directoryTimeoutNotice;
         } else {
-          _logout();
+          _logout(notice: '未能继续核对设备。请重新登录查看设备。');
         }
       }
-    } catch (_) {
-      if (currentPage()) _logout();
+    } catch (error) {
+      if (currentPage()) {
+        _logout(
+          notice: error is SocketException
+              ? '加载更多设备时网络中断。请检查网络，再重新登录查看设备。'
+              : '未能继续核对设备。请重新登录查看设备。',
+        );
+      }
     } finally {
       if (currentPage()) {
         _loadingPage = false;
@@ -469,7 +487,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     bool watchdogExpired = false,
   }) {
     if (!identical(attempt, _view)) return;
-    final firstFrameTimedOut = watchdogExpired && _firstAt == null;
+    final noFrameWasShown = _firstAt == null;
     _forgetView();
     if (failed) {
       _logout();
@@ -477,12 +495,18 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           ? '未能连接查看服务。请检查网络，再重新登录核对设备。'
           : '画面已关闭，请重新登录核对授权';
     } else {
-      _status = firstFrameTimedOut ? '等待首帧超时，未打开画面。请检查网络后重新选择设备。' : '画面已关闭';
+      if (!noFrameWasShown) {
+        _status = '画面已关闭';
+      } else if (watchdogExpired) {
+        _status = '等待首帧超时，未打开画面。请检查网络后重新选择设备。';
+      } else {
+        _status = '未收到首帧，未显示画面。请检查设备和网络，再重新选择设备。';
+      }
     }
     _refresh();
   }
 
-  void _logout() {
+  void _logout({String? notice}) {
     _authEpoch++;
     _pageEpoch++;
     _auth = false;
@@ -497,7 +521,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _authExpiry = null;
     _forgetView();
     _spentProofs.clear();
-    _status = null;
+    _status = notice;
     if (login != null) _retire(login);
     if (pending != null) _retire(pending);
     _refresh();
@@ -515,6 +539,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _front = front;
     if (!front) {
       _pageEpoch++;
+      if (_loadingPage) _directoryNotice = _directoryInterruptedNotice;
       _loadingPage = false;
       if (_auth) {
         _logout();
@@ -561,6 +586,15 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     super.dispose();
   }
 
+  bool get _hasSimilarDeviceNames {
+    final names = <String>{};
+    for (final device in _devices) {
+      final label = device.label.trim().toLowerCase();
+      if (label.isNotEmpty && !names.add(label)) return true;
+    }
+    return false;
+  }
+
   Widget _directoryDeviceRow(QfrNativeDevice device) {
     final enabled = _view == null;
     final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
@@ -586,6 +620,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   Widget build(BuildContext context) {
     final login = _login;
     final image = _image;
+    final waitingForFirstFrame = _view != null && _firstAt == null;
+    final currentTarget = (_view ?? _park?.open)?.device;
     final width = MediaQuery.sizeOf(context).width;
     final largeText = MediaQuery.textScalerOf(context).scale(20) >= 30;
     final compactToolbar = width < 360 || (width < 560 && largeText);
@@ -617,7 +653,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             if (!_checking && !_paired) ...[
               Semantics(
                 liveRegion: true,
-                child: const Text('暂未通过只读网关核对。请检查网络后重试。'),
+                child: Text(_probeMessage),
               ),
               OutlinedButton(
                 onPressed: _front ? _probe : null,
@@ -637,6 +673,27 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             if (_status case final status?)
               Semantics(liveRegion: true, child: Text(status)),
             if (login != null && _front && _binding.sameLiveLogin(login)) ...[
+              if (currentTarget != null)
+                Semantics(
+                  key: const ValueKey('qfr-current-view-target'),
+                  header: true,
+                  container: true,
+                  excludeSemantics: true,
+                  label: '所选设备：${currentTarget.label}，设备编号：${currentTarget.id}',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '所选设备：${currentTarget.label}',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text('设备编号：${currentTarget.id}'),
+                      ],
+                    ),
+                  ),
+                ),
               if (image != null)
                 if (_touch case final touch?)
                   QfrNativeTouchSurface(
@@ -656,10 +713,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 TextButton(
                   onPressed: () {
                     _forgetView();
-                    _status = '画面已关闭';
+                    _status = waitingForFirstFrame
+                        ? '已取消查看。可重新选择设备。'
+                        : '画面已关闭';
                     _refresh();
                   },
-                  child: const Text('停止查看'),
+                  child: Text(waitingForFirstFrame ? '取消查看' : '停止查看'),
                 ),
               if (_devices.isEmpty)
                 Card(
@@ -699,6 +758,25 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     ),
                   ),
                 ),
+              if (_devices.isNotEmpty && _view == null && _park == null)
+                Semantics(
+                  header: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      '选择设备查看（只读）',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+              if (_view == null && _park == null && _hasSimilarDeviceNames)
+                Semantics(
+                  liveRegion: true,
+                  child: const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text('有同名设备，请核对设备编号后选择。'),
+                  ),
+                ),
               for (final device in _devices) _directoryDeviceRow(device),
               if (_view == null && _loadingPage)
                 Semantics(
@@ -711,7 +789,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 TextButton(
                   onPressed: _loadingPage || _view != null ? null : _nextPage,
                   child: Text(
-                    _directoryNotice == _directoryTimeoutNotice
+                    _directoryNotice == _directoryTimeoutNotice ||
+                            _directoryNotice == _directoryInterruptedNotice
                         ? '重试加载更多设备'
                         : '加载更多设备',
                   ),

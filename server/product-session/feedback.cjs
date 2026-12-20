@@ -31,9 +31,10 @@ function checkedImage(attachment) {
   return {filename:isPng?'screenshot.png':'screenshot.jpg',mime:isPng?'image/png':'image/jpeg',base64:attachment};
 }
 
-function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=null, clock=Date.now}) {
+function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=null, clock=Date.now, relayTimeoutMs=8000}) {
   const target=new URL(origin);
   if(target.protocol!=='https:'||target.origin!==origin||typeof deliver!=='function')throw Error('feedback configuration refused');
+  if(!Number.isInteger(relayTimeoutMs)||relayTimeoutMs<1||relayTimeoutMs>8000)throw Error('feedback relay deadline refused');
   const rates=new Map(), receipts=new Map();let total=0, windowAt=0, active=0;
   return async function(req,res){
     if(req.url!==PATH)return reply(res,404,'NOT_FOUND');
@@ -56,6 +57,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
     const count=rates.get(peer)||0;
     if(count>=12||total>=45||active>=3||rates.size>=256&&!rates.has(peer))return reply(res,429,'TRY_LATER');
     rates.set(peer,count+1);total++;active++;
+    let releaseAfterRelay=false;
     try {
       const chunks=[];let read=0;
       for await(const chunk of req){read+=chunk.length;if(read>length||read>MAX_BODY)return reply(res,413,'ATTACHMENT_OR_BODY_TOO_LARGE');chunks.push(chunk);}
@@ -86,15 +88,31 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
         if(!clean){receipts.delete(content.id);return reply(res,422,'ATTACHMENT_NOT_ACCEPTED');}
         content={...content,attachment:clean};
       }
+      const signal=AbortSignal.timeout(relayTimeoutMs);
+      let onDeadline;
+      const deadline=new Promise(resolve=>{
+        onDeadline=()=>resolve('processing');
+        signal.addEventListener('abort',onDeadline,{once:true});
+      });
+      const failed=()=>{receipts.delete(content.id);return 'failed';};
+      const settled=Promise.resolve().then(()=>deliver(content,signal)).then(accepted=>{
+        if(accepted!==true)return failed();
+        entry.at=clock();entry.pending=false;
+        return 'received';
+      }).catch(failed);
       try {
-        if(await deliver(content,AbortSignal.timeout(8000))!==true)throw Error('relay did not accept');
-        entry.pending=false;entry.at=clock();
-        return reply(res,202,'RECEIVED',content.id);
-      } catch {
-        receipts.delete(content.id);
+        const outcome=await Promise.race([settled,deadline]);
+        if(outcome==='processing'){
+          // Return before an unresponsive relay. Keep the original receipt and
+          // admission slot until it settles; checking the same ID cannot resend it.
+          releaseAfterRelay=true;
+          void settled.then(()=>{active--;});
+          return reply(res,409,'STILL_PROCESSING');
+        }
+        if(outcome==='received')return reply(res,202,'RECEIVED',content.id);
         return reply(res,503,'NOT_DELIVERED');
-      }
-    } finally {active--;}
+      } finally {signal.removeEventListener('abort',onDeadline);}
+    } finally {if(!releaseAfterRelay)active--;}
   };
 }
 function configuredRelay({url,apiKey,to}) {

@@ -154,6 +154,13 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
     redirect:'error',cache:'no-store',headers,
     body:JSON.stringify({deviceId:id}),signal});
   const type=res.headers.get('content-type'),cache=res.headers.get('cache-control')||'';
+  if (!signal.aborted && !res.redirected && res.url===url.href && [403,503].includes(res.status)) {
+    const err=await qfReadProductReply(res,signal);
+    if (signal.aborted || !qfProductKeys(err,['ok','code']) || err.ok!==false) return 'unavailable';
+    if (res.status===403 && err.code==='ACCESS_DENIED') return 'access-denied';
+    if (res.status===503 && err.code==='QFCORE_SESSION_UNAVAILABLE') return 'service-unready';
+    return 'unavailable';
+  }
   if(signal.aborted||res.redirected||res.url!==url.href||res.status!==200||type!==QF_VIEW_TYPE||
     !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(cache)||res.headers.get('cross-origin-resource-policy')!=='same-origin'||
     res.headers.has('content-encoding')||!res.body){
@@ -368,9 +375,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const list = node('div');
   list.id = 'qfProductDevices';
   const actions = node('div', 'flex-row mt-10');
-  const refresh = button(words('刷新目录', 'Refresh directory'), 'btn sm ghost task-action--quiet');
+  const refreshLabel = words('刷新目录', 'Refresh directory');
+  const refresh = button(refreshLabel, 'btn sm ghost task-action--quiet');
   refresh.id = 'qfProductRefresh';
-  const next = button(words('下一页', 'Next page'), 'btn sm ghost task-action--outline');
+  const firstPageLabel = words('返回第一页', 'Back to first page');
+  const nextLabel = words('下一页', 'Next page');
+  const next = button(nextLabel, 'btn sm ghost task-action--outline');
   next.id = 'qfProductNext';
   const recheckLogin = button(words('重新检查登录', 'Check sign-in again'), 'btn sm ghost task-action--outline');
   recheckLogin.hidden = true;
@@ -379,20 +389,37 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (expired && alive()) window.location.reload();
   };
   actions.append(refresh, next, recheckLogin);
+  const viewTarget=node('p','psub');
+  viewTarget.id='qfProductViewTarget';
+  viewTarget.hidden=true;
+  viewTarget.style.overflowWrap='anywhere';
+  function showViewTarget(device=null){
+    viewTarget.hidden=!device;
+    viewTarget.textContent=device
+      ?words('所选设备：','Selected device: ')+device.name+' · '+words('设备编号：','Device ID: ')+device.id
+      :'';
+    if(device)stopView.setAttribute('aria-describedby', viewTarget.id);
+    else stopView.removeAttribute('aria-describedby');
+  }
   const canvas=node('canvas');
   canvas.id='qfProductCanvas';canvas.hidden=true;canvas.width=1;canvas.height=1;
   canvas.style.maxWidth='100%';
   canvas.setAttribute('aria-label',words('只读远程实时画面','Read-only remote live view'));
-  const stopView=button(words('停止查看','Stop viewing'),'btn ghost task-action--outline');
+  const stopLabel=words('停止查看','Stop viewing');
+  const cancelLabel=words('取消查看','Cancel viewing');
+  const stopView=button(stopLabel,'btn ghost task-action--outline');
   stopView.hidden=true;stopView.style.display='none';
-  if(QF_VIEW_ON)panel.append(status,canvas,stopView,list,actions);
+  stopView.id='qfProductStop';
+  stopView.setAttribute('aria-controls',canvas.id);
+  stopView.setAttribute('aria-keyshortcuts','Escape');
+  if(QF_VIEW_ON)panel.append(status,viewTarget,stopView,canvas,list,actions);
   else panel.append(status,list,actions);
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
   let pending=null,resumeTimer=null;
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
-  let expired = false;
+  let expired = false, waitingForNetwork = false, offlineRestoreFocus = false;
   let disposed = false, active = null, cursor = null, devices = new Map(), buttons = [];
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
@@ -403,12 +430,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     devices = new Map();
     buttons = [];
     list.replaceChildren();
+    refresh.textContent = refreshLabel;
+    next.textContent = nextLabel;
     next.hidden = true;
   }
   function setBusy(on) {
     list.setAttribute('aria-busy', String(on));
+    refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
-    for (const b of buttons) b.disabled = on;
+    for (const {button: b, available} of buttons) b.disabled = on || !available;
   }
   let disposeTouch=null, stopTouchWatch=null;
   function stopRequest(){
@@ -421,6 +451,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       clearTimeout(previous.timer);
       previous.ctrl.abort();
     }
+    showViewTarget();
     canvas.hidden=true;canvas.width=1;canvas.height=1;stopView.hidden=true;stopView.style.display='none';
   }
   function abandon() {
@@ -429,20 +460,22 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     clearRows();
     status.textContent = '';
     window.removeEventListener('offline', openFresh);
+    window.removeEventListener('online', networkRestored);
     window.removeEventListener('pagehide', openFresh);
     document.removeEventListener('visibilitychange', stopHiddenView);
   }
-  function closeView(zh,en){
+  function closeView(zh,en,{clearDirectory=false,scrollToTarget=false}={}){
     if(active?.kind!=='view'&&!pending)return;
     const target = active?.trigger || pending?.trigger;
     const focused = document.activeElement;
     const ownsFocus=focused===stopView||!!focused?.closest('.qf-product-touch-controls');
     stopRequest();
     if(alive()){
+      if (clearDirectory) clearRows();
       setBusy(false);message(zh,en);
       if(ownsFocus&&document.visibilityState==='visible'&&
           (document.activeElement===focused||document.activeElement===document.body)){
-        (target?.isConnected?target:refresh).focus({preventScroll:true});
+        (target?.isConnected?target:refresh).focus({preventScroll:!scrollToTarget});
       }
     }
   }
@@ -464,7 +497,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function stopHiddenView(){
     if(document.visibilityState!=='visible'){
       if(active?.kind!=='view'){
-        if(resumeTimer!==null)closeView('画面已关闭。','The view is closed.');
+        // A second short background switch cancels the scheduled request, not
+        // the already-authorized read-only continuation. Recheck its original
+        // deadline, device and session when the page next becomes visible.
+        if(resumeTimer!==null){clearTimeout(resumeTimer);resumeTimer=null;}
         return;
       }
       const old=active;
@@ -486,60 +522,135 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       startView(current.id,current.proof,current.trigger);
     },Math.max(0,1300-(performance.now()-current.at)));
   }
-  function openFresh() {
+  function openFresh(event) {
     if (expired) return;
+    const interruptedPage = event?.type === 'pagehide' && active?.kind === 'directory' && active.selector !== null;
+    if (event?.type === 'offline') {
+      const focused = document.activeElement;
+      offlineRestoreFocus = (offlineRestoreFocus && focused === document.body) ||
+        focused === stopView || focused === refresh || focused === next;
+    } else if (event?.type === 'pagehide') offlineRestoreFocus = false;
     stopRequest();
     clearRows();
     if (!alive()) return;
     setBusy(false);
+    waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
+    refresh.disabled = waitingForNetwork;
+    if (waitingForNetwork) {
+      message('网络已断开，画面和旧目录已清除。恢复后只重新核对设备目录。', 'Network disconnected. The view and old directory were cleared. Reconnecting only refreshes the device directory.');
+      return;
+    }
+    if (interruptedPage) {
+      message('离开页面时，未完成的翻页已取消。请点“刷新目录”从第一页重新核对。没有建立远程会话。',
+        'Paging was canceled when you left this page. Select Refresh directory to check again from the first page. No remote session was started.');
+      return;
+    }
     message('网络或页面状态已变化，请重新刷新目录。未建立远程会话。',
       'Network or page state changed. Refresh the directory. No remote session was established.');
   }
+  function networkRestored() {
+    if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
+    const focused = document.activeElement;
+    const restoreFocus = offlineRestoreFocus && (focused === document.body || focused === refresh);
+    offlineRestoreFocus = false;
+    waitingForNetwork = false;
+    refresh.disabled = false;
+    if (document.visibilityState === 'visible' && !active) {
+      void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
+    } else if (!active) {
+      message('网络已恢复。回到此页后可点“刷新目录”，不会自动连接。', 'Network restored. Return here and select Refresh directory. No connection will open automatically.');
+    }
+  }
   window.addEventListener('offline', openFresh);
+  window.addEventListener('online', networkRestored);
   window.addEventListener('pagehide', openFresh);
   document.addEventListener('visibilitychange',stopHiddenView);
-  stopView.addEventListener('click',()=>closeView('画面已关闭。','The view is closed.'));
+  const stopByUser=()=>{
+    if (active?.kind==='view' && !active.frame) {
+      closeView('已取消查看。可重新选择设备。','Viewing canceled. You can select the device again.',{scrollToTarget:true});
+    } else closeView('画面已关闭。','The view is closed.',{scrollToTarget:true});
+  };
+  stopView.addEventListener('click',stopByUser);
+  stopView.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.isComposing || stopView.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    stopByUser();
+  });
   releaseProductDirectory = abandon;
 
   function paintPage(page, after) {
     clearRows();
     cursor = page.nextAfter;
     next.hidden = cursor === null;
+    if (after !== null) refresh.textContent = firstPageLabel;
     if (!page.devices.length) {
       if (after !== null) {
-        message('后面没有更多设备。点“刷新目录”回到第一页。', 'No more devices. Refresh the directory to return to the first page.');
+        message('后面没有更多设备。点“返回第一页”重新核对目录。', 'No more devices. Select Back to first page to check the directory again.');
         return;
       }
       message('当前没有可展示的已授权设备。', 'There are no authorized devices to display.');
       const help = node('div', 'mt-10');
       help.id = 'qfProductEnrollmentHelp';
+      const steps = node('ol', 'psub qf-enrollment-steps');
+      for (const [zh, en] of [
+        ['在要被控的电脑上打开支持登记的 QFRemote 客户端。', 'Open an enrollment-capable QFRemote client on the computer you want to access.'],
+        ['在那台电脑登录同一账号，由设备本人完成本机确认。', 'Sign in to the same account on that computer and confirm enrollment locally.'],
+        ['客户端显示已登记后，回到此页重新核对目录。', 'Once the client confirms enrollment, return here to check your directory.'],
+      ]) steps.append(node('li', '', words(zh, en)));
+      const guide = node('a', 'btn sm ghost task-action--outline',
+        words('查看官方接入指南', 'Open the official setup guide'));
+      guide.href = 'https://qfremote.top/help/#qfcore-guide';
+      guide.target = '_blank';
+      guide.rel = 'noopener noreferrer';
       help.append(
-        node('h2', 'subh', words('在要被控的电脑上完成登记', 'Enroll from the computer you want to access')),
-        node('p', 'psub', words(
-          '本机登记暂未在这版开放。这页不会自动绑定设备，也不会接管旧版设备。已经完成登记的设备，可点“刷新目录”重新核对。',
-          'Local enrollment is not available in this build. This page does not enroll devices or take over older installations. If a device is already enrolled, refresh the directory to check again.'))
+        node('h2', 'subh', words('准备接入第一台设备', 'Prepare your first device')),
+        node('p', 'psub', words('3.0 自助登记暂未开放', '3.0 self-service enrollment is not available yet')),
+        node('p', 'psub', words('以下是开放后的流程。这个网页不会绑定本机，也不需要提交人工分配申请。', 'These are the steps once enrollment opens. This page does not bind this computer or submit a request for manual assignment.')),
+        steps, guide
       );
+      refresh.textContent = words('重新核对我的设备', 'Check my devices again');
       list.append(help);
       return;
     }
-    message('已核对本页设备。会话需另行核对，当前未连接。', 'This page is verified. No remote session is connected.');
+    const names = page.devices.map(d => d.name.trim().normalize('NFKC').toLowerCase());
+    if (new Set(names).size < names.length) message(
+      '已核对本页设备，当前未连接。有同名设备时，请核对设备编号。',
+      'This page is verified. No remote session is connected. Devices share a name; check the device ID.');
+    else message('已核对本页设备。会话需另行核对，当前未连接。', 'This page is verified. No remote session is connected.');
     for (const d of page.devices) {
       devices.set(d.id, d);
       const row = node('div', 'dev');
       row.setAttribute('data-qf-product-row', '');
       const text = node('span', 'devtx');
-      text.append(node('b', '', d.name), node('small', '', d.platform + ' · ' + d.id));
-      const presence = d.busy ? words('忙碌', 'Busy') : d.online ? words('在线', 'Online') : words('离线', 'Offline');
-      const pill = node('span', 'pill ' + (d.online ? 'ok' : 'off'), presence);
+      const deviceDetails = node('small');
+      const idLabel = words('设备编号：', 'Device ID: ');
+      deviceDetails.append(d.platform + ' · ' + idLabel, node('span', 'qf-device-id', d.id));
+      text.append(node('b', '', d.name), deviceDetails);
+      const presence = !d.online ? words('离线', 'Offline') : d.busy ? words('忙碌', 'Busy') : words('在线', 'Online');
+      const pill = node('span', 'pill ' + (!d.online ? 'off' : d.busy ? 'warn' : 'ok'), presence);
+      pill.id = 'qf-device-presence-' + buttons.length;
+      const description = [pill.id];
+      if (QF_VIEW_ON && (!d.online || d.busy)) {
+        const hint = node('small', 'qf-device-presence-hint', !d.online
+          ? words('设备在线后，刷新目录即可重新核对。', 'When the device is back online, refresh the directory to check again.')
+          : words('查看前会重新核对是否可用。', 'Availability is checked again before opening a view.'));
+        hint.id = pill.id + '-hint';
+        text.append(hint);
+        description.push(hint.id);
+      }
       const ops = node('span', 'ops');
       const textView=QF_VIEW_ON?words('查看实时画面（只读）','View live screen (read only)')
         :words('检查会话服务','Check session service');
       const check=button(textView,'btn sm ghost task-action--primary');
-      check.setAttribute('aria-label',textView+': '+d.name+' · '+d.id);
+      check.setAttribute('aria-label',textView+': '+d.name+' · '+idLabel+d.id);
+      check.setAttribute('aria-describedby', description.join(' '));
+      const viewAvailable = !QF_VIEW_ON || d.online;
+      check.disabled = !viewAvailable;
       check.addEventListener('click',()=>QF_VIEW_ON?startView(d.id,null,check):start('session',d.id,check));
       const guideLabel = words('下载设备说明', 'Download device guide');
       const guide = button(guideLabel,'btn sm ghost task-action--outline');
-      guide.setAttribute('aria-label',guideLabel+words('：', ': ')+d.name);
+      guide.setAttribute('aria-label',guideLabel+words('：', ': ')+d.name+' · '+d.id);
       guide.addEventListener('click',()=>{
         if (!expired && alive() && devices.get(d.id) === d && guide.isConnected && !guide.disabled) {
           downloadApiManual(d.id);
@@ -547,7 +658,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       });
       ops.append(check, guide);
       row.append(text, pill, ops);
-      buttons.push(check, guide);
+      buttons.push({button:check,available:viewAvailable}, {button:guide,available:true});
       list.append(row);
     }
   }
@@ -565,46 +676,86 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       return;
     }
     if (result.kind === 'page') paintPage(result.page, op.selector);
+    else if (result.kind === 'timeout' && op.kind === 'directory' &&
+             op.selector !== null && cursor === op.selector && devices.size > 0) {
+      message('下一页加载超时，当前页仍可查看。可点“下一页”重试。',
+        'The next page timed out. The current page is still available. Select Next page to retry.');
+    }
+    else if (op.kind === 'directory' && op.trigger === next && op.selector !== null &&
+             (result.kind === 'unavailable' || result.kind === 'timeout')) {
+      // Keep only the paging position, not rows from an unconfirmed directory.
+      clearRows();
+      cursor = op.selector;
+      refresh.textContent = firstPageLabel;
+      next.hidden = false;
+      next.textContent = words('重试下一页', 'Retry next page');
+      message('暂未核对下一页。可重试下一页，也可返回第一页。',
+        'Could not verify the next page. Select Retry next page or Back to first page.');
+    }
     else if (result.kind === 'session-unready') {
       message('远程会话服务暂未就绪。没有建立连接，也未切换到旧通道。',
         'The remote session service is not ready. No connection or legacy fallback was made.');
     } else {
       clearRows();
       if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
-      else if (op.kind === 'directory') message('设备目录暂未就绪，请稍后刷新。', 'The device directory is not ready. Try refreshing later.');
+      else if (op.networkRecovery) message('网络已恢复，但自动核对未完成。点“刷新目录”重试；不会恢复旧画面。', 'Network restored, but the directory check did not complete. Select Refresh directory to retry; the old view will not resume.');
+      else if (op.kind === 'directory' && result.kind === 'timeout') message(
+        '核对设备目录超时。请检查网络，再点“刷新目录”。',
+        'The device directory check timed out. Check your network, then select Refresh directory.');
+      else if (op.kind === 'directory') message(
+        '暂时无法核对设备目录。设备未确认，请稍后点“刷新目录”重试。',
+        'Could not verify the device directory. Devices were not confirmed. Select Refresh directory to try again later.');
       else message('无法核对会话服务。没有建立远程连接，请先刷新目录。', 'The session service could not be verified. No remote connection was made. Refresh the directory first.');
     }
     setBusy(false);
-    if (op.restoreFocus && op.trigger.isConnected && document.activeElement === document.body) {
-      op.trigger.focus({ preventScroll: true });
+    const focused = document.activeElement;
+    if (op.restoreFocus && op.trigger === next && result.kind === 'page' &&
+        (focused === next || focused === document.body) &&
+        document.visibilityState === 'visible') {
+      status.tabIndex = -1;
+      status.focus();
+    } else if (op.restoreFocus && document.visibilityState === 'visible' &&
+        (focused === document.body || focused === op.trigger)) {
+      const usable = el => el?.isConnected && !el.hidden && !el.disabled;
+      const target = usable(op.trigger) ? op.trigger : op.trigger === next && usable(refresh) ? refresh : null;
+      if (target && focused !== target) target.focus({ preventScroll: true });
     }
   }
 
-  function start(kind, selector, trigger) {
+  function start(kind, selector, trigger, networkRecovery = false, restoreNetworkFocus = false) {
     if (expired || !alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
     stopRequest();
-    if (kind === 'directory') clearRows();
+    if (kind === 'directory' && selector === null) clearRows();
     if (navigator.onLine === false) { openFresh(); return; }
-    const op = { kind, selector, ctrl: new AbortController(), timer: null, trigger,
-      restoreFocus: !!trigger && document.activeElement === trigger };
+    const op = { kind, selector, ctrl: new AbortController(), timer: null, trigger, networkRecovery,
+      restoreFocus: !!trigger && (restoreNetworkFocus || document.activeElement === trigger) };
     active = op;
     setBusy(true);
-    if (kind === 'directory') message('正在核对设备目录…', 'Checking the device directory…');
+    if (kind === 'directory' && selector !== null) message(
+      '正在核对下一页，核对完成前暂不可查看设备。',
+      'Checking the next page. Device actions are temporarily unavailable until the check finishes.');
+    else if (kind === 'directory') message('正在核对设备目录…', 'Checking the device directory…');
     else message('正在核对会话服务；尚未连接。', 'Checking the session service. Not connected.');
     op.timer = setTimeout(() => {
       op.ctrl.abort();
-      finish(op, { kind: 'unavailable' });
+      finish(op, { kind: 'timeout' });
     }, 6500);
     return qfPostProduct(kind, selector, op.ctrl.signal).then(result => finish(op, result));
   }
   function startView(id,requestedProof=null,trigger=null){
-    if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||!devices.has(id))return;
+    if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||devices.get(id)?.online!==true)return;
     const moveFocus=trigger&&document.activeElement===trigger;
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
-    active=op;setBusy(true);stopView.hidden=false;stopView.style.display='';
-    if(moveFocus)stopView.focus({preventScroll:true});
+    active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
+    showViewTarget(devices.get(id));
+    if(moveFocus)stopView.focus();
     message('正在核对授权并等待首帧…','Checking authorization and waiting for the first frame…');
-    op.timer=setTimeout(()=>closeView('画面已关闭：查看等待超时。','The view closed: timed out.'),22000);
+    op.timer=setTimeout(()=>{
+      if(op.frame)closeView('本次只读查看已结束。如需继续，请重新选择设备。',
+        'This read-only view ended. Select the device again to continue.');
+      else closeView('等待首帧超时，未显示画面。请检查网络后重新选择设备。',
+        'Waiting for the first frame timed out and no screen was shown. Check your network, then select the device again.');
+    },22000);
     qfReadNativeView(id,op.ctrl.signal,(w,h,rgba,proof)=>{
       if(active!==op||!alive()||document.visibilityState!=='visible'||op.ctrl.signal.aborted)return false;
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -612,7 +763,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(!ctx)return false;
       ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
       if(!op.frame){
-        op.frame=true;op.proof=proof;canvas.hidden=false;
+        op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
         // Only a verified, separately injected control session may mount these handlers.
         if (typeof resolveTouchPort === 'function') {
           const current=()=>active===op&&alive()&&!op.ctrl.signal.aborted&&document.visibilityState==='visible';
@@ -635,11 +786,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     },pageKey,requestedProof).catch(()=> 'unavailable').then(result=>{
       if(active!==op)return;
       if(result==='unauthenticated')expireDirectory('登录状态已失效。画面已关闭。','Sign-in expired. The view is closed.');
+      else if(result==='access-denied')closeView('当前账号不能查看这台设备。请刷新目录重新核对。','This account cannot view this device. Refresh the directory to check again.',{clearDirectory:true});
+      else if(result==='service-unready')closeView('查看服务暂未就绪。没有打开画面，请稍后重新选择该设备。','The viewing service is not ready. No view was opened. Select the device again later.');
       else if(op.frame)closeView('画面已关闭。需要时可重新查看；不会切到旧引擎。','The view is closed. You can reopen it; no legacy fallback.');
-      else closeView('未收到实时首帧，未建立画面。','No live first frame was received.');
+      else closeView('未收到实时首帧。请检查网络后重新选择该设备。','No live first frame was received. Check your network and select the device again.');
     });
   }
-  refresh.addEventListener('click', () => start('directory', null, refresh));
+  refresh.addEventListener('click', () => {
+    if (active?.kind !== 'directory') start('directory', null, refresh);
+  });
   next.addEventListener('click', () => { if (!active && cursor !== null) start('directory', cursor, next); });
   return start('directory', null);
 }
@@ -1252,6 +1407,8 @@ function showAuth(kind, extra) {
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
+      <div class="authlinks"><a href="https://qfremote.top/help/" target="_blank" rel="noopener noreferrer">打开官网帮助</a></div>
+      <p class="hint">如果仍无法登录，可先查看帮助。无需在帮助页填写账号密码。</p>
     </div></div>`;
     $('#qf-recheck-sign-in', root).onclick = () => location.reload();
     return;
@@ -1271,13 +1428,22 @@ let _pendingDeepLink = (() => {
   const name = h.slice(1).split('/')[0];
   return (name && !_DEEP_EXCLUDE[name]) ? h : null;
 })();
-function _takeDeepLink() {
+function _takeDeepLink(firstDevice = false) {
   const h = _pendingDeepLink; _pendingDeepLink = null;
-  if (!h) return '#home';
+  if (!h) return firstDevice ? '#devices' : '#home';
   const name = h.slice(1).split('/')[0];
-  return (Views && typeof Views[name] === 'function') ? h : '#home';
+  return (Views && typeof Views[name] === 'function') ? h : firstDevice ? '#devices' : '#home';
 }
-function _landAfterLogin() { location.hash = _takeDeepLink(); showShell(); }
+function _landAfterLogin(firstDevice = false) {
+  const target = _takeDeepLink(firstDevice);
+  if (firstDevice && target === '#devices') {
+    // This first paint is already explicit in showShell; don't queue a second
+    // hashchange paint that restarts the directory check.
+    try { history.replaceState(history.state, '', target); }
+    catch (_) { location.hash = target; }
+  } else location.hash = target;
+  showShell();
+}
 
 Views.login = function (root, extra) {
   extra = extra || {};
@@ -1286,9 +1452,10 @@ Views.login = function (root, extra) {
     ${extra.notice ? `<div class="note blue">${esc(extra.notice)}</div>` : ''}
     <form id="loginForm">
       <div class="field"><label for="li-user">账号</label><input id="li-user" autocomplete="username" placeholder="请输入账号"></div>
-      <div class="field"><label for="li-pass">密码</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="请输入密码"><p class="ferr" id="li-err" hidden></p></div>
+      <div class="field"><label for="li-pass">密码</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="请输入密码"><p class="ferr" id="li-err" role="alert" hidden></p></div>
       <label class="check-row check-row-m46 fs-13x5"><input type="checkbox" id="li-rem">记住此设备（30 天内免登录）</label>
       <label class="check-row check-row-m014 fs-13x5"><input type="checkbox" id="li-save">记住账号（下次打开自动填充账号，密码每次手动输入）</label>
+      <p id="li-status" class="hint" role="status"></p>
       <button class="btn block task-action--primary" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
@@ -1299,7 +1466,8 @@ Views.login = function (root, extra) {
     <button class="btn block mt-12 task-action--quiet" data-act="go-purchase">购买密钥</button>
     <button class="txtlink" data-act="go-status">查询密钥</button>
     <button class="txtlink" data-act="go-rebind">申诉换绑设备</button>
-    <a class="txtlink auth-feedback" href="https://qfremote.top/#feedback" target="_blank" rel="noopener noreferrer">提交产品反馈</a>
+    <a class="txtlink auth-feedback" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
+    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。</p>
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
@@ -1308,7 +1476,11 @@ Views.login = function (root, extra) {
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;
   $('#li-save', root).checked = !!prefs0.saveCred;
-  if (prefs0.saveCred && savedAccount) $('#li-user', root).value = savedAccount.u || '';
+  const fromRegistration = extra.registrationLoginName;
+  if (typeof fromRegistration === 'string' && /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,32}$/.test(fromRegistration)) {
+    // Fill this login form only. Do not update the saved account or carry a password.
+    $('#li-user', root).value = fromRegistration;
+  } else if (prefs0.saveCred && savedAccount) $('#li-user', root).value = savedAccount.u || '';
   $('#li-user', root).addEventListener('input', () => {
     if (!root.hasAttribute('data-login-limited')) return;
     root.removeAttribute('data-login-limited');
@@ -1319,35 +1491,76 @@ Views.login = function (root, extra) {
     $('#authTools', root).innerHTML = '';
     $('#li-pass', root).value = '';
   });
-  $('#loginForm', root).addEventListener('submit', async (e) => {
+  const form = $('#loginForm', root);
+  const err = $('#li-err', root);
+  let missingField = null;
+  let submitting = false;
+  const clearMissingField = () => {
+    if (!missingField) return;
+    missingField.removeAttribute('aria-invalid');
+    missingField.removeAttribute('aria-errormessage');
+    missingField = null;
+    err.hidden = true;
+  };
+  form.addEventListener('input', ({ target }) => {
+    if (target === missingField) clearMissingField();
+  });
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = $('#li-btn', root); const err = $('#li-err', root); const fz = $('#li-freeze', root);
-    btn.disabled = true; btn.textContent = '登录中…'; err.hidden = true;
-    const uname = $('#li-user', root).value.trim();
-    if (!uname || !$('#li-pass', root).value) { btn.disabled = false; btn.textContent = '登录'; err.textContent = '请输入账号和密码。'; err.hidden = false; return; }
-    root.querySelectorAll('[data-act]').forEach(el => { el.style.pointerEvents = 'none'; el.style.opacity = '.5'; });
-    const remChecked = $('#li-rem', root).checked;
-    const saveChecked = $('#li-save', root).checked;
-    const _entrances = Array.from(root.querySelectorAll('[data-act]'));
-    _entrances.forEach(el => { el.style.pointerEvents = 'none'; el.style.opacity = '.5'; });   // WEB244 7246e0d P0-1 提交期防误点
-    const userInput = $('#li-user', root); userInput.readOnly = true;
-    const _restoreEntrances = () => {
-      userInput.readOnly = false;
-      _entrances.forEach(el => { el.style.pointerEvents = ''; el.style.opacity = ''; });
+    if (submitting) return;
+    const btn = $('#li-btn', root); const fz = $('#li-freeze', root);
+    const nameField = $('#li-user', root), passwordField = $('#li-pass', root);
+    clearMissingField();
+    err.hidden = true;
+    const uname = nameField.value.trim();
+    if (!uname || !passwordField.value) {
+      missingField = !uname ? nameField : passwordField;
+      err.textContent = !uname ? '请输入账号。' : '请输入密码。';
+      err.hidden = false;
+      missingField.setAttribute('aria-invalid', 'true');
+      missingField.setAttribute('aria-errormessage', 'li-err');
+      missingField.focus();
+      return;
+    }
+    const remField = $('#li-rem', root), saveField = $('#li-save', root);
+    const remChecked = remField.checked, saveChecked = saveField.checked;
+    const enteredPassword = passwordField.value;
+    const status = $('#li-status', root);
+    const entrances = Array.from(root.querySelectorAll('[data-act]'));
+    const setPending = (pending) => {
+      submitting = pending;
+      btn.disabled = pending;
+      btn.textContent = pending ? '登录中…' : '登录';
+      nameField.readOnly = passwordField.readOnly = pending;
+      remField.disabled = saveField.disabled = pending;
+      if (status) status.textContent = pending ? '正在验证当前账号，请稍候。' : '';
+      entrances.forEach(el => {
+        el.style.pointerEvents = pending ? 'none' : '';
+        el.style.opacity = pending ? '.5' : '';
+        if (pending) el.setAttribute('aria-disabled', 'true');
+        else el.removeAttribute('aria-disabled');
+      });
     };
+    const submitHadFocus = document.activeElement === btn;
+    setPending(true);
     let r;
-    try { r = await doLogin(uname, $('#li-pass', root).value, remChecked); }
+    try { r = await doLogin(uname, enteredPassword, remChecked); }
     catch (e) { r = { ok: false, msg: '登录未完成，请稍后再试。' }; }
-    finally { _restoreEntrances(); }   // WEB244 7246e0d P0-1 成功/失败/异常一律恢复全部入口
+    finally { setPending(false); }
     if (!root.isConnected || !document.getElementById('loginForm')) { if (r.ok) { location.hash = '#home'; showShell(); } return; }
     if (r.ok) {
       LoginPrefs.save({ rem: remChecked, saveCred: saveChecked });
       if (saveChecked) SavedCred.save(uname); else SavedCred.clear();
     }
-    btn.disabled = false; btn.textContent = '登录';
     if (r.ok) {
       if (BanLock.active() || presentRestricted(S.license)) return;
-      _landAfterLogin();           // UX-05：有明确深链接恢复目标，无则落首页（原 #32 恒首页）
+      // Onboarding hint is page-local and must match the submitted AND verified
+      // account. It only selects a landing page after the existing access gate.
+      const setupAccount = extra.firstDeviceAccount;
+      const firstDevice = QF_VIEW_ON && !S.isAdmin && typeof setupAccount === 'string' &&
+        setupAccount.toLowerCase() === uname.toLowerCase() &&
+        typeof S.user === 'string' && S.user.toLowerCase() === uname.toLowerCase();
+      _landAfterLogin(firstDevice);
       toast('登录成功，欢迎回来。', 'ok');
     } else if (r.frozen && fz) {
       limitDeniedLogin(root);
@@ -1359,7 +1572,7 @@ Views.login = function (root, extra) {
       fz.hidden = false;
       $('#li-appeal', root).onclick = () => { authTool(root, 'appeal', { user: uname }); const tb = $('#authTools', root); if (tb) tb.scrollIntoView({ block: 'nearest' }); };
       const sup = $('#li-fz-support', root);
-      if (sup) sup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support'); };
+      if (sup) sup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support', {trigger: ev.currentTarget}); };
     } else if (r.locked && fz) {
       limitDeniedLogin(root);
       // W1-3：锁定漂移态中性提示（不写封禁/冻结、不露内部原因），给申诉与客服入口。
@@ -1370,7 +1583,7 @@ Views.login = function (root, extra) {
       fz.hidden = false;
       $('#li-lock-appeal', root).onclick = () => { authTool(root, 'appeal', { user: uname }); const tb = $('#authTools', root); if (tb) tb.scrollIntoView({ block: 'nearest' }); };
       const lsup = $('#li-lock-support', root);
-      if (lsup) lsup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support'); };
+      if (lsup) lsup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support', {trigger: ev.currentTarget}); };
     } else if (r.banned && fz) {
       limitDeniedLogin(root);
       // 2026-10-28 热修（封禁误报）：账号被封禁或非 B1 冻结且密码正确时，
@@ -1388,14 +1601,24 @@ Views.login = function (root, extra) {
       fz.hidden = false;
       $('#li-ban-appeal', root).onclick = () => { authTool(root, 'appeal', { user: uname }); const tb = $('#authTools', root); if (tb) tb.scrollIntoView({ block: 'nearest' }); };
       const sup = $('#li-ban-support', root);
-      if (sup) sup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support'); };
-    } else { err.textContent = r.msg; err.hidden = false; }
+      if (sup) sup.onclick = (ev) => { ev.preventDefault(); authTool(root, 'support', {trigger: ev.currentTarget}); };
+    } else {
+      err.textContent = typeof r.msg === 'string' && r.msg.trim() ? r.msg : '登录未完成，请稍后再试。';
+      err.hidden = false;
+      // Disabling the focused submit button can move focus to the page body.
+      // Restore only that lost position; never interrupt a user on another control.
+      if (submitHadFocus && btn.isConnected && document.activeElement === document.body) btn.focus();
+    }
   });
   root.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', (ev) => {
-    if (el.tagName === 'A') ev.preventDefault();
+    if (el.tagName === 'A' || submitting) ev.preventDefault();
+    if (submitting) return;
     const act = el.getAttribute('data-act');
-    if (act === 'go-register') showAuth('register');
-    if (act === 'go-support') authTool(root, 'support');
+    if (act === 'go-register') {
+      showAuth('register');
+      $('#rg-heading', root)?.focus();
+    }
+    if (act === 'go-support') authTool(root, 'support', {trigger: el});
     if (act === 'go-purchase') authTool(root, 'purchase');
     if (act === 'go-status') authTool(root, 'status');
     if (act === 'go-rebind') authTool(root, 'rebind');
@@ -1404,36 +1627,187 @@ Views.login = function (root, extra) {
 /* 登录页四入口的同卡工具区（全状态可达：客服/购买/查询/换绑均不要求先登录） */
 function authTool(root, kind, opts) {
   const box = $('#authTools', root); if (!box) return;
-  if (kind === 'support') { box.innerHTML = ''; Views.support(box, null, 0, { guest: true }); return; }
-  if (kind === 'purchase') { box.innerHTML = ''; Views.purchase(box, null, 0, { guest: true }); return; }
-  if (kind === 'status') {
-    box.innerHTML = `<div class="card mt-16"><h3>查询密钥（账号＋密码核验）</h3>
-      <div class="field"><label>账号</label><input id="sq-user"></div>
-      <div class="field"><label>密码</label><input id="sq-pass" type="password"></div>
-      <button class="btn block" id="sq-btn">查询</button><div class="mt-12" id="sq-out"></div></div>`;
-    $('#sq-btn', box).onclick = async () => {
-      const sqU = $('#sq-user', box).value.trim(), sqP = $('#sq-pass', box).value;
-      const r = await api('/license/api/status/query', { method: 'POST', json: { username: sqU, password: sqP } });
-      if (!box.isConnected || !$('#sq-out', box)) return;
-      $('#sq-out', box).innerHTML = r.json ? `<div class="note ${r.json.ok ? 'blue' : 'err'}">${esc(r.json.ok ? statusSummary(r.json) : (r.json.msg || '查询失败，请核对账号与密码。'))}</div>` : stateBox('暂时无法查询', '服务暂时不可用，请稍后再试。', false);
+  const rebind = $('#rb-form', box);
+  // This slot is shared by the guest tools; do not discard an in-flight receipt.
+  if (rebind && $('#rb-close', rebind)?.disabled) {
+    $('#rb-out', rebind)?.focus();
+    return;
+  }
+  if (kind === 'rebind' && rebind) {
+    const receipt = $('#rb-receipt', rebind);
+    if (receipt && !receipt.hidden) $('#rb-receipt-code', rebind)?.focus();
+    else $('#rb-user', rebind)?.focus();
+    return;
+  }
+  if (kind === 'support') {
+    const existing = $('#supMsgs', box);
+    if (!existing || existing.hasAttribute('data-session-unavailable')) {
+      const draft = existing ? ($('#sup-in', box)?.value || '') : '';
+      Views.support(box, null, 0, { guest: true, guestClose: true });
+      const entry = $('#sup-in', box);
+      if (entry && draft) entry.value = draft;
+    }
+    const close = $('#guest-support-close', box);
+    if (close) close.onclick = () => {
+      if (!close.isConnected || !box.contains(close)) return;
+      box.replaceChildren();
+      const isVisible = el => el?.isConnected && el.getClientRects().length > 0;
+      const trigger = isVisible(opts?.trigger) ? opts.trigger :
+        Array.from(root.querySelectorAll('[data-act="go-support"]')).find(isVisible);
+      if (trigger) trigger.focus();
+      else $('#li-user', root)?.focus();
     };
+    $('[data-support-heading]', box)?.focus();
+    return;
+  }
+  if (kind === 'purchase') {
+    const currentTitle = $('#guest-plan-title', box);
+    if (currentTitle) { currentTitle.focus(); return; }
+    box.innerHTML = `<section class="card mt-16" aria-labelledby="guest-plan-title">
+      <h3 id="guest-plan-title" tabindex="-1">查看可购买套餐</h3>
+      <p class="text-sub">现在只预览套餐，未创建订单。决定购买后，请先登录再操作。</p>
+      <button class="btn sm ghost mb-10" type="button" id="guest-plan-close">关闭套餐预览</button>
+      <div id="guest-plan-list"></div>
+    </section>`;
+    const title = $('#guest-plan-title', box);
+    const close = (target) => {
+      if (!title.isConnected || $('#guest-plan-title', box) !== title) return;
+      box.replaceChildren();
+      $(target, root)?.focus();
+    };
+    $('#guest-plan-close', box).onclick = () => close('[data-act="go-purchase"]');
+    Views.purchase($('#guest-plan-list', box), null, 0, { guest: true, onGuestLogin: () => close('#li-user') });
+    title.focus();
+    return;
+  }
+  if (kind === 'status') {
+    box.innerHTML = `<form id="sq-form" class="card mt-16" aria-labelledby="sq-heading">
+      <h3 id="sq-heading">查询密钥（账号＋密码核验）</h3>
+      <button class="btn sm ghost mb-10" type="button" id="sq-close">关闭密钥查询</button>
+      <div class="field"><label for="sq-user">账号</label><input id="sq-user" autocomplete="username"></div>
+      <div class="field"><label for="sq-pass">密码</label><input id="sq-pass" type="password" autocomplete="current-password"></div>
+      <button class="btn block" id="sq-btn" type="submit">查询</button>
+      <div class="mt-12" id="sq-out" role="status"></div></form>`;
+    const form = $('#sq-form', box), user = $('#sq-user', form), pass = $('#sq-pass', form);
+    const out = $('#sq-out', form), btn = $('#sq-btn', form);
+    const current = () => form.isConnected && $('#sq-form', box) === form;
+    $('#sq-close', form).onclick = () => {
+      if (!current()) return;
+      form.reset();
+      box.replaceChildren();
+      $('[data-act="go-status"]', root)?.focus();
+    };
+    const report = (msg, kind = 'err') => { out.className = 'mt-12 note ' + kind; out.textContent = msg; };
+    user.focus();
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!current() || btn.disabled) return;
+      const sqU = user.value.trim(), sqP = pass.value;
+      if (!sqU || !sqP) {
+        report(!sqU ? '请输入账号。' : '请输入密码。');
+        (!sqU ? user : pass).focus();
+        return;
+      }
+      const beganInForm = form.contains(document.activeElement);
+      btn.disabled = true; user.readOnly = pass.readOnly = true;
+      pass.value = '';
+      report('正在查询…', 'blue');
+      let r;
+      try { r = await api('/license/api/status/query', { method: 'POST', json: { username: sqU, password: sqP } }); }
+      catch (_) { r = null; }
+      if (!current()) return;
+      btn.disabled = false; user.readOnly = pass.readOnly = false;
+      if (r?.status >= 200 && r.status < 300 && r.json?.ok === true) report(statusSummary(r.json), 'blue');
+      else if (!r?.status || r.status >= 500 || !r.json) {
+        report('查询服务暂时不可用。请稍后重新输入密码再查询，账号仍保留在本页。');
+        const focused = document.activeElement;
+        if (beganInForm && (focused === document.body || focused === btn || focused === pass)) {
+          pass.focus();
+        }
+      } else report(r.json.msg || '查询失败，请核对账号与密码。');
+    });
     return;
   }
   if (kind === 'rebind') {
-    box.innerHTML = `<div class="card mt-16"><h3>申诉换绑设备</h3>
-      <p class="text-sub fs-13x5 mb-12">请在<b>新设备</b>上提交：填写账号与密码核验身份，并填写本机设备码。审核通过后，同类槽位的旧设备将被替换，换绑不会被名额已满拦截。</p>
-      <div class="field"><label>账号</label><input id="rb-user"></div>
-      <div class="field"><label>密码</label><input id="rb-pass" type="password"></div>
-      <div class="field"><label>本机设备码</label><input id="rb-dc" placeholder="在新设备的软件端查看"></div>
-      <div class="field"><label>设备类型</label><select id="rb-platform"><option value="pc">电脑</option><option value="mobile">手机</option></select></div>
-      <div class="field"><label>情况说明</label><textarea id="rb-desc" rows="2" placeholder="例如：更换了新电脑"></textarea></div>
-      <button class="btn block" id="rb-btn">提交换绑申诉</button><div class="mt-12" id="rb-out"></div></div>`;
-    $('#rb-btn', box).onclick = async () => {
-      const rbPayload = { username: $('#rb-user', box).value.trim(), password: $('#rb-pass', box).value, desc: $('#rb-desc', box).value, deviceCode: $('#rb-dc', box).value.trim(), platform: $('#rb-platform', box).value, channel: 'web' };
-      const r = await api('/license/api/rebind/submit', { method: 'POST', json: rbPayload });
-      if (!box.isConnected || !$('#rb-out', box)) return;
-      $('#rb-out', box).innerHTML = `<div class="note ${r.json && r.json.ok ? 'ok' : 'err'}">${esc(r.json ? (r.json.msg || (r.json.ok ? '已提交，审核进度可在登录后「我的」中查看。' : '提交失败，请核对信息。')) : '服务暂时不可用，请稍后再试。')}</div>`;
+    box.innerHTML = `<form class="card mt-16" id="rb-form" aria-labelledby="rb-heading"><h3 id="rb-heading">申诉换绑设备</h3>
+      <button type="button" id="rb-close" class="btn sm ghost mb-10" aria-describedby="rb-close-note">关闭换绑申诉</button>
+      <p id="rb-close-note" class="text-sub fs-13x5 mb-12">关闭会清除这次表单内容和页面上的回执编号。</p>
+      <p class="text-sub fs-13x5 mb-12">请填写新设备软件内显示的设备码。账号与密码只用于核验身份，不会登录。提交后需审核，通过后才会替换同类旧设备。</p>
+      <div class="field"><label for="rb-user">账号</label><input id="rb-user" autocomplete="username"></div>
+      <div class="field"><label for="rb-pass">密码</label><input id="rb-pass" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="rb-dc">本机设备码</label><input id="rb-dc" placeholder="在新设备的软件端查看"></div>
+      <div class="field"><label for="rb-platform">设备类型</label><select id="rb-platform"><option value="pc">电脑</option><option value="mobile">手机</option></select></div>
+      <div class="field"><label for="rb-desc">情况说明</label><textarea id="rb-desc" rows="2" maxlength="500" placeholder="例如：更换了新电脑"></textarea></div>
+      <button class="btn block" type="submit" id="rb-btn">提交换绑申诉</button><div class="mt-12" id="rb-out" role="status" tabindex="-1"></div>
+      <div id="rb-receipt" hidden>
+        <div class="field"><label for="rb-receipt-code">申诉编号</label><input id="rb-receipt-code" readonly autocomplete="off"></div>
+        <button type="button" class="btn ghost" id="rb-copy-receipt">复制申诉编号</button>
+        <p class="hint mt-8" id="rb-copy-status" role="status"></p>
+      </div></form>`;
+    const form = $('#rb-form', box), user = $('#rb-user', form), pass = $('#rb-pass', form);
+    const device = $('#rb-dc', form), platform = $('#rb-platform', form), desc = $('#rb-desc', form);
+    const btn = $('#rb-btn', form), out = $('#rb-out', form);
+    const current = () => form.isConnected && $('#rb-form', box) === form;
+    const close = $('#rb-close', form);
+    close.onclick = () => {
+      if (!current() || close.disabled) return;
+      form.reset();
+      box.replaceChildren();
+      $('[data-act="go-rebind"]', root)?.focus();
     };
+    const report = (msg, style = 'err') => { out.className = 'mt-12 note ' + style; out.textContent = msg; };
+    const unknown = '未能确认是否受理。请先查看申诉进度，确认未受理后再提交。';
+    user.focus();
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!current() || btn.disabled) return;
+      const username = user.value.trim(), password = pass.value, deviceCode = device.value.trim();
+      if (!username || !password || !deviceCode) {
+        const target = !username ? user : !password ? pass : device;
+        report(target === user ? '请输入账号。' : target === pass ? '请输入密码。' : '请输入本机设备码。');
+        target.focus();
+        return;
+      }
+      const payload = {username, password, deviceCode, platform: platform.value, desc: desc.value, channel: 'web'};
+      btn.disabled = platform.disabled = close.disabled = true;
+      for (const field of [user, pass, device, desc]) field.readOnly = true;
+      pass.value = '';
+      report('正在提交换绑申诉，请等待回执。', 'blue');
+      let r;
+      try { r = await api('/license/api/rebind/submit', {method:'POST', json: payload}); }
+      catch (_) { r = null; }
+      if (!current()) return;
+      close.disabled = false;
+      if (r?.status === 200 && r.json?.ok === true && typeof r.json.appealId === 'string' && r.json.appealId.trim()) {
+        report('换绑申诉已受理，待审核。请保存下方编号。', 'ok');
+        const receipt = $('#rb-receipt', form), code = $('#rb-receipt-code', form);
+        const copy = $('#rb-copy-receipt', form), feedback = $('#rb-copy-status', form);
+        const receiptId = r.json.appealId.trim();
+        code.value = receiptId;
+        receipt.hidden = false;
+        copy.onclick = async () => {
+          if (!current() || copy.disabled) return;
+          copy.disabled = true;
+          try {
+            await navigator.clipboard.writeText(receiptId);
+            if (current()) feedback.textContent = '已复制申诉编号。';
+          } catch (_) {
+            if (current()) {
+              feedback.textContent = '无法自动复制，已选中编号，请手动复制。';
+              code.focus();
+              code.select();
+            }
+          } finally { if (current()) copy.disabled = false; }
+        };
+        btn.textContent = '已提交';
+        return;
+      }
+      btn.disabled = platform.disabled = false;
+      for (const field of [user, pass, device, desc]) field.readOnly = false;
+      if (r?.status >= 200 && r.status < 500 && r.json?.ok === false && typeof r.json.msg === 'string' && r.json.msg.trim()) report(r.json.msg);
+      else report(unknown);
+    });
+    return;
   }
   if (kind === 'appeal') {
     box.innerHTML = '';
@@ -1490,7 +1864,7 @@ function gateDescription(code, me) {
   return {
     G1: { t: '密钥待激活', b: '请先激活已购买的密钥，再检查网页版资格。' },
     G2: { t: '试用已到期', b: '免费试用' + expiry('trialExpiresMs') + '请购买并激活有效付费密钥，或联系智能客服。' },
-    G4: { t: '网页版尚未开通', b: '试用及免费来源权益不含网页版。请购买并激活有效付费密钥，或联系智能客服。' },
+    G4: { t: '网页版尚未开通', b: '试用及免费权益不含网页版远控。可在客户端用同一账号登录，没有必要重新注册，也不需要等管理员开通试用。要使用网页版，请激活符合条件的付费密钥。' },
     NO_KEY: { t: '尚未取得激活资格', b: '请先购买密钥取得激活资格，或联系智能客服咨询。' },
     G5: { t: '密钥已过期', b: '您的密钥' + expiry('keyExpiresMs') + '您仍可登录本页，仅可续费密钥或联系智能客服。' },
     SIGNED_OUT: { t: '本设备已退出登录', b: '请重新登录，按账号状态继续处理。' },
@@ -1507,6 +1881,7 @@ Views.gate = function (root, extra) {
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1 data-restricted="${code}" data-restricted-generation="${Number(S.sessGen) || 0}">${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
     <div class="note blue" role="status" id="gt-info">${esc(conf.b)}</div>
+    ${code === 'G4' ? '<p class="mt-10"><a class="btn block ghost task-action--outline" href="https://qfremote.top/" target="_blank" rel="noopener noreferrer">打开官网查看客户端下载</a></p>' : ''}
     ${canActivate ? `<div class="field"><label for="gt-key">输入激活密钥</label><input id="gt-key" placeholder="粘贴完整密钥串" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <button type="button" class="btn block" id="gt-claim">激活并检查资格</button>` : ''}
     ${canBuy ? `<button type="button" class="btn block${canActivate ? ' black mt-12' : ''}" id="gt-buy">${code === 'G5' ? '续费密钥' : '购买密钥'}</button>` : ''}
@@ -1558,37 +1933,96 @@ Views.gate = function (root, extra) {
 };
 Views.register = function (root) {
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
-    <h1>注册新账号</h1><p class="psub">注册新账号可获 3 天免费试用，以发放回执为准。网页版远控须真实付费并具备有效授权。</p>
+    <h1 id="rg-heading" tabindex="-1">注册新账号</h1><p class="psub">注册新账号可获 3 天免费试用，以发放回执为准。网页版远控须真实付费并具备有效授权。</p>
     <form id="regForm">
-      <div class="field"><label for="rg-user">账号</label><input id="rg-user" autocomplete="username" placeholder="8 至 32 位字母与数字组合" maxlength="32"><p class="hint">账号注册后不可更改，请谨慎填写。</p></div>
-      <div class="field"><label for="rg-pass">设置密码</label><input id="rg-pass" maxlength="64" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请输入密码"></div>
-      <div class="field"><label for="rg-pass2">确认密码</label><input id="rg-pass2" maxlength="64" autocomplete="new-password" aria-describedby="rg-err" type="password" placeholder="请再次输入密码"></div>
-      <label class="check-row check-row-mb14 fs-13x5"><input type="checkbox" id="rg-agree">我已阅读并同意《用户协议》与《隐私说明》</label>
+      <div class="field"><label for="rg-user">账号</label><input id="rg-user" autocomplete="username" placeholder="8 至 32 位字母与数字组合" aria-describedby="rg-user-hint" maxlength="32"><p id="rg-user-hint" class="hint">至少包含一个字母和一个数字。账号注册后不可更改。</p></div>
+      <div class="field"><label for="rg-pass">设置密码</label><input id="rg-pass" maxlength="64" autocomplete="new-password" aria-describedby="rg-pass-hint" type="password" placeholder="请输入密码"><p id="rg-pass-hint" class="hint">使用 8 至 64 个字符。</p></div>
+      <div class="field"><label for="rg-pass2">确认密码</label><input id="rg-pass2" maxlength="64" autocomplete="new-password" type="password" placeholder="请再次输入密码"></div>
+      <nav class="authlinks" aria-label="注册前阅读（在新标签页打开）">
+        <a href="/terms" target="_blank" rel="noopener noreferrer">用户协议</a>
+        <a href="/privacy" target="_blank" rel="noopener noreferrer">隐私说明</a>
+      </nav>
+      <label class="check-row check-row-mb14 fs-13x5"><input type="checkbox" id="rg-agree">我已阅读并同意上述文件</label>
+      <p id="rg-status" class="hint" role="status"></p>
       <div class="note err" id="rg-err" role="alert" hidden></div>
       <button class="btn block task-action--primary" id="rg-btn" type="submit">注册并开通试用</button>
     </form>
     <div class="authlinks"><span>已有账号？</span><a href="#back" data-act="back">返回登录</a></div>
-    <div class="note warn">同一设备与同一网络地址只能注册一个账号。如提示已注册，请使用原账号登录，或通过申诉处理。</div>
+    <div class="note warn">当前设备已有账号时，请用原账号登录。多人共用网络不等于共用账号；短时间内请求过多时请稍后再试。</div>
   </div></div>`;
-  $('[data-act="back"]', root).onclick = (ev) => { ev.preventDefault(); showAuth('login'); };
-  $('#regForm', root).addEventListener('submit', async (e) => {
+  const form = $('#regForm', root);
+  const err = $('#rg-err', root);
+  const userField = $('#rg-user', root), passField = $('#rg-pass', root);
+  const confirmField = $('#rg-pass2', root), agreeField = $('#rg-agree', root);
+  let submitting = false, departed = false, invalidField = null;
+  const clearLocalError = () => {
+    if (!invalidField) return;
+    invalidField.removeAttribute('aria-invalid');
+    invalidField.removeAttribute('aria-errormessage');
+    invalidField = null;
+    err.hidden = true;
+  };
+  form.addEventListener('input', ({ target }) => {
+    if (target === invalidField || (invalidField === confirmField && target === passField)) clearLocalError();
+  });
+  const live = () => !departed && root.isConnected && $('#regForm', root) === form;
+  $('[data-act="back"]', root).onclick = (ev) => {
+    ev.preventDefault();
+    if (!live()) return;
+    departed = true;
+    if (submitting) showAuth('login', { notice: '注册请求已提交，结果尚未确认。请先尝试登录，不要重复注册。' });
+    else {
+      showAuth('login');
+      $('[data-act="go-register"]', root)?.focus();
+    }
+  };
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const err = $('#rg-err', root); err.hidden = true;
-    const u = $('#rg-user', root).value.trim(), p1 = $('#rg-pass', root).value, p2 = $('#rg-pass2', root).value;
-    const fail = m => { err.textContent = m; err.hidden = false; };
-    if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,32}$/.test(u)) return fail('账号需为 8 至 32 位字母与数字组合。');
-    if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。');
-    if (p1 !== p2) return fail('两次输入的密码不一致。');
-    if (!$('#rg-agree', root).checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。');
-    const btn = $('#rg-btn', root); btn.disabled = true; btn.textContent = '注册中…'; const backLink = $('[data-act="back"]', root); if (backLink) { backLink.style.pointerEvents = 'none'; backLink.style.opacity = '.5'; }
+    if (!live() || submitting) return;
+    clearLocalError(); err.hidden = true;
+    const u = userField.value.trim(), p1 = passField.value, p2 = confirmField.value;
+    const fail = (m, field = null) => {
+      err.textContent = m; err.hidden = false;
+      if (field) {
+        invalidField = field;
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-errormessage', err.id || 'rg-err');
+        field.focus();
+      }
+    };
+    if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,32}$/.test(u)) return fail('账号需为 8 至 32 位字母与数字组合。', userField);
+    if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。', passField);
+    if (p1 !== p2) return fail('两次输入的密码不一致。', confirmField);
+    if (!agreeField.checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。', agreeField);
+    const btn = $('#rg-btn', root);
+    const status = $('#rg-status', root);
+    const setPending = (pending) => {
+      submitting = pending;
+      for (const field of [userField, passField, confirmField]) field.readOnly = pending;
+      agreeField.disabled = pending;
+      btn.disabled = pending;
+      btn.textContent = pending ? '注册中…' : '注册并开通试用';
+      if (status) status.textContent = pending ? '正在提交当前资料，仍可返回登录。' : '';
+    };
+    setPending(true);
     let r;
     try { r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } }); }
-    catch (e) { r = {}; }
-    finally { if (backLink) { backLink.style.pointerEvents = ''; backLink.style.opacity = ''; } }   // WEB244 7246e0d P0-1 注册失败恢复返回入口
-    btn.disabled = false; btn.textContent = '注册并开通试用';
-    if (r.json && r.json.ok === true && r.json.trialActivated === true) { toast('注册成功，已开通 3 天免费试用，请登录。', 'ok'); showAuth('login', { notice: '注册成功，请使用新账号登录。' }); }
-    else if (r.json && (r.json.accountCreated === true || r.json.ok === true)) { btn.disabled = true; fail('账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。'); }
-    else fail((r.json && r.json.msg) || '网络中断，注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
+    catch { r = {}; }
+    finally { if (live()) setPending(false); }
+    if (!live()) return;
+    if (r.status === 429) {
+      return fail('注册请求太频繁，请稍后再试。已填写的信息仍在本页。');
+    }
+    if (r.json && r.json.ok === true && r.json.trialActivated === true) {
+      toast('注册成功，已开通 3 天免费试用，请登录。', 'ok');
+      showAuth('login', { notice: '注册成功，请使用新账号登录。',
+        firstDeviceAccount: r.json.accountCreated === true ? u : null,
+        registrationLoginName: r.json.accountCreated === true ? u : null });
+    }
+    else if (r.json?.accountCreated === true) {
+      showAuth('login', { notice: '账号已创建，试用权益尚未确认。请先登录查看状态，不要重复注册。',
+        registrationLoginName: u });
+    } else fail((!r.json?.ok && r.json?.msg) || '注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
   });
 };
 
@@ -6493,12 +6927,18 @@ Views.support = async function (view, _p, _s, opts) {
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
     <div class="note blue">与智能客服的对话不使用与好友聊天相同的加密方式，内容仅用于客服处理；通用问题可能经第三方 AI 服务（智谱）生成回复，账号状态类问题不外发、只在本系统内查询。涉及账号状态时，客服只查询您本人的状态；办理类事项会先核验账号与密码，只核验、不登录。</div>
-    <div class="card"><h3>智能客服 <span class="tag">官方客服</span></h3>
+    <div class="card"><h3 tabindex="-1" data-support-heading>智能客服 <span class="tag">官方客服</span></h3>
+    ${opts.guestClose ? '<button class="btn sm ghost mb-10" type="button" id="guest-support-close">关闭客服</button>' : ''}
     <div id="supMsgs"><div class="skel sk-h40"></div></div>
     <div class="flex-row mb-10" id="supPicks"></div>
-    <div class="flex-row"><input class="sup-input" id="sup-in" placeholder="请输入您的问题…"><button class="btn" id="sup-send">发送</button><button class="btn ghost" id="sup-human">转人工</button></div>
+    <div class="flex-row"><input class="sup-input" id="sup-in" aria-label="要咨询的问题" placeholder="请输入您的问题…"><button class="btn" id="sup-send">发送</button><button class="btn ghost" id="sup-human">转人工</button></div>
     <p class="text-sub fs-12x5 mt-10">每条答复会标明来源。若自动答复未能解决问题，可点「转人工」。</p></div>`;
   const msgs = $('#supMsgs', view);
+  const supIn = $('#sup-in', view);
+  let composing = false;
+  supIn.addEventListener('compositionstart', () => { composing = true; });
+  supIn.addEventListener('compositionend', () => { composing = false; });
+  supIn.addEventListener('blur', () => { composing = false; });
   const draftOwner = !opts.guest && S.auth === 'in' ? S.user : '';
   const draftGeneration = S.sessGen;
   const draftCurrent = () => draftGeneration === S.sessGen && msgs.isConnected && view.contains(msgs) &&
@@ -6617,11 +7057,11 @@ Views.support = async function (view, _p, _s, opts) {
     addMsg('cs', typeof w === 'string' ? w : (w && w.text) || '您好，我是 QFRemote 智能客服。软件使用、密钥、积分、订单、换绑与申诉问题都可以问我；日常问题也可以聊。', false);
     if (w && w.picks) setPicks(w.picks);
   } else {
-    addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false);
+    msgs.setAttribute('data-session-unavailable', '');
+    addMsg('cs', opts.guest && view.id === 'authTools' ? '客服暂未连接。请稍后再次点击“智能客服”重试，已输入的问题会保留。' : '客服会话建立失败，请稍后重新进入本页。', false);
     $('#sup-send', view).disabled = true;
     $('#sup-human', view).disabled = true;
   }
-  const supIn = $('#sup-in', view);
   const draftKey = draftOwner ? await supportDraftKey(draftOwner) : '';
   if (!draftCurrent()) return;
   const ownsDraft = () => !!draftKey && draftCurrent();
@@ -6652,7 +7092,11 @@ Views.support = async function (view, _p, _s, opts) {
     }
     if (!ok) { supIn.value = raw; rememberDraft(); supIn.focus(); }
   };
-  $('#sup-in', view).addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') $('#sup-send', view).click(); }); // S-052：组合输入（IME）中不发送
+  supIn.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.repeat || composing || e.isComposing || e.keyCode === 229 || e.key !== 'Enter') return;
+    e.preventDefault();
+    $('#sup-send', view).click();
+  });
   $('#sup-human', view).onclick = () => send('转人工');
 };
 
@@ -6769,7 +7213,7 @@ Views.purchase = async function (view, param, _s, opts) {
         <div class="drawerpay" data-drawer="${p.id}" hidden></div>
       </div>`;
     }).join('')}</div>
-    <div class="note blue mt-16">${opts.restricted ? '待支付订单保留 15 分钟。请保留本站订单号，请勿重复付款；提交后等待核对，可重新检查网页版资格或联系智能客服。' : '待支付订单保留 15 分钟，超时自动取消；可在「我的订单」中继续支付或手动取消。付款信息提交成功后，系统将自动核对订单和支付凭证。能够确认到账的订单将自动通过并发放密钥；暂时无法确认的订单会进入人工核对，您可以在“我的订单”中查看最新进度，无需重复提交。确认到账并发放密钥后可在「我的订单」查看并复制密钥，粘贴激活后即可使用。'}</div>`;
+    <div class="note blue mt-16">${opts.restricted ? '待支付订单保留 15 分钟。请保留本站订单号，请勿重复付款；提交后等待核对，可重新检查网页版资格或联系智能客服。' : guest ? '登录后才能创建订单和查看支付进度。仅查看套餐不会产生订单或付款。' : '待支付订单保留 15 分钟，超时自动取消；可在「我的订单」中继续支付或手动取消。付款信息提交成功后，系统将自动核对订单和支付凭证。能够确认到账的订单将自动通过并发放密钥；暂时无法确认的订单会进入人工核对，您可以在“我的订单”中查看最新进度，无需重复提交。确认到账并发放密钥后可在「我的订单」查看并复制密钥，粘贴激活后即可使用。'}</div>`;
   const list = $('#purList', view);
   const alive = () => ownerGen === S.sessGen && list.isConnected && !BanLock.active() &&
     (opts.restricted ? !$('#authRoot').hidden : guest || !$('#shellRoot').hidden);
@@ -6786,6 +7230,13 @@ Views.purchase = async function (view, param, _s, opts) {
       const dr = it.querySelector('[data-drawer]');
       if (dr) dr.hidden = pid !== expanded;
     });
+  }
+  function closeGuestDrawer(planId) {
+    if (!guest || !alive() || expanded !== planId) return;
+    expanded = null;
+    stopTimer();
+    paintHeads();
+    list.querySelector('[data-plan="' + planId + '"]')?.focus();
   }
   function startTimer(planId, deadlineMs) {
     stopTimer();
@@ -6817,7 +7268,17 @@ Views.purchase = async function (view, param, _s, opts) {
     if (guest) {
       dr.innerHTML = `<div class="note warn" style="margin:0">购买前请先登录，登录后订单会绑定到您的账号再付款。没有账号可以先注册（3 天免费试用以发放回执为准）。游客直接扫码付款无法绑定订单，请勿付款。</div>
         <div class="drawerops"><button class="btn" data-act="guest-login">去登录</button><button class="btn grey" data-act="leave">取消</button></div><div data-out></div>`;
-      const gl = dr.querySelector('[data-act="guest-login"]'); if (gl) gl.onclick = () => { if (alive()) { showAuth('login'); $('#li-user').focus(); } };
+      const gl = dr.querySelector('[data-act="guest-login"]'); if (gl) gl.onclick = () => {
+        if (!alive()) return;
+        if (typeof opts.onGuestLogin === 'function') opts.onGuestLogin();
+        else { showAuth('login'); $('#li-user').focus(); }
+      };
+      dr.onkeydown = (event) => {
+        if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeGuestDrawer(planId);
+      };
       bindDrawerOps(planId);
       return;
     }
@@ -6992,6 +7453,7 @@ Views.purchase = async function (view, param, _s, opts) {
         if (!alive()) return;
         if (act === 'orders' && !opts.restricted) { navigate('orders'); return; }
         if (act === 'leave') {
+          if (guest) { closeGuestDrawer(planId); return; }
           expanded = null; stopTimer(); paintHeads();
           const current = byPlan[planId];
           if (!guest && current && current.order && current.order.status === 'pending_pay') {
@@ -7415,7 +7877,9 @@ function downloadApiManual(deviceId = null) {
   const blob = new Blob([API_MANUAL_TEXT, deviceNote], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = deviceId === null ? 'QFRemote-API说明书.md' : 'QFRemote-设备接入说明.md';
+  // Device IDs are already constrained to a short filename-safe alphabet.
+  // Keep the ID visible without including the user-supplied device name.
+  a.download = deviceId === null ? 'QFRemote-API说明书.md' : 'QFRemote-设备接入说明-' + deviceId + '.md';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -7910,7 +8374,7 @@ Views.profile = async function (view, param, seq) {
     </div></div>
     <div class="card"><h3>账号与安全</h3><div id="pfSec">
       ${rowActHtml('moon', '深色模式', '浅色／深色切换，重启后仍保持', `<button class="qf-switch" id="pf-theme-toggle" type="button" role="switch" aria-checked="false" aria-label="深色模式"></button><span id="pf-theme-shell-note" hidden>由桌面端主题控制，请用工具栏切换。</span>`)}
-      ${rowHtml('lock', '更改密码', '网页没有自助改密入口，可联系客服', null, null, 'change-password')}
+      ${rowHtml('lock', '更改密码', QF_VIEW_ON ? '此候选版暂未接入自助服务' : '查看更改密码方式', null, null, 'change-password')}
       ${rowInfoHtml('file', '最近一次登录', recentAccountLoginText(S.stats, S.user) + ' · 本页不提供完整登录历史')}
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
       ${rowHtml('forum', '意见反馈', '提交后进入处理队列', null, null, 'feedback')}
@@ -7918,7 +8382,7 @@ Views.profile = async function (view, param, seq) {
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}
-      ${rowHtml('user', '删除账户', '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
+      ${rowHtml('user', QF_VIEW_ON ? '注销账户' : '删除账户', QF_VIEW_ON ? '此候选版不能发起或取消注销' : '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
     <div class="card" id="pf-qfcore-guide"><h3>远程连接与权限</h3><p class="text-sub">QFCore 候选按设备与会话核对授权。查看、操作与剪贴板权限分开。AI 桥接暂未开放。</p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#qfcore-guide" target="_blank" rel="noopener noreferrer">打开内核指南</a></div>
     <div class="card" id="pf-lea"><h3>本机助手（API 密钥）</h3><div id="pf-lea-body"><div class="skel sk-h40"></div></div></div>`;
@@ -8131,13 +8595,17 @@ Views.profile = async function (view, param, seq) {
      操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
      有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
   const pfSecActions = {
-    'change-password': () => showModal('更改密码', '<p>当前暂无自助改密入口（软件端同样没有）。如需改密，请通过智能客服转人工，核验身份后由站长重置并把新密码发给您；重置后请立即登录确认。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
+    'change-password': () => QF_VIEW_ON
+      ? showModal('更改密码', '<p>自助更改密码尚未接入此候选版，不是等待管理员批准。不要在聊天或工单里发送密码。</p>', [{ label: '知道了', primary: true }])
+      : showModal('更改密码', '<p>网页暂不支持自助改密。忘记密码请走官方账号找回流程，不要在聊天或工单里发送密码。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
     'feedback': () => navigate('forum'),
     'check-update': async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     'logout': () => doLogout(),
-    'delete-account': () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
+    'delete-account': () => QF_VIEW_ON
+      ? showModal('注销账户', '<p>自助注销账户尚未接入此候选版。本页不会提交注销申请或启动 15 天冷静期。不要在聊天或工单里发送密码。</p>', [{ label: '知道了', primary: true }])
+      : showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
   };
   $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });
   /* C1：本机助手（API 密钥）卡。桌面端（window.qfLea 在）显示本机链接

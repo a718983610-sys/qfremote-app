@@ -29,8 +29,14 @@
           <path d="M24 4c6 4 11 6 17 7v10c0 10-6 17-17 23C13 38 7 31 7 21V11c6-1 11-3 17-7Z"/>
           <rect x="17" y="20" width="14" height="11" rx="2"/><path d="M20 20v-3a4 4 0 0 1 8 0v3M24 24v3"/>
         </svg>
-        <p id="status" role="status" aria-live="polite">正在核验账号与设备</p>
+        <p id="status" tabindex="-1" role="status" aria-live="polite">正在核验账号与设备</p>
         <p id="detail">仅显示当前账号已获授权的设备。</p>
+        <p id="view-target" hidden aria-live="polite"></p>
+        <div id="bridge-help" hidden>
+          <p id="bridge-help-note">官网反馈表单暂未开放。可复制下方地址，在浏览器查看官方求助说明。</p>
+          <label for="bridge-help-url">官网帮助地址</label>
+          <input id="bridge-help-url" readonly aria-describedby="bridge-help-note" value="https://qfremote.top/help/#contact">
+        </div>
       </div>
       <ul id="devices" aria-label="已授权的设备"></ul>
       <canvas hidden width="1" height="1" aria-label="远程桌面，只读"></canvas>

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,6 +65,8 @@ void main() {
       final signIn = find.text('重新登录以查看设备');
       expect(retry, findsOneWidget);
       expect(signIn, findsNothing);
+      expect(find.text('连接服务暂时无法核对。未建立连接，请稍后再试。'), findsOneWidget);
+      expect(find.textContaining('Fixture unavailable'), findsNothing);
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(port.requests, hasLength(2));
@@ -81,13 +84,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(retry, findsOneWidget);
       expect(signIn, findsNothing);
+      final invalid = find.text('未能验证连接服务的来源。请确认使用官方版本，再重新核对。');
+      expect(invalid, findsOneWidget);
       await tester.tap(retry);
       await tester.pumpAndSettle();
+      expect(invalid, findsNothing);
       expect(port.requests, hasLength(3));
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      final timeout = find.text('核对连接服务超时。请检查网络后重试。');
+      expect(timeout, findsOneWidget);
+      expect(signIn, findsNothing);
       port.results[2].complete(
+        QfrNativeMarker(origin: kServerOrigin, nonce: port.requests[2].nonce, bytes: bytes),
+      );
+      await tester.pumpAndSettle();
+      expect(timeout, findsOneWidget);
+      expect(signIn, findsNothing);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(port.requests, hasLength(4));
+      port.results[3].completeError(const SocketException('local fixture network'));
+      await tester.pumpAndSettle();
+      expect(find.text('暂时连不上连接服务。请检查网络后重试。'), findsOneWidget);
+      expect(signIn, findsNothing);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(port.requests, hasLength(5));
+      port.results[4].complete(
         QfrNativeMarker(
           origin: kServerOrigin,
-          nonce: port.requests[2].nonce,
+          nonce: port.requests[4].nonce,
           bytes: bytes,
         ),
       );

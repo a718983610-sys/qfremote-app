@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart' show SelectableText;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfremote/main_qfcore.dart' as product;
 
@@ -17,6 +21,315 @@ void main() {
         findsNothing,
       );
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final opened in [false, true]) {
+    testWidgets(
+      'unavailable page offers help without opening on launch (browser=$opened)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 480);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        const bridge = MethodChannel('qfremote/bridge');
+        final calls = <MethodCall>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(bridge, (
+          call,
+        ) async {
+          calls.add(call);
+          return opened;
+        });
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            bridge,
+            null,
+          ),
+        );
+        product.main();
+        await tester.pumpAndSettle();
+        expect(calls, isEmpty);
+        expect(find.text('提交反馈'), findsNothing);
+        final guide = find.text('查看官方反馈说明');
+        expect(guide, findsOneWidget);
+        expect(find.textContaining('官网反馈表单暂未开放'), findsOneWidget);
+        await tester.ensureVisible(guide);
+        await tester.tap(guide);
+        await tester.pumpAndSettle();
+        expect(calls.map((c) => c.method), ['support.openFeedback']);
+        expect(calls.single.arguments, isNull);
+        expect(find.text('远程连接尚未开放'), findsOneWidget);
+        expect(
+          find.textContaining('可手动打开 qfremote.top'),
+          opened ? findsNothing : findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+  testWidgets(
+    'repeated help taps wait for the browser result and retry after failure',
+    (tester) async {
+      const bridge = MethodChannel('qfremote/bridge');
+      final pending = <Completer<bool>>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(bridge, (call) {
+        expect(call.method, 'support.openFeedback');
+        final result = Completer<bool>();
+        pending.add(result);
+        return result.future;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+      product.main();
+      await tester.pumpAndSettle();
+      final guide = find.text('查看官方反馈说明');
+      await tester.tap(guide);
+      await tester.pump();
+      await tester.tap(guide);
+      await tester.pump();
+      final callsWhilePending = pending.length;
+      for (final result in pending) {
+        result.complete(false);
+      }
+      await tester.pumpAndSettle();
+      expect(callsWhilePending, 1);
+      expect(find.textContaining('可手动打开 qfremote.top'), findsOneWidget);
+      await tester.tap(guide);
+      await tester.pump();
+      expect(pending.length, 2);
+      pending.last.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('可手动打开 qfremote.top'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  for (final clipboardAllowed in [false, true]) {
+    testWidgets(
+      'help address survives browser rejection, clipboard=$clipboardAllowed',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 400);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        const support = MethodChannel('qfremote/bridge');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final writes = <Object?>[];
+        messenger.setMockMethodCallHandler(support, (_) async => false);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            writes.add(call.arguments);
+            if (!clipboardAllowed) throw PlatformException(code: 'unavailable');
+          }
+          return null;
+        });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(support, null);
+          messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+        product.main();
+        await tester.pumpAndSettle();
+        const url = 'https://qfremote.top/help/#contact';
+        expect(find.text(url), findsNothing);
+        final guide = find.text('查看官方反馈说明');
+        await tester.ensureVisible(guide);
+        await tester.tap(guide);
+        await tester.pumpAndSettle();
+        expect(find.text(url), findsOneWidget);
+        expect(writes, isEmpty);
+        final copy = find.text('复制帮助地址');
+        await tester.ensureVisible(copy);
+        await tester.tap(copy);
+        await tester.pumpAndSettle();
+        expect(writes, [
+          <String, dynamic>{'text': url},
+        ]);
+        expect(find.text(url), findsOneWidget);
+        expect(
+          find.textContaining(clipboardAllowed ? '已复制帮助地址' : '无法复制，可手动输入'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+  testWidgets(
+    'narrow help recovery offers selectable text and announces a pending copy',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 400);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const support = MethodChannel('qfremote/bridge');
+      final clipboard = Completer<void>();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final writes = <Object?>[];
+      messenger.setMockMethodCallHandler(support, (_) async => false);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          writes.add(call.arguments);
+          await clipboard.future;
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(support, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      product.main();
+      await tester.pumpAndSettle();
+      final help = find.text('查看官方反馈说明');
+      await tester.ensureVisible(help);
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      const url = 'https://qfremote.top/help/#contact';
+      final address = find.byWidgetPredicate(
+        (widget) => widget is SelectableText && widget.data == url,
+      );
+      final manualExists = address.evaluate().isNotEmpty;
+      if (manualExists) {
+        await tester.ensureVisible(address);
+        await tester.longPress(address);
+        await tester.pumpAndSettle();
+        final editor = tester.widget<EditableText>(
+          find.descendant(of: address, matching: find.byType(EditableText)),
+        );
+        expect(editor.readOnly, true);
+        expect(editor.controller.selection.isCollapsed, false);
+        expect(tester.takeException(), isNull);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+      }
+      final copy = find.text('复制帮助地址');
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pump();
+      final status = find.ancestor(
+        of: find.text('正在等待系统确认复制，可手动选择上方地址。'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.liveRegion == true,
+        ),
+      );
+      final announcesPending = status.evaluate().isNotEmpty;
+      clipboard.complete();
+      await tester.pumpAndSettle();
+      expect(
+        manualExists,
+        true,
+        reason: 'browser failure leaves a non-selectable address',
+      );
+      expect(
+        announcesPending,
+        true,
+        reason: 'copy has no live progress while awaiting the system',
+      );
+      expect(writes, [
+        <String, dynamic>{'text': url},
+      ]);
+      expect(find.text('已复制帮助地址。'), findsOneWidget);
+      expect(address, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('lost browser receipt exposes help without a duplicate launch', (
+    tester,
+  ) async {
+    const method = MethodChannel('qfremote/bridge');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final unresolved = Completer<bool>();
+    int launches = 0;
+    messenger.setMockMethodCallHandler(method, (_) {
+      launches++;
+      return launches == 1 ? unresolved.future : Future.value(true);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(method, null));
+    product.main();
+    await tester.pumpAndSettle();
+    final guide = find.text('查看官方反馈说明');
+    await tester.tap(guide);
+    await tester.pump();
+    expect(find.text('正在打开浏览器…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    final hasFallback = find
+        .text('https://qfremote.top/help/#contact')
+        .evaluate()
+        .isNotEmpty;
+    unresolved.complete(true);
+    await tester.pumpAndSettle();
+    expect(
+      hasFallback,
+      true,
+      reason: 'missing fallback after browser receipt timeout',
+    );
+    expect(find.textContaining('未收到浏览器打开确认'), findsOneWidget);
+    expect(launches, 1);
+    await tester.ensureVisible(guide);
+    await tester.tap(guide);
+    await tester.pumpAndSettle();
+    expect(launches, 2);
+    expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'lost clipboard receipt keeps the address and permits a manual retry',
+    (tester) async {
+      const support = MethodChannel('qfremote/bridge');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final unresolved = Completer<void>();
+      int writes = 0;
+      messenger.setMockMethodCallHandler(support, (_) async => false);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          writes++;
+          if (writes == 1) await unresolved.future;
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(support, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      product.main();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看官方反馈说明'));
+      await tester.pumpAndSettle();
+      final copy = find.text('复制帮助地址');
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      final timedOut = find.textContaining('未收到复制确认').evaluate().isNotEmpty;
+      unresolved.complete();
+      await tester.pumpAndSettle();
+      expect(
+        timedOut,
+        true,
+        reason: 'missing guidance after clipboard receipt timeout',
+      );
+      expect(find.textContaining('未收到复制确认'), findsOneWidget);
+      expect(find.text('已复制帮助地址。'), findsNothing);
+      expect(writes, 1);
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(writes, 2);
+      expect(find.text('已复制帮助地址。'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

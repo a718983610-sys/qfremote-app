@@ -12,18 +12,103 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
 
     func testNativeTransportTimeoutGetsDistinctRetryState() {
         XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.timedOut)), .timedOut)
-        XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.notConnectedToInternet)), .unavailable)
+        for code: URLError.Code in [.notConnectedToInternet, .networkConnectionLost] {
+            let state = ProductDirectoryFeedback.afterDirectoryFailure(URLError(code))
+            XCTAssertEqual(state.message, "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。")
+            XCTAssertEqual(state.refreshTitle, "重新核对设备")
+            XCTAssertEqual(state.accessibilityAnnouncement, state.message)
+        }
+        XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.serverCertificateUntrusted)), .unavailable)
         XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(ProductNativeWire.Failure.notAdmitted), .unavailable)
         XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(ProductNativeWire.Failure.malformed), .unavailable)
     }
 
+    func testFailureCopyCannotMislabelInitialViewAsRecovery() {
+        typealias Operation = ProductDirectoryFeedback.Operation
+        XCTAssertEqual(Operation.directory.failureMessage, ProductDirectoryFeedback.timedOut.message)
+        XCTAssertEqual(Operation.initialView.failureMessage, "本次只读查看未完成。请重新核对并选择设备。")
+        XCTAssertEqual(Operation.resumeView.failureMessage, "未能恢复刚才的画面。请重新核对并选择设备。")
+        for operation: Operation in [.initialView, .resumeView] {
+            XCTAssertTrue(operation.failureMessage.contains("重新核对并选择设备"))
+        }
+    }
+
+    func testVerifiedCountAndDirectoryAnnouncements() {
+        XCTAssertEqual(ProductDirectoryFeedback.afterVerifiedDirectory(count: 0), .empty)
+        let listed = ProductDirectoryFeedback.afterVerifiedDirectory(count: 33)
+        XCTAssertEqual(listed.message, "已核对 33 台可查看的电脑。请选择一台。")
+        XCTAssertEqual(listed.accessibilityAnnouncement, listed.message)
+        XCTAssertEqual(ProductDirectoryFeedback.checking.accessibilityAnnouncement, ProductDirectoryFeedback.checking.message)
+        XCTAssertEqual(ProductDirectoryFeedback.timedOut.accessibilityAnnouncement, ProductDirectoryFeedback.timedOut.message)
+        XCTAssertEqual(ProductDirectoryFeedback.empty.accessibilityAnnouncement, ProductDirectoryFeedback.empty.message)
+        XCTAssertNil(ProductDirectoryFeedback.needsRefresh.accessibilityAnnouncement)
+    }
+
+    func testSameNameDeviceRowsKeepDistinctIDsAndReadOnlyAction() {
+        let first = ProductDirectoryFeedback.deviceRow(name: "同名工作电脑", id: "pc-01")
+        let second = ProductDirectoryFeedback.deviceRow(name: "同名工作电脑", id: "pc-02")
+        XCTAssertEqual(first.action, "只读查看 同名工作电脑")
+        XCTAssertEqual(first.identifier, "设备编号：pc-01")
+        XCTAssertEqual(second.identifier, "设备编号：pc-02")
+        XCTAssertEqual(first.accessibilityLabel, "只读查看，同名工作电脑，设备编号：pc-01")
+        XCTAssertNotEqual(first.accessibilityLabel, second.accessibilityLabel)
+        XCTAssertEqual(ProductDirectoryFeedback.sameNameHint, "如果设备同名，请核对名称下方的设备编号。")
+    }
+
+    func testSameNameGuidanceOnlyWhenDisplayedNamesMayBeConfused() {
+        for distinct in [[], ["工作电脑"], ["工作电脑", "家用电脑"], [" ", "\n", "电脑"]] {
+            XCTAssertNil(ProductDirectoryFeedback.sameNameHint(for: distinct))
+        }
+        for similar in [
+            ["同名电脑", "同名电脑"], [" 工作电脑 ", "工作电脑"],
+            ["Office", "OFFICE"], ["ＰＣ 01", "pc 01"],
+        ] {
+            XCTAssertEqual(ProductDirectoryFeedback.sameNameHint(for: similar),
+                           ProductDirectoryFeedback.sameNameHint)
+        }
+    }
+
+    func testEmptyGuidanceIsOnlyForVerifiedEmptyDirectory() {
+        let verifiedEmpty = ProductDirectoryFeedback.afterVerifiedDirectory(count: 0)
+        XCTAssertEqual(verifiedEmpty.refreshTitle, "重新核对设备")
+        XCTAssertTrue(verifiedEmpty.emptyNextStep?.contains("同一账号") == true)
+        XCTAssertTrue(verifiedEmpty.emptyNextStep?.contains("不会绑定设备") == true)
+        for state: ProductDirectoryFeedback in [
+            .needsRefresh, .checking, .unavailable, .timedOut, .networkInterrupted, .available(count: 1)
+        ] {
+            XCTAssertNil(state.emptyNextStep)
+        }
+    }
+
+    func testCancelledCheckStopsProgressAndCanBeExplicitlyRetried() {
+        let state = ProductDirectoryFeedback.checking.endingCheck(.cancelled)
+        XCTAssertEqual(state, .cancelled)
+        XCTAssertEqual(state.accessibilityAnnouncement, "已取消设备核对，可重新核对设备。")
+        XCTAssertEqual(state.refreshTitle, "重新核对设备")
+        XCTAssertNil(state.emptyNextStep)
+    }
+
+    func testInterruptedCheckStopsProgressWithoutReplacingOtherStates() {
+        let state = ProductDirectoryFeedback.checking.endingCheck(.interrupted)
+        XCTAssertEqual(state, .interrupted)
+        XCTAssertEqual(state.accessibilityAnnouncement, "设备核对已中断，请重新核对设备。")
+        XCTAssertEqual(state.refreshTitle, "重新核对设备")
+        XCTAssertNil(state.emptyNextStep)
+        for previous: ProductDirectoryFeedback in [.needsRefresh, .empty, .available(count: 3), .timedOut, .cancelled] {
+            XCTAssertEqual(previous.endingCheck(.interrupted), previous)
+            XCTAssertEqual(previous.endingCheck(.cancelled), previous)
+        }
+    }
+
     func testCheckingEmptyAndReadyAreNotFrameRecovery() {
-        let states: [ProductDirectoryFeedback] = [.needsRefresh, .checking, .empty, .available]
+        let states: [ProductDirectoryFeedback] = [.needsRefresh, .checking, .empty, .available(count: 1)]
         XCTAssertEqual(states.map(\.message), [
             "先刷新已验证设备，再选一台查看。", "正在核对可查看设备…",
-            "没有已验证、可查看的电脑。", "选择一台电脑查看。"
+            "没有已验证、可查看的电脑。", "已核对 1 台可查看的电脑。请选择一台。"
         ])
-        XCTAssertTrue(states.allSatisfy { $0.refreshTitle == "刷新已验证设备" })
+        XCTAssertEqual(states.map(\.refreshTitle), [
+            "刷新已验证设备", "刷新已验证设备", "重新核对设备", "刷新已验证设备"
+        ])
         XCTAssertTrue(states.allSatisfy { !$0.message.contains("恢复画面") })
     }
 }

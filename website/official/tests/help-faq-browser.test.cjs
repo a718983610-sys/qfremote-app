@@ -11,7 +11,7 @@ const publicRoot=path.resolve(__dirname,'..');
 test('official help search and shortcuts',async t=>{
   const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
-    const relative=url.pathname==='/help/'?'help/index.html':url.pathname.slice(1);
+    const relative=(url.pathname.endsWith('/')?url.pathname+'index.html':url.pathname).slice(1);
     const filename=path.resolve(publicRoot,relative);
     if(!filename.startsWith(publicRoot+path.sep)){res.writeHead(404).end();return;}
     try{
@@ -30,11 +30,77 @@ test('official help search and shortcuts',async t=>{
       try{await page.goto(entry);await fn(page);}
       finally{await page.close();}
     });
+    for(const [topic,phrase,link,destination] of [
+      ['install','被控电脑需要安装什么','返回下载中心 · 安装与校验','/download/#install-steps'],
+      ['expiry','试用结束：查看购买步骤','试用结束：查看购买步骤','/pricing/#pricing-purchase']
+    ])await each('Back from '+topic+' link restores FAQ filtered results',async p=>{
+      await p.setViewportSize({width:320,height:650});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const input=p.locator('#faq-search');
+      await input.fill(phrase);
+      await input.press('Enter');
+      await p.keyboard.press('Enter');
+      const list=p.locator('#faq-list details:visible');
+      assert.deepEqual(await list.evaluateAll(items=>items.map(x=>x.id)),[topic]);
+      await p.locator('#'+topic).getByRole('link',{name:link,exact:true}).press('Enter');
+      await p.waitForURL('**'+destination);
+      assert.equal(await p.locator('main h1').isVisible(),true);
+      await p.goBack({waitUntil:'load'});
+      await p.waitForURL('**/help/');
+      assert.equal(await input.inputValue(),phrase);
+      assert.deepEqual(await list.evaluateAll(items=>items.map(x=>x.id)),[topic]);
+      assert.match(await p.locator('#faq-feedback').textContent(),/找到 1 条/);
+      await input.press('Enter');
+      assert.equal(await p.evaluate(()=>document.activeElement.closest('details').id),topic);
+      if(process.env.FAQ_BACK_SHOT&&topic==='install')
+        await p.screenshot({path:process.env.FAQ_BACK_SHOT});
+      await p.locator('#faq-clear').press('Enter');
+      assert.equal(await input.inputValue(),'');
+      assert.equal(await list.count(),8);
+    });
+    await each('generic installation FAQ offers separate platform answers and keeps keyboard focus through a hidden result',async p=>{
+      await p.setViewportSize({width:320,height:650});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const search=p.locator('#faq-search');
+      await search.fill('被控电脑需要安装什么');
+      assert.deepEqual(await p.locator('#faq-list details:visible').evaluateAll(rows=>rows.map(el=>el.id)),['install']);
+      await search.press('Enter');
+      await p.keyboard.press('Enter');
+      const nav=p.getByRole('navigation',{name:'按平台排查安装问题'});
+      for(const name of ['Windows 安装帮助','Android 安装帮助','Apple 安装与续签帮助']){
+        const shortcut=nav.getByRole('link',{name,exact:true});
+        assert.equal(await shortcut.count(),1);
+        assert.ok((await shortcut.boundingBox()).height>=44);
+      }
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320);
+      if(process.env.QF_PLATFORM_FAQ_SHOT)await nav.screenshot({path:process.env.QF_PLATFORM_FAQ_SHOT});
+      await nav.getByRole('link',{name:'Android 安装帮助',exact:true}).press('Enter');
+      await p.waitForURL('**/help/#android-install-answer');
+      await p.waitForFunction(()=>document.activeElement.id==='android-install-answer');
+      assert.equal(await search.inputValue(),'');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.getByRole('link',{name:'返回 Android 安装指引'}).evaluate(el=>el===document.activeElement),true);
+      await nav.getByRole('link',{name:'Apple 安装与续签帮助',exact:true}).press('Enter');
+      await p.waitForFunction(()=>document.activeElement.id==='apple-install-answer');
+      assert.equal(new URL(p.url()).hash,'#apple-install-answer');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.getByRole('link',{name:'返回 Apple 安装与续签指引'}).evaluate(el=>el===document.activeElement),true);
+    });
+    await t.test('platform answer shortcuts remain usable without scripts',async()=>{
+      const p=await browser.newPage({viewport:{width:320,height:620},javaScriptEnabled:false});
+      try{
+        await p.goto(entry);
+        await p.locator('#install summary').press('Enter');
+        await p.getByRole('link',{name:'Android 安装帮助',exact:true}).press('Enter',{timeout:900});
+        await p.waitForURL('**/help/#android-install-answer');
+        assert.equal(await p.locator('#android-install-answer').isVisible(),true);
+      }finally{await p.close();}
+    });
     await each('搜索有明确名称，分词可跨标题与正文，状态区给出实际条数',async p=>{
       const search=p.getByRole('searchbox',{name:'搜索常见问题'});
       await search.fill('  SHA-256　安装包  ',{timeout:2000});
-      assert.deepEqual(await p.locator('#faq-list details:visible').evaluateAll(ns=>ns.map(n=>n.id)),['checksum']);
-      assert.equal(await p.locator('#faq-feedback').textContent(),'找到 1 条相关问题。');
+      assert.deepEqual(await p.locator('#faq-list details:visible').evaluateAll(ns=>ns.map(n=>n.id)),['install','mobile','checksum']);
+      assert.equal(await p.locator('#faq-feedback').textContent(),'找到 3 条相关问题。');
       assert.equal(await p.locator('#faq-feedback').getAttribute('role'),'status');
       const distance=await p.evaluate(()=>{
         const status=document.getElementById('faq-feedback').getBoundingClientRect();
@@ -52,6 +118,31 @@ test('official help search and shortcuts',async t=>{
       assert.equal(await p.locator('#faq-list details:visible').count(),8);
       assert.equal(await p.locator('#no-results').isVisible(),false);
       assert.equal(await p.evaluate(()=>document.activeElement.id),'faq-search');
+    });
+    await each('zero results lets ordinary users edit their existing query from the recovery area without navigating',async p=>{
+      await p.setViewportSize({width:195,height:620});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const input=p.locator('#faq-search');
+      const terms='未收录的使用问题';
+      await input.fill(terms);
+      const actions=p.locator('#no-results');
+      const edit=actions.getByRole('button',{name:'返回修改关键词'});
+      assert.equal(await edit.count(),1);
+      assert.ok((await edit.boundingBox()).height>=44);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),195);
+      const before=p.url();
+      if(process.env.QF_FAQ_EDIT_SHOT)await actions.screenshot({path:process.env.QF_FAQ_EDIT_SHOT});
+      await actions.getByRole('link',{name:'查看求助与反馈方式'}).focus();
+      await p.keyboard.press('Tab');
+      assert.equal(await edit.evaluate(el=>el===document.activeElement),true);
+      await p.keyboard.press('Enter');
+      assert.equal(await input.evaluate(input=>input===document.activeElement),true);
+      assert.equal(await input.inputValue(),terms);
+      assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[0,terms.length]);
+      assert.equal(p.url(),before);
+      await p.keyboard.type('连接中断');
+      assert.deepEqual(await p.locator('#faq-list details:visible').evaluateAll(xs=>xs.map(x=>x.id)),['connection']);
+      assert.equal(await edit.isVisible(),false);
     });
     await each('中文输入法尚未选字时保留已有结果，提交后才过滤',async p=>{
       const search=p.locator('#faq-search');
@@ -82,6 +173,135 @@ test('official help search and shortcuts',async t=>{
       assert.equal(await p.locator('#faq-search').inputValue(),'');
       assert.equal(await p.locator('#faq-list details:visible').count(),8);
       assert.equal(await p.locator('#faq-feedback').textContent(),'已显示全部 8 条问题。');
+    });
+    for(const width of [195,320,1280]) await each(width+'px 零结果时键盘到达反馈说明并保留查询',async p=>{
+      await p.setViewportSize({width,height:720});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      await search.fill('访客无法找到的测试词');
+      const next=p.locator('#no-results').getByRole('link',{name:'查看求助与反馈方式'});
+      assert.equal(await next.count(),1,'零结果只说联系官方，没有可操作的去向');
+      await search.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'faq-clear');
+      await p.keyboard.press('Tab');
+      assert.equal(await next.evaluate(e=>document.activeElement===e),true);
+      assert.ok((await next.boundingBox()).height>=44);
+      assert.ok((await search.boundingBox()).width>=44);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+      if(width===320&&process.env.EVIDENCE_DIR)await p.locator('#faq').screenshot({path:process.env.EVIDENCE_DIR+'/help-empty-320.png'});
+      await p.keyboard.press('Enter');
+      await p.waitForURL('**/#contact');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'contact');
+      assert.match(await p.locator('#contact').textContent(),/反馈表单暂未开放/);
+      assert.equal(await search.inputValue(),'访客无法找到的测试词');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'进入论坛');
+      await search.fill('连接中断');
+      assert.equal(await next.isVisible(),false);
+    });
+    await each('键盘 Enter 从筛选框进入首条结果，不打开答案或改历史',async p=>{
+      await p.setViewportSize({width:320,height:620});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const feedback=p.locator('#faq-feedback');
+      await search.fill('连接中断');
+      assert.match(await feedback.textContent(),/1 条/);
+      const prior=await p.evaluate(()=>[location.hash,history.length]);
+      await search.press('Enter');
+      assert.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'connection','Enter 没有将焦点带到匹配结果');
+      assert.equal(await p.locator('#connection').getAttribute('open'),null);
+      assert.deepEqual(await p.evaluate(()=>[location.hash,history.length]),prior);
+      if(process.env.EVIDENCE_DIR)await p.locator('#faq').screenshot({path:process.env.EVIDENCE_DIR+'/faq-first-result-320.png'});
+      await p.keyboard.press('Enter');
+      assert.equal(await p.locator('#connection').getAttribute('open'),'');
+      assert.equal(await search.inputValue(),'连接中断');
+    });
+    await each('空搜索、无结果及中文选字时 Enter 不跳走',async p=>{
+      const search=p.locator('#faq-search');
+      await search.press('Enter');
+      assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+      await search.fill('白名单不存在的搜索词');
+      await search.press('Enter');
+      assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await p.locator('#no-results').isVisible(),true);
+      await search.fill('连接中断');
+      await search.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true})));
+      await search.press('Enter');
+      assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+      await search.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true})));
+      await search.press('Enter');
+      assert.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'connection');
+    });
+    for(const width of [195,320,1280]) await each(width+'px 从反馈说明回到常见问题并保留查询',async p=>{
+      await p.setViewportSize({width,height:720});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      await search.fill('访客无法找到的测试词');
+      const toContact=p.locator('#no-results a');
+      await toContact.press('Enter');
+      await p.waitForURL('**/#contact');
+      const back=p.locator('#contact').getByRole('link',{name:'返回常见问题'});
+      assert.equal(await back.count(),1,'反馈说明缺少返回常见问题的入口');
+      const bounds=await back.boundingBox();
+      assert.ok(bounds&&bounds.height>=44);
+      if(width===320&&process.env.QF_RETURN_SCREENSHOT) {
+        await p.setViewportSize({width:320,height:850});
+        await back.focus();
+        await p.locator('#contact').evaluate(e=>e.scrollIntoView({block:'start'}));
+        await p.screenshot({path:process.env.QF_RETURN_SCREENSHOT});
+      }
+      await back.press('Enter');
+      await p.waitForURL('**/#faq');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'faq');
+      assert.equal(await search.inputValue(),'访客无法找到的测试词');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'faq-search');
+      await search.fill('连接中断');
+      assert.equal(await p.locator('#no-results').isVisible(),false);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    });
+    await each('when public feedback is closed an account appeal has a separate keyboard route, no forum visit',async p=>{
+      await p.setViewportSize({width:195,height:720});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const search=p.locator('#faq-search');
+      await search.fill('未收录的账号问题');
+      await p.locator('#no-results a').press('Enter');
+      await p.waitForURL('**/#contact');
+      const support=p.locator('#contact');
+      assert.match(await support.innerText(),/反馈表单暂未开放/);
+      assert.equal(await support.locator('form, input, a[href^="mailto:"]').count(),0);
+      const separate=support.getByRole('link',{name:'查看账号受限与申诉路径',exact:true});
+      assert.equal(await separate.count(),1);
+      assert.ok((await separate.boundingBox()).height>=44);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),195);
+      if(process.env.QF_APPEAL_SHOT)await separate.locator('..').screenshot({path:process.env.QF_APPEAL_SHOT});
+      await separate.press('Enter');
+      await p.waitForURL('**/#account-appeal-steps');
+      await p.waitForFunction(()=>document.activeElement.id==='account-appeal-steps');
+      const answer=p.locator('#account-appeal-steps');
+      assert.match(await answer.innerText(),/查询密钥.*申诉进度/);
+      assert.equal(await search.inputValue(),'');
+    });
+    await t.test('account appeal help lives on the public site and opens with scripts disabled',async()=>{
+      const p=await browser.newPage({javaScriptEnabled:false,viewport:{width:320,height:700}});
+      try{
+        await p.goto(entry+'#contact');
+        await p.getByRole('link',{name:'查看账号受限与申诉路径',exact:true}).press('Enter',{timeout:1000});
+        await p.waitForURL('**/#account-appeal-steps');
+        assert.equal(await p.locator('#account-appeal-steps').isVisible(),true);
+      }finally{await p.close();}
+    });
+    await t.test('JS 关闭时反馈说明也可返回并继续键盘浏览',async()=>{
+      const p=await browser.newPage({javaScriptEnabled:false,viewport:{width:320,height:720}});
+      try{
+        await p.goto(entry+'#contact');
+        const back=p.locator('#contact').getByRole('link',{name:'返回常见问题'});
+        assert.equal(await back.count(),1,'无 JS 时也要有原生返回链接');
+        await back.press('Enter');
+        await p.waitForURL('**/#faq');
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'faq');
+        await p.keyboard.press('Tab');
+        assert.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'install');
+      }finally{await p.close();}
     });
     await t.test('JS 关闭仍能浏览所有原生问答且不展示无效搜索',async()=>{
       const page=await browser.newPage({javaScriptEnabled:false});

@@ -33,7 +33,9 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
     try {
       const r=load(account);
       if(!r)return {status:'none'};
-      return {status:r.status==='executing'?'uncertain':r.status,requestedAt:r.requestedAt,executeAfter:r.executeAfter};
+      const visible=r.status==='executing'?'uncertain':
+        r.status==='pending'&&r.done.length>0?'cleanup_pending':r.status;
+      return {status:visible,requestedAt:r.requestedAt,executeAfter:r.executeAfter};
     } catch {return {status:'blocked'};}
   }
   async function request(input) {
@@ -58,10 +60,10 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
   function onVerifiedLogin(account,subject) {
     try {
       const r=load(account);
-      if(!r||r.subject!==subject)return {status:'no_match'};
+      if(!r||r.subject!==subject||r.status==='cancelled')return {status:'no_match'};
+      if(r.status==='executing'||r.status==='executed'||r.done.length>0)return {status:'too_late'};
       const t=stamp();
-      if(r.status==='executing'||r.status==='executed'||t>=r.executeAfter)return {status:'too_late'};
-      if(r.status!=='pending')return {status:'no_match'};
+      if(t>=r.executeAfter)return {status:'too_late'};
       persist(account,r,{...r,status:'cancelled',cancelledAt:t});
       return {status:'cancelled'};
     } catch {return {status:'blocked'};}

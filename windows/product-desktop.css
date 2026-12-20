@@ -26,11 +26,12 @@ li button:enabled:hover,#stop:hover { background:var(--text-2); }
 #panel[data-kind="list"] #status { font-size:15px; }
 li { padding:18px 24px; border-top:1px solid var(--line); }
 li strong { font-size:16px; font-weight:600; }
-.device { flex:1 1 200px; min-width:0; }
+.device { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
 li svg { color:var(--text-2); flex:none; }
-li code { font-size:13px; font-family:var(--font-mono); }
+li code { overflow-wrap:anywhere; font-size:13px; font-family:var(--font-mono); }
 .dot { display:inline-block; width:7px; height:7px; border-radius:100%; background:var(--text-3); margin-right:7px; }
 .available .dot { background:var(--success); }
+.state.busy .dot { background:var(--warning); }
 .state { margin-inline-end:16px; color:var(--text-2); }
 canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh; margin:0 auto 18px; }
 .foot { font-size:13px; margin-top:16px; }
@@ -41,3 +42,20 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
   #panel[data-kind] .intro { padding:16px; }
   .state { margin-inline-end:0; }
 }
+
+/* At the minimum window width, keep the action below the entire identifier. */
+@media(max-width:480px) {
+  #devices>li { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; }
+  #devices>li>.state { justify-self:start; }
+  #devices>li>button { width:100%; min-width:0; margin:0; white-space:normal; overflow-wrap:anywhere; }
+  #devices .device code { display:inline-block; max-inline-size:100%; overflow-wrap:anywhere; }
+}
+
+#view-target { margin-top:8px; color:var(--text-1); font-weight:600; overflow-wrap:anywhere; }
+
+#bridge-help { max-width:360px; margin:18px auto 0; text-align:left; color:var(--text-2); }
+#bridge-help label { display:block; margin-top:10px; color:var(--text-1); font-weight:500; }
+#bridge-help input { display:block; width:100%; min-width:0; min-height:44px; margin-top:4px; padding:8px 10px;
+  border:1px solid var(--line-strong); border-radius:8px; background:var(--bg1); color:var(--text-1);
+  font:inherit; user-select:text; -webkit-user-select:text; }
+#bridge-help input:focus-visible { outline:2px solid var(--text-1); outline-offset:2px; }

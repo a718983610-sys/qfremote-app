@@ -72,7 +72,7 @@ struct AccountPanel: View {
                     webDestination = destination
                 }
             }
-            Text("这些操作在 QFRemote 官方网页完成。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
+            Text("入口会打开 QFRemote 官方网页。官网反馈表单暂未开放，可先查看求助说明。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
                 .font(.footnote)
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
         }

@@ -3,3 +3,13 @@
 .download-product .copy-btn[aria-disabled="true"]{cursor:wait;color:var(--muted)}
 .download-product .sha-value{user-select:text}
 .download-product .checksum-receipt:not(:empty){margin:8px 0 0}
+
+#apple-install-guide:focus-visible{outline:2px solid var(--fg);outline-offset:4px;border-radius:4px}
+
+#install-steps [data-panel][role="region"]:focus-visible{outline:2px solid var(--fg);outline-offset:-4px}
+
+/* The steps still identify their platform when the tab strip does not load. */
+#install-steps .install-platform-title{grid-column:1/-1;margin:0;font-size:clamp(18px,2vw,23px);line-height:1.35;overflow-wrap:anywhere}
+#install-steps [role="region"] + [role="region"]{border-top:1px solid var(--line)}
+#install-steps .guide-steps h4{margin:10px 0 8px;font-size:clamp(19px,2vw,21px)}
+#install-steps .install-check-link{display:inline-flex;min-height:44px;align-items:center;margin-top:4px;max-width:100%;overflow-wrap:anywhere}

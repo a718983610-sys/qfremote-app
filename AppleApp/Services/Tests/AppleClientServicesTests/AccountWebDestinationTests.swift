@@ -17,8 +17,12 @@ final class AccountWebDestinationTests: XCTestCase {
         }
     }
 
+    func testFeedbackDoesNotPromiseAnOnlineSubmission() {
+        XCTAssertEqual(AccountWebDestination.feedback.title, "查看求助与反馈说明")
+    }
+
     func testEachActionLandsOnItsOwnEntry() {
-        XCTAssertEqual(AccountWebDestination.feedback.url?.absoluteString, "https://qfremote.top/#feedback")
+        XCTAssertEqual(AccountWebDestination.feedback.url?.absoluteString, "https://qfremote.top/help/#contact")
         XCTAssertEqual(AccountWebDestination.register.url?.absoluteString, "https://app.qfremote.top/register")
         XCTAssertEqual(AccountWebDestination.purchase.url?.absoluteString, "https://app.qfremote.top/#purchase")
         XCTAssertEqual(AccountWebDestination.recovery.url?.absoluteString, "https://app.qfremote.top/appeal")
