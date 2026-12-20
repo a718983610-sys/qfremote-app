@@ -60,6 +60,23 @@ test('ordinary visitors can find the right update path for all four platforms',a
       assert.ok(await p.locator('#apple-install-guide').isVisible());
       assert.match(await p.locator('#apple').innerText(),/尚未开放下载/);
       assert.equal(await p.locator('#apple a[href*=".ipa"]').count(),0);
+      await p.goto(origin+'/download/#upgrade');
+      await guide.getByRole('link',{name:'卸载或重装前先核对',exact:true}).press('Enter',{timeout:1200});
+      await p.waitForURL(origin+'/download/#before-uninstall');
+      const removal=p.locator('#before-uninstall');
+      assert.ok(await removal.isVisible());
+      assert.match(await removal.innerText(),/不是注销账户.*不等于已撤销/s);
+      for(const [platform,pattern,hash] of [
+        ['windows',/已安装的应用.*不要手动删/s,'#upgrade-windows'],
+        ['android',/卸载可能清除本机应用数据.*无法覆盖安装/s,'#upgrade-android'],
+        ['apple',/旧测试包.*不要把卸载当成续签/s,'#upgrade-apple'],
+        ['web',/无需卸载.*先不清除浏览器数据/s,'#upgrade-web'],
+      ]){
+        const hint=removal.locator('#before-uninstall-'+platform);
+        assert.match(await hint.innerText(),pattern);
+        assert.equal(await hint.getByRole('link').getAttribute('href'),hash);
+      }
+      assert.equal(await removal.locator('form,a[href*="/dl/"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await p.goto(origin+'/help/');

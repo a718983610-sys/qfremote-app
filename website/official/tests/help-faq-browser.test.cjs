@@ -87,6 +87,16 @@ test('official help search and shortcuts',async t=>{
         assert.equal(await input.inputValue(),term);
         assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
+      await input.fill('卸载 残留');
+      const guide=hits.getByRole('link',{name:'卸载或重装前先核对',exact:true});
+      await input.press('Enter');
+      assert.ok(await guide.evaluate(el=>el===document.activeElement));
+      assert.equal(await guide.getAttribute('href'),'/download/#before-uninstall');
+      await p.keyboard.press('Enter');
+      await p.waitForURL('**/download/#before-uninstall');
+      assert.ok(await p.locator('#before-uninstall').isVisible());
+      await p.goBack({waitUntil:'load'});
+      await p.waitForURL('**/help/**');
       await input.fill('无匹配的测试文字');
       assert.equal(await hits.isVisible(),false);
       assert.equal(await p.locator('#no-results').isVisible(),true);
