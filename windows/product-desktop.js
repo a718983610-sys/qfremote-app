@@ -464,6 +464,18 @@
   pageJump?.addEventListener('click',()=>{if (!pageJump.hidden && !next.hidden && !next.disabled) next.focus();});
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
+  const installedCheck=byId('installed-version-check'), installedStatus=byId('installed-version-status');
+  installedCheck?.addEventListener('click',async()=>{
+    if (!installedStatus || installedCheck.getAttribute('aria-disabled')==='true') return;
+    installedCheck.setAttribute('aria-disabled','true');
+    installedStatus.textContent='正在读取本机安装版本…';
+    let version=null;
+    try { version=await bridge?.installedVersion?.(); }catch{}
+    const known=typeof version==='string' && version===version.trim() &&
+      /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[A-Za-z0-9.-]{1,36})?(?:\+[A-Za-z0-9.-]{1,36})?$/.test(version);
+    installedStatus.textContent='本机安装版本：'+(known?version:'未读取')+'。';
+    installedCheck.removeAttribute('aria-disabled');
+  });
   if (!api) {blocked();return;}
   let offlineRestoreFocus=false, nativeRestoreFocus=false;
   try {

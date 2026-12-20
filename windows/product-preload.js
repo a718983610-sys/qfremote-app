@@ -6,6 +6,7 @@ const valid = k=>typeof k==='string' && /^[a-f0-9]{32}$/.test(k);
 const refused = ()=>Promise.resolve({state:'unavailable'});
 contextBridge.exposeInMainWorld('qfrProduct',Object.freeze({
   list:()=>ipcRenderer.invoke('qfr-product-list'),
+  installedVersion:()=>ipcRenderer.invoke('qfr-product-installed-version').catch(()=>null),
   next:()=>ipcRenderer.invoke('qfr-product-next'),
   view:k=>valid(k)?ipcRenderer.invoke('qfr-product-view',k):refused(),
   pull:k=>valid(k)?ipcRenderer.invoke('qfr-product-pull',k):refused(),

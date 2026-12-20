@@ -261,7 +261,7 @@ test('no adapter in the real launch path stays unavailable; no general IPC, requ
   const e=fakeApp();await start(e,null);
   t.after(()=>e.win.destroy());
   const calls=Array.from(e.handlers.keys()).sort();
-  assert.deepEqual(calls,['list','next','pull','resume','stop','view'].map(x=>'qfr-product-'+x));
+  assert.deepEqual(calls,['installed-version','list','next','pull','resume','stop','view'].map(x=>'qfr-product-'+x));
   for (const name of ['list','next','resume'])assert.equal((await e.call(name)).state,'unavailable');
   assert.equal((await e.call('view','0'.repeat(32))).state,'unavailable');
   let exports;const seen=[];
@@ -269,11 +269,31 @@ test('no adapter in the real launch path stays unavailable; no general IPC, requ
     assert.equal(name,'electron');
     return {contextBridge:{exposeInMainWorld(n,o){assert.equal(n,'qfrProduct');exports=o;}},ipcRenderer:{invoke(...args){seen.push(args);return Promise.reject(Error('unavailable'));}}};
   });
-  assert.deepEqual(Object.keys(exports).sort(),['list','next','onReset','pull','resume','stop','touch','view']);
+  assert.deepEqual(Object.keys(exports).sort(),['installedVersion','list','next','onReset','pull','resume','stop','touch','view']);
   assert.equal((await exports.touch('arbitrary')).state,'unavailable');
   assert.equal(seen.length,0);
   assert.equal((await exports.touch('availability')).state,'unavailable');
   assert.deepEqual(seen,[['qfr-product-touch','availability',{}]]);
+});
+test('installed version uses Electron app metadata through the dedicated read-only preload method',async t=>{
+  const e=fakeApp();
+  e.app.getVersion=()=> '3.8.1-preview.2';
+  await start(e,null);
+  t.after(()=>e.win.destroy());
+  let exports;
+  const seen=[];
+  new Function('require',read('product-preload.js'))(()=>({
+    contextBridge:{exposeInMainWorld(_name,methods){exports=methods;}},
+    ipcRenderer:{invoke(name,...args){
+      seen.push([name,...args]);
+      return Promise.resolve(e.call('installed-version',...args));
+    }},
+  }));
+  assert.equal(await exports.installedVersion(),'3.8.1-preview.2');
+  assert.deepEqual(seen,[['qfr-product-installed-version']]);
+  e.app.getVersion=()=>null;
+  assert.equal(await exports.installedVersion(),null);
+  assert.equal(e.exit,undefined);
 });
 test('minimize clears active canvas and interrupt, resume only on restore; later screen lock drops scoped selection',async t=>{
   const e=fakeApp(), a=mockClient();await mount(e,a);

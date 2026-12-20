@@ -12,6 +12,8 @@ const shell = 'product-desktop.html';
 const safe = new Map([[url(shell),'mainFrame'],[url('product-desktop.css'),'stylesheet'],
   [url('shared.css'),'stylesheet'],[url('product-desktop.js'),'script'],[url('build/icon.png'),'image']]);
 const unavailable = Object.freeze({state:'unavailable'});
+const isInstalledVersion = value => typeof value==='string' && value===value.trim() &&
+  /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[A-Za-z0-9.-]{1,36})?(?:\+[A-Za-z0-9.-]{1,36})?$/.test(value);
 
 async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source, controlAuthority) {
   let win, viewer;
@@ -81,6 +83,14 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
       resume:()=>{sleeping=false;clear();},
     };
     for (const [name,fn] of Object.entries(power)) powerMonitor.on(name,fn);
+    // Local package metadata only; not a device or account capability.
+    wc.ipc.handle('qfr-product-installed-version',(event,...args)=>{
+      if (!here() || event.sender!==wc || event.senderFrame!==wc.mainFrame || args.length) return null;
+      try {
+        const value=app.getVersion();
+        return isInstalledVersion(value)?value:null;
+      }catch{return null;}
+    });
     const channels = ['list','next','view','pull','stop','resume'];
     for (const kind of channels) {
       // Per-WebContents only, never registered against the legacy ipcMain.

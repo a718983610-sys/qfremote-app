@@ -1,0 +1,62 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://windows-installed-version.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+
+test('Windows reads the local app version only on request, independently of the device directory',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const mode of ['valid','format-invalid','bridge-missing','older-shell'])await t.test(mode,async()=>{
+    const p=await browser.newPage({viewport:{width:mode==='older-shell'?960:320,height:610}});
+    p.setDefaultTimeout(1800);
+    const external=[],faults=[];
+    p.on('pageerror',e=>faults.push(e.message));
+    await p.addInitScript(mode=>{
+      window.calls={list:0,version:0,view:0};
+      if(mode==='bridge-missing')return;
+      window.qfrProduct={
+        list:async()=>{calls.list++;return {state:'unavailable'};},
+        stop:async()=>({state:'stopped'}),
+        view:async()=>{calls.view++;return {state:'unavailable'};},
+        onReset:()=>{},
+      };
+      if(mode!=='older-shell')qfrProduct.installedVersion=async()=>{
+        calls.version++;
+        return mode==='valid'?'3.8.1-preview.2':'未验证版本';
+      };
+    },mode);
+    await p.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await p.goto(origin+'/product-desktop.html');
+      await p.locator('#bridge-help').waitFor();
+      const button=p.getByRole('button',{name:'查看本机安装版本'});
+      const result=p.locator('#installed-version-status');
+      await button.waitFor();
+      assert.equal(await result.innerText(),'');
+      assert.equal(await p.evaluate(()=>calls.version),0);
+      await button.press('Enter');
+      await result.getByText(mode==='valid'?'本机安装版本：3.8.1-preview.2。':'本机安装版本：未读取。',{exact:true}).waitFor();
+      assert.ok(await button.evaluate(el=>document.activeElement===el));
+      assert.deepEqual(await p.evaluate(()=>calls),{
+        list:mode==='bridge-missing'?0:1,version:['valid','format-invalid'].includes(mode)?1:0,view:0
+      });
+      assert.equal(await p.locator('canvas').isVisible(),false);
+      assert.equal(await p.locator('#bridge-help').isVisible(),true);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.deepEqual(external,[]);
+      assert.deepEqual(faults,[]);
+    }finally{await p.close();}
+  });
+});
