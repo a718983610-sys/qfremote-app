@@ -8479,7 +8479,17 @@ Views.profile = async function (view, param, seq) {
     <div class="card" id="pf-lea"><h3>本机助手（API 密钥）</h3><div id="pf-lea-body"><div class="skel sk-h40"></div></div></div>`;
   wireProfileKey(view, lic, seq);
   mountProfileActivity(view);
-  const pfEditBtn = $('#pf-edit', view); if (pfEditBtn) pfEditBtn.onclick = () => { const panel = $('#pfEditorPanel', view); if (!panel) return; panel.hidden = !panel.hidden; pfEditBtn.setAttribute('aria-expanded', String(!panel.hidden)); pfEditBtn.textContent = panel.hidden ? '编辑资料' : '收起资料'; if (!panel.hidden) { const ni = $('#pfNick', view); if (ni) ni.focus(); } }; // IX-09 按需展开，收起不清空输入
+  const pfEditBtn = $('#pf-edit', view);
+  const pfEditorPanel = $('#pfEditorPanel', view);
+  function setProfileEditorOpen(open) {
+    pfEditorPanel.hidden = !open;
+    pfEditBtn.setAttribute('aria-expanded', String(open));
+    pfEditBtn.textContent = open ? '收起资料' : '编辑资料';
+    // Keep the current inputs in place. Closing never submits or clears a draft.
+    (open ? $('#pfNick', pfEditorPanel) : pfEditBtn).focus();
+  }
+  pfEditBtn.onclick = () => setProfileEditorOpen(pfEditorPanel.hidden);
+  $('#pf-edit-close', pfEditorPanel).onclick = () => setProfileEditorOpen(false);
   /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
   const pfDiagBtn = $('#pf-lic-diag', view);
   if (pfDiagBtn) pfDiagBtn.onclick = async () => {

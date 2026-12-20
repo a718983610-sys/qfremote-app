@@ -618,6 +618,7 @@ function profileCardHtml(p) {
       <p class="hint">头像只支持 PNG、JPG、WebP 或 GIF 图片，大小不超过 200KB；超出时将先在本地压缩再上传。</p></div>
     <div id="pfAvatarOut" aria-live="polite"></div>
     <div class="pf-ops"><button class="btn sm" id="pf-avatar-upload">上传头像</button><button class="btn sm grey" id="pf-avatar-del">删除头像</button></div>
+    <div class="pf-ops mt-18"><button type="button" class="btn sm ghost task-action--outline" id="pf-edit-close">收起编辑（保留未保存内容）</button></div>
   </div>`;
 }
 function profileRecordsHtml(records) {
