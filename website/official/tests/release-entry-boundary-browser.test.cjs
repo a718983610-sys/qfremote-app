@@ -68,6 +68,39 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       const permission=p.locator('#stop-or-revoke');
       assert.match(await permission.innerText(),/不会撤销设备授权.*不是设备已下线的确认/s);
       assert.equal(await permission.locator('form,button,input').count(),0);
+      await p.goto(origin+'/help/');
+      const label='查看正式版与 3.0 预览状态';
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      if(javaScriptEnabled){
+        const guide=p.locator('#faq-topic-results').getByRole('link',{name:label,exact:true});
+        for(const query of ['正式版','3.0 预览','release preview']){
+          await search.fill(query);
+          await guide.waitFor({state:'visible'});
+        }
+        // When both FAQ and guides match, Enter deliberately prioritizes FAQ questions.
+        await search.press('Enter');
+        assert.ok(await guide.evaluate(el=>document.activeElement===el));
+        await p.keyboard.press('Enter');
+      }else{
+        assert.equal(await search.isVisible(),false);
+        const guide=p.locator('#public-release-help').getByRole('link',{name:label,exact:true});
+        assert.equal(await guide.isVisible(),true);
+        await guide.press('Enter');
+      }
+      await p.waitForURL(origin+'/download/#download-release-boundary');
+      const boundary=p.locator('#download-release-boundary');
+      await p.waitForFunction(()=>document.activeElement.id==='download-release-boundary');
+      assert.match(await boundary.innerText(),/3\.0 尚未发布.*Windows 和 Android.*2\.4\.4.*苹果端暂无下载.*网页入口打开现有控制台/s);
+      assert.equal(await boundary.locator('a[href*="/dl/"]').count(),0);
+      await p.keyboard.press('Tab');
+      assert.ok(await boundary.getByRole('link',{name:'查看 3.0 发布状态',exact:true}).evaluate(el=>document.activeElement===el));
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(javaScriptEnabled){
+        await p.goBack({waitUntil:'load'});
+        await p.waitForURL(origin+'/help/');
+        await p.waitForFunction(()=>document.querySelector('#faq-search').value==='release preview');
+        assert.equal(await p.locator('#faq-topic-results').getByRole('link',{name:label,exact:true}).isVisible(),true);
+      }
       assert.deepEqual(external,[]);
     }finally{await p.close();}
   });
