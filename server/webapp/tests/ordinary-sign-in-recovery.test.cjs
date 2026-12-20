@@ -59,15 +59,15 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
       const unavailable=p.getByRole('heading',{name:'暂时无法登录'});
       await unavailable.waitFor();
       assert.equal(await p.locator('input[type=password]').count(),0);
-      const guide=p.getByRole('link',{name:'查看账号恢复说明',exact:true});
-      assert.equal(await guide.getAttribute('href',{timeout:1400}),'https://qfremote.top/help/#account-recovery');
+      const guide=p.getByRole('link',{name:'查看登录服务排查说明',exact:true});
+      assert.equal(await guide.getAttribute('href',{timeout:1400}),'https://qfremote.top/help/#login-service-unavailable');
       assert.equal(await guide.getAttribute('target'),'_blank');
       const manual=p.locator('#auth-public-addresses');
       const summary=manual.locator('summary');
       assert.equal(await summary.count(),1);
       await summary.press('Enter');
       await p.keyboard.press('Tab');
-      const address=manual.getByRole('textbox',{name:'官网账号恢复说明地址'});
+      const address=manual.getByRole('textbox',{name:'官网登录服务排查地址'});
       assert.ok(await address.evaluate(el=>el===document.activeElement&&el.readOnly));
       assert.equal(await address.inputValue(),await guide.getAttribute('href'));
       assert.equal(await manual.getByRole('textbox').count(),1);

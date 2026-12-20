@@ -53,6 +53,12 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       const feedback=p.locator('#contact');
       assert.match(await feedback.innerText(),/官网反馈表单暂未开放/);
       assert.equal(await feedback.locator('form,a[href^="mailto:"]').count(),0);
+      await p.goto(origin+'/help/#login-service-unavailable');
+      const service=p.locator('#login-service-unavailable');
+      assert.equal(await service.isVisible(),true);
+      await p.waitForFunction(()=>document.activeElement.id==='login-service-unavailable');
+      assert.match(await service.innerText(),/服务不可用不等于密码错误.*不必重新注册/s);
+      assert.equal(await service.locator('form,input').count(),0);
       await p.goto(origin+'/help/#account-recovery');
       const recovery=p.locator('#account-recovery');
       assert.equal(await recovery.getByRole('heading',{name:'账号恢复说明'}).isVisible(),true);

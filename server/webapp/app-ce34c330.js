@@ -1617,14 +1617,17 @@ let returnSignInRetryFocus = (() => {
   } catch (_) { return false; }
 })();
 const AUTH_RECOVERY_GUIDE_URL = 'https://qfremote.top/help/#account-recovery';
+const LOGIN_SERVICE_GUIDE_URL = 'https://qfremote.top/help/#login-service-unavailable';
 const AUTH_FEEDBACK_GUIDE_URL = 'https://qfremote.top/help/#contact';
-function authPublicAddresses(includeFeedback = false) {
+function authPublicAddresses({includeFeedback = false, loginUnavailable = false} = {}) {
   const field = (id, label, url) => `<label for="${id}">${label}</label>
     <input id="${id}" type="text" value="${url}" readonly autocomplete="off" aria-describedby="auth-address-note">`;
   return `<details id="auth-public-addresses" class="qf-directory-manual-help">
     <summary>手动查看官网帮助地址</summary>
     <p class="hint" id="auth-address-note">如果新标签页没打开，可复制地址在浏览器中手动打开。不提交反馈，也不会重置密码。</p>
-    ${field('auth-recovery-address', '官网账号恢复说明地址', AUTH_RECOVERY_GUIDE_URL)}
+    ${loginUnavailable
+      ? field('auth-service-address', '官网登录服务排查地址', LOGIN_SERVICE_GUIDE_URL)
+      : field('auth-recovery-address', '官网账号恢复说明地址', AUTH_RECOVERY_GUIDE_URL)}
     ${includeFeedback ? field('auth-feedback-address', '官网反馈说明地址', AUTH_FEEDBACK_GUIDE_URL) : ''}
   </details>`;
 }
@@ -1648,9 +1651,9 @@ function showAuth(kind, extra) {
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
-      <div class="authlinks"><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+      <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
-      ${authPublicAddresses()}
+      ${authPublicAddresses({loginUnavailable:true})}
     </div></div>`;
     wireAuthPublicAddresses(root);
     const retry = $('#qf-recheck-sign-in', root);
@@ -1727,7 +1730,7 @@ Views.login = function (root, extra) {
     <button class="txtlink" data-act="go-rebind" aria-controls="authTools" aria-expanded="false">申诉换绑设备</button>
     <a class="txtlink auth-feedback" href="${AUTH_FEEDBACK_GUIDE_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
     <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
-    ${authPublicAddresses(true)}
+    ${authPublicAddresses({includeFeedback:true})}
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
