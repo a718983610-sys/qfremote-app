@@ -1,0 +1,34 @@
+"""Source check for Apple Settings version-only local copying."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ACCOUNT = (ROOT / "AppleApp/Sources/AccountScreens.swift").read_text()
+PANEL = ACCOUNT.split("struct LocalClientVersionPanel: View", 1)[1].split(
+    "struct DeviceEntitlementPanel: View", 1
+)[0]
+
+
+class LocalVersionCopy(unittest.TestCase):
+    def test_explicit_action_copies_the_same_displayed_fields(self):
+        self.assertIn('let installedVersion = bundleValue("CFBundleShortVersionString")', PANEL)
+        self.assertIn('let buildNumber = bundleValue("CFBundleVersion")', PANEL)
+        self.assertIn(r'Text("安装版本：\(installedVersion)")', PANEL)
+        self.assertIn(r'Text("构建号：\(buildNumber)")', PANEL)
+        self.assertIn('Text("复制本机版本信息")', PANEL)
+        self.assertIn("copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)", PANEL)
+        self.assertIn('.disabled(installedVersion == "未读取" && buildNumber == "未读取")', PANEL)
+
+    def test_clipboard_payload_is_version_only_and_local(self):
+        self.assertIn("private func copyVersion", PANEL)
+        method = PANEL.split("private func copyVersion", 1)[1].split("private func bundleValue", 1)[0]
+        self.assertIn(r'let text = "QFRemote 安装版本：\(installedVersion)\n构建号：\(buildNumber)"', method)
+        self.assertIn("UIPasteboard.general.setItems(", method)
+        self.assertIn("[[UTType.plainText.identifier: text]]", method)
+        self.assertIn("options: [.localOnly: true]", method)
+        self.assertIn("UIAccessibility.post(notification: .announcement", method)
+        self.assertNotRegex(method, r"URLSession|ShareLink|openURL|Bundle|UIDevice|model\.")
+        self.assertIn("只复制版本和构建号，不含账号或设备编号。", PANEL)
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
