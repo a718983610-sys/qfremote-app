@@ -59,6 +59,11 @@ test('an installed Windows client offers keyboard-accessible help when directory
           assert.equal(await address.isVisible(),false);
         }else{
           await status.getByText('暂时无法核验账号与设备',{exact:true}).waitFor();
+          assert.equal(await p.locator('#first-device-help').isVisible(),false,'unconfirmed is not an empty account');
+          assert.equal(await refresh.textContent(),'重试核对设备');
+          assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
+          assert.match(await p.locator('#detail').textContent(),/未显示设备列表.*“重试核对设备”/);
+          assert.doesNotMatch(await p.locator('#detail').textContent(),/账号服务可用后/);
           assert.equal(await address.isVisible(),true,'an installed client with unverified directory needs a help route');
           assert.equal(await address.inputValue(),'https://qfremote.top/help/#contact');
           await p.keyboard.press('Tab');
@@ -88,10 +93,14 @@ test('an installed Windows client offers keyboard-accessible help when directory
           await p.waitForFunction(()=>window.calls.list===2&&!document.querySelector('#refresh').disabled);
           assert.equal(await address.isVisible(),true);
           assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
+          assert.equal(await refresh.textContent(),'重试核对设备');
+          assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
           if(process.env.QF_DIR_HELP_SHOT && mode==='unavailable')await p.screenshot({path:process.env.QF_DIR_HELP_SHOT});
           await p.keyboard.press('Enter');
           await p.getByRole('button',{name:/只读查看 演示电脑/}).waitFor();
           assert.equal(await address.isVisible(),false,'successful verification must hide the outage help');
+          assert.equal(await refresh.textContent(),'刷新设备');
+          assert.equal(await refresh.getAttribute('aria-describedby'),null);
         }
         assert.equal(await p.locator('canvas').isVisible(),false);
         assert.deepEqual(await p.evaluate(()=>window.calls),{list:mode==='verified-empty'?1:3,stop:mode.startsWith('network')?1:0,view:0});

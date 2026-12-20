@@ -251,7 +251,10 @@
     if (reason==='stop') return say('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
     if (reason==='next') return say('未能核验下一页设备','已清除旧设备列表。请刷新设备，从第一页重新核验。');
     if (help) help.hidden=false;
-    say('暂时无法核验账号与设备','没有打开远程画面。请在账号服务可用后刷新设备。');
+    const retryLabel='重试核对设备';
+    say('暂时无法核验账号与设备',`未显示设备列表，也没有打开远程画面。可点“${retryLabel}”再次核对。`);
+    refresh.textContent=retryLabel;
+    refresh.setAttribute('aria-describedby','detail');
   }
   const hasFrameStream=()=>typeof api?.pull==='function';
   function row(d,index,refreshLabel) {
