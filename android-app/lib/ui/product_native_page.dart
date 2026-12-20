@@ -670,7 +670,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       children: [
         action,
         ExpansionTile(
-          title: const Text('核对或复制编号'),
+          title: Text(
+            '核对或复制编号',
+            semanticsLabel: '核对或复制编号：${device.label}，$identifier',
+          ),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [

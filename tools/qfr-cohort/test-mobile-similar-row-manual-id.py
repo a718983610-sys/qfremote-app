@@ -13,6 +13,8 @@ class ManualDeviceID(unittest.TestCase):
         manual = row.split('return Column(',1)[1]
         self.assertIn('action,',manual)
         self.assertIn('ExpansionTile(',manual)
+        self.assertIn("'核对或复制编号'",manual)
+        self.assertIn("semanticsLabel: '核对或复制编号：${device.label}，$identifier'",manual)
         self.assertIn('手动复制',manual)
         self.assertIn('不会连接设备',manual)
         self.assertIn('不要公开分享',manual)
@@ -24,6 +26,11 @@ class ManualDeviceID(unittest.TestCase):
         manual = row.split('if hasSimilarName {\n                        DisclosureGroup',1)[1]
         self.assertIn('Text(verbatim: device.id)',manual)
         self.assertIn('.textSelection(.enabled)',manual)
+        self.assertIn('} label: {',manual)
+        self.assertIn('Text("核对或复制编号")',manual)
+        self.assertIn('.accessibilityLabel(Text(verbatim: row.idDisclosureAccessibilityLabel))',manual)
+        state = (ROOT/'AppleApp/Services/Sources/AppleClientServices/ProductDirectoryFeedback.swift').read_text()
+        self.assertIn('idDisclosureAccessibilityLabel: "核对或复制编号：\\(name)，\\(identifier)"',state)
         self.assertIn('手动复制',manual)
         self.assertIn('不会连接设备',manual)
         self.assertIn('不要公开分享',manual)

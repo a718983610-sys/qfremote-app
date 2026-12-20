@@ -72,12 +72,14 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         public let action: String
         public let identifier: String
         public let accessibilityLabel: String
+        public let idDisclosureAccessibilityLabel: String
     }
 
     public static func deviceRow(name: String, id: String) -> DeviceRow {
         let identifier = "设备编号：\(id)"
         return DeviceRow(action: "只读查看 \(name)", identifier: identifier,
-                         accessibilityLabel: "只读查看，\(name)，\(identifier)")
+                         accessibilityLabel: "只读查看，\(name)，\(identifier)",
+                         idDisclosureAccessibilityLabel: "核对或复制编号：\(name)，\(identifier)")
     }
 
     public static func afterVerifiedDirectory(count: Int) -> Self {

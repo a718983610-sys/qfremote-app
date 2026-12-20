@@ -735,7 +735,7 @@ extension EnvironmentValues {
                     .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
                     .accessibilityHint(hasSimilarName ? Text("名称相近，请核对设备编号。") : Text(""))
                     if hasSimilarName {
-                        DisclosureGroup("核对或复制编号") {
+                        DisclosureGroup {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: device.id)
                                     .font(.footnote.monospaced())
@@ -748,6 +748,9 @@ extension EnvironmentValues {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        } label: {
+                            Text("核对或复制编号")
+                                .accessibilityLabel(Text(verbatim: row.idDisclosureAccessibilityLabel))
                         }
                         .accessibilityHint("只展开完整编号，不会连接设备。")
                     }

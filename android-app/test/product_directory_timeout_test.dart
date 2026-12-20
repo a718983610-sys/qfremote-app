@@ -524,6 +524,13 @@ void main() {
       }
       final manual = find.widgetWithText(ExpansionTile, '核对或复制编号');
       expect(manual, findsNWidgets(2));
+      for (final (index, id) in ['one', 'two'].indexed) {
+        final title = find.descendant(
+          of: manual.at(index), matching: find.text('核对或复制编号'),
+        );
+        expect(tester.widget<Text>(title).semanticsLabel,
+            '核对或复制编号：同名工作电脑，设备编号：$id');
+      }
       await tester.ensureVisible(manual.first);
       await tester.tap(manual.first);
       await tester.pumpAndSettle();
