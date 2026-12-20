@@ -388,7 +388,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   recheckLogin.onclick = () => {
     if (expired && alive()) window.location.reload();
   };
-  actions.append(refresh, next, recheckLogin);
+  const outageHelp = node('a', 'btn sm ghost task-action--outline',
+    words('设备目录求助说明', 'Help with the device directory'));
+  outageHelp.href = 'https://qfremote.top/help/#contact';
+  outageHelp.target = '_blank';
+  outageHelp.rel = 'noopener noreferrer';
+  function showOutageHelp(show) {
+    outageHelp.hidden = !show;
+    outageHelp.style.display = show ? '' : 'none';
+  }
+  showOutageHelp(false);
+  actions.append(refresh, next, recheckLogin, outageHelp);
   const viewTarget=node('p','psub');
   viewTarget.id='qfProductViewTarget';
   viewTarget.hidden=true;
@@ -424,7 +434,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
     !BanLock.active() && !QFHooks.isRestrictedEntry();
-  const message = (zh, en) => { status.textContent = words(zh, en); };
+  const message = (zh, en) => {
+    status.textContent = words(zh, en);
+    showOutageHelp(false);
+  };
   function clearRows() {
     cursor = null;
     devices = new Map();
@@ -716,6 +729,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         'Could not verify the device directory. Devices were not confirmed. Select Refresh directory to try again later.');
       else message('无法核对会话服务。没有建立远程连接，请先刷新目录。', 'The session service could not be verified. No remote connection was made. Refresh the directory first.');
     }
+    showOutageHelp(op.kind === 'directory' && op.selector === null &&
+      (result.kind === 'unavailable' || result.kind === 'timeout'));
     setBusy(false);
     const focused = document.activeElement;
     if (op.restoreFocus && op.trigger === next && result.kind === 'page' &&
