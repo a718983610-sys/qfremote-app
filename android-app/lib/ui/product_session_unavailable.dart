@@ -33,6 +33,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       'https://qfremote.top/help/#entitlement-unconfirmed';
   static const _officialAndroidReleaseAddress =
       'https://qfremote.top/download/#android';
+  static const _officialAndroidUpdateAddress =
+      'https://qfremote.top/download/#upgrade-android';
   static const _officialAndroidRemovalAddress =
       'https://qfremote.top/download/#before-uninstall-android';
 
@@ -509,15 +511,16 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                 _showReleaseGuide = !_showReleaseGuide;
                 if (!_showReleaseGuide &&
                     (_copyReceiptAddress == _officialAndroidReleaseAddress ||
-                        _copyReceiptAddress == _officialAndroidRemovalAddress)) {
+                        _copyReceiptAddress == _officialAndroidRemovalAddress ||
+                        _copyReceiptAddress == _officialAndroidUpdateAddress)) {
                   _copyReceiptAddress = null;
                   _copyHelpStatus = null;
                 }
               }),
               child: Text(
                 _showReleaseGuide
-                    ? '收起 Android 版本与卸载指引地址'
-                    : '手动查看 Android 版本与卸载指引地址',
+                    ? '收起 Android 版本、更新与卸载指引地址'
+                    : '手动查看 Android 版本、更新与卸载指引地址',
                 textAlign: TextAlign.center,
               ),
             ),
@@ -535,6 +538,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
             ),
             _publicCopyAction(_officialAndroidReleaseAddress, '复制 Android 官网版本地址'),
             ..._publicCopyReceipt(_officialAndroidReleaseAddress),
+            const SizedBox(height: 12),
+            const Text('Android 更新失败排查'),
+            const Text('更新失败先保留本机数据。此地址只提供官网说明，不会安装或下载。'),
+            SelectableText(
+              _officialAndroidUpdateAddress,
+              style: theme.textTheme.bodySmall,
+            ),
+            _publicCopyAction(_officialAndroidUpdateAddress, '复制 Android 更新排查地址'),
+            ..._publicCopyReceipt(_officialAndroidUpdateAddress),
             const SizedBox(height: 12),
             const Text('Android 卸载或重装前先核对'),
             const Text('覆盖安装失败先保留本机数据。此地址只提供指引，不会卸载或清除数据。'),

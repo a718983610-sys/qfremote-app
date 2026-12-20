@@ -10,8 +10,8 @@ class MobileRemovalGuide(unittest.TestCase):
         self.assertIn('https://qfremote.top/download/#before-uninstall-android', source)
         guide = source.split('Widget _manualReleaseGuide(ThemeData theme)', 1)[1]
         self.assertIn('_officialAndroidReleaseAddress', guide)
-        self.assertIn('手动查看 Android 版本与卸载指引地址', guide)
-        self.assertIn('收起 Android 版本与卸载指引地址', guide)
+        self.assertIn('手动查看 Android 版本、更新与卸载指引地址', guide)
+        self.assertIn('收起 Android 版本、更新与卸载指引地址', guide)
         self.assertIn('不会卸载或清除数据', guide)
         self.assertIn("_publicCopyAction(_officialAndroidRemovalAddress, '复制 Android 卸载前指引地址')", guide)
         self.assertNotRegex(guide, r'Navigator|MethodChannel|launchUrl')

@@ -18,8 +18,8 @@ test('Windows public help can reach each topic without traversing unrelated copy
     const external=[],errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     await p.addInitScript(()=>{
-      window.copyCalls=0;
-      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{copyCalls++;}}});
+      window.copyCalls=0; window.helpWrites=[];
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{copyCalls++; helpWrites.push(value);}}});
     });
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
@@ -100,6 +100,27 @@ test('Windows public help can reach each topic without traversing unrelated copy
       await p.keyboard.press('Enter');
       assert.equal(await removal.evaluate(el=>el.open),false);
       assert.equal(await p.evaluate(()=>window.copyCalls??0),0);
+      const update=p.locator('#windows-update-help');
+      const updateTitle=update.getByText('Windows 更新失败排查',{exact:true});
+      await updateTitle.press('Enter',{timeout:1000});
+      const updateURL=update.getByRole('textbox',{name:'Windows 官网更新排查地址',exact:true});
+      await p.keyboard.press('Tab');
+      assert.ok(await updateURL.evaluate(el=>el===document.activeElement&&el.readOnly));
+      const expected='https://qfremote.top/download/#upgrade-windows';
+      assert.equal(await updateURL.inputValue(),expected);
+      assert.equal(await p.evaluate(()=>window.copyCalls??0),0);
+      const updateCopy=update.getByRole('button',{name:'复制 Windows 更新排查地址',exact:true});
+      if(javaScriptEnabled){
+        await updateCopy.press('Enter');
+        await update.getByRole('status').getByText('已复制官方地址。',{exact:true}).waitFor();
+        assert.deepEqual(await p.evaluate(()=>window.helpWrites),[expected]);
+      }
+      const updateBack=update.getByRole('link',{name:'返回更新排查标题',exact:true});
+      await updateBack.press('Enter');
+      await p.waitForFunction(()=>document.activeElement.id==='windows-update-title');
+      await p.keyboard.press('Enter');
+      assert.equal(await update.evaluate(el=>el.open),false);
+
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.deepEqual(external,[]);
       assert.deepEqual(errors,[]);

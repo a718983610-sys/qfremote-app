@@ -34,10 +34,19 @@ class AndroidReleaseHelpAddress(unittest.TestCase):
         guide = UI.split("Widget _manualReleaseGuide(ThemeData theme)", 1)[1]
         for part in ("Size(48, 48)", "VisualDensity.standard", "SizedBox", "SelectableText(",
                      "_officialAndroidReleaseAddress", "不代表本机版本",
-                     "不会自动下载或更新", "收起 Android 版本与卸载指引地址"):
+                     "不会自动下载或更新", "收起 Android 版本、更新与卸载指引地址"):
             self.assertIn(part, guide)
         self.assertNotRegex(guide, r"MethodChannel|Clipboard|_openHelp|Navigator|launchUrl")
         self.assertIn("_showReleaseGuide = !_showReleaseGuide", guide)
+
+    def test_update_failure_action_is_separate_and_clears_its_receipt(self):
+        guide = UI.split("Widget _manualReleaseGuide(ThemeData theme)", 1)[1]
+        self.assertIn("https://qfremote.top/download/#upgrade-android", UI)
+        self.assertIn('id="upgrade-android"', DOWNLOAD)
+        self.assertIn("_copyReceiptAddress == _officialAndroidUpdateAddress", guide)
+        self.assertIn("_publicCopyAction(_officialAndroidUpdateAddress, '复制 Android 更新排查地址')", guide)
+        self.assertIn("_publicCopyReceipt(_officialAndroidUpdateAddress)", guide)
+        self.assertIn("Android 更新失败排查", guide)
 
 
 if __name__ == "__main__":
