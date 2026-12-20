@@ -272,7 +272,7 @@ if(search){
   });
   document.getElementById('main')?.addEventListener('click',event=>{
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
-    const link=event.target.closest(':is(#qfcore-guide,#stop-or-revoke,#contact) a[href="#directory-recovery"]');
+    const link=event.target.closest(':is(#qfcore-guide,#stop-or-revoke,#contact,#network-recovery) a[href="#directory-recovery"]');
     if(!link||link.target||document.body.dataset.mode!=='static'||!document.getElementById('directory-recovery'))return;
     // Visible destinations keep native anchor behavior. Reveal a filtered result first.
     if(!document.getElementById('connection')?.hidden)return;

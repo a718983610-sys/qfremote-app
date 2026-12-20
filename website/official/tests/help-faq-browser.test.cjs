@@ -89,6 +89,53 @@ test('official help search and shortcuts',async t=>{
           assert.deepEqual(outbound,[]);
         }finally{await p.close();}
       });
+    for(const [width,scripts] of [[320,true],[1280,true],[320,false]]) await t.test(
+      'network recovery triage '+width+'px scripts='+scripts,async()=>{
+        const p=await browser.newPage({viewport:{width,height:670},javaScriptEnabled:scripts});
+        const unexpected=[];
+        await p.route('**/*',r=>{
+          const req=r.request();
+          if(req.method()==='GET'&&new URL(req.url()).origin===new URL(entry).origin)return r.continue();
+          unexpected.push(req.method());return r.abort();
+        });
+        try{
+          await p.goto(entry+'#network-recovery');
+          const triage=p.locator('#network-recovery');
+          assert.equal(await triage.count(),1);
+          assert.match(await triage.innerText(),/不等于会话已恢复.*不等于权限仍然有效/s);
+          assert.deepEqual(await triage.locator('a').evaluateAll(links=>links.map(a=>a.hash)),[
+            '#login-service-unavailable','#directory-recovery','#stop-or-revoke'
+          ]);
+          assert.equal(await triage.locator('form,button,input').count(),0);
+          for(const [hash,parent] of [
+            ['#login-service-unavailable','#account-recovery'],['#directory-recovery','#directory-recovery'],
+            ['#stop-or-revoke','#stop-or-revoke']
+          ]){
+            await triage.locator('a[href="'+hash+'"]').press('Enter',{timeout:1000});
+            await p.waitForURL(entry+hash,{timeout:1900});
+            await p.waitForFunction(id=>document.activeElement.id===id,hash.slice(1),{timeout:1900});
+            await p.locator(parent).getByRole('link',{name:'返回网络排查',exact:true}).press('Enter',{timeout:1000});
+            await p.waitForURL(entry+'#network-recovery');
+            assert.ok(await triage.evaluate(el=>el===document.activeElement));
+          }
+          if(scripts){
+            const field=p.getByRole('searchbox',{name:'搜索常见问题'});
+            await field.fill('断网恢复');
+            const found=p.locator('#faq-topic-results').getByRole('link',{name:'断网恢复后分步排查',exact:true});
+            assert.ok(await found.isVisible());
+            assert.equal(await p.locator('#connection').isVisible(),false);
+            await field.press('Enter');
+            assert.ok(await found.evaluate(el=>el===document.activeElement));
+            await p.keyboard.press('Enter');
+            await p.waitForFunction(()=>document.activeElement.id==='network-recovery');
+            await triage.locator('a[href="#directory-recovery"]').press('Enter');
+            await p.waitForFunction(()=>document.activeElement.id==='directory-recovery');
+            assert.equal(await field.inputValue(),'');
+          }
+          assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+          assert.deepEqual(unexpected,[]);
+        }finally{await p.close();}
+      });
     await each('directory return reopens a filtered destination and restores keyboard focus',async p=>{
       await p.setViewportSize({width:320,height:650});
       const field=p.getByRole('searchbox',{name:'搜索常见问题'});
