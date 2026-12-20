@@ -1,0 +1,54 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'), origin='https://qfr-feedback-options.invalid';
+const types={'.html':'text/html','.css':'text/css','.js':'application/javascript','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
+
+test('readers can continue from the feedback checklist without opening the public forum',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.QF_CHROMIUM||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,javaScriptEnabled] of [[195,true],[320,false],[1280,true]])await t.test(width+' JS='+javaScriptEnabled,async()=>{
+    const p=await browser.newPage({viewport:{width,height:720},javaScriptEnabled,reducedMotion:'reduce'});
+    const unexpected=[];
+    await p.route('**/*',async r=>{
+      const req=r.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){unexpected.push(u.href);return r.abort();}
+      const f=path.resolve(root,'.'+(u.pathname.endsWith('/')?u.pathname+'index.html':u.pathname));
+      if(!f.startsWith(root+path.sep)||!types[path.extname(f)])return r.abort();
+      try{return await r.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return r.fulfill({status:404,body:''});}
+    });
+    try{
+      const entry=origin+'/help/';
+      await p.goto(entry+'#feedback-privacy-checklist');
+      await p.waitForFunction(()=>document.activeElement.id==='feedback-privacy-checklist');
+      const contact=p.locator('#contact');
+      assert.match(await contact.innerText(),/官网反馈表单暂未开放/);
+      assert.equal(await contact.locator('form,input,textarea').count(),0);
+      const back=contact.getByRole('link',{name:'返回反馈说明',exact:true});
+      assert.equal(await back.getAttribute('href'),'#contact');
+      await p.keyboard.press('Tab');
+      assert.ok(await back.evaluate(el=>document.activeElement===el));
+      const onward=contact.getByRole('link',{name:'继续查看求助渠道',exact:true});
+      assert.equal(await onward.count(),1,'the checklist needs a way forward without starting over');
+      assert.ok((await onward.boundingBox()).height>=44);
+      await p.keyboard.press('Tab');
+      assert.ok(await onward.evaluate(el=>document.activeElement===el));
+      await p.keyboard.press('Enter');
+      await p.waitForURL(entry+'#feedback-support-options');
+      await p.waitForFunction(()=>document.activeElement.id==='feedback-support-options');
+      const options=p.locator('#feedback-support-options');
+      assert.match(await options.innerText(),/不含个人信息.*账号限制、订单和密钥资料不要发帖/s);
+      await p.keyboard.press('Tab');
+      assert.ok(await contact.getByRole('link',{name:'进入论坛',exact:true}).evaluate(el=>document.activeElement===el));
+      await p.keyboard.press('Tab');
+      assert.ok(await contact.getByRole('link',{name:'查看账号受限与申诉路径',exact:true}).evaluate(el=>document.activeElement===el));
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+      assert.equal(p.context().pages().length,1);
+      assert.deepEqual(unexpected,[]);
+    }finally{await p.close();}
+  });
+});

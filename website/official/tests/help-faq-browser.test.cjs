@@ -531,6 +531,8 @@ test('official help search and shortcuts',async t=>{
       await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'返回反馈说明');
       await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'继续查看求助渠道');
+      await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'进入论坛');
       await search.fill('连接中断');
       assert.equal(await next.isVisible(),false);
