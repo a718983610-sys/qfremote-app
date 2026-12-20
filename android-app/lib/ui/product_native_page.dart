@@ -89,8 +89,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   List<QfrNativeDevice> _devices = const [];
   String? _nextAfter;
   bool _loadingPage = false;
-  static const _directoryTimeoutNotice = '设备列表加载超时，可重试。';
-  static const _directoryInterruptedNotice = '加载更多设备已中断。已核对的设备仍可查看，可重试。';
+  static const _directoryRetryLabel = '重试加载更多设备';
+  static const _directoryTimeoutNotice =
+      '加载更多设备超时。已保留当前列表，可点“$_directoryRetryLabel”。';
+  static const _directoryInterruptedNotice =
+      '加载更多设备已中断。已保留当前列表，可点“$_directoryRetryLabel”。';
   String? _directoryNotice;
   Timer? _authExpiry;
 
@@ -781,18 +784,26 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               if (_view == null && _loadingPage)
                 Semantics(
                   liveRegion: true,
-                  child: const Text('正在加载更多设备，已核对的设备仍可查看。'),
+                  child: const Text('正在加载更多设备。已保留当前列表，查看前仍需核对授权。'),
                 )
               else if (_directoryNotice case final notice? when _view == null)
                 Semantics(liveRegion: true, child: Text(notice)),
               if (_nextAfter != null)
-                TextButton(
-                  onPressed: _loadingPage || _view != null ? null : _nextPage,
-                  child: Text(
-                    _directoryNotice == _directoryTimeoutNotice ||
-                            _directoryNotice == _directoryInterruptedNotice
-                        ? '重试加载更多设备'
-                        : '加载更多设备',
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    onPressed: _loadingPage || _view != null ? null : _nextPage,
+                    child: Text(
+                      _directoryNotice == _directoryTimeoutNotice ||
+                              _directoryNotice == _directoryInterruptedNotice
+                          ? _directoryRetryLabel
+                          : '加载更多设备',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
             ],

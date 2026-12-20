@@ -1,0 +1,34 @@
+"""Source verification for Android pagination copy and layout, not widget execution."""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+UI = (ROOT / "android-app/lib/ui/product_native_page.dart").read_text()
+
+
+class AndroidDirectoryRetry(unittest.TestCase):
+    def test_timeout_and_interruption_name_the_same_explicit_retry_action(self):
+        self.assertIn("static const _directoryRetryLabel = '重试加载更多设备';", UI)
+        for kind in ('Timeout', 'Interrupted'):
+            notice = re.search(
+                rf"static const _directory{kind}Notice\s*=\s*'([^']+)';", UI
+            ).group(1)
+            self.assertIn("已保留当前列表", notice)
+            self.assertIn("“$_directoryRetryLabel”", notice)
+            self.assertNotIn("仍可查看", notice)
+        self.assertIn("正在加载更多设备。已保留当前列表，查看前仍需核对授权。", UI)
+
+    def test_pagination_retry_keeps_wrapping_and_a_full_touch_target(self):
+        pagination = UI.split("if (_nextAfter != null)", 1)[1].split("],", 1)[0]
+        self.assertIn("SizedBox(", pagination)
+        self.assertIn("width: double.infinity", pagination)
+        self.assertIn("minimumSize: const Size(48, 48)", pagination)
+        self.assertIn("visualDensity: VisualDensity.standard", pagination)
+        self.assertIn("textAlign: TextAlign.center", pagination)
+        self.assertIn("? _directoryRetryLabel", pagination)
+        self.assertIn("onPressed: _loadingPage || _view != null ? null : _nextPage", pagination)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

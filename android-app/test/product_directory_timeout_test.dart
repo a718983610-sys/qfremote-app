@@ -264,7 +264,7 @@ void main() {
     expect(timeout, findsOneWidget);
     await tester.tap(find.text('加载更多设备'));
     await tester.pump();
-    expect(find.text('正在加载更多设备，已核对的设备仍可查看。'), findsOneWidget);
+    expect(find.text('正在加载更多设备。已保留当前列表，查看前仍需核对授权。'), findsOneWidget);
     expect(timeout, findsNothing, reason: 'stale view notice must not compete with the active directory status');
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
@@ -624,18 +624,35 @@ void main() {
   testWidgets(
     'page timeout keeps the verified list and retries the same cursor',
     (tester) async {
+      tester.view.physicalSize = const Size(320, 420);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final port = await signIn(tester);
-      await tester.tap(find.text('加载更多设备'));
+      final more = find.widgetWithText(TextButton, '加载更多设备');
+      await tester.ensureVisible(more);
+      await tester.tap(more);
       await tester.pump();
       await tester.pump(const Duration(seconds: 9));
       await tester.pumpAndSettle();
       expect(port.logouts, 0);
       expect(find.text('测试设备一'), findsOneWidget);
-      expect(find.text('设备列表加载超时，可重试。'), findsOneWidget);
+      expect(find.text('加载更多设备超时。已保留当前列表，可点“重试加载更多设备”。'), findsOneWidget);
       final retry = find.widgetWithText(TextButton, '重试加载更多设备');
       expect(retry, findsOneWidget);
       expect(find.text('加载更多设备'), findsNothing);
       expect(port.paged, hasLength(1));
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(retry);
+      expect(bounds.height, greaterThanOrEqualTo(48));
+      expect(bounds.width, greaterThanOrEqualTo(48));
+      expect(bounds.left, greaterThanOrEqualTo(0));
+      expect(bounds.right, lessThanOrEqualTo(320));
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(retry, findsNothing);
@@ -646,7 +663,7 @@ void main() {
       port.paged.last.$2.complete(port.paged.last.$3);
       await tester.pumpAndSettle();
       expect(find.text('测试设备二'), findsOneWidget);
-      expect(find.text('设备列表加载超时，可重试。'), findsNothing);
+      expect(find.text('加载更多设备超时。已保留当前列表，可点“重试加载更多设备”。'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -672,7 +689,7 @@ void main() {
         expect(region, findsOneWidget);
       }
 
-      expectLive('正在加载更多设备，已核对的设备仍可查看。');
+      expectLive('正在加载更多设备。已保留当前列表，查看前仍需核对授权。');
       port.paged.single.$2.complete(port.paged.single.$3);
       await tester.pumpAndSettle();
       expect(find.text('测试设备二'), findsOneWidget);
@@ -699,7 +716,7 @@ void main() {
       expect(find.text('测试设备一'), findsOneWidget);
       expect(port.paged, hasLength(1));
       expect(port.opens, 0);
-      final notice = find.text('加载更多设备已中断。已核对的设备仍可查看，可重试。');
+      final notice = find.text('加载更多设备已中断。已保留当前列表，可点“重试加载更多设备”。');
       expect(notice, findsOneWidget);
       expect(
         find.ancestor(
