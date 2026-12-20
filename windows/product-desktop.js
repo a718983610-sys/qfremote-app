@@ -2,6 +2,7 @@
 (() => {
   const byId = id => document.getElementById(id);
   const panel=byId('panel'), status=byId('status'), detail=byId('detail'), list=byId('devices');
+  const pageJump=byId('jump-to-next');
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
   // Renderer and preload can come from different versions after an update.
   const bridge=window.qfrProduct;
@@ -36,6 +37,9 @@
     panel.dataset.kind=kind;
     status.textContent=title;detail.textContent=copy;
   }
+  function syncPageJump() {
+    if (pageJump) pageJump.hidden=next.hidden||next.disabled||list.childElementCount===0;
+  }
   function reset() {
     epoch++;if(disposeTouch){disposeTouch();disposeTouch=null;}
     showScope();
@@ -48,6 +52,7 @@
     canvas.hidden=true;canvas.width=1;canvas.height=1;
     next.hidden=stop.hidden=true;next.disabled=false;refresh.hidden=false;refresh.disabled=false;
     next.removeAttribute('aria-describedby');
+    syncPageJump();
     waitingForFirstFrame=false;directoryFocusPending=false;stop.textContent='停止查看';
     refresh.textContent='刷新设备';refresh.removeAttribute('aria-describedby');
   }
@@ -257,6 +262,7 @@
     const retained = more ? Array.from(list.querySelectorAll('button'), b=>[b,b.disabled]) : [];
     if (more) {
       epoch++;next.disabled=true;next.removeAttribute('aria-describedby');
+      syncPageJump();
       for (const [b] of retained) b.disabled=true;
     } else reset();
     const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
@@ -274,6 +280,7 @@
         const retryHint=canViewRetained?'当前页已可查看的设备仍可选择。':'当前页没有可查看的设备。';
         say('下一页加载超时',retryHint+'可点“下一页”重试。','list');
         next.setAttribute('aria-describedby','detail');
+        syncPageJump();
         focusResult(next);
         return;
       }
@@ -312,6 +319,7 @@
       say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
       if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');
       list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent)));
+      syncPageJump();
       focusResult(more ? status : refresh);
     } catch (_) { if (epoch===ticket) directoryFailed(); }
     finally { if (epoch===ticket) directoryFocusPending=false; }
@@ -405,6 +413,7 @@
   }
   refresh.addEventListener('click',()=>load());
   next.addEventListener('click',()=>load(true));
+  pageJump?.addEventListener('click',()=>{if (!pageJump.hidden && !next.hidden && !next.disabled) next.focus();});
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   if (!api) {blocked();return;}
@@ -415,7 +424,7 @@
       if (reason==='hidden') {
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
-          viewOwnsFocus(focused) || focused===refresh || focused===next ||
+          viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump ||
           list.contains(focused) || helpOwnsFocus(focused);
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
         reset();say('画面已清除','请刷新设备。');return;
@@ -447,7 +456,7 @@
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
-      viewOwnsFocus(focused) || focused===refresh || focused===next ||
+      viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump ||
       list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
     api.stop().catch(()=>{});
