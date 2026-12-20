@@ -1,0 +1,76 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
+const origin='https://ordinary-registration-focus.invalid';
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+
+test('guest registration keeps the keyboard on the relevant next step',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const mode of ['success','created-without-trial','rate-limit','focus-stays','leave-pending'])await t.test(mode,async()=>{
+    const p=await browser.newPage({viewport:{width:320,height:710}});
+    p.setDefaultTimeout(2400);
+    let release,posts=0;
+    const writes=[],errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    await p.route('**/*',async r=>{
+      const u=new URL(r.request().url()),method=r.request().method();
+      if(u.origin!==origin){writes.push(u.origin);return r.abort();}
+      if(u.pathname==='/api/register'&&method==='POST'){
+        posts++;
+        await new Promise(resolve=>{release=resolve;});
+        if(mode==='success'||mode==='leave-pending')return r.fulfill({status:200,json:{ok:true,accountCreated:true,trialActivated:true}});
+        if(mode==='created-without-trial')return r.fulfill({status:200,json:{ok:true,accountCreated:true,trialActivated:false}});
+        return r.fulfill({status:429,json:{ok:false}});
+      }
+      if(method!=='GET'){writes.push(method+' '+u.pathname);return r.abort();}
+      if(u.pathname==='/license/api/me')return r.fulfill({status:401,json:{ok:false,code:'SIGN_IN_REQUIRED'}});
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep)||!mime[path.extname(f)])return r.fulfill({status:404});
+      try{return await r.fulfill({body:await fs.readFile(f),contentType:mime[path.extname(f)]});}
+      catch{return r.fulfill({status:404});}
+    });
+    try{
+      await p.goto(origin+'/index.html');
+      await p.getByRole('link',{name:'注册新账号',exact:true}).press('Enter');
+      await p.locator('#rg-user').fill('Example100');
+      await p.locator('#rg-pass').fill('test-input-1');
+      await p.locator('#rg-pass2').fill('test-input-1');
+      await p.locator('#rg-agree').check();
+      const submit=p.locator('#rg-btn');
+      await submit.press('Enter');
+      await p.waitForFunction(()=>document.getElementById('rg-btn').disabled);
+      const back=p.getByRole('link',{name:'返回登录',exact:true});
+      if(mode==='focus-stays')await back.focus();
+      if(mode==='leave-pending')await back.press('Enter');
+      for(let i=0;i<22&&!release;i++)await new Promise(resolve=>setTimeout(resolve,15));
+      assert.ok(release);
+      release(); release=null;
+      if(mode==='success'||mode==='created-without-trial'){
+        const username=p.locator('#li-user');
+        await username.waitFor();
+        assert.equal(await username.inputValue(),'Example100');
+        assert.equal(await p.locator('#li-pass').inputValue(),'');
+        assert.equal(await username.evaluate(el=>document.activeElement===el),true,mode+' should focus the confirmed account');
+      }else if(mode==='leave-pending'){
+        await p.getByText(/注册请求已提交，结果尚未确认/).waitFor();
+        const active=p.locator('#li-user');
+        assert.equal(await active.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await active.inputValue(),'');
+        assert.equal(await p.locator('#li-pass').inputValue(),'');
+      }else{
+        await p.locator('#rg-err').filter({hasText:'注册请求太频繁'}).waitFor();
+        const target=mode==='focus-stays'?back:submit;
+        assert.equal(await target.evaluate(el=>document.activeElement===el),true,mode);
+        assert.equal(await p.locator('#rg-user').inputValue(),'Example100');
+      }
+      assert.equal(posts,1);
+      assert.deepEqual(writes,[]);
+      assert.deepEqual(errors,[]);
+    }finally{release?.();await p.close();}
+  });
+});

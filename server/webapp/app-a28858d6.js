@@ -2215,11 +2215,16 @@ Views.register = function (root) {
     if (target === invalidField || (invalidField === confirmField && target === passField)) clearLocalError();
   });
   const live = () => !departed && root.isConnected && $('#regForm', root) === form;
-  $('[data-act="back"]', root).onclick = (ev) => {
+  const backLink = $('[data-act="back"]', root);
+  const loginWithNotice = extra => {
+    showAuth('login', extra);
+    $('#li-user', root)?.focus();
+  };
+  backLink.onclick = (ev) => {
     ev.preventDefault();
     if (!live()) return;
     departed = true;
-    if (submitting) showAuth('login', { notice: '注册请求已提交，结果尚未确认。请先尝试登录，不要重复注册。' });
+    if (submitting) loginWithNotice({ notice: '注册请求已提交，结果尚未确认。请先尝试登录，不要重复注册。' });
     else {
       showAuth('login');
       $('[data-act="go-register"]', root)?.focus();
@@ -2253,25 +2258,35 @@ Views.register = function (root) {
       btn.textContent = pending ? '注册中…' : '注册并开通试用';
       if (status) status.textContent = pending ? '正在提交当前资料，仍可返回登录。' : '';
     };
+    const submittedWithFocus = document.activeElement === btn;
     setPending(true);
     let r;
     try { r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } }); }
     catch { r = {}; }
     finally { if (live()) setPending(false); }
     if (!live()) return;
+    const restoreLostFocus = target => {
+      if (submittedWithFocus && document.activeElement === document.body) target.focus();
+    };
     if (r.status === 429) {
-      return fail('注册请求太频繁，请稍后再试。已填写的信息仍在本页。');
+      fail('注册请求太频繁，请稍后再试。已填写的信息仍在本页。');
+      restoreLostFocus(btn);
+      return;
     }
     if (r.json && r.json.ok === true && r.json.trialActivated === true) {
       toast('注册成功，已开通 3 天免费试用，请登录。', 'ok');
-      showAuth('login', { notice: '注册成功，请使用新账号登录。',
+      loginWithNotice({ notice: '注册成功，请使用新账号登录。',
         firstDeviceAccount: r.json.accountCreated === true ? u : null,
         registrationLoginName: r.json.accountCreated === true ? u : null });
     }
     else if (r.json?.accountCreated === true) {
-      showAuth('login', { notice: '账号已创建，试用权益尚未确认。请先登录查看状态，不要重复注册。',
+      loginWithNotice({ notice: '账号已创建，试用权益尚未确认。请先登录查看状态，不要重复注册。',
         registrationLoginName: u });
-    } else fail((!r.json?.ok && r.json?.msg) || '注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
+    } else {
+      const message = !r.json?.ok && r.json?.msg;
+      fail(message || '注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
+      restoreLostFocus(message ? btn : backLink);
+    }
   });
 };
 
