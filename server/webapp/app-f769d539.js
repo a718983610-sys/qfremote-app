@@ -1695,7 +1695,7 @@ Views.login = function (root, extra) {
     <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
     <div class="note blue" data-login-guide>如账号受限，可查看状态、申诉或联系客服。试用或密钥到期后，请按页面提示办理。</div>
     <div id="authTools"></div>
-    <button class="kf-btn" data-act="go-support"><span class="tile">${ic('headset')}</span>智能客服<small>未登录也可咨询</small><span class="chev">${ic('chevR')}</span></button>
+    <button class="kf-btn auth-support-action" data-act="go-support"><span class="tile" aria-hidden="true">${ic('headset')}</span><span class="auth-support-text"><span>智能客服</span><small>未登录也可咨询</small></span><span class="chev" aria-hidden="true">${ic('chevR')}</span></button>
     <button class="btn block mt-12 task-action--quiet" data-act="go-purchase">购买密钥</button>
     <button class="txtlink" data-act="go-status">查询密钥</button>
     <button class="txtlink" data-act="go-rebind">申诉换绑设备</button>

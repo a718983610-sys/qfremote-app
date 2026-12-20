@@ -1165,6 +1165,12 @@ body{background:var(--calm-page);color:var(--calm-ink)}
 .auth :is(#li-btn,#rg-btn){min-height:44px;border-radius:10px;background:var(--calm-ink);color:var(--calm-onaction);font-weight:550}
 .auth .authlinks{justify-content:flex-start;gap:4px 14px;margin-block:12px 8px}
 .auth .authlinks a{font-weight:500;color:var(--calm-ink);text-decoration-color:var(--calm-muted)}
+.auth .auth-support-action{display:grid;grid-template-columns:auto minmax(0,1fr) auto;min-width:0;min-height:44px}
+.auth .auth-support-text{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:240px){
+  .auth .auth-support-action{grid-template-columns:minmax(0,1fr)}
+  .auth .auth-support-action>.tile,.auth .auth-support-action>.chev{display:none}
+}
 .auth .check-row{min-height:44px;align-items:flex-start;line-height:22px}
 .auth .check-row input{margin-top:4px}
 .auth .note{border-width:1px;border-inline-start-width:2px;box-shadow:none;line-height:1.55}
