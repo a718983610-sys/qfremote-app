@@ -1123,6 +1123,11 @@ body{background:var(--calm-page);color:var(--calm-ink)}
   #qfProductDirectory .dev>.ops{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
   #qfProductDirectory .ops .btn{width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 }
+/* At minimum width the status badge must not squeeze the device identifier. */
+@media(max-width:320px){
+  #qfProductDirectory .dev>.devtx{flex:0 0 100%}
+  #qfProductDirectory .dev>.pill{margin-inline-start:0}
+}
 #view .note{border-width:1px;border-inline-start-width:2px;box-shadow:none;line-height:1.55}
 :where(#view,.auth,.drawer,#modalRoot) :is(input,select,textarea){border-radius:10px}
 @media(max-width:760px){
