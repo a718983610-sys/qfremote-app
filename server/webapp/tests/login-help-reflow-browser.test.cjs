@@ -30,7 +30,7 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     await p.goto(origin+'/index.html');
     await p.locator('#loginForm').waitFor();
     // Scale text rather than using a high-density device emulation.
-    await p.addStyleTag({content:'#authRoot .kf-btn,#authRoot .kf-btn small,#authRoot .authlinks a,#authRoot .auth-feedback{font-size:28px!important}'});
+    await p.addStyleTag({content:'#authRoot .kf-btn,#authRoot .kf-btn small,#authRoot .authlinks a,#authRoot .auth-feedback,#authRoot #auth-public-addresses{font-size:28px!important}'});
     const help=p.locator('#authRoot [data-act="go-support"]');
     const guide=p.getByRole('link',{name:'查看账号恢复说明',exact:true});
     const feedback=p.getByRole('link',{name:'查看官方反馈说明',exact:true});
@@ -54,6 +54,25 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     await p.keyboard.press('Tab');
     assert.ok(await help.evaluate(el=>el===document.activeElement));
     assert.match(await feedback.getAttribute('aria-describedby'),/auth-feedback-note/);
+    const manual=p.locator('#auth-public-addresses');
+    const summary=manual.locator('summary');
+    assert.equal(await summary.count(),1);
+    assert.equal(await manual.getByRole('textbox').count(),0);
+    await summary.press('Enter');
+    assert.ok((await summary.boundingBox()).height>=44);
+    for(const [label,url] of [
+      ['官网账号恢复说明地址',await guide.getAttribute('href')],
+      ['官网反馈说明地址',await feedback.getAttribute('href')],
+    ]){
+      const field=manual.getByRole('textbox',{name:label,exact:true});
+      await p.keyboard.press('Tab');
+      assert.ok(await field.evaluate(el=>el.readOnly&&el===document.activeElement));
+      assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),url);
+    }
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    await summary.press('Enter');
+    assert.equal(await manual.getByRole('textbox').count(),0);
+    assert.equal(p.context().pages().length,1);
     assert.deepEqual(writes,[]);
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);

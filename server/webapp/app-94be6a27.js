@@ -1616,6 +1616,23 @@ let returnSignInRetryFocus = (() => {
       Number.isFinite(stamp) && age >= 0 && age <= 30000;
   } catch (_) { return false; }
 })();
+const AUTH_RECOVERY_GUIDE_URL = 'https://qfremote.top/help/#account-recovery';
+const AUTH_FEEDBACK_GUIDE_URL = 'https://qfremote.top/help/#contact';
+function authPublicAddresses(includeFeedback = false) {
+  const field = (id, label, url) => `<label for="${id}">${label}</label>
+    <input id="${id}" type="text" value="${url}" readonly autocomplete="off" aria-describedby="auth-address-note">`;
+  return `<details id="auth-public-addresses" class="qf-directory-manual-help">
+    <summary>手动查看官网帮助地址</summary>
+    <p class="hint" id="auth-address-note">如果新标签页没打开，可复制地址在浏览器中手动打开。不提交反馈，也不会重置密码。</p>
+    ${field('auth-recovery-address', '官网账号恢复说明地址', AUTH_RECOVERY_GUIDE_URL)}
+    ${includeFeedback ? field('auth-feedback-address', '官网反馈说明地址', AUTH_FEEDBACK_GUIDE_URL) : ''}
+  </details>`;
+}
+function wireAuthPublicAddresses(root) {
+  for (const field of root.querySelectorAll('#auth-public-addresses input[readonly]')) {
+    field.addEventListener('focus', () => field.select());
+  }
+}
 function showAuth(kind, extra) {
   concealProfileKey();
   resetNavOverlays();   // WEB244 e5d8f54 D02 壳隐藏即复位抽屉/遮罩/body 类/焦点状态
@@ -1631,9 +1648,11 @@ function showAuth(kind, extra) {
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
-      <div class="authlinks"><a href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+      <div class="authlinks"><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
+      ${authPublicAddresses()}
     </div></div>`;
+    wireAuthPublicAddresses(root);
     const retry = $('#qf-recheck-sign-in', root);
     const restore = returnSignInRetryFocus;
     returnSignInRetryFocus = false;
@@ -1699,19 +1718,21 @@ Views.login = function (root, extra) {
       <button class="btn block task-action--primary" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
-    <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+    <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
     <div class="note blue" data-login-guide>如账号受限，可查看状态、申诉或联系客服。试用或密钥到期后，请按页面提示办理。</div>
     <div id="authTools"></div>
     <button class="kf-btn auth-support-action" data-act="go-support" aria-controls="authTools" aria-expanded="false"><span class="tile" aria-hidden="true">${ic('headset')}</span><span class="auth-support-text"><span>智能客服</span><small>未登录也可咨询</small></span><span class="chev" aria-hidden="true">${ic('chevR')}</span></button>
     <button class="btn block mt-12 task-action--quiet" data-act="go-purchase" aria-controls="authTools" aria-expanded="false">购买密钥</button>
     <button class="txtlink" data-act="go-status" aria-controls="authTools" aria-expanded="false">查询密钥</button>
     <button class="txtlink" data-act="go-rebind" aria-controls="authTools" aria-expanded="false">申诉换绑设备</button>
-    <a class="txtlink auth-feedback" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
+    <a class="txtlink auth-feedback" href="${AUTH_FEEDBACK_GUIDE_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
     <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
+    ${authPublicAddresses(true)}
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
   bindApiManualLinks(root);
+  wireAuthPublicAddresses(root);
   const savedAccount = SavedCred.load(); // WEB244 8222058：无条件读一次，旧记录里的密码当场洗掉
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;

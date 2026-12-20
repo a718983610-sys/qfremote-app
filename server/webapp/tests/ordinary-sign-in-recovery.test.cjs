@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
 
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const origin='https://sign-in-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
@@ -62,6 +62,16 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
       const guide=p.getByRole('link',{name:'查看账号恢复说明',exact:true});
       assert.equal(await guide.getAttribute('href',{timeout:1400}),'https://qfremote.top/help/#account-recovery');
       assert.equal(await guide.getAttribute('target'),'_blank');
+      const manual=p.locator('#auth-public-addresses');
+      const summary=manual.locator('summary');
+      assert.equal(await summary.count(),1);
+      await summary.press('Enter');
+      await p.keyboard.press('Tab');
+      const address=manual.getByRole('textbox',{name:'官网账号恢复说明地址'});
+      assert.ok(await address.evaluate(el=>el===document.activeElement&&el.readOnly));
+      assert.equal(await address.inputValue(),await guide.getAttribute('href'));
+      assert.equal(await manual.getByRole('textbox').count(),1);
+      assert.equal(await p.locator('#loginForm').count(),0);
       const n=authority.length;
       assert.ok(n>=1 && authority.every(code=>code===503));
       recovery=true;
