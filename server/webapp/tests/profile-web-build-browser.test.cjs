@@ -13,13 +13,22 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
   t.after(()=>browser.close());
   const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
   const build=asset.match(/^app-([a-f0-9]{8})\.js$/)[1];
-  for(const [width,unlabelled] of [[390,false],[1280,true]]) await t.test(width+'px',async()=>{
-    const page=await browser.newPage({viewport:{width,height:800}});
+  for(const [width,unlabelled,storage] of [[390,false,'writable'],[1280,true,'writable'],[390,false,'quota'],[390,false,'denied']]) await t.test(width+'px '+storage,async()=>{
+    const page=await browser.newPage({viewport:{width,height:800},colorScheme:storage==='denied'?'dark':'light'});
     page.setDefaultTimeout(2200);
-    await page.addInitScript(()=>{
+    await page.addInitScript(storage=>{
+      const read=Storage.prototype.getItem,write=Storage.prototype.setItem;
+      Storage.prototype.getItem=function(key){
+        if(key==='qf-theme'&&storage==='denied')throw new DOMException('Not available','SecurityError');
+        return read.call(this,key);
+      };
+      Storage.prototype.setItem=function(key,value){
+        if(key==='qf-theme'&&storage!=='writable')throw new DOMException('Not saved','QuotaExceededError');
+        return write.call(this,key,value);
+      };
       window.copyWrites=0;
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.copyWrites++;}}});
-    });
+    },storage);
     const releases=[],errors=[],requests=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
@@ -57,6 +66,26 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       assert.match(before,unlabelled?/未读取/:new RegExp('标识：'+build));
       assert.match(before,/不是电脑或手机的安装版本/);
       assert.doesNotMatch(before,/2\.4\.4|3\.0\.0|最新/);
+      const theme=section.getByRole('switch',{name:'深色模式'});
+      const initial=storage==='denied'?'dark':'light', next=initial==='dark'?'light':'dark';
+      assert.equal(await page.locator('html').getAttribute('data-theme'),initial);
+      await theme.press('Space');
+      assert.equal(await page.locator('html').getAttribute('data-theme'),next);
+      assert.equal(await theme.getAttribute('aria-checked'),String(next==='dark'));
+      if(storage!=='writable'){
+        await section.getByText('当前页面已切换；浏览器未保存，刷新后可能恢复。',{exact:true}).waitFor();
+        await page.emulateMedia({colorScheme:initial});
+        assert.equal(await page.locator('html').getAttribute('data-theme'),next);
+      }else assert.equal(await page.evaluate(()=>localStorage.getItem('qf-theme')),next);
+      await theme.press('Space');
+      assert.equal(await page.locator('html').getAttribute('data-theme'),initial);
+      assert.equal(await theme.getAttribute('aria-checked'),String(initial==='dark'));
+      await page.evaluate(mode=>window.dispatchEvent(new CustomEvent('qf-theme-state',{detail:{resolved:mode,mode}})),next);
+      assert.equal(await theme.isDisabled(),true);
+      assert.equal(await page.locator('html').getAttribute('data-theme'),next);
+      await page.evaluate(mode=>window.dispatchEvent(new CustomEvent('qf-theme-state',{detail:{resolved:mode,mode:'system'}})),initial);
+      assert.equal(await theme.isDisabled(),false);
+      assert.equal(await page.locator('html').getAttribute('data-theme'),initial);
       const selectBuild=section.getByRole('button',{name:'选取网页构建标识',exact:true});
       const picker=section.locator('#pf-web-build-picker');
       const field=section.locator('#pf-web-build-value');
@@ -72,6 +101,12 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),build);
         assert.equal(await section.getByText('只包含这次加载的网页构建标识，不含账号或设备编号。',{exact:true}).isVisible(),true);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await field.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,isComposing:true})));
+        assert.equal(await picker.isVisible(),true);
+        await field.press('Escape');
+        assert.equal(await picker.isVisible(),false);
+        assert.ok(await selectBuild.evaluate(el=>document.activeElement===el));
+        await selectBuild.press('Enter');
         await page.keyboard.press('Shift+Tab');
         assert.ok(await close.evaluate(el=>document.activeElement===el));
         await page.keyboard.press('Enter');

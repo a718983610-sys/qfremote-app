@@ -8625,7 +8625,7 @@ Views.profile = async function (view, param, seq) {
       ${rowActHtml('refresh', '申诉换绑设备', '在新设备上提交，审核通过后替换同类旧设备', `<button class="btn sm ghost" id="pf-rebind">提交换绑申诉</button>`)}
     </div></div>
     <div class="card"><h3>账号与安全</h3><div id="pfSec">
-      ${rowActHtml('moon', '深色模式', '浅色／深色切换，重启后仍保持', `<button class="qf-switch" id="pf-theme-toggle" type="button" role="switch" aria-checked="false" aria-label="深色模式"></button><span id="pf-theme-shell-note" hidden>由桌面端主题控制，请用工具栏切换。</span>`)}
+      ${rowActHtml('moon', '深色模式', '选择浅色或深色。浏览器允许保存时，下次打开仍会使用此设置。', `<button class="qf-switch" id="pf-theme-toggle" type="button" role="switch" aria-checked="false" aria-label="深色模式"></button><span id="pf-theme-shell-note" hidden>由桌面端主题控制，请用工具栏切换。</span><span id="pf-theme-save-note" role="status" class="text-sub"></span>`)}
       ${rowHtml('lock', '更改密码', QF_VIEW_ON ? '此候选版暂未接入自助服务' : '查看更改密码方式', null, null, 'change-password')}
       ${rowInfoHtml('file', '最近一次登录', recentAccountLoginText(S.stats, S.user) + ' · 本页不提供完整登录历史')}
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
@@ -8768,7 +8768,19 @@ Views.profile = async function (view, param, seq) {
   /* G8 深色切换绑定：开关点按即翻 theme，aria-checked 由 applyTheme 全局同步；
      P0-2 遗留双入口收敛：初绘按有效主题（壳手动优先）＋同步开关只读态。 */
   const pfThemeBtn = $('#pf-theme-toggle', view);
-  if (pfThemeBtn) { if (!document.documentElement.hasAttribute('data-qf-theme')) applyEffectiveTheme(); else applyTheme(document.documentElement.getAttribute('data-theme')); syncPfThemeControl(); pfThemeBtn.onclick = () => { const t = toggleTheme(); toast(t === 'dark' ? '已切换到深色模式。' : '已切换到浅色模式。', 'ok'); }; }
+  if (pfThemeBtn) {
+    const note = $('#pf-theme-save-note', view);
+    const limited = '当前页面已切换；浏览器未保存，刷新后可能恢复。';
+    if (!document.documentElement.hasAttribute('data-qf-theme')) applyEffectiveTheme();
+    else applyTheme(document.documentElement.getAttribute('data-theme'));
+    syncPfThemeControl();
+    if (pageThemeChoice) note.textContent = limited;
+    pfThemeBtn.onclick = () => {
+      const {theme, saved} = toggleTheme();
+      note.textContent = saved ? '' : limited;
+      if (saved) toast(theme === 'dark' ? '已切换到深色模式。' : '已切换到浅色模式。', 'ok');
+    };
+  }
   $('#pf-claim', view).onclick = () => onceFlight('transfer-claim', async () => {
     const claimBtn = $('#pf-claim', view);
     const key = $('#pf-key', view).value.trim(); const out = $('#pf-claim-out', view);
@@ -8783,8 +8795,7 @@ Views.profile = async function (view, param, seq) {
   const buildPicker = $('#pf-web-build-picker', view);
   const buildValue = $('#pf-web-build-value', view);
   if (buildSelect && buildPicker && buildValue) {
-    buildSelect.onclick = () => {
-      const opening = buildPicker.hidden;
+    const setBuildPicker = opening => {
       buildPicker.hidden = !opening;
       buildSelect.setAttribute('aria-expanded', String(opening));
       buildSelect.textContent = opening ? '收起网页构建标识' : '选取网页构建标识';
@@ -8793,6 +8804,13 @@ Views.profile = async function (view, param, seq) {
         buildValue.select();
       } else buildSelect.focus();
     };
+    buildSelect.onclick = () => setBuildPicker(buildPicker.hidden);
+    buildPicker.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.isComposing || buildPicker.hidden) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setBuildPicker(false);
+    });
   }
   const releaseButton = $('#pf-release-check', view);
   const releaseStatus = $('#pf-release-status', view);

@@ -14,7 +14,15 @@
    一个入口」）；Windows 壳内嵌的正是本控制台（main.js CONSOLE_URL），
    故壳内控制台同步可用。 */
 const THEME_KEY = 'qf-theme';
-function getTheme() { try { const v = localStorage.getItem(THEME_KEY); if (v === 'dark' || v === 'light') return v; return (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; } catch (e) { return 'light'; } }/* 2026-11-14 站长明确：无存储偏好时跟随系统主题 */
+let pageThemeChoice = null;
+function getTheme() {
+  if (pageThemeChoice) return pageThemeChoice;
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored === 'dark' || stored === 'light') return stored;
+  } catch (_) {}
+  return systemTheme();
+}
 function applyTheme(t) {
   const theme = t === 'dark' ? 'dark' : 'light';
   try { document.documentElement.setAttribute('data-theme', theme); } catch (e) {}
@@ -30,8 +38,13 @@ function applyTheme(t) {
 function toggleTheme() {
   const active = document.documentElement.hasAttribute('data-qf-theme') ? document.documentElement.getAttribute('data-theme') : getTheme();
   const next = active === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
-  return applyEffectiveTheme();
+  let saved = false;
+  try {
+    localStorage.setItem(THEME_KEY, next);
+    saved = localStorage.getItem(THEME_KEY) === next;
+  } catch (_) {}
+  pageThemeChoice = saved ? null : next;
+  return {theme: applyEffectiveTheme(), saved};
 }
 /* ---------------- P0-2 三端主题同步（2026-11-15） ----------------
    有效主题 = 壳手动选择 ＞ 本机偏好（localStorage.qf-theme）＞ 系统主题。

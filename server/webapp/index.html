@@ -11,7 +11,12 @@
 <!-- QF_BOOT_DATA -->
 <script>
 /* G8 深色偏好预应用（防闪白）：app.js 加载前先落 data-theme；有存储偏好用存储值，无存储偏好跟随系统主题（2026-11-14 站长明确） */
-try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'light') { document.documentElement.setAttribute('data-theme', _t); } else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.setAttribute('data-theme', 'dark'); } } catch (e) {}
+var _t;
+try { _t = localStorage.getItem('qf-theme'); } catch (_) {}
+if (_t !== 'dark' && _t !== 'light') {
+  try { if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) _t = 'dark'; } catch (_) {}
+}
+if (_t === 'dark' || _t === 'light') document.documentElement.setAttribute('data-theme', _t);
 </script>
 <link rel="stylesheet" href="qf-tokens-fb82bff8.css">
 <link rel="stylesheet" href="app-c0ad3ddd.css">
@@ -85,8 +90,8 @@ try { var _t = localStorage.getItem('qf-theme'); if (_t === 'dark' || _t === 'li
 <script type="module" src="theme-icon-entry.mjs"></script>
 <script type="module" src="theme-picker.mjs"></script>
 <script src="qf-schema-02173329.js"></script>
-<script src="qf-runtime-854b8836.js"></script>
+<script src="qf-runtime-a1e8b077.js"></script>
 <script src="qf-ui-3a6bac84.js"></script>
-<script src="app-cc98e0e2.js"></script>
+<script src="app-7444c17b.js"></script>
 </body>
 </html>
