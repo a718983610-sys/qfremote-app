@@ -70,6 +70,20 @@ test('actual official tab groups',async t=>{
       await p.keyboard.press('Enter');
       await p.waitForURL('**/download/#android');
       assert.equal(await p.evaluate(()=>document.activeElement.id),'android');
+      await p.goto(entry+'/download/#trial-clients');
+      const existing=choice.getByRole('link',{name:'已安装？先看本平台更新与排查',exact:true});
+      assert.equal(await existing.count(),1,'already-installed visitors need a route that does not imply reinstalling');
+      assert.match(await choice.innerText(),/已安装过.*不必先卸载/);
+      assert.ok((await existing.boundingBox()).height>=44);
+      for(let i=0;i<3;i++)await p.keyboard.press('Tab');
+      assert.ok(await existing.evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Enter');
+      await p.waitForURL('**/download/#upgrade-platforms');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'upgrade-platforms');
+      const repairs=p.locator('#upgrade-platforms');
+      assert.equal(await repairs.getByRole('link').count(),4);
+      await p.keyboard.press('Tab');
+      assert.ok(await repairs.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
     },{viewport:{width:320,height:650},javaScriptEnabled:js,reducedMotion:'reduce'});
     await each('the seven public pages have unique IDs and reachable internal fragment links without scripts',async p=>{
       const documents=new Map();
@@ -180,7 +194,9 @@ test('actual official tab groups',async t=>{
       }
       const recheck=faq.getByRole('link',{name:'权益未核对或已付款：先核对原订单',exact:true});
       assert.equal(await recheck.getAttribute('href'),'#entitlement-unconfirmed');
-      assert.match(await faq.locator('#entitlement-unconfirmed').innerText(),/用原账号在正式客户端或控制台登录页选择「查询密钥」/);
+      const eligibility=await faq.locator('#entitlement-unconfirmed').innerText();
+      assert.match(eligibility,/已登录网页版.*「重新检查资格」.*不用退出/);
+      assert.match(eligibility,/还在登录页.*「查询密钥」/);
       assert.match(await faq.innerText(),/未核对不等于已过期.*不要重复付款/s);
       const proHelp=faq.getByRole('link',{name:'查看 Pro 到期后的设备处理说明',exact:true});
       assert.equal(await proHelp.count(),1);
@@ -265,8 +281,10 @@ test('actual official tab groups',async t=>{
       const section=p.locator('#topic-download');
       assert.equal(await p.evaluate(()=>document.activeElement.id),'topic-download');
       assert.match(await section.innerText(),/3.0 尚未正式发布/);
-      const statuses=section.locator('[id^="preview-release-"]');
-      assert.equal(await statuses.count(),4);
+      const statuses=section.locator('.download-product[id^="preview-release-"]');
+      assert.deepEqual(await statuses.evaluateAll(nodes=>nodes.map(node=>node.id)),[
+        'preview-release-windows','preview-release-android','preview-release-apple','preview-release-web'
+      ]);
       assert.ok(await statuses.evaluateAll(nodes=>nodes.every(el=>/未开放|未发布/.test(el.innerText))));
       assert.equal(await section.locator('a[href$=".exe"],a[href$=".apk"],a[href$=".ipa"]').count(),0);
       const stable=section.getByRole('link',{name:'查看 2.4.4 正式版下载',exact:true});
@@ -470,7 +488,7 @@ test('actual official tab groups',async t=>{
       await p.goto(entry+'/download/');
       // Freeze the frame callback so we can move focus before it is allowed to run.
       await p.clock.pauseAt(await p.evaluate(()=>Date.now()+100));
-      await p.locator('a[href="#install-platform-panel-1"]').press('Enter');
+      await p.locator('#android').getByRole('link',{name:'查看 Android 安装说明',exact:true}).press('Enter');
       await p.waitForURL('**/download/#install-platform-panel-1');
       const panel=p.locator('#install-platform-panel-1');
       const android=p.getByRole('tab',{name:'Android',exact:true});
@@ -487,7 +505,7 @@ test('actual official tab groups',async t=>{
     });
     await each('an explicit install shortcut enters its panel; arrows replace only the existing guide hash',async p=>{
       await p.goto(entry+'/download/');
-      await p.locator('a[href="#install-platform-panel-1"]').press('Enter');
+      await p.locator('#android').getByRole('link',{name:'查看 Android 安装说明',exact:true}).press('Enter');
       await p.waitForFunction(()=>document.activeElement.id==='install-platform-panel-1');
       assert.equal(new URL(p.url()).hash,'#install-platform-panel-1');
       const length=await p.evaluate(()=>history.length);
@@ -550,7 +568,7 @@ test('actual official tab groups',async t=>{
     },{viewport:{width:320,height:620},reducedMotion:'reduce'});
     await each('going back to another guide does not leave keyboard focus on the inactive Windows tab',async p=>{
       await p.goto(entry+'/download/#install-platform-panel-1');
-      await p.locator('a[href="#install-platform-panel-0"]').press('Enter');
+      await p.locator('#windows').getByRole('link',{name:'查看 Windows 安装说明',exact:true}).press('Enter');
       await p.waitForURL('**/#install-platform-panel-0');
       await p.waitForFunction(()=>document.activeElement.id==='install-platform-panel-0');
       const windows=p.getByRole('tab',{name:'Windows'});
