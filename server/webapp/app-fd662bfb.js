@@ -382,6 +382,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const nextLabel = words('下一页', 'Next page');
   const next = button(nextLabel, 'btn sm ghost task-action--outline');
   next.id = 'qfProductNext';
+  const pageJump = button(words('跳到下一页按钮', 'Move to the Next page button'), 'btn sm ghost task-action--outline');
+  pageJump.id = 'qfProductJumpNext';
+  pageJump.hidden = true;
+  pageJump.setAttribute('aria-controls', next.id);
   const recheckLogin = button(words('重新检查登录', 'Check sign-in again'), 'btn sm ghost task-action--outline');
   recheckLogin.hidden = true;
   recheckLogin.style.display = 'none';
@@ -422,8 +426,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,viewTarget,stopView,canvas,list,actions);
-  else panel.append(status,list,actions);
+  if(QF_VIEW_ON)panel.append(status,pageJump,viewTarget,stopView,canvas,list,actions);
+  else panel.append(status,pageJump,list,actions);
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
@@ -448,13 +452,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     list.removeAttribute('aria-label');
     refresh.textContent = refreshLabel;
     next.textContent = nextLabel;
-    next.hidden = true;
+    next.hidden = pageJump.hidden = true;
     next.removeAttribute('aria-describedby');
   }
   function setBusy(on) {
     list.setAttribute('aria-busy', String(on));
     refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
+    pageJump.hidden = on || expired || waitingForNetwork || next.hidden || devices.size === 0;
     for (const {button: b, available} of buttons) b.disabled = on || !available;
   }
   let disposeTouch=null, stopTouchWatch=null;
@@ -562,7 +567,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
         focused === stopView || focused === refresh || focused === next ||
-        focused === outageHelp || list.contains(focused);
+        focused === outageHelp || focused === pageJump || list.contains(focused);
     } else if (event?.type === 'pagehide') {
       offlineRestoreFocus = false;
       const focused = document.activeElement;
@@ -857,6 +862,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   refresh.addEventListener('click', () => {
     if (active?.kind !== 'directory') start('directory', null, refresh);
+  });
+  pageJump.addEventListener('click', () => {
+    if (alive() && !pageJump.hidden && !next.hidden && !next.disabled) next.focus();
   });
   next.addEventListener('click', () => { if (!active && cursor !== null) start('directory', cursor, next); });
   return start('directory', null);
