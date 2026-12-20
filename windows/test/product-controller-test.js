@@ -257,11 +257,11 @@ test('actual product BrowserWindow has a transient partition, locked local resou
   wc.emit('render-process-gone');assert.equal(win.gone,true);
   assert.equal(e.powerMonitor.listenerCount('suspend'),0);
 });
-test('no adapter in the real launch path stays unavailable; no general IPC, request or auth methods',async t=>{
+test('no adapter in the real launch path stays unavailable; no general IPC or general purpose requests',async t=>{
   const e=fakeApp();await start(e,null);
   t.after(()=>e.win.destroy());
   const calls=Array.from(e.handlers.keys()).sort();
-  assert.deepEqual(calls,['list','next','pull','resume','stop','view'].map(x=>'qfr-product-'+x));
+  assert.deepEqual(calls,['feedback','list','next','pull','resume','stop','view'].map(x=>'qfr-product-'+x));
   for (const name of ['list','next','resume'])assert.equal((await e.call(name)).state,'unavailable');
   assert.equal((await e.call('view','0'.repeat(32))).state,'unavailable');
   let exports;const seen=[];
@@ -269,7 +269,7 @@ test('no adapter in the real launch path stays unavailable; no general IPC, requ
     assert.equal(name,'electron');
     return {contextBridge:{exposeInMainWorld(n,o){assert.equal(n,'qfrProduct');exports=o;}},ipcRenderer:{invoke(...args){seen.push(args);return Promise.reject(Error('unavailable'));}}};
   });
-  assert.deepEqual(Object.keys(exports).sort(),['list','next','onReset','pull','resume','stop','touch','view']);
+  assert.deepEqual(Object.keys(exports).sort(),['feedback','list','login','logout','next','onReset','pull','resume','stop','touch','view']);
   assert.equal((await exports.touch('arbitrary')).state,'unavailable');
   assert.equal(seen.length,0);
   assert.equal((await exports.touch('availability')).state,'unavailable');

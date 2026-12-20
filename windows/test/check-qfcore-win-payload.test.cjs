@@ -19,7 +19,7 @@ function fixture(t){
  return {stage,payload,resource,names,inspector};
 }
 test('exact staged bytes pass, with package version and entry checked',t=>{
- const f=fixture(t);assert.equal(verify(f.stage,f.payload,f.inspector).files,12);
+ const f=fixture(t);assert.equal(verify(f.stage,f.payload,f.inspector).files,13);
 });
 test('stale legacy file or any unpacked application tree prevents packaging',t=>{
  const f=fixture(t);f.names.push('qf-agent-heal.ps1');assert.throws(()=>verify(f.stage,f.payload,f.inspector));
