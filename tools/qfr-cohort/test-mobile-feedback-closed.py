@@ -47,6 +47,20 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('只打开说明，不会提交反馈或发送日志。',PANEL)
         self.assertIn('Link(destination: feedbackHelp)',PANEL)
 
+    def test_permission_explanation_is_an_address_not_a_permission_action(self):
+        url = 'https://qfremote.top/help/#stop-or-revoke'
+        self.assertIn(url, ANDROID)
+        android = ANDROID.split("title: const Text('停止查看与撤销授权')", 1)[1].split('ExpansionTile(', 1)[0]
+        self.assertIn('SelectableText(_officialPermissionGuideAddress)', android)
+        self.assertIn('不会修改设备权限', android)
+        self.assertNotRegex(android, r'MethodChannel|Navigator|launchUrl')
+        apple = PANEL.split('private func officialHelp(', 1)[1].split('private func manualHelpAddress(', 1)[0]
+        self.assertIn(url, apple)
+        self.assertIn('Link(destination: permissionGuide)', apple)
+        self.assertIn('manualHelpAddress(permissionGuide', apple)
+        self.assertIn('不会修改设备权限', apple)
+        self.assertNotRegex(apple, r'model\.refreshDevices\(|model\.pick\(')
+
     def test_apple_offer_two_distinct_manual_feedback_addresses(self):
         service = (ROOT / 'AppleApp/Services/Sources/AppleClientServices/AccountWebDestination.swift').read_text()
         self.assertIn('target.fragment = "contact"', service)

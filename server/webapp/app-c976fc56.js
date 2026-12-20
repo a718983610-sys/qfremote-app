@@ -7325,6 +7325,7 @@ Views.feedback = function (view) {
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
         <a class="btn sm ghost task-action--outline" href="${FEEDBACK_CHECKLIST_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
+        <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#stop-or-revoke" target="_blank" rel="noopener noreferrer">查看停止查看与撤销授权说明</a>
         <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
       </div>
     </section>`;

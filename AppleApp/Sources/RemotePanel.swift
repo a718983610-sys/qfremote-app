@@ -764,6 +764,15 @@ extension EnvironmentValues {
                                   disclosureTitle: "查看脱敏清单地址")
                 FeedbackLocalVersionNote()
             }
+            if let permissionGuide = URL(string: "https://qfremote.top/help/#stop-or-revoke") {
+                Link(destination: permissionGuide) {
+                    directoryActionLabel("查看停止查看与撤销授权说明")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("只查看说明，不会修改设备权限。")
+                manualHelpAddress(permissionGuide, copyTitle: "复制停止查看与撤销授权说明地址",
+                                  disclosureTitle: "手动查看停止查看与撤销授权说明地址")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

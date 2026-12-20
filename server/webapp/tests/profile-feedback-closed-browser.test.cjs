@@ -85,6 +85,18 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       assert.match(await checklistPage.locator('#contact').innerText(),/官网反馈表单暂未开放/);
       await checklistPage.close();
       assert.ok(await privacyLink.evaluate(el=>el===document.activeElement));
+      const permissionLink=panel.getByRole('link',{name:'查看停止查看与撤销授权说明',exact:true});
+      assert.equal(await permissionLink.count(),1);
+      assert.equal(await permissionLink.getAttribute('href'),firstParty+'/help/#stop-or-revoke');
+      assert.equal(await permissionLink.getAttribute('target'),'_blank');
+      assert.match(await permissionLink.getAttribute('rel'),/noreferrer/);
+      const [permissionPage]=await Promise.all([ctx.waitForEvent('page'),permissionLink.press('Enter')]);
+      await permissionPage.waitForURL(firstParty+'/help/#stop-or-revoke',{waitUntil:'domcontentloaded'});
+      const permission=permissionPage.locator('#stop-or-revoke');
+      assert.match(await permission.innerText(),/停止查看不等于撤销授权.*不会修改权限/s);
+      assert.equal(await permission.locator('button,form,input').count(),0);
+      await permissionPage.close();
+      assert.ok(await permissionLink.evaluate(el=>el===document.activeElement));
       await p.goBack();
       await row.waitFor();
       assert.ok(await row.evaluate(el=>el===document.activeElement),'browser Back restores the feedback opener');

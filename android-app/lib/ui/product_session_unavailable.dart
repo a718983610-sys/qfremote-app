@@ -25,6 +25,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       "https://qfremote.top/help/#account-recovery";
   static const _officialLoginServiceAddress =
       'https://qfremote.top/help/#login-service-unavailable';
+  static const _officialPermissionGuideAddress =
+      'https://qfremote.top/help/#stop-or-revoke';
   static const _officialClosureAddress =
       'https://qfremote.top/help/#account-closure';
   static const _officialEntitlementHelpAddress =
@@ -369,6 +371,20 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         const SelectableText(_officialLoginServiceAddress),
                         _publicCopyAction(_officialLoginServiceAddress, '复制登录服务排查地址'),
                         ..._publicCopyReceipt(_officialLoginServiceAddress),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('停止查看与撤销授权'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialPermissionGuideAddress),
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('这里只提供官网说明，不会修改设备权限或让设备下线。'),
+                        const SelectableText(_officialPermissionGuideAddress),
+                        _publicCopyAction(_officialPermissionGuideAddress, '复制停止查看与撤销授权说明地址'),
+                        ..._publicCopyReceipt(_officialPermissionGuideAddress),
                       ],
                     ),
                     ExpansionTile(
