@@ -40,6 +40,28 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
       await p.locator('#rg-user').fill('Example100');
       await p.locator('#rg-pass').fill('test-input-1');
       await p.locator('#rg-pass2').fill('test-input-1');
+      if(mode==='success'){
+        const help=p.getByRole('link',{name:'查看账号恢复说明',exact:true});
+        assert.equal(await help.count(),1);
+        assert.equal(await help.getAttribute('target'),'_blank');
+        assert.match(await help.getAttribute('rel'),/noreferrer/);
+        const manual=p.locator('#auth-public-addresses');
+        const summary=manual.locator('summary');
+        const address=manual.getByRole('textbox',{name:'官网账号恢复说明地址',exact:true});
+        assert.equal(await address.isVisible(),false);
+        await summary.press('Enter');
+        await p.keyboard.press('Tab');
+        assert.ok(await address.evaluate(el=>el===document.activeElement&&el.readOnly&&!el.form));
+        assert.equal(await address.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await help.getAttribute('href'));
+        assert.match(await p.locator('.auth > .psub').innerText(),/仅限 Windows 和 Android/);
+        assert.equal(await p.locator('#rg-agree').isChecked(),false);
+        assert.equal(await p.locator('#rg-user').inputValue(),'Example100');
+        assert.equal(await p.locator('#rg-pass').inputValue(),'test-input-1');
+        assert.equal(posts,0);
+        assert.equal(p.context().pages().length,1);
+        await summary.press('Enter');
+        assert.equal(await address.isVisible(),false);
+      }
       await p.locator('#rg-agree').check();
       const submit=p.locator('#rg-btn');
       await submit.press('Enter');

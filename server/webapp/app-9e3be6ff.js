@@ -2252,7 +2252,7 @@ Views.gate = function (root, extra) {
 };
 Views.register = function (root) {
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
-    <h1 id="rg-heading" tabindex="-1">注册新账号</h1><p class="psub">注册新账号可获 3 天免费试用，以发放回执为准。网页版远控须真实付费并具备有效授权。</p>
+    <h1 id="rg-heading" tabindex="-1">注册新账号</h1><p class="psub">注册新账号可获 3 天免费试用，以发放回执为准。免费试用仅限 Windows 和 Android 客户端；网页版远控须真实付费并具备有效授权。</p>
     <form id="regForm">
       <div class="field"><label for="rg-user">账号</label><input id="rg-user" autocomplete="username" placeholder="8 至 32 位字母与数字组合" aria-describedby="rg-user-hint" maxlength="32"><p id="rg-user-hint" class="hint">至少包含一个字母和一个数字。账号注册后不可更改。</p></div>
       <div class="field"><label for="rg-pass">设置密码</label><input id="rg-pass" maxlength="64" autocomplete="new-password" aria-describedby="rg-pass-hint" type="password" placeholder="请输入密码"><p id="rg-pass-hint" class="hint">使用 8 至 64 个字符。</p></div>
@@ -2268,7 +2268,10 @@ Views.register = function (root) {
     </form>
     <div class="authlinks"><span>已有账号？</span><a href="#back" data-act="back">返回登录</a></div>
     <div class="note warn">当前设备已有账号时，请用原账号登录。多人共用网络不等于共用账号；短时间内请求过多时请稍后再试。</div>
+    <div class="authlinks"><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+    ${authPublicAddresses()}
   </div></div>`;
+  wireAuthPublicAddresses(root);
   const form = $('#regForm', root);
   const err = $('#rg-err', root);
   const userField = $('#rg-user', root), passField = $('#rg-pass', root);
