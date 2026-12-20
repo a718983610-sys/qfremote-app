@@ -11,9 +11,11 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('a directory does not misrepresent what an older preload can show',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
+  const releasePage=await fs.readFile(path.join(root,'../website/official/download/index.html'),'utf8');
+  assert.match(releasePage,/<article[^>]+id="windows"/);
   for(const mode of ['first-page-without-next','empty-page-without-next','last-page-without-next','next-supported','verified-empty'])
     await t.test(mode,async()=>{
-      const page=await browser.newPage({viewport:{width:420,height:480}});
+      const page=await browser.newPage({viewport:{width:mode==='empty-page-without-next'?320:420,height:480}});
       page.setDefaultTimeout(2100);
       const errors=[],external=[];
       page.on('pageerror',e=>errors.push(e.message));
@@ -48,7 +50,9 @@ test('a directory does not misrepresent what an older preload can show',async t=
         const status=page.locator('#status'), detail=page.locator('#detail'), next=page.locator('#next'), refresh=page.locator('#refresh');
         await page.waitForFunction(()=>!document.getElementById('refresh').disabled);
         const guide=page.getByRole('textbox',{name:'官方接入指南地址'});
+        const version=page.getByRole('textbox',{name:'Windows 官网版本地址'});
         if(mode==='verified-empty'){
+          assert.equal(await version.isVisible(),false);
           assert.equal(await guide.isVisible(),true,'verified empty directory must provide the official first-device guide');
           assert.equal(await guide.inputValue(),'https://qfremote.top/help/#qfcore-guide');
           assert.equal(await page.getByText(/自助登记暂未开放/).isVisible(),true);
@@ -65,6 +69,7 @@ test('a directory does not misrepresent what an older preload can show',async t=
           assert.equal(await guide.isVisible(),false);
           assert.deepEqual(await page.evaluate(()=>window.calls),{list:2,page:0,view:0});
         }else if(mode==='next-supported'){
+          assert.equal(await version.isVisible(),false);
           assert.equal(await next.isVisible(),true);
           await next.press('Enter');
           await page.getByText('第二台电脑',{exact:true}).waitFor();
@@ -80,8 +85,20 @@ test('a directory does not misrepresent what an older preload can show',async t=
             assert.equal(await row.isEnabled(),true);
           }
           const hint=/当前版本无法加载更多设备/;
-          if(mode==='last-page-without-next')assert.doesNotMatch(await detail.innerText(),hint);
-          else assert.match(await detail.innerText(),hint);
+          if(mode==='last-page-without-next'){
+            assert.doesNotMatch(await detail.innerText(),hint);
+            assert.equal(await version.isVisible(),false);
+          }else{
+            assert.match(await detail.innerText(),hint);
+            assert.equal(await version.isVisible(),true,'the version recommendation has no navigable address');
+            assert.equal(await version.inputValue(),'https://qfremote.top/download/#windows');
+            await refresh.focus();
+            await page.keyboard.press('Tab');
+            assert.equal(await version.evaluate(el=>el===document.activeElement),true);
+            await page.keyboard.press('Control+a');
+            assert.equal(await version.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await version.inputValue());
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          }
           await refresh.press('Enter');
           assert.deepEqual(await page.evaluate(()=>window.calls),{list:2,page:0,view:0});
         }

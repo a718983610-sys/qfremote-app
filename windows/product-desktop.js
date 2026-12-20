@@ -8,8 +8,8 @@
   let api=bridge && ['list','view','stop','onReset'].every(method=>typeof bridge[method]==='function')
     ? bridge : null;
   const target=byId('view-target'), help=byId('bridge-help');
-  const firstDeviceHelp=byId('first-device-help');
-  const helpOwnsFocus=el=>Boolean(help?.contains(el)||firstDeviceHelp?.contains(el));
+  const firstDeviceHelp=byId('first-device-help'), versionHelp=byId('directory-version-help');
+  const helpOwnsFocus=el=>[help,firstDeviceHelp,versionHelp].some(panel=>panel?.contains(el));
   function showTarget(device=null) {
     if (!target) return;
     target.hidden=!device;
@@ -41,6 +41,7 @@
     showTarget();
     if (help) help.hidden=true;
     if (firstDeviceHelp) firstDeviceHelp.hidden=true;
+    if (versionHelp) versionHelp.hidden=true;
     list.replaceChildren();
     list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -232,6 +233,7 @@
       }
       if (p.state!=='directory') return directoryFailed();
       const paginationUnavailable=Boolean(p.more) && typeof api.next!=='function';
+      if (versionHelp) versionHelp.hidden=!paginationUnavailable;
       const partialNotice='当前版本无法加载更多设备。可刷新当前页，或查看官方版本说明。';
       refresh.disabled=false;
       next.hidden=!p.more || paginationUnavailable;
