@@ -658,7 +658,8 @@ test('official help search and shortcuts',async t=>{
           assert.match(sources[0],/查看本机安装版本/);
           assert.match(sources[1],/帮助.*查看本机安装版本/);
           assert.match(sources[2],/设置.*本机应用版本.*构建号/);
-          assert.match(sources[3],/我的.*当前网页构建.*不是本机安装版本/);
+          assert.match(sources[3],/登录页.*登录服务不可用.*查看当前网页构建标识/);
+          assert.match(sources[3],/我的.*帮助与反馈.*当前网页构建标识.*不是本机安装版本/);
           assert.match(await check.locator('#feedback-version-note').innerText(),/未读取.*不要拿官网发布版本代替/);
           assert.equal(await versions.locator('button,form,input,a[href^="http"]').count(),0);
           assert.equal(await contact.locator('form,input,textarea,a[href^="mailto:"]').count(),0);

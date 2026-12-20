@@ -1619,6 +1619,24 @@ let returnSignInRetryFocus = (() => {
 const AUTH_RECOVERY_GUIDE_URL = 'https://qfremote.top/help/#account-recovery';
 const LOGIN_SERVICE_GUIDE_URL = 'https://qfremote.top/help/#login-service-unavailable';
 const AUTH_FEEDBACK_GUIDE_URL = 'https://qfremote.top/help/#contact';
+function feedbackWebBuildField(id) {
+  return `<div class="field">
+    ${WEB_CLIENT_ASSET_ID ? `<label for="${id}">当前网页构建标识</label>
+      <input id="${id}" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="${id}Note">`
+      : '<p class="text-sub">当前网页构建标识：未读取。</p>'}
+    <p class="text-sub" id="${id}Note">这是当前网页的构建标识，不是电脑或手机的安装版本。选中标识不会复制或提交；未读取时不要用官网发布版本替代。</p>
+  </div>`;
+}
+function authFeedbackWebBuild() {
+  return `<details id="auth-web-build" class="qf-directory-manual-help">
+    <summary>查看当前网页构建标识</summary>
+    ${feedbackWebBuildField('qfAuthFeedbackBuild')}
+  </details>`;
+}
+function wireFeedbackWebBuild(root, id) {
+  const field = root.querySelector('#' + id);
+  field?.addEventListener('focus', () => field.select());
+}
 function authPublicAddresses({includeFeedback = false, loginUnavailable = false} = {}) {
   const field = (id, label, url) => `<label for="${id}">${label}</label>
     <input id="${id}" type="text" value="${url}" readonly autocomplete="off" aria-describedby="auth-address-note">`;
@@ -1654,8 +1672,10 @@ function showAuth(kind, extra) {
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
       ${authPublicAddresses({loginUnavailable:true})}
+      ${authFeedbackWebBuild()}
     </div></div>`;
     wireAuthPublicAddresses(root);
+    wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
     const retry = $('#qf-recheck-sign-in', root);
     const restore = returnSignInRetryFocus;
     returnSignInRetryFocus = false;
@@ -1731,11 +1751,13 @@ Views.login = function (root, extra) {
     <a class="txtlink auth-feedback" href="${AUTH_FEEDBACK_GUIDE_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
     <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
     ${authPublicAddresses({includeFeedback:true})}
+    ${authFeedbackWebBuild()}
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
   bindApiManualLinks(root);
   wireAuthPublicAddresses(root);
+  wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
   const savedAccount = SavedCred.load(); // WEB244 8222058：无条件读一次，旧记录里的密码当场洗掉
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;
@@ -7276,20 +7298,14 @@ Views.feedback = function (view) {
       <h2 class="section-title" id="qfFeedbackStatusTitle">官网反馈表单暂未开放</h2>
       <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
       <p class="text-sub" id="qfFeedbackPrep">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。不要发送验证码或日志原件。</p>
-      <div class="field">
-        ${WEB_CLIENT_ASSET_ID ? `<label for="qfFeedbackBuild">当前网页构建标识</label>
-          <input id="qfFeedbackBuild" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="qfFeedbackBuildNote">`
-          : '<p class="text-sub">当前网页构建标识：未读取。</p>'}
-        <p class="text-sub" id="qfFeedbackBuildNote">这是当前网页的构建标识，不是电脑或手机的安装版本。选中标识不会复制或提交；未读取时不要用官网发布版本替代。</p>
-      </div>
+      ${feedbackWebBuildField('qfFeedbackBuild')}
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#feedback-privacy-checklist" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
         <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
       </div>
     </section>`;
-  const field = $('#qfFeedbackBuild', view);
-  field?.addEventListener('focus', () => field.select());
+  wireFeedbackWebBuild(view, 'qfFeedbackBuild');
   if (moveFocus && document.visibilityState === 'visible') view.querySelector('h1').focus({preventScroll:true});
 };
 

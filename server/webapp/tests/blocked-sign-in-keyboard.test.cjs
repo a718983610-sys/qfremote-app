@@ -17,11 +17,17 @@ test('only a keyboard-triggered recheck can restore a still-blocked retry button
       const faults=[],writes=[], authority=[];
       p.on('pageerror',e=>faults.push(e.message));
       let followup=false;
+      let releaseReads=0;
+      await p.addInitScript(()=>{
+        window.guestBuildWrites=0;
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.guestBuildWrites++;}}});
+      });
       await p.routeWebSocket('**/*',ws=>ws.close());
       await p.route('**/*',async route=>{
         const req=route.request(),u=new URL(req.url());
         if(u.origin!==origin)return route.abort();
         if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
+        if(u.pathname==='/release.json')releaseReads++;
         if(u.pathname==='/license/api/me'){
           const status=followup&&mode==='expired'?401:503;
           authority.push(status);
@@ -53,6 +59,27 @@ test('only a keyboard-triggered recheck can restore a still-blocked retry button
         await summary.press('Enter');
         assert.equal(await manual.isVisible(),false);
         assert.equal(p.context().pages().length,1);
+        const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
+        const loadedBuild=asset.match(/^app-([0-9a-f]{8})\.js$/)[1];
+        const checkDirectBuild=async()=>{
+          const disclosure=p.locator('#auth-web-build');
+          const summary=disclosure.getByText('查看当前网页构建标识',{exact:true});
+          assert.equal(await summary.count(),1);
+          const field=disclosure.getByRole('textbox',{name:'当前网页构建标识',exact:true});
+          assert.equal(await field.isVisible(),false);
+          await summary.press('Enter');
+          await p.keyboard.press('Tab');
+          assert.equal(await field.inputValue(),loadedBuild);
+          assert.deepEqual(await field.evaluate(el=>[
+            el===document.activeElement,el.readOnly,el.selectionStart,el.selectionEnd
+          ]),[true,true,0,loadedBuild.length]);
+          assert.equal(await p.evaluate(()=>window.guestBuildWrites),0);
+          await summary.press('Enter');
+        };
+        const beforeBuildCheck=authority.length;
+        await checkDirectBuild();
+        assert.equal(authority.length,beforeBuildCheck);
+        assert.equal(releaseReads,0);
         await p.evaluate(()=>history.replaceState({fixtureMarker:'preserve'},'',location.href));
         const n=authority.length;
         followup=true;
@@ -62,6 +89,8 @@ test('only a keyboard-triggered recheck can restore a still-blocked retry button
           await p.locator('#loginForm').waitFor();
           assert.equal(await retry.count(),0);
           assert.ok(authority.slice(n).includes(401));
+          await checkDirectBuild();
+          assert.equal(releaseReads,0);
         }else{
           await retry.waitFor();
           assert.equal(await retry.evaluate(el=>el===document.activeElement),mode==='keyboard',
