@@ -41,6 +41,9 @@ test('verified empty directory reaches real local official help without offering
       assert.equal(await panel.getByRole('list',{name:'已核对的设备'}).count(),0);
       assert.equal(await empty.getByRole('listitem').count(),3,'the setup steps retain their own list');
       assert.match(await empty.innerText(),/自助登记暂未开放/);
+      assert.match(await empty.innerText(),/开放后的计划.*不需要站长审批/s);
+      assert.match(await empty.innerText(),/用户自行选择.*授权|用户自行选择.*权限/);
+      assert.equal(await empty.locator('form').count(),0);
       const link=empty.getByRole('link',{name:'查看官方接入指南'});
       const [popup]=await Promise.all([ctx.waitForEvent('page'),link.press('Enter')]);
       await popup.waitForURL(helpOrigin+'/help/#qfcore-guide',{waitUntil:'domcontentloaded'});
@@ -51,6 +54,8 @@ test('verified empty directory reaches real local official help without offering
       assert.match(await guide.innerText(),/自助登记暂未开放/);
       assert.match(await guide.innerText(),/不会绑定/);
       assert.match(await guide.innerText(),/AI 桥接尚未开放/);
+      assert.match(await guide.innerText(),/正常登记无需站长审批/);
+      assert.match(await guide.innerText(),/权限由设备拥有者自行选择/);
       assert.equal(await guide.locator('form,button').count(),0);
       assert.ok(await popup.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       if(width===390&&process.env.QF_FIRST_GUIDE_SHOT)await guide.screenshot({path:process.env.QF_FIRST_GUIDE_SHOT});
@@ -62,6 +67,11 @@ test('verified empty directory reaches real local official help without offering
       await panel.getByText(/暂时无法核对设备目录/).waitFor();
       assert.equal(await empty.count(),0,'failed lookup is not a verified empty directory');
       assert.deepEqual(calls,['POST','POST']);
+      await p.goto(appOrigin+'/#apikeys');
+      const onboarding=p.locator('#qfr-api-preview-title').locator('..');
+      await onboarding.waitFor();
+      assert.match(await onboarding.innerText(),/开放后的接入步骤/);
+      assert.match(await onboarding.innerText(),/自动登记尚未接通.*不是等待人工审批/s);
     }finally{await ctx.close();}
   });
 });

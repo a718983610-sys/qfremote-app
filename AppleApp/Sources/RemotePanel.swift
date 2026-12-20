@@ -580,7 +580,7 @@ extension EnvironmentValues {
                             .font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if let guide = model.directoryFeedback.firstDeviceGuideURL {
-                            Text("3.0 自助登记暂未开放。")
+                            Text("3.0 自助登记暂未开放。开放后由设备拥有者自行选择权限，不需要站长审批。此页不会登记设备。")
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Link(destination: guide) {

@@ -57,6 +57,10 @@ test('an installed Windows client offers keyboard-accessible help when directory
         if(mode==='verified-empty'){
           await status.getByText('暂无可查看的设备',{exact:true}).waitFor();
           assert.equal(await address.isVisible(),false);
+          const first=p.locator('#first-device-help');
+          assert.equal(await first.isVisible(),true);
+          assert.match(await first.innerText(),/自助登记暂未开放.*开放后.*不需要站长审批/s);
+          assert.equal(await first.locator('form').count(),0);
           const support=p.locator('#official-feedback');
           assert.equal(await support.locator('summary').isVisible(),true);
           await support.locator('summary').press('Enter');

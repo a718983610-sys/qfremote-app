@@ -847,7 +847,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          '3.0 自助登记暂未开放。可长按复制下方地址，手动在浏览器打开指南。',
+                          '3.0 自助登记暂未开放。开放后由设备拥有者自行选择权限，不需要站长审批。此页不会登记设备；可长按复制地址查看指南。',
                         ),
                         const SizedBox(height: 4),
                         SelectableText(

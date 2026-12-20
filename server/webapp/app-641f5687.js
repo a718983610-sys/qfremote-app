@@ -723,7 +723,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const steps = node('ol', 'psub qf-enrollment-steps');
       for (const [zh, en] of [
         ['在要被控的电脑上打开支持登记的 QFRemote 客户端。', 'Open an enrollment-capable QFRemote client on the computer you want to access.'],
-        ['在那台电脑登录同一账号，由设备本人完成本机确认。', 'Sign in to the same account on that computer and confirm enrollment locally.'],
+        ['在那台电脑登录同一账号。设备登记后，用户自行选择允许的权限。', 'Sign in to the same account on that computer. When it is enrolled, the owner chooses which permissions to allow.'],
         ['客户端显示已登记后，回到此页重新核对目录。', 'Once the client confirms enrollment, return here to check your directory.'],
       ]) steps.append(node('li', '', words(zh, en)));
       const guide = node('a', 'btn sm ghost task-action--outline',
@@ -734,7 +734,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       help.append(
         node('h2', 'subh', words('准备接入第一台设备', 'Prepare your first device')),
         node('p', 'psub', words('3.0 自助登记暂未开放', '3.0 self-service enrollment is not available yet')),
-        node('p', 'psub', words('以下是开放后的流程。这个网页不会绑定本机，也不需要提交人工分配申请。', 'These are the steps once enrollment opens. This page does not bind this computer or submit a request for manual assignment.')),
+        node('p', 'psub', words('以下是开放后的计划：普通设备登记不需要站长审批。当前页面只核对清单，不会登记或绑定本机。', 'Planned steps for when enrollment opens: ordinary device enrollment does not require administrator approval. This page only checks the directory; it does not enroll or bind this computer.')),
         steps, guide, manualOfficialAddress('qfProductSetupManualHelp', guide)
       );
       refresh.textContent = words('重新核对我的设备', 'Check my devices again');
@@ -8134,9 +8134,9 @@ Views.apikeys = async function (view) {
     view.innerHTML = `<h1 class="pt">API 密钥</h1>
       <p class="psub">了解如何让可信的外部 AI 智能助手使用已授权的设备。</p>
       <section class="card" aria-labelledby="qfr-api-preview-title">
-        <h2 class="subh" id="qfr-api-preview-title">接入步骤</h2>
+        <h2 class="subh" id="qfr-api-preview-title">开放后的接入步骤</h2>
         <ol style="padding-inline-start:1.25em">
-          <li><strong>下载、登录并绑定本机</strong><p class="text-sub">在要被控的电脑下载安装并登录，在本机确认登记。设备出现在「我的设备」后再继续。自动绑定还未接通。</p></li>
+          <li><strong>先接入自己的电脑</strong><p class="text-sub">计划在要查看的电脑上登录同一账号，客户端登记后再从「我的设备」核对。当前自动登记尚未接通，不是等待人工审批。这里不会登记设备。</p></li>
           <li><strong>生成 API 密钥</strong><p class="text-sub">开放后选择已登记的设备和允许的操作，自行生成；不用时在本页撤销。</p></li>
           <li><strong>把说明书交给可信的 AI</strong><p class="text-sub">说明书不含密钥。它帮助 AI 识别授权设备、连接范围和失败提示；密钥另填在可信工具的凭据设置，不发到对话里。</p></li>
         </ol>
