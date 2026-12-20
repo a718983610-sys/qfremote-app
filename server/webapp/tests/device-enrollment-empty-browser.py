@@ -10,7 +10,7 @@ for arg in ('web', 'chromium', 'out'):
 a = p.parse_args()
 a.out.mkdir(exist_ok=True, parents=True)
 origin = 'https://device-fixture.invalid'
-calls, results = [], []
+calls, results, blocked = [], [], []
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=str(a.chromium), args=['--no-sandbox'],
                           ignore_default_args=['--disable-dev-shm-usage'])
@@ -21,6 +21,12 @@ with sync_playwright() as pw:
         def route(r):
             u = urlsplit(r.request.url)
             if u.scheme+'://'+u.netloc != origin:
+                blocked.append('outbound')
+                return r.abort()
+            if u.path!='/license/api/qfcore/directory' and (
+                r.request.method!='GET' or u.path.startswith(('/license/api/qfcore/','/api/lea/'))
+            ):
+                blocked.append((r.request.method,u.path))
                 return r.abort()
             if u.path == '/license/api/me':
                 return r.fulfill(json={'ok':True,'username':'fixture','hasKey':True,'webEnabled':True,
@@ -39,18 +45,19 @@ with sync_playwright() as pw:
                 return r.fulfill(path=asset, content_type=mimetypes.guess_type(name)[0])
             return r.fulfill(status=404,json={})
         page.route('**/*',route)
+        page.route_web_socket('**/*',lambda s:s.close())
         page.goto(origin+'/#devices')
         panel = page.locator('#qfProductDirectory')
         expect(panel.get_by_text('当前没有可展示的已授权设备。',exact=True)).to_be_visible()
         empty = panel.locator('#qfProductEnrollmentHelp')
-        expect(empty.get_by_text('在要被控的电脑上完成登记',exact=True)).to_be_visible(timeout=2000)
-        expect(empty.get_by_text('这页不会自动绑定设备',exact=False)).to_be_visible()
+        expect(empty.get_by_text('准备接入第一台设备',exact=True)).to_be_visible(timeout=2000)
+        expect(empty.get_by_text('不会登记或绑定本机',exact=False)).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         expect(panel.locator('[data-qf-product-row]')).to_have_count(0)
         panel.screenshot(path=a.out/f'设备目录空状态-{width}.png')
         status = 503
         panel.locator('#qfProductRefresh').click()
-        expect(panel.get_by_text('设备目录暂未就绪',exact=False)).to_be_visible()
+        expect(panel.get_by_text('暂时无法核对设备目录',exact=False)).to_be_visible()
         expect(empty).to_have_count(0)
         status = 200
         devices = [{'id':'FIXTURE-PC','name':'隔离演示设备','platform':'Windows','online':False,'busy':False}]
@@ -61,13 +68,19 @@ with sync_playwright() as pw:
         manual = panel.get_by_role('button',name='下载设备说明：隔离演示设备')
         expect(manual).to_be_visible(timeout=1800)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        before_download=list(calls)
         with page.expect_download() as pending:
-            manual.click()
+            manual.press('Enter')
         downloaded=pending.value
-        assert downloaded.suggested_filename=='QFRemote-设备接入说明.md'
+        assert downloaded.suggested_filename=='QFRemote-设备目录核对说明.md'
         guide=Path(downloaded.path()).read_text()
         assert 'FIXTURE-PC' in guide and '不含密钥' in guide and '尚未开放' in guide
-        assert 'fixture@' not in guide
+        assert guide.startswith('# QFRemote 3.0 · 设备目录核对说明')
+        assert '仅在正文显示设备编号' in guide and '不是正式 API 设备专属说明书' in guide
+        assert '不要公开转发' in guide
+        assert '隔离演示设备' not in guide and 'fixture@' not in guide
+        assert '正式开放后的使用顺序' not in guide
+        assert calls==before_download and blocked==[],blocked
         panel.screenshot(path=a.out/f'设备专属说明入口-{width}.png',animations='disabled')
         status = 401
         panel.locator('#qfProductRefresh').click()

@@ -8283,15 +8283,15 @@ Views.points = async function (view) {
 const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（预览）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 正式开放后的使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。查看权限不等于控制权限。3.0 正式 AI 桥接尚未开放，当前没有可用的正式密钥，不使用旧接口或替代凭据。\n";
 function downloadApiManual(deviceId = null) {
   if (deviceId !== null && !qfProductId(deviceId)) return;
-  const deviceNote = deviceId === null ?
-    '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。正式 API 桥接尚未开放。\n' :
-    '\n## 本设备的目录标识\n设备 ID：`'+deviceId+'`\n此说明从当前账号已核对的设备目录生成，不含密钥。ID 仅用于核对设备，不代表在线或有控制权。3.0 正式桥接尚未开放。\n';
-  const blob = new Blob([API_MANUAL_TEXT, deviceNote], { type: 'text/markdown;charset=utf-8' });
+  const preview = deviceId === null;
+  const body = preview
+    ? API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。正式 API 桥接尚未开放。\n'
+    : '# QFRemote 3.0 · 设备目录核对说明\n\n设备 ID：`' + deviceId + '`\n\n仅在正文显示设备编号，供你核对当前目录选中的设备。文件名不含设备编号；正文不含密钥，也不含设备名称或账号标识。不要公开转发含设备编号的文件。\n\n本文件不是正式 API 设备专属说明书，也不证明设备在线、权限有效或可以连接。3.0 正式桥接尚未开放。打开文件不会连接设备。\n';
+  const blob = new Blob([body], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  // Device IDs are already constrained to a short filename-safe alphabet.
-  // Keep the ID visible without including the user-supplied device name.
-  a.download = deviceId === null ? 'QFRemote-API预览说明书.md' : 'QFRemote-设备接入说明-' + deviceId + '.md';
+  // Keep the ID inside the document, not in download history or the filename.
+  a.download = preview ? 'QFRemote-API预览说明书.md' : 'QFRemote-设备目录核对说明.md';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -8336,7 +8336,7 @@ Views.apikeys = async function (view) {
           <li><strong>生成 API 密钥</strong><p class="text-sub">开放后选择已登记的设备和允许的操作，自行生成；不用时在本页撤销。</p></li>
           <li><strong>把说明书交给可信的 AI</strong><p class="text-sub">说明书不含密钥。它帮助 AI 识别授权设备、连接范围和失败提示；密钥另填在可信工具的凭据设置，不发到对话里。</p></li>
         </ol>
-        <p class="text-sub">准备接入时要一并提供对应设备的说明书。设备 ID 可在<a href="#devices">我的设备</a>选择“下载设备说明”核对；密钥单独保管，不写入说明书。</p>
+        <p class="text-sub">正式开放后，需一并提供对应设备的专属说明书。现在可在<a href="#devices">我的设备</a>选择“下载设备说明”核对设备编号；它不是正式 API 说明书，也不包含密钥。</p>
         <p id="qfr-api-preview-status" role="status"><strong>3.0 API 桥接尚未开放</strong>。这里下载的是通用预览，不含账号或设备编号，不能代替设备专属说明书。本版不能生成密钥。</p>
         <p><a class="link task-action--outline" href="https://qfremote.top/help/#api-manual-preview" target="_blank" rel="noopener noreferrer">区分预览说明与设备专属说明书</a></p>
         <div class="mt-10" id="qfr-api-preview-actions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
