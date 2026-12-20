@@ -47,19 +47,24 @@ class VersionContract(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(self.root)
 
-    def measure_fixture(self, ver, build, expect, *, product_required=False, product_marker=None):
+    def measure_fixture(self, ver, build, expect, *, product_required=False, product_marker=None,
+                        checkout_required=False, source_sha="synthetic-test-only", embedded_sha=None):
         package = self.root / 'metadata-fixture.ipa'
         out = self.root / 'result'
         p = dict(CFBundleSupportedPlatforms=['iPhoneOS'], CFBundleExecutable='FixtureMarker', UIDeviceFamily=[1,2],
                  CFBundleShortVersionString=ver, CFBundleVersion=build, MinimumOSVersion='16.0')
         if product_marker is not None:
             p['QFRProductSessionContract'] = product_marker
+        if embedded_sha is not None:
+            p['QFRSourceRevision'] = embedded_sha
         with zipfile.ZipFile(package,'w') as z:
             z.writestr('Payload/F.app/Info.plist',plistlib.dumps(p,fmt=plistlib.FMT_BINARY))
             z.writestr('Payload/F.app/FixtureMarker', b'INERT-FIXTURE-NOT-EXECUTABLE')
-        args = [sys.executable, str(ROOT/'AppleApp/Distribution/measure_unsigned_ipa.py'), str(package), str(out), 'synthetic-test-only']
+        args = [sys.executable, str(ROOT/'AppleApp/Distribution/measure_unsigned_ipa.py'), str(package), str(out), source_sha]
         if product_required:
             args.append('--require-product-session-v1')
+        if checkout_required:
+            args.append('--verify-checkout')
         result = subprocess.run(args, cwd=self.root, capture_output=True)
         self.assertEqual(result.returncode == 0, expect, result.stderr.decode())
         self.assertEqual(out.exists(),expect)
@@ -67,6 +72,10 @@ class VersionContract(unittest.TestCase):
             data = json.loads((out/'ipa-metadata.json').read_text())
             self.assertEqual((data['version'],data['buildNumber']), (ver,build))
             self.assertFalse(data['published'])
+            if checkout_required:
+                self.assertEqual(data['sourceRevisionEvidence'], 'CHECKOUT_AND_EMBEDDED_MARKER_MATCH')
+                self.assertEqual(data['gitCommit'], source_sha)
+                self.assertEqual(data['embeddedSourceRevision'], source_sha)
             self.assertEqual(data['altStoreDeviceRecognition'],'NOT_RUN')
             if product_required:
                 self.assertEqual(data['sessionContract'], 'qfr.product-session.v1')
@@ -84,6 +93,16 @@ class VersionContract(unittest.TestCase):
             with self.subTest(marker=invalid):
                 self.measure_fixture(*version_pair(ROOT), False, product_required=True, product_marker=invalid)
         self.measure_fixture(*version_pair(ROOT), True, product_required=True, product_marker='qfr.product-session.v1')
+
+    def test_checkout_receipt_requires_matching_head_and_archived_marker(self):
+        head = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
+        version = version_pair(ROOT)
+        for claimed, embedded in [(head, None), (head, '1'*40), ('1'*40, '1'*40)]:
+            with self.subTest(claim=claimed, marker=embedded):
+                self.measure_fixture(*version, False, checkout_required=True,
+                                     source_sha=claimed, embedded_sha=embedded)
+        self.measure_fixture(*version, True, checkout_required=True,
+                             source_sha=head, embedded_sha=head)
 
     def test_actual_measurement_entry_old_preview(self):
         self.measure_fixture(version_pair(ROOT)[0], '1', False)

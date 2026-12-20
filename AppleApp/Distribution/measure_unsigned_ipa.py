@@ -1,19 +1,36 @@
 #!/usr/bin/env python3
 """Read one actual iOS device archive package. No signing and no network."""
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import plistlib
 import re
-import sys
+import subprocess
 import zipfile
 
 from check_apple_version import ROOT, verify
 
-if len(sys.argv) not in (4, 5) or (len(sys.argv) == 5 and sys.argv[4] != "--require-product-session-v1"):
-    raise SystemExit("usage: measure_unsigned_ipa.py IPA OUTPUT SOURCE_SHA [--require-product-session-v1]")
-require_product_session = len(sys.argv) == 5
-ipa, output = map(Path, sys.argv[1:3])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("ipa", type=Path)
+parser.add_argument("output", type=Path)
+parser.add_argument("source_sha")
+parser.add_argument("--require-product-session-v1", action="store_true")
+parser.add_argument("--verify-checkout", action="store_true",
+                    help="Require the archived marker and this checkout to match SOURCE_SHA.")
+args = parser.parse_args()
+ipa, output = args.ipa, args.output
+require_product_session = args.require_product_session_v1
+if args.verify_checkout:
+    if not re.fullmatch(r"[0-9a-f]{40}", args.source_sha):
+        raise ValueError("expected full source commit")
+    try:
+        head = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD^{commit}"],
+                                       cwd=ROOT, stderr=subprocess.PIPE, timeout=12).decode("ascii").strip()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise ValueError("cannot verify checkout HEAD") from exc
+    if head != args.source_sha:
+        raise ValueError("expected source commit does not match checkout HEAD")
 blob = ipa.read_bytes()
 with zipfile.ZipFile(ipa) as z:
     members = z.namelist()
@@ -26,6 +43,8 @@ with zipfile.ZipFile(ipa) as z:
     bundle = plist_path.removesuffix("Info.plist")
     raw = z.read(plist_path)
     p = plistlib.loads(raw)
+    if args.verify_checkout and p.get("QFRSourceRevision") != args.source_sha:
+        raise ValueError("archived source marker is missing or differs from checkout HEAD")
     if require_product_session and p.get("QFRProductSessionContract") != "qfr.product-session.v1":
         raise ValueError("IPA is not the explicit qfr.product-session.v1 candidate; no candidate receipt written")
     if "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
@@ -54,8 +73,12 @@ metadata = {
     "minimumSystem": p["MinimumOSVersion"], "supportedDevices": ["iPhone", "iPad"],
     "infoPlistSHA256": hashlib.sha256(raw).hexdigest(),
     "classification": "UNSIGNED_VALIDATION_CANDIDATE",
-    "altStoreDeviceRecognition": "NOT_RUN", "published": False, "gitCommit": sys.argv[3]
+    "altStoreDeviceRecognition": "NOT_RUN", "published": False, "gitCommit": args.source_sha,
+    "sourceRevisionEvidence": ("CHECKOUT_AND_EMBEDDED_MARKER_MATCH" if args.verify_checkout
+                               else "SOURCE_LABEL_ONLY")
 }
+if args.verify_checkout:
+    metadata["embeddedSourceRevision"] = p["QFRSourceRevision"]
 if require_product_session:
     metadata.update(
         classification="UNSIGNED_PRODUCT_SESSION_BOUNDARY_CANDIDATE",
