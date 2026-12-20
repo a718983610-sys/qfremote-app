@@ -182,6 +182,7 @@ private struct OfficialSafari: UIViewControllerRepresentable {
 
 struct LocalClientVersionPanel: View {
     @State private var requestedVersionCopy = false
+    @State private var showVersionDetails = false
     private let releaseURL = URL(string: "https://qfremote.top/download/#apple")
     private let removalURL = URL(string: "https://qfremote.top/download/#before-uninstall-apple")
 
@@ -192,40 +193,54 @@ struct LocalClientVersionPanel: View {
             Text("本机应用版本")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Text("安装版本：\(installedVersion)")
-                .monospacedDigit()
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-            Text("构建号：\(buildNumber)")
-                .monospacedDigit()
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-            Text("以上信息来自本机 App，不判断本机是否需要更新。也可长按版本或构建号手动复制。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if installedVersion == "未读取" || buildNumber == "未读取" {
-                Text("如果本机版本未读取，请勿用官网发布版本替代。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button {
-                copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)
+            DisclosureGroup(isExpanded: $showVersionDetails) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("安装版本：\(installedVersion)")
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Text("构建号：\(buildNumber)")
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Text("以上信息来自本机 App，不判断本机是否需要更新。也可长按版本或构建号手动复制。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if installedVersion == "未读取" || buildNumber == "未读取" {
+                        Text("如果本机版本未读取，请勿用官网发布版本替代。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button {
+                        copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)
+                    } label: {
+                        Text("复制本机版本信息")
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(installedVersion == "未读取" && buildNumber == "未读取")
+                    .accessibilityHint("只复制版本和构建号，不含账号或设备编号。")
+                    if requestedVersionCopy {
+                        Text("已请求复制本机版本信息。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
             } label: {
-                Text("复制本机版本信息")
+                Text(showVersionDetails ? "收起本机版本" : "查看本机安装版本")
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .frame(minHeight: 44, alignment: .leading)
             }
-            .buttonStyle(.bordered)
-            .disabled(installedVersion == "未读取" && buildNumber == "未读取")
-            .accessibilityHint("只复制版本和构建号，不含账号或设备编号。")
-            if requestedVersionCopy {
-                Text("已请求复制本机版本信息。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: showVersionDetails) { expanded in
+                if !expanded { requestedVersionCopy = false }
             }
             if let releasePage = releaseURL {
                 Link(destination: releasePage) {
@@ -272,7 +287,10 @@ struct LocalClientVersionPanel: View {
                 }
             }
         }
-        .onDisappear { requestedVersionCopy = false }
+        .onDisappear {
+            showVersionDetails = false
+            requestedVersionCopy = false
+        }
     }
 
     private func copyVersion(installedVersion: String, buildNumber: String) {

@@ -26,7 +26,8 @@ class MobileRemovalGuide(unittest.TestCase):
         self.assertIn('不会卸载或清除本机数据', guide)
         self.assertIn('minHeight: 44', guide)
         self.assertNotRegex(guide, r'Button\s*\{|UIPasteboard')
-        fallback = panel.split('DisclosureGroup', 1)[1].split('.onDisappear', 1)[0]
+        fallback = panel.split('if let releasePage = releaseURL, let removalGuide = removalURL', 1)[1]
+        fallback = fallback.split('DisclosureGroup', 1)[1].split('.onDisappear', 1)[0]
         self.assertIn('手动查看 Apple 版本与卸载指引地址', fallback)
         for value in ('releasePage', 'removalGuide'):
             self.assertIn(f'Text({value}.absoluteString)', fallback)

@@ -10,6 +10,18 @@ PANEL = ACCOUNT.split("struct LocalClientVersionPanel: View", 1)[1].split(
 
 
 class LocalVersionCopy(unittest.TestCase):
+    def test_local_version_details_are_collapsible_without_hiding_official_guides(self):
+        self.assertIn("@State private var showVersionDetails = false", PANEL)
+        details, downstream = PANEL.split("DisclosureGroup(isExpanded: $showVersionDetails)", 1)[1].split("if let releasePage = releaseURL", 1)
+        self.assertIn('Text(showVersionDetails ? "收起本机版本" : "查看本机安装版本")', details)
+        self.assertIn('if !expanded { requestedVersionCopy = false }', details)
+        self.assertIn('.onChange(of: showVersionDetails)', details)
+        self.assertIn('Text("已请求复制本机版本信息。")', details)
+        self.assertNotIn('已请求复制本机版本信息。', downstream.split('private func copyVersion', 1)[0])
+        self.assertIn('Link(destination: releasePage)', downstream)
+        self.assertIn('Link(destination: removalGuide)', downstream)
+        self.assertIn('showVersionDetails = false', downstream)
+
     def test_explicit_action_copies_the_same_displayed_fields(self):
         self.assertIn('let installedVersion = bundleValue("CFBundleShortVersionString")', PANEL)
         self.assertIn('let buildNumber = bundleValue("CFBundleVersion")', PANEL)
