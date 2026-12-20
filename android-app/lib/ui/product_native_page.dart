@@ -172,6 +172,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _status = null;
     _refresh();
     QfrNativeLogin? receipt;
+    var checkingFirstDirectory = false;
     try {
       final challenge = _binding.challenge();
       receipt = await _port
@@ -190,6 +191,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       }
       _refresh();
 
+      checkingFirstDirectory = true;
       final query = _binding.challenge();
       final directory = await _port
           .directory(query, receipt)
@@ -209,11 +211,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       if (_currentAuth(epoch)) {
         _pendingLogin = null;
         _status = switch (error) {
-          TimeoutException() when receipt != null =>
+          TimeoutException() when checkingFirstDirectory =>
             '首次设备核对超时。请检查网络，再重新登录查看设备。',
-          SocketException() when receipt != null =>
+          SocketException() when checkingFirstDirectory =>
             '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。',
-          _ => '新登录未获确认',
+          _ when checkingFirstDirectory =>
+            '首次设备列表未能确认。未显示设备，请点“重新登录以查看设备”重试。',
+          _ => '登录未完成。请点“重新登录以查看设备”重试。',
         };
       }
     } finally {

@@ -605,28 +605,34 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final timeout in [true, false]) {
+  for (final outcome in ['timeout', 'network', 'unconfirmed']) {
     testWidgets(
-      'first directory ${timeout ? "timeout" : "socket failure"} explains fresh retry',
+      'first directory $outcome explains fresh retry',
       (tester) async {
         final first = Completer<QfrNativeDirectory>();
         final fixture = DirectoryPort()..holdFirstPage = first;
         await signIn(tester, fixture: fixture, expectDevices: false);
-        if (timeout) {
+        if (outcome == 'timeout') {
           await tester.pump(const Duration(seconds: 9));
         } else {
           first.completeError(
-            const SocketException('fixture transport disconnected'),
+            outcome == 'network'
+                ? const SocketException('fixture transport disconnected')
+                : const FormatException('fixture directory unavailable'),
           );
         }
         await tester.pumpAndSettle();
         expect(fixture.logouts, 1);
         expect(fixture.logins, 1);
-        final title = timeout
-            ? '首次设备核对超时。请检查网络，再重新登录查看设备。'
-            : '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。';
+        final title = switch (outcome) {
+          'timeout' => '首次设备核对超时。请检查网络，再重新登录查看设备。',
+          'network' => '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。',
+          _ => '首次设备列表未能确认。未显示设备，请点“重新登录以查看设备”重试。',
+        };
         expect(find.text(title), findsOneWidget);
         expect(find.text('测试设备一'), findsNothing);
+        expect(find.text('暂无可查看设备'), findsNothing);
+        expect(fixture.opens, 0);
         await tester.tap(find.text('重新登录以查看设备'));
         await tester.pumpAndSettle();
         expect(fixture.logins, 2);
