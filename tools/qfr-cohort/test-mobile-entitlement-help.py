@@ -34,5 +34,26 @@ class EntitlementHelp(unittest.TestCase):
         self.assertIn('if !expanded { requestedExpiryCopy = false }', manual)
         self.assertNotRegex(manual, r'URLSession|openURL|model\.|Task\s*\{|UIPasteboard\.general\.(string|items)')
 
+    def test_android_has_separate_selectable_original_order_help(self):
+        s = (ROOT/'android-app/lib/ui/product_session_unavailable.dart').read_text()
+        self.assertIn('https://qfremote.top/help/#entitlement-unconfirmed', s)
+        self.assertIn("title: const Text('已付款或权益未核对')", s)
+        self.assertIn('SelectableText(_officialEntitlementOrderAddress)', s)
+        self.assertIn("_publicCopyAction(_officialEntitlementOrderAddress, '复制原订单核对说明地址')", s)
+        self.assertIn('_onHelpTopicExpanded(expanded, _officialEntitlementOrderAddress)', s)
+        self.assertIn('_publicCopyReceipt(_officialEntitlementOrderAddress)', s)
+
+    def test_apple_uses_two_independent_manual_address_views(self):
+        s = (ROOT/'AppleApp/Sources/AccountScreens.swift').read_text()
+        pane = s.split('struct LifecyclePanel:',1)[1].split('struct MembershipComparisonPanel:',1)[0]
+        self.assertIn('https://qfremote.top/help/#entitlement-unconfirmed', pane)
+        self.assertEqual(pane.count('EntitlementHelpAddress(guide:'), 2)
+        self.assertIn('disclosureTitle: "已付款或权益未核对"', pane)
+        component = pane.split('private struct EntitlementHelpAddress: View',1)[1]
+        self.assertIn('@State private var showExpiryAddress = false', component)
+        self.assertIn('@State private var requestedExpiryCopy = false', component)
+        self.assertIn('Text(copyTitle)', component)
+        self.assertIn('Text(disclosureTitle)', component)
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

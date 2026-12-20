@@ -373,8 +373,6 @@ struct DeviceEntitlementPanel: View {
 
 struct LifecyclePanel: View {
     @EnvironmentObject var model: AccountPresentation
-    @State private var showExpiryAddress = false
-    @State private var requestedExpiryCopy = false
 
     var body: some View {
         if let account = model.account {
@@ -399,11 +397,26 @@ struct LifecyclePanel: View {
                     .contentShape(Rectangle())
             }
             .accessibilityHint("只打开官方说明，不会购买或续费。")
-            expiryAddress(guide)
+            EntitlementHelpAddress(guide: guide,
+                                   disclosureTitle: "手动查看权益说明地址",
+                                   copyTitle: "复制权益说明地址")
+        }
+        if let order = URL(string: "https://qfremote.top/help/#entitlement-unconfirmed") {
+            EntitlementHelpAddress(guide: order,
+                                   disclosureTitle: "已付款或权益未核对",
+                                   copyTitle: "复制原订单核对说明地址")
         }
     }
+}
 
-    private func expiryAddress(_ guide: URL) -> some View {
+private struct EntitlementHelpAddress: View {
+    let guide: URL
+    let disclosureTitle: String
+    let copyTitle: String
+    @State private var showExpiryAddress = false
+    @State private var requestedExpiryCopy = false
+
+    var body: some View {
         DisclosureGroup(isExpanded: $showExpiryAddress) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("可长按选取地址。只提供公开说明，不会核验权益、购买或续费。")
@@ -421,17 +434,17 @@ struct LifecyclePanel: View {
                     requestedExpiryCopy = true
                     if UIAccessibility.isVoiceOverRunning {
                         UIAccessibility.post(notification: .announcement,
-                                             argument: "已请求复制权益说明地址。")
+                                             argument: "已请求复制此说明地址。")
                     }
                 } label: {
-                    Text("复制权益说明地址")
+                    Text(copyTitle)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.bordered)
                 if requestedExpiryCopy {
-                    Text("已请求复制权益说明地址。")
+                    Text("已请求复制此说明地址。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -439,7 +452,7 @@ struct LifecyclePanel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
-            Text("手动查看权益说明地址")
+            Text(disclosureTitle)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 44, alignment: .leading)
         }

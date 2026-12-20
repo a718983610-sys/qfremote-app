@@ -27,6 +27,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       'https://qfremote.top/help/#account-closure';
   static const _officialEntitlementHelpAddress =
       "https://qfremote.top/help/#expiry-next-steps";
+  static const _officialEntitlementOrderAddress =
+      'https://qfremote.top/help/#entitlement-unconfirmed';
   static const _officialAndroidReleaseAddress =
       'https://qfremote.top/download/#android';
   static const _officialAndroidRemovalAddress =
@@ -362,6 +364,19 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         const SelectableText(_officialEntitlementHelpAddress),
                         _publicCopyAction(_officialEntitlementHelpAddress, '复制权益说明地址'),
                         ..._publicCopyReceipt(_officialEntitlementHelpAddress),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('已付款或权益未核对'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialEntitlementOrderAddress),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('先核对原账号和原订单，不要重复付款。这里只提供官方说明地址。'),
+                        const SelectableText(_officialEntitlementOrderAddress),
+                        _publicCopyAction(_officialEntitlementOrderAddress, '复制原订单核对说明地址'),
+                        ..._publicCopyReceipt(_officialEntitlementOrderAddress),
                       ],
                     ),
                     SizedBox(
