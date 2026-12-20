@@ -74,7 +74,12 @@ test('only ambiguous device rows identify which device number must be checked',a
             n.properties?.some(prop=>prop.name==='expanded'));
           assert.equal(actionable.length,1,'Chromium must expose this named disclosure with its expanded state');
           assert.equal(actionable[0].properties.find(prop=>prop.name==='expanded').value.value,false);
+          const closeLabel='收起编号：'+devices[i].name+' · 设备编号：'+devices[i].id;
+          const close=row.getByRole('button',{name:closeLabel,exact:true});
+          assert.equal(await close.count(),0,'collapsed details must not expose a close control');
           await evidence.press('Enter',{timeout:1300});
+          assert.equal(await close.count(),1,'there must be a keyboard close control after the verified ID field');
+          assert.ok((await close.boundingBox()).height>=44);
           const id=row.getByRole('textbox',{name:'完整设备编号'});
           assert.equal(await id.inputValue(),devices[i].id);
           const help=row.locator('.qf-similar-id-help');
@@ -85,7 +90,12 @@ test('only ambiguous device rows identify which device number must be checked',a
           await p.keyboard.press('Tab');
           assert.ok(await id.evaluate(el=>el===document.activeElement),'expanded verification field comes next in keyboard order');
           assert.equal(await id.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),devices[i].id);
-          await evidence.press('Enter');
+          await p.keyboard.press('Tab');
+          assert.ok(await close.evaluate(el=>el===document.activeElement),'Tab from full ID should reach Close');
+          await p.keyboard.press('Enter');
+          assert.equal(await id.isVisible(),false);
+          assert.equal(await close.count(),0);
+          assert.ok(await evidence.evaluate(el=>el===document.activeElement),'closing returns focus to the same row');
         } else assert.equal(await row.getByText('核对或复制编号',{exact:true}).count(),0);
       }
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

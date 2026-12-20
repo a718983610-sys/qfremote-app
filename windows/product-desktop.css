@@ -112,6 +112,7 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 .similar-id-check input { display:block; inline-size:100%; min-inline-size:0; min-block-size:44px;
   border:1px solid var(--line-strong); border-radius:8px; padding-inline:8px;
   color:var(--text-1); background:var(--bg1); font-family:var(--font-mono); user-select:text; }
+.similar-id-check .similar-id-close { min-block-size: 44px; min-inline-size: 44px; max-inline-size: 100%; margin-block-start: 4px; }
 
 .help-topic-shortcut { margin-block-start:8px; }
 #network-recovery-note { scroll-margin-block-start:8px; }

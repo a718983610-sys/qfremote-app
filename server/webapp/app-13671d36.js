@@ -845,7 +845,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         idHelp.id = pill.id + '-id-help';
         value.setAttribute('aria-describedby', idHelp.id);
         value.addEventListener('focus', () => value.select());
-        proof.append(caption,value,idHelp);
+        const close = button(words('收起编号', 'Hide ID'), 'btn sm ghost task-action--quiet qf-similar-id-close');
+        close.setAttribute('aria-label', words(
+          '收起编号：' + d.name + ' · ' + idLabel + d.id,
+          'Hide ID: ' + d.name + ' · ' + idLabel + d.id));
+        close.addEventListener('click', () => {
+          proof.open = false;
+          caption.focus();
+        });
+        proof.append(caption,value,idHelp,close);
         text.append(proof);
       }
       if (QF_VIEW_ON && (!d.online || d.busy)) {

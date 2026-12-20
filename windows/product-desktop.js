@@ -385,7 +385,16 @@
       help.textContent='选中后可手动复制，不会连接设备。不要公开分享设备编号。';
       field.setAttribute('aria-describedby',help.id);
       field.addEventListener('focus',()=>field.select());
-      proof.append(caption,field,help);
+      const close=document.createElement('button');
+      close.type='button';
+      close.className='similar-id-close';
+      close.textContent='收起编号';
+      close.setAttribute('aria-label','收起编号：'+d.name+' · 设备编号：'+d.id);
+      close.addEventListener('click',()=>{
+        proof.open=false;
+        caption.focus();
+      });
+      proof.append(caption,field,help,close);
       device.append(proof);
     }
     if (!allowed) {
