@@ -370,14 +370,27 @@
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   if (!api) {blocked();return;}
-  let offlineRestoreFocus=false;
+  let offlineRestoreFocus=false, nativeRestoreFocus=false;
   try {
     api.onReset(reason=>{
       if (!api) return;
-      if (reason==='resume') return view(null);
-      if (reason==='hidden'||reason==='refresh') {
+      if (reason==='hidden') {
+        const focused=document.activeElement;
+        nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
+          viewOwnsFocus(focused) || focused===refresh || focused===next ||
+          list.contains(focused) || helpOwnsFocus(focused);
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
         reset();say('画面已清除','请刷新设备。');return;
+      }
+      const restoreFocus=nativeRestoreFocus;
+      nativeRestoreFocus=false;
+      if (reason==='resume') return view(null);
+      if (reason==='refresh') {
+        if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
+        reset();say('画面已清除','请刷新设备。');
+        if (restoreFocus && document.visibilityState==='visible' &&
+            (document.activeElement===document.body || document.activeElement===refresh)) refresh.focus();
+        return;
       }
       blocked();
     });
