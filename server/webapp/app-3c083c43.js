@@ -727,7 +727,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
           ? (after === null
               ? words('设备在线后，点“刷新目录”重新核对。', 'When the device is back online, select Refresh directory to check again.')
               : words('设备在线后，点“返回第一页”，再找到这台设备。', 'When the device is back online, select Back to first page, then find this device again.'))
-          : words('查看前会重新核对是否可用。', 'Availability is checked again before opening a view.'));
+          : (after === null
+              ? words('可等设备空闲后点“刷新目录”重新核对。查看前会重新核对是否可用。',
+                'When the device is free, select Refresh directory to check again. Availability is checked again before opening a view.')
+              : words('可等设备空闲后点“返回第一页”，再按设备编号找到这台设备。查看前会重新核对是否可用。',
+                'When the device is free, select Back to first page, then find it by device ID. Availability is checked again before opening a view.')));
         hint.id = pill.id + '-hint';
         text.append(hint);
         description.push(hint.id);

@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'..');
 const origin='https://directory-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
-test('offline device guidance names the actual recovery action on the current page',async t=>{
+test('offline and busy guidance names the actual recovery action on the current page',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   for(const [language,width] of [['zh-CN',390],['en',1280]])
@@ -25,10 +25,10 @@ test('offline device guidance names the actual recovery action on the current pa
           const body=req.postDataJSON();
           calls.push(body);
           const second=Object.hasOwn(body,'after');
-          const devices=Array.from({length:second?1:32},(_,i)=>({
-            id:second?'DEMO-99':'DEMO-'+String(i).padStart(2,'0'),
-            name:second?'PAST':'DEMO-'+String(i).padStart(2,'0'),
-            platform:'Windows',online:!second&&i!==0,busy:false
+          const devices=Array.from({length:second?2:32},(_,i)=>({
+            id:second?'DEMO-'+(98+i):'DEMO-'+String(i).padStart(2,'0'),
+            name:second?(i===0?'PAST':'BUSY-LATER'):'DEMO-'+String(i).padStart(2,'0'),
+            platform:'Windows',online:i!==0,busy:i===1
           }));
           return route.fulfill({headers:{'cache-control':'no-store'},
             json:{ok:true,schema:'qfr.product-session.v1',devices,nextAfter:second?null:'DEMO-31'}});
@@ -48,30 +48,34 @@ test('offline device guidance names the actual recovery action on the current pa
       });
       const row=p.locator('[data-qf-product-row]');
       const refresh=p.locator('#qfProductRefresh'),next=p.locator('#qfProductNext');
-      const checkOffline=async(name,expected)=>{
+      const checkStatus=async(name,expected,{enabled=false,busy=false}={})=>{
         const item=row.filter({has:p.getByText(name,{exact:true})});
         await item.waitFor();
         const view=item.getByRole('button',{name:/只读|read only/i});
-        assert.equal(await view.isDisabled(),true);
+        assert.equal(await view.isEnabled(),enabled);
         const hint=item.locator('.qf-device-presence-hint');
         assert.match(await hint.innerText(),expected);
+        if(busy)assert.match(await hint.innerText(),/查看前会重新核对|Availability is checked again/i);
         assert.ok((await view.getAttribute('aria-describedby')).split(' ').includes(await hint.getAttribute('id')));
       };
       try{
         const english=language==='en';
         await p.goto(origin+'/index.html#devices');
         const refreshName=english?'Refresh directory':'刷新目录';
-        await checkOffline('DEMO-00',new RegExp(english?'Refresh (?:the )?directory':refreshName,'i'));
+        await checkStatus('DEMO-00',new RegExp(english?'Refresh (?:the )?directory':refreshName,'i'));
         assert.equal(await refresh.innerText(),refreshName);
+        await checkStatus('DEMO-01',new RegExp(refreshName,'i'),{enabled:true,busy:true});
         await next.press('Enter');
         const backName=english?'Back to first page':'返回第一页';
-        await checkOffline('PAST',new RegExp(backName,'i'));
+        await checkStatus('PAST',new RegExp(backName,'i'));
         assert.equal(await refresh.innerText(),backName);
-        assert.equal(await row.count(),1);
+        await checkStatus('BUSY-LATER',new RegExp(backName,'i'),{enabled:true,busy:true});
+        assert.equal(await row.count(),2);
         assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
         assert.deepEqual(calls,[{}, {after:'DEMO-31'}]);
         await refresh.press('Enter');
-        await checkOffline('DEMO-00',new RegExp(english?'Refresh (?:the )?directory':refreshName,'i'));
+        await checkStatus('DEMO-00',new RegExp(english?'Refresh (?:the )?directory':refreshName,'i'));
+        await checkStatus('DEMO-01',new RegExp(refreshName,'i'),{enabled:true,busy:true});
         assert.deepEqual(calls,[{}, {after:'DEMO-31'}, {}]);
       }finally{await p.close();}
     });
