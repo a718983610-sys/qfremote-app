@@ -47,6 +47,7 @@
     list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
     next.hidden=stop.hidden=true;next.disabled=false;refresh.hidden=false;refresh.disabled=false;
+    next.removeAttribute('aria-describedby');
     waitingForFirstFrame=false;directoryFocusPending=false;stop.textContent='停止查看';
     refresh.textContent='刷新设备';refresh.removeAttribute('aria-describedby');
   }
@@ -255,7 +256,7 @@
     };
     const retained = more ? Array.from(list.querySelectorAll('button'), b=>[b,b.disabled]) : [];
     if (more) {
-      epoch++;next.disabled=true;
+      epoch++;next.disabled=true;next.removeAttribute('aria-describedby');
       for (const [b] of retained) b.disabled=true;
     } else reset();
     const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
@@ -269,7 +270,10 @@
       if (more && p.state==='directory-timeout') {
         next.disabled=refresh.disabled=false;
         for (const [b,disabled] of retained) b.disabled=disabled;
-        say('下一页加载超时',hasFrameStream()?'当前页仍可查看。可点“下一页”重试。':'仍显示当前页设备。可点“下一页”重试。','list');
+        const canViewRetained=retained.some(([,disabled])=>!disabled);
+        const retryHint=canViewRetained?'当前页已可查看的设备仍可选择。':'当前页没有可查看的设备。';
+        say('下一页加载超时',retryHint+'可点“下一页”重试。','list');
+        next.setAttribute('aria-describedby','detail');
         focusResult(next);
         return;
       }

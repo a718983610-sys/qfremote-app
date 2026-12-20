@@ -1,0 +1,68 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://ordinary-page-timeout.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+
+test('timed-out pagination restores keyboard retry and does not promise unavailable viewing',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const mode of ['offline-or-busy','empty-page','mixed','missing-frame-interface']) await t.test(mode,async()=>{
+    const page=await browser.newPage({viewport:{width:mode==='empty-page'?320:420,height:620}});
+    page.setDefaultTimeout(2300);
+    const errors=[],external=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(mode=>{
+      const calls=window.calls={list:0,next:0,view:0,stop:0};
+      const a={name:'演示甲',id:'DEMO-A',slot:'A',available:true,online:true,busy:false,platform:'Windows'};
+      const b={...a,name:'演示乙',id:'DEMO-B',slot:'B'};
+      const c={...a,name:'下一页演示',id:'DEMO-C',slot:'C'};
+      const rows=mode==='empty-page'?[]:mode==='offline-or-busy'?
+        [{...a,online:false},{...b,busy:true}]:[a,{...b,online:false}];
+      window.qfrProduct={
+        list:async()=>{calls.list++;return {state:'directory',more:true,devices:rows};},
+        next:async()=>{calls.next++;return calls.next===1?{state:'directory-timeout'}:{state:'directory',more:false,devices:[c]};},
+        view:async()=>{calls.view++;return {state:'unavailable'};},
+        stop:async()=>{calls.stop++;return {state:'stopped'};},
+        onReset:()=>{},
+      };
+      if(mode!=='missing-frame-interface')window.qfrProduct.pull=async()=>({state:'ended'});
+    },mode);
+    await page.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){external.push(u.pathname);return route.abort();}
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await page.goto(origin+'/product-desktop.html');
+      const next=page.locator('#next'), detail=page.locator('#detail');
+      await next.waitFor();
+      await next.press('Enter');
+      await page.locator('#status').getByText('下一页加载超时',{exact:true}).waitFor();
+      const text=await detail.innerText();
+      assert.equal(text, mode==='mixed'?
+        '当前页已可查看的设备仍可选择。可点“下一页”重试。':
+        '当前页没有可查看的设备。可点“下一页”重试。');
+      assert.equal(await next.getAttribute('aria-describedby'),'detail');
+      assert.ok(await next.evaluate(el=>document.activeElement===el));
+      assert.equal(await page.locator('#devices button:enabled').count(),mode==='mixed'?1:0);
+      assert.equal(await page.locator('#devices li').count(),mode==='empty-page'?0:2);
+      assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,next:1,view:0,stop:0});
+      await page.keyboard.press('Enter');
+      await page.getByText('下一页演示',{exact:true}).waitFor();
+      assert.equal(await next.isVisible(),false);
+      assert.equal(await next.getAttribute('aria-describedby'),null);
+      assert.equal(await page.locator('canvas').isVisible(),false);
+      assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,next:2,view:0,stop:0});
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+    }finally{await page.close();}
+  });
+});
