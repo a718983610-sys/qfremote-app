@@ -10,6 +10,18 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.refreshTitle, "重新核对设备")
     }
 
+    func testOfficialHelpOnlyForDirectoryFailures() {
+        for code: URLError.Code in [.badServerResponse, .timedOut, .notConnectedToInternet, .networkConnectionLost] {
+            XCTAssertTrue(ProductDirectoryFeedback.afterDirectoryFailure(URLError(code)).offersOfficialFailureHelp)
+        }
+        for state: ProductDirectoryFeedback in [
+            .needsRefresh, .checking, .empty, .available(count: 1), .cancelled, .interrupted
+        ] {
+            XCTAssertFalse(state.offersOfficialFailureHelp)
+        }
+        XCTAssertEqual(AccountWebDestination.feedback.url?.absoluteString, "https://qfremote.top/help/#contact")
+    }
+
     func testNativeTransportTimeoutGetsDistinctRetryState() {
         XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.timedOut)), .timedOut)
         for code: URLError.Code in [.notConnectedToInternet, .networkConnectionLost] {

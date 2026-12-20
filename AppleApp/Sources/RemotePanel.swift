@@ -535,41 +535,8 @@ extension EnvironmentValues {
                     }
                     .buttonStyle(.bordered)
                 }
-                Text("官网反馈表单暂未开放，可先查看官方求助与反馈说明。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let feedbackHelp = URL(string: "https://qfremote.top/help/#contact") {
-                    Link(destination: feedbackHelp) {
-                        directoryActionLabel("查看官方反馈说明")
-                    }
-                    .buttonStyle(.bordered)
-                    DisclosureGroup {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("可复制下方地址，再粘贴到浏览器地址栏。")
-                                .font(.footnote).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(verbatim: feedbackHelp.absoluteString)
-                                .font(.footnote)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
-                            Button {
-                                copyOfficialHelpAddress(feedbackHelp)
-                            } label: {
-                                directoryActionLabel("复制帮助地址")
-                            }
-                            .buttonStyle(.bordered)
-                            if helpAddressCopied {
-                                Text("已复制官方帮助地址。")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 6)
-                    } label: {
-                        directoryActionLabel("浏览器打不开？")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let help = AccountWebDestination.feedback.url {
+                    officialHelp(help)
                 }
             } else {
                 Text(model.message).font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
@@ -615,6 +582,10 @@ extension EnvironmentValues {
                     }
                     .buttonStyle(.bordered)
                     .tint(surface(.workAccent))
+                    if scene == .active, model.directoryFeedback.offersOfficialFailureHelp,
+                       let help = AccountWebDestination.feedback.url {
+                        officialHelp(help)
+                    }
                     if let hint = ProductDirectoryFeedback.sameNameHint(for: model.devices.map(\.label)) {
                         Text(verbatim: hint)
                             .font(.footnote).foregroundStyle(.secondary)
@@ -658,6 +629,47 @@ extension EnvironmentValues {
         }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }
+    }
+
+    private func officialHelp(_ feedbackHelp: URL) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("官网反馈表单暂未开放，可先查看官方求助与反馈说明。")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link(destination: feedbackHelp) {
+                directoryActionLabel("查看官方反馈说明")
+            }
+            .buttonStyle(.bordered)
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("可复制下方地址，再粘贴到浏览器地址栏。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: feedbackHelp.absoluteString)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Button {
+                        copyOfficialHelpAddress(feedbackHelp)
+                    } label: {
+                        directoryActionLabel("复制帮助地址")
+                    }
+                    .buttonStyle(.bordered)
+                    if helpAddressCopied {
+                        Text("已复制官方帮助地址。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+            } label: {
+                directoryActionLabel("浏览器打不开？")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onDisappear { helpAddressCopied = false }
     }
 
     private func copyOfficialHelpAddress(_ url: URL) {

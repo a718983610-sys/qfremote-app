@@ -103,6 +103,14 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         }
     }
 
+    /// A directory failure is not a verified empty list or a cancelled check.
+    public var offersOfficialFailureHelp: Bool {
+        switch self {
+        case .unavailable, .timedOut, .networkInterrupted: return true
+        case .needsRefresh, .checking, .empty, .available, .cancelled, .interrupted: return false
+        }
+    }
+
     public var emptyNextStep: String? {
         guard self == .empty else { return nil }
         return "若已在电脑端完成设备登记，请确认两端使用同一账号，再点“重新核对设备”。这一页不会绑定设备或开启远程连接。"
