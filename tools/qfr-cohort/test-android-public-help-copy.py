@@ -22,5 +22,15 @@ class AndroidPublicHelpCopy(unittest.TestCase):
         self.assertIn("if (!mounted || _copyAttempt != attempt) return;", UI)
         self.assertIn("onPressed: _copyAttempt == null ? () => _copyPublicAddress(address) : null", UI)
 
+    def test_slow_receipt_does_not_release_the_underlying_write_or_claim_late_success(self):
+        body = UI.split("Future<void> _copyPublicAddress", 1)[1].split("Future<void> _openHelp", 1)[0]
+        self.assertIn("Timer(_helpReceiptTimeout, ()", body)
+        wait, native = body.split("await Clipboard.setData", 1)
+        self.assertNotIn("_copyAttempt = null", wait)
+        self.assertNotIn(".timeout(", native)
+        self.assertIn("timer.cancel();", native)
+        self.assertIn("if (!stalled) _copyHelpStatus = status;", native)
+        self.assertNotIn("再次尝试复制", wait)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

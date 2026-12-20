@@ -534,7 +534,7 @@ void main() {
   });
 
   testWidgets(
-    'lost clipboard receipt keeps the address and permits a manual retry',
+    'slow clipboard receipt keeps selection available and permits retry only after settlement',
     (tester) async {
       const support = MethodChannel('qfremote/bridge');
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -562,6 +562,20 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 6));
       final timedOut = find.textContaining('未收到复制确认').evaluate().isNotEmpty;
+      final helpAction = find.ancestor(of: copy, matching: find.byType(TextButton));
+      expect(tester.widget<TextButton>(helpAction).onPressed, isNull);
+      await tester.ensureVisible(find.text('账户注销说明'));
+      await tester.tap(find.text('账户注销说明'));
+      await tester.pumpAndSettle();
+      final otherCopy = find.text('复制账户注销说明地址');
+      final otherAction = find.ancestor(of: otherCopy, matching: find.byType(TextButton));
+      expect(tester.widget<TextButton>(otherAction).onPressed, isNull);
+      expect(
+        find.byWidgetPredicate((widget) => widget is SelectableText &&
+            widget.data == 'https://qfremote.top/help/#account-closure'),
+        findsOneWidget,
+      );
+      expect(writes, 1);
       unresolved.complete();
       await tester.pumpAndSettle();
       expect(

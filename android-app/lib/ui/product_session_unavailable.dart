@@ -40,6 +40,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   bool _hasInstalledVersion = false;
   String? _installedVersionText;
   Object? _copyAttempt;
+  Timer? _copyWaitTimer;
   String? _copyHelpStatus;
   String? _copyReceiptAddress;
 
@@ -56,24 +57,41 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       _copyReceiptAddress = address;
       _copyHelpStatus = '正在等待系统确认复制，可手动选择上方地址。';
     });
+    // A short UI deadline is not cancellation of the write sent to Android.
+    // Keep all explicit copy buttons gated until that write actually settles.
+    var stalled = false;
+    final timer = Timer(_helpReceiptTimeout, () {
+      if (!mounted || _copyAttempt != attempt) return;
+      stalled = true;
+      setState(() {
+        _copyHelpStatus = '未收到复制确认，可手动选择上方地址。不会自动重试。';
+      });
+    });
+    _copyWaitTimer = timer;
     var status = '无法复制，可手动输入上方地址。';
     try {
-      await Clipboard.setData(
-        ClipboardData(text: address),
-      ).timeout(_helpReceiptTimeout);
+      await Clipboard.setData(ClipboardData(text: address));
       status = address == _officialHelpAddress ? '已复制帮助地址。' : '已复制官方地址。';
-    } on TimeoutException {
-      status = '未收到复制确认，可手动输入上方地址，或再次尝试复制。';
     } on PlatformException {
       // Leave the manual path visible.
     } on MissingPluginException {
       // Leave the manual path visible.
+    } finally {
+      timer.cancel();
+      _copyWaitTimer = null;
+      if (mounted && _copyAttempt == attempt) {
+        setState(() {
+          _copyAttempt = null;
+          if (!stalled) _copyHelpStatus = status;
+        });
+      }
     }
-    if (!mounted || _copyAttempt != attempt) return;
-    setState(() {
-      _copyAttempt = null;
-      _copyHelpStatus = status;
-    });
+  }
+
+  @override
+  void dispose() {
+    _copyWaitTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _openHelp() async {
