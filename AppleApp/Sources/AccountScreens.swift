@@ -441,6 +441,10 @@ struct LifecyclePanel: View {
                                    copyTitle: "复制权益说明地址")
         }
         if let order = URL(string: "https://qfremote.top/help/#entitlement-unconfirmed") {
+            Text("已付款时先核对原订单，不要重复付款。设备目录或签名状态都不是会员到期的凭证。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             EntitlementHelpAddress(guide: order,
                                    disclosureTitle: "已付款或权益未核对",
                                    copyTitle: "复制原订单核对说明地址")

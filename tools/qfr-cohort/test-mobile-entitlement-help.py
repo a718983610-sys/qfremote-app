@@ -10,12 +10,14 @@ class EntitlementHelp(unittest.TestCase):
         s = (ROOT/'android-app/lib/ui/product_session_unavailable.dart').read_text()
         self.assertIn(DESTINATION, s)
         self.assertIn('连接尚未核对不代表会员已过期', s)
+        self.assertIn('以原账号显示的实际状态为准', s)
         self.assertIn('SelectableText(_officialEntitlementHelpAddress)', s)
 
     def test_apple_local_signing_and_account_entitlement_keep_distinct_guidance(self):
         s = (ROOT/'AppleApp/Sources/AccountScreens.swift').read_text()
         section = s.split('struct LifecyclePanel:',1)[1].split('struct MembershipComparisonPanel:',1)[0]
         self.assertIn('签名：未核验。两套有效期独立。', section)
+        self.assertIn('已付款时先核对原订单，不要重复付款', section)
         self.assertIn('未核对不代表已过期', section)
         self.assertIn(DESTINATION, section)
         self.assertIn('查看权益与到期说明', section)

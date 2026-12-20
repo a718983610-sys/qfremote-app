@@ -56,6 +56,9 @@ test('Windows public help can reach each topic without traversing unrelated copy
         if(id==='api-preview-help'){
           assert.match(await section.locator('#api-preview-help-note').innerText(),/尚未开放.*不生成密钥/);
         }
+        if(id==='entitlement-help'){
+          assert.match(await section.locator('#entitlement-help-note').innerText(),/不代表会员已过期.*以原账号.*实际状态为准/);
+        }
         if(id==='account-closure'){
           assert.match(await section.locator('#account-closure-note').innerText(),/说明不是受理回执.*15 天.*不生效/);
         }

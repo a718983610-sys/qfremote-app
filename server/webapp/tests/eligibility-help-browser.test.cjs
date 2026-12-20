@@ -63,6 +63,15 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
       }else{
         assert.equal(await p.locator('#gt-buy').isVisible(),true);
       }
+      const original=p.getByRole('link',{name:'已付款？查看原订单核对说明',exact:true});
+      if(code==='G2'||code==='G5'){
+        const copy=await p.locator('#gt-info').innerText();
+        assert.match(copy,/已付款.*原订单.*不要重复付款/);
+        assert.equal(await original.count(),1);
+        assert.equal(await original.getAttribute('href'),'https://qfremote.top/help/#entitlement-unconfirmed');
+        assert.equal(await original.getAttribute('target'),'_blank');
+        assert.match(await original.getAttribute('rel'),/noreferrer/);
+      }else assert.equal(await original.count(),0);
       if(code==='G5'){
         holdRecheck=true;
         const recheck=p.getByRole('button',{name:'重新检查资格',exact:true});

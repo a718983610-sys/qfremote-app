@@ -2218,10 +2218,10 @@ function gateDescription(code, me) {
   };
   return {
     G1: { t: '密钥待激活', b: '请先激活已购买的密钥，再检查网页版资格。' },
-    G2: { t: '试用已到期', b: '免费试用' + expiry('trialExpiresMs') + '请购买并激活有效付费密钥，或联系智能客服。' },
+    G2: { t: '试用已到期', b: '免费试用' + expiry('trialExpiresMs') + '若已付款，先核对原订单，不要重复付款。确认未下单后按需选择，或联系智能客服。' },
     G4: { t: '网页版尚未开通', b: '试用及免费权益不含网页版远控。可在客户端用同一账号登录，没有必要重新注册，也不需要等管理员开通试用。要使用网页版，请激活符合条件的付费密钥。' },
     NO_KEY: { t: '尚未取得激活资格', b: '请先购买密钥取得激活资格，或联系智能客服咨询。' },
-    G5: { t: '密钥已过期', b: '您的密钥' + expiry('keyExpiresMs') + '您仍可登录本页，仅可续费密钥或联系智能客服。' },
+    G5: { t: '密钥已过期', b: '您的密钥' + expiry('keyExpiresMs') + '若已付款，先核对原订单，不要重复付款。可重新核对资格，或按需续费。' },
     SIGNED_OUT: { t: '本设备已退出登录', b: '请重新登录，按账号状态继续处理。' },
     PENDING: { t: '网页版资格待确认', b: '暂时无法确认账号的网页版资格，不代表已过期。先重新检查或联系智能客服；已有订单不要重复付款。' }
   }[code];
@@ -2242,6 +2242,7 @@ Views.gate = function (root, extra) {
     <h1 data-restricted="${code}" data-restricted-generation="${Number(S.sessGen) || 0}">${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
     <div class="note blue" role="status" id="gt-info">${esc(conf.b)}</div>
     <p><a class="txtlink" href="${eligibilityHelp}" target="_blank" rel="noopener noreferrer">查看${eligibilityHelpTitle}</a></p>
+    ${code === 'G2' || code === 'G5' ? '<p><a class="txtlink" href="https://qfremote.top/help/#entitlement-unconfirmed" target="_blank" rel="noopener noreferrer">已付款？查看原订单核对说明</a></p>' : ''}
     <details id="gt-public-help">
       <summary class="txtlink">手动查看权益说明地址</summary>
       <div class="field">
