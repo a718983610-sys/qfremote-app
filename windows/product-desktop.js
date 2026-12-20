@@ -371,14 +371,16 @@
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
-      focused===stop || focused===canvas || focused===refresh || focused===next || list.contains(focused);
+      focused===stop || focused===canvas || focused===refresh || focused===next ||
+      list.contains(focused) || help?.contains(focused)===true;
     blocked('offline');
     api.stop().catch(()=>{});
   });
   window.addEventListener('online',()=>{
     if (!waitingForNetwork||navigator.onLine===false) return;
     const claimFocus=offlineRestoreFocus && document.visibilityState==='visible' &&
-      (document.activeElement===document.body || document.activeElement===refresh);
+      (document.activeElement===document.body || document.activeElement===refresh ||
+       help?.contains(document.activeElement)===true);
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
     say('网络已恢复','请手动刷新设备。不会自动重新连接。');

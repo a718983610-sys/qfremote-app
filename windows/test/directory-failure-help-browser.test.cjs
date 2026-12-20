@@ -11,13 +11,19 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('an installed Windows client offers keyboard-accessible help when directory verification fails',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['unavailable','rejected','verified-empty'])
+  for(const mode of ['unavailable','rejected','verified-empty','network-help','network-moved'])
     await t.test(mode,async()=>{
       const p=await browser.newPage({viewport:{width:420,height:480}});
       p.setDefaultTimeout(1800);
       const faults=[],external=[];
       p.on('pageerror',e=>faults.push(e.message));
       await p.addInitScript(mode=>{
+        let online=true;
+        Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
+        window.reviewNetwork=value=>{
+          online=value;
+          window.dispatchEvent(new Event(value?'online':'offline'));
+        };
         const seen=window.calls={list:0,stop:0,view:0};
         window.qfrProduct={
           list:async()=>{
@@ -60,7 +66,23 @@ test('an installed Windows client offers keyboard-accessible help when directory
           assert.equal(await address.evaluate(el=>el===document.activeElement),true);
           await p.keyboard.press('Control+a');
           assert.equal(await address.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await address.inputValue());
-          await p.keyboard.press('Shift+Tab');
+          if(mode.startsWith('network')){
+            await p.evaluate(()=>window.reviewNetwork(false));
+            assert.equal(await address.isVisible(),false);
+            assert.equal(await refresh.isDisabled(),true);
+            await p.waitForFunction(()=>document.activeElement===document.body);
+            const heading=p.locator('h1');
+            if(mode==='network-moved')await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
+            await p.evaluate(()=>window.reviewNetwork(true));
+            await status.getByText('网络已恢复',{exact:true}).waitFor();
+            const target=mode==='network-moved'?heading:refresh;
+            assert.equal(await target.evaluate(el=>el===document.activeElement),true,
+              'recover focus from hidden help without taking focus back from other controls');
+            assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,stop:1,view:0});
+            if(mode==='network-moved')await refresh.focus();
+          }else{
+            await p.keyboard.press('Shift+Tab');
+          }
           await p.keyboard.press('Enter');
           await p.waitForFunction(()=>window.calls.list===2&&!document.querySelector('#refresh').disabled);
           assert.equal(await address.isVisible(),true);
@@ -71,7 +93,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
           assert.equal(await address.isVisible(),false,'successful verification must hide the outage help');
         }
         assert.equal(await p.locator('canvas').isVisible(),false);
-        assert.deepEqual(await p.evaluate(()=>window.calls),{list:mode==='verified-empty'?1:3,stop:0,view:0});
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:mode==='verified-empty'?1:3,stop:mode.startsWith('network')?1:0,view:0});
         assert.deepEqual(faults,[]);
         assert.deepEqual(external,[]);
       }finally{await p.close();}

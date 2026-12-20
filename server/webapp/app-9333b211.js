@@ -550,7 +550,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const focused = document.activeElement;
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus) && focused === document.body) ||
-        focused === stopView || focused === refresh || focused === next || list.contains(focused);
+        focused === stopView || focused === refresh || focused === next ||
+        focused === outageHelp || list.contains(focused);
     } else if (event?.type === 'pagehide') offlineRestoreFocus = false;
     stopRequest();
     clearRows();
@@ -573,7 +574,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function networkRestored() {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
     const focused = document.activeElement;
-    const restoreFocus = offlineRestoreFocus && (focused === document.body || focused === refresh);
+    const restoreFocus = offlineRestoreFocus &&
+      (focused === document.body || focused === refresh || focused === outageHelp);
     offlineRestoreFocus = false;
     waitingForNetwork = false;
     refresh.disabled = false;

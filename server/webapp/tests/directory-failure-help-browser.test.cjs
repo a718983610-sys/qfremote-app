@@ -35,6 +35,14 @@ test('a failed directory offers contextual help without treating the account as 
     });
     try{
       const p=await ctx.newPage();p.setDefaultTimeout(2800);
+      await p.addInitScript(()=>{
+        let online=true;
+        Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
+        window.reviewNetwork=value=>{
+          online=value;
+          window.dispatchEvent(new Event(value?'online':'offline'));
+        };
+      });
       await p.goto(appOrigin+'/#devices');
       const panel=p.locator('#qfProductDirectory'), empty=panel.locator('#qfProductEnrollmentHelp');
       const help=panel.getByRole('link',{name:'设备目录求助说明',exact:true});
@@ -44,6 +52,20 @@ test('a failed directory offers contextual help without treating the account as 
       assert.equal(await help.isVisible(),true,'directory service failure needs an in-panel help link');
       assert.equal(ctx.pages().length,1);
       await refresh.focus();
+      await p.keyboard.press('Tab');
+      assert.equal(await help.evaluate(el=>el===document.activeElement),true);
+      await p.evaluate(()=>window.reviewNetwork(false));
+      assert.equal(await help.isVisible(),false);
+      assert.equal(await refresh.isDisabled(),true);
+      await p.waitForFunction(()=>document.activeElement===document.body);
+      const acct=p.locator('#acctChip');
+      if(width===1280)await acct.focus();
+      await p.evaluate(()=>window.reviewNetwork(true));
+      await panel.getByText(/网络已恢复，但自动核对未完成/).waitFor();
+      const target=width===1280?acct:refresh;
+      assert.equal(await target.evaluate(el=>el===document.activeElement),true,
+        'recover keyboard focus from hidden help without stealing focus from the account menu');
+      if(width===1280)await refresh.focus();
       await p.keyboard.press('Tab');
       assert.equal(await help.evaluate(el=>el===document.activeElement),true);
       const [popup]=await Promise.all([ctx.waitForEvent('page'),p.keyboard.press('Enter')]);
@@ -62,7 +84,7 @@ test('a failed directory offers contextual help without treating the account as 
       await panel.getByRole('button',{name:'重新检查登录'}).waitFor();
       assert.equal(await help.isVisible(),false,'expired login gets its own recovery');
       assert.equal(await empty.count(),0);
-      assert.deepEqual(calls,['POST','POST','POST']);
+      assert.deepEqual(calls,['POST','POST','POST','POST']);
     }finally{await ctx.close();}
   });
 });
