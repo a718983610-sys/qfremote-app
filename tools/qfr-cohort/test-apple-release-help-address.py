@@ -36,10 +36,13 @@ class AppleReleaseHelpAddress(unittest.TestCase):
         manual = NATIVE.split("private func manualHelpAddress", 1)[1].split("private func directoryActionLabel", 1)[0]
         self.assertIn('disclosureTitle: String = "浏览器打不开？"', manual)
         self.assertIn("directoryActionLabel(disclosureTitle)", manual)
-        self.assertIn("UIPasteboard.general.string = url.absoluteString", manual)
+        self.assertIn("UIPasteboard.general.setItems(", manual)
+        self.assertIn("[[UTType.plainText.identifier: url.absoluteString]]", manual)
+        self.assertIn("options: [.localOnly: true]", manual)
+        self.assertNotIn("UIPasteboard.general.string", manual)
         self.assertIn("if copiedHelpAddress == url", manual)
-        self.assertIn('Text("已复制官方地址。")', manual)
-        self.assertIn('argument: "已复制官方地址。"', manual)
+        self.assertIn('Text("已请求复制官方地址。")', manual)
+        self.assertIn('argument: "已请求复制官方地址。"', manual)
         self.assertNotRegex(manual, r"openURL\(|model\.(pick|refreshDevices)\(")
 
 if __name__ == "__main__":

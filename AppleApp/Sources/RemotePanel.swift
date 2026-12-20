@@ -526,6 +526,7 @@ extension EnvironmentValues {
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
     @State private var copiedHelpAddress: URL? = nil
+    @State private var expandedHelpAddresses: Set<URL> = []
 
     init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
         _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
@@ -755,7 +756,18 @@ extension EnvironmentValues {
 
     private func manualHelpAddress(_ url: URL, copyTitle: String,
                                    disclosureTitle: String = "浏览器打不开？") -> some View {
-        DisclosureGroup {
+        let expansion = Binding(
+            get: { expandedHelpAddresses.contains(url) },
+            set: { expanded in
+                if expanded {
+                    expandedHelpAddresses.insert(url)
+                } else {
+                    expandedHelpAddresses.remove(url)
+                    if copiedHelpAddress == url { copiedHelpAddress = nil }
+                }
+            }
+        )
+        return DisclosureGroup(isExpanded: expansion) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("可复制下方地址，再粘贴到浏览器地址栏。")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -765,17 +777,20 @@ extension EnvironmentValues {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 Button {
-                    UIPasteboard.general.string = url.absoluteString
+                    UIPasteboard.general.setItems(
+                        [[UTType.plainText.identifier: url.absoluteString]],
+                        options: [.localOnly: true]
+                    )
                     copiedHelpAddress = url
                     if UIAccessibility.isVoiceOverRunning {
-                        UIAccessibility.post(notification: .announcement, argument: "已复制官方地址。")
+                        UIAccessibility.post(notification: .announcement, argument: "已请求复制官方地址。")
                     }
                 } label: {
                     directoryActionLabel(copyTitle)
                 }
                 .buttonStyle(.bordered)
                 if copiedHelpAddress == url {
-                    Text("已复制官方地址。")
+                    Text("已请求复制官方地址。")
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -786,7 +801,10 @@ extension EnvironmentValues {
             directoryActionLabel(disclosureTitle)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onDisappear { if copiedHelpAddress == url { copiedHelpAddress = nil } }
+        .onDisappear {
+            expandedHelpAddresses.remove(url)
+            if copiedHelpAddress == url { copiedHelpAddress = nil }
+        }
     }
 
     private func directoryActionLabel(_ title: String) -> some View {
