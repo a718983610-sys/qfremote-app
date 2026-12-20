@@ -9,7 +9,7 @@ const scheme={'.html':'text/html','.js':'application/javascript','.mjs':'applica
 test('ordinary Web visitors are not directed to buy again when eligibility is unconfirmed',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [code, title, width] of [['PENDING','网页版资格待确认',390],['G2','试用已到期',1280],['G5','密钥已过期',390]])await t.test(code,async()=>{
+  for(const [code, title, width] of [['PENDING','网页版资格待确认',390],['G2','试用已到期',1280],['G4','网页版尚未开通',320],['G5','密钥已过期',390]])await t.test(code,async()=>{
     const p=await browser.newPage({viewport:{width,height:720}});
     const writes=[],external=[];
     await p.route('**/*',async route=>{
@@ -30,6 +30,23 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
       const guide=p.getByRole('link',{name:'查看权益与到期说明',exact:true});
       assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/help/#expiry-next-steps');
       assert.equal(await guide.getAttribute('target'),'_blank');
+      const manual=p.locator('#gt-public-help');
+      assert.equal(await manual.count(),1,'public help must remain reachable without a popup');
+      const summary=manual.locator('summary');
+      assert.ok((await summary.boundingBox()).height>=44);
+      await summary.press('Enter');
+      await p.keyboard.press('Tab');
+      const field=manual.getByRole('textbox',{name:'官方权益与到期说明地址'});
+      assert.equal(await field.inputValue(),await guide.getAttribute('href'));
+      assert.ok(await field.evaluate(el=>el.readOnly&&el===document.activeElement&&el.selectionStart===0&&el.selectionEnd===el.value.length));
+      if(code==='G4'){
+        const direct=p.getByRole('link',{name:'打开官网查看客户端下载',exact:true});
+        assert.equal(await direct.getAttribute('href'),'https://qfremote.top/download/#download-release-title');
+        assert.match(await p.locator('#gt-info').innerText(),/没有必要重新注册/);
+      }
+      await summary.press('Enter');
+      assert.equal(await field.isVisible(),false);
+      assert.ok(await summary.evaluate(el=>el===document.activeElement));
       if(code==='PENDING'){
         assert.equal(await p.locator('#gt-buy,#gt-key').count(),0);
         assert.match(await p.locator('#gt-info').innerText(),/不代表已过期.*不要重复付款/);

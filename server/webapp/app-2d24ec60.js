@@ -2150,13 +2150,22 @@ Views.gate = function (root, extra) {
   if (S.auth === 'in' && me.activeBan) { BanLock.enter(publicAccountLimit(me)); return; }
   const code = S.auth !== 'in' ? 'SIGNED_OUT' : restrictedEntry(me) || 'PENDING';
   const conf = gateDescription(code, me);
+  const eligibilityHelp = 'https://qfremote.top/help/#expiry-next-steps';
   const canActivate = ['G1', 'G2', 'G4'].includes(code);
   const canBuy = canActivate || code === 'NO_KEY' || code === 'G5';
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1 data-restricted="${code}" data-restricted-generation="${Number(S.sessGen) || 0}">${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
     <div class="note blue" role="status" id="gt-info">${esc(conf.b)}</div>
-    <p><a class="txtlink" href="https://qfremote.top/help/#expiry-next-steps" target="_blank" rel="noopener noreferrer">查看权益与到期说明</a></p>
-    ${code === 'G4' ? '<p class="mt-10"><a class="btn block ghost task-action--outline" href="https://qfremote.top/" target="_blank" rel="noopener noreferrer">打开官网查看客户端下载</a></p>' : ''}
+    <p><a class="txtlink" href="${eligibilityHelp}" target="_blank" rel="noopener noreferrer">查看权益与到期说明</a></p>
+    <details id="gt-public-help">
+      <summary class="txtlink">手动查看权益说明地址</summary>
+      <div class="field">
+        <label for="gt-public-help-url">官方权益与到期说明地址</label>
+        <input id="gt-public-help-url" type="text" value="${eligibilityHelp}" readonly autocomplete="off" aria-describedby="gt-public-help-note">
+        <p class="hint" id="gt-public-help-note">新标签页打不开时，可选取并复制地址。这只提供说明，不会重新核验、购买或续费。</p>
+      </div>
+    </details>
+    ${code === 'G4' ? '<p class="mt-10"><a class="btn block ghost task-action--outline" href="https://qfremote.top/download/#download-release-title" target="_blank" rel="noopener noreferrer">打开官网查看客户端下载</a></p>' : ''}
     ${canActivate ? `<div class="field"><label for="gt-key">输入激活密钥</label><input id="gt-key" placeholder="粘贴完整密钥串" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <button type="button" class="btn block" id="gt-claim">激活并检查资格</button>` : ''}
     ${canBuy ? `<button type="button" class="btn block${canActivate ? ' black mt-12' : ''}" id="gt-buy">${code === 'G5' ? '续费密钥' : '购买密钥'}</button>` : ''}
@@ -2166,6 +2175,8 @@ Views.gate = function (root, extra) {
     ${code === 'SIGNED_OUT' ? '' : '<button type="button" class="txtlink" id="gt-logout">退出登录</button>'}
     <div id="gt-tools"></div>
   </div></div>`;
+  const manualHelp = $('#gt-public-help-url', root);
+  manualHelp?.addEventListener('focus', () => manualHelp.select());
   const gen = S.sessGen;
   const tools = $('#gt-tools', root);
   const live = () => gen === S.sessGen && tools.isConnected && !root.hidden && !BanLock.active();
