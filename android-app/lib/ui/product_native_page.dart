@@ -674,7 +674,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [
-            const Text('长按下方编号复制，不会开启查看。'),
+            const Text('长按编号可手动复制，不会连接设备。不要公开分享设备编号。'),
             SelectableText(device.id, textDirection: TextDirection.ltr),
           ],
         ),

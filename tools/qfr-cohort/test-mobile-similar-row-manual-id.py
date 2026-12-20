@@ -13,6 +13,9 @@ class ManualDeviceID(unittest.TestCase):
         manual = row.split('return Column(',1)[1]
         self.assertIn('action,',manual)
         self.assertIn('ExpansionTile(',manual)
+        self.assertIn('手动复制',manual)
+        self.assertIn('不会连接设备',manual)
+        self.assertIn('不要公开分享',manual)
         self.assertNotIn('_begin(',manual)
 
     def test_apple_selection_is_not_nested_in_the_view_button(self):
@@ -21,6 +24,9 @@ class ManualDeviceID(unittest.TestCase):
         manual = row.split('if hasSimilarName {\n                        DisclosureGroup',1)[1]
         self.assertIn('Text(verbatim: device.id)',manual)
         self.assertIn('.textSelection(.enabled)',manual)
+        self.assertIn('手动复制',manual)
+        self.assertIn('不会连接设备',manual)
+        self.assertIn('不要公开分享',manual)
         self.assertNotIn('model.pick(',manual)
 
 if __name__ == '__main__':

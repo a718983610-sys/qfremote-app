@@ -370,8 +370,13 @@
       field.dir='ltr';
       field.value=d.id;
       field.setAttribute('aria-label','完整设备编号');
+      const help=document.createElement('p');
+      help.className='qf-similar-id-help';
+      help.id=state.id+'-id-help';
+      help.textContent='选中后可手动复制，不会连接设备。不要公开分享设备编号。';
+      field.setAttribute('aria-describedby',help.id);
       field.addEventListener('focus',()=>field.select());
-      proof.append(caption,field);
+      proof.append(caption,field,help);
       device.append(proof);
     }
     if (!allowed) {

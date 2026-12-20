@@ -18,6 +18,10 @@ test('only ambiguous device rows identify which device number must be checked',a
     const p=await browser.newPage({viewport:{width:320,height:720}});
     p.setDefaultTimeout(2600);
     const calls=[];
+    await p.addInitScript(()=>{
+      window.reviewCopyWrites=0;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.reviewCopyWrites++;}}});
+    });
     if(client==='Windows')await p.addInitScript(({devices,legacy})=>{
       window.views=0;
       window.qfrProduct={
@@ -64,6 +68,10 @@ test('only ambiguous device rows identify which device number must be checked',a
           await evidence.press('Enter',{timeout:1300});
           const id=row.getByRole('textbox',{name:'完整设备编号'});
           assert.equal(await id.inputValue(),devices[i].id);
+          const help=row.locator('.qf-similar-id-help');
+          assert.equal(await help.count(),1,'expanded ID must describe how to copy it safely');
+          assert.match(await help.innerText(),/手动复制.*不会连接.*不要公开分享/);
+          assert.equal(await id.getAttribute('aria-describedby'),await help.getAttribute('id'));
           assert.equal(await id.evaluate(e=>e.readOnly&&e.dir==='ltr'),true);
           await id.focus();
           assert.equal(await id.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),devices[i].id);
@@ -71,6 +79,7 @@ test('only ambiguous device rows identify which device number must be checked',a
         } else assert.equal(await row.getByText('核对或复制编号',{exact:true}).count(),0);
       }
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.equal(await p.evaluate(()=>window.reviewCopyWrites),0);
       assert.deepEqual(calls,client==='Web'?['/license/api/qfcore/directory']:[]);
       if(client==='Windows')assert.equal(await p.evaluate(()=>window.views),0);
     }finally{await p.close();}

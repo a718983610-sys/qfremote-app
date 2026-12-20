@@ -814,8 +814,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         value.dir = 'ltr';
         value.value = d.id;
         value.setAttribute('aria-label', words('完整设备编号', 'Full device ID'));
+        const idHelp = node('small', 'qf-similar-id-help', words(
+          '选中后可手动复制，不会连接设备。不要公开分享设备编号。',
+          'Select the ID to copy it manually. This will not connect to the device. Do not share its ID publicly.'));
+        idHelp.id = pill.id + '-id-help';
+        value.setAttribute('aria-describedby', idHelp.id);
         value.addEventListener('focus', () => value.select());
-        proof.append(caption,value);
+        proof.append(caption,value,idHelp);
         text.append(proof);
       }
       if (QF_VIEW_ON && (!d.online || d.busy)) {

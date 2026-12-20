@@ -732,13 +732,20 @@ extension EnvironmentValues {
                     .accessibilityHint(hasSimilarName ? Text("名称相近，请核对设备编号。") : Text(""))
                     if hasSimilarName {
                         DisclosureGroup("核对或复制编号") {
-                            Text(verbatim: device.id)
-                                .font(.footnote.monospaced())
-                                .textSelection(.enabled)
-                                .environment(\.layoutDirection, .leftToRight)
-                                .fixedSize(horizontal: false, vertical: true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: device.id)
+                                    .font(.footnote.monospaced())
+                                    .textSelection(.enabled)
+                                    .environment(\.layoutDirection, .leftToRight)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text("长按编号可手动复制，不会连接设备。不要公开分享设备编号。")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .accessibilityHint("只显示完整编号，不会开启查看。")
+                        .accessibilityHint("只展开完整编号，不会连接设备。")
                     }
                 }
             }
