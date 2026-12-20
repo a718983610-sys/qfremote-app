@@ -303,9 +303,15 @@
       while (ticket===epoch) {
         if (packet.state==='ended') return returnToDirectory(()=>{reset();say('本次查看已结束','需要继续时，请刷新设备。');});
         if (packet.state==='renewing') {
+          const focused=document.activeElement;
+          const removedFocus=focused!==stop&&viewOwnsFocus(focused);
           if(disposeTouch){disposeTouch();disposeTouch=null;}
           canvas.hidden=true;canvas.width=1;canvas.height=1;
           first=true;say('正在重新核验只读权限','收到新画面后才会继续显示。','view');
+          if(removedFocus&&!stop.hidden&&!stop.disabled&&document.visibilityState==='visible'&&
+             (document.activeElement===focused||document.activeElement===document.body)) {
+            stop.focus();
+          }
           await draw();await draw();
           if(ticket!==epoch)return;
           packet=await api.pull(packet.turn);continue;
