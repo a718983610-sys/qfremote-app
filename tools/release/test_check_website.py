@@ -34,6 +34,10 @@ class OfficialDownloadGate(unittest.TestCase):
                     download.write_text(original.replace(marker, marker + unexpected))
                     with self.assertRaisesRegex(ValueError, "unverified Apple package metadata"):
                         check(fixture)
+            self.assertEqual(original.count('href="#download-platform-apple"'), 1)
+            download.write_text(original.replace('href="#download-platform-apple"', 'href="#download-platform-web"'))
+            with self.assertRaisesRegex(ValueError, "unverified Apple package metadata"):
+                check(fixture)
             download.write_text(original.replace(
                 marker, marker + '<a href="https://qfremote.top/dl/unverified.ipa">未验证 Apple 安装包</a>',
             ))

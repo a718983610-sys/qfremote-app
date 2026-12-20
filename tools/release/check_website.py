@@ -96,10 +96,10 @@ def check(root=ROOT):
                 or not re.fullmatch("[0-9a-f]{64}", sha) or card["copy"] != [sha]):
             raise ValueError(f"{platform}: release manifest, displayed fields, link or copy value differ")
     apple = cards["apple"]
-    # Apple exposes only explicit preview and help sections, never a package.
+    # Apple exposes only explicit local navigation and preview/help, never a package.
     apple_help_links = {
         "/changelog/#v3-0-0", "#apple-install-guide",
-        "#apple", "/help/#apple-install-answer", "#upgrade-apple",
+        "#apple", "/help/#apple-install-answer", "#upgrade-apple", "#download-platform-apple",
     }
     if (apple["copy"] or set(apple["links"]) != apple_help_links
             or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
