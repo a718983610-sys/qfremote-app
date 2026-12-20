@@ -49,6 +49,7 @@ class LockCoordinator {
     this.sessionProvider = o.sessionProvider || null; // { getInteractiveSession(), spawnSessionAgent(session), verifySession(id, sid) }
     this.display = o.displayPower || displayPower;
     this.vault = new OneTimePasswordVault(o.vaultOpts);
+    this.restartLocked = o.restartLocked;
     this.inputHealth = o.inputHealth || new InputHealthMonitor({});
     // serverReport(event): 上报 ACK/心跳/故障事件给服务端（生产走 lock-bridge 信封通道；
     // 未注入时只记本地 outbox，绝不假装已上报）。
@@ -87,6 +88,13 @@ class LockCoordinator {
       this.machine = new LockStateMachine({ deviceId: this.deviceId, bootId: this.bootId });
       this.stateCorrupt = false;
     }
+  }
+
+  // Only a trusted local service may install the identity reader and pin.
+  ownerRecovery(identity, issuerKey) {
+    return require('./host-recovery.cjs').localRecovery({
+      identity, issuerKey, machine: this.machine, vault: this.vault
+    });
   }
 
   // ---- 上报：断网排队，恢复补发；上报失败绝不改锁状态 ----
@@ -277,7 +285,7 @@ class LockCoordinator {
     }
   }
 
-  // ---- 本地解锁：密码核验（错 5 次撤销 + FAILSAFE） ----
+  // ---- 本地解锁：密码核验（第五次错误先持久化锁状态） ----
   async unlockWithPassword(password) {
     if (this.machine.actualState !== 'LOCKED') {
       return { ok: false, code: 'NOT_LOCKED', message: '当前未锁定' };
@@ -285,8 +293,15 @@ class LockCoordinator {
     const r = this.vault.verify(password);
     if (!r.ok) {
       if (r.code === 'REVOKED') {
-        await this.enterFailsafe('本地解锁失败次数已满，本次密码已作废');
-        return { ok: false, code: 'REVOKED', message: r.message, failsafe: true };
+        // Only the threshold crossing can request a restart. A revoked or
+        // expired password must never cause a restart loop or release a lock.
+        if (r.attempts === 5 && this.machine.desiredState === 'LOCKED') {
+          this._persist();
+          if (typeof this.restartLocked === 'function') {
+            await this.restartLocked({deviceId:this.deviceId,lockId:this.machine.lockId});
+          }
+        }
+        return {ok:false, code:'REVOKED', message:'密码已作废，机器保持上锁。请使用登录密码重设。'};
       }
       return { ok: false, code: r.code, message: r.message, attempts: r.attempts, remaining: r.remaining };
     }

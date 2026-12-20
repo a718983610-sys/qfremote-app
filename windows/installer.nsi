@@ -60,7 +60,8 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !define MUI_ABORTWARNING
 !define MUI_CUSTOMFUNCTION_ABORT QFRUserAbort
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将彻底清除本机上的 QFRemote，包括登录信息、设置、服务、全部数据与残留文件。同时注销本设备在服务端的登记与绑定（付费密钥不受影响）。$\r$\nUninstalling will completely remove QFRemote from this computer, including login info, settings, services, all data and leftover files. This also deregisters this device on the server (paid keys are not affected)."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "默认仅移除 QFRemote 程序和服务，保留设置、设备登记和本地数据。下一步可明确选择清除数据。$\r$\nUninstall keeps settings, registration and local data unless you explicitly choose to erase them."
+Var QfrEraseData
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
@@ -673,16 +674,11 @@ a1TasksDone:
 SectionEnd
 
 Section "Uninstall"
-  ; 卸载全清（3.0.0）：0) 服务端注销→1) 停进程→锁组件清数据→停删服务→
-  ; 删任务→删本产品文件/目录/注册表→延迟自删。
-  ; 逐项 best-effort：单项失败不阻塞卸载。不写卸载日志文件
-  ; （日志本身就是残留）；验收靠直接核查（服务/目录/注册表）。
-  ; 0) 服务端注销（2026-11-14 站长亲定：卸载时一起删服务端记录）：
-  ;    调 QFUserHelper.exe --deregister（复用 CNG 设备私钥签名，调
-  ;    POST /api/lea/v1/devices/{device_id}/deregister 删设备登记＋绑定；
-  ;    付费 LEA 密钥绝不删）。必须在停进程、删任何本地文件之前——
-  ;    签名要读 %ProgramData%\QFR\LEA\ush-credential.json 与用户 CNG 密钥库。
-  ;    约 10 秒短超时；无绑定／离线／接口失败均静默继续本地全清，绝不阻断卸载。
+  ; Silent upgrades/uninstalls always keep user data. Only an explicit Yes purges.
+  StrCpy $QfrEraseData ""
+  IfSilent deregDone
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "是否同时清除本机数据并取消设备登记？选择「否」保留数据。 / Erase local data and deregister this device? Choose No to keep it." /SD IDNO IDNO deregDone
+  StrCpy $QfrEraseData "-PurgeData"
   IfFileExists "$INSTDIR\LEA\QFUserHelper.exe" 0 deregDone
   nsExec::ExecToStack '"$INSTDIR\LEA\QFUserHelper.exe" --deregister'
   Pop $R0
@@ -696,11 +692,9 @@ deregDone:
   nsExec::ExecToStack 'taskkill /F /IM QFUserHelper.exe'
   nsExec::ExecToStack 'taskkill /F /IM QFLockUI.exe'
   nsExec::ExecToStack 'taskkill /F /IM qf-lockupdater.exe'
-  ; 2) 锁组件：调 $INSTDIR\Lock\uninstall.ps1 -PurgeData（先写卸载
-  ;    审计记录，再停删 QFLockSvc、删 %ProgramFiles%\QFRemote\Lock、
-  ;    删 %ProgramData%\QFRemote\Lock）。脚本不在时回落 sc。
+  ; Pass the purge switch only after explicit confirmation.
   IfFileExists "$INSTDIR\Lock\uninstall.ps1" 0 lockFallback
-  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Lock\uninstall.ps1" -PurgeData'
+  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Lock\uninstall.ps1" $QfrEraseData'
   Pop $R0
   Pop $R1
   Goto lockDone
@@ -749,11 +743,10 @@ leaUninstDone:
   ; install-lea.ps1 的枚举循环注册，卸载段过去只删主任务名时会残留；
   ; 一并清理（best-effort，删不到也不阻塞卸载；$$ 转义 NSIS 的 $）。
   nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-ScheduledTask -TaskName ''QFRLEA User Helper - *'' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$$false"'
-  ; 4) Leave external legacy agent configuration and backups unchanged.
-  ; 5) 删文件/目录：安装目录、Program Files、两处 ProgramData、
-  ;    AppData、%TEMP% 残留、Downloads 下的安装包。
+  ; Remove installed programs independently of retained data.
   RMDir /r "$INSTDIR"
   RMDir /r "$PROGRAMFILES\QFRemote"
+  StrCmp $QfrEraseData "-PurgeData" 0 userDataKept
   ClearErrors
   ReadEnvStr $R0 "ProgramData"
   IfErrors programDataDone
@@ -762,23 +755,18 @@ leaUninstDone:
 programDataDone:
   ClearErrors
   RMDir /r "$APPDATA\QFRemote"
+userDataKept:
   Delete "$TEMP\QFRSetupAdmin.done"
   Delete "$TEMP\qfr-verify.log" ; F-WIN-10（2026-11-15）：卸载全清含校验日志
   Delete "$TEMP\qf-system-install.log"
   Delete "$TEMP\qf-lea-install.log"
   Delete "$TEMP\qfremote-boot.log"
   RMDir /r "$TEMP\QFR-LEA-backup"
-  ; Downloads：先读 Shell Folders 的 Downloads GUID，读不到回落
-  ; $PROFILE\Downloads；只删 QFRemote-Setup*.exe，用户截图不动。
-  ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders" "{374DE290-123F-4565-9164-39C4925E467B}"
-  IfErrors 0 +2
-    StrCpy $R0 "$PROFILE\Downloads"
-  ClearErrors
-  Delete "$R0\QFRemote-Setup*.exe"
   ; 6) 清注册表：卸载键、Setup 键、Run 自启动值、HKLM 两键
   ;    （QFR 键 C 端已清，此处再删一次是兜底）。
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
+  StrCmp $QfrEraseData "-PurgeData" 0 +2
   DeleteRegKey HKCU "Software\QFRemote\Setup"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "QFRemote"
   DeleteRegKey HKLM "SOFTWARE\QFRemote\LEA"
