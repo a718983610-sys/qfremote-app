@@ -7123,6 +7123,22 @@ async function supportDraftKey(owner) {
     return 'qf-support-draft:v2:' + Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, '0')).join('');
   } catch (_) { return ''; }
 }
+let feedbackEntryFocusPending = false;
+Views.feedback = function (view) {
+  const moveFocus = feedbackEntryFocusPending;
+  feedbackEntryFocusPending = false;
+  view.innerHTML = `<h1 class="pt" tabindex="-1">帮助与反馈</h1>
+    <section class="card" id="qfFeedbackStatus" aria-labelledby="qfFeedbackStatusTitle">
+      <h2 class="section-title" id="qfFeedbackStatusTitle">官网反馈表单暂未开放</h2>
+      <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
+      <div class="actions">
+        <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
+        <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
+      </div>
+    </section>`;
+  if (moveFocus && document.visibilityState === 'visible') view.querySelector('h1').focus({preventScroll:true});
+};
+
 Views.support = async function (view, _p, _s, opts) {
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
@@ -8588,7 +8604,7 @@ Views.profile = async function (view, param, seq) {
       ${rowHtml('lock', '更改密码', QF_VIEW_ON ? '此候选版暂未接入自助服务' : '查看更改密码方式', null, null, 'change-password')}
       ${rowInfoHtml('file', '最近一次登录', recentAccountLoginText(S.stats, S.user) + ' · 本页不提供完整登录历史')}
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
-      ${rowHtml('forum', '意见反馈', '提交后进入处理队列', null, null, 'feedback')}
+      ${rowHtml('forum', '帮助与反馈', '反馈表单暂未开放，可查看官方说明', null, null, 'feedback')}
       ${WEB_CLIENT_ASSET_ID
         ? rowActHtml('file', '当前网页构建', '标识：' + WEB_CLIENT_ASSET_ID + '。这不是电脑或手机的安装版本。',
           '<button class="btn sm ghost task-action--outline" type="button" id="pf-web-build-select" aria-controls="pf-web-build-picker" aria-expanded="false">选取网页构建标识</button>')
@@ -8848,7 +8864,7 @@ Views.profile = async function (view, param, seq) {
       : showModal('更改密码', '<p>网页暂不支持自助改密。忘记密码请走官方账号找回流程，不要在聊天或工单里发送密码。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
-    'feedback': () => navigate('forum'),
+    'feedback': () => { feedbackEntryFocusPending = true; navigate('feedback'); },
     'logout': () => doLogout(),
     'delete-account': () => QF_VIEW_ON
       ? showModal('注销账户', '<p>自助注销账户尚未接入此候选版。本页不会提交注销申请或启动 15 天冷静期。不要在聊天或工单里发送密码。</p>', [{ label: '知道了', primary: true }])

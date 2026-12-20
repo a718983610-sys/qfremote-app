@@ -176,7 +176,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '官网反馈表单暂未开放，可先查看官方求助与反馈说明。',
+                    '官网反馈表单暂未开放，可先查看官方求助与反馈说明。只打开说明，不会提交问题或发送日志。',
                     style: theme.textTheme.bodyMedium,
                   ),
                   TextButton(

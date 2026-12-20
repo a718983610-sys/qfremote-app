@@ -709,7 +709,7 @@ extension EnvironmentValues {
 
     private func officialHelp(_ feedbackHelp: URL) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("官网反馈表单暂未开放，可先查看官方求助与反馈说明。")
+            Text("官网反馈表单暂未开放，可先查看官方求助与反馈说明。只打开说明，不会提交反馈或发送日志。")
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Link(destination: feedbackHelp) {

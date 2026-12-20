@@ -10,6 +10,8 @@
   let api=bridge && ['list','view','stop','onReset'].every(method=>typeof bridge[method]==='function')
     ? bridge : null;
   const target=byId('view-target'), help=byId('bridge-help');
+  const feedbackAddress=byId('official-feedback-url');
+  feedbackAddress?.addEventListener('focus',()=>feedbackAddress.select());
   const firstDeviceHelp=byId('first-device-help'), versionHelp=byId('directory-version-help');
   const helpPanels=[help,firstDeviceHelp,versionHelp];
   const helpOwnsFocus=el=>helpPanels.some(panel=>panel?.contains(el));

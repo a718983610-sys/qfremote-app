@@ -1,0 +1,58 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'), official=path.resolve(root,'../../website/official');
+const origin='https://feedback-review.invalid', firstParty='https://qfremote.top';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+test('ordinary profile feedback never sends users to a public forum or suggests receipt',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const width of [390,1280]) await t.test('width '+width,async()=>{
+    const ctx=await browser.newContext({viewport:{width,height:790}});
+    const seen=[];
+    await ctx.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(req.method()!=='GET'){seen.push(req.method()+' '+u.pathname);return route.abort();}
+      if(u.origin===origin){
+        if(u.pathname==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
+        if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'普通用户',devices:[]}});
+        if(u.pathname==='/license/api/transfers')return route.fulfill({json:{ok:true,incoming:[]}});
+        if(u.pathname.startsWith('/api/qfr-feedback')||u.pathname.startsWith('/forum/')){seen.push(u.pathname);return route.abort();}
+      }
+      const source=u.origin===origin?root:u.origin===firstParty?official:null;
+      if(!source){seen.push(u.origin);return route.abort();}
+      const file=path.resolve(source,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      if(!file.startsWith(source+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(file),contentType:types[path.extname(file)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try {
+      const p=await ctx.newPage();p.setDefaultTimeout(3200);
+      await p.goto(origin+'/index.html#profile');
+      const row=p.locator('#pfSec [data-action="feedback"]');
+      await row.waitFor();
+      assert.match(await row.innerText(),/反馈表单暂未开放/);
+      assert.doesNotMatch(await row.innerText(),/进入处理队列/);
+      await row.press('Enter');
+      await p.waitForURL(/#feedback$/);
+      const panel=p.locator('#qfFeedbackStatus');
+      await panel.waitFor();
+      assert.match(await panel.innerText(),/本页不会提交问题|本页不会发送反馈/);
+      assert.equal(await panel.locator('form,textarea,a[href^="mailto:"]').count(),0);
+      assert.equal(await p.locator('#view h1').evaluate(el=>el===document.activeElement),true);
+      const [child]=await Promise.all([ctx.waitForEvent('page'),panel.getByRole('link',{name:'查看官方反馈说明'}).press('Enter')]);
+      await child.waitForURL(firstParty+'/help/#contact',{waitUntil:'domcontentloaded'});
+      assert.match(await child.locator('#contact').innerText(),/官网反馈表单暂未开放/);
+      assert.equal(await child.locator('#contact form,#contact a[href^="mailto:"]').count(),0);
+      await child.close();
+      await p.goBack();
+      await row.waitFor();
+      assert.deepEqual(seen,[]);
+      await p.goto(origin+'/index.html#feedback');
+      await p.locator('#qfFeedbackStatus').waitFor();
+    }finally{await ctx.close();}
+  });
+});

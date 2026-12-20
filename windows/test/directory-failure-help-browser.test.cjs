@@ -57,6 +57,16 @@ test('an installed Windows client offers keyboard-accessible help when directory
         if(mode==='verified-empty'){
           await status.getByText('暂无可查看的设备',{exact:true}).waitFor();
           assert.equal(await address.isVisible(),false);
+          const support=p.locator('#official-feedback');
+          assert.equal(await support.locator('summary').isVisible(),true);
+          await support.locator('summary').press('Enter');
+          assert.match(await support.innerText(),/反馈表单暂未开放/);
+          const input=support.getByRole('textbox',{name:'官方反馈说明地址'});
+          assert.equal(await input.inputValue(),'https://qfremote.top/help/#contact');
+          assert.equal(await input.evaluate(el=>el.readOnly),true);
+          await input.focus();
+          assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await input.inputValue());
+          assert.equal(await support.locator('form,a[href^="mailto:"]').count(),0);
         }else{
           await status.getByText('暂时无法核验账号与设备',{exact:true}).waitFor();
           assert.equal(await p.locator('#first-device-help').isVisible(),false,'unconfirmed is not an empty account');

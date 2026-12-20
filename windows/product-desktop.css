@@ -90,3 +90,7 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
   #stop,#stop:hover { border:2px solid ButtonText; color:ButtonText; background:ButtonFace; }
   #stop:focus-visible { outline-color:Highlight; }
 }
+
+#official-feedback { margin-inline:0; }
+#official-feedback summary { cursor:pointer; min-height:44px; padding-block:10px; }
+#official-feedback summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
