@@ -43,6 +43,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       'https://qfremote.top/download/#before-uninstall-android';
 
   static const _helpReceiptTimeout = Duration(seconds: 5);
+  static const _retryInstalledVersionLabel = '重新读取本机安装版本';
 
   bool _openingHelp = false;
   Timer? _openWaitTimer;
@@ -56,6 +57,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   final _feedbackVersionFocus = FocusNode();
   final _releaseGuideFocus = FocusNode();
   bool _readingInstalledVersion = false;
+  bool _canRetryInstalledVersion = false;
   bool _hasInstalledVersion = false;
   String? _installedVersionText;
   Object? _copyAttempt;
@@ -223,6 +225,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     var name = fallback;
     var code = fallback;
     var timedOut = false;
+    var bridgeMissing = false;
     try {
       final reply = await const MethodChannel('qfremote/bridge')
           .invokeMethod<Object?>('app.readInstalledVersion')
@@ -242,14 +245,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     } on PlatformException {
       // Do not substitute the official release version.
     } on MissingPluginException {
-      // Older shells may not implement this optional lookup.
+      bridgeMissing = true; // Older shells may not implement this optional lookup.
     }
     if (!mounted) return;
     setState(() {
       _readingInstalledVersion = false;
       _hasInstalledVersion = name != fallback || code != fallback;
+      _canRetryInstalledVersion = !bridgeMissing && !_hasInstalledVersion;
       _installedVersionText = timedOut
-          ? '本机安装版本未读取：读取超时，可再次点“查看本机安装版本”。'
+          ? '本机安装版本未读取：读取超时，可点“$_retryInstalledVersionLabel”。'
           : '本机安装版本：$name；构建号：$code。';
     });
   }
@@ -497,7 +501,12 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         onPressed: _readingInstalledVersion
                             ? null
                             : _readInstalledVersion,
-                        child: const Text('查看本机安装版本', textAlign: TextAlign.center),
+                        child: Text(
+                          _canRetryInstalledVersion
+                              ? _retryInstalledVersionLabel
+                              : '查看本机安装版本',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                     if (_installedVersionText case final version?)
@@ -584,6 +593,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       }
       _installedVersionText = null;
       _hasInstalledVersion = false;
+      _canRetryInstalledVersion = false;
     });
     _installedVersionFocus.requestFocus();
   }

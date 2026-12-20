@@ -29,7 +29,7 @@ class MobileFeedback(unittest.TestCase):
         self.assertNotRegex(notes, r'Clipboard|invokeMethod|onPressed:\s*_readInstalledVersion')
         self.assertIn('只复制版本和构建号', notes)
         self.assertIn('不要用官网发布版本替代', notes)
-        self.assertIn("child: const Text('查看本机安装版本'", ANDROID)
+        self.assertRegex(ANDROID, r": '查看本机安装版本',\s*textAlign: TextAlign.center")
         self.assertIn('onPressed: _readingInstalledVersion', ANDROID)
 
     def test_official_checklist_explains_android_shortcut_without_claiming_release(self):

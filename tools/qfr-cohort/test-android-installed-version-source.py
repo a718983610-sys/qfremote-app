@@ -18,7 +18,15 @@ class AndroidInstalledVersion(unittest.TestCase):
         self.assertNotIn("startActivity", branch)
 
     def test_timeout_explains_that_the_local_read_can_be_retried(self):
-        self.assertIn('读取超时，可再次点“查看本机安装版本”', UI)
+        read = UI.split("Future<void> _readInstalledVersion()", 1)[1].split("@override", 1)[0]
+        self.assertIn("_canRetryInstalledVersion = !bridgeMissing && !_hasInstalledVersion;", read)
+        self.assertIn("bridgeMissing = true;", read)
+        self.assertIn("读取超时，可点“$_retryInstalledVersionLabel”", read)
+        button = UI.split("focusNode: _installedVersionFocus", 1)[1].split("if (_installedVersionText", 1)[0]
+        self.assertRegex(button, r"_canRetryInstalledVersion\s*\? _retryInstalledVersionLabel\s*:\s*'查看本机安装版本'")
+        dismiss = UI.split("void _dismissInstalledVersion()", 1)[1].split("Widget _publicCopyAction", 1)[0]
+        self.assertIn("_canRetryInstalledVersion = false;", dismiss)
+        self.assertIn("_installedVersionFocus.requestFocus()", dismiss)
 
     def test_screen_only_reads_on_user_request_and_does_not_fill_missing_values_from_the_website(self):
         self.assertIn("Future<void> _readInstalledVersion()", UI)
