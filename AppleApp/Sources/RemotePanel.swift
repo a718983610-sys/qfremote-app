@@ -775,7 +775,7 @@ extension EnvironmentValues {
             Text("官网反馈表单暂未开放，可先查看官方求助与反馈说明。只打开说明，不会提交反馈或发送日志。")
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。")
+            Text("先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。无法确认截图已脱敏时，改用文字描述，不附图。")
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             FeedbackLocalVersionNote()

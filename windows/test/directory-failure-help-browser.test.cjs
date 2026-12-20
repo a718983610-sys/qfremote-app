@@ -77,6 +77,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
           await support.locator('summary').press('Enter');
           assert.match(await support.innerText(),/反馈表单暂未开放/);
           assert.match(await support.innerText(),/遮住账号、设备编号和远程画面.*另存处理后的副本.*重新打开.*不要发送原图/s);
+          assert.match(await support.innerText(),/无法确认截图已脱敏时，改用文字描述，不附图。/);
           const input=support.getByRole('textbox',{name:'官方反馈说明地址'});
           assert.equal(await input.inputValue(),'https://qfremote.top/help/#contact');
           assert.equal(await input.evaluate(el=>el.readOnly),true);

@@ -26,6 +26,7 @@ test('readers can continue from the feedback checklist without opening the publi
       await p.goto(entry+'#feedback-privacy-checklist');
       await p.waitForFunction(()=>document.activeElement.id==='feedback-privacy-checklist');
       const contact=p.locator('#contact');
+      assert.match(await p.locator('#feedback-privacy-checklist').innerText(),/无法确认截图已脱敏时，改用文字描述，不附图。/);
       assert.match(await contact.innerText(),/官网反馈表单暂未开放/);
       assert.equal(await contact.locator('form,input,textarea').count(),0);
       const back=contact.getByRole('link',{name:'返回反馈说明',exact:true});
