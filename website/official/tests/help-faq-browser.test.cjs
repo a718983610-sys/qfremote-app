@@ -117,6 +117,37 @@ test('official help search and shortcuts',async t=>{
       await p.waitForFunction(()=>document.activeElement.id==='directory-recovery');
       assert.equal(await field.inputValue(),'连接中断');
     });
+    await each('feedback privacy is a searchable guide, not a submission route',async p=>{
+      await p.setViewportSize({width:320,height:690});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const hit=p.locator('#faq-topic-results').getByRole('link',{name:'反馈资料与脱敏清单',exact:true});
+      for (const query of ['反馈 脱敏','截图','日志','feedback privacy']) {
+        await search.fill(query);
+        assert.equal(await hit.isVisible(),true,query);
+        assert.equal(await p.locator('#no-results').isVisible(),false);
+        await search.press('Enter');
+        assert.ok(await hit.evaluate(el=>document.activeElement===el),query);
+        await p.keyboard.press('Enter');
+        await p.waitForURL(u=>u.hash==='#feedback-privacy-checklist');
+        await p.waitForFunction(()=>document.activeElement.id==='feedback-privacy-checklist');
+        assert.equal(await search.inputValue(),query);
+        assert.equal(await p.locator('#feedback-privacy-checklist form, #feedback-privacy-checklist input').count(),0);
+      }
+    });
+    await t.test('when scripts are off the help shortcut names feedback guidance',async()=>{
+      const p=await browser.newPage({viewport:{width:320,height:620},javaScriptEnabled:false});
+      try{
+        await p.goto(entry);
+        const link=p.locator('.support-shortcuts').getByRole('link',{name:'求助与反馈说明',exact:true});
+        assert.equal(await link.count(),1);
+        await link.press('Enter');
+        await p.waitForURL(u=>u.hash==='#contact');
+        await p.waitForFunction(()=>document.activeElement.id==='contact');
+        await p.keyboard.press('Tab');
+        const checklist=p.locator('#contact').getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});
+        assert.ok(await checklist.evaluate(el=>document.activeElement===el));
+      }finally{await p.close();}
+    });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});
