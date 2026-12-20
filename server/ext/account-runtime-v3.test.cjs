@@ -78,3 +78,19 @@ test('deadline blocks login even while external deletion remains unconfirmed',as
   assert.deepEqual(f.service.sweep(),{blocked:1,deleted:0});
   ok=true;assert.equal(f.service.sweep().deleted,1);
 });
+test('an external key store must confirm purge even without a native account mapping',async t=>{
+  let ack=false;
+  const seen=[];
+  const f=setup(t,{intervalMs:60000,purgeExternal:({subject})=>{seen.push(subject);return ack;}});
+  const {token}=await f.service.signIn(input);
+  const subject=f.service.session(token);
+  f.service.enroll(token,'local-proof');
+  await f.service.requestDeletion(token,'注销');
+  f.tick(15*DAY);
+  assert.deepEqual(f.service.sweep(),{blocked:1,deleted:0});
+  assert.ok(f.db.prepare('SELECT 1 FROM devices').get());
+  ack=true;
+  assert.deepEqual(f.service.sweep(),{blocked:0,deleted:1});
+  assert.deepEqual(seen,[subject,subject]);
+  assert.equal(f.db.prepare('SELECT 1 FROM devices').get(),undefined);
+});

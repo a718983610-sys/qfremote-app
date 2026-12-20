@@ -93,7 +93,7 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
           check(record?.subject===subject&&record.account===row.name&&record.status==='pending'
             &&record.requestedAt+15*DAY===record.executeAfter&&record.executeAfter===row.due);
           db.prepare('UPDATE accounts SET disabled=1 WHERE subject=?').run(subject);
-          if(row.mapping||registerEntitlement){
+          if(row.mapping||registerEntitlement||purgeExternal){
             check(purgeExternal?.({subject,account:row.name,mapping:row.mapping&&JSON.parse(row.mapping)})===true);
           }
           check(db.prepare('DELETE FROM accounts WHERE subject=? AND disabled=1').run(subject).changes===1);
