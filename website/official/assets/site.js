@@ -90,7 +90,7 @@ const checksumCards=[...document.querySelectorAll('details:has([data-copy])')].f
   const platform=button.dataset.checksumPlatform;
   if(platform)manual.setAttribute('aria-label','选择 '+platform+' 安装包校验值');
   status.after(manual);button.hidden=false;
-  return [{button,value,status,manual}];
+  return [{card,button,value,status,manual}];
 });
 let checksumBusy=false;
 const confirmedChecksum=({button,value})=>{
@@ -98,8 +98,18 @@ const confirmedChecksum=({button,value})=>{
   return /^[a-f0-9]{64}$/i.test(displayed)&&button.dataset.copy===displayed?displayed:'';
 };
 for(const entry of checksumCards){
-  const {button,value,status,manual}=entry;
+  const {card,button,value,status,manual}=entry;
+  let receiptRevision=0;
+  const observeClose=new MutationObserver(changes=>{
+    // Native details toggle events may coalesce close and immediate reopen.
+    if(!changes.some(change=>change.oldValue!==null))return;
+    receiptRevision++;
+    status.textContent='';
+    manual.hidden=true;
+  });
+  observeClose.observe(card,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
   manual.addEventListener('click',()=>{
+    if(!card.open)return;
     if(!confirmedChecksum(entry)){status.textContent='校验码未确认，请刷新页面后核对。';manual.hidden=true;return;}
     value.tabIndex=-1;value.focus({preventScroll:true});
     value.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -111,7 +121,9 @@ for(const entry of checksumCards){
     }
   });
   button.addEventListener('click',async()=>{
-    if(checksumBusy)return;
+    if(checksumBusy||!card.open)return;
+    const revision=receiptRevision;
+    const isCurrent=()=>card.open&&revision===receiptRevision;
     const text=confirmedChecksum(entry);manual.hidden=true;
     if(!text){status.textContent='校验码未确认，请刷新页面后核对。';return;}
     checksumBusy=true;
@@ -120,8 +132,8 @@ for(const entry of checksumCards){
     let stalled=false;
     const timer=setTimeout(()=>{
       stalled=true;
-      status.textContent='浏览器尚未确认复制结果。可选择安装包的校验值后手动复制。';
-      // Selection does not issue a clipboard request, so either package remains usable.
+      if(isCurrent())status.textContent='浏览器尚未确认复制结果。可选择安装包的校验值后手动复制。';
+      // Selection does not issue a clipboard request while the old write is pending.
       checksumCards.forEach(({manual:select})=>{select.hidden=false;});
     },8000);
     let copied=false;
@@ -133,9 +145,16 @@ for(const entry of checksumCards){
     finally{
       clearTimeout(timer);checksumBusy=false;
       checksumCards.forEach(({button:b})=>b.removeAttribute('aria-disabled'));
-      status.textContent=copied?'已复制完整 SHA-256。':'未能复制。可选择该安装包的校验值后手动复制。';
-      // A late receipt must not remove a fallback the user may now be focused on.
-      if(!stalled)manual.hidden=copied;
+      if(isCurrent()){
+        if(confirmedChecksum(entry)!==text){
+          status.textContent='校验值已变化，之前的复制不代表当前值。请重新核对。';
+          manual.hidden=!confirmedChecksum(entry);
+        }else{
+          status.textContent=copied?'已复制完整 SHA-256。':'未能复制。可选择该安装包的校验值后手动复制。';
+          // A late receipt must not remove a fallback the user may now be focused on.
+          if(!stalled)manual.hidden=copied;
+        }
+      }
     }
   });
 }

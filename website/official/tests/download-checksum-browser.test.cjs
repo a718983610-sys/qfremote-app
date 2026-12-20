@@ -125,6 +125,41 @@ test('download checksum uses the actual public card',async t=>{
       assert.equal(await status(a).textContent(),'已复制完整 SHA-256。');
       assert.equal(await c(b).getAttribute('aria-disabled'),null);
     });
+    await each('closing and reopening a checksum card discards its previous receipt, not the write lock',async(p,a,b,c,status)=>{
+      await p.clock.install();
+      const windows=await a.locator('.sha-value').textContent();
+      const android=await b.locator('.sha-value').textContent();
+      await c(a).press('Enter');
+      // A native close/reopen can be coalesced into one browser toggle event.
+      await a.evaluate(el=>{el.open=false;el.open=true;});
+      assert.equal(await status(a).textContent(),'');
+      await p.clock.runFor(8100);
+      assert.equal(await status(a).textContent(),'');
+      assert.equal(await c(b).getAttribute('aria-disabled'),'true');
+      assert.equal(await b.getByRole('button',{name:'选择 Android 安装包校验值'}).isVisible(),true);
+      await c(b).press('Enter');
+      assert.deepEqual(await p.evaluate(()=>attempts),[windows]);
+      await p.evaluate(()=>operations[0].resolve());
+      assert.equal(await status(a).textContent(),'');
+      assert.equal(await c(b).getAttribute('aria-disabled'),null);
+      await c(b).press('Enter');
+      await p.evaluate(()=>operations[1].resolve());
+      assert.deepEqual(await p.evaluate(()=>attempts),[windows,android]);
+      assert.equal(await status(b).textContent(),'已复制完整 SHA-256。');
+    });
+    await each('a changed checksum cannot inherit a successful copy receipt',async(p,a,b,c,status)=>{
+      await c(a).press('Enter');
+      const old=await a.locator('.sha-value').textContent();
+      await a.evaluate(el=>{
+        el.querySelector('.sha-value').textContent='a'.repeat(64);
+        el.querySelector('[data-copy]').dataset.copy='a'.repeat(64);
+      });
+      await p.evaluate(()=>operations[0].resolve());
+      assert.deepEqual(await p.evaluate(()=>attempts),[old]);
+      assert.match(await status(a).textContent(),/校验值已变化/);
+      assert.doesNotMatch(await status(a).textContent(),/已复制/);
+      assert.equal(await c(b).getAttribute('aria-disabled'),null);
+    });
     await each('mismatched or malformed checksum never reaches a copy method',async(p,a,b,c,status)=>{
       await c(a).evaluate(x=>{x.dataset.copy='a'.repeat(64)});
       await c(a).click();

@@ -23,14 +23,14 @@ function setup(){
     const value=eventTarget({textContent:sha,focus(){focused=this;},scrollIntoView(){}});
     const entry={button,value};
     entry.status=eventTarget({textContent:'',after(manual){entry.manual=manual;}});
-    entry.card={querySelector:selector=>({'[data-copy]':button,'.sha-value':value,
+    entry.card={open:true,querySelector:selector=>({'[data-copy]':button,'.sha-value':value,
       '[data-copy-status]':entry.status})[selector]};
     entries.push(entry);
   }
   const window={isSecureContext:true,location:{},getSelection:()=>({
     removeAllRanges(){selected=null;}, addRange(range){selected=range.value;}
   })};
-  vm.runInNewContext(script,{document:doc,window,matchMedia:()=>({}),
+  vm.runInNewContext(script,{document:doc,window,matchMedia:()=>({}),MutationObserver: class {observe() {}},
     navigator:{clipboard:{writeText(value){
       writes.push(value);
       return new Promise((resolve,reject)=>{receipt={resolve,reject};});
