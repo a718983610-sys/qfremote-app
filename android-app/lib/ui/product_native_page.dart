@@ -91,6 +91,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   String? _nextAfter;
   bool _loadingPage = false;
   static const _firstDeviceGuideAddress = 'https://qfremote.top/help/#qfcore-guide';
+  static const _firstFrameWaitNote = '画面尚未显示，可随时取消。';
   static const _directoryRetryLabel = '重试加载更多设备';
   static const _directoryTimeoutNotice =
       '加载更多设备超时。已保留当前列表，可点“$_directoryRetryLabel”。';
@@ -729,9 +730,14 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                           : '画面已关闭';
                       _refresh();
                     },
-                    child: Text(closeViewLabel),
+                    child: Semantics(
+                      hint: waitingForFirstFrame ? _firstFrameWaitNote : null,
+                      child: Text(closeViewLabel),
+                    ),
                   ),
                 ),
+              if (waitingForFirstFrame)
+                const ExcludeSemantics(child: Text(_firstFrameWaitNote)),
               if (currentTarget != null)
                 Semantics(
                   key: const ValueKey('qfr-current-view-target'),

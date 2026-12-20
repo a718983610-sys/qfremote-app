@@ -434,6 +434,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   showOutageHelp(false);
   actions.append(refresh, next, recheckLogin, outageHelp);
+  const waitNote=node('p','psub',words('画面尚未显示，可随时取消。','No screen is showing yet. You can cancel at any time.'));
+  waitNote.id='qfProductWaitNote';
+  waitNote.hidden=true;
+  function describeStop(){
+    const ids = [!viewTarget.hidden && viewTarget.id, !waitNote.hidden && waitNote.id].filter(Boolean);
+    if (ids.length) stopView.setAttribute('aria-describedby', ids.join(' '));
+    else stopView.removeAttribute('aria-describedby');
+  }
   const viewTarget=node('p','psub');
   viewTarget.id='qfProductViewTarget';
   viewTarget.hidden=true;
@@ -449,8 +457,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       value.dir = 'ltr';
       id.append(value);
       viewTarget.append(name, id);
-      stopView.setAttribute('aria-describedby', viewTarget.id);
-    } else stopView.removeAttribute('aria-describedby');
+    }
+    describeStop();
   }
   const canvas=node('canvas');
   canvas.id='qfProductCanvas';canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -463,7 +471,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,viewTarget,canvas,list,actions,outageAddress);
+  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,waitNote,viewTarget,canvas,list,actions,outageAddress);
   else panel.append(status,pageJump,list,actions,outageAddress);
   view.replaceChildren(title, lead, panel);
 
@@ -520,6 +528,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       clearTimeout(previous.timer);
       previous.ctrl.abort();
     }
+    waitNote.hidden=true;
     showViewTarget();
     canvas.hidden=true;canvas.width=1;canvas.height=1;stopView.hidden=true;stopView.style.display='none';
   }
@@ -879,6 +888,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const moveFocus=trigger&&document.activeElement===trigger;
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
     active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
+    waitNote.hidden=false;
     showViewTarget(devices.get(id));
     if(moveFocus)stopView.focus();
     message('正在核对授权并等待首帧…','Checking authorization and waiting for the first frame…');
@@ -896,6 +906,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
       if(!op.frame){
         op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
+        waitNote.hidden=true;describeStop();
         // Only a verified, separately injected control session may mount these handlers.
         if (typeof resolveTouchPort === 'function') {
           const current=()=>active===op&&alive()&&!op.ctrl.signal.aborted&&document.visibilityState==='visible';

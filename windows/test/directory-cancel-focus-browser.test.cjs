@@ -55,7 +55,10 @@ test('after cancelling before the first frame, manual refresh is accessible with
           const i=el.querySelector('.qf-target-id').getBoundingClientRect();
           return i.top>=n.bottom-.5 && document.documentElement.scrollWidth<=innerWidth;
         }));
-        assert.equal(await stop.getAttribute('aria-describedby'),'view-target');
+        const waitNote=p.locator('#view-wait-note');
+        assert.equal(await waitNote.isVisible(),true);
+        assert.match(await waitNote.innerText(),/画面尚未显示.*随时取消/);
+        assert.deepEqual((await stop.getAttribute('aria-describedby')).split(' '),['view-target','view-wait-note']);
         const compact=await stop.evaluate(el=>{
           const a=el.parentElement.getBoundingClientRect(), b=el.getBoundingClientRect();
           return a.width>=innerWidth*.75 && b.width>=a.width-1 && b.height>=44 &&
@@ -66,6 +69,7 @@ test('after cancelling before the first frame, manual refresh is accessible with
         await p.getByText('正在取消查看',{exact:true}).waitFor();
         assert.equal(await selected.isVisible(),false);
         assert.equal(await selected.textContent(),'');
+        assert.equal(await waitNote.isVisible(),false);
         if(move)await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
         await p.evaluate(value=>{window.finishStop(value);window.finishOldView();},outcome);
         await p.getByText(outcome==='stopped'?'已取消查看':'未能确认远端已停止',{exact:true}).waitFor();

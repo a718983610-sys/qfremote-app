@@ -54,6 +54,7 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
   #devices .device code { display:inline-block; max-inline-size:100%; overflow-wrap:anywhere; }
 }
 
+#view-wait-note { margin-top:8px; color:var(--text-2); }
 #view-target { margin-top:8px; color:var(--text-1); font-weight:600; overflow-wrap:anywhere; }
 #view-target > span { display:block; }
 #view-target .qf-target-id bdi { font-family:var(--font-mono,monospace); }

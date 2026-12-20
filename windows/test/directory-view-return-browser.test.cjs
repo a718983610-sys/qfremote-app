@@ -59,6 +59,8 @@ test('a Windows view returns keyboard users from removed input to manual retry',
       const canvas=p.locator('canvas'), heading=p.locator('h1'), refresh=p.locator('#refresh');
       const status=p.locator('#status');
       await input.waitFor();
+      assert.equal(await p.locator('#view-wait-note').isVisible(),false);
+      assert.ok(!(await p.locator('#stop').getAttribute('aria-describedby')).includes('view-wait-note'));
       await input.fill('本机测试草稿');
       const draft=await input.elementHandle();
       await p.waitForFunction(()=>typeof window.finishView==='function');

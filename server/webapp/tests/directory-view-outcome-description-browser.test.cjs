@@ -48,7 +48,10 @@ test('Web keyboard return names the outcome without starting another view',async
       assert.equal(await target.locator('.qf-target-name').count(),1);
       assert.equal(await target.locator('.qf-target-id bdi').textContent(),longId);
       assert.equal(await target.locator('.qf-target-name bdi').textContent(),longName);
-      assert.equal(await cancel.getAttribute('aria-describedby'),'qfProductViewTarget');
+      const waitNote=p.locator('#qfProductWaitNote');
+      assert.equal(await waitNote.isVisible(),true);
+      assert.match(await waitNote.innerText(),/画面尚未显示.*随时取消/);
+      assert.deepEqual((await cancel.getAttribute('aria-describedby')).split(' '),['qfProductViewTarget','qfProductWaitNote']);
       await cancel.scrollIntoViewIfNeeded();
       const control=await cancel.boundingBox(), identity=await target.boundingBox();
       assert.ok(control.y+control.height<=identity.y+1,'cancel must be before the long identity block');
@@ -70,6 +73,7 @@ test('Web keyboard return names the outcome without starting another view',async
       assert.ok(described.some(id=>id.startsWith('qf-device-presence-')));
       assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
       assert.equal(await target.textContent(),'');
+      assert.equal(await waitNote.isVisible(),false);
       assert.equal(await calls.filter(x=>x!=='directory').length,1);
       await p.locator('#qfProductRefresh').press('Enter');
       await view.waitFor();

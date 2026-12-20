@@ -57,6 +57,16 @@
     return resetCopy;
   });
   const clearHelpCopyReceipts=()=>resetHelpCopies.forEach(resetCopy=>resetCopy());
+  const waitNote=byId('view-wait-note');
+  function describeStop(){
+    const ids=[target && !target.hidden && target.id, waitNote && !waitNote.hidden && waitNote.id].filter(Boolean);
+    if (ids.length) stop.setAttribute('aria-describedby',ids.join(' '));
+    else stop.removeAttribute('aria-describedby');
+  }
+  function showWait(show){
+    if (waitNote) waitNote.hidden=!show;
+    describeStop();
+  }
   function showTarget(device=null) {
     if (!target) return;
     target.hidden=!device;
@@ -73,8 +83,8 @@
       };
       target.append(field('qf-target-name','所选设备：',device.name),
         field('qf-target-id','设备编号：',device.id,'ltr'));
-      stop.setAttribute('aria-describedby',target.id);
-    } else stop.removeAttribute('aria-describedby');
+    }
+    describeStop();
   }
   const mode=document.querySelector('header .tag'),modeNote=document.querySelector('.foot span');
   function showScope(actions=[]){
@@ -105,6 +115,7 @@
   function reset() {
     epoch++;if(disposeTouch){disposeTouch();disposeTouch=null;}
     showScope();
+    showWait(false);
     showTarget();
     if (help) help.hidden=true;
     if (firstDeviceHelp) firstDeviceHelp.hidden=true;
@@ -399,6 +410,7 @@
     if (slot) requiresNewSelection=false;
     reset();const ticket=epoch;
     waitingForFirstFrame=true;stop.textContent='取消查看';
+    showWait(true);
     showTarget(slot?selected:null);
     refresh.hidden=true;stop.hidden=false;stop.focus();
     say('正在等待首帧','核对通过后才会显示画面。','view');
@@ -439,6 +451,7 @@
         ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);
         canvas.hidden=false;
         waitingForFirstFrame=false;stop.textContent='停止查看';
+        showWait(false);
         await draw();
         if (first) await draw();
         if (ticket!==epoch) return;

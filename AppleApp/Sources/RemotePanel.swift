@@ -516,6 +516,7 @@ extension EnvironmentValues {
 }
 
 @MainActor private struct NativeReadOnlyPanel: View {
+    private static let firstFrameWaitNote = "画面尚未显示，可随时取消。"
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scene
     @EnvironmentObject private var account: AccountPresentation
@@ -557,6 +558,13 @@ extension EnvironmentValues {
                         directoryActionLabel(model.waitingToShowView ? "取消查看" : "停止查看")
                     }
                     .buttonStyle(.bordered)
+                    .accessibilityHint(model.waitingToShowView ? Text(verbatim: Self.firstFrameWaitNote) : Text(""))
+                    if model.waitingToShowView {
+                        Text(Self.firstFrameWaitNote)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
+                    }
                 } else {
                     if scene == .active, let hint = model.directoryFeedback.emptyNextStep {
                         Text(verbatim: hint)
