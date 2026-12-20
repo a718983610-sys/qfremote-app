@@ -39,6 +39,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   bool _manualHelpVisible = false;
   int _manualHelpRevision = 0;
   bool _showReleaseGuide = false;
+  final _installedVersionFocus = FocusNode();
   bool _readingInstalledVersion = false;
   bool _hasInstalledVersion = false;
   String? _installedVersionText;
@@ -112,6 +113,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
 
   @override
   void dispose() {
+    _installedVersionFocus.dispose();
     _copyWaitTimer?.cancel();
     _openWaitTimer?.cancel();
     super.dispose();
@@ -358,6 +360,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                           minimumSize: const Size(48, 48),
                           visualDensity: VisualDensity.standard,
                         ),
+                        focusNode: _installedVersionFocus,
                         onPressed: _readingInstalledVersion
                             ? null
                             : _readInstalledVersion,
@@ -375,6 +378,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         ..._publicCopyReceipt(version),
                       ] else
                         Semantics(liveRegion: true, child: Text(version)),
+                    if (!_readingInstalledVersion && _installedVersionText != null)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          visualDensity: VisualDensity.standard,
+                        ),
+                        onPressed: _dismissInstalledVersion,
+                        child: const Text('收起本机安装版本'),
+                      ),
                   ],
                   if (widget.product) const ProductDirectoryHelp(),
                   if (widget.product)
@@ -406,6 +418,19 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       onPressed: _copyAttempt == null ? () => _copyLocalInstalledVersion(version) : null,
       child: const Text('复制本机版本'),
     );
+  }
+
+  void _dismissInstalledVersion() {
+    if (_readingInstalledVersion || _installedVersionText == null) return;
+    setState(() {
+      if (_copyReceiptAddress == _installedVersionText) {
+        _copyReceiptAddress = null;
+        _copyHelpStatus = null;
+      }
+      _installedVersionText = null;
+      _hasInstalledVersion = false;
+    });
+    _installedVersionFocus.requestFocus();
   }
 
   Widget _publicCopyAction(String address, String label) {

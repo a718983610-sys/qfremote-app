@@ -203,6 +203,15 @@ void main() {
         {'text': '本机安装版本：3.8.1；构建号：38011。'},
       ]);
       expect(tester.widget<TextButton>(copy).onPressed, isNull);
+      final close = find.widgetWithText(TextButton, '收起本机安装版本');
+      await tester.ensureVisible(close);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(copy, findsNothing);
+      expect(find.textContaining('本机安装版本：'), findsNothing);
+      expect(reads, 1);
+      expect(writes, hasLength(1));
+      expect(tester.widget<OutlinedButton>(read).focusNode?.hasFocus, true);
       await tester.ensureVisible(read);
       await tester.tap(read);
       await tester.pumpAndSettle();
