@@ -53,6 +53,8 @@ struct AccountPanel: View {
     @State private var username = ""
     @State private var password = ""
     @State private var webDestination: AccountWebDestination?
+    @State private var showManualAccountHelp = false
+    @State private var copiedAccountHelp: AccountWebDestination?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -81,6 +83,7 @@ struct AccountPanel: View {
                                    (destination == .recovery ? "只打开说明，不会重置密码。" :
                                     (destination == .feedback ? "只打开说明，不会提交反馈。" : "")))
             }
+            manualAccountHelp
             Text("入口会打开 QFRemote 官方网页。官网反馈表单暂未开放，可先查看求助说明。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
                 .font(.footnote)
             Text("先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。")
@@ -96,6 +99,65 @@ struct AccountPanel: View {
                 Text("暂时无法打开官方网页。")
             }
         }
+    }
+
+    private var manualAccountHelp: some View {
+        DisclosureGroup(isExpanded: $showManualAccountHelp) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("可选取下方地址，网络恢复后在浏览器手动打开。这里不会提交申请或反馈。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach([AccountWebDestination.recovery, .closure, .feedback]) { destination in
+                    if let url = destination.url {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(destination.title)
+                                .font(.subheadline.weight(.semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            Text(verbatim: url.absoluteString)
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                            Button {
+                                UIPasteboard.general.setItems(
+                                    [[UTType.plainText.identifier: url.absoluteString]],
+                                    options: [.localOnly: true]
+                                )
+                                copiedAccountHelp = destination
+                                if UIAccessibility.isVoiceOverRunning {
+                                    UIAccessibility.post(notification: .announcement,
+                                                         argument: "已请求复制此说明地址。")
+                                }
+                            } label: {
+                                Text("复制地址")
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(Text("复制地址：\(destination.title)"))
+                            if copiedAccountHelp == destination {
+                                Text("已请求复制此说明地址。")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+        } label: {
+            Text("手动查看账号帮助地址")
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .onChange(of: showManualAccountHelp) { expanded in
+            if !expanded { copiedAccountHelp = nil }
+        }
+        .onDisappear { copiedAccountHelp = nil }
     }
 }
 
