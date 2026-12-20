@@ -86,8 +86,7 @@
   }
   const resetHelpCopies=helpPanels.filter(Boolean).map(panel=>wireHelpCopy(panel,()=>!panel.hidden));
   // These public instructions stay available independently of the directory.
-  const publicHelp=byId('official-feedback');
-  if (publicHelp) {
+  for (const publicHelp of [byId('official-feedback'),byId('windows-removal-help')].filter(Boolean)) {
     const resets=Array.from(publicHelp.querySelectorAll('[data-public-help-address]'),
       group=>wireHelpCopy(group,()=>publicHelp.open));
     // A close and reopen can be coalesced into one toggle event. A

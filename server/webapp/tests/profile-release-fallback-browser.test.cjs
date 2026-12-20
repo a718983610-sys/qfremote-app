@@ -53,6 +53,9 @@ test('ordinary users retain an official release reference when local readback is
       await button.waitFor();
       assert.deepEqual(calls,[]);
       assert.equal(await link.isVisible(),false);
+      const guide=page.getByRole('link',{name:'网页打不开或想清理数据？',exact:true});
+      assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/download/#before-uninstall-web');
+      assert.match(await guide.getAttribute('rel'),/noreferrer/);
       await button.press('Enter');
       await status.getByText(/暂时无法确认/).waitFor();
       await link.waitFor();
@@ -78,6 +81,7 @@ test('ordinary users retain an official release reference when local readback is
       release();
       await status.getByText(/Android：2\.4\.3/).waitFor();
       assert.equal(await link.isVisible(),false);
+      assert.equal(await guide.isVisible(),true);
       const focusTarget=moveFocus?target:button;
       await page.waitForFunction(selector=>document.activeElement===document.querySelector(selector),moveFocus?'#pf-key':'#pf-release-check');
       assert.ok(await focusTarget.evaluate(el=>document.activeElement===el));

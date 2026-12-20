@@ -27,6 +27,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       "https://qfremote.top/help/#expiry-next-steps";
   static const _officialAndroidReleaseAddress =
       'https://qfremote.top/download/#android';
+  static const _officialAndroidRemovalAddress =
+      'https://qfremote.top/download/#before-uninstall-android';
 
   static const _helpReceiptTimeout = Duration(seconds: 5);
 
@@ -408,6 +410,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
             ),
             _publicCopyAction(_officialAndroidReleaseAddress, '复制 Android 官网版本地址'),
             ..._publicCopyReceipt(_officialAndroidReleaseAddress),
+            const SizedBox(height: 12),
+            const Text('Android 卸载或重装前先核对'),
+            const Text('覆盖安装失败先保留本机数据。此地址只提供指引，不会卸载或清除数据。'),
+            SelectableText(
+              _officialAndroidRemovalAddress,
+              style: theme.textTheme.bodySmall,
+            ),
+            _publicCopyAction(_officialAndroidRemovalAddress, '复制 Android 卸载前指引地址'),
+            ..._publicCopyReceipt(_officialAndroidRemovalAddress),
           ],
         ],
       ),

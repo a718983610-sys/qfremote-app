@@ -8653,6 +8653,7 @@ Views.profile = async function (view, param, seq) {
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
       <a id="pf-release-official" class="btn sm ghost task-action--outline" href="https://qfremote.top/download/" target="_blank" rel="noopener noreferrer" aria-describedby="pf-release-status" hidden>查看官网下载说明</a>
+      <a class="btn sm ghost task-action--outline" href="https://qfremote.top/download/#before-uninstall-web" target="_blank" rel="noopener noreferrer">网页打不开或想清理数据？</a>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}
       ${rowHtml('user', QF_VIEW_ON ? '注销账户' : '删除账户', QF_VIEW_ON ? '此候选版不能发起或取消注销' : '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>

@@ -215,6 +215,17 @@ struct LocalClientVersionPanel: View {
                 }
                 .buttonStyle(.bordered)
             }
+            if let removalGuide = URL(string: "https://qfremote.top/download/#before-uninstall-apple") {
+                Link(destination: removalGuide) {
+                    Text("查看 Apple 卸载或续签前指引")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("只查看官网说明，不会卸载或清除本机数据。")
+            }
         }
         .onDisappear { copiedVersion = false }
     }

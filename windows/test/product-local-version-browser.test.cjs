@@ -21,7 +21,7 @@ test('Windows reads the local app version only on request, independently of the 
     await p.addInitScript(mode=>{
       window.calls={list:0,version:0,view:0,writes:0};
       Object.defineProperty(navigator,'clipboard',{value:{
-        writeText:async()=>{calls.writes++;},
+        writeText:async value=>{calls.writes++;window.lastCopiedAddress=value;},
       }});
       if(mode==='bridge-missing')return;
       window.qfrProduct={
@@ -60,6 +60,20 @@ test('Windows reads the local app version only on request, independently of the 
       assert.equal(await result.innerText(),'');
       assert.equal(await selected.isVisible(),false);
       assert.equal(await p.evaluate(()=>calls.version),0);
+      const guide=p.locator('#windows-removal-help');
+      await guide.locator('summary').press('Enter',{timeout:1300});
+      const address=guide.getByRole('textbox');
+      await address.focus();
+      assert.equal(await address.inputValue(),'https://qfremote.top/download/#before-uninstall-windows');
+      assert.equal(await address.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await address.inputValue());
+      assert.equal(await p.evaluate(()=>calls.writes),0);
+      if(mode==='valid'){
+        await guide.getByRole('button',{name:'复制 Windows 卸载前指引地址'}).press('Enter');
+        await guide.getByRole('status').getByText('已复制官方地址。',{exact:true}).waitFor();
+        assert.equal(await p.evaluate(()=>lastCopiedAddress),await address.inputValue());
+        assert.equal(await p.evaluate(()=>calls.version),0);
+      }
+      await guide.locator('summary').press('Enter');
       await button.press('Enter');
       if(mode==='timeout-late'){
         await result.getByText('正在读取本机安装版本…',{exact:true}).waitFor();
@@ -99,7 +113,7 @@ test('Windows reads the local app version only on request, independently of the 
       }
       assert.deepEqual(await p.evaluate(()=>calls),{
         list:mode==='bridge-missing'?0:1,
-        version:mode==='repeat-read'?2:['valid','format-invalid'].includes(mode)?1:0,view:0,writes:0
+        version:mode==='repeat-read'?2:['valid','format-invalid'].includes(mode)?1:0,view:0,writes:mode==='valid'?1:0
       });
       assert.equal(await p.locator('canvas').isVisible(),false);
       assert.equal(await p.locator('#bridge-help').isVisible(),true);
