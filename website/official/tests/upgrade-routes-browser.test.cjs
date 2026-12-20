@@ -78,6 +78,23 @@ test('ordinary visitors can find the right update path for all four platforms',a
         assert.equal(await p.locator(expected.hash).isVisible(),true);
         if(expected.pathname!=='/download/')await p.goBack();
       }
+      for(const [platform,label] of [['windows','Windows'],['android','Android']]){
+        const card=p.locator('#upgrade-'+platform);
+        await p.goto(origin+'/download/#upgrade-'+platform);
+        const download=card.getByRole('link',{name:'下载中断或校验不符',exact:true});
+        await download.press('Enter',{timeout:1100});
+        await p.waitForURL(origin+'/download/#download-recovery');
+        await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
+        await p.goto(origin+'/download/#upgrade-'+platform);
+        const next=card.getByRole('link',{name:'查看 '+label+' 安装失败排查',exact:true});
+        await next.press('Enter',{timeout:1100});
+        await p.waitForURL(origin+'/help/#'+platform+'-install-answer');
+        await p.waitForFunction(id=>document.activeElement.id===id,platform+'-install-answer');
+        const back=p.getByRole('link',{name:'返回 '+label+' 更新排查',exact:true});
+        await back.press('Enter',{timeout:1100});
+        await p.waitForURL(origin+'/download/#upgrade-'+platform);
+        await p.waitForFunction(id=>document.activeElement.id===id,'upgrade-'+platform);
+      }
       await p.locator('#web-access').getByRole('link',{name:'网页打不开或没更新？',exact:true}).press('Enter',{timeout:1100});
       await p.waitForURL(origin+'/download/#upgrade-web');
       assert.ok(await p.locator('#upgrade-web').evaluate(el=>document.activeElement===el));
