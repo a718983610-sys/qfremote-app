@@ -39,20 +39,27 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   String? _installedVersionText;
   Object? _copyAttempt;
   String? _copyHelpStatus;
+  String? _copyReceiptAddress;
 
   Future<void> _copyHelpAddress() async {
     if (!_manualHelpVisible || _copyAttempt != null) return;
+    await _copyPublicAddress(_officialHelpAddress);
+  }
+
+  Future<void> _copyPublicAddress(String address) async {
+    if (_copyAttempt != null) return;
     final attempt = Object();
     setState(() {
       _copyAttempt = attempt;
+      _copyReceiptAddress = address;
       _copyHelpStatus = '正在等待系统确认复制，可手动选择上方地址。';
     });
     var status = '无法复制，可手动输入上方地址。';
     try {
       await Clipboard.setData(
-        const ClipboardData(text: _officialHelpAddress),
+        ClipboardData(text: address),
       ).timeout(_helpReceiptTimeout);
-      status = '已复制帮助地址。';
+      status = address == _officialHelpAddress ? '已复制帮助地址。' : '已复制官方地址。';
     } on TimeoutException {
       status = '未收到复制确认，可手动输入上方地址，或再次尝试复制。';
     } on PlatformException {
@@ -238,8 +245,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       onPressed: _copyAttempt == null ? _copyHelpAddress : null,
                       child: const Text('复制帮助地址'),
                     ),
-                    if (_copyHelpStatus case final status?)
-                      Semantics(liveRegion: true, child: Text(status)),
+                    ..._publicCopyReceipt(_officialHelpAddress),
                   ],
                   if (widget.product) ...[
                     const SizedBox(height: 12),
@@ -248,18 +254,22 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       title: const Text('账号恢复说明'),
                       childrenPadding: const EdgeInsets.only(bottom: 12),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text('可长按复制地址，在浏览器查看。这里不会重置密码或提交申诉。'),
-                        SelectableText(_officialAccountRecoveryAddress),
+                      children: [
+                        const Text('可长按复制地址，在浏览器查看。这里不会重置密码或提交申诉。'),
+                        const SelectableText(_officialAccountRecoveryAddress),
+                        _publicCopyAction(_officialAccountRecoveryAddress, '复制账号恢复说明地址'),
+                        ..._publicCopyReceipt(_officialAccountRecoveryAddress),
                       ],
                     ),
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
                       title: const Text('权益与到期说明'),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text('连接尚未核对不代表会员已过期。可长按复制地址，在浏览器查看；此处不会购买或续费。'),
-                        SelectableText(_officialEntitlementHelpAddress),
+                      children: [
+                        const Text('连接尚未核对不代表会员已过期。可长按复制地址，在浏览器查看；此处不会购买或续费。'),
+                        const SelectableText(_officialEntitlementHelpAddress),
+                        _publicCopyAction(_officialEntitlementHelpAddress, '复制权益说明地址'),
+                        ..._publicCopyReceipt(_officialEntitlementHelpAddress),
                       ],
                     ),
                     SizedBox(
@@ -296,6 +306,23 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     );
   }
 
+  Widget _publicCopyAction(String address, String label) {
+    return TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        visualDensity: VisualDensity.standard,
+      ),
+      onPressed: _copyAttempt == null ? () => _copyPublicAddress(address) : null,
+      child: Text(label),
+    );
+  }
+
+  List<Widget> _publicCopyReceipt(String address) => [
+    if (_copyReceiptAddress == address)
+      if (_copyHelpStatus case final status?)
+        Semantics(liveRegion: true, child: Text(status)),
+  ];
+
   Widget _manualReleaseGuide(ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -330,6 +357,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
               _officialAndroidReleaseAddress,
               style: theme.textTheme.bodySmall,
             ),
+            _publicCopyAction(_officialAndroidReleaseAddress, '复制 Android 官网版本地址'),
+            ..._publicCopyReceipt(_officialAndroidReleaseAddress),
           ],
         ],
       ),

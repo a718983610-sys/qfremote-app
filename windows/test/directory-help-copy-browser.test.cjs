@@ -115,3 +115,62 @@ test('public Windows help addresses can be copied explicitly or selected when cl
     }finally{await page.close();}
   });
 });
+
+test('persistent help supports explicit keyboard copying of each public route',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:600}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(1800);
+  await page.addInitScript(()=>{
+    window.writes=[];
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:value=>{
+      writes.push(value);
+      if(value.endsWith('#account-recovery'))return Promise.reject(Error('Denied'));
+      if(value.endsWith('#expiry-next-steps'))return new Promise(resolve=>{window.finishExpiry=resolve;});
+      return Promise.resolve();
+    }}});
+  });
+  const external=[];
+  await page.route('**/*',async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
+    const f=path.resolve(root,'.'+u.pathname);
+    if(!f.startsWith(root+path.sep))return route.abort();
+    try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+    catch{return route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+'/product-desktop.html');
+  const details=page.locator('#official-feedback'),summary=details.locator('summary');
+  await summary.press('Enter');
+  const routes=[
+    ['official-feedback-url','复制官方反馈说明地址','contact'],
+    ['account-recovery-url','复制官方账号恢复说明地址','account-recovery'],
+    ['entitlement-help-url','复制官方权益与到期说明地址','expiry-next-steps'],
+  ];
+  assert.deepEqual(await page.evaluate(()=>writes),[]);
+  for(const [id,label,anchor] of routes){
+    const input=page.locator('#'+id),copy=details.getByRole('button',{name:label,exact:true});
+    const result=details.locator('#'+id+'-copy-status');
+    await input.focus();
+    assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await input.inputValue());
+    await page.keyboard.press('Tab');
+    assert.ok(await copy.evaluate(el=>document.activeElement===el));
+    await page.keyboard.press('Enter');
+    if(anchor==='contact')await result.getByText('已复制官方地址。',{exact:true}).waitFor();
+    if(anchor==='account-recovery'){
+      await result.getByText(/未能复制/).waitFor();
+      assert.ok(await input.evaluate(el=>document.activeElement===el));
+    }
+    if(anchor==='expiry-next-steps'){
+      await result.getByText(/正在复制/).waitFor();
+      await summary.press('Enter');
+      await page.evaluate(()=>window.finishExpiry());
+      await summary.press('Enter');
+      assert.equal(await result.innerText(),'');
+    }
+  }
+  assert.deepEqual(await page.evaluate(()=>writes),routes.map(([, ,anchor])=>'https://qfremote.top/help/#'+anchor));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(external,[]);
+});

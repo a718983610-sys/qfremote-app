@@ -78,13 +78,25 @@
       <summary>帮助与反馈</summary>
       <p id="official-feedback-note">官网反馈表单暂未开放。这里只提供官方说明地址，不会提交问题或发送日志。先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
       <label for="official-feedback-url">官方反馈说明地址</label>
-      <input id="official-feedback-url" readonly aria-describedby="official-feedback-note" value="https://qfremote.top/help/#contact">
+      <div data-public-help-address>
+        <input id="official-feedback-url" readonly aria-describedby="official-feedback-note" value="https://qfremote.top/help/#contact">
+        <button type="button" data-help-copy>复制官方反馈说明地址</button>
+        <p id="official-feedback-url-copy-status" role="status" data-help-copy-status></p>
+      </div>
       <p id="account-recovery-note">登录失败不一定是密码错误。可在浏览器打开下方地址查看说明；这里不会重置密码或提交申诉。</p>
       <label for="account-recovery-url">官方账号恢复说明地址</label>
-      <input id="account-recovery-url" readonly aria-describedby="account-recovery-note" value="https://qfremote.top/help/#account-recovery">
+      <div data-public-help-address>
+        <input id="account-recovery-url" readonly aria-describedby="account-recovery-note" value="https://qfremote.top/help/#account-recovery">
+        <button type="button" data-help-copy>复制官方账号恢复说明地址</button>
+        <p id="account-recovery-url-copy-status" role="status" data-help-copy-status></p>
+      </div>
       <p id="entitlement-help-note">设备列表未核对不代表会员已过期。可复制地址查看官方说明，不会购买或续费。</p>
       <label for="entitlement-help-url">官方权益与到期说明地址</label>
-      <input id="entitlement-help-url" readonly aria-describedby="entitlement-help-note" value="https://qfremote.top/help/#expiry-next-steps">
+      <div data-public-help-address>
+        <input id="entitlement-help-url" readonly aria-describedby="entitlement-help-note" value="https://qfremote.top/help/#expiry-next-steps">
+        <button type="button" data-help-copy>复制官方权益与到期说明地址</button>
+        <p id="entitlement-help-url-copy-status" role="status" data-help-copy-status></p>
+      </div>
     </details>
   </main>
 </body>

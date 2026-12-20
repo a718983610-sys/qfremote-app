@@ -30,6 +30,34 @@ test('official help search and shortcuts',async t=>{
       try{await page.goto(entry);await fn(page);}
       finally{await page.close();}
     });
+    for(const scripts of [true,false])await t.test('direct public support addresses work with scripts='+scripts,async()=>{
+      const p=await browser.newPage({viewport:{width:320,height:620},javaScriptEnabled:scripts});
+      const outbound=[];
+      await p.route('**/*',r=>{
+        if(new URL(r.request().url()).origin===new URL(entry).origin)return r.continue();
+        outbound.push(r.request().url());
+        return r.abort();
+      });
+      try{
+        for(const [id,copy] of [
+          ['contact',/反馈表单尚未开放/],
+          ['account-recovery',/账号恢复/],
+          ['expiry-next-steps',/网页版尚未开通/],
+        ]){
+          // Each address is pasted into a new local browser navigation.
+          await p.goto('about:blank');
+          await p.goto(entry+'#'+id);
+          const target=p.locator('#'+id);
+          assert.equal(await target.count(),1);
+          assert.equal(await target.isVisible(),true);
+          assert.match(await target.innerText(),copy);
+          assert.equal(await p.locator('input[type=password]').count(),0);
+          assert.equal(await p.locator('a[href^="mailto:"]').count(),0);
+          assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320);
+        }
+        assert.deepEqual(outbound,[]);
+      }finally{await p.close();}
+    });
     for(const [topic,phrase,link,destination] of [
       ['install','被控电脑需要安装什么','返回下载中心 · 安装与校验','/download/#install-steps'],
       ['expiry','试用结束：查看购买步骤','试用结束：查看购买步骤','/pricing/#pricing-purchase']

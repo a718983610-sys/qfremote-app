@@ -10,16 +10,15 @@
   let api=bridge && ['list','view','stop','onReset'].every(method=>typeof bridge[method]==='function')
     ? bridge : null;
   const target=byId('view-target'), help=byId('bridge-help');
-  const feedbackAddress=byId('official-feedback-url');
-  feedbackAddress?.addEventListener('focus',()=>feedbackAddress.select());
   const firstDeviceHelp=byId('first-device-help'), versionHelp=byId('directory-version-help');
   const helpPanels=[help,firstDeviceHelp,versionHelp];
   const helpOwnsFocus=el=>helpPanels.some(panel=>panel?.contains(el));
-  const resetHelpCopies=helpPanels.filter(Boolean).map(container=>{
+  function wireHelpCopy(container, isVisible) {
     const input=container.querySelector('input[readonly]');
     const copy=container.querySelector('[data-help-copy]');
     const receipt=container.querySelector('[data-help-copy-status]');
     if (!input || !copy || !receipt) return ()=>{};
+    input.addEventListener('focus',()=>input.select());
     let pending=null, waitingNotice=null;
     const resetCopy=()=>{
       pending=null;
@@ -29,14 +28,14 @@
       receipt.textContent='';
     };
     copy.addEventListener('click',async()=>{
-      if (pending || container.hidden) return;
+      if (pending || !isVisible()) return;
       const attempt={};
       pending=attempt;
       copy.setAttribute('aria-disabled','true');
       receipt.textContent='正在复制，也可手动复制上方地址。';
       waitingNotice=setTimeout(()=>{
         waitingNotice=null;
-        if (pending===attempt && !container.hidden) {
+        if (pending===attempt && isVisible()) {
           receipt.textContent='仍未收到剪贴板确认，可手动复制上方地址。不会自动重试。';
         }
       },5000);
@@ -46,7 +45,7 @@
         await navigator.clipboard.writeText(input.defaultValue);
         confirmed=true;
       } catch (_) {}
-      if (pending!==attempt || container.hidden) return;
+      if (pending!==attempt || !isVisible()) return;
       resetCopy();
       if (confirmed) receipt.textContent='已复制官方地址。';
       else {
@@ -58,7 +57,20 @@
       }
     });
     return resetCopy;
-  });
+  }
+  const resetHelpCopies=helpPanels.filter(Boolean).map(panel=>wireHelpCopy(panel,()=>!panel.hidden));
+  // These public instructions stay available independently of the directory.
+  const publicHelp=byId('official-feedback');
+  if (publicHelp) {
+    const resets=Array.from(publicHelp.querySelectorAll('[data-public-help-address]'),
+      group=>wireHelpCopy(group,()=>publicHelp.open));
+    // A close and reopen can be coalesced into one toggle event. A
+    // removal of the open attribute still invalidates the old UI receipt.
+    const disclosureObserver=new MutationObserver(changes=>{
+      if (changes.some(change=>change.oldValue!==null)) resets.forEach(reset=>reset());
+    });
+    disclosureObserver.observe(publicHelp,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
+  }
   const clearHelpCopyReceipts=()=>resetHelpCopies.forEach(resetCopy=>resetCopy());
   const waitNote=byId('view-wait-note');
   function describeStop(){
