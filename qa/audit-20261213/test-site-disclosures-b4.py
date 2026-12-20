@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='qfremote-offline-') as temp:
     box=Path(temp)
     test=box/'website/official'
     shutil.copytree(site,test)
-    release=Path('server/meshcentral/public/release.json')
+    release=Path('server/public/release.json')
     (box/release).parent.mkdir(parents=True)
     shutil.copy2(root/release,box/release)
     check(test);static(box)

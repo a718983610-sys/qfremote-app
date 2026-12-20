@@ -35,17 +35,17 @@ body{overflow-wrap:break-word}h1{font-weight:900;line-height:1.1;letter-spacing:
 /* Leave room for expiry and upgrade terms without squeezing the plan labels. */
 #pricing-pro thead th:first-child{width:22%}#pricing-pro thead th:nth-child(2){width:31%}#pricing-pro .table-wrap + .small{margin-top:16px}
 
-#feedback-window{padding:clamp(18px,4vw,30px);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;width:min(480px,94vw);max-height:92dvh;margin:auto;box-shadow:0 16px 64px #071d3830;overscroll-behavior:contain}
-#feedback-window::backdrop{background:#0b182a60;backdrop-filter:blur(4px)}
+#feedback{padding:clamp(18px,4vw,30px);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;width:min(480px,94vw);max-height:92dvh;margin:auto;box-shadow:0 16px 64px #071d3830;overscroll-behavior:contain}
+#feedback::backdrop{background:#0b182a60;backdrop-filter:blur(4px)}
 .feedback-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .feedback-head h2{font-size:24px;letter-spacing:0;margin:0}
-#feedback-window fieldset{border:0;padding:0;margin:12px 0;min-width:0}
-#feedback-window label{display:grid;gap:5px;margin:12px 0 0;font:500 14px/22px var(--font)}
-#feedback-window :is(textarea,select,input:not([hidden])){background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;min-height:44px;padding:10px 12px;color:inherit;font:400 16px/22px var(--font);width:100%;resize:vertical}
-#feedback-window [data-close]{background:var(--surface);color:var(--fg);font-size:22px;border:0;border-radius:10px;width:44px;height:44px;cursor:pointer}
-#feedback-window p{font-size:14px;line-height:22px;color:var(--muted);overflow-wrap:anywhere}
-#feedback-window button[type=submit]{width:100%;margin-top:12px}
-#feedback-window button:disabled{opacity:.52;cursor:default}
+#feedback fieldset{border:0;padding:0;margin:12px 0;min-width:0}
+#feedback label{display:grid;gap:5px;margin:12px 0 0;font:500 14px/22px var(--font)}
+#feedback :is(textarea,select,input:not([hidden])){background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;min-height:44px;padding:10px 12px;color:inherit;font:400 16px/22px var(--font);width:100%;resize:vertical}
+#feedback [data-close]{background:var(--surface);color:var(--fg);font-size:22px;border:0;border-radius:10px;width:44px;height:44px;cursor:pointer}
+#feedback p{font-size:14px;line-height:22px;color:var(--muted);overflow-wrap:anywhere}
+#feedback button[type=submit]{width:100%;margin-top:12px}
+#feedback button:disabled{opacity:.52;cursor:default}
 
 /* Product site · shared controls and reading hierarchy */
 :root{--radius:16px;--section:84px;--title-face:"Segoe UI Variable Display","PingFang SC","Microsoft YaHei",sans-serif;--number-face:"Segoe UI Variable Text","Inter",Arial,sans-serif;--blue:#205bbd;--mist:#eaf2ff;--fg:#102039;--muted:#50627a;--line:#dbe4f0;--surface:#f6f9fd;--shadow:0 8px 28px #1839650b}

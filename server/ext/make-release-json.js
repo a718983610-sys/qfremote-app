@@ -17,13 +17,13 @@
  *           [--notes "……"] [--notes-android "……"] \
  *           [--zip QFRemote-v2.4.5-portable.zip] \
  *           [--sign-key 发版私钥.pem] [--key-id release-1] \
- *           [--out server/meshcentral/public/release.json]
+ *           [--out server/public/release.json]
  *         不传 --out 时只打印到 stdout，不写文件（默认安全）。
  *         生产发布必须传 --sign-key（H26；不签名 Windows 客户端拒绝更新）。
  *         --zip 可选：给便携 ZIP 时文档加 portable 段
  *         {url, sha256, size}（D-04；便携版只凭此段下载，不走安装包）。
  *   校验：node server/ext/make-release-json.js \
- *           --check server/meshcentral/public/release.json \
+ *           --check server/public/release.json \
  *           [--require-signature] [--verify-key <base64 SPKI>] \
  *           [--expect-key-id release-1] \
  *           QFRemote-Setup-v2.4.5.exe QFRemote-v2.4.5.apk [便携.zip]
@@ -350,7 +350,7 @@ function main() {
     console.log('已写入 ' + a.out + '（version ' + doc.version + '，minUsable ' + doc.minUsable + '，exe ' + doc.size + ' B，apk ' + doc.android.size + ' B' + (doc.portable ? '，便携 zip ' + doc.portable.size + ' B' : '') + '，自校验通过' + (doc.signature ? '，已签名 key_id=' + doc.signature.key_id : '，未签名') + '）。');
   } else {
     process.stdout.write(text);
-    console.error('（未写文件：未传 --out。发版时显式传 --out 指向 server/meshcentral/public/release.json。）');
+    console.error('（未写文件：未传 --out。发版时显式传 --out 指向 server/public/release.json。）');
   }
 }
 main();

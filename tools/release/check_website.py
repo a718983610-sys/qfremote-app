@@ -52,7 +52,7 @@ class Page(HTMLParser):
 
 def check(root=ROOT):
     base = root / "website/official"
-    release = json.loads((root / "server/meshcentral/public/release.json").read_text(encoding="utf-8"))
+    release = json.loads((root / "server/public/release.json").read_text(encoding="utf-8"))
     if release["version"] != "2.4.4" or release["android"]["version"] != "2.4.4":
         raise ValueError("release baseline changed: review website copy and the 3.0 preview gate together")
     pages = {route: Page((base / route.strip("/") / "index.html").read_text(encoding="utf-8"))
@@ -74,7 +74,7 @@ def check(root=ROOT):
         for raw in page.links:
             u = urlsplit(urljoin(route, raw))
             if u.scheme or u.netloc:
-                if raw not in allowed | policies and u.scheme != "mailto":
+                if raw not in allowed | policies:
                     links.append((route, raw))
             elif not raw or u.path not in pages or (u.fragment and unquote(u.fragment) not in pages[u.path].ids):
                 raise ValueError(f"{route}: broken internal link {raw}")
@@ -106,7 +106,7 @@ def check(root=ROOT):
     required = {
         "/": ("当前下载版本 2.4.4",),
         "/download/": ("正式版发布记录v2.4.4", "苹果端尚未开放下载，发布时间待确认", "免费签名有效期约 7 天", "检查新的到期日"),
-        "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "目前尚无正式实拍的独立签认记录"),
+        "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "正式设备实拍将在验证后更新"),
         "/changelog/": ("3.0 尚未正式发布", "最新发布记录v2.4.4"),
         "/pricing/": ("普通四档价格不变：1 天 ¥2、7 天 ¥6、30 天 ¥9.9、永久 ¥18",
                       "1 天 ¥2／7 天 ¥6／30 天 ¥18", "不公开出售永久 Pro", "3.0 Pro 未开放购买",

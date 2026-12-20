@@ -12,7 +12,7 @@
  *   5. windows/build-info.json 如已生成，其 version == version
  *      （生成器 windows/tools/gen_build_info.js 已改读 version.json）
  *
- * 明确不核：server/meshcentral/public/release.json（线上现行清单在翻牌前
+ * 明确不核：server/public/release.json（线上现行清单在翻牌前
  * 仍为 2.4.4，翻牌后才等于新版；候选源码版本由 .github/workflows/release-check.yml 校验；
  * 已封存实物另由 tools/release/verify_frozen_release.py 离线验签与全值比对）。
  *

@@ -15,7 +15,7 @@
  *     --plugins-dir windows/build/installer-work/plugins \
  *     --app-7z windows/build/installer-work/app.7z \
  *     --payload-dir <payload-dir> \
- *     [--release-json server/meshcentral/public/release.json --apk QFRemote-v3.0.0.apk] \
+ *     [--release-json server/public/release.json --apk QFRemote-v3.0.0.apk] \
  *     [--makensis-log-inner <log> --makensis-log-outer <log>] \
  *     [--expect-key-id release-1] [--verify-key <base64 SPKI>] \
  *     [--tree <工作树根目录，默认本脚本所在树的根>]

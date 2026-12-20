@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const dialog = document.querySelector('#feedback-window');
+  const dialog = document.querySelector('#feedback');
   if (!dialog) return;
   const form = dialog.querySelector('form');
   const send = form.querySelector('[type=submit]');

@@ -12,7 +12,7 @@ SHOTS = SITE / "assets" / "shots"
 ORIGIN = "https://official.invalid"
 PAGES = {"/": ("H", 5), "/features/": ("F", 3), "/download/": ("D", 1), "/3.0/": ("T", 8),
          "/pricing/": ("", 0), "/help/": ("", 0), "/changelog/": ("", 0)}
-RELEASE = SITE.parents[1] / "server/meshcentral/public/release.json"
+RELEASE = SITE.parents[1] / "server/public/release.json"
 VIEWS = ((320, 568), (390, 844), (667, 320), (768, 1024), (1024, 768), (1440, 900))
 
 
