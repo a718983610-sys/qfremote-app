@@ -516,7 +516,7 @@ extension EnvironmentValues {
     @Environment(\.scenePhase) private var scene
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
-    @State private var helpAddressCopied = false
+    @State private var copiedHelpAddress: URL? = nil
 
     init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
         _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
@@ -584,6 +584,7 @@ extension EnvironmentValues {
                                 directoryActionLabel("查看官方接入指南")
                             }
                             .buttonStyle(.bordered)
+                            manualHelpAddress(guide, copyTitle: "复制接入指南地址")
                         }
                     }
                     Button { model.refreshDevices() } label: {
@@ -649,44 +650,44 @@ extension EnvironmentValues {
                 directoryActionLabel("查看官方反馈说明")
             }
             .buttonStyle(.bordered)
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("可复制下方地址，再粘贴到浏览器地址栏。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: feedbackHelp.absoluteString)
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                    Button {
-                        copyOfficialHelpAddress(feedbackHelp)
-                    } label: {
-                        directoryActionLabel("复制帮助地址")
-                    }
-                    .buttonStyle(.bordered)
-                    if helpAddressCopied {
-                        Text("已复制官方帮助地址。")
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 6)
-            } label: {
-                directoryActionLabel("浏览器打不开？")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            manualHelpAddress(feedbackHelp, copyTitle: "复制帮助地址")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onDisappear { helpAddressCopied = false }
     }
 
-    private func copyOfficialHelpAddress(_ url: URL) {
-        UIPasteboard.general.string = url.absoluteString
-        helpAddressCopied = true
-        if UIAccessibility.isVoiceOverRunning {
-            UIAccessibility.post(notification: .announcement, argument: "已复制官方帮助地址。")
+    private func manualHelpAddress(_ url: URL, copyTitle: String) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("可复制下方地址，再粘贴到浏览器地址栏。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: url.absoluteString)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                Button {
+                    UIPasteboard.general.string = url.absoluteString
+                    copiedHelpAddress = url
+                    if UIAccessibility.isVoiceOverRunning {
+                        UIAccessibility.post(notification: .announcement, argument: "已复制官方帮助地址。")
+                    }
+                } label: {
+                    directoryActionLabel(copyTitle)
+                }
+                .buttonStyle(.bordered)
+                if copiedHelpAddress == url {
+                    Text("已复制官方帮助地址。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+        } label: {
+            directoryActionLabel("浏览器打不开？")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onDisappear { if copiedHelpAddress == url { copiedHelpAddress = nil } }
     }
 
     private func directoryActionLabel(_ title: String) -> some View {
