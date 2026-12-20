@@ -60,6 +60,35 @@ test('official help search and shortcuts',async t=>{
         assert.deepEqual(outbound,[]);
       }finally{await p.close();}
     });
+    for(const [width,scripts] of [[320,true],[1280,true],[320,false]]) await t.test(
+      'directory help round trips '+width+'px, scripts='+scripts,async()=>{
+        const p=await browser.newPage({viewport:{width,height:650},javaScriptEnabled:scripts,reducedMotion:'reduce'});
+        p.setDefaultTimeout(2400);
+        const outbound=[];
+        await p.route('**/*',r=>{
+          const req=r.request();
+          if(req.method()==='GET'&&new URL(req.url()).origin===new URL(entry).origin)return r.continue();
+          outbound.push(req.method());return r.abort();
+        });
+        try{
+          await p.goto(entry+'#directory-recovery');
+          const directory=p.locator('#directory-recovery');
+          for (const id of ['qfcore-guide','stop-or-revoke','contact']){
+            await directory.locator('a[href="#'+id+'"]').press('Enter');
+            await p.waitForURL(u=>u.hash==='#'+id);
+            const topic=p.locator('#'+id);
+            assert.ok(await topic.evaluate(el=>document.activeElement===el));
+            const back=topic.getByRole('link',{name:'返回设备目录排查',exact:true});
+            assert.equal(await back.count(),1,'missing return from '+id);
+            await back.press('Enter');
+            await p.waitForURL(u=>u.hash==='#directory-recovery');
+            assert.ok(await directory.evaluate(el=>document.activeElement===el));
+            assert.equal(await p.locator('#connection').evaluate(el=>el.open),true);
+            assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          }
+          assert.deepEqual(outbound,[]);
+        }finally{await p.close();}
+      });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});
