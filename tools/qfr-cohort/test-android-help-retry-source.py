@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 UI = (ROOT / "android-app/lib/ui/product_session_unavailable.dart").read_text()
-OPEN = UI.split("Future<void> _openHelp()", 1)[1].split("@override", 1)[0]
+OPEN = UI.split("Future<void> _openHelp()", 1)[1].split("Future<void> _readInstalledVersion()", 1)[0]
 COPY = UI.split("Future<void> _copyHelpAddress()", 1)[1].split("Future<void> _openHelp()", 1)[0]
 
 
@@ -22,13 +22,12 @@ class AndroidHelpRetrySource(unittest.TestCase):
         self.assertNotIn("_manualHelpVisible = false", OPEN)
         self.assertNotRegex(OPEN, r"_copyAttempt\s*=|_copyHelpStatus\s*=")
         self.assertIn("if (!_manualHelpVisible || _copyAttempt != null) return;", COPY)
-        self.assertIn("if (!mounted || _copyAttempt != attempt) return;", COPY)
+        self.assertIn("if (!mounted || _copyAttempt != attempt || _copyReceiptAddress != address) return;", COPY)
         self.assertIn("if (_openingHelp) return;", OPEN)
 
     def test_slow_browser_receipt_does_not_free_the_open_button(self):
         self.assertIn("Timer(_helpReceiptTimeout, ()", OPEN)
-        body = OPEN.split("Future<void> _readInstalledVersion()", 1)[0]
-        warning, launch = body.split(".invokeMethod<bool>('support.openFeedback')", 1)
+        warning, launch = OPEN.split(".invokeMethod<bool>('support.openFeedback')", 1)
         self.assertIn("_openTimedOut = true;", warning)
         self.assertIn("_manualHelpVisible = true;", warning)
         self.assertNotIn("_openingHelp = false", warning)

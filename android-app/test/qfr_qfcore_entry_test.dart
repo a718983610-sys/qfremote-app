@@ -150,6 +150,64 @@ void main() {
     },
   );
 
+  testWidgets(
+    'local Android version copy is explicit and ignores a receipt from before reread',
+    (tester) async {
+      const bridge = MethodChannel('qfremote/bridge');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final writes = <Object?>[];
+      final firstReceipt = Completer<Object?>();
+      var reads = 0;
+      messenger.setMockMethodCallHandler(bridge, (call) async {
+        expect(call.method, 'app.readInstalledVersion');
+        expect(call.arguments, isNull);
+        reads++;
+        return {'versionName': '3.8.$reads', 'versionCode': 38010 + reads};
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method != 'Clipboard.setData') return null;
+        writes.add(call.arguments);
+        return writes.length == 1 ? await firstReceipt.future : null;
+      });
+      addTearDown(() {
+        if (!firstReceipt.isCompleted) firstReceipt.complete();
+        messenger.setMockMethodCallHandler(bridge, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      product.main();
+      await tester.pumpAndSettle();
+      final read = find.widgetWithText(OutlinedButton, '查看本机安装版本');
+      final copy = find.widgetWithText(TextButton, '复制本机版本');
+      expect(copy, findsNothing);
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pump();
+      expect(writes, [
+        {'text': '本机安装版本：3.8.1；构建号：38011。'},
+      ]);
+      expect(tester.widget<TextButton>(copy).onPressed, isNull);
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(copy).onPressed, isNull);
+      firstReceipt.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('已复制本机版本。'), findsNothing);
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(find.text('已复制本机版本。'), findsOneWidget);
+      expect(writes.last, {'text': '本机安装版本：3.8.2；构建号：38012。'});
+      expect(writes, hasLength(2));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final opened in [false, true]) {
     testWidgets(
       'unavailable page offers help without opening on launch (browser=$opened)',

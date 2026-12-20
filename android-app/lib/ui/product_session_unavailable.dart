@@ -52,29 +52,38 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     await _copyPublicAddress(_officialHelpAddress);
   }
 
-  Future<void> _copyPublicAddress(String address) async {
+  Future<void> _copyPublicAddress(String address) => _copyLocalText(address);
+
+  Future<void> _copyLocalInstalledVersion(String version) async {
+    if (!widget.product || !_hasInstalledVersion || version != _installedVersionText) return;
+    await _copyLocalText(version, isVersion: true);
+  }
+
+  Future<void> _copyLocalText(String address, {bool isVersion = false}) async {
     if (_copyAttempt != null) return;
+    final subject = isVersion ? '版本' : '地址';
     final attempt = Object();
     setState(() {
       _copyAttempt = attempt;
       _copyReceiptAddress = address;
-      _copyHelpStatus = '正在等待系统确认复制，可手动选择上方地址。';
+      _copyHelpStatus = '正在等待系统确认复制，可手动选择上方$subject。';
     });
     // A short UI deadline is not cancellation of the write sent to Android.
     // Keep all explicit copy buttons gated until that write actually settles.
     var stalled = false;
     final timer = Timer(_helpReceiptTimeout, () {
-      if (!mounted || _copyAttempt != attempt) return;
+      if (!mounted || _copyAttempt != attempt || _copyReceiptAddress != address) return;
       stalled = true;
       setState(() {
-        _copyHelpStatus = '未收到复制确认，可手动选择上方地址。不会自动重试。';
+        _copyHelpStatus = '未收到复制确认，可手动选择上方$subject。不会自动重试。';
       });
     });
     _copyWaitTimer = timer;
-    var status = '无法复制，可手动输入上方地址。';
+    var status = isVersion ? '无法复制，可手动选择上方版本。' : '无法复制，可手动输入上方地址。';
     try {
       await Clipboard.setData(ClipboardData(text: address));
-      status = address == _officialHelpAddress ? '已复制帮助地址。' : '已复制官方地址。';
+      status = isVersion ? '已复制本机版本。' :
+          address == _officialHelpAddress ? '已复制帮助地址。' : '已复制官方地址。';
     } on PlatformException {
       // Leave the manual path visible.
     } on MissingPluginException {
@@ -85,7 +94,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       if (mounted && _copyAttempt == attempt) {
         setState(() {
           _copyAttempt = null;
-          if (!stalled) _copyHelpStatus = status;
+          if (!stalled && _copyReceiptAddress == address) _copyHelpStatus = status;
         });
       }
     }
@@ -145,6 +154,10 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     if (!widget.product || _readingInstalledVersion) return;
     setState(() {
       _readingInstalledVersion = true;
+      if (_copyReceiptAddress == _installedVersionText) {
+        _copyReceiptAddress = null;
+        _copyHelpStatus = null;
+      }
       _hasInstalledVersion = false;
       _installedVersionText = '正在读取本机安装版本…';
     });
@@ -342,6 +355,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                           '可长按复制此行，只含版本和构建号，不含账号或设备编号。',
                           style: theme.textTheme.bodySmall,
                         ),
+                        _versionCopyAction(version),
+                        ..._publicCopyReceipt(version),
                       ] else
                         Semantics(liveRegion: true, child: Text(version)),
                   ],
@@ -354,6 +369,17 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _versionCopyAction(String version) {
+    return TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        visualDensity: VisualDensity.standard,
+      ),
+      onPressed: _copyAttempt == null ? () => _copyLocalInstalledVersion(version) : null,
+      child: const Text('复制本机版本'),
     );
   }
 
