@@ -29,6 +29,7 @@ test('a directory does not misrepresent what an older preload can show',async t=
             return {state:'directory',more:!['last-page-without-next','verified-empty'].includes(mode),devices:(mode==='empty-page-without-next'||(mode==='verified-empty'&&seen.list===1))?[]:[a]};
           },
           onReset:()=>{},
+          pull:async()=>({state:'ended'}),
           stop:async()=>({state:'stopped'}),
           view:async()=>{seen.view++;return {state:'unavailable'};},
         };

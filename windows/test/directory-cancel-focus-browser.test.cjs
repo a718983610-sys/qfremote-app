@@ -32,6 +32,7 @@ test('after cancelling before the first frame, manual refresh is accessible with
           view:()=>{counters.views++;return new Promise(resolve=>{window.finishOldView=()=>resolve(
             {state:'frame',width:1,height:1,pixels:new Uint8Array([100,100,100,255]),id:'DEMO-01',turn:'demo'}
           );});},
+          pull:async()=>({state:'ended'}),
           stop:()=>{counters.stops++;return new Promise((resolve,reject)=>{window.finishStop=result=>
             result==='error'?reject(new Error('fixture')):resolve({state:result});});},
           onReset:()=>{},

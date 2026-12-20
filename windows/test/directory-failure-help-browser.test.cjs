@@ -35,6 +35,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
             }
             return {state:'directory',more:false,devices:[{id:'DEMO-1',name:'演示电脑',platform:'Windows',slot:'demo',available:true,online:true,busy:false}]};
           },
+          pull:async()=>({state:'ended'}),
           stop:async()=>{seen.stop++;return {state:'stopped'};},
           view:async()=>{seen.view++;return {state:'unavailable'};},
           onReset:()=>{},

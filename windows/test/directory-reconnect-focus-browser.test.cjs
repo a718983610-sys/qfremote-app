@@ -35,6 +35,7 @@ test('read-only directory restores keyboard recovery without starting a connecti
           list:async()=>{counts.lists++; return fixture;},
           next:()=>{counts.nexts++;return new Promise(resolve=>{window.finishDirectory=()=>resolve(fixture);});},
           view:async()=>{counts.views++;return {state:'unavailable'};},
+          pull:async()=>({state:'ended'}),
           stop:async()=>{counts.stops++;return {state:'stopped'};},
           onReset:()=>{},
         };

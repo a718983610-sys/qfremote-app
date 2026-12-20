@@ -170,6 +170,7 @@
     if (help) help.hidden=false;
     say('暂时无法核验账号与设备','没有打开远程画面。请在账号服务可用后刷新设备。');
   }
+  const hasFrameStream=()=>typeof api?.pull==='function';
   function row(d,index,refreshLabel) {
     const el=document.createElement('li');
     const device=document.createElement('div'), name=document.createElement('strong');
@@ -180,10 +181,11 @@
     const state=document.createElement('span'), dot=document.createElement('span');
     state.className='state';state.id='qf-directory-status-'+index;
     dot.className='dot';dot.setAttribute('aria-hidden','true');
-    const allowed=d.available===true&&d.online===true&&d.busy!==true;
+    const permitted=d.available===true&&d.online===true&&d.busy!==true;
+    const allowed=permitted&&hasFrameStream();
     if (allowed) state.classList.add('available');
     else if (d.online&&d.busy) state.classList.add('busy');
-    state.append(dot,!d.online?'离线':d.busy?'使用中':allowed?'在线':'只读查看未开放');
+    state.append(dot,!d.online?'离线':d.busy?'使用中':permitted?'在线':'只读查看未开放');
     const button=document.createElement('button');
     button.type='button';button.textContent='只读查看';button.disabled=!allowed;
     button.setAttribute('aria-label','只读查看 '+d.name+' · 设备编号：'+d.id);
@@ -194,6 +196,7 @@
       hint.id='qf-directory-action-hint-'+index;
       hint.textContent=!d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
         d.busy?`等设备空闲后，点“${refreshLabel}”重新核对。`:
+        permitted&&!hasFrameStream()?'当前版本不能连续显示远程画面。':
         `当前不能只读查看。点“${refreshLabel}”核对状态。`;
       device.append(hint);
       descriptions.push(hint.id);
@@ -236,13 +239,13 @@
       if (more && p.state==='directory-timeout') {
         next.disabled=refresh.disabled=false;
         for (const [b,disabled] of retained) b.disabled=disabled;
-        say('下一页加载超时','当前页仍可查看。可点“下一页”重试。','list');
+        say('下一页加载超时',hasFrameStream()?'当前页仍可查看。可点“下一页”重试。':'仍显示当前页设备。可点“下一页”重试。','list');
         focusResult(next);
         return;
       }
       if (p.state!=='directory') return directoryFailed();
       const paginationUnavailable=Boolean(p.more) && typeof api.next!=='function';
-      if (versionHelp) versionHelp.hidden=!paginationUnavailable;
+      if (versionHelp) versionHelp.hidden=!(paginationUnavailable||(!hasFrameStream()&&p.devices.length>0));
       const partialNotice='当前版本无法加载更多设备。可刷新当前页，或查看官方版本说明。';
       refresh.disabled=false;
       next.hidden=!p.more || paginationUnavailable;
@@ -270,7 +273,8 @@
       }
       const names=p.devices.map(d=>d.name.trim().normalize('NFKC').toLowerCase());
       const duplicate=new Set(names).size<names.length;
-      const instruction=duplicate?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。';
+      const instruction=!hasFrameStream()?'当前版本不能连续显示远程画面。可以核对设备，不能开启查看。':
+        duplicate?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。';
       say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
       if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');
       list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent)));
@@ -280,7 +284,7 @@
   }
   const draw=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   async function view(slot,selected=null) {
-    if (navigator.onLine===false || waitingForNetwork) return;
+    if (navigator.onLine===false || waitingForNetwork || !hasFrameStream()) return;
     if (!slot && requiresNewSelection) return;
     if (slot) requiresNewSelection=false;
     reset();const ticket=epoch;
@@ -384,7 +388,7 @@
       }
       const restoreFocus=nativeRestoreFocus;
       nativeRestoreFocus=false;
-      if (reason==='resume' && typeof api.resume==='function') return view(null);
+      if (reason==='resume' && typeof api.resume==='function' && hasFrameStream()) return view(null);
       if (reason==='refresh'||reason==='resume') {
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
         reset();

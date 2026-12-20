@@ -21,6 +21,7 @@ test('long device labels and directory actions fit small windows',async t=>{
     if(client==='windows')await p.addInitScript(d=>{
       window.qfrProduct={
         list:async()=>({state:'directory',more:false,devices:[{...d,slot:'fixture',available:true}]}),
+        pull:async()=>({state:'ended'}),
         view:async()=>{throw Error('unexpected view request');},stop:async()=>({state:'stopped'}),onReset:()=>{},
       };
     },device);
