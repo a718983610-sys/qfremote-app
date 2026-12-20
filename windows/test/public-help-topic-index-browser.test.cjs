@@ -52,11 +52,17 @@ test('Windows public help can reach each topic without traversing unrelated copy
         const input=section.locator('#'+id+'-url');
         assert.ok(await input.evaluate(el=>el===document.activeElement&&el.readOnly));
         assert.equal(await input.inputValue(),url);
+        await p.keyboard.press('Tab');
+        assert.ok(await p.evaluate(()=>document.activeElement.matches('button[data-help-copy]')));
+        await p.keyboard.press('Tab');
+        const back=section.getByRole('link',{name:'返回帮助主题目录：'+name,exact:true});
+        assert.equal(await back.count(),1,name+' needs a nearby return link');
+        assert.ok((await back.boundingBox()).height>=44);
+        assert.ok(await back.evaluate(el=>el===document.activeElement),true);
+        await p.keyboard.press('Enter');
+        await p.waitForURL(url=>url.hash==='#windows-help-topics');
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'windows-help-topics');
       }
-      const back=section.getByRole('link',{name:'返回帮助主题目录',exact:true});
-      await back.press('Enter');
-      await p.waitForURL(url=>url.hash==='#windows-help-topics');
-      assert.equal(await p.evaluate(()=>document.activeElement.id),'windows-help-topics');
       await p.keyboard.press('Tab');
       assert.ok(await topics.getByRole('link',{name:'反馈',exact:true}).evaluate(el=>el===document.activeElement));
       assert.equal(await p.evaluate(()=>copyCalls),0);
