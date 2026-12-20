@@ -1,0 +1,79 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(process.env.QF_WINDOWS_ROOT||path.join(__dirname,'..'));
+const origin='https://renderer-compatibility.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+
+test('an installed Windows client offers keyboard-accessible help when directory verification fails',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const mode of ['unavailable','rejected','verified-empty'])
+    await t.test(mode,async()=>{
+      const p=await browser.newPage({viewport:{width:420,height:480}});
+      p.setDefaultTimeout(1800);
+      const faults=[],external=[];
+      p.on('pageerror',e=>faults.push(e.message));
+      await p.addInitScript(mode=>{
+        const seen=window.calls={list:0,stop:0,view:0};
+        window.qfrProduct={
+          list:async()=>{
+            seen.list++;
+            if(mode==='verified-empty')return {state:'directory',more:false,devices:[]};
+            if(seen.list<3){
+              if(mode==='rejected')throw Error('fixture IPC unavailable');
+              return {state:'unavailable'};
+            }
+            return {state:'directory',more:false,devices:[{id:'DEMO-1',name:'演示电脑',platform:'Windows',slot:'demo',available:true,online:true,busy:false}]};
+          },
+          stop:async()=>{seen.stop++;return {state:'stopped'};},
+          view:async()=>{seen.view++;return {state:'unavailable'};},
+          onReset:()=>{},
+        };
+      },mode);
+      await p.route('**/*',async route=>{
+        const req=route.request(),u=new URL(req.url());
+        if(u.origin!==origin||req.method()!=='GET'){external.push(u.pathname);return route.abort();}
+        const f=path.resolve(root,'.'+u.pathname);
+        if(!f.startsWith(root+path.sep))return route.abort();
+        try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+        catch{return route.fulfill({status:404,body:''});}
+      });
+      try{
+        await p.goto(origin+'/product-desktop.html');
+        assert.deepEqual(faults,[],'missing or failed bridge registration must not crash the renderer');
+        const refresh=p.locator('#refresh'), address=p.locator('#bridge-help-url');
+        const status=p.locator('#status');
+        if(mode==='verified-empty'){
+          await status.getByText('暂无可查看的设备',{exact:true}).waitFor();
+          assert.equal(await address.isVisible(),false);
+        }else{
+          await status.getByText('暂时无法核验账号与设备',{exact:true}).waitFor();
+          assert.equal(await address.isVisible(),true,'an installed client with unverified directory needs a help route');
+          assert.equal(await address.inputValue(),'https://qfremote.top/help/#contact');
+          await p.keyboard.press('Tab');
+          assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
+          await p.keyboard.press('Tab');
+          assert.equal(await address.evaluate(el=>el===document.activeElement),true);
+          await p.keyboard.press('Control+a');
+          assert.equal(await address.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await address.inputValue());
+          await p.keyboard.press('Shift+Tab');
+          await p.keyboard.press('Enter');
+          await p.waitForFunction(()=>window.calls.list===2&&!document.querySelector('#refresh').disabled);
+          assert.equal(await address.isVisible(),true);
+          assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
+          if(process.env.QF_DIR_HELP_SHOT && mode==='unavailable')await p.screenshot({path:process.env.QF_DIR_HELP_SHOT});
+          await p.keyboard.press('Enter');
+          await p.getByRole('button',{name:/只读查看 演示电脑/}).waitFor();
+          assert.equal(await address.isVisible(),false,'successful verification must hide the outage help');
+        }
+        assert.equal(await p.locator('canvas').isVisible(),false);
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:mode==='verified-empty'?1:3,stop:0,view:0});
+        assert.deepEqual(faults,[]);
+        assert.deepEqual(external,[]);
+      }finally{await p.close();}
+    });
+});

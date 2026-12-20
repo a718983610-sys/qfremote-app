@@ -7,7 +7,7 @@
   const bridge=window.qfrProduct;
   let api=bridge && ['list','view','stop','onReset'].every(method=>typeof bridge[method]==='function')
     ? bridge : null;
-  const target=byId('view-target');
+  const target=byId('view-target'), help=byId('bridge-help');
   function showTarget(device=null) {
     if (!target) return;
     target.hidden=!device;
@@ -37,6 +37,7 @@
     epoch++;if(disposeTouch){disposeTouch();disposeTouch=null;}
     showScope();
     showTarget();
+    if (help) help.hidden=true;
     list.replaceChildren();
     list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -140,7 +141,6 @@
     reset();
     if (!api) {
       refresh.disabled=true;
-      const help=byId('bridge-help');
       if (help) help.hidden=false;
       return say('当前版本无法核验设备','只读服务未接入，本次没有连接设备。');
     }
@@ -154,6 +154,7 @@
     if (reason==='view') return say('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
     if (reason==='stop') return say('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
     if (reason==='next') return say('未能核验下一页设备','已清除旧设备列表。请刷新设备，从第一页重新核验。');
+    if (help) help.hidden=false;
     say('暂时无法核验账号与设备','没有打开远程画面。请在账号服务可用后刷新设备。');
   }
   function row(d,index,refreshLabel) {
