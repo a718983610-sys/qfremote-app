@@ -753,6 +753,7 @@ extension EnvironmentValues {
             if let checklist = AccountWebDestination.feedbackChecklistURL {
                 manualHelpAddress(checklist, copyTitle: "复制脱敏清单地址",
                                   disclosureTitle: "查看脱敏清单地址")
+                FeedbackLocalVersionNote()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

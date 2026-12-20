@@ -131,6 +131,7 @@ struct AccountPanel: View {
                 }
                 if let checklist = AccountWebDestination.feedbackChecklistURL {
                     manualAccountHelpRow(title: "反馈前脱敏清单", url: checklist)
+                    FeedbackLocalVersionNote()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,6 +189,15 @@ private struct OfficialSafari: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
+struct FeedbackLocalVersionNote: View {
+    var body: some View {
+        Text("需要记录版本时，去“设置 → 本机应用版本 → 查看本机安装版本”。只复制版本和构建号；查不到就记“未读取”，不要用官网发布版本替代。")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 struct LocalClientVersionPanel: View {

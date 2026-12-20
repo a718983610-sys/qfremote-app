@@ -19,6 +19,29 @@ class MobileFeedback(unittest.TestCase):
             self.assertIn('只记版本、时间和复现步骤', source)
             self.assertIn('遮住账号、设备编号和远程画面', source)
 
+    def test_android_feedback_explains_where_to_find_only_the_local_version(self):
+        notes = ANDROID.split("'帮助与反馈'", 1)[1].split("_openingHelp ? null : _openHelp", 1)[0]
+        self.assertIn('往下点“查看本机安装版本”', notes)
+        self.assertIn('只复制版本和构建号', notes)
+        self.assertIn('不要用官网发布版本替代', notes)
+        self.assertIn("child: const Text('查看本机安装版本'", ANDROID)
+        self.assertIn('onPressed: _readingInstalledVersion', ANDROID)
+
+    def test_iphone_and_ipad_feedback_name_the_real_settings_path(self):
+        navigation = (ROOT / 'AppleApp/Sources/RootNavigation.swift').read_text()
+        self.assertIn('case .settings: return "设置"', navigation)
+        self.assertIn('if section == .settings { LocalClientVersionPanel() }', navigation)
+        self.assertIn('Text("本机应用版本")', ACCOUNT)
+        self.assertIn('"查看本机安装版本"', ACCOUNT)
+        manual = ACCOUNT.split('private var manualAccountHelp: some View', 1)[1].split('private struct OfficialSafari', 1)[0]
+        remote = PANEL.split('private func officialHelp(', 1)[1].split('private func manualHelpAddress(', 1)[0]
+        for help_view in (manual, remote):
+            self.assertIn('FeedbackLocalVersionNote()', help_view)
+        note = ACCOUNT.split('struct FeedbackLocalVersionNote: View', 1)[1].split('struct LocalClientVersionPanel', 1)[0]
+        for part in ('设置 → 本机应用版本 → 查看本机安装版本', '只复制版本和构建号', '不要用官网发布版本替代'):
+            self.assertIn(part, note)
+        self.assertNotRegex(note, r'Link\(|Button\(|Bundle\.|UIPasteboard|URLSession')
+
     def test_apple_keeps_the_help_destination_separate_from_sending(self):
         self.assertTrue('destination == .feedback ? "只打开说明，不会提交反馈。" : ""' in ACCOUNT)
         self.assertIn('只打开说明，不会提交反馈或发送日志。',PANEL)

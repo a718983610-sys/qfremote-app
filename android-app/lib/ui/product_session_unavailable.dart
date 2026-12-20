@@ -273,6 +273,13 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     '官网反馈表单暂未开放，可先查看官方求助与反馈说明。只打开说明，不会提交问题或发送日志。先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。',
                     style: theme.textTheme.bodyMedium,
                   ),
+                  if (widget.product) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '需要记录版本时，往下点“查看本机安装版本”。只复制版本和构建号；查不到就记“未读取”，不要用官网发布版本替代。',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
                   TextButton(
                     style: TextButton.styleFrom(
                       minimumSize: const Size(48, 48),
