@@ -746,9 +746,14 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   onPressed: () {
                     final cancelled = _view;
                     _forgetView();
-                    _rowOutcome = waitingForFirstFrame && cancelled != null
-                        ? (device: cancelled.device, hint: '已取消查看，可再次选择此设备。')
-                        : null;
+                    _rowOutcome = cancelled == null
+                        ? null
+                        : (
+                            device: cancelled.device,
+                            hint: waitingForFirstFrame
+                                ? '已取消查看，可再次选择此设备。'
+                                : '本机画面已关闭，可再次选择此设备。',
+                          );
                     _status = waitingForFirstFrame
                         ? '已取消查看。可重新选择设备。'
                         : '画面已关闭';

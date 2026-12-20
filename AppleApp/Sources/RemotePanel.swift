@@ -475,8 +475,8 @@ extension EnvironmentValues {
         if case .directory = operation {
             directoryFeedback = error.map(ProductDirectoryFeedback.afterDirectoryFailure) ?? .timedOut
         }
-        viewRetrySuggested = operation != .directory
         message = error.map { operation.failureMessage(for: $0) } ?? operation.failureMessage
+        viewRetrySuggested = operation != .directory
     }
 
     private func killOperations() {
@@ -631,6 +631,10 @@ extension EnvironmentValues {
             guard scene == .active, UIAccessibility.isVoiceOverRunning,
                   let announcement = next.accessibilityAnnouncement else { return }
             UIAccessibility.post(notification: .announcement, argument: announcement)
+        }
+        .onChange(of: model.viewRetrySuggested) { retry in
+            guard retry, scene == .active, UIAccessibility.isVoiceOverRunning else { return }
+            UIAccessibility.post(notification: .announcement, argument: model.message)
         }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }

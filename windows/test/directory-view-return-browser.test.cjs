@@ -85,9 +85,11 @@ test('a Windows view returns keyboard users from removed input to manual retry',
       const expected=scenario==='focus-moved'?heading:refresh;
       assert.equal(await expected.evaluate(el=>el===document.activeElement),true,
         'manual retry focus lost, or unrelated focus was stolen');
+      assert.equal(await refresh.getAttribute('aria-describedby'), 'status detail');
       if(scenario==='focus-moved')await refresh.focus();
       await p.keyboard.press('Enter');
       await p.getByRole('button',{name:/只读查看 演示电脑/}).waitFor();
+      assert.equal(await refresh.getAttribute('aria-describedby'),null);
       assert.deepEqual(await p.evaluate(()=>window.calls),{list:2,view:1,stop,input:0});
     }finally{await p.close();}
   });

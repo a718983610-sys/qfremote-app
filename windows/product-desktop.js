@@ -83,6 +83,10 @@
     panel.dataset.kind=kind;
     status.textContent=title;detail.textContent=copy;
   }
+  function describeViewReturn(title,copy) {
+    say(title,copy);
+    refresh.setAttribute('aria-describedby','status detail');
+  }
   function syncPageJump() {
     if (pageJump) pageJump.hidden=next.hidden||next.disabled||list.childElementCount===0;
   }
@@ -247,8 +251,8 @@
       return say('网络已断开','没有显示远程画面。网络恢复后可手动刷新设备。');
     }
     waitingForNetwork=false;
-    if (reason==='view') return say('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
-    if (reason==='stop') return say('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
+    if (reason==='view') return describeViewReturn('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
+    if (reason==='stop') return describeViewReturn('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
     if (reason==='next') return say('未能核验下一页设备','已清除旧设备列表。请刷新设备，从第一页重新核验。');
     if (help) help.hidden=false;
     const retryLabel='重试核对设备';
@@ -399,7 +403,7 @@
     try {
       let packet=await (slot?api.view(slot):api.resume()), first=true;
       while (ticket===epoch) {
-        if (packet.state==='ended') return returnToDirectory(()=>{reset();say('本次查看已结束','需要继续时，请刷新设备。');});
+        if (packet.state==='ended') return returnToDirectory(()=>{reset();describeViewReturn('本次查看已结束','需要继续时，请刷新设备。');});
         if (packet.state==='renewing') {
           const focused=document.activeElement;
           const removedFocus=focused!==stop&&viewOwnsFocus(focused);
@@ -459,7 +463,7 @@
       if (epoch!==ticket) return;
       if (reply.state!=='stopped') {blocked('stop');returnFocus();return;}
       refresh.disabled=false;
-      say(canceling?'已取消查看':'已停止查看','不会自动重新连接。请刷新设备后再选择。');
+      describeViewReturn(canceling?'已取消查看':'已停止查看','不会自动重新连接。请刷新设备后再选择。');
       returnFocus();
     } catch (_) { if (epoch===ticket) {blocked('stop');returnFocus();} }
   }
@@ -542,7 +546,7 @@
        helpOwnsFocus(document.activeElement));
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
-    say('网络已恢复','请手动刷新设备。不会自动重新连接。');
+    describeViewReturn('网络已恢复','请手动刷新设备。不会自动重新连接。');
     if (claimFocus) refresh.focus();
   });
   load();

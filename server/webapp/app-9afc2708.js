@@ -470,7 +470,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
     !BanLock.active() && !QFHooks.isRestrictedEntry();
+  let viewReturnDescription = null;
   const message = (zh, en) => {
+    if (viewReturnDescription) {
+      const old = viewReturnDescription;
+      const remaining = (old.getAttribute('aria-describedby') || '').split(/\s+/)
+        .filter(id => id && id !== status.id).join(' ');
+      if (remaining) old.setAttribute('aria-describedby', remaining);
+      else old.removeAttribute('aria-describedby');
+      viewReturnDescription = null;
+    }
     status.textContent = words(zh, en);
     showOutageHelp(false);
   };
@@ -519,7 +528,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     window.removeEventListener('pageshow', restoreCachedDirectoryFocus);
     document.removeEventListener('visibilitychange', stopHiddenView);
   }
-  function closeView(zh,en,{clearDirectory=false,scrollToTarget=false}={}){
+  function closeView(zh,en,{clearDirectory=false,scrollToTarget=false,describeReturn=true}={}){
     if(active?.kind!=='view'&&!pending)return;
     const target = active?.trigger || pending?.trigger;
     const focused = document.activeElement;
@@ -528,9 +537,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if(alive()){
       if (clearDirectory) clearRows();
       setBusy(false);message(zh,en);
+      const returnControl = target?.isConnected ? target : refresh;
+      if (describeReturn && !returnControl.disabled) {
+        const previous = returnControl.getAttribute('aria-describedby');
+        returnControl.setAttribute('aria-describedby', previous ? previous + ' ' + status.id : status.id);
+        viewReturnDescription = returnControl;
+      }
       if(ownsFocus&&document.visibilityState==='visible'&&
           (document.activeElement===focused||document.activeElement===document.body)){
-        (target?.isConnected?target:refresh).focus({preventScroll:!scrollToTarget});
+        returnControl.focus({preventScroll:!scrollToTarget});
       }
     }
   }
@@ -568,7 +583,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       }
       const old=active;
       const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now(),trigger:old.trigger}:null;
-      closeView('画面已暂停。','The view is paused.');
+      closeView('画面已暂停。','The view is paused.',{describeReturn:false});
       if(recover){pending=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
       return;
     }
