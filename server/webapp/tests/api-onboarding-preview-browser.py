@@ -37,10 +37,13 @@ with sync_playwright() as pw:
         expect(page.get_by_text('3.0 API 桥接尚未开放',exact=True)).to_be_visible()
         actions=page.locator('#qfr-api-preview-actions')
         generate=actions.get_by_role('button',name='生成 API 密钥')
-        guide=actions.get_by_role('button',name='下载 API 说明书')
+        guide=actions.get_by_role('button',name='下载 API 说明书（预览）',exact=True)
         expect(generate).to_be_disabled(timeout=2000)
         expect(guide).to_be_enabled()
         expect(page.get_by_text('说明书不含密钥',exact=False)).to_be_visible()
+        expect(page.locator('#qfr-api-preview-status')).to_contain_text('不含账号或设备编号')
+        explain=page.get_by_role('link',name='区分预览说明与设备专属说明书',exact=True)
+        expect(explain).to_have_attribute('href','https://qfremote.top/help/#api-manual-preview')
         g,d=generate.bounding_box(),guide.bounding_box()
         assert abs(g['y']-d['y'])<=3 and d['x']>=g['x']+g['width']
         assert min(g['height'],d['height'])>=44
@@ -49,9 +52,9 @@ with sync_playwright() as pw:
         with page.expect_download() as pending:
             page.keyboard.press('Enter')
         download=pending.value
-        assert download.suggested_filename=='QFRemote-API说明书.md'
+        assert download.suggested_filename=='QFRemote-API预览说明书.md'
         manual=Path(download.path()).read_text()
-        assert '正式 AI 桥接尚未开放' in manual and '凭据设置' in manual and '不是可执行脚本' in manual
+        assert '不含账号标识和设备 ID' in manual and '正式 AI 桥接尚未开放' in manual and '凭据设置' in manual and '不是可执行脚本' in manual
         assert blocked==[],blocked
         guide.blur()
         page.locator('#view').screenshot(path=a.out/f'API页-{width}-{theme}-离线.png',animations='disabled')

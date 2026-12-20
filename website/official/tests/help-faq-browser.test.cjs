@@ -269,6 +269,18 @@ test('official help search and shortcuts',async t=>{
         if(scripts)assert.equal(await p.locator('#faq-search').inputValue(),'已付款 仍不可用');
       }finally{await p.close();}
     });
+    await each('API preview guidance is readable, specific and not an issuance form',async p=>{
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      await search.fill('API 预览说明书');
+      const result=p.locator('#faq-topic-results').getByRole('link',{name:'区分预览说明与设备专属说明书',exact:true});
+      assert.equal(await result.count(),1);
+      await result.press('Enter');
+      await p.waitForURL(entry+'#api-manual-preview');
+      const guide=p.locator('#api-manual-preview');
+      assert.match(await guide.innerText(),/不含账号标识、设备编号或密钥/);
+      assert.match(await guide.innerText(),/不等于设备专属说明书.*尚未开放/s);
+      assert.equal(await guide.locator('form,input,button,a[download]').count(),0);
+    });
     await each('login service failures are searchable separately from lost passwords',async p=>{
       await p.setViewportSize({width:320,height:690});
       const search=p.getByRole('searchbox',{name:'搜索常见问题'});
