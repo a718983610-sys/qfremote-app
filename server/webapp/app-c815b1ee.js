@@ -463,7 +463,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,pageJump,viewTarget,stopView,canvas,list,actions,outageAddress);
+  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,viewTarget,canvas,list,actions,outageAddress);
   else panel.append(status,pageJump,list,actions,outageAddress);
   view.replaceChildren(title, lead, panel);
 

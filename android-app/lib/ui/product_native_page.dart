@@ -705,6 +705,33 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             if (_status case final status?)
               Semantics(liveRegion: true, child: Text(status)),
             if (login != null && _front && _binding.sameLiveLogin(login)) ...[
+              if (_view != null || _park != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    onPressed: () {
+                      final cancelled = _view;
+                      _forgetView();
+                      _rowOutcome = cancelled == null
+                          ? null
+                          : (
+                              device: cancelled.device,
+                              hint: waitingForFirstFrame
+                                  ? '已取消查看，可再次选择此设备。'
+                                  : '本机画面已关闭，可再次选择此设备。',
+                            );
+                      _status = waitingForFirstFrame
+                          ? '已取消查看。可重新选择设备。'
+                          : '画面已关闭';
+                      _refresh();
+                    },
+                    child: Text(closeViewLabel),
+                  ),
+                ),
               if (currentTarget != null)
                 Semantics(
                   key: const ValueKey('qfr-current-view-target'),
@@ -749,26 +776,6 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                       fit: BoxFit.contain,
                     ),
                   ),
-              if (_view != null || _park != null)
-                TextButton(
-                  onPressed: () {
-                    final cancelled = _view;
-                    _forgetView();
-                    _rowOutcome = cancelled == null
-                        ? null
-                        : (
-                            device: cancelled.device,
-                            hint: waitingForFirstFrame
-                                ? '已取消查看，可再次选择此设备。'
-                                : '本机画面已关闭，可再次选择此设备。',
-                          );
-                    _status = waitingForFirstFrame
-                        ? '已取消查看。可重新选择设备。'
-                        : '画面已关闭';
-                    _refresh();
-                  },
-                  child: Text(closeViewLabel),
-                ),
               if (_devices.isEmpty)
                 Card(
                   child: Padding(

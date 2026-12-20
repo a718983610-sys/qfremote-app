@@ -14,7 +14,7 @@ test('after cancelling before the first frame, manual refresh is accessible with
   t.after(()=>browser.close());
   for(const [outcome,move] of [['unavailable',false],['error',false],['stopped',false],['stopped',true]])
     await t.test(outcome+'; focus moved='+move,async()=>{
-      const p=await browser.newPage({viewport:{width:320,height:720}});
+      const p=await browser.newPage({viewport:{width:320,height:480}});
       p.setDefaultTimeout(4500);
       await p.route('**/*',async route=>{
         const req=route.request(),u=new URL(req.url());
@@ -56,6 +56,12 @@ test('after cancelling before the first frame, manual refresh is accessible with
           return i.top>=n.bottom-.5 && document.documentElement.scrollWidth<=innerWidth;
         }));
         assert.equal(await stop.getAttribute('aria-describedby'),'view-target');
+        const compact=await stop.evaluate(el=>{
+          const a=el.parentElement.getBoundingClientRect(), b=el.getBoundingClientRect();
+          return a.width>=innerWidth*.75 && b.width>=a.width-1 && b.height>=44 &&
+            el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+        });
+        assert.equal(compact,true,'compact stop should occupy a reachable full action row');
         await p.keyboard.press('Escape');
         await p.getByText('正在取消查看',{exact:true}).waitFor();
         assert.equal(await selected.isVisible(),false);

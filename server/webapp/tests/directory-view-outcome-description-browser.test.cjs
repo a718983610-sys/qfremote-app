@@ -12,7 +12,7 @@ test('Web keyboard return names the outcome without starting another view',async
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   for(const outcome of ['cancel','unavailable'])await t.test(outcome,async()=>{
-    const p=await browser.newPage({viewport:{width:320,height:700}});
+    const p=await browser.newPage({viewport:{width:320,height:480}});
     p.setDefaultTimeout(3500);
     const calls=[];
     let release;
@@ -49,6 +49,13 @@ test('Web keyboard return names the outcome without starting another view',async
       assert.equal(await target.locator('.qf-target-id bdi').textContent(),longId);
       assert.equal(await target.locator('.qf-target-name bdi').textContent(),longName);
       assert.equal(await cancel.getAttribute('aria-describedby'),'qfProductViewTarget');
+      await cancel.scrollIntoViewIfNeeded();
+      const control=await cancel.boundingBox(), identity=await target.boundingBox();
+      assert.ok(control.y+control.height<=identity.y+1,'cancel must be before the long identity block');
+      assert.ok(control.height>=44);
+      assert.equal(await cancel.evaluate(el=>{
+        const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),true,'a small-screen overlay covers cancel');
       assert.ok(await target.evaluate(el=>{
         const n=el.querySelector('.qf-target-name').getBoundingClientRect();
         const i=el.querySelector('.qf-target-id').getBoundingClientRect();

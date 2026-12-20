@@ -546,30 +546,6 @@ extension EnvironmentValues {
                 }
             } else {
                 Text(model.message).font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
-                if scene == .active, let target = model.viewTarget {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("所选设备").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        Text(verbatim: target.label).font(.body.weight(.semibold))
-                        Text(verbatim: "设备编号：\(target.id)").font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    .lineLimit(nil)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                }
-                if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
-                    if let gate = model.control {
-                        NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
-                            .id(ObjectIdentifier(gate))
-                            .id(picture.binding.attempt)
-                    } else {
-                        NativeReadOnlyImage(picture:picture, presented:model.onSurface)
-                            .frame(minHeight:160).accessibilityLabel("远程电脑只读画面")
-                    }
-                }
                 if model.directoryFeedback == .checking {
                     ProgressView().accessibilityHidden(true)
                     Button(role: .cancel) { model.cancelDirectoryRefresh() } label: {
@@ -614,6 +590,30 @@ extension EnvironmentValues {
                     if scene == .active && model.devices.count >= 8 {
                         directoryRefreshButton(title: "重新核对上述设备")
                             .accessibilityHint("只刷新设备列表，不会开启查看。")
+                    }
+                }
+                if scene == .active, let target = model.viewTarget {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("所选设备").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(verbatim: target.label).font(.body.weight(.semibold))
+                        Text(verbatim: "设备编号：\(target.id)").font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    .lineLimit(nil)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
+                if scene == .active, let picture = model.picture, model.canPresent(picture.binding) {
+                    if let gate = model.control {
+                        NativeTouchSurface(picture:picture, presented:model.onSurface, gate:gate)
+                            .id(ObjectIdentifier(gate))
+                            .id(picture.binding.attempt)
+                    } else {
+                        NativeReadOnlyImage(picture:picture, presented:model.onSurface)
+                            .frame(minHeight:160).accessibilityLabel("远程电脑只读画面")
                     }
                 }
             }
