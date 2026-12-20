@@ -781,6 +781,7 @@ class QfTheme {
     final calmSurface = p.isDark ? QfDesignTokens.calmSurfaceDark : QfDesignTokens.calmSurfaceLight;
     final calmSoft = p.isDark ? QfDesignTokens.calmSoftDark : QfDesignTokens.calmSoftLight;
     return ThemeData(
+      fontFamilyFallback: const ['sans-serif'],
       extensions: [p],
       // 标准主题保持主文字黑白；已核验的目录主题取原始强调色，不用 fromSeed 推导。
       colorScheme: ColorScheme(
@@ -812,7 +813,7 @@ class QfTheme {
         titleMedium: TextStyle(
             fontSize: QfScale.fs16, height: 1.4, letterSpacing: 0, fontWeight: FontWeight.w600, color: onCard),
         titleLarge: TextStyle(
-            fontSize: QfScale.fs20, height: 1.35, letterSpacing: 0.15, fontFamily: 'serif', fontWeight: FontWeight.w600, color: onCard),
+            fontSize: QfScale.fs20, height: 1.35, letterSpacing: 0.15, fontFamily: 'sans-serif', fontWeight: FontWeight.w600, color: onCard),
         labelLarge: TextStyle(
             fontSize: QfScale.fs14, fontWeight: FontWeight.w600, color: onCard),
       ),
@@ -828,11 +829,11 @@ class QfTheme {
           disabledBackgroundColor: p.lineDefault,
           // 遗留①：视觉压到 40（实测 Flutter 3.47.8 默认 padded 会把盒高
           // 顶到 48，故改 shrinkWrap；命中区由外层 QfButtonTapTarget 补到 44）。
-          minimumSize: const Size(0, QfScale.buttonVisualHeight),
+          minimumSize: const Size(44, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: QfScale.sp4),
           textStyle: const TextStyle(
-              fontSize: QfScale.fs15, fontWeight: FontWeight.w600),
+              fontFamily: 'sans-serif', fontSize: QfScale.fs15, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(borderRadius: radiusMd),
         ),
       ),
@@ -850,11 +851,11 @@ class QfTheme {
           backgroundColor: standard ? calmSoft : null,
           // 遗留①：与 FilledButton 同口径——视觉 40＋shrinkWrap，
           // 命中区由外层 QfButtonTapTarget 补到 44。
-          minimumSize: const Size(0, QfScale.buttonVisualHeight),
+          minimumSize: const Size(44, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: QfScale.sp4),
           textStyle: const TextStyle(
-              fontSize: QfScale.fs15, fontWeight: FontWeight.w600),
+              fontFamily: 'sans-serif', fontSize: QfScale.fs15, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(borderRadius: radiusMd),
         ),
       ),
@@ -863,10 +864,10 @@ class QfTheme {
           foregroundColor: p.textSecondary,
           // 遗留①：TextButton 主题原无 minimumSize，实测视觉 48（padded
           // 地板）；补视觉 40＋shrinkWrap，与主／描边按钮同一口径。
-          minimumSize: const Size(0, QfScale.buttonVisualHeight),
+          minimumSize: const Size(44, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: const TextStyle(
-              fontSize: QfScale.fs15, fontWeight: FontWeight.w500),
+              fontFamily: 'sans-serif', fontSize: QfScale.fs15, fontWeight: FontWeight.w500),
           shape: RoundedRectangleBorder(borderRadius: radiusMd),
         ),
       ),

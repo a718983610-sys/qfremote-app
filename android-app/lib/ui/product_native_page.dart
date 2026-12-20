@@ -586,6 +586,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       label: '只读查看，${device.label}，$identifier',
       onTap: open,
       child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        tileColor: Theme.of(context).colorScheme.surface,
+        leading: const Icon(Icons.desktop_windows_outlined),
+        trailing: const Icon(Icons.chevron_right),
         title: Text(device.label),
         subtitle: Text(identifier),
         enabled: enabled,
@@ -716,7 +720,15 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     ),
                   ),
                 ),
-              for (final device in _devices) _directoryDeviceRow(device),
+              if (_devices.isNotEmpty) ...[
+                Text('我的设备', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                for (final device in _devices)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _directoryDeviceRow(device),
+                  ),
+              ],
               if (_view == null && _loadingPage)
                 Semantics(
                   liveRegion: true,
