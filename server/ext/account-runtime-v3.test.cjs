@@ -94,3 +94,28 @@ test('an external key store must confirm purge even without a native account map
   assert.deepEqual(seen,[subject,subject]);
   assert.equal(f.db.prepare('SELECT 1 FROM devices').get(),undefined);
 });
+test('password recheck signs a local locked reset only for the current owner and leaves cancellation pending',async t=>{
+  const {localRecovery}=require('../../windows/lock-v2/host-recovery.cjs');
+  const pair=require('node:crypto').generateKeyPairSync('ed25519');
+  const f=setup(t,{recoveryKey:pair.privateKey});
+  const {token}=await f.service.signIn(input);
+  const owner=f.service.session(token);
+  const other=await f.service.signIn({...input,account:'owner2'});
+  f.service.enroll(token,'local-proof');
+  await f.service.requestDeletion(token,'注销');
+  let localChanges=0;
+  const machine={deviceId:'home-pc',lockId:'local-lock',actualState:'LOCKED',desiredState:'LOCKED'};
+  const handler=localRecovery({machine,clock:()=>1800000000000,issuerKey:pair.publicKey,
+    identity:()=>({device:machine.deviceId,owner,interactiveSubject:owner,revision:1,fingerprint:'a'.repeat(64)}),
+    vault:{set(){localChanges++;}}});
+  const request=handler.begin();
+  await assert.rejects(f.service.authorizeRecovery(other.token,request,input.password));
+  await assert.rejects(f.service.authorizeRecovery(token,request,'wrong-password'));
+  await assert.rejects(f.service.authorizeRecovery(token,{...request,revision:2},input.password));
+  const approval=await f.service.authorizeRecovery(token,request,input.password);
+  assert.deepEqual(handler.reset(approval,'local-temporary'),{locked:true});
+  assert.throws(()=>handler.reset(approval,'reused-password'));
+  assert.equal(localChanges,1);
+  assert.equal(machine.actualState,'LOCKED');
+  assert.equal(f.db.prepare('SELECT due FROM cancellation').get().due,1800000000000+15*DAY);
+});

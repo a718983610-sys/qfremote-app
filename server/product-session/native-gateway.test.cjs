@@ -523,7 +523,8 @@ test('valid native identity and a lookalike Software transport do not open pixel
   assert.equal(f.media.state.issued,0);
 });
 
-test('isolated Android registration, issuer, key-bound directory, owner-only enrollment and fresh login',async t=>{
+for(const application of ['android','windows']){
+test('isolated '+application+' registration, issuer, key-bound directory, owner-only enrollment and fresh login',async t=>{
   const f=await fixture(t);
   const pair=f.mountAccounts();
   const keyPair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -533,16 +534,17 @@ test('isolated Android registration, issuer, key-bound directory, owner-only enr
   assert.equal(sha(canonical(marker.body)),pair.markerSha256);
   async function exchange(action,over={}){
     const n=nonce();
-    const proof=sign('sha256',Buffer.from(['qfr.android-login/1',action,n,proofKey,''].join('\n')),keyPair.privateKey);
+    const proof=sign('sha256',Buffer.from(['qfr.'+application+'-login/1',action,n,proofKey,''].join('\n')),keyPair.privateKey);
     const body=JSON.stringify({account:'example1',password:'synthetic-password',nonce:n,proofKey,
       proof:proof.toString('base64url'),...over});
-    return f.request({method:'POST',endpoint:root+action,body,
+    return f.request({method:'POST',endpoint:root+(application==='windows'?'windows/':'')+action,body,
       headers:{'content-type':'application/json','content-length':Buffer.byteLength(body)}}).promise;
   }
   assert.equal((await exchange('register',{device_id:'other'})).status,403);
   const first=await exchange('register');
   assert.equal(first.status,200);
   const token=first.body.ticket;
+  assert.equal(JSON.parse(Buffer.from(token.split('.')[0],'base64url')).application,application);
   const {account_id,login_id}=JSON.parse(Buffer.from(token.split('.')[0],'base64url'));
   const s={keyPair,m:{account_id,mapping_revision:1},l:{login_id}};
   const page=await f.go(s,{action:'directory'},{token});
@@ -556,3 +558,4 @@ test('isolated Android registration, issuer, key-bound directory, owner-only enr
   assert.equal(result.status,200);
   assert.deepEqual(result.body.devices.map(d=>d.id),['personal-pc']);
 });
+}

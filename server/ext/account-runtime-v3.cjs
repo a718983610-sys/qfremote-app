@@ -5,6 +5,7 @@ const {DatabaseSync}=require('node:sqlite');
 const {randomBytes,scrypt,timingSafeEqual,createHash}=require('node:crypto');
 const {promisify}=require('node:util');
 const {publicRegistrationIP,registrationExclusions}=require('../registration-ip.cjs');
+const {recoveryIssuer}=require('../product-session/host-recovery.cjs');
 const {createDeletionV3,DAY}=require('./account-deletion-v3.cjs');
 const random=()=>randomBytes(32).toString('hex');
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -14,7 +15,7 @@ const credentials=(password,salt)=>derive(password,salt,64,{N:32768,r:8,p:3,maxm
 const valid=s=>typeof s==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,63}$/.test(s)&&!Object.hasOwn(Object.prototype,s);
 
 function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
-  purgeExternal,verifyEnrollment,registerEntitlement,onError=()=>{}}){
+  purgeExternal,verifyEnrollment,registerEntitlement,recoveryKey,onError=()=>{}}){
   const excluded=registrationExclusions(serverIPs);
   const db=new DatabaseSync(file);
   db.exec(`
@@ -166,6 +167,30 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
       .get(device,session(token));
     check(row);return row;
   };
+  // Browser sessions alone never authorize a recovery. A fresh password
+  // check is not a login and must not cancel a pending account deletion.
+  async function authorizeRecovery(token,request,loginPassword){
+    const subject=session(token);
+    check(recoveryKey&&typeof loginPassword==='string'&&loginPassword.length>=8&&loginPassword.length<=256);
+    const row=db.prepare('SELECT salt,verifier FROM accounts WHERE subject=?').get(subject);
+    const issue=recoveryIssuer({
+      key:recoveryKey,clock,
+      async verifyFreshPassword(password){
+        const value=await credentials(password,row.salt);
+        try {
+          const current=db.prepare('SELECT verifier FROM accounts WHERE subject=?').get(session(token));
+          return {subject,method:'password',verified:session(token)===subject&&
+            timingSafeEqual(row.verifier,value)&&timingSafeEqual(current.verifier,value)};
+        }finally{value.fill(0);}
+      },
+      hostOwner(device){
+        check(session(token)===subject);
+        return db.prepare('SELECT subject AS owner,revision,fingerprint FROM devices WHERE device=? AND subject=?')
+          .get(device,subject);
+      }
+    });
+    return issue(request,loginPassword);
+  }
   function generate(token,device){
     const {revision}=owned(token,device);
     const secret='qfr_'+random(), id=random();
@@ -189,6 +214,6 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
   timer.unref();
   sweep();
   return Object.freeze({authenticate,signIn,isActive,session,userFor,logout,requestDeletion,sweep,
-    enroll,list,owned,inventory,generate,revoke,authorize,close(){clearInterval(timer);db.close();}});
+    enroll,list,owned,authorizeRecovery,inventory,generate,revoke,authorize,close(){clearInterval(timer);db.close();}});
 }
 module.exports={openAccountRuntime};

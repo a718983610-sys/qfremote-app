@@ -56,6 +56,11 @@ function createAccountHttp({runtime,origin,lea,allowExecution=false}){
       const token=matches[0].slice(cookie.length);
       const user=runtime.userFor(token);
       if(action==='logout'){runtime.logout(token);return reply(200,{ok:true},'');}
+      if(action==='recovery'){
+        check(Object.keys(data).sort().join(',')==='loginPassword,request');
+        const receipt=await runtime.authorizeRecovery(token,data.request,data.loginPassword);
+        return reply(200,{ok:true,receipt});
+      }
       if(action==='delete'){
         const receipt=await runtime.requestDeletion(token,data.confirmText);
         check(receipt.status==='pending');return reply(200,{ok:true,executeAfter:receipt.executeAfter});
