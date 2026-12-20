@@ -148,6 +148,38 @@ test('official help search and shortcuts',async t=>{
         assert.ok(await checklist.evaluate(el=>document.activeElement===el));
       }finally{await p.close();}
     });
+    await each('FAQ separates installer downloads from in-session file transfer',async p=>{
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const download=p.locator('#faq-topic-results').getByRole('link',{name:'安装包下载中断或校验不符',exact:true});
+      const transfer=p.locator('#files-guide');
+      for(const phrase of ['安装包下载失败','下载 中断','installer download']){
+        await search.fill(phrase);
+        await download.waitFor({state:'visible',timeout:1000});
+        assert.equal(await transfer.isVisible(),false,phrase);
+      }
+      await search.press('Enter');
+      assert.ok(await download.evaluate(el=>document.activeElement===el));
+      await p.keyboard.press('Enter');
+      await p.waitForURL(u=>u.pathname==='/download/'&&u.hash==='#download-recovery');
+      await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
+      await p.goto(entry);
+      await search.fill('文件传输');
+      assert.equal(await transfer.isVisible(),true);
+      assert.equal(await download.isVisible(),false);
+      await search.press('Enter');
+      assert.ok(await transfer.locator('summary').evaluate(el=>document.activeElement===el));
+    });
+    await t.test('script-free transfer FAQ can redirect a visitor looking for the client installer',async()=>{
+      const p=await browser.newPage({javaScriptEnabled:false,viewport:{width:320,height:650}});
+      try{
+        await p.goto(entry);
+        await p.locator('#files-guide summary').press('Enter');
+        const hint=p.locator('#files-guide').getByRole('link',{name:'查看客户端下载排查',exact:true});
+        await hint.press('Enter',{timeout:1000});
+        await p.waitForURL(u=>u.pathname==='/download/'&&u.hash==='#download-recovery');
+        await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
+      }finally{await p.close();}
+    });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});
