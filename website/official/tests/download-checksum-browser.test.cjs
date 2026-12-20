@@ -208,6 +208,30 @@ test('download checksum uses the actual public card',async t=>{
           await p.screenshot({path:process.env.EVIDENCE_DIR+'/checksum-manual-320.png'});
       }
     },{viewport:{width:320,height:560},colorScheme:'dark',reducedMotion:'reduce'});
+    for(const scripts of [true,false])await each('interrupted installers have an explicit safe return by platform; JS='+scripts,async p=>{
+      const traffic=[];
+      await p.route('**/*',r=>{
+        const u=new URL(r.request().url());
+        if(u.origin===new URL(entry).origin&&!u.pathname.startsWith('/dl/'))return r.continue();
+        traffic.push(u.pathname);
+        return r.abort();
+      });
+      for(const platform of ['Windows','Android']){
+        const id=platform.toLowerCase();
+        const retry=p.locator('#'+id).getByRole('link',{name:'下载中断或校验不符？',exact:true});
+        await retry.press('Enter');
+        await p.waitForURL(u=>u.hash==='#download-recovery');
+        await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
+        const guide=p.locator('#download-recovery');
+        assert.match(await guide.innerText(),/下载完成.*不要打开未下完的文件.*不要安装/s);
+        assert.equal(await guide.locator('a[href*="/dl/"],button,form').count(),0);
+        await guide.getByRole('link',{name:'返回 '+platform+' 正式下载区',exact:true}).press('Enter');
+        await p.waitForURL(u=>u.hash==='#'+id);
+        await p.waitForFunction(id=>document.activeElement.id===id,id);
+      }
+      assert.deepEqual(traffic,[]);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    },{javaScriptEnabled:scripts,viewport:{width:320,height:690}});
     await each('Windows verification explains where to start and returns to the exact checksum without scripts',async(p,a,b)=>{
       const guide=p.locator('details').filter({has:p.getByText('怎样校验 Windows 安装包？',{exact:true})});
       assert.match(await guide.textContent(),/文件资源管理器.*下载文件所在的文件夹.*地址栏.*powershell/);

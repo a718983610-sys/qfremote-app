@@ -242,6 +242,10 @@ test('official help search and shortcuts',async t=>{
       assert.equal(await search.inputValue(),'');
       await p.keyboard.press('Tab');
       assert.equal(await p.getByRole('link',{name:'返回 Android 安装指引'}).evaluate(el=>el===document.activeElement),true);
+      await p.keyboard.press('Tab');
+      const recovery=p.locator('#mobile').getByRole('link',{name:'安装包下载中断或校验不符',exact:true});
+      assert.ok(await recovery.evaluate(el=>el===document.activeElement));
+      assert.equal(await recovery.getAttribute('href'),'/download/#download-recovery');
       await nav.getByRole('link',{name:'Apple 安装与续签帮助',exact:true}).press('Enter');
       await p.waitForFunction(()=>document.activeElement.id==='apple-install-answer');
       assert.equal(new URL(p.url()).hash,'#apple-install-answer');
