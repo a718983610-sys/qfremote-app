@@ -66,6 +66,11 @@
       <button id="installed-version-check" type="button" aria-controls="installed-version-status">查看本机安装版本</button>
       <p id="installed-version-status" role="status"></p>
     </div>
+    <div class="directory-help installed-version-copy" id="installed-version-copy" hidden>
+      <label for="installed-version-select">选取本机安装版本</label>
+      <input id="installed-version-select" readonly aria-describedby="installed-version-copy-note" autocomplete="off">
+      <p id="installed-version-copy-note">只含本机安装版本，不含账号、设备编号或日志。</p>
+    </div>
   </main>
 </body>
 </html>

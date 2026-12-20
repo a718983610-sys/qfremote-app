@@ -11,13 +11,17 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Windows reads the local app version only on request, independently of the device directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['valid','format-invalid','bridge-missing','older-shell'])await t.test(mode,async()=>{
+  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:mode==='older-shell'?960:320,height:610}});
     p.setDefaultTimeout(1800);
+    const known=mode==='valid'||mode==='repeat-read';
     const external=[],faults=[];
     p.on('pageerror',e=>faults.push(e.message));
     await p.addInitScript(mode=>{
-      window.calls={list:0,version:0,view:0};
+      window.calls={list:0,version:0,view:0,writes:0};
+      Object.defineProperty(navigator,'clipboard',{value:{
+        writeText:async()=>{calls.writes++;},
+      }});
       if(mode==='bridge-missing')return;
       window.qfrProduct={
         list:async()=>{calls.list++;return {state:'unavailable'};},
@@ -27,7 +31,10 @@ test('Windows reads the local app version only on request, independently of the 
       };
       if(mode!=='older-shell')qfrProduct.installedVersion=async()=>{
         calls.version++;
-        return mode==='valid'?'3.8.1-preview.2':'未验证版本';
+        if(mode==='repeat-read'&&calls.version===2){
+          return new Promise(resolve=>{window.finishRead=()=>resolve(null);});
+        }
+        return mode==='valid'||mode==='repeat-read'?'3.8.1-preview.2':'未验证版本';
       };
     },mode);
     await p.route('**/*',async route=>{
@@ -43,14 +50,37 @@ test('Windows reads the local app version only on request, independently of the 
       await p.locator('#bridge-help').waitFor();
       const button=p.getByRole('button',{name:'查看本机安装版本'});
       const result=p.locator('#installed-version-status');
+      const selected=p.locator('#installed-version-select');
       await button.waitFor();
       assert.equal(await result.innerText(),'');
+      assert.equal(await selected.isVisible(),false);
       assert.equal(await p.evaluate(()=>calls.version),0);
       await button.press('Enter');
-      await result.getByText(mode==='valid'?'本机安装版本：3.8.1-preview.2。':'本机安装版本：未读取。',{exact:true}).waitFor();
+      await result.getByText(known?'本机安装版本：3.8.1-preview.2。':'本机安装版本：未读取。',{exact:true}).waitFor();
       assert.ok(await button.evaluate(el=>document.activeElement===el));
+      if(known){
+        await selected.waitFor();
+        await p.keyboard.press('Tab');
+        assert.ok(await selected.evaluate(el=>document.activeElement===el&&el.readOnly));
+        assert.equal(await selected.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),
+          'QFRemote Windows 本机安装版本：3.8.1-preview.2');
+        const label=p.getByText('只含本机安装版本，不含账号、设备编号或日志。',{exact:true});
+        assert.equal(await label.isVisible(),true);
+      }else{
+        assert.equal(await selected.isVisible(),false);
+      }
+      if(mode==='repeat-read'){
+        await button.press('Enter');
+        await result.getByText('正在读取本机安装版本…',{exact:true}).waitFor();
+        assert.equal(await selected.isVisible(),false);
+        assert.equal(await selected.inputValue(),'');
+        await p.evaluate(()=>window.finishRead());
+        await result.getByText('本机安装版本：未读取。',{exact:true}).waitFor();
+        assert.equal(await selected.isVisible(),false);
+      }
       assert.deepEqual(await p.evaluate(()=>calls),{
-        list:mode==='bridge-missing'?0:1,version:['valid','format-invalid'].includes(mode)?1:0,view:0
+        list:mode==='bridge-missing'?0:1,
+        version:mode==='repeat-read'?2:['valid','format-invalid'].includes(mode)?1:0,view:0,writes:0
       });
       assert.equal(await p.locator('canvas').isVisible(),false);
       assert.equal(await p.locator('#bridge-help').isVisible(),true);

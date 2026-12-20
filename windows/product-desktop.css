@@ -72,3 +72,9 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
   display:block; max-width:100%; margin-top:8px; white-space:normal; overflow-wrap:anywhere;
 }
 .directory-help [data-help-copy-status]:not(:empty) { margin-top:6px; }
+
+.installed-version-copy { margin:8px 0 0; }
+#installed-version-copy-note { margin-top:6px; }
+#installed-version-status.has-selectable-copy {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}

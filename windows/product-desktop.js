@@ -465,15 +465,25 @@
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   const installedCheck=byId('installed-version-check'), installedStatus=byId('installed-version-status');
+  const installedCopy=byId('installed-version-copy'), installedSelect=byId('installed-version-select');
+  installedSelect?.addEventListener('focus',()=>installedSelect.select());
+  const showInstalledCopy=version=>{
+    if (!installedCopy || !installedSelect) return;
+    installedSelect.value=version ? 'QFRemote Windows 本机安装版本：'+version : '';
+    installedCopy.hidden=!version;
+    installedStatus?.classList.toggle('has-selectable-copy',!!version);
+  };
   installedCheck?.addEventListener('click',async()=>{
     if (!installedStatus || installedCheck.getAttribute('aria-disabled')==='true') return;
     installedCheck.setAttribute('aria-disabled','true');
+    showInstalledCopy(null);
     installedStatus.textContent='正在读取本机安装版本…';
     let version=null;
     try { version=await bridge?.installedVersion?.(); }catch{}
     const known=typeof version==='string' && version===version.trim() &&
       /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[A-Za-z0-9.-]{1,36})?(?:\+[A-Za-z0-9.-]{1,36})?$/.test(version);
     installedStatus.textContent='本机安装版本：'+(known?version:'未读取')+'。';
+    showInstalledCopy(known?version:null);
     installedCheck.removeAttribute('aria-disabled');
   });
   if (!api) {blocked();return;}
