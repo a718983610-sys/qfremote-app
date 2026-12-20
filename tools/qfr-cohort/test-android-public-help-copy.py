@@ -11,9 +11,21 @@ class AndroidPublicHelpCopy(unittest.TestCase):
             ("_officialAccountRecoveryAddress", "复制账号恢复说明地址"),
             ("_officialEntitlementHelpAddress", "复制权益说明地址"),
             ("_officialAndroidReleaseAddress", "复制 Android 官网版本地址"),
+            ("_officialFeedbackChecklistAddress", "复制反馈脱敏清单地址"),
         ):
             with self.subTest(address=address):
                 self.assertIn(f"_publicCopyAction({address}, '{label}')", UI)
+
+    def test_feedback_checklist_is_selectable_and_closes_with_the_feedback_address(self):
+        self.assertIn("https://qfremote.top/help/#feedback-privacy-checklist", UI)
+        disclosure = UI.split("if (_manualHelpVisible) ...[", 1)[1].split("title: const Text('账号恢复说明')", 1)[0]
+        self.assertIn("SelectableText(_officialFeedbackChecklistAddress)", disclosure)
+        self.assertIn("_publicCopyReceipt(_officialFeedbackChecklistAddress)", disclosure)
+        self.assertNotIn("launchUrl", disclosure)
+        toggle = UI.split("void _toggleManualHelp()", 1)[1].split("Future<void> _copyHelpAddress()", 1)[0]
+        self.assertIn("_copyReceiptAddress == _officialHelpAddress ||", toggle)
+        self.assertIn("_copyReceiptAddress == _officialFeedbackChecklistAddress", toggle)
+        self.assertNotIn("_copyAttempt = null", toggle)
 
     def test_receipt_is_bound_to_the_explicit_static_address(self):
         self.assertIn("ClipboardData(text: address)", UI)

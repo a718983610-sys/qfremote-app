@@ -15,7 +15,8 @@ class AndroidHelpRetrySource(unittest.TestCase):
         self.assertIn("if (_manualHelpVisible) ...[", UI)
         toggle = UI.split("void _toggleManualHelp()", 1)[1].split("Future<void> _copyHelpAddress()", 1)[0]
         self.assertIn("_manualHelpRevision++;", toggle)
-        self.assertIn("!_manualHelpVisible && _copyReceiptAddress == _officialHelpAddress", toggle)
+        self.assertIn("if (!_manualHelpVisible &&", toggle)
+        self.assertIn("_copyReceiptAddress == _officialHelpAddress", toggle)
         self.assertIn("_copyReceiptAddress = null;", toggle)
         self.assertIn("_copyHelpStatus = null;", toggle)
         self.assertNotRegex(toggle, r"_copyAttempt\s*=|Clipboard|MethodChannel")

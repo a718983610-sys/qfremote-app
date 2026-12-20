@@ -19,6 +19,8 @@ class ProductSessionUnavailable extends StatefulWidget {
 
 class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   static const _officialHelpAddress = "https://qfremote.top/help/#contact";
+  static const _officialFeedbackChecklistAddress =
+      'https://qfremote.top/help/#feedback-privacy-checklist';
   static const _officialAccountRecoveryAddress =
       "https://qfremote.top/help/#account-recovery";
   static const _officialClosureAddress =
@@ -52,7 +54,9 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     setState(() {
       _manualHelpRevision++;
       _manualHelpVisible = !_manualHelpVisible;
-      if (!_manualHelpVisible && _copyReceiptAddress == _officialHelpAddress) {
+      if (!_manualHelpVisible &&
+          (_copyReceiptAddress == _officialHelpAddress ||
+              _copyReceiptAddress == _officialFeedbackChecklistAddress)) {
         _copyReceiptAddress = null;
         _copyHelpStatus = null;
       }
@@ -309,6 +313,13 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       child: const Text('复制帮助地址'),
                     ),
                     ..._publicCopyReceipt(_officialHelpAddress),
+                    if (widget.product) ...[
+                      const SizedBox(height: 12),
+                      const Text('官网反馈脱敏清单地址'),
+                      const SelectableText(_officialFeedbackChecklistAddress),
+                      _publicCopyAction(_officialFeedbackChecklistAddress, '复制反馈脱敏清单地址'),
+                      ..._publicCopyReceipt(_officialFeedbackChecklistAddress),
+                    ],
                   ],
                   if (widget.product) ...[
                     const SizedBox(height: 12),

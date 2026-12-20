@@ -591,6 +591,30 @@ void main() {
     expect(find.text('已复制帮助地址。'), findsNothing);
     expect(launches, 2);
     expect(writes, hasLength(1));
+    const checklist = 'https://qfremote.top/help/#feedback-privacy-checklist';
+    expect(find.byWidgetPredicate(
+      (widget) => widget is SelectableText && widget.data == checklist,
+    ), findsOneWidget);
+    final copyChecklist = find.text('复制反馈脱敏清单地址');
+    await tester.ensureVisible(copyChecklist);
+    await tester.tap(copyChecklist);
+    await tester.pumpAndSettle();
+    expect(writes, [
+      <String, dynamic>{'text': url},
+      <String, dynamic>{'text': checklist},
+    ]);
+    expect(find.text('已复制官方地址。'), findsOneWidget);
+    await tester.ensureVisible(close);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.text(checklist), findsNothing);
+    await tester.ensureVisible(reveal);
+    await tester.tap(reveal);
+    await tester.pumpAndSettle();
+    expect(find.text(checklist), findsOneWidget);
+    expect(find.text('已复制官方地址。'), findsNothing);
+    expect(launches, 2);
+    expect(writes, hasLength(2));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
