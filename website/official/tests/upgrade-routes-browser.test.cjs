@@ -11,7 +11,7 @@ test('ordinary visitors can find the right update path for all four platforms',a
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   for(const [width,javaScriptEnabled] of [[390,true],[1280,true],[390,false]])await t.test(width+' JS='+javaScriptEnabled,async()=>{
-    const p=await browser.newPage({viewport:{width,height:820},javaScriptEnabled,reducedMotion:'reduce'});
+    const p=await browser.newPage({viewport:{width,height:820},javaScriptEnabled,colorScheme:width<640?'dark':'light',reducedMotion:'reduce'});
     p.setDefaultTimeout(2800);
     const external=[];
     await p.route('**/*',async route=>{
@@ -138,7 +138,7 @@ test('ordinary visitors can find the right update path for all four platforms',a
         ['Windows','windows'],['Android','android'],['iPhone 与 iPad','apple'],['网页','web'],
       ];
       assert.equal(await choices.getByRole('link').count(),4);
-      for(const [label,platform] of jumpTargets){
+      for(const [i,[label,platform]] of jumpTargets.entries()){
         await p.goto(origin+'/download/#before-uninstall');
         assert.equal(await p.evaluate(()=>document.activeElement.id),'before-uninstall');
         const link=choices.getByRole('link',{name:label,exact:true});
@@ -183,16 +183,28 @@ test('ordinary visitors can find the right update path for all four platforms',a
         assert.equal(await back.count(),1);
         assert.ok(await back.evaluate(el=>el===document.activeElement));
         assert.ok((await back.boundingBox()).height>=44);
+        const entry=choices.getByRole('link',{name:label,exact:true});
+        const resumeId='removal-choice-'+platform;
+        assert.equal(await back.getAttribute('href'),'#'+resumeId,'return should target the same platform shortcut, not the index');
         await p.keyboard.press('Enter');
-        await p.waitForURL(origin+'/download/#removal-platforms');
-        assert.ok(await choices.evaluate(el=>el===document.activeElement));
-        await p.keyboard.press('Tab');
-        assert.ok(await choices.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
+        await p.waitForURL(origin+'/download/#'+resumeId);
+        assert.equal(await entry.getAttribute('id'),resumeId);
+        await p.waitForFunction(id=>{
+          const el=document.getElementById(id), r=el.getBoundingClientRect();
+          return el===document.activeElement && r.top>=Math.max(0,document.querySelector('.site-head').getBoundingClientRect().bottom)+2 && r.bottom<=innerHeight;
+        },resumeId);
+        assert.equal(await entry.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+        if(process.env.QFR_RESUME_SHOT && width===390 && !javaScriptEnabled && platform==='apple')
+          await p.screenshot({path:process.env.QFR_RESUME_SHOT});
+        if(i+1<jumpTargets.length){
+          await p.keyboard.press('Tab');
+          assert.ok(await choices.getByRole('link',{name:jumpTargets[i+1][0],exact:true}).evaluate(el=>el===document.activeElement));
+        }
       }
       const upgradeIndex=guide.getByRole('navigation',{name:'按平台查看更新与排查'});
       assert.equal(await upgradeIndex.count(),1);
       assert.equal(await upgradeIndex.getByRole('link').count(),4);
-      for(const [label,platform] of jumpTargets){
+      for(const [i,[label,platform]] of jumpTargets.entries()){
         await p.goto(origin+'/download/#upgrade-platforms');
         const jump=upgradeIndex.getByRole('link',{name:label,exact:true});
         assert.ok((await jump.boundingBox()).height>=44);
@@ -207,11 +219,21 @@ test('ordinary visitors can find the right update path for all four platforms',a
         }
         const back=card.getByRole('link',{name:'返回更新排查平台目录',exact:true});
         assert.ok(await back.evaluate(el=>el===document.activeElement));
+        const entry=upgradeIndex.getByRole('link',{name:label,exact:true});
+        const resumeId='upgrade-choice-'+platform;
+        assert.equal(await back.getAttribute('href'),'#'+resumeId,'return should target the same platform shortcut, not the index');
         await p.keyboard.press('Enter');
-        await p.waitForURL(origin+'/download/#upgrade-platforms');
-        assert.ok(await upgradeIndex.evaluate(el=>el===document.activeElement));
-        await p.keyboard.press('Tab');
-        assert.ok(await upgradeIndex.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
+        await p.waitForURL(origin+'/download/#'+resumeId);
+        assert.equal(await entry.getAttribute('id'),resumeId);
+        await p.waitForFunction(id=>{
+          const el=document.getElementById(id), r=el.getBoundingClientRect();
+          return el===document.activeElement && r.top>=Math.max(0,document.querySelector('.site-head').getBoundingClientRect().bottom)+2 && r.bottom<=innerHeight;
+        },resumeId);
+        assert.equal(await entry.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+        if(i+1<jumpTargets.length){
+          await p.keyboard.press('Tab');
+          assert.ok(await upgradeIndex.getByRole('link',{name:jumpTargets[i+1][0],exact:true}).evaluate(el=>el===document.activeElement));
+        }
       }
       const permission=removal.getByRole('link',{name:'查看停止查看、卸载与撤销授权的区别',exact:true});
       assert.equal(await permission.count(),1);

@@ -11,3 +11,12 @@
 
 #upgrade .upgrade-links { display:flex; flex-wrap:wrap; gap:0 16px; }
 #upgrade .upgrade-links .link { max-inline-size:100%; overflow-wrap:anywhere; }
+
+/* Returning from a card resumes at its own shortcut, below the sticky header. */
+:is(#upgrade-platforms,#removal-platforms) a[id] {
+  scroll-margin-block-start: calc(var(--header) + 20px);
+}
+:is(#upgrade-platforms,#removal-platforms) a[id]:target:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
