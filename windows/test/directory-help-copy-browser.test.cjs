@@ -16,9 +16,10 @@ const expectations={
 test('public Windows help addresses can be copied explicitly or selected when clipboard denies',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [mode,receipt] of [['support','reject'],['setup','success'],['release','pending-reset'],['support','reject-moved']])await t.test(mode+' '+receipt,async()=>{
+  for(const [mode,receipt] of [['support','reject'],['setup','success'],['release','pending-reset'],['support','reject-moved'],['release','slow-success'],['support','slow-reject']])await t.test(mode+' '+receipt,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='support'?320:960,height:600}});
     page.setDefaultTimeout(1800);
+    if(receipt.startsWith('slow-')||receipt==='pending-reset')await page.clock.install();
     const external=[],faults=[];
     page.on('pageerror',e=>faults.push(e.message));
     await page.addInitScript(({mode,receipt})=>{
@@ -27,7 +28,8 @@ test('public Windows help addresses can be copied explicitly or selected when cl
         calls.writes.push(text);
         if(receipt==='reject')throw Error('Clipboard unavailable');
         if(receipt==='reject-moved')return await new Promise((_,reject)=>{window.settleClipboard=()=>reject(Error('Denied'));});
-        if(receipt==='pending-reset')return await new Promise(resolve=>{window.settleClipboard=resolve;});
+        if(receipt==='pending-reset'||receipt==='slow-success')return await new Promise(resolve=>{window.settleClipboard=resolve;});
+        if(receipt==='slow-reject')return await new Promise((_,reject)=>{window.settleClipboard=()=>reject(Error('Late denial'));});
       }}});
       const rows=[{name:'演示电脑',id:'DEMO-1',slot:'one',available:true,online:true,busy:false,platform:'Windows'}];
       window.qfrProduct={
@@ -65,10 +67,25 @@ test('public Windows help addresses can be copied explicitly or selected when cl
         assert.deepEqual(await page.evaluate(()=>calls.writes),[url]);
         await refresh.press('Enter');
         await page.waitForFunction(()=>calls.list===2&&!document.getElementById('refresh').disabled);
+        await page.clock.fastForward(5200);
         await page.evaluate(()=>window.settleClipboard());
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(r)));
         assert.equal(await status.innerText(),'');
         assert.equal(await copy.getAttribute('aria-disabled'),null);
+      }else if(receipt.startsWith('slow-')){
+        await status.getByText(/正在复制/).waitFor();
+        await page.clock.fastForward(5200);
+        await status.getByText('仍未收到剪贴板确认，可手动复制上方地址。不会自动重试。',{exact:true}).waitFor();
+        assert.equal(await copy.getAttribute('aria-disabled'),'true');
+        assert.ok(await copy.evaluate(el=>document.activeElement===el));
+        await page.keyboard.press('Enter');
+        assert.deepEqual(await page.evaluate(()=>calls.writes),[url]);
+        if(receipt==='slow-reject')await refresh.focus();
+        await page.evaluate(()=>window.settleClipboard());
+        await status.getByText(receipt==='slow-success'?'已复制官方地址。':'未能复制，可手动复制上方地址。',{exact:true}).waitFor();
+        assert.equal(await copy.getAttribute('aria-disabled'),null);
+        const target=receipt==='slow-reject'?refresh:copy;
+        assert.ok(await target.evaluate(el=>document.activeElement===el));
       }else if(receipt==='success'){
         await status.getByText('已复制官方地址。',{exact:true}).waitFor();
         assert.ok(await copy.evaluate(el=>document.activeElement===el));

@@ -17,9 +17,11 @@
     const copy=container.querySelector('[data-help-copy]');
     const receipt=container.querySelector('[data-help-copy-status]');
     if (!input || !copy || !receipt) return ()=>{};
-    let pending=null;
+    let pending=null, waitingNotice=null;
     const resetCopy=()=>{
       pending=null;
+      if (waitingNotice!==null) clearTimeout(waitingNotice);
+      waitingNotice=null;
       copy.removeAttribute('aria-disabled');
       receipt.textContent='';
     };
@@ -29,6 +31,12 @@
       pending=attempt;
       copy.setAttribute('aria-disabled','true');
       receipt.textContent='正在复制，也可手动复制上方地址。';
+      waitingNotice=setTimeout(()=>{
+        waitingNotice=null;
+        if (pending===attempt && !container.hidden) {
+          receipt.textContent='仍未收到剪贴板确认，可手动复制上方地址。不会自动重试。';
+        }
+      },5000);
       let confirmed=false;
       try {
         // Only the static public address is written, never remote or account data.
