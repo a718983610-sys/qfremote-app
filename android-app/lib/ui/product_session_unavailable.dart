@@ -395,7 +395,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       childrenPadding: const EdgeInsets.only(bottom: 12),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('候选版不能发起或撤回注销。可复制下方地址查看说明，不会启动冷静期。'),
+                        const Text('候选版不能发起或撤回注销。说明不是受理回执，不会启动冷静期；15 天只是计划。可复制下方官网地址。'),
                         const SelectableText(_officialClosureAddress),
                         _publicCopyAction(_officialClosureAddress, '复制账户注销说明地址'),
                         ..._publicCopyReceipt(_officialClosureAddress),

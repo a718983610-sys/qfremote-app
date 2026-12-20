@@ -9151,7 +9151,7 @@ Views.profile = async function (view, param, seq) {
     'feedback': () => { feedbackEntryFocusPending = true; navigate('feedback'); },
     'logout': () => doLogout(),
     'delete-account': () => QF_VIEW_ON
-      ? showModal('注销账户', '<p>自助注销账户尚未接入此候选版。本页不会提交注销申请或启动 15 天冷静期。不要在聊天或工单里发送密码。</p><p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#account-closure" target="_blank" rel="noopener noreferrer">查看账户注销说明</a></p>', [{ label: '知道了', primary: true }])
+      ? showModal('注销账户', '<p>自助注销账户尚未接入此候选版。说明不是受理回执；15 天冷静期只是计划，当前不生效。这里不会提交或撤回申请，不要在聊天或工单里发送密码。</p><p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#account-closure" target="_blank" rel="noopener noreferrer">查看账户注销说明</a></p>', [{ label: '知道了', primary: true }])
       : showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
   };
   $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });

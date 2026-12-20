@@ -52,6 +52,9 @@ test('Windows public help can reach each topic without traversing unrelated copy
         await jump.press('Enter');
         await p.waitForURL(url=>url.hash==='#'+id+'-note');
         assert.equal(await p.evaluate(()=>document.activeElement.id),id+'-note');
+        if(id==='account-closure'){
+          assert.match(await section.locator('#account-closure-note').innerText(),/说明不是受理回执.*15 天.*不生效/);
+        }
         await p.keyboard.press('Tab');
         const input=section.locator('#'+id+'-url');
         assert.ok(await input.evaluate(el=>el===document.activeElement&&el.readOnly));
