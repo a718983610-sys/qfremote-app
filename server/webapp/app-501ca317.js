@@ -678,7 +678,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const description = [pill.id];
       if (QF_VIEW_ON && (!d.online || d.busy)) {
         const hint = node('small', 'qf-device-presence-hint', !d.online
-          ? words('设备在线后，刷新目录即可重新核对。', 'When the device is back online, refresh the directory to check again.')
+          ? (after === null
+              ? words('设备在线后，点“刷新目录”重新核对。', 'When the device is back online, select Refresh directory to check again.')
+              : words('设备在线后，点“返回第一页”，再找到这台设备。', 'When the device is back online, select Back to first page, then find this device again.'))
           : words('查看前会重新核对是否可用。', 'Availability is checked again before opening a view.'));
         hint.id = pill.id + '-hint';
         text.append(hint);
