@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..'), origin='https://eligibility-guide.invalid';
+const root=path.resolve(process.env.QFR_WEB_ROOT || path.join(__dirname,'..')), origin='https://eligibility-guide.invalid';
 const scheme={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 test('ordinary Web visitors are not directed to buy again when eligibility is unconfirmed',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox']});
@@ -34,16 +34,19 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
     try{
       await p.goto(origin+'/');
       await p.getByRole('heading',{name:title,exact:true}).waitFor();
-      const guide=p.getByRole('link',{name:'查看权益与到期说明',exact:true});
-      assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/help/#expiry-next-steps');
+      const pending=code==='PENDING';
+      const anchor=pending?'entitlement-unconfirmed':'expiry-next-steps';
+      const guide=p.getByRole('link',{name:pending?'查看权益待确认与原订单核对说明':'查看权益与到期说明',exact:true});
+      assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/help/#'+anchor);
       assert.equal(await guide.getAttribute('target'),'_blank');
+      assert.match(await guide.getAttribute('rel'),/noopener noreferrer/);
       const manual=p.locator('#gt-public-help');
       assert.equal(await manual.count(),1,'public help must remain reachable without a popup');
       const summary=manual.locator('summary');
       assert.ok((await summary.boundingBox()).height>=44);
       await summary.press('Enter');
       await p.keyboard.press('Tab');
-      const field=manual.getByRole('textbox',{name:'官方权益与到期说明地址'});
+      const field=manual.getByRole('textbox',{name:pending?'官方权益待确认与原订单核对说明地址':'官方权益与到期说明地址'});
       assert.equal(await field.inputValue(),await guide.getAttribute('href'));
       assert.ok(await field.evaluate(el=>el.readOnly&&el===document.activeElement&&el.selectionStart===0&&el.selectionEnd===el.value.length));
       if(code==='G4'){

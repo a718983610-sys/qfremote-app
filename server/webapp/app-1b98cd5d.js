@@ -2178,17 +2178,21 @@ Views.gate = function (root, extra) {
   if (S.auth === 'in' && me.activeBan) { BanLock.enter(publicAccountLimit(me)); return; }
   const code = S.auth !== 'in' ? 'SIGNED_OUT' : restrictedEntry(me) || 'PENDING';
   const conf = gateDescription(code, me);
-  const eligibilityHelp = 'https://qfremote.top/help/#expiry-next-steps';
+  const pendingEligibility = code === 'PENDING';
+  const eligibilityHelp = pendingEligibility
+    ? 'https://qfremote.top/help/#entitlement-unconfirmed'
+    : 'https://qfremote.top/help/#expiry-next-steps';
+  const eligibilityHelpTitle = pendingEligibility ? '权益待确认与原订单核对说明' : '权益与到期说明';
   const canActivate = ['G1', 'G2', 'G4'].includes(code);
   const canBuy = canActivate || code === 'NO_KEY' || code === 'G5';
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1 data-restricted="${code}" data-restricted-generation="${Number(S.sessGen) || 0}">${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
     <div class="note blue" role="status" id="gt-info">${esc(conf.b)}</div>
-    <p><a class="txtlink" href="${eligibilityHelp}" target="_blank" rel="noopener noreferrer">查看权益与到期说明</a></p>
+    <p><a class="txtlink" href="${eligibilityHelp}" target="_blank" rel="noopener noreferrer">查看${eligibilityHelpTitle}</a></p>
     <details id="gt-public-help">
       <summary class="txtlink">手动查看权益说明地址</summary>
       <div class="field">
-        <label for="gt-public-help-url">官方权益与到期说明地址</label>
+        <label for="gt-public-help-url">官方${eligibilityHelpTitle}地址</label>
         <input id="gt-public-help-url" type="text" value="${eligibilityHelp}" readonly autocomplete="off" aria-describedby="gt-public-help-note">
         <p class="hint" id="gt-public-help-note">新标签页打不开时，可选取并复制地址。这只提供说明，不会重新核验、购买或续费。</p>
       </div>
