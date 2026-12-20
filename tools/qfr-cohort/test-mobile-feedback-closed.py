@@ -31,6 +31,15 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn("child: const Text('查看本机安装版本'", ANDROID)
         self.assertIn('onPressed: _readingInstalledVersion', ANDROID)
 
+    def test_official_checklist_explains_android_shortcut_without_claiming_release(self):
+        website = (ROOT / 'website/official/help/index.html').read_text()
+        row = website.split('<dt>Android</dt><dd>', 1)[1].split('</dd>', 1)[0]
+        self.assertIn('3.0 预览', row)
+        self.assertIn('跳到本机版本按钮', row)
+        self.assertIn('再点「查看本机安装版本」', row)
+        self.assertIn('未读取', row)
+        self.assertIn("child: const Text('跳到本机版本按钮')", ANDROID)
+
     def test_iphone_and_ipad_feedback_name_the_real_settings_path(self):
         navigation = (ROOT / 'AppleApp/Sources/RootNavigation.swift').read_text()
         self.assertIn('case .settings: return "设置"', navigation)
