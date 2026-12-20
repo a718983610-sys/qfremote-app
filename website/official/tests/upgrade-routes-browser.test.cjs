@@ -127,6 +127,30 @@ test('ordinary visitors can find the right update path for all four platforms',a
         await p.keyboard.press('Tab');
         assert.ok(await choices.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
       }
+      const upgradeIndex=guide.getByRole('navigation',{name:'按平台查看更新与排查'});
+      assert.equal(await upgradeIndex.count(),1);
+      assert.equal(await upgradeIndex.getByRole('link').count(),4);
+      for(const [label,platform] of jumpTargets){
+        await p.goto(origin+'/download/#upgrade-platforms');
+        const jump=upgradeIndex.getByRole('link',{name:label,exact:true});
+        assert.ok((await jump.boundingBox()).height>=44);
+        await jump.press('Enter');
+        const id='upgrade-'+platform;
+        await p.waitForURL(origin+'/download/#'+id);
+        assert.equal(await p.evaluate(()=>document.activeElement.id),id);
+        const card=guide.locator('#'+id);
+        for(const link of await card.getByRole('link').all()){
+          await p.keyboard.press('Tab');
+          assert.ok(await link.evaluate(el=>el===document.activeElement));
+        }
+        const back=card.getByRole('link',{name:'返回更新排查平台目录',exact:true});
+        assert.ok(await back.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Enter');
+        await p.waitForURL(origin+'/download/#upgrade-platforms');
+        assert.ok(await upgradeIndex.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Tab');
+        assert.ok(await upgradeIndex.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
+      }
       assert.equal(await removal.locator('form,a[href*="/dl/"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
