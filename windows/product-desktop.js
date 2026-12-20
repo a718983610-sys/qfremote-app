@@ -80,7 +80,23 @@
     };
     add('键盘','key',()=>{if(available('key'))input.focus();});
     if(actions.includes('key'))ctr.append(input);
-    add('发送文字','key',async()=>{const text=input.value;if(!text)return;const r=await run('key',{text});if(r?.state==='applied'&&input.value===text)input.value='';});
+    let sendingDraft=false,draftRevision=0;
+    input.addEventListener('input',()=>{draftRevision++;},opts);
+    add('发送文字','key',async()=>{
+      if(sendingDraft||!available('key')||!input.value)return;
+      const text=input.value,revision=draftRevision,button=buttons.get('发送文字').button;
+      sendingDraft=true;
+      // Keep the keyboard on Send while the host receipt is pending.
+      button.setAttribute('aria-disabled','true');
+      feedback.textContent='正在等待宿主确认…';
+      try {
+        const r=await run('key',{text});
+        if(r?.state==='applied'&&draftRevision===revision&&input.value===text)input.value='';
+      } finally {
+        sendingDraft=false;
+        button.removeAttribute('aria-disabled');
+      }
+    });
     add('复制电脑文本','copy',()=>run('copy'));add('粘贴到电脑','paste',()=>run('paste'));
     ctr.append(feedback);canvas.after(ctr);mountedControls=ctr;
     if(actions.includes('key'))canvas.tabIndex=0;
