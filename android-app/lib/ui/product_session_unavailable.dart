@@ -36,8 +36,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   Timer? _openWaitTimer;
   bool _openTimedOut = false;
   bool _helpFailed = false;
-  // Once revealed, keep the local fallback visible while browser retries run.
   bool _manualHelpVisible = false;
+  int _manualHelpRevision = 0;
   bool _showReleaseGuide = false;
   bool _readingInstalledVersion = false;
   bool _hasInstalledVersion = false;
@@ -46,6 +46,17 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   Timer? _copyWaitTimer;
   String? _copyHelpStatus;
   String? _copyReceiptAddress;
+
+  void _toggleManualHelp() {
+    setState(() {
+      _manualHelpRevision++;
+      _manualHelpVisible = !_manualHelpVisible;
+      if (!_manualHelpVisible && _copyReceiptAddress == _officialHelpAddress) {
+        _copyReceiptAddress = null;
+        _copyHelpStatus = null;
+      }
+    });
+  }
 
   Future<void> _copyHelpAddress() async {
     if (!_manualHelpVisible || _copyAttempt != null) return;
@@ -109,6 +120,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
 
   Future<void> _openHelp() async {
     if (_openingHelp) return;
+    final disclosureRevision = _manualHelpRevision;
     setState(() {
       _openingHelp = true;
       _openTimedOut = false;
@@ -124,7 +136,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       setState(() {
         _helpFailed = true;
         _openTimedOut = true;
-        _manualHelpVisible = true;
+        if (_manualHelpRevision == disclosureRevision) _manualHelpVisible = true;
       });
     });
     _openWaitTimer = timer;
@@ -143,7 +155,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
           _openingHelp = false;
           if (!timedOut) {
             _helpFailed = !opened;
-            if (!opened) _manualHelpVisible = true;
+            if (!opened && _manualHelpRevision == disclosureRevision) _manualHelpVisible = true;
           }
         });
       }
@@ -264,24 +276,23 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       child: Text(
                         _openTimedOut
                             ? (_openingHelp
-                                ? '未收到浏览器打开确认。可先使用下方地址；不会自动重复打开。'
-                                : '未收到浏览器打开确认。可使用下方地址，或确认未打开后重试。')
+                                ? '未收到浏览器打开确认。可使用手动帮助地址；不会自动重复打开。'
+                                : '未收到浏览器打开确认。可使用手动帮助地址，或确认未打开后重试。')
                             : (_openingHelp
                                 ? '正在打开浏览器…'
-                                : '无法打开浏览器。可手动打开 qfremote.top 帮助中心：复制下方地址，或再试一次。'),
+                                : '无法打开浏览器。可手动打开 qfremote.top 帮助中心：展开手动帮助地址，或再试一次。'),
                         style: theme.textTheme.bodyMedium,
                       ),
                     ),
-                  // An Android launch receipt cannot confirm that the page loaded.
-                  if (!_manualHelpVisible)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        visualDensity: VisualDensity.standard,
-                      ),
-                      onPressed: () => setState(() => _manualHelpVisible = true),
-                      child: const Text('手动查看帮助地址'),
+                  // A system launch receipt cannot confirm that the page loaded.
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      visualDensity: VisualDensity.standard,
                     ),
+                    onPressed: _toggleManualHelp,
+                    child: Text(_manualHelpVisible ? '收起帮助地址' : '手动查看帮助地址'),
+                  ),
                   if (_manualHelpVisible) ...[
                     const SizedBox(height: 8),
                     SelectableText(

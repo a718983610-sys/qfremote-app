@@ -555,6 +555,18 @@ void main() {
     expect(launches, 2);
     expect(find.text(url), findsOneWidget);
     expect(writes, hasLength(1));
+    final close = find.text('收起帮助地址');
+    await tester.ensureVisible(close);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.text(url), findsNothing);
+    await tester.ensureVisible(reveal);
+    await tester.tap(reveal);
+    await tester.pumpAndSettle();
+    expect(find.text(url), findsOneWidget);
+    expect(find.text('已复制帮助地址。'), findsNothing);
+    expect(launches, 2);
+    expect(writes, hasLength(1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -585,7 +597,12 @@ void main() {
     final openAction = find.ancestor(of: guide, matching: find.byType(TextButton));
     expect(tester.widget<TextButton>(openAction).onPressed, isNull);
     expect(launches, 1);
-    unresolved.complete(true);
+    final close = find.text('收起帮助地址');
+    await tester.ensureVisible(close);
+    await tester.tap(close);
+    await tester.pump();
+    expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
+    unresolved.complete(false);
     await tester.pumpAndSettle();
     expect(
       hasFallback,
@@ -594,6 +611,11 @@ void main() {
     );
     expect(find.textContaining('未收到浏览器打开确认'), findsOneWidget);
     expect(launches, 1);
+    expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
+    final reveal = find.text('手动查看帮助地址');
+    await tester.ensureVisible(reveal);
+    await tester.tap(reveal);
+    await tester.pump();
     await tester.ensureVisible(guide);
     await tester.tap(guide);
     await tester.pumpAndSettle();
