@@ -67,6 +67,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Stop before packaging when the ordinary entry is not verified
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
+          python3 tools/qfr-cohort/check-android-ordinary-entry.py android-qfcore-stage/lib/main_qfcore.dart
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
@@ -89,7 +95,6 @@ jobs:
           node tools/check-release-version.js
           echo "APP_VERSION=3.0.0" >> "$GITHUB_ENV"
           echo "SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
-          bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
           cd android-qfcore-stage
           flutter pub get --enforce-lockfile
           flutter test --no-pub test/qf_native_touch5_test.dart test/qf_native_touch_revocation_test.dart test/qfr_native_touch_surface_scope_test.dart test/qfr_qfcore_entry_test.dart test/product_gateway_retry_test.dart test/product_directory_timeout_test.dart
