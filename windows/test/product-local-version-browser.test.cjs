@@ -69,6 +69,24 @@ test('Windows reads the local app version only on request, independently of the 
       const button=p.getByRole('button',{name:'查看本机安装版本'});
       const result=p.locator('#installed-version-status');
       const selected=p.locator('#installed-version-select');
+      const returnNav=p.getByRole('navigation',{name:'本机安装版本相关指引'});
+      const returnWithoutVersion=async({update=false}={})=>{
+        assert.equal(await selected.isVisible(),false);
+        assert.equal(await returnNav.count(),1,'missing guide return when installed version is unavailable');
+        const back=returnNav.getByRole('link',{name:update?'返回 Windows 更新失败排查':'返回反馈准备说明',exact:true});
+        assert.ok((await back.boundingBox()).height>=44);
+        const callsBefore=await p.evaluate(()=>JSON.stringify(calls));
+        await p.keyboard.press('Tab');
+        if(update)await p.keyboard.press('Tab');
+        assert.ok(await back.evaluate(el=>el===document.activeElement));
+        if(mode==='format-invalid'&&process.env.QFR_VERSION_FALLBACK_SHOT)
+          await p.screenshot({path:process.env.QFR_VERSION_FALLBACK_SHOT});
+        await p.keyboard.press('Enter');
+        const id=update?'windows-update-title':'official-feedback-note';
+        await p.waitForURL(u=>u.hash==='#'+id);
+        await p.waitForFunction(id=>document.activeElement.id===id,id);
+        assert.equal(await p.evaluate(()=>JSON.stringify(calls)),callsBefore);
+      };
       await button.waitFor();
       assert.equal(await result.innerText(),'');
       assert.equal(await selected.isVisible(),false);
@@ -93,7 +111,7 @@ test('Windows reads the local app version only on request, independently of the 
         assert.equal(await p.evaluate(()=>calls.version),0);
       }
       await guide.locator('summary').press('Enter');
-      if(mode==='valid'){
+      if(['valid','format-invalid','timeout-late'].includes(mode)){
         const update=p.locator('#windows-update-help');
         const updateTitle=update.locator('summary');
         await updateTitle.press('Enter');
@@ -104,7 +122,9 @@ test('Windows reads the local app version only on request, independently of the 
         await p.waitForURL(u=>u.hash==='#installed-version-check');
         assert.ok(await button.evaluate(el=>document.activeElement===el));
         assert.equal(await p.evaluate(()=>JSON.stringify(calls)),updateStart);
-        await updateTitle.press('Enter');
+        if(mode==='valid')await updateTitle.press('Enter');
+      }
+      if(mode==='valid'||mode==='bridge-missing'){
         const feedback=p.locator('#official-feedback');
         await feedback.locator('summary').press('Enter');
         const jump=feedback.getByRole('link',{name:'跳到本机版本按钮',exact:true});
@@ -120,7 +140,7 @@ test('Windows reads the local app version only on request, independently of the 
         await result.getByText('正在读取本机安装版本…',{exact:true}).waitFor();
         await p.clock.fastForward(5200);
         await result.getByText('读取本机安装版本超时。可重新读取。',{exact:true}).waitFor();
-        assert.equal(await selected.isVisible(),false);
+        await returnWithoutVersion({update:true});
         await button.press('Enter');
         await result.getByText('本机安装版本：3.8.1-preview.2。',{exact:true}).waitFor();
         await p.evaluate(()=>window.finishLate());
@@ -139,7 +159,7 @@ test('Windows reads the local app version only on request, independently of the 
         assert.equal(await selected.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),
           'QFRemote Windows 本机安装版本：'+renderedVersion);
         if(mode==='valid'){
-          const backToUpdate=p.locator('#installed-version-copy').getByRole('link',{name:'返回 Windows 更新失败排查',exact:true});
+          const backToUpdate=returnNav.getByRole('link',{name:'返回 Windows 更新失败排查',exact:true});
           const before=await p.evaluate(()=>JSON.stringify(calls));
           await backToUpdate.press('Enter');
           await p.waitForURL(u=>u.hash==='#windows-update-title');
@@ -202,6 +222,8 @@ test('Windows reads the local app version only on request, independently of the 
 
       }else{
         assert.equal(await selected.isVisible(),false);
+        if(['format-invalid','bridge-missing','older-shell'].includes(mode))
+          await returnWithoutVersion({update:mode==='format-invalid'});
       }
       if(mode==='old-markup')assert.equal(await p.getByRole('button',{name:'复制本机版本',exact:true}).count(),0);
       if(mode==='long-visible'){

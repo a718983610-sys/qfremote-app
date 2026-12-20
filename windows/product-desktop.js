@@ -593,6 +593,7 @@
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   const installedCheck=byId('installed-version-check'), installedStatus=byId('installed-version-status');
   const installedCopy=byId('installed-version-copy'), installedSelect=byId('installed-version-select');
+  const installedNavigation=byId('installed-version-navigation');
   let installedCopyText='';
   const resetInstalledCopy=installedCopy?wireHelpCopy(installedCopy,()=>!installedCopy.hidden,{
     readValue:()=>installedCopyText, subject:'版本', success:'已复制本机版本。'
@@ -607,6 +608,7 @@
   byId('installed-version-close')?.addEventListener('click',()=>{
     if (!installedCopy || installedCopy.hidden || !installedStatus) return;
     showInstalledCopy(null);
+    if (installedNavigation) installedNavigation.hidden=true;
     installedStatus.textContent='';
     installedCheck?.focus();
   });
@@ -614,6 +616,7 @@
     if (!installedStatus || installedCheck.getAttribute('aria-disabled')==='true') return;
     installedCheck.setAttribute('aria-disabled','true');
     showInstalledCopy(null);
+    if (installedNavigation) installedNavigation.hidden=true;
     installedStatus.textContent='正在读取本机安装版本…';
     let version=null, expired=false, timer;
     try {
@@ -629,6 +632,8 @@
     installedStatus.textContent=expired?'读取本机安装版本超时。可重新读取。':
       '本机安装版本：'+(known?version:'未读取')+'。';
     showInstalledCopy(known?version:null);
+    // A version read can fail without losing the reader's way back to help.
+    if (installedNavigation) installedNavigation.hidden=false;
     installedCheck.removeAttribute('aria-disabled');
   });
   if (!api) {blocked();return;}

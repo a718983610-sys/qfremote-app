@@ -80,6 +80,7 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 .directory-help [data-help-copy-status]:not(:empty) { margin-top:6px; }
 
 .installed-version-copy { margin:8px 0 0; }
+#installed-version-navigation { display:flex; flex-wrap:wrap; gap:4px 12px; }
 #installed-version-copy-note { margin-top:6px; }
 #installed-version-status {
   min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere;
