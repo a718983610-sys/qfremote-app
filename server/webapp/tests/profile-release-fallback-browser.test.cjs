@@ -56,6 +56,26 @@ test('ordinary users retain an official release reference when local readback is
       const guide=page.getByRole('link',{name:'网页打不开或想清理数据？',exact:true});
       assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/download/#before-uninstall-web');
       assert.match(await guide.getAttribute('rel'),/noreferrer/);
+      const manual=page.locator('#pf-release-addresses');
+      const summary=manual.locator('summary');
+      const releaseAddress=manual.getByRole('textbox',{name:'官网发布说明地址'});
+      const cleanupAddress=manual.getByRole('textbox',{name:'网页故障与清理说明地址'});
+      assert.equal(await summary.count(),1);
+      assert.equal(await releaseAddress.isVisible(),false);
+      assert.equal(await cleanupAddress.isVisible(),false);
+      await summary.press('Enter');
+      assert.ok((await summary.boundingBox()).height>=44);
+      for(const [field,url] of [[releaseAddress,'https://qfremote.top/download/'],[cleanupAddress,await guide.getAttribute('href')]]){
+        await page.keyboard.press('Tab');
+        assert.equal(await field.evaluate(el=>el.readOnly&&el===document.activeElement),true);
+        assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),url);
+        assert.ok((await field.boundingBox()).height>=44);
+      }
+      assert.match(await manual.innerText(),/不会清除.*数据/);
+      await summary.press('Enter');
+      assert.equal(await cleanupAddress.isVisible(),false);
+      assert.equal(page.context().pages().length,1);
+      assert.deepEqual(calls,[]);
       await button.press('Enter');
       await status.getByText(/暂时无法确认/).waitFor();
       await link.waitFor();
@@ -76,14 +96,15 @@ test('ordinary users retain an official release reference when local readback is
       assert.match(await status.innerText(),/不是本机安装版本/);
       await button.press('Enter');
       await Promise.race([thirdStarted,page.waitForTimeout(1800).then(()=>assert.fail('third request did not start'))]);
-      const target=moveFocus?page.locator('#pf-key'):link;
+      if(moveFocus) await summary.press('Enter');
+      const target=moveFocus?cleanupAddress:link;
       await target.focus();
       release();
       await status.getByText(/Android：2\.4\.3/).waitFor();
       assert.equal(await link.isVisible(),false);
       assert.equal(await guide.isVisible(),true);
       const focusTarget=moveFocus?target:button;
-      await page.waitForFunction(selector=>document.activeElement===document.querySelector(selector),moveFocus?'#pf-key':'#pf-release-check');
+      await page.waitForFunction(selector=>document.activeElement===document.querySelector(selector),moveFocus?'#pf-release-cleanup-address':'#pf-release-check');
       assert.ok(await focusTarget.evaluate(el=>document.activeElement===el));
       assert.deepEqual(calls,['GET','GET','GET','GET']);
       assert.deepEqual(outside,[]);

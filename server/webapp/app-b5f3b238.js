@@ -8676,6 +8676,8 @@ Views.profile = async function (view, param, seq) {
   const licStatusCls = /过期|失效|封禁|冻结/.test(lic.displayStatus || '') ? 'err' : ((/试用/.test(lic.displayStatus || '') || /试用/.test(lic.planName || '')) ? 'warn' : (lic.hasKey ? 'ok' : 'off'));
   const licDotCls = licStatusCls === 'err' ? 'dot6 off' : (licStatusCls === 'warn' ? 'dot6 warn' : 'dot6');
   const quota = accountDeviceQuota(lic);
+  const releaseGuideURL = 'https://qfremote.top/download/';
+  const cleanupGuideURL = releaseGuideURL + '#before-uninstall-web';
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
     <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost task-action--outline" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
     <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
@@ -8735,8 +8737,16 @@ Views.profile = async function (view, param, seq) {
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
-      <a id="pf-release-official" class="btn sm ghost task-action--outline" href="https://qfremote.top/download/" target="_blank" rel="noopener noreferrer" aria-describedby="pf-release-status" hidden>查看官网下载说明</a>
-      <a class="btn sm ghost task-action--outline" href="https://qfremote.top/download/#before-uninstall-web" target="_blank" rel="noopener noreferrer">网页打不开或想清理数据？</a>
+      <a id="pf-release-official" class="btn sm ghost task-action--outline" href="${releaseGuideURL}" target="_blank" rel="noopener noreferrer" aria-describedby="pf-release-status" hidden>查看官网下载说明</a>
+      <a class="btn sm ghost task-action--outline" href="${cleanupGuideURL}" target="_blank" rel="noopener noreferrer">网页打不开或想清理数据？</a>
+      <details class="qf-directory-manual-help" id="pf-release-addresses">
+        <summary>手动查看官网版本与网页清理指引地址</summary>
+        <p class="text-sub" id="pf-release-address-note">如果新标签页没打开，可复制地址在浏览器中手动打开；查看说明不会清除网页数据。</p>
+        <label for="pf-release-page-address">官网发布说明地址</label>
+        <input id="pf-release-page-address" type="text" value="${releaseGuideURL}" readonly autocomplete="off" aria-describedby="pf-release-address-note">
+        <label for="pf-release-cleanup-address">网页故障与清理说明地址</label>
+        <input id="pf-release-cleanup-address" type="text" value="${cleanupGuideURL}" readonly autocomplete="off" aria-describedby="pf-release-address-note">
+      </details>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}
       ${rowHtml('user', QF_VIEW_ON ? '注销账户' : '删除账户', QF_VIEW_ON ? '此候选版不能发起或取消注销' : '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
@@ -8885,6 +8895,9 @@ Views.profile = async function (view, param, seq) {
     if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
+  for (const field of view.querySelectorAll('#pf-release-addresses input[readonly]')) {
+    field.addEventListener('focus', () => field.select());
+  }
   const buildSelect = $('#pf-web-build-select', view);
   const buildPicker = $('#pf-web-build-picker', view);
   const buildValue = $('#pf-web-build-value', view);
