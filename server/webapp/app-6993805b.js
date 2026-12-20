@@ -424,6 +424,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     instructions = words('如果未打开新页面，可复制下方地址，在浏览器中手动打开。',
       'If no new tab opened, copy the address below and open it in your browser.'),
     addressLabel = words('官网地址', 'Official address'),
+    extraControls = [],
   } = {}) {
     const details = node('details', 'qf-directory-manual-help');
     details.id = id;
@@ -437,10 +438,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     address.readOnly = true;
     address.value = link.href;
     address.addEventListener('focus', () => address.select());
-    details.append(heading, hint, label, address);
+    const close = button(words('收起地址', 'Hide address'), 'btn sm ghost task-action--quiet qf-manual-address-close');
+    close.setAttribute('aria-label', words('收起地址：' + title, 'Hide address: ' + title));
+    close.addEventListener('click', () => {
+      if (!details.open || details.hidden) return;
+      details.open = false;
+      heading.focus();
+    });
+    details.append(heading, hint, label, address, ...extraControls, close);
     return details;
   }
-  const outageAddress = manualOfficialAddress('qfProductOutageManualHelp', outageHelp);
   const networkHelp = node('a', 'btn sm ghost task-action--outline',
     words('查看断网恢复排查', 'What to check after reconnecting'));
   networkHelp.href = 'https://qfremote.top/help/#network-recovery';
@@ -454,6 +461,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   networkAddress.value = networkHelp.href;
   networkLabel.htmlFor = networkAddress.id;
   networkAddress.addEventListener('focus', () => networkAddress.select());
+  // Keep both links and both selectable addresses in the existing focus handoff.
+  const outageAddress = manualOfficialAddress('qfProductOutageManualHelp', outageHelp, {
+    extraControls: [networkHelp, networkLabel, networkAddress],
+  });
   const offlineAddress = manualOfficialAddress('qfProductOfflineManualHelp', networkHelp, {
     title: words('手动查看断网排查地址', 'Show the network recovery guide address'),
     instructions: words('可先手动复制下方地址，联网后再查看。这里不会打开网页或重新连接设备。',
@@ -462,8 +473,6 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   });
   offlineAddress.hidden = true;
   const offlineSummary = offlineAddress.querySelector('summary');
-  // Keep the new controls inside the existing help disclosure and its focus handoff.
-  outageAddress.append(networkHelp, networkLabel, networkAddress);
   function showOutageHelp(show) {
     outageHelp.hidden = outageAddress.hidden = !show;
     outageHelp.style.display = show ? '' : 'none';

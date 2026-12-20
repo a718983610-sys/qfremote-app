@@ -64,6 +64,20 @@ test('Web devices exposes the right manual official address without opening a po
         assert.equal(await link.getAttribute('href'),url);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       };
+      const dismissAddress=async(details,title)=>{
+        const label=lang==='en'?'Hide address: '+title:'收起地址：'+title;
+        const dismiss=details.getByRole('button',{name:label,exact:true});
+        assert.equal(await dismiss.count(),1,'the manual address needs a keyboard close action');
+        assert.ok((await dismiss.boundingBox()).height>=44);
+        await page.keyboard.press('Tab');
+        assert.ok(await dismiss.evaluate(el=>el===document.activeElement));
+        const before=calls.slice();
+        await page.keyboard.press('Enter');
+        assert.equal(await details.getByRole('textbox').count(),0);
+        assert.equal(await dismiss.count(),0);
+        assert.ok(await details.locator('summary').evaluate(el=>el===document.activeElement));
+        assert.deepEqual(calls,before);
+      };
       const help=panel.getByRole('link',{name:lang==='en'?'Help with the device directory':'设备目录求助说明'});
       const retryName=lang==='en'?'Retry directory check':'重试核对目录';
       const expectRetry=async()=>{
@@ -91,10 +105,17 @@ test('Web devices exposes the right manual official address without opening a po
       assert.deepEqual(await triageAddress.evaluate(el=>[
         el===document.activeElement,el.readOnly,el.value.slice(el.selectionStart,el.selectionEnd)
       ]),[true,true,triageURL]);
+      await dismissAddress(outage,lang==='en'?'Show the official address':'手动查看官网地址');
+      await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
       await page.evaluate(()=>window.reviewNetwork(false));
       assert.equal(await outage.isVisible(),false);
       assert.equal(await refresh.getAttribute('aria-describedby'),null);
       assert.equal(await page.evaluate(()=>document.activeElement.id),'qfProductStatus');
+      const offline=panel.locator('#qfProductOfflineManualHelp'), offlineSummary=offline.locator('summary');
+      await offlineSummary.press('Enter');
+      await page.keyboard.press('Tab');
+      assert.ok(await offline.getByRole('textbox').evaluate(el=>el===document.activeElement&&el.readOnly));
+      await dismissAddress(offline,lang==='en'?'Show the network recovery guide address':'手动查看断网排查地址');
       await page.evaluate(()=>window.reviewNetwork(true));
       await help.waitFor();
       await page.waitForFunction(()=>document.activeElement===document.querySelector("#qfProductRefresh"));
@@ -125,6 +146,7 @@ test('Web devices exposes the right manual official address without opening a po
       await refresh.press('Enter');
       const guide=panel.getByRole('link',{name:lang==='en'?'Open the official setup guide':'查看官方接入指南'});
       await choose(setup,guide,'https://qfremote.top/help/#qfcore-guide');
+      await dismissAddress(setup,lang==='en'?'Show the official address':'手动查看官网地址');
       assert.equal(await refresh.getAttribute('aria-describedby'),'qfProductExistingDeviceHelp');
       assert.equal(await refresh.textContent(),lang==='en'?'Check my devices again':'重新核对我的设备');
       const existing=panel.locator('#qfProductExistingDeviceHelp');
