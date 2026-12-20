@@ -170,6 +170,7 @@ test('official help search and shortcuts',async t=>{
       assert.ok(box&&box.height>=44);
       await p.locator('.support-shortcuts a[href="#connection"]').click();
       await p.waitForFunction(()=>document.getElementById('connection').open,{},{timeout:2500});
+      assert.match(await p.locator('#connection').innerText(),/网络恢复只说明本机重新联网，不代表设备目录、远程服务或旧画面已恢复/);
       assert.equal(await p.locator('#faq-search').inputValue(),'');
       assert.equal(await p.locator('#faq-list details:visible').count(),8);
       assert.equal(await p.locator('#faq-feedback').textContent(),'已显示全部 8 条问题。');

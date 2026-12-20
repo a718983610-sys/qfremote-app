@@ -17,6 +17,12 @@ class FirstDirectoryRecovery(unittest.TestCase):
         self.assertRegex(SIGN_IN, r'_ when checkingFirstDirectory\s*=>\s*\'首次设备列表未能确认。未显示设备，请点“重新登录以查看设备”重试。')
         self.assertNotIn('error.toString()', SIGN_IN)
 
+    def test_timeout_and_network_failure_name_the_actual_button_without_claiming_auth_failed(self):
+        for title in ['首次设备核对超时', '首次设备核对未能连接网络']:
+            line = next(line for line in SIGN_IN.splitlines() if title in line)
+            self.assertIn('未显示设备', line)
+            self.assertIn('重新登录以查看设备', line)
+
     def test_keeps_directory_validation_before_display_and_safe_fresh_retry(self):
         self.assertLess(SIGN_IN.index('_checkPage(directory, query, receipt);'), SIGN_IN.index('_login = receipt;'))
         self.assertLess(SIGN_IN.index('_login = receipt;'), SIGN_IN.index('_devices ='))

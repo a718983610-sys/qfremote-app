@@ -214,9 +214,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         _pendingLogin = null;
         _status = switch (error) {
           TimeoutException() when checkingFirstDirectory =>
-            '首次设备核对超时。请检查网络，再重新登录查看设备。',
+            '首次设备核对超时，未显示设备。请检查网络，再点“重新登录以查看设备”。',
           SocketException() when checkingFirstDirectory =>
-            '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。',
+            '首次设备核对未能连接网络，未显示设备。请检查网络，再点“重新登录以查看设备”。',
           _ when checkingFirstDirectory =>
             '首次设备列表未能确认。未显示设备，请点“重新登录以查看设备”重试。',
           _ => '登录未完成。请点“重新登录以查看设备”重试。',

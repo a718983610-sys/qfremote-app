@@ -19,6 +19,8 @@ class AppleDirectoryRetry(unittest.TestCase):
         for state in ['.unavailable', '.timedOut', '.networkInterrupted']:
             self.assertIn('case '+state+':', hint)
         self.assertIn('case .needsRefresh, .checking, .empty, .available, .cancelled, .interrupted: return nil', hint)
+        network_hint = next(line for line in hint.splitlines() if 'case .networkInterrupted:' in line)
+        self.assertIn('只核对列表，不会开启查看', network_hint)
         self.assertIn('directoryRefreshButton(title: model.directoryFeedback.refreshTitle)\n                        .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))', PANEL)
         self.assertIn('Button { model.refreshDevices() }', PANEL)
 

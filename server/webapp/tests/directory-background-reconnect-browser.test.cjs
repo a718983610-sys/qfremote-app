@@ -62,6 +62,7 @@ test('Web reconnecting in the background leaves a keyboard-accessible manual ref
           window.networkForReview(true);
         });
         await p.getByText(/网络已恢复。回到此页/).waitFor();
+        assert.match(await p.locator('#qfProductStatus').innerText(),/远程服务仍未核对/);
         assert.equal(await refresh.evaluate(el=>el===document.activeElement),false);
         if(scenario==='flap')await p.evaluate(()=>{
           window.networkForReview(false);

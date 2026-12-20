@@ -652,7 +652,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
     refresh.disabled = waitingForNetwork;
     if (waitingForNetwork) {
-      message('网络已断开，画面和旧目录已清除。恢复后只重新核对设备目录。', 'Network disconnected. The view and old directory were cleared. Reconnecting only refreshes the device directory.');
+      message('网络已断开，画面和旧目录已清除。前台恢复网络时可自动核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. The directory can be checked automatically when the page is visible; otherwise, return to refresh it manually.');
       return;
     }
     if (interruptedPage) {
@@ -683,7 +683,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
     } else if (!active) {
       backgroundDirectoryRetryFocus = restoreFocus;
-      message('网络已恢复。回到此页后可点“刷新目录”，不会自动连接。', 'Network restored. Return here and select Refresh directory. No connection will open automatically.');
+      message('网络已恢复。回到此页后可点“刷新目录”。远程服务仍未核对，不会自动连接。', 'Your network is back. Return here and select Refresh directory. The remote service has not been verified and no session will open automatically.');
     }
   }
   window.addEventListener('offline', openFresh);

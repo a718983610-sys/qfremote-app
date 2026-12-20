@@ -592,7 +592,7 @@
        helpOwnsFocus(document.activeElement));
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
-    describeViewReturn('网络已恢复','请手动刷新设备。不会自动重新连接。');
+    describeViewReturn('网络已恢复','远程服务仍未核对。请手动刷新设备；不会自动重新连接。');
     if (claimFocus) refresh.focus();
   });
   load();
