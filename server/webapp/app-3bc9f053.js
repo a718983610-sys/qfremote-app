@@ -449,6 +449,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.textContent = refreshLabel;
     next.textContent = nextLabel;
     next.hidden = true;
+    next.removeAttribute('aria-describedby');
   }
   function setBusy(on) {
     list.setAttribute('aria-busy', String(on));
@@ -733,8 +734,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (result.kind === 'page') paintPage(result.page, op.selector);
     else if (result.kind === 'timeout' && op.kind === 'directory' &&
              op.selector !== null && cursor === op.selector && devices.size > 0) {
-      message('下一页加载超时，当前页仍可查看。可点“下一页”重试。',
-        'The next page timed out. The current page is still available. Select Next page to retry.');
+      message('下一页加载超时。已保留当前页设备，可点“下一页”重试。',
+        'The next page timed out. Devices on the current page were kept. Select Next page to retry.');
+      next.setAttribute('aria-describedby', status.id);
     }
     else if (op.kind === 'directory' && op.trigger === next && op.selector !== null &&
              (result.kind === 'unavailable' || result.kind === 'timeout')) {
@@ -786,6 +788,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (expired || !alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
     stopRequest();
     if (kind === 'directory' && selector === null) clearRows();
+    else if (kind === 'directory') next.removeAttribute('aria-describedby');
     if (navigator.onLine === false) { openFresh(); return; }
     const op = { kind, selector, ctrl: new AbortController(), timer: null, trigger, networkRecovery,
       restoreFocus: !!trigger && (restoreNetworkFocus || document.activeElement === trigger) };

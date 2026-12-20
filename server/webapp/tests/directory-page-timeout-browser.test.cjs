@@ -1,0 +1,82 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://directory-page-timeout.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+
+test('Web paging timeout preserves rows, not a promise of viewing, with keyboard retry',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [lang,width,mixed] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true]])await t.test(lang+' '+width+'px '+(mixed?'mixed':'offline'),async()=>{
+    const page=await browser.newPage({viewport:{width,height:800}});
+    page.setDefaultTimeout(4000);
+    await page.clock.install();
+    const calls=[], faults=[];
+    let release, started;
+    const hold=new Promise(r=>{release=r;});
+    const pagingStarted=new Promise(r=>{started=r;});
+    page.on('pageerror',e=>faults.push(e.message));
+    await page.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin)return route.abort();
+      if(u.pathname==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
+      if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'fixture',devices:[]}});
+      if(u.pathname==='/license/api/qfcore/directory'){
+        const body=req.postDataJSON();
+        calls.push(body);
+        if(calls.length===2){started();await hold;return route.abort().catch(()=>{});}
+        const second=Object.hasOwn(body,'after');
+        const rows=Array.from({length:second?1:32},(_,i)=>({
+          id:second?'DEMO-99':'DEMO-'+String(i).padStart(2,'0'),
+          name:second?'Verified second page':'Fixture '+i,
+          platform:'Windows',online:second||(mixed&&i===0),busy:false,
+        }));
+        return route.fulfill({headers:{'cache-control':'no-store'},json:{ok:true,schema:'qfr.product-session.v1',devices:rows,nextAfter:second?null:'DEMO-31'}});
+      }
+      if(u.pathname.startsWith('/license/api/qfcore/')){calls.push(u.pathname);return route.abort();}
+      if(req.method()!=='GET')return route.abort();
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{
+        const body=u.pathname==='/index.html'?
+          (await fs.readFile(f,'utf8')).replace(/(<html[^>]+lang=")[^"]+"/,'$1'+lang+'"'):
+          await fs.readFile(f);
+        return await route.fulfill({body,contentType:types[path.extname(f)]});
+      }catch{return route.fulfill({status:404,body:''});}
+    });
+    try {
+      await page.goto(origin+'/index.html#devices');
+      const next=page.locator('#qfProductNext'), status=page.locator('#qfProductStatus');
+      const rows=page.locator('[data-qf-product-row]');
+      const view=rows.getByRole('button',{name:/只读|read only/i});
+      await rows.first().waitFor();
+      assert.equal(await rows.count(),32);
+      await next.press('Enter');
+      await Promise.race([pagingStarted,page.waitForTimeout(3000).then(()=>assert.fail('paging did not start'))]);
+      await page.clock.fastForward(6800);
+      await next.waitFor();
+      const expected=lang==='en'?
+        'The next page timed out. Devices on the current page were kept. Select Next page to retry.':
+        '下一页加载超时。已保留当前页设备，可点“下一页”重试。';
+      await status.getByText(/下一页加载超时|next page timed out/i).waitFor();
+      assert.equal(await status.innerText(),expected);
+      assert.equal(await next.getAttribute('aria-describedby'),'qfProductStatus');
+      assert.ok(await next.evaluate(el=>document.activeElement===el));
+      assert.equal(await rows.count(),32);
+      const enabled=await view.evaluateAll(els=>els.filter(el=>!el.disabled).length);
+      assert.equal(enabled,mixed?1:0);
+      assert.deepEqual(calls,[{},{after:'DEMO-31'}]);
+      await page.keyboard.press('Enter');
+      await rows.getByText('Verified second page',{exact:true}).waitFor();
+      assert.equal(await rows.count(),1);
+      assert.equal(await next.getAttribute('aria-describedby'),null);
+      assert.equal(await page.locator('#qfProductCanvas').isVisible(),false);
+      assert.deepEqual(calls,[{},{after:'DEMO-31'},{after:'DEMO-31'}]);
+      assert.deepEqual(faults,[]);
+    } finally {release();await page.close();}
+  });
+});
