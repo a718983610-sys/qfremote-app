@@ -41,6 +41,13 @@ test('verified empty directory reaches real local official help without offering
       const directory=p.getByRole('region',{name:'我的设备',exact:true});
       assert.equal(await directory.count(),1);
       assert.equal(await panel.getByRole('list',{name:'已核对的设备'}).count(),0);
+      const recheck=empty.locator('#qfProductExistingDeviceHelp');
+      const refresh=panel.getByRole('button',{name:'重新核对我的设备',exact:true});
+      assert.equal(await recheck.count(),1,'verified empty view needs a separate path for an already enrolled computer');
+      assert.match(await recheck.innerText(),/已在电脑端登记.*同一账号.*重新核对我的设备.*不会绑定.*不会开启/s);
+      assert.equal(await refresh.getAttribute('aria-describedby'),'qfProductExistingDeviceHelp');
+      assert.equal(await recheck.evaluate(el=>el.nextElementSibling?.tagName),'H2');
+      assert.equal(await recheck.locator('a,button,form,input').count(),0);
       assert.equal(await empty.getByRole('listitem').count(),3,'the setup steps retain their own list');
       assert.match(await empty.innerText(),/自助登记暂未开放/);
       assert.match(await empty.innerText(),/开放后的计划.*不需要站长审批/s);
@@ -58,6 +65,11 @@ test('verified empty directory reaches real local official help without offering
       assert.match(await guide.innerText(),/AI 桥接尚未开放/);
       assert.match(await guide.innerText(),/正常登记无需站长审批/);
       assert.match(await guide.innerText(),/权限由设备拥有者自行选择/);
+      const existing=guide.locator('#qfcore-guide-existing-device');
+      assert.equal(await existing.count(),1,'official help must spell out each non-Android recheck button');
+      assert.match(await existing.innerText(),/已在电脑端登记.*同一账号.*网页.*重新核对我的设备.*Windows.*iPhone.*iPad.*重新核对设备/s);
+      assert.match(await existing.innerText(),/不会登记.*不会开启/);
+      assert.equal(await existing.locator('a,button,form,input').count(),0);
       const android=guide.locator('#qfcore-guide-android-reauth');
       assert.equal(await android.count(),1,'official first-device help must distinguish Android preview recheck');
       assert.match(await android.innerText(),/已在电脑端登记.*Android 预览.*退出并返回登录.*重新登录以查看设备/s);
@@ -73,6 +85,7 @@ test('verified empty directory reaches real local official help without offering
       available=false;
       await panel.locator('#qfProductRefresh').press('Enter');
       await panel.getByText(/暂时无法核对设备目录/).waitFor();
+      assert.equal((await panel.locator('#qfProductRefresh').getAttribute('aria-describedby')||'').includes('qfProductExistingDeviceHelp'),false);
       assert.equal(await empty.count(),0,'failed lookup is not a verified empty directory');
       assert.equal(await directory.count(),1,'the directory landmark must not be renamed by a failure');
       assert.deepEqual(calls,['POST','POST']);

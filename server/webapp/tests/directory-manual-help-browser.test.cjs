@@ -125,13 +125,19 @@ test('Web devices exposes the right manual official address without opening a po
       await refresh.press('Enter');
       const guide=panel.getByRole('link',{name:lang==='en'?'Open the official setup guide':'查看官方接入指南'});
       await choose(setup,guide,'https://qfremote.top/help/#qfcore-guide');
-      assert.equal(await refresh.getAttribute('aria-describedby'),null);
-      assert.notEqual(await refresh.textContent(),retryName);
+      assert.equal(await refresh.getAttribute('aria-describedby'),'qfProductExistingDeviceHelp');
+      assert.equal(await refresh.textContent(),lang==='en'?'Check my devices again':'重新核对我的设备');
+      const existing=panel.locator('#qfProductExistingDeviceHelp');
+      assert.match(await existing.textContent(),lang==='en'
+        ? /Already enrolled.*same account.*Check my devices again.*does not bind.*or open a remote session/
+        : /已在电脑端登记.*同一账号.*重新核对我的设备.*不会绑定.*不会开启/);
       assert.equal(await outage.isVisible(),false);
       mode='ready';
       await refresh.press('Enter');
       await panel.getByText('Fixture device',{exact:true}).waitFor();
       assert.equal(await setup.count(),0);
+      assert.equal(await panel.locator('#qfProductExistingDeviceHelp').count(),0);
+      assert.equal(await refresh.getAttribute('aria-describedby'),null);
       assert.equal(await outage.isVisible(),false);
       assert.equal(page.context().pages().length,1);
       assert.deepEqual(calls,['outage','outage','outage','outage','empty','ready']);

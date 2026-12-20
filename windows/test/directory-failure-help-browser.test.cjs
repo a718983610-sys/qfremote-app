@@ -60,6 +60,14 @@ test('an installed Windows client offers keyboard-accessible help when directory
         if(mode==='verified-empty'){
           await status.getByText('暂无可查看的设备',{exact:true}).waitFor();
           assert.equal(await address.isVisible(),false);
+          assert.equal(await refresh.textContent(),'重新核对设备');
+          assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
+          assert.match(await p.locator('#detail').textContent(),/已在电脑端登记.*同一账号.*重新核对设备.*不会绑定.*开启连接/);
+          const before=await p.evaluate(()=>({...window.calls}));
+          await refresh.press('Enter');
+          await p.waitForFunction(n=>window.calls.list===n+1,before.list);
+          await status.getByText('暂无可查看的设备',{exact:true}).waitFor();
+          assert.deepEqual(await p.evaluate(()=>window.calls),{...before,list:before.list+1});
           const first=p.locator('#first-device-help');
           assert.equal(await first.isVisible(),true);
           assert.match(await first.innerText(),/自助登记暂未开放.*开放后.*不需要站长审批/s);
@@ -146,7 +154,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
           assert.equal(await refresh.getAttribute('aria-describedby'),null);
         }
         assert.equal(await p.locator('canvas').isVisible(),false);
-        assert.deepEqual(await p.evaluate(()=>window.calls),{list:mode==='verified-empty'?1:3,stop:mode.startsWith('network')?1:0,view:0});
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:mode==='verified-empty'?2:3,stop:mode.startsWith('network')?1:0,view:0});
         assert.deepEqual(faults,[]);
         assert.deepEqual(external,[]);
       }finally{await p.close();}

@@ -778,13 +778,18 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       guide.href = 'https://qfremote.top/help/#qfcore-guide';
       guide.target = '_blank';
       guide.rel = 'noopener noreferrer';
-      help.append(
+      const existingDevice = node('p', 'psub', words(
+        '已在电脑端登记？先确认两端使用同一账号，再点“重新核对我的设备”。这里只查看目录，不会绑定本机，也不会开启远程连接。',
+        'Already enrolled on the computer? Confirm both ends use the same account, then select Check my devices again. This only checks the directory; it does not bind this computer or open a remote session.'));
+      existingDevice.id = 'qfProductExistingDeviceHelp';
+      help.append(existingDevice,
         node('h2', 'subh', words('准备接入第一台设备', 'Prepare your first device')),
         node('p', 'psub', words('3.0 自助登记暂未开放', '3.0 self-service enrollment is not available yet')),
         node('p', 'psub', words('以下是开放后的计划：普通设备登记不需要站长审批。当前页面只核对清单，不会登记或绑定本机。', 'Planned steps for when enrollment opens: ordinary device enrollment does not require administrator approval. This page only checks the directory; it does not enroll or bind this computer.')),
         steps, guide, manualOfficialAddress('qfProductSetupManualHelp', guide)
       );
       refresh.textContent = words('重新核对我的设备', 'Check my devices again');
+      refresh.setAttribute('aria-describedby', existingDevice.id);
       list.append(help);
       return;
     }
