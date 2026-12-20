@@ -327,6 +327,10 @@ test('official help search and shortcuts',async t=>{
       assert.match(await p.locator('#contact').textContent(),/反馈表单暂未开放/);
       assert.equal(await search.inputValue(),'访客无法找到的测试词');
       await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'查看反馈资料与脱敏清单');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'返回反馈说明');
+      await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'进入论坛');
       await search.fill('连接中断');
       assert.equal(await next.isVisible(),false);
@@ -457,6 +461,43 @@ test('official help search and shortcuts',async t=>{
         assert.equal(await p.locator('#account-appeal-steps').isVisible(),true);
       }finally{await p.close();}
     });
+    for(const [width,javaScriptEnabled] of [[320,true],[1280,true],[320,false]]) await t.test(
+      'feedback checklist is keyboard reachable and has no submission '+width+' JS='+javaScriptEnabled,async()=>{
+        const p=await browser.newPage({viewport:{width,height:720},javaScriptEnabled});
+        p.setDefaultTimeout(2200);
+        const outside=[];
+        await p.route('**/*',r=>{
+          const req=r.request();
+          if(req.method()==='GET'&&new URL(req.url()).origin===new URL(entry).origin)return r.continue();
+          outside.push(req.method());return r.abort();
+        });
+        try{
+          await p.goto(entry+'#contact');
+          await p.waitForFunction(()=>document.activeElement.id==='contact');
+          const contact=p.locator('#contact'), check=p.locator('#feedback-privacy-checklist');
+          const jump=contact.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});
+          assert.equal(await jump.count(),1);
+          await p.keyboard.press('Tab');
+          assert.ok(await jump.evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Enter');
+          await p.waitForURL(u=>u.hash==='#feedback-privacy-checklist');
+          assert.ok(await check.evaluate(el=>el===document.activeElement));
+          const steps=await check.getByRole('listitem').allTextContents();
+          assert.equal(steps.length,3);
+          assert.match(steps[0],/本机.*平台.*版本.*复现/);
+          assert.match(steps[1],/截图非必需.*遮住账号、设备编号和远程画面/s);
+          assert.match(steps[2],/密码、验证码、完整密钥.*日志原件/s);
+          assert.equal(await contact.locator('form,input,textarea,a[href^="mailto:"]').count(),0);
+          const back=contact.getByRole('link',{name:'返回反馈说明',exact:true});
+          await p.keyboard.press('Tab');
+          assert.ok(await back.evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Enter');
+          await p.waitForURL(u=>u.hash==='#contact');
+          assert.ok(await contact.evaluate(el=>el===document.activeElement));
+          assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          assert.deepEqual(outside,[]);
+        }finally{await p.close();}
+      });
     await t.test('JS 关闭时反馈说明也可返回并继续键盘浏览',async()=>{
       const p=await browser.newPage({javaScriptEnabled:false,viewport:{width:320,height:720}});
       try{
