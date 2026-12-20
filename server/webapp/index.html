@@ -19,7 +19,7 @@ if (_t !== 'dark' && _t !== 'light') {
 if (_t === 'dark' || _t === 'light') document.documentElement.setAttribute('data-theme', _t);
 </script>
 <link rel="stylesheet" href="qf-tokens-35a1c644.css">
-<link rel="stylesheet" href="app-2477cd46.css">
+<link rel="stylesheet" href="app-c002d29e.css">
 <link rel="stylesheet" href="session-9fadd6f8.css">
 <link rel="icon" type="image/x-icon" href="favicon-6039b948.ico">
 </head>
@@ -30,6 +30,7 @@ if (_t === 'dark' || _t === 'light') document.documentElement.setAttribute('data
   <!-- 登录区（统一壳：桌面固定边栏 / 移动单行顶栏＋底部导航，视图同框切换） -->
   <div id="shellRoot" hidden>
     <div class="app">
+      <button type="button" id="workbench-skip">跳至当前页主要内容</button>
       <aside class="side" id="sidebar"></aside>
       <div class="main">
         <div class="top" role="banner">
@@ -45,7 +46,7 @@ if (_t === 'dark' || _t === 'light') document.documentElement.setAttribute('data
             </span>
           </div>
         </div>
-        <main id="view" aria-live="polite"></main>
+        <main id="view" tabindex="-1" aria-live="polite"></main>
         <footer>
           <details class="membership-info"><summary>普通与 <span class="qf-pro-type">Pro</span> 权益对比</summary><dl><dt>普通会员</dt><dd>¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。普通会员可绑定 2 台电脑和合计 2 台移动设备（含 Android、iPhone、iPad）。</dd><dt><span class="qf-pro-type">Pro 会员</span></dt><dd>Pro 三档金额为 ¥2、¥6、¥18，不出售永久 Pro。Pro 的设备绑定名额不限，不代表无限并发或资源。过期超额设备暂停，不删除；续费后按当前权益恢复。</dd><dt>积分与有效期</dt><dd>2000 积分可兑换 7 天 Pro，不要求先购买普通会员。双倍积分正式开放后，所有合法有效 Pro 按同一规则计算合格赚取的额外积分。腾讯视频 VIP 月卡计划为 5000 积分，当前不可兑换。</dd><dt>计费与查询</dt><dd>购买、升级、续费及到期时的有效权益由服务端按双余额正式合同核算。本页只说明权益，不发放积分，不受理购买。</dd></dl></details>
           <div class="foot">QFRemote 3.0 · <a href="https://qfremote.top/help/#qfcore-guide" target="_blank" rel="noopener noreferrer">内核与权限说明</a> · <a href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看求助与反馈说明</a></div>
@@ -91,7 +92,7 @@ if (_t === 'dark' || _t === 'light') document.documentElement.setAttribute('data
 <script type="module" src="theme-picker.mjs"></script>
 <script src="qf-schema-02173329.js"></script>
 <script src="qf-runtime-a1e8b077.js"></script>
-<script src="qf-ui-93865fba.js"></script>
+<script src="qf-ui-1139f277.js"></script>
 <script src="app-a8b11ff1.js"></script>
 </body>
 </html>

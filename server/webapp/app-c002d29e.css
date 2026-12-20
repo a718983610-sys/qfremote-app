@@ -1377,3 +1377,16 @@ html[data-qf-theme="custom"] img[data-theme-icon] { filter: grayscale(1); }
 #qfProductDirectory .qf-similar-id { margin-block-start: 4px; }
 #qfProductDirectory .qf-similar-id summary { min-block-size: 44px; padding-block: 10px; cursor: pointer; }
 #qfProductDirectory .qf-similar-id input { display: block; width: 100%; min-width: 0; min-block-size: 44px; font-family: var(--font-mono); user-select: text; }
+
+/* First keyboard stop of the authenticated workbench; never cover touch controls. */
+#workbench-skip {
+  position:fixed; inset-block-start:calc(8px + var(--safe-t));
+  inset-inline-start:calc(8px + var(--safe-l)); z-index:calc(var(--z-top) + 1);
+  min-block-size:44px; max-inline-size:calc(100vw - 16px - var(--safe-l) - var(--safe-r));
+  padding:8px 14px; border:1px solid var(--text-1); border-radius:8px;
+  background:var(--calm-page); color:var(--text-1); overflow-wrap:anywhere;
+}
+#workbench-skip:not(:focus) {
+  inline-size:1px; block-size:1px; min-block-size:0;
+  padding:0; border:0; clip-path:inset(50%); overflow:hidden;
+}

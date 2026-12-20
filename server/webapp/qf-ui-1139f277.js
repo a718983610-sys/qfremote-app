@@ -490,6 +490,15 @@ document.addEventListener('click', (e) => {
 // 浏览器返回/路由变更时收起抽屉（release smoke back 判据；点项导航本已自动收起）
 window.addEventListener('hashchange', () => { if (drawerOpen) setDrawer(false, { focus: false, restoreScroll: false }); });
 window.addEventListener('popstate', () => { if (drawerOpen) setDrawer(false, { focus: false, restoreScroll: false }); });
+// Skip shell navigation without using the route's URL hash.
+$('#workbench-skip')?.addEventListener('click', () => {
+  const view = $('#view'), top = document.querySelector('#shellRoot .top');
+  if (!view || !top || view.closest('[hidden],[inert]')) return;
+  view.focus({preventScroll:true});
+  const title = view.querySelector('h1,.pt') || view;
+  const y = window.scrollY + title.getBoundingClientRect().top - top.getBoundingClientRect().height - 8;
+  window.scrollTo({top:Math.max(0,y),behavior:'instant'});
+});
 const drawerScrimEl = $('#drawerScrim');
 if (drawerScrimEl) drawerScrimEl.addEventListener('click', () => setDrawer(false));
 // D03：与 CSS 一致的 760px 断点，进桌面关抽屉
