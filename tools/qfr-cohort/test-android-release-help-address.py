@@ -37,13 +37,28 @@ class AndroidReleaseHelpAddress(unittest.TestCase):
                      "不会自动下载或更新", "收起 Android 版本、更新与卸载指引地址"):
             self.assertIn(part, guide)
         self.assertNotRegex(guide, r"MethodChannel|Clipboard|_openHelp|Navigator|launchUrl")
-        self.assertIn("_showReleaseGuide = !_showReleaseGuide", guide)
+        toggle = UI.split("void _toggleReleaseGuide()", 1)[1].split("void _closeReleaseGuide()", 1)[0]
+        self.assertIn("onPressed: _toggleReleaseGuide", guide)
+        self.assertIn("_showReleaseGuide = !_showReleaseGuide", toggle)
+
+    def test_release_footer_closes_only_that_guide_and_returns_to_its_heading(self):
+        guide = UI.split("Widget _manualReleaseGuide(ThemeData theme)", 1)[1].split("final class ProductDirectoryHelp", 1)[0]
+        self.assertIn("onPressed: _closeReleaseGuide", guide)
+        self.assertIn("收起此处 Android 指引地址", guide)
+        action = UI.split("void _closeReleaseGuide()", 1)[1].split("Widget _manualReleaseGuide", 1)[0]
+        self.assertIn("_toggleReleaseGuide();", action)
+        self.assertIn("_releaseGuideFocus.requestFocus();", action)
+        self.assertIn("Scrollable.ensureVisible", action)
+        self.assertNotRegex(action, r"Clipboard|MethodChannel|_openHelp|Navigator|launchUrl|_readInstalledVersion")
 
     def test_update_failure_action_is_separate_and_clears_its_receipt(self):
         guide = UI.split("Widget _manualReleaseGuide(ThemeData theme)", 1)[1]
         self.assertIn("https://qfremote.top/download/#upgrade-android", UI)
         self.assertIn('id="upgrade-android"', DOWNLOAD)
-        self.assertIn("_copyReceiptAddress == _officialAndroidUpdateAddress", guide)
+        toggle = UI.split("void _toggleReleaseGuide()", 1)[1].split("void _closeReleaseGuide()", 1)[0]
+        for address in ("_officialAndroidReleaseAddress", "_officialAndroidRemovalAddress", "_officialAndroidUpdateAddress"):
+            self.assertIn("_copyReceiptAddress == " + address, toggle)
+        self.assertNotIn("_copyAttempt = null", toggle)
         self.assertIn("_publicCopyAction(_officialAndroidUpdateAddress, '复制 Android 更新排查地址')", guide)
         self.assertIn("_publicCopyReceipt(_officialAndroidUpdateAddress)", guide)
         self.assertIn("Android 更新失败排查", guide)

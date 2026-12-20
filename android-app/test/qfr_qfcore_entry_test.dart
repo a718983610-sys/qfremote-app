@@ -91,12 +91,15 @@ void main() {
       expect(find.textContaining('不代表本机版本'), findsOneWidget);
       expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
       final close = find.widgetWithText(
-        OutlinedButton,
-        '收起 Android 版本、更新与卸载指引地址',
+        TextButton,
+        '收起此处 Android 指引地址',
       );
       await tester.ensureVisible(close);
+      expect(tester.getRect(close).height, greaterThanOrEqualTo(48));
       await tester.tap(close);
       await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(reveal).focusNode?.hasFocus, isTrue);
+      expect(reveal.hitTestable(), findsOneWidget);
       expect(address, findsNothing);
       expect(removal, findsNothing);
       expect(update, findsNothing);

@@ -605,6 +605,30 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
         Semantics(liveRegion: true, child: Text(status)),
   ];
 
+  void _toggleReleaseGuide() {
+    setState(() {
+      _showReleaseGuide = !_showReleaseGuide;
+      if (!_showReleaseGuide &&
+          (_copyReceiptAddress == _officialAndroidReleaseAddress ||
+              _copyReceiptAddress == _officialAndroidRemovalAddress ||
+              _copyReceiptAddress == _officialAndroidUpdateAddress)) {
+        _copyReceiptAddress = null;
+        _copyHelpStatus = null;
+      }
+    });
+  }
+
+  void _closeReleaseGuide() {
+    if (!_showReleaseGuide) return;
+    _toggleReleaseGuide();
+    _releaseGuideFocus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _showReleaseGuide || !_releaseGuideFocus.hasFocus) return;
+      final target = _releaseGuideFocus.context;
+      if (target != null) unawaited(Scrollable.ensureVisible(target, alignment: 0.15));
+    });
+  }
+
   Widget _manualReleaseGuide(ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -619,16 +643,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                 minimumSize: const Size(48, 48),
                 visualDensity: VisualDensity.standard,
               ),
-              onPressed: () => setState(() {
-                _showReleaseGuide = !_showReleaseGuide;
-                if (!_showReleaseGuide &&
-                    (_copyReceiptAddress == _officialAndroidReleaseAddress ||
-                        _copyReceiptAddress == _officialAndroidRemovalAddress ||
-                        _copyReceiptAddress == _officialAndroidUpdateAddress)) {
-                  _copyReceiptAddress = null;
-                  _copyHelpStatus = null;
-                }
-              }),
+              onPressed: _toggleReleaseGuide,
               child: Text(
                 _showReleaseGuide
                     ? '收起 Android 版本、更新与卸载指引地址'
@@ -676,6 +691,14 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
             ),
             _publicCopyAction(_officialAndroidRemovalAddress, '复制 Android 卸载前指引地址'),
             ..._publicCopyReceipt(_officialAndroidRemovalAddress),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: _closeReleaseGuide,
+              child: const Text('收起此处 Android 指引地址'),
+            ),
           ],
         ],
       ),
