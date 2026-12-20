@@ -603,10 +603,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     return false;
   }
 
-  Widget _directoryDeviceRow(QfrNativeDevice device) {
+  Widget _directoryDeviceRow(QfrNativeDevice device, String closeViewLabel) {
     final enabled = _view == null;
     final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
     final identifier = '设备编号：${device.id}';
+    final blockedHint = enabled ? null : '请先点“$closeViewLabel”，再选择设备。';
     return Semantics(
       key: ValueKey('qfr-native-device-${device.id}'),
       container: true,
@@ -614,10 +615,18 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       button: true,
       enabled: enabled,
       label: '只读查看，${device.label}，$identifier',
+      hint: blockedHint,
       onTap: open,
       child: ListTile(
         title: Text(device.label),
-        subtitle: Text(identifier),
+        subtitle: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(identifier),
+            if (blockedHint != null) Text(blockedHint),
+          ],
+        ),
         enabled: enabled,
         onTap: open,
       ),
@@ -629,6 +638,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final login = _login;
     final image = _image;
     final waitingForFirstFrame = _view != null && _firstAt == null;
+    final closeViewLabel = waitingForFirstFrame ? '取消查看' : '停止查看';
     final currentTarget = (_view ?? _park?.open)?.device;
     final width = MediaQuery.sizeOf(context).width;
     final largeText = MediaQuery.textScalerOf(context).scale(20) >= 30;
@@ -726,7 +736,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                         : '画面已关闭';
                     _refresh();
                   },
-                  child: Text(waitingForFirstFrame ? '取消查看' : '停止查看'),
+                  child: Text(closeViewLabel),
                 ),
               if (_devices.isEmpty)
                 Card(
@@ -802,7 +812,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     child: Text('有同名设备，请核对设备编号后选择。'),
                   ),
                 ),
-              for (final device in _devices) _directoryDeviceRow(device),
+              for (final device in _devices) _directoryDeviceRow(device, closeViewLabel),
               if (_view == null && _loadingPage)
                 Semantics(
                   liveRegion: true,
