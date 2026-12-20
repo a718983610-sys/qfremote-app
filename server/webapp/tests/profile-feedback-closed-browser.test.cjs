@@ -70,6 +70,16 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       await recoveryPage.locator('#account-recovery').waitFor();
       assert.equal(await recoveryPage.locator('input[type=password]').count(),0);
       await recoveryPage.close();
+      await p.getByRole('button',{name:'知道了',exact:true}).press('Enter');
+      await p.locator('#pfSec [data-action="delete-account"]').press('Enter');
+      const closure=p.getByRole('link',{name:'查看账户注销说明',exact:true});
+      assert.equal(await closure.getAttribute('href',{timeout:1500}),firstParty+'/help/#account-closure');
+      const [closurePage]=await Promise.all([ctx.waitForEvent('page'),closure.press('Enter')]);
+      await closurePage.waitForURL(firstParty+'/help/#account-closure',{waitUntil:'domcontentloaded'});
+      const instructions=closurePage.locator('#account-closure');
+      assert.match(await instructions.innerText(),/尚未接入.*15 天.*计划/s);
+      assert.equal(await instructions.locator('form,input,button').count(),0);
+      await closurePage.close();
       assert.deepEqual(seen,[]);
       await p.goto(origin+'/index.html#feedback');
       await p.locator('#qfFeedbackStatus').waitFor();

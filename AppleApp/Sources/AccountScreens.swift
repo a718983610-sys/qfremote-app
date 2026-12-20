@@ -77,8 +77,9 @@ struct AccountPanel: View {
                     password = ""
                     webDestination = destination
                 }
-                .accessibilityHint(destination == .recovery ? "只打开说明，不会重置密码。" :
-                                   (destination == .feedback ? "只打开说明，不会提交反馈。" : ""))
+                .accessibilityHint(destination == .closure ? "只打开说明，不会提交或撤回注销。" :
+                                   (destination == .recovery ? "只打开说明，不会重置密码。" :
+                                    (destination == .feedback ? "只打开说明，不会提交反馈。" : "")))
             }
             Text("入口会打开 QFRemote 官方网页。官网反馈表单暂未开放，可先查看求助说明。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
                 .font(.footnote)

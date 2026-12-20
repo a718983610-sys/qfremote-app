@@ -21,6 +21,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   static const _officialHelpAddress = "https://qfremote.top/help/#contact";
   static const _officialAccountRecoveryAddress =
       "https://qfremote.top/help/#account-recovery";
+  static const _officialClosureAddress =
+      'https://qfremote.top/help/#account-closure';
   static const _officialEntitlementHelpAddress =
       "https://qfremote.top/help/#expiry-next-steps";
   static const _officialAndroidReleaseAddress =
@@ -259,6 +261,18 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         const SelectableText(_officialAccountRecoveryAddress),
                         _publicCopyAction(_officialAccountRecoveryAddress, '复制账号恢复说明地址'),
                         ..._publicCopyReceipt(_officialAccountRecoveryAddress),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('账户注销说明'),
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('候选版不能发起或撤回注销。可复制下方地址查看说明，不会启动冷静期。'),
+                        const SelectableText(_officialClosureAddress),
+                        _publicCopyAction(_officialClosureAddress, '复制账户注销说明地址'),
+                        ..._publicCopyReceipt(_officialClosureAddress),
                       ],
                     ),
                     ExpansionTile(
