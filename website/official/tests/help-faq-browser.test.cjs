@@ -222,6 +222,34 @@ test('official help search and shortcuts',async t=>{
         if(scripts)assert.equal(await p.locator('#faq-search').inputValue(),'已付款 仍不可用');
       }finally{await p.close();}
     });
+    await each('login service failures are searchable separately from lost passwords',async p=>{
+      await p.setViewportSize({width:320,height:690});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const guide=p.locator('#faq-topic-results');
+      const service=guide.getByRole('link',{name:'登录服务不可用排查',exact:true});
+      const lost=guide.getByRole('link',{name:'账号恢复说明',exact:true});
+      for (const term of ['登录失败','登录 服务不可用','sign in unavailable']) {
+        await search.fill(term);
+        await service.waitFor({state:'visible',timeout:1100});
+        assert.equal(await lost.isVisible(),false,term);
+      }
+      await search.press('Enter');
+      assert.ok(await service.evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Enter');
+      await p.waitForURL(u=>u.hash==='#login-service-unavailable');
+      await p.waitForFunction(()=>document.activeElement.id==='login-service-unavailable');
+      const answer=p.locator('#login-service-unavailable');
+      assert.match(await answer.innerText(),/不等于密码错误.*不必重新注册/);
+      assert.equal(await answer.locator('form,input,a').count(),0);
+      await search.fill('忘记密码');
+      assert.equal(await service.isVisible(),false);
+      assert.equal(await lost.isVisible(),true);
+      await search.press('Enter');
+      assert.ok(await lost.evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Enter');
+      await p.waitForURL(u=>u.hash==='#account-recovery');
+      await p.waitForFunction(()=>document.activeElement.id==='account-recovery');
+    });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});
