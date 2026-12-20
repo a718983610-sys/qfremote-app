@@ -250,6 +250,17 @@ struct LocalClientVersionPanel: View {
                             .font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if installedVersion == "未读取", buildNumber == "未读取", let updateGuide = updateURL {
+                        Text("两项都未读取，请按原样记录。若正在排查更新或续签，可长按选取下方地址，在浏览器中手动打开。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Apple 更新与续签排查地址")
+                            .font(.footnote)
+                        Text(updateGuide.absoluteString)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Button {
                         copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)
                     } label: {

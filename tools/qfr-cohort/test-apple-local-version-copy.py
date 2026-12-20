@@ -55,6 +55,18 @@ class LocalVersionCopy(unittest.TestCase):
         self.assertIn('只可长按手动复制已读取的字段。', PANEL)
         self.assertIn('没有读到可复制的版本信息。', PANEL)
 
+    def test_missing_metadata_offers_manual_update_address_at_read_result(self):
+        details = PANEL.split("DisclosureGroup(isExpanded: $showVersionDetails)", 1)[1].split("if let releasePage = releaseURL", 1)[0]
+        marker = 'if installedVersion == "未读取", buildNumber == "未读取", let updateGuide = updateURL'
+        self.assertIn(marker, details)
+        fallback = details.split(marker, 1)[1].split("Button {", 1)[0]
+        self.assertIn('两项都未读取，请按原样记录', fallback)
+        self.assertIn('Apple 更新与续签排查地址', fallback)
+        self.assertIn('Text(updateGuide.absoluteString)', fallback)
+        self.assertIn('.textSelection(.enabled)', fallback)
+        self.assertNotRegex(fallback, r'Link\(|openURL|copyVersion|UIPasteboard|showReleaseAddresses\s*=')
+        self.assertIn('.disabled(installedVersion == "未读取" && buildNumber == "未读取")', details)
+
     def test_copy_does_not_claim_clipboard_readback_confirmation(self):
         self.assertIn('已请求复制本机版本信息。', PANEL)
         self.assertNotIn('已复制本机版本信息。', PANEL)
