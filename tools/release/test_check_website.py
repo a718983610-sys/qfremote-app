@@ -34,6 +34,11 @@ class OfficialDownloadGate(unittest.TestCase):
                     download.write_text(original.replace(marker, marker + unexpected))
                     with self.assertRaisesRegex(ValueError, "unverified Apple package metadata"):
                         check(fixture)
+            apple_preview = 'href="/3.0/#preview-release-apple">查看本平台 3.0 预览（未发布）</a>'
+            self.assertEqual(original.count(apple_preview), 1)
+            download.write_text(original.replace(apple_preview, apple_preview.replace('preview-release-apple', 'preview-release-windows')))
+            with self.assertRaisesRegex(ValueError, "unverified Apple package metadata"):
+                check(fixture)
             self.assertEqual(original.count('href="#download-platform-apple"'), 1)
             download.write_text(original.replace('href="#download-platform-apple"', 'href="#download-platform-web"'))
             with self.assertRaisesRegex(ValueError, "unverified Apple package metadata"):

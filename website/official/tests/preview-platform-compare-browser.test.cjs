@@ -1,0 +1,53 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(process.env.QFR_SITE_ROOT||path.join(__dirname,'..'));
+const origin='https://qfr-preview-compare.invalid';
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'application/javascript','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
+
+test('a public visitor can compare the current option and 3.0 status for the same platform',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.QF_CHROMIUM||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,scripts] of [[320,true],[1280,true],[320,false]])await t.test(width+'px JS='+scripts,async()=>{
+    const p=await browser.newPage({viewport:{width,height:690},javaScriptEnabled:scripts,reducedMotion:'reduce',
+      colorScheme:width===320?'dark':'light'});
+    t.after(()=>p.close());
+    const unexpected=[];
+    await p.route('**/*',async r=>{
+      const req=r.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){unexpected.push(req.method()+' '+u.origin);return r.abort();}
+      const f=path.resolve(root,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      if(!f.startsWith(root+path.sep)||!types[path.extname(f)])return r.abort();
+      try{return await r.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return r.fulfill({status:404});}
+    });
+    for(const [current,platform] of [['windows','windows'],['android','android'],['apple','apple'],['web-access','web']]){
+      await p.goto(origin+'/download/#'+current);
+      const card=p.locator('#'+current);
+      const preview=card.getByRole('link',{name:'查看本平台 3.0 预览（未发布）',exact:true});
+      assert.equal(await preview.count(),1,current+' is missing a clearly labeled preview route');
+      assert.ok((await preview.boundingBox()).height>=44);
+      const id='preview-release-'+platform;
+      assert.equal(await preview.getAttribute('href'),'/3.0/#'+id);
+      await preview.press('Enter');
+      await p.waitForURL('**/3.0/#'+id);
+      await p.waitForFunction(id=>document.activeElement.id===id,id);
+      const entry=p.locator('#'+id);
+      assert.match(await entry.innerText(),/尚未开放|未开放/);
+      assert.equal(await entry.locator('a[href$=".exe"],a[href$=".apk"],a[href$=".ipa"],a[href="https://app.qfremote.top"]').count(),0);
+      await p.keyboard.press('Tab');
+      const back=entry.locator('a[href="/download/#'+current+'"]');
+      assert.equal(await back.evaluate(el=>el===document.activeElement),true);
+      if(platform==='apple'&&width===320&&scripts&&process.env.QFR_PREVIEW_FOCUS_SHOT)
+        await p.screenshot({path:process.env.QFR_PREVIEW_FOCUS_SHOT});
+      await p.keyboard.press('Enter');
+      await p.waitForURL('**/download/#'+current);
+      await p.waitForFunction(id=>document.activeElement.id===id,current);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    }
+    assert.deepEqual(unexpected,[]);
+  });
+});
