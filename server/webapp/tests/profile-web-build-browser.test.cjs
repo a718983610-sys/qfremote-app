@@ -1,0 +1,64 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://ordinary-web-build.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+
+test('ordinary Web profile distinguishes the actually loaded web build from installed client releases',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
+  const build=asset.match(/^app-([a-f0-9]{8})\.js$/)[1];
+  for(const [width,unlabelled] of [[390,false],[1280,true]]) await t.test(width+'px',async()=>{
+    const page=await browser.newPage({viewport:{width,height:800}});
+    page.setDefaultTimeout(2200);
+    const releases=[],errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url()),p=u.pathname;
+      if(u.origin!==origin)return route.abort();
+      requests.push(p);
+      if(req.method()!=='GET')return route.fulfill({status:405,json:{ok:false}});
+      if(p==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,webBy:'paid',decision:{allow:true,code:'OK'}}});
+      if(p==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'普通用户夹具',devices:[],isAdmin:false}});
+      if(p==='/license/api/transfers')return route.fulfill({json:{ok:true,incoming:[]}});
+      if(p==='/release.json'){
+        releases.push(req.method());
+        return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.3'}}});
+      }
+      const file=path.resolve(root,'.'+(p==='/app-without-build-marker.js'?'/'+asset:p));
+      if(!file.startsWith(root+path.sep)||!types[path.extname(file)])return route.fulfill({status:404,body:''});
+      try{
+        const body=unlabelled&&p==='/index.html'?(await fs.readFile(file,'utf8')).replace(asset,'app-without-build-marker.js'):await fs.readFile(file);
+        return await route.fulfill({body,contentType:types[path.extname(file)]});
+      }catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await page.goto(origin+'/index.html#home');
+      await page.locator('#homeSec').waitFor();
+      await page.waitForFunction(()=>S.license?.username==='fixture'&&S.stats?.user==='fixture');
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await page.evaluate(()=>{location.hash='#profile';});
+      const section=page.locator('#pfSec'), buildTitle=section.getByText('当前网页构建',{exact:true});
+      const button=page.locator('#pf-release-check'), status=page.locator('#pf-release-status');
+      await button.waitFor();
+      assert.deepEqual(releases,[]);
+      await buildTitle.waitFor();
+      const line=buildTitle.locator('..');
+      const before=await line.innerText();
+      assert.match(before,unlabelled?/未读取/:new RegExp('标识：'+build));
+      assert.match(before,/不是电脑或手机的安装版本/);
+      assert.doesNotMatch(before,/2\.4\.4|3\.0\.0|最新/);
+      await button.press('Enter');
+      await status.getByText(/Android：2\.4\.3/).waitFor();
+      assert.equal(await line.innerText(),before);
+      assert.deepEqual(releases,['GET']);
+      assert.equal(requests.filter(p=>p==='/ASSETS.json'||p==='/version.json').length,0);
+      assert.deepEqual(errors,[]);
+    }finally{await page.close();}
+  });
+});

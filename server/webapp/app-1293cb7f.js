@@ -5,6 +5,16 @@
  * 加载顺序第 4 位（最后）。 */
 'use strict';
 
+// Identify the Web asset already loaded by this page, not an installed client or a release claim.
+const WEB_CLIENT_ASSET_ID = (() => {
+  const src = document.currentScript?.src;
+  if (!src) return null;
+  try {
+    const filename = new URL(src).pathname.split('/').pop();
+    return /^app-([a-f0-9]{8})\.js$/.exec(filename)?.[1] || null;
+  } catch (_) { return null; }
+})();
+
 // This candidate has one transport. HTML attributes, URLs and persisted
 // preferences cannot re-enable the retired console engine.
 function meshRouteAvailable() { return false; }
@@ -8500,6 +8510,8 @@ Views.profile = async function (view, param, seq) {
       ${rowInfoHtml('file', '最近一次登录', recentAccountLoginText(S.stats, S.user) + ' · 本页不提供完整登录历史')}
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
       ${rowHtml('forum', '意见反馈', '提交后进入处理队列', null, null, 'feedback')}
+      ${rowInfoHtml('file', '当前网页构建',
+        (WEB_CLIENT_ASSET_ID ? '标识：' + WEB_CLIENT_ASSET_ID : '标识：未读取') + '。这不是电脑或手机的安装版本。')}
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
@@ -8739,7 +8751,6 @@ Views.profile = async function (view, param, seq) {
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
     'feedback': () => navigate('forum'),
-    'check-update': async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     'logout': () => doLogout(),
     'delete-account': () => QF_VIEW_ON
       ? showModal('注销账户', '<p>自助注销账户尚未接入此候选版。本页不会提交注销申请或启动 15 天冷静期。不要在聊天或工单里发送密码。</p>', [{ label: '知道了', primary: true }])
