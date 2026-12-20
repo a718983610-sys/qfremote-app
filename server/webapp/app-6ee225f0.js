@@ -384,6 +384,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   status.setAttribute('role', 'status');
   const list = node('div');
   list.id = 'qfProductDevices';
+  const pageCount = node('p', 'text-sub');
+  pageCount.id = 'qfDirectoryPageCount';
+  pageCount.hidden = true;
+
   const actions = node('div', 'flex-row mt-10');
   const refreshLabel = words('刷新目录', 'Refresh directory');
   const retryDirectoryLabel = { zh: '重试核对目录', en: 'Retry directory check' };
@@ -471,8 +475,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,waitNote,viewTarget,canvas,list,actions,outageAddress);
-  else panel.append(status,pageJump,list,actions,outageAddress);
+  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,outageAddress);
+  else panel.append(status,pageJump,list,pageCount,actions,outageAddress);
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
@@ -502,6 +506,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     devices = new Map();
     buttons = [];
     list.replaceChildren();
+    pageCount.hidden = true;
+    pageCount.textContent = '';
     list.removeAttribute('role');
     list.removeAttribute('aria-label');
     refresh.textContent = refreshLabel;
@@ -699,6 +705,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 
   function paintPage(page, after) {
     clearRows();
+    pageCount.textContent = words(
+      `本页已核对 ${page.devices.length} 台，不代表套餐名额。`,
+      `Devices verified on this page: ${page.devices.length}. This is not your plan allowance.`);
+    pageCount.hidden = false;
     cursor = page.nextAfter;
     next.hidden = cursor === null;
     if (after !== null) refresh.textContent = firstPageLabel;
@@ -2273,7 +2283,7 @@ Views.home = async function (view, param, seq) {
   pay.innerHTML =
     rowHtml('key', '我的密钥', !licKnown ? '状态确认中' : (lic.hasKey ? (esc(lic.planName || '') + ' · ' + esc(lic.maskedKey || '')) : '尚未激活'), 'profile') +
     rowHtml('cart', '购买密钥', '1 日 2 元 / 7 日 6 元 / 30 日 9.9 元 / 永久 18 元', 'purchase') +
-    rowHtml('monitor', '设备名额', !licKnown ? '名额确认中' : `电脑 ${lic.slots ? Number(lic.slots.pc) || 0 : 0} / ${slotMaxText(lic.slots,'pcMax')} · 手机 ${lic.slots ? Number(lic.slots.mobile) || 0 : 0} / ${slotMaxText(lic.slots,'mobileMax')} · 网页版${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}`, 'profile') +
+    rowHtml('monitor', '设备名额', accountDeviceQuota(S.license).byPool, 'profile') +
     rowHtml('award', 'QFRemote 积分商城', pts != null ? `当前积分 ${pts} 分 · 200 分兑换 1 日密钥 / 500 分兑换 7 日密钥` : '签到与在线计时赚积分，积分可兑换密钥', 'points');
   view.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.getAttribute('data-go'))));
   if (!licKnown || !statsKnown) {
@@ -8310,15 +8320,23 @@ function slotMaxText(slots, key) {
 /* X2R7 名额即时一致：profile 名额单元格带 data-slot-* 标记，checkSession
    刷新 S.license 后就地改文字（不整页重渲染，不冲掉页内输入）；页面未打开
    时无标记节点、空转，下次渲染直接读新 S.license。 */
+function accountDeviceQuota(license) {
+  const slots = license?.slots;
+  const count = n => Number.isSafeInteger(n) && n >= 0;
+  if (!slots || !count(slots.pc) || !count(slots.mobile) ||
+      !['pcMax','mobileMax'].every(k => Object.hasOwn(slots, k) && (slots[k] === null || count(slots[k])))) {
+    return {byPool: '设备名额尚未核对', total: '—'};
+  }
+  const pcMax = slotMaxText(license.slots,'pcMax'), mobileMax = slotMaxText(license.slots,'mobileMax');
+  const totalUsed = slots.pc + slots.mobile;
+  const totalMax = pcMax === '不限' || mobileMax === '不限' ? '不限' : pcMax + mobileMax;
+  return {byPool: `电脑 ${slots.pc} / ${pcMax} · 移动设备 ${slots.mobile} / ${mobileMax}`,
+    total: count(totalUsed) && (totalMax === '不限' || count(totalMax)) ? `${totalUsed} / ${totalMax}` : '—'};
+}
 function refreshSlotText() {
-  try {
-    const lic = S.license || {}; const slots = lic.slots || {};
-    const pc = slots.pc || 0, mo = slots.mobile || 0;
-    const pcMax = slotMaxText(slots, 'pcMax'), moMax = slotMaxText(slots, 'mobileMax');
-    const seatMax = (pcMax === '不限' || moMax === '不限') ? '不限' : (pcMax + moMax);
-    document.querySelectorAll('[data-slot-text]').forEach((el) => { el.textContent = '电脑 ' + pc + ' / ' + pcMax + ' · 手机 ' + mo + ' / ' + moMax; });
-    document.querySelectorAll('[data-slot-seat]').forEach((el) => { el.textContent = (pc + mo) + ' / ' + seatMax; });
-  } catch (e) {}
+  const quota = accountDeviceQuota(S.license);
+  document.querySelectorAll('[data-slot-text]').forEach(el => { el.textContent = quota.byPool; });
+  document.querySelectorAll('[data-slot-seat]').forEach(el => { el.textContent = quota.total; });
 }
 // W-061 / 063 / 064 / 072. This is a public status read in the signed-in
 // profile, not a personal invite lookup. There is deliberately no route URL
@@ -8525,13 +8543,16 @@ Views.profile = async function (view, param, seq) {
   const licExpiryMs = lic.keyExpiresMs || lic.trialExpiresMs || null;
   const licStatusCls = /过期|失效|封禁|冻结/.test(lic.displayStatus || '') ? 'err' : ((/试用/.test(lic.displayStatus || '') || /试用/.test(lic.planName || '')) ? 'warn' : (lic.hasKey ? 'ok' : 'off'));
   const licDotCls = licStatusCls === 'err' ? 'dot6 off' : (licStatusCls === 'warn' ? 'dot6 warn' : 'dot6');
-  const licPc = lic.slots ? (lic.slots.pc || 0) : 0, licPcMax = slotMaxText(lic.slots, 'pcMax');
-  const licMo = lic.slots ? (lic.slots.mobile || 0) : 0, licMoMax = slotMaxText(lic.slots, 'mobileMax');
-  const licSeatMax = (licPcMax === '不限' || licMoMax === '不限') ? '不限' : (licPcMax + licMoMax);
+  const quota = accountDeviceQuota(lic);
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
     <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost task-action--outline" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
     <div id="pfEditorPanel" hidden>${profileCardHtml(MyProfile || { username: S.user, effectiveNickname: S.displayName, defaultNickname: S.user })}</div>
     <div class="card"><a class="row row-link" href="${QF_WEBSITE_URL}" target="_blank" rel="noopener"><span class="tile">${ic('globe')}</span><span><b>官方网站</b><small>打开 QFRemote 官网（软件下载与版本公告）</small></span><span class="chev">${ic('chevR')}</span></a></div>
+    <section class="card" id="profile-devices-entry" aria-labelledby="profile-devices-title">
+      <h2 class="section-title" id="profile-devices-title">我的设备</h2>
+      <p class="text-sub" id="profile-devices-note">查看当前账号已核对的设备。清单数量与名额是两回事；打开清单不会连接设备。</p>
+      <a class="btn sm ghost task-action--outline" href="#devices" aria-describedby="profile-devices-note">打开我的设备</a>
+    </section>
     <div class="card" id="pf-activity" hidden></div>
     ${S.isAdmin ? `<div class="card"><button class="row" id="pf-admin"><span class="tile">${ic('gear')}</span><span><b>站长管理</b><small>待办、审核与账号管理（仅站长账号可见）</small></span><span class="chev">${ic('chevR')}</span></button></div>` : ''}
     <div class="grid2">
@@ -8544,8 +8565,8 @@ Views.profile = async function (view, param, seq) {
       <tr><th>密钥</th><td><span id="pf-masked" style="overflow-wrap:anywhere">${esc(lic.maskedKey || '—')}</span> <button type="button" class="btn sm ghost" id="pf-reveal" aria-controls="pf-masked">${esc(PROFILE_REVEAL_LABEL)}</button></td></tr>
       <tr><th>状态</th><td><span class="pill ${licStatusCls}"><span class="${licDotCls}"></span>${esc(lic.displayStatus || '—')}</span>${lic.remainText ? ' · ' + esc(lic.remainText) : ''}</td></tr>
       <tr><th>有效期</th><td>${licExpiryMs ? esc(fmtDate(licExpiryMs)) + '（CST）' : '—'}</td></tr>
-      <tr><th>设备名额</th><td data-slot-text>电脑 ${licPc} / ${licPcMax} · 手机 ${licMo} / ${licMoMax}</td></tr>
-      <tr><th>席位（合计）</th><td data-slot-seat>${licPc + licMo} / ${licSeatMax}</td></tr>
+      <tr><th>设备名额</th><td data-slot-text>${esc(quota.byPool)}</td></tr>
+      <tr><th>名额（合计）</th><td data-slot-seat>${esc(quota.total)}</td></tr>
       <tr><th>网页版</th><td>${lic.webEnabled ? '已开通' : '购买付费密钥后开通'}</td></tr>
       ${lic.everBanned ? '<tr><th>标记</th><td>该密钥曾被封禁（申诉恢复后保留此标记，不影响使用）</td></tr>' : ''}
       </table></div>
@@ -8602,11 +8623,8 @@ Views.profile = async function (view, param, seq) {
   /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
   const pfDiagBtn = $('#pf-lic-diag', view);
   if (pfDiagBtn) pfDiagBtn.onclick = async () => {
-    const cur = S.license || lic; const curSlots = cur.slots || {};
-    const curPc = curSlots.pc || 0, curMo = curSlots.mobile || 0;
-    const curPcMax = slotMaxText(curSlots, 'pcMax'), curMoMax = slotMaxText(curSlots, 'mobileMax');
-    const curSeatMax = (curPcMax === '不限' || curMoMax === '不限') ? '不限' : (curPcMax + curMoMax);
-    const txt = ['许可状态：' + (cur.displayStatus || '—'), '当前套餐：' + (cur.planName || '—'), '密钥：' + (cur.maskedKey || '—'), '有效期：' + (licExpiryMs ? fmtDate(licExpiryMs) + '（CST）' : '—'), '剩余时长：' + (cur.remainText || '—'), '设备名额：电脑 ' + curPc + ' / ' + curPcMax + ' · 手机 ' + curMo + ' / ' + curMoMax + ' · 合计 ' + (curPc + curMo) + ' / ' + curSeatMax, '机器码：—', '许可 ID：' + (cur.keyId || '—'), '最后校验时间：—'].join('\n');
+    const cur = S.license || lic, recordedQuota = accountDeviceQuota(cur);
+    const txt = ['许可状态：' + (cur.displayStatus || '—'), '当前套餐：' + (cur.planName || '—'), '密钥：' + (cur.maskedKey || '—'), '有效期：' + (licExpiryMs ? fmtDate(licExpiryMs) + '（CST）' : '—'), '剩余时长：' + (cur.remainText || '—'), '设备名额：' + recordedQuota.byPool + ' · 合计 ' + recordedQuota.total, '机器码：—', '许可 ID：' + (cur.keyId || '—'), '最后校验时间：—'].join('\n');
     try { await navigator.clipboard.writeText(txt); toast('诊断信息已复制，包含许可状态与密钥掩码。', 'ok'); } catch (e) { toast('复制失败，请手动记录。', 'err'); }
   };
   /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交、审核记录与申诉 ---- */

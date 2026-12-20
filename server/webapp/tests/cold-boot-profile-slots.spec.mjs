@@ -83,14 +83,14 @@ test('profile slot text follows checkSession refresh in place (normal <-> Pro)',
   await expect(page.locator('#shellRoot')).toBeVisible();
   const slot = page.locator('[data-slot-text]');
   const seat = page.locator('[data-slot-seat]');
-  await expect(slot).toHaveText('电脑 0 / 2 · 手机 0 / 2');
+  await expect(slot).toHaveText('电脑 0 / 2 · 移动设备 0 / 2');
   await expect(seat).toHaveText('0 / 4');
 
   // 普通 -> Pro：不离开当前页，刷新后名额文字即时变不限。
   state.pro = true;
   await page.evaluate(() => checkSession(true));
   await expect.poll(() => page.evaluate(() => S.license.slots.pcMax)).toBeNull();
-  await expect(slot).toHaveText('电脑 0 / 不限 · 手机 0 / 不限');
+  await expect(slot).toHaveText('电脑 0 / 不限 · 移动设备 0 / 不限');
   await expect(seat).toHaveText('0 / 不限');
   await expect(page.locator('html')).toHaveAttribute('data-pro-icon', 'pro');
 
@@ -98,7 +98,7 @@ test('profile slot text follows checkSession refresh in place (normal <-> Pro)',
   state.pro = false;
   await page.evaluate(() => checkSession(true));
   await expect.poll(() => page.evaluate(() => S.license.slots.pcMax)).toBe(2);
-  await expect(slot).toHaveText('电脑 0 / 2 · 手机 0 / 2');
+  await expect(slot).toHaveText('电脑 0 / 2 · 移动设备 0 / 2');
   await expect(seat).toHaveText('0 / 4');
   expect(errors).toEqual([]);
 });

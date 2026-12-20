@@ -3,6 +3,7 @@
   const byId = id => document.getElementById(id);
   const panel=byId('panel'), status=byId('status'), detail=byId('detail'), list=byId('devices');
   const pageJump=byId('jump-to-next');
+  const pageCount=byId('directory-page-count');
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
   // Renderer and preload can come from different versions after an update.
   const bridge=window.qfrProduct;
@@ -122,6 +123,7 @@
     if (versionHelp) versionHelp.hidden=true;
     clearHelpCopyReceipts();
     list.replaceChildren();
+    if (pageCount) { pageCount.hidden=true;pageCount.textContent=''; }
     list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
     next.hidden=stop.hidden=true;next.disabled=false;refresh.hidden=false;refresh.disabled=false;
@@ -372,6 +374,10 @@
         return;
       }
       if (p.state!=='directory') return directoryFailed();
+      if (pageCount) {
+        pageCount.textContent=`本页已核对 ${p.devices.length} 台，不代表套餐名额。`;
+        pageCount.hidden=false;
+      }
       const paginationUnavailable=Boolean(p.more) && typeof api.next!=='function';
       if (versionHelp) versionHelp.hidden=!(paginationUnavailable||(!hasFrameStream()&&p.devices.length>0));
       const partialNotice='当前版本无法加载更多设备。可刷新当前页，或查看官方版本说明。';

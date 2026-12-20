@@ -51,6 +51,8 @@ test('an older Windows bridge lists verified devices without offering unsupporte
       const version=p.getByRole('textbox',{name:'Windows 官网版本地址'});
       const button=p.getByRole('button',{name:/只读查看 演示电脑/});
       await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+      const count=p.locator('#directory-page-count');
+      assert.match(await count.innerText(),new RegExp('本页已核对 '+(scenario==='verified-empty'?0:mixed?4:1)+' 台.*套餐名额'));
       if(mixed){
         const states=[
           ['离线夹具','离线','设备联网后，点“刷新设备”重新核对。'],

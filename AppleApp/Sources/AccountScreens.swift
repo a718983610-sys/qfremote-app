@@ -181,6 +181,9 @@ struct DeviceEntitlementPanel: View {
                 } else {
                     deviceListStatus("已核对的设备记录")
                 }
+                Text("设备记录：\(devices.count) 台。记录数量不是套餐名额。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("电脑名额：\(account.quota(pool: .computer, at: now).machineDescription)")
                 Text("移动共享名额：\(account.quota(pool: .mobile, at: now).machineDescription)")
                 ForEach(devices, id: \.id) { device in

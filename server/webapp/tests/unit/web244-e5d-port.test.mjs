@@ -91,5 +91,5 @@ test('e5d B02-B04 business; B01 slot default not ported (3.0 contract wins)', ()
   assert.match(app, /if \(tick\(\)\) timer = setInterval\(tick, 1000\)/);
   assert.match(app, /subFail\('福利列表'\)/);
   assert.match(app, /data-pts-retry/);
-  assert.match(app, /slotMaxText\(lic\.slots,'mobileMax'\)/);
+  assert.match(app, /accountDeviceQuota\(S\.license\)/);
 });

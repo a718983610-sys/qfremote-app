@@ -67,6 +67,7 @@ class LicenseMe {
   final String? displayStatus;
   final int slotsPc;
   final int slotsMobile;
+  final bool slotsVerified;
 
   /// 名额上限（服务端 slots.pcMax/mobileMax；站长 2026-12-12 权益统一：
   /// 普通会员 2 台电脑＋合计 2 台移动设备（Android/iPhone/iPad），Pro 不限，过期降级）
@@ -101,6 +102,7 @@ class LicenseMe {
     this.displayStatus,
     this.slotsPc = 0,
     this.slotsMobile = 0,
+    this.slotsVerified = false,
     this.slotsPcMax = 2,
     this.slotsMobileMax = 2,
     this.trialExpiresMs,
@@ -132,6 +134,13 @@ class LicenseMe {
       final validUntil = until == null ||
           (until is num && until.isFinite && until == until.toInt());
       int slot(Object? v) => v is num ? v.toInt() : 0;
+      bool validSlot(Object? v) => v is int && v >= 0 && v <= 9007199254740991;
+      final slotsVerified = slots is Map &&
+          validSlot(slots['pc']) && validSlot(slots['mobile']) &&
+          slots.containsKey('pcMax') &&
+          (slots['pcMax'] == null || validSlot(slots['pcMax'])) &&
+          slots.containsKey('mobileMax') &&
+          (slots['mobileMax'] == null || validSlot(slots['mobileMax']));
       int? slotMax(Map slots, String key, int dflt) => !slots.containsKey(key) ? dflt : (slots[key] is num ? (slots[key] as num).toInt() : null);
       int? asMs(Object? x) => x is num ? x.toInt() : null;
       int? asNum(Object? x) => x is num ? x.toInt() : null;
@@ -143,6 +152,7 @@ class LicenseMe {
         displayStatus: asStr(root['displayStatus']),
         slotsPc: slots is Map ? slot(slots['pc']) : 0,
         slotsMobile: slots is Map ? slot(slots['mobile']) : 0,
+        slotsVerified: slotsVerified,
         slotsPcMax: slots is Map ? slotMax(slots, 'pcMax', 2) : 2,
         slotsMobileMax: slots is Map ? slotMax(slots, 'mobileMax', 2) : 2,
         trialExpiresMs: asMs(root['trialExpiresMs']),
