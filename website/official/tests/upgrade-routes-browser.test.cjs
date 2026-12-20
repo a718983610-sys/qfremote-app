@@ -74,7 +74,7 @@ test('ordinary visitors can find the right update path for all four platforms',a
       ]){
         const hint=removal.locator('#before-uninstall-'+platform);
         assert.match(await hint.innerText(),pattern);
-        assert.equal(await hint.getByRole('link').getAttribute('href'),hash);
+        assert.equal(await hint.locator('a[href="'+hash+'"]').getAttribute('href'),hash);
       }
       const choices=removal.getByRole('navigation',{name:'按平台查看卸载或重装须知'});
       const jumpTargets=[
@@ -93,7 +93,7 @@ test('ordinary visitors can find the right update path for all four platforms',a
         const card=removal.getByRole('article',{name:label,exact:true});
         assert.equal(await card.getAttribute('id'),id);
         await p.keyboard.press('Tab');
-        assert.equal(await card.getByRole('link',{name:/返回/}).evaluate(el=>document.activeElement===el),true);
+        assert.equal(await card.locator('a[href="#upgrade-'+platform+'"]').evaluate(el=>document.activeElement===el),true);
         await p.keyboard.press('Enter');
         await p.waitForURL(origin+'/download/#upgrade-'+platform);
         assert.equal(await p.evaluate(()=>document.activeElement.id),'upgrade-'+platform);
@@ -110,6 +110,22 @@ test('ordinary visitors can find the right update path for all four platforms',a
         await p.keyboard.press('Enter');
         await p.waitForURL(origin+'/download/#'+id);
         assert.equal(await p.evaluate(()=>document.activeElement.id),id);
+
+        // Pasted addresses from a client also offer a keyboard route to the platform index.
+        await p.goto('about:blank');
+        await p.goto(origin+'/download/#'+id);
+        await p.keyboard.press('Tab');
+        assert.ok(await card.locator('a[href="#upgrade-'+platform+'"]').evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Tab');
+        const back=card.getByRole('link',{name:'返回卸载指引平台目录',exact:true});
+        assert.equal(await back.count(),1);
+        assert.ok(await back.evaluate(el=>el===document.activeElement));
+        assert.ok((await back.boundingBox()).height>=44);
+        await p.keyboard.press('Enter');
+        await p.waitForURL(origin+'/download/#removal-platforms');
+        assert.ok(await choices.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Tab');
+        assert.ok(await choices.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
       }
       assert.equal(await removal.locator('form,a[href*="/dl/"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
