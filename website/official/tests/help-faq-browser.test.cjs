@@ -250,6 +250,33 @@ test('official help search and shortcuts',async t=>{
       await p.waitForURL(u=>u.hash==='#account-recovery');
       await p.waitForFunction(()=>document.activeElement.id==='account-recovery');
     });
+    await each('find the existing Web refresh and Apple renewal guides without choosing cleanup',async p=>{
+      await p.setViewportSize({width:320,height:690});
+      const fixtures=[
+        ['网页刷新排查','upgrade-web',['网页没更新','网页 刷新','browser refresh'],/保存.*刷新.*不要.*清空/s],
+        ['iPhone / iPad 更新与续签排查','upgrade-apple',['iPad 续签','iPhone 更新','altstore renew'],/尚未开放下载.*先备份.*不要先删除/s],
+      ];
+      for(const [label,anchor,queries,message] of fixtures){
+        await p.goto(entry);
+        const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+        const results=p.locator('#faq-topic-results');
+        const hit=results.getByRole('link',{name:label,exact:true});
+        for(const query of queries){
+          await search.fill(query);
+          await hit.waitFor({state:'visible',timeout:1100});
+          assert.equal(await results.getByRole('link',{name:'卸载或重装前先核对',exact:true}).isVisible(),false,query);
+        }
+        await search.press('Enter');
+        assert.ok(await hit.evaluate(el=>el===document.activeElement));
+        assert.equal(await hit.getAttribute('href'),'/download/#'+anchor);
+        await p.keyboard.press('Enter');
+        await p.waitForURL(u=>u.pathname==='/download/'&&u.hash==='#'+anchor);
+        await p.waitForFunction(id=>document.activeElement.id===id,anchor);
+        const content=p.locator('#'+anchor);
+        assert.match(await content.innerText(),message);
+        assert.equal(await content.locator('form,button,a[href*="/dl/"]').count(),0);
+      }
+    });
     await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
       await p.setViewportSize({width:320,height:670});
       await p.emulateMedia({reducedMotion:'reduce'});
