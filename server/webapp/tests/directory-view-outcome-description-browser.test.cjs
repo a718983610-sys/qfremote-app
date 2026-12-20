@@ -74,6 +74,7 @@ test('Web keyboard return names the outcome without starting another view',async
       await p.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStop'));
       if(outcome==='cancel')await cancel.press('Enter');else release();
       await status.getByText(outcome==='cancel'?/已取消查看/:/没有打开画面|未收到实时首帧/).waitFor();
+      if(outcome==='cancel')assert.match(await status.innerText(),/不会撤销设备授权/);
       assert.equal(await view.evaluate(el=>el===document.activeElement),true);
       const described=(await view.getAttribute('aria-describedby')).split(' ');
       assert.ok(described.includes('qfProductStatus'));

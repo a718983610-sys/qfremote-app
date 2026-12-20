@@ -62,6 +62,12 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       await recovery.getByRole('link',{name:'查看账号受限与申诉说明'}).click();
       await p.waitForURL(origin+'/help/#account-appeal-steps');
       assert.equal(await p.locator('#account-appeal-steps').isVisible(),true);
+      await p.goto(origin+'/help/#qfcore-guide');
+      await p.getByRole('link',{name:'了解停止查看与撤销授权',exact:true}).click();
+      await p.waitForURL(origin+'/help/#stop-or-revoke');
+      const permission=p.locator('#stop-or-revoke');
+      assert.match(await permission.innerText(),/不会撤销设备授权.*不是设备已下线的确认/s);
+      assert.equal(await permission.locator('form,button,input').count(),0);
       assert.deepEqual(external,[]);
     }finally{await p.close();}
   });

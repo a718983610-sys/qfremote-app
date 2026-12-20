@@ -68,6 +68,7 @@ test('a Windows view returns keyboard users from removed input to manual retry',
       if(scenario==='escape'){
         await p.keyboard.press('Escape');
         await status.getByText('已停止查看',{exact:true}).waitFor();
+        assert.match(await p.locator('#detail').innerText(),/不会撤销设备授权/);
       }else if(scenario==='offline'){
         await p.evaluate(()=>window.reviewNetwork(false));
         await status.getByText('网络已断开',{exact:true}).waitFor();

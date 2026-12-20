@@ -15,6 +15,13 @@ class MobileViewReturn(unittest.TestCase):
         self.assertIn('waitingForFirstFrame', branch)
         self.assertIn('previous.device.sameScope(device)', ANDROID)
         self.assertIn('_forgetView();', branch)
+        self.assertIn('不会撤销设备授权', branch)
+
+    def test_apple_separates_voluntary_stop_from_revoked_authority(self):
+        branch = APPLE.split('func stop(_ reason:',1)[1].split('func cancelDirectoryRefresh()',1)[0]
+        self.assertIn('case .explicit = reason', branch)
+        self.assertIn('不会撤销设备授权', branch)
+        self.assertIn('原设备授权已失效', branch)
 
     def test_apple_announces_only_a_foreground_view_failure(self):
         self.assertTrue('.onChange(of: model.viewRetrySuggested)' in APPLE)

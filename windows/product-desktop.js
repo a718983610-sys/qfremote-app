@@ -509,7 +509,7 @@
       if (epoch!==ticket) return;
       if (reply.state!=='stopped') {blocked('stop');returnFocus();return;}
       refresh.disabled=false;
-      describeViewReturn(canceling?'已取消查看':'已停止查看','不会自动重新连接。请刷新设备后再选择。');
+      describeViewReturn(canceling?'已取消查看':'已停止查看','此操作不会撤销设备授权，也不会自动重新连接。请刷新设备后再选择。');
       returnFocus();
     } catch (_) { if (epoch===ticket) {blocked('stop');returnFocus();} }
   }
