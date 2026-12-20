@@ -8798,8 +8798,9 @@ Views.profile = async function (view, param, seq) {
     const r = await api('/release.json', { retry: false, timeoutMs: 8000 });
     if (!current()) return;
     releaseButton.removeAttribute('aria-disabled');
-    const version = v => typeof v === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[A-Za-z0-9.-]{1,35})?$/.test(v) ? v : null;
-    const data = r.status === 200 && r.json?.ok !== false ? r.json : null;
+    // A candidate descriptor or prerelease is not a published release record.
+    const version = v => typeof v === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v) ? v : null;
+    const data = r.status === 200 && r.json?.ok !== false && r.json?._pending !== true ? r.json : null;
     const win = version(data?.version), android = version(data?.android?.version);
     releaseStatus.textContent = (win || android)
       ? 'Windows：' + (win || '未确认') + '；Android：' + (android || '未确认') + '。这是发布版本，不是本机安装版本。'

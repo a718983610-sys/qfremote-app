@@ -17,6 +17,9 @@ class AndroidInstalledVersion(unittest.TestCase):
         self.assertNotIn("call.argument", branch)
         self.assertNotIn("startActivity", branch)
 
+    def test_timeout_explains_that_the_local_read_can_be_retried(self):
+        self.assertIn('读取超时，可再次点“查看本机安装版本”', UI)
+
     def test_screen_only_reads_on_user_request_and_does_not_fill_missing_values_from_the_website(self):
         self.assertIn("Future<void> _readInstalledVersion()", UI)
         self.assertRegex(UI, r"onPressed: _readingInstalledVersion\s*\? null\s*:\s*_readInstalledVersion")

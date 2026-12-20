@@ -11,11 +11,12 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Windows reads the local app version only on request, independently of the device directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read'])await t.test(mode,async()=>{
+  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read','timeout-late'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:mode==='older-shell'?960:320,height:610}});
     p.setDefaultTimeout(1800);
     const known=mode==='valid'||mode==='repeat-read';
     const external=[],faults=[];
+    if(mode==='timeout-late')await p.clock.install();
     p.on('pageerror',e=>faults.push(e.message));
     await p.addInitScript(mode=>{
       window.calls={list:0,version:0,view:0,writes:0};
@@ -31,6 +32,10 @@ test('Windows reads the local app version only on request, independently of the 
       };
       if(mode!=='older-shell')qfrProduct.installedVersion=async()=>{
         calls.version++;
+        if(mode==='timeout-late'&&calls.version===1){
+          return new Promise(resolve=>{window.finishLate=()=>resolve('9.9.9');});
+        }
+        if(mode==='timeout-late')return '3.8.1-preview.2';
         if(mode==='repeat-read'&&calls.version===2){
           return new Promise(resolve=>{window.finishRead=()=>resolve(null);});
         }
@@ -56,6 +61,20 @@ test('Windows reads the local app version only on request, independently of the 
       assert.equal(await selected.isVisible(),false);
       assert.equal(await p.evaluate(()=>calls.version),0);
       await button.press('Enter');
+      if(mode==='timeout-late'){
+        await result.getByText('正在读取本机安装版本…',{exact:true}).waitFor();
+        await p.clock.fastForward(5200);
+        await result.getByText('读取本机安装版本超时。可重新读取。',{exact:true}).waitFor();
+        assert.equal(await selected.isVisible(),false);
+        await button.press('Enter');
+        await result.getByText('本机安装版本：3.8.1-preview.2。',{exact:true}).waitFor();
+        await p.evaluate(()=>window.finishLate());
+        await p.waitForFunction(()=>document.getElementById('installed-version-select').value.includes('3.8.1-preview.2'));
+        assert.doesNotMatch(await result.innerText(),/9\.9\.9/);
+        assert.equal(await p.evaluate(()=>calls.version),2);
+        assert.deepEqual(external,[]);
+        return;
+      }
       await result.getByText(known?'本机安装版本：3.8.1-preview.2。':'本机安装版本：未读取。',{exact:true}).waitFor();
       assert.ok(await button.evaluate(el=>document.activeElement===el));
       if(known){

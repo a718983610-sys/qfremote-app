@@ -38,5 +38,12 @@ class LocalAppleVersion(unittest.TestCase):
         self.assertEqual(info["CFBundleVersion"], "$(CURRENT_PROJECT_VERSION)")
 
 
+class MissingLocalVersion(unittest.TestCase):
+    def test_a_missing_local_version_does_not_use_the_website_as_a_substitute(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'AppleApp/Sources/AccountScreens.swift').read_text()
+        self.assertIn('如果本机版本未读取，请勿用官网发布版本替代', source)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

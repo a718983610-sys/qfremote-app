@@ -108,6 +108,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     const fallback = '未读取';
     var name = fallback;
     var code = fallback;
+    var timedOut = false;
     try {
       final reply = await const MethodChannel('qfremote/bridge')
           .invokeMethod<Object?>('app.readInstalledVersion')
@@ -123,7 +124,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       }
       if (build is int && build > 0) code = build.toString();
     } on TimeoutException {
-      // No verified result from the local package manager.
+      timedOut = true; // No verified result from the local package manager.
     } on PlatformException {
       // Do not substitute the official release version.
     } on MissingPluginException {
@@ -133,7 +134,9 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     setState(() {
       _readingInstalledVersion = false;
       _hasInstalledVersion = name != fallback || code != fallback;
-      _installedVersionText = '本机安装版本：$name；构建号：$code。';
+      _installedVersionText = timedOut
+          ? '本机安装版本未读取：读取超时，可再次点“查看本机安装版本”。'
+          : '本机安装版本：$name；构建号：$code。';
     });
   }
 

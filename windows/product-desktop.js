@@ -544,11 +544,19 @@
     installedCheck.setAttribute('aria-disabled','true');
     showInstalledCopy(null);
     installedStatus.textContent='正在读取本机安装版本…';
-    let version=null;
-    try { version=await bridge?.installedVersion?.(); }catch{}
+    let version=null, expired=false, timer;
+    try {
+      if (typeof bridge?.installedVersion === 'function') {
+        version=await Promise.race([
+          bridge.installedVersion(),
+          new Promise(resolve=>{ timer=setTimeout(()=>{expired=true;resolve(null);},5000); })
+        ]);
+      }
+    } catch {} finally { clearTimeout(timer); }
     const known=typeof version==='string' && version===version.trim() &&
       /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[A-Za-z0-9.-]{1,36})?(?:\+[A-Za-z0-9.-]{1,36})?$/.test(version);
-    installedStatus.textContent='本机安装版本：'+(known?version:'未读取')+'。';
+    installedStatus.textContent=expired?'读取本机安装版本超时。可重新读取。':
+      '本机安装版本：'+(known?version:'未读取')+'。';
     showInstalledCopy(known?version:null);
     installedCheck.removeAttribute('aria-disabled');
   });

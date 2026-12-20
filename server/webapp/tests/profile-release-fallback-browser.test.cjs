@@ -32,7 +32,8 @@ test('ordinary users retain an official release reference when local readback is
       if(p==='/release.json'){
         calls.push(req.method());
         if(calls.length===1)return route.fulfill({status:503,json:{version:'8.8.8',android:{version:'8.8.8'}}});
-        if(calls.length===2)return route.fulfill({json:{version:'2.4.4',android:{version:'unknown'}}});
+        if(calls.length===2)return route.fulfill({json:{_pending:true,version:'3.0.0',android:{version:'3.0.0'}}});
+        if(calls.length===3)return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.5-rc.1'}}});
         started();await hold;
         return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.3'}}}).catch(()=>{});
       }
@@ -62,7 +63,12 @@ test('ordinary users retain an official release reference when local readback is
       await page.keyboard.press('Tab');
       assert.ok(await link.evaluate(el=>document.activeElement===el));
       await button.press('Enter');
+      await status.getByText(/暂时无法确认软件发布版本/).waitFor({timeout:1600});
+      assert.doesNotMatch(await status.innerText(),/3\.0\.0/);
+      assert.equal(await link.isVisible(),true);
+      await button.press('Enter');
       await status.getByText(/Android：未确认/).waitFor();
+      assert.doesNotMatch(await status.innerText(),/rc\.1/);
       assert.equal(await link.isVisible(),true);
       assert.match(await status.innerText(),/不是本机安装版本/);
       await button.press('Enter');
@@ -75,7 +81,7 @@ test('ordinary users retain an official release reference when local readback is
       const focusTarget=moveFocus?target:button;
       await page.waitForFunction(selector=>document.activeElement===document.querySelector(selector),moveFocus?'#pf-key':'#pf-release-check');
       assert.ok(await focusTarget.evaluate(el=>document.activeElement===el));
-      assert.deepEqual(calls,['GET','GET','GET']);
+      assert.deepEqual(calls,['GET','GET','GET','GET']);
       assert.deepEqual(outside,[]);
       assert.deepEqual(writes,[]);
       assert.deepEqual(faults,[]);

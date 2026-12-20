@@ -120,6 +120,11 @@ struct LocalClientVersionPanel: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if installedVersion == "未读取" || buildNumber == "未读取" {
+                Text("如果本机版本未读取，请勿用官网发布版本替代。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Button {
                 copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)
             } label: {
