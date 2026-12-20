@@ -16,6 +16,23 @@ class AndroidVersionCopy(unittest.TestCase):
         self.assertIn("SelectableText(version)", UI)
         self.assertNotRegex(action, r"MethodChannel|_official|Navigator|setData")
 
+    def test_failed_or_successful_read_keeps_two_local_return_paths(self):
+        main = UI.split("focusNode: _installedVersionFocus", 1)[1].split("const ProductDirectoryHelp", 1)[0]
+        returns = main.split("if (!_readingInstalledVersion && _installedVersionText != null)", 1)[1]
+        for target, label in (
+            ("_feedbackVersionFocus", "返回反馈准备说明"),
+            ("_releaseGuideFocus", "返回 Android 版本与更新指引"),
+        ):
+            self.assertIn(f"onPressed: () => _focusVersionGuide({target})", returns)
+            self.assertIn(label, returns)
+            self.assertIn(f"focusNode: {target}", UI)
+            self.assertIn(f"{target}.dispose()", UI)
+        self.assertNotIn("_hasInstalledVersion", returns)
+        helper = UI.split("void _focusVersionGuide(FocusNode node)", 1)[1].split("Future<void> _readInstalledVersion", 1)[0]
+        self.assertIn("Scrollable.ensureVisible(target", helper)
+        self.assertIn("node.requestFocus()", helper)
+        self.assertNotRegex(helper, r"Clipboard|_readInstalledVersion\(|MethodChannel|_openHelp|launchUrl")
+
     def test_new_read_invalidates_old_copy_receipt_but_not_pending_write(self):
         read = UI.split("Future<void> _readInstalledVersion()", 1)[1].split("@override", 1)[0]
         self.assertIn("_copyReceiptAddress == _installedVersionText", read)

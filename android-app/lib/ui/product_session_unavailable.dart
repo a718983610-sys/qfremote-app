@@ -52,6 +52,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   int _manualHelpRevision = 0;
   bool _showReleaseGuide = false;
   final _installedVersionFocus = FocusNode();
+  final _feedbackVersionFocus = FocusNode();
+  final _releaseGuideFocus = FocusNode();
   bool _readingInstalledVersion = false;
   bool _hasInstalledVersion = false;
   String? _installedVersionText;
@@ -128,6 +130,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   @override
   void dispose() {
     _installedVersionFocus.dispose();
+    _feedbackVersionFocus.dispose();
+    _releaseGuideFocus.dispose();
     _copyWaitTimer?.cancel();
     _openWaitTimer?.cancel();
     super.dispose();
@@ -182,6 +186,13 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     if (target == null) return;
     unawaited(Scrollable.ensureVisible(target, alignment: 0.15));
     _installedVersionFocus.requestFocus();
+  }
+
+  void _focusVersionGuide(FocusNode node) {
+    final target = node.context;
+    if (target == null) return;
+    unawaited(Scrollable.ensureVisible(target, alignment: 0.15));
+    node.requestFocus();
   }
 
   Future<void> _readInstalledVersion() async {
@@ -295,6 +306,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         minimumSize: const Size(48, 48),
                         visualDensity: VisualDensity.standard,
                       ),
+                      focusNode: _feedbackVersionFocus,
                       onPressed: _focusInstalledVersion,
                       child: const Text('跳到本机版本按钮'),
                     ),
@@ -477,7 +489,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         ..._publicCopyReceipt(version),
                       ] else
                         Semantics(liveRegion: true, child: Text(version)),
-                    if (!_readingInstalledVersion && _installedVersionText != null)
+                    if (!_readingInstalledVersion && _installedVersionText != null) ...[
                       TextButton(
                         style: TextButton.styleFrom(
                           minimumSize: const Size(48, 48),
@@ -486,6 +498,28 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         onPressed: _dismissInstalledVersion,
                         child: const Text('收起本机安装版本'),
                       ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              visualDensity: VisualDensity.standard,
+                            ),
+                            onPressed: () => _focusVersionGuide(_feedbackVersionFocus),
+                            child: const Text('返回反馈准备说明'),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              visualDensity: VisualDensity.standard,
+                            ),
+                            onPressed: () => _focusVersionGuide(_releaseGuideFocus),
+                            child: const Text('返回 Android 版本与更新指引'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                   if (widget.product) const ProductDirectoryHelp(),
                   if (widget.product)
@@ -558,6 +592,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
+              focusNode: _releaseGuideFocus,
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(48, 48),
                 visualDensity: VisualDensity.standard,

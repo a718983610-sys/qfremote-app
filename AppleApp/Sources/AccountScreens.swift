@@ -220,15 +220,11 @@ struct LocalClientVersionPanel: View {
                 .accessibilityAddTraits(.isHeader)
             DisclosureGroup(isExpanded: $showVersionDetails) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("安装版本：\(installedVersion)")
-                        .monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                    Text("构建号：\(buildNumber)")
-                        .monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                    Text("以上信息来自本机 App，不判断本机是否需要更新。也可长按版本或构建号手动复制。")
+                    versionRow("安装版本", value: installedVersion)
+                    versionRow("构建号", value: buildNumber)
+                    Text(installedVersion == "未读取" && buildNumber == "未读取"
+                         ? "没有读到可复制的版本信息。下方仍可查看排查说明。"
+                         : "以上信息来自本机 App，不判断本机是否需要更新。只可长按手动复制已读取的字段。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -336,6 +332,17 @@ struct LocalClientVersionPanel: View {
         .onDisappear {
             showVersionDetails = false
             requestedVersionCopy = false
+        }
+    }
+
+    @ViewBuilder private func versionRow(_ title: String, value: String) -> some View {
+        let row = Text(verbatim: "\(title)：\(value)")
+            .monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
+        if value == "未读取" {
+            row
+        } else {
+            row.textSelection(.enabled)
         }
     }
 

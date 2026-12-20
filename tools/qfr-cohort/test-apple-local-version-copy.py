@@ -25,23 +25,26 @@ class LocalVersionCopy(unittest.TestCase):
     def test_explicit_action_copies_the_same_displayed_fields(self):
         self.assertIn('let installedVersion = bundleValue("CFBundleShortVersionString")', PANEL)
         self.assertIn('let buildNumber = bundleValue("CFBundleVersion")', PANEL)
-        self.assertIn(r'Text("安装版本：\(installedVersion)")', PANEL)
-        self.assertIn(r'Text("构建号：\(buildNumber)")', PANEL)
+        self.assertIn('versionRow("安装版本", value: installedVersion)', PANEL)
+        self.assertIn('versionRow("构建号", value: buildNumber)', PANEL)
         self.assertIn('Text("复制本机版本信息")', PANEL)
         self.assertIn("copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)", PANEL)
         self.assertIn('.disabled(installedVersion == "未读取" && buildNumber == "未读取")', PANEL)
 
-    def test_version_rows_can_be_manually_selected_without_clipping_at_large_text(self):
-        for row in (r'Text("安装版本：\(installedVersion)")', r'Text("构建号：\(buildNumber)")'):
-            modifiers = PANEL.split(row, 1)[1].split('Text(', 1)[0]
-            self.assertIn('.fixedSize(horizontal: false, vertical: true)', modifiers)
-            self.assertIn('.textSelection(.enabled)', modifiers)
+    def test_only_verified_version_rows_can_be_manually_selected(self):
+        helper = PANEL.split("private func versionRow(", 1)[1].split("private func copyVersion", 1)[0]
+        self.assertIn('.fixedSize(horizontal: false, vertical: true)', helper)
+        missing, known = helper.split('if value == "未读取"', 1)[1].split('else', 1)
+        self.assertNotIn('.textSelection', missing)
+        self.assertIn('.textSelection(.enabled)', known)
+        self.assertIn('只可长按手动复制已读取的字段。', PANEL)
+        self.assertIn('没有读到可复制的版本信息。', PANEL)
 
     def test_copy_does_not_claim_clipboard_readback_confirmation(self):
         self.assertIn('已请求复制本机版本信息。', PANEL)
         self.assertNotIn('已复制本机版本信息。', PANEL)
         self.assertNotRegex(PANEL, r'UIPasteboard\.general\.(string|items|hasStrings)\b')
-        self.assertIn('也可长按版本或构建号手动复制。', PANEL)
+        self.assertIn('只可长按手动复制已读取的字段。', PANEL)
 
     def test_clipboard_payload_is_version_only_and_local(self):
         self.assertIn("private func copyVersion", PANEL)

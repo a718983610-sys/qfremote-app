@@ -163,6 +163,23 @@ void main() {
       await tester.tap(read);
       await tester.pumpAndSettle();
       expect(find.text('本机安装版本：未读取；构建号：未读取。'), findsOneWidget);
+      final toFeedback = find.widgetWithText(TextButton, '返回反馈准备说明');
+      final toRelease = find.widgetWithText(TextButton, '返回 Android 版本与更新指引');
+      await tester.ensureVisible(toFeedback);
+      await tester.tap(toFeedback);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(jump).focusNode!.hasFocus, isTrue);
+      expect(calls, hasLength(2));
+      await tester.ensureVisible(toRelease);
+      await tester.tap(toRelease);
+      await tester.pumpAndSettle();
+      final releaseGuide = find.widgetWithText(
+        OutlinedButton,
+        '手动查看 Android 版本、更新与卸载指引地址',
+      );
+      expect(tester.widget<OutlinedButton>(releaseGuide).focusNode!.hasFocus, isTrue);
+      expect(calls, hasLength(2));
+      expect(writes, isEmpty);
       await tester.ensureVisible(read);
       await tester.tap(read);
       await tester.pumpAndSettle();
