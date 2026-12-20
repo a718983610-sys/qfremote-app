@@ -89,3 +89,8 @@ body{overflow-wrap:break-word}h1{font-weight:900;line-height:1.1;letter-spacing:
 
 /* Keep the native skip target clear of the sticky navigation. */
 #main-title{scroll-margin-top:32px}
+
+/* Four installation paths: two balanced columns, one on narrow screens. */
+.upgrade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(16px, 4vw, 48px); }
+.upgrade-grid .capability p { margin-bottom: 10px; }
+@media (max-width: 640px) { .upgrade-grid { grid-template-columns: minmax(0, 1fr); } }

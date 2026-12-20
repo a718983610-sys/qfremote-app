@@ -1,0 +1,62 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const site=path.resolve(__dirname,'..');
+const origin='https://qfr-public-review.invalid';
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'application/javascript','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
+test('ordinary visitors can find the right update path for all four platforms',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,javaScriptEnabled] of [[390,true],[1280,true],[390,false]])await t.test(width+' JS='+javaScriptEnabled,async()=>{
+    const p=await browser.newPage({viewport:{width,height:820},javaScriptEnabled,reducedMotion:'reduce'});
+    p.setDefaultTimeout(2800);
+    const external=[];
+    await p.route('**/*',async route=>{
+      const u=new URL(route.request().url());
+      if(u.origin!==origin){external.push(u.href);return route.abort();}
+      const f=path.resolve(site,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      if(!f.startsWith(site+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await p.goto(origin+'/download/');
+      await p.getByRole('link',{name:'已有客户端？查看更新与排查',exact:true}).click();
+      await p.waitForURL(origin+'/download/#upgrade');
+      const guide=p.locator('#upgrade');
+      assert.equal(await guide.isVisible(),true);
+      assert.match(await guide.innerText(),/3\.0 尚未发布/);
+      const columns=await guide.locator('.upgrade-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
+      assert.equal(columns,width>640?2:1);
+      const expectations=[
+        ['windows', /2\.4\.4.*SHA-256/s, /不要先卸载/,'#windows'],
+        ['android', /2\.4\.4.*SHA-256/s, /不要先卸载/,'#android'],
+        ['apple', /尚未开放下载/, /不要先删除旧版/,'/3.0/#preview-release-apple'],
+        ['web', /无需安装或卸载/, /保存.*刷新/s,'#web-access'],
+      ];
+      for(const [id,status,step,href] of expectations){
+        const card=guide.locator('#upgrade-'+id);
+        const visible=await card.innerText();
+        assert.match(visible,status);
+        assert.match(visible,step);
+        const link=card.getByRole('link');
+        assert.equal(await link.getAttribute('href'),href);
+        await link.click();
+        const expected=new URL(href,origin+'/download/');
+        await p.waitForURL(expected.href);
+        assert.equal(await p.locator(expected.hash).isVisible(),true);
+        if(expected.pathname!=='/download/')await p.goBack();
+      }
+      assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await p.goto(origin+'/help/');
+      await p.getByRole('link',{name:'查看四端更新与排查',exact:true}).click();
+      await p.waitForURL(origin+'/download/#upgrade');
+      assert.equal(await p.locator('#upgrade-web').isVisible(),true);
+      assert.deepEqual(external,[]);
+    }finally{await p.close();}
+  });
+});

@@ -96,7 +96,12 @@ def check(root=ROOT):
                 or not re.fullmatch("[0-9a-f]{64}", sha) or card["copy"] != [sha]):
             raise ValueError(f"{platform}: release manifest, displayed fields, link or copy value differ")
     apple = cards["apple"]
-    if (apple["copy"] or set(apple["links"]) != {"/changelog/", "/changelog/#v3-0-0", "#apple-install-guide"}
+    # Keep the exact allowlist: the two existing help links aren't package metadata.
+    apple_help_links = {
+        "/changelog/", "/changelog/#v3-0-0", "#apple-install-guide",
+        "#apple", "/help/#apple-install-answer",
+    }
+    if (apple["copy"] or set(apple["links"]) != apple_help_links
             or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
         raise ValueError("unverified Apple package metadata")
     expected_plans = [("1 天", "2"), ("7 天", "6"), ("30 天", "9.9"), ("永久", "18")]
