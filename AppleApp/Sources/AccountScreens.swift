@@ -195,6 +195,7 @@ struct LocalClientVersionPanel: View {
     @State private var showVersionDetails = false
     private let releaseURL = URL(string: "https://qfremote.top/download/#apple")
     private let removalURL = URL(string: "https://qfremote.top/download/#before-uninstall-apple")
+    private let updateURL = URL(string: "https://qfremote.top/download/#upgrade-apple")
 
     var body: some View {
         let installedVersion = bundleValue("CFBundleShortVersionString")
@@ -262,6 +263,17 @@ struct LocalClientVersionPanel: View {
                 }
                 .buttonStyle(.bordered)
             }
+            if let updateGuide = updateURL {
+                Link(destination: updateGuide) {
+                    Text("查看 Apple 更新与续签排查")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("只查看官网说明，不会安装、续签或更新。")
+            }
             if let removalGuide = removalURL {
                 Link(destination: removalGuide) {
                     Text("查看 Apple 卸载或续签前指引")
@@ -283,6 +295,12 @@ struct LocalClientVersionPanel: View {
                         Text(releasePage.absoluteString)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let updateGuide = updateURL {
+                            Text("Apple 更新与续签排查")
+                            Text(updateGuide.absoluteString)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text("Apple 卸载或续签前指引")
                         Text(removalGuide.absoluteString)
                             .textSelection(.enabled)
@@ -290,7 +308,7 @@ struct LocalClientVersionPanel: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } label: {
-                    Text("手动查看 Apple 版本与卸载指引地址")
+                    Text("手动查看 Apple 版本、更新与卸载指引地址")
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 44, alignment: .leading)

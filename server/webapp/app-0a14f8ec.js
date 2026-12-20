@@ -8709,6 +8709,7 @@ Views.profile = async function (view, param, seq) {
   const licDotCls = licStatusCls === 'err' ? 'dot6 off' : (licStatusCls === 'warn' ? 'dot6 warn' : 'dot6');
   const quota = accountDeviceQuota(lic);
   const releaseGuideURL = 'https://qfremote.top/download/';
+  const refreshGuideURL = releaseGuideURL + '#upgrade-web';
   const cleanupGuideURL = releaseGuideURL + '#before-uninstall-web';
   view.innerHTML = `<h1 class="pt">我的</h1><p class="psub">账号、密钥与安全设置集中在本页，每项功能只有一个入口。</p>
     <div class="card"><div class="dev dev-flat"><span data-my-avatar="52">${myAvatarHtml(52)}</span><span><b class="fs-17" data-my-nick>${esc(myEffectiveNickname())}</b><small class="text-sub d-block">${esc(lic.displayStatus || '账号状态正常')}</small></span><span class="ops"><button class="btn sm ghost task-action--outline" id="pf-edit" aria-controls="pfEditorPanel" aria-expanded="false">编辑资料</button></span></div></div>
@@ -8771,13 +8772,16 @@ Views.profile = async function (view, param, seq) {
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
       <a id="pf-release-official" class="btn sm ghost task-action--outline" href="${releaseGuideURL}" target="_blank" rel="noopener noreferrer" aria-describedby="pf-release-status" hidden>查看官网下载说明</a>
-      <a class="btn sm ghost task-action--outline" href="${cleanupGuideURL}" target="_blank" rel="noopener noreferrer">网页打不开或想清理数据？</a>
+      <a class="btn sm ghost task-action--outline" href="${refreshGuideURL}" target="_blank" rel="noopener noreferrer">网页没更新？查看刷新排查</a>
+      <a class="btn sm ghost task-action--outline" href="${cleanupGuideURL}" target="_blank" rel="noopener noreferrer">查看清理网页数据前的须知</a>
       <details class="qf-directory-manual-help" id="pf-release-addresses">
-        <summary>手动查看官网版本与网页清理指引地址</summary>
+        <summary>手动查看官网发布、网页刷新与清理地址</summary>
         <p class="text-sub" id="pf-release-address-note">如果新标签页没打开，可复制地址在浏览器中手动打开；查看说明不会清除网页数据。</p>
         <label for="pf-release-page-address">官网发布说明地址</label>
         <input id="pf-release-page-address" type="text" value="${releaseGuideURL}" readonly autocomplete="off" aria-describedby="pf-release-address-note">
-        <label for="pf-release-cleanup-address">网页故障与清理说明地址</label>
+        <label for="pf-release-refresh-address">网页刷新排查地址</label>
+        <input id="pf-release-refresh-address" type="text" value="${refreshGuideURL}" readonly autocomplete="off" aria-describedby="pf-release-address-note">
+        <label for="pf-release-cleanup-address">清理网页数据前的说明地址</label>
         <input id="pf-release-cleanup-address" type="text" value="${cleanupGuideURL}" readonly autocomplete="off" aria-describedby="pf-release-address-note">
       </details>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}

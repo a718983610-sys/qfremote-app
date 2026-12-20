@@ -53,19 +53,23 @@ test('ordinary users retain an official release reference when local readback is
       await button.waitFor();
       assert.deepEqual(calls,[]);
       assert.equal(await link.isVisible(),false);
-      const guide=page.getByRole('link',{name:'网页打不开或想清理数据？',exact:true});
+      const refresh=page.getByRole('link',{name:'网页没更新？查看刷新排查',exact:true});
+      assert.equal(await refresh.getAttribute('href',{timeout:1300}),'https://qfremote.top/download/#upgrade-web');
+      assert.match(await refresh.getAttribute('rel'),/noreferrer/);
+      const guide=page.getByRole('link',{name:'查看清理网页数据前的须知',exact:true});
       assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/download/#before-uninstall-web');
       assert.match(await guide.getAttribute('rel'),/noreferrer/);
       const manual=page.locator('#pf-release-addresses');
       const summary=manual.locator('summary');
       const releaseAddress=manual.getByRole('textbox',{name:'官网发布说明地址'});
-      const cleanupAddress=manual.getByRole('textbox',{name:'网页故障与清理说明地址'});
+      const refreshAddress=manual.getByRole('textbox',{name:'网页刷新排查地址'});
+      const cleanupAddress=manual.getByRole('textbox',{name:'清理网页数据前的说明地址'});
       assert.equal(await summary.count(),1);
       assert.equal(await releaseAddress.isVisible(),false);
       assert.equal(await cleanupAddress.isVisible(),false);
       await summary.press('Enter');
       assert.ok((await summary.boundingBox()).height>=44);
-      for(const [field,url] of [[releaseAddress,'https://qfremote.top/download/'],[cleanupAddress,await guide.getAttribute('href')]]){
+      for(const [field,url] of [[releaseAddress,'https://qfremote.top/download/'],[refreshAddress,await refresh.getAttribute('href')],[cleanupAddress,await guide.getAttribute('href')]]){
         await page.keyboard.press('Tab');
         assert.equal(await field.evaluate(el=>el.readOnly&&el===document.activeElement),true);
         assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),url);

@@ -21,6 +21,9 @@ class MobileRemovalGuide(unittest.TestCase):
         panel = source.split('struct LocalClientVersionPanel: View', 1)[1].split('struct DeviceEntitlementPanel: View', 1)[0]
         self.assertEqual(panel.count('https://qfremote.top/download/#before-uninstall-apple'), 1)
         self.assertEqual(panel.count('https://qfremote.top/download/#apple'), 1)
+        self.assertEqual(panel.count('https://qfremote.top/download/#upgrade-apple'), 1)
+        self.assertIn('Link(destination: updateGuide)', panel)
+        self.assertIn('不会安装、续签或更新', panel)
         guide = panel.split('if let removalGuide', 1)[1].split('DisclosureGroup', 1)[0]
         self.assertIn('Link(destination: removalGuide)', guide)
         self.assertIn('不会卸载或清除本机数据', guide)
@@ -28,10 +31,10 @@ class MobileRemovalGuide(unittest.TestCase):
         self.assertNotRegex(guide, r'Button\s*\{|UIPasteboard')
         fallback = panel.split('if let releasePage = releaseURL, let removalGuide = removalURL', 1)[1]
         fallback = fallback.split('DisclosureGroup', 1)[1].split('.onDisappear', 1)[0]
-        self.assertIn('手动查看 Apple 版本与卸载指引地址', fallback)
-        for value in ('releasePage', 'removalGuide'):
+        self.assertIn('手动查看 Apple 版本、更新与卸载指引地址', fallback)
+        for value in ('releasePage', 'removalGuide', 'updateGuide'):
             self.assertIn(f'Text({value}.absoluteString)', fallback)
-        self.assertEqual(fallback.count('.textSelection(.enabled)'), 2)
+        self.assertEqual(fallback.count('.textSelection(.enabled)'), 3)
         self.assertIn('minHeight: 44', fallback)
         self.assertNotRegex(fallback, r'Button\s*\{|UIPasteboard|Link\(|openURL|URLSession')
         site = (ROOT/'website/official/download/index.html').read_text()
