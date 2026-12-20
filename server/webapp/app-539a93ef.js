@@ -7393,6 +7393,7 @@ Views.feedback = function (view) {
       <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
       <p class="text-sub" id="qfFeedbackPrep">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。不要发送验证码或日志原件。</p>
       ${feedbackWebBuildField('qfFeedbackBuild')}
+      ${WEB_CLIENT_ASSET_ID ? '<button class="btn sm ghost task-action--outline" type="button" id="qf-feedback-build-select" aria-controls="qfFeedbackBuild" aria-describedby="qfFeedbackBuildNote">选取当前网页构建标识</button>' : ''}
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
         <a class="btn sm ghost task-action--outline" href="${FEEDBACK_CHECKLIST_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
@@ -7401,6 +7402,12 @@ Views.feedback = function (view) {
       </div>
     </section>`;
   wireFeedbackWebBuild(view, 'qfFeedbackBuild');
+  view.querySelector('#qf-feedback-build-select')?.addEventListener('click', () => {
+    const field = view.querySelector('#qfFeedbackBuild');
+    if (!field) return;
+    field.focus();
+    field.select();
+  });
   if (moveFocus && document.visibilityState === 'visible') view.querySelector('h1').focus({preventScroll:true});
 };
 

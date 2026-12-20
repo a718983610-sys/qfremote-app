@@ -11,7 +11,8 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('ordinary profile feedback never sends users to a public forum or suggests receipt',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const width of [390,1280]) await t.test('width '+width,async()=>{
+  const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
+  for(const [width,unlabelled] of [[390,false],[1280,false],[320,true]]) await t.test('width '+width+(unlabelled?' missing build marker':''),async()=>{
     const ctx=await browser.newContext({viewport:{width,height:790}});
     const seen=[];
     await ctx.addInitScript(()=>{
@@ -29,9 +30,14 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       }
       const source=u.origin===origin?root:u.origin===firstParty?official:null;
       if(!source){seen.push(u.origin);return route.abort();}
-      const file=path.resolve(source,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      const reqPath=u.origin===origin&&u.pathname==='/unlabelled-build.js'?'/'+asset:u.pathname;
+      const file=path.resolve(source,'.'+reqPath+(reqPath.endsWith('/')?'index.html':''));
       if(!file.startsWith(source+path.sep))return route.abort();
-      try{return await route.fulfill({body:await fs.readFile(file),contentType:types[path.extname(file)]});}
+      try{
+        const body=unlabelled&&u.origin===origin&&u.pathname==='/index.html'
+          ? (await fs.readFile(file,'utf8')).replace(asset,'unlabelled-build.js') : await fs.readFile(file);
+        return await route.fulfill({body,contentType:types[path.extname(file)]});
+      }
       catch{return route.fulfill({status:404,body:''});}
     });
     try {
@@ -49,9 +55,22 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       assert.equal(await panel.locator('form,textarea,a[href^="mailto:"]').count(),0);
       assert.match(await panel.innerText(),/只记版本、时间和复现步骤.*遮住账号、设备编号和远程画面.*另存处理后的副本.*重新打开.*不要发送原图/s);
       assert.equal(await p.locator('#view h1').evaluate(el=>el===document.activeElement),true);
-      const manifest=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8'));
-      const loadedBuild=manifest.files['app.js'].match(/^app-([0-9a-f]{8})\.js$/)[1];
+      const loadedBuild=asset.match(/^app-([0-9a-f]{8})\.js$/)[1];
       const field=panel.getByRole('textbox',{name:'当前网页构建标识',exact:true});
+      const select=panel.getByRole('button',{name:'选取当前网页构建标识',exact:true});
+      if(unlabelled){
+        assert.match(await panel.innerText(),/当前网页构建标识：未读取/);
+        assert.equal(await field.count(),0);
+        assert.equal(await select.count(),0,'do not offer to select a missing build or a release number');
+        assert.ok(await panel.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true}).isVisible());
+        assert.deepEqual(seen,[]);
+        assert.equal(await p.evaluate(()=>window.feedbackCopyWrites),0);
+        return;
+      }
+      assert.equal(await select.count(),1,'a touch user needs an explicit way to select the current build');
+      assert.ok((await select.boundingBox()).height>=44);
+      assert.equal(await select.getAttribute('type'),'button');
+      assert.equal(await select.getAttribute('aria-controls'),'qfFeedbackBuild');
       assert.equal(await field.count(),1,'the feedback page itself must show the loaded build');
       assert.equal(await field.inputValue(),loadedBuild);
       assert.equal(await field.getAttribute('readonly'),'');
@@ -60,6 +79,18 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       assert.deepEqual(await field.evaluate(el=>[
         document.activeElement===el,el.selectionStart,el.selectionEnd
       ]),[true,0,loadedBuild.length]);
+      await field.evaluate(el=>el.setSelectionRange(1,1));
+      await p.keyboard.press('Tab');
+      assert.ok(await select.evaluate(el=>el===document.activeElement));
+      const hrefBefore=p.url();
+      const historyBefore=await p.evaluate(()=>history.length);
+      await p.keyboard.press('Enter');
+      assert.deepEqual(await field.evaluate(el=>[
+        el===document.activeElement,el.selectionStart,el.selectionEnd
+      ]),[true,0,loadedBuild.length]);
+      assert.equal(p.url(),hrefBefore);
+      assert.equal(await p.evaluate(()=>history.length),historyBefore);
+      assert.equal(await p.evaluate(()=>window.feedbackCopyWrites),0);
       const [child]=await Promise.all([ctx.waitForEvent('page'),panel.getByRole('link',{name:'查看官方反馈说明'}).press('Enter')]);
       await child.waitForURL(firstParty+'/help/#contact',{waitUntil:'domcontentloaded'});
       assert.match(await child.locator('#contact').innerText(),/官网反馈表单暂未开放/);
