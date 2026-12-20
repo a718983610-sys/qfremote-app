@@ -18,6 +18,7 @@ class MobileFeedback(unittest.TestCase):
         for source in [ANDROID, ACCOUNT, PANEL]:
             self.assertIn('只记版本、时间和复现步骤', source)
             self.assertIn('遮住账号、设备编号和远程画面', source)
+            self.assertIn('另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。', source)
 
     def test_android_feedback_explains_where_to_find_only_the_local_version(self):
         notes = ANDROID.split("'帮助与反馈'", 1)[1].split("_openingHelp ? null : _openHelp", 1)[0]

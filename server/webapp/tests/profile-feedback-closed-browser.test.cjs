@@ -47,7 +47,7 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       await panel.waitFor();
       assert.match(await panel.innerText(),/本页不会提交问题|本页不会发送反馈/);
       assert.equal(await panel.locator('form,textarea,a[href^="mailto:"]').count(),0);
-      assert.match(await panel.innerText(),/只记版本、时间和复现步骤.*遮住账号、设备编号和远程画面/s);
+      assert.match(await panel.innerText(),/只记版本、时间和复现步骤.*遮住账号、设备编号和远程画面.*另存处理后的副本.*重新打开.*不要发送原图/s);
       assert.equal(await p.locator('#view h1').evaluate(el=>el===document.activeElement),true);
       const manifest=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8'));
       const loadedBuild=manifest.files['app.js'].match(/^app-([0-9a-f]{8})\.js$/)[1];
@@ -67,6 +67,9 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       const privacy=child.locator('#feedback-privacy-checklist');
       assert.equal(await privacy.getByRole('heading',{name:'截图与反馈资料怎么准备'}).isVisible(),true);
       assert.match(await privacy.innerText(),/遮住账号、设备编号和远程画面/);
+      const checklistSteps=await privacy.getByRole('listitem').allTextContents();
+      assert.match(checklistSteps[1],/把不相关区域裁掉.*不透明色块.*导出为新的图片.*重新打开.*不要发送原图/s);
+      assert.match(checklistSteps[1],/地址栏.*通知/);
       assert.equal(await privacy.locator('form,input,textarea,a').count(),0);
       await child.close();
       const privacyLink=panel.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});

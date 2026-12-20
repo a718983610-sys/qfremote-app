@@ -36,6 +36,7 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     const feedback=p.getByRole('link',{name:'查看官方反馈说明',exact:true});
     assert.ok(await guide.isVisible());
     assert.ok(await feedback.isVisible());
+    assert.match(await p.locator('#auth-feedback-note').innerText(),/截图非必需.*另存处理后的副本.*重新打开.*不要发送原图/s);
     const checklist=p.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});
     assert.equal(await checklist.count(),1,'guest login must expose the checklist directly');
     assert.equal(await checklist.getAttribute('href'),'https://qfremote.top/help/#feedback-privacy-checklist');

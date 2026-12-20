@@ -1726,7 +1726,7 @@ function showAuth(kind, extra) {
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
       ${authFeedbackChecklistLink()}
-      <p class="hint" id="auth-feedback-note">说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
+      <p class="hint" id="auth-feedback-note">说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。</p>
       ${authPublicAddresses({loginUnavailable:true})}
       ${authFeedbackWebBuild()}
     </div></div>`;
@@ -1806,7 +1806,7 @@ Views.login = function (root, extra) {
     <button class="txtlink" data-act="go-rebind" aria-controls="authTools" aria-expanded="false">申诉换绑设备</button>
     <a class="txtlink auth-feedback" href="${AUTH_FEEDBACK_GUIDE_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
     ${authFeedbackChecklistLink()}
-    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
+    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。</p>
     ${authPublicAddresses({includeFeedback:true})}
     ${authFeedbackWebBuild()}
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
@@ -7355,7 +7355,7 @@ Views.feedback = function (view) {
     <section class="card" id="qfFeedbackStatus" aria-labelledby="qfFeedbackStatusTitle">
       <h2 class="section-title" id="qfFeedbackStatusTitle">官网反馈表单暂未开放</h2>
       <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
-      <p class="text-sub" id="qfFeedbackPrep">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。不要发送验证码或日志原件。</p>
+      <p class="text-sub" id="qfFeedbackPrep">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。不要发送验证码或日志原件。</p>
       ${feedbackWebBuildField('qfFeedbackBuild')}
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
