@@ -1914,13 +1914,21 @@ function authTool(root, kind, opts) {
     return;
   }
   if (kind === 'status') {
+    const open = $('#sq-form', box);
+    if (open) {
+      // Return to the current query rather than replacing its draft or losing
+      // the response that is still on its way to this form.
+      const status = $('#sq-out', open);
+      (status?.textContent ? status : $('#sq-user', open))?.focus();
+      return;
+    }
     box.innerHTML = `<form id="sq-form" class="card mt-16" aria-labelledby="sq-heading">
       <h3 id="sq-heading">查询密钥（账号＋密码核验）</h3>
       <button class="btn sm ghost mb-10" type="button" id="sq-close">关闭密钥查询</button>
       <div class="field"><label for="sq-user">账号</label><input id="sq-user" autocomplete="username"></div>
       <div class="field"><label for="sq-pass">密码</label><input id="sq-pass" type="password" autocomplete="current-password"></div>
       <button class="btn block" id="sq-btn" type="submit">查询</button>
-      <div class="mt-12" id="sq-out" role="status"></div></form>`;
+      <div class="mt-12" id="sq-out" role="status" tabindex="-1"></div></form>`;
     const form = $('#sq-form', box), user = $('#sq-user', form), pass = $('#sq-pass', form);
     const out = $('#sq-out', form), btn = $('#sq-btn', form);
     const current = () => form.isConnected && $('#sq-form', box) === form;
