@@ -16,7 +16,7 @@ const expectations={
 test('public Windows help addresses can be copied explicitly or selected when clipboard denies',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [mode,receipt] of [['support','reject'],['setup','success'],['release','pending-reset'],['support','reject-moved'],['release','slow-success'],['support','slow-reject']])await t.test(mode+' '+receipt,async()=>{
+  for(const [mode,receipt] of [['support','reject'],['setup','success'],['release','pending-reset'],['support','reject-moved'],['release','slow-success'],['support','slow-reject'],['support','slow-reject-stays'],['release','slow-reject-stays']])await t.test(mode+' '+receipt,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='support'?320:960,height:600}});
     page.setDefaultTimeout(1800);
     if(receipt.startsWith('slow-')||receipt==='pending-reset')await page.clock.install();
@@ -29,7 +29,7 @@ test('public Windows help addresses can be copied explicitly or selected when cl
         if(receipt==='reject')throw Error('Clipboard unavailable');
         if(receipt==='reject-moved')return await new Promise((_,reject)=>{window.settleClipboard=()=>reject(Error('Denied'));});
         if(receipt==='pending-reset'||receipt==='slow-success')return await new Promise(resolve=>{window.settleClipboard=resolve;});
-        if(receipt==='slow-reject')return await new Promise((_,reject)=>{window.settleClipboard=()=>reject(Error('Late denial'));});
+        if(receipt.startsWith('slow-reject'))return await new Promise((_,reject)=>{window.settleClipboard=()=>reject(Error('Late denial'));});
       }}});
       const rows=[{name:'演示电脑',id:'DEMO-1',slot:'one',available:true,online:true,busy:false,platform:'Windows'}];
       window.qfrProduct={
@@ -92,6 +92,11 @@ test('public Windows help addresses can be copied explicitly or selected when cl
         assert.equal(await copy.getAttribute('aria-disabled'),null);
         const target=receipt==='slow-reject'?refresh:copy;
         assert.ok(await target.evaluate(el=>document.activeElement===el));
+        if(receipt==='slow-reject-stays'){
+          await page.keyboard.press('Shift+Tab');
+          assert.ok(await input.evaluate(el=>document.activeElement===el));
+          assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),url);
+        }
       }else if(receipt==='success'){
         await status.getByText('已复制官方地址。',{exact:true}).waitFor();
         assert.ok(await copy.evaluate(el=>document.activeElement===el));

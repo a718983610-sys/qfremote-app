@@ -57,9 +57,11 @@
       for (const control of helpCopyControls) control.receipt.textContent='';
       markHelpCopyBusy(true);
       receipt.textContent='正在复制，也可手动复制上方'+subject+'。';
+      let showedManualFallback = false;
       waitingNotice=setTimeout(()=>{
         waitingNotice=null;
         if (pending===attempt && isVisible()) {
+          showedManualFallback = true;
           receipt.textContent='仍未收到剪贴板确认，可手动复制上方'+subject+'。不会自动重试。';
         }
       },5000);
@@ -80,7 +82,8 @@
       if (confirmed) receipt.textContent=success;
       else {
         receipt.textContent='未能复制，可手动复制上方'+subject+'。';
-        if (document.activeElement===copy && document.visibilityState==='visible') {
+        // A late denial updates the receipt, not the user's keyboard position.
+        if (!showedManualFallback && document.activeElement===copy && document.visibilityState==='visible') {
           input.focus();
           input.select();
         }
