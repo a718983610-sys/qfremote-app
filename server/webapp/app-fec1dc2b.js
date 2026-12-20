@@ -1692,11 +1692,13 @@ const FEEDBACK_CHECKLIST_URL = 'https://qfremote.top/help/#feedback-privacy-chec
 function authFeedbackChecklistLink() {
   return `<a class="txtlink auth-feedback" href="${FEEDBACK_CHECKLIST_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看反馈资料与脱敏清单</a>`;
 }
+const WEB_BUILD_RECHECK_NOTE = '需要重新核对时，先保存输入并结束当前会话，再手动刷新一次。仍看不到就记录“未读取”，不用清空浏览器数据。';
 function feedbackWebBuildField(id) {
   return `<div class="field">
     ${WEB_CLIENT_ASSET_ID ? `<label for="${id}">当前网页构建标识</label>
       <input id="${id}" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="${id}Note">`
-      : '<p class="text-sub">当前网页构建标识：未读取。</p>'}
+      : `<p class="text-sub">当前网页构建标识：未读取。</p>
+      <p class="text-sub">${WEB_BUILD_RECHECK_NOTE}</p>`}
     <p class="text-sub" id="${id}Note">这是当前网页的构建标识，不是电脑或手机的安装版本。选中标识不会复制或提交；未读取时不要用官网发布版本替代。</p>
   </div>`;
 }
@@ -8887,7 +8889,7 @@ Views.profile = async function (view, param, seq) {
       ${WEB_CLIENT_ASSET_ID
         ? rowActHtml('file', '当前网页构建', '标识：' + WEB_CLIENT_ASSET_ID + '。这不是电脑或手机的安装版本。',
           '<button class="btn sm ghost task-action--outline" type="button" id="pf-web-build-select" aria-controls="pf-web-build-picker" aria-expanded="false">选取网页构建标识</button>')
-        : rowInfoHtml('file', '当前网页构建', '标识：未读取。这不是电脑或手机的安装版本。')}
+        : rowInfoHtml('file', '当前网页构建', '标识：未读取。这不是电脑或手机的安装版本。' + WEB_BUILD_RECHECK_NOTE)}
       ${WEB_CLIENT_ASSET_ID ? `<div id="pf-web-build-picker" class="field mt-10" hidden>
         <label for="pf-web-build-value">网页构建标识</label>
         <input id="pf-web-build-value" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="pf-web-build-note">

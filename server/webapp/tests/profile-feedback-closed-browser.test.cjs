@@ -60,6 +60,7 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       const select=panel.getByRole('button',{name:'选取当前网页构建标识',exact:true});
       if(unlabelled){
         assert.match(await panel.innerText(),/当前网页构建标识：未读取/);
+        assert.match(await panel.innerText(),/先保存输入并结束当前会话，再手动刷新一次。仍看不到就记录“未读取”/);
         assert.equal(await field.count(),0);
         assert.equal(await select.count(),0,'do not offer to select a missing build or a release number');
         assert.ok(await panel.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true}).isVisible());

@@ -75,6 +75,9 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       const before=await line.innerText();
       assert.match(before,unlabelled?/未读取/:new RegExp('标识：'+build));
       assert.match(before,/不是电脑或手机的安装版本/);
+      const buildRecovery=/先保存输入并结束当前会话，再手动刷新一次。仍看不到就记录“未读取”/;
+      if(unlabelled)assert.match(before,buildRecovery);
+      else assert.doesNotMatch(before,buildRecovery);
       assert.doesNotMatch(before,/2\.4\.4|3\.0\.0|最新/);
       const theme=section.getByRole('switch',{name:'深色模式'});
       const initial=storage==='denied'?'dark':'light', next=initial==='dark'?'light':'dark';
