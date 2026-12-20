@@ -114,6 +114,12 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await field.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,isComposing:true})));
         assert.equal(await picker.isVisible(),true);
+        for(const keys of ['Control+Escape','Alt+Escape','Shift+Escape','Meta+Escape']){
+          await field.press(keys);
+          assert.equal(await picker.isVisible(),true,keys+' must not close this panel');
+        }
+        await field.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,repeat:true})));
+        assert.equal(await picker.isVisible(),true);
         await field.press('Escape');
         assert.equal(await picker.isVisible(),false);
         assert.ok(await selectBuild.evaluate(el=>document.activeElement===el));
@@ -127,6 +133,18 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         assert.equal(await page.evaluate(()=>window.copyWrites),0);
         await selectBuild.press('Enter');
         const copy=section.getByRole('button',{name:'复制网页构建标识',exact:true});
+        const inlineClose=picker.getByRole('button',{name:'关闭构建标识详情',exact:true});
+        assert.equal(await inlineClose.count(),1);
+        assert.ok((await inlineClose.boundingBox()).height>=44);
+        await page.keyboard.press('Tab');
+        assert.ok(await copy.evaluate(el=>el===document.activeElement));
+        await page.keyboard.press('Tab');
+        assert.ok(await inlineClose.evaluate(el=>el===document.activeElement));
+        await page.keyboard.press('Enter');
+        assert.equal(await picker.isVisible(),false);
+        assert.ok(await selectBuild.evaluate(el=>el===document.activeElement));
+        assert.equal(await page.evaluate(()=>window.copyWrites),0);
+        await selectBuild.press('Enter');
         const copyStatus=section.locator('#pf-web-build-copy-status');
         assert.equal(await copy.count(),1,'missing explicit copy action for the loaded build');
         await copy.press('Enter');
@@ -134,7 +152,7 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
           await copyStatus.getByText(/正在等待/).waitFor();
           await copy.press('Enter');
           assert.equal(await page.evaluate(()=>window.copyWrites),1);
-          await copy.press('Escape');
+          await inlineClose.press('Enter');
           assert.equal(await picker.isVisible(),false);
           await selectBuild.press('Enter');
           await page.evaluate(()=>window.finishBuildCopy());

@@ -8757,6 +8757,7 @@ Views.profile = async function (view, param, seq) {
         <p id="pf-web-build-note" class="hint">只包含这次加载的网页构建标识，不含账号或设备编号。</p>
         <button class="btn sm ghost task-action--outline" type="button" id="pf-web-build-copy" aria-describedby="pf-web-build-note">复制网页构建标识</button>
         <p class="hint" id="pf-web-build-copy-status" role="status"></p>
+        <button class="btn sm ghost task-action--quiet" type="button" id="pf-web-build-close" aria-keyshortcuts="Escape">关闭构建标识详情</button>
       </div>` : ''}
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
@@ -8941,6 +8942,8 @@ Views.profile = async function (view, param, seq) {
       } else buildSelect.focus();
     };
     buildSelect.onclick = () => setBuildPicker(buildPicker.hidden);
+    const buildClose = $('#pf-web-build-close', view);
+    if (buildClose) buildClose.onclick = () => { if (!buildPicker.hidden) setBuildPicker(false); };
     buildCopy.onclick = async () => {
       if (buildPicker.hidden || !buildCopy.isConnected) return;
       if (profileBuildCopyPending) {
@@ -8976,7 +8979,8 @@ Views.profile = async function (view, param, seq) {
       }
     };
     buildPicker.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || event.isComposing || buildPicker.hidden) return;
+      if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.repeat ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || buildPicker.hidden) return;
       event.preventDefault();
       event.stopPropagation();
       setBuildPicker(false);
