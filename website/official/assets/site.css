@@ -117,3 +117,16 @@ html { accent-color: var(--accent); }
 .download-rail a { min-height: 44px; max-inline-size: 100%; }
 .download-rail a span { min-inline-size: 0; overflow-wrap: anywhere; }
 .download-rail a svg { flex: none; }
+
+/* Allow enlarged release text to wrap without expanding its card or grid track. */
+@media(max-width:640px) {
+  .download-top { flex-wrap: wrap; }
+  .download-top > div { flex: 1 1 min-content; min-inline-size: 0; }
+  .download-top h2 { overflow-wrap: break-word; }
+}
+@media(max-width:240px) {
+  .download-top > div { flex-basis: auto; }
+}
+.topic-hero, .end-cta { grid-template-columns: minmax(0,1fr); }
+.topic-hero > *, .end-cta > * { min-inline-size: 0; max-inline-size: 100%; }
+.topic-hero :is(h1,.link,.button), .end-cta :is(h2,.button) { overflow-wrap: anywhere; }

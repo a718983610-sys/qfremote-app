@@ -9,7 +9,7 @@ const script=fs.readFileSync(path.join(__dirname,'../assets/site.js'),'utf8');
 function fixture(mode='static',hash='',options={}){
   function target(extra={}){
     const listeners={};
-    return {listeners,hidden:false,open:false,parentElement:null,tagName:'DIV',textContent:'',
+    return {listeners,isConnected:true,hidden:false,open:false,parentElement:null,tagName:'DIV',textContent:'',
       addEventListener(type,fn){(listeners[type]??=[]).push(fn);},
       fire(type,event={}){for(const fn of listeners[type]??[])fn(event);},
       closest(){return null;},contains(){return false;},setAttribute(){},focus(){},
@@ -44,6 +44,16 @@ test('initial and subsequent anchors open nested details',()=>{
   assert.equal(f.install.open,true);assert.equal(f.outer.open,true);assert.equal(f.nested.scrolled,1);
   f.change('#keys');assert.equal(f.keys.open,true);assert.equal(f.keys.scrolled,1);
   f.change('#main');assert.equal(f.keys.scrolled,1);
+});
+test('an anchor whose target is detached is not scrolled',()=>{
+  const f=fixture();
+  f.nested.isConnected=false;
+  f.change('#nested');
+  assert.equal(f.install.open,true);
+  assert.equal(f.nested.scrolled,undefined);
+  f.nested.isConnected=true;
+  f.change('#nested');
+  assert.equal(f.nested.scrolled,1);
 });
 test('explicit FAQ jump restores a filtered-out target and clears empty state',()=>{
   const f=fixture();f.query('不存在');assert.equal(f.install.hidden,true);assert.equal(f.empty.hidden,false);

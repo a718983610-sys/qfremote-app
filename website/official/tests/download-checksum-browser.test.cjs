@@ -241,11 +241,10 @@ test('download checksum uses the actual public card',async t=>{
       assert.equal(await a.locator('.sha-value').isVisible(),false);
       if(process.env.GUIDE_EVIDENCE)
         await guide.screenshot({path:process.env.GUIDE_EVIDENCE+'/windows-verification-320.png'});
-      await destination.focus();
-      await p.keyboard.press('Enter');
-      assert.equal(new URL(p.url()).hash,'#windows-checksum');
+      await destination.press('Enter');
+      await p.waitForURL('**/download/#windows-checksum');
       assert.equal(await a.locator('summary').evaluate(x=>x===document.activeElement),true);
-      await p.keyboard.press('Enter');
+      if(!await a.evaluate(el=>el.open))await p.keyboard.press('Enter');
       assert.match(await a.locator('.sha-value').textContent(),/^[a-f0-9]{64}$/i);
       assert.equal(await a.locator('.sha-value').isVisible(),true);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
