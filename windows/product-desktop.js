@@ -50,6 +50,11 @@
     waitingForFirstFrame=false;directoryFocusPending=false;stop.textContent='停止查看';
     refresh.textContent='刷新设备';refresh.removeAttribute('aria-describedby');
   }
+  async function askTouch(action,payload) {
+    // An optional control bridge failure is not a host acknowledgement.
+    try { return await api?.touch?.(action,payload); }
+    catch (_) { return null; }
+  }
   function mountTouch(ticket, actions) {
     if(!Array.isArray(actions)||!actions.length)return;
     showScope(actions);
@@ -67,10 +72,10 @@
     };
     const run=async(action,payload={})=>{
       if(!available(action))return;
-      const r=await api.touch(action,payload);
+      const r=await askTouch(action,payload);
       if(!available(action))return;
-      feedback.textContent=r.state==='applied'?'宿主已确认':'宿主未确认';
-      if(r.state==='applied'&&action==='tap'&&r.openKeyboard===true&&available('key'))input.focus();
+      feedback.textContent=r?.state==='applied'?'宿主已确认':'宿主未确认';
+      if(r?.state==='applied'&&action==='tap'&&r.openKeyboard===true&&available('key'))input.focus();
       return r;
     };
     add('键盘','key',()=>{if(available('key'))input.focus();});
@@ -333,12 +338,12 @@
         if (first) await draw();
         if (ticket!==epoch) return;
         if (first) {
-          const access=typeof api.touch==='function'?await api.touch('availability'):{state:'unavailable'};
+          const access=await askTouch('availability');
           if(ticket!==epoch)return;
           const picked=slot && selected && selected.id===id;
           const line=picked?'已收到所选设备画面。':'设备编号：'+id;
           showTarget(picked?selected:null);
-          if(access.state==='ready'&&access.actions?.length){mountTouch(ticket,access.actions);say('远程会话',line,'view');}
+          if(access?.state==='ready'&&Array.isArray(access.actions)&&access.actions.length){mountTouch(ticket,access.actions);say('远程会话',line,'view');}
           else say('正在只读查看',line,'view');
           first=false;
         }
