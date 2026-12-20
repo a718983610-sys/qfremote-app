@@ -306,6 +306,41 @@ test('official help search and shortcuts',async t=>{
       await search.press('Enter');
       assert.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'connection');
     });
+    await each('Escape from a FAQ or guide result clears the filter and returns to search',async p=>{
+      await p.setViewportSize({width:320,height:620});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      for(const [term,locator] of [
+        ['连接中断',p.locator('#connection summary')],
+        ['找回密码',p.locator('#faq-topic-results a[href="#account-recovery"]')],
+        ['没有匹配的测试词',p.locator('#no-results a[href="#contact"]')],
+      ]){
+        await search.fill(term);
+        const prior=await p.evaluate(()=>[location.hash,history.length]);
+        await locator.focus();
+        await p.keyboard.press('Escape');
+        assert.equal(await search.evaluate(el=>el===document.activeElement),true,term);
+        assert.equal(await search.inputValue(),'',term);
+        assert.deepEqual(await p.evaluate(()=>[location.hash,history.length]),prior);
+        assert.match(await p.locator('#faq-feedback').textContent(),/已显示全部/);
+      }
+    });
+    await each('FAQ Escape respects modifiers, input composition and unrelated controls',async p=>{
+      const search=p.locator('#faq-search');
+      await search.fill('连接中断');
+      const result=p.locator('#connection summary');
+      for(const fixture of [{altKey:true},{ctrlKey:true},{metaKey:true},{shiftKey:true},{isComposing:true}]){
+        const allowed=await result.evaluate((el,fixture)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+          key:'Escape',bubbles:true,cancelable:true,...fixture,
+        })),fixture);
+        assert.equal(allowed,true);
+        assert.equal(await search.inputValue(),'连接中断');
+      }
+      const outside=p.getByRole('link',{name:'查看四端更新与排查',exact:true});
+      await outside.press('Escape');
+      assert.equal(await search.inputValue(),'连接中断');
+      await search.press('Escape');
+      assert.equal(await search.inputValue(),'');
+    });
     for(const width of [195,320,1280]) await each(width+'px 从反馈说明回到常见问题并保留查询',async p=>{
       await p.setViewportSize({width,height:720});
       await p.emulateMedia({reducedMotion:'reduce'});

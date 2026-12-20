@@ -278,11 +278,26 @@ if(search){
     search.focus();
     search.select();
   });
-  document.getElementById('faq-clear')?.addEventListener('click',()=>{
+  function clearFaqSearch(){
     search.value='';
     search.focus();
     filterFaq();
-  });
+  }
+  function faqEscape(event){
+    if(event.key!=='Escape'||event.defaultPrevented||composing||event.isComposing||
+       event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!faqText(search.value))return;
+    event.preventDefault();
+    event.stopPropagation();
+    clearFaqSearch();
+  }
+  search.addEventListener('keydown',faqEscape);
+  for(const summary of document.querySelectorAll('#faq-list details > summary')) {
+    summary.addEventListener('keydown',faqEscape);
+  }
+  for(const id of ['faq-topic-results','no-results']) {
+    document.getElementById(id)?.addEventListener('keydown',faqEscape);
+  }
+  document.getElementById('faq-clear')?.addEventListener('click',clearFaqSearch);
   const tools=document.getElementById('faq-tools');
   if(tools){
     tools.hidden=false;
