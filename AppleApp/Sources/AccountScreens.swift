@@ -126,6 +126,9 @@ struct AccountPanel: View {
                         manualAccountHelpRow(title: destination.title, url: url)
                     }
                 }
+                if let serviceHelp = AccountWebDestination.loginServiceHelpURL {
+                    manualAccountHelpRow(title: "登录服务不可用", url: serviceHelp)
+                }
                 if let checklist = AccountWebDestination.feedbackChecklistURL {
                     manualAccountHelpRow(title: "反馈前脱敏清单", url: checklist)
                 }

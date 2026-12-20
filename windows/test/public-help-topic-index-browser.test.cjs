@@ -38,6 +38,7 @@ test('Windows public help can reach each topic without traversing unrelated copy
       const checks=[
         ['反馈','official-feedback','https://qfremote.top/help/#contact'],
         ['账号恢复','account-recovery','https://qfremote.top/help/#account-recovery'],
+        ['登录服务不可用','login-service-help','https://qfremote.top/help/#login-service-unavailable'],
         ['权益与到期','entitlement-help','https://qfremote.top/help/#expiry-next-steps'],
         ['已付款或权益未核对','entitlement-order','https://qfremote.top/help/#entitlement-unconfirmed'],
         ['设备目录','directory-recovery','https://qfremote.top/help/#directory-recovery'],

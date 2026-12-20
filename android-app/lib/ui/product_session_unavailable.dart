@@ -23,6 +23,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       'https://qfremote.top/help/#feedback-privacy-checklist';
   static const _officialAccountRecoveryAddress =
       "https://qfremote.top/help/#account-recovery";
+  static const _officialLoginServiceAddress =
+      'https://qfremote.top/help/#login-service-unavailable';
   static const _officialClosureAddress =
       'https://qfremote.top/help/#account-closure';
   static const _officialEntitlementHelpAddress =
@@ -337,6 +339,20 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         const SelectableText(_officialAccountRecoveryAddress),
                         _publicCopyAction(_officialAccountRecoveryAddress, '复制账号恢复说明地址'),
                         ..._publicCopyReceipt(_officialAccountRecoveryAddress),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('登录服务不可用'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialLoginServiceAddress),
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('服务不可用不等于密码错误，不必重新注册。可选取下方官网排查地址。'),
+                        const SelectableText(_officialLoginServiceAddress),
+                        _publicCopyAction(_officialLoginServiceAddress, '复制登录服务排查地址'),
+                        ..._publicCopyReceipt(_officialLoginServiceAddress),
                       ],
                     ),
                     ExpansionTile(
