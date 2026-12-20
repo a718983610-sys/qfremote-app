@@ -310,6 +310,9 @@ struct DeviceEntitlementPanel: View {
 
 struct LifecyclePanel: View {
     @EnvironmentObject var model: AccountPresentation
+    @State private var showExpiryAddress = false
+    @State private var requestedExpiryCopy = false
+
     var body: some View {
         if let account = model.account {
             let now = Date()
@@ -325,9 +328,62 @@ struct LifecyclePanel: View {
             Text("会员：未核验；签名：未核验。两套有效期独立。未核对不代表已过期。")
         }
         if let guide = URL(string: "https://qfremote.top/help/#expiry-next-steps") {
-            Link("查看权益与到期说明", destination: guide)
-                .accessibilityHint("只打开官方说明，不会购买或续费。")
+            Link(destination: guide) {
+                Text("查看权益与到期说明")
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("只打开官方说明，不会购买或续费。")
+            expiryAddress(guide)
         }
+    }
+
+    private func expiryAddress(_ guide: URL) -> some View {
+        DisclosureGroup(isExpanded: $showExpiryAddress) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("可长按选取地址。只提供公开说明，不会核验权益、购买或续费。")
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: guide.absoluteString)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                Button {
+                    UIPasteboard.general.setItems(
+                        [[UTType.plainText.identifier: guide.absoluteString]],
+                        options: [.localOnly: true]
+                    )
+                    requestedExpiryCopy = true
+                    if UIAccessibility.isVoiceOverRunning {
+                        UIAccessibility.post(notification: .announcement,
+                                             argument: "已请求复制权益说明地址。")
+                    }
+                } label: {
+                    Text("复制权益说明地址")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                if requestedExpiryCopy {
+                    Text("已请求复制权益说明地址。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text("手动查看权益说明地址")
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .onChange(of: showExpiryAddress) { expanded in
+            if !expanded { requestedExpiryCopy = false }
+        }
+        .onDisappear { requestedExpiryCopy = false }
     }
 }
 
