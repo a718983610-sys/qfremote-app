@@ -25,6 +25,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       "https://qfremote.top/help/#account-recovery";
   static const _officialLoginServiceAddress =
       'https://qfremote.top/help/#login-service-unavailable';
+  static const _officialApiPreviewAddress =
+      'https://qfremote.top/help/#api-manual-preview';
   static const _officialPermissionGuideAddress =
       'https://qfremote.top/help/#stop-or-revoke';
   static const _officialClosureAddress =
@@ -371,6 +373,20 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                         const SelectableText(_officialLoginServiceAddress),
                         _publicCopyAction(_officialLoginServiceAddress, '复制登录服务排查地址'),
                         ..._publicCopyReceipt(_officialLoginServiceAddress),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('API 预览说明'),
+                      onExpansionChanged: (expanded) =>
+                          _onHelpTopicExpanded(expanded, _officialApiPreviewAddress),
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('正式 API 桥接尚未开放。下方官网地址只查看说明，不生成密钥或连接设备。'),
+                        const SelectableText(_officialApiPreviewAddress),
+                        _publicCopyAction(_officialApiPreviewAddress, '复制 API 预览说明地址'),
+                        ..._publicCopyReceipt(_officialApiPreviewAddress),
                       ],
                     ),
                     ExpansionTile(

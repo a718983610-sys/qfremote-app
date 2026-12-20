@@ -45,6 +45,7 @@ test('Windows public help can reach each topic without traversing unrelated copy
         ['断网恢复','network-recovery','https://qfremote.top/help/#network-recovery'],
         ['停止查看与撤销授权','device-permissions','https://qfremote.top/help/#stop-or-revoke'],
         ['账户注销','account-closure','https://qfremote.top/help/#account-closure'],
+        ['API 预览说明','api-preview-help','https://qfremote.top/help/#api-manual-preview'],
       ];
       for(const [name,id,url] of checks){
         const jump=topics.getByRole('link',{name,exact:true});
@@ -52,6 +53,9 @@ test('Windows public help can reach each topic without traversing unrelated copy
         await jump.press('Enter');
         await p.waitForURL(url=>url.hash==='#'+id+'-note');
         assert.equal(await p.evaluate(()=>document.activeElement.id),id+'-note');
+        if(id==='api-preview-help'){
+          assert.match(await section.locator('#api-preview-help-note').innerText(),/尚未开放.*不生成密钥/);
+        }
         if(id==='account-closure'){
           assert.match(await section.locator('#account-closure-note').innerText(),/说明不是受理回执.*15 天.*不生效/);
         }

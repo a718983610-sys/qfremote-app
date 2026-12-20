@@ -47,6 +47,20 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('只打开说明，不会提交反馈或发送日志。',PANEL)
         self.assertIn('Link(destination: feedbackHelp)',PANEL)
 
+    def test_api_preview_help_is_not_an_activation_or_credential_action(self):
+        url = 'https://qfremote.top/help/#api-manual-preview'
+        self.assertIn(url, ANDROID)
+        android = ANDROID.split("title: const Text('API 预览说明')", 1)[1].split('ExpansionTile(', 1)[0]
+        self.assertIn('SelectableText(_officialApiPreviewAddress)', android)
+        self.assertIn('不生成密钥', android)
+        self.assertNotRegex(android, r'MethodChannel|Navigator|launchUrl')
+        apple = PANEL.split('if !model.configured {', 1)[1].split('if let help = AccountWebDestination.feedback.url', 1)[0]
+        self.assertIn(url, apple)
+        self.assertIn('Link(destination: apiPreview)', apple)
+        self.assertIn('manualHelpAddress(apiPreview', apple)
+        self.assertIn('不生成密钥', apple)
+        self.assertNotRegex(apple, r'model\.refreshDevices\(|model\.pick\(')
+
     def test_permission_explanation_is_an_address_not_a_permission_action(self):
         url = 'https://qfremote.top/help/#stop-or-revoke'
         self.assertIn(url, ANDROID)

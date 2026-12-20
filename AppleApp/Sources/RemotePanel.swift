@@ -548,6 +548,15 @@ extension EnvironmentValues {
                     manualHelpAddress(releaseStatus, copyTitle: "复制 Apple 端发布状态地址",
                                       disclosureTitle: "手动查看 Apple 端发布地址")
                 }
+                if let apiPreview = URL(string: "https://qfremote.top/help/#api-manual-preview") {
+                    Link(destination: apiPreview) {
+                        directoryActionLabel("查看 API 预览说明（官网）")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("只查看说明，不生成密钥或连接设备。")
+                    manualHelpAddress(apiPreview, copyTitle: "复制 API 预览说明地址",
+                                      disclosureTitle: "手动查看 API 预览说明地址")
+                }
                 if let help = AccountWebDestination.feedback.url {
                     officialHelp(help)
                 }
