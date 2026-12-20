@@ -590,6 +590,12 @@
     installedSelect.value=installedCopyText;
     installedCopy.hidden=!version;
   };
+  byId('installed-version-close')?.addEventListener('click',()=>{
+    if (!installedCopy || installedCopy.hidden || !installedStatus) return;
+    showInstalledCopy(null);
+    installedStatus.textContent='';
+    installedCheck?.focus();
+  });
   installedCheck?.addEventListener('click',async()=>{
     if (!installedStatus || installedCheck.getAttribute('aria-disabled')==='true') return;
     installedCheck.setAttribute('aria-disabled','true');
