@@ -155,6 +155,7 @@ test('persistent help supports explicit keyboard copying of each public route',a
     ['directory-recovery-url','复制设备目录排查地址','directory-recovery'],
     ['account-closure-url','复制账户注销说明地址','account-closure'],
     ['feedback-checklist-url','复制反馈脱敏清单地址','feedback-privacy-checklist'],
+    ['entitlement-order-url','复制原订单核对说明地址','entitlement-unconfirmed'],
   ];
   assert.deepEqual(await page.evaluate(()=>writes),[]);
   for(const [id,label,anchor] of routes){
@@ -165,7 +166,7 @@ test('persistent help supports explicit keyboard copying of each public route',a
     await page.keyboard.press('Tab');
     assert.ok(await copy.evaluate(el=>document.activeElement===el));
     await page.keyboard.press('Enter');
-    if(['contact','directory-recovery','account-closure','feedback-privacy-checklist'].includes(anchor))await result.getByText('已复制官方地址。',{exact:true}).waitFor();
+    if(['contact','directory-recovery','account-closure','feedback-privacy-checklist','entitlement-unconfirmed'].includes(anchor))await result.getByText('已复制官方地址。',{exact:true}).waitFor();
     if(anchor==='account-recovery'){
       await result.getByText(/未能复制/).waitFor();
       assert.ok(await input.evaluate(el=>document.activeElement===el));
