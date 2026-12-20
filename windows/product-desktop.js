@@ -30,7 +30,8 @@
   const theme=()=>document.documentElement.dataset.theme=dark.matches?'dark':'light';
   theme();dark.addEventListener('change',theme);
   let epoch=0, disposeTouch=null, waitingForNetwork=false, requiresNewSelection=false;
-  let waitingForFirstFrame=false, directoryFocusPending=false;
+  let waitingForFirstFrame=false, directoryFocusPending=false, mountedControls=null;
+  const viewOwnsFocus=el=>el===stop||el===canvas||mountedControls?.contains(el)===true;
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
     status.textContent=title;detail.textContent=copy;
@@ -76,7 +77,7 @@
     if(actions.includes('key'))ctr.append(input);
     add('发送文字','key',async()=>{const text=input.value;if(!text)return;const r=await run('key',{text});if(r?.state==='applied'&&input.value===text)input.value='';});
     add('复制电脑文本','copy',()=>run('copy'));add('粘贴到电脑','paste',()=>run('paste'));
-    ctr.append(feedback);canvas.after(ctr);
+    ctr.append(feedback);canvas.after(ctr);mountedControls=ctr;
     if(actions.includes('key'))canvas.tabIndex=0;
     const initialTouch=canvas.style.touchAction;
     let start=null,previous=null,timer=null;
@@ -147,7 +148,7 @@
       previous=end;timer=setTimeout(()=>{clear();move('tap',end);},350);
     },opts);
     canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
-    disposeTouch=()=>{clearInterval(scopeWatch);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();};
+    disposeTouch=()=>{clearInterval(scopeWatch);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();mountedControls=null;};
   }
   function blocked(reason='directory') {
     reset();
@@ -289,7 +290,7 @@
     say('正在等待首帧','核对通过后才会显示画面。','view');
     const returnToDirectory = (update) => {
       const focused=document.activeElement;
-      const owned=focused===stop || focused===canvas;
+      const owned=viewOwnsFocus(focused);
       update();
       if (owned && document.visibilityState==='visible' && !refresh.disabled &&
           (document.activeElement===focused || document.activeElement===document.body)) {
@@ -340,12 +341,12 @@
   async function disconnect() {
     const canceling=waitingForFirstFrame;
     const focused=document.activeElement;
-    const restoreFocus=focused===stop || focused===canvas;
+    const restoreFocus=viewOwnsFocus(focused);
     reset(); const ticket=epoch;
     refresh.disabled=true;
     const returnFocus=()=>{
       if (restoreFocus && !refresh.disabled && document.visibilityState==='visible' &&
-          document.activeElement===document.body) refresh.focus();
+          (document.activeElement===focused || document.activeElement===document.body)) refresh.focus();
     };
     if (canceling) say('正在取消查看','本机未显示画面。');
     else say('正在停止查看','已清除画面。');
@@ -385,7 +386,7 @@
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
-      focused===stop || focused===canvas || focused===refresh || focused===next ||
+      viewOwnsFocus(focused) || focused===refresh || focused===next ||
       list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
     api.stop().catch(()=>{});
