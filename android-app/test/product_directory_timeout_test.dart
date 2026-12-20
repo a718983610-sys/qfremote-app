@@ -521,6 +521,16 @@ void main() {
         expect(info.hint, '名称相近，请核对设备编号。');
         expect(find.descendant(of: row, matching: find.text('名称相近，请核对设备编号。')), findsOneWidget);
       }
+      final manual = find.widgetWithText(ExpansionTile, '核对或复制编号');
+      expect(manual, findsNWidgets(2));
+      await tester.ensureVisible(manual.first);
+      await tester.tap(manual.first);
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(SelectableText, 'one');
+      expect(field, findsOneWidget);
+      expect(tester.widget<SelectableText>(field).textDirection, TextDirection.ltr);
+      expect(fixture.opens, 0);
+      expect(fixture.logins, 1);
       expect(tester.takeException(), isNull);
       semantics.dispose();
       await tester.pumpWidget(const SizedBox());

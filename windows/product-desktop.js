@@ -293,7 +293,7 @@
     const device=document.createElement('div'), name=document.createElement('strong');
     const category=document.createElement('p'), id=document.createElement('code');
     device.className='device';
-    name.textContent=d.name;id.textContent=d.id;
+    name.textContent=d.name;id.textContent=d.id;id.dir='ltr';
     category.append(d.platform+' · 设备编号：',id);device.append(name,category);
     const state=document.createElement('span'), dot=document.createElement('span');
     state.className='state';state.id='qf-directory-status-'+index;
@@ -315,6 +315,18 @@
       nameNote.textContent='名称相近，请核对设备编号。';
       device.append(nameNote);
       descriptions.push(nameNote.id);
+      const proof=document.createElement('details'), caption=document.createElement('summary');
+      const field=document.createElement('input');
+      proof.className='similar-id-check';
+      caption.textContent='核对或复制编号';
+      field.type='text';
+      field.readOnly=true;
+      field.dir='ltr';
+      field.value=d.id;
+      field.setAttribute('aria-label','完整设备编号');
+      field.addEventListener('focus',()=>field.select());
+      proof.append(caption,field);
+      device.append(proof);
     }
     if (!allowed) {
       const hint=document.createElement('p');

@@ -94,3 +94,9 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 #official-feedback { margin-inline:0; }
 #official-feedback summary { cursor:pointer; min-height:44px; padding-block:10px; }
 #official-feedback summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+
+.similar-id-check { margin-block-start:4px; }
+.similar-id-check summary { min-block-size:44px; padding-block:10px; cursor:pointer; }
+.similar-id-check input { display:block; inline-size:100%; min-inline-size:0; min-block-size:44px;
+  border:1px solid var(--line-strong); border-radius:8px; padding-inline:8px;
+  color:var(--text-1); background:var(--bg1); font-family:var(--font-mono); user-select:text; }

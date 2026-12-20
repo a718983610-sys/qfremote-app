@@ -761,10 +761,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const row = node('div', 'dev');
       row.setAttribute('role', 'listitem');
       row.setAttribute('data-qf-product-row', '');
-      const text = node('span', 'devtx');
+      const text = node('div', 'devtx');
       const deviceDetails = node('small');
       const idLabel = words('设备编号：', 'Device ID: ');
-      deviceDetails.append(d.platform + ' · ' + idLabel, node('span', 'qf-device-id', d.id));
+      const writtenId = node('bdi', 'qf-device-id', d.id);
+      writtenId.dir = 'ltr';
+      deviceDetails.append(d.platform + ' · ' + idLabel, writtenId);
       text.append(node('b', '', d.name), deviceDetails);
       const presence = !d.online ? words('离线', 'Offline') : d.busy ? words('忙碌', 'Busy') : words('在线', 'Online');
       const pill = node('span', 'pill ' + (!d.online ? 'off' : d.busy ? 'warn' : 'ok'), presence);
@@ -776,6 +778,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         nameNote.id = pill.id + '-similar';
         text.append(nameNote);
         description.push(nameNote.id);
+        const proof = node('details', 'qf-similar-id');
+        const caption = node('summary', '', words('核对或复制编号', 'Check or copy ID'));
+        const value = node('input');
+        value.type = 'text';
+        value.readOnly = true;
+        value.dir = 'ltr';
+        value.value = d.id;
+        value.setAttribute('aria-label', words('完整设备编号', 'Full device ID'));
+        value.addEventListener('focus', () => value.select());
+        proof.append(caption,value);
+        text.append(proof);
       }
       if (QF_VIEW_ON && (!d.online || d.busy)) {
         const hint = node('small', 'qf-device-presence-hint', !d.online

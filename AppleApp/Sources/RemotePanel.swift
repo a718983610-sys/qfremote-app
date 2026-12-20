@@ -678,23 +678,35 @@ extension EnvironmentValues {
             ForEach(model.devices) { device in
                 let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
                 let hasSimilarName = duplicateNames.contains(ProductDirectoryFeedback.deviceNameKey(device.label))
-                Button { model.pick(device) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: row.action).font(.body.weight(.semibold))
-                        Text(verbatim: row.identifier).font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
-                        if hasSimilarName {
-                            Text("名称相近，请核对设备编号。")
-                                .font(.footnote).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Button { model.pick(device) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: row.action).font(.body.weight(.semibold))
+                            Text(verbatim: row.identifier).font(.footnote.monospaced())
+                                .foregroundStyle(.secondary)
+                            if hasSimilarName {
+                                Text("名称相近，请核对设备编号。")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
+                    .accessibilityHint(hasSimilarName ? Text("名称相近，请核对设备编号。") : Text(""))
+                    if hasSimilarName {
+                        DisclosureGroup("核对或复制编号") {
+                            Text(verbatim: device.id)
+                                .font(.footnote.monospaced())
+                                .textSelection(.enabled)
+                                .environment(\.layoutDirection, .leftToRight)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityHint("只显示完整编号，不会开启查看。")
+                    }
                 }
-                .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
-                .accessibilityHint(hasSimilarName ? Text("名称相近，请核对设备编号。") : Text(""))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

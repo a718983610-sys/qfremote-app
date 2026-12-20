@@ -1369,3 +1369,7 @@ html[data-qf-theme="custom"] img[data-theme-icon] { filter: grayscale(1); }
 @media (forced-colors: active) {
   ::selection { background: Highlight; color: HighlightText; }
 }
+
+#qfProductDirectory .qf-similar-id { margin-block-start: 4px; }
+#qfProductDirectory .qf-similar-id summary { min-block-size: 44px; padding-block: 10px; cursor: pointer; }
+#qfProductDirectory .qf-similar-id input { display: block; width: 100%; min-width: 0; min-block-size: 44px; font-family: var(--font-mono); user-select: text; }

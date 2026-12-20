@@ -633,7 +633,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final returnHint = enabled && previous != null && previous.device.sameScope(device)
         ? previous.hint
         : null;
-    return Semantics(
+    final action = Semantics(
       key: ValueKey('qfr-native-device-${device.id}'),
       container: true,
       excludeSemantics: true,
@@ -657,6 +657,22 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         enabled: enabled,
         onTap: open,
       ),
+    );
+    if (!similarName) return action;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        action,
+        ExpansionTile(
+          title: const Text('核对或复制编号'),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          children: [
+            const Text('长按下方编号复制，不会开启查看。'),
+            SelectableText(device.id, textDirection: TextDirection.ltr),
+          ],
+        ),
+      ],
     );
   }
 

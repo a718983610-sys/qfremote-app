@@ -1,0 +1,27 @@
+"""Source-only checks that selecting a verified ID doesn't invoke viewing."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+class ManualDeviceID(unittest.TestCase):
+    def test_android_selection_is_separate_from_the_remote_row_action(self):
+        s = (ROOT/'android-app/lib/ui/product_native_page.dart').read_text()
+        row = s.split('Widget _directoryDeviceRow(',1)[1].split('@override',1)[0]
+        self.assertIn('if (!similarName) return action;',row)
+        self.assertIn('SelectableText(device.id, textDirection: TextDirection.ltr)',row)
+        manual = row.split('return Column(',1)[1]
+        self.assertIn('action,',manual)
+        self.assertIn('ExpansionTile(',manual)
+        self.assertNotIn('_begin(',manual)
+
+    def test_apple_selection_is_not_nested_in_the_view_button(self):
+        s = (ROOT/'AppleApp/Sources/RemotePanel.swift').read_text()
+        row = s.split('ForEach(model.devices)',1)[1].split('private func directoryRefreshButton',1)[0]
+        manual = row.split('if hasSimilarName {\n                        DisclosureGroup',1)[1]
+        self.assertIn('Text(verbatim: device.id)',manual)
+        self.assertIn('.textSelection(.enabled)',manual)
+        self.assertNotIn('model.pick(',manual)
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

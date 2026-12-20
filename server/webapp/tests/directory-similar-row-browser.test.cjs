@@ -8,7 +8,7 @@ const web=path.resolve(__dirname,'..'), windows=path.resolve(web,'../../windows'
 const origin='https://similar-device-review.invalid';
 const type={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 const devices=['Office PC','ＯＦＦＩＣＥ　ＰＣ','Home PC'].map((name,i)=>({
-  id:'PC-'+(i+1),name,platform:'Windows',online:true,busy:false,
+  id:'PC-'+(i+1)+(i===1?'-'+'AB2019'.repeat(10):''),name,platform:'Windows',online:true,busy:false,
 }));
 test('only ambiguous device rows identify which device number must be checked',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
@@ -56,7 +56,15 @@ test('only ambiguous device rows identify which device number must be checked',a
         if(i<2){
           assert.match(await note.innerText(),/名称相近.*设备编号/);
           assert.ok((await action.getAttribute('aria-describedby')).split(' ').includes(await note.getAttribute('id')));
-        }
+          const evidence=row.getByText('核对或复制编号',{exact:true});
+          await evidence.press('Enter',{timeout:1300});
+          const id=row.getByRole('textbox',{name:'完整设备编号'});
+          assert.equal(await id.inputValue(),devices[i].id);
+          assert.equal(await id.evaluate(e=>e.readOnly&&e.dir==='ltr'),true);
+          await id.focus();
+          assert.equal(await id.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),devices[i].id);
+          await evidence.press('Enter');
+        } else assert.equal(await row.getByText('核对或复制编号',{exact:true}).count(),0);
       }
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.deepEqual(calls,client==='Web'?['/license/api/qfcore/directory']:[]);
