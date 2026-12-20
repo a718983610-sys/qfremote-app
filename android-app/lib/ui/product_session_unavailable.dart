@@ -52,6 +52,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   int _manualHelpRevision = 0;
   bool _showReleaseGuide = false;
   final _installedVersionFocus = FocusNode();
+  final _manualHelpFocus = FocusNode();
   final _feedbackVersionFocus = FocusNode();
   final _releaseGuideFocus = FocusNode();
   bool _readingInstalledVersion = false;
@@ -72,6 +73,17 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
         _copyReceiptAddress = null;
         _copyHelpStatus = null;
       }
+    });
+  }
+
+  void _closeManualHelp() {
+    if (!_manualHelpVisible) return;
+    _toggleManualHelp();
+    _manualHelpFocus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _manualHelpVisible || !_manualHelpFocus.hasFocus) return;
+      final target = _manualHelpFocus.context;
+      if (target != null) unawaited(Scrollable.ensureVisible(target, alignment: 0.15));
     });
   }
 
@@ -130,6 +142,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   @override
   void dispose() {
     _installedVersionFocus.dispose();
+    _manualHelpFocus.dispose();
     _feedbackVersionFocus.dispose();
     _releaseGuideFocus.dispose();
     _copyWaitTimer?.cancel();
@@ -339,6 +352,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       minimumSize: const Size(48, 48),
                       visualDensity: VisualDensity.standard,
                     ),
+                    focusNode: _manualHelpFocus,
                     onPressed: _toggleManualHelp,
                     child: Text(_manualHelpVisible ? '收起帮助地址' : '手动查看帮助地址'),
                   ),
@@ -364,6 +378,14 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       _publicCopyAction(_officialFeedbackChecklistAddress, '复制反馈脱敏清单地址'),
                       ..._publicCopyReceipt(_officialFeedbackChecklistAddress),
                     ],
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        visualDensity: VisualDensity.standard,
+                      ),
+                      onPressed: _closeManualHelp,
+                      child: const Text('收起此处帮助地址'),
+                    ),
                   ],
                   if (widget.product) ...[
                     const SizedBox(height: 12),

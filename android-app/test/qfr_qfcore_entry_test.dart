@@ -639,10 +639,16 @@ void main() {
       <String, dynamic>{'text': checklist},
     ]);
     expect(find.text('已复制官方地址。'), findsOneWidget);
-    await tester.ensureVisible(close);
-    await tester.tap(close);
+    final footerClose = find.text('收起此处帮助地址');
+    await tester.ensureVisible(footerClose);
+    await tester.tap(footerClose);
     await tester.pumpAndSettle();
     expect(find.text(checklist), findsNothing);
+    final heading = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, '手动查看帮助地址'),
+    );
+    expect(heading.focusNode?.hasFocus, isTrue);
+    expect(reveal.hitTestable(), findsOneWidget);
     await tester.ensureVisible(reveal);
     await tester.tap(reveal);
     await tester.pumpAndSettle();

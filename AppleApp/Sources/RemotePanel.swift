@@ -527,6 +527,7 @@ extension EnvironmentValues {
     @StateObject private var model: NativeReadOnlyViewModel
     @State private var copiedHelpAddress: URL? = nil
     @State private var expandedHelpAddresses: Set<URL> = []
+    @AccessibilityFocusState private var manualHelpHeadingFocus: URL?
 
     init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
         _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
@@ -840,16 +841,28 @@ extension EnvironmentValues {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Button {
+                    expansion.wrappedValue = false
+                    if UIAccessibility.isVoiceOverRunning {
+                        manualHelpHeadingFocus = url
+                    }
+                } label: {
+                    directoryActionLabel("收起地址")
+                        .accessibilityLabel(Text(verbatim: copyTitle.replacingOccurrences(of: "复制", with: "收起", options: .anchored)))
+                }
+                .buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
         } label: {
             directoryActionLabel(disclosureTitle)
+                .accessibilityFocused($manualHelpHeadingFocus, equals: url)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onDisappear {
             expandedHelpAddresses.remove(url)
             if copiedHelpAddress == url { copiedHelpAddress = nil }
+            if manualHelpHeadingFocus == url { manualHelpHeadingFocus = nil }
         }
     }
 
