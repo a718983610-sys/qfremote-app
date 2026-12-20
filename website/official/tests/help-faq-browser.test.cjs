@@ -6,7 +6,7 @@ const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const publicRoot=path.resolve(__dirname,'..');
+const publicRoot=path.resolve(process.env.QFR_SITE_ROOT||path.join(__dirname,'..'));
 
 test('official help search and shortcuts',async t=>{
   const server=http.createServer(async(req,res)=>{
@@ -163,6 +163,27 @@ test('official help search and shortcuts',async t=>{
       await p.locator('#contact').getByRole('link',{name:'返回设备目录排查',exact:true}).press('Enter');
       await p.waitForFunction(()=>document.activeElement.id==='directory-recovery');
       assert.equal(await field.inputValue(),'连接中断');
+    });
+    await each('an earlier FAQ return cannot take focus from a reader typing a new query',async p=>{
+      await p.setViewportSize({width:320,height:650});
+      await p.clock.install();
+      await p.goto(entry+'#contact');
+      const field=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const back=p.locator('#contact').getByRole('link',{name:'返回设备目录排查',exact:true});
+      await field.fill('完全不匹配的词');
+      assert.equal(await p.locator('#connection').isVisible(),false);
+      await p.clock.pauseAt(await p.evaluate(()=>Date.now()+300));
+      const length=await p.evaluate(()=>history.length);
+      await back.press('Enter');
+      await p.waitForURL(entry+'#directory-recovery');
+      assert.equal(await p.evaluate(()=>history.length),length+1);
+      await field.focus();
+      assert.ok(await field.evaluate(el=>el===document.activeElement));
+      await p.keyboard.type('账号');
+      await p.clock.runFor(34);
+      assert.ok(await field.evaluate(el=>el===document.activeElement),'late FAQ callback stole focus from the query');
+      assert.equal(await field.inputValue(),'账号');
+      assert.equal(await p.evaluate(()=>history.length),length+1);
     });
     await each('feedback privacy is a searchable guide, not a submission route',async p=>{
       await p.setViewportSize({width:320,height:690});

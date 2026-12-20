@@ -1,4 +1,10 @@
 (()=>{ "use strict";
+// Delayed navigation can assist a shortcut, but never undo later input.
+let navigationInputEpoch=0;
+const noteNavigationInput=()=>{navigationInputEpoch++;};
+document.addEventListener('keydown',noteNavigationInput,true);
+document.addEventListener('pointerdown',noteNavigationInput,true);
+(()=>{
 const menu=document.getElementById('mobile-menu'),toggle=document.getElementById('menu-toggle'),main=document.getElementById('main'),toast=document.getElementById('toast');let toastTimer;const mobile=matchMedia('(max-width:920px)');
 const desktopNav='.site-head .nav a,.site-head .nav-cta,.desktop-cta a';
 const compactNav='#menu-toggle,#mobile-menu a,#mobile-basic-nav a';
@@ -161,11 +167,24 @@ for(const entry of checksumCards){
 const search=document.getElementById('faq-search');
 let renderedFaqInput='';
 const titles={home:'QFRemote 远程控制软件 | 官方网站',features:'产品功能 | QFRemote',pricing:'价格套餐 | QFRemote',download:'下载中心 | QFRemote',changelog:'更新日志 | QFRemote',help:'帮助中心 | QFRemote'};
-function goAnchor(id,focusQuestion=false){if(!id)return;const aliases={'auto-reconnect':'remote','guide':'faq','guide-key':'keys','faq-q2':'mobile','faq-q3':'connection','faq-q4':'connection','faq-q5':'keys','faq-q7':'install'};const el=document.getElementById(id)||document.getElementById(aliases[id]);if(!el)return;const faq=el.closest('#faq-list details');if(faq?.hidden&&search){search.value='';filterFaq();}for(let node=el;node;node=node.parentElement){if(node.tagName==='DETAILS')node.open=true;}requestAnimationFrame(()=>{
-  el.scrollIntoView({block:'start'});
-  if(focusQuestion==='answer')el.focus({preventScroll:true});
-  else if(focusQuestion&&faq)faq.querySelector(':scope > summary')?.focus({preventScroll:true});
-});}
+function goAnchor(id,focusQuestion=false){
+  if(!id)return;
+  const aliases={'auto-reconnect':'remote','guide':'faq','guide-key':'keys','faq-q2':'mobile','faq-q3':'connection','faq-q4':'connection','faq-q5':'keys','faq-q7':'install'};
+  const el=document.getElementById(id)||document.getElementById(aliases[id]);
+  if(!el)return;
+  const faq=el.closest('#faq-list details');
+  if(faq?.hidden&&search){search.value='';filterFaq();}
+  for(let node=el;node;node=node.parentElement){if(node.tagName==='DETAILS')node.open=true;}
+  const hash=location.hash, interaction=navigationInputEpoch, origin=document.activeElement;
+  requestAnimationFrame(()=>{
+    if(location.hash!==hash||!el.isConnected)return;
+    if(focusQuestion&&(navigationInputEpoch!==interaction||
+       (document.activeElement!==origin&&document.activeElement!==document.body)))return;
+    el.scrollIntoView({block:'start'});
+    if(focusQuestion==='answer')el.focus({preventScroll:true});
+    else if(focusQuestion&&faq)faq.querySelector(':scope > summary')?.focus({preventScroll:true});
+  });
+}
 function route(){if(document.body.dataset.mode!=='preview'||(location.hash==='#main'||location.hash==='#main-title'))return;const m=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);const raw=m?m[1]:'';const key=raw||'home';const page=Object.hasOwn(titles,key)?key:'home';let anchor='';try{anchor=m&&m[2]?decodeURIComponent(m[2]):''}catch(e){}document.querySelectorAll('[data-page]').forEach(x=>x.hidden=x.dataset.page!==page);document.querySelectorAll('[data-nav]').forEach(x=>{if(x.dataset.nav===page)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});document.title=titles[page];menuSet(false);if(anchor)goAnchor(anchor);else window.scrollTo({top:0,behavior:'instant'});}
 if(document.body.dataset.mode==='preview'){window.addEventListener('hashchange',route);route();document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#/"]');if(link&&link.hash===location.hash){e.preventDefault();route();}});}else if(document.body.dataset.mode==='static'){const legacy=location.hash.match(/^#\/([^#]*)(?:#(.*))?$/);if(legacy&&Object.hasOwn(titles,legacy[1]||'home')){const k=legacy[1]||'home';const target=k==='home'?'/':'/'+k+'/';location.replace(target+(legacy[2]?'#'+legacy[2]:''));}else{window.addEventListener('hashchange',staticAnchor);staticAnchor();}}else if(document.body.dataset.mode==='topic'){window.addEventListener('hashchange',staticAnchor);staticAnchor();}
 function staticAnchor(event){
@@ -343,10 +362,6 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
 });
 })();
 (()=>{
-  let tabInteraction = 0;
-  const observeTabInteraction = () => { tabInteraction++; };
-  document.addEventListener('keydown',observeTabInteraction,true);
-  document.addEventListener('pointerdown',observeTabInteraction,true);
   function panelRef(hash){
     if(!hash)return '';
     if(hash.startsWith('#/')){
@@ -432,13 +447,14 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
       select(choice);
       // Native anchor navigation owns the hash/history and may focus the panel
       // before the next paint. A later user action must win over our fallback.
-      const interaction=tabInteraction, origin=document.activeElement;
+      const interaction=navigationInputEpoch, origin=document.activeElement;
       requestAnimationFrame(()=>{
         const active=document.activeElement;
-        if(location.hash!==link.hash||tabInteraction!==interaction||
+        if(location.hash!==link.hash||navigationInputEpoch!==interaction||
            (active!==origin&&active!==document.body))return;
         if(active!==choice.panel)choice.panel.focus({preventScroll:true});
       });
     });
   });
+})();
 })();
