@@ -193,13 +193,25 @@ function filterFaq(){
     item.hidden=!terms.every(term=>text.includes(term));
     if(!item.hidden)visible++;
   });
+  let guides=0;
+  const topics=document.getElementById('faq-topic-results');
+  if(topics){
+    for(const link of topics.querySelectorAll('[data-faq-terms]')){
+      const keywords=faqText(link.dataset.faqTerms);
+      link.hidden=!query||!terms.every(term=>keywords.includes(term));
+      if(!link.hidden)guides++;
+    }
+    topics.hidden=guides===0;
+  }
   const empty=document.getElementById('no-results');
-  if(empty)empty.hidden=visible!==0;
+  if(empty)empty.hidden=visible+guides!==0;
   const clear=document.getElementById('faq-clear');
   if(clear)clear.hidden=search.value.length===0;
   const feedback=document.getElementById('faq-feedback');
   if(feedback){
-    const message=!query?`已显示全部 ${visible} 条问题。`:visible?`找到 ${visible} 条相关问题。`:'未找到相关问题。';
+    const message=!query?`已显示全部 ${visible} 条问题。`:
+      guides&&visible?`找到 ${visible} 条相关问题和 ${guides} 项帮助说明。`:
+      guides?`找到 ${guides} 项帮助说明。`:visible?`找到 ${visible} 条相关问题。`:'未找到相关问题。';
     if(feedback.textContent!==message)feedback.textContent=message;
   }
 }
@@ -219,11 +231,11 @@ if(search){
     event.preventDefault();
     goAnchor(id,true);
   });
-  for(const section of ['install-platform-help','private-support-option']) document.getElementById(section)?.addEventListener('click',event=>{
+  for(const section of ['install-platform-help','private-support-option','faq-topic-results']) document.getElementById(section)?.addEventListener('click',event=>{
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
     const link=event.target.closest('a[href^="#"]');
     const id=link?.hash.slice(1);
-    if(!['windows-install-answer','android-install-answer','apple-install-answer','account-appeal-steps'].includes(id))return;
+    if(!['windows-install-answer','android-install-answer','apple-install-answer','account-appeal-steps','account-recovery','account-closure'].includes(id))return;
     if(!document.getElementById(id))return;
     if(link.hash!==location.hash){
       try{history.pushState(history.state,'',link.hash);}catch(_){return;}
@@ -248,10 +260,11 @@ if(search){
     if(event.key!=='Enter'||event.defaultPrevented||event.repeat||composing||event.isComposing||
        event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!faqText(search.value))return;
     filterFaq();
-    const summary=document.querySelector('#faq-list details:not([hidden]) > summary');
-    if(!summary)return;
+    const target=document.querySelector('#faq-list details:not([hidden]) > summary')||
+      document.querySelector('#faq-topic-results:not([hidden]) a:not([hidden])');
+    if(!target)return;
     event.preventDefault();
-    summary.focus();
+    target.focus();
   });
   document.getElementById('faq-edit-query')?.addEventListener('click',()=>{
     search.focus();

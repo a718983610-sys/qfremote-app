@@ -60,6 +60,40 @@ test('official help search and shortcuts',async t=>{
         assert.deepEqual(outbound,[]);
       }finally{await p.close();}
     });
+    await each('account closure and recovery are distinct keyboard-searchable public guides',async p=>{
+      await p.setViewportSize({width:320,height:670});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      const input=p.getByRole('searchbox',{name:'搜索常见问题'});
+      const feedback=p.locator('#faq-feedback');
+      const hits=p.locator('#faq-topic-results');
+      for(const [term,hash,name] of [
+        ['账号 注销','#account-closure','账户注销说明'],
+        ['forgot password','#account-recovery','账号恢复说明'],
+      ]){
+        await input.fill(term);
+        assert.equal(await hits.getByRole('link').count(),1);
+        const hit=hits.getByRole('link',{name,exact:true});
+        assert.equal(await hit.getAttribute('href'),hash);
+        assert.match(await feedback.textContent(),/找到 1 项帮助说明/);
+        assert.equal(await p.locator('#no-results').isVisible(),false);
+        const start=p.url();
+        await input.press('Enter');
+        assert.ok(await hit.evaluate(el=>el===document.activeElement));
+        assert.equal(p.url(),start);
+        await p.keyboard.press('Enter');
+        await p.waitForURL(url=>url.hash===hash);
+        await p.waitForFunction(id=>document.activeElement.id===id,hash.slice(1));
+        assert.equal(await p.locator(hash).locator('form, input').count(),0);
+        assert.equal(await input.inputValue(),term);
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await input.fill('无匹配的测试文字');
+      assert.equal(await hits.isVisible(),false);
+      assert.equal(await p.locator('#no-results').isVisible(),true);
+      await input.fill('连接中断');
+      assert.equal(await hits.isVisible(),false);
+      assert.match(await feedback.textContent(),/1 条相关问题/);
+    });
     for(const [topic,phrase,link,destination] of [
       ['install','被控电脑需要安装什么','返回下载中心 · 安装与校验','/download/#install-steps'],
       ['expiry','试用结束：查看购买步骤','试用结束：查看购买步骤','/pricing/#pricing-purchase']
