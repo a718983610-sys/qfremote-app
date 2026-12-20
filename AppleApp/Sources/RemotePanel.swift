@@ -596,25 +596,8 @@ extension EnvironmentValues {
                        let help = AccountWebDestination.feedback.url {
                         officialHelp(help)
                     }
-                    if let hint = ProductDirectoryFeedback.sameNameHint(for: model.devices.map(\.label)) {
-                        Text(verbatim: hint)
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    ForEach(model.devices) { device in
-                        let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
-                        Button { model.pick(device) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: row.action).font(.body.weight(.semibold))
-                                Text(verbatim: row.identifier).font(.footnote.monospaced())
-                                    .foregroundStyle(.secondary)
-                            }
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
+                    if !model.devices.isEmpty {
+                        verifiedDeviceDirectory
                     }
                 }
             }
@@ -639,6 +622,37 @@ extension EnvironmentValues {
         }
         .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
         .onDisappear { model.stop() }
+    }
+
+    private var verifiedDeviceDirectory: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("已核对的设备")
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let hint = ProductDirectoryFeedback.sameNameHint(for: model.devices.map(\.label)) {
+                Text(verbatim: hint)
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.devices) { device in
+                let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
+                Button { model.pick(device) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: row.action).font(.body.weight(.semibold))
+                        Text(verbatim: row.identifier).font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
     private func officialHelp(_ feedbackHelp: URL) -> some View {
