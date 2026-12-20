@@ -374,11 +374,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     return el;
   };
   const title = node('h1', 'pt', words('我的设备', 'My devices'));
+  title.id = 'qfProductDirectoryTitle';
   const lead = node('p', 'psub', words(
     '这里只显示当前账号已核对的设备。在线状态不代表可以建立远程会话。',
     'Only devices verified for this account are listed. Online status does not establish a remote session.'));
   const panel = node('section', 'card');
   panel.id = 'qfProductDirectory';
+  panel.setAttribute('aria-labelledby', title.id);
   const status = node('p', 'psub');
   status.id = 'qfProductStatus';
   status.setAttribute('role', 'status');

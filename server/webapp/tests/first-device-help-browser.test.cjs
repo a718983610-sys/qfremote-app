@@ -38,6 +38,8 @@ test('verified empty directory reaches real local official help without offering
       await p.goto(appOrigin+'/#devices');
       const panel=p.locator('#qfProductDirectory'), empty=panel.locator('#qfProductEnrollmentHelp');
       await empty.getByRole('heading',{name:'准备接入第一台设备'}).waitFor();
+      const directory=p.getByRole('region',{name:'我的设备',exact:true});
+      assert.equal(await directory.count(),1);
       assert.equal(await panel.getByRole('list',{name:'已核对的设备'}).count(),0);
       assert.equal(await empty.getByRole('listitem').count(),3,'the setup steps retain their own list');
       assert.match(await empty.innerText(),/自助登记暂未开放/);
@@ -66,6 +68,7 @@ test('verified empty directory reaches real local official help without offering
       await panel.locator('#qfProductRefresh').press('Enter');
       await panel.getByText(/暂时无法核对设备目录/).waitFor();
       assert.equal(await empty.count(),0,'failed lookup is not a verified empty directory');
+      assert.equal(await directory.count(),1,'the directory landmark must not be renamed by a failure');
       assert.deepEqual(calls,['POST','POST']);
       await p.goto(appOrigin+'/#apikeys');
       const onboarding=p.locator('#qfr-api-preview-title').locator('..');

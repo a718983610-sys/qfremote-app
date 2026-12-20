@@ -69,6 +69,9 @@ struct AccountPanel: View {
             } else {
                 Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
+            Text("账号帮助与官方入口")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             ForEach(AccountWebDestination.allCases) { destination in
                 Button(destination.title) {
                     password = ""

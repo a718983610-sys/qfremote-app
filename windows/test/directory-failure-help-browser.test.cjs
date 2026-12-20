@@ -54,6 +54,9 @@ test('an installed Windows client offers keyboard-accessible help when directory
         assert.deepEqual(faults,[],'missing or failed bridge registration must not crash the renderer');
         const refresh=p.locator('#refresh'), address=p.locator('#bridge-help-url');
         const status=p.locator('#status');
+        const directory=p.getByRole('region',{name:'我的设备',exact:true});
+        assert.equal(await directory.count(),1);
+        assert.equal(await status.getAttribute('aria-describedby'),'detail');
         if(mode==='verified-empty'){
           await status.getByText('暂无可查看的设备',{exact:true}).waitFor();
           assert.equal(await address.isVisible(),false);
@@ -109,6 +112,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
           assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
           assert.equal(await refresh.textContent(),'重试核对设备');
           assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
+          assert.equal(await directory.count(),1,'lookup failure must not rename the landmark');
           if(process.env.QF_DIR_HELP_SHOT && mode==='unavailable')await p.screenshot({path:process.env.QF_DIR_HELP_SHOT});
           await p.keyboard.press('Enter');
           await p.getByRole('button',{name:/只读查看 演示电脑/}).waitFor();

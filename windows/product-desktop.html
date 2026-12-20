@@ -17,20 +17,20 @@
   </header>
   <main>
     <div class="heading">
-      <h1>我的设备</h1>
+      <h1 id="device-directory-title">我的设备</h1>
       <div class="actions">
         <button id="refresh" type="button" disabled>刷新设备</button>
         <button id="jump-to-next" type="button" hidden>跳到下一页按钮</button>
         <button id="stop" type="button" aria-keyshortcuts="Escape" hidden>停止查看</button>
       </div>
     </div>
-    <section id="panel" aria-labelledby="status">
+    <section id="panel" aria-labelledby="device-directory-title">
       <div class="intro">
         <svg id="shield" aria-hidden="true" width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M24 4c6 4 11 6 17 7v10c0 10-6 17-17 23C13 38 7 31 7 21V11c6-1 11-3 17-7Z"/>
           <rect x="17" y="20" width="14" height="11" rx="2"/><path d="M20 20v-3a4 4 0 0 1 8 0v3M24 24v3"/>
         </svg>
-        <p id="status" tabindex="-1" role="status" aria-live="polite">正在核验账号与设备</p>
+        <p id="status" aria-describedby="detail" tabindex="-1" role="status" aria-live="polite">正在核验账号与设备</p>
         <p id="detail">仅显示当前账号已获授权的设备。</p>
         <p id="directory-page-count" hidden></p>
         <p id="view-wait-note" hidden>画面尚未显示，可随时取消。</p>
