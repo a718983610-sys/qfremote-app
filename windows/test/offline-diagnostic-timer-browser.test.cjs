@@ -12,6 +12,7 @@ test('reading local Windows startup diagnostics does not restart the window',asy
   t.after(()=>browser.close());
   async function open(fakeClock=true, startup=true, receiptStalls=false) {
     const p=await browser.newPage({viewport:{width:420,height:420}});
+    p.setDefaultTimeout(4000);
     if(fakeClock)await p.clock.install();
     await p.addInitScript(stalls=>{
       window.fixtureWrites=0;

@@ -1,0 +1,91 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+
+const root=path.resolve(__dirname,'..');
+const origin='https://sign-in-review.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+
+test('ordinary sign-in retry restores only safe destinations for the confirmed same account',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for (const [hash,result,width,expected] of [
+    ['devices','same',390,'devices'],
+    ['apikeys','same',1280,'apikeys'],
+    ['devices','other',1280,'home'],
+    ['session/demo','same',390,'home'],
+    ['devices','expired',390,'login'],
+    ['apikeys','unavailable',1280,'blocked'],
+  ]) await t.test(hash+' / '+result,async()=>{
+    const p=await browser.newPage({viewport:{width,height:820}});
+    p.setDefaultTimeout(4500);
+    let recovery=false;
+    const authority=[], writes=[], sessionRequests=[],faults=[];
+    p.on('pageerror',e=>faults.push(e.message));
+    await p.addInitScript(()=>{
+      if(!localStorage.getItem('qf-console-cache'))localStorage.setItem('qf-console-cache',JSON.stringify({
+        user:'fixture',displayName:'fixture',at:Date.now()
+      }));
+    });
+    await p.routeWebSocket('**/*',ws=>ws.close());
+    await p.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin)return route.abort();
+      if(u.pathname==='/license/api/me'){
+        if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
+        const status=!recovery||result==='unavailable'?503:result==='expired'?401:200;
+        const user=result==='other'?'other-fixture':'fixture';
+        authority.push(status);
+        return route.fulfill({status,json:status===200?{
+          ok:true,username:user,hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}
+        }:{ok:false,code:status===503?'WEB_LOGIN_UNAVAILABLE':'SIGN_IN_REQUIRED'}});
+      }
+      if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,displayName:'fixture',devices:[]}});
+      if(u.pathname==='/license/api/qfcore/directory')return route.fulfill({
+        headers:{'cache-control':'no-store'},json:{ok:true,schema:'qfr.product-session.v1',devices:[],nextAfter:null}
+      });
+      if(u.pathname.startsWith('/license/api/qfcore/')){sessionRequests.push(u.pathname);return route.abort();}
+      if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
+      const f=path.resolve(root,u.pathname==='/'?'index.html':'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try {
+      await p.goto(origin+'/?keep=1#'+hash);
+      const unavailable=p.getByRole('heading',{name:'暂时无法登录'});
+      await unavailable.waitFor();
+      assert.equal(await p.locator('input[type=password]').count(),0);
+      const n=authority.length;
+      assert.ok(n>=1 && authority.every(code=>code===503));
+      recovery=true;
+      await p.getByRole('button',{name:'重新检查登录'}).press('Enter');
+      await p.waitForFunction(()=>document.getElementById('authRoot')?.childElementCount ||
+        !document.getElementById('shellRoot')?.hidden);
+      if(expected==='login') {
+        await p.locator('#loginForm').waitFor();
+        assert.ok(authority.slice(n).includes(401));
+      } else if(expected==='blocked') {
+        await unavailable.waitFor();
+        assert.equal(await p.locator('input[type=password]').count(),0);
+        assert.ok(authority.slice(n).includes(503));
+      } else {
+        await p.locator('#shellRoot').waitFor();
+        assert.equal(new URL(p.url()).hash,'#'+expected,'recheck landed on the wrong destination');
+        assert.ok(authority.slice(n).includes(200));
+        if(expected==='devices')await p.getByRole('heading',{name:'我的设备'}).waitFor();
+        if(expected==='apikeys'){
+          await p.getByRole('heading',{name:'API 密钥',exact:true}).waitFor();
+          assert.equal(await p.getByRole('button',{name:'生成 API 密钥',exact:true}).isDisabled(),true);
+        }
+      }
+      assert.equal(new URL(p.url()).search,'?keep=1');
+      assert.deepEqual(sessionRequests,[]);
+      assert.deepEqual(writes,[]);
+      assert.deepEqual(faults,[]);
+    } finally {await p.close();}
+  });
+});

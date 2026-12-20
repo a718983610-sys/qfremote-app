@@ -41,7 +41,7 @@ test('verified empty directory reaches real local official help without offering
       assert.match(await empty.innerText(),/自助登记暂未开放/);
       const link=empty.getByRole('link',{name:'查看官方接入指南'});
       const [popup]=await Promise.all([ctx.waitForEvent('page'),link.press('Enter')]);
-      await popup.waitForLoadState('domcontentloaded');
+      await popup.waitForURL(helpOrigin+'/help/#qfcore-guide',{waitUntil:'domcontentloaded'});
       assert.equal(new URL(popup.url()).hash,'#qfcore-guide');
       const guide=popup.locator('#qfcore-guide');
       assert.equal(await guide.count(),1,'web-client help destination is a missing fragment');

@@ -527,8 +527,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const interruptedPage = event?.type === 'pagehide' && active?.kind === 'directory' && active.selector !== null;
     if (event?.type === 'offline') {
       const focused = document.activeElement;
-      offlineRestoreFocus = (offlineRestoreFocus && focused === document.body) ||
-        focused === stopView || focused === refresh || focused === next;
+      const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
+      offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus) && focused === document.body) ||
+        focused === stopView || focused === refresh || focused === next || list.contains(focused);
     } else if (event?.type === 'pagehide') offlineRestoreFocus = false;
     stopRequest();
     clearRows();
@@ -9242,7 +9243,12 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
       if (probe.signInUnavailable) { S.auth = 'out'; showAuth('login-unavailable', { hint: probe.signInHint }); return; }
       if (!ok || !probe.confirmed) { S.auth = 'out'; showAuth('login', { notice: '暂时无法确认登录状态，请重新登录或稍后再试。' }); return; }
       if (presentRestricted(S.license)) return;
-      location.hash = '#home'; showShell();
+      // Restore only ordinary entry pages for the same server-confirmed
+      // account. Do not restore an old account's destination or session.
+      const returnToEntry = QF_VIEW_ON && S.user === cache.user &&
+        (location.hash === '#devices' || location.hash === '#apikeys');
+      if (!returnToEntry) location.hash = '#home';
+      showShell();
     }).catch(() => { waitingForColdIdentity = false; if (!BanLock.active()) { S.auth = 'out'; showAuth('login'); } });   // WEB244 7246e0d P2-4 异常落登录表单不空白
   } else {
     // X2R7 冷启动：首次身份判定本身递增 sessGen（200 新身份、401/403 拒绝

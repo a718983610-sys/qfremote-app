@@ -137,7 +137,8 @@
     reset();
     if (!api) {
       refresh.disabled=true;
-      byId('bridge-help').hidden=false;
+      const help=byId('bridge-help');
+      if (help) help.hidden=false;
       return say('当前版本无法核验设备','只读服务未接入，本次没有连接设备。');
     }
     if (reason==='offline'||navigator.onLine===false) {
@@ -308,17 +309,24 @@
   }
   async function disconnect() {
     const canceling=waitingForFirstFrame;
+    const focused=document.activeElement;
+    const restoreFocus=focused===stop || focused===canvas;
     reset(); const ticket=epoch;
     refresh.disabled=true;
+    const returnFocus=()=>{
+      if (restoreFocus && !refresh.disabled && document.visibilityState==='visible' &&
+          document.activeElement===document.body) refresh.focus();
+    };
     if (canceling) say('正在取消查看','本机未显示画面。');
     else say('正在停止查看','已清除画面。');
     try {
       const reply=await api.stop();
       if (epoch!==ticket) return;
-      if (reply.state!=='stopped') return blocked('stop');
-      refresh.disabled=false;refresh.focus();
+      if (reply.state!=='stopped') {blocked('stop');returnFocus();return;}
+      refresh.disabled=false;
       say(canceling?'已取消查看':'已停止查看','不会自动重新连接。请刷新设备后再选择。');
-    } catch (_) { if (epoch===ticket) blocked('stop'); }
+      returnFocus();
+    } catch (_) { if (epoch===ticket) {blocked('stop');returnFocus();} }
   }
   refresh.addEventListener('click',()=>load());
   next.addEventListener('click',()=>load(true));
