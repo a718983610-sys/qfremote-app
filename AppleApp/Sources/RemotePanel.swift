@@ -704,6 +704,10 @@ extension EnvironmentValues {
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+            Text("当前显示 \(model.devices.count) 台，不是账号设备总数，也不代表套餐名额。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if !duplicateNames.isEmpty {
                 Text(verbatim: ProductDirectoryFeedback.sameNameHint)
                     .font(.footnote).foregroundStyle(.secondary)

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..'), origin='https://quota-review.invalid';
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..')), origin='https://quota-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 test('ordinary account separates verified usage from the device list and opens the list from profile',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
@@ -55,7 +55,7 @@ test('ordinary account separates verified usage from the device list and opens t
       await entry.getByRole('link',{name:'打开我的设备'}).press('Enter');
       await p.waitForURL(/#devices$/);
       await p.getByRole('list',{name:'已核对的设备'}).waitFor();
-      assert.match(await p.locator('#qfDirectoryPageCount').innerText(),/本页已核对 1 台.*套餐名额/);
+      assert.match(await p.locator('#qfDirectoryPageCount').innerText(),/本页已核对 1 台.*不是账号设备总数，也不代表套餐名额/);
       assert.deepEqual(events,['directory']);
     }finally{await p.close();}
   });

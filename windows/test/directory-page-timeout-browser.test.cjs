@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'));
 const origin='https://ordinary-page-timeout.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 

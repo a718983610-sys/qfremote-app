@@ -18,6 +18,14 @@ class MobileQuota(unittest.TestCase):
         self.assertIn("设备名额尚未核对", A)
         self.assertIn("移动设备", A)
 
+    def test_native_view_directories_name_the_displayed_count_only(self):
+        android = (ROOT/'android-app/lib/ui/product_native_page.dart').read_text()
+        apple = (ROOT/'AppleApp/Sources/RemotePanel.swift').read_text()
+        self.assertIn('当前显示 ${_devices.length} 台', android)
+        self.assertIn(r'当前显示 \(model.devices.count) 台', apple)
+        self.assertIn('不是账号设备总数，也不代表套餐名额', android)
+        self.assertIn('不是账号设备总数，也不代表套餐名额', apple)
+
     def test_apple_names_record_count_and_shared_limit_separately(self):
         self.assertTrue('设备记录：\\(devices.count) 台' in D)
         self.assertIn('记录数量不是套餐名额', D)

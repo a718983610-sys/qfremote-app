@@ -440,7 +440,7 @@
       }
       if (p.state!=='directory') return directoryFailed();
       if (pageCount) {
-        pageCount.textContent=`本页已核对 ${p.devices.length} 台，不代表套餐名额。`;
+        pageCount.textContent=`本页已核对 ${p.devices.length} 台，不是账号设备总数，也不代表套餐名额。`;
         pageCount.hidden=false;
       }
       const paginationUnavailable=Boolean(p.more) && typeof api.next!=='function';

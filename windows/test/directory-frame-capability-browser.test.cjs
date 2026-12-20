@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'));
 const origin='https://renderer-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
@@ -52,7 +52,7 @@ test('an older Windows bridge lists verified devices without offering unsupporte
       const button=p.getByRole('button',{name:/只读查看 演示电脑/});
       await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
       const count=p.locator('#directory-page-count');
-      assert.match(await count.innerText(),new RegExp('本页已核对 '+(scenario==='verified-empty'?0:mixed?4:1)+' 台.*套餐名额'));
+      assert.match(await count.innerText(),new RegExp('本页已核对 '+(scenario==='verified-empty'?0:mixed?4:1)+' 台.*不是账号设备总数，也不代表套餐名额'));
       if(mixed){
         const states=[
           ['离线夹具','离线','设备联网后，点“刷新设备”重新核对。'],

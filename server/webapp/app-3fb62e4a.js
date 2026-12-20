@@ -736,8 +736,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function paintPage(page, after) {
     clearRows();
     pageCount.textContent = words(
-      `本页已核对 ${page.devices.length} 台，不代表套餐名额。`,
-      `Devices verified on this page: ${page.devices.length}. This is not your plan allowance.`);
+      `本页已核对 ${page.devices.length} 台，不是账号设备总数，也不代表套餐名额。`,
+      `Devices verified on this page: ${page.devices.length}. This is neither your account total nor your plan allowance.`);
     pageCount.hidden = false;
     cursor = page.nextAfter;
     next.hidden = cursor === null;

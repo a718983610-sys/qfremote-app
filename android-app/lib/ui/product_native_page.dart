@@ -894,6 +894,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     ),
                   ),
                 ),
+              if (_devices.isNotEmpty && _view == null && _park == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('当前显示 ${_devices.length} 台，不是账号设备总数，也不代表套餐名额。'),
+                ),
               if (_view == null && _park == null && duplicateNames.isNotEmpty)
                 Semantics(
                   liveRegion: true,
