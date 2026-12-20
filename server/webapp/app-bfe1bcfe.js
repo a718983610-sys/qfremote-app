@@ -2170,7 +2170,7 @@ Views.gate = function (root, extra) {
       <button type="button" class="btn block" id="gt-claim">激活并检查资格</button>` : ''}
     ${canBuy ? `<button type="button" class="btn block${canActivate ? ' black mt-12' : ''}" id="gt-buy">${code === 'G5' ? '续费密钥' : '购买密钥'}</button>` : ''}
     ${code === 'SIGNED_OUT' ? '<button type="button" class="btn block" id="gt-login">重新登录</button>' :
-      '<button type="button" class="txtlink" id="gt-recheck">重新检查资格</button>'}
+      '<button type="button" class="txtlink" id="gt-recheck" aria-describedby="gt-recheck-status">重新检查资格</button><p id="gt-recheck-status" class="hint" role="status" aria-atomic="true"></p>'}
     <button type="button" class="txtlink" id="gt-support">联系智能客服</button>
     ${code === 'SIGNED_OUT' ? '' : '<button type="button" class="txtlink" id="gt-logout">退出登录</button>'}
     <div id="gt-tools"></div>
@@ -2181,15 +2181,20 @@ Views.gate = function (root, extra) {
   const tools = $('#gt-tools', root);
   const live = () => gen === S.sessGen && tools.isConnected && !root.hidden && !BanLock.active();
   const signin = $('#gt-login', root); if (signin) signin.onclick = () => showAuth('login');
-  const recheck = $('#gt-recheck', root);
-  if (recheck) recheck.onclick = async () => {
-    if (recheck.disabled || !live()) return;
-    recheck.disabled = true;
+  const recheck = $('#gt-recheck', root), recheckStatus = $('#gt-recheck-status', root);
+  if (recheck && recheckStatus) recheck.onclick = async () => {
+    if (recheck.getAttribute('aria-disabled') === 'true' || !live()) return;
+    // A pending request must not disable the keyboard's current focus target.
+    recheck.setAttribute('aria-disabled', 'true');
+    recheckStatus.textContent = '正在重新检查网页版资格…';
     try {
       const probe = {};
       await checkSession(true, {force:true, probe});
-      if (live()) toast(probe.confirmed ? '网页版资格尚未恢复。' : '暂时无法确认，请稍后再试。', 'warn');
-    } finally { recheck.disabled = false; }
+      if (live()) recheckStatus.textContent = probe.confirmed && code !== 'PENDING'
+        ? '网页版资格尚未恢复。' : '暂时无法确认，请稍后再试。';
+    } catch (_) {
+      if (live()) recheckStatus.textContent = '暂时无法确认，请稍后再试。';
+    } finally { recheck.removeAttribute('aria-disabled'); }
   };
   const claim = $('#gt-claim', root);
   if (claim) claim.onclick = async () => {

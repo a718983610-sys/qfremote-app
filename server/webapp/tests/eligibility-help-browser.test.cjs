@@ -12,13 +12,20 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
   for(const [code, title, width] of [['PENDING','网页版资格待确认',390],['G2','试用已到期',1280],['G4','网页版尚未开通',320],['G5','密钥已过期',390]])await t.test(code,async()=>{
     const p=await browser.newPage({viewport:{width,height:720}});
     const writes=[],external=[];
+    let holdRecheck=false,release,rechecks=0;
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin!==origin){external.push(u.href);return route.abort();}
       if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
-      if(u.pathname==='/license/api/me')return route.fulfill({json:code==='PENDING'?
-        {ok:true,username:'fixture',hasKey:true}:
-        {ok:true,username:'fixture',hasKey:true,webEnabled:false,decision:{allow:false,code}}});
+      if(u.pathname==='/license/api/me'){
+        if(holdRecheck){
+          rechecks++;
+          await new Promise(resolve=>{release=resolve;});
+        }
+        return route.fulfill({json:code==='PENDING'?
+          {ok:true,username:'fixture',hasKey:true}:
+          {ok:true,username:'fixture',hasKey:true,webEnabled:false,decision:{allow:false,code}}});
+      }
       const f=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
       if(!f.startsWith(root+path.sep))return route.abort();
       try{return await route.fulfill({body:await fs.readFile(f),contentType:scheme[path.extname(f)]});}
@@ -53,8 +60,29 @@ test('ordinary Web visitors are not directed to buy again when eligibility is un
       }else{
         assert.equal(await p.locator('#gt-buy').isVisible(),true);
       }
+      if(code==='G5'){
+        holdRecheck=true;
+        const recheck=p.getByRole('button',{name:'重新检查资格',exact:true});
+        const receipt=p.locator('#gt-recheck-status');
+        for(const move of [false,true]){
+          const expected=rechecks+1;
+          await recheck.press('Enter');
+          for(let n=0;!release&&n<30;n++)await new Promise(resolve=>setTimeout(resolve,10));
+          assert.ok(release);
+          assert.equal(await recheck.evaluate(el=>document.activeElement===el),true,'request must not reset keyboard focus');
+          assert.equal(await recheck.getAttribute('aria-disabled'),'true');
+          assert.match(await receipt.textContent(),/正在重新检查/);
+          await recheck.press('Enter');
+          if(move)await summary.focus();
+          release();release=null;
+          await receipt.getByText('网页版资格尚未恢复。',{exact:true}).waitFor();
+          assert.equal(await (move?summary:recheck).evaluate(el=>document.activeElement===el),true);
+          assert.equal(await recheck.getAttribute('aria-disabled'),null);
+          assert.equal(rechecks,expected);
+        }
+      }
       assert.deepEqual(writes,[]);
       assert.deepEqual(external,[]);
-    }finally{await p.close();}
+    }finally{release?.();await p.close();}
   });
 });
