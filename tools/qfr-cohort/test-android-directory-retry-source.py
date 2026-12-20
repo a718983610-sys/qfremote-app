@@ -19,6 +19,11 @@ class AndroidDirectoryRetry(unittest.TestCase):
             self.assertNotIn("仍可查看", notice)
         self.assertIn("正在加载更多设备。已保留当前列表，查看前仍需核对授权。", UI)
 
+    def test_page_failure_returning_to_login_names_the_visible_action(self):
+        self.assertIn("child: const Text('重新登录以查看设备')", UI)
+        self.assertIn('加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。', UI)
+        self.assertEqual(UI.count('未能继续核对设备。请点“重新登录以查看设备”。'), 2)
+
     def test_pagination_retry_keeps_wrapping_and_a_full_touch_target(self):
         pagination = UI.split("if (_nextAfter != null)", 1)[1].split("],", 1)[0]
         self.assertIn("SizedBox(", pagination)

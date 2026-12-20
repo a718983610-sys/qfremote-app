@@ -52,6 +52,14 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
             await p.keyboard.press('Enter');
             await p.waitForURL(entry+hash,{timeout:1900});
             await p.waitForFunction(id=>document.activeElement.id===id,hash.slice(1),{timeout:1900});
+            if(hash==='#directory-recovery'){
+              const guide=p.locator('#directory-retry-platforms');
+              assert.equal(await guide.count(),1,'there must be a way to identify the button on each platform');
+              assert.deepEqual(await guide.locator('dt').allTextContents(),['Windows','Android','iPhone / iPad','网页']);
+              for(const [j,pattern] of [/重试核对设备/,/重试加载更多设备.*回到登录页.*重新登录以查看设备/s,/重新核对设备/,/重试核对目录.*刷新目录/s].entries())
+                assert.match(await guide.locator('dd').nth(j).innerText(),pattern);
+              assert.equal(await guide.locator('button,input,a,form').count(),0);
+            }
             await p.locator(parent).getByRole('link',{name:'返回网络排查',exact:true}).press('Enter',{timeout:1000});
             await p.waitForURL(u=>u.hash!==hash);
             assert.equal(await step.evaluate(el=>el===document.activeElement),true,'return must focus its exact branch '+hash);

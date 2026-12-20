@@ -817,8 +817,8 @@ void main() {
       final retry = find.text('重新登录以查看设备');
       expect(retry, findsOneWidget);
       final message = network
-          ? '加载更多设备时网络中断。请检查网络，再重新登录查看设备。'
-          : '未能继续核对设备。请重新登录查看设备。';
+          ? '加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。'
+          : '未能继续核对设备。请点“重新登录以查看设备”。';
       expect(find.text(message), findsOneWidget);
       expect(find.ancestor(
         of: find.text(message),

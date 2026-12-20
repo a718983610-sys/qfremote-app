@@ -295,15 +295,15 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         if (_binding.sameLiveLogin(login)) {
           _directoryNotice = _directoryTimeoutNotice;
         } else {
-          _logout(notice: '未能继续核对设备。请重新登录查看设备。');
+          _logout(notice: '未能继续核对设备。请点“重新登录以查看设备”。');
         }
       }
     } catch (error) {
       if (currentPage()) {
         _logout(
           notice: error is SocketException
-              ? '加载更多设备时网络中断。请检查网络，再重新登录查看设备。'
-              : '未能继续核对设备。请重新登录查看设备。',
+              ? '加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。'
+              : '未能继续核对设备。请点“重新登录以查看设备”。',
         );
       }
     } finally {
