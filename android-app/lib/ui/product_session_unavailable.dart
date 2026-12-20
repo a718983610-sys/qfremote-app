@@ -439,8 +439,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
               }),
               child: Text(
                 _showReleaseGuide
-                    ? '收起 Android 官网版本地址'
-                    : '手动查看 Android 官网版本地址',
+                    ? '收起 Android 版本与卸载指引地址'
+                    : '手动查看 Android 版本与卸载指引地址',
                 textAlign: TextAlign.center,
               ),
             ),

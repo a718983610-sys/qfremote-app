@@ -169,6 +169,8 @@ private struct OfficialSafari: UIViewControllerRepresentable {
 
 struct LocalClientVersionPanel: View {
     @State private var requestedVersionCopy = false
+    private let releaseURL = URL(string: "https://qfremote.top/download/#apple")
+    private let removalURL = URL(string: "https://qfremote.top/download/#before-uninstall-apple")
 
     var body: some View {
         let installedVersion = bundleValue("CFBundleShortVersionString")
@@ -212,7 +214,7 @@ struct LocalClientVersionPanel: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let releasePage = URL(string: "https://qfremote.top/download/#apple") {
+            if let releasePage = releaseURL {
                 Link(destination: releasePage) {
                     Text("查看 Apple 端官网发布说明")
                         .multilineTextAlignment(.leading)
@@ -222,7 +224,7 @@ struct LocalClientVersionPanel: View {
                 }
                 .buttonStyle(.bordered)
             }
-            if let removalGuide = URL(string: "https://qfremote.top/download/#before-uninstall-apple") {
+            if let removalGuide = removalURL {
                 Link(destination: removalGuide) {
                     Text("查看 Apple 卸载或续签前指引")
                         .multilineTextAlignment(.leading)
@@ -232,6 +234,29 @@ struct LocalClientVersionPanel: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityHint("只查看官网说明，不会卸载或清除本机数据。")
+            }
+            if let releasePage = releaseURL, let removalGuide = removalURL {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("如果链接打不开，可长按复制下方地址，在浏览器中手动打开。")
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Apple 端官网发布说明")
+                        Text(releasePage.absoluteString)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Apple 卸载或续签前指引")
+                        Text(removalGuide.absoluteString)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text("手动查看 Apple 版本与卸载指引地址")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                }
             }
         }
         .onDisappear { requestedVersionCopy = false }

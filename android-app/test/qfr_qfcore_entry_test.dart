@@ -56,13 +56,19 @@ void main() {
       await tester.pumpAndSettle();
       final reveal = find.widgetWithText(
         OutlinedButton,
-        '手动查看 Android 官网版本地址',
+        '手动查看 Android 版本与卸载指引地址',
       );
       final address = find.byWidgetPredicate(
         (widget) =>
             widget is SelectableText &&
             widget.data == 'https://qfremote.top/download/#android',
       );
+      final removal = find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            widget.data == 'https://qfremote.top/download/#before-uninstall-android',
+      );
+      expect(removal, findsNothing);
       expect(address, findsNothing);
       await tester.ensureVisible(reveal);
       final bounds = tester.getRect(reveal);
@@ -72,16 +78,19 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(address);
       expect(address.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(removal);
+      expect(removal.hitTestable(), findsOneWidget);
       expect(find.textContaining('不代表本机版本'), findsOneWidget);
       expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
       final close = find.widgetWithText(
         OutlinedButton,
-        '收起 Android 官网版本地址',
+        '收起 Android 版本与卸载指引地址',
       );
       await tester.ensureVisible(close);
       await tester.tap(close);
       await tester.pumpAndSettle();
       expect(address, findsNothing);
+      expect(removal, findsNothing);
       expect(bridgeCalls, isEmpty);
       expect(clipboardWrites, isEmpty);
       expect(tester.takeException(), isNull);
