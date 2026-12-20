@@ -19,6 +19,18 @@ class LocalVersionCopy(unittest.TestCase):
         self.assertIn("copyVersion(installedVersion: installedVersion, buildNumber: buildNumber)", PANEL)
         self.assertIn('.disabled(installedVersion == "未读取" && buildNumber == "未读取")', PANEL)
 
+    def test_version_rows_can_be_manually_selected_without_clipping_at_large_text(self):
+        for row in (r'Text("安装版本：\(installedVersion)")', r'Text("构建号：\(buildNumber)")'):
+            modifiers = PANEL.split(row, 1)[1].split('Text(', 1)[0]
+            self.assertIn('.fixedSize(horizontal: false, vertical: true)', modifiers)
+            self.assertIn('.textSelection(.enabled)', modifiers)
+
+    def test_copy_does_not_claim_clipboard_readback_confirmation(self):
+        self.assertIn('已请求复制本机版本信息。', PANEL)
+        self.assertNotIn('已复制本机版本信息。', PANEL)
+        self.assertNotRegex(PANEL, r'UIPasteboard\.general\.(string|items|hasStrings)\b')
+        self.assertIn('也可长按版本或构建号手动复制。', PANEL)
+
     def test_clipboard_payload_is_version_only_and_local(self):
         self.assertIn("private func copyVersion", PANEL)
         method = PANEL.split("private func copyVersion", 1)[1].split("private func bundleValue", 1)[0]

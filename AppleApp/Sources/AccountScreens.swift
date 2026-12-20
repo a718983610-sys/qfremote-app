@@ -168,7 +168,7 @@ private struct OfficialSafari: UIViewControllerRepresentable {
 }
 
 struct LocalClientVersionPanel: View {
-    @State private var copiedVersion = false
+    @State private var requestedVersionCopy = false
 
     var body: some View {
         let installedVersion = bundleValue("CFBundleShortVersionString")
@@ -178,8 +178,14 @@ struct LocalClientVersionPanel: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text("安装版本：\(installedVersion)")
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
             Text("构建号：\(buildNumber)")
-            Text("以上信息来自本机 App，不判断本机是否需要更新。")
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            Text("以上信息来自本机 App，不判断本机是否需要更新。也可长按版本或构建号手动复制。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -200,10 +206,11 @@ struct LocalClientVersionPanel: View {
             .buttonStyle(.bordered)
             .disabled(installedVersion == "未读取" && buildNumber == "未读取")
             .accessibilityHint("只复制版本和构建号，不含账号或设备编号。")
-            if copiedVersion {
-                Text("已复制本机版本信息。")
+            if requestedVersionCopy {
+                Text("已请求复制本机版本信息。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let releasePage = URL(string: "https://qfremote.top/download/#apple") {
                 Link(destination: releasePage) {
@@ -227,18 +234,19 @@ struct LocalClientVersionPanel: View {
                 .accessibilityHint("只查看官网说明，不会卸载或清除本机数据。")
             }
         }
-        .onDisappear { copiedVersion = false }
+        .onDisappear { requestedVersionCopy = false }
     }
 
     private func copyVersion(installedVersion: String, buildNumber: String) {
+        guard installedVersion != "未读取" || buildNumber != "未读取" else { return }
         let text = "QFRemote 安装版本：\(installedVersion)\n构建号：\(buildNumber)"
         UIPasteboard.general.setItems(
             [[UTType.plainText.identifier: text]],
             options: [.localOnly: true]
         )
-        copiedVersion = true
+        requestedVersionCopy = true
         if UIAccessibility.isVoiceOverRunning {
-            UIAccessibility.post(notification: .announcement, argument: "已复制本机版本信息。")
+            UIAccessibility.post(notification: .announcement, argument: "已请求复制本机版本信息。")
         }
     }
 
