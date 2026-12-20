@@ -11,6 +11,12 @@
     ? bridge : null;
   const target=byId('view-target'), help=byId('bridge-help');
   const firstDeviceHelp=byId('first-device-help'), versionHelp=byId('directory-version-help');
+  const networkGuide=byId('offline-network-guide');
+  networkGuide?.addEventListener('click',event=>{
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    const disclosure=byId('official-feedback');
+    if(disclosure) disclosure.open=true;
+  });
   const helpPanels=[help,firstDeviceHelp,versionHelp];
   const helpOwnsFocus=el=>helpPanels.some(panel=>panel?.contains(el));
   // All of these shortcuts write to the same OS clipboard. A panel may
@@ -169,6 +175,7 @@
     if (help) help.hidden=true;
     if (firstDeviceHelp) firstDeviceHelp.hidden=true;
     if (versionHelp) versionHelp.hidden=true;
+    if (networkGuide) networkGuide.hidden=true;
     clearHelpCopyReceipts();
     list.replaceChildren();
     if (pageCount) { pageCount.hidden=true;pageCount.textContent=''; }
@@ -321,6 +328,7 @@
       waitingForNetwork=true;
       requiresNewSelection=true;
       refresh.disabled=true;
+      if (networkGuide) networkGuide.hidden=false;
       return say('网络已断开','没有显示远程画面。网络恢复后可手动刷新设备。');
     }
     waitingForNetwork=false;
@@ -670,9 +678,10 @@
   });
   window.addEventListener('online',()=>{
     if (!waitingForNetwork||navigator.onLine===false) return;
-    const claimFocus=offlineRestoreFocus && document.visibilityState==='visible' &&
-      (document.activeElement===document.body || document.activeElement===refresh ||
-       helpOwnsFocus(document.activeElement));
+    const focused=document.activeElement;
+    const claimFocus=document.visibilityState==='visible' &&
+      ((networkGuide && focused===networkGuide) ||
+       (offlineRestoreFocus && (focused===document.body || focused===refresh || helpOwnsFocus(focused))));
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
     describeViewReturn('网络已恢复','远程服务仍未核对。请手动刷新设备；不会自动重新连接。');

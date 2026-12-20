@@ -11,9 +11,9 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('an installed Windows client offers keyboard-accessible help when directory verification fails',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['unavailable','rejected','verified-empty','network-help','network-moved'])
+  for(const mode of ['unavailable','rejected','verified-empty','network-help','network-moved','network-reading','network-shortcut'])
     await t.test(mode,async()=>{
-      const p=await browser.newPage({viewport:{width:420,height:480}});
+      const p=await browser.newPage({viewport:{width:mode==='network-reading'?320:420,height:480}});
       p.setDefaultTimeout(1800);
       const faults=[],external=[];
       p.on('pageerror',e=>faults.push(e.message));
@@ -99,15 +99,35 @@ test('an installed Windows client offers keyboard-accessible help when directory
             assert.equal(await address.isVisible(),false);
             assert.equal(await refresh.isDisabled(),true);
             await p.waitForFunction(()=>document.activeElement===document.body);
+            const offlineGuide=p.getByRole('link',{name:'查看断网恢复排查说明',exact:true});
+            assert.equal(await offlineGuide.count(),1,'offline users need a direct guide beside the status');
+            assert.ok((await offlineGuide.boundingBox()).height>=44);
+            const note=p.locator('#network-recovery-note');
+            if(mode==='network-reading' || mode==='network-shortcut'){
+              await p.keyboard.press('Tab');
+              assert.ok(await offlineGuide.evaluate(el=>el===document.activeElement));
+            }
+            if(mode==='network-reading'){
+              await p.keyboard.press('Enter');
+              await p.waitForURL(u=>u.hash==='#network-recovery-note');
+              assert.ok(await note.evaluate(el=>el===document.activeElement));
+              assert.ok((await note.boundingBox()).y>=4,'leave space for the help focus outline');
+              assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320);
+
+              assert.match(await note.innerText(),/本机重新联网不代表旧画面已恢复/);
+              assert.equal(await p.locator('#network-recovery-url').inputValue(),'https://qfremote.top/help/#network-recovery');
+              if(process.env.QF_OFFLINE_GUIDE_SHOT)await p.screenshot({path:process.env.QF_OFFLINE_GUIDE_SHOT});
+            }
             const heading=p.locator('h1');
             if(mode==='network-moved')await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
             await p.evaluate(()=>window.reviewNetwork(true));
             await status.getByText('网络已恢复',{exact:true}).waitFor();
-            const target=mode==='network-moved'?heading:refresh;
+            assert.equal(await offlineGuide.count(),0,'the offline shortcut is removed after recovery');
+            const target=mode==='network-moved'?heading:mode==='network-reading'?note:refresh;
             assert.equal(await target.evaluate(el=>el===document.activeElement),true,
               'recover focus from hidden help without taking focus back from other controls');
             assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,stop:1,view:0});
-            if(mode==='network-moved')await refresh.focus();
+            if(mode==='network-moved'||mode==='network-reading')await refresh.focus();
           }else{
             await p.keyboard.press('Shift+Tab');
           }

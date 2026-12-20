@@ -95,7 +95,7 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 #windows-help-topics { display:flex; flex-wrap:wrap; gap:4px 12px; margin-block:4px 12px; }
 /* Native fragment navigation must leave the returned focus ring inside the viewport. */
 #windows-help-topics a[id] { scroll-margin-block-start:8px; }
-:is(#windows-help-topics a,.help-topics-return) {
+:is(#windows-help-topics a,.help-topics-return,.help-topic-shortcut) {
   display:inline-flex; align-items:center; min-height:44px; min-width:44px;
   max-inline-size:100%; overflow-wrap:anywhere;
 }
@@ -111,3 +111,6 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 .similar-id-check input { display:block; inline-size:100%; min-inline-size:0; min-block-size:44px;
   border:1px solid var(--line-strong); border-radius:8px; padding-inline:8px;
   color:var(--text-1); background:var(--bg1); font-family:var(--font-mono); user-select:text; }
+
+.help-topic-shortcut { margin-block-start:8px; }
+#network-recovery-note { scroll-margin-block-start:8px; }
