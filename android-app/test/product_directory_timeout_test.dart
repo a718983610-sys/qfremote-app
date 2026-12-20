@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show SemanticsAction;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';

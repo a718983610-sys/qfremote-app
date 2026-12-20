@@ -68,7 +68,7 @@ final class _ProductOverlayState extends State<_ProductOverlay> {
 }
 
 final class _ProductSurface extends StatefulWidget {
-  const _ProductSurface({super.key, required this.binding, this.onReturn});
+  const _ProductSurface({required this.binding, this.onReturn});
   final QfrNativeProductBinding binding;
   final VoidCallback? onReturn;
 

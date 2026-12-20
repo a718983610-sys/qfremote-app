@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -150,13 +149,14 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final fontPath = Platform.environment['QFR_ANDROID_FONT'];
-        if (fontPath != null)
+        if (fontPath != null) {
           await tester.runAsync(() async {
             final bytes = await File(fontPath).readAsBytes();
             final loader = FontLoader('QfrFixtureCjk')
               ..addFont(Future.value(ByteData.sublistView(bytes)));
             await loader.load();
           });
+        }
         final boundary = GlobalKey();
         final p = ScopePort({
           'input',
