@@ -14,6 +14,10 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
   for(const width of [390,1280]) await t.test('width '+width,async()=>{
     const ctx=await browser.newContext({viewport:{width,height:790}});
     const seen=[];
+    await ctx.addInitScript(()=>{
+      window.feedbackCopyWrites=0;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.feedbackCopyWrites++;}}});
+    });
     await ctx.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(req.method()!=='GET'){seen.push(req.method()+' '+u.pathname);return route.abort();}
@@ -21,7 +25,7 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
         if(u.pathname==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
         if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'普通用户',devices:[]}});
         if(u.pathname==='/license/api/transfers')return route.fulfill({json:{ok:true,incoming:[]}});
-        if(u.pathname.startsWith('/api/qfr-feedback')||u.pathname.startsWith('/forum/')){seen.push(u.pathname);return route.abort();}
+        if(u.pathname==='/release.json'||u.pathname.startsWith('/api/qfr-feedback')||u.pathname.startsWith('/forum/')){seen.push(u.pathname);return route.abort();}
       }
       const source=u.origin===origin?root:u.origin===firstParty?official:null;
       if(!source){seen.push(u.origin);return route.abort();}
@@ -45,6 +49,17 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       assert.equal(await panel.locator('form,textarea,a[href^="mailto:"]').count(),0);
       assert.match(await panel.innerText(),/只记版本、时间和复现步骤.*遮住账号、设备编号和远程画面/s);
       assert.equal(await p.locator('#view h1').evaluate(el=>el===document.activeElement),true);
+      const manifest=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8'));
+      const loadedBuild=manifest.files['app.js'].match(/^app-([0-9a-f]{8})\.js$/)[1];
+      const field=panel.getByRole('textbox',{name:'当前网页构建标识',exact:true});
+      assert.equal(await field.count(),1,'the feedback page itself must show the loaded build');
+      assert.equal(await field.inputValue(),loadedBuild);
+      assert.equal(await field.getAttribute('readonly'),'');
+      assert.match(await panel.locator('#qfFeedbackBuildNote').innerText(),/不是电脑或手机的安装版本.*不会复制或提交/s);
+      await p.keyboard.press('Tab');
+      assert.deepEqual(await field.evaluate(el=>[
+        document.activeElement===el,el.selectionStart,el.selectionEnd
+      ]),[true,0,loadedBuild.length]);
       const [child]=await Promise.all([ctx.waitForEvent('page'),panel.getByRole('link',{name:'查看官方反馈说明'}).press('Enter')]);
       await child.waitForURL(firstParty+'/help/#contact',{waitUntil:'domcontentloaded'});
       assert.match(await child.locator('#contact').innerText(),/官网反馈表单暂未开放/);
@@ -98,8 +113,10 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       assert.equal(await instructions.locator('form,input,button').count(),0);
       await closurePage.close();
       assert.deepEqual(seen,[]);
+      assert.equal(await p.evaluate(()=>window.feedbackCopyWrites),0);
       await p.goto(origin+'/index.html#feedback');
       await p.locator('#qfFeedbackStatus').waitFor();
+      assert.equal(await field.inputValue(),loadedBuild,'direct route works without profile navigation');
     }finally{await ctx.close();}
   });
 });

@@ -7276,12 +7276,20 @@ Views.feedback = function (view) {
       <h2 class="section-title" id="qfFeedbackStatusTitle">官网反馈表单暂未开放</h2>
       <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
       <p class="text-sub" id="qfFeedbackPrep">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。不要发送验证码或日志原件。</p>
+      <div class="field">
+        ${WEB_CLIENT_ASSET_ID ? `<label for="qfFeedbackBuild">当前网页构建标识</label>
+          <input id="qfFeedbackBuild" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="qfFeedbackBuildNote">`
+          : '<p class="text-sub">当前网页构建标识：未读取。</p>'}
+        <p class="text-sub" id="qfFeedbackBuildNote">这是当前网页的构建标识，不是电脑或手机的安装版本。选中标识不会复制或提交；未读取时不要用官网发布版本替代。</p>
+      </div>
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#feedback-privacy-checklist" target="_blank" rel="noopener noreferrer" aria-describedby="qfFeedbackPrep">查看反馈资料与脱敏清单</a>
         <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
       </div>
     </section>`;
+  const field = $('#qfFeedbackBuild', view);
+  field?.addEventListener('focus', () => field.select());
   if (moveFocus && document.visibilityState === 'visible') view.querySelector('h1').focus({preventScroll:true});
 };
 

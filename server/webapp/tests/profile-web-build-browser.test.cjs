@@ -199,6 +199,17 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       assert.equal(await line.innerText(),before);
       assert.deepEqual(releases,['GET']);
       assert.equal(requests.filter(p=>p==='/ASSETS.json'||p==='/version.json').length,0);
+      if(unlabelled){
+        const copies=await page.evaluate(()=>window.copyWrites);
+        await page.locator('#pfSec [data-action="feedback"]').press('Enter');
+        const feedback=page.locator('#qfFeedbackStatus');
+        await feedback.waitFor();
+        assert.match(await feedback.innerText(),/当前网页构建标识：未读取/);
+        assert.match(await feedback.innerText(),/不要用官网发布版本替代/);
+        assert.equal(await feedback.locator('input').count(),0);
+        assert.equal(await page.evaluate(()=>window.copyWrites),copies);
+        assert.deepEqual(releases,['GET']);
+      }
       assert.deepEqual(errors,[]);
     }finally{await page.close();}
   });
