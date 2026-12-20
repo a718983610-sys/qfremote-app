@@ -18,7 +18,7 @@ function send(res, status, code) {
 
 // Only trusted application code can compose the existing read-only gateways.
 // CLI mode never reads authority, secrets, provider paths or network addresses from the environment.
-function createStandalone({ web, native, accounts, tls, feedback, feedbackCredential, inbox } = {}) {
+function createStandalone({ web, native, accounts, accountHttp, tls, feedback, feedbackCredential, inbox } = {}) {
   if(feedbackCredential!==undefined){
     if(feedback!==undefined||!feedbackCredential||
        (!tls&&typeof feedbackCredential.verifyPeer!=='function'))throw Error('FEEDBACK_TRUSTED_TRANSPORT_REQUIRED');
@@ -26,6 +26,7 @@ function createStandalone({ web, native, accounts, tls, feedback, feedbackCreden
       verifyPeer:feedbackCredential.verifyPeer,inspectAttachment:feedbackCredential.inspectAttachment,
     });
   }
+  if (accountHttp && (!tls||typeof accountHttp!=='function')) throw Error('ACCOUNT_TLS_REQUIRED');
   if (web && typeof web.readSessionByHash !== 'function') throw Error('WEB_SESSION_SOURCE_REQUIRED');
   if (native && !tls) throw Error('NATIVE_TLS_REQUIRED');
   if (accounts && (!native || !tls || accounts.readNativeSession !== native.readNativeSession)) throw Error("ACCOUNT_GATEWAY_MISMATCH");
@@ -41,6 +42,7 @@ function createStandalone({ web, native, accounts, tls, feedback, feedbackCreden
   async function handler(req, res) {
     try {
       const pathname = (req.url || '').split('?')[0];
+      if (accountHttp && pathname.startsWith('/license/api/account/v3/')) return await accountHttp(req,res);
       if (accounts && pathname.startsWith(ROOT + "/account/v1/")) return await accounts.handle(req,res);
       if(req.method==='GET' && req.url===FEEDBACK_PATH+'/status'){
         res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});

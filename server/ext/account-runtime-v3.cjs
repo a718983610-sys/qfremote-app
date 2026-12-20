@@ -55,6 +55,8 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
     check(row&&isActive(row.subject));
     return row.subject;
   }
+  const userFor=token=>db.prepare('SELECT name FROM accounts WHERE subject=?').get(session(token)).name;
+  const logout=token=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(token));
   const read=account=>{
     const row=db.prepare('SELECT record FROM cancellation JOIN accounts USING(subject) WHERE name=?').get(account);
     return row?JSON.parse(row.record):null;
@@ -186,7 +188,7 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
   const timer=setInterval(()=>{try{sweep();}catch{onError('SWEEP_FAILED');}},intervalMs);
   timer.unref();
   sweep();
-  return Object.freeze({authenticate,signIn,isActive,session,requestDeletion,sweep,
+  return Object.freeze({authenticate,signIn,isActive,session,userFor,logout,requestDeletion,sweep,
     enroll,list,owned,inventory,generate,revoke,authorize,close(){clearInterval(timer);db.close();}});
 }
 module.exports={openAccountRuntime};

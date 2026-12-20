@@ -1314,3 +1314,26 @@ body{font-family:var(--qfr-copy)}
 }
 #sidebar .nav.nav-danger:hover,#drawer .nav.nav-danger:hover{background:var(--calm-soft);color:var(--danger)}
 #sidebar .nav-danger .logout-icon,#drawer .nav-danger .logout-icon{background:transparent;color:inherit}
+
+/* Account management and shared interaction surfaces */
+body{font:400 14px/22px "Segoe UI Variable Text","PingFang SC","Microsoft YaHei",sans-serif}
+body :is(.card,.auth,.modal,.own-home section){border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 32px #0c24400a}
+body :is(.btn,.auth input,.own-home select,.own-home button,.own-account button){border-radius:10px;min-height:44px}
+body :is(.auth h1,.own-home h1,.pt){font:600 26px/1.35 "Segoe UI Variable Display","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:-.025em;margin:16px 0}
+.authwrap{background:radial-gradient(ellipse at 70% 12%,#528df21c,transparent 64%),var(--bg)}
+body .auth .btn,body .own-home .btn{background:#205bbd;color:white;border-color:#205bbd}
+.auth .psub{margin:12px 0 20px;line-height:22px}
+.account-help,#own-mode{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:6px;color:var(--tx);font-weight:500}
+.own-home{max-width:880px;margin:auto;padding:clamp(18px,4vw,42px);overflow-wrap:anywhere}
+.own-home header,.own-key,.own-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.own-home section{padding:clamp(18px,3vw,28px);margin-top:20px;background:var(--card)}
+.own-home h2{font:600 20px/1.4 var(--font-sans)}
+.own-home p,.own-account p{margin:10px 0 14px}
+.own-home button:not(.btn),#own-mode{background:transparent;color:var(--tx);padding:8px 14px;border:1px solid var(--line)}
+.own-home :is(button,select):disabled{opacity:.62;cursor:default}
+.own-home label,.own-account label{display:grid;text-align:left;gap:6px;margin:14px 0}
+.own-account input,.own-home select{padding:10px 14px;border:1px solid var(--line);color:var(--tx);background:var(--bg);font:400 16px/22px var(--font-sans);min-width:0;width:100%}
+.own-actions{justify-content:start}
+.own-key{padding:10px 0;border-top:1px solid var(--line)}
+.own-key code,#own-label{font:500 14px/22px Consolas,monospace}
+@media(max-width:520px){.own-actions>*{flex:1 1 100%}.own-home section{border:0;box-shadow:none;background:transparent;border-top:1px solid var(--line);border-radius:0;padding:18px 0}}

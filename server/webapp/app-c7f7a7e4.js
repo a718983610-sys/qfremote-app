@@ -1254,6 +1254,7 @@ function showAuth(kind, extra) {
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
     </div></div>`;
     $('#qf-recheck-sign-in', root).onclick = () => location.reload();
+    void mountAccountCentre(root);
     return;
   }
   const lp = Views.login(root, extra);
@@ -8795,3 +8796,132 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
       .catch(() => presentColdBoot(S.auth === 'in')); // P0-J 移植：异常落登录表单不卡加载
   }
 })();
+// The 3.0 identity service is independent of the existing read-only web
+// gateway. Never use this session as a remote-view or control credential.
+async function mountAccountCentre(root) {
+  const base='/license/api/account/v3/';
+  const previous=root.firstElementChild;
+  if(!previous)return;
+  const marker=previous.querySelector('#qf-recheck-sign-in');
+  if(!marker)return;
+  marker.insertAdjacentHTML('afterend','<a class="account-help" href="https://qfremote.top/#feedback" target="_blank" rel="noopener noreferrer">顾客反馈</a>');
+  try{
+    const status=await fetch(base+'status',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
+    if(!status.ok||(await status.json()).enabled!==true || root.firstElementChild!==previous||root.hidden)return;
+  }catch{return;}
+  const api=async(action,data={})=>{
+    const result=await fetch(base+action,{method:'POST',headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000),body:JSON.stringify(data)});
+    if(!result.ok)throw Error();
+    const body=await result.json();
+    if(body.ok!==true)throw Error();
+    return body;
+  };
+  const by=id=>root.querySelector('#'+id);
+  const download=(name,text)=>{
+    const link=document.createElement('a');
+    link.download=name;
+    link.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  };
+  const help='<a class="account-help" href="https://qfremote.top/#feedback" target="_blank" rel="noopener noreferrer">顾客反馈</a>';
+  function signIn(){
+    root.innerHTML='<div class="authwrap"><form class="auth own-account">'+brandBlock()+
+      '<h1 id="own-title">账号登录</h1><label>账号<input id="own-user" maxlength="64" autocomplete="username" required></label>'+
+      '<label>登录密码<input id="own-pass" type="password" maxlength="256" autocomplete="current-password" required></label>'+
+      '<p role="status" id="own-notice"></p><button class="btn block" id="own-submit">登录</button>'+
+      '<button type="button" id="own-mode">创建账号</button>'+help+'</form></div>';
+    let register=false;
+    const submit=by('own-submit'),mode=by('own-mode'),pass=by('own-pass'),notice=by('own-notice');
+    mode.onclick=()=>{
+      register=!register;
+      by('own-title').textContent=register?'创建账号':'账号登录';
+      mode.textContent=register?'已有账号，返回登录':'创建账号';
+      submit.textContent=register?'注册并登录':'登录';
+      pass.autocomplete=register?'new-password':'current-password';
+      notice.textContent=register?'账号可用 3–64 个英文字母、数字或 . _ -，密码至少 8 位。':'';
+    };
+    submit.form.onsubmit=async e=>{
+      e.preventDefault();
+      mode.disabled=submit.disabled=true;
+      try{
+        await api(register?'register':'login',{account:by('own-user').value.trim(),password:pass.value});
+        await home();
+      }catch{notice.textContent='未能确认账号，请检查账号、密码和网络后重试。';}
+      finally{pass.value='';mode.disabled=submit.disabled=false;}
+    };
+  }
+  async function home(){
+    const me=await api('me');
+    if(root.hidden)return;
+    root.innerHTML='<div class="own-home"><header>'+brandBlock()+'<button id="own-exit">退出登录</button></header>'+
+      '<h1>我的设备</h1><p id="own-label"></p><section><h2>API 密钥</h2>'+
+      '<p>用于可信 AI 助手接入。请一并交付该设备的说明书，密钥只保存到安全凭据设置中。</p>'+
+      '<label>已绑定的电脑<select id="own-device"></select></label><div class="own-actions">'+
+      '<button id="own-generate" class="btn">生成 API 密钥</button><button id="own-manual">下载说明书</button></div>'+
+      '<p id="own-status" role="status"></p><div id="own-keys"></div></section>'+
+      '<section><h2>注销账号</h2><p>申请后 15 天内重新登录即可取消。到期将清除账号、绑定、密钥和会话，无法恢复。</p>'+
+      '<button id="own-delete">申请注销</button><p id="own-result" role="status"></p></section>'+help+'</div>';
+    by('own-label').textContent=me.user;
+    const select=by('own-device'),generate=by('own-generate'),manual=by('own-manual'),status=by('own-status'),keys=by('own-keys');
+    for(const id of me.devices)select.add(new Option(id,id));
+    if(!select.length)select.add(new Option('暂无已绑定设备',''));
+    select.disabled=manual.disabled=!select.value;
+    generate.disabled=!select.value||!me.apiReady;
+    const idle=()=>!select.value?'请先在电脑上登录并完成本机授权。':!me.apiReady?'执行服务暂未开放。':'';
+    let active=true;
+    async function refresh(){
+      keys.replaceChildren();status.textContent=idle();
+      const device=select.value;
+      if(!device)return;
+      try{
+        const list=await api('list',{device});
+        if(!active||select.value!==device)return;
+        for(const id of list.keys){
+          const row=document.createElement('div'),label=document.createElement('code'),revoke=document.createElement('button');
+          row.className='own-key';label.textContent=id;revoke.textContent='撤销';
+          revoke.onclick=async()=>{
+            if(!confirm('撤销这把密钥？使用它的助手将失去访问权限。'))return;
+            try{await api('revoke',{id,device});await refresh();}
+            catch{status.textContent='撤销未获确认，请重试。';}
+          };
+          row.append(label,revoke);keys.append(row);
+        }
+      }catch{status.textContent='暂时无法核对密钥，请稍后重试。';}
+    }
+    select.onchange=refresh;
+    manual.onclick=async()=>{
+      const device=select.value;
+      try{
+        const reply=await api('manual',{device});
+        if(active&&device===select.value)download('QFRemote-'+device+'.md',reply.manual);
+      }catch{status.textContent='无法下载，请核对设备归属后重试。';}
+    };
+    generate.onclick=async()=>{
+      const device=select.value;
+      if(!confirm('允许 AI 助手使用设备 '+device+' 的常规执行权限？密钥只下载一次，请妥善保管。'))return;
+      generate.disabled=select.disabled=true;
+      try{
+        const issued=await api('generate',{device,consent:true});
+        if(!active)return;
+        download('QFRemote-'+issued.id+'.txt',issued.secret);
+        await refresh();
+        status.textContent='已请求下载密钥，请同时下载说明书。未保存密钥时请撤销并重新生成。';
+      }catch{status.textContent='生成结果未确认，请先刷新密钥列表。';}
+      finally{generate.disabled=select.disabled=false;}
+    };
+    by('own-delete').onclick=async()=>{
+      if(!confirm('确定申请注销？15 天内重新登录可取消。'))return;
+      try{
+        const r=await api('delete',{confirmText:'注销'});
+        by('own-result').textContent='已申请，将于 '+new Date(r.executeAfter).toLocaleString()+' 注销。';
+      }catch{by('own-result').textContent='申请未获确认，请稍后重试。';}
+    };
+    by('own-exit').onclick=async()=>{
+      try{await api('logout');active=false;signIn();}
+      catch{status.textContent='未能退出，请重试。';}
+    };
+    await refresh();
+  }
+  try{await home();}catch{if(!root.hidden&&root.firstElementChild===previous)signIn();}
+}
