@@ -16,7 +16,9 @@ jobs:
       - name: Assemble read-only lab package
         run: |
           mkdir candidate
-          python3 tools/qfr-cohort/build-readonly-web-zip.py candidate/QFRemote-Web-3.0.0-readonly-lab.zip
+          python3 tools/qfr-cohort/test_web_readonly_bundle.py
+          python3 tools/qfr-cohort/build-readonly-web-zip.py candidate/QFRemote-Web-3.0.0-readonly-lab.zip \
+            --expected-revision "$GITHUB_SHA"
           cd candidate
           sha256sum *.zip > MANIFEST.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -10,6 +10,7 @@ import sys
 
 parser = ArgumentParser(description=__doc__)
 parser.add_argument("output")
+parser.add_argument("--expected-revision", help="Require this commit at the checkout HEAD.")
 parser.add_argument("--require-no-mc", action="store_true", help="reject embedded legacy transport before emitting an archive")
 args = parser.parse_args()
 
@@ -18,6 +19,8 @@ web = root / "server/webapp"
 commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
 if not re.fullmatch("[a-f0-9]{40}", commit):
     raise ValueError("unexpected cohort revision")
+if args.expected_revision is not None and args.expected_revision != commit:
+    raise ValueError("expected revision does not match checkout HEAD")
 
 
 def pinned(path):
@@ -53,7 +56,8 @@ for name in names:
     if not f.is_file() or not f.resolve().is_relative_to(web.resolve()):
         raise ValueError("missing runtime file")
     files[name] = pinned(f)
-assert len(files) == 30
+if len(files) != 30:
+    raise ValueError("unexpected read-only runtime file count")
 from importlib.util import spec_from_file_location, module_from_spec
 import os
 policy_path = root / "tools/qfr-cohort/check-public-contact-policy.py"
@@ -66,12 +70,14 @@ if policy.findings(files, os.environ.get("QFR_PRIVATE_CONTACT_MARKERS", "").spli
 
 for name in json.loads(files["ASSETS.json"])["files"].values():
     m = re.search(r"-([a-f0-9]{8})\.[^.]+$", name)
-    assert m and sha256(files[name]).hexdigest()[:8] == m[1]
+    if not m or name not in files or sha256(files[name]).hexdigest()[:8] != m[1]:
+        raise ValueError("versioned asset fingerprint mismatch")
 app_scripts = re.findall(rb'<script\s+src="(app-[a-f0-9]{8}\.js)"\s*>', files["index.html"])
 if app_scripts != [app.encode()]:
     raise ValueError("index.html app script does not match ASSETS.json")
-assert b'data-qfr-session-engine="qfcore"' in files["index.html"]
-assert b'data-qfr-readonly-view="view-v1"' in files["index.html"]
+if (b'data-qfr-session-engine="qfcore"' not in files["index.html"] or
+        b'data-qfr-readonly-view="view-v1"' not in files["index.html"]):
+    raise ValueError("index.html does not declare the required QFCore read-only role")
 v = json.loads(pinned(root / "version.json"))
 if (v["version"], v["build"]) != ("3.0.0", 30000):
     raise ValueError("unexpected cohort")
