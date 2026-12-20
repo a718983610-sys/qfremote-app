@@ -18,6 +18,7 @@ test('only ambiguous device rows identify which device number must be checked',a
     const p=await browser.newPage({viewport:{width:320,height:720}});
     p.setDefaultTimeout(2600);
     const calls=[];
+    const accessibility=await p.context().newCDPSession(p);
     await p.addInitScript(()=>{
       window.reviewCopyWrites=0;
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.reviewCopyWrites++;}}});
@@ -64,7 +65,15 @@ test('only ambiguous device rows identify which device number must be checked',a
         if(i<2){
           assert.match(await note.innerText(),/名称相近.*设备编号/);
           assert.ok((await action.getAttribute('aria-describedby')).split(' ').includes(await note.getAttribute('id')));
-          const evidence=row.getByText('核对或复制编号',{exact:true});
+          const label='核对或复制编号：'+devices[i].name+' · 设备编号：'+devices[i].id;
+          const evidence=row.locator('summary');
+          assert.equal(await evidence.innerText(),'核对或复制编号');
+          assert.equal(await evidence.getAttribute('aria-label'),label,'duplicate rows need separately named disclosure controls');
+          const {nodes}=await accessibility.send('Accessibility.getFullAXTree');
+          const actionable=nodes.filter(n=>!n.ignored && n.name?.value===label &&
+            n.properties?.some(prop=>prop.name==='expanded'));
+          assert.equal(actionable.length,1,'Chromium must expose this named disclosure with its expanded state');
+          assert.equal(actionable[0].properties.find(prop=>prop.name==='expanded').value.value,false);
           await evidence.press('Enter',{timeout:1300});
           const id=row.getByRole('textbox',{name:'完整设备编号'});
           assert.equal(await id.inputValue(),devices[i].id);
@@ -73,7 +82,8 @@ test('only ambiguous device rows identify which device number must be checked',a
           assert.match(await help.innerText(),/手动复制.*不会连接.*不要公开分享/);
           assert.equal(await id.getAttribute('aria-describedby'),await help.getAttribute('id'));
           assert.equal(await id.evaluate(e=>e.readOnly&&e.dir==='ltr'),true);
-          await id.focus();
+          await p.keyboard.press('Tab');
+          assert.ok(await id.evaluate(el=>el===document.activeElement),'expanded verification field comes next in keyboard order');
           assert.equal(await id.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),devices[i].id);
           await evidence.press('Enter');
         } else assert.equal(await row.getByText('核对或复制编号',{exact:true}).count(),0);

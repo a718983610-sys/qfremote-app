@@ -830,6 +830,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         description.push(nameNote.id);
         const proof = node('details', 'qf-similar-id');
         const caption = node('summary', '', words('核对或复制编号', 'Check or copy ID'));
+        caption.setAttribute('aria-label', words(
+          '核对或复制编号：' + d.name + ' · ' + idLabel + d.id,
+          'Check or copy ID: ' + d.name + ' · ' + idLabel + d.id));
         const value = node('input');
         value.type = 'text';
         value.readOnly = true;

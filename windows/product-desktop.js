@@ -373,6 +373,7 @@
       const field=document.createElement('input');
       proof.className='similar-id-check';
       caption.textContent='核对或复制编号';
+      caption.setAttribute('aria-label', '核对或复制编号：'+d.name+' · 设备编号：'+d.id);
       field.type='text';
       field.readOnly=true;
       field.dir='ltr';
