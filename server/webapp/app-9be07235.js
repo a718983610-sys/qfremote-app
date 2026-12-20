@@ -1695,11 +1695,22 @@ function authFeedbackWebBuild() {
   return `<details id="auth-web-build" class="qf-directory-manual-help">
     <summary>查看当前网页构建标识</summary>
     ${feedbackWebBuildField('qfAuthFeedbackBuild')}
+    <button class="btn sm ghost task-action--quiet" type="button" id="auth-web-build-close">收起网页构建标识</button>
   </details>`;
 }
 function wireFeedbackWebBuild(root, id) {
   const field = root.querySelector('#' + id);
   field?.addEventListener('focus', () => field.select());
+}
+function wireAuthFeedbackWebBuild(root) {
+  wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
+  const disclosure = root.querySelector('#auth-web-build');
+  const summary = disclosure?.querySelector('summary');
+  disclosure?.querySelector('#auth-web-build-close')?.addEventListener('click', () => {
+    if (!disclosure.open) return;
+    disclosure.open = false;
+    summary?.focus();
+  });
 }
 function authPublicAddresses({includeFeedback = false, loginUnavailable = false} = {}) {
   const field = (id, label, url) => `<label for="${id}">${label}</label>
@@ -1742,7 +1753,7 @@ function showAuth(kind, extra) {
       ${authFeedbackWebBuild()}
     </div></div>`;
     wireAuthPublicAddresses(root);
-    wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
+    wireAuthFeedbackWebBuild(root);
     const retry = $('#qf-recheck-sign-in', root);
     const restore = returnSignInRetryFocus;
     returnSignInRetryFocus = false;
@@ -1825,7 +1836,7 @@ Views.login = function (root, extra) {
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
   bindApiManualLinks(root);
   wireAuthPublicAddresses(root);
-  wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
+  wireAuthFeedbackWebBuild(root);
   const savedAccount = SavedCred.load(); // WEB244 8222058：无条件读一次，旧记录里的密码当场洗掉
   const prefs0 = LoginPrefs.load();
   $('#li-rem', root).checked = prefs0.rem !== false;

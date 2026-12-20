@@ -11,7 +11,8 @@ const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.
 test('ordinary sign-in help stays operable on a narrow screen with doubled text',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [width,colorScheme] of [[195,'light'],[320,'dark']])await t.test(width+' '+colorScheme,async()=>{
+  const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
+  for(const [width,colorScheme,unlabelled] of [[195,'light',false],[320,'dark',false],[195,'dark',true]])await t.test(width+' '+colorScheme+(unlabelled?' without build mark':''),async()=>{
     const p=await browser.newPage({viewport:{width,height:660},colorScheme,reducedMotion:'reduce'});
     t.after(()=>p.close());
     p.setDefaultTimeout(2500);
@@ -22,15 +23,18 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
       if(u.origin!==origin){external.push(u.href);return r.abort();}
       if(r.request().method()!=='GET'){writes.push(u.pathname);return r.abort();}
       if(u.pathname==='/license/api/me')return r.fulfill({status:401,json:{ok:false,code:'SIGN_IN_REQUIRED'}});
-      const f=path.resolve(root,'.'+u.pathname);
+      const f=path.resolve(root,'.'+(u.pathname==='/app-without-build-marker.js'?'/'+asset:u.pathname));
       if(!f.startsWith(root+path.sep)||!mime[path.extname(f)])return r.fulfill({status:404});
-      try{return await r.fulfill({body:await fs.readFile(f),contentType:mime[path.extname(f)]});}
+      try{
+        const body=unlabelled&&u.pathname==='/index.html'?(await fs.readFile(f,'utf8')).replace(asset,'app-without-build-marker.js'):await fs.readFile(f);
+        return await r.fulfill({body,contentType:mime[path.extname(f)]});
+      }
       catch{return r.fulfill({status:404});}
     });
     await p.goto(origin+'/index.html');
     await p.locator('#loginForm').waitFor();
     // Scale text rather than using a high-density device emulation.
-    await p.addStyleTag({content:'#authRoot .kf-btn,#authRoot .kf-btn small,#authRoot .authlinks a,#authRoot .auth-feedback,#authRoot #auth-public-addresses{font-size:28px!important}'});
+    await p.addStyleTag({content:'#authRoot .kf-btn,#authRoot .kf-btn small,#authRoot .authlinks a,#authRoot .auth-feedback,#authRoot #auth-public-addresses,#authRoot #auth-web-build,#authRoot #auth-web-build button{font-size:28px!important}'});
     const help=p.locator('#authRoot [data-act="go-support"]');
     const guide=p.getByRole('link',{name:'查看账号恢复说明',exact:true});
     const feedback=p.getByRole('link',{name:'查看官方反馈说明',exact:true});
@@ -83,6 +87,28 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
     await summary.press('Enter');
     assert.equal(await manual.getByRole('textbox').count(),0);
+    const build=p.locator('#auth-web-build');
+    const buildSummary=build.locator('summary'), close=build.getByRole('button',{name:'收起网页构建标识',exact:true});
+    const field=build.getByRole('textbox',{name:'当前网页构建标识',exact:true});
+    await p.locator('#li-user').fill('fixture');
+    assert.equal(await close.count(),0);
+    await buildSummary.press('Enter');
+    assert.equal(await close.count(),1,'guest needs an explicit way to dismiss the build panel');
+    assert.ok((await close.boundingBox()).height>=44);
+    if(unlabelled){
+      assert.match(await build.innerText(),/未读取/);
+      assert.equal(await field.count(),0);
+    }else{
+      await p.keyboard.press('Tab');
+      assert.ok(await field.evaluate(el=>el===document.activeElement&&el.readOnly));
+    }
+    await p.keyboard.press('Tab');
+    assert.ok(await close.evaluate(el=>el===document.activeElement));
+    await p.keyboard.press('Enter');
+    assert.ok(await buildSummary.evaluate(el=>el===document.activeElement));
+    assert.equal(await close.count(),0);
+    assert.equal(await p.locator('#li-user').inputValue(),'fixture');
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
     assert.equal(p.context().pages().length,1);
     assert.deepEqual(writes,[]);
     assert.deepEqual(external,[]);

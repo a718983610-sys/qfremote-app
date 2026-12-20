@@ -74,7 +74,15 @@ test('only a keyboard-triggered recheck can restore a still-blocked retry button
             el===document.activeElement,el.readOnly,el.selectionStart,el.selectionEnd
           ]),[true,true,0,loadedBuild.length]);
           assert.equal(await p.evaluate(()=>window.guestBuildWrites),0);
-          await summary.press('Enter');
+          const dismiss=disclosure.getByRole('button',{name:'收起网页构建标识',exact:true});
+          assert.equal(await dismiss.count(),1,'visitors need a close action after the build field');
+          await p.keyboard.press('Tab');
+          assert.ok(await dismiss.evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Enter');
+          assert.equal(await field.isVisible(),false);
+          assert.equal(await dismiss.count(),0);
+          assert.ok(await summary.evaluate(el=>el===document.activeElement));
+          assert.equal(await p.evaluate(()=>window.guestBuildWrites),0);
         };
         const beforeBuildCheck=authority.length;
         await checkDirectBuild();
