@@ -42,8 +42,8 @@ test('ordinary visitors can find the right update path for all four platforms',a
         const visible=await card.innerText();
         assert.match(visible,status);
         assert.match(visible,step);
-        const link=card.getByRole('link');
-        assert.equal(await link.getAttribute('href'),href);
+        const link=card.locator('a[href="'+href+'"]');
+        assert.equal(await link.count(),1);
         await link.click();
         const expected=new URL(href,origin+'/download/');
         await p.waitForURL(expected.href);
@@ -97,6 +97,19 @@ test('ordinary visitors can find the right update path for all four platforms',a
         await p.keyboard.press('Enter');
         await p.waitForURL(origin+'/download/#upgrade-'+platform);
         assert.equal(await p.evaluate(()=>document.activeElement.id),'upgrade-'+platform);
+        const upgrade=guide.getByRole('article',{name:label,exact:true});
+        assert.equal(await upgrade.getAttribute('id'),'upgrade-'+platform);
+        const primary=upgrade.getByRole('link').first();
+        const roundtrip=upgrade.locator('a[href="#'+id+'"]');
+        assert.equal(await roundtrip.count(),1,'no route back to the same platform checklist');
+        assert.ok((await roundtrip.boundingBox()).height>=44);
+        await p.keyboard.press('Tab');
+        assert.ok(await primary.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Tab');
+        assert.ok(await roundtrip.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Enter');
+        await p.waitForURL(origin+'/download/#'+id);
+        assert.equal(await p.evaluate(()=>document.activeElement.id),id);
       }
       assert.equal(await removal.locator('form,a[href*="/dl/"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
