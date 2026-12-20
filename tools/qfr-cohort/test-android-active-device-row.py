@@ -12,7 +12,7 @@ class AndroidActiveDeviceRow(unittest.TestCase):
         self.assertTrue('final closeViewLabel = waitingForFirstFrame' in UI)
         self.assertIn("? '取消查看' : '停止查看'", UI)
         self.assertIn('child: Text(closeViewLabel)', UI)
-        self.assertIn('_directoryDeviceRow(device, closeViewLabel)', UI)
+        self.assertIn('_directoryDeviceRow(device, closeViewLabel,', UI)
         self.assertIn('请先点“$closeViewLabel”，再选择设备。', ROW)
 
     def test_hint_does_not_add_any_open_action_to_disabled_rows(self):

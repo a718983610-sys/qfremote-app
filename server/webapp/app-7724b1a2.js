@@ -733,8 +733,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', words('已核对的设备', 'Verified devices'));
-    const names = page.devices.map(d => d.name.trim().normalize('NFKC').toLowerCase());
-    if (new Set(names).size < names.length) message(
+    const deviceNameKey = name => name.trim().normalize('NFKC').toLowerCase();
+    const names = new Set(), duplicateNames = new Set();
+    for (const d of page.devices) {
+      const key = deviceNameKey(d.name);
+      if (names.has(key)) duplicateNames.add(key);
+      names.add(key);
+    }
+    if (duplicateNames.size) message(
       '已核对本页设备，当前未连接。有同名设备时，请核对设备编号。',
       'This page is verified. No remote session is connected. Devices share a name; check the device ID.');
     else message('已核对本页设备。会话需另行核对，当前未连接。', 'This page is verified. No remote session is connected.');
@@ -752,6 +758,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const pill = node('span', 'pill ' + (!d.online ? 'off' : d.busy ? 'warn' : 'ok'), presence);
       pill.id = 'qf-device-presence-' + buttons.length;
       const description = [pill.id];
+      if (duplicateNames.has(deviceNameKey(d.name))) {
+        const nameNote = node('small', 'qf-similar-device-note', words(
+          '名称相近，请核对设备编号。', 'Similar name. Check the device ID.'));
+        nameNote.id = pill.id + '-similar';
+        text.append(nameNote);
+        description.push(nameNote.id);
+      }
       if (QF_VIEW_ON && (!d.online || d.busy)) {
         const hint = node('small', 'qf-device-presence-hint', !d.online
           ? (after === null

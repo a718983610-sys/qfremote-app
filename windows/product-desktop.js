@@ -284,7 +284,7 @@
     refresh.setAttribute('aria-describedby','detail');
   }
   const hasFrameStream=()=>typeof api?.pull==='function';
-  function row(d,index,refreshLabel) {
+  function row(d,index,refreshLabel,similarName) {
     const el=document.createElement('li');
     const device=document.createElement('div'), name=document.createElement('strong');
     const category=document.createElement('p'), id=document.createElement('code');
@@ -304,6 +304,14 @@
     button.type='button';button.textContent='只读查看';button.disabled=!allowed;
     button.setAttribute('aria-label','只读查看 '+d.name+' · 设备编号：'+d.id);
     const descriptions=[state.id];
+    if (similarName) {
+      const nameNote=document.createElement('p');
+      nameNote.className='qf-similar-device-note';
+      nameNote.id=state.id+'-similar';
+      nameNote.textContent='名称相近，请核对设备编号。';
+      device.append(nameNote);
+      descriptions.push(nameNote.id);
+    }
     if (!allowed) {
       const hint=document.createElement('p');
       hint.className='directory-action-hint';
@@ -391,13 +399,18 @@
         focusResult(more ? status : refresh);
         return;
       }
-      const names=p.devices.map(d=>d.name.trim().normalize('NFKC').toLowerCase());
-      const duplicate=new Set(names).size<names.length;
+      const deviceNameKey=name=>name.trim().normalize('NFKC').toLowerCase();
+      const names=new Set(), duplicateNames=new Set();
+      for (const d of p.devices) {
+        const key=deviceNameKey(d.name);
+        if (names.has(key)) duplicateNames.add(key);
+        names.add(key);
+      }
       const instruction=!hasFrameStream()?'当前版本不能连续显示远程画面。可以核对设备，不能开启查看。':
-        duplicate?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。';
+        duplicateNames.size?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。';
       say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
       if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');
-      list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent)));
+      list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent,duplicateNames.has(deviceNameKey(d.name)))));
       syncPageJump();
       focusResult(more ? status : refresh);
     } catch (_) { if (epoch===ticket) directoryFailed(); }

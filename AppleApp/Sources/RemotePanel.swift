@@ -662,23 +662,29 @@ extension EnvironmentValues {
     }
 
     private var verifiedDeviceDirectory: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let duplicateNames = ProductDirectoryFeedback.similarNameKeys(model.devices.map(\.label))
+        return VStack(alignment: .leading, spacing: 14) {
             Text("已核对的设备")
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            if let hint = ProductDirectoryFeedback.sameNameHint(for: model.devices.map(\.label)) {
-                Text(verbatim: hint)
+            if !duplicateNames.isEmpty {
+                Text(verbatim: ProductDirectoryFeedback.sameNameHint)
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(model.devices) { device in
                 let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
+                let hasSimilarName = duplicateNames.contains(ProductDirectoryFeedback.deviceNameKey(device.label))
                 Button { model.pick(device) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: row.action).font(.body.weight(.semibold))
                         Text(verbatim: row.identifier).font(.footnote.monospaced())
                             .foregroundStyle(.secondary)
+                        if hasSimilarName {
+                            Text("名称相近，请核对设备编号。")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -686,6 +692,7 @@ extension EnvironmentValues {
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
+                .accessibilityHint(hasSimilarName ? Text("名称相近，请核对设备编号。") : Text(""))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

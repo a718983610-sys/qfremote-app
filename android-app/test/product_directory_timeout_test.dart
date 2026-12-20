@@ -518,6 +518,8 @@ void main() {
         expect(info.label, '只读查看，同名工作电脑，设备编号：$id');
         expect(info.hasAction(SemanticsAction.tap), isTrue);
         expect(find.text('设备编号：$id'), findsOneWidget);
+        expect(info.hint, '名称相近，请核对设备编号。');
+        expect(find.descendant(of: row, matching: find.text('名称相近，请核对设备编号。')), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
       semantics.dispose();
@@ -568,7 +570,7 @@ void main() {
     await tester.ensureVisible(other);
     await tester.pumpAndSettle();
     final ready = tester.getSemantics(other).getSemanticsData();
-    expect(ready.hint, isEmpty);
+    expect(ready.hint, '名称相近，请核对设备编号。');
     expect(ready.hasAction(SemanticsAction.tap), isTrue);
     expect(find.text(hint), findsNothing);
     await tester.ensureVisible(row);

@@ -91,6 +91,15 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         }
     }
 
+    func testDuplicateKeysIdentifyOnlyMatchingDeviceRows() {
+        let names = ["Office PC", "ＯＦＦＩＣＥ　ＰＣ", "Home PC"]
+        let duplicates = ProductDirectoryFeedback.similarNameKeys(names)
+        XCTAssertEqual(duplicates.count, 1)
+        for (index, name) in names.enumerated() {
+            XCTAssertEqual(duplicates.contains(ProductDirectoryFeedback.deviceNameKey(name)), index < 2)
+        }
+    }
+
     func testEmptyGuidanceIsOnlyForVerifiedEmptyDirectory() {
         let verifiedEmpty = ProductDirectoryFeedback.afterVerifiedDirectory(count: 0)
         XCTAssertEqual(verifiedEmpty.refreshTitle, "重新核对设备")

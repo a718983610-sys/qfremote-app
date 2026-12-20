@@ -604,20 +604,31 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     super.dispose();
   }
 
-  bool get _hasSimilarDeviceNames {
+  // Compare display names only. Never use this key for the viewed device.
+  String _deviceNameKey(String label) => String.fromCharCodes(
+    label.runes.map((code) {
+      if (code == 0x3000) return 0x20;
+      if (code >= 0xff01 && code <= 0xff5e) return code - 0xfee0;
+      return code;
+    }),
+  ).trim().toLowerCase();
+
+  Set<String> get _similarDeviceNames {
     final names = <String>{};
+    final duplicates = <String>{};
     for (final device in _devices) {
-      final label = device.label.trim().toLowerCase();
-      if (label.isNotEmpty && !names.add(label)) return true;
+      final key = _deviceNameKey(device.label);
+      if (key.isNotEmpty && !names.add(key)) duplicates.add(key);
     }
-    return false;
+    return duplicates;
   }
 
-  Widget _directoryDeviceRow(QfrNativeDevice device, String closeViewLabel) {
+  Widget _directoryDeviceRow(QfrNativeDevice device, String closeViewLabel, bool similarName) {
     final enabled = _view == null;
     final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
     final identifier = '设备编号：${device.id}';
     final blockedHint = enabled ? null : '请先点“$closeViewLabel”，再选择设备。';
+    final nameHint = similarName ? '名称相近，请核对设备编号。' : null;
     final previous = _rowOutcome;
     final returnHint = enabled && previous != null && previous.device.sameScope(device)
         ? previous.hint
@@ -629,7 +640,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       button: true,
       enabled: enabled,
       label: '只读查看，${device.label}，$identifier',
-      hint: blockedHint ?? returnHint,
+      hint: blockedHint ?? returnHint ?? nameHint,
       onTap: open,
       child: ListTile(
         title: Text(device.label),
@@ -638,6 +649,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(identifier),
+            if (nameHint != null) Text(nameHint),
             if (blockedHint != null) Text(blockedHint),
             if (returnHint != null) Text(returnHint),
           ],
@@ -657,6 +669,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final highContrast = MediaQuery.highContrastOf(context);
     final exitInk = Theme.of(context).colorScheme.onSurface;
     final currentTarget = (_view ?? _park?.open)?.device;
+    final duplicateNames = _similarDeviceNames;
     final width = MediaQuery.sizeOf(context).width;
     final largeText = MediaQuery.textScalerOf(context).scale(20) >= 30;
     final compactToolbar = width < 360 || (width < 560 && largeText);
@@ -856,7 +869,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     ),
                   ),
                 ),
-              if (_view == null && _park == null && _hasSimilarDeviceNames)
+              if (_view == null && _park == null && duplicateNames.isNotEmpty)
                 Semantics(
                   liveRegion: true,
                   child: const Padding(
@@ -864,7 +877,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     child: Text('有同名设备，请核对设备编号后选择。'),
                   ),
                 ),
-              for (final device in _devices) _directoryDeviceRow(device, closeViewLabel),
+              for (final device in _devices)
+                _directoryDeviceRow(device, closeViewLabel, duplicateNames.contains(_deviceNameKey(device.label))),
               if (_view == null && _loadingPage)
                 Semantics(
                   liveRegion: true,

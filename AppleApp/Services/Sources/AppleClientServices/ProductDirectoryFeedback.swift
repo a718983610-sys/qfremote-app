@@ -46,16 +46,25 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
 
     public static let sameNameHint = "如果设备同名，请核对名称下方的设备编号。"
 
-    public static func sameNameHint(for displayedNames: [String]) -> String? {
+    // Presentation only. Device membership and selection still use device scope.
+    public static func deviceNameKey(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .widthInsensitive],
+                     locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    public static func similarNameKeys(_ displayedNames: [String]) -> Set<String> {
         var seen = Set<String>()
+        var duplicates = Set<String>()
         for name in displayedNames {
-            // Presentation only: similar labels do not change device identity.
-            let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                .folding(options: [.caseInsensitive, .widthInsensitive],
-                         locale: Locale(identifier: "en_US_POSIX"))
-            if !key.isEmpty && !seen.insert(key).inserted { return sameNameHint }
+            let key = deviceNameKey(name)
+            if !key.isEmpty && !seen.insert(key).inserted { duplicates.insert(key) }
         }
-        return nil
+        return duplicates
+    }
+
+    public static func sameNameHint(for displayedNames: [String]) -> String? {
+        similarNameKeys(displayedNames).isEmpty ? nil : sameNameHint
     }
 
 
