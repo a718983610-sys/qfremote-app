@@ -28,8 +28,8 @@ test('register check and success omit server IP while keeping device limits and 
   a.deepEqual(Object.keys(lic.state().regLedger.byIp),[A]);
   lic.state().regLedger.byIp['127.0.0.1']={username:'fixture01',at:T}; // old confirmed polluted entry
   a.equal(lic.registerCheck('','127.0.0.1').allow,true);
-  a.equal(lic.registerCheck('device-A',B).reason,'device');
-  a.equal(lic.registerCheck('',A).reason,'ip');
+  a.equal(lic.registerCheck('device-A',B,T).allow,true);
+  a.equal(lic.registerCheck('device-D',A,T).allow,true);
 });
 test('deletion clears both indexes only for the attested disabled subject, preserving other entries',t=>{
   let approved=null;
@@ -42,12 +42,25 @@ test('deletion clears both indexes only for the attested disabled subject, prese
   a.equal(lic.purgeRegistrationLedger(request).ok,false);
   approved={...request,rows:[{bucket:'byDevice',key:'device-A',at:T}]};
   a.equal(lic.purgeRegistrationLedger(request).ok,false);
-  a.equal(lic.registerCheck('',A).reason,'ip');
+  a.equal(lic.state().regLedger.byIp[A].username,'fixture01');
   approved.rows.push({bucket:'byIp',key:A,at:T});
   a.equal(lic.purgeRegistrationLedger({...request,subject:'other-owner'}).ok,false);
   a.equal(lic.purgeRegistrationLedger(request).removed,2);
   a.equal(lic.registerCheck('',A).allow,true);
   a.equal(lic.registerCheck('device-A','').allow,true);
-  a.equal(lic.registerCheck('device-B','').reason,'device');
-  a.equal(lic.registerCheck('',B).reason,'ip');
+  a.equal(lic.state().regLedger.byDevice['device-B'].username,'fixture02');
+  a.equal(lic.state().regLedger.byIp[B].username,'fixture02');
+});
+test('a shared exit permits normal registrations; bursts cool down and erasure retains the second owner',t=>{
+  const lic=core(t,{registrationServerIPs:[B],verifyClosedRegistrationRows:()=>({
+    account:'owner1',subject:'one',rows:[{bucket:'byIp',key:A,at:T},{bucket:'byDevice',key:'pc',at:T}]
+  })});
+  lic.registerSuccess('owner1','pc',A,T);
+  a.equal(lic.registerCheck('pc',A,T+1).allow,true);
+  lic.registerSuccess('owner2','pc',A,T+1);
+  a.equal(lic.purgeRegistrationLedger({account:'owner1',subject:'one'}).removed,2);
+  a.equal(lic.state().regLedger.byIp[A].username,'owner2');
+  for(let n=3;n<=7;n++)lic.registerSuccess('owner'+n,'pc',A,T+n);
+  a.equal(lic.registerCheck('pc',A,T+10).reason,'device');
+  a.equal(lic.registerCheck('pc',A,T+600020).allow,true);
 });

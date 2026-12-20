@@ -1255,23 +1255,33 @@ function createLicenseCore(opts) {
   }
 
   // ---------- 注册门 ----------
-  function registerCheck(deviceHash, ip, now) {
-    if (registrationExcluded===null && ip) return {allow:false,reason:'origin-unverified'};
-    if (deviceHash && state.regLedger.byDevice[deviceHash]) return { allow: false, reason: 'device' };
+  // Migrate a singleton lazily. Keep independent ownership on shared exits
+  // so removal of one account cannot delete another visitor's history.
+  function ledgerRows(index,key){
+    if(!key||!Object.hasOwn(index,key))return [];
+    const row=index[key];
+    return Array.isArray(row)?row:[row];
+  }
+  function rememberRegistration(index,key,username,at){
+    if(!key)return;
+    const rows=ledgerRows(index,key).filter(r=>r.username!==username&&r.at>at-600000);
+    rows.push({username,at});
+    Object.defineProperty(index,key,{value:rows.length===1?rows[0]:rows,writable:true,enumerable:true,configurable:true});
+  }
+  function registerCheck(deviceHash, ip, now=Date.now()) {
+    const recent=rows=>rows.filter(r=>r.at>now-600000).length;
+    if(recent(ledgerRows(state.regLedger.byDevice,deviceHash))>=6)return {allow:false,reason:'device'};
     const key=registrationLedgerIP(ip);
-    if (key && (Object.hasOwn(state.regLedger.byIp,key) ||
-        (key.includes(':') && Object.keys(state.regLedger.byIp).some(prior=>registrationLedgerIP(prior)===key)))) {
-      return { allow: false, reason: 'ip' };
-    }
-    return { allow: true };
+    if(key&&recent(ledgerRows(state.regLedger.byIp,key))>=20)return {allow:false,reason:'ip'};
+    return {allow:true};
   }
   function registerSuccess(username, deviceHash, ip, now) {
     // Same rollback boundary as issueWelfareKey: one atomic state file update.
     const snapshot = structuredClone(state);
     try {
-      if (deviceHash) state.regLedger.byDevice[deviceHash] = { username, at: now };
+      rememberRegistration(state.regLedger.byDevice,deviceHash,username,now);
       const key=registrationLedgerIP(ip);
-      if (key) state.regLedger.byIp[key] = { username, at: now };
+      rememberRegistration(state.regLedger.byIp,key,username,now);
       ensureAccount(username, now, { fromRegister: true });
       // 定版（站长 17:01）：注册成功即自动发放试用密钥并入账——同 5×5 格式与
       // 全局唯一规则，来源「免费发放」，状态「已激活」，到期＝注册时刻＋72 小时，
@@ -1302,14 +1312,20 @@ function createLicenseCore(opts) {
     catch { return {ok:false,noEffect:true}; }
     if (approval?.account!==account||approval.subject!==subject||!Array.isArray(approval.rows)) return {ok:false,noEffect:true};
     const buckets=['byDevice','byIp'];
-    const actual=buckets.flatMap(bucket=>Object.entries(state.regLedger[bucket])
+    const actual=buckets.flatMap(bucket=>Object.keys(state.regLedger[bucket])
+      .flatMap(key=>ledgerRows(state.regLedger[bucket],key).map(row=>[key,row]))
       .filter(([,row])=>row?.username===account).map(([key,row])=>({bucket,key,at:row.at})));
     if (approval.rows.length!==actual.length||actual.some(r=>!Number.isSafeInteger(r.at)||
         approval.rows.filter(x=>x&&x.bucket===r.bucket&&x.key===r.key&&x.at===r.at).length!==1)) return {ok:false,noEffect:true};
     if(!actual.length)return {ok:true,removed:0};
     const snapshot=structuredClone(state);
     try {
-      for(const row of actual)delete state.regLedger[row.bucket][row.key];
+      for(const row of actual){
+        const index=state.regLedger[row.bucket];
+        const keep=ledgerRows(index,row.key).filter(r=>r.username!==account);
+        if(!keep.length)delete index[row.key];
+        else index[row.key]=keep.length===1?keep[0]:keep;
+      }
       save();
     } catch (e) {state=snapshot;throw e;}
     return {ok:true,removed:actual.length};
