@@ -8,6 +8,7 @@ server/product-session/local-authority-store.cjs
 server/product-session/local-authority-wire.cjs
 server/product-session/local-authority.cjs
 server/product-session/login-attestation-issuer.cjs
+server/product-session/native-accounts.cjs
 server/product-session/native-gateway.cjs
 server/product-session/native-replay-guard.cjs
 server/product-session/native-wire.cjs

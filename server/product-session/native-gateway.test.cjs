@@ -57,10 +57,10 @@ async function fixture(t,{arm=true,plain=false,pro=false,mediaMode}={}) {
     binding:'native-acl',revocation:'native-acl',license:'native-license'};
   const meta={kind:'isolated',sourceId:pins.license,revision:4,observedAtMs:serviceTime*1000,validUntilMs:(serviceTime+29)*1000};
   const softwareSessions=new Map(), current=new Map(), taken=[];
-  let media=null,mediaDeviceKid;
-  const readNativeSession=h=>{media?.nativeLoginSample();return current.get(h)??null;};
+  let accounts,media=null,mediaDeviceKid;
+  const readNativeSession=h=>{media?.nativeLoginSample();return current.get(h)??accounts?.readNativeSession(h)??null;};
   const dbAuthority=openLocalAuthority({deployment:DEPLOY,channel:'software',root:state,pins,keyByRole,signers,
-    readSessionByHash:h=>softwareSessions.get(h),license:{ledger,readMetadata:()=>({...meta})}},{bootstrap:true});
+    readSessionByHash:h=>softwareSessions.get(h)??accounts?.readSessionByHash(h),license:{ledger,readMetadata:()=>({...meta})}},{bootstrap:true});
   assert.ok(dbAuthority);
   function apply(action,claims,roles) {
     const event={schema:'qfr.authority-event.v1',deployment:DEPLOY,channel:'software',op_id:nonce(),
@@ -206,6 +206,27 @@ async function fixture(t,{arm=true,plain=false,pro=false,mediaMode}={}) {
   const go=(s,a,opt)=>request(make(s,a,opt)).promise;
   return {go,request,make,user,publish,bind,logout,revoke,guard,hcfg,config,root,replay,current,keys,taken,ticket,dbAuthority,
     media,mediaDeviceKid,raw,observeQualification,
+    mountAccounts(){
+      const {openAccountRuntime}=require('../ext/account-runtime-v3.cjs');
+      const runtime=openAccountRuntime({file:path.join(root,'accounts.db'),registerEntitlement:(user,ip,at)=>{
+        ledger.registerSuccess(user,'',ip,at);
+        ledger.activateKey(ledger.issueKey(user,'d7','paid',at),at);
+        ledger.save();return true;
+      }});
+      t.after(()=>runtime.close());
+      accounts=require('./native-accounts.cjs').createNativeAccounts({
+        native:config,gateway:'native-test',assetSha256:nonce(),authority:dbAuthority,
+        authenticate:runtime.authenticate,isActive:runtime.isActive,signingKey:keys.audience.privateKey,
+        signRegistration:b=>sign(null,b,keys.registrar.privateKey),
+        signLogin:b=>sign(null,b,keys.authenticator.privateKey)
+      });
+      const old=dispatch.ext;
+      dispatch.ext={emit(event,req,res){
+        if(req.url.startsWith('/license/api/qfcore/account/v1/'))return accounts.handle(req,res);
+        return old.emit(event,req,res);
+      }};
+      return accounts.pair;
+    },
     mountForGuard(g){dispatch.ext=extServer(root,repo,{...config,replay:g});},onFetch(fn){nextHook=fn;}};
 }
 function boundedReply(r) {
@@ -500,4 +521,38 @@ test('valid native identity and a lookalike Software transport do not open pixel
   assert.equal(reply.status,503);
   assert.equal(reply.bytes.includes('QFV1'),false);
   assert.equal(f.media.state.issued,0);
+});
+
+test('isolated Android registration, issuer, key-bound directory, owner-only enrollment and fresh login',async t=>{
+  const f=await fixture(t);
+  const pair=f.mountAccounts();
+  const keyPair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const proofKey=keyPair.publicKey.export({format:'der',type:'spki'}).toString('base64url');
+  const root='/license/api/qfcore/account/v1/';
+  const marker=await f.request({method:'GET',endpoint:root+'marker'}).promise;
+  assert.equal(sha(canonical(marker.body)),pair.markerSha256);
+  async function exchange(action,over={}){
+    const n=nonce();
+    const proof=sign('sha256',Buffer.from(['qfr.android-login/1',action,n,proofKey,''].join('\n')),keyPair.privateKey);
+    const body=JSON.stringify({account:'example1',password:'synthetic-password',nonce:n,proofKey,
+      proof:proof.toString('base64url'),...over});
+    return f.request({method:'POST',endpoint:root+action,body,
+      headers:{'content-type':'application/json','content-length':Buffer.byteLength(body)}}).promise;
+  }
+  assert.equal((await exchange('register',{device_id:'other'})).status,403);
+  const first=await exchange('register');
+  assert.equal(first.status,200);
+  const token=first.body.ticket;
+  const {account_id,login_id}=JSON.parse(Buffer.from(token.split('.')[0],'base64url'));
+  const s={keyPair,m:{account_id,mapping_revision:1},l:{login_id}};
+  const page=await f.go(s,{action:'directory'},{token});
+  assert.equal(page.status,200);
+  assert.deepEqual(page.body.devices,[]);
+  f.bind(s,'personal-pc');
+  assert.equal((await exchange('login',{password:'wrong-pass'})).status,403);
+  const login=await exchange('login');
+  assert.equal(login.status,200);
+  const result=await f.go(s,{action:'directory'},{token:login.body.ticket});
+  assert.equal(result.status,200);
+  assert.deepEqual(result.body.devices.map(d=>d.id),['personal-pc']);
 });
