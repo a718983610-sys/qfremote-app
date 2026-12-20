@@ -46,7 +46,7 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       if(u.origin!==origin)return route.abort();
       requests.push(p);
       if(req.method()!=='GET')return route.fulfill({status:405,json:{ok:false}});
-      if(p==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,webBy:'paid',decision:{allow:true,code:'OK'}}});
+      if(p==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,webBy:'paid',maskedKey:'FIXTURE-PREVIEW-ONLY',keyId:'FIXTURE-ID-ONLY',decision:{allow:true,code:'OK'}}});
       if(p==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'普通用户夹具',devices:[],isAdmin:false}});
       if(p==='/license/api/transfers')return route.fulfill({json:{ok:true,incoming:[]}});
       if(p==='/release.json'){
@@ -180,6 +180,20 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         assert.deepEqual(await page.evaluate(()=>window.copyValues),[build]);
       }
       assert.equal(await page.evaluate(()=>window.copyWrites),unlabelled?0:1);
+      if(storage==='writable'){
+        const diag=page.locator('details.lic-diag');
+        await diag.locator('summary').press('Enter');
+        assert.match(await diag.innerText(),/不含账号、许可 ID、密钥或硬件指纹/);
+        const diagnostic=diag.getByRole('button',{name:'复制最小诊断摘要',exact:true});
+        const before=await page.evaluate(()=>window.copyValues.length);
+        await diagnostic.press('Enter');
+        await page.waitForFunction(n=>window.copyValues.length===n+1,before);
+        const summary=await page.evaluate(()=>window.copyValues.at(-1));
+        assert.equal(summary,'网页构建：'+(unlabelled?'未读取':build)+'\n网页开通记录：已标记开通');
+        assert.doesNotMatch(summary,/FIXTURE|密钥|许可 ID|设备|指纹/);
+        assert.ok(await diagnostic.evaluate(el=>document.activeElement===el));
+        assert.deepEqual(releases,[]);
+      }
       await button.press('Enter');
       await status.getByText(/Android：2\.4\.3/).waitFor();
       assert.equal(await line.innerText(),before);

@@ -8745,8 +8745,8 @@ Views.profile = async function (view, param, seq) {
       <tr><th>硬件指纹</th><td>—（默认折叠，未提供）</td></tr>
       <tr><th>排障日志</th><td>校验时间 — · 接口结果 — · 错误码 —</td></tr>
       </table></div>
-      <p class="ev-meta">诊断信息只含本页已显示的真实字段；缺失项显示 —，不编造。</p>
-      <button class="btn sm ghost" id="pf-lic-diag">复制诊断信息</button></details>
+      <p class="ev-meta" id="pf-lic-diag-note">复制摘要仅含网页构建与网页开通记录，不含账号、许可 ID、密钥或硬件指纹。复制不会提交反馈。</p>
+      <button class="btn sm ghost" id="pf-lic-diag" type="button" aria-describedby="pf-lic-diag-note">复制最小诊断摘要</button></details>
       ${rowActHtml('key', '转赠密钥', '付费密钥可转赠一次；对方在查询密钥处复制密钥串后，登录时粘贴领取', `<button class="btn sm ghost" id="pf-gift">发起转赠</button><button class="btn sm grey" id="pf-gift-cancel">撤销待领取转赠</button>`)}
       ${rowActHtml('refresh', '申诉换绑设备', '在新设备上提交，审核通过后替换同类旧设备', `<button class="btn sm ghost" id="pf-rebind">提交换绑申诉</button>`)}
     </div></div>
@@ -8802,12 +8802,18 @@ Views.profile = async function (view, param, seq) {
   }
   pfEditBtn.onclick = () => setProfileEditorOpen(pfEditorPanel.hidden);
   $('#pf-edit-close', pfEditorPanel).onclick = () => setProfileEditorOpen(false);
-  /* F-W4 返工：复制诊断信息（只含真实字段，缺失项为 —，与安卓 _copyDiagnostics 同口径） */
+  // Copy only the loaded build and the explicit Web entitlement marker. Never copy a licence ID or key.
   const pfDiagBtn = $('#pf-lic-diag', view);
   if (pfDiagBtn) pfDiagBtn.onclick = async () => {
-    const cur = S.license || lic, recordedQuota = accountDeviceQuota(cur);
-    const txt = ['许可状态：' + (cur.displayStatus || '—'), '当前套餐：' + (cur.planName || '—'), '密钥：' + (cur.maskedKey || '—'), '有效期：' + (licExpiryMs ? fmtDate(licExpiryMs) + '（CST）' : '—'), '剩余时长：' + (cur.remainText || '—'), '设备名额：' + recordedQuota.byPool + ' · 合计 ' + recordedQuota.total, '机器码：—', '许可 ID：' + (cur.keyId || '—'), '最后校验时间：—'].join('\n');
-    try { await navigator.clipboard.writeText(txt); toast('诊断信息已复制，包含许可状态与密钥掩码。', 'ok'); } catch (e) { toast('复制失败，请手动记录。', 'err'); }
+    const webEnabled = (S.license || lic).webEnabled;
+    const marker = webEnabled === true ? '已标记开通' : webEnabled === false ? '未标记开通' : '未读取';
+    const txt = '网页构建：' + (WEB_CLIENT_ASSET_ID || '未读取') + '\n网页开通记录：' + marker;
+    try {
+      await navigator.clipboard.writeText(txt);
+      if (!stale()) toast('已复制最小诊断摘要。', 'ok');
+    } catch (_) {
+      if (!stale()) toast('复制失败，请手动记录当前网页构建。', 'err');
+    }
   };
   /* ---- 个人资料（2.3.2）：统一档案展示、昵称/头像提交、审核记录与申诉 ---- */
   const pfRender = (p) => {
