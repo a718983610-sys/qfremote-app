@@ -1,0 +1,55 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(process.env.QFR_SITE_ROOT||path.join(__dirname,'..'));
+const origin='https://qfr-version-guide.invalid';
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'application/javascript','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
+
+test('update troubleshooting tells ordinary readers where to find their actual version',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.QF_CHROMIUM||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,scripts] of [[320,true],[1280,true],[320,false]])await t.test(width+'px JS='+scripts,async()=>{
+    const p=await browser.newPage({viewport:{width,height:680},javaScriptEnabled:scripts,reducedMotion:'reduce'});
+    t.after(()=>p.close());
+    const unexpected=[];
+    await p.route('**/*',async r=>{
+      const req=r.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){unexpected.push(req.method()+' '+u.origin);return r.abort();}
+      const f=path.resolve(root,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      if(!f.startsWith(root+path.sep)||!types[path.extname(f)])return r.abort();
+      try{return await r.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return r.fulfill({status:404});}
+    });
+    await p.goto(origin+'/download/#upgrade-platforms');
+    const routes=[
+      ['windows','Windows',/查看本机安装版本.*没有这个按钮或读不到.*设置.*已安装的应用.*QFRemote.*未读取/],
+      ['android','Android',/3\.0 预览.*跳到本机版本按钮.*再点.*查看本机安装版本.*版本和构建号.*设置.*应用信息.*QFRemote.*未读取/],
+      ['apple','iPhone 与 iPad',/旧测试包.*设置.*本机应用版本.*查看本机安装版本.*版本与构建号.*未读取/],
+      ['web','网页',/已登录.*我的.*帮助与反馈.*当前网页构建标识.*未登录.*登录页.*查看当前网页构建标识.*刷新前后.*未读取.*不要用官网下载版本/s],
+    ];
+    const guide=p.locator('#upgrade-version-note');
+    assert.match(await guide.innerText(),/官网发布版本不是本机安装版本，也不是浏览器正在使用的构建/);
+    for(const [platform,title,rule] of routes){
+      const index=p.locator('#upgrade-platforms');
+      await index.getByRole('link',{name:title,exact:true}).press('Enter');
+      await p.waitForURL('**/download/#upgrade-'+platform);
+      const card=p.locator('#upgrade-'+platform);
+      await p.waitForFunction(id=>document.activeElement.id===id,'upgrade-'+platform);
+      const local=card.locator('[data-upgrade-local-version]');
+      assert.equal(await local.count(),1);
+      assert.match(await local.innerText(),rule);
+      assert.equal(await local.locator('a,input,button').count(),0);
+      assert.doesNotMatch(await local.innerText(),/\b2\.4\.4\b/,'published version is not local evidence');
+      assert.ok(await local.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+      if(platform==='android'&&width===320&&scripts&&process.env.QFR_UPDATE_VERSION_SHOT)
+        await card.screenshot({path:process.env.QFR_UPDATE_VERSION_SHOT});
+      await p.goBack();
+      await p.waitForURL('**/download/#upgrade-platforms');
+    }
+    assert.deepEqual(unexpected,[]);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+  });
+});
