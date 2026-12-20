@@ -1345,3 +1345,7 @@ body{font-family:var(--qfr-copy)}
 #guest-plan-list .planhead .planprice{margin-left:0}
 
 #guest-plan-list .planhead:focus-visible{outline:2px solid var(--calm-ink);outline-offset:-3px;border-radius:inherit}
+
+/* Selected device identity stays separate when wrapping long names. */
+#qfProductViewTarget > span {display:block;overflow-wrap:anywhere}
+#qfProductViewTarget .qf-target-id bdi {font-family:var(--font-mono,monospace)}

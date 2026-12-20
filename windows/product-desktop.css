@@ -52,6 +52,8 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 }
 
 #view-target { margin-top:8px; color:var(--text-1); font-weight:600; overflow-wrap:anywhere; }
+#view-target > span { display:block; }
+#view-target .qf-target-id bdi { font-family:var(--font-mono,monospace); }
 
 .directory-help { max-width:360px; margin:18px auto 0; text-align:left; color:var(--text-2); }
 .directory-help label { display:block; margin-top:10px; color:var(--text-1); font-weight:500; }

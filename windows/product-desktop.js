@@ -60,9 +60,21 @@
   function showTarget(device=null) {
     if (!target) return;
     target.hidden=!device;
-    target.textContent=device?'所选设备：'+device.name+' · 设备编号：'+device.id:'';
-    if (device) stop.setAttribute('aria-describedby',target.id);
-    else stop.removeAttribute('aria-describedby');
+    target.replaceChildren();
+    if (device) {
+      const field=(cls,title,value,direction)=>{
+        const line=document.createElement('span'), text=document.createElement('bdi');
+        line.className=cls;
+        line.textContent=title;
+        text.textContent=value;
+        if (direction) text.dir=direction;
+        line.append(text);
+        return line;
+      };
+      target.append(field('qf-target-name','所选设备：',device.name),
+        field('qf-target-id','设备编号：',device.id,'ltr'));
+      stop.setAttribute('aria-describedby',target.id);
+    } else stop.removeAttribute('aria-describedby');
   }
   const mode=document.querySelector('header .tag'),modeNote=document.querySelector('.foot span');
   function showScope(actions=[]){

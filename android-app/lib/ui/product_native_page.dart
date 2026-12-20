@@ -717,11 +717,19 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text('所选设备', style: Theme.of(context).textTheme.labelLarge),
                         Text(
-                          '所选设备：${currentTarget.label}',
+                          currentTarget.label,
+                          softWrap: true,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        Text('设备编号：${currentTarget.id}'),
+                        Text(
+                          '设备编号：${currentTarget.id}',
+                          softWrap: true,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontFamily: 'monospace',
+                          ),
+                        ),
                       ],
                     ),
                   ),

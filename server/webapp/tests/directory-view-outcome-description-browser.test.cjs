@@ -5,13 +5,14 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
+const longName="WorkstationGroup".repeat(7), longId="DEMO-"+"0123456789".repeat(8);
 const origin='https://directory-return.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 test('Web keyboard return names the outcome without starting another view',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   for(const outcome of ['cancel','unavailable'])await t.test(outcome,async()=>{
-    const p=await browser.newPage({viewport:{width:390,height:700}});
+    const p=await browser.newPage({viewport:{width:320,height:700}});
     p.setDefaultTimeout(3500);
     const calls=[];
     let release;
@@ -24,7 +25,7 @@ test('Web keyboard return names the outcome without starting another view',async
       if(u.pathname==='/license/api/qfcore/directory'){
         calls.push('directory');
         return route.fulfill({headers:{'cache-control':'no-store'},json:{ok:true,schema:'qfr.product-session.v1',devices:[
-          {id:'TEST-01',name:'演示设备',platform:'Windows',online:true,busy:false}],nextAfter:null}});
+          {id:longId,name:longName,platform:'Windows',online:true,busy:false}],nextAfter:null}});
       }
       if(u.pathname.startsWith('/license/api/qfcore/')){
         calls.push(u.pathname);
@@ -39,10 +40,20 @@ test('Web keyboard return names the outcome without starting another view',async
     });
     try{
       await p.goto(origin+'/index.html#devices');
-      const view=p.getByRole('button',{name:/只读.*演示设备/});
+      const view=p.getByRole('button',{name:new RegExp('只读.*'+longName)});
       const status=p.locator('#qfProductStatus'), cancel=p.locator('#qfProductStop');
       await view.press('Enter');
       await cancel.waitFor();
+      const target=p.locator('#qfProductViewTarget');
+      assert.equal(await target.locator('.qf-target-name').count(),1);
+      assert.equal(await target.locator('.qf-target-id bdi').textContent(),longId);
+      assert.equal(await target.locator('.qf-target-name bdi').textContent(),longName);
+      assert.equal(await cancel.getAttribute('aria-describedby'),'qfProductViewTarget');
+      assert.ok(await target.evaluate(el=>{
+        const n=el.querySelector('.qf-target-name').getBoundingClientRect();
+        const i=el.querySelector('.qf-target-id').getBoundingClientRect();
+        return i.top>=n.bottom-.5 && document.documentElement.scrollWidth<=innerWidth;
+      }),'name and ID should use separate wrapped lines without horizontal overflow');
       await p.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStop'));
       if(outcome==='cancel')await cancel.press('Enter');else release();
       await status.getByText(outcome==='cancel'?/已取消查看/:/没有打开画面|未收到实时首帧/).waitFor();
@@ -51,6 +62,7 @@ test('Web keyboard return names the outcome without starting another view',async
       assert.ok(described.includes('qfProductStatus'));
       assert.ok(described.some(id=>id.startsWith('qf-device-presence-')));
       assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
+      assert.equal(await target.textContent(),'');
       assert.equal(await calls.filter(x=>x!=='directory').length,1);
       await p.locator('#qfProductRefresh').press('Enter');
       await view.waitFor();

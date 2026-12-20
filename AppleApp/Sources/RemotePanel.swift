@@ -548,11 +548,15 @@ extension EnvironmentValues {
                 Text(model.message).font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
                 if scene == .active, let target = model.viewTarget {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: "所选设备：\(target.label)").font(.body.weight(.semibold))
+                        Text("所选设备").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(verbatim: target.label).font(.body.weight(.semibold))
                         Text(verbatim: "设备编号：\(target.id)").font(.footnote.monospaced())
                             .foregroundStyle(.secondary)
                     }
+                    .lineLimit(nil)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                 }

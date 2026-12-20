@@ -440,11 +440,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   viewTarget.style.overflowWrap='anywhere';
   function showViewTarget(device=null){
     viewTarget.hidden=!device;
-    viewTarget.textContent=device
-      ?words('所选设备：','Selected device: ')+device.name+' · '+words('设备编号：','Device ID: ')+device.id
-      :'';
-    if(device)stopView.setAttribute('aria-describedby', viewTarget.id);
-    else stopView.removeAttribute('aria-describedby');
+    viewTarget.replaceChildren();
+    if(device) {
+      const name = node('span','qf-target-name',words('所选设备：','Selected device: '));
+      const id = node('span','qf-target-id',words('设备编号：','Device ID: '));
+      name.append(node('bdi','',device.name));
+      const value = node('bdi','',device.id);
+      value.dir = 'ltr';
+      id.append(value);
+      viewTarget.append(name, id);
+      stopView.setAttribute('aria-describedby', viewTarget.id);
+    } else stopView.removeAttribute('aria-describedby');
   }
   const canvas=node('canvas');
   canvas.id='qfProductCanvas';canvas.hidden=true;canvas.width=1;canvas.height=1;
