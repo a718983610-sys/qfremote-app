@@ -10,7 +10,8 @@ APPLE = (ROOT / 'AppleApp/Sources/RemotePanel.swift').read_text()
 class MobileViewReturn(unittest.TestCase):
     def test_android_close_retains_local_result_only_for_the_attempted_device(self):
         branch = ANDROID.split('final cancelled = _view;', 1)[1].split('child: Text(closeViewLabel)', 1)[0]
-        self.assertTrue('本机画面已关闭，可再次选择此设备。' in branch)
+        self.assertIn('本机画面已关闭，可手动选择此设备。', branch)
+        self.assertIn('不会自动重新连接', branch)
         self.assertIn('device: cancelled.device', branch)
         self.assertIn('waitingForFirstFrame', branch)
         self.assertIn('previous.device.sameScope(device)', ANDROID)
@@ -22,6 +23,10 @@ class MobileViewReturn(unittest.TestCase):
         self.assertIn('case .explicit = reason', branch)
         self.assertIn('不会撤销设备授权', branch)
         self.assertIn('原设备授权已失效', branch)
+        self.assertEqual(branch.count('不会自动重新连接'), 2)
+        revoked = branch.split('else if case .revoked = reason', 1)[1].split('else if case .explicit', 1)[0]
+        self.assertIn('请重新核对设备', revoked)
+        self.assertNotIn('不会撤销设备授权', revoked)
 
     def test_apple_announces_only_a_foreground_view_failure(self):
         self.assertTrue('.onChange(of: model.viewRetrySuggested)' in APPLE)

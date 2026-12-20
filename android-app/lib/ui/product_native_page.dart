@@ -768,12 +768,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                           : (
                               device: cancelled.device,
                               hint: waitingForFirstFrame
-                                  ? '已取消查看，可再次选择此设备。此操作不会撤销设备授权。'
-                                  : '本机画面已关闭，可再次选择此设备。此操作不会撤销设备授权。',
+                                  ? '已取消查看，可手动选择此设备。不会撤销设备授权，也不会自动重新连接。'
+                                  : '本机画面已关闭，可手动选择此设备。不会撤销设备授权，也不会自动重新连接。',
                             );
                       _status = waitingForFirstFrame
-                          ? '已取消查看。此操作不会撤销设备授权。可重新选择设备。'
-                          : '本机画面已关闭。此操作不会撤销设备授权。';
+                          ? '已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。'
+                          : '本机画面已关闭。此操作不会撤销设备授权，也不会自动重新连接。';
                       _refresh();
                     },
                     child: Semantics(

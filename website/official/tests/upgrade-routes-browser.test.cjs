@@ -213,6 +213,16 @@ test('ordinary visitors can find the right update path for all four platforms',a
         await p.keyboard.press('Tab');
         assert.ok(await upgradeIndex.getByRole('link',{name:'Windows',exact:true}).evaluate(el=>el===document.activeElement));
       }
+      const permission=removal.getByRole('link',{name:'查看停止查看、卸载与撤销授权的区别',exact:true});
+      assert.equal(await permission.count(),1);
+      await permission.press('Enter');
+      await p.waitForURL(origin+'/help/#stop-or-revoke');
+      await p.waitForFunction(()=>document.activeElement.id==='stop-or-revoke');
+      const revoke=p.locator('#stop-or-revoke');
+      assert.match(await revoke.innerText(),/卸载.*不代表服务端授权已撤销/);
+      const back=revoke.getByRole('link',{name:'返回卸载前须知',exact:true});
+      await back.press('Enter');
+      await p.waitForURL(origin+'/download/#before-uninstall');
       assert.equal(await removal.locator('form,a[href*="/dl/"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

@@ -721,8 +721,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   document.addEventListener('visibilitychange',stopHiddenView);
   const stopByUser=()=>{
     if (active?.kind==='view' && !active.frame) {
-      closeView('已取消查看。此操作不会撤销设备授权。可重新选择设备。','Viewing canceled. This does not revoke device access. You can select the device again.',{scrollToTarget:true});
-    } else closeView('画面已关闭。此操作不会撤销设备授权。','The view is closed. This does not revoke device access.',{scrollToTarget:true});
+      closeView('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。','Viewing canceled. This does not revoke device access or reconnect automatically. You can select a device manually.',{scrollToTarget:true});
+    } else closeView('画面已关闭。此操作不会撤销设备授权，也不会自动重新连接。','The view is closed. This does not revoke device access or reconnect automatically.',{scrollToTarget:true});
   };
   stopView.addEventListener('click',stopByUser);
   stopView.addEventListener('keydown', e => {

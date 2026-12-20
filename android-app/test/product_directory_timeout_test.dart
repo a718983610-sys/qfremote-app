@@ -236,7 +236,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(cancel, findsNothing);
           expect(find.text('选择设备查看（只读）'), findsOneWidget);
-          expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
+          expect(find.text('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。'), findsOneWidget);
           expect(port.opens, 1);
         }
         await tester.pump(const Duration(seconds: 23));
@@ -246,10 +246,10 @@ void main() {
           find.text(waitExpired),
           userStopped ? findsNothing : findsOneWidget,
         );
-        if (userStopped) expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
+        if (userStopped) expect(find.text('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。'), findsOneWidget);
         final selected = find.byKey(const ValueKey('qfr-native-device-one'));
         expect(find.descendant(of: selected, matching: find.text(
-          userStopped ? '已取消查看，可再次选择此设备。' : '未显示画面。设备和网络正常后，可再次选择此设备。',
+          userStopped ? '已取消查看，可手动选择此设备。不会撤销设备授权，也不会自动重新连接。' : '未显示画面。设备和网络正常后，可再次选择此设备。',
         )), findsOneWidget);
         expect(
           find.byKey(const ValueKey('qfr-native-first-frame')),
@@ -267,7 +267,7 @@ void main() {
         );
         expect(port.opens, 1);
         expect(port.logouts, 0);
-        if (userStopped) expect(find.text('已取消查看。可重新选择设备。'), findsOneWidget);
+        if (userStopped) expect(find.text('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -586,7 +586,7 @@ void main() {
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     final returned = tester.getSemantics(row).getSemanticsData();
-    expect(returned.hint, '已取消查看，可再次选择此设备。');
+    expect(returned.hint, '已取消查看，可手动选择此设备。不会撤销设备授权，也不会自动重新连接。');
     expect(returned.hasAction(SemanticsAction.tap), isTrue);
     pending.completeError(const SocketException('late local fixture'));
     await tester.pumpAndSettle();
