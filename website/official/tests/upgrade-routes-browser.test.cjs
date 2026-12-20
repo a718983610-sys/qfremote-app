@@ -142,8 +142,13 @@ test('ordinary visitors can find the right update path for all four platforms',a
         // Pasted addresses from a client also offer a keyboard route to the platform index.
         await p.goto('about:blank');
         await p.goto(origin+'/download/#'+id);
+        // Wait for native fragment focus, not just the document load event.
+        // Never manually focus the card: that would hide a real cold-link failure.
+        await p.waitForFunction(target=>document.activeElement?.id===target && document.querySelector(':target')?.id===target,id);
         await p.keyboard.press('Tab');
         assert.ok(await card.locator('a[href="#upgrade-'+platform+'"]').evaluate(el=>el===document.activeElement));
+        assert.equal(await card.evaluate(el=>getComputedStyle(el).outlineStyle),'solid',
+          id+' should remain identifiable after keyboard focus enters its first link');
         await p.keyboard.press('Tab');
         const back=card.getByRole('link',{name:'返回卸载指引平台目录',exact:true});
         assert.equal(await back.count(),1);
