@@ -55,6 +55,16 @@ test('Windows public help can reach each topic without traversing unrelated copy
         await p.keyboard.press('Tab');
         assert.ok(await p.evaluate(()=>document.activeElement.matches('button[data-help-copy]')));
         await p.keyboard.press('Tab');
+        if(id==='official-feedback'){
+          const checklist=section.getByRole('textbox',{name:'官方反馈脱敏清单地址',exact:true});
+          assert.equal(await checklist.count(),1);
+          assert.ok(await checklist.evaluate(el=>el.readOnly&&el===document.activeElement));
+          assert.equal(await checklist.inputValue(),'https://qfremote.top/help/#feedback-privacy-checklist');
+          await p.keyboard.press('Tab');
+          const copyChecklist=section.getByRole('button',{name:'复制反馈脱敏清单地址',exact:true});
+          assert.ok(await copyChecklist.evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Tab');
+        }
         const back=section.getByRole('link',{name:'返回帮助主题目录：'+name,exact:true});
         assert.equal(await back.count(),1,name+' needs a nearby return link');
         assert.ok((await back.boundingBox()).height>=44);
