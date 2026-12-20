@@ -99,6 +99,9 @@
       if(!live()||abort.signal.aborted)return;
       const remaining=actions.filter(action=>next.includes(action));
       if(remaining.length===actions.length)return;
+      const focused=document.activeElement;
+      const lostFocusTarget=(!remaining.includes('key')&&(focused===input||focused===canvas)) ||
+        Array.from(buttons.values()).some(({action,button})=>focused===button&&!remaining.includes(action));
       actions=remaining;
       showScope(actions);
       for(const {action,button} of buttons.values())if(!actions.includes(action))button.remove();
@@ -107,6 +110,11 @@
         input.value='';input.blur();input.remove();
         if(document.activeElement===canvas)canvas.blur();
         canvas.removeAttribute('tabindex');
+      }
+      // Keep Stop reachable when the focused input/control was just removed.
+      if(lostFocusTarget&&!stop.hidden&&!stop.disabled&&document.visibilityState==='visible'&&
+         (document.activeElement===focused||document.activeElement===document.body)) {
+        stop.focus();
       }
     };
     const scopeWatch=setInterval(refreshScope,250);
