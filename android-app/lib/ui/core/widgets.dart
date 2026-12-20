@@ -41,8 +41,8 @@ Widget _actionButton({
       ? FilledButton(
           onPressed: onPressed,
           style: FilledButton.styleFrom(
-            backgroundColor: palette.brand,
-            foregroundColor: palette.onBrand,
+            backgroundColor: palette.primaryActionFill,
+            foregroundColor: palette.primaryActionInk,
             disabledBackgroundColor: palette.lineDefault,
             disabledForegroundColor: palette.onCardDim,
           ).merge(_buttonMetrics),
@@ -51,9 +51,10 @@ Widget _actionButton({
       : OutlinedButton(
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(
-            foregroundColor: palette.onCard,
+            foregroundColor: palette.secondaryActionInk,
+            backgroundColor: palette.secondaryActionFill,
             disabledForegroundColor: palette.onCardDim,
-            side: BorderSide(color: palette.lineDefault),
+            side: BorderSide(color: palette.secondaryActionEdge),
           ).merge(_buttonMetrics),
           child: text,
         );

@@ -36,34 +36,34 @@ void main() {
 
     test('两套 ThemeData 用显式 ColorScheme：primary 即主文字黑／白（禁蓝）', () {
       // A 重做 §3.3：不用 fromSeed 推导——fromSeed 会按色调推导 primary
-      // （≠主色原值）；primary 直接映射主文字（浅 #09090B／深 #F7F7F8）。
+      // （≠主色原值）；primary 直接映射主文字（浅 #090909／深 #F7F7F7）。
       const lightPal = QfPalette(QfThemeMode.light);
       const darkPal = QfPalette(QfThemeMode.dark);
       expect(QfTheme.light().colorScheme.primary, lightPal.textPrimary);
       expect(QfTheme.dark().colorScheme.primary, darkPal.textPrimary);
       expect(QfTheme.light().colorScheme.primary,
-          const Color(0xFF09090B));
+          const Color(0xFF090909));
       expect(QfTheme.dark().colorScheme.primary,
-          const Color(0xFFF7F7F8));
+          const Color(0xFFF7F7F7));
       final filledBg = QfTheme.light()
           .filledButtonTheme
           .style
           ?.backgroundColor
           ?.resolve({});
-      expect(filledBg, lightPal.brand);
+      expect(filledBg, lightPal.workAccent);
     });
   });
 
   group('Q1b 色板（深色／浅色）', () {
     test('深色表面阶梯与文字（定夺 token）', () {
       const p = QfPalette(QfThemeMode.dark);
-      expect(p.pageColor, const Color(0xFF08090A));
+      expect(p.pageColor, const Color(0xFF090909));
       expect(p.cardColor, const Color(0xFF111113));
-      expect(p.surface1, const Color(0xFF111113));
+      expect(p.surface1, const Color(0xFF111111));
       expect(p.surface2, const Color(0xFF18181B));
       expect(p.surface3, const Color(0xFF18181B));
-      expect(p.onCard, const Color(0xFFF7F7F8));
-      expect(p.onCardDim, const Color(0xFFA1A1AA));
+      expect(p.onCard, const Color(0xFFF7F7F7));
+      expect(p.onCardDim, const Color(0xFFA4A4A4));
       expect(p.textTertiary, const Color(0xFF8A8A93));
       expect(p.textDisabled, const Color(0xFF52525B));
       expect(p.lineDefault, const Color(0xFF27272A));
@@ -74,10 +74,10 @@ void main() {
       const p = QfPalette(QfThemeMode.light);
       expect(p.pageColor, const Color(0xFFFFFFFF));
       expect(p.cardColor, Colors.white);
-      expect(p.surface1, const Color(0xFFF7F7F8));
+      expect(p.surface1, const Color(0xFFF7F7F7));
       expect(p.surface2, const Color(0xFFEFEFF1));
-      expect(p.onCard, const Color(0xFF09090B));
-      expect(p.onCardDim, const Color(0xFF52525B));
+      expect(p.onCard, const Color(0xFF090909));
+      expect(p.onCardDim, const Color(0xFF525252));
       expect(p.textTertiary, const Color(0xFF71717A));
       expect(p.textDisabled, const Color(0xFFA1A1AA));
       expect(p.lineDefault, const Color(0xFFE4E4E7));
@@ -113,10 +113,10 @@ void main() {
     test('链接不用蓝：主文字色＋下划线色；信息色用中性灰', () {
       const dark = QfPalette(QfThemeMode.dark);
       const light = QfPalette(QfThemeMode.light);
-      expect(light.link, const Color(0xFF09090B));
+      expect(light.link, const Color(0xFF090909));
       expect(dark.link, const Color(0xFFFFFFFF));
-      expect(light.linkUnderline, const Color(0xFFA1A1AA));
-      expect(dark.linkUnderline, const Color(0xFF52525B));
+      expect(light.linkUnderline, const Color(0xFFA2A2A2));
+      expect(dark.linkUnderline, const Color(0xFF525252));
       expect(light.linkCssHex, '#09090B');
       expect(dark.linkCssHex, '#FFFFFF');
       expect(light.linkUnderlineCssHex, '#A1A1AA');
@@ -181,8 +181,8 @@ void main() {
     test('dark/light 底色与卡片色跟随 QfPalette', () {
       final dark = QfTheme.dark();
       final light = QfTheme.light();
-      expect(dark.scaffoldBackgroundColor, const Color(0xFF08090A));
-      expect(light.scaffoldBackgroundColor, const Color(0xFFFFFFFF));
+      expect(dark.scaffoldBackgroundColor, const Color(0xFF161616));
+      expect(light.scaffoldBackgroundColor, const Color(0xFFF5F5F5));
       expect(dark.cardTheme.color, const Color(0xFF111113));
       expect(light.cardTheme.color, Colors.white);
     });
@@ -298,7 +298,7 @@ void main() {
           const Color(0xFFF7F7F8));
     });
 
-    test('灰阶合并：输入框常驻边框与描边按钮并入 lineDefault', () {
+    test('输入框使用 lineDefault，描边按钮使用工作控件专用中性边界', () {
       for (final theme in [QfTheme.dark(), QfTheme.light()]) {
         final p = theme.brightness == Brightness.dark
             ? const QfPalette(QfThemeMode.dark)
@@ -307,7 +307,7 @@ void main() {
             as OutlineInputBorder;
         expect(enabled.borderSide.color, p.lineDefault);
         final side = theme.outlinedButtonTheme.style?.side?.resolve({});
-        expect(side?.color, p.lineDefault);
+        expect(side?.color, p.workAccentEdge);
       }
     });
 

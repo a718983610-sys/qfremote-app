@@ -137,3 +137,55 @@ private struct SectionLabel: View {
         Label(section.title, systemImage: active ? variants[section, default: section.symbol] : section.symbol)
     }
 }
+
+/// Shared layout for action groups that must still fit at accessibility text sizes.
+struct PanelActions<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                vertical
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { content() }.fixedSize(horizontal: true, vertical: false)
+                    vertical
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var vertical: some View {
+        VStack(alignment: .leading, spacing: 12) { content() }
+    }
+}
+
+private struct SelectedPanelCard: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(QFDesignTokens.calmCardRadius))
+        let fade = Animation.easeInOut(duration: Double(QFDesignTokens.d2Ms) / 1000)
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .background(Color.secondary.opacity(0.08), in: shape)
+            .overlay {
+                if selected { shape.strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false) }
+            }
+            .animation(reduceMotion ? nil : fade, value: selected)
+    }
+}
+
+extension View {
+    func panelCard(selected: Bool) -> some View {
+        modifier(SelectedPanelCard(selected: selected))
+    }
+}

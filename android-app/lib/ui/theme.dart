@@ -106,6 +106,40 @@ class QfPalette extends ThemeExtension<QfPalette> {
 
   bool get isDark => mode == QfThemeMode.dark;
 
+  // Product component roles share the same generated palette as Web, Windows, and Apple.
+  Color get calmPage =>
+      isDark ? QfDesignTokens.calmPageDark : QfDesignTokens.calmPageLight;
+  Color get calmSurface =>
+      isDark ? QfDesignTokens.calmSurfaceDark : QfDesignTokens.calmSurfaceLight;
+  Color get calmLine =>
+      isDark ? QfDesignTokens.calmLineDark : QfDesignTokens.calmLineLight;
+  Color get calmSoft =>
+      isDark ? QfDesignTokens.calmSoftDark : QfDesignTokens.calmSoftLight;
+  Color get calmInk =>
+      isDark ? QfDesignTokens.calmInkDark : QfDesignTokens.calmInkLight;
+  Color get calmMuted =>
+      isDark ? QfDesignTokens.calmMutedDark : QfDesignTokens.calmMutedLight;
+  Color get calmOnAction =>
+      isDark ? QfDesignTokens.calmOnActionDark : QfDesignTokens.calmOnActionLight;
+  Color get workAccent =>
+      isDark ? QfDesignTokens.workAccentDark : QfDesignTokens.workAccentLight;
+  Color get workAccentOn =>
+      isDark ? QfDesignTokens.workAccentOnDark : QfDesignTokens.workAccentOnLight;
+  Color get workAccentWash =>
+      isDark ? QfDesignTokens.workAccentWashDark : QfDesignTokens.workAccentWashLight;
+  Color get workAccentEdge =>
+      isDark ? QfDesignTokens.workAccentEdgeDark : QfDesignTokens.workAccentEdgeLight;
+
+  // Default Material controls and the reusable QF wrappers must render the
+  // same colors. A selected catalog keeps its own accent rather than gray.
+  Color get primaryActionFill => _catalog == null ? workAccent : brand;
+  Color get primaryActionInk => _catalog == null ? workAccentOn : onBrand;
+  Color get secondaryActionInk => _catalog == null ? calmInk : onCard;
+  Color get secondaryActionEdge => _catalog == null ? workAccentEdge : lineDefault;
+  Color? get secondaryActionFill => _catalog == null ? calmSoft : null;
+
+
+
   /// 主色（按钮、强调、选中态图标）：定夺值——浅色纯黑 #000000、
   /// 深色纯白 #FFFFFF（定夺 §1.3 纯黑／纯白强调）。旧品牌蓝 #2470E0
   /// 已退役（站长令 2026-11-13：从 UI 移除）；各处一律引用实例 brand，
@@ -771,27 +805,23 @@ class QfTheme {
       _build(QfPalette(QfThemeMode.light, catalogId: catalogId));
 
   static ThemeData _build(QfPalette p) {
-    final onCard = p.onCard;
-    final onCardDim = p.onCardDim;
+    final standard = p._catalog == null;
+    final onCard = standard ? p.calmInk : p.onCard;
+    final onCardDim = standard ? p.calmMuted : p.onCardDim;
     final radiusMd = BorderRadius.circular(QfDesignTokens.calmControlRadius);
     final radiusLg = BorderRadius.circular(QfDesignTokens.calmCardRadius);
-    final standard = p._catalog == null;
-    final calmPage = p.isDark ? QfDesignTokens.calmPageDark : QfDesignTokens.calmPageLight;
-    final calmLine = p.isDark ? QfDesignTokens.calmLineDark : QfDesignTokens.calmLineLight;
-    final calmSurface = p.isDark ? QfDesignTokens.calmSurfaceDark : QfDesignTokens.calmSurfaceLight;
-    final calmSoft = p.isDark ? QfDesignTokens.calmSoftDark : QfDesignTokens.calmSoftLight;
     return ThemeData(
       extensions: [p],
       // 标准主题保持主文字黑白；已核验的目录主题取原始强调色，不用 fromSeed 推导。
       colorScheme: ColorScheme(
         brightness: p.isDark ? Brightness.dark : Brightness.light,
         primary: p._catalog?.accent ?? p.textPrimary,
-        onPrimary: p.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+        onPrimary: standard ? p.calmOnAction : p.onBrand,
         secondary: p.textSecondary,
         onSecondary: p.textPrimary,
         error: p.danger,
         onError: p.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
-        surface: standard ? calmSurface : p.surface0,
+        surface: standard ? p.calmSurface : p.surface0,
         onSurface: p.textPrimary,
         surfaceContainerHighest: p.bg2,
         outline: p.lineDefault,
@@ -803,7 +833,10 @@ class QfTheme {
         selectionColor: p.brand.withValues(alpha: .24),
         selectionHandleColor: p.brand,
       ),
-      scaffoldBackgroundColor: standard ? calmPage : p.pageColor,
+      scaffoldBackgroundColor: standard ? p.calmPage : p.pageColor,
+      listTileTheme: ListTileThemeData(
+        selectedTileColor: standard ? p.workAccentWash : p.selectedOverlay,
+      ),
       // 6 项定夺⑤：安卓路由转场走 QfPageTransitionsBuilder（reduced
       // motion 时零时长直出）；其余平台不写，沿用 Flutter 默认。
       pageTransitionsTheme: const PageTransitionsTheme(
@@ -823,8 +856,8 @@ class QfTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: p.brand,
-          foregroundColor: p.onBrand,
+          backgroundColor: p.primaryActionFill,
+          foregroundColor: p.primaryActionInk,
           // A3：禁用字原 textDisabled 浅色只有 1.92，改 onCardDim（浅色 5.21）。
           disabledForegroundColor: p.onCardDim,
           // 6 项定夺②：禁用底不用 surface3 #18181B（长下载时禁用钮常驻同屏，
@@ -843,7 +876,7 @@ class QfTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: onCard,
+          foregroundColor: p.secondaryActionInk,
           // 6 项定夺②：禁用描边字用实色 onCardDim（不用 Flutter 默认的
           // 38% 半透明 onSurface，避免渲染出未计数的灰阶；关于页“检查更
           // 新”钮检查中禁用即走此值）。
@@ -851,8 +884,8 @@ class QfTheme {
           // 6 项定夺②灰阶审计合并：描边边框与卡片边框二选一，描边并入
           // lineDefault（旧 lineStrong #3F3F46／#D4D4D8 只剩 token 定义，
           // 常驻界面不再出现；focus 态描边仍走 brand，不计入常驻）。
-          side: BorderSide(color: standard ? calmLine : p.lineDefault),
-          backgroundColor: standard ? calmSoft : null,
+          side: BorderSide(color: p.secondaryActionEdge),
+          backgroundColor: p.secondaryActionFill,
           // 遗留①：与 FilledButton 同口径——视觉 40＋shrinkWrap，
           // 命中区由外层 QfButtonTapTarget 补到 44。
           minimumSize: const Size(0, QfScale.buttonVisualHeight),
@@ -881,7 +914,7 @@ class QfTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: standard ? calmSurface : p.cardColor,
+        backgroundColor: standard ? p.calmSurface : p.cardColor,
         surfaceTintColor: Colors.transparent,
         // A §5 材质遮罩：浅 rgba(17,17,19,.32)／深 rgba(0,0,0,.56)。
         barrierColor: p.scrim,
@@ -959,7 +992,7 @@ class QfTheme {
         textStyle: TextStyle(fontSize: QfScale.fs15, color: onCard),
       ),
       dividerTheme: DividerThemeData(
-        color: p.lineDefault,
+        color: standard ? p.calmLine : p.lineDefault,
         thickness: 1,
         space: 1,
       ),

@@ -127,3 +127,30 @@ test('native accents keep text contrast on page, card and selected controls', ()
     check(t.color.obsidianAccent[mode], t.color.surface1[mode]);
   }
 });
+
+test('Android Material and reusable buttons share the same production action roles', () => {
+  const theme = load('android-app/lib/ui/theme.dart');
+  const widgets = load('android-app/lib/ui/core/widgets.dart');
+  for (const [role, property] of [
+    ['primaryActionFill', 'backgroundColor'],
+    ['primaryActionInk', 'foregroundColor'],
+    ['secondaryActionInk', 'foregroundColor'],
+    ['secondaryActionFill', 'backgroundColor'],
+  ]) {
+    assert.match(theme, new RegExp(property + ': p\\.' + role));
+    assert.match(widgets, new RegExp(property + ': palette\\.' + role));
+  }
+  assert.match(theme, /side: BorderSide\(color: p\.secondaryActionEdge\)/);
+  assert.match(widgets, /side: BorderSide\(color: palette\.secondaryActionEdge\)/);
+  assert.match(theme, /_catalog == null \? workAccent : brand/);
+  assert.match(theme, /_catalog == null \? workAccentOn : onBrand/);
+});
+
+test('Apple responsive file actions keep a single user-initiated importer and local share guards', () => {
+  const files = load('AppleApp/Sources/SystemIntegrationPanel.swift');
+  assert.equal(files.match(/\.fileImporter\(/g)?.length, 1);
+  assert.match(files, /Button \{ picking = true \} label: \{/);
+  assert.match(files, /PasteButton\(payloadType: String\.self\)/);
+  assert.match(files, /if !clipboardDraft\.isEmpty \{\s*ShareLink\(item: clipboardDraft\)/);
+  assert.match(files, /未读取内容，未上传/);
+});

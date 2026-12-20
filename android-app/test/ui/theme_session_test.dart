@@ -242,7 +242,7 @@ void main() {
     expect(ordinary.brand, Colors.white);
     expect(gold.brand, const Color(0xffc9a45c));
     expect(gold.cardColor, const Color(0xff151515));
-    expect(night.pageColor, const Color(0xff12100c));
+    expect(night.pageColor, const Color(0xff111111));
     expect(night.brand, const Color(0xffe3c078));
     expect(gold.tileFill, ordinary.tileFill);
     expect(gold.tileBorder, ordinary.tileBorder);
@@ -291,14 +291,19 @@ void main() {
       final ctx = t.element(find.byType(QfButton));
       final theme = Theme.of(ctx);
       expect(QfPalette.of(ctx).catalogId, expected.catalogId);
-      expect(theme.scaffoldBackgroundColor, expected.pageColor);
-      expect(theme.dialogTheme.backgroundColor, expected.cardColor);
+      final usesStandard = expected.catalogId == 'classic';
+      expect(theme.scaffoldBackgroundColor,
+          usesStandard ? expected.calmPage : expected.pageColor);
+      expect(theme.dialogTheme.backgroundColor,
+          usesStandard ? expected.calmSurface : expected.cardColor);
       expect(theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
-          expected.brand);
+          expected.primaryActionFill);
+      expect(theme.filledButtonTheme.style!.foregroundColor!.resolve({}),
+          expected.primaryActionInk);
       expect(t.widget<FilledButton>(find.byType(FilledButton))
-          .style!.backgroundColor!.resolve({}), expected.brand);
+          .style!.backgroundColor!.resolve({}), expected.primaryActionFill);
       expect(t.widget<OutlinedButton>(find.byType(OutlinedButton))
-          .style!.foregroundColor!.resolve({}), expected.onCard);
+          .style!.foregroundColor!.resolve({}), expected.secondaryActionInk);
       final banner = t.widget<Container>(find.descendant(
         of: find.byType(QfOfflineBanner),
         matching: find.byType(Container),

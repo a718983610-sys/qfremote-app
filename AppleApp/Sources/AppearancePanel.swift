@@ -44,16 +44,22 @@ import QFRemoteAppleCore
 
 struct AppearancePanel: View {
     @EnvironmentObject var appearance: AppearancePresentation
+    @EnvironmentObject private var account: AccountPresentation
     let isPro: Bool
     var body: some View {
+        let currentTier = account.account?.effectiveTier(at: Date())
         VStack(alignment: .leading, spacing: 8) {
             Picker("外观", selection: $appearance.preference) {
                 Text("随系统").tag(AppearancePresentation.Preference.system)
                 Text("浅色").tag(AppearancePresentation.Preference.light)
                 Text("深色").tag(AppearancePresentation.Preference.dark)
             }
-            if isPro { Toggle("曜石配色", isOn: $appearance.wantsObsidian) }
-            else { Text("曜石配色需要已核验的 Pro 权益。") }
+            if isPro && currentTier == .pro {
+                Toggle("曜石配色", isOn: $appearance.wantsObsidian)
+                    .panelCard(selected: appearance.wantsObsidian)
+            } else {
+                Text("曜石配色需要已核验的 Pro 权益。")
+            }
             if let issue = appearance.iconIssue { Text(issue).foregroundStyle(.secondary) }
             Text("外观只在本机变化。自定义主题生成、上传、保存及同步均未接入。")
                 .font(.footnote)

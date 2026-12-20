@@ -45,8 +45,6 @@ struct PadProfessionalWorkspace: View {
             Text("没有已验证的会话").foregroundStyle(.secondary)
             if focus == slot && verifiedPro { Text("当前本机焦点").font(.caption) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .panelCard(selected: focus == slot && verifiedPro)
     }
 }
