@@ -16,6 +16,10 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
   for(const [width,unlabelled] of [[390,false],[1280,true]]) await t.test(width+'px',async()=>{
     const page=await browser.newPage({viewport:{width,height:800}});
     page.setDefaultTimeout(2200);
+    await page.addInitScript(()=>{
+      window.copyWrites=0;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.copyWrites++;}}});
+    });
     const releases=[],errors=[],requests=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
@@ -53,6 +57,29 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       assert.match(before,unlabelled?/未读取/:new RegExp('标识：'+build));
       assert.match(before,/不是电脑或手机的安装版本/);
       assert.doesNotMatch(before,/2\.4\.4|3\.0\.0|最新/);
+      const selectBuild=section.getByRole('button',{name:'选取网页构建标识',exact:true});
+      const picker=section.locator('#pf-web-build-picker');
+      const field=section.locator('#pf-web-build-value');
+      assert.equal(await picker.isVisible(),false);
+      if(unlabelled){
+        assert.equal(await selectBuild.count(),0);
+      }else{
+        await selectBuild.waitFor();
+        await selectBuild.press('Enter');
+        const close=section.getByRole('button',{name:'收起网页构建标识',exact:true});
+        assert.equal(await close.getAttribute('aria-expanded'),'true');
+        assert.ok(await field.evaluate(el=>document.activeElement===el&&el.readOnly));
+        assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),build);
+        assert.equal(await section.getByText('只包含这次加载的网页构建标识，不含账号或设备编号。',{exact:true}).isVisible(),true);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.keyboard.press('Shift+Tab');
+        assert.ok(await close.evaluate(el=>document.activeElement===el));
+        await page.keyboard.press('Enter');
+        assert.equal(await picker.isVisible(),false);
+        assert.equal(await selectBuild.getAttribute('aria-expanded'),'false');
+        assert.ok(await selectBuild.evaluate(el=>document.activeElement===el));
+      }
+      assert.equal(await page.evaluate(()=>window.copyWrites),0);
       await button.press('Enter');
       await status.getByText(/Android：2\.4\.3/).waitFor();
       assert.equal(await line.innerText(),before);

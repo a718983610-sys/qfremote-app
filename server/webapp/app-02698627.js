@@ -8510,8 +8510,15 @@ Views.profile = async function (view, param, seq) {
       ${rowInfoHtml('file', '最近一次登录', recentAccountLoginText(S.stats, S.user) + ' · 本页不提供完整登录历史')}
       ${rowHtml('headset', '我的申诉与进度', '封禁申诉、换绑申诉都在这里查进度', null, null, 'appeals')}
       ${rowHtml('forum', '意见反馈', '提交后进入处理队列', null, null, 'feedback')}
-      ${rowInfoHtml('file', '当前网页构建',
-        (WEB_CLIENT_ASSET_ID ? '标识：' + WEB_CLIENT_ASSET_ID : '标识：未读取') + '。这不是电脑或手机的安装版本。')}
+      ${WEB_CLIENT_ASSET_ID
+        ? rowActHtml('file', '当前网页构建', '标识：' + WEB_CLIENT_ASSET_ID + '。这不是电脑或手机的安装版本。',
+          '<button class="btn sm ghost task-action--outline" type="button" id="pf-web-build-select" aria-controls="pf-web-build-picker" aria-expanded="false">选取网页构建标识</button>')
+        : rowInfoHtml('file', '当前网页构建', '标识：未读取。这不是电脑或手机的安装版本。')}
+      ${WEB_CLIENT_ASSET_ID ? `<div id="pf-web-build-picker" class="field mt-10" hidden>
+        <label for="pf-web-build-value">网页构建标识</label>
+        <input id="pf-web-build-value" type="text" value="${esc(WEB_CLIENT_ASSET_ID)}" readonly autocomplete="off" aria-describedby="pf-web-build-note">
+        <p id="pf-web-build-note" class="hint">只包含这次加载的网页构建标识，不含账号或设备编号。</p>
+      </div>` : ''}
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
@@ -8655,6 +8662,21 @@ Views.profile = async function (view, param, seq) {
     if (r.json && r.json.ok) { out.innerHTML = '<div class="note ok">兑换成功，密钥已归属本账号并激活。</div>'; await checkSession(true); toast('兑换成功。', 'ok'); }
     else out.innerHTML = `<div class="note err">${esc((r.json && r.json.msg) || '兑换失败，请核对密钥后重试。')}</div>`;
   });
+  const buildSelect = $('#pf-web-build-select', view);
+  const buildPicker = $('#pf-web-build-picker', view);
+  const buildValue = $('#pf-web-build-value', view);
+  if (buildSelect && buildPicker && buildValue) {
+    buildSelect.onclick = () => {
+      const opening = buildPicker.hidden;
+      buildPicker.hidden = !opening;
+      buildSelect.setAttribute('aria-expanded', String(opening));
+      buildSelect.textContent = opening ? '收起网页构建标识' : '选取网页构建标识';
+      if (opening) {
+        buildValue.focus();
+        buildValue.select();
+      } else buildSelect.focus();
+    };
+  }
   const releaseButton = $('#pf-release-check', view);
   const releaseStatus = $('#pf-release-status', view);
   const releaseOfficial = $('#pf-release-official', view);
