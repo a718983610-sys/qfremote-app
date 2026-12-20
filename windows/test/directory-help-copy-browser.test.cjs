@@ -1,0 +1,94 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://windows-help-copy.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+const expectations={
+  support:['bridge-help','复制官网帮助地址','https://qfremote.top/help/#contact'],
+  setup:['first-device-help','复制官方接入指南地址','https://qfremote.top/help/#qfcore-guide'],
+  release:['directory-version-help','复制 Windows 官网版本地址','https://qfremote.top/download/#windows'],
+};
+
+test('public Windows help addresses can be copied explicitly or selected when clipboard denies',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [mode,receipt] of [['support','reject'],['setup','success'],['release','pending-reset'],['support','reject-moved']])await t.test(mode+' '+receipt,async()=>{
+    const page=await browser.newPage({viewport:{width:mode==='support'?320:960,height:600}});
+    page.setDefaultTimeout(1800);
+    const external=[],faults=[];
+    page.on('pageerror',e=>faults.push(e.message));
+    await page.addInitScript(({mode,receipt})=>{
+      window.calls={list:0,view:0,writes:[]};
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+        calls.writes.push(text);
+        if(receipt==='reject')throw Error('Clipboard unavailable');
+        if(receipt==='reject-moved')return await new Promise((_,reject)=>{window.settleClipboard=()=>reject(Error('Denied'));});
+        if(receipt==='pending-reset')return await new Promise(resolve=>{window.settleClipboard=resolve;});
+      }}});
+      const rows=[{name:'演示电脑',id:'DEMO-1',slot:'one',available:true,online:true,busy:false,platform:'Windows'}];
+      window.qfrProduct={
+        list:async()=>{calls.list++;return mode==='support'?{state:'unavailable'}:
+          {state:'directory',more:mode==='release',devices:mode==='setup'?[]:rows};},
+        pull:async()=>({state:'ended'}),
+        view:async()=>{calls.view++;return {state:'unavailable'};},
+        stop:async()=>({state:'stopped'}),
+        onReset:()=>{},
+      };
+    },{mode,receipt});
+    await page.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await page.goto(origin+'/product-desktop.html');
+      const [id,label,url]=expectations[mode], panel=page.locator('#'+id);
+      const refresh=page.locator('#refresh'), input=panel.getByRole('textbox');
+      const copy=panel.getByRole('button',{name:label,exact:true}), status=panel.getByRole('status');
+      await panel.waitFor();
+      assert.deepEqual(await page.evaluate(()=>calls.writes),[]);
+      await input.focus();
+      await page.keyboard.press('Tab');
+      await copy.waitFor();
+      assert.ok(await copy.evaluate(el=>document.activeElement===el));
+      await page.keyboard.press('Enter');
+      if(receipt==='pending-reset'){
+        await status.getByText(/正在复制/).waitFor();
+        await page.keyboard.press('Enter');
+        assert.deepEqual(await page.evaluate(()=>calls.writes),[url]);
+        await refresh.press('Enter');
+        await page.waitForFunction(()=>calls.list===2&&!document.getElementById('refresh').disabled);
+        await page.evaluate(()=>window.settleClipboard());
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(r)));
+        assert.equal(await status.innerText(),'');
+        assert.equal(await copy.getAttribute('aria-disabled'),null);
+      }else if(receipt==='success'){
+        await status.getByText('已复制官方地址。',{exact:true}).waitFor();
+        assert.ok(await copy.evaluate(el=>document.activeElement===el));
+      }else{
+        if(receipt==='reject-moved'){
+          await status.getByText(/正在复制/).waitFor();
+          await refresh.focus();
+          await page.evaluate(()=>window.settleClipboard());
+        }
+        await status.getByText(/未能复制，可手动复制/).waitFor();
+        const target=receipt==='reject-moved'?refresh:input;
+        assert.ok(await target.evaluate(el=>document.activeElement===el));
+        if(receipt==='reject'){
+          assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),url);
+        }
+      }
+      assert.deepEqual(await page.evaluate(()=>calls),{list:receipt==='pending-reset'?2:1,view:0,writes:[url]});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.deepEqual(external,[]);
+      assert.deepEqual(faults,[]);
+    }finally{await page.close();}
+  });
+});

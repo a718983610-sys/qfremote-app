@@ -10,7 +10,45 @@
     ? bridge : null;
   const target=byId('view-target'), help=byId('bridge-help');
   const firstDeviceHelp=byId('first-device-help'), versionHelp=byId('directory-version-help');
-  const helpOwnsFocus=el=>[help,firstDeviceHelp,versionHelp].some(panel=>panel?.contains(el));
+  const helpPanels=[help,firstDeviceHelp,versionHelp];
+  const helpOwnsFocus=el=>helpPanels.some(panel=>panel?.contains(el));
+  const resetHelpCopies=helpPanels.filter(Boolean).map(container=>{
+    const input=container.querySelector('input[readonly]');
+    const copy=container.querySelector('[data-help-copy]');
+    const receipt=container.querySelector('[data-help-copy-status]');
+    if (!input || !copy || !receipt) return ()=>{};
+    let pending=null;
+    const resetCopy=()=>{
+      pending=null;
+      copy.removeAttribute('aria-disabled');
+      receipt.textContent='';
+    };
+    copy.addEventListener('click',async()=>{
+      if (pending || container.hidden) return;
+      const attempt={};
+      pending=attempt;
+      copy.setAttribute('aria-disabled','true');
+      receipt.textContent='正在复制，也可手动复制上方地址。';
+      let confirmed=false;
+      try {
+        // Only the static public address is written, never remote or account data.
+        await navigator.clipboard.writeText(input.defaultValue);
+        confirmed=true;
+      } catch (_) {}
+      if (pending!==attempt || container.hidden) return;
+      resetCopy();
+      if (confirmed) receipt.textContent='已复制官方地址。';
+      else {
+        receipt.textContent='未能复制，可手动复制上方地址。';
+        if (document.activeElement===copy && document.visibilityState==='visible') {
+          input.focus();
+          input.select();
+        }
+      }
+    });
+    return resetCopy;
+  });
+  const clearHelpCopyReceipts=()=>resetHelpCopies.forEach(resetCopy=>resetCopy());
   function showTarget(device=null) {
     if (!target) return;
     target.hidden=!device;
@@ -47,6 +85,7 @@
     if (help) help.hidden=true;
     if (firstDeviceHelp) firstDeviceHelp.hidden=true;
     if (versionHelp) versionHelp.hidden=true;
+    clearHelpCopyReceipts();
     list.replaceChildren();
     list.removeAttribute('aria-busy');
     canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -261,6 +300,7 @@
     };
     const retained = more ? Array.from(list.querySelectorAll('button'), b=>[b,b.disabled]) : [];
     if (more) {
+      clearHelpCopyReceipts();
       epoch++;next.disabled=true;next.removeAttribute('aria-describedby');
       syncPageJump();
       for (const [b] of retained) b.disabled=true;

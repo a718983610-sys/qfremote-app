@@ -37,16 +37,22 @@
           <p id="bridge-help-note">官网反馈表单暂未开放。可复制下方地址，在浏览器查看官方求助说明。</p>
           <label for="bridge-help-url">官网帮助地址</label>
           <input id="bridge-help-url" readonly aria-describedby="bridge-help-note" value="https://qfremote.top/help/#contact">
+          <button type="button" data-help-copy>复制官网帮助地址</button>
+          <p role="status" data-help-copy-status></p>
         </div>
         <div id="first-device-help" class="directory-help" hidden>
           <p id="first-device-note">3.0 自助登记暂未开放。可复制下方地址，在浏览器查看官方接入指南。本页不会登记设备。</p>
           <label for="first-device-url">官方接入指南地址</label>
           <input id="first-device-url" readonly aria-describedby="first-device-note" value="https://qfremote.top/help/#qfcore-guide">
+          <button type="button" data-help-copy>复制官方接入指南地址</button>
+          <p role="status" data-help-copy-status></p>
         </div>
         <div id="directory-version-help" class="directory-help" hidden>
           <p id="directory-version-note">可复制下方地址，在浏览器核对官方 Windows 版本。此处不会自动下载或更新。</p>
           <label for="directory-version-url">Windows 官网版本地址</label>
           <input id="directory-version-url" readonly aria-describedby="directory-version-note" value="https://qfremote.top/download/#windows">
+          <button type="button" data-help-copy>复制 Windows 官网版本地址</button>
+          <p role="status" data-help-copy-status></p>
         </div>
       </div>
       <ul id="devices" aria-label="已授权的设备"></ul>
