@@ -31,6 +31,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   bool _manualHelpVisible = false;
   bool _showReleaseGuide = false;
   bool _readingInstalledVersion = false;
+  bool _hasInstalledVersion = false;
   String? _installedVersionText;
   Object? _copyAttempt;
   String? _copyHelpStatus;
@@ -97,6 +98,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     if (!widget.product || _readingInstalledVersion) return;
     setState(() {
       _readingInstalledVersion = true;
+      _hasInstalledVersion = false;
       _installedVersionText = '正在读取本机安装版本…';
     });
     const fallback = '未读取';
@@ -126,6 +128,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     if (!mounted) return;
     setState(() {
       _readingInstalledVersion = false;
+      _hasInstalledVersion = name != fallback || code != fallback;
       _installedVersionText = '本机安装版本：$name；构建号：$code。';
     });
   }
@@ -239,7 +242,14 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       ),
                     ),
                     if (_installedVersionText case final version?)
-                      Semantics(liveRegion: true, child: Text(version)),
+                      if (_hasInstalledVersion) ...[
+                        Semantics(liveRegion: true, child: SelectableText(version)),
+                        Text(
+                          '可长按复制此行，只含版本和构建号，不含账号或设备编号。',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ] else
+                        Semantics(liveRegion: true, child: Text(version)),
                   ],
                   if (widget.product)
                     _manualReleaseGuide(theme),

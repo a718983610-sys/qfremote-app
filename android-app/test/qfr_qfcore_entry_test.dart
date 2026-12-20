@@ -95,6 +95,7 @@ void main() {
       const bridge = MethodChannel('qfremote/bridge');
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <MethodCall>[];
+      final writes = <Object?>[];
       messenger.setMockMethodCallHandler(bridge, (call) async {
         calls.add(call);
         if (calls.length == 1) {
@@ -105,7 +106,14 @@ void main() {
         }
         return 'unexpected reply shape';
       });
-      addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') writes.add(call.arguments);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(bridge, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
       product.main();
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
@@ -113,7 +121,17 @@ void main() {
       await tester.ensureVisible(read);
       await tester.tap(read);
       await tester.pumpAndSettle();
-      expect(find.text('本机安装版本：3.8.1；构建号：38019。'), findsOneWidget);
+      final version = find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            widget.data == '本机安装版本：3.8.1；构建号：38019。',
+      );
+      expect(version, findsOneWidget);
+      final editor = tester.widget<EditableText>(
+        find.descendant(of: version, matching: find.byType(EditableText)),
+      );
+      expect(editor.readOnly, isTrue);
+      expect(writes, isEmpty);
       await tester.ensureVisible(read);
       await tester.tap(read);
       await tester.pumpAndSettle();
@@ -124,6 +142,9 @@ void main() {
       expect(find.text('本机安装版本：未读取；构建号：未读取。'), findsOneWidget);
       expect(calls.map((call) => call.method), List.filled(3, 'app.readInstalledVersion'));
       expect(calls.every((call) => call.arguments == null), isTrue);
+      expect(version, findsNothing);
+      expect(find.textContaining('可长按复制此行'), findsNothing);
+      expect(writes, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
