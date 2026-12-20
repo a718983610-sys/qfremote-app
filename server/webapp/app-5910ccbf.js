@@ -416,7 +416,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   };
   const outageHelp = node('a', 'btn sm ghost task-action--outline',
     words('设备目录求助说明', 'Help with the device directory'));
-  outageHelp.href = 'https://qfremote.top/help/#contact';
+  outageHelp.href = 'https://qfremote.top/help/#directory-recovery';
   outageHelp.target = '_blank';
   outageHelp.rel = 'noopener noreferrer';
   function manualOfficialAddress(id, link) {

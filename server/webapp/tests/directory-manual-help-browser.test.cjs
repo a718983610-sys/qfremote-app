@@ -76,7 +76,7 @@ test('Web devices exposes the right manual official address without opening a po
       await help.waitFor();
       await expectRetry();
       assert.equal(await setup.count(),0);
-      await choose(outage,help,'https://qfremote.top/help/#contact');
+      await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
       await page.evaluate(()=>window.reviewNetwork(false));
       assert.equal(await outage.isVisible(),false);
       assert.equal(await refresh.getAttribute('aria-describedby'),null);

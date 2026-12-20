@@ -69,10 +69,11 @@ test('a failed directory offers contextual help without treating the account as 
       await p.keyboard.press('Tab');
       assert.equal(await help.evaluate(el=>el===document.activeElement),true);
       const [popup]=await Promise.all([ctx.waitForEvent('page'),p.keyboard.press('Enter')]);
-      await popup.waitForURL(helpOrigin+'/help/#contact',{waitUntil:'domcontentloaded'});
-      const destination=popup.locator('#contact');
+      await popup.waitForURL(helpOrigin+'/help/#directory-recovery',{waitUntil:'domcontentloaded'});
+      const destination=popup.locator('#directory-recovery');
       assert.equal(await destination.count(),1);
-      assert.match(await destination.innerText(),/官网反馈表单暂未开放/);
+      assert.match(await destination.innerText(),/目录未核对.*目录已核对但没有设备.*设备有列出/s);
+      assert.equal(await destination.getByRole('link',{name:'查看求助与反馈说明'}).getAttribute('href'),'#contact');
       assert.equal(await destination.locator('form').count(),0);
       await popup.close();
       status=200;

@@ -43,6 +43,7 @@ test('official help search and shortcuts',async t=>{
           ['contact',/反馈表单尚未开放/],
           ['account-recovery',/账号恢复/],
           ['expiry-next-steps',/网页版尚未开通/],
+          ['directory-recovery',/目录未核对.*目录已核对但没有设备.*设备有列出/s],
         ]){
           // Each address is pasted into a new local browser navigation.
           await p.goto('about:blank');
@@ -339,7 +340,8 @@ test('official help search and shortcuts',async t=>{
         assert.equal(await page.locator('#faq-search').isVisible(),false);
         assert.equal(await page.locator('#faq-list details:visible').count(),8);
         await page.locator('#connection summary').click();
-        assert.equal(await page.locator('#connection p').isVisible(),true);
+        assert.equal(await page.locator('#connection > .detail-body > p').isVisible(),true);
+        assert.equal(await page.locator('#directory-recovery').isVisible(),true);
       }finally{await page.close();}
     });
   }finally{
