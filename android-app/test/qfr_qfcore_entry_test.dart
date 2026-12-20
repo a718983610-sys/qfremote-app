@@ -515,6 +515,9 @@ void main() {
         .text('https://qfremote.top/help/#contact')
         .evaluate()
         .isNotEmpty;
+    final openAction = find.ancestor(of: guide, matching: find.byType(TextButton));
+    expect(tester.widget<TextButton>(openAction).onPressed, isNull);
+    expect(launches, 1);
     unresolved.complete(true);
     await tester.pumpAndSettle();
     expect(
@@ -528,7 +531,7 @@ void main() {
     await tester.tap(guide);
     await tester.pumpAndSettle();
     expect(launches, 2);
-    expect(find.text('https://qfremote.top/help/#contact'), findsNothing);
+    expect(find.text('https://qfremote.top/help/#contact'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

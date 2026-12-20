@@ -31,6 +31,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   static const _helpReceiptTimeout = Duration(seconds: 5);
 
   bool _openingHelp = false;
+  Timer? _openWaitTimer;
   bool _openTimedOut = false;
   bool _helpFailed = false;
   // Once revealed, keep the local fallback visible while browser retries run.
@@ -91,6 +92,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   @override
   void dispose() {
     _copyWaitTimer?.cancel();
+    _openWaitTimer?.cancel();
     super.dispose();
   }
 
@@ -103,26 +105,38 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     });
     var opened = false;
     var timedOut = false;
-    try {
-      opened =
-          await const MethodChannel('qfremote/bridge')
-              .invokeMethod<bool>('support.openFeedback')
-              .timeout(_helpReceiptTimeout) ??
-          false;
-    } on TimeoutException {
+    // The browser handoff may still run after our display deadline.
+    // Reveal the manual route without enabling a second system open request.
+    final timer = Timer(_helpReceiptTimeout, () {
+      if (!mounted || !_openingHelp) return;
       timedOut = true;
+      setState(() {
+        _helpFailed = true;
+        _openTimedOut = true;
+        _manualHelpVisible = true;
+      });
+    });
+    _openWaitTimer = timer;
+    try {
+      opened = await const MethodChannel('qfremote/bridge')
+          .invokeMethod<bool>('support.openFeedback') ?? false;
     } on PlatformException {
       opened = false;
     } on MissingPluginException {
       opened = false;
+    } finally {
+      timer.cancel();
+      _openWaitTimer = null;
+      if (mounted) {
+        setState(() {
+          _openingHelp = false;
+          if (!timedOut) {
+            _helpFailed = !opened;
+            if (!opened) _manualHelpVisible = true;
+          }
+        });
+      }
     }
-    if (!mounted) return;
-    setState(() {
-      _openingHelp = false;
-      _helpFailed = !opened;
-      _openTimedOut = timedOut;
-      if (!opened) _manualHelpVisible = true;
-    });
   }
 
   Future<void> _readInstalledVersion() async {
@@ -233,11 +247,13 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        _openingHelp
-                            ? '正在打开浏览器…'
-                            : _openTimedOut
-                            ? '未收到浏览器打开确认。可使用下方地址，或确认未打开后重试。'
-                            : '无法打开浏览器。可手动打开 qfremote.top 帮助中心：复制下方地址，或再试一次。',
+                        _openTimedOut
+                            ? (_openingHelp
+                                ? '未收到浏览器打开确认。可先使用下方地址；不会自动重复打开。'
+                                : '未收到浏览器打开确认。可使用下方地址，或确认未打开后重试。')
+                            : (_openingHelp
+                                ? '正在打开浏览器…'
+                                : '无法打开浏览器。可手动打开 qfremote.top 帮助中心：复制下方地址，或再试一次。'),
                         style: theme.textTheme.bodyMedium,
                       ),
                     ),

@@ -25,6 +25,18 @@ class AndroidHelpRetrySource(unittest.TestCase):
         self.assertIn("if (!mounted || _copyAttempt != attempt) return;", COPY)
         self.assertIn("if (_openingHelp) return;", OPEN)
 
+    def test_slow_browser_receipt_does_not_free_the_open_button(self):
+        self.assertIn("Timer(_helpReceiptTimeout, ()", OPEN)
+        body = OPEN.split("Future<void> _readInstalledVersion()", 1)[0]
+        warning, launch = body.split(".invokeMethod<bool>('support.openFeedback')", 1)
+        self.assertIn("_openTimedOut = true;", warning)
+        self.assertIn("_manualHelpVisible = true;", warning)
+        self.assertNotIn("_openingHelp = false", warning)
+        self.assertNotIn(".timeout(", launch)
+        self.assertIn("timer.cancel();", launch)
+        self.assertIn("if (!timedOut)", launch)
+        self.assertIn("_openWaitTimer?.cancel();", UI)
+
     def test_staged_path_still_uses_the_same_official_address(self):
         self.assertIn("https://qfremote.top/help/#contact", UI)
         paths = (ROOT / "tools/qfr-cohort/android-product/files.txt").read_text().splitlines()
