@@ -604,6 +604,7 @@
   const installedCheck=byId('installed-version-check'), installedStatus=byId('installed-version-status');
   const installedCopy=byId('installed-version-copy'), installedSelect=byId('installed-version-select');
   const installedNavigation=byId('installed-version-navigation');
+  const installedDismiss=byId('installed-version-dismiss');
   let installedCopyText='';
   const resetInstalledCopy=installedCopy?wireHelpCopy(installedCopy,()=>!installedCopy.hidden,{
     readValue:()=>installedCopyText, subject:'版本', success:'已复制本机版本。'
@@ -615,12 +616,19 @@
     installedSelect.value=installedCopyText;
     installedCopy.hidden=!version;
   };
-  byId('installed-version-close')?.addEventListener('click',()=>{
-    if (!installedCopy || installedCopy.hidden || !installedStatus) return;
+  const closeInstalledVersion=()=>{
+    if (!installedStatus || installedCheck?.getAttribute('aria-disabled')==='true') return;
     showInstalledCopy(null);
     if (installedNavigation) installedNavigation.hidden=true;
+    if (installedDismiss) installedDismiss.hidden=true;
     installedStatus.textContent='';
     installedCheck?.focus();
+  };
+  byId('installed-version-close')?.addEventListener('click',()=>{
+    if (installedCopy && !installedCopy.hidden) closeInstalledVersion();
+  });
+  installedDismiss?.addEventListener('click',()=>{
+    if (installedNavigation && !installedNavigation.hidden && !installedDismiss.hidden) closeInstalledVersion();
   });
   installedCheck?.addEventListener('click',async()=>{
     if (!installedStatus || installedCheck.getAttribute('aria-disabled')==='true') return;
@@ -644,6 +652,7 @@
     showInstalledCopy(known?version:null);
     // A version read can fail without losing the reader's way back to help.
     if (installedNavigation) installedNavigation.hidden=false;
+    if (installedDismiss) installedDismiss.hidden=known;
     installedCheck.removeAttribute('aria-disabled');
   });
   if (!api) {blocked();return;}

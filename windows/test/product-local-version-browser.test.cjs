@@ -86,6 +86,20 @@ test('Windows reads the local app version only on request, independently of the 
         await p.waitForURL(u=>u.hash==='#'+id);
         await p.waitForFunction(id=>document.activeElement.id===id,id);
         assert.equal(await p.evaluate(()=>JSON.stringify(calls)),callsBefore);
+        const close=returnNav.getByRole('button',{name:'收起版本提示',exact:true});
+        assert.equal(await close.count(),1,'version failure needs a way to dismiss its status');
+        assert.ok((await close.boundingBox()).height>=44);
+        await button.focus();
+        await p.keyboard.press('Tab');
+        await p.keyboard.press('Tab');
+        await p.keyboard.press('Tab');
+        assert.ok(await close.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Enter');
+        assert.ok(await button.evaluate(el=>el===document.activeElement));
+        assert.equal(await result.innerText(),'');
+        assert.equal(await returnNav.isVisible(),false);
+        assert.equal(await selected.inputValue(),'');
+        assert.equal(await p.evaluate(()=>JSON.stringify(calls)),callsBefore,'dismissing does not read version, copy or open a session');
       };
       await button.waitFor();
       assert.equal(await result.innerText(),'');
@@ -154,6 +168,7 @@ test('Windows reads the local app version only on request, independently of the 
       assert.ok(await button.evaluate(el=>document.activeElement===el));
       if(known){
         await selected.waitFor();
+        assert.equal(await returnNav.getByRole('button',{name:'收起版本提示',exact:true}).count(),0,'known versions retain a single close action');
         await p.keyboard.press('Tab');
         assert.ok(await selected.evaluate(el=>document.activeElement===el&&el.readOnly));
         assert.equal(await selected.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),
