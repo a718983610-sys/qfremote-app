@@ -80,7 +80,7 @@
     };
     add('键盘','key',()=>{if(available('key'))input.focus();});
     if(actions.includes('key'))ctr.append(input);
-    let textWritePending=false,draftRevision=0;
+    let textWritePending=false,draftRevision=0,pendingWriteHint=null;
     input.addEventListener('input',()=>{draftRevision++;},opts);
     const writeText=async(action,payload,afterReceipt)=>{
       if(textWritePending||!available(action))return;
@@ -89,8 +89,12 @@
       const writeButtons=['发送文字','粘贴到电脑'].map(name=>buttons.get(name)?.button).filter(Boolean);
       for(const button of writeButtons)button.setAttribute('aria-disabled','true');
       feedback.textContent='正在等待宿主确认…';
+      pendingWriteHint=setTimeout(()=>{
+        if(available(action))feedback.textContent='仍未收到宿主回执。请先核对远端画面，或停止查看；不会自动重发。';
+      },5000);
       try { const r=await run(action,payload);afterReceipt?.(r); }
       finally {
+        clearTimeout(pendingWriteHint);pendingWriteHint=null;
         textWritePending=false;
         for(const button of writeButtons)button.removeAttribute('aria-disabled');
       }
@@ -174,7 +178,7 @@
       previous=end;timer=setTimeout(()=>{clear();move('tap',end);},350);
     },opts);
     canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
-    disposeTouch=()=>{clearInterval(scopeWatch);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();mountedControls=null;};
+    disposeTouch=()=>{clearInterval(scopeWatch);clearTimeout(pendingWriteHint);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();mountedControls=null;};
   }
   function blocked(reason='directory') {
     reset();
