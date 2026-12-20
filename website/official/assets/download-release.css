@@ -2,3 +2,7 @@
 .download-head #main-title {
   scroll-margin-block-start: calc(var(--header) + 28px);
 }
+
+/* Native fragment navigation and focus work even without the site script. */
+#before-uninstall .removal-platforms { margin-block:0 20px; }
+#before-uninstall .capability:focus-visible { outline:2px solid currentColor; outline-offset:4px; }

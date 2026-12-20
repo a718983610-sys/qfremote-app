@@ -76,6 +76,28 @@ test('ordinary visitors can find the right update path for all four platforms',a
         assert.match(await hint.innerText(),pattern);
         assert.equal(await hint.getByRole('link').getAttribute('href'),hash);
       }
+      const choices=removal.getByRole('navigation',{name:'按平台查看卸载或重装须知'});
+      const jumpTargets=[
+        ['Windows','windows'],['Android','android'],['iPhone 与 iPad','apple'],['网页','web'],
+      ];
+      assert.equal(await choices.getByRole('link').count(),4);
+      for(const [label,platform] of jumpTargets){
+        await p.goto(origin+'/download/#before-uninstall');
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'before-uninstall');
+        const link=choices.getByRole('link',{name:label,exact:true});
+        assert.ok((await link.boundingBox()).height>=44);
+        await link.press('Enter');
+        const id='before-uninstall-'+platform;
+        await p.waitForURL(origin+'/download/#'+id);
+        assert.equal(await p.evaluate(()=>document.activeElement.id),id);
+        const card=removal.getByRole('article',{name:label,exact:true});
+        assert.equal(await card.getAttribute('id'),id);
+        await p.keyboard.press('Tab');
+        assert.equal(await card.getByRole('link',{name:/返回/}).evaluate(el=>document.activeElement===el),true);
+        await p.keyboard.press('Enter');
+        await p.waitForURL(origin+'/download/#upgrade-'+platform);
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'upgrade-'+platform);
+      }
       assert.equal(await removal.locator('form,a[href*="/dl/"]').count(),0);
       assert.equal(await guide.locator('a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
