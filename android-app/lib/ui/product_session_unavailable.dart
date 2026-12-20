@@ -19,6 +19,8 @@ class ProductSessionUnavailable extends StatefulWidget {
 
 class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   static const _officialHelpAddress = "https://qfremote.top/help/#contact";
+  static const _officialAccountRecoveryAddress =
+      "https://qfremote.top/help/#account-recovery";
   static const _officialAndroidReleaseAddress =
       'https://qfremote.top/download/#android';
 
@@ -228,6 +230,16 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                   ],
                   if (widget.product) ...[
                     const SizedBox(height: 12),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('账号恢复说明'),
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text('可长按复制地址，在浏览器查看。这里不会重置密码或提交申诉。'),
+                        SelectableText(_officialAccountRecoveryAddress),
+                      ],
+                    ),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(

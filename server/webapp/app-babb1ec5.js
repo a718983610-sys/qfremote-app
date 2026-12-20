@@ -1591,8 +1591,8 @@ function showAuth(kind, extra) {
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
-      <div class="authlinks"><a href="https://qfremote.top/help/" target="_blank" rel="noopener noreferrer">打开官网帮助</a></div>
-      <p class="hint">如果仍无法登录，可先查看帮助。无需在帮助页填写账号密码。</p>
+      <div class="authlinks"><a href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+      <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
     </div></div>`;
     const retry = $('#qf-recheck-sign-in', root);
     const restore = returnSignInRetryFocus;
@@ -1659,7 +1659,7 @@ Views.login = function (root, extra) {
       <button class="btn block task-action--primary" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
-    <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="#go-support" data-act="go-support">忘记密码 / 需要帮助</a></div>
+    <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
     <div class="note blue" data-login-guide>如账号受限，可查看状态、申诉或联系客服。试用或密钥到期后，请按页面提示办理。</div>
     <div id="authTools"></div>
     <button class="kf-btn" data-act="go-support"><span class="tile">${ic('headset')}</span>智能客服<small>未登录也可咨询</small><span class="chev">${ic('chevR')}</span></button>

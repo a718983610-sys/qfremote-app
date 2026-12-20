@@ -55,6 +55,12 @@ test('public Windows help addresses can be copied explicitly or selected when cl
       const refresh=page.locator('#refresh'), input=panel.getByRole('textbox');
       const copy=panel.getByRole('button',{name:label,exact:true}), status=panel.getByRole('status');
       await panel.waitFor();
+      await page.locator('#official-feedback summary').click();
+      const recovery=page.getByRole('textbox',{name:'官方账号恢复说明地址'});
+      assert.equal(await recovery.inputValue({timeout:1400}),'https://qfremote.top/help/#account-recovery');
+      assert.equal(await recovery.getAttribute('readonly'),'');
+      assert.equal(await page.locator('input[type=password]').count(),0);
+      await page.locator('#official-feedback summary').click();
       assert.deepEqual(await page.evaluate(()=>calls.writes),[]);
       await input.focus();
       await page.keyboard.press('Tab');

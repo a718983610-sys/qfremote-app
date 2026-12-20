@@ -9,7 +9,7 @@ final class AccountWebDestinationTests: XCTestCase {
             let url = try XCTUnwrap(destination.url)
             let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
             XCTAssertEqual(parts.scheme, "https")
-            XCTAssertEqual(parts.host, destination == .feedback ? "qfremote.top" : "app.qfremote.top")
+            XCTAssertEqual(parts.host, (destination == .feedback || destination == .recovery) ? "qfremote.top" : "app.qfremote.top")
             XCTAssertNil(parts.user)
             XCTAssertNil(parts.password)
             XCTAssertNil(parts.query)
@@ -25,6 +25,6 @@ final class AccountWebDestinationTests: XCTestCase {
         XCTAssertEqual(AccountWebDestination.feedback.url?.absoluteString, "https://qfremote.top/help/#contact")
         XCTAssertEqual(AccountWebDestination.register.url?.absoluteString, "https://app.qfremote.top/register")
         XCTAssertEqual(AccountWebDestination.purchase.url?.absoluteString, "https://app.qfremote.top/#purchase")
-        XCTAssertEqual(AccountWebDestination.recovery.url?.absoluteString, "https://app.qfremote.top/appeal")
+        XCTAssertEqual(AccountWebDestination.recovery.url?.absoluteString, "https://qfremote.top/help/#account-recovery")
     }
 }

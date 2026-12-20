@@ -59,6 +59,9 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
       const unavailable=p.getByRole('heading',{name:'暂时无法登录'});
       await unavailable.waitFor();
       assert.equal(await p.locator('input[type=password]').count(),0);
+      const guide=p.getByRole('link',{name:'查看账号恢复说明',exact:true});
+      assert.equal(await guide.getAttribute('href',{timeout:1400}),'https://qfremote.top/help/#account-recovery');
+      assert.equal(await guide.getAttribute('target'),'_blank');
       const n=authority.length;
       assert.ok(n>=1 && authority.every(code=>code===503));
       recovery=true;
@@ -67,6 +70,8 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
         !document.getElementById('shellRoot')?.hidden);
       if(expected==='login') {
         await p.locator('#loginForm').waitFor();
+        assert.equal(await p.getByRole('link',{name:'查看账号恢复说明',exact:true}).getAttribute('href'),
+          'https://qfremote.top/help/#account-recovery');
         assert.ok(authority.slice(n).includes(401));
       } else if(expected==='blocked') {
         await unavailable.waitFor();

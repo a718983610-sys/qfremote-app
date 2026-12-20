@@ -13,7 +13,7 @@ public enum AccountWebDestination: String, CaseIterable, Identifiable {
         switch self {
         case .register: return "注册账号"
         case .purchase: return "购买密钥"
-        case .recovery: return "找回账号"
+        case .recovery: return "查看账号恢复说明"
         case .feedback: return "查看求助与反馈说明"
         }
     }
@@ -27,7 +27,10 @@ public enum AccountWebDestination: String, CaseIterable, Identifiable {
         case .purchase:
             target.path = "/"
             target.fragment = "purchase"
-        case .recovery: target.path = "/appeal"
+        case .recovery:
+            target.host = "qfremote.top"
+            target.path = "/help/"
+            target.fragment = "account-recovery"
         case .feedback:
             target.host = "qfremote.top"
             target.path = "/help/"
