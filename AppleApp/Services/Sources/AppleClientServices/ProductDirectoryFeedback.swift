@@ -111,6 +111,11 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         }
     }
 
+    public var firstDeviceGuideURL: URL? {
+        guard self == .empty else { return nil }
+        return URL(string: "https://qfremote.top/help/#qfcore-guide")
+    }
+
     public var emptyNextStep: String? {
         guard self == .empty else { return nil }
         return "若已在电脑端完成设备登记，请确认两端使用同一账号，再点“重新核对设备”。这一页不会绑定设备或开启远程连接。"

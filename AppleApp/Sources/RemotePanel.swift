@@ -576,6 +576,15 @@ extension EnvironmentValues {
                         Text(verbatim: hint)
                             .font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let guide = model.directoryFeedback.firstDeviceGuideURL {
+                            Text("3.0 自助登记暂未开放。")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Link(destination: guide) {
+                                directoryActionLabel("查看官方接入指南")
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
                     Button { model.refreshDevices() } label: {
                         directoryActionLabel(model.directoryFeedback.refreshTitle)

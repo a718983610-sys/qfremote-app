@@ -92,6 +92,17 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         }
     }
 
+    func testFirstDeviceGuideIsOnlyAvailableAfterAVerifiedEmptyDirectory() {
+        let empty = ProductDirectoryFeedback.afterVerifiedDirectory(count: 0)
+        XCTAssertEqual(empty.firstDeviceGuideURL?.absoluteString, "https://qfremote.top/help/#qfcore-guide")
+        for state: ProductDirectoryFeedback in [
+            .needsRefresh, .checking, .unavailable, .timedOut, .networkInterrupted,
+            .available(count: 1), .cancelled, .interrupted
+        ] {
+            XCTAssertNil(state.firstDeviceGuideURL)
+        }
+    }
+
     func testCancelledCheckStopsProgressAndCanBeExplicitlyRetried() {
         let state = ProductDirectoryFeedback.checking.endingCheck(.cancelled)
         XCTAssertEqual(state, .cancelled)
