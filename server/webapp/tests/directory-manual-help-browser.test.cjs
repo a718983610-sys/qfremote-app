@@ -1,0 +1,93 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://directory-manual-help.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+
+test('Web devices exposes the right manual official address without opening a popup',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [lang,width] of [['zh-CN',320],['en',1280]]) await t.test(lang+' '+width+'px',async()=>{
+    const page=await browser.newPage({viewport:{width,height:640}});
+    page.setDefaultTimeout(2600);
+    let mode='outage';
+    const calls=[], external=[], faults=[];
+    page.on('pageerror',e=>faults.push(e.message));
+    await page.addInitScript(()=>{
+      let online=true;
+      Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
+      window.reviewNetwork=value=>{online=value;window.dispatchEvent(new Event(value?'online':'offline'));};
+    });
+    await page.context().route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin){external.push(u.href);return route.abort();}
+      if(u.pathname==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
+      if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'fixture',devices:[]}});
+      if(u.pathname==='/license/api/qfcore/directory'){
+        calls.push(mode);
+        return route.fulfill({status:mode==='outage'?503:200,headers:{'cache-control':'no-store'},
+          json:mode==='outage'?{ok:false,code:'UNAVAILABLE'}:
+            {ok:true,schema:'qfr.product-session.v1',devices:mode==='empty'?[]:
+              [{id:'DEMO-1',name:'Fixture device',platform:'Windows',online:true,busy:false}],nextAfter:null}});
+      }
+      if(u.pathname.startsWith('/license/api/qfcore/')){calls.push(u.pathname);return route.abort();}
+      if(req.method()!=='GET')return route.abort();
+      const f=path.resolve(root,'.'+u.pathname);
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{
+        const body=u.pathname==='/index.html'?
+          (await fs.readFile(f,'utf8')).replace(/(<html[^>]+lang=")[^"]+"/,'$1'+lang+'"'):
+          await fs.readFile(f);
+        return await route.fulfill({body,contentType:types[path.extname(f)]});
+      }catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await page.goto(origin+'/index.html#devices');
+      const panel=page.locator('#qfProductDirectory'),refresh=panel.locator('#qfProductRefresh');
+      const outage=panel.locator('#qfProductOutageManualHelp'), setup=panel.locator('#qfProductSetupManualHelp');
+      const choose=async (details,link,url)=>{
+        const field=details.getByRole('textbox');
+        const summary=details.locator('summary');
+        await details.waitFor();
+        assert.equal(await field.isVisible(),false);
+        await summary.press('Enter');
+        assert.equal(await field.isVisible(),true);
+        await page.keyboard.press('Tab');
+        assert.ok(await field.evaluate(el=>document.activeElement===el));
+        assert.ok(await field.evaluate(el=>el.readOnly));
+        const picked=await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+        assert.equal(picked,url);
+        assert.equal(await link.getAttribute('href'),url);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      };
+      const help=panel.getByRole('link',{name:lang==='en'?'Help with the device directory':'设备目录求助说明'});
+      await help.waitFor();
+      assert.equal(await setup.count(),0);
+      await choose(outage,help,'https://qfremote.top/help/#contact');
+      await page.evaluate(()=>window.reviewNetwork(false));
+      assert.equal(await outage.isVisible(),false);
+      await page.evaluate(()=>window.reviewNetwork(true));
+      await help.waitFor();
+      await page.waitForFunction(()=>document.activeElement===document.querySelector("#qfProductRefresh"));
+      assert.equal(await outage.locator('input').isVisible(),false);
+      mode='empty';
+      await refresh.press('Enter');
+      const guide=panel.getByRole('link',{name:lang==='en'?'Open the official setup guide':'查看官方接入指南'});
+      await choose(setup,guide,'https://qfremote.top/help/#qfcore-guide');
+      assert.equal(await outage.isVisible(),false);
+      mode='ready';
+      await refresh.press('Enter');
+      await panel.getByText('Fixture device',{exact:true}).waitFor();
+      assert.equal(await setup.count(),0);
+      assert.equal(await outage.isVisible(),false);
+      assert.equal(page.context().pages().length,1);
+      assert.deepEqual(calls,['outage','outage','empty','ready']);
+      assert.deepEqual(external,[]);
+      assert.deepEqual(faults,[]);
+    }finally{await page.close();}
+  });
+});

@@ -397,9 +397,29 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   outageHelp.href = 'https://qfremote.top/help/#contact';
   outageHelp.target = '_blank';
   outageHelp.rel = 'noopener noreferrer';
+  function manualOfficialAddress(id, link) {
+    const details = node('details', 'qf-directory-manual-help');
+    details.id = id;
+    const heading = node('summary', '', words('手动查看官网地址', 'Show the official address'));
+    const hint = node('p', 'psub', words(
+      '如果未打开新页面，可复制下方地址，在浏览器中手动打开。',
+      'If no new tab opened, copy the address below and open it in your browser.'));
+    const label = node('label', '', words('官网地址', 'Official address'));
+    const address = node('input');
+    address.id = id + 'Address';
+    label.htmlFor = address.id;
+    address.type = 'text';
+    address.readOnly = true;
+    address.value = link.href;
+    address.addEventListener('focus', () => address.select());
+    details.append(heading, hint, label, address);
+    return details;
+  }
+  const outageAddress = manualOfficialAddress('qfProductOutageManualHelp', outageHelp);
   function showOutageHelp(show) {
-    outageHelp.hidden = !show;
+    outageHelp.hidden = outageAddress.hidden = !show;
     outageHelp.style.display = show ? '' : 'none';
+    if (!show) outageAddress.open = false;
   }
   showOutageHelp(false);
   actions.append(refresh, next, recheckLogin, outageHelp);
@@ -426,8 +446,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,pageJump,viewTarget,stopView,canvas,list,actions);
-  else panel.append(status,pageJump,list,actions);
+  if(QF_VIEW_ON)panel.append(status,pageJump,viewTarget,stopView,canvas,list,actions,outageAddress);
+  else panel.append(status,pageJump,list,actions,outageAddress);
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
@@ -567,7 +587,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
         focused === stopView || focused === refresh || focused === next ||
-        focused === outageHelp || focused === pageJump || list.contains(focused);
+        focused === outageHelp || outageAddress.contains(focused) || focused === pageJump || list.contains(focused);
     } else if (event?.type === 'pagehide') {
       offlineRestoreFocus = false;
       const focused = document.activeElement;
@@ -605,7 +625,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
     const focused = document.activeElement;
     const restoreFocus = offlineRestoreFocus &&
-      (focused === document.body || focused === refresh || focused === outageHelp);
+      (focused === document.body || focused === refresh || focused === outageHelp || outageAddress.contains(focused));
     offlineRestoreFocus = false;
     waitingForNetwork = false;
     refresh.disabled = false;
@@ -663,7 +683,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         node('h2', 'subh', words('准备接入第一台设备', 'Prepare your first device')),
         node('p', 'psub', words('3.0 自助登记暂未开放', '3.0 self-service enrollment is not available yet')),
         node('p', 'psub', words('以下是开放后的流程。这个网页不会绑定本机，也不需要提交人工分配申请。', 'These are the steps once enrollment opens. This page does not bind this computer or submit a request for manual assignment.')),
-        steps, guide
+        steps, guide, manualOfficialAddress('qfProductSetupManualHelp', guide)
       );
       refresh.textContent = words('重新核对我的设备', 'Check my devices again');
       list.append(help);
