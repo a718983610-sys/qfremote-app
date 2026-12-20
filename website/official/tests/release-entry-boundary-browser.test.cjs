@@ -1,0 +1,59 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const site=path.resolve(__dirname,'..');
+const origin='https://qfr-public-review.invalid';
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'application/javascript','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
+test('a visitor can distinguish release, preview, and current four-platform entry points',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,javaScriptEnabled] of [[390,true],[1280,true],[390,false]])await t.test(width+' JS='+javaScriptEnabled,async()=>{
+    const p=await browser.newPage({viewport:{width,height:820},javaScriptEnabled,reducedMotion:'reduce'});
+    p.setDefaultTimeout(2800);
+    const external=[];
+    await p.route('**/*',async route=>{
+      const u=new URL(route.request().url());
+      if(u.origin!==origin){external.push(u.href);return route.abort();}
+      const f=path.resolve(site,'.'+u.pathname+(u.pathname.endsWith('/')?'index.html':''));
+      if(!f.startsWith(site+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await p.goto(origin+'/');
+      const preview=p.getByRole('main').getByRole('link',{name:'查看 3.0 预览（未发布）',exact:true});
+      assert.equal(await preview.isVisible(),true);
+      await preview.click();
+      await p.waitForURL(origin+'/3.0/');
+      assert.equal(await p.locator('#topic-preview-summary').isVisible(),true);
+      assert.match(await p.locator('#topic-preview-summary').innerText(),/尚未正式发布/);
+      assert.doesNotMatch(await p.locator('main .lead').innerText(),/装完即用/);
+      const entries=p.locator('#topic-download');
+      for(const id of ['windows','android','apple','web']) {
+        const card=entries.locator('#preview-release-'+id);
+        assert.equal(await card.isVisible(),true);
+        assert.match(await card.innerText(),/未开放|未发布/);
+        assert.equal(await card.locator('a[href$=".exe"],a[href$=".apk"],a[href$=".ipa"]').count(),0);
+      }
+      assert.equal(await p.locator('#preview-release-apple img').count(),0);
+      assert.equal(await p.locator('#preview-release-web a[href="https://app.qfremote.top"]').count(),0);
+      await entries.getByRole('link',{name:'查看 2.4.4 正式版下载',exact:true}).click();
+      await p.waitForURL(origin+'/download/');
+      assert.match(await p.locator('#download-release-boundary').innerText(),/2\.4\.4.*3\.0 尚未发布/s);
+      assert.deepEqual(await p.locator('main a[href*="/dl/"]').evaluateAll(a=>a.map(e=>new URL(e.href).pathname)),[
+        '/dl/QFRemote-Setup-v2.4.4.exe','/dl/QFRemote-v2.4.4.apk',
+      ]);
+      assert.equal(await p.locator('#apple a[href$=".ipa"]').count(),0);
+      assert.equal(await p.locator('#web-access a[href="https://app.qfremote.top"]').count(),1);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await p.goto(origin+'/help/#contact');
+      const feedback=p.locator('#contact');
+      assert.match(await feedback.innerText(),/官网反馈表单暂未开放/);
+      assert.equal(await feedback.locator('form,a[href^="mailto:"]').count(),0);
+      assert.deepEqual(external,[]);
+    }finally{await p.close();}
+  });
+});

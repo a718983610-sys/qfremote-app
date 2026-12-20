@@ -226,10 +226,11 @@ test('actual official tab groups',async t=>{
       const section=p.locator('#topic-download');
       assert.equal(await p.evaluate(()=>document.activeElement.id),'topic-download');
       assert.match(await section.innerText(),/3.0 尚未正式发布/);
-      assert.equal(await section.getByRole('button',{name:'正式下载尚未开放'}).count(),2);
-      assert.ok(await section.getByRole('button',{name:'正式下载尚未开放'}).evaluateAll(nodes=>nodes.every(el=>el.disabled)));
+      const statuses=section.locator('[id^="preview-release-"]');
+      assert.equal(await statuses.count(),4);
+      assert.ok(await statuses.evaluateAll(nodes=>nodes.every(el=>/未开放|未发布/.test(el.innerText))));
       assert.equal(await section.locator('a[href$=".exe"],a[href$=".apk"],a[href$=".ipa"]').count(),0);
-      const stable=section.getByRole('link',{name:'查看当前正式版下载（非 3.0）',exact:true});
+      const stable=section.getByRole('link',{name:'查看 2.4.4 正式版下载',exact:true});
       assert.equal(await stable.count(),1);
       assert.ok((await stable.boundingBox()).height>=44);
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);

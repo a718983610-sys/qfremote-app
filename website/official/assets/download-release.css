@@ -1,0 +1,4 @@
+/* Keep the native skip target below the sticky navigation even without JavaScript. */
+.download-head #main-title {
+  scroll-margin-block-start: calc(var(--header) + 28px);
+}
