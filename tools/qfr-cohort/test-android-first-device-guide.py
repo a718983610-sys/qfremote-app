@@ -1,0 +1,34 @@
+"""Source contract for Android verified-empty guide; not Flutter execution."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+UI = (ROOT / "android-app/lib/ui/product_native_page.dart").read_text()
+HELP = (ROOT / "website/official/help/index.html").read_text()
+body = UI.split("if (login != null && _front && _binding.sameLiveLogin(login)) ...[", 1)[1]
+empty = body.split("if (_devices.isEmpty)", 1)[1].split("if (_devices.isNotEmpty", 1)[0]
+
+
+class AndroidFirstDeviceGuide(unittest.TestCase):
+    def test_verified_empty_has_a_selectable_official_guide_not_an_enrollment_action(self):
+        self.assertIn("https://qfremote.top/help/#qfcore-guide", UI)
+        self.assertIn('id="qfcore-guide"', HELP)
+        self.assertIn("SelectableText(", empty)
+        self.assertIn("_firstDeviceGuideAddress", empty)
+        self.assertIn("官方接入指南", empty)
+        self.assertIn("3.0 自助登记暂未开放", empty)
+        self.assertIn("长按复制", empty)
+        self.assertNotRegex(empty, r"support\.openFeedback|MethodChannel|Clipboard\.setData|_begin\(")
+
+    def test_existing_exit_remains_first_and_other_directory_states_do_not_offer_the_guide(self):
+        self.assertIn("退出并返回登录", empty)
+        self.assertIn("SelectableText(", empty)
+        self.assertLess(empty.index("退出并返回登录"), empty.index("SelectableText("))
+        other = body.split("if (_devices.isNotEmpty", 1)[1]
+        self.assertNotIn("_firstDeviceGuideAddress", other)
+        profile = (ROOT / "tools/qfr-cohort/android-product/files.txt").read_text().splitlines()
+        self.assertIn("lib/ui/product_native_page.dart", profile)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

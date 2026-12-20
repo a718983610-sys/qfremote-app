@@ -89,6 +89,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   List<QfrNativeDevice> _devices = const [];
   String? _nextAfter;
   bool _loadingPage = false;
+  static const _firstDeviceGuideAddress = 'https://qfremote.top/help/#qfcore-guide';
   static const _directoryRetryLabel = '重试加载更多设备';
   static const _directoryTimeoutNotice =
       '加载更多设备超时。已保留当前列表，可点“$_directoryRetryLabel”。';
@@ -756,6 +757,23 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                               textAlign: TextAlign.center,
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '官方接入指南',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          '3.0 自助登记暂未开放。可长按复制下方地址，手动在浏览器打开指南。',
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          _firstDeviceGuideAddress,
+                          style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ],
                     ),

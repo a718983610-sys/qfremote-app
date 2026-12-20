@@ -189,12 +189,28 @@ void main() {
         expect(rect.left, greaterThanOrEqualTo(0));
         expect(rect.right, lessThanOrEqualTo(size.width));
         expect(action.hitTestable(), findsOneWidget);
+        final guide = find.byWidgetPredicate(
+          (widget) =>
+              widget is SelectableText &&
+              widget.data == 'https://qfremote.top/help/#qfcore-guide',
+        );
+        final listScroll = find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first;
+        await tester.scrollUntilVisible(guide, 120, scrollable: listScroll);
+        expect(guide.hitTestable(), findsOneWidget);
+        expect(find.textContaining('3.0 自助登记暂未开放'), findsOneWidget);
+        expect(port.logouts, 0);
+        expect(port.opens, 0);
+        await tester.scrollUntilVisible(action, -120, scrollable: listScroll);
         await tester.tap(action);
         await tester.pumpAndSettle();
         expect(port.logouts, 1);
         expect(port.logins, 1);
         expect(port.opens, 0);
         expect(find.text('暂无可查看设备'), findsNothing);
+        expect(guide, findsNothing);
         expect(find.text('重新登录以查看设备').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
