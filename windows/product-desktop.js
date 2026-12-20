@@ -17,23 +17,25 @@
   // hide its receipt, but it cannot cancel an already issued OS write.
   let helpClipboardAttempt=null;
   const helpCopyControls=[];
-  const helpCopyBlocked='另一项复制还在等待确认。可手动复制上方地址；不会自动重试。';
   function markHelpCopyBusy(busy) {
-    for (const {copy,receipt} of helpCopyControls) {
+    for (const {copy,receipt,blockedMessage} of helpCopyControls) {
       if (busy) copy.setAttribute('aria-disabled','true');
       else {
         copy.removeAttribute('aria-disabled');
-        if (receipt.textContent===helpCopyBlocked) receipt.textContent='';
+        if (receipt.textContent===blockedMessage) receipt.textContent='';
       }
     }
   }
-  function wireHelpCopy(container, isVisible) {
+  function wireHelpCopy(container, isVisible, {
+    readValue=input=>input.defaultValue, subject='地址', success='已复制官方地址。'
+  }={}) {
     const input=container.querySelector('input[readonly]');
     const copy=container.querySelector('[data-help-copy]');
     const receipt=container.querySelector('[data-help-copy-status]');
+    input?.addEventListener('focus',()=>input.select());
     if (!input || !copy || !receipt) return ()=>{};
-    input.addEventListener('focus',()=>input.select());
-    helpCopyControls.push({copy,receipt});
+    const blockedMessage='另一项复制还在等待确认。可手动复制上方'+subject+'；不会自动重试。';
+    helpCopyControls.push({copy,receipt,blockedMessage});
     let pending=null, waitingNotice=null;
     const resetCopy=()=>{
       pending=null;
@@ -44,25 +46,27 @@
     copy.addEventListener('click',async()=>{
       if (pending || !isVisible()) return;
       if (helpClipboardAttempt) {
-        receipt.textContent=helpCopyBlocked;
+        receipt.textContent=blockedMessage;
         return;
       }
+      const value=readValue(input);
+      if (!value) return;
       const attempt={};
       pending=helpClipboardAttempt=attempt;
       // An older success is not a receipt for the current clipboard value.
       for (const control of helpCopyControls) control.receipt.textContent='';
       markHelpCopyBusy(true);
-      receipt.textContent='正在复制，也可手动复制上方地址。';
+      receipt.textContent='正在复制，也可手动复制上方'+subject+'。';
       waitingNotice=setTimeout(()=>{
         waitingNotice=null;
         if (pending===attempt && isVisible()) {
-          receipt.textContent='仍未收到剪贴板确认，可手动复制上方地址。不会自动重试。';
+          receipt.textContent='仍未收到剪贴板确认，可手动复制上方'+subject+'。不会自动重试。';
         }
       },5000);
       let confirmed=false;
       try {
-        // Only the static public address is written, never remote or account data.
-        await navigator.clipboard.writeText(input.defaultValue);
+        // The controls supply only a public address or the local version text.
+        await navigator.clipboard.writeText(value);
         confirmed=true;
       } catch (_) {}
       finally {
@@ -73,9 +77,9 @@
       }
       if (pending!==attempt || !isVisible()) return;
       resetCopy();
-      if (confirmed) receipt.textContent='已复制官方地址。';
+      if (confirmed) receipt.textContent=success;
       else {
-        receipt.textContent='未能复制，可手动复制上方地址。';
+        receipt.textContent='未能复制，可手动复制上方'+subject+'。';
         if (document.activeElement===copy && document.visibilityState==='visible') {
           input.focus();
           input.select();
@@ -572,10 +576,15 @@
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !e.isComposing && !stop.hidden) disconnect();});
   const installedCheck=byId('installed-version-check'), installedStatus=byId('installed-version-status');
   const installedCopy=byId('installed-version-copy'), installedSelect=byId('installed-version-select');
-  installedSelect?.addEventListener('focus',()=>installedSelect.select());
+  let installedCopyText='';
+  const resetInstalledCopy=installedCopy?wireHelpCopy(installedCopy,()=>!installedCopy.hidden,{
+    readValue:()=>installedCopyText, subject:'版本', success:'已复制本机版本。'
+  }):()=>{};
   const showInstalledCopy=version=>{
     if (!installedCopy || !installedSelect) return;
-    installedSelect.value=version ? 'QFRemote Windows 本机安装版本：'+version : '';
+    resetInstalledCopy();
+    installedCopyText=version ? 'QFRemote Windows 本机安装版本：'+version : '';
+    installedSelect.value=installedCopyText;
     installedCopy.hidden=!version;
   };
   installedCheck?.addEventListener('click',async()=>{

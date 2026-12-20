@@ -44,11 +44,12 @@ test('ordinary first launch without the native bridge shows a safe help state', 
   assert.deepEqual(outside,[]);
   await page.route('**/old-renderer',async route=>{
     const html=await fs.readFile(path.join(root,'product-desktop.html'),'utf8');
-    const older=html.replace(/<div id="bridge-help" hidden>[\s\S]*?<\/div>/, '');
+    const older=html.replace(/<div\b[^>]*\bid="bridge-help"[^>]*>[\s\S]*?<\/div>/, '');
     assert.notEqual(older,html);
     await route.fulfill({contentType:'text/html; charset=utf-8',body:older});
   });
   await page.goto(origin+'/old-renderer');
+  assert.equal(await page.locator('#bridge-help').count(),0);
   await page.getByRole('status').getByText('当前版本无法核验设备',{exact:true}).waitFor({timeout:2500});
   assert.deepEqual(faults,[],'older renderer markup must not crash');
   assert.equal(await page.locator('canvas').isVisible(),false);

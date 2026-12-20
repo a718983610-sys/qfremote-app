@@ -11,10 +11,10 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Windows reads the local app version only on request, independently of the device directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read','timeout-late','long-visible'])await t.test(mode,async()=>{
+  for(const mode of ['valid','format-invalid','bridge-missing','older-shell','repeat-read','timeout-late','long-visible','copy-rejected','copy-late-reread','old-markup'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:mode==='older-shell'?960:mode==='long-visible'?195:320,height:610}});
     p.setDefaultTimeout(1800);
-    const known=['valid','repeat-read','long-visible'].includes(mode);
+    const known=['valid','repeat-read','long-visible','copy-rejected','copy-late-reread','old-markup'].includes(mode);
     const renderedVersion=mode==='long-visible'?'12345.12345.12345-'+ 'r'.repeat(36)+'+'+'b'.repeat(36):'3.8.1-preview.2';
     const external=[],faults=[];
     if(mode==='timeout-late')await p.clock.install();
@@ -22,7 +22,12 @@ test('Windows reads the local app version only on request, independently of the 
     await p.addInitScript(({mode,renderedVersion})=>{
       window.calls={list:0,version:0,view:0,writes:0};
       Object.defineProperty(navigator,'clipboard',{value:{
-        writeText:async value=>{calls.writes++;window.lastCopiedAddress=value;},
+        writeText:async value=>{
+          calls.writes++;
+          window.lastCopiedAddress=value;
+          if(mode==='copy-rejected')throw new Error('clipboard refused');
+          if(mode==='copy-late-reread')return new Promise(resolve=>{window.finishCopy=resolve;});
+        },
       }});
       if(mode==='bridge-missing')return;
       window.qfrProduct={
@@ -40,7 +45,8 @@ test('Windows reads the local app version only on request, independently of the 
         if(mode==='repeat-read'&&calls.version===2){
           return new Promise(resolve=>{window.finishRead=()=>resolve(null);});
         }
-        return ['valid','repeat-read','long-visible'].includes(mode)?renderedVersion:'未验证版本';
+        if(mode==='copy-late-reread'&&calls.version===2)return '3.8.2';
+        return ['valid','repeat-read','long-visible','copy-rejected','copy-late-reread','old-markup'].includes(mode)?renderedVersion:'未验证版本';
       };
     },{mode,renderedVersion});
     await p.route('**/*',async route=>{
@@ -48,7 +54,13 @@ test('Windows reads the local app version only on request, independently of the 
       if(u.origin!==origin||req.method()!=='GET'){external.push(u.href);return route.abort();}
       const f=path.resolve(root,'.'+u.pathname);
       if(!f.startsWith(root+path.sep))return route.abort();
-      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      try{
+        let body=await fs.readFile(f);
+        if(mode==='old-markup'&&u.pathname==='/product-desktop.html'){
+          body=body.toString().replace(/<button type="button" data-help-copy>复制本机版本<\/button>\s*<p role="status" data-help-copy-status><\/p>/,'');
+        }
+        return await route.fulfill({body,contentType:types[path.extname(f)]});
+      }
       catch{return route.fulfill({status:404,body:''});}
     });
     try{
@@ -106,9 +118,35 @@ test('Windows reads the local app version only on request, independently of the 
           'QFRemote Windows 本机安装版本：'+renderedVersion);
         const label=p.getByText('只含本机安装版本，不含账号、设备编号或日志。',{exact:true});
         assert.equal(await label.isVisible(),true);
+        if(['valid','copy-rejected','copy-late-reread'].includes(mode)){
+          const copy=p.getByRole('button',{name:'复制本机版本',exact:true});
+          const note=p.locator('#installed-version-copy').getByRole('status');
+          assert.equal(await copy.count(),1,'no explicit version-only copy action');
+          const before=await p.evaluate(()=>calls.writes);
+          await copy.press('Enter');
+          if(mode==='copy-late-reread'){
+            await note.getByText(/正在复制/).waitFor();
+            await button.press('Enter');
+            await result.getByText('本机安装版本：3.8.2。',{exact:true}).waitFor();
+            assert.equal(await selected.inputValue(),'QFRemote Windows 本机安装版本：3.8.2');
+            assert.equal(await copy.getAttribute('aria-disabled'),'true');
+            await p.evaluate(()=>window.finishCopy());
+            await p.waitForFunction(()=>!document.querySelector('#installed-version-copy button').hasAttribute('aria-disabled'));
+            assert.equal(await note.innerText(),'');
+          }else if(mode==='copy-rejected'){
+            await note.getByText(/未能复制/).waitFor();
+            assert.equal(await selected.evaluate(el=>document.activeElement===el&&el.selectionEnd===el.value.length),true);
+          }else{
+            await note.getByText('已复制本机版本。',{exact:true}).waitFor();
+            assert.equal(await p.evaluate(()=>lastCopiedAddress),'QFRemote Windows 本机安装版本：'+renderedVersion);
+          }
+          assert.equal(await p.evaluate(()=>calls.writes),before+1);
+        }
+
       }else{
         assert.equal(await selected.isVisible(),false);
       }
+      if(mode==='old-markup')assert.equal(await p.getByRole('button',{name:'复制本机版本',exact:true}).count(),0);
       if(mode==='long-visible'){
         await result.evaluate(el=>{el.style.fontSize='28px';});
         assert.match(await result.innerText(),/12345/);
@@ -130,7 +168,8 @@ test('Windows reads the local app version only on request, independently of the 
       }
       assert.deepEqual(await p.evaluate(()=>calls),{
         list:mode==='bridge-missing'?0:1,
-        version:mode==='repeat-read'?2:['valid','format-invalid','long-visible'].includes(mode)?1:0,view:0,writes:mode==='valid'?1:0
+        version:['repeat-read','copy-late-reread'].includes(mode)?2:['valid','format-invalid','long-visible','copy-rejected','old-markup'].includes(mode)?1:0,
+        view:0,writes:mode==='valid'?2:['copy-rejected','copy-late-reread'].includes(mode)?1:0
       });
       assert.equal(await p.locator('canvas').isVisible(),false);
       assert.equal(await p.locator('#bridge-help').isVisible(),true);
