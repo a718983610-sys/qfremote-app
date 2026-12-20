@@ -1,0 +1,84 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..');
+const origin='https://profile-release-review.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+
+test('ordinary users retain an official release reference when local readback is unavailable or partial',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,moveFocus] of [[390,false],[1280,true]]) await t.test(width+'px',async()=>{
+    const page=await browser.newPage({viewport:{width,height:800}});
+    page.setDefaultTimeout(2600);
+    const calls=[],outside=[],writes=[],faults=[];
+    let release,started;
+    const hold=new Promise(r=>{release=r;});
+    const thirdStarted=new Promise(r=>{started=r;});
+    page.on('pageerror',e=>faults.push(e.message));
+    await page.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url()),p=u.pathname;
+      if(u.origin!==origin){outside.push(p);return route.abort();}
+      if(req.method()!=='GET'){
+        if(p!=='/points/api/heartbeat')writes.push(p);
+        return route.fulfill({status:405,json:{ok:false}});
+      }
+      if(p==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,webBy:'paid',decision:{allow:true,code:'OK'}}});
+      if(p==='/home/api/stats')return route.fulfill({json:{ok:true,user:'fixture',displayName:'普通用户夹具',devices:[],isAdmin:false}});
+      if(p==='/license/api/transfers')return route.fulfill({json:{ok:true,incoming:[]}});
+      if(p==='/release.json'){
+        calls.push(req.method());
+        if(calls.length===1)return route.fulfill({status:503,json:{version:'8.8.8',android:{version:'8.8.8'}}});
+        if(calls.length===2)return route.fulfill({json:{version:'2.4.4',android:{version:'unknown'}}});
+        started();await hold;
+        return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.3'}}}).catch(()=>{});
+      }
+      const f=path.resolve(root,'.'+p);
+      if(!f.startsWith(root+path.sep)||!types[path.extname(f)])return route.fulfill({status:404,body:''});
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await page.goto(origin+'/index.html#home');
+      await page.locator('#homeSec').waitFor();
+      await page.waitForFunction(()=>S.license?.username==='fixture'&&S.stats?.user==='fixture');
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await page.evaluate(()=>{location.hash='#profile';});
+      const button=page.locator('#pf-release-check'), status=page.locator('#pf-release-status');
+      const link=page.locator('#pf-release-official');
+      await button.waitFor();
+      assert.deepEqual(calls,[]);
+      assert.equal(await link.isVisible(),false);
+      await button.press('Enter');
+      await status.getByText(/暂时无法确认/).waitFor();
+      await link.waitFor();
+      assert.equal(await link.getAttribute('href'),'https://qfremote.top/download/');
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.match(await link.getAttribute('rel'),/\bnoopener\b/);
+      assert.doesNotMatch(await status.innerText(),/8\.8\.8|已是最新/);
+      await page.keyboard.press('Tab');
+      assert.ok(await link.evaluate(el=>document.activeElement===el));
+      await button.press('Enter');
+      await status.getByText(/Android：未确认/).waitFor();
+      assert.equal(await link.isVisible(),true);
+      assert.match(await status.innerText(),/不是本机安装版本/);
+      await button.press('Enter');
+      await Promise.race([thirdStarted,page.waitForTimeout(1800).then(()=>assert.fail('third request did not start'))]);
+      const target=moveFocus?page.locator('#pf-key'):link;
+      await target.focus();
+      release();
+      await status.getByText(/Android：2\.4\.3/).waitFor();
+      assert.equal(await link.isVisible(),false);
+      const focusTarget=moveFocus?target:button;
+      await page.waitForFunction(selector=>document.activeElement===document.querySelector(selector),moveFocus?'#pf-key':'#pf-release-check');
+      assert.ok(await focusTarget.evaluate(el=>document.activeElement===el));
+      assert.deepEqual(calls,['GET','GET','GET']);
+      assert.deepEqual(outside,[]);
+      assert.deepEqual(writes,[]);
+      assert.deepEqual(faults,[]);
+    }finally{release();await page.close();}
+  });
+});

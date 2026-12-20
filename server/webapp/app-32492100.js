@@ -8503,6 +8503,7 @@ Views.profile = async function (view, param, seq) {
       ${rowActHtml('refresh', '软件发布版本', '查看 Windows 和 Android 的发布清单，不判断本机是否需要更新',
         '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-check" aria-controls="pf-release-status">查看版本</button>')}
       <p class="text-sub fs-13" id="pf-release-status" role="status"></p>
+      <a id="pf-release-official" class="btn sm ghost task-action--outline" href="https://qfremote.top/download/" target="_blank" rel="noopener noreferrer" aria-describedby="pf-release-status" hidden>查看官网下载说明</a>
       ${rowHtml('user', '退出登录', '', null, null, 'logout')}
       ${rowHtml('user', QF_VIEW_ON ? '注销账户' : '删除账户', QF_VIEW_ON ? '此候选版不能发起或取消注销' : '删除后数据按规则清除，此操作不可恢复', null, null, 'delete-account')}
     </div></div>
@@ -8644,6 +8645,7 @@ Views.profile = async function (view, param, seq) {
   });
   const releaseButton = $('#pf-release-check', view);
   const releaseStatus = $('#pf-release-status', view);
+  const releaseOfficial = $('#pf-release-official', view);
   releaseButton.onclick = async () => {
     const current = () => !stale() && (seq == null || seq === renderSeq)
       && S.route.name === 'profile' && releaseButton.isConnected && releaseStatus.isConnected;
@@ -8660,6 +8662,10 @@ Views.profile = async function (view, param, seq) {
       ? 'Windows：' + (win || '未确认') + '；Android：' + (android || '未确认') + '。这是发布版本，不是本机安装版本。'
       : '暂时无法确认软件发布版本。可以重新查看。';
     releaseButton.textContent = '重新查看';
+    const hideOfficial = Boolean(win && android);
+    const moveFocus = hideOfficial && document.activeElement === releaseOfficial;
+    releaseOfficial.hidden = hideOfficial;
+    if (moveFocus && document.visibilityState === 'visible') releaseButton.focus();
   };
   // The list has its own lifecycle; an unavailable read must not block the rest of Profile.
   const transferBox = $('#pf-transfers', view);
