@@ -167,20 +167,47 @@ struct LocalClientVersionPanel: View {
 
 struct DeviceEntitlementPanel: View {
     @EnvironmentObject var model: AccountPresentation
+
     var body: some View {
-        if let account = model.account {
-            let now = Date()
-            VStack(alignment: .leading, spacing: 10) {
-                Text("电脑：\(account.quota(pool: .computer, at: now).machineDescription)")
-                Text("移动共享：\(account.quota(pool: .mobile, at: now).machineDescription)")
-                ForEach(account.reconciledDevices(at: now).devices, id: \.id) { device in
+        let now = Date()
+        VStack(alignment: .leading, spacing: 10) {
+            if model.busy {
+                deviceListStatus("正在核对设备清单")
+            } else if let account = model.account,
+                      case .authenticated = account.session.evaluated(at: now) {
+                let devices = account.reconciledDevices(at: now).devices
+                if devices.isEmpty {
+                    deviceListStatus("已核对，暂无设备记录")
+                } else {
+                    deviceListStatus("已核对的设备记录")
+                }
+                Text("电脑名额：\(account.quota(pool: .computer, at: now).machineDescription)")
+                Text("移动共享名额：\(account.quota(pool: .mobile, at: now).machineDescription)")
+                ForEach(devices, id: \.id) { device in
                     Label(device.platform.rawValue, systemImage: device.access == .active ? "circle" : "pause.circle")
                         .accessibilityValue(device.access == .active ? "有效" : "访问暂停或不可用")
                 }
+                Text("设备名单不代表可建立远程连接。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                deviceListStatus("尚未核对设备清单")
+                Text(model.configured
+                     ? "请在「登录」页核对账号后再回来。"
+                     : "当前版本无法核对账号，因此不会显示设备清单或名额。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        } else {
-            Text("没有已核实的设备清单。普通：电脑 2 台、移动 2 台（Android/iPhone/iPad 共用）；Pro：UNLIMITED。")
         }
+    }
+
+    private func deviceListStatus(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
