@@ -93,6 +93,8 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 
 #official-feedback { margin-inline:0; }
 #windows-help-topics { display:flex; flex-wrap:wrap; gap:4px 12px; margin-block:4px 12px; }
+/* Native fragment navigation must leave the returned focus ring inside the viewport. */
+#windows-help-topics a[id] { scroll-margin-block-start:8px; }
 :is(#windows-help-topics a,.help-topics-return) {
   display:inline-flex; align-items:center; min-height:44px; min-width:44px;
   max-inline-size:100%; overflow-wrap:anywhere;

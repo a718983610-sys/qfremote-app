@@ -9,7 +9,7 @@ const root = path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'
 const origin = 'https://windows-help-topic-index.invalid';
 const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
-test('Windows public help can reach each topic without traversing unrelated copy controls',async t=>{
+test('Windows public help returns to the same topic so Tab continues to the next topic',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   for (const [width,javaScriptEnabled] of [[320,true],[960,true],[320,false]])await t.test(width+'px JS '+javaScriptEnabled,async()=>{
@@ -47,10 +47,14 @@ test('Windows public help can reach each topic without traversing unrelated copy
         ['账户注销','account-closure','https://qfremote.top/help/#account-closure'],
         ['API 预览说明','api-preview-help','https://qfremote.top/help/#api-manual-preview'],
       ];
-      for(const [name,id,url] of checks){
-        const jump=topics.getByRole('link',{name,exact:true});
+      const topicLink=name=>topics.getByRole('link',{name,exact:true});
+      const returnToTitle=topics.getByRole('link',{name:'返回帮助与反馈标题',exact:true});
+      await p.keyboard.press('Tab');
+      for(const [i,[name,id,url]] of checks.entries()){
+        const jump=topicLink(name);
+        assert.ok(await jump.evaluate(el=>el===document.activeElement),name+' should be reached by Tab');
         assert.ok((await jump.boundingBox()).height>=44);
-        await jump.press('Enter');
+        await p.keyboard.press('Enter');
         await p.waitForURL(url=>url.hash==='#'+id+'-note');
         assert.equal(await p.evaluate(()=>document.activeElement.id),id+'-note');
         if(id==='api-preview-help'){
@@ -84,17 +88,23 @@ test('Windows public help can reach each topic without traversing unrelated copy
         assert.ok((await back.boundingBox()).height>=44);
         assert.ok(await back.evaluate(el=>el===document.activeElement),true);
         await p.keyboard.press('Enter');
-        await p.waitForURL(url=>url.hash==='#windows-help-topics');
-        assert.equal(await p.evaluate(()=>document.activeElement.id),'windows-help-topics');
+        await p.waitForURL(url=>url.hash!=='#'+id+'-note');
+        assert.equal(await jump.evaluate(el=>el===document.activeElement),true,name+' return must focus its exact topic link');
+        assert.equal(new URL(p.url()).hash,'#'+await jump.getAttribute('id'));
+        const returnedBounds=await jump.boundingBox();
+        assert.ok(returnedBounds.y>=4,name+' return must leave room for its focus outline');
+        if(id==='api-preview-help'&&width===320&&javaScriptEnabled&&process.env.QFR_HELP_TOPIC_SHOT)
+          await p.screenshot({path:process.env.QFR_HELP_TOPIC_SHOT});
+        await p.keyboard.press('Tab');
+        const next=i+1<checks.length ? topicLink(checks[i+1][0]) : returnToTitle;
+        assert.equal(await next.evaluate(el=>el===document.activeElement),true,name+' return must continue to the next topic');
       }
-      await p.keyboard.press('Tab');
-      assert.ok(await topics.getByRole('link',{name:'反馈',exact:true}).evaluate(el=>el===document.activeElement));
       const helpHeader=section.locator('summary');
       // A keyboard user at the topic index need not tab through all topic bodies to close it.
-      const helpBack=topics.getByRole('link',{name:'返回帮助与反馈标题',exact:true});
+      const helpBack=returnToTitle;
       assert.equal(await helpBack.count(),1);
       assert.ok((await helpBack.boundingBox()).height>=44);
-      await helpBack.press('Enter');
+      await p.keyboard.press('Enter');
       assert.ok(await helpHeader.evaluate(el=>document.activeElement===el));
       await p.keyboard.press('Enter');
       assert.equal(await section.evaluate(el=>el.open),false);
