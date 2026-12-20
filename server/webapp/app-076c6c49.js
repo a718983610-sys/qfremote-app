@@ -1711,15 +1711,18 @@ function wireFeedbackWebBuild(root, id) {
   const field = root.querySelector('#' + id);
   field?.addEventListener('focus', () => field.select());
 }
-function wireAuthFeedbackWebBuild(root) {
-  wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
-  const disclosure = root.querySelector('#auth-web-build');
+function wireAuthDisclosureClose(root, disclosureId, closeId) {
+  const disclosure = root.querySelector('#' + disclosureId);
   const summary = disclosure?.querySelector('summary');
-  disclosure?.querySelector('#auth-web-build-close')?.addEventListener('click', () => {
+  disclosure?.querySelector('#' + closeId)?.addEventListener('click', () => {
     if (!disclosure.open) return;
     disclosure.open = false;
     summary?.focus();
   });
+}
+function wireAuthFeedbackWebBuild(root) {
+  wireFeedbackWebBuild(root, 'qfAuthFeedbackBuild');
+  wireAuthDisclosureClose(root, 'auth-web-build', 'auth-web-build-close');
 }
 function authPublicAddresses({includeFeedback = false, loginUnavailable = false} = {}) {
   const field = (id, label, url) => `<label for="${id}">${label}</label>
@@ -1732,12 +1735,14 @@ function authPublicAddresses({includeFeedback = false, loginUnavailable = false}
       : field('auth-recovery-address', '官网账号恢复说明地址', AUTH_RECOVERY_GUIDE_URL)}
     ${includeFeedback ? field('auth-feedback-address', '官网反馈说明地址', AUTH_FEEDBACK_GUIDE_URL) : ''}
     ${includeFeedback || loginUnavailable ? field('auth-feedback-checklist-address', '官网反馈脱敏清单地址', FEEDBACK_CHECKLIST_URL) : ''}
+    <button class="btn sm ghost task-action--quiet" type="button" id="auth-public-addresses-close">收起官网帮助地址</button>
   </details>`;
 }
 function wireAuthPublicAddresses(root) {
   for (const field of root.querySelectorAll('#auth-public-addresses input[readonly]')) {
     field.addEventListener('focus', () => field.select());
   }
+  wireAuthDisclosureClose(root, 'auth-public-addresses', 'auth-public-addresses-close');
 }
 function showAuth(kind, extra) {
   concealProfileKey();

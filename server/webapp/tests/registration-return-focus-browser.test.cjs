@@ -59,8 +59,16 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
         assert.equal(await p.locator('#rg-pass').inputValue(),'test-input-1');
         assert.equal(posts,0);
         assert.equal(p.context().pages().length,1);
-        await summary.press('Enter');
+        const close=manual.getByRole('button',{name:'收起官网帮助地址',exact:true});
+        assert.equal(await close.count(),1,'registration help must close without submitting the form');
+        await p.keyboard.press('Tab');
+        assert.ok(await close.evaluate(el=>el===document.activeElement&&!el.form));
+        await p.keyboard.press('Enter');
         assert.equal(await address.isVisible(),false);
+        assert.ok(await summary.evaluate(el=>el===document.activeElement));
+        assert.equal(await p.locator('#rg-user').inputValue(),'Example100');
+        assert.equal(await p.locator('#rg-pass').inputValue(),'test-input-1');
+        assert.equal(posts,0);
       }
       await p.locator('#rg-agree').check();
       const submit=p.locator('#rg-btn');

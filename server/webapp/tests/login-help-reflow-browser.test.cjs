@@ -85,8 +85,15 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
       assert.equal(await field.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),url);
     }
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
-    await summary.press('Enter');
+    const addressClose=manual.getByRole('button',{name:'收起官网帮助地址',exact:true});
+    assert.equal(await addressClose.count(),1,'guest support addresses need a close control after the last address');
+    assert.ok((await addressClose.boundingBox()).height>=44);
+    await p.keyboard.press('Tab');
+    assert.ok(await addressClose.evaluate(el=>el===document.activeElement));
+    await p.keyboard.press('Enter');
+    assert.ok(await summary.evaluate(el=>el===document.activeElement));
     assert.equal(await manual.getByRole('textbox').count(),0);
+    assert.equal(await addressClose.count(),0);
     const build=p.locator('#auth-web-build');
     const buildSummary=build.locator('summary'), close=build.getByRole('button',{name:'收起网页构建标识',exact:true});
     const field=build.getByRole('textbox',{name:'当前网页构建标识',exact:true});
