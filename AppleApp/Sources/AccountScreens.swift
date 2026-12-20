@@ -54,7 +54,7 @@ struct AccountPanel: View {
     @State private var password = ""
     @State private var webDestination: AccountWebDestination?
     @State private var showManualAccountHelp = false
-    @State private var copiedAccountHelp: AccountWebDestination?
+    @State private var copiedAccountHelp: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -123,40 +123,11 @@ struct AccountPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach([AccountWebDestination.recovery, .closure, .feedback]) { destination in
                     if let url = destination.url {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(destination.title)
-                                .font(.subheadline.weight(.semibold))
-                                .accessibilityAddTraits(.isHeader)
-                            Text(verbatim: url.absoluteString)
-                                .font(.footnote)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
-                            Button {
-                                UIPasteboard.general.setItems(
-                                    [[UTType.plainText.identifier: url.absoluteString]],
-                                    options: [.localOnly: true]
-                                )
-                                copiedAccountHelp = destination
-                                if UIAccessibility.isVoiceOverRunning {
-                                    UIAccessibility.post(notification: .announcement,
-                                                         argument: "已请求复制此说明地址。")
-                                }
-                            } label: {
-                                Text("复制地址")
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(minHeight: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel(Text("复制地址：\(destination.title)"))
-                            if copiedAccountHelp == destination {
-                                Text("已请求复制此说明地址。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                        manualAccountHelpRow(title: destination.title, url: url)
                     }
+                }
+                if let checklist = AccountWebDestination.feedbackChecklistURL {
+                    manualAccountHelpRow(title: "反馈前脱敏清单", url: checklist)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,6 +142,42 @@ struct AccountPanel: View {
             if !expanded { copiedAccountHelp = nil }
         }
         .onDisappear { copiedAccountHelp = nil }
+    }
+
+    private func manualAccountHelpRow(title: String, url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: url.absoluteString)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            Button {
+                UIPasteboard.general.setItems(
+                    [[UTType.plainText.identifier: url.absoluteString]],
+                    options: [.localOnly: true]
+                )
+                copiedAccountHelp = url
+                if UIAccessibility.isVoiceOverRunning {
+                    UIAccessibility.post(notification: .announcement,
+                                         argument: "已请求复制此说明地址。")
+                }
+            } label: {
+                Text("复制地址")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(Text("复制地址：\(title)"))
+            if copiedAccountHelp == url {
+                Text("已请求复制此说明地址。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

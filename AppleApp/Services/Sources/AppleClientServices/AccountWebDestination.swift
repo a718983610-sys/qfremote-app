@@ -8,6 +8,9 @@ public enum AccountWebDestination: String, CaseIterable, Identifiable {
     case closure
     case feedback
 
+    // Public guidance only, not another account action or feedback submission endpoint.
+    public static let feedbackChecklistURL = URL(string: "https://qfremote.top/help/#feedback-privacy-checklist")
+
     public var id: String { rawValue }
 
     public var title: String {

@@ -39,7 +39,7 @@ class ManualAppleAccountHelp(unittest.TestCase):
         self.assertRegex(manual, r'Button\s*\{\s*UIPasteboard\.general\.setItems\(')
         self.assertIn('[[UTType.plainText.identifier: url.absoluteString]]', manual)
         self.assertIn('options: [.localOnly: true]', manual)
-        self.assertIn('if copiedAccountHelp == destination', manual)
+        self.assertIn('if copiedAccountHelp == url', manual)
         self.assertIn('if !expanded { copiedAccountHelp = nil }', manual)
         self.assertIn('UIAccessibility.post(notification: .announcement', manual)
 

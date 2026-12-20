@@ -750,6 +750,10 @@ extension EnvironmentValues {
             }
             .buttonStyle(.bordered)
             manualHelpAddress(feedbackHelp, copyTitle: "复制帮助地址")
+            if let checklist = AccountWebDestination.feedbackChecklistURL {
+                manualHelpAddress(checklist, copyTitle: "复制脱敏清单地址",
+                                  disclosureTitle: "查看脱敏清单地址")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

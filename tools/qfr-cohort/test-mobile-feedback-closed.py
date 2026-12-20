@@ -24,6 +24,20 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('只打开说明，不会提交反馈或发送日志。',PANEL)
         self.assertIn('Link(destination: feedbackHelp)',PANEL)
 
+    def test_apple_offer_two_distinct_manual_feedback_addresses(self):
+        service = (ROOT / 'AppleApp/Services/Sources/AppleClientServices/AccountWebDestination.swift').read_text()
+        self.assertIn('target.fragment = "contact"', service)
+        self.assertIn('https://qfremote.top/help/#feedback-privacy-checklist', service)
+        account = ACCOUNT.split('private var manualAccountHelp: some View', 1)[1].split('private struct OfficialSafari', 1)[0]
+        remote = PANEL.split('private func officialHelp(', 1)[1].split('private func manualHelpAddress(', 1)[0]
+        self.assertIn('AccountWebDestination.feedbackChecklistURL', account)
+        self.assertIn('manualAccountHelpRow(title: "反馈前脱敏清单", url: checklist)', account)
+        self.assertIn('if copiedAccountHelp == url', account)
+        self.assertIn('AccountWebDestination.feedbackChecklistURL', remote)
+        self.assertIn('manualHelpAddress(checklist, copyTitle: "复制脱敏清单地址"', remote)
+        self.assertNotIn('Link(destination: checklist)', remote)
+        self.assertNotRegex(account, r'openURL\(|OfficialSafari|URLSession')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

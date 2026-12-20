@@ -29,4 +29,11 @@ final class AccountWebDestinationTests: XCTestCase {
         XCTAssertEqual(AccountWebDestination.recovery.url?.absoluteString, "https://qfremote.top/help/#account-recovery")
         XCTAssertEqual(AccountWebDestination.closure.url?.absoluteString, "https://qfremote.top/help/#account-closure")
     }
+
+    func testFeedbackChecklistIsPublicAndSeparateFromTheContactPage() {
+        let checklist = AccountWebDestination.feedbackChecklistURL
+        XCTAssertEqual(checklist?.absoluteString, "https://qfremote.top/help/#feedback-privacy-checklist")
+        XCTAssertNotEqual(checklist, AccountWebDestination.feedback.url)
+        XCTAssertNil(checklist?.query)
+    }
 }
