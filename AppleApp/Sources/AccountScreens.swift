@@ -82,6 +82,8 @@ struct AccountPanel: View {
             }
             Text("入口会打开 QFRemote 官方网页。官网反馈表单暂未开放，可先查看求助说明。购买前，网页可能要求另行登录；App 不会把密码发给网页。")
                 .font(.footnote)
+            Text("先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。")
+                .font(.footnote)
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
         }
         .sheet(item: $webDestination, onDismiss: {

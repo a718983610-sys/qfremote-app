@@ -14,6 +14,11 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn("child: const Text('查看官方反馈说明')",ANDROID)
         self.assertIn('官网反馈表单暂未开放',ANDROID)
 
+    def test_native_help_guides_local_preparation_without_sharing_device_details(self):
+        for source in [ANDROID, ACCOUNT, PANEL]:
+            self.assertIn('只记版本、时间和复现步骤', source)
+            self.assertIn('遮住账号、设备编号和远程画面', source)
+
     def test_apple_keeps_the_help_destination_separate_from_sending(self):
         self.assertTrue('destination == .feedback ? "只打开说明，不会提交反馈。" : ""' in ACCOUNT)
         self.assertIn('只打开说明，不会提交反馈或发送日志。',PANEL)

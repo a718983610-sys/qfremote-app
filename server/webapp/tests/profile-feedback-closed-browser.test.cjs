@@ -42,11 +42,16 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       await panel.waitFor();
       assert.match(await panel.innerText(),/本页不会提交问题|本页不会发送反馈/);
       assert.equal(await panel.locator('form,textarea,a[href^="mailto:"]').count(),0);
+      assert.match(await panel.innerText(),/只记版本、时间和复现步骤.*遮住账号、设备编号和远程画面/s);
       assert.equal(await p.locator('#view h1').evaluate(el=>el===document.activeElement),true);
       const [child]=await Promise.all([ctx.waitForEvent('page'),panel.getByRole('link',{name:'查看官方反馈说明'}).press('Enter')]);
       await child.waitForURL(firstParty+'/help/#contact',{waitUntil:'domcontentloaded'});
       assert.match(await child.locator('#contact').innerText(),/官网反馈表单暂未开放/);
       assert.equal(await child.locator('#contact form,#contact a[href^="mailto:"]').count(),0);
+      const privacy=child.locator('#feedback-privacy-checklist');
+      assert.equal(await privacy.getByRole('heading',{name:'截图与反馈资料怎么准备'}).isVisible(),true);
+      assert.match(await privacy.innerText(),/遮住账号、设备编号和远程画面/);
+      assert.equal(await privacy.locator('form,input,textarea,a').count(),0);
       await child.close();
       await p.goBack();
       await row.waitFor();

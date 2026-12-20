@@ -1682,7 +1682,7 @@ Views.login = function (root, extra) {
     <button class="txtlink" data-act="go-status">查询密钥</button>
     <button class="txtlink" data-act="go-rebind">申诉换绑设备</button>
     <a class="txtlink auth-feedback" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer" aria-describedby="auth-feedback-note">查看官方反馈说明</a>
-    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。</p>
+    <p class="hint" id="auth-feedback-note">官网反馈表单暂未开放。说明在新标签页打开。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
     <div class="foot">勾选「记住此设备」后，登录状态将在本设备保留 30 天</div>
   </div></div>`;
   // #39：恢复两个勾选框的上次状态；存有账号时只回填账号，密码框永不回填（严-1）
@@ -7147,6 +7147,7 @@ Views.feedback = function (view) {
     <section class="card" id="qfFeedbackStatus" aria-labelledby="qfFeedbackStatusTitle">
       <h2 class="section-title" id="qfFeedbackStatusTitle">官网反馈表单暂未开放</h2>
       <p class="text-sub">本页不会提交问题、发送日志或进入受理队列。请勿在公开论坛发送账号、完整密钥或未脱敏的远程截图。</p>
+      <p class="text-sub">先在本机只记版本、时间和复现步骤。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。</p>
       <div class="actions">
         <a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#contact" target="_blank" rel="noopener noreferrer">查看官方反馈说明</a>
         <a class="btn sm ghost task-action--quiet" href="#profile">返回「我的」</a>
