@@ -12,8 +12,8 @@ const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript'
 test('Windows public help can reach each topic without traversing unrelated copy controls',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for (const width of [320,960])await t.test(width+'px',async()=>{
-    const p=await browser.newPage({viewport:{width,height:610},reducedMotion:'reduce'});
+  for (const [width,javaScriptEnabled] of [[320,true],[960,true],[320,false]])await t.test(width+'px JS '+javaScriptEnabled,async()=>{
+    const p=await browser.newPage({viewport:{width,height:610},reducedMotion:'reduce',javaScriptEnabled});
     p.setDefaultTimeout(2500);
     const external=[],errors=[];
     p.on('pageerror',e=>errors.push(e.message));
@@ -65,7 +65,29 @@ test('Windows public help can reach each topic without traversing unrelated copy
       }
       await p.keyboard.press('Tab');
       assert.ok(await topics.getByRole('link',{name:'反馈',exact:true}).evaluate(el=>el===document.activeElement));
-      assert.equal(await p.evaluate(()=>copyCalls),0);
+      const helpHeader=section.locator('summary');
+      // A keyboard user at the topic index need not tab through all topic bodies to close it.
+      const helpBack=topics.getByRole('link',{name:'返回帮助与反馈标题',exact:true});
+      assert.equal(await helpBack.count(),1);
+      assert.ok((await helpBack.boundingBox()).height>=44);
+      await helpBack.press('Enter');
+      assert.ok(await helpHeader.evaluate(el=>document.activeElement===el));
+      await p.keyboard.press('Enter');
+      assert.equal(await section.evaluate(el=>el.open),false);
+
+      const removal=p.locator('#windows-removal-help'), removalHeader=removal.locator('summary');
+      await removalHeader.press('Enter');
+      const removalBack=removal.getByRole('link',{name:'返回卸载指引标题',exact:true});
+      assert.equal(await removalBack.count(),1);
+      assert.ok((await removalBack.boundingBox()).height>=44);
+      await removal.locator('button[data-help-copy]').focus();
+      await p.keyboard.press('Tab');
+      assert.ok(await removalBack.evaluate(el=>document.activeElement===el));
+      await p.keyboard.press('Enter');
+      assert.ok(await removalHeader.evaluate(el=>document.activeElement===el));
+      await p.keyboard.press('Enter');
+      assert.equal(await removal.evaluate(el=>el.open),false);
+      assert.equal(await p.evaluate(()=>window.copyCalls??0),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.deepEqual(external,[]);
       assert.deepEqual(errors,[]);
