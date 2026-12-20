@@ -22,6 +22,21 @@ class LocalVersionCopy(unittest.TestCase):
         self.assertIn('Link(destination: removalGuide)', downstream)
         self.assertIn('showVersionDetails = false', downstream)
 
+    def test_version_and_release_have_independent_footer_close_actions(self):
+        details, release = PANEL.split("DisclosureGroup(isExpanded: $showVersionDetails)", 1)[1].split("if let releasePage = releaseURL", 1)
+        self.assertIn('Text("收起此处本机版本")', details)
+        self.assertIn('closeLocalVersionHelp(.version)', details)
+        self.assertIn('.accessibilityFocused($versionHelpHeadingFocus, equals: .version)', details)
+        self.assertIn('DisclosureGroup(isExpanded: $showReleaseAddresses)', release)
+        self.assertIn('Text("收起此处 Apple 指引地址")', release)
+        self.assertIn('closeLocalVersionHelp(.release)', release)
+        self.assertIn('.accessibilityFocused($versionHelpHeadingFocus, equals: .release)', release)
+        action = PANEL.split("private func closeLocalVersionHelp(", 1)[1].split("private func versionRow",1)[0]
+        self.assertIn('case .version: showVersionDetails = false', action)
+        self.assertIn('case .release: showReleaseAddresses = false', action)
+        self.assertIn('versionHelpHeadingFocus = target', action)
+        self.assertNotRegex(action, r'copyVersion|UIPasteboard|openURL|Bundle|model\.')
+
     def test_explicit_action_copies_the_same_displayed_fields(self):
         self.assertIn('let installedVersion = bundleValue("CFBundleShortVersionString")', PANEL)
         self.assertIn('let buildNumber = bundleValue("CFBundleVersion")', PANEL)

@@ -221,6 +221,9 @@ struct FeedbackLocalVersionNote: View {
 struct LocalClientVersionPanel: View {
     @State private var requestedVersionCopy = false
     @State private var showVersionDetails = false
+    @State private var showReleaseAddresses = false
+    private enum HelpHeading: Hashable { case version, release }
+    @AccessibilityFocusState private var versionHelpHeadingFocus: HelpHeading?
     private let releaseURL = URL(string: "https://qfremote.top/download/#apple")
     private let removalURL = URL(string: "https://qfremote.top/download/#before-uninstall-apple")
     private let updateURL = URL(string: "https://qfremote.top/download/#upgrade-apple")
@@ -265,6 +268,15 @@ struct LocalClientVersionPanel: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    Button {
+                        closeLocalVersionHelp(.version)
+                    } label: {
+                        Text("收起此处本机版本")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
@@ -273,6 +285,7 @@ struct LocalClientVersionPanel: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 44, alignment: .leading)
+                    .accessibilityFocused($versionHelpHeadingFocus, equals: .version)
             }
             .onChange(of: showVersionDetails) { expanded in
                 if !expanded { requestedVersionCopy = false }
@@ -314,7 +327,7 @@ struct LocalClientVersionPanel: View {
                 .accessibilityHint("只查看官网说明，不会卸载或清除本机数据。")
             }
             if let releasePage = releaseURL, let removalGuide = removalURL {
-                DisclosureGroup {
+                DisclosureGroup(isExpanded: $showReleaseAddresses) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("如果链接打不开，可长按复制下方地址，在浏览器中手动打开。")
                             .font(.footnote)
@@ -333,6 +346,15 @@ struct LocalClientVersionPanel: View {
                         Text(removalGuide.absoluteString)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            closeLocalVersionHelp(.release)
+                        } label: {
+                            Text("收起此处 Apple 指引地址")
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.bordered)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } label: {
@@ -340,12 +362,25 @@ struct LocalClientVersionPanel: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 44, alignment: .leading)
+                        .accessibilityFocused($versionHelpHeadingFocus, equals: .release)
                 }
             }
         }
         .onDisappear {
             showVersionDetails = false
+            showReleaseAddresses = false
             requestedVersionCopy = false
+            versionHelpHeadingFocus = nil
+        }
+    }
+
+    private func closeLocalVersionHelp(_ target: HelpHeading) {
+        switch target {
+        case .version: showVersionDetails = false
+        case .release: showReleaseAddresses = false
+        }
+        if UIAccessibility.isVoiceOverRunning {
+            versionHelpHeadingFocus = target
         }
     }
 
