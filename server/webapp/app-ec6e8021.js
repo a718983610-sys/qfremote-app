@@ -431,6 +431,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
   let expired = false, waitingForNetwork = false, offlineRestoreFocus = false;
   let disposed = false, active = null, cursor = null, devices = new Map(), buttons = [];
+  let backgroundDirectoryRetryFocus = false;
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
     !BanLock.active() && !QFHooks.isRestrictedEntry();
@@ -533,6 +534,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(recover){pending=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
       return;
     }
+    if(backgroundDirectoryRetryFocus){
+      backgroundDirectoryRetryFocus=false;
+      if(!waitingForNetwork && navigator.onLine !== false && !expired && alive() &&
+         !active && !refresh.disabled && document.activeElement === document.body) refresh.focus();
+    }
     if(!pending||resumeTimer!==null)return;
     message('正在恢复到刚才的设备…','Restoring the view on the same device…');
     const current=pending;
@@ -553,7 +559,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (event?.type === 'offline') {
       const focused = document.activeElement;
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
-      offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus) && focused === document.body) ||
+      offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
         focused === stopView || focused === refresh || focused === next ||
         focused === outageHelp || list.contains(focused);
     } else if (event?.type === 'pagehide') {
@@ -562,6 +568,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       cachedDirectoryRetryFocus = Boolean(event.persisted && interruptedPage && active.restoreFocus &&
         (focused === document.body || focused === next));
     }
+    backgroundDirectoryRetryFocus = false;
     stopRequest();
     clearRows();
     if (!alive()) return;
@@ -599,6 +606,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (document.visibilityState === 'visible' && !active) {
       void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
     } else if (!active) {
+      backgroundDirectoryRetryFocus = restoreFocus;
       message('网络已恢复。回到此页后可点“刷新目录”，不会自动连接。', 'Network restored. Return here and select Refresh directory. No connection will open automatically.');
     }
   }
