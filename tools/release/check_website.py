@@ -96,9 +96,9 @@ def check(root=ROOT):
                 or not re.fullmatch("[0-9a-f]{64}", sha) or card["copy"] != [sha]):
             raise ValueError(f"{platform}: release manifest, displayed fields, link or copy value differ")
     apple = cards["apple"]
-    # Keep the exact allowlist: the two existing help links aren't package metadata.
+    # Apple exposes only explicit preview and help sections, never a package.
     apple_help_links = {
-        "/changelog/", "/changelog/#v3-0-0", "#apple-install-guide",
+        "/changelog/#v3-0-0", "#apple-install-guide",
         "#apple", "/help/#apple-install-answer",
     }
     if (apple["copy"] or set(apple["links"]) != apple_help_links

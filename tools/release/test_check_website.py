@@ -25,7 +25,11 @@ class OfficialDownloadGate(unittest.TestCase):
             original = download.read_text()
             marker = 'id="apple-install-title">'
             self.assertEqual(original.count(marker), 1)
-            for unexpected in ('<span>16 MiB</span>', '<a href="#web-access">另一个入口</a>'):
+            for unexpected in (
+                '<span>16 MiB</span>',
+                '<a href="#web-access">另一个入口</a>',
+                '<a href="/changelog/">混入正式版本入口</a>',
+            ):
                 with self.subTest(unexpected=unexpected):
                     download.write_text(original.replace(marker, marker + unexpected))
                     with self.assertRaisesRegex(ValueError, "unverified Apple package metadata"):

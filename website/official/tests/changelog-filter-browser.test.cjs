@@ -232,3 +232,34 @@ for(const [route,term] of [['help','没有匹配的版本记录'],['3.0','3.0.0'
     assert.equal(await p.locator('#older-versions').getAttribute('open'),null);
   });
 }
+
+for(const enabled of [true,false])test('four platform paths distinguish published records, preview and no-install Web; JS='+enabled,async t=>{
+  const p=await open(t,{width:320,enabled});
+  const prefix='https://site.invalid';
+  for(const [id,name] of [['windows','Windows'],['android','Android']]){
+    await p.goto(prefix+'/download/#'+id);
+    await p.locator('#'+id).getByRole('link',{name:'查看 2.4.4 更新记录',exact:true}).press('Enter');
+    await p.waitForURL(prefix+'/changelog/#v2-4-4');
+    const record=p.locator('#v2-4-4');
+    assert.equal(await record.isVisible(),true);
+    assert.match(await record.innerText(),/历史发布记录，不代表设备、目录或远程会话当前已经恢复/);
+    const back=record.getByRole('link',{name:'返回 '+name+' 正式下载区',exact:true});
+    await back.press('Enter');
+    await p.waitForURL(prefix+'/download/#'+id);
+    assert.ok(await p.locator('#'+id).isVisible());
+  }
+  await p.goto(prefix+'/download/#apple');
+  await p.locator('#apple').getByRole('link',{name:'查看 Apple 发布预告（未发布）'}).press('Enter');
+  await p.waitForURL(prefix+'/changelog/#v3-0-0');
+  const aside=p.locator('#v3-0-0');
+  assert.match(await aside.innerText(),/尚未正式发布/);
+  await aside.getByRole('link',{name:'查看 Apple 安装与续签说明'}).press('Enter');
+  await p.waitForURL(prefix+'/download/#apple-install-guide');
+  assert.equal(await p.locator('#apple a[href*=".ipa"]').count(),0);
+  await p.goto(prefix+'/download/#web-access');
+  await p.getByRole('link',{name:'网页打不开或没更新？'}).press('Enter');
+  await p.waitForURL(prefix+'/download/#upgrade-web');
+  assert.match(await p.locator('#upgrade-web').innerText(),/无需安装或卸载/);
+  assert.equal(await p.locator('#upgrade-web a[href*="/dl/"]').count(),0);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
