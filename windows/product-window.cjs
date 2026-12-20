@@ -53,6 +53,19 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard,shell:des
       if(args.length || !active() || event.sender!==wc || event.senderFrame!==wc.mainFrame || !win.isFocused())return false;
       try{await desktopShell.openExternal('https://qfremote.top/#feedback');return true;}catch{return false;}
     });
+    if(source?.login) {
+      wc.ipc.handle('qfr-product-login',async(event,...args)=>{
+        if(!active()||!win.isFocused()||event.sender!==wc||event.senderFrame!==wc.mainFrame||args.length!==3)return false;
+        try{
+          const result=await source.login(...args);
+          if(!active()){source.logout();return false;}
+          return result;
+        }catch{return false;}
+      });
+      wc.ipc.handle('qfr-product-logout',(event)=>{
+        if(active()&&event.sender===wc&&event.senderFrame===wc.mainFrame)source.logout();
+      });
+    }
     const forbid = e=>e.preventDefault();
     wc.setWindowOpenHandler(()=>({action:'deny'}));
     for (const name of ['will-navigate','will-frame-navigate','will-redirect','will-attach-webview']) wc.on(name,forbid);
@@ -141,6 +154,7 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard,shell:des
 function start(electron,windowsAuthority,controlAuthority) {
   // Only the trusted app composition can install an already authenticated
   // provider. The product app opens unavailable when there is none.
+  if(windowsAuthority===undefined)return mount(electron,require('./product-login.cjs').createLogin(),controlAuthority);
   return mount(electron,createProductNativeClient(windowsAuthority),controlAuthority);
 }
 module.exports={start};

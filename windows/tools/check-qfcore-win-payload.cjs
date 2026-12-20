@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const engineFiles=Object.freeze([
   'build/icon.png','main.js','package.json','product-desktop.css','product-desktop.html','product-desktop.js',
-  'product-native-client.cjs','product-preload.js','product-readonly.cjs','product-touch5.cjs','product-window.cjs','shared.css'
+  'product-login.cjs','product-native-client.cjs','product-preload.js','product-readonly.cjs','product-touch5.cjs','product-window.cjs','shared.css'
 ].sort());
 function verify(stage,payload,asar){
   const resources=path.join(payload,'resources'), archive=path.join(resources,'app.asar');

@@ -5,6 +5,8 @@ const CAPABILITIES = Object.freeze(['qfr-product-list','qfr-product-next','qfr-p
 const valid = k=>typeof k==='string' && /^[a-f0-9]{32}$/.test(k);
 const refused = ()=>Promise.resolve({state:'unavailable'});
 contextBridge.exposeInMainWorld('qfrProduct',Object.freeze({
+  login:(action,account,password)=>ipcRenderer.invoke('qfr-product-login',action,account,password).catch(()=>false),
+  logout:()=>ipcRenderer.invoke('qfr-product-logout').catch(()=>{}),
   feedback:()=>ipcRenderer.invoke('qfr-product-feedback').catch(()=>false),
   list:()=>ipcRenderer.invoke('qfr-product-list'),
   next:()=>ipcRenderer.invoke('qfr-product-next'),

@@ -17,6 +17,24 @@
     <button type="button" id="feedback">顾客反馈</button>
   </header>
   <main>
+    <section id="welcome">
+      <div class="guide">
+        <span class="kicker">QFRemote &nbsp; / &nbsp; Windows</span>
+        <h1>连接自己的电脑</h1>
+        <p>使用同一账号查看已授权的设备。连接前，请先核对设备编号。</p>
+        <div class="tip"><strong>第一次使用？</strong><p>在需要查看的电脑上完成设备登记，并由机主确认查看权限。</p></div>
+        <p>忘记隐私锁密码时，请在被控电脑上用登录密码重设。忘记登录密码需申请人工审核。</p>
+      </div>
+      <div id="sign-in">
+        <h2 id="form-title">账号登录</h2>
+        <label>账号<input id="account" autocomplete="username" maxlength="64" placeholder="请输入账号"></label>
+        <label>登录密码<input type="password" id="password" autocomplete="current-password" maxlength="256" placeholder="请输入密码"></label>
+        <p id="auth-message" role="status"></p>
+        <button type="button" id="submit">登录</button>
+        <button type="button" id="switch">创建账号</button>
+      </div>
+    </section>
+    <div id="workspace" hidden>
     <div class="heading">
       <h1>我的设备</h1>
       <div class="actions">
@@ -38,7 +56,9 @@
     </section>
     <div class="foot">
       <span>只读查看不会向对方发送键盘或鼠标操作。</span>
+      <button type="button" id="logout">退出登录</button>
       <button id="next" type="button" hidden>下一页</button>
+    </div>
     </div>
     <p id="feedback-note" role="status"></p>
   </main>

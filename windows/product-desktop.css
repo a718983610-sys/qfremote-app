@@ -41,3 +41,28 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
   #panel[data-kind] .intro { padding:16px; }
   .state { margin-inline-end:0; }
 }
+body{line-height:22px;min-height:100dvh}
+header button,#switch,#logout{background:transparent;border-color:transparent}
+#panel,#sign-in{border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 36px #15243c0b}
+#welcome:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:clamp(36px,7vw,94px);align-items:center;min-height:calc(85dvh - 96px)}
+#sign-in{background:var(--bg0);padding:clamp(20px,3vw,36px);display:grid;gap:16px}
+#sign-in label{font-weight:500}
+#sign-in input{width:100%;min-height:46px;padding:8px 12px;display:block;font:inherit;margin-top:6px;border:1px solid var(--line-strong);border-radius:10px;color:var(--text-1);background:var(--bg1)}
+#sign-in h2,h1{font:600 26px/1.35 "Segoe UI Variable Display","Microsoft YaHei",sans-serif;margin:0}
+#submit{color:white;background:#205bbd;border:0}
+#submit:disabled{opacity:.65}
+#auth-message:empty{display:none}
+#auth-message,.guide p{color:var(--text-2)}
+.kicker{font:600 13px/22px "Segoe UI",sans-serif;color:var(--text-2);letter-spacing:.08em}
+.guide h1{margin:14px 0}
+.tip{margin:28px 0;padding:12px 18px;border-inline-start:3px solid #528de9}
+.tip p{margin-top:4px}
+@media(max-width:680px){
+ #welcome:not([hidden]){grid-template-columns:1fr;gap:20px}
+ .guide{order:2}
+ .guide h1,.kicker{display:none}
+ .tip{margin:16px 0}
+ header{gap:6px;padding:10px 14px}
+ .tag{display:none}
+ header button{margin-left:auto;padding-inline:6px}
+}

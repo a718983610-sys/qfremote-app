@@ -6,7 +6,7 @@ const path=require('node:path');
 
 const root=path.resolve(__dirname,'..');
 const runtime=Object.freeze([
-  'product-window.cjs','product-native-client.cjs','product-readonly.cjs','product-touch5.cjs',
+  'product-window.cjs','product-login.cjs','product-native-client.cjs','product-readonly.cjs','product-touch5.cjs',
   'product-desktop.html','product-desktop.js','product-desktop.css','product-preload.js','shared.css','build/icon.png',
 ]);
 const outArg=process.argv[2];
@@ -26,7 +26,7 @@ const bytes=runtime.map(file=>{
 fs.mkdirSync(out,{mode:0o755});
 fs.mkdirSync(path.join(out,'build'),{mode:0o755});
 for(const [file,data] of bytes)fs.writeFileSync(path.join(out,file),data,{flag:'wx'});
-fs.writeFileSync(path.join(out,'main.js'),"'use strict';\nrequire('./product-window.cjs').start(require('electron'), null);\n",{flag:'wx'});
+fs.writeFileSync(path.join(out,'main.js'),"'use strict';\nrequire('./product-window.cjs').start(require('electron'));\n",{flag:'wx'});
 fs.writeFileSync(path.join(out,'package.json'),JSON.stringify({
   name:pkg.name, productName:pkg.build.productName,version:pkg.version,main:'main.js',
   description:pkg.description,author:pkg.author,license:pkg.license

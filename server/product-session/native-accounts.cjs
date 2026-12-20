@@ -7,7 +7,7 @@ const random=()=>randomBytes(32).toString('hex');
 
 // Export only this public document to the independent HTTPS site. No client
 // supplied origin, session, device selection, ACL or signing keys are used.
-function pairing({origin,issuer,deployment,gateway,assetSha256,publicKey}){
+function pairing({origin,issuer,deployment,gateway,assetSha256,publicKey,peerSPKI}){
   [issuer,deployment,gateway].forEach(checkId);
   checkHash(assetSha256);
   requireTrue(publicKey.type==='public'&&publicKey.asymmetricKeyType==='ed25519');
@@ -15,6 +15,7 @@ function pairing({origin,issuer,deployment,gateway,assetSha256,publicKey}){
     gateway,authority:issuer,assetSha256});
   const pair={schema:'qfr.android-pair.v1',origin,gateway,authority:issuer,deployment,assetSha256,
     markerSha256:sha(marker),issuerKey:publicKey.export({format:'jwk'}).x};
+  if(peerSPKI!==undefined){checkHash(peerSPKI);pair.peerSPKI=peerSPKI;}
   return {marker,pair};
 }
 
@@ -53,7 +54,7 @@ function createNativeAccounts({native,gateway,assetSha256,signingKey,authenticat
     requireTrue(result?.ok===true);
     return result.value;
   }
-  async function issue(action,input,ip){
+  async function issue(action,input,ip,application){
     const {nonce,proofKey,proof,account,password}=fields(input,['nonce','proofKey','proof','account','password']);
     checkHash(nonce);
     requireTrue(typeof proofKey==='string'&&proofKey.length===122&&typeof proof==='string'&&proof.length<=96);
@@ -61,7 +62,7 @@ function createNativeAccounts({native,gateway,assetSha256,signingKey,authenticat
     const key=createPublicKey({key:spki,format:'der',type:'spki'});
     requireTrue(key.asymmetricKeyType==='ec'&&key.asymmetricKeyDetails.namedCurve==='prime256v1'&&
       key.export({format:'der',type:'spki'}).toString('base64url')===proofKey&&
-      verify('sha256',Buffer.from(['qfr.android-login/1',action,nonce,proofKey,''].join('\n')),key,Buffer.from(proof,'base64url')));
+      verify('sha256',Buffer.from(['qfr.'+application+'-login/1',action,nonce,proofKey,''].join('\n')),key,Buffer.from(proof,'base64url')));
     const identity=await authenticate({action,account,password,ip});
     const {principal,user,ledgerSubject,mappingRevision}=identity;
     checkHash(principal);checkId(ledgerSubject);checkId(user);
@@ -79,10 +80,10 @@ function createNativeAccounts({native,gateway,assetSha256,signingKey,authenticat
       const ids=apply('verified_login',{mapping_revision:mappingRevision||1,principal_sha256:principal,
         session_hash:h,http_expires_at_ms:exp,subject_sha256:sha(user)},'authenticator',signLogin);
       requireTrue(authority.publish(h)?.ok===true);
-      session.lease=Object.freeze({...ids,token_id,subject:user,audience:AUDIENCE,application:'android',
+      session.lease=Object.freeze({...ids,token_id,subject:user,audience:AUDIENCE,application,
         channel:'software',expires_at_ms:exp,proof_key_sha256:sha(spki)});
       const claims={...ids,schema:'qfr.native-session.v1',audience:AUDIENCE,issuer,deployment,origin,
-        channel:'software',purpose:'readonly',application:'android',token_id,session_hash:h,
+        channel:'software',purpose:'readonly',application,token_id,session_hash:h,
         issued_at_unix:issued,expires_at_unix:exp/1000,proof_key:proofKey};
       const payload=Buffer.from(canon(claims));
       const signature=sign(null,Buffer.concat([Buffer.from('qfr.native-session/1\n'),payload]),signingKey);
@@ -98,7 +99,8 @@ function createNativeAccounts({native,gateway,assetSha256,signingKey,authenticat
     if(!req.socket.encrypted||headers.host?.length!==1||headers.host[0]!==new URL(origin).host||
        headers.origin||headers.cookie||headers.forwarded||headers['x-forwarded-for'])return send(403,bad);
     if(req.method==='GET'&&req.url===BASE+'marker')return send(200,marker);
-    const action=req.url.slice(BASE.length);
+    const windows=req.url.startsWith(BASE+'windows/');
+    const action=req.url.slice(BASE.length+(windows?8:0));
     if(req.method!=='POST'||!['login','register'].includes(action)||headers['content-type']?.length!==1||
        !/^application\/json(?:;\s*charset=utf-8)?$/i.test(headers['content-type'][0])||
        headers['transfer-encoding']||headers['content-encoding']||headers['content-length']?.length!==1||
@@ -114,7 +116,7 @@ function createNativeAccounts({native,gateway,assetSha256,signingKey,authenticat
       const chunks=[];
       for await(const part of req)chunks.push(part);
       const input=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
-      return send(200,await issue(action,input,ip));
+      return send(200,await issue(action,input,ip,windows?"windows":"android"));
     }catch{return send(403,bad);}
     finally{pending--;}
   }

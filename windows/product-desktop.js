@@ -228,6 +228,41 @@
   next.addEventListener('click',()=>load(true));
   stop.addEventListener('click',disconnect);
   window.addEventListener('keydown',e=>{if (e.key==='Escape' && !stop.hidden) disconnect();});
+  const welcome=byId('welcome'),workspace=byId('workspace');
+  let register=false;
+  function signedIn(value){
+    if(!welcome)return;
+    welcome.hidden=value;workspace.hidden=!value;
+    byId('password').value='';
+  }
+  if(welcome){
+    const submit=byId('submit'),change=byId('switch'),message=byId('auth-message');
+    change.onclick=()=>{
+      register=!register;
+      byId('form-title').textContent=register?'创建账号':'账号登录';
+      submit.textContent=register?'注册并登录':'登录';
+      change.textContent=register?'已有账号，返回登录':'创建账号';
+      message.textContent=register?'账号使用 3–64 个英文字母、数字或 . _ -，密码至少 8 位。':'';
+      byId('password').autocomplete=register?'new-password':'current-password';
+    };
+    submit.onclick=async()=>{
+      if(!api?.login){message.textContent='请在 QFRemote 客户端登录。';return;}
+      if(!byId('account').value.trim() || !byId('password').value){message.textContent='请输入账号和密码。';return;}
+      change.disabled=submit.disabled=true;
+      message.textContent='正在核对账号与服务…';
+      const request=api.login(register?'register':'login',byId('account').value.trim(),byId('password').value);
+      byId('password').value='';
+      const ok=await request;
+      change.disabled=submit.disabled=false;
+      if(!ok){message.textContent='登录未获确认。请核对网络、账号和密码后重试。';return;}
+      if(register)change.click();
+      message.textContent='';
+      signedIn(true);load();
+    };
+    byId('password').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click();};
+    byId('logout').onclick=()=>{reset();signedIn(false);api?.logout?.();};
+    signedIn(false);
+  }
   if (!api) {blocked();return;}
   window.addEventListener('pagehide',()=>{reset();api.stop().catch(()=>{});});
   window.addEventListener('offline',()=>{blocked('offline');api.stop().catch(()=>{});});
@@ -237,9 +272,10 @@
     say('网络已恢复','请手动刷新设备。不会自动重新连接。');
   });
   api.onReset(reason=>{
+    if (reason==='unavailable'&&api.login){reset();signedIn(false);return;}
     if (reason==='resume') return view(null);
     if (reason==='hidden'||reason==='refresh') {reset();say('画面已清除','请刷新设备。');return;}
     blocked();
   });
-  load();
+  if(!welcome||!api.login){signedIn(true);load();}
 })();
