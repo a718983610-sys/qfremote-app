@@ -479,8 +479,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       }
     }
   }
-  function expireDirectory(zh,en){
+  function expireDirectory(zh,en,restoreRequestFocus=false){
     if (!alive()) return;
+    const focused = document.activeElement;
+    // A directory action may have blurred when it was disabled; never
+    // pull focus back from another part of the page or from an automatic check.
+    const ownedFocus = panel.contains(focused) ||
+      (restoreRequestFocus && focused === document.body);
     expired = true;
     stopRequest();
     clearRows();
@@ -492,7 +497,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     recheckLogin.style.display = '';
     message(zh,en);
     status.tabIndex = -1;
-    if (document.visibilityState === 'visible') status.focus({preventScroll:true});
+    if (ownedFocus && document.visibilityState === 'visible' &&
+        (document.activeElement === focused || document.activeElement === document.body)) {
+      status.focus({preventScroll:true});
+    }
   }
   function stopHiddenView(){
     if(document.visibilityState!=='visible'){
@@ -673,7 +681,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       return;
     }
     if (result.kind === 'unauthenticated') {
-      expireDirectory('登录状态已失效，请先重新检查登录。', 'Sign-in expired. Check sign-in before opening the directory.');
+      expireDirectory('登录状态已失效，请先重新检查登录。', 'Sign-in expired. Check sign-in before opening the directory.', op.restoreFocus);
       return;
     }
     if (result.kind === 'page') paintPage(result.page, op.selector);
