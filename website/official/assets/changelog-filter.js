@@ -63,18 +63,18 @@
     if (target === older || older.contains(target)) older.open = true;
   }
 
+  const modified = event => event.altKey || event.ctrlKey || event.shiftKey || event.metaKey;
   let composing = false;
   input.addEventListener('compositionstart', () => { composing = true; });
   input.addEventListener('compositionend', () => { composing = false; filter(); });
   input.addEventListener('input', event => { if (!composing && !event.isComposing) filter(); });
   input.addEventListener('keydown', event => {
-    if (event.defaultPrevented || composing || event.isComposing || event.keyCode === 229) return;
+    if (event.defaultPrevented || modified(event) || composing || event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape' && input.value) {
       event.preventDefault();
       event.stopPropagation();
       reset(true);
-    } else if (event.key === 'Enter' && !event.repeat && normalize(input.value) &&
-               !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
+    } else if (event.key === 'Enter' && !event.repeat && normalize(input.value)) {
       filter();
       const match = entries.find(entry => !entry.row.hidden);
       if (match?.older) older.open = true;
@@ -89,7 +89,7 @@
   });
   function returnFromSearch(event) {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || composing ||
-        event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || !filtering) return;
+        modified(event) || !filtering) return;
     event.preventDefault();
     event.stopPropagation();
     reset(true);
@@ -98,9 +98,10 @@
   actions?.addEventListener('keydown', returnFromSearch);
   clear.addEventListener('click', () => reset(true));
   document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || modified(event)) return;
     const link = event.target.closest('a[href^="#"]');
-    if (link) reveal(link.hash);
-  }, true);
+    if (link && (!link.target || link.target === '_self') && !link.hasAttribute('download')) reveal(link.hash);
+  });
   window.addEventListener('hashchange', () => reveal(location.hash));
   // History traversal can restore the field after this script has initialized.
   // Reconcile only a changed field: do not reset a cached page, move focus,

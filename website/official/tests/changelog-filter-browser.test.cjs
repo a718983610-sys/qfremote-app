@@ -208,6 +208,48 @@ test('Escape from a recovery link resets search, but Escape elsewhere keeps the 
   assert.equal(await input.inputValue(),'v2.4.4');
   assert.deepEqual(await versions(p),['v2.4.4']);
 });
+test('modified Escape leaves search and its keyboard position unchanged',async t=>{
+  const p=await open(t,{width:320});
+  const input=query(p);
+  await input.fill('v1.0.5');
+  for(const key of ['altKey','ctrlKey','metaKey','shiftKey']){
+    const accepted=await input.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+      key:'Escape',[key]:true,bubbles:true,cancelable:true,
+    })),key);
+    assert.equal(accepted,true,key+' Escape should not be handled by search');
+    assert.equal(await input.inputValue(),'v1.0.5');
+    assert.deepEqual(await versions(p),['v1.0.5']);
+    assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+  }
+  await input.press('Escape');
+  assert.equal(await input.inputValue(),'');
+});
+test('separate-tab and already-canceled anchor clicks preserve this changelog search',async t=>{
+  const p=await open(t,{width:320,hash:'#v2-4-4'});
+  const input=query(p), latest=p.getByRole('link',{name:'最新版本',exact:true});
+  await input.fill('v1.0.5');
+  await p.evaluate(()=>{
+    // Canceled at the target by another component.
+    document.querySelector('a[href="#v2-4-4"]').addEventListener('click',e=>{
+      if(e.detail===17)e.preventDefault();
+    });
+    // Keep test-only modified actions in this tab, after real handlers have run.
+    window.addEventListener('click',e=>{
+      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)e.preventDefault();
+    });
+  });
+  for(const opts of [{ctrlKey:true},{metaKey:true},{shiftKey:true},{altKey:true},{detail:17}]){
+    await latest.evaluate((el,opts)=>el.dispatchEvent(new MouseEvent('click',{
+      ...opts,bubbles:true,cancelable:true,
+    })),opts);
+    assert.equal(await input.inputValue(),'v1.0.5',JSON.stringify(opts));
+    assert.deepEqual(await versions(p),['v1.0.5']);
+    assert.equal(new URL(p.url()).hash,'#v2-4-4');
+  }
+  await latest.press('Enter');
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await p.locator('#v2-4-4').isVisible(),true);
+});
 for(const [route,term] of [['help','没有匹配的版本记录'],['3.0','3.0.0']]){
   test('Back from '+route+' keeps the changelog consistent with the restored search field',async t=>{
     const p=await open(t,{width:320});

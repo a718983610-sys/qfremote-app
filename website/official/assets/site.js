@@ -289,7 +289,12 @@ if(search){
     if(search.value)filterFaq();
   }
 }
-if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link&&link.hash===location.hash&&link.hash!=='#main'&&link.hash!=='#main-title')staticAnchor();});
+if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
+  if(e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  const link=e.target.closest('a[href^="#"]');
+  if(link&&(!link.target||link.target==='_self')&&!link.hasAttribute('download')&&
+      link.hash===location.hash&&link.hash!=='#main'&&link.hash!=='#main-title')staticAnchor();
+});
 })();
 (()=>{
   function panelRef(hash){
