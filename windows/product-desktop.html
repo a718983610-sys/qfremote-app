@@ -111,6 +111,7 @@
         <a href="#entitlement-help-note">权益与到期</a>
         <a href="#entitlement-order-note">已付款或权益未核对</a>
         <a href="#directory-recovery-note">设备目录</a>
+        <a href="#network-recovery-note">断网恢复</a>
         <a href="#account-closure-note">账户注销</a>
         <a href="#windows-help-title">返回帮助与反馈标题</a>
       </nav>
@@ -169,6 +170,14 @@
         <button type="button" data-help-copy>复制设备目录排查地址</button>
         <p id="directory-recovery-url-copy-status" role="status" data-help-copy-status></p>
         <a class="help-topics-return" href="#windows-help-topics" aria-label="返回帮助主题目录：设备目录">返回帮助主题目录</a>
+      </div>
+      <p id="network-recovery-note" tabindex="-1">本机重新联网不代表旧画面已恢复。下方官网说明区分登录、设备目录和授权，仅供查看，不会重新连接。</p>
+      <label for="network-recovery-url">官网断网恢复排查地址</label>
+      <div data-public-help-address>
+        <input id="network-recovery-url" readonly aria-describedby="network-recovery-note" value="https://qfremote.top/help/#network-recovery">
+        <button type="button" data-help-copy>复制断网恢复排查地址</button>
+        <p role="status" data-help-copy-status></p>
+        <a class="help-topics-return" href="#windows-help-topics" aria-label="返回帮助主题目录：断网恢复">返回帮助主题目录</a>
       </div>
       <p id="account-closure-note" tabindex="-1">本版本不能发起或撤回账户注销。可复制地址查看说明，不会启动冷静期。</p>
       <label for="account-closure-url">账户注销说明地址</label>

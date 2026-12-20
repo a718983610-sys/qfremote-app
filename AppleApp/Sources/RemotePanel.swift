@@ -611,6 +611,15 @@ extension EnvironmentValues {
                         .accessibilityHint("只打开官网说明，不会重新连接或提交反馈。")
                         manualHelpAddress(guide, copyTitle: "复制设备目录排查地址",
                                           disclosureTitle: "手动查看设备目录排查地址")
+                        if let networkGuide = URL(string: "https://qfremote.top/help/#network-recovery") {
+                            Link(destination: networkGuide) {
+                                directoryActionLabel("查看断网恢复排查")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityHint("只查看说明，不会重新连接或修改权限。")
+                            manualHelpAddress(networkGuide, copyTitle: "复制断网恢复排查地址",
+                                              disclosureTitle: "手动查看断网恢复排查地址")
+                        }
                     }
                     if !model.devices.isEmpty {
                         verifiedDeviceDirectory

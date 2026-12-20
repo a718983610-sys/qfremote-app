@@ -50,7 +50,7 @@ test('Web devices exposes the right manual official address without opening a po
       const panel=page.locator('#qfProductDirectory'),refresh=panel.locator('#qfProductRefresh');
       const outage=panel.locator('#qfProductOutageManualHelp'), setup=panel.locator('#qfProductSetupManualHelp');
       const choose=async (details,link,url)=>{
-        const field=details.getByRole('textbox');
+        const field=details.getByRole('textbox').first();
         const summary=details.locator('summary');
         await details.waitFor();
         assert.equal(await field.isVisible(),false);
@@ -77,6 +77,20 @@ test('Web devices exposes the right manual official address without opening a po
       await expectRetry();
       assert.equal(await setup.count(),0);
       await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
+      const triageName=lang==='en'?'What to check after reconnecting':'查看断网恢复排查';
+      const triage=outage.getByRole('link',{name:triageName,exact:true});
+      assert.equal(await triage.count(),1,'network triage needs its own help link');
+      const triageURL='https://qfremote.top/help/#network-recovery';
+      assert.equal(await triage.getAttribute('href'),triageURL);
+      assert.equal(await triage.getAttribute('target'),'_blank');
+      assert.match(await triage.getAttribute('rel'),/noreferrer/);
+      await page.keyboard.press('Tab');
+      assert.ok(await triage.evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Tab');
+      const triageAddress=outage.locator('#qfProductNetworkHelpAddress');
+      assert.deepEqual(await triageAddress.evaluate(el=>[
+        el===document.activeElement,el.readOnly,el.value.slice(el.selectionStart,el.selectionEnd)
+      ]),[true,true,triageURL]);
       await page.evaluate(()=>window.reviewNetwork(false));
       assert.equal(await outage.isVisible(),false);
       assert.equal(await refresh.getAttribute('aria-describedby'),null);
@@ -84,7 +98,7 @@ test('Web devices exposes the right manual official address without opening a po
       await page.evaluate(()=>window.reviewNetwork(true));
       await help.waitFor();
       await page.waitForFunction(()=>document.activeElement===document.querySelector("#qfProductRefresh"));
-      assert.equal(await outage.locator('input').isVisible(),false);
+      assert.equal(await outage.locator('input').first().isVisible(),false);
       await expectRetry();
       // Losing and regaining connectivity in one event turn still returns to Retry.
       await choose(outage,help,'https://qfremote.top/help/#directory-recovery');

@@ -438,6 +438,21 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     return details;
   }
   const outageAddress = manualOfficialAddress('qfProductOutageManualHelp', outageHelp);
+  const networkHelp = node('a', 'btn sm ghost task-action--outline',
+    words('查看断网恢复排查', 'What to check after reconnecting'));
+  networkHelp.href = 'https://qfremote.top/help/#network-recovery';
+  networkHelp.target = '_blank';
+  networkHelp.rel = 'noopener noreferrer';
+  const networkLabel = node('label', '', words('断网恢复排查地址', 'Network recovery guide address'));
+  const networkAddress = node('input');
+  networkAddress.id = 'qfProductNetworkHelpAddress';
+  networkAddress.type = 'text';
+  networkAddress.readOnly = true;
+  networkAddress.value = networkHelp.href;
+  networkLabel.htmlFor = networkAddress.id;
+  networkAddress.addEventListener('focus', () => networkAddress.select());
+  // Keep the new controls inside the existing help disclosure and its focus handoff.
+  outageAddress.append(networkHelp, networkLabel, networkAddress);
   function showOutageHelp(show) {
     outageHelp.hidden = outageAddress.hidden = !show;
     outageHelp.style.display = show ? '' : 'none';

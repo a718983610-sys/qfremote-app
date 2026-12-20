@@ -42,6 +42,7 @@ test('Windows public help can reach each topic without traversing unrelated copy
         ['权益与到期','entitlement-help','https://qfremote.top/help/#expiry-next-steps'],
         ['已付款或权益未核对','entitlement-order','https://qfremote.top/help/#entitlement-unconfirmed'],
         ['设备目录','directory-recovery','https://qfremote.top/help/#directory-recovery'],
+        ['断网恢复','network-recovery','https://qfremote.top/help/#network-recovery'],
         ['账户注销','account-closure','https://qfremote.top/help/#account-closure'],
       ];
       for(const [name,id,url] of checks){

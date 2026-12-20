@@ -592,6 +592,7 @@ final class ProductDirectoryHelp extends StatelessWidget {
   const ProductDirectoryHelp({super.key});
 
   static const _address = 'https://qfremote.top/help/#directory-recovery';
+  static const _networkGuide = 'https://qfremote.top/help/#network-recovery';
 
   @override
   Widget build(BuildContext context) {
@@ -607,6 +608,12 @@ final class ProductDirectoryHelp extends StatelessWidget {
         const SizedBox(height: 4),
         SelectableText(
           _address,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        const Text('断网恢复排查：区分登录、设备目录与旧会话。可手动复制下方说明地址。'),
+        SelectableText(
+          _networkGuide,
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

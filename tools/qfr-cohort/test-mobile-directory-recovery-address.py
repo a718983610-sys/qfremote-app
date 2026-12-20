@@ -19,6 +19,20 @@ class PublicDirectoryRecovery(unittest.TestCase):
         self.assertNotRegex(widget, r'MethodChannel|Navigator|launchUrl|Clipboard\.setData')
         self.assertIn('if (widget.product) const ProductDirectoryHelp(),', UNAVAILABLE)
 
+    def test_android_and_apple_also_offer_network_triage_without_retrying(self):
+        url = 'https://qfremote.top/help/#network-recovery'
+        widget = UNAVAILABLE.split('final class ProductDirectoryHelp', 1)[1]
+        self.assertIn(url, widget)
+        self.assertRegex(widget, r'SelectableText\(\s*_networkGuide')
+        self.assertNotRegex(widget, r'Clipboard|MethodChannel|Navigator|launchUrl')
+        branch = SWIFT.split('let guide = model.directoryFeedback.directoryFailureGuideURL', 1)[1]
+        branch = branch.split('if !model.devices.isEmpty', 1)[0]
+        self.assertIn(url, branch)
+        self.assertIn('Link(destination: networkGuide)', branch)
+        self.assertIn('manualHelpAddress(networkGuide', branch)
+        self.assertNotRegex(branch, r'model\.refreshDevices\(|model\.pick\(')
+        self.assertIn('id="network-recovery"', (ROOT/'website/official/help/index.html').read_text())
+
     def test_android_only_shows_native_guide_for_a_directory_problem(self):
         self.assertIn('_firstDirectoryUnconfirmed = checkingFirstDirectory;', DART)
         self.assertIn('_auth = true;\n    _firstDirectoryUnconfirmed = false;', DART)
