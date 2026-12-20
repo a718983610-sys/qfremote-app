@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import SafariServices
 import AppleClientServices
@@ -92,6 +93,40 @@ private struct OfficialSafari: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
+struct LocalClientVersionPanel: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("本机应用版本")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("安装版本：\(bundleValue("CFBundleShortVersionString"))")
+            Text("构建号：\(bundleValue("CFBundleVersion"))")
+            Text("以上信息来自本机 App，不判断本机是否需要更新。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let releasePage = URL(string: "https://qfremote.top/download/#apple") {
+                Link(destination: releasePage) {
+                    Text("查看 Apple 端官网发布说明")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func bundleValue(_ key: String) -> String {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+              value.range(of: #"\A[0-9]+(?:\.[0-9]+){0,2}\z"#, options: .regularExpression) != nil else {
+            return "未读取"
+        }
+        return value
+    }
 }
 
 struct DeviceEntitlementPanel: View {

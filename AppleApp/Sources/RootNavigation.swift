@@ -105,6 +105,7 @@ struct SectionScreen: View {
                 if section == .assistant { AssistantDemoPanel() }
                 if section == .membership || section == .settings { LifecyclePanel() }
                 if section == .settings { AppearancePanel(isPro: account.account?.effectiveTier(at: Date()) == .pro) }
+                if section == .settings { LocalClientVersionPanel() }
                 if section == .membership { ActivityMembershipPanel() }
                 if section == .membership { MembershipComparisonPanel() }
                 if section == .remote { RemotePanel(assembly: dependencies) }
