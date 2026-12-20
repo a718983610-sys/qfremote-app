@@ -1,0 +1,43 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'), origin='https://eligibility-guide.invalid';
+const scheme={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
+test('ordinary Web visitors are not directed to buy again when eligibility is unconfirmed',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [code, title, width] of [['PENDING','网页版资格待确认',390],['G2','试用已到期',1280],['G5','密钥已过期',390]])await t.test(code,async()=>{
+    const p=await browser.newPage({viewport:{width,height:720}});
+    const writes=[],external=[];
+    await p.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin){external.push(u.href);return route.abort();}
+      if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
+      if(u.pathname==='/license/api/me')return route.fulfill({json:code==='PENDING'?
+        {ok:true,username:'fixture',hasKey:true}:
+        {ok:true,username:'fixture',hasKey:true,webEnabled:false,decision:{allow:false,code}}});
+      const f=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
+      if(!f.startsWith(root+path.sep))return route.abort();
+      try{return await route.fulfill({body:await fs.readFile(f),contentType:scheme[path.extname(f)]});}
+      catch{return route.fulfill({status:404,body:''});}
+    });
+    try{
+      await p.goto(origin+'/');
+      await p.getByRole('heading',{name:title,exact:true}).waitFor();
+      const guide=p.getByRole('link',{name:'查看权益与到期说明',exact:true});
+      assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/help/#expiry-next-steps');
+      assert.equal(await guide.getAttribute('target'),'_blank');
+      if(code==='PENDING'){
+        assert.equal(await p.locator('#gt-buy,#gt-key').count(),0);
+        assert.match(await p.locator('#gt-info').innerText(),/不代表已过期.*不要重复付款/);
+      }else{
+        assert.equal(await p.locator('#gt-buy').isVisible(),true);
+      }
+      assert.deepEqual(writes,[]);
+      assert.deepEqual(external,[]);
+    }finally{await p.close();}
+  });
+});

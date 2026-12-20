@@ -233,7 +233,11 @@ struct LifecyclePanel: View {
                 Text("签名到期：\(expiry.formatted())")
             } else { Text("签名状态：未核验") }
         } else {
-            Text("会员：未核验；签名：未核验。两套有效期独立。")
+            Text("会员：未核验；签名：未核验。两套有效期独立。未核对不代表已过期。")
+        }
+        if let guide = URL(string: "https://qfremote.top/help/#expiry-next-steps") {
+            Link("查看权益与到期说明", destination: guide)
+                .accessibilityHint("只打开官方说明，不会购买或续费。")
         }
     }
 }

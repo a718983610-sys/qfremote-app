@@ -152,6 +152,7 @@ test('actual official tab groups',async t=>{
         assert.equal(await link.getAttribute('href'),'/pricing/'+hash);
       }
       assert.match(await faq.innerText(),/用原账号在客户端或控制台登录页选择「查询密钥」/);
+      assert.match(await faq.innerText(),/未核对不等于已过期.*不要重复付款/s);
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
       if(js&&process.env.QF_EXPIRY_SHOT)await faq.screenshot({path:process.env.QF_EXPIRY_SHOT});
       for(const [label,hash] of targets){

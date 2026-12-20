@@ -74,6 +74,10 @@ test('an installed Windows client offers keyboard-accessible help when directory
           await input.focus();
           assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await input.inputValue());
           assert.equal(await support.locator('form,a[href^="mailto:"]').count(),0);
+          const entitlement=support.getByRole('textbox',{name:'官方权益与到期说明地址'});
+          assert.equal(await entitlement.inputValue({timeout:1200}),'https://qfremote.top/help/#expiry-next-steps');
+          assert.equal(await entitlement.evaluate(el=>el.readOnly),true);
+          assert.match(await support.innerText(),/不代表.*已过期/);
         }else{
           await status.getByText('暂时无法核验账号与设备',{exact:true}).waitFor();
           assert.equal(await p.locator('#first-device-help').isVisible(),false,'unconfirmed is not an empty account');

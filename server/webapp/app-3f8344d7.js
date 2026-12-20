@@ -2070,7 +2070,7 @@ function gateDescription(code, me) {
     NO_KEY: { t: '尚未取得激活资格', b: '请先购买密钥取得激活资格，或联系智能客服咨询。' },
     G5: { t: '密钥已过期', b: '您的密钥' + expiry('keyExpiresMs') + '您仍可登录本页，仅可续费密钥或联系智能客服。' },
     SIGNED_OUT: { t: '本设备已退出登录', b: '请重新登录，按账号状态继续处理。' },
-    PENDING: { t: '网页版资格待确认', b: '暂时无法确认账号的网页版资格。请重新检查或联系智能客服。' }
+    PENDING: { t: '网页版资格待确认', b: '暂时无法确认账号的网页版资格，不代表已过期。先重新检查或联系智能客服；已有订单不要重复付款。' }
   }[code];
 }
 Views.gate = function (root, extra) {
@@ -2083,6 +2083,7 @@ Views.gate = function (root, extra) {
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1 data-restricted="${code}" data-restricted-generation="${Number(S.sessGen) || 0}">${esc(conf.t)}</h1><p class="psub">${esc(S.displayName || S.user || '')}</p>
     <div class="note blue" role="status" id="gt-info">${esc(conf.b)}</div>
+    <p><a class="txtlink" href="https://qfremote.top/help/#expiry-next-steps" target="_blank" rel="noopener noreferrer">查看权益与到期说明</a></p>
     ${code === 'G4' ? '<p class="mt-10"><a class="btn block ghost task-action--outline" href="https://qfremote.top/" target="_blank" rel="noopener noreferrer">打开官网查看客户端下载</a></p>' : ''}
     ${canActivate ? `<div class="field"><label for="gt-key">输入激活密钥</label><input id="gt-key" placeholder="粘贴完整密钥串" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <button type="button" class="btn block" id="gt-claim">激活并检查资格</button>` : ''}
@@ -2258,7 +2259,7 @@ Views.home = async function (view, param, seq) {
   } else if (!licKnown) {
     licBox.innerHTML = `<div class="note blue"><b>权益状态确认中</b>　正在向服务器确认您的套餐与激活状态，确认完成前不显示确定结论。<span class="note-ops"><button class="btn sm ghost" id="homeRetry">重新确认</button></span></div>`;
   } else {
-    licBox.innerHTML = `<div class="note warn"><b>尚未激活</b>　输入密钥激活后即可使用全部功能；没有密钥可以购买，或用积分兑换。<span class="note-ops"><button class="btn sm" data-go="profile">输入密钥激活</button><button class="btn sm ghost" data-go="purchase">购买密钥</button></span></div>`;
+    licBox.innerHTML = `<div class="note warn"><b>尚未激活</b>　可输入已有密钥并重新核对。激活不代表全部功能都已开放；请以核对后的账号和设备权限为准。<span class="note-ops"><button class="btn sm" data-go="profile">输入密钥激活</button><button class="btn sm ghost" data-go="purchase">购买密钥</button></span></div>`;
   }
   // 账户安全
   // 预取：首页即预热 name→id 映射，避免用户点设备时才冷启（手机每次开页都是冷页）

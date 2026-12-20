@@ -21,6 +21,8 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
   static const _officialHelpAddress = "https://qfremote.top/help/#contact";
   static const _officialAccountRecoveryAddress =
       "https://qfremote.top/help/#account-recovery";
+  static const _officialEntitlementHelpAddress =
+      "https://qfremote.top/help/#expiry-next-steps";
   static const _officialAndroidReleaseAddress =
       'https://qfremote.top/download/#android';
 
@@ -246,6 +248,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       children: const [
                         Text('可长按复制地址，在浏览器查看。这里不会重置密码或提交申诉。'),
                         SelectableText(_officialAccountRecoveryAddress),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('权益与到期说明'),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text('连接尚未核对不代表会员已过期。可长按复制地址，在浏览器查看；此处不会购买或续费。'),
+                        SelectableText(_officialEntitlementHelpAddress),
                       ],
                     ),
                     SizedBox(
