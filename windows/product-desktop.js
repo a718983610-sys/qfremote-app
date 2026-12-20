@@ -191,7 +191,7 @@
   }
   async function load(more=false) {
     if (navigator.onLine===false) return blocked('offline');
-    if (more && (next.disabled || next.hidden)) return;
+    if (more && (next.disabled || next.hidden || typeof api.next!=='function')) return;
     const trigger = more ? next : refresh;
     const restoreDirectoryFocus = document.activeElement === trigger;
     const focusResult = target => {
@@ -227,10 +227,20 @@
         return;
       }
       if (p.state!=='directory') return directoryFailed();
-      refresh.disabled=next.disabled=false;next.hidden=!p.more;
+      const paginationUnavailable=Boolean(p.more) && typeof api.next!=='function';
+      const partialNotice='当前版本无法加载更多设备。可刷新当前页，或查看官方版本说明。';
+      refresh.disabled=false;
+      next.hidden=!p.more || paginationUnavailable;
+      next.disabled=paginationUnavailable;
       if (more) refresh.textContent='返回第一页';
       if (!p.devices.length) {
         list.replaceChildren();
+        if (p.more) {
+          say('此页暂无可查看的设备',paginationUnavailable?partialNotice:'还有下一页，可以继续核对。');
+          refresh.setAttribute('aria-describedby','detail');
+          focusResult(paginationUnavailable?refresh:next);
+          return;
+        }
         if (more) {
           say('已到设备列表末尾','没有更多设备。点“返回第一页”可重新核对目录。');
           refresh.setAttribute('aria-describedby','detail');
@@ -244,7 +254,9 @@
       }
       const names=p.devices.map(d=>d.name.trim().normalize('NFKC').toLowerCase());
       const duplicate=new Set(names).size<names.length;
-      say('已获授权的设备',duplicate?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。','list');
+      const instruction=duplicate?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。';
+      say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
+      if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');
       list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent)));
       focusResult(more ? status : refresh);
     } catch (_) { if (epoch===ticket) directoryFailed(); }

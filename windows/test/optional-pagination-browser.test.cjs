@@ -1,0 +1,75 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+
+const root=path.resolve(process.env.QF_WINDOWS_ROOT||path.join(__dirname,'..'));
+const origin='https://ordinary-directory.invalid';
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+test('a directory does not misrepresent what an older preload can show',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const mode of ['first-page-without-next','empty-page-without-next','last-page-without-next','next-supported'])
+    await t.test(mode,async()=>{
+      const page=await browser.newPage({viewport:{width:420,height:480}});
+      page.setDefaultTimeout(2100);
+      const errors=[],external=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.addInitScript(mode=>{
+        const seen=window.calls={list:0,page:0,view:0};
+        const a={name:'已核对电脑',id:'DEMO-A',slot:'A',available:true,online:true,busy:false,platform:'Windows'};
+        const b={...a,name:'第二台电脑',id:'DEMO-B',slot:'B'};
+        window.qfrProduct={
+          list:async()=>{
+            seen.list++;
+            return {state:'directory',more:mode!=='last-page-without-next',devices:mode==='empty-page-without-next'?[]:[a]};
+          },
+          onReset:()=>{},
+          stop:async()=>({state:'stopped'}),
+          view:async()=>{seen.view++;return {state:'unavailable'};},
+        };
+        if(mode==='next-supported')window.qfrProduct.next=async()=>{
+          seen.page++;
+          return {state:'directory',more:false,devices:[b]};
+        };
+      },mode);
+      await page.route('**/*',async route=>{
+        const req=route.request(),u=new URL(req.url());
+        if(u.origin!==origin||req.method()!=='GET'){external.push(u.pathname);return route.abort();}
+        const filename=path.resolve(root,'.'+u.pathname);
+        if(!filename.startsWith(root+path.sep))return route.abort();
+        try{return await route.fulfill({body:await fs.readFile(filename),contentType:types[path.extname(filename)]});}
+        catch{return route.fulfill({status:404,body:''});}
+      });
+      try{
+        await page.goto(origin+'/product-desktop.html');
+        const status=page.locator('#status'), detail=page.locator('#detail'), next=page.locator('#next'), refresh=page.locator('#refresh');
+        await page.waitForFunction(()=>!document.getElementById('refresh').disabled);
+        if(mode==='next-supported'){
+          assert.equal(await next.isVisible(),true);
+          await next.press('Enter');
+          await page.getByText('第二台电脑',{exact:true}).waitFor();
+          assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,page:1,view:0});
+        }else{
+          assert.equal(await next.isVisible(),false,'showing an unavailable next-page action is misleading');
+          if(mode==='empty-page-without-next'){
+            assert.match(await status.innerText(),/此页暂无可查看的设备/);
+            assert.doesNotMatch(await detail.innerText(),/如已在电脑端登记/);
+          }else{
+            const row=page.getByRole('button',{name:/只读查看 已核对电脑/});
+            assert.equal(await row.isEnabled(),true);
+          }
+          const hint=/当前版本无法加载更多设备/;
+          if(mode==='last-page-without-next')assert.doesNotMatch(await detail.innerText(),hint);
+          else assert.match(await detail.innerText(),hint);
+          await refresh.press('Enter');
+          assert.deepEqual(await page.evaluate(()=>window.calls),{list:2,page:0,view:0});
+        }
+        assert.equal(await page.locator('canvas').isVisible(),false);
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(external,[]);
+      }finally{await page.close();}
+    });
+});
