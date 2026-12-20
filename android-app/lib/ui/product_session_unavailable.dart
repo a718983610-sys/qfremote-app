@@ -173,6 +173,13 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     }
   }
 
+  void _focusInstalledVersion() {
+    final target = _installedVersionFocus.context;
+    if (target == null) return;
+    unawaited(Scrollable.ensureVisible(target, alignment: 0.15));
+    _installedVersionFocus.requestFocus();
+  }
+
   Future<void> _readInstalledVersion() async {
     if (!widget.product || _readingInstalledVersion) return;
     setState(() {
@@ -547,7 +554,15 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
             ..._publicCopyReceipt(_officialAndroidReleaseAddress),
             const SizedBox(height: 12),
             const Text('Android 更新失败排查'),
-            const Text('更新失败先保留本机数据。此地址只提供官网说明，不会安装或下载。'),
+            const Text('更新失败先保留本机数据，记录实际安装版本，查不到就记“未读取”。此地址只提供官网说明，不会安装或下载。'),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: _focusInstalledVersion,
+              child: const Text('跳到本机版本按钮'),
+            ),
             SelectableText(
               _officialAndroidUpdateAddress,
               style: theme.textTheme.bodySmall,

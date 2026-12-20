@@ -77,16 +77,18 @@
       <p id="installed-version-copy-note">只含本机安装版本，不含账号、设备编号或日志。</p>
       <button id="installed-version-close" type="button">收起本机版本</button>
       <a class="help-topics-return" href="#official-feedback-note">返回反馈准备说明</a>
+      <a class="help-topics-return" href="#windows-update-title">返回 Windows 更新失败排查</a>
     </div>
     <details class="directory-help installed-version-copy" id="windows-update-help">
       <summary id="windows-update-title">Windows 更新失败排查</summary>
-      <p id="windows-update-note">先保留本机数据，不要先卸载。这里只提供官网排查地址，不会下载或安装。</p>
+      <p id="windows-update-note">先保留本机数据，不要先卸载。记录本机版本，查不到就记「未读取」。浏览排查说明不会下载或安装。</p>
       <label for="windows-update-url">Windows 官网更新排查地址</label>
       <div data-public-help-address>
         <input id="windows-update-url" readonly aria-describedby="windows-update-note" value="https://qfremote.top/download/#upgrade-windows">
         <button type="button" data-help-copy>复制 Windows 更新排查地址</button>
         <p role="status" data-help-copy-status></p>
         <a class="help-topics-return" href="#windows-update-title">返回更新排查标题</a>
+        <a class="help-topics-return" href="#installed-version-check">跳到本机版本按钮</a>
       </div>
     </details>
     <details class="directory-help installed-version-copy" id="windows-removal-help">

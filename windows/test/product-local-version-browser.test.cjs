@@ -94,6 +94,17 @@ test('Windows reads the local app version only on request, independently of the 
       }
       await guide.locator('summary').press('Enter');
       if(mode==='valid'){
+        const update=p.locator('#windows-update-help');
+        const updateTitle=update.locator('summary');
+        await updateTitle.press('Enter');
+        const updateJump=update.getByRole('link',{name:'跳到本机版本按钮',exact:true});
+        assert.equal(await updateJump.count(),1,'update help must lead to the installed version button');
+        const updateStart=await p.evaluate(()=>JSON.stringify(calls));
+        await updateJump.press('Enter');
+        await p.waitForURL(u=>u.hash==='#installed-version-check');
+        assert.ok(await button.evaluate(el=>document.activeElement===el));
+        assert.equal(await p.evaluate(()=>JSON.stringify(calls)),updateStart);
+        await updateTitle.press('Enter');
         const feedback=p.locator('#official-feedback');
         await feedback.locator('summary').press('Enter');
         const jump=feedback.getByRole('link',{name:'跳到本机版本按钮',exact:true});
@@ -127,6 +138,15 @@ test('Windows reads the local app version only on request, independently of the 
         assert.ok(await selected.evaluate(el=>document.activeElement===el&&el.readOnly));
         assert.equal(await selected.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),
           'QFRemote Windows 本机安装版本：'+renderedVersion);
+        if(mode==='valid'){
+          const backToUpdate=p.locator('#installed-version-copy').getByRole('link',{name:'返回 Windows 更新失败排查',exact:true});
+          const before=await p.evaluate(()=>JSON.stringify(calls));
+          await backToUpdate.press('Enter');
+          await p.waitForURL(u=>u.hash==='#windows-update-title');
+          assert.equal(await p.evaluate(()=>document.activeElement.id),'windows-update-title');
+          assert.equal(await p.evaluate(()=>JSON.stringify(calls)),before);
+          await selected.focus();
+        }
         const label=p.getByText('只含本机安装版本，不含账号、设备编号或日志。',{exact:true});
         assert.equal(await label.isVisible(),true);
         if(['valid','copy-rejected','copy-late-reread','copy-late-close'].includes(mode)){

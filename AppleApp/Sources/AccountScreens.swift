@@ -274,6 +274,10 @@ struct LocalClientVersionPanel: View {
                 .buttonStyle(.bordered)
             }
             if let updateGuide = updateURL {
+                Text("更新或续签排查前，先点上方“查看本机安装版本”，记下版本和构建号。查不到就记“未读取”，不要用官网发布记录代替。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Link(destination: updateGuide) {
                     Text("查看 Apple 更新与续签排查")
                         .multilineTextAlignment(.leading)

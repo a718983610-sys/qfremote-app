@@ -15,6 +15,13 @@ class MobileRemovalGuide(unittest.TestCase):
         self.assertIn('不会卸载或清除数据', guide)
         self.assertIn("_publicCopyAction(_officialAndroidRemovalAddress, '复制 Android 卸载前指引地址')", guide)
         self.assertNotRegex(guide, r'Navigator|MethodChannel|launchUrl')
+        self.assertIn('onPressed: _focusInstalledVersion', guide)
+        self.assertIn('跳到本机版本按钮', guide)
+        focus = source.split('void _focusInstalledVersion()', 1)[1].split('Future<void> _readInstalledVersion', 1)[0]
+        self.assertIn('_installedVersionFocus.requestFocus()', focus)
+        self.assertIn('Scrollable.ensureVisible(target', focus)
+        self.assertNotRegex(focus, r'_readInstalledVersion\(|MethodChannel|Clipboard|launchUrl')
+
 
     def test_apple_version_card_has_a_separate_public_guide(self):
         source = (ROOT/'AppleApp/Sources/AccountScreens.swift').read_text()
@@ -24,6 +31,11 @@ class MobileRemovalGuide(unittest.TestCase):
         self.assertEqual(panel.count('https://qfremote.top/download/#upgrade-apple'), 1)
         self.assertIn('Link(destination: updateGuide)', panel)
         self.assertIn('不会安装、续签或更新', panel)
+        update = panel.split('if let updateGuide = updateURL', 1)[1].split('if let removalGuide', 1)[0]
+        self.assertIn('先点上方“查看本机安装版本”', update)
+        self.assertIn('查不到就记“未读取”', update)
+        self.assertNotRegex(update, r'Button\s*\{|UIPasteboard|URLSession')
+
         guide = panel.split('if let removalGuide', 1)[1].split('DisclosureGroup', 1)[0]
         self.assertIn('Link(destination: removalGuide)', guide)
         self.assertIn('不会卸载或清除本机数据', guide)
