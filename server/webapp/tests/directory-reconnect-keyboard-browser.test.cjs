@@ -4,14 +4,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const origin='https://directory-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
 test('keyboard recovery after disconnect remains in the directory only when it owned focus',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [scenario,width] of [['row',390],['pending',1280],['moved',390],['other',1280]])
+  for(const [scenario,width] of [['row',390],['pending',1280],['moved',390],['other',1280],['guide-reading',320],['guide-closed',390]])
     await t.test(scenario+' '+width+'px',async()=>{
       const p=await browser.newPage({viewport:{width,height:820}});
       p.setDefaultTimeout(4500);
@@ -54,9 +54,13 @@ test('keyboard recovery after disconnect remains in the directory only when it o
       const row=p.locator('[data-qf-product-row]');
       const refresh=p.locator('#qfProductRefresh'),next=p.locator('#qfProductNext');
       const independent=p.locator('#acctChip');
+      const offline=p.locator('#qfProductOfflineManualHelp'), shortcut=offline.locator('summary');
+      const offlineURL=p.getByRole('textbox',{name:'官网断网恢复排查地址',exact:true});
+      const checksGuide=scenario.startsWith('guide-');
       try{
         await p.goto(origin+'/index.html#devices');
         await row.first().waitFor();
+        assert.equal(await offline.isVisible(),false,'online readers should not start on the offline guide');
         await (scenario==='pending'?next:scenario==='other'?independent:row.first().locator('button:enabled').last()).focus();
         if(scenario==='pending'){
           await p.keyboard.press('Enter');
@@ -67,10 +71,27 @@ test('keyboard recovery after disconnect remains in the directory only when it o
         await p.getByText(/画面和旧目录已清除/).waitFor();
         assert.equal(await row.count(),0);
         if(scenario==='moved')await independent.focus();
+        if(checksGuide){
+          assert.equal(await offline.isVisible(),true,'an offline user needs a local manual-address path');
+          assert.ok((await shortcut.boundingBox()).height>=44);
+          await shortcut.focus();
+          if(scenario==='guide-reading'){
+            await p.keyboard.press('Enter');
+            await p.keyboard.press('Tab');
+            const expectedURL='https://qfremote.top/help/#network-recovery';
+            assert.equal(await offlineURL.inputValue(),expectedURL);
+            assert.deepEqual(await offlineURL.evaluate(el=>[document.activeElement===el,el.readOnly,
+              el.value.slice(el.selectionStart,el.selectionEnd)]),[true,true,expectedURL]);
+            assert.equal(await offline.locator('a,button').count(),0,'offline help must not attempt to open a site or send anything');
+            if(process.env.QF_WEB_OFFLINE_SHOT)await p.screenshot({path:process.env.QF_WEB_OFFLINE_SHOT});
+          }
+        }
         await p.evaluate(()=>window.changeReviewNetwork(true));
         await row.getByText('演示电脑',{exact:true}).waitFor();
         releasePending();
-        const expected=(scenario==='other'||scenario==='moved')?independent:refresh;
+        const expected=scenario==='guide-reading'?offlineURL:
+          (scenario==='other'||scenario==='moved')?independent:refresh;
+        assert.equal(await offline.isVisible(),scenario==='guide-reading');
         assert.equal(await expected.evaluate(el=>el===document.activeElement),true,'directory retry focus lost or unrelated focus stolen');
         assert.equal(await p.getByText('旧分页设备',{exact:true}).count(),0);
         assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);

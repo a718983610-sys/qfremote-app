@@ -42,10 +42,13 @@ test('workbench keyboard users can skip navigation without changing their route'
       await p.locator('#bootFail').waitFor({state:'hidden'});
       await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.id),'workbench-skip','skip must be the first Tab stop');
-      assert.ok(await skip.evaluate(el=>{
+      // Wait for the focus-reveal layout and hit-test to settle after Tab.
+      await p.waitForFunction(()=>{
+        const el=document.getElementById('workbench-skip');
         const r=el.getBoundingClientRect();
-        return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.height>=44&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-      }));
+        return el===document.activeElement&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.height>=44&&
+          el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      });
       if(width===320){
         if(process.env.QFR_SKIP_SHOT)await p.screenshot({path:process.env.QFR_SKIP_SHOT});
         await p.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));

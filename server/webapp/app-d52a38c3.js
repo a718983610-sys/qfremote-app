@@ -419,14 +419,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   outageHelp.href = 'https://qfremote.top/help/#directory-recovery';
   outageHelp.target = '_blank';
   outageHelp.rel = 'noopener noreferrer';
-  function manualOfficialAddress(id, link) {
+  function manualOfficialAddress(id, link, {
+    title = words('手动查看官网地址', 'Show the official address'),
+    instructions = words('如果未打开新页面，可复制下方地址，在浏览器中手动打开。',
+      'If no new tab opened, copy the address below and open it in your browser.'),
+    addressLabel = words('官网地址', 'Official address'),
+  } = {}) {
     const details = node('details', 'qf-directory-manual-help');
     details.id = id;
-    const heading = node('summary', '', words('手动查看官网地址', 'Show the official address'));
-    const hint = node('p', 'psub', words(
-      '如果未打开新页面，可复制下方地址，在浏览器中手动打开。',
-      'If no new tab opened, copy the address below and open it in your browser.'));
-    const label = node('label', '', words('官网地址', 'Official address'));
+    const heading = node('summary', '', title);
+    const hint = node('p', 'psub', instructions);
+    const label = node('label', '', addressLabel);
     const address = node('input');
     address.id = id + 'Address';
     label.htmlFor = address.id;
@@ -451,6 +454,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   networkAddress.value = networkHelp.href;
   networkLabel.htmlFor = networkAddress.id;
   networkAddress.addEventListener('focus', () => networkAddress.select());
+  const offlineAddress = manualOfficialAddress('qfProductOfflineManualHelp', networkHelp, {
+    title: words('手动查看断网排查地址', 'Show the network recovery guide address'),
+    instructions: words('可先手动复制下方地址，联网后再查看。这里不会打开网页或重新连接设备。',
+      'You can copy this address now and read the guide once online. This will not open a tab or reconnect a device.'),
+    addressLabel: words('官网断网恢复排查地址', 'Official network recovery guide address'),
+  });
+  offlineAddress.hidden = true;
+  const offlineSummary = offlineAddress.querySelector('summary');
   // Keep the new controls inside the existing help disclosure and its focus handoff.
   outageAddress.append(networkHelp, networkLabel, networkAddress);
   function showOutageHelp(show) {
@@ -497,8 +508,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  if(QF_VIEW_ON)panel.append(status,pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
-  else panel.append(status,pageJump,list,pageCount,actions,pageTop,outageAddress);
+  panel.append(status, offlineAddress);
+  if(QF_VIEW_ON)panel.append(pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
+  else panel.append(pageJump,list,pageCount,actions,pageTop,outageAddress);
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
@@ -680,6 +692,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
     refresh.disabled = waitingForNetwork;
     if (waitingForNetwork) {
+      offlineAddress.hidden = false;
       message('网络已断开，画面和旧目录已清除。前台恢复网络时可自动核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. The directory can be checked automatically when the page is visible; otherwise, return to refresh it manually.', handOffHelpFocus);
       return;
     }
@@ -701,8 +714,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   function networkRestored() {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
+    const retiringShortcut = !offlineAddress.open && document.activeElement === offlineSummary;
+    if (retiringShortcut && document.visibilityState === 'visible') status.focus({preventScroll:true});
+    // An open guide is independent of the directory check and remains intact.
+    offlineAddress.hidden = !offlineAddress.open;
     const focused = document.activeElement;
-    const restoreFocus = offlineRestoreFocus &&
+    const restoreFocus = (offlineRestoreFocus || retiringShortcut) &&
       (focused === document.body || focused === refresh || focused === status || focused === outageHelp || outageAddress.contains(focused));
     offlineRestoreFocus = false;
     waitingForNetwork = false;
