@@ -1950,6 +1950,7 @@ function authTool(root, kind, opts) {
         return;
       }
       const beganInForm = form.contains(document.activeElement);
+      const submitHadFocus = document.activeElement === btn;
       btn.disabled = true; user.readOnly = pass.readOnly = true;
       pass.value = '';
       report('正在查询…', 'blue');
@@ -1958,14 +1959,20 @@ function authTool(root, kind, opts) {
       catch (_) { r = null; }
       if (!current()) return;
       btn.disabled = false; user.readOnly = pass.readOnly = false;
-      if (r?.status >= 200 && r.status < 300 && r.json?.ok === true) report(statusSummary(r.json), 'blue');
-      else if (!r?.status || r.status >= 500 || !r.json) {
+      const focused = document.activeElement;
+      const restoreFromSubmit = submitHadFocus && (focused === document.body || focused === btn);
+      if (r?.status >= 200 && r.status < 300 && r.json?.ok === true) {
+        report(statusSummary(r.json), 'blue');
+        if (restoreFromSubmit) out.focus();
+      } else if (!r?.status || r.status >= 500 || !r.json) {
         report('查询服务暂时不可用。请稍后重新输入密码再查询，账号仍保留在本页。');
-        const focused = document.activeElement;
         if (beganInForm && (focused === document.body || focused === btn || focused === pass)) {
           pass.focus();
         }
-      } else report(r.json.msg || '查询失败，请核对账号与密码。');
+      } else {
+        report(r.json.msg || '查询失败，请核对账号与密码。');
+        if (restoreFromSubmit) (r.status === 401 ? pass : out).focus();
+      }
     });
     return;
   }
