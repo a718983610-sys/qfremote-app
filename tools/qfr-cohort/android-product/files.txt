@@ -16,3 +16,7 @@ test/qfr_native_touch_surface_scope_test.dart
 test/qfr_qfcore_entry_test.dart
 test/product_gateway_retry_test.dart
 test/product_directory_timeout_test.dart
+assets/icon.png
+lib/main.dart
+lib/app/session/native_account.dart
+test/cold_start_slots_test.dart

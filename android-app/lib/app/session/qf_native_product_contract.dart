@@ -20,8 +20,7 @@ bool _validId(String value) =>
     value != 'constructor';
 
 /// Provisioned only by app composition using approved build inputs. The
-/// official application currently supplies no binding and cannot be enabled
-/// by a deep link, DOM Javascript, ordinary preferences, or a browser login.
+/// paired through the fixed public origin before any credentials are sent.
 @immutable
 final class QfrNativeProductBinding {
   const QfrNativeProductBinding({

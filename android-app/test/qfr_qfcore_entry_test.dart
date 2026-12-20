@@ -4,12 +4,12 @@ import 'package:qfremote/main_qfcore.dart' as product;
 
 void main() {
   testWidgets(
-    'QFCore-only entry with no trusted source shows an unavailable state without opening a webview',
+    'native entry collects credentials without a WebView or implicit network request',
     (tester) async {
       product.main();
       await tester.pump();
-      expect(find.text('远程连接尚未开放'), findsOneWidget);
-      expect(find.textContaining('未连接任何设备'), findsOneWidget);
+      expect(find.text('登录查看设备'), findsOneWidget);
+      expect(find.text('登录密码'), findsOneWidget);
       expect(
         find.byWidgetPredicate(
           (w) => w.runtimeType.toString().contains('WebView'),

@@ -14,7 +14,7 @@ public final class SessionEnginePolicy {
     private SessionEnginePolicy() {}
 
     public static boolean permitsPackaging(String defines) {
-        return matchesEngine(defines, "qfr.legacy.mesh.v1");
+        return false; // Only explicit unsigned product candidates until release integration.
     }
 
     /** Formal app identity, but only for an explicitly isolated unsigned artifact. */

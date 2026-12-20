@@ -40,6 +40,15 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qfremote/bridge")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "native.rotate", "native.sign", "native.retire" -> {
+                        try {
+                            when (call.method) {
+                                "native.rotate" -> result.success(NativeIdentity.rotate())
+                                "native.sign" -> result.success(NativeIdentity.sign(call.arguments as ByteArray))
+                                else -> { NativeIdentity.retire(call.arguments as ByteArray); result.success(null) }
+                            }
+                        } catch (_: Exception) { result.error("KEY_UNAVAILABLE", "本机密钥不可用", null) }
+                    }
                     "support.openFeedback" -> {
                         try {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qfremote.top/#feedback")))

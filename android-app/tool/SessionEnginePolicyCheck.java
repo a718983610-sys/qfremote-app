@@ -22,9 +22,9 @@ public final class SessionEnginePolicyCheck {
         String legacy = encode(prefix + "qfr.legacy.mesh.v1");
         String core = encode(prefix + "qfr.product-session.v1");
         String other = encode("FLUTTER_VERSION=3.47.8");
-        verify(true, legacy);
-        verify(true, other + "," + legacy);
-        verify(true, legacy + "," + encode("JSON=a=b"));
+        verify(false, legacy);
+        verify(false, other + "," + legacy);
+        verify(false, legacy + "," + encode("JSON=a=b"));
         verify(false, null);
         verify(false, "");
         verify(false, other);

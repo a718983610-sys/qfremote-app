@@ -9,6 +9,8 @@ from verify_android_restore_receipt import verify, require
 
 ABIS = {'arm64-v8a': (2, 183), 'armeabi-v7a': (1, 40), 'x86_64': (2, 62)}
 MARKERS = (
+    '登录查看设备',
+    '正在加载更多设备，已核对的设备仍可查看。',
     '重试加载更多设备',
     '暂无可查看设备',
     '退出并返回登录',

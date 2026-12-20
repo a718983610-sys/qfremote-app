@@ -13,9 +13,10 @@ import 'theme.dart';
 
 /// Actual native Android product page. It loads no HTML, iframe or WebView.
 final class QfrNativeProductPage extends StatelessWidget {
-  const QfrNativeProductPage({super.key, required this.binding});
+  const QfrNativeProductPage({super.key, required this.binding, this.onReturn});
 
   final QfrNativeProductBinding binding;
+  final VoidCallback? onReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -30,16 +31,20 @@ final class QfrNativeProductPage extends StatelessWidget {
       // No route/deep-link table, Navigator, platform WebView or JS handlers.
       // EditableText requires an Overlay for the IME and selection UI.
       // Preserve the fixed product root: this does not add navigation routes.
-      builder: (context, _) =>
-          _ProductOverlay(key: ObjectKey(binding), binding: binding),
+      builder: (context, _) => _ProductOverlay(
+        key: ObjectKey(binding),
+        binding: binding,
+        onReturn: onReturn,
+      ),
     );
   }
 }
 
 final class _ProductOverlay extends StatefulWidget {
-  const _ProductOverlay({super.key, required this.binding});
+  const _ProductOverlay({super.key, required this.binding, this.onReturn});
 
   final QfrNativeProductBinding binding;
+  final VoidCallback? onReturn;
 
   @override
   State<_ProductOverlay> createState() => _ProductOverlayState();
@@ -47,7 +52,8 @@ final class _ProductOverlay extends StatefulWidget {
 
 final class _ProductOverlayState extends State<_ProductOverlay> {
   late final _entry = OverlayEntry(
-    builder: (context) => _ProductSurface(binding: widget.binding),
+    builder: (context) =>
+        _ProductSurface(binding: widget.binding, onReturn: widget.onReturn),
   );
 
   @override
@@ -62,8 +68,9 @@ final class _ProductOverlayState extends State<_ProductOverlay> {
 }
 
 final class _ProductSurface extends StatefulWidget {
-  const _ProductSurface({super.key, required this.binding});
+  const _ProductSurface({super.key, required this.binding, this.onReturn});
   final QfrNativeProductBinding binding;
+  final VoidCallback? onReturn;
 
   @override
   State<_ProductSurface> createState() => _ProductSurfaceState();
@@ -135,6 +142,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     }
     _checking = false;
     _refresh();
+    if (_paired && widget.onReturn != null) await _signIn();
   }
 
   bool _currentAuth(int epoch) =>
@@ -198,7 +206,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             '首次设备核对超时。请检查网络，再重新登录查看设备。',
           SocketException() when receipt != null =>
             '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。',
-          _ => '新登录未获确认',
+          _ => '登录未获确认。请核对账号、密码和设备授权后重试。',
         };
       }
     } finally {
@@ -500,6 +508,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _status = null;
     if (login != null) _retire(login);
     if (pending != null) _retire(pending);
+    if (_live && widget.onReturn != null) {
+      widget.onReturn!();
+      return;
+    }
     _refresh();
   }
 
@@ -624,7 +636,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 child: const Text('重新核对网关'),
               ),
             ],
-            if (_paired && login == null)
+            if (widget.onReturn != null &&
+                login == null &&
+                !_auth &&
+                !_checking)
+              OutlinedButton(onPressed: _logout, child: const Text("返回登录")),
+            if (_paired && login == null && widget.onReturn == null)
               FilledButton(
                 onPressed: _auth || !_front ? null : _signIn,
                 child: const Text('重新登录以查看设备'),
