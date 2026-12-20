@@ -534,6 +534,8 @@ extension EnvironmentValues {
                         directoryActionLabel("查看 Apple 端发布状态（官网）")
                     }
                     .buttonStyle(.bordered)
+                    manualHelpAddress(releaseStatus, copyTitle: "复制 Apple 端发布状态地址",
+                                      disclosureTitle: "手动查看 Apple 端发布地址")
                 }
                 if let help = AccountWebDestination.feedback.url {
                     officialHelp(help)
@@ -677,7 +679,8 @@ extension EnvironmentValues {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func manualHelpAddress(_ url: URL, copyTitle: String) -> some View {
+    private func manualHelpAddress(_ url: URL, copyTitle: String,
+                                   disclosureTitle: String = "浏览器打不开？") -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 6) {
                 Text("可复制下方地址，再粘贴到浏览器地址栏。")
@@ -691,14 +694,14 @@ extension EnvironmentValues {
                     UIPasteboard.general.string = url.absoluteString
                     copiedHelpAddress = url
                     if UIAccessibility.isVoiceOverRunning {
-                        UIAccessibility.post(notification: .announcement, argument: "已复制官方帮助地址。")
+                        UIAccessibility.post(notification: .announcement, argument: "已复制官方地址。")
                     }
                 } label: {
                     directoryActionLabel(copyTitle)
                 }
                 .buttonStyle(.bordered)
                 if copiedHelpAddress == url {
-                    Text("已复制官方帮助地址。")
+                    Text("已复制官方地址。")
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -706,7 +709,7 @@ extension EnvironmentValues {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
         } label: {
-            directoryActionLabel("浏览器打不开？")
+            directoryActionLabel(disclosureTitle)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onDisappear { if copiedHelpAddress == url { copiedHelpAddress = nil } }
