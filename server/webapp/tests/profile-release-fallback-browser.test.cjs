@@ -15,6 +15,10 @@ test('ordinary users retain an official release reference when local readback is
     const page=await browser.newPage({viewport:{width,height:800}});
     page.setDefaultTimeout(2600);
     const calls=[],outside=[],writes=[],faults=[];
+    await page.addInitScript(()=>{
+      window.releaseReviewClipboard=0;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.releaseReviewClipboard++;}}});
+    });
     let release,started;
     const hold=new Promise(r=>{release=r;});
     const thirdStarted=new Promise(r=>{started=r;});
@@ -59,6 +63,34 @@ test('ordinary users retain an official release reference when local readback is
       const guide=page.getByRole('link',{name:'查看清理网页数据前的须知',exact:true});
       assert.equal(await guide.getAttribute('href',{timeout:1300}),'https://qfremote.top/download/#before-uninstall-web');
       assert.match(await guide.getAttribute('rel'),/noreferrer/);
+      const currentBuild=page.getByRole('button',{name:'选取当前网页构建',exact:true});
+      assert.equal(await currentBuild.count(),1,'update help needs a nearby actual-build shortcut');
+      assert.equal(await currentBuild.getAttribute('aria-expanded'),'false');
+      assert.equal(await currentBuild.getAttribute('aria-controls'),'pf-web-build-picker');
+      assert.ok((await currentBuild.boundingBox()).height>=44);
+      if(process.env.QFR_BUILD_JUMP_SHOT&&width===390){
+        await currentBuild.focus();
+        await currentBuild.screenshot({path:process.env.QFR_BUILD_JUMP_SHOT});
+      }
+      const href=page.url(), historySize=await page.evaluate(()=>history.length);
+      await currentBuild.press('Enter');
+      const buildValue=page.locator('#pf-web-build-value');
+      const primarySelect=page.locator('#pf-web-build-select');
+      const assets=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files;
+      const build=assets['app.js'].match(/^app-([a-f0-9]{8})\.js$/)[1];
+      assert.deepEqual(await buildValue.evaluate(el=>[document.activeElement===el,el.readOnly,
+        el.value.slice(el.selectionStart,el.selectionEnd)]),[true,true,build]);
+      assert.equal(await currentBuild.getAttribute('aria-expanded'),'true');
+      assert.equal(await primarySelect.getAttribute('aria-expanded'),'true');
+      if(moveFocus)await page.locator('#pf-web-build-close').press('Enter');
+      else await page.keyboard.press('Escape');
+      assert.ok(await currentBuild.evaluate(el=>el===document.activeElement));
+      assert.equal(await currentBuild.getAttribute('aria-expanded'),'false');
+      assert.equal(await primarySelect.getAttribute('aria-expanded'),'false');
+      assert.equal(await buildValue.isVisible(),false);
+      assert.equal(await page.evaluate(()=>window.releaseReviewClipboard),0);
+      assert.equal(page.url(),href);
+      assert.equal(await page.evaluate(()=>history.length),historySize);
       const manual=page.locator('#pf-release-addresses');
       const summary=manual.locator('summary');
       const releaseAddress=manual.getByRole('textbox',{name:'官网发布说明地址'});

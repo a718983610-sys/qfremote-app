@@ -8854,6 +8854,7 @@ Views.profile = async function (view, param, seq) {
       <a id="pf-release-official" class="btn sm ghost task-action--outline" href="${releaseGuideURL}" target="_blank" rel="noopener noreferrer" aria-describedby="pf-release-status" hidden>查看官网下载说明</a>
       <a class="btn sm ghost task-action--outline" href="${refreshGuideURL}" target="_blank" rel="noopener noreferrer">网页没更新？查看刷新排查</a>
       <a class="btn sm ghost task-action--outline" href="${cleanupGuideURL}" target="_blank" rel="noopener noreferrer">查看清理网页数据前的须知</a>
+      ${WEB_CLIENT_ASSET_ID ? '<button class="btn sm ghost task-action--outline" type="button" id="pf-release-build-select" aria-controls="pf-web-build-picker" aria-expanded="false">选取当前网页构建</button>' : ''}
       <details class="qf-directory-manual-help" id="pf-release-addresses">
         <summary>手动查看官网发布、网页刷新与清理地址</summary>
         <p class="text-sub" id="pf-release-address-note">如果新标签页没打开，可复制地址在浏览器中手动打开；查看说明不会清除网页数据。</p>
@@ -9022,24 +9023,28 @@ Views.profile = async function (view, param, seq) {
     field.addEventListener('focus', () => field.select());
   }
   const buildSelect = $('#pf-web-build-select', view);
+  const buildJump = $('#pf-release-build-select', view);
   const buildPicker = $('#pf-web-build-picker', view);
   const buildValue = $('#pf-web-build-value', view);
   const buildCopy = $('#pf-web-build-copy', view);
   const buildCopyStatus = $('#pf-web-build-copy-status', view);
   if (buildSelect && buildPicker && buildValue && buildCopy && buildCopyStatus) {
-    let buildPickerRevision = 0;
+    let buildPickerRevision = 0, buildOpener = buildSelect;
     buildValue.addEventListener('focus', () => buildValue.select());
-    const setBuildPicker = opening => {
+    const setBuildPicker = (opening, trigger) => {
+      if (opening) buildOpener = trigger || buildSelect;
       buildPickerRevision++;
       buildCopyStatus.textContent = '';
       buildPicker.hidden = !opening;
       buildSelect.setAttribute('aria-expanded', String(opening));
+      buildJump?.setAttribute('aria-expanded', String(opening));
       buildSelect.textContent = opening ? '收起网页构建标识' : '选取网页构建标识';
       if (opening) {
         buildValue.focus();
-      } else buildSelect.focus();
+      } else (trigger || buildOpener).focus();
     };
-    buildSelect.onclick = () => setBuildPicker(buildPicker.hidden);
+    buildSelect.onclick = () => setBuildPicker(buildPicker.hidden, buildSelect);
+    if (buildJump) buildJump.onclick = () => setBuildPicker(true, buildJump);
     const buildClose = $('#pf-web-build-close', view);
     if (buildClose) buildClose.onclick = () => { if (!buildPicker.hidden) setBuildPicker(false); };
     buildCopy.onclick = async () => {

@@ -102,6 +102,7 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       assert.equal(await picker.isVisible(),false);
       if(unlabelled){
         assert.equal(await selectBuild.count(),0);
+        assert.equal(await section.getByRole('button',{name:'选取当前网页构建',exact:true}).count(),0);
         assert.equal(await section.getByRole('button',{name:'复制网页构建标识',exact:true}).count(),0);
       }else{
         await selectBuild.waitFor();
