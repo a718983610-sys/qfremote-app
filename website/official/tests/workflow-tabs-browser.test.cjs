@@ -216,6 +216,19 @@ test('actual official tab groups',async t=>{
         assert.equal(await p.locator(hash).isVisible(),true);
         assert.equal(await p.evaluate(()=>document.activeElement.id),hash.slice(1));
         if(hash==='#pricing-renewal'){
+          const renewal=p.locator('#pricing-renewal');
+          assert.match(await renewal.innerText(),/已续费但仍不可用.*不要重复付款/s);
+          const localHelp=p.getByRole('link',{name:'已续费仍不可用？先核对原订单',exact:true});
+          assert.equal(await localHelp.count(),1);
+          assert.ok((await localHelp.boundingBox()).height>=44);
+          await localHelp.press('Enter');
+          await p.waitForURL('**/help/#entitlement-unconfirmed');
+          await p.waitForFunction(()=>document.activeElement.id==='entitlement-unconfirmed');
+          const order=p.locator('#entitlement-unconfirmed');
+          assert.match(await order.innerText(),/原下单渠道.*不要重复付款/s);
+          assert.equal(await order.locator('form,input,button').count(),0);
+          await p.goto(entry+'/pricing/#pricing-renewal');
+          await p.waitForFunction(()=>document.activeElement.id==='pricing-renewal');
           await p.keyboard.press('Tab');
           assert.equal(await p.getByRole('link',{name:'返回到期状态说明'}).evaluate(el=>el===document.activeElement),true);
           await p.keyboard.press('Enter');
