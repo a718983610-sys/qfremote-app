@@ -11,8 +11,8 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Web keyboard return names the outcome without starting another view',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const outcome of ['cancel','unavailable'])await t.test(outcome,async()=>{
-    const p=await browser.newPage({viewport:{width:320,height:480}});
+  for(const [outcome,forcedColors] of [['cancel','none'],['unavailable','none'],['cancel','active']])await t.test(outcome+' '+forcedColors,async()=>{
+    const p=await browser.newPage({viewport:{width:320,height:480},colorScheme:'dark',forcedColors});
     p.setDefaultTimeout(3500);
     const calls=[];
     let release;
@@ -53,6 +53,13 @@ test('Web keyboard return names the outcome without starting another view',async
       assert.match(await waitNote.innerText(),/画面尚未显示.*随时取消/);
       assert.deepEqual((await cancel.getAttribute('aria-describedby')).split(' '),['qfProductViewTarget','qfProductWaitNote']);
       await cancel.scrollIntoViewIfNeeded();
+      const contrast=await cancel.evaluate(el=>{
+        const css=getComputedStyle(el);
+        return {outline:parseFloat(css.outlineWidth), outlineStyle:css.outlineStyle,
+          offset:parseFloat(css.outlineOffset), border:parseFloat(css.borderTopWidth)};
+      });
+      assert.ok(contrast.outline>=3 && contrast.outlineStyle==='solid' && contrast.offset>=2,JSON.stringify(contrast));
+      if(forcedColors==='active')assert.ok(contrast.border>=2,JSON.stringify(contrast));
       const control=await cancel.boundingBox(), identity=await target.boundingBox();
       assert.ok(control.y+control.height<=identity.y+1,'cancel must be before the long identity block');
       assert.ok(control.height>=44);

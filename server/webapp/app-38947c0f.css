@@ -1353,3 +1353,10 @@ body{font-family:var(--qfr-copy)}
 /* Selected device identity stays separate when wrapping long names. */
 #qfProductViewTarget > span {display:block;overflow-wrap:anywhere}
 #qfProductViewTarget .qf-target-id bdi {font-family:var(--font-mono,monospace)}
+
+/* Read-only exit must retain a visible edge and keyboard focus in system colors. */
+#view #qfProductDirectory #qfProductStop:focus-visible {outline:3px solid var(--calm-ink);outline-offset:3px}
+@media(forced-colors:active) {
+  #view #qfProductDirectory #qfProductStop {border:2px solid ButtonText;color:ButtonText;background:ButtonFace}
+  #view #qfProductDirectory #qfProductStop:focus-visible {outline-color:Highlight}
+}

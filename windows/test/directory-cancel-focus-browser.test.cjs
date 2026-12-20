@@ -12,9 +12,9 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('after cancelling before the first frame, manual refresh is accessible without moving unrelated focus',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [outcome,move] of [['unavailable',false],['error',false],['stopped',false],['stopped',true]])
-    await t.test(outcome+'; focus moved='+move,async()=>{
-      const p=await browser.newPage({viewport:{width:320,height:480}});
+  for(const [outcome,move,forcedColors='none'] of [['unavailable',false],['error',false],['stopped',false],['stopped',true],['stopped',false,'active']])
+    await t.test(outcome+'; focus moved='+move+'; forced colors='+forcedColors,async()=>{
+      const p=await browser.newPage({viewport:{width:320,height:480},colorScheme:'dark',forcedColors});
       p.setDefaultTimeout(4500);
       await p.route('**/*',async route=>{
         const req=route.request(),u=new URL(req.url());
@@ -65,6 +65,13 @@ test('after cancelling before the first frame, manual refresh is accessible with
             el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
         });
         assert.equal(compact,true,'compact stop should occupy a reachable full action row');
+        const contrast=await stop.evaluate(el=>{
+          const css=getComputedStyle(el);
+          return {outline:parseFloat(css.outlineWidth), outlineStyle:css.outlineStyle,
+            offset:parseFloat(css.outlineOffset), border:parseFloat(css.borderTopWidth)};
+        });
+        assert.ok(contrast.outline>=3 && contrast.outlineStyle==='solid' && contrast.offset>=2,JSON.stringify(contrast));
+        if(forcedColors==='active')assert.ok(contrast.border>=2,JSON.stringify(contrast));
         await p.keyboard.press('Escape');
         await p.getByText('正在取消查看',{exact:true}).waitFor();
         assert.equal(await selected.isVisible(),false);

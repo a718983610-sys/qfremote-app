@@ -654,6 +654,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     final image = _image;
     final waitingForFirstFrame = _view != null && _firstAt == null;
     final closeViewLabel = waitingForFirstFrame ? '取消查看' : '停止查看';
+    final highContrast = MediaQuery.highContrastOf(context);
+    final exitInk = Theme.of(context).colorScheme.onSurface;
     final currentTarget = (_view ?? _park?.open)?.device;
     final width = MediaQuery.sizeOf(context).width;
     final largeText = MediaQuery.textScalerOf(context).scale(20) >= 30;
@@ -711,8 +713,14 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   width: double.infinity,
                   child: TextButton(
                     style: TextButton.styleFrom(
+                      foregroundColor: exitInk,
                       minimumSize: const Size(48, 48),
                       visualDensity: VisualDensity.standard,
+                    ).copyWith(
+                      side: WidgetStateProperty.resolveWith<BorderSide>((states) =>
+                        BorderSide(color: exitInk, width: states.contains(WidgetState.focused)
+                            ? (highContrast ? 3 : 2)
+                            : (highContrast ? 2 : 1))),
                     ),
                     onPressed: () {
                       final cancelled = _view;
