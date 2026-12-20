@@ -477,6 +477,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     window.removeEventListener('offline', openFresh);
     window.removeEventListener('online', networkRestored);
     window.removeEventListener('pagehide', openFresh);
+    window.removeEventListener('pageshow', restoreCachedDirectoryFocus);
     document.removeEventListener('visibilitychange', stopHiddenView);
   }
   function closeView(zh,en,{clearDirectory=false,scrollToTarget=false}={}){
@@ -545,6 +546,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       startView(current.id,current.proof,current.trigger);
     },Math.max(0,1300-(performance.now()-current.at)));
   }
+  let cachedDirectoryRetryFocus = false;
   function openFresh(event) {
     if (expired) return;
     const interruptedPage = event?.type === 'pagehide' && active?.kind === 'directory' && active.selector !== null;
@@ -554,7 +556,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus) && focused === document.body) ||
         focused === stopView || focused === refresh || focused === next ||
         focused === outageHelp || list.contains(focused);
-    } else if (event?.type === 'pagehide') offlineRestoreFocus = false;
+    } else if (event?.type === 'pagehide') {
+      offlineRestoreFocus = false;
+      const focused = document.activeElement;
+      cachedDirectoryRetryFocus = Boolean(event.persisted && interruptedPage && active.restoreFocus &&
+        (focused === document.body || focused === next));
+    }
     stopRequest();
     clearRows();
     if (!alive()) return;
@@ -573,6 +580,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     message('网络或页面状态已变化，请重新刷新目录。未建立远程会话。',
       'Network or page state changed. Refresh the directory. No remote session was established.');
   }
+  function restoreCachedDirectoryFocus(event) {
+    const retry = cachedDirectoryRetryFocus;
+    cachedDirectoryRetryFocus = false;
+    if (!event.persisted || !retry || expired || !alive() || active ||
+        navigator.onLine === false || refresh.disabled || document.visibilityState !== 'visible') return;
+    // Returning to a saved page does not reissue the abandoned page request.
+    if (document.activeElement === document.body) refresh.focus();
+  }
   function networkRestored() {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
     const focused = document.activeElement;
@@ -590,6 +605,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   window.addEventListener('offline', openFresh);
   window.addEventListener('online', networkRestored);
   window.addEventListener('pagehide', openFresh);
+  window.addEventListener('pageshow', restoreCachedDirectoryFocus);
   document.addEventListener('visibilitychange',stopHiddenView);
   const stopByUser=()=>{
     if (active?.kind==='view' && !active.frame) {
