@@ -26,7 +26,7 @@ function coreFixture(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const ledger = path.join(dir, 'license'); fs.mkdirSync(ledger);
   fs.writeFileSync(path.join(ledger, 'config.json'), JSON.stringify({ shadow: false }));
-  const core = createLicenseCore({ dir: ledger, mirrorFile: path.join(dir, 'mirror', 'status.json'), allowEmptyState: true });
+  const core = createLicenseCore({ dir: ledger, clock: () => NOW, mirrorFile: path.join(dir, 'mirror', 'status.json'), allowEmptyState: true });
   core.save();
   return core;
 }
