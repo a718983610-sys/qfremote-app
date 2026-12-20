@@ -899,7 +899,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   liveRegion: true,
                   child: const Padding(
                     padding: EdgeInsets.only(bottom: 8),
-                    child: Text('有同名设备，请核对设备编号后选择。'),
+                    child: Text('有同名设备，请核对完整设备编号，不能只凭名称。'),
                   ),
                 ),
               for (final device in _devices)

@@ -16,6 +16,11 @@ class MobileSimilarRows(unittest.TestCase):
         self.assertIn('if (nameHint != null) Text(nameHint)', ANDROID)
         self.assertIn('enabled ? () => unawaited(_begin(device)) : null', ANDROID)
 
+    def test_duplicate_warning_describes_the_user_check_on_both_platforms(self):
+        for source in (ANDROID,STATE):
+            self.assertIn('核对完整设备编号', source)
+            self.assertIn('不能只凭名称', source)
+
     def test_apple_uses_its_existing_width_fold_for_the_row_marker(self):
         self.assertTrue('public static func similarNameKeys(' in STATE)
         self.assertIn('.folding(options: [.caseInsensitive, .widthInsensitive]', STATE)

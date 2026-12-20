@@ -4,7 +4,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const web=path.resolve(__dirname,'..'), windows=path.resolve(web,'../../windows');
+const web=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
+const windows=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'../../../windows'));
 const origin='https://similar-device-review.invalid';
 const type={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 const devices=['Office PC','ＯＦＦＩＣＥ　ＰＣ','Home PC'].map((name,i)=>({
@@ -13,19 +14,19 @@ const devices=['Office PC','ＯＦＦＩＣＥ　ＰＣ','Home PC'].map((name,i)
 test('only ambiguous device rows identify which device number must be checked',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const client of ['Web','Windows'])await t.test(client,async()=>{
+  for(const [client,legacy] of [['Web',false],['Windows',false],['Windows',true]])await t.test(client+(legacy?' no frame reader':''),async()=>{
     const p=await browser.newPage({viewport:{width:320,height:720}});
     p.setDefaultTimeout(2600);
     const calls=[];
-    if(client==='Windows')await p.addInitScript(devices=>{
+    if(client==='Windows')await p.addInitScript(({devices,legacy})=>{
       window.views=0;
       window.qfrProduct={
         list:async()=>({state:'directory',more:false,devices:devices.map(d=>({...d,slot:d.id,available:true}))}),
-        pull:async()=>({state:'ended'}),
+        ...(!legacy?{pull:async()=>({state:'ended'})}:{}),
         view:async()=>{window.views++;return {state:'ended'};},
         stop:async()=>({state:'stopped'}),onReset:()=>{},
       };
-    },devices);
+    },{devices,legacy});
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin!==origin)return route.abort();
@@ -48,10 +49,13 @@ test('only ambiguous device rows identify which device number must be checked',a
       const rows=p.locator(client==='Web'?'[data-qf-product-row]':'#devices>li');
       await rows.last().waitFor();
       assert.equal(await rows.count(),3);
+      const status=p.locator(client==='Web'?'#qfProductStatus':'#detail');
+      assert.match(await status.innerText(),/核对完整设备编号.*不能只凭名称/);
+      if(legacy)assert.match(await status.innerText(),/不能连续显示远程画面/);
       for(let i=0;i<3;i++){
         const row=rows.nth(i), action=row.getByRole('button',{name:new RegExp('只读.*'+devices[i].id)});
         const note=row.locator('.qf-similar-device-note');
-        assert.equal(await action.isEnabled(),true);
+        assert.equal(await action.isEnabled(),!legacy);
         assert.equal(await note.count(),i<2?1:0);
         if(i<2){
           assert.match(await note.innerText(),/名称相近.*设备编号/);

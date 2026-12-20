@@ -44,7 +44,7 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         }
     }
 
-    public static let sameNameHint = "如果设备同名，请核对名称下方的设备编号。"
+    public static let sameNameHint = "如果设备同名，请核对完整设备编号，不能只凭名称。"
 
     // Presentation only. Device membership and selection still use device scope.
     public static func deviceNameKey(_ name: String) -> String {

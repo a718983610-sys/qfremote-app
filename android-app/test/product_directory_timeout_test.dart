@@ -616,7 +616,7 @@ void main() {
         QfrNativeDevice(id: 'two', label: 'OFFICE PC', binding: 1, access: 1),
       ];
     await signIn(tester, fixture: fixture, expectDevices: false);
-    final hint = find.text('有同名设备，请核对设备编号后选择。');
+    final hint = find.text('有同名设备，请核对完整设备编号，不能只凭名称。');
     expect(hint, findsNothing);
     await tester.tap(find.text('加载更多设备'));
     await tester.pump();

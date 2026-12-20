@@ -472,8 +472,9 @@
         if (names.has(key)) duplicateNames.add(key);
         names.add(key);
       }
-      const instruction=!hasFrameStream()?'当前版本不能连续显示远程画面。可以核对设备，不能开启查看。':
-        duplicateNames.size?'有同名设备，请核对设备编号后选择。':'请选择要只读查看的设备。';
+      const duplicateHint=duplicateNames.size?'有同名设备，请核对完整设备编号，不能只凭名称。':'';
+      const instruction=!hasFrameStream()?'当前版本不能连续显示远程画面。可以核对设备，不能开启查看。'+duplicateHint:
+        duplicateHint||'请选择要只读查看的设备。';
       say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
       if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');
       list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent,duplicateNames.has(deviceNameKey(d.name)))));

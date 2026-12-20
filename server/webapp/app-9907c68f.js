@@ -781,8 +781,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       names.add(key);
     }
     if (duplicateNames.size) message(
-      '已核对本页设备，当前未连接。有同名设备时，请核对设备编号。',
-      'This page is verified. No remote session is connected. Devices share a name; check the device ID.');
+      '已核对本页设备，当前未连接。有同名设备时，请核对完整设备编号，不能只凭名称。',
+      'This page is verified. No remote session is connected. Devices share a name. Check the full device ID; do not rely on the name alone.');
     else message('已核对本页设备。会话需另行核对，当前未连接。', 'This page is verified. No remote session is connected.');
     for (const d of page.devices) {
       devices.set(d.id, d);
