@@ -41,6 +41,7 @@ enum ProductNativeWire {
     let lifecycle = Lifecycle()
     let gateway: FixtureGateway?
     var foreground = true, busy = false
+    var viewRetrySuggested = true
     var epoch = UUID()
     var openTask, checkTask, deadline: Task<Void, Never>?
     var devices: [ProductNativeReadOnlyDevice] = []
@@ -69,6 +70,7 @@ enum ProductNativeWire {
             surface.presentationScope = "obsolete-fixture-presentation"
             surface.cancelDirectoryRefresh()
             precondition(!surface.busy && surface.checkTask == nil && old.isCancelled)
+            precondition(!surface.viewRetrySuggested)
             precondition(surface.epoch != before && surface.directoryFeedback == .cancelled)
             precondition(gateway.invalidations == 1 && surface.devices.isEmpty)
             precondition(surface.message == "已取消设备核对，可重新核对设备。" && surface.presentationScope == nil)

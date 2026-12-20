@@ -6,14 +6,16 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
     case available(count: Int)
     case cancelled, interrupted
 
+    public static let viewRetryTitle = "重新核对设备列表"
+
     public enum Operation: Equatable, Sendable {
         case directory, initialView, resumeView
 
         public var failureMessage: String {
             switch self {
             case .directory: return ProductDirectoryFeedback.timedOut.message
-            case .initialView: return "本次只读查看未完成。请重新核对并选择设备。"
-            case .resumeView: return "未能恢复刚才的画面。请重新核对并选择设备。"
+            case .initialView: return "本次只读查看未完成。请点“\(ProductDirectoryFeedback.viewRetryTitle)”，再选择设备。"
+            case .resumeView: return "未能恢复刚才的画面。请点“\(ProductDirectoryFeedback.viewRetryTitle)”，再选择设备。"
             }
         }
 
@@ -28,7 +30,7 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
             case .timedOut: detail = "等待超时"
             default: return failureMessage
             }
-            return "\(action)未完成：\(detail)。请检查网络后，重新核对并选择设备。"
+            return "\(action)未完成：\(detail)。请检查网络，再点“\(ProductDirectoryFeedback.viewRetryTitle)”并重新选择设备。"
         }
     }
 

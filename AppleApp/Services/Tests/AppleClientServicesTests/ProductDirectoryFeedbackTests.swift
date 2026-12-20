@@ -48,10 +48,11 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
     func testFailureCopyCannotMislabelInitialViewAsRecovery() {
         typealias Operation = ProductDirectoryFeedback.Operation
         XCTAssertEqual(Operation.directory.failureMessage, ProductDirectoryFeedback.timedOut.message)
-        XCTAssertEqual(Operation.initialView.failureMessage, "本次只读查看未完成。请重新核对并选择设备。")
-        XCTAssertEqual(Operation.resumeView.failureMessage, "未能恢复刚才的画面。请重新核对并选择设备。")
+        XCTAssertEqual(Operation.initialView.failureMessage, "本次只读查看未完成。请点“重新核对设备列表”，再选择设备。")
+        XCTAssertEqual(Operation.resumeView.failureMessage, "未能恢复刚才的画面。请点“重新核对设备列表”，再选择设备。")
         for operation: Operation in [.initialView, .resumeView] {
-            XCTAssertTrue(operation.failureMessage.contains("重新核对并选择设备"))
+            XCTAssertTrue(operation.failureMessage.contains(ProductDirectoryFeedback.viewRetryTitle))
+            XCTAssertTrue(operation.failureMessage(for: URLError(.timedOut)).contains(ProductDirectoryFeedback.viewRetryTitle))
         }
     }
 

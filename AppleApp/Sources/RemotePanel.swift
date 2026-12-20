@@ -211,6 +211,7 @@ extension EnvironmentValues {
     @Published var picture: Picture?
     @Published var message = ProductDirectoryFeedback.needsRefresh.message
     @Published private(set) var directoryFeedback: ProductDirectoryFeedback = .needsRefresh
+    @Published private(set) var viewRetrySuggested = false
     @Published var busy = false
     @Published private(set) var control: NativeTouchGate?
     private var stopTouchWatch: (() -> Void)?
@@ -356,6 +357,7 @@ extension EnvironmentValues {
     }
 
     private func open(_ scope: ProductViewForeground.Scope, resume: (UUID,ProductViewForeground.Proof)?) {
+        viewRetrySuggested = false
         let operation: ProductDirectoryFeedback.Operation = resume == nil ? .initialView : .resumeView
         guard let gateway, foreground, gateway.isCurrent(scope) else {
             if let id = resume?.0 { lifecycle.didFail(id) }
@@ -473,11 +475,13 @@ extension EnvironmentValues {
         if case .directory = operation {
             directoryFeedback = error.map(ProductDirectoryFeedback.afterDirectoryFailure) ?? .timedOut
         }
+        viewRetrySuggested = operation != .directory
         message = error.map { operation.failureMessage(for: $0) } ?? operation.failureMessage
     }
 
     private func killOperations() {
         // Callers own the terminal directory state; cancel only the outstanding work.
+        viewRetrySuggested = false
         presentationScope = nil
         epoch = UUID()
         openTask?.cancel(); checkTask?.cancel(); deadline?.cancel()
@@ -589,8 +593,13 @@ extension EnvironmentValues {
                             manualHelpAddress(guide, copyTitle: "复制接入指南地址")
                         }
                     }
-                    directoryRefreshButton(title: model.directoryFeedback.refreshTitle)
+                    if model.viewRetrySuggested {
+                        directoryRefreshButton(title: ProductDirectoryFeedback.viewRetryTitle)
+                            .accessibilityHint("只核对设备列表，不会自动重开画面。")
+                    } else {
+                        directoryRefreshButton(title: model.directoryFeedback.refreshTitle)
                         .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))
+                    }
                     if scene == .active, model.directoryFeedback.offersOfficialFailureHelp,
                        let help = AccountWebDestination.feedback.url {
                         officialHelp(help)
