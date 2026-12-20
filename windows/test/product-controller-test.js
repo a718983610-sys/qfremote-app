@@ -11,7 +11,7 @@ const read = file => fs.readFileSync(path.join(dir, file), 'utf8');
 const legacy = 'qfr.legacy.mesh.v1', product = 'qfr.product-session.v1';
 const origin = 'https://app.qfremote.top';
 const shellURL = pathToFileURL(path.join(dir, 'product-desktop.html')).href;
-const covered = ['product-window.cjs','product-native-client.cjs','product-readonly.cjs','product-desktop.html',
+const covered = ['product-window.cjs','product-login.cjs','product-touch5.cjs','product-native-client.cjs','product-readonly.cjs','product-desktop.html',
   'product-desktop.js','product-desktop.css','product-preload.js','shared.css','build/icon.png'];
 function boot(mode, flavor='production') {
   const seen = [];
@@ -21,21 +21,21 @@ function boot(mode, flavor='production') {
     seen.push(name);
     if (name==='electron') return {};
     if (name==='./build-flavor') return {BUILD_FLAVOR:flavor,TEST_CLIENT_SHA256:''};
-    if (name==='./product-window.cjs') return {start: (e, source) => seen.push(source===null?'closed':'unexpected')};
+    if (name==='./product-window.cjs') return {start: (e, source) => seen.push(source===undefined?'native':'unexpected')};
     throw Error('legacy:'+name);
   }
   try { new Function('require', '__dirname', code)(load,dir); }
   catch(e) { seen.push(e.message); }
   return seen;
 }
-test('product boot diverts before any legacy module, default is legacy, TEST and unknown cannot drop into it',()=>{
+test('only the production native entry starts; legacy, TEST and unknown cannot start',()=>{
   const pkg=JSON.parse(read('package.json'));
   assert.equal(pkg.main,'main.js');
-  assert.match(read('main.js'),/const PRODUCT_ENGINE = 'qfr\.(legacy\.mesh|product-session)\.v1';/);
-  assert.deepEqual(boot(product),['./build-flavor','./product-window.cjs','electron','closed']);
-  assert.ok(boot(legacy).some(s=>s.startsWith('legacy:')));
-  for (const trace of [boot('unknown'),boot(null),boot(product,'test'),boot(product,undefined+'')]) {
-    assert.ok(!trace.some(s=>s.startsWith('legacy:')||s==='electron'||s==='closed'));
+  assert.match(read('main.js'),/const PRODUCT_ENGINE = 'qfr\.product-session\.v1';/);
+  assert.deepEqual(boot(product),['./build-flavor','./product-window.cjs','electron','native']);
+  assert.deepEqual(pkg.build.files.slice().sort(),[...covered,'main.js','build-flavor.js','package.json'].sort());
+  for (const trace of [boot(legacy),boot('unknown'),boot(null),boot(product,'test'),boot(product,undefined+'')]) {
+    assert.ok(!trace.some(s=>s.startsWith('legacy:')||s==='electron'||s==='native'));
   }
   for (const file of covered) {
     assert.ok(pkg.build.files.includes(file),file);
