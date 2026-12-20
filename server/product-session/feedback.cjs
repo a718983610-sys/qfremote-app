@@ -31,10 +31,11 @@ function checkedImage(attachment) {
   return {filename:isPng?'screenshot.png':'screenshot.jpg',mime:isPng?'image/png':'image/jpeg',base64:attachment};
 }
 
-function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=null, clock=Date.now}) {
+function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=null, clock=Date.now, confirmInbox}) {
   const target=new URL(origin);
   if(target.protocol!=='https:'||target.origin!==origin||typeof deliver!=='function')throw Error('feedback configuration refused');
   const rates=new Map(), receipts=new Map();let total=0, windowAt=0, active=0;
+  const accepted=(res,id)=>reply(res,202,confirmInbox?'DELIVERED':'RECEIVED',id);
   return async function(req,res){
     if(req.url!==PATH)return reply(res,404,'NOT_FOUND');
     if(req.method!=='POST')return reply(res,405,'METHOD_NOT_ALLOWED');
@@ -66,7 +67,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       const fingerprint=createHash('sha256').update(JSON.stringify(content)).digest('hex');
       const previous=receipts.get(content.id);
       if(previous){if(previous.fingerprint!==fingerprint||previous.peer!==peer)return reply(res,409,'INVALID_RECEIPT');
-        return previous.pending?reply(res,409,'STILL_PROCESSING'):reply(res,202,'RECEIVED',content.id);}
+        return previous.pending?reply(res,409,'STILL_PROCESSING'):accepted(res,content.id);}
       if(receipts.size>=256)return reply(res,429,'TRY_LATER');
       const entry={fingerprint,peer,at:now,pending:true};receipts.set(content.id,entry);
       if(content.attachment) {
@@ -88,8 +89,12 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       }
       try {
         if(await deliver(content,AbortSignal.timeout(8000))!==true)throw Error('relay did not accept');
+        if(confirmInbox){
+          const proof=await confirmInbox(content.id,AbortSignal.timeout(4000));
+          if(proof?.id!==content.id||proof.inbox!==true)throw Error('delivery unconfirmed');
+        }
         entry.pending=false;entry.at=clock();
-        return reply(res,202,'RECEIVED',content.id);
+        return accepted(res,content.id);
       } catch {
         receipts.delete(content.id);
         return reply(res,503,'NOT_DELIVERED');

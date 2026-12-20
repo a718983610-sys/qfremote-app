@@ -93,3 +93,13 @@ test('trusted composition reads a restricted credential but does not open networ
   fs.chmodSync(file,0o600);fs.writeFileSync(file,JSON.stringify({...value,unexpected:true}));
   a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
 });
+test('receipt confirmation must match the exact inbox message, never a 202 or different ID',async()=>{
+  let match=false;
+  const service=createFeedback({origin,deliver:async()=>true,
+    confirmInbox:async id=>({inbox:true,id:match?id:'not-this-receipt'})});
+  a.equal((await request(service)).status,503);
+  match=true;
+  const result=await request(service);
+  a.equal(result.data.id,fixed.id);
+  a.equal(result.data.code,'DELIVERED');
+});

@@ -18,7 +18,7 @@ function send(res, status, code) {
 
 // Only trusted application code can compose the existing read-only gateways.
 // CLI mode never reads authority, secrets, provider paths or network addresses from the environment.
-function createStandalone({ web, native, accounts, tls, feedback, feedbackCredential } = {}) {
+function createStandalone({ web, native, accounts, tls, feedback, feedbackCredential, inbox } = {}) {
   if(feedbackCredential!==undefined){
     if(feedback!==undefined||!feedbackCredential||
        (!tls&&typeof feedbackCredential.verifyPeer!=='function'))throw Error('FEEDBACK_TRUSTED_TRANSPORT_REQUIRED');
@@ -32,11 +32,20 @@ function createStandalone({ web, native, accounts, tls, feedback, feedbackCreden
   const webGateway = web && createProductGateway(web.options, web.readSessionByHash);
   const nativeGateway = native && createProductNativeGateway(native);
   if ((web && !webGateway) || (native && !nativeGateway)) throw Error('GATEWAY_CONFIGURATION_REFUSED');
-  const feedbackIngress = feedback && createFeedback(feedback);
+  // A trusted mailbox reader must have matched the canary and must confirm
+  // every customer receipt. Relay acceptance alone never opens the public UI.
+  const confirmed = !!feedback && typeof inbox?.confirm==='function' &&
+    typeof inbox?.verifiedFor==='function' && inbox.verifiedFor(feedback.origin)===true;
+  const feedbackIngress = feedback && createFeedback({...feedback,
+    confirmInbox:confirmed ? (id,signal)=>inbox.confirm(id,signal) : undefined});
   async function handler(req, res) {
     try {
       const pathname = (req.url || '').split('?')[0];
       if (accounts && pathname.startsWith(ROOT + "/account/v1/")) return await accounts.handle(req,res);
+      if(req.method==='GET' && req.url===FEEDBACK_PATH+'/status'){
+        res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+        return res.end(JSON.stringify({inboxVerified:confirmed}));
+      }
       if (pathname === FEEDBACK_PATH) return feedbackIngress ? await feedbackIngress(req, res) : send(res, 503, 'FEEDBACK_NOT_CONFIGURED');
       // This standalone does not own browser sign-in, even when the Web
       // directory gateway is configured. A missing account handler is not logout.

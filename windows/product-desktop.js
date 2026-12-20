@@ -5,6 +5,9 @@
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
   const api=window.qfrProduct;
   const mode=document.querySelector('header .tag'),modeNote=document.querySelector('.foot span');
+  byId('feedback')?.addEventListener('click',async()=>{
+    if(!await api?.feedback?.())byId('feedback-note').textContent='请在浏览器打开 qfremote.top/#feedback。';
+  });
   function showScope(actions=[]){
     const input=actions.some(a=>['tap','key','double','right','scroll'].includes(a));
     const clipboard=actions.some(a=>a==='copy'||a==='paste');

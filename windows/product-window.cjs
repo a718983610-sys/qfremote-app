@@ -13,7 +13,7 @@ const safe = new Map([[url(shell),'mainFrame'],[url('product-desktop.css'),'styl
   [url('shared.css'),'stylesheet'],[url('product-desktop.js'),'script'],[url('build/icon.png'),'image']]);
 const unavailable = Object.freeze({state:'unavailable'});
 
-async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source, controlAuthority) {
+async function mount({app,session,BrowserWindow,powerMonitor,clipboard,shell:desktopShell}, source, controlAuthority) {
   let win, viewer;
   try {
     await app.whenReady();
@@ -49,6 +49,10 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
       try { if (here()) wc.send('qfr-product-clear',reason); } catch (_) {win.destroy();}
     };
     viewer=createViewer(source,reason=>{resumable=false;send(reason);});
+    wc.ipc.handle('qfr-product-feedback', async(event,...args)=>{
+      if(args.length || !active() || event.sender!==wc || event.senderFrame!==wc.mainFrame || !win.isFocused())return false;
+      try{await desktopShell.openExternal('https://qfremote.top/#feedback');return true;}catch{return false;}
+    });
     const forbid = e=>e.preventDefault();
     wc.setWindowOpenHandler(()=>({action:'deny'}));
     for (const name of ['will-navigate','will-frame-navigate','will-redirect','will-attach-webview']) wc.on(name,forbid);
