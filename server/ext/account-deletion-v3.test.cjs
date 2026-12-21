@@ -141,3 +141,29 @@ test('a durable deadline claim survives a no-effect first step and backwards clo
  a.equal((await restarted.runDue(input.account,f.steps)).status,'executed');
  a.deepEqual(f.touched.map(([step])=>step),STEPS);
 });
+
+test('only the current verified identity receives its existing request timestamp',async()=>{
+ const f=fixture();const c=f.make();
+ const first=await c.request(input);
+ f.tick(DAY);
+ a.deepEqual(await c.request(input),first,'same identity keeps its first deadline');
+ f.other('subject-B');
+ a.deepEqual(await c.request(input),{status:'blocked'},'a different subject must not receive the old receipt');
+ a.equal(c.status(input.account).executeAfter,first.executeAfter,'the stored request is not replaced');
+ a.deepEqual(f.touched,[]);
+});
+
+test('a repeated pending request still requires fresh verification',async()=>{
+ let record=null,verification=true,calls=0;
+ const c=createDeletionV3({
+   now:()=>1_800_000_000_000,
+   read:()=>record,write:(_name,_prior,next)=>{record=next;},
+   verifyRequest:async()=>{calls++;return verification?{subject:'subject-A'}:null;},
+   currentSubject:async()=> 'subject-A',
+ });
+ a.equal((await c.request(input)).status,'pending');
+ verification=false;
+ a.deepEqual(await c.request(input),{status:'blocked'});
+ a.equal(calls,2);
+ a.equal(record.status,'pending');
+});

@@ -43,12 +43,17 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
     const account=input?.account;
     if(input?.confirmText!=='注销'||!validID(account))return {status:'invalid_confirmation'};
     try {
-      const prior=load(account);
-      if(prior?.status==='pending')return status(account);
-      if(prior?.status==='executing'||prior?.status==='executed')return {status:'blocked'};
-      // Only trusted composition owns verification. Never accept identity from payload.
+      // A repeated request needs the same verified identity as a new request.
+      // Read the current record only after the asynchronous verification.
       const trusted=await verifyRequest(input);
       if(!validID(trusted?.subject)||await currentSubject(account)!==trusted.subject)return {status:'blocked'};
+      const prior=load(account);
+      if(prior&&(prior.subject!==trusted.subject||prior.status==='executing'||prior.status==='executed'))
+        return {status:'blocked'};
+      if(prior?.status==='pending'){
+        const status=prior.startedAt!==undefined||prior.done.length>0?'cleanup_pending':'pending';
+        return {status,requestedAt:prior.requestedAt,executeAfter:prior.executeAfter};
+      }
       const requestedAt=stamp(),executeAfter=requestedAt+15*DAY;
       if(!validTime(executeAfter))return {status:'blocked'};
       const rec={version:3,account,subject:trusted.subject,requestedAt,executeAfter,status:'pending',done:[]};
