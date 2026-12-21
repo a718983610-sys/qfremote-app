@@ -288,8 +288,8 @@ test('download checksum uses the actual public card',async t=>{
         const id=platform.toLowerCase();
         const retry=p.locator('#'+id).getByRole('link',{name:'下载中断或校验不符？',exact:true});
         await retry.press('Enter');
-        await p.waitForURL(u=>u.hash==='#download-recovery');
-        await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
+        await p.waitForURL(u=>u.hash==='#'+id+'-download-recovery');
+        await p.waitForFunction(id=>document.activeElement.id===id,id+'-download-recovery');
         const guide=p.locator('#download-recovery');
         assert.match(await guide.innerText(),/下载完成.*不要打开未下完的文件.*不要安装/s);
         assert.equal(await guide.locator('a[href*="/dl/"],button,form').count(),0);

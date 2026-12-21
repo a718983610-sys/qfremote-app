@@ -37,13 +37,14 @@ test('official checksum readers can resume the same platform installation guide'
         const panelId='install-platform-panel-'+i, guideId=key+'-checksum-guide', checksumId=key+'-checksum';
         await p.goto(entry+'#'+panelId);
         const panel=p.locator('#'+panelId);
+        const shortcut=panel.getByRole('link',{name:'对照 '+platform+' 安装包校验值',exact:true});
+        await follow(shortcut,checksumId);
+        await p.goto(entry+'#'+panelId);
         await follow(panel.getByRole('link',{name:'查看 '+platform+' 校验步骤',exact:true}),guideId);
         const guide=p.locator('#'+guideId).locator('..');
         if(!await guide.evaluate(el=>el.open))await p.keyboard.press('Enter');
         const toChecksum=guide.getByRole('link',{name:'对照 '+platform+' 安装包校验值',exact:true});
-        // The original comparison link is inline; verify its route and focus without imposing a new size here.
-        await toChecksum.press('Enter',{timeout:1500});
-        await focus(checksumId);
+        await follow(toChecksum,checksumId);
         const details=p.locator('#'+checksumId).locator('..');
         assert.match(await details.locator('.sha-value').innerText(),/^[a-f0-9]{64}$/i);
         const backToGuide=details.getByRole('link',{name:'返回 '+platform+' 校验步骤',exact:true});
