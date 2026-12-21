@@ -11,7 +11,7 @@ const type={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/jav
 test('all public shot placeholders disclose the absence of real images',async t=>{
   const browser=await chromium.launch({executablePath:process.env.QF_CHROMIUM||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [width,colorScheme,javaScriptEnabled] of [[320,'dark',false],[390,'light',true],[1280,'dark',true]])await t.test(width+' '+colorScheme,async()=>{
+  for(const [width,colorScheme,javaScriptEnabled] of [[195,'light',true],[195,'dark',false],[320,'dark',false],[390,'light',true],[1280,'dark',true]])await t.test(width+' '+colorScheme,async()=>{
     const p=await browser.newPage({viewport:{width,height:720},colorScheme,javaScriptEnabled,reducedMotion:'reduce'});
     const external=[];
     await p.route('**/*',async r=>{
@@ -40,6 +40,13 @@ test('all public shot placeholders disclose the absence of real images',async t=
           for(const label of [note,explanation,caption]){
             assert.ok(await label.isVisible(),id+' has missing or hidden text');
             assert.equal(await label.evaluate(el=>Boolean(el.closest('[aria-hidden="true"],[hidden]'))),false);
+            assert.ok(await label.evaluate(el=>{
+              const range=document.createRange();
+              range.selectNodeContents(el);
+              const card=el.closest('figure').getBoundingClientRect();
+              return [...range.getClientRects()].every(r=>
+                r.left>=Math.max(0,card.left)-1&&r.right<=Math.min(innerWidth,card.right)+1);
+            }), id+' text must stay inside the card and viewport');
           }
           assert.equal(await card.locator('img,picture,canvas,video,svg,a,button').count(),0,id);
           assert.ok(await card.evaluate(el=>{
