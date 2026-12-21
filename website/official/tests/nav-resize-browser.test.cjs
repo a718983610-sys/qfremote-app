@@ -11,7 +11,7 @@ const active = page => page.evaluate(() => document.activeElement.id || document
 test('keyboard focus follows the responsive public navigation', async t => {
   const browser = await chromium.launch({executablePath: process.env.QF_CHROMIUM || undefined, args:['--no-sandbox']});
   t.after(() => browser.close());
-  async function pageFor(route, width, {scripts=true, blocked=false}={}) {
+  async function pageFor(route, width, {scripts=true, blocked=false, largeSkip=false}={}) {
     const page = await browser.newPage({viewport:{width,height:680},javaScriptEnabled:scripts});
     await page.route('**/*', async request => {
       const u = new URL(request.request().url());
@@ -21,7 +21,8 @@ test('keyboard focus follows the responsive public navigation', async t => {
       if (!filename.startsWith(root+path.sep)) return request.abort();
       try {
         const contentType = {'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png'}[path.extname(filename)] || 'application/octet-stream';
-        await request.fulfill({body:await fs.readFile(filename),contentType});
+        const body=await fs.readFile(filename);
+        await request.fulfill({body:largeSkip&&u.pathname==='/assets/site.css'?Buffer.concat([body,Buffer.from('.skip{font-size:70px}')]):body,contentType});
       } catch { await request.fulfill({status:404,body:''}); }
     });
     await page.goto(origin+route);
@@ -60,6 +61,22 @@ test('keyboard focus follows the responsive public navigation', async t => {
       } finally { await p.close(); }
     });
   }
+  await t.test('skip link stays offscreen until focused at enlarged text size',async()=>{
+    const p=await pageFor('/help/',195,{scripts:false,largeSkip:true});
+    try{
+      const skip=p.getByRole('link',{name:'跳至主要内容',exact:true});
+      assert.ok(await skip.evaluate(el=>el.getBoundingClientRect().bottom<=0),'unfocused link overlaps visible navigation');
+      await p.keyboard.press('Tab');
+      const measured=await skip.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return {focus:document.activeElement===el,top:r.top,left:r.left,right:r.right,width:innerWidth,active:document.activeElement.outerHTML.slice(0,130)};
+      });
+      assert.ok(measured.focus&&measured.top>=0&&measured.left>=0&&measured.right<=measured.width,JSON.stringify(measured));
+      await p.keyboard.press('Enter');
+      await p.waitForURL('**/help/#main-title');
+      assert.equal(await active(p),'main-title');
+    }finally{await p.close();}
+  });
   for(const width of [320,1280])for(const scripts of [true,false])await t.test('skip to main keeps the same URL, focus and Back behavior at '+width+'px JS='+scripts,async()=>{
     const p=await pageFor('/download/#android',width,{scripts});
     try{
