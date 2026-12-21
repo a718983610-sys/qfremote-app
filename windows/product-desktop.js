@@ -159,6 +159,7 @@
   theme();dark.addEventListener('change',theme);
   let epoch=0, disposeTouch=null, waitingForNetwork=false, requiresNewSelection=false;
   let waitingForFirstFrame=false, directoryFocusPending=false, mountedControls=null;
+  let directoryNotConfigured=false;
   const viewOwnsFocus=el=>el===stop||el===canvas||mountedControls?.contains(el)===true;
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
@@ -325,6 +326,12 @@
   }
   function blocked(reason='directory', showedFrame=false) {
     reset();
+    if (directoryNotConfigured) {
+      refresh.disabled=true;
+      if (versionHelp) versionHelp.hidden=false;
+      if (help) help.hidden=false;
+      return say('本版本尚未接入账号与设备服务','没有核对设备，也没有连接。本版本不能通过刷新解决，可复制官网地址核对 Windows 发布状态。');
+    }
     if (!api) {
       refresh.disabled=true;
       if (help) help.hidden=false;
@@ -445,7 +452,7 @@
     } finally { if (timer!==undefined) clearTimeout(timer); }
   }
   async function load(more=false) {
-    if (!api) return blocked();
+    if (!api || directoryNotConfigured) return blocked();
     if (navigator.onLine===false) return blocked('offline');
     if (more && (next.disabled || next.hidden || typeof api.next!=='function')) return;
     const trigger = more ? next : refresh;
@@ -510,6 +517,10 @@
         syncPageJump();
         focusResult(next);
         return;
+      }
+      if (!more && p.state==='directory-not-configured') {
+        directoryNotConfigured=true;
+        return blocked();
       }
       if (p.state!=='directory') return directoryFailed();
       if (pageCount) {
@@ -727,6 +738,7 @@
   try {
     api.onReset(reason=>{
       if (!api) return;
+      if (directoryNotConfigured) return blocked();
       if (reason==='hidden') {
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||

@@ -12,6 +12,7 @@ const shell = 'product-desktop.html';
 const safe = new Map([[url(shell),'mainFrame'],[url('product-desktop.css'),'stylesheet'],
   [url('shared.css'),'stylesheet'],[url('product-desktop.js'),'script'],[url('build/icon.png'),'image']]);
 const unavailable = Object.freeze({state:'unavailable'});
+const directoryNotConfigured = Object.freeze({state:'directory-not-configured'});
 const isInstalledVersion = value => typeof value==='string' && value===value.trim() &&
   /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[A-Za-z0-9.-]{1,36})?(?:\+[A-Za-z0-9.-]{1,36})?$/.test(value);
 
@@ -102,6 +103,7 @@ async function mount({app,session,BrowserWindow,powerMonitor,clipboard}, source,
               args.length!==0) return unavailable;
           if (kind==='stop') {dropTouch();epoch++;resumable=false;return viewer.stop();}
           if (!active() || (kind==='resume' && !resumable)) return unavailable;
+          if (kind==='list' && !source) return directoryNotConfigured;
           if (kind!=='pull')dropTouch();
           if (kind==='resume' || kind==='list') resumable=false;
           const requestEpoch=epoch, result=await viewer[kind](...args);

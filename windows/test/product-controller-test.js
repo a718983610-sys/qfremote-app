@@ -262,7 +262,9 @@ test('no adapter in the real launch path stays unavailable; no general IPC, requ
   t.after(()=>e.win.destroy());
   const calls=Array.from(e.handlers.keys()).sort();
   assert.deepEqual(calls,['installed-version','list','next','pull','resume','stop','view'].map(x=>'qfr-product-'+x));
-  for (const name of ['list','next','resume'])assert.equal((await e.call(name)).state,'unavailable');
+  assert.deepEqual(await e.call('list'),{state:'directory-not-configured'});
+  for (const name of ['next','resume'])assert.equal((await e.call(name)).state,'unavailable');
+  assert.equal((await e.call('list','unexpected argument')).state,'unavailable');
   assert.equal((await e.call('view','0'.repeat(32))).state,'unavailable');
   let exports;const seen=[];
   new Function('require',read('product-preload.js'))(name=>{

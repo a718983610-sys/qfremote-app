@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {chromium} = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(process.env.QFR_WINDOWS_ROOT || path.join(__dirname, '..'));
 const origin = 'https://renderer-entry.invalid';
 const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
@@ -53,4 +53,41 @@ test('ordinary first launch without the native bridge shows a safe help state', 
   await page.getByRole('status').getByText('当前版本无法核验设备',{exact:true}).waitFor({timeout:2500});
   assert.deepEqual(faults,[],'older renderer markup must not crash');
   assert.equal(await page.locator('canvas').isVisible(),false);
+});
+
+test('installed shell without a configured provider gives release help, not a dead retry',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:420,height:720}});
+  const faults=[],outside=[];
+  page.on('pageerror',error=>faults.push(error.message));
+  await page.addInitScript(()=>{
+    window.directoryCalls=0;
+    window.qfrProduct={
+      list:async()=>{window.directoryCalls++;return {state:'directory-not-configured'};},
+      onReset:listener=>{window.resetDirectoryFixture=listener;},
+      view:async()=>{throw Error('no view should start');},
+      stop:async()=>({state:'stopped'}),
+    };
+  });
+  await page.route('**/*', async route=>{
+    const req=route.request(),url=new URL(req.url());
+    if(url.origin!==origin||req.method()!=='GET'){outside.push(url.origin);return route.abort();}
+    const file=path.resolve(root,'.'+url.pathname);
+    if(!file.startsWith(root+path.sep))return route.abort();
+    try{return await route.fulfill({body:await fs.readFile(file),contentType:types[path.extname(file)]});}
+    catch{return route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+'/product-desktop.html');
+  const status=page.locator('#status'), refresh=page.locator('#refresh'), help=page.locator('#directory-version-help');
+  await status.getByText('本版本尚未接入账号与设备服务',{exact:true}).waitFor({timeout:2000});
+  assert.equal(await help.isVisible(),true);
+  assert.equal(await help.getByRole('textbox',{name:'Windows 官网版本地址'}).inputValue(),'https://qfremote.top/download/#windows');
+  assert.equal(await refresh.isDisabled(),true);
+  assert.equal(await page.locator('canvas').isVisible(),false);
+  await page.evaluate(()=>window.resetDirectoryFixture('refresh'));
+  assert.equal(await refresh.isDisabled(),true,'window returning to the foreground must not suggest impossible retry');
+  await status.getByText('本版本尚未接入账号与设备服务',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.directoryCalls),1);
+  assert.deepEqual(faults,[]);assert.deepEqual(outside,[]);
 });
