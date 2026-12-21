@@ -37,6 +37,11 @@ test('retired engine preload and relay selection no longer ship as app entry poi
     'the product must not ship obsolete app wiring for the old engine');
   assert.match(app, /function renderProductDirectory\(/);
 });
+test('retired iframe connect methods are absent from the product Web shell', () => {
+  assert.equal(/\b(?:driveConnect|frameSessionStale|connectDesktop|connectTerminal|connectFiles)\s*\(/.test(app), false,
+    'the Web shell must not carry callable old-engine connect methods');
+  assert.match(app, /function renderProductDirectory\(/);
+});
 test('e8bd844 identity change rerenders, stats fail clears isAdmin', () => {
   assert.match(app, /const identityChanged =/);
   assert.match(app, /else \{ S\.displayName = me\.json\.username; S\.isAdmin = false; \}/);

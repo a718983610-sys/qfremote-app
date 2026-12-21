@@ -40,7 +40,7 @@ test('RC02/RC04 sentinel restart leaves one poller, single handle', async () => 
   ctx.document.querySelector = () => ({});
   ctx.run(`Sess.active=true; Sess.state='connecting'; Sess.stage='iframe-load'; Sess.gen=1; Sess.t0=performance.now();
     Sess.frame={contentWindow:{location:{href:'https://example.test/?qfm=frame&node=n1'}},contentDocument:null};
-    Sess.name='dev'; Sess.nodeid='n1'; probeFrame=()=>'binding'; refreshStageClock=()=>{}; driveConnect=()=>false; injectFrameGuard=()=>{};
+    Sess.name='dev'; Sess.nodeid='n1'; probeFrame=()=>'binding'; refreshStageClock=()=>{}; injectFrameGuard=()=>{};
     startSentinel({}); window.__h1=Sess.sentinelTimer; startSentinel({});`);
   assert.notEqual(ctx.run('Sess.sentinelTimer'), ctx.run('window.__h1'));
   assert.equal(ctx.run('Sess.timers.length'), 0);

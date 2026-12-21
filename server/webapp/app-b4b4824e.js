@@ -2692,7 +2692,6 @@ const Sess = {
      stageAt 以 performance.now() 计；超时码与文案见 failStage/showSessionMask。 */
   stage: '', stageAt: 0, webappReady: false, preflight: null, maskCode: '', navFallback: '', identityCheck: '',
   sm: null, // S-075：连接状态机（QFSessionSM，纯逻辑；teardown 时清掉）
-  forcedConnectN: 0, connectingSince: 0, connectAttempts: [],
   lostSince: 0, lostReloaded: false, reconnectN: 0, lastLostTry: 0,
   /* RC-04：重连会话 id（sess-＋16 hex，首次建连生成，同一会话内复用、新会话
      重置，见 teardownSession）＋重连控制器（QFReconnect，内存态）＋恢复标记。 */
@@ -2756,7 +2755,6 @@ function teardownSession(forceDestroy) {
   Sess.pendingVm = 0;
   Sess.stage = ''; Sess.stageAt = 0; Sess.webappReady = false; Sess.stageTextSec = -1;
   Sess.sm = null; // S-075：拆会话即清状态机
-  Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
   Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
   Sess.morphTries = 0; Sess.morphRetryAt = 0; Sess.morphTryVm = 0; Sess.morphPrev = null; Sess.morphAwaitConfirm = false;
   Sess.retryBusy = false; Sess.sendBusy = false; Sess.sendGen++; Sess.attemptState = 'ended';
@@ -2927,8 +2925,7 @@ function refreshStageClock(view) {
   const now = c.querySelector('#qfStages li.now .st-t');
   if (now) now.textContent = '进行中 · ' + step + ' s';
 }
-/* 框内引擎会话对象是否与本会话同一台设备（W-05：probeFrame 的 connected 判定
-   与 driveConnect 的 stale 判定共用；currentNode 不存在时不作否定，只认有值且不符）。 */
+/* 旧帧的状态显示口径；不用于启动连接。 */
 function frameNodeMatches(w) {
   try {
     const cn = w && w.currentNode;
@@ -2936,15 +2933,6 @@ function frameNodeMatches(w) {
     const id = bareNodeId(cn._id || cn.id || cn.nodeid || '');
     return !id || id === Sess.nodeid;
   } catch (e) { return true; }
-}
-function frameSessionStale(w, doc) {
-  try {
-    if (!frameNodeMatches(w)) return true;
-    const st = doc && doc.querySelector('#deskstatus');
-    const t = st ? String(st.textContent || '') : '';
-    if (/disconnect|not connected|断开|未连接/i.test(t)) return true;
-  } catch (e) {}
-  return false;
 }
 /* W-08：给预热/会话框装一次带世代校验的 onload（导航前调用）。
    捕获值 g＝下一次导航将产生的 navGen；frameNavigate 里 ++navGen 后两者相等
@@ -3350,7 +3338,6 @@ function onFrameLoad(view, gen) {
   if (Sess.sentinelTimer) desktopDrawn();
   injectFrameReady(); // §5.1：往框内插 ready 探针脚本（同源才插得进，跨域降级见该函数）
   if (Sess.stage === 'iframe-attach') setStage(view, 'iframe-load');
-  sessDelay(() => driveConnect(), 700);
   if (Sess.pendingVm) {
     const pv = Sess.pendingVm, pg = Sess.pendingGen;
     Sess.pendingVm = 0; Sess.morphRetryAt = 0;
@@ -3413,66 +3400,8 @@ function tryGo(vm) {
   return false;
 }
 
-/* 热修 2026-10-30（DS flash 轻审已过，必改项全采纳）：深链直达设备页时引擎不自连
-   （自连只在引擎设备列表点击流里），由 SPA 在绑定完成后代为触发引擎连接。
-   守卫：仅 connecting/lost 态（W-07：lost 态每 5 秒重连也走本函数）、帧已绑定目标设备
-   （与探针同一身份口径）、引擎无对话框；节流 ≥4s、20 秒滚动窗口内 ≤6 次
-   （W-06：原单轮总额 6 次耗尽后永久静默，改为窗口滚动计数）。
-   contype 取 1（引擎直建分支，与引擎内部调用及 rig 实证一致）：contype 3 对
-   agent.id<=4 的设备先走会话查询、框内等不到回执会空转（笔记本实测），故不用；
-   直建分支不经会话选择器，无误点面。
-   返回值：是否实际调了一次 connect*（哨兵 lost 态据此计真实重连次数）。 */
+// The legacy engine target is retired in the 3.0 Web surface.
 function sessionFrameTarget() { return false; }
-
-function driveConnect() {
-  try {
-    if (!Sess.active || (Sess.state !== 'connecting' && Sess.state !== 'lost') || !Sess.frame) return false;
-    const w = Sess.frame.contentWindow, doc = Sess.frame.contentDocument;
-    if (!w || !doc) return false;
-    if (!sessionFrameTarget(w) || !w.currentNode || !frameNodeMatches(w) || navigator.onLine === false) return false;
-    if (bareNodeId(w.currentNode._id || w.currentNode.id || w.currentNode.nodeid) !== Sess.nodeid) return false;
-    // Only the bounded controller may request a reconnect. A delayed onload
-    // from a previous attempt must not race its admission or the Cancel button.
-    if (Sess.state === 'lost' && !Sess.recovery?.driving) return false;
-    if (w.xxdialogMode) return false;
-    const now = performance.now();
-    if (Sess.lastConnectTry && now - Sess.lastConnectTry < 4000) return false;
-    // W-06：20 秒滚动窗口内 ≤6 次（窗口外的时间戳清掉），不是单轮总额。
-    const attempts = (Sess.connectAttempts || []).filter((t) => now - t < 20000);
-    Sess.connectAttempts = attempts;
-    if (attempts.length >= 6) return false;
-    const st = doc.querySelector('#deskstatus');
-    const stTxt = st ? String(st.textContent || '') : '';
-    // W-06：引擎自称 connecting 不再是永久免干预——先给 8 秒宽限，超 8 秒仍
-    // connecting 且引擎会话对象未建立（或已 stale），SPA 主动补调一次（上限 2 次）。
-    if (/connecting|setup|连接中/i.test(stTxt)) {
-      if (!Sess.connectingSince) Sess.connectingSince = now;
-      if (now - Sess.connectingSince < 8000) return false;
-      if ((Sess.forcedConnectN || 0) >= 2) return false;
-      if (w.desktop && !frameSessionStale(w, doc)) return false;
-      let forced = false;
-      if (Sess.vm === 11 && w.currentNode && typeof w.connectDesktop === 'function') { w.connectDesktop(null, 1); forced = true; }
-      else if (Sess.vm === 12 && w.currentNode && typeof w.connectTerminal === 'function') { w.connectTerminal(null, 1); forced = true; }
-      else if (Sess.vm === 13 && w.currentNode && typeof w.connectFiles === 'function') { w.connectFiles(null); forced = true; }
-      if (forced) {
-        Sess.lastConnectTry = now; Sess.connectN = (Sess.connectN || 0) + 1; Sess.connectAttempts.push(now);
-        Sess.forcedConnectN = (Sess.forcedConnectN || 0) + 1;
-        try { console.debug('[qf-sess] 引擎 connecting 超 8 秒，SPA 补调 connect（第 ' + Sess.forcedConnectN + ' 次）。'); } catch (e) {}
-        return true;
-      }
-      return false;
-    }
-    Sess.connectingSince = 0;
-    let acted = false;
-    // W-06：!w.desktop 改为 !w.desktop || stale——旧会话对象残留（currentNode
-    // 已不是本台、或状态文本已是 disconnect）时也重建，不再认 stale 对象。
-    if (Sess.vm === 11 && (!w.desktop || frameSessionStale(w, doc)) && w.currentNode && typeof w.connectDesktop === 'function') { w.connectDesktop(null, 1); acted = true; }
-    else if (Sess.vm === 12 && (!w.terminal || frameSessionStale(w, doc)) && w.currentNode && typeof w.connectTerminal === 'function') { w.connectTerminal(null, 1); acted = true; }
-    else if (Sess.vm === 13 && (!w.files || frameSessionStale(w, doc)) && w.currentNode && typeof w.connectFiles === 'function') { w.connectFiles(null); acted = true; }
-    if (acted) { Sess.lastConnectTry = now; Sess.connectN = (Sess.connectN || 0) + 1; Sess.connectAttempts.push(now); }
-    return acted;
-  } catch (e) { return false; }
-}
 
 /* W-02 阶段超时落点：专用码＋阶段名＋已耗时间＋connectN/重载信息（文案见
    showSessionMask 的 TIMEOUT_* 分支）。同时记 lastFail，供 W-04 复用门禁。 */
@@ -3564,9 +3493,6 @@ function startSentinel(view) {
           // 引擎已起（消息丢了或同源注入不可用），按 probe 信号推进，不死等。
           setStage(view, 'peer-connecting');
         }
-        driveConnect();
-      } else if ((p === 'blank') || (p === 'lost')) {
-        driveConnect(); // 帧尚未绑定目标文档时 driveConnect 内部的 href 身份口径会自行拦下
       }
       // 阶段超时阶梯（每阶段只看本阶段内耗时）＋总闸 30 秒兜底（W-02 深查原规格）。
       if (Sess.stage === 'iframe-attach' && now - Sess.stageAt > 8000) { failStage(view, 'TIMEOUT_IFRAME_LOAD', 'iframe-attach'); return; }
@@ -3578,7 +3504,7 @@ function startSentinel(view) {
       // 重载后最多再给 10 秒（30 秒总闸到即 FAIL）。failStage 经 reloaded 透传，
       // FAIL 遮罩「已自动重载过一次」只在真的重载过时才出现（非死文案）。
       if (!Sess.reloaded && now - Sess.t0 > 20000 && now - (Sess.lastProgressAt || Sess.t0) > 8000) { // RC06 有进展不重载
-        Sess.reloaded = true; Sess.connectN = 0; Sess.lastConnectTry = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
+        Sess.reloaded = true; Sess.connectN = 0;
         setStage(view, 'iframe-attach');
         armFrameLoad(view, () => onFrameLoad(view, Sess.gen)); // W-08：重载导航也重装世代校验
         try { frameNavigate(sessionDeepLinkCurrent()); } catch (e) {}
@@ -3883,11 +3809,8 @@ function sessEnsureReconnect(view) {
     }
     btn.onclick = () => { if (valid()) ctl.cancel(); };
   }
-  function reconnect() {
-    if (!valid() || navigator.onLine === false || !sessionFrameTarget(Sess.frame.contentWindow)) return false;
-    episode.driving = true;
-    try { return driveConnect(); } finally { episode.driving = false; }
-  }
+  // Do not start an old-engine connection on a retry or a resume callback.
+  const retiredReconnect = () => false;
   ctl.start({
     canAttempt: () => valid() && navigator.onLine !== false,
     onAttempt(n, max) {
@@ -3896,8 +3819,8 @@ function sessEnsureReconnect(view) {
       const tx = $('#qfStripTxt', view);
       if (tx) tx.textContent = t('reconnect.attempt', { n, max });
     },
-    onLegacyAttempt: reconnect,
-    onResumeAccepted: reconnect,
+    onLegacyAttempt: retiredReconnect,
+    onResumeAccepted: retiredReconnect,
     onStop(reason, code) { if (valid()) sessReconnectStopped(view, reason, code); }
   });
 }
