@@ -119,10 +119,20 @@ jobs:
           python3 tools/win-package-check/check_qfcore_companions.py /tmp/out/QFRemote-Setup-v3.0.0.exe --input-receipt /tmp/qfcore-source-inputs.json --revision "$GITHUB_SHA" 2>&1 | tee /tmp/qfcore-companions.log
       - name: Evidence summary (text only, no exe upload)
         if: always()
+        env:
+          QFR_INPUT_OUTCOME: ${{ steps.qfcore_inputs.outcome }}
+          QFR_INPUT_RECEIPT: /tmp/qfcore-source-inputs.json
         run: |
           {
             echo "## WINPKG build evidence"
             echo "- commit: $GITHUB_SHA"
+            if [[ "${QFR_INPUT_OUTCOME:-}" == failure ]]; then
+              if grep -Eq '"status"[[:space:]]*:[[:space:]]*"BLOCKED_PREBUILD"' "${QFR_INPUT_RECEIPT:-/tmp/qfcore-source-inputs.json}" 2>/dev/null; then
+                echo "- Windows companion inputs blocked before packaging; no installer was produced."
+              else
+                echo "- Windows companion input preflight did not finish with a readable verdict; no installer was produced."
+              fi
+            fi
             makensis -VERSION || true
             ls -l /tmp/app.7z /tmp/out/*.exe /tmp/plugins/nsis7z.dll 2>/dev/null || true
             sha256sum /tmp/app.7z /tmp/out/*.exe /tmp/plugins/nsis7z.dll 2>/dev/null || true

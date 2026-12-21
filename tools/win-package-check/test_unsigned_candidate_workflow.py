@@ -38,3 +38,25 @@ class WindowsUnsignedCandidateWorkflow(unittest.TestCase):
         self.assertLess(WORKFLOW.read_text().index('id: qfcore_inputs'),
                         WORKFLOW.read_text().index('id: qfcore_package'))
         self.assertIn('check_qfcore_companions.py',package)
+
+    def test_job_summary_distinguishes_input_blocker_from_missing_installer(self):
+        import os
+        import subprocess
+        import tempfile
+        import textwrap
+
+        body = textwrap.dedent(step('Evidence summary (text only, no exe upload)').split('        run: |\n', 1)[1])
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder/'source.json').write_text('{"status":"BLOCKED_PREBUILD"}')
+            summary = folder/'summary.md'
+            env = {**os.environ, 'GITHUB_SHA':'1'*40, 'GITHUB_STEP_SUMMARY':str(summary),
+                   'QFR_INPUT_OUTCOME':'failure','QFR_INPUT_RECEIPT':str(folder/'source.json')}
+            r = subprocess.run(['bash','-c',body],env=env,capture_output=True,text=True,timeout=5)
+            self.assertEqual(r.returncode,0,r.stderr)
+            self.assertIn('Windows companion inputs blocked before packaging', summary.read_text())
+            (folder/'source.json').unlink()
+            summary.unlink()
+            r = subprocess.run(['bash','-c',body],env=env,capture_output=True,text=True,timeout=5)
+            self.assertEqual(r.returncode,0,r.stderr)
+            self.assertIn('did not finish with a readable verdict', summary.read_text())
