@@ -11,13 +11,16 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('pagination distinguishes retained rows from an unconfirmed directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed']) await t.test(mode,async()=>{
+  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed','focus-moved','offline-pending']) await t.test(mode,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='empty-page'?320:420,height:620}});
     page.setDefaultTimeout(2300);
     const errors=[],external=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(mode=>{
       const calls=window.calls={list:0,next:0,view:0,stop:0};
+      let online=true;
+      Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
+      window.fixtureNetwork=value=>{online=value;window.dispatchEvent(new Event(value?'online':'offline'));};
       const a={name:'演示甲',id:'DEMO-A',slot:'A',available:true,online:true,busy:false,platform:'Windows'};
       const b={...a,name:'演示乙',id:'DEMO-B',slot:'B'};
       const c={...a,name:'下一页演示',id:'DEMO-C',slot:'C'};
@@ -26,7 +29,11 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         [{...a,online:false},{...b,busy:true}]:[a,{...b,online:false}];
       window.qfrProduct={
         list:async()=>{calls.list++;return {state:'directory',more:true,devices:rows};},
-        next:async()=>{calls.next++;return calls.next===1?{state:mode==='not-confirmed'?'unavailable':'directory-timeout'}:{state:'directory',more:false,devices:[c]};},
+        next:async()=>{
+          calls.next++;
+          if(calls.next===1)await new Promise(resolve=>{window.finishPage=resolve;});
+          return calls.next===1?{state:mode==='not-confirmed'?'unavailable':'directory-timeout'}:{state:'directory',more:false,devices:[c]};
+        },
         view:async()=>{calls.view++;return {state:'unavailable'};},
         stop:async()=>{calls.stop++;return {state:'stopped'};},
         onReset:()=>{},
@@ -51,6 +58,25 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         assert.equal(await page.locator('#devices details[open] input').inputValue(),'DEMO-A');
       }
       await next.press('Enter');
+      const status=page.locator('#status');
+      await status.getByText('正在核对下一页',{exact:true}).waitFor();
+      assert.equal(await next.isDisabled(),true);
+      assert.ok(await status.evaluate(el=>el===document.activeElement),'waiting next page must keep a location for keyboard users');
+      const independent=page.locator('h1');
+      if(mode==='focus-moved')await independent.evaluate(el=>{el.tabIndex=-1;el.focus();});
+      if(mode==='offline-pending'){
+        await page.evaluate(()=>window.fixtureNetwork(false));
+        await status.getByText('网络已断开',{exact:true}).waitFor();
+        await page.evaluate(()=>window.finishPage());
+        await page.evaluate(()=>window.fixtureNetwork(true));
+        await status.getByText('网络已恢复',{exact:true}).waitFor();
+        assert.ok(await page.locator('#refresh').evaluate(el=>el===document.activeElement));
+        assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,next:1,view:0,stop:1});
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(external,[]);
+        return;
+      }
+      await page.evaluate(()=>window.finishPage());
       if(mode==='not-confirmed'){
         await page.locator('#status').getByText('未能核验下一页设备',{exact:true}).waitFor();
         assert.match(await detail.innerText(),/设备暂不显示，不代表已被删除或解绑.*刷新设备.*第一页/s);
@@ -70,12 +96,13 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
       }
       await page.locator('#status').getByText('下一页加载超时',{exact:true}).waitFor();
       const text=await detail.innerText();
-      assert.equal(text, mode==='mixed'?
+      assert.equal(text, ['mixed','focus-moved'].includes(mode)?
         '当前页已可查看的设备仍可选择。可点“下一页”重试。':
         '当前页没有可查看的设备。可点“下一页”重试。');
       assert.equal(await next.getAttribute('aria-describedby'),'detail');
-      assert.ok(await next.evaluate(el=>document.activeElement===el));
-      assert.equal(await page.locator('#devices').getByRole('button',{name:/^只读查看/}).evaluateAll(buttons=>buttons.filter(button=>!button.disabled).length),mode==='mixed'?1:0);
+      assert.ok(await (mode==='focus-moved'?independent:next).evaluate(el=>document.activeElement===el));
+      if(mode==='focus-moved')await next.focus();
+      assert.equal(await page.locator('#devices').getByRole('button',{name:/^只读查看/}).evaluateAll(buttons=>buttons.filter(button=>!button.disabled).length),['mixed','focus-moved'].includes(mode)?1:0);
       if(mode==='offline-same-name'){
         await page.getByRole('button',{name:/收起编号.*DEMO-A/}).press('Enter');
         assert.equal(await sameNameId.evaluate(el=>document.activeElement===el && !el.parentElement.open),true);

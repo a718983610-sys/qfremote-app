@@ -439,12 +439,13 @@
     if (more && (next.disabled || next.hidden || typeof api.next!=='function')) return;
     const trigger = more ? next : refresh;
     const restoreDirectoryFocus = document.activeElement === trigger;
+    let waitingStatusOwnsFocus=false;
     const focusResult = target => {
       const focused = document.activeElement;
       if (restoreDirectoryFocus && !target.disabled && !target.hidden &&
           document.visibilityState === 'visible' &&
-          (focused === trigger || focused === document.body)) {
-        target.focus({preventScroll: target === trigger});
+          (focused === trigger || focused === document.body || (waitingStatusOwnsFocus && focused === status))) {
+        target.focus({preventScroll: target === trigger && focused !== status});
       }
     };
     const directoryFailed = () => {
@@ -461,8 +462,14 @@
     } else reset();
     const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
     list.setAttribute('aria-busy','true');
-    if (more) say('正在核对下一页','当前页暂不能查看，核对结束后可继续。','list');
-    else say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
+    if (more) {
+      say('正在核对下一页','当前页暂不能查看，核对结束后可继续。','list');
+      if (restoreDirectoryFocus && document.visibilityState === 'visible' &&
+          (document.activeElement === trigger || document.activeElement === document.body)) {
+        status.focus();
+        waitingStatusOwnsFocus=document.activeElement === status;
+      }
+    } else say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
     try {
       const p=await (more?api.next():api.list());
       if (epoch!==ticket) return;
@@ -697,6 +704,7 @@
       if (reason==='hidden') {
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
+          (directoryFocusPending && focused===status) ||
           viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
           list.contains(focused) || helpOwnsFocus(focused);
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
@@ -713,7 +721,7 @@
           api.stop().catch(()=>{});
         } else say('画面已清除','请刷新设备。');
         if (restoreFocus && document.visibilityState==='visible' &&
-            (document.activeElement===document.body || document.activeElement===refresh)) refresh.focus();
+            (document.activeElement===document.body || document.activeElement===refresh || document.activeElement===status)) refresh.focus();
         return;
       }
       blocked();
@@ -729,6 +737,7 @@
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
+      (directoryFocusPending && focused===status) ||
       viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
       list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
@@ -739,7 +748,7 @@
     const focused=document.activeElement;
     const claimFocus=document.visibilityState==='visible' &&
       ((networkGuide && focused===networkGuide) ||
-       (offlineRestoreFocus && (focused===document.body || focused===refresh || helpOwnsFocus(focused))));
+       (offlineRestoreFocus && (focused===document.body || focused===refresh || focused===status || helpOwnsFocus(focused))));
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
     describeViewReturn('网络已恢复','远程服务仍未核对。请手动点「刷新设备」；不会自动连接或恢复旧画面。');
