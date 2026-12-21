@@ -15,17 +15,16 @@ test('an account switch clears the old device map, profile, privilege and points
   assert.equal(ctx.run('nodeIdFor("old-pc")'), '');
 });
 
-test('a rejected device lookup cannot populate the new account cache', async () => {
+test('retired device lookup never asks the compatibility transport or populates account cache', async () => {
   const ctx = loadApp();
-  const d = deferred();
-  ctx.lookup = d.promise;
-  ctx.run('lockApi=()=>lookup; startSlowProbe=()=>{};');
-  const pending = ctx.run('fetchNodeMap({deferSlow:true})');
+  ctx.run(`let legacyLookupCalls = 0;
+    lockApi = async () => { legacyLookupCalls++; throw Error('unexpected legacy lookup'); };`);
+  const previous = ctx.run('fetchNodeMap({deferSlow:true})');
   ctx.run('invalidateNodeMap();');
-  // The rejection path is separate from an HTTP/network result returned by api().
-  d.resolve(Promise.reject(Error('lookup rejected')));
-  await pending;
+  assert.equal((await previous).lockStatus, 'unavailable');
+  assert.equal(ctx.run('legacyLookupCalls'), 0);
   assert.equal(ctx.run('ensureNodeMap().at'), 0);
+  assert.equal(ctx.run('ensureNodeMap().byId.size'), 0);
 });
 
 test('new account checks do not reuse an old account single flight', async () => {
