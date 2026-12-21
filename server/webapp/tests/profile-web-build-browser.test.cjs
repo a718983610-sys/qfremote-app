@@ -51,7 +51,7 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
       if(p==='/license/api/transfers')return route.fulfill({json:{ok:true,incoming:[]}});
       if(p==='/release.json'){
         releases.push(req.method());
-        return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.3'}}});
+        return route.fulfill({json:JSON.parse(await fs.readFile(path.join(__dirname,'../../meshcentral/public/release.json'),'utf8'))});
       }
       const file=path.resolve(root,'.'+(p==='/app-without-build-marker.js'?'/'+asset:p));
       if(!file.startsWith(root+path.sep)||!types[path.extname(file)])return route.fulfill({status:404,body:''});
@@ -199,7 +199,7 @@ test('ordinary Web profile distinguishes the actually loaded web build from inst
         assert.deepEqual(releases,[]);
       }
       await button.press('Enter');
-      await status.getByText(/Android：2\.4\.3/).waitFor();
+      await status.getByText(/Android：2\.4\.4/).waitFor();
       assert.equal(await line.innerText(),before);
       assert.deepEqual(releases,['GET']);
       assert.equal(requests.filter(p=>p==='/ASSETS.json'||p==='/version.json').length,0);

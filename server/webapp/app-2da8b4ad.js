@@ -9023,10 +9023,23 @@ Views.profile = async function (view, param, seq) {
     const r = await api('/release.json', { retry: false, timeoutMs: 8000 });
     if (!current()) return;
     releaseButton.removeAttribute('aria-disabled');
-    // A candidate descriptor or prerelease is not a published release record.
-    const version = v => typeof v === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v) ? v : null;
-    const data = r.status === 200 && r.json?.ok !== false && r.json?._pending !== true ? r.json : null;
-    const win = version(data?.version), android = version(data?.android?.version);
+    // Version text alone also exists in the unfilled preview template.
+    // Check the published manifest shape; this does not download or verify an installer.
+    const recordedVersion = (record, windows) => {
+      const v = record?.version;
+      if (typeof v !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v) ||
+          (record._pending != null && record._pending !== false)) return null;
+      const file = windows ? `QFRemote-Setup-v${v}.exe` : `QFRemote-v${v}.apk`;
+      if (record.url !== 'https://app.qfremote.top/dl/' + file ||
+          !Number.isSafeInteger(record.size) || record.size <= 0 ||
+          typeof record.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(record.sha256) ||
+          /^([a-f0-9])\1{63}$/i.test(record.sha256)) return null;
+      return v;
+    };
+    const publishRecord = r.json;
+    const data = r.status === 200 && publishRecord?.ok !== false &&
+      (publishRecord?._pending == null || publishRecord._pending === false) ? publishRecord : null;
+    const win = recordedVersion(data, true), android = recordedVersion(data?.android, false);
     releaseStatus.textContent = (win || android)
       ? 'Windows：' + (win || '未确认') + '；Android：' + (android || '未确认') + '。这是发布版本，不是本机安装版本。'
       : '暂时无法确认软件发布版本。可以重新查看。';

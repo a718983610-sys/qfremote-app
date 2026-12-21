@@ -6,7 +6,9 @@ import {fileURLToPath} from 'node:url';
 const web = fileURLToPath(new URL('../',import.meta.url));
 const origin = 'https://fixture.invalid';
 const login = Date.parse('2026-12-14T01:14:00Z');
-const published = {version:'2.4.4',android:{version:'2.4.3'}};
+test.use({timezoneId:'Asia/Shanghai'});
+const published = JSON.parse(fs.readFileSync(new URL('../../meshcentral/public/release.json',import.meta.url),'utf8'));
+const nextWin = {...published, version:'2.5.0',url:'https://app.qfremote.top/dl/QFRemote-Setup-v2.5.0.exe', android:null};
 const deferred = () => {
   let resolve;
   const promise = new Promise(done => { resolve=done; });
@@ -78,10 +80,10 @@ test('security help and release lookup work while unrelated transfers are stalle
     await openProfile(page);
     await expect.poll(()=>r.calls.some(x=>x.p==='/license/api/transfers')).toBe(true);
     await page.locator('#pfSec [data-action=change-password]').press('Enter');
-    await expect(page.locator('#modalRoot')).toContainText('网页暂不支持自助改密');
+    await expect(page.locator('#modalRoot')).toContainText('自助更改密码尚未接入');
     await page.locator('#modalRoot').getByRole('button',{name:'知道了'}).click();
     await button(page).press('Enter');
-    await expect(status(page)).toContainText('Windows：2.4.4；Android：2.4.3');
+    await expect(status(page)).toContainText('Windows：2.4.4；Android：2.4.4');
     await expect(status(page)).toContainText('不是本机安装版本');
     clean(r);
   }finally{transfer.resolve();}
@@ -89,7 +91,7 @@ test('security help and release lookup work while unrelated transfers are stalle
 test('success-shaped 503, empty JSON and non-version fields do not announce up to date',async({page})=>{
   let attempt=0;
   const r=await open(page,{release:()=>[
-    {status:503,json:published},{json:{}},{json:{latest:'9.9.9',version:'unverified',android:{version:244}}},{json:{android:{version:'2.4.3'}}},
+    {status:503,json:published},{json:{}},{json:{latest:'9.9.9',version:'unverified',android:{version:244}}},{json:{android:published.android}},
   ][attempt++]});
   await openProfile(page);
   for(let i=1;i<=3;i++){
@@ -98,7 +100,7 @@ test('success-shaped 503, empty JSON and non-version fields do not announce up t
     await expect(status(page)).toHaveText('暂时无法确认软件发布版本。可以重新查看。');
   }
   await button(page).click();
-  await expect(status(page)).toContainText('Windows：未确认；Android：2.4.3');
+  await expect(status(page)).toContainText('Windows：未确认；Android：2.4.4');
   await expect(page.locator('#pfSec')).not.toContainText('已是最新');
   clean(r);
 });
@@ -106,7 +108,7 @@ test('a late release receipt cannot paint a new account-page render or accept an
   const hold=deferred();
   let attempt=0;
   try{
-    const r=await open(page,{release:()=>++attempt===1?hold.promise:({json:{version:'2.5.0'}})});
+    const r=await open(page,{release:()=>++attempt===1?hold.promise:({json:nextWin})});
     await openProfile(page);
     await button(page).press('Enter');
     await expect(status(page)).toContainText('正在读取');

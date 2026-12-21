@@ -6,11 +6,17 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(process.env.QFR_WEB_ROOT || path.join(__dirname,'..'));
 const origin='https://profile-release-review.invalid';
+const recordFile=path.join(__dirname,'../../meshcentral/public/release.json');
+const pendingFile=path.join(__dirname,'../../../website/official/release-3.0.0.template.json');
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
 test('ordinary users retain an official release reference when local readback is unavailable or partial',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
+  const published=JSON.parse(await fs.readFile(recordFile,'utf8'));
+  const pendingTemplate=JSON.parse(await fs.readFile(pendingFile,'utf8'));
+  const {_pending,...unmarkedTemplate}=pendingTemplate;
+  const staleBinding={...published,version:'9.9.9',android:{...published.android,url:'https://fixture.invalid/dl/QFRemote-v2.4.4.apk'}};
   for(const [width,moveFocus] of [[390,false],[1280,true]]) await t.test(width+'px',async()=>{
     const page=await browser.newPage({viewport:{width,height:800}});
     page.setDefaultTimeout(2600);
@@ -37,9 +43,11 @@ test('ordinary users retain an official release reference when local readback is
         calls.push(req.method());
         if(calls.length===1)return route.fulfill({status:503,json:{version:'8.8.8',android:{version:'8.8.8'}}});
         if(calls.length===2)return route.fulfill({json:{_pending:true,version:'3.0.0',android:{version:'3.0.0'}}});
-        if(calls.length===3)return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.5-rc.1'}}});
+        if(calls.length===3)return route.fulfill({json:unmarkedTemplate});
+        if(calls.length===4)return route.fulfill({json:staleBinding});
+        if(calls.length===5)return route.fulfill({json:{...published,android:{...published.android,version:'2.4.5-rc.1'}}});
         started();await hold;
-        return route.fulfill({json:{version:'2.4.4',android:{version:'2.4.3'}}}).catch(()=>{});
+        return route.fulfill({json:published}).catch(()=>{});
       }
       const f=path.resolve(root,'.'+p);
       if(!f.startsWith(root+path.sep)||!types[path.extname(f)])return route.fulfill({status:404,body:''});
@@ -125,6 +133,12 @@ test('ordinary users retain an official release reference when local readback is
       await status.getByText(/暂时无法确认软件发布版本/).waitFor({timeout:1600});
       assert.doesNotMatch(await status.innerText(),/3\.0\.0/);
       assert.equal(await link.isVisible(),true);
+      for(const version of [/3\.0\.0/,/9\.9\.9/]){
+        await button.press('Enter');
+        await status.getByText(/暂时无法确认软件发布版本/).waitFor();
+        assert.doesNotMatch(await status.innerText(),version);
+        assert.ok(await link.isVisible());
+      }
       await button.press('Enter');
       await status.getByText(/Android：未确认/).waitFor();
       assert.doesNotMatch(await status.innerText(),/rc\.1/);
@@ -136,13 +150,13 @@ test('ordinary users retain an official release reference when local readback is
       const target=moveFocus?cleanupAddress:link;
       await target.focus();
       release();
-      await status.getByText(/Android：2\.4\.3/).waitFor();
+      await status.getByText(/Android：2\.4\.4/).waitFor();
       assert.equal(await link.isVisible(),false);
       assert.equal(await guide.isVisible(),true);
       const focusTarget=moveFocus?target:button;
       await page.waitForFunction(selector=>document.activeElement===document.querySelector(selector),moveFocus?'#pf-release-cleanup-address':'#pf-release-check');
       assert.ok(await focusTarget.evaluate(el=>document.activeElement===el));
-      assert.deepEqual(calls,['GET','GET','GET','GET']);
+      assert.deepEqual(calls,Array(6).fill('GET'));
       assert.deepEqual(outside,[]);
       assert.deepEqual(writes,[]);
       assert.deepEqual(faults,[]);
