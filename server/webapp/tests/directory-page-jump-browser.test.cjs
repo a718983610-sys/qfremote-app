@@ -4,14 +4,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const origin='https://web-directory-jump.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
 test('Web keyboard users can skip a directory page without automatically loading the next one',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [locale,width,mode] of [['zh-CN',320,'offline-recovery'],['en',1280,'page'],['zh-CN',390,'single-page']])
+  for(const [locale,width,mode] of [['zh-CN',320,'offline-recovery'],['en',1280,'page'],['zh-CN',390,'single-page'],['zh-CN',320,'retry-next'],['en',1280,'back-to-first']])
     await t.test(locale+' '+width+'px '+mode,async()=>{
       const p=await browser.newPage({viewport:{width,height:620}});
       p.setDefaultTimeout(3500);
@@ -31,6 +31,7 @@ test('Web keyboard users can skip a directory page without automatically loading
           const body=req.postDataJSON();
           calls.push(body);
           const second=Object.hasOwn(body,'after');
+          if(second&&calls.length===2&&mode!=='page')return route.fulfill({status:503,json:{ok:false,code:'UNAVAILABLE'}});
           const count=second||mode==='single-page'?1:32;
           const devices=Array.from({length:count},(_,i)=>({
             id:second?'DEMO-99':'DEMO-'+String(i).padStart(2,'0'),
@@ -87,6 +88,28 @@ test('Web keyboard users can skip a directory page without automatically loading
           await rows.first().waitFor();
           assert.ok(await refresh.evaluate(el=>document.activeElement===el));
           assert.deepEqual(calls,[{},{}]);
+        }else if(mode==='retry-next'||mode==='back-to-first'){
+          await p.keyboard.press('Enter');
+          await status.getByText(/暂未核对下一页|Could not verify the next page/i).waitFor();
+          assert.match(await status.innerText(),/设备列表暂不显示.*不代表.*删除或解绑|Device rows are temporarily hidden.*does not mean.*removed or unlinked/i);
+          assert.equal(await rows.count(),0);
+          assert.equal(await jump.isVisible(),false);
+          assert.equal(await next.getAttribute('aria-describedby'),'qfProductStatus');
+          assert.equal(await refresh.getAttribute('aria-describedby'),'qfProductStatus');
+          assert.ok(await next.evaluate(el=>document.activeElement===el));
+          assert.deepEqual(calls,[{},{after:'DEMO-31'}]);
+          if(mode==='retry-next'){
+            await p.keyboard.press('Enter');
+            await rows.getByText('Second fixture page',{exact:true}).waitFor();
+            assert.deepEqual(calls,[{},{after:'DEMO-31'},{after:'DEMO-31'}]);
+          }else{
+            await refresh.press('Enter');
+            await rows.getByText('Fixture 0',{exact:true}).waitFor();
+            assert.deepEqual(calls,[{},{after:'DEMO-31'},{}]);
+          }
+          assert.equal(await refresh.getAttribute('aria-describedby'),null);
+          assert.equal(await next.getAttribute('aria-describedby'),null);
+          assert.equal(await panel.locator('#qfProductCanvas').isVisible(),false);
         }else{
           await p.keyboard.press('Enter');
           await rows.getByText('Second fixture page',{exact:true}).waitFor();

@@ -933,8 +933,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       refresh.textContent = firstPageLabel;
       next.hidden = false;
       next.textContent = words('重试下一页', 'Retry next page');
-      message('暂未核对下一页。可重试下一页，也可返回第一页。',
-        'Could not verify the next page. Select Retry next page or Back to first page.');
+      message('暂未核对下一页。设备列表暂不显示，不代表设备已删除或解绑。可点“重试下一页”，也可点“返回第一页”。',
+        'Could not verify the next page. Device rows are temporarily hidden. This does not mean your devices were removed or unlinked. Select Retry next page or Back to first page.');
+      next.setAttribute('aria-describedby', status.id);
+      refresh.setAttribute('aria-describedby', status.id);
     }
     else if (result.kind === 'session-unready') {
       message('远程会话服务暂未就绪。没有建立连接，也未切换到旧通道。',
@@ -982,7 +984,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (expired || !alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
     stopRequest();
     if (kind === 'directory' && selector === null) clearRows();
-    else if (kind === 'directory') next.removeAttribute('aria-describedby');
+    else if (kind === 'directory') {
+      next.removeAttribute('aria-describedby');
+      refresh.removeAttribute('aria-describedby');
+    }
     if (navigator.onLine === false) { openFresh(); return; }
     const op = { kind, selector, ctrl: new AbortController(), timer: null, trigger, networkRecovery,
       restoreFromStatus: networkRecovery && restoreNetworkFocus && document.activeElement === status,
