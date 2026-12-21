@@ -663,7 +663,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         _park = (open: active, proof: proof, firstAt: firstAt);
       }
       _closeView(preserve: _park != null);
-      _status = _park != null ? '画面已暂停' : null;
+      if (_park != null) {
+        _status = '画面已暂停';
+      } else if (!_firstDirectoryUnconfirmed) {
+        // Keep the first-directory explanation until a new manual sign-in.
+        // Repeated background switches must not erase it or reopen a request.
+        _status = null;
+      }
     } else {
       final login = _login;
       if (login != null && !_binding.sameLiveLogin(login)) {

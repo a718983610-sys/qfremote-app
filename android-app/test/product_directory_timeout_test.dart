@@ -491,7 +491,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('首次设备核对已中断'), findsOneWidget);
     expect(find.byType(ProductDirectoryHelp), findsOneWidget);
-    expect(port.logins, 1);
+    Future<void> backgroundTwiceKeepsFirstDirectoryNotice() async {
+      for (var i = 0; i < 2; i++) {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('首次设备核对已中断'), findsOneWidget);
+        expect(find.byType(ProductDirectoryHelp), findsOneWidget);
+        expect(find.text('测试设备一'), findsNothing);
+        expect(port.logins, 1);
+      }
+    }
+    await backgroundTwiceKeepsFirstDirectoryNotice();
     directory.completeError(const SocketException('retired fixture request'));
     await tester.pumpAndSettle();
     expect(port.logouts, 1);
@@ -502,6 +514,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(port.logins, 2);
     expect(find.text('测试设备一'), findsOneWidget);
+    expect(find.textContaining('首次设备核对已中断'), findsNothing);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
   });

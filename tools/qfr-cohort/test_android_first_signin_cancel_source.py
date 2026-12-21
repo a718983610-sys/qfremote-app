@@ -45,5 +45,13 @@ class AndroidFirstSignInCancel(unittest.TestCase):
         self.assertIn("find.byType(ProductDirectoryHelp)", TEST)
 
 
+    def test_only_unconfirmed_first_directory_banner_survives_repeat_background(self):
+        lifecycle = UI.split("void didChangeAppLifecycleState(",1)[1].split("void dispose()",1)[0]
+        self.assertIn("else if (!_firstDirectoryUnconfirmed)", lifecycle)
+        self.assertIn("_status = null;", lifecycle.split("else if (!_firstDirectoryUnconfirmed)",1)[1])
+        self.assertIn("backgroundTwiceKeepsFirstDirectoryNotice", TEST)
+        self.assertIn("port.logins, 1", TEST.split("backgroundTwiceKeepsFirstDirectoryNotice",1)[1])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
