@@ -95,8 +95,8 @@ test('ordinary visitors can find the right update path for all four platforms',a
         await p.goto(origin+'/download/#upgrade-'+platform);
         const download=card.getByRole('link',{name:'下载中断或校验不符',exact:true});
         await download.press('Enter',{timeout:1100});
-        await p.waitForURL(origin+'/download/#download-recovery');
-        await p.waitForFunction(()=>document.activeElement.id==='download-recovery');
+        await p.waitForURL(origin+'/download/#'+platform+'-download-recovery');
+        await p.waitForFunction(id=>document.activeElement.id===id,platform+'-download-recovery');
         await p.goto(origin+'/download/#upgrade-'+platform);
         const next=card.getByRole('link',{name:'查看 '+label+' 安装失败排查',exact:true});
         await next.press('Enter',{timeout:1100});
@@ -179,6 +179,11 @@ test('ordinary visitors can find the right update path for all four platforms',a
         assert.equal(await card.evaluate(el=>getComputedStyle(el).outlineStyle),'solid',
           id+' should remain identifiable after keyboard focus enters its first link');
         await p.keyboard.press('Tab');
+        if(platform==='windows'){
+          const revoke=card.getByRole('link',{name:'卸载后还要撤销授权？',exact:true});
+          assert.ok(await revoke.evaluate(el=>el===document.activeElement));
+          await p.keyboard.press('Tab');
+        }
         const back=card.getByRole('link',{name:'返回卸载指引平台目录',exact:true});
         assert.equal(await back.count(),1);
         assert.ok(await back.evaluate(el=>el===document.activeElement));

@@ -23,7 +23,7 @@ test('official download recovery offers same-platform recheck and resume',async 
     });
     const entry=origin+'/download/';
     const focus=async id=>{
-      await p.waitForURL(u=>u.hash==='#'+id);
+      await p.waitForURL(u=>u.hash==='#'+id,{timeout:1800});
       await p.waitForFunction(id=>document.activeElement.id===id,id,{timeout:1800});
     };
     const follow=async (link,id)=>{
@@ -46,9 +46,11 @@ test('official download recovery offers same-platform recheck and resume',async 
         await follow(failure.getByRole('link',{name:'查看 '+label+' 卸载或重装前须知',exact:true}),'before-uninstall-'+key);
         await p.goto(origin+'/help/#'+key+'-install-answer');
         await focus(key+'-install-answer');
-        const recovery=answer.locator('xpath=following-sibling::p[a[@href="/download/#download-recovery"]][1]').getByRole('link');
+        const recovery=answer.locator('..').getByRole('link',{name:'安装包下载中断或校验不符',exact:true});
         await recovery.press('Enter');
-        await focus('download-recovery');
+        await focus(key+'-download-recovery');
+        await p.keyboard.press('Tab');
+        assert.equal(await p.evaluate(()=>document.activeElement.hash),'#'+key+'-checksum-guide');
         const nav=p.locator('#download-recovery').getByRole('navigation',{name:label+' 下载恢复',exact:true});
         await follow(nav.getByRole('link',{name:'查看 '+label+' 校验步骤',exact:true}),key+'-checksum-guide');
         const summary=p.locator('#'+key+'-checksum-guide');
@@ -77,7 +79,7 @@ test('official download recovery offers same-platform recheck and resume',async 
       assert.equal(await p.locator('#contact form').count(),0);
       await p.goBack();
       await p.waitForURL(entry+'#download-recovery');
-      assert.equal(await p.locator('#download-recovery a').count(),5);
+      assert.equal(await p.locator('#download-recovery a').count(),7);
       assert.ok((await p.locator('#download-recovery a').evaluateAll(es=>es.every(e=>e.getAttribute('href').startsWith('#')||e.getAttribute('href')==='/help/#feedback-privacy-checklist'))));
       assert.deepEqual(unexpected,[]);
     } finally { await p.close(); }
