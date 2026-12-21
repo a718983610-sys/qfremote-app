@@ -65,6 +65,15 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               assert.equal(await guide.locator('button,input,a,form').count(),0);
             }
             if(hash==='#stop-or-revoke'){
+              const guide=p.locator('#view-retry-platforms');
+              assert.equal(await guide.count(),1,'help must name each platform’s actual retry step');
+              assert.match(await triage.locator('li').nth(2).innerText(),/始终没看到画面.*原画面已结束/);
+              assert.match(await p.locator('#view-retry-note').innerText(),/没看到.*首帧.*已经.*画面.*不代表.*撤销/s);
+              assert.deepEqual(await guide.locator('dt').allTextContents(),['Windows','Android','iPhone / iPad','网页']);
+              const steps=guide.locator('dd');
+              for(const [i,pattern] of [/「刷新设备」.*手动.*选/s,/「重新登录以查看设备」.*仍在设备列表.*手动.*选/s,/「重新核对设备列表」.*手动.*选/s,/手动.*选择原设备.*「重新检查登录」/s].entries())
+                assert.match(await steps.nth(i).innerText(),pattern);
+              assert.equal(await guide.locator('a,button,input,form').count(),0);
               const states=p.locator('#access-state-explainer');
               assert.equal(await states.count(),1,'permission help needs to distinguish session and device states');
               assert.deepEqual(await states.locator('dt').allTextContents(),['停止查看','当前授权失效','撤销访问权','设备解绑']);

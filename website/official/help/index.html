@@ -67,7 +67,7 @@
 <ol>
 <li><strong>还没登录：</strong>如果提示登录服务不可用，先检查本机网络，再按正式客户端的提示重新检查。<a class="link" id="network-step-login" href="#login-service-unavailable">查看登录服务排查</a></li>
 <li><strong>能登录，但设备目录没核对：</strong>回客户端手动核对设备目录；没核对不等于没有设备。<a class="link" id="network-step-directory" href="#directory-recovery">查看设备目录排查</a></li>
-<li><strong>原画面已结束，或提示授权结束：</strong>不要反复重试旧会话。先核对设备和当前授权状态；停止查看也不等于撤销授权。<a class="link" id="network-step-permissions" href="#stop-or-revoke">查看停止与撤权的区别</a></li>
+<li><strong>始终没看到画面、原画面已结束，或提示授权结束：</strong>先看下方与你的提示对应的恢复步骤，不要反复重试旧会话。<a class="link" id="network-step-permissions" href="#stop-or-revoke">查看停止与撤权的区别</a></li>
 </ol>
 <p>此页只提供说明，不会登录、重连或修改设备授权。3.0 尚未正式发布。</p>
 </section>
@@ -80,6 +80,14 @@
   <dt>设备解绑</dt><dd>是解除账号和设备的绑定关系。停止查看、断网或目录暂不显示，都不能证明设备已解绑。</dd>
 </dl>
 <p>不要把本地关闭、网络掉线或预览页当成服务端已撤权的证明。</p>
+<h3>3.0 预览：画面没打开或已经结束</h3>
+<p id="view-retry-note">一直没看到画面，先检查网络和设备是否在线，再按客户端提示重试；首帧未显示不等于设备已删除。已经看过画面又中断，原画面不会继续显示，也不代表授权已撤销。重新联网后，按下列对应步骤操作：</p>
+<dl id="view-retry-platforms">
+  <dt>Windows</dt><dd>点「刷新设备」，待目录核对完成后手动选回原设备。</dd>
+  <dt>Android</dt><dd>如果已回到登录页，点「重新登录以查看设备」。如果仍在设备列表，确认设备和网络正常后，手动选回原设备。</dd>
+  <dt>iPhone / iPad</dt><dd>若显示「重新核对设备列表」，点它后再手动选择原设备。核对列表不会重开画面。</dd>
+  <dt>网页</dt><dd>设备仍可选时，手动重新选择原设备；若明确提示登录失效，先点「重新检查登录」。</dd>
+</dl>
 <p>卸载软件可能移除本机应用及数据，但不代表服务端授权已撤销，也不等于账户已注销。</p>
 <p>3.0 尚未发布，本页不会修改权限或让设备下线。</p>
 <p><a class="link" href="/download/#before-uninstall">返回卸载前须知</a></p>
