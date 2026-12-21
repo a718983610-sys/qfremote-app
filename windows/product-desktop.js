@@ -413,10 +413,13 @@
       const hint=document.createElement('p');
       hint.className='directory-action-hint';
       hint.id='qf-directory-action-hint-'+index;
-      hint.textContent=!canStream?'当前版本不能连续显示远程画面，请查看上方 Windows 官网版本地址。':
-        !d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
+      const deviceHint=!d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
         d.busy?`等设备空闲后，点“${refreshLabel}”重新核对。`:
-        '当前未开放只读查看。如需查看，请向设备管理者确认。';
+        !d.available?'当前未开放只读查看。如需查看，请向设备管理者确认。':'';
+      const versionHint=canStream?'':deviceHint?
+        '当前版本也不能连续显示远程画面，请查看上方 Windows 官网版本地址。':
+        '当前版本不能连续显示远程画面，请查看上方 Windows 官网版本地址。';
+      hint.textContent=[deviceHint,versionHint].filter(Boolean).join(' ');
       device.append(hint);
       descriptions.push(hint.id);
     }
@@ -508,7 +511,7 @@
         names.add(key);
       }
       const duplicateHint=duplicateNames.size?'有同名设备，请核对完整设备编号，不能只凭名称。':'';
-      const instruction=!hasFrameStream()?'当前版本不能连续显示远程画面。可以核对设备，不能开启查看。'+duplicateHint:
+      const instruction=!hasFrameStream()?'当前版本不能连续显示远程画面。核对设备状态不等于可以开启查看。'+duplicateHint:
         duplicateHint||'请选择要只读查看的设备。';
       say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
       if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');

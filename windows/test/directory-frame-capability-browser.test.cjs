@@ -65,10 +65,15 @@ test('an older Windows bridge lists verified devices without offering unsupporte
           assert.equal(await row.locator('.state').innerText(),statusLabel);
           assert.equal(await action.isDisabled(),true);
           assert.equal(await row.locator('.directory-action-hint').innerText(),
-            legacy?'当前版本不能连续显示远程画面，请查看上方 Windows 官网版本地址。':hint);
+            legacy?hint+' 当前版本也不能连续显示远程画面，请查看上方 Windows 官网版本地址。':hint);
           const described=(await action.getAttribute('aria-describedby')).split(' ');
           assert.deepEqual(described,[await row.locator('.state').getAttribute('id'),
             await row.locator('.directory-action-hint').getAttribute('id')]);
+        }
+        if(legacy){
+          assert.match(await p.locator('#detail').innerText(),/核对设备状态不等于可以开启查看/);
+          assert.equal(await p.locator('#devices li').filter({hasText:'演示电脑'}).locator('.directory-action-hint').innerText(),
+            '当前版本不能连续显示远程画面，请查看上方 Windows 官网版本地址。');
         }
         assert.equal(await button.isEnabled(),!legacy);
         assert.equal(await version.isVisible(),legacy);
