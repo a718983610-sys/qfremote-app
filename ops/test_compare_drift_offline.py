@@ -29,12 +29,19 @@ class OfflineDrift(unittest.TestCase):
             file.write_bytes(b"second")
             git("add","web/page.html")
             second = commit()
+            git("update-index", "--chmod=+x", "web/page.html")
+            third = commit()
             file.write_bytes(b"unsaved")
-            rows = drift.compare(root, [first,second], [
+            rows = drift.compare(root, [first,second,third], [
                 {"path":"web/page.html","sha256":hashlib.sha256(b"first").hexdigest()},
                 {"path":"web/linked"}, {"path":"web/missing"},
             ])
-            self.assertEqual([item["history_match"] for item in rows[0]["comparisons"]], ["match","different"])
+            self.assertEqual([item["history_match"] for item in rows[0]["comparisons"]], ["match","different","different"])
+            result = rows[0]["comparisons"]
+            self.assertEqual([item["git_mode"] for item in result], ["100644","100644","100755"])
+            self.assertEqual(result[1]["sha256"],result[2]["sha256"])
+            self.assertEqual(rows[1]["comparisons"][0]["git_mode"],"120000")
+            self.assertIsNone(rows[2]["comparisons"][0]["git_mode"])
             self.assertEqual([row["comparisons"][0]["state"] for row in rows], ["regular_blob","non_regular","missing"])
             self.assertTrue(all(row["action"] == "hold_no_current_provenance" for row in rows))
             self.assertEqual(file.read_bytes(), b"unsaved")
@@ -78,3 +85,16 @@ class OfflineDrift(unittest.TestCase):
                        [{"path":"web/page","sha256":"?"}], [{"path":"web/page","unknown":"x"}]):
             with self.subTest(sample=sample), self.assertRaises(ValueError):
                 drift.inventory(sample)
+
+    def test_malformed_nested_inventory_stops_without_emitting_a_partial_report(self):
+        root=Path(__file__).resolve().parents[1]
+        revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/'inventory.json'
+            source.write_text('['*10000+'0'+']'*10000)
+            result=subprocess.run([sys.executable,drift.__file__,str(source),'--revision',revision],
+                                  cwd=root,capture_output=True,text=True,timeout=8)
+        self.assertEqual(result.returncode,1)
+        self.assertEqual(result.stdout,'')
+        self.assertIn('offline inventory comparison stopped: inventory JSON nested too deeply',result.stderr)
+        self.assertNotIn('Traceback',result.stderr)

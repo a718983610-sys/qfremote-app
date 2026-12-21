@@ -62,7 +62,7 @@ def compare(root, revisions, rows):
         info = []
         for rev in revisions:
             entry = git(root, "ls-tree", "-z", rev, "--", path)
-            sha = None
+            sha = mode = None
             if not entry:
                 state = "missing"
             else:
@@ -77,7 +77,7 @@ def compare(root, revisions, rows):
                 else:
                     sha = hashlib.sha256(git(root, "cat-file", "blob", oid)).hexdigest()
                     state = "regular_blob"
-            info.append({"commit":rev, "state":state, "sha256":sha,
+            info.append({"commit":rev, "state":state, "sha256":sha, "git_mode":mode,
                          "history_match": ("match" if old == sha else "different") if old and sha else "unknown"})
         result.append({"path":path, "historical_sha256":old, "comparisons":info,
                        "action":"hold_no_current_provenance"})
@@ -99,7 +99,10 @@ def main():
             data = source.read(MAX_INPUT + 1)
         if len(data) > MAX_INPUT:
             raise ValueError("snapshot exceeds size limit")
-        rows = json.loads(data, object_pairs_hook=unique_fields)
+        try:
+            rows = json.loads(data, object_pairs_hook=unique_fields)
+        except RecursionError as exc:
+            raise ValueError("inventory JSON nested too deeply") from exc
         if args.expected_rows is not None and isinstance(rows, list) and len(rows) != args.expected_rows:
             raise ValueError(f"expected {args.expected_rows} inventory rows, got {len(rows)}")
         report = compare(ROOT, args.revision, rows)
