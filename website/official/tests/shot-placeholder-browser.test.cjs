@@ -49,6 +49,12 @@ test('all public shot placeholders disclose the absence of real images',async t=
           }),id+' must fit horizontally without background artwork');
         }
       }
+      const faq=p.locator('details').filter({has:p.getByText('图中的界面是正式截图吗？',{exact:true})});
+      await faq.locator('summary').press('Enter');
+      const explanation=await faq.innerText();
+      assert.match(explanation,/17 个图位.*仅显示文字.*0 张正式实拍/s);
+      assert.doesNotMatch(explanation,/其余.*仍是预览|来自隔离环境|来自 Android 模拟器/);
+      assert.equal(await faq.locator('img,a[download]').count(),0);
       assert.deepEqual(external,[]);
     }finally{await p.close();}
   });
