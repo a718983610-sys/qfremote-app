@@ -855,10 +855,14 @@
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
-      (directoryFocusPending && focused===status) ||
+      ((offlineRestoreFocus || directoryFocusPending) && focused===status) ||
       viewOwnsFocus(focused) || focused===stopDirectory || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
       list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
+    if (offlineRestoreFocus && document.visibilityState==='visible' &&
+        (document.activeElement===focused || document.activeElement===document.body || document.activeElement===status)) {
+      status.focus({preventScroll:true});
+    }
     api.stop().catch(()=>{});
   });
   window.addEventListener('online',()=>{

@@ -53,6 +53,9 @@ test('read-only directory restores keyboard recovery without starting a connecti
         assert.equal(await refresh.isDisabled(),true);
         assert.match(await p.locator('#detail').innerText(),/设备目录暂不显示，不代表设备已删除或解绑/);
         assert.equal(await row.count(),0);
+        assert.equal(await p.locator('#status').evaluate(el=>el===document.activeElement),true,
+          'disconnect must put lost directory focus on the offline status');
+        assert.deepEqual(await p.evaluate(()=>window.counts),{lists:1,nexts:entry==='pending'?1:0,views:0,stops:1});
         if(move)await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
         await p.evaluate(()=>{window.simulateNetwork(true);window.finishDirectory?.();});
         await p.locator('#status').filter({hasText:'网络已恢复'}).waitFor();

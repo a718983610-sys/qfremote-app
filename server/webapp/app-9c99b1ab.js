@@ -556,7 +556,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       viewReturnDescription = null;
     }
     status.textContent = words(zh, en);
-    // Set a durable focus target before hiding the focused help address.
+    // Set a durable focus target before hiding help or replacing the directory.
     if (handOffHelpFocus && document.visibilityState === 'visible') status.focus({preventScroll:true});
     showOutageHelp(false);
   };
@@ -700,8 +700,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const interruptedDirectory = event?.type === 'pagehide' && active?.kind === 'directory' ? active : null;
     const interruptedPage = interruptedDirectory && interruptedDirectory.selector !== null;
     let handOffHelpFocus = false;
+    let offlineOwner = null;
     if (event?.type === 'offline') {
       const focused = document.activeElement;
+      offlineOwner = focused;
       const pendingDirectoryFocus = active?.kind === 'directory' && active.restoreFocus;
       handOffHelpFocus = focused === outageHelp || outageAddress.contains(focused);
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
@@ -726,7 +728,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.disabled = waitingForNetwork;
     if (waitingForNetwork) {
       offlineAddress.hidden = false;
-      message('网络已断开，画面和旧目录已清除。这不代表设备已被删除或解绑，也不会自动恢复旧画面。前台网络恢复后只会重新核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. This does not mean devices were removed or unlinked, and the previous view will not resume automatically. If the page is visible when the network returns, only the directory is checked. Otherwise, return and refresh it manually.', handOffHelpFocus);
+      const transferOfflineFocus = offlineRestoreFocus && (document.activeElement === offlineOwner ||
+        document.activeElement === document.body || document.activeElement === status);
+      message('网络已断开，画面和旧目录已清除。这不代表设备已被删除或解绑，也不会自动恢复旧画面。前台网络恢复后只会重新核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. This does not mean devices were removed or unlinked, and the previous view will not resume automatically. If the page is visible when the network returns, only the directory is checked. Otherwise, return and refresh it manually.', transferOfflineFocus);
       return;
     }
     if (interruptedPage) {

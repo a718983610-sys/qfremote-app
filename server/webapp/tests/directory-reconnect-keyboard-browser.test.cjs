@@ -70,6 +70,11 @@ test('keyboard recovery after disconnect remains in the directory only when it o
         await p.evaluate(()=>window.changeReviewNetwork(false));
         await p.getByText(/画面和旧目录已清除/).waitFor();
         assert.equal(await row.count(),0);
+        const offlineStatus=p.locator('#qfProductStatus');
+        const offlineFocus=scenario==='other'?independent:offlineStatus;
+        assert.equal(await offlineFocus.evaluate(el=>el===document.activeElement),true,
+          'disconnect must put lost directory focus on the offline status, not the page top');
+        assert.deepEqual(calls,Array(scenario==='pending'?2:1).fill('/license/api/qfcore/directory'));
         if(scenario==='moved')await independent.focus();
         if(checksGuide){
           assert.equal(await offline.isVisible(),true,'an offline user needs a local manual-address path');

@@ -61,7 +61,7 @@ test('Web reconnecting in the background leaves a keyboard-accessible manual ref
         assert.equal(await row.count(),0);
         assert.deepEqual(calls,[{}], 'disconnect should not open or retry a session');
 
-        await p.waitForFunction(()=>document.activeElement===document.body);
+        assert.equal(await connectivity.evaluate(el=>el===document.activeElement),true);
         await p.evaluate(()=>{
           window.visibilityForReview('hidden');
           window.networkForReview(true);
