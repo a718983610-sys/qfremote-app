@@ -24,6 +24,17 @@ test('a public visitor can compare the current option and 3.0 status for the sam
       try{return await r.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
       catch{return r.fulfill({status:404});}
     });
+    await p.goto(origin+'/3.0/');
+    const upgrade=p.getByRole('link',{name:'查看核心升级',exact:true});
+    await upgrade.press('Enter');
+    await p.waitForURL('**/3.0/#topic-features');
+    const features=p.getByRole('region',{name:'把改进落到每一次操作。'});
+    assert.equal(await features.count(),1,'core upgrades destination needs a named landmark');
+    assert.ok(await features.evaluate(el=>document.activeElement===el));
+    await p.goto(origin+'/3.0/#topic-platforms');
+    const platforms=p.getByRole('region',{name:'四端研发预览'});
+    assert.equal(await platforms.count(),1,'four-platform destination needs a named landmark');
+    assert.ok(await platforms.evaluate(el=>document.activeElement===el));
     await p.goto(origin+'/download/');
     const previewNames=['查看 Windows 3.0 预览（未发布）','查看 Android 3.0 预览（未发布）',
       '查看 iPhone 与 iPad 3.0 预览（未发布）','查看网页版 3.0 预览（未发布）'];
