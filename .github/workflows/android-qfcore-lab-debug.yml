@@ -52,7 +52,9 @@ jobs:
           cp "$apk" ../lab-candidate/QFRemote-3.0.0-QFCore-LAB-debug.apk
           cp readonly-restore-status.json ../lab-candidate/
           cd ../lab-candidate
-          sha256sum *.apk readonly-restore-status.json > MANIFEST.sha256
+          python3 "$GITHUB_WORKSPACE/tools/qfr-cohort/write-android-lab-label.py" \
+            QFRemote-3.0.0-QFCore-LAB-debug.apk /tmp/qfr-android-badging.txt "$GITHUB_SHA" > LAB-ONLY.json
+          sha256sum *.apk readonly-restore-status.json LAB-ONLY.json > MANIFEST.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-qfcore-lab-debug-${{ github.sha }}
