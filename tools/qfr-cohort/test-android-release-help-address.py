@@ -63,6 +63,15 @@ class AndroidReleaseHelpAddress(unittest.TestCase):
         self.assertIn("_publicCopyReceipt(_officialAndroidUpdateAddress)", guide)
         self.assertIn("Android 更新失败排查", guide)
 
+    def test_download_failure_keeps_users_on_android_recovery(self):
+        self.assertIn("https://qfremote.top/download/#android-download-recovery", UI)
+        self.assertIn('id="android-download-recovery"', DOWNLOAD)
+        toggle = UI.split("void _toggleReleaseGuide()", 1)[1].split("void _closeReleaseGuide()", 1)[0]
+        self.assertIn("_copyReceiptAddress == _officialAndroidDownloadRecoveryAddress", toggle)
+        self.assertIn("_publicCopyReceipt(_officialAndroidDownloadRecoveryAddress)", UI)
+        self.assertIn("复制 Android 下载恢复地址", UI)
+        self.assertIn("校验不符时不要安装", UI)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

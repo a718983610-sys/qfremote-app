@@ -95,6 +95,13 @@
         <a class="help-topics-return" href="#windows-update-title">返回更新排查标题</a>
         <a class="help-topics-return" href="#installed-version-check">跳到本机版本按钮</a>
       </div>
+      <p id="windows-download-recovery-note">下载未完成或校验不符时不要安装。可复制此地址查看 Windows 官方恢复步骤。</p>
+      <label for="windows-download-recovery-url">Windows 官网下载恢复地址</label>
+      <div data-public-help-address>
+        <input id="windows-download-recovery-url" readonly aria-describedby="windows-download-recovery-note" value="https://qfremote.top/download/#windows-download-recovery">
+        <button type="button" data-help-copy>复制 Windows 下载恢复地址</button>
+        <p role="status" data-help-copy-status></p>
+      </div>
       <button type="button" data-public-help-close>收起更新排查</button>
     </details>
     <details class="directory-help installed-version-copy" id="windows-removal-help">

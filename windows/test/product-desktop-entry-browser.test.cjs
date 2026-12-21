@@ -41,6 +41,15 @@ test('ordinary first launch without the native bridge shows a safe help state', 
   assert.equal(await address.evaluate(el=>el.readOnly&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
   assert.equal(await page.getByRole('button',{name:'刷新设备'}).isDisabled(),true);
   assert.equal(await page.locator('canvas').isVisible(),false);
+  const downloadHelp=page.locator('#windows-update-help');
+  await downloadHelp.locator('summary').press('Enter');
+  const recovery=downloadHelp.getByRole('textbox',{name:'Windows 官网下载恢复地址'});
+  assert.equal(await recovery.count(),1);
+  assert.equal(await recovery.inputValue(),'https://qfremote.top/download/#windows-download-recovery');
+  await recovery.press('Control+a');
+  assert.ok(await recovery.evaluate(el=>el.readOnly&&el.selectionEnd===el.value.length));
+  await downloadHelp.getByRole('button',{name:'收起更新排查'}).press('Enter');
+  assert.equal(await recovery.isVisible(),false);
   assert.deepEqual(outside,[]);
   await page.route('**/old-renderer',async route=>{
     const html=await fs.readFile(path.join(root,'product-desktop.html'),'utf8');
