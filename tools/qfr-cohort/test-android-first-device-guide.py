@@ -20,6 +20,18 @@ class AndroidFirstDeviceGuide(unittest.TestCase):
         self.assertIn("长按复制", empty)
         self.assertNotRegex(empty, r"support\.openFeedback|MethodChannel|Clipboard\.setData|_begin\(")
 
+    def test_verified_empty_can_recheck_without_relogin_or_controlling_a_device(self):
+        self.assertIn("重新核对设备", empty)
+        self.assertIn("_recheckEmptyDirectory", empty)
+        recheck = UI.split("Future<void> _recheckEmptyDirectory()", 1)[1].split("bool _mayView", 1)[0]
+        self.assertIn("_binding.sameLiveLogin(login)", recheck)
+        self.assertIn("identical(_login, login)", recheck)
+        self.assertIn("_pageEpoch == pageEpoch", recheck)
+        self.assertIn("_port.directory(challenge, login)", recheck)
+        self.assertLess(recheck.index("_checkPage(directory, challenge, login)"),
+                        recheck.index("_devices ="))
+        self.assertNotRegex(recheck, r"_signIn\(|freshLogin|_begin\(")
+
     def test_guide_precedes_the_optional_sign_out_and_other_states_do_not_offer_it(self):
         self.assertIn("退出并返回登录", empty)
         self.assertIn("SelectableText(", empty)

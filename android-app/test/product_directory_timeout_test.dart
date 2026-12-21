@@ -451,6 +451,25 @@ void main() {
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('verified empty can recheck without signing out or opening a view', (
+    tester,
+  ) async {
+    final port = DirectoryPort()..firstDevices = const [];
+    await signIn(tester, fixture: port, expectDevices: false);
+    expect(find.text('暂无可查看设备'), findsOneWidget);
+    port.firstDevices = const [firstDevice];
+    final recheck = find.widgetWithText(OutlinedButton, '重新核对设备');
+    await tester.ensureVisible(recheck);
+    await tester.tap(recheck);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备一'), findsOneWidget);
+    expect(find.text('暂无可查看设备'), findsNothing);
+    expect(port.logins, 1);
+    expect(port.logouts, 0);
+    expect(port.opens, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('sign-in announces progress until first device check finishes', (
     tester,
   ) async {

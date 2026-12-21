@@ -93,6 +93,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   List<QfrNativeDevice> _devices = const [];
   String? _nextAfter;
   bool _loadingPage = false;
+  bool _checkingEmptyDirectory = false;
   static const _firstDeviceGuideAddress = 'https://qfremote.top/help/#qfcore-guide';
   static const _firstFrameWaitNote = '画面尚未显示，可随时取消。';
   static const _directoryRetryLabel = '重试加载更多设备';
@@ -366,6 +367,52 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     }
   }
 
+  Future<void> _recheckEmptyDirectory() async {
+    final login = _login;
+    if (!_live || !_front || login == null || _devices.isNotEmpty ||
+        _loadingPage || _checkingEmptyDirectory || _view != null || _park != null) return;
+    if (!_binding.sameLiveLogin(login)) {
+      _expireDirectoryLogin();
+      return;
+    }
+    final pageEpoch = ++_pageEpoch;
+    _checkingEmptyDirectory = true;
+    _status = null;
+    _directoryNotice = '正在重新核对设备…';
+    _refresh();
+    bool current() =>
+        _live && _front && _pageEpoch == pageEpoch && identical(_login, login);
+    try {
+      final challenge = _binding.challenge();
+      final directory = await _port.directory(challenge, login)
+          .timeout(const Duration(seconds: 8));
+      if (!current()) return;
+      _checkPage(directory, challenge, login);
+      _devices = List.unmodifiable(directory.devices);
+      _nextAfter = directory.nextAfter;
+      _directoryNotice = _devices.isEmpty ? '本次核对后仍没有可查看设备。' : '已重新核对设备。';
+    } on TimeoutException {
+      if (current()) {
+        if (_binding.sameLiveLogin(login)) {
+          _directoryNotice = '重新核对设备超时，未取得新列表。可手动再试。';
+        } else {
+          _expireDirectoryLogin();
+        }
+      }
+    } catch (_) {
+      if (current()) {
+        _returnToSignInAfterDirectoryFailure(
+          '未能重新核对设备。请点“重新登录以查看设备”重试。',
+        );
+      }
+    } finally {
+      if (current()) {
+        _checkingEmptyDirectory = false;
+        _refresh();
+      }
+    }
+  }
+
   bool _mayView(QfrNativeOpen attempt) =>
       _live &&
       _front &&
@@ -611,6 +658,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _rowOutcome = null;
     _nextAfter = null;
     _loadingPage = false;
+    _checkingEmptyDirectory = false;
     _directoryNotice = null;
     _authExpiry?.cancel();
     _authExpiry = null;
@@ -639,7 +687,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _rowOutcome = null;
       _pageEpoch++;
       if (_loadingPage) _directoryNotice = _directoryInterruptedNotice;
+      if (_checkingEmptyDirectory) {
+        _directoryNotice = '重新核对设备已中断。返回后可手动再试，不会自动连接。';
+      }
       _loadingPage = false;
+      _checkingEmptyDirectory = false;
       if (_auth) {
         final checkingDirectory = _pendingLogin != null;
         _logout(
@@ -989,7 +1041,22 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                         ),
                         const SizedBox(height: 16),
                         const Text(
-                          '如果已确认是同一账号且需要重新核对，先点“退出并返回登录”，再点“重新登录以查看设备”。退出不会自动登录、绑定设备或开启远程连接。',
+                          '若已在电脑端完成登记，可点“重新核对设备”，无需退出。若要换账号，可先退出，再点“重新登录以查看设备”。退出不会自动登录、绑定设备或开启远程连接。',
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              visualDensity: VisualDensity.standard,
+                            ),
+                            onPressed: _checkingEmptyDirectory ? null : _recheckEmptyDirectory,
+                            child: const Text(
+                              '重新核对设备',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 8),
                         SizedBox(
