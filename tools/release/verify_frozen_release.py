@@ -2,7 +2,7 @@
 No networking, signing, artifact execution, key overrides or receipt generation."""
 import argparse, json, re, subprocess, sys
 from pathlib import Path
-from verify_candidate_artifacts import verify
+from verify_candidate_artifacts import MAX_MANIFEST_BYTES, unique_fields, verify
 from windows_receipt_gate import CASES, check_environment, check_source_files
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,7 +20,23 @@ def main():
     head = subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT,text=True).strip()
     if not re.fullmatch('[0-9a-f]{40}', a.sha) or a.sha != head:
         raise ValueError('frozen SHA must equal checked-out commit')
-    doc = json.loads(Path(a.manifest).read_bytes())
+    try:
+        with Path(a.manifest).open('rb') as source:
+            raw = source.read(MAX_MANIFEST_BYTES + 1)
+        if len(raw) > MAX_MANIFEST_BYTES:
+            raise ValueError('manifest exceeds size limit')
+        doc = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_fields)
+        pending = [(doc, 0)]
+        while pending:
+            value, depth = pending.pop()
+            if depth > 32:
+                raise ValueError('manifest exceeds depth limit')
+            if isinstance(value, dict):
+                pending.extend((item, depth + 1) for item in value.values())
+            elif isinstance(value, list):
+                pending.extend((item, depth + 1) for item in value)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError('malformed frozen manifest') from exc
     if not isinstance(doc, dict) or '_pending' in doc or doc.get('candidate_sha') != a.sha:
         raise ValueError('signed manifest must identify this frozen SHA and not be pending')
     files = {k:Path(getattr(a,k)).resolve(strict=True) for k in ('windows','android')}
