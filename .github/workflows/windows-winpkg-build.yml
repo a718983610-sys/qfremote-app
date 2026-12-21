@@ -26,10 +26,11 @@ jobs:
           node-version: '24.24.0'
           package-manager-cache: false
       - name: Preflight Windows companion inputs for QFCore candidate
+        id: qfcore_inputs
         if: github.ref == 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219'
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/test_qfcore_companion_pe.py
           PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/test_bind_qfcore_companion_inputs.py
           PYTHONDONTWRITEBYTECODE=1 python3 tools/win-package-check/test_check_qfcore_source_inputs.py
@@ -111,6 +112,7 @@ jobs:
           python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out /tmp/winpkg-check.json
           code=$?; echo "exit=$code"; cat /tmp/winpkg-check.json; exit $code
       - name: Reject retired transport in QFCore installer companions
+        id: qfcore_package
         if: github.ref == 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219'
         run: |
           set -o pipefail
@@ -140,9 +142,9 @@ jobs:
             /tmp/qfcore-companions.log
             /tmp/makensis.log
           if-no-files-found: ignore
-      # Existing push branches still upload evidence only; the isolated lab branch is opt-in by push approval.
+      # Other branches retain text evidence only, including manual builds.
       - name: Retain verified unsigned Windows candidate
-        if: ${{ success() && ((github.event_name == 'workflow_dispatch' && inputs.upload_unsigned_candidate) || (github.event_name == 'push' && (github.ref == 'refs/heads/ci/laojiang-win-qfcore-lab-20261218' || github.ref == 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219' || github.ref == 'refs/heads/ci/laojiang-qfr-owner-cohort-20261218'))) }}
+        if: ${{ success() && github.ref == 'refs/heads/ci/laojiang-win-qfcore-unsigned-20261219' && steps.qfcore_inputs.outcome == 'success' && steps.qfcore_package.outcome == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.upload_unsigned_candidate)) }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-unsigned-qfcore-candidate-${{ github.sha }}
