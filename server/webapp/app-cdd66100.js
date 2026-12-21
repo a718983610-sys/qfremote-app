@@ -698,7 +698,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   let cachedDirectoryRetryFocus = false;
   function openFresh(event) {
     if (expired) return;
-    const interruptedPage = event?.type === 'pagehide' && active?.kind === 'directory' && active.selector !== null;
+    const interruptedDirectory = event?.type === 'pagehide' && active?.kind === 'directory' ? active : null;
+    const interruptedPage = interruptedDirectory && interruptedDirectory.selector !== null;
     let handOffHelpFocus = false;
     if (event?.type === 'offline') {
       const focused = document.activeElement;
@@ -711,9 +712,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     } else if (event?.type === 'pagehide') {
       offlineRestoreFocus = false;
       const focused = document.activeElement;
-      cachedDirectoryRetryFocus = Boolean(event.persisted && interruptedPage && active.restoreFocus &&
-        (focused === document.body || focused === next || focused === stopDirectoryWait ||
-         (focused === status && active.restoreFromStatus)));
+      const ownsRetryFocus = interruptedDirectory && (focused === stopDirectoryWait ||
+        (interruptedDirectory.restoreFocus &&
+         (focused === document.body || focused === interruptedDirectory.trigger ||
+          (focused === status && interruptedDirectory.restoreFromStatus))));
+      cachedDirectoryRetryFocus = Boolean(event.persisted && ownsRetryFocus);
     }
     backgroundDirectoryRetryFocus = false;
     stopRequest();
@@ -732,6 +735,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         'Paging was canceled when you left this page. Select Refresh directory to check again from the first page. No remote session was started.');
       return;
     }
+    if (interruptedDirectory) {
+      message('离开页面时，未完成的设备目录核对已取消。请点“刷新目录”重新核对。没有建立远程会话。',
+        'The device directory check was canceled when you left. Select Refresh directory to check again. No remote session was started.');
+      return;
+    }
     message('网络或页面状态已变化，请重新刷新目录。未建立远程会话。',
       'Network or page state changed. Refresh the directory. No remote session was established.');
   }
@@ -741,7 +749,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (!event.persisted || !retry || expired || !alive() || active ||
         navigator.onLine === false || refresh.disabled || document.visibilityState !== 'visible') return;
     // Returning to a saved page does not reissue the abandoned page request.
-    if (document.activeElement === document.body || document.activeElement === status) refresh.focus();
+    if (document.activeElement === document.body || document.activeElement === status ||
+        document.activeElement === stopDirectoryWait) refresh.focus();
   }
   function networkRestored() {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
