@@ -15,39 +15,69 @@ class ShotSlots(HTMLParser):
         self.slots = []
         self.slot = None
 
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
+    def fail(self):
+        raise ValueError(f"{self.page} {self.slot}: invalid shot slot or missing visible text-only disclosure")
+
+    def handle_startendtag(self, tag, attrs):
+        if self.slot or tag == "figure":
+            self.fail()
+
+    def handle_starttag(self, tag, pairs):
+        attrs = dict(pairs)
+        classes = set((attrs.get("class") or "").split())
         if tag == "figure":
             slot = attrs.get("data-slot")
             if self.slot or slot not in EXPECTED or self.page != PAGES[slot[0]]:
-                raise ValueError(f"unexpected shot slot: {self.page} {slot}")
+                self.fail()
             self.slot = slot
-            self.in_caption = self.has_caption = self.has_notice = False
+            self.stack = []
+            self.notice = []
             self.caption = []
+            self.has_notice = self.has_caption = False
         if not self.slot:
             return
+
+        parent = self.stack[-1] if self.stack else None
+        is_notice = "shot-awaiting" in classes
         if (tag not in {"figure", "div", "span", "i", "strong", "figcaption"}
-                or "hidden" in attrs or attrs.get("aria-hidden") == "true" and tag == "figure"
-                or not set(attrs).issubset({"aria-hidden", "class", "data-slot"})):
-            raise ValueError(f"{self.slot}: shot slot contains unsupported media or hidden content")
-        if "shot-awaiting" in attrs.get("class", "").split():
-            self.has_notice = True
+                or len(attrs) != len(pairs)
+                or not set(attrs).issubset({"aria-hidden", "class", "data-slot"})
+                or ("data-slot" in attrs and tag != "figure")):
+            self.fail()
+        if "aria-hidden" in attrs and not (
+                tag == "span" and "stage-dots" in classes and not is_notice and attrs["aria-hidden"] == "true"
+                and parent == ("div", "bar")):
+            self.fail()
+        kind = "bar" if tag == "div" and "stage-bar" in classes else ""
+        if is_notice:
+            if tag != "div" or parent != ("figure", "") or self.has_notice:
+                self.fail()
+            self.has_notice, kind = True, "notice"
         if tag == "figcaption":
-            if self.has_caption:
-                raise ValueError(f"{self.slot}: duplicate shot slot caption")
-            self.has_caption = self.in_caption = True
+            if self.has_caption or parent != ("figure", ""):
+                self.fail()
+            self.has_caption, kind = True, "caption"
+        self.stack.append((tag, kind))
 
     def handle_data(self, data):
-        if self.slot and self.in_caption:
-            self.caption.append(data)
+        if not self.slot or not data.strip():
+            return
+        if ("div", "notice") in self.stack:
+            self.notice.append(data.strip())
+        if ("figcaption", "caption") in self.stack:
+            self.caption.append(data.strip())
 
     def handle_endtag(self, tag):
-        if tag == "figcaption":
-            self.in_caption = False
-        if tag == "figure" and self.slot:
-            if (not self.has_notice or self.in_caption
-                    or "".join(self.caption).strip() != f"图位 {self.slot} · 待新版实拍"):
-                raise ValueError(f"{self.slot}: missing shot slot text-only disclosure")
+        if not self.slot:
+            return
+        if not self.stack or self.stack[-1][0] != tag:
+            self.fail()
+        self.stack.pop()
+        if tag == "figure":
+            if (not self.has_notice or not self.has_caption or self.stack
+                    or "".join(self.notice) != "新版实拍待验收未放入示例图。可先查看本页功能说明和发布状态。"
+                    or "".join(self.caption) != f"图位 {self.slot} · 待新版实拍"):
+                self.fail()
             self.slots.append(self.slot)
             self.slot = None
 

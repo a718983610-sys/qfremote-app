@@ -34,6 +34,19 @@ class WebsiteShotSlots(unittest.TestCase):
                 with self.subTest(case=changed[:80]), self.assertRaisesRegex(ValueError, "shot slot"):
                     page.write_text(changed)
                     check(fixture)
+            title = '<strong>新版实拍待验收</strong>'
+            copy = '<span>未放入示例图。可先查看本页功能说明和发布状态。</span>'
+            for label, changed in (
+                ('empty notice', original.replace(title + copy, '', 1)),
+                ('hidden notice', original.replace(notice, '<div class="shot-awaiting" aria-hidden="true">', 1)),
+                ('hidden title', original.replace(title, '<strong aria-hidden="true">新版实拍待验收</strong>', 1)),
+                ('missing notice close', original.replace(copy + '</div><figcaption>', copy + '<figcaption>', 1)),
+                ('unrelated caption nest', original.replace(copy + '</div><figcaption>', copy + '</div><span><figcaption>', 1)),
+            ):
+                with self.subTest(label=label):
+                    page.write_text(changed)
+                    with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "shot slot"):
+                        check(fixture)
             page.write_text(original.replace('<main ', '<p>QFRemote 3.0 现已发布。</p><main ', 1))
             self.assertNotEqual(page.read_text(), original)
             with self.assertRaisesRegex(ValueError, "unverified release"):
