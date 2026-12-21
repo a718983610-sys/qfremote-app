@@ -41,6 +41,7 @@ test('readers can distinguish the API preview without leaving first-device help'
       const items=choices.locator('dd');
       assert.match(await items.nth(0).innerText(),/Windows.*Android.*iPhone.*iPad.*浏览器.*不发起下载/s);
       assert.match(await items.nth(1).innerText(),/登录页.*「下载 API 说明书（预览）」.*已发起下载.*不等于.*已保存/s);
+      assert.match(await items.nth(1).innerText(),/下载被禁止.*在本页阅读 API 通用预览/);
       assert.match(await items.nth(2).innerText(),/「我的设备」.*「下载设备说明」.*不是正式 API 设备专属说明书/s);
       assert.match(await choices.innerText(),/不要公开.*设备编号/);
 

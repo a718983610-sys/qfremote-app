@@ -2295,7 +2295,7 @@ function limitDeniedLogin(root) {
   $('#li-pass', root).value = '';
   const manualResult = root.querySelector('[data-api-manual-result]');
   if (manualResult) manualResult.textContent = '';
-  root.querySelectorAll('[data-act="go-purchase"],[data-act="go-status"],[data-act="go-rebind"],[data-act="go-register"],[data-api-manual],[data-api-manual-result],[data-login-guide]').forEach(el => {
+  root.querySelectorAll('[data-act="go-purchase"],[data-act="go-status"],[data-act="go-rebind"],[data-act="go-register"],[data-api-manual],[data-api-manual-result],[data-api-preview-local],[data-login-guide]').forEach(el => {
     if (!el.hidden) { el.hidden = true; el.setAttribute('data-hidden-on-denial', ''); }
   });
 }
@@ -8210,11 +8210,14 @@ Views.points = async function (view) {
 /* API 说明书下载（站长令 2026-11-18）：API 页+登录页入口，已提交的密钥订单确认完成后弹问。
    说明书供用户自己看或丢给可操作 AI 照着操作。 */
 const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（预览）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 正式开放后的使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。查看权限不等于控制权限。3.0 正式 AI 桥接尚未开放，当前没有可用的正式密钥，不使用旧接口或替代凭据。\n";
+function genericApiManual() {
+  return API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。正式 API 桥接尚未开放。\n';
+}
 function downloadApiManual(deviceId = null) {
   if (deviceId !== null && !qfProductId(deviceId)) return false;
   const preview = deviceId === null;
   const body = preview
-    ? API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。正式 API 桥接尚未开放。\n'
+    ? genericApiManual()
     : '# QFRemote 3.0 · 设备目录核对说明\n\n设备 ID：`' + deviceId + '`\n\n仅在正文显示设备编号，供你核对当前目录选中的设备。文件名不含设备编号；正文不含密钥，也不含设备名称或账号标识。不要公开转发含设备编号的文件。\n\n本文件不是正式 API 设备专属说明书，也不证明设备在线、权限有效或可以连接。3.0 正式桥接尚未开放。打开文件不会连接设备。\n';
   const a = document.createElement('a');
   let href = null;
@@ -8235,10 +8238,28 @@ function downloadApiManual(deviceId = null) {
   }
 }
 const API_MANUAL_LINK = '<a href="#" data-api-manual style="color:var(--navy);font-size:12px">下载 API 说明书（预览）</a>';
-const API_MANUAL_RESULT = '<p class="psub" data-api-manual-result role="status" aria-atomic="true"></p>';
+const API_MANUAL_RESULT = `<p class="psub" data-api-manual-result role="status" aria-atomic="true"></p>
+  <details class="qf-directory-manual-help" data-api-preview-local>
+    <summary>在本页阅读 API 通用预览</summary>
+    <p class="hint" id="qfr-api-local-note">下面是可以手动选取的通用预览，不是设备专属说明书。阅读不连接设备，也不生成或撤销密钥。</p>
+    <label for="qfr-api-local-manual">API 通用预览正文</label>
+    <textarea id="qfr-api-local-manual" aria-describedby="qfr-api-local-note" rows="7" readonly autocomplete="off" spellcheck="false"></textarea>
+    <button type="button" class="btn sm ghost task-action--quiet" data-api-preview-close>收起 API 预览正文</button>
+  </details>`;
 function bindApiManualLinks(root) {
   const surface = root || document;
   const result = surface.querySelector('[data-api-manual-result]');
+  const local = surface.querySelector('[data-api-preview-local]');
+  if (local) {
+    const manual = local.querySelector('textarea');
+    manual.value = genericApiManual();
+    manual.addEventListener('focus', () => manual.select());
+    local.querySelector('[data-api-preview-close]').onclick = () => {
+      if (!local.open) return;
+      local.open = false;
+      local.querySelector('summary').focus();
+    };
+  }
   surface.querySelectorAll('[data-api-manual]').forEach(a => {
     a.onclick = (e) => {
       e.preventDefault();
@@ -8247,7 +8268,7 @@ function bindApiManualLinks(root) {
       if (result?.isConnected && !result.hidden) {
         result.textContent = requested
           ? '已发起下载。请到浏览器下载记录查看 API 预览说明书。'
-          : '暂未能发起下载。请检查浏览器下载设置后重试。';
+          : '暂未能发起下载。可在本页阅读 API 通用预览，或检查浏览器下载设置后重试。';
       }
     };
   });

@@ -1110,12 +1110,12 @@ body{background:var(--calm-page);color:var(--calm-ink)}
 #view .btn:disabled{cursor:not-allowed}
 #view .btn:focus-visible,#view button:focus-visible{outline:2px solid var(--calm-ink);outline-offset:3px}
 #qfProductDirectory{padding:20px 24px}
-:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help{margin-block:10px;max-inline-size:34rem;min-inline-size:0;overflow-wrap:anywhere}
-:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help summary{cursor:pointer;min-block-size:44px;padding-block:10px}
-:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help summary:focus-visible{outline:2px solid var(--calm-ink);outline-offset:2px}
-:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help label{display:block;margin-block:4px}
-:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help input{inline-size:100%;min-inline-size:0;min-block-size:44px;user-select:text}
-#auth-web-build-close,#auth-public-addresses-close,#qfProductDirectory .qf-manual-address-close,#profile-guide-close,#qf-feedback-build-select{min-block-size:44px;min-inline-size:44px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help,[data-api-preview-local]{margin-block:10px;max-inline-size:34rem;min-inline-size:0;overflow-wrap:anywhere}
+:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help summary,[data-api-preview-local] summary{cursor:pointer;min-block-size:44px;padding-block:10px}
+:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help summary:focus-visible,[data-api-preview-local] summary:focus-visible{outline:2px solid var(--calm-ink);outline-offset:2px}
+:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help label,[data-api-preview-local] label{display:block;margin-block:4px}
+:is(#qfProductDirectory,#pfSec,#authRoot,#modalRoot) .qf-directory-manual-help input,[data-api-preview-local] textarea{inline-size:100%;min-inline-size:0;min-block-size:44px;user-select:text}
+#auth-web-build-close,#auth-public-addresses-close,#qfProductDirectory .qf-manual-address-close,#profile-guide-close,[data-api-preview-close],#qf-feedback-build-select{min-block-size:44px;min-inline-size:44px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
 #qfProductJumpNext:focus{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;margin-block:8px}
 #qfProductJumpNext:not(:focus){position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #qfProductStop:not([hidden]){display:block;margin-block:8px 12px}
