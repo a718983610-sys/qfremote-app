@@ -249,7 +249,7 @@ void main() {
         expect(find.textContaining('只看说明不必退出'), findsOneWidget);
         expect(port.logouts, 0);
         expect(port.opens, 0);
-        await tester.scrollUntilVisible(action, 120, scrollable: listScroll);
+        await reveal(tester, action);
         await tester.tap(action);
         await tester.pumpAndSettle();
         expect(port.logouts, 1);
