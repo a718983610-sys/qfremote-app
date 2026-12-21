@@ -1,7 +1,7 @@
 """Inspect an actual candidate APK for known legacy transport payload."""
 import re
 import sys
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 # Compare known byte markers in candidate runtime members; not a dependency proof.
 markers = (b"inappwebview", b"meshcentral", b"/console-engine", b"control.ashx",
@@ -29,22 +29,27 @@ def scan_member(archive, entry, found):
             tail = window[-OVERLAP_BYTES:]
 
 
-with ZipFile(sys.argv[1]) as archive:
-    files = archive.infolist()
-    names = {f.filename for f in files}
-    if (len(files) != len(names) or "AndroidManifest.xml" not in names or "classes.dex" not in names
-            or any(f.file_size > 256 * 1024 * 1024 for f in files)
-            or sum(f.file_size for f in files) > 768 * 1024 * 1024):
-        sys.exit("Unexpected or excessive APK members")
-    hits = []
-    for entry in files:
-        name = entry.filename
-        normalized = name.lower()
-        found = {s for s in markers if s in normalized.encode()}
-        if re.fullmatch(r"classes\d*\.dex", normalized) or normalized.endswith(runtime_suffixes):
-            scan_member(archive, entry, found)
-        if found:
-            hits.append(f"{name}: "+", ".join(s.decode() for s in sorted(found)))
+if len(sys.argv) != 2:
+    sys.exit(f"Usage: {sys.argv[0]} <Android artifact archive>")
+try:
+    with ZipFile(sys.argv[1]) as archive:
+        files = archive.infolist()
+        names = {f.filename for f in files}
+        if (len(files) != len(names) or "AndroidManifest.xml" not in names or "classes.dex" not in names
+                or any(f.file_size > 256 * 1024 * 1024 for f in files)
+                or sum(f.file_size for f in files) > 768 * 1024 * 1024):
+            sys.exit("Unexpected or excessive APK members")
+        hits = []
+        for entry in files:
+            name = entry.filename
+            normalized = name.lower()
+            found = {s for s in markers if s in normalized.encode()}
+            if re.fullmatch(r"classes\d*\.dex", normalized) or normalized.endswith(runtime_suffixes):
+                scan_member(archive, entry, found)
+            if found:
+                hits.append(f"{name}: "+", ".join(s.decode() for s in sorted(found)))
+except (BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError):
+    sys.exit("Cannot inspect Android artifact archive: missing, unreadable or invalid")
 if hits:
     sys.exit("Known legacy payload remains:\n"+"\n".join(hits))
 print("APK has no configured legacy transport markers (not an installation or signing check)")
