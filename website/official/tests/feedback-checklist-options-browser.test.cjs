@@ -29,6 +29,9 @@ test('readers can continue from the feedback checklist without opening the publi
       assert.match(await p.locator('#feedback-privacy-checklist').innerText(),/无法确认截图已脱敏时，改用文字描述，不附图。/);
       assert.match(await contact.innerText(),/官网反馈表单暂未开放/);
       assert.equal(await contact.locator('form,input,textarea').count(),0);
+      const versions=contact.locator('#feedback-version-sources dd');
+      assert.match(await versions.nth(0).innerText(),/没有这个按钮.*已安装的应用.*QFRemote.*未读取/);
+      assert.match(await versions.nth(2).innerText(),/旧测试包.*版本和构建号.*打不开.*未读取/);
       const receipt=contact.locator('#feedback-receipt-guide');
       const summary=receipt.getByText('表单开放后，怎样确认反馈已送达？',{exact:true});
       assert.equal(await summary.count(),1,'feedback guidance must separate relay acceptance from delivery');
