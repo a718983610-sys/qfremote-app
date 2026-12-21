@@ -127,6 +127,59 @@ void main() {
       );
     },
   );
+  testWidgets('stop and background retire a pending gateway check', (tester) async {
+    final port = ProbePort();
+    final asset = List.filled(64, 'a').join();
+    final bytes = utf8.encode(jsonEncode({
+      'schema': qfrNativeSchema,
+      'capability': qfrNativeCapability,
+      'gateway': 'lab-gateway',
+      'authority': 'lab-authority',
+      'assetSha256': asset,
+    }));
+    await tester.pumpWidget(QfrNativeProductPage(binding: QfrNativeProductBinding(
+      origin: kServerOrigin,
+      gateway: 'lab-gateway',
+      authority: 'lab-authority',
+      webAssetSha256: asset,
+      markerSha256: sha256.convert(bytes).toString(),
+      port: port,
+    )));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('停止等待网关核对'));
+    await tester.pumpAndSettle();
+    final retry = find.text('重新核对网关');
+    final login = find.text('重新登录以查看设备');
+    expect(retry, findsOneWidget);
+    expect(port.requests, hasLength(1));
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(port.requests, hasLength(2));
+    port.results[0].complete(QfrNativeMarker(
+      origin: kServerOrigin, nonce: port.requests[0].nonce, bytes: bytes,
+    ));
+    await tester.pumpAndSettle();
+    expect(login, findsNothing);
+    expect(find.text('正在核对只读网关'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    port.results[1].completeError(const SocketException('retired fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text('网关核对已中断。请手动重新核对。'), findsOneWidget);
+    expect(port.requests, hasLength(2));
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(port.requests, hasLength(3));
+    port.results[2].complete(QfrNativeMarker(
+      origin: kServerOrigin, nonce: port.requests[2].nonce, bytes: bytes,
+    ));
+    await tester.pumpAndSettle();
+    expect(login, findsOneWidget);
+    expect(port.signIns, 0);
+  });
+
   testWidgets(
     'unconfigured product stays closed without sending even a probe',
     (tester) async {

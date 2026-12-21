@@ -83,6 +83,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   bool _auth = false;
   bool _firstDirectoryUnconfirmed = false;
   bool _disposed = false;
+  int _probeEpoch = 0;
   int _authEpoch = 0;
   int _pageEpoch = 0;
   String? _status;
@@ -133,31 +134,49 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     if (_live) setState(() {});
   }
 
+  void _retireGatewayProbe(String notice) {
+    if (!_checking) return;
+    _probeEpoch++;
+    _checking = false;
+    _probeMessage = notice;
+  }
+
+  void _stopWaitingForGateway() {
+    if (!_front) return;
+    _retireGatewayProbe('已停止等待网关核对，没有登录或连接设备。可手动重新核对。');
+    _refresh();
+  }
+
   Future<void> _probe() async {
     if (!_live || _checking || _paired) return;
+    final epoch = ++_probeEpoch;
     _checking = true;
+    bool currentProbe() => _live && _checking && _probeEpoch == epoch;
     _refresh();
     try {
       final challenge = _binding.challenge();
       final marker = await _port
           .probe(challenge)
           .timeout(const Duration(seconds: 8));
-      if (!_live) return;
+      if (!currentProbe()) return;
       _paired = _binding.acceptsMarker(challenge, marker);
       if (!_paired) {
         _probeMessage = '未能验证连接服务的来源。请确认使用官方版本，再重新核对。';
       }
     } catch (error) {
-      if (!_live) return;
+      if (!currentProbe()) return;
       _paired = false;
       _probeMessage = switch (error) {
         TimeoutException() => '核对连接服务超时。请检查网络后重试。',
         SocketException() => '暂时连不上连接服务。请检查网络后重试。',
         _ => _probeUnavailable,
       };
+    } finally {
+      if (currentProbe()) {
+        _checking = false;
+        _refresh();
+      }
     }
-    _checking = false;
-    _refresh();
   }
 
   bool _currentAuth(int epoch) =>
@@ -604,6 +623,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.detached) {
       _front = false;
+      _retireGatewayProbe('网关核对已中断。请手动重新核对。');
       _logout();
       return;
     }
@@ -611,6 +631,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     if (front == _front) return;
     _front = front;
     if (!front) {
+      _retireGatewayProbe('网关核对已中断。请手动重新核对。');
       _rowOutcome = null;
       _pageEpoch++;
       if (_loadingPage) _directoryNotice = _directoryInterruptedNotice;
@@ -783,6 +804,15 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           children: [
             if (_checking)
               Semantics(liveRegion: true, child: const Text('正在核对只读网关')),
+            if (_checking && _front)
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  visualDensity: VisualDensity.standard,
+                ),
+                onPressed: _stopWaitingForGateway,
+                child: const Text('停止等待网关核对'),
+              ),
             if (!_checking && !_paired) ...[
               Semantics(
                 liveRegion: true,
