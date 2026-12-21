@@ -28,7 +28,7 @@ import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
-import java.security.Signature
+import java.security.Signature as JcaSignature
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
 
@@ -249,7 +249,7 @@ class MainActivity : FlutterActivity() {
                         try {
                             val message = Base64.decode(
                                 call.argument<String>("message") ?: "", Base64.DEFAULT)
-                            val signer = Signature.getInstance("SHA256withECDSA")
+                            val signer = JcaSignature.getInstance("SHA256withECDSA")
                             signer.initSign(nativeProofKey().privateKey)
                             signer.update(message)
                             result.success(Base64.encodeToString(
@@ -275,7 +275,7 @@ class MainActivity : FlutterActivity() {
                                     Base64.DEFAULT)
                                 val key = KeyFactory.getInstance("Ed25519")
                                     .generatePublic(X509EncodedKeySpec(spki))
-                                val verifier = Signature.getInstance("Ed25519")
+                                val verifier = JcaSignature.getInstance("Ed25519")
                                 verifier.initVerify(key)
                                 verifier.update(message)
                                 result.success(verifier.verify(signature))
