@@ -168,6 +168,19 @@ Future<DirectoryPort> signIn(
   return port;
 }
 
+/// Scroll the directory ListView until [finder] is hit-testable, the way a
+/// large-text user reaches off-screen rows. Pass skipOffstage:false finders
+/// so built-but-off-screen rows can be located for scrolling.
+Future<void> reveal(WidgetTester tester, Finder finder,
+    {double delta = 160}) async {
+  if (finder.hitTestable().evaluate().isNotEmpty) return;
+  final scrollable = find
+      .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+      .first;
+  await tester.scrollUntilVisible(finder, delta, scrollable: scrollable);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('expired login clears directory and allows only a manual sign-in', (
     tester,
@@ -205,10 +218,10 @@ void main() {
         await signIn(tester, fixture: port, expectDevices: false);
         expect(find.text('暂无可查看设备'), findsOneWidget);
         expect(find.textContaining('电脑端完成设备登记'), findsOneWidget);
-        final action = find.widgetWithText(OutlinedButton, '退出并返回登录');
+        final action = find.widgetWithText(OutlinedButton, '退出并返回登录',
+            skipOffstage: false);
         expect(action, findsOneWidget);
-        await tester.ensureVisible(action);
-        await tester.pumpAndSettle();
+        await reveal(tester, action);
         final rect = tester.getRect(action);
         expect(rect.height, greaterThanOrEqualTo(48));
         expect(rect.width, greaterThanOrEqualTo(48));
@@ -219,6 +232,7 @@ void main() {
           (widget) =>
               widget is SelectableText &&
               widget.data == 'https://qfremote.top/help/#qfcore-guide',
+          skipOffstage: false,
         );
         final listScroll = find.descendant(
           of: find.byType(ListView),
@@ -666,14 +680,16 @@ void main() {
           QfrNativeDevice(id: 'two', label: '同名工作电脑', binding: 1, access: 1),
         ];
       await signIn(tester, fixture: fixture, expectDevices: false);
-      expect(find.text('同名工作电脑'), findsNWidgets(2));
+      expect(find.text('同名工作电脑', skipOffstage: false), findsNWidgets(2));
       final heading = find.text('选择设备查看（只读）');
       expect(heading, findsOneWidget);
       expect(tester.getSemantics(heading).hasFlag(SemanticsFlag.isHeader), isTrue);
       final firstRow = find.byKey(const ValueKey('qfr-native-device-one'));
       expect(tester.getRect(heading).bottom, lessThanOrEqualTo(tester.getRect(firstRow).top));
       for (final id in ['one', 'two']) {
-        final row = find.byKey(ValueKey('qfr-native-device-$id'));
+        final row =
+            find.byKey(ValueKey('qfr-native-device-$id'), skipOffstage: false);
+        await reveal(tester, row);
         final info = tester.getSemantics(row).getSemanticsData();
         expect(info.label, '只读查看，同名工作电脑，设备编号：$id');
         expect(info.hasAction(SemanticsAction.tap), isTrue);
@@ -681,7 +697,8 @@ void main() {
         expect(info.hint, '名称相近，请核对设备编号。');
         expect(find.descendant(of: row, matching: find.text('名称相近，请核对设备编号。')), findsOneWidget);
       }
-      final manual = find.widgetWithText(ExpansionTile, '核对或复制编号');
+      final manual = find.widgetWithText(ExpansionTile, '核对或复制编号',
+          skipOffstage: false);
       expect(manual, findsNWidgets(2));
       for (final (index, id) in ['one', 'two'].indexed) {
         final title = find.descendant(
@@ -690,7 +707,7 @@ void main() {
         expect(tester.widget<Text>(title).semanticsLabel,
             '核对或复制编号：同名工作电脑，设备编号：$id');
       }
-      await tester.ensureVisible(manual.first);
+      await reveal(tester, manual.first, delta: -160);
       await tester.tap(manual.first);
       await tester.pumpAndSettle();
       final field = find.widgetWithText(SelectableText, 'one');
@@ -722,36 +739,40 @@ void main() {
     await signIn(tester, fixture: port, expectDevices: false);
     final target = find.byKey(const ValueKey('qfr-current-view-target'));
     expect(target, findsNothing);
-    final row = find.byKey(const ValueKey('qfr-native-device-second-pc'));
-    await tester.ensureVisible(row);
+    final row = find.byKey(const ValueKey('qfr-native-device-second-pc'),
+        skipOffstage: false);
+    await reveal(tester, row);
     await tester.tap(row);
     await tester.pumpAndSettle();
+    await reveal(
+        tester,
+        find.byKey(const ValueKey('qfr-current-view-target'),
+            skipOffstage: false),
+        delta: -160);
     expect(target, findsOneWidget, reason: 'waiting must name the selected device, not just say to wait');
     final label = tester.getSemantics(target).getSemanticsData().label;
     expect(label, contains('Office PC'));
     expect(label, contains('second-pc'));
     expect(label, isNot(contains('first-pc')));
-    final other = find.byKey(const ValueKey('qfr-native-device-first-pc'));
-    await tester.ensureVisible(other);
-    await tester.pumpAndSettle();
+    final other = find.byKey(const ValueKey('qfr-native-device-first-pc'),
+        skipOffstage: false);
+    await reveal(tester, other);
     final blocked = tester.getSemantics(other).getSemanticsData();
     const hint = '请先点“取消查看”，再选择设备。';
     expect(blocked.hint, hint);
     expect(blocked.hasAction(SemanticsAction.tap), isFalse);
     expect(find.descendant(of: other, matching: find.text(hint)), findsOneWidget);
-    final cancel = find.text('取消查看');
-    await tester.ensureVisible(cancel);
+    final cancel = find.text('取消查看', skipOffstage: false);
+    await reveal(tester, cancel, delta: -160);
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(target, findsNothing);
-    await tester.ensureVisible(other);
-    await tester.pumpAndSettle();
+    await reveal(tester, other);
     final ready = tester.getSemantics(other).getSemanticsData();
     expect(ready.hint, '名称相近，请核对设备编号。');
     expect(ready.hasAction(SemanticsAction.tap), isTrue);
     expect(find.text(hint), findsNothing);
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
+    await reveal(tester, row);
     final returned = tester.getSemantics(row).getSemanticsData();
     expect(returned.hint, '已取消查看，可手动选择此设备。不会撤销设备授权，也不会自动重新连接。');
     expect(returned.hasAction(SemanticsAction.tap), isTrue);
@@ -783,22 +804,27 @@ void main() {
         QfrNativeDevice(id: 'two', label: 'OFFICE PC', binding: 1, access: 1),
       ];
     await signIn(tester, fixture: fixture, expectDevices: false);
-    final hint = find.text('有同名设备，请核对完整设备编号，不能只凭名称。');
+    final hint =
+        find.text('有同名设备，请核对完整设备编号，不能只凭名称。', skipOffstage: false);
     expect(hint, findsNothing);
     await tester.tap(find.text('加载更多设备'));
     await tester.pump();
     expect(hint, findsNothing);
     fixture.paged.single.$2.complete(fixture.paged.single.$3);
     await tester.pumpAndSettle();
+    await reveal(tester, hint);
     expect(hint, findsOneWidget);
     expect(tester.getSemantics(hint).hasFlag(SemanticsFlag.isLiveRegion), isTrue);
     for (final id in ['one','two']) {
-      final row = find.byKey(ValueKey('qfr-native-device-$id'));
+      final row =
+          find.byKey(ValueKey('qfr-native-device-$id'), skipOffstage: false);
+      await reveal(tester, row, delta: id == 'one' ? -160 : 160);
       expect(tester.getSemantics(row).getSemanticsData().label, contains('设备编号：$id'));
     }
     expect(tester.takeException(), isNull);
     expect(fixture.opens, 0);
-    final logout = find.byTooltip('退出登录');
+    final logout = find.byTooltip('退出登录', skipOffstage: false);
+    await reveal(tester, logout, delta: -160);
     await tester.tap(logout);
     await tester.pumpAndSettle();
     expect(hint, findsNothing);
@@ -856,12 +882,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final port = await signIn(tester);
-      final more = find.widgetWithText(TextButton, '加载更多设备');
-      await tester.ensureVisible(more);
+      final more = find.widgetWithText(TextButton, '加载更多设备',
+          skipOffstage: false);
+      await reveal(tester, more);
       await tester.tap(more);
       await tester.pump();
-      final device = find.widgetWithText(ListTile, '测试设备一');
-      await tester.ensureVisible(device);
+      final device =
+          find.widgetWithText(ListTile, '测试设备一', skipOffstage: false);
+      await reveal(tester, device, delta: -160);
       expect(tester.widget<ListTile>(device).enabled, false);
       expect(find.text('正在核对下一页，核对结束后可再选择设备。'), findsOneWidget);
       await tester.tap(device);
@@ -870,15 +898,17 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
       await tester.pumpAndSettle();
       expect(port.logouts, 0);
+      await reveal(tester, device, delta: -160);
       expect(find.text('测试设备一'), findsOneWidget);
-      expect(find.text('加载更多设备超时。已保留当前列表，可点“重试加载更多设备”。'), findsOneWidget);
-      expect(tester.widget<ListTile>(device).enabled, true);
-      final retry = find.widgetWithText(TextButton, '重试加载更多设备');
+      final retry = find.widgetWithText(TextButton, '重试加载更多设备',
+          skipOffstage: false);
       expect(retry, findsOneWidget);
+      await reveal(tester, retry);
+      expect(find.text('加载更多设备超时。已保留当前列表，可点“重试加载更多设备”。',
+          skipOffstage: false), findsOneWidget);
+      expect(tester.widget<ListTile>(device).enabled, true);
       expect(find.text('加载更多设备'), findsNothing);
       expect(port.paged, hasLength(1));
-      await tester.ensureVisible(retry);
-      await tester.pumpAndSettle();
       final bounds = tester.getRect(retry);
       expect(bounds.height, greaterThanOrEqualTo(48));
       expect(bounds.width, greaterThanOrEqualTo(48));
