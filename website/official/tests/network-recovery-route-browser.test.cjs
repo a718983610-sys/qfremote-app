@@ -63,6 +63,17 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               assert.match(await rows.nth(0).innerText(),/未能核验下一页设备.*「刷新设备」.*第一页/);
               assert.match(await rows.nth(3).innerText(),/登录状态已失效.*「重新检查登录」/);
               assert.equal(await guide.locator('button,input,a,form').count(),0);
+              const deviceId=p.locator('#directory-id-guide');
+              assert.equal(await deviceId.count(),1,'directory help needs the real device ID controls');
+              const idList=deviceId.locator('dl');
+              assert.ok(await idList.isVisible());
+              assert.deepEqual(await idList.locator('dt').allTextContents(),['Windows','Android','iPhone / iPad','网页']);
+              const idNotes=idList.locator('dd');
+              for(const [i,pattern] of [/核对或复制编号.*返回第一页/s,/只读查看结束.*原设备.*核对或复制编号/s,/为所有设备显示编号核对入口.*核对或复制编号/s,/核对或复制编号.*Tab.*返回第一页/s].entries())
+                assert.match(await idNotes.nth(i).innerText(),pattern);
+              assert.match(await deviceId.innerText(),/不要公开.*编号.*不代表设备在线或授权仍有效/s);
+              assert.equal(await deviceId.locator('button,input,a,form').count(),0);
+
             }
             if(hash==='#stop-or-revoke'){
               const guide=p.locator('#view-retry-platforms');
