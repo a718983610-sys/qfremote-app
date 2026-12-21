@@ -51,7 +51,10 @@ class Evidence(unittest.TestCase):
         if case=='old_cancel_action': cancel_label='取消核对'.encode()
         if case=='old_cancel_status': cancel_status='已取消设备核对，可重新刷新。'.encode()
         with ZipFile(stream,'w') as app:
-            app.writestr(root+'Info.plist',plistlib.dumps({'CFBundleExecutable':'QFRemoteApple'}))
+            app_plist={'CFBundleExecutable':'QFRemoteApple','CFBundleShortVersionString':'3.0.0','CFBundleVersion':'3.0.0'}
+            if case=='old_embedded_version': app_plist['CFBundleShortVersionString']='2.4.4'
+            if case=='missing_embedded_build': del app_plist['CFBundleVersion']
+            app.writestr(root+'Info.plist',plistlib.dumps(app_plist))
             app.writestr(root+'QFRemoteApple',bytes.fromhex('cffaedfe') + bytes(64) +
                         (b'old app fixture' if case=='old_binary' else state) +
                         (b'' if case=='old_label' else same_name) +
@@ -96,6 +99,13 @@ class Evidence(unittest.TestCase):
                     z.writestr('device-directory-cancel-fixture.log','\n'.join(passes))
             return subprocess.run([sys.executable,str(tool),str(zpath),'--commit',identify,
                 '--sha256','0'*64 if case=='wrong_archive' else digest(zpath.read_bytes())],capture_output=True,text=True)
+
+    def test_outer_version_does_not_substitute_for_embedded_app_version(self):
+        for case in ('old_embedded_version','missing_embedded_build'):
+            with self.subTest(case=case):
+                result=self.invoke(case)
+                self.assertEqual(result.returncode,1,result.stdout)
+                self.assertIn('IPA embedded app version/build mismatch',result.stderr)
 
     def test_swift_result_formats_with_no_device_or_release_claim(self):
         for case in (None,'linux'):

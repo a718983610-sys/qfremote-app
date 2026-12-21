@@ -30,7 +30,7 @@ TESTS = (
 SAME_NAME_HINT = '如果设备同名，请核对名称下方的设备编号。'.encode()
 NETWORK_TEXT = '核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。'.encode()
 
-def compiled_directory_feedback(source):
+def compiled_directory_feedback(source, expected_version=None):
     with ZipFile(source) as archive:
         names = archive.namelist()
         require(len(names) == len(set(names)) <= 4096, 'ambiguous IPA members')
@@ -38,7 +38,12 @@ def compiled_directory_feedback(source):
         require(len(roots) == 1, 'expected a single top-level app plist')
         manifest = roots[0]
         require(0 < archive.getinfo(manifest).file_size <= 1024**2, 'invalid app plist size')
-        executable = plistlib.loads(archive.read(manifest))['CFBundleExecutable']
+        plist = plistlib.loads(archive.read(manifest))
+        require(isinstance(plist, dict), 'invalid app plist shape')
+        if expected_version is not None:
+            require((plist.get('CFBundleShortVersionString'), plist.get('CFBundleVersion')) == expected_version,
+                    'IPA embedded app version/build mismatch')
+        executable = plist['CFBundleExecutable']
         require(isinstance(executable, str) and re.fullmatch(r'[A-Za-z0-9_.-]+', executable)
                 and executable not in {'.', '..'}, 'invalid app executable name')
         member = manifest.rsplit('/', 1)[0] + '/' + executable
@@ -95,7 +100,7 @@ def verify(path, revision, checksum):
                     'IPA size mismatch')
             raw = archive.read(IPA)
             require(meta.get('sha256') == hashlib.sha256(raw).hexdigest(), 'IPA SHA-256 mismatch')
-            compiled = compiled_directory_feedback(io.BytesIO(raw))
+            compiled = compiled_directory_feedback(io.BytesIO(raw), (meta["version"], meta["buildNumber"]))
     return {'classification':'candidate-test-evidence-only','revision':revision,'tests':passed,
             'compiled_directory_feedback':compiled,
             'log_sha256':hashlib.sha256(test_log).hexdigest(),
@@ -117,7 +122,7 @@ def main():
             require(a.commit is not None and a.sha256 is not None, 'expected commit and archive SHA-256')
             result = verify(a.archive,a.commit,a.sha256)
         print(json.dumps(result,sort_keys=True))
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError, NotImplementedError, BadZipFile) as exc:
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, NotImplementedError, BadZipFile, plistlib.InvalidFileException) as exc:
         p.exit(1,f'REJECT: {exc}\n')
 
 if __name__ == '__main__':
