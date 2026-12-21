@@ -11,7 +11,7 @@ import sys
 parser = ArgumentParser(description=__doc__)
 parser.add_argument("output")
 parser.add_argument("--expected-revision", help="Require this commit at the checkout HEAD.")
-parser.add_argument("--require-no-mc", action="store_true", help="reject embedded legacy transport before emitting an archive")
+parser.add_argument("--require-no-mc", action="store_true", help="compatibility flag; the legacy transport scan always runs")
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[2]
@@ -93,14 +93,16 @@ def write_zip(output):
             info.external_attr = 0o100644 << 16
             z.writestr(info, value, compress_type=ZIP_DEFLATED, compresslevel=6)
 
-if args.require_no_mc:
-    from tempfile import TemporaryDirectory
-    check = root / "tools/qfr-cohort/check-web-legacy-payload.py"
-    pinned(check)
-    with TemporaryDirectory() as temp:
-        probe = Path(temp) / "probe.zip"
-        write_zip(probe)
-        status = subprocess.run([sys.executable, str(check), str(probe)]).returncode
-        if status:
-            raise SystemExit(status)
+# Gate every output, including callers that predate the compatibility flag.
+from tempfile import TemporaryDirectory
+check = root / "tools/qfr-cohort/check-web-legacy-payload.py"
+check_bytes = pinned(check)
+with TemporaryDirectory() as temp:
+    scan = Path(temp) / "check-web-legacy-payload.py"
+    scan.write_bytes(check_bytes)
+    probe = Path(temp) / "probe.zip"
+    write_zip(probe)
+    status = subprocess.run([sys.executable, str(scan), str(probe)]).returncode
+    if status:
+        raise SystemExit(status)
 write_zip(args.output)

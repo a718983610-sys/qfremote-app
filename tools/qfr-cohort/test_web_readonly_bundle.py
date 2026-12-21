@@ -22,7 +22,7 @@ class ReadOnlyBundle(unittest.TestCase):
         self.root = Path(tmp.name)
         files = (ROOT / LIST).read_text().splitlines()
         assets = json.loads((ROOT / WEB / "ASSETS.json").read_text())["files"]
-        paths = [TOOL, LIST, POLICY, Path("version.json")]
+        paths = [TOOL, LIST, POLICY, TOOL.with_name("check-web-legacy-payload.py"), Path("version.json")]
         paths.extend(WEB/(assets[f[1:]] if f.startswith("@") else f) for f in files)
         for rel in paths:
             target = self.root / rel
@@ -63,6 +63,17 @@ class ReadOnlyBundle(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(out.exists())
         self.assertIn("checkout HEAD", result.stderr)
+
+    def test_default_build_refuses_retired_web_route_before_output(self):
+        html = self.root / WEB / "index.html"
+        text = html.read_text()
+        self.assertIn("</body>", text)
+        html.write_text(text.replace("</body>", '<a href="/console-engine/">retired fixture</a></body>'))
+        self.commit()
+        out, result = self.run_builder("old-route.zip", optimized=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(out.exists())
+        self.assertIn("Known legacy transport remains", result.stderr)
 
     def test_compiled_python_keeps_role_gate(self):
         html = self.root / WEB / "index.html"
