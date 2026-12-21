@@ -129,7 +129,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     if (j.status === 'cancelled') return state('上一笔注销申请已撤销。', 'request');
     if (v3 && j.status === 'uncertain') return state('注销结果待核对，尚未确认完成。', 'retry');
     if (j.status === 'executed') return state('服务器已记录注销执行完成。注销不等于清除应留存的订单和审计记录。');
-    if (j.status !== undefined) return unavailable();
+    if (v3 ? j.status !== 'none' : j.status !== undefined) return unavailable();
     state('当前没有进行中的注销申请。', 'request');
   }
   async function refreshDel(fromRetry) {

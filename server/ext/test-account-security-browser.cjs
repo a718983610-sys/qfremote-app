@@ -91,8 +91,19 @@ test('ordinary account security page in local Chromium',async t=>{
       assert.equal(reads(),3);
     });
   });
+  await t.test('3.0 accepts explicit no-request status, not a partial reply',async()=>{
+    await exercise(true,[{ok:true,pending:false},{ok:true,pending:false,status:'none'}],async(p,reads)=>{
+      await p.getByText(/暂时无法确认注销状态/).waitFor({timeout:1200});
+      assert.equal(await p.getByRole('button',{name:'提交注销申请'}).count(),0);
+      await p.getByRole('button',{name:'重新查询'}).press('Enter');
+      await p.getByText(/当前没有进行中的注销申请/).waitFor({timeout:1200});
+      assert.equal(await p.getByRole('button',{name:'提交注销申请'}).count(),1);
+      assert.equal(await p.getByRole('button',{name:'撤销注销申请'}).count(),0);
+      assert.equal(reads(),2);
+    });
+  });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
-    await exercise(true,[{ok:true,pending:false}],async p=>{
+    await exercise(true,[{ok:true,pending:false,status:'none'}],async p=>{
       const labelToId=[
         ['当前密码','cp-old'],['新密码（至少 8 位，含字母与数字）','cp-new'],
         ['再次输入新密码','cp-new2'],['账号密码（身份核验）','del-pw'],
