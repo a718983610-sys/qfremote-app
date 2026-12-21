@@ -35,8 +35,10 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 }
 
 struct PhoneNavigation: View {
+    @State private var path: [AppSection] = []
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     ForEach(AppSection.allCases.filter { $0 != .workspace }) { section in
@@ -49,7 +51,9 @@ struct PhoneNavigation: View {
                 }
             }
             .navigationTitle("QFRemote")
-            .navigationDestination(for: AppSection.self) { SectionScreen(section: $0) }
+            .navigationDestination(for: AppSection.self) { section in
+                SectionScreen(section: section, openAccount: { path.append(.signIn) })
+            }
         }
     }
 }
@@ -75,7 +79,7 @@ struct PadWorkspace: View {
             if selection == .workspace {
                 PadProfessionalWorkspace()
             } else if let selection {
-                SectionScreen(section: selection)
+                SectionScreen(section: selection, openAccount: { self.selection = .signIn })
             } else {
                 Text("在侧栏选择入口").foregroundStyle(.secondary)
             }
@@ -98,6 +102,7 @@ extension EnvironmentValues {
 
 struct SectionScreen: View {
     let section: AppSection
+    var openAccount: (() -> Void)? = nil
     @EnvironmentObject private var account: AccountPresentation
     @State private var dependencies: LiveRemoteAssembly?
 
@@ -114,7 +119,7 @@ struct SectionScreen: View {
                             .accessibilityLabel("QFRemote 品牌核心标")
                     }
                     if section == .signIn { AccountPanel() }
-                    if section == .devices { DeviceEntitlementPanel() }
+                    if section == .devices { DeviceEntitlementPanel(openAccount: openAccount) }
                     if section == .files { SystemIntegrationPanel() }
                     if section == .assistant { AssistantDemoPanel() }
                     if section == .membership || section == .settings { LifecyclePanel() }

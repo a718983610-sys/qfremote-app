@@ -59,7 +59,21 @@ struct AccountPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if model.account != nil {
+            if model.busy {
+                ProgressView("正在核对账号状态")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if model.account != nil {
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Text("重新核对账号与设备")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.busy)
                 Button("退出登录") { Task { await model.signOut() } }.disabled(model.busy)
             } else if model.configured {
                 TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -72,7 +86,7 @@ struct AccountPanel: View {
             } else {
                 Text("这个版本还不能验证账号，因此不会要求你输入密码。").font(.footnote)
             }
-            if model.account == nil && model.configured {
+            if model.account == nil && model.configured && !model.busy {
                 Text("打开网页前会清空此处输入的密码，不会把密码发送给网页。只查看帮助地址不影响输入。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -109,9 +123,7 @@ struct AccountPanel: View {
             manualAccountHelp
             if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
         }
-        .sheet(item: $webDestination, onDismiss: {
-            if model.account != nil { Task { await model.refresh() } }
-        }) { destination in
+        .sheet(item: $webDestination) { destination in
             if let url = destination.url {
                 OfficialSafari(url: url)
             } else {
@@ -430,6 +442,7 @@ struct LocalClientVersionPanel: View {
 
 struct DeviceEntitlementPanel: View {
     @EnvironmentObject var model: AccountPresentation
+    var openAccount: (() -> Void)? = nil
 
     var body: some View {
         let now = Date()
@@ -465,6 +478,17 @@ struct DeviceEntitlementPanel: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let openAccount {
+                    Button(action: openAccount) {
+                        Text(model.configured ? "前往登录页核对账号" : "前往账号帮助")
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("仅切换到 App 内的账号页面，不会提交资料或连接设备。")
+                }
             }
         }
     }
