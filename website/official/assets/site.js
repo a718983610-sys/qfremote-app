@@ -98,7 +98,7 @@ const checksumCards=[...document.querySelectorAll('details:has([data-copy])')].f
   status.after(manual);button.hidden=false;
   return [{card,button,value,status,manual}];
 });
-let checksumBusy=false;
+let checksumBusy=false,checksumStalled=false;
 const confirmedChecksum=({button,value})=>{
   const displayed=value.textContent.trim();
   return /^[a-f0-9]{64}$/i.test(displayed)&&button.dataset.copy===displayed?displayed:'';
@@ -118,7 +118,8 @@ for(const entry of checksumCards){
     if(!changes.some(change=>change.oldValue!==null))return;
     receiptRevision++;
     status.textContent='';
-    manual.hidden=true;
+    // Closing clears the receipt, not the manual path during a stalled OS write.
+    manual.hidden=!(checksumStalled&&confirmedChecksum(entry));
   });
   observeClose.observe(card,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
   manual.addEventListener('click',()=>{
@@ -140,11 +141,14 @@ for(const entry of checksumCards){
     const text=confirmedChecksum(entry);manual.hidden=true;
     if(!text){status.textContent='校验码未确认，请刷新页面后核对。';return;}
     checksumBusy=true;
-    checksumCards.forEach(({button:b})=>b.setAttribute('aria-disabled','true'));
+    checksumCards.forEach(({button:b,status:receipt})=>{
+      b.setAttribute('aria-disabled','true');
+      receipt.textContent='';
+    });
     status.textContent='正在复制校验值…';
     let stalled=false;
     const timer=setTimeout(()=>{
-      stalled=true;
+      stalled=checksumStalled=true;
       if(isCurrent())status.textContent='浏览器尚未确认复制结果。可选择安装包的校验值后手动复制。';
       // Selection does not issue a clipboard request while the old write is pending.
       checksumCards.forEach(({manual:select})=>{select.hidden=false;});
@@ -156,7 +160,7 @@ for(const entry of checksumCards){
       }else copied=fallbackCopy(text);
     }catch(_){/* Do not start another clipboard write after a rejected modern request. */}
     finally{
-      clearTimeout(timer);checksumBusy=false;
+      clearTimeout(timer);checksumBusy=checksumStalled=false;
       checksumCards.forEach(({button:b})=>b.removeAttribute('aria-disabled'));
       if(isCurrent()){
         if(confirmedChecksum(entry)!==text){

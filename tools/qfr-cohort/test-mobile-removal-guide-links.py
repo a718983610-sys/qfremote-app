@@ -1,4 +1,5 @@
 """Public mobile version-help links, verified in source rather than on-device."""
+import re
 from pathlib import Path
 import unittest
 
@@ -48,7 +49,16 @@ class MobileRemovalGuide(unittest.TestCase):
             self.assertIn(f'Text({value}.absoluteString)', fallback)
         self.assertEqual(fallback.count('.textSelection(.enabled)'), 3)
         self.assertIn('minHeight: 44', fallback)
-        self.assertNotRegex(fallback, r'Button\s*\{|UIPasteboard|Link\(|openURL|URLSession')
+        # The fallback may collapse itself, but must never launch a URL or copy it.
+        self.assertEqual([action.strip() for action in re.findall(r'Button\s*\{([^{}]*)\}', fallback)],
+                         ['closeLocalVersionHelp(.release)'])
+        self.assertEqual(len(re.findall(r'\bButton\s*[({]', fallback)), 1)
+        self.assertIn('收起此处 Apple 指引地址', fallback)
+        self.assertNotRegex(fallback, r'UIPasteboard|Link\(|openURL|URLSession')
+        close = panel.split('private func closeLocalVersionHelp', 1)[1].split('@ViewBuilder', 1)[0]
+        self.assertIn('case .release: showReleaseAddresses = false', close)
+        self.assertIn('versionHelpHeadingFocus = target', close)
+        self.assertNotRegex(close, r'UIPasteboard|Link\(|openURL|URLSession')
         site = (ROOT/'website/official/download/index.html').read_text()
         for client in ['windows','android','apple','web']:
             self.assertEqual(site.count(f'id="before-uninstall-{client}"'), 1)

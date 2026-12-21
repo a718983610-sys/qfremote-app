@@ -74,6 +74,25 @@ test('download checksum uses the actual public card',async t=>{
       const second=await b.locator('.sha-value').textContent();
       assert.deepEqual(await p.evaluate(()=>attempts),[sha,second]);
     });
+    await each('a new package copy clears the previous receipt but keeps manual recovery available',async(p,a,b,c,status)=>{
+      const windows=await a.locator('.sha-value').textContent();
+      const android=await b.locator('.sha-value').textContent();
+      const manual=a.getByRole('button',{name:'选择 Windows 安装包校验值'});
+      await p.clock.install();
+      await c(a).press('Enter');
+      await p.clock.runFor(8100);
+      await p.evaluate(()=>operations[0].resolve());
+      assert.match(await status(a).textContent(),/已复制/);
+      await c(b).press('Enter');
+      assert.equal(await status(a).textContent(),'','the old receipt cannot describe the current clipboard request');
+      assert.ok(await manual.isVisible(),'the previous package can still be manually selected');
+      await manual.press('Enter');
+      assert.equal(await p.evaluate(()=>getSelection().toString()),windows);
+      await p.evaluate(()=>operations[1].reject(new Error('simulated denial')));
+      assert.doesNotMatch(await status(a).textContent(),/已复制/);
+      assert.match(await status(b).textContent(),/未能复制/);
+      assert.deepEqual(await p.evaluate(()=>attempts),[windows,android]);
+    },{viewport:{width:320,height:620},colorScheme:'dark',reducedMotion:'reduce'});
     await each('a rejected modern receipt never performs a late fallback, jumps focus or claims success',async(p,a,b,c,status)=>{
       await c(a).click();
       await b.locator('summary').focus();
@@ -146,6 +165,27 @@ test('download checksum uses the actual public card',async t=>{
       await p.evaluate(()=>operations[1].resolve());
       assert.deepEqual(await p.evaluate(()=>attempts),[windows,android]);
       assert.equal(await status(b).textContent(),'已复制完整 SHA-256。');
+    });
+    await each('reopening after the wait notice preserves a keyboard-only route to the checksum',async(p,a,b,c,status)=>{
+      await p.clock.install();
+      await c(a).press('Enter');
+      await p.clock.runFor(8100);
+      const manual=a.getByRole('button',{name:'选择 Windows 安装包校验值'});
+      assert.ok(await manual.isVisible());
+      // Leave using the same native disclosure that an ordinary user opens.
+      await a.locator('summary').press('Enter');
+      await a.locator('summary').press('Enter');
+      assert.equal(await status(a).textContent(),'');
+      assert.equal(await c(a).getAttribute('aria-disabled'),'true');
+      assert.ok(await manual.isVisible(),'manual selection must remain usable after reopening a stalled card');
+      await c(a).focus();
+      await p.keyboard.press('Tab');
+      assert.ok(await manual.evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Enter');
+      assert.equal(await p.evaluate(()=>getSelection().toString()),await a.locator('.sha-value').textContent());
+      await p.evaluate(()=>operations[0].resolve());
+      assert.doesNotMatch(await status(a).textContent(),/已复制/);
+      assert.deepEqual(await p.evaluate(()=>[attempts.length,legacy]),[1,0]);
     });
     await each('a changed checksum cannot inherit a successful copy receipt',async(p,a,b,c,status)=>{
       await c(a).press('Enter');
