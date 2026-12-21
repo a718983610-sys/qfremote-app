@@ -41,6 +41,7 @@ function renderPendingCoreGateway(view) {
 }
 
 const QF_PRODUCT_DIRECTORY_PATH = '/license/api/qfcore/directory';
+const QF_PRODUCT_SIGNIN_STATUS_PATH = '/license/api/qfcore/signin-status';
 const QF_PRODUCT_PREFLIGHT_PATH = '/license/api/qfcore/session';
 const QF_VIEW_PATH = '/license/api/qfcore/view';
 const QF_VIEW_ON = document.documentElement.getAttribute('data-qfr-readonly-view') === 'view-v1';
@@ -117,9 +118,11 @@ async function qfReadProductReply(response, signal) {
 
 async function qfPostProduct(kind, selector, signal) {
   const unavailable = { kind: 'unavailable' };
-  const path = kind === 'directory' ? QF_PRODUCT_DIRECTORY_PATH : kind === 'session' ? QF_PRODUCT_PREFLIGHT_PATH : null;
+  const path = kind === 'directory' ? QF_PRODUCT_DIRECTORY_PATH : kind === 'session' ? QF_PRODUCT_PREFLIGHT_PATH :
+    kind === 'signin-status' ? QF_PRODUCT_SIGNIN_STATUS_PATH : null;
   if (!path || signal.aborted || location.protocol !== 'https:' ||
-      (selector !== null && !qfProductId(selector)) || (kind === 'session' && selector === null)) return unavailable;
+      (selector !== null && !qfProductId(selector)) || (kind === 'session' && selector === null) ||
+      (kind === 'signin-status' && selector !== null)) return unavailable;
   try {
     const url = new URL(path, location.origin);
     if (url.protocol !== 'https:' || url.origin !== location.origin) return unavailable;
@@ -140,7 +143,10 @@ async function qfPostProduct(kind, selector, signal) {
       const page = qfParseProductPage(payload, selector);
       return page ? { kind: 'page', page } : unavailable;
     }
-    if (!qfProductKeys(payload, ['ok', 'code']) || payload.ok !== false) return unavailable;
+    if (!qfProductKeys(payload, ['ok', 'code'])) return unavailable;
+    if (kind === 'signin-status' && response.status === 200 && payload.ok === true &&
+        payload.code === 'SIGNED_IN_VERIFIED') return { kind: 'verified-status-only' };
+    if (payload.ok !== false) return unavailable;
     if (response.status === 401 && payload.code === 'UNAUTHENTICATED') return { kind: 'unauthenticated' };
     if (response.status === 403 && payload.code === 'ACCESS_DENIED') return { kind: 'denied' };
     // This endpoint is a read-only preflight. No response can create a session or enable a capability.
@@ -1823,7 +1829,32 @@ function showAuth(kind, extra) {
     if (restore && document.visibilityState === 'visible' && document.activeElement === document.body) {
       retry.focus({ preventScroll: true });
     }
-    retry.onclick = event => {
+    let checkingIndependentStatus = false;
+    retry.onclick = async event => {
+      if (QF_INDEPENDENT_SIGNIN_UNWIRED) {
+        if (checkingIndependentStatus) return;
+        const status = root.querySelector('.psub[role="status"]');
+        if (!status) return;
+        checkingIndependentStatus = true;
+        retry.setAttribute('aria-disabled', 'true');
+        status.textContent = '正在核验现有会话，不会提交账号或密码。';
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const result = await qfPostProduct('signin-status', null, controller.signal);
+          if (!retry.isConnected) return;
+          // A status receipt does not provide identity or entitlements for the shared shell.
+          status.textContent = result.kind === 'verified-status-only' ?
+            '已核验现有会话。此独立候选仍未开放账户页面或设备目录。' :
+            result.kind === 'unauthenticated' ? '没有可核验的现有会话。此独立候选不能登录或注册。' :
+            '暂时无法核验现有会话。此独立候选不能登录或注册。';
+        } finally {
+          clearTimeout(timer);
+          checkingIndependentStatus = false;
+          retry.removeAttribute('aria-disabled');
+        }
+        return;
+      }
       if (event.detail === 0 && document.activeElement === retry) {
         try {
           const state = history.state;
@@ -9723,6 +9754,12 @@ window.__qf = { toast, navigate, themeContext: currentThemeContext, setDrawer: (
 
 /* ================= 启动 ================= */
 (function boot() {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) {
+    // Do not start the shared app account, notification or cache bootstrap.
+    S.auth = 'out';
+    showAuth('login-unavailable');
+    return;
+  }
   SavedCred.load(); // WEB244 8222058：启动即洗掉旧版落盘密码
   /* W-05：注册晚绑定钩子（早层经 QFHooks 调应用壳函数，见 qf-schema.js）。 */
   QFHooks.clearAccountTheme = () => notifyThemeContext(true);
