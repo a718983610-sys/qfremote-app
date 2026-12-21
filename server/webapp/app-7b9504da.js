@@ -1814,6 +1814,7 @@ function showAuth(kind, extra) {
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${QF_INDEPENDENT_SIGNIN_UNWIRED ? '此独立候选未接入登录服务，不会收集账号或密码。可查看帮助，或重新检查是否已有会话。' : extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
+      ${QF_INDEPENDENT_SIGNIN_UNWIRED ? '<button type="button" class="btn block ghost task-action--outline" id="qf-stop-sign-in-check" hidden>停止等待登录核验</button>' : ''}
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误，不用重新注册或重置密码。说明页不收集账号或密码。</p>
       ${authFeedbackChecklistLink()}
@@ -1829,30 +1830,47 @@ function showAuth(kind, extra) {
     if (restore && document.visibilityState === 'visible' && document.activeElement === document.body) {
       retry.focus({ preventScroll: true });
     }
-    let checkingIndependentStatus = false;
+    const stopCheck = $('#qf-stop-sign-in-check', root);
+    let pendingStatus = null;
+    const finishStatus = (attempt, message) => {
+      if (pendingStatus !== attempt) return;
+      pendingStatus = null;
+      clearTimeout(attempt.timer);
+      if (!retry.isConnected) return;
+      const restoreFocus = document.activeElement === stopCheck && document.visibilityState === 'visible';
+      retry.removeAttribute('aria-disabled');
+      stopCheck.hidden = true;
+      attempt.status.textContent = message;
+      if (restoreFocus) retry.focus({ preventScroll: true });
+    };
+    const abandonStatus = message => {
+      const attempt = pendingStatus;
+      if (!attempt) return;
+      attempt.controller.abort();
+      finishStatus(attempt, message);
+    };
+    if (stopCheck) stopCheck.onclick = () => abandonStatus(
+      '已停止等待登录核验。没有提交账号或密码，可手动重新检查。'
+    );
     retry.onclick = async event => {
       if (QF_INDEPENDENT_SIGNIN_UNWIRED) {
-        if (checkingIndependentStatus) return;
+        if (pendingStatus) return;
         const status = root.querySelector('.psub[role="status"]');
         if (!status) return;
-        checkingIndependentStatus = true;
+        const attempt = { controller: new AbortController(), status, timer: null };
+        pendingStatus = attempt;
         retry.setAttribute('aria-disabled', 'true');
+        stopCheck.hidden = false;
         status.textContent = '正在核验现有会话，不会提交账号或密码。';
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
-        try {
-          const result = await qfPostProduct('signin-status', null, controller.signal);
-          if (!retry.isConnected) return;
-          // A status receipt does not provide identity or entitlements for the shared shell.
-          status.textContent = result.kind === 'verified-status-only' ?
-            '已核验现有会话。此独立候选仍未开放账户页面或设备目录。' :
-            result.kind === 'unauthenticated' ? '没有可核验的现有会话。此独立候选不能登录或注册。' :
-            '暂时无法核验现有会话。此独立候选不能登录或注册。';
-        } finally {
-          clearTimeout(timer);
-          checkingIndependentStatus = false;
-          retry.removeAttribute('aria-disabled');
-        }
+        attempt.timer = setTimeout(() => abandonStatus(
+          '核验现有会话超时。请检查网络后手动重新检查，不需要输入账号或密码。'
+        ), 5000);
+        const result = await qfPostProduct('signin-status', null, attempt.controller.signal);
+        // A status receipt does not provide identity or entitlements for the shared shell.
+        finishStatus(attempt, result.kind === 'verified-status-only' ?
+          '已核验现有会话。此独立候选仍未开放账户页面或设备目录。' :
+          result.kind === 'unauthenticated' ? '没有可核验的现有会话。此独立候选不能登录或注册。' :
+          '暂时无法核验现有会话。此独立候选不能登录或注册。');
         return;
       }
       if (event.detail === 0 && document.activeElement === retry) {

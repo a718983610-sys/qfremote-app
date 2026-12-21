@@ -11,9 +11,12 @@ const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.
 test('ordinary signed-out visitor in the independent package cannot land on the old credential form',async t=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
- for (const [width,status,hash] of [[390,401,'devices'],[1280,503,'register'],[390,200,'devices']])await t.test(width+' / '+status,async()=>{
+ for (const [width,status,hash] of [[390,401,'devices'],[1280,503,'register'],[390,200,'devices'],[390,0,'devices'],[390,-1,'devices']])await t.test(width+' / '+status,async()=>{
   const page=await browser.newPage({viewport:{width,height:780}});
   const methods=[],faults=[],statusChecks=[];
+  let release, firstReply;
+  if(status===-1)await page.clock.install();
+  if(status<=0)firstReply=new Promise(resolve=>{release=resolve;});
   await page.addInitScript(()=>localStorage.setItem('qf-console-cache',JSON.stringify({
     user:'fixture-prior-user',displayName:'fixture-prior-user',at:Date.now()
   })));
@@ -22,9 +25,12 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
    const request=route.request(),u=new URL(request.url());
    if(u.origin===origin&&u.pathname==='/license/api/qfcore/signin-status'&&request.method()==='POST'){
     statusChecks.push(request.postData());
-    return route.fulfill({status,headers:{'cache-control':'no-store'},json:{
-      ok:status===200,code:status===200?'SIGNED_IN_VERIFIED':status===401?'UNAUTHENTICATED':'QFCORE_UNAVAILABLE'
-    }});
+    const firstHeld=status<=0&&statusChecks.length===1;
+    if(firstHeld)await firstReply;
+    const reply=firstHeld?200:status<=0?401:status;
+    return route.fulfill({status:reply,headers:{'cache-control':'no-store'},json:{
+      ok:reply===200,code:reply===200?'SIGNED_IN_VERIFIED':reply===401?'UNAUTHENTICATED':'QFCORE_UNAVAILABLE'
+    }}).catch(error=>{if(!firstHeld)throw error;});
    }
    if(u.origin!==origin||request.method()!=='GET'||(/^\/(?:license|home|api|qf-login|console-engine)(?:\/|$)/).test(u.pathname)){
     methods.push(request.method()+':'+u.pathname);return route.abort();
@@ -52,14 +58,29 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
    const check=page.getByRole('button',{name:'重新检查登录'});
    await check.press('Enter');
    const message=page.locator('#authRoot [role=status]').first();
-   await message.filter({hasText:status===200?'已核验现有会话':status===401?'没有可核验的现有会话':'暂时无法核验现有会话'}).waitFor({timeout:2500});
-   assert.deepEqual(statusChecks,['{}'],'a click may only query the existing QFCore session');
+   if(status<=0){
+    await page.waitForFunction(() => document.querySelector('#qf-recheck-sign-in')?.getAttribute('aria-disabled') === 'true');
+    const cancel=page.getByRole('button',{name:'停止等待登录核验',exact:true});
+    await cancel.focus({timeout:1200});
+    if(status===0)await page.keyboard.press('Enter');
+    else await page.clock.fastForward(5100);
+    await message.filter({hasText:status===0?'已停止等待登录核验':'核验现有会话超时'}).waitFor({timeout:1200});
+    assert.ok(await cancel.isHidden());
+    assert.ok(await check.evaluate(el=>document.activeElement===el));
+    assert.deepEqual(statusChecks,['{}'],'cancel must not submit another request');
+    await page.keyboard.press('Enter');
+    await message.filter({hasText:'没有可核验的现有会话'}).waitFor({timeout:2500});
+    release();
+    assert.ok(await page.locator('#shellRoot').isHidden());
+    assert.equal(await message.filter({hasText:'没有可核验的现有会话'}).count(),1);
+   } else await message.filter({hasText:status===200?'已核验现有会话':status===401?'没有可核验的现有会话':'暂时无法核验现有会话'}).waitFor({timeout:2500});
+   assert.deepEqual(statusChecks,status<=0?['{}','{}']:['{}'],'a click may only query the existing QFCore session');
    assert.equal(await check.evaluate(el=>document.activeElement===el),true);
    assert.ok(await page.locator('#shellRoot').isHidden());
    assert.equal(await page.getByText('fixture-prior-user',{exact:true}).count(),0);
    assert.equal(new URL(page.url()).search,'?from=fixture');
    assert.equal(await page.locator('#loginForm,#regForm,input[type=password]').count(),0);
    assert.deepEqual(methods,[]);assert.deepEqual(faults,[]);
-  }finally{await page.close();}
+  }finally{release?.();await page.close();}
  });
 });
