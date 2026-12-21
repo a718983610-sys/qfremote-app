@@ -72,3 +72,23 @@ class LiveAcceptanceInventory(unittest.TestCase):
         for row in rows:
             self.assertEqual(row['status'],'not_run')
             self.assertTrue(all(not value for key,value in row.items() if key not in {'platform','step','status'}))
+
+    def test_photo_register_maps_live_slots_without_marking_missing_images_verified(self):
+        import csv
+        from collections import Counter
+        file = ROOT/'docs/qa/qfr-3-photo-evidence-template.csv'
+        self.assertTrue(file.is_file(), 'photo reviewers need a blank provenance register')
+        with file.open(encoding='utf-8', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        expected = {}
+        for page in ('index.html', 'download/index.html', 'features/index.html', '3.0/index.html'):
+            parser = Figures()
+            parser.feed((ROOT/'website/official'/page).read_text(encoding='utf-8'))
+            expected.update({slot: page for slot in parser.slots})
+        self.assertEqual(Counter(r['slot'] for r in rows), Counter([*expected, 'A-01', 'A-02']))
+        self.assertEqual({r['slot']: r['public_page'] for r in rows if r['public_page']}, expected)
+        self.assertEqual([(r['platform_hint'], r['orientation_hint']) for r in rows[-2:]],
+                         [('iphone','portrait'),('ipad','landscape')])
+        for row in rows:
+            self.assertEqual(row['status'], 'not_captured')
+            self.assertTrue(all(not row[key] for key in ('build_ref','original_sha256','reviewer','evidence_ref')))
