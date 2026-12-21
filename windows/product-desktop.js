@@ -471,6 +471,16 @@
     wait.stopHeldFocus=document.activeElement===stopDirectory;
     wait.controller.abort();
   });
+  const stopDirectoryByEscape=event=>{
+    if (event.key!=='Escape' || event.isComposing || event.defaultPrevented ||
+        !stopDirectory || stopDirectory.hidden || !directoryWait) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopDirectory.click();
+  };
+  stopDirectory?.setAttribute('aria-keyshortcuts','Escape');
+  stopDirectory?.addEventListener('keydown',stopDirectoryByEscape);
+  status.addEventListener('keydown',stopDirectoryByEscape);
   async function load(more=false) {
     if (!api || directoryNotConfigured) return blocked();
     if (navigator.onLine===false) return blocked('offline');

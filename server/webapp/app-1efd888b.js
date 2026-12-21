@@ -1135,6 +1135,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     op.ctrl.abort();
     finish(op, { kind: op.selector === null ? 'stopped-first' : 'stopped-next' });
   });
+  const stopDirectoryByEscape = event => {
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+        stopDirectoryWait.hidden || active?.kind !== 'directory' || !alive()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopDirectoryWait.click();
+  };
+  stopDirectoryWait.setAttribute('aria-keyshortcuts', 'Escape');
+  stopDirectoryWait.addEventListener('keydown', stopDirectoryByEscape);
+  status.addEventListener('keydown', stopDirectoryByEscape);
   next.addEventListener('click', () => { if (!active && cursor !== null) start('directory', cursor, next); });
   return start('directory', null);
 }

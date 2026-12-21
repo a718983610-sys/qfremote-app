@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('pagination distinguishes retained rows from an unconfirmed directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed','focus-moved','offline-pending','no-bridge-reply','manual-stop']) await t.test(mode,async()=>{
+  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed','focus-moved','offline-pending','no-bridge-reply','manual-stop','escape-stop']) await t.test(mode,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='empty-page'?320:420,height:620}});
     page.setDefaultTimeout(2300);
     if(mode==='no-bridge-reply')await page.clock.install();
@@ -33,7 +33,7 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         next:async()=>{
           calls.next++;
           if(calls.next===1)await new Promise(resolve=>{window.finishPage=resolve;});
-          if(mode==='no-bridge-reply'||mode==='manual-stop')return {state:'directory',more:false,devices:[c]};
+          if(mode==='no-bridge-reply'||mode==='manual-stop'||mode==='escape-stop')return {state:'directory',more:false,devices:[c]};
           return calls.next===1?{state:mode==='not-confirmed'?'unavailable':'directory-timeout'}:{state:'directory',more:false,devices:[c]};
         },
         view:async()=>{calls.view++;return {state:'unavailable'};},
@@ -82,8 +82,16 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         assert.deepEqual(external,[]);
         return;
       }
-      if(mode==='manual-stop'){
-        await stopWaiting.press('Enter');
+      if(mode==='manual-stop'||mode==='escape-stop'){
+        if(mode==='escape-stop'){
+          await independent.evaluate(el=>{el.tabIndex=-1;el.focus();});
+          await page.keyboard.press('Escape');
+          assert.equal(await status.textContent(),'正在核对下一页');
+          await status.focus();
+          await status.dispatchEvent('keydown',{key:'Escape',isComposing:true,bubbles:true});
+          assert.equal(await status.textContent(),'正在核对下一页');
+          await page.keyboard.press('Escape');
+        } else await stopWaiting.press('Enter');
         await status.getByText('已停止等待下一页',{exact:true}).waitFor();
         assert.match(await detail.innerText(),/未能确认目录进度.*从第一页.*不会自动连接/);
         const refresh=page.getByRole('button',{name:'刷新设备',exact:true});

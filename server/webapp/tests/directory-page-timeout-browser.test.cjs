@@ -106,7 +106,9 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
         await stop.waitFor({timeout:1200});
         await page.keyboard.press('Tab');
         assert.ok(await stop.evaluate(el=>el===document.activeElement));
-        await page.keyboard.press('Enter');
+        await stop.dispatchEvent('keydown',{key:'Escape',isComposing:true,bubbles:true});
+        assert.equal(await stop.isVisible(),true,'Escape during composition leaves the check running');
+        await page.keyboard.press('Escape');
         await status.getByText(/No device list was shown.*Retry next page.*Back to first page/i).waitFor();
         assert.ok(await retry.evaluate(el=>el===document.activeElement));
         assert.equal(await rows.count(),0);
