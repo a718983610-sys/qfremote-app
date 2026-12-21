@@ -486,6 +486,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     addressLabel: words('官网断网恢复排查地址', 'Official network recovery guide address'),
   });
   offlineAddress.hidden = true;
+  for (const details of [outageAddress, offlineAddress]) {
+    const back = button(words('回到设备核对状态', 'Back to directory status'),
+      'btn sm ghost task-action--quiet qf-manual-address-close');
+    back.addEventListener('click', () => {
+      if (!alive() || details.hidden || !details.open) return;
+      details.open = false;
+      status.focus();
+    });
+    details.append(back);
+  }
   const offlineSummary = offlineAddress.querySelector('summary');
   function showOutageHelp(show) {
     outageHelp.hidden = outageAddress.hidden = !show;

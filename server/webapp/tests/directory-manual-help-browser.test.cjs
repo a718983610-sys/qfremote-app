@@ -107,6 +107,15 @@ test('Web devices exposes the right manual official address without opening a po
       ]),[true,true,triageURL]);
       await dismissAddress(outage,lang==='en'?'Show the official address':'手动查看官网地址');
       await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
+      const goBack=outage.getByRole('button',{name:lang==='en'?'Back to directory status':'回到设备核对状态',exact:true});
+      assert.equal(await goBack.count(),1,'manual directory help needs a direct return to the status');
+      assert.ok((await goBack.boundingBox()).height>=44);
+      const beforeReturn=calls.slice();
+      await goBack.press('Enter');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'qfProductStatus');
+      assert.deepEqual(calls,beforeReturn);
+      assert.equal(await outage.locator('summary').evaluate(el=>el.parentElement.open),false);
+      await choose(outage,help,'https://qfremote.top/help/#directory-recovery');
       await page.evaluate(()=>window.reviewNetwork(false));
       assert.equal(await outage.isVisible(),false);
       assert.equal(await refresh.getAttribute('aria-describedby'),null);
