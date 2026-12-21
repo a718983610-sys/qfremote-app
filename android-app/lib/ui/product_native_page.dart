@@ -99,6 +99,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       '登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。';
   static const _directoryTimeoutNotice =
       '加载更多设备超时。已保留当前列表，可点“$_directoryRetryLabel”。';
+  static const _directoryCancelledNotice =
+      '已停止等待下一页。保留当前已核对的设备；可点“$_directoryRetryLabel”。';
   static const _directoryInterruptedNotice =
       '加载更多设备已中断。已保留当前列表，可点“$_directoryRetryLabel”。';
   String? _directoryNotice;
@@ -261,6 +263,15 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         (page.devices.isEmpty || page.nextAfter != cursor)) {
       throw const FormatException('Unsafe next directory cursor');
     }
+  }
+
+  void _stopWaitingForNextPage() {
+    if (!_loadingPage || !_front) return;
+    // Ignore any result from the retired request, even if it still completes.
+    _pageEpoch++;
+    _loadingPage = false;
+    _directoryNotice = _directoryCancelledNotice;
+    _refresh();
   }
 
   Future<void> _nextPage() async {
@@ -942,6 +953,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 )
               else if (_directoryNotice case final notice? when _view == null)
                 Semantics(liveRegion: true, child: Text(notice)),
+              if (_view == null && _loadingPage)
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: _stopWaitingForNextPage,
+                  child: const Text('停止等待下一页'),
+                ),
               if (_view == null && _park == null && !_loadingPage &&
                   (_directoryNotice == _directoryTimeoutNotice ||
                    _directoryNotice == _directoryInterruptedNotice))
@@ -967,7 +984,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                     onPressed: _loadingPage || _view != null ? null : _nextPage,
                     child: Text(
                       _directoryNotice == _directoryTimeoutNotice ||
-                              _directoryNotice == _directoryInterruptedNotice
+                              _directoryNotice == _directoryInterruptedNotice ||
+                              _directoryNotice == _directoryCancelledNotice
                           ? _directoryRetryLabel
                           : '加载更多设备',
                       textAlign: TextAlign.center,

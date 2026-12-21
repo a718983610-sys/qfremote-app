@@ -763,6 +763,36 @@ void main() {
     },
   );
 
+  testWidgets('stopping the next-page wait keeps verified devices and ignores the old result', (tester) async {
+    final port = await signIn(tester);
+    final more = find.widgetWithText(TextButton, '加载更多设备');
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pump();
+    final stop = find.widgetWithText(TextButton, '停止等待下一页');
+    await tester.ensureVisible(stop);
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+    expect(stop, findsNothing);
+    expect(find.text('测试设备一'), findsOneWidget);
+    expect(find.text('测试设备二'), findsNothing);
+    expect(find.text('已停止等待下一页。保留当前已核对的设备；可点“重试加载更多设备”。'), findsOneWidget);
+    final retry = find.widgetWithText(TextButton, '重试加载更多设备');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pump();
+    expect(port.paged.map((page) => page.$1), ['one', 'one']);
+    port.paged.first.$2.complete(port.paged.first.$3);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备二'), findsNothing);
+    port.paged.last.$2.complete(port.paged.last.$3);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备二'), findsOneWidget);
+    expect(port.opens, 0);
+    expect(port.logouts, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'pagination announces progress and completion without hiding verified rows',
     (tester) async {

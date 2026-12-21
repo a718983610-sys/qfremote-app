@@ -19,6 +19,18 @@ class AndroidDirectoryRetry(unittest.TestCase):
             self.assertNotIn("仍可查看", notice)
         self.assertIn("正在加载更多设备。已保留当前列表，查看前仍需核对授权。", UI)
 
+    def test_explicit_cancel_keeps_verified_rows_and_ignores_the_old_response(self):
+        cancel = UI.split('void _stopWaitingForNextPage()', 1)[1].split('Future<void> _nextPage()', 1)[0]
+        self.assertIn('if (!_loadingPage || !_front) return;', cancel)
+        self.assertIn('_pageEpoch++;', cancel)
+        self.assertIn('_loadingPage = false;', cancel)
+        self.assertIn('_directoryNotice = _directoryCancelledNotice;', cancel)
+        for forbidden in ('_logout(', '_devices =', '_nextAfter =', '_begin('):
+            self.assertNotIn(forbidden, cancel)
+        self.assertIn("child: const Text('停止等待下一页')", UI)
+        self.assertIn('onPressed: _stopWaitingForNextPage', UI)
+        self.assertIn('_directoryNotice == _directoryCancelledNotice', UI)
+
     def test_page_failure_returning_to_login_names_the_visible_action(self):
         self.assertIn("child: const Text('重新登录以查看设备')", UI)
         self.assertIn('加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。', UI)
