@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Web paging timeout preserves rows, not a promise of viewing, with keyboard retry',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [lang,width,mixed] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true]])await t.test(lang+' '+width+'px '+(mixed?'mixed':'offline'),async()=>{
+  for(const [lang,width,mixed,stopWaiting] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true],['en',390,false,true]])await t.test(lang+' '+width+'px '+(stopWaiting?'stop waiting':mixed?'mixed':'offline'),async()=>{
     const page=await browser.newPage({viewport:{width,height:800}});
     page.setDefaultTimeout(4000);
     await page.clock.install();
@@ -61,6 +61,30 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
       assert.equal(await next.isDisabled(),true);
       await page.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStatus'),null,{timeout:1200});
       if(mixed)await page.locator('#acctChip').focus();
+      if(stopWaiting){
+        const stop=page.getByRole('button',{name:'Stop waiting for the next page',exact:true});
+        assert.equal(await stop.count(),1,'a pending next page must offer a keyboard stop');
+        await page.keyboard.press('Tab');
+        assert.ok(await stop.evaluate(el=>document.activeElement===el));
+        await page.keyboard.press('Enter');
+        await status.getByText(/Stopped waiting for the next page/i).waitFor();
+        assert.equal(await stop.isVisible(),false);
+        assert.equal(await rows.count(),32);
+        assert.equal(await next.getAttribute('aria-describedby'),'qfProductStatus');
+        assert.ok(await next.evaluate(el=>document.activeElement===el));
+        assert.deepEqual(calls,[{},{after:'DEMO-31'}]);
+        await page.clock.fastForward(6800);
+        assert.match(await status.innerText(),/Stopped waiting/);
+        await page.keyboard.press('Enter');
+        await rows.getByText('Verified second page',{exact:true}).waitFor();
+        release();
+        assert.equal(await rows.count(),1);
+        assert.equal(await next.getAttribute('aria-describedby'),null);
+        assert.deepEqual(calls,[{},{after:'DEMO-31'},{after:'DEMO-31'}]);
+        assert.deepEqual(faults,[]);
+        return;
+      }
+
       await page.clock.fastForward(6800);
       await next.waitFor();
       const expected=lang==='en'?
