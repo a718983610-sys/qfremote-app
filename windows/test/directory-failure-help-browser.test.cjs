@@ -108,7 +108,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
             await p.evaluate(()=>window.reviewNetwork(false));
             assert.equal(await address.isVisible(),false);
             assert.equal(await refresh.isDisabled(),true);
-            await p.waitForFunction(()=>document.activeElement===document.body);
+            await p.waitForFunction(()=>document.activeElement.id==='status');
             const offlineGuide=p.getByRole('link',{name:'查看断网恢复排查说明',exact:true});
             assert.equal(await offlineGuide.count(),1,'offline users need a direct guide beside the status');
             assert.ok((await offlineGuide.boundingBox()).height>=44);
@@ -137,7 +137,18 @@ test('an installed Windows client offers keyboard-accessible help when directory
             assert.equal(await target.evaluate(el=>el===document.activeElement),true,
               'recover focus from hidden help without taking focus back from other controls');
             assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,stop:1,view:0});
-            if(mode==='network-moved'||mode==='network-reading')await refresh.focus();
+            if(mode==='network-reading'){
+              const back=p.getByRole('link',{name:'回到设备核对状态',exact:true});
+              assert.equal(await back.count(),1,'network help needs a return to the directory');
+              assert.ok((await back.boundingBox()).height>=44);
+              await back.press('Enter');
+              await p.waitForURL(u=>u.hash==='#status');
+              assert.ok(await status.evaluate(el=>el===document.activeElement));
+              assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,stop:1,view:0});
+              await p.keyboard.press('Shift+Tab');
+              assert.ok(await refresh.evaluate(el=>el===document.activeElement));
+            }
+            if(mode==='network-moved')await refresh.focus();
           }else{
             await p.keyboard.press('Shift+Tab');
           }
