@@ -72,6 +72,24 @@ class OfficialDownloadGate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing disclosure"):
                 check(fixture)
 
+    def test_official_site_refuses_ambiguous_or_pending_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            shutil.copytree(ROOT / "website/official", fixture / "website/official")
+            relative = Path("server/meshcentral/public/release.json")
+            (fixture / relative).parent.mkdir(parents=True)
+            baseline = (ROOT / relative).read_text()
+            for name, raw in (
+                ("duplicate", '{"version":"3.0.0",' + baseline.lstrip()[1:]),
+                ("pending", '{"_pending":false,' + baseline.lstrip()[1:]),
+                ("android_pending", baseline.replace('"android": {', '"android": {"_pending": true,', 1)),
+                ("wrong_shape", '[]'),
+            ):
+                with self.subTest(name=name):
+                    (fixture / relative).write_text(raw)
+                    with self.assertRaisesRegex(ValueError, "invalid official release baseline"):
+                        check(fixture)
+
     def test_apple_card_keeps_blocking_unverified_package_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp)

@@ -5,6 +5,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
+from verify_candidate_artifacts import MAX_MANIFEST_BYTES, unique_fields, verify
+
 ROOT = Path(__file__).resolve().parents[2]
 ROUTES = ("/", "/download/", "/features/", "/help/", "/pricing/", "/changelog/", "/3.0/")
 APP = "https://app.qfremote.top"
@@ -70,9 +72,20 @@ def check(root=ROOT):
     from runpy import run_path
     base = root / "website/official"
     run_path(str(Path(__file__).with_name("site_shot_slots.py")))["check_public_slots"](base)
-    release = json.loads((root / "server/meshcentral/public/release.json").read_text(encoding="utf-8"))
-    if release["version"] != "2.4.4" or release["android"]["version"] != "2.4.4":
+    try:
+        with (root / "server/meshcentral/public/release.json").open("rb") as source:
+            raw = source.read(MAX_MANIFEST_BYTES + 1)
+        if len(raw) > MAX_MANIFEST_BYTES:
+            raise ValueError("release baseline too large")
+        release = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+        if not isinstance(release, dict) or "read" in release or not isinstance(release.get("android"), dict):
+            raise ValueError("expected a direct release manifest")
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError("invalid official release baseline") from exc
+    if release.get("version") != "2.4.4" or release["android"].get("version") != "2.4.4":
         raise ValueError("release baseline changed: review website copy and the 3.0 preview gate together")
+    if any(row["status"] != "NOT_RUN_ARTIFACT_ABSENT" for row in verify(release, {}, "2.4.4").values()):
+        raise ValueError("invalid official release baseline")
     pages = {route: Page((base / route.strip("/") / "index.html").read_text(encoding="utf-8"))
              for route in ROUTES}
     allowed = {APP, APP + "/forum", "https://qfremote.top"}
