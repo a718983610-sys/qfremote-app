@@ -12,20 +12,27 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('ordinary sign-in retry restores only safe destinations for the confirmed same account',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for (const [hash,result,width,expected] of [
+  for (const [hash,result,width,expected,offlineManual] of [
     ['devices','same',390,'devices'],
+    ['devices','same',390,'devices',true],
     ['apikeys','same',1280,'apikeys'],
     ['devices','other',1280,'home'],
     ['session/demo','same',390,'home'],
     ['devices','expired',390,'login'],
     ['apikeys','unavailable',1280,'blocked'],
-  ]) await t.test(hash+' / '+result,async()=>{
+  ]) await t.test(hash+' / '+result+(offlineManual?' / offline retry':''),async()=>{
     const p=await browser.newPage({viewport:{width,height:820}});
     p.setDefaultTimeout(4500);
     let recovery=false;
     const authority=[], writes=[], sessionRequests=[],faults=[],legacyTraffic=[];
     p.on('pageerror',e=>faults.push(e.message));
     await p.addInitScript(()=>{
+      let online=true;
+      Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
+      window.setFixtureNetwork=value=>{
+        online=value;
+        window.dispatchEvent(new Event(value?'online':'offline'));
+      };
       if(!localStorage.getItem('qf-console-cache'))localStorage.setItem('qf-console-cache',JSON.stringify({
         user:'fixture',displayName:'fixture',at:Date.now()
       }));
@@ -91,8 +98,19 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
       assert.equal(await p.locator('#loginForm').count(),0);
       const n=authority.length;
       assert.ok(n>=1 && authority.every(code=>code===503));
+      const retry=p.getByRole('button',{name:'重新检查登录'});
+      if(offlineManual){
+        await p.evaluate(()=>window.setFixtureNetwork(false));
+        await retry.press('Enter');
+        await p.locator('#authRoot [role=status]').filter({hasText:'网络未连接'}).waitFor({timeout:1200});
+        assert.ok(await retry.evaluate(el=>el===document.activeElement));
+        assert.ok(await manual.evaluate(el=>el.open),'an offline retry must preserve the open help');
+        assert.equal(authority.length,n,'an offline retry must not reload or check the account');
+        await p.evaluate(()=>window.setFixtureNetwork(true));
+        assert.equal(authority.length,n,'reconnecting must not automatically retry sign-in');
+      }
       recovery=true;
-      await p.getByRole('button',{name:'重新检查登录'}).press('Enter');
+      await retry.press('Enter');
       await p.waitForFunction(()=>document.getElementById('authRoot')?.childElementCount ||
         !document.getElementById('shellRoot')?.hidden);
       if(expected==='login') {

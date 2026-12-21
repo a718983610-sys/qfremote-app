@@ -1790,15 +1790,16 @@ function showAuth(kind, extra) {
       stopCheck.addEventListener('keydown', stopOnEscape);
     }
     retry.onclick = async event => {
+      if (pendingStatus) return;
+      const status = root.querySelector('.psub[role="status"]');
+      if (!status) return;
+      const offline = '网络未连接。请联网后手动点“重新检查登录”，无需输入账号或密码。';
+      if (navigator.onLine === false) {
+        // Keep the current help and its focus, rather than reloading offline.
+        status.textContent = offline;
+        return;
+      }
       if (QF_INDEPENDENT_SIGNIN_UNWIRED) {
-        if (pendingStatus) return;
-        const status = root.querySelector('.psub[role="status"]');
-        if (!status) return;
-        const offline = '网络未连接。请联网后手动点“重新检查登录”，无需输入账号或密码。';
-        if (navigator.onLine === false) {
-          status.textContent = offline;
-          return;
-        }
         const attempt = { controller: new AbortController(), status, timer: null };
         pendingStatus = attempt;
         retry.setAttribute('aria-disabled', 'true');
