@@ -84,6 +84,16 @@ test('update troubleshooting tells ordinary readers where to find their actual v
     await androidUpdate.press('Enter');
     await p.waitForURL('**/download/#upgrade-android');
     await p.waitForFunction(()=>document.activeElement.id==='upgrade-android');
+    await p.goto(origin+'/download/#upgrade-apple');
+    const appleUpdate=p.locator('#upgrade-apple');
+    const renewal=appleUpdate.getByRole('link',{name:'旧测试包续签遇阻？',exact:true});
+    assert.equal(await renewal.count(),1,'missing direct help for an existing Apple test build');
+    await renewal.press('Enter');
+    await p.waitForURL('**/help/#apple-install-answer');
+    const answer=p.locator('#apple-install-answer');
+    assert.ok(await answer.isVisible());
+    assert.match(await answer.innerText(),/尚未开放下载.*先备份重要数据.*避免直接删除/s);
+    assert.equal(await answer.locator('a[download]').count(),0);
     assert.deepEqual(unexpected,[]);
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
   });
