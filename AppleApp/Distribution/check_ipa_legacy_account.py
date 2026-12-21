@@ -6,7 +6,8 @@ import unicodedata
 import sys
 from zipfile import ZipFile
 
-markers = ("qf-login", "x-qf-login-result", "/console-engine", "control.ashx", "meshcentral")
+markers = ("qf-login", "x-qf-login-result", "/console-engine", "control.ashx", "meshcentral",
+           "/api/device/resolve", "/api/device/presence", "/lock/devices")
 marker_bytes = {mark: tuple(mark.encode(codec) for codec in ("ascii", "utf-16le", "utf-16be"))
                 for mark in markers}
 

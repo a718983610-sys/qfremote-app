@@ -14,7 +14,7 @@ const runtime=Object.freeze([
 function verifyRuntimeTransport(file, bytes) {
   if (!/\.(?:cjs|js|html|css)$/i.test(file)) return;
   const source=bytes.toString('utf8');
-  const oldRoute=/\/(?:console-engine|meshcentral|control\.ashx)(?=$|[/?#'"\x60\s])/i;
+  const oldRoute=/\/(?:console-engine|meshcentral|control\.ashx|api\/device\/(?:resolve|presence)|lock\/devices)(?=$|[/?#'"\x60\s])/i;
   const oldImport=/\b(?:require\s*\(\s*|import\s*(?:\(\s*)?|from\s+)['"]meshcentral(?:\/[^'"\r\n]*)?['"]/i;
   if(oldRoute.test(source)||oldImport.test(source))throw Error('retired transport in '+file);
 }

@@ -25,7 +25,7 @@ class AndroidLegacyPayloadTest(unittest.TestCase):
     def test_clean_runtime_and_historical_notice_are_not_release_checks(self):
         result = self.check_archive(
             ("assets/flutter_assets/help/index.html", b"<p>Device Help</p>"),
-            ("assets/flutter_assets/help/main.mjs", b"export const version = 3"),
+            ("assets/flutter_assets/help/main.mjs", b'const directory = "/license/api/qfcore/directory";'),
             ("assets/flutter_assets/NOTICE.txt", b"Historical name: MeshCentral"),
             ("resources.arsc", b"Current product resource"),
             ("assets/flutter_assets/help/icon.svg", b'<svg><use href="#help"/></svg>'),
@@ -42,6 +42,9 @@ class AndroidLegacyPayloadTest(unittest.TestCase):
             ("res/raw/view.xhtml", "MeshCentral", "utf-16be"),
             ("res/raw/strings.xml", "MeshCentral", "utf-16be"),
             ("classes2.dex", "MeshCentral", "ascii"),
+            ("classes2.dex", "/api/device/resolve", "ascii"),
+            ("lib/arm64-v8a/libapp.so", "/api/device/presence", "utf-16le"),
+            ("res/raw/strings.xml", "/lock/devices", "utf-16be"),
             ("assets/flutter_assets/help/icon.SVG", "/console-engine", "ascii"),
         )
         for name, marker, encoding in cases:

@@ -3,7 +3,9 @@ import re
 import sys
 from zipfile import ZipFile
 
-markers = (b"inappwebview", b"meshcentral", b"/console-engine", b"control.ashx")
+# Compare known byte markers in candidate runtime members; not a dependency proof.
+markers = (b"inappwebview", b"meshcentral", b"/console-engine", b"control.ashx",
+           b"/api/device/resolve", b"/api/device/presence", b"/lock/devices")
 encodings = {mark: tuple(mark.decode("ascii").encode(codec)
                          for codec in ("ascii", "utf-16le", "utf-16be"))
              for mark in markers}

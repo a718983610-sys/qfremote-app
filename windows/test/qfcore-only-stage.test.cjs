@@ -60,3 +60,15 @@ test('candidate staging refuses a changed renderer before emitting any files',t=
  a.match(legacy.stderr,/retired transport.*product-desktop\.html/i);
  a.equal(fs.existsSync(oldOutput),false);
 });
+
+
+test('known Windows runtime literals reject retired device APIs but keep the product directory',()=>{
+ const {verifyRuntimeTransport}=require(script);
+ for (const literal of ['/api/device/resolve?fixture','/api/device/presence?fixture','/lock/devices']){
+  a.throws(()=>verifyRuntimeTransport('product-desktop.js',Buffer.from(JSON.stringify(literal))),
+     /retired transport/);
+ }
+ for (const literal of ['/license/api/qfcore/directory','/api/device/resolve-help']){
+  a.doesNotThrow(()=>verifyRuntimeTransport('product-desktop.js',Buffer.from(JSON.stringify(literal))));
+ }
+});

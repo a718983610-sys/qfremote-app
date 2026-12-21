@@ -49,6 +49,11 @@ class AppleArchiveScope(unittest.TestCase):
     def test_only_one_device_app_with_unambiguous_file_tree(self):
         cases = (
             ("device", ["iPhoneOS"], b"non-executable fixture", {}, True),
+            ("current directory", ["iPhoneOS"], b"/license/api/qfcore/directory", {}, True),
+            ("retired resolve", ["iPhoneOS"], b"/api/device/resolve?fixture", {}, False),
+            ("retired presence", ["iPhoneOS"], "/api/device/presence".encode("utf-16le"), {}, False),
+            ("retired lock directory", ["iPhoneOS"], b"fixture",
+             {"Assets.bundle/legacy": "/lock/devices".encode("utf-16be")}, False),
             ("bundle resource", ["iPhoneOS"], b"fixture", {"Assets.bundle/icon": b"asset"}, True),
             ("mixed platform", ["iPhoneOS", "iPhoneSimulator"], b"fixture", {}, False),
             ("platform string", "iPhoneOS", b"fixture", {}, False),
