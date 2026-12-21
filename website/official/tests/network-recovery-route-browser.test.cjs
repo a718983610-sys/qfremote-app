@@ -64,6 +64,15 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               assert.match(await rows.nth(3).innerText(),/登录状态已失效.*「重新检查登录」/);
               assert.equal(await guide.locator('button,input,a,form').count(),0);
             }
+            if(hash==='#stop-or-revoke'){
+              const states=p.locator('#access-state-explainer');
+              assert.equal(await states.count(),1,'permission help needs to distinguish session and device states');
+              assert.deepEqual(await states.locator('dt').allTextContents(),['停止查看','当前授权失效','撤销访问权','设备解绑']);
+              assert.match(await states.locator('dd').nth(1).innerText(),/旧画面不能继续.*重新核对设备/);
+              assert.match(await states.locator('dd').nth(2).innerText(),/由设备拥有者.*正式客户端/);
+              assert.match(await states.locator('dd').nth(3).innerText(),/停止查看、断网或目录暂不显示.*不能证明.*解绑/);
+              assert.equal(await states.locator('form,a,button,input').count(),0);
+            }
             await p.locator(parent).getByRole('link',{name:'返回网络排查',exact:true}).press('Enter',{timeout:1000});
             await p.waitForURL(u=>u.hash!==hash);
             assert.equal(await step.evaluate(el=>el===document.activeElement),true,'return must focus its exact branch '+hash);
