@@ -401,7 +401,7 @@ extension EnvironmentValues {
                          operation: ProductDirectoryFeedback.Operation) {
         active = (id,channel)
         message = "等待新解码画面…"
-        armDeadline(id.attempt,ticket:epoch,operation:operation)
+        armDeadline(id.attempt,ticket:epoch,operation:operation, waitingForFirstFrame: true)
         pullTask = Task { [weak self] in
             var decoder = ProductNativeWire.Decoder()
             do {
@@ -459,19 +459,20 @@ extension EnvironmentValues {
         }
     }
 
-    private func armDeadline(_ id: UUID?, ticket: UUID, operation: ProductDirectoryFeedback.Operation) {
+    private func armDeadline(_ id: UUID?, ticket: UUID, operation: ProductDirectoryFeedback.Operation,
+                             waitingForFirstFrame: Bool = false) {
         deadline?.cancel()
         deadline = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             guard let self, self.epoch == ticket, self.busy else { return }
             if let id { self.lifecycle.didFail(id) }
             self.killOperations()
-            self.failMessage(operation, error: URLError(.timedOut))
+            self.failMessage(operation, error: URLError(.timedOut), firstFrameTimedOut: waitingForFirstFrame)
         }
     }
 
     private func failMessage(_ operation: ProductDirectoryFeedback.Operation, error: (any Error)? = nil,
-                             streamEndedAfterFrame: Bool? = nil) {
+                             streamEndedAfterFrame: Bool? = nil, firstFrameTimedOut: Bool = false) {
         presentationScope = nil
         gateway?.invalidateIntent()
         deadline?.cancel(); deadline = nil
@@ -479,7 +480,9 @@ extension EnvironmentValues {
         if case .directory = operation {
             directoryFeedback = error.map(ProductDirectoryFeedback.afterDirectoryFailure) ?? .timedOut
         }
-        if let showedFrame = streamEndedAfterFrame {
+        if firstFrameTimedOut {
+            message = ProductDirectoryFeedback.firstFrameTimeoutMessage
+        } else if let showedFrame = streamEndedAfterFrame {
             message = ProductDirectoryFeedback.streamEndMessage(showedFrame: showedFrame)
         } else {
             message = error.map { operation.failureMessage(for: $0) } ?? operation.failureMessage

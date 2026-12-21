@@ -8,9 +8,17 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
 
     public static let viewRetryTitle = "重新核对设备列表"
 
+    private static var manualViewRetry: String {
+        "请点“\(viewRetryTitle)”，再手动选择设备。不会自动重开画面。"
+    }
+
+    public static var firstFrameTimeoutMessage: String {
+        "等待首帧超时，未显示画面。请检查网络和设备是否在线。" + manualViewRetry
+    }
+
     public static func streamEndMessage(showedFrame: Bool) -> String {
         let outcome = showedFrame ? "只读画面已关闭。" : "未收到可显示的首帧。"
-        return "\(outcome)请点“\(viewRetryTitle)”，再手动选择设备。不会自动重开画面。"
+        return outcome + manualViewRetry
     }
 
     public enum Operation: Equatable, Sendable {

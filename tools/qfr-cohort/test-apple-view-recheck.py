@@ -16,6 +16,19 @@ class AppleViewRecheck(unittest.TestCase):
         self.assertIn('只核对设备列表，不会自动重开画面。', PANEL)
         self.assertIn('再选择设备', STATE)
 
+    def test_only_started_frame_stream_uses_first_frame_deadline_copy(self):
+        receive = PANEL.split('private func receive(', 1)[1].split('func canPresent(', 1)[0]
+        self.assertIn('operation:operation, waitingForFirstFrame: true', receive)
+        deadline = PANEL.split('private func armDeadline(', 1)[1].split('private func failMessage(', 1)[0]
+        self.assertIn('waitingForFirstFrame: Bool = false', deadline)
+        self.assertIn('firstFrameTimedOut: waitingForFirstFrame', deadline)
+        self.assertLess(deadline.index('self.killOperations()'), deadline.index('self.failMessage(operation'))
+        fail = PANEL.split('private func failMessage(', 1)[1].split('private func killOperations()', 1)[0]
+        self.assertIn('if firstFrameTimedOut', fail)
+        self.assertIn('ProductDirectoryFeedback.firstFrameTimeoutMessage', fail)
+        self.assertIn('等待首帧超时，未显示画面。', STATE)
+        self.assertIn('再手动选择设备。不会自动重开画面。', STATE)
+
     def test_failure_and_dismissal_control_the_offer(self):
         self.assertTrue('@Published private(set) var viewRetrySuggested = false' in PANEL)
         fail = PANEL.split('private func failMessage(', 1)[1].split('private func killOperations()',1)[0]

@@ -3,6 +3,14 @@ import XCTest
 import AppleClientServices
 
 final class ProductDirectoryFeedbackTests: XCTestCase {
+    func testFirstFrameTimeoutExplainsOnlyManualRecovery() {
+        let text = ProductDirectoryFeedback.firstFrameTimeoutMessage
+        XCTAssertTrue(text.hasPrefix("等待首帧超时，未显示画面。"))
+        XCTAssertTrue(text.contains(ProductDirectoryFeedback.viewRetryTitle))
+        XCTAssertTrue(text.contains("再手动选择设备。不会自动重开画面。"))
+        XCTAssertFalse(ProductDirectoryFeedback.Operation.initialView.failureMessage(for: URLError(.timedOut)).contains("首帧"))
+    }
+
     func testStreamEndCopyDistinguishesPresentedFrameAndNamesManualRecovery() {
         let before = ProductDirectoryFeedback.streamEndMessage(showedFrame: false)
         let after = ProductDirectoryFeedback.streamEndMessage(showedFrame: true)
