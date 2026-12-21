@@ -35,6 +35,15 @@ test('readers can distinguish the API preview without leaving first-device help'
       const preview=p.locator('#api-manual-preview');
       assert.match(await preview.innerText(),/不含账号标识、设备编号或密钥.*尚未开放.*不是正式 API 设备专属说明书/s);
       assert.equal(await preview.locator('form,button,input,a[download]').count(),0);
+      const choices=preview.locator('#api-preview-download-paths');
+      assert.equal(await choices.count(),1,'public help should tell a visitor which actions actually request a file');
+      assert.deepEqual(await choices.locator('dt').allTextContents(),['官网说明','API 通用预览说明书','设备目录核对说明']);
+      const items=choices.locator('dd');
+      assert.match(await items.nth(0).innerText(),/Windows.*Android.*iPhone.*iPad.*浏览器.*不发起下载/s);
+      assert.match(await items.nth(1).innerText(),/登录页.*「下载 API 说明书（预览）」.*已发起下载.*不等于.*已保存/s);
+      assert.match(await items.nth(2).innerText(),/「我的设备」.*「下载设备说明」.*不是正式 API 设备专属说明书/s);
+      assert.match(await choices.innerText(),/不要公开.*设备编号/);
+
       const back=preview.getByRole('link',{name:'返回首台设备接入说明',exact:true});
       assert.equal(await back.count(),1);
       await p.keyboard.press('Tab');
