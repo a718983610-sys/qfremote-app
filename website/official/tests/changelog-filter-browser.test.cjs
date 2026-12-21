@@ -208,6 +208,25 @@ test('Escape from a recovery link resets search, but Escape elsewhere keeps the 
   assert.equal(await input.inputValue(),'v2.4.4');
   assert.deepEqual(await versions(p),['v2.4.4']);
 });
+for (const width of [320,1280]) test('Escape returns to search from a matching release download link at '+width+'px',async t=>{
+  const p=await open(t,{width});
+  const input=query(p);
+  await input.fill('2.4.4');
+  await input.press('Enter');
+  const links=p.locator('#v2-4-4').getByRole('link',{name:/正式下载区/});
+  assert.equal(await links.count(),2);
+  for(const [i,platform] of ['Windows','Android'].entries()){
+    if(i){await input.fill('2.4.4');await input.press('Enter');}
+    for(let step=0;step<=i;step++)await p.keyboard.press('Tab');
+    assert.ok(await links.nth(i).evaluate(el=>el===document.activeElement),platform);
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'release-query');
+    assert.equal(await input.inputValue(),'');
+    assert.match(await found(p).textContent(),/恢复全部已发布版本/);
+    assert.equal(await p.locator('#older-versions').getAttribute('open'),null);
+    assert.equal(new URL(p.url()).pathname,'/changelog/');
+  }
+});
 test('modified Escape leaves search and its keyboard position unchanged',async t=>{
   const p=await open(t,{width:320});
   const input=query(p);

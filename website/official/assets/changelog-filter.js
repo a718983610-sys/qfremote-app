@@ -94,7 +94,7 @@
     event.stopPropagation();
     reset(true);
   }
-  for (const entry of entries) entry.row.querySelector('h2')?.addEventListener('keydown', returnFromSearch);
+  for (const entry of entries) entry.row.addEventListener('keydown', returnFromSearch);
   actions?.addEventListener('keydown', returnFromSearch);
   clear.addEventListener('click', () => reset(true));
   document.addEventListener('click', event => {
