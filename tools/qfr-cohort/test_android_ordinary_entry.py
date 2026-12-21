@@ -18,11 +18,12 @@ class Entry(unittest.TestCase):
         result=subprocess.run([sys.executable,str(checker),str(path),*options],capture_output=True,text=True,check=False)
         return result,json.loads(result.stdout)
 
-    def test_actual_unavailable_entry_has_specific_blocker(self):
+    def test_actual_entry_composes_but_is_not_yet_a_candidate(self):
         result,receipt=self.invoke(repo/'android-app/lib/main_qfcore.dart')
-        self.assertEqual(result.returncode,2)
-        self.assertEqual(receipt['code'],'ANDROID_NATIVE_AUTHORITY_NOT_COMPOSED')
+        self.assertEqual(result.returncode,6)
+        self.assertEqual(receipt['code'],'ANDROID_NATIVE_COMPOSITION_PRESENT')
         self.assertFalse(receipt['ordinary_candidate_ready'])
+        self.assertFalse(receipt['device_verified'])
 
     def test_unknown_source_is_not_approval_or_ui_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,9 +75,9 @@ class Entry(unittest.TestCase):
                     self.assertFalse(receipt['ordinary_candidate_ready'])
             path.write_bytes(source)
             result, receipt = self.invoke(path, '--expected-revision', revision)
-            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.returncode, 6)
             self.assertEqual(receipt['revision'], revision)
-            self.assertEqual(receipt['code'], 'ANDROID_NATIVE_AUTHORITY_NOT_COMPOSED')
+            self.assertEqual(receipt['code'], 'ANDROID_NATIVE_COMPOSITION_PRESENT')
             self.assertFalse(receipt['device_verified'])
 
     def test_ordinary_gate_precedes_tool_setup_but_lab_is_unchanged(self):
@@ -115,13 +116,13 @@ class Entry(unittest.TestCase):
             (stage/'SOURCE-REVISION.txt').write_text(rev + '\n')
             result = subprocess.run(['bash', '-c', command], cwd=workspace, capture_output=True,
                                     text=True, env={**os.environ, 'GITHUB_SHA': rev})
-            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(result.returncode, 6, result.stderr)
             evidence = workspace/'android-ordinary-evidence'
             self.assertEqual([p.name for p in evidence.iterdir()], [receipt_name])
             note = json.loads((evidence/receipt_name).read_text())
             self.assertEqual(note, json.loads(result.stdout))
             self.assertEqual(note['revision'], rev)
-            self.assertEqual(note['code'], 'ANDROID_NATIVE_AUTHORITY_NOT_COMPOSED')
+            self.assertEqual(note['code'], 'ANDROID_NATIVE_COMPOSITION_PRESENT')
             for flag in ('ordinary_candidate_ready', 'device_verified', 'release_ready'):
                 self.assertIs(note[flag], False)
 

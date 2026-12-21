@@ -17,6 +17,7 @@ MAX_ENTRY_BYTES = 1024 * 1024
 CLOSED_MAIN = re.compile(r"(?m)^\s*void\s+main\s*\(\s*\)\s*=>\s*runQfrProduct\s*\(\s*\)\s*;")
 CONFIGURATION_GATE = re.compile(r'binding\s*!=\s*null\s*&&\s*binding\.configured')
 UNAVAILABLE_WIDGET = re.compile(r'const\s+ProductSessionUnavailable\(\s*product:\s*true\s*\)')
+COMPOSITION_FACTORY = re.compile(r'QfrNativeComposition\.fromEnvironment\s*\(\s*\)')
 
 
 def report(status, code, detail, revision=None):
@@ -78,6 +79,13 @@ def main():
         return report(5, 'ANDROID_STAGED_REVISION_UNVERIFIED',
                       'The stage marker, checked-out revision or staged entry bytes do not match.')
     if all(pattern.search(source) for pattern in (CLOSED_MAIN, CONFIGURATION_GATE, UNAVAILABLE_WIDGET)):
+        if COMPOSITION_FACTORY.search(source):
+            return report(6, 'ANDROID_NATIVE_COMPOSITION_PRESENT',
+                          'The entry composes the native session from build-time '
+                          'provisioned defines and falls back to unavailable '
+                          'without them. Packaging still requires the '
+                          'provisioned defines, a built APK check and device '
+                          'evidence; none is proven by source alone.', revision)
         return report(2, 'ANDROID_NATIVE_AUTHORITY_NOT_COMPOSED',
                       'The compiled entry would show the unavailable/help screen only. '
                       'Ordinary-identity packaging was not started.', revision)

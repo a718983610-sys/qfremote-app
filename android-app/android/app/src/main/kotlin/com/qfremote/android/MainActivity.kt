@@ -16,8 +16,21 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import android.app.AlertDialog
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.text.InputType
+import android.util.Base64
+import android.widget.EditText
+import android.widget.LinearLayout
 import java.io.File
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.X509EncodedKeySpec
 
 /// 验签检查失败（携带回给 Dart 侧的错误码）。本机 Flutter 嵌入层没有
 /// io.flutter.plugin.common.PlatformException 这个 Kotlin 类（DS 成稿
@@ -223,6 +236,57 @@ class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                    "nativeKey.publicSpki" -> {
+                        try {
+                            result.success(Base64.encodeToString(
+                                nativeProofKey().certificate.publicKey.encoded,
+                                Base64.NO_WRAP))
+                        } catch (e: Exception) {
+                            result.error("NATIVE_KEY_UNAVAILABLE", "原生密钥不可用", null)
+                        }
+                    }
+                    "nativeKey.sign" -> {
+                        try {
+                            val message = Base64.decode(
+                                call.argument<String>("message") ?: "", Base64.DEFAULT)
+                            val signer = Signature.getInstance("SHA256withECDSA")
+                            signer.initSign(nativeProofKey().privateKey)
+                            signer.update(message)
+                            result.success(Base64.encodeToString(
+                                signer.sign(), Base64.NO_WRAP))
+                        } catch (e: Exception) {
+                            result.error("NATIVE_SIGN_FAILED", "原生签名失败", null)
+                        }
+                    }
+                    "nativeKey.verifyEd25519" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT < 33) {
+                                result.error("NATIVE_VERIFY_UNAVAILABLE",
+                                    "系统版本不支持 Ed25519 验签", null)
+                            } else {
+                                val spki = Base64.decode(
+                                    call.argument<String>("publicKeySpki") ?: "",
+                                    Base64.DEFAULT)
+                                val message = Base64.decode(
+                                    call.argument<String>("message") ?: "",
+                                    Base64.DEFAULT)
+                                val signature = Base64.decode(
+                                    call.argument<String>("signature") ?: "",
+                                    Base64.DEFAULT)
+                                val key = KeyFactory.getInstance("Ed25519")
+                                    .generatePublic(X509EncodedKeySpec(spki))
+                                val verifier = Signature.getInstance("Ed25519")
+                                verifier.initVerify(key)
+                                verifier.update(message)
+                                result.success(verifier.verify(signature))
+                            }
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "nativeLogin.promptCredentials" -> {
+                        promptNativeCredentials(result)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -356,5 +420,58 @@ class MainActivity : FlutterActivity() {
     private fun sha256Hex(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    /** P-256 proof key in the Android Keystore; private key never leaves it. */
+    private fun nativeProofKey(): KeyStore.PrivateKeyEntry {
+        val alias = "qfr.native.proof.v1"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getEntry(alias, null) as? KeyStore.PrivateKeyEntry)?.let { return it }
+        val generator = KeyPairGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+        generator.initialize(
+            KeyGenParameterSpec.Builder(
+                alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .build())
+        generator.generateKeyPair()
+        return store.getEntry(alias, null) as KeyStore.PrivateKeyEntry
+    }
+
+    /** Native account prompt for the fresh native login. Credentials are
+     * returned once to Dart for the issuer call and never stored. */
+    private fun promptNativeCredentials(result: MethodChannel.Result) {
+        runOnUiThread {
+            val username = EditText(this).apply {
+                hint = "账号"
+                inputType = InputType.TYPE_CLASS_TEXT
+                setSingleLine(true)
+            }
+            val password = EditText(this).apply {
+                hint = "密码"
+                inputType = InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setSingleLine(true)
+            }
+            val layout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                val pad = (20 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad / 2, pad, 0)
+                addView(username)
+                addView(password)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("登录 QFRemote")
+                .setView(layout)
+                .setPositiveButton("登录") { _, _ ->
+                    result.success(mapOf(
+                        "username" to username.text.toString(),
+                        "password" to password.text.toString()))
+                }
+                .setNegativeButton("取消") { _, _ -> result.success(null) }
+                .setOnCancelListener { result.success(null) }
+                .show()
+        }
     }
 }
