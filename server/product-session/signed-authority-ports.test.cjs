@@ -120,9 +120,13 @@ function source(t) {
     newLogin(form,key){const v=seal('login',form,key);fs.writeFileSync(loginPath,v.frame,{mode:0o600});headLoginDigest=v.digest;installFloors();}
   };
 }
-test('signed stable id and actual license ledger read, no disk or in-memory write',t=>{
+test('frozen license source provenance: current checkout must match the independently pinned bytes',()=>{
   assert.equal(sha(fs.readFileSync(require.resolve('../ext/license-core.js'))),
-    'fa94352c04207e7b806812460bb62bec1b8a2378708f57ed9119db00debf0322');
+    'fa94352c04207e7b806812460bb62bec1b8a2378708f57ed9119db00debf0322',
+    'Frozen source differs; review the pinned original before approving any new digest');
+});
+
+test('local compatibility only: signed stable id and current ledger read without disk or in-memory writes',t=>{
   const f=source(t);
   const ledger=path.join(f.coreDir,'state.json');
   const raw=fs.readFileSync(ledger), before=f.observeLedger();

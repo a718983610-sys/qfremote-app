@@ -7,12 +7,26 @@ repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 revision=$(git rev-parse --verify 'HEAD^{commit}')
 profile=tools/qfr-cohort/android-product
-mapfile -t files < <(git show "$revision:$profile/files.txt")
+manifest=$(git show "$revision:$profile/files.txt")
+mapfile -t files <<< "$manifest"
 (("${#files[@]}" > 0))
-for i in "${!files[@]}"; do files[$i]="android-app/${files[$i]}"; done
+declare -A pinned_paths=()
+for i in "${!files[@]}"; do
+  member=${files[$i]}
+  [[ $member =~ ^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$ &&
+     "/$member/" != *"/../"* && "/$member/" != *"/./"* &&
+     ! ${pinned_paths[$member]+listed} ]] || { echo 'Unexpected or duplicate Android staging path' >&2; exit 2; }
+  pinned_paths[$member]=1
+  files[$i]="android-app/$member"
+  row=$(git --literal-pathspecs ls-tree "$revision" -- "${files[$i]}")
+  [[ ${row%%$'\t'*} =~ ^100(644|755)\ blob\ [0-9a-f]{40}$ &&
+     ${row#*$'\t'} = "${files[$i]}" ]] || {
+    echo 'Android staging requires exact committed regular files' >&2; exit 2;
+  }
+done
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-git archive "$revision" -- "${files[@]}" | tar -xf - -C "$tmp"
+git --literal-pathspecs archive "$revision" -- "${files[@]}" | tar -xf - -C "$tmp"
 for f in pubspec.yaml pubspec.lock; do git show "$revision:$profile/$f" > "$tmp/android-app/$f"; done
 node - "$tmp/android-app/pubspec.yaml" <(git show "$revision:version.json") <<'JS'
 const fs = require('node:fs');
