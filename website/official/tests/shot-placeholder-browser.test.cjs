@@ -49,6 +49,9 @@ test('all public shot placeholders disclose the absence of real images',async t=
           }),id+' must fit horizontally without background artwork');
         }
       }
+      const intro=p.getByRole('heading',{name:'四端研发预览',exact:true}).locator('..').locator('p');
+      assert.match(await intro.innerText(),/Windows、Android 和网页版.*仅展示文字占位.*iPhone 与 iPad.*暂无.*实拍/s);
+      assert.doesNotMatch(await intro.innerText(),/下图是示例/);
       const faq=p.locator('details').filter({has:p.getByText('图中的界面是正式截图吗？',{exact:true})});
       await faq.locator('summary').press('Enter');
       const explanation=await faq.innerText();
