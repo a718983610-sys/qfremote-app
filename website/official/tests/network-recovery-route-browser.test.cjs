@@ -58,6 +58,10 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               assert.deepEqual(await guide.locator('dt').allTextContents(),['Windows','Android','iPhone / iPad','网页']);
               for(const [j,pattern] of [/重试核对设备/,/重试加载更多设备.*回到登录页.*重新登录以查看设备/s,/重新核对设备/,/重试核对目录.*刷新目录/s].entries())
                 assert.match(await guide.locator('dd').nth(j).innerText(),pattern);
+              const rows=guide.locator('dd');
+              assert.match(await p.locator('#directory-recovery').innerText(),/目录暂不显示.*不代表设备已删除或解绑/);
+              assert.match(await rows.nth(0).innerText(),/未能核验下一页设备.*「刷新设备」.*第一页/);
+              assert.match(await rows.nth(3).innerText(),/登录状态已失效.*「重新检查登录」/);
               assert.equal(await guide.locator('button,input,a,form').count(),0);
             }
             await p.locator(parent).getByRole('link',{name:'返回网络排查',exact:true}).press('Enter',{timeout:1000});
