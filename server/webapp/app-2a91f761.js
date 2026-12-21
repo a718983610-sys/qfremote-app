@@ -1879,6 +1879,7 @@ Views.login = function (root, extra) {
     </form>
     <div id="li-freeze" hidden></div>
     <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+    ${API_MANUAL_RESULT}
     <div class="note blue" data-login-guide>如账号受限，可查看状态、申诉或联系客服。试用或密钥到期后，请按页面提示办理。</div>
     <div id="authTools"></div>
     <button class="kf-btn auth-support-action" data-act="go-support" aria-controls="authTools" aria-expanded="false"><span class="tile" aria-hidden="true">${ic('headset')}</span><span class="auth-support-text"><span>智能客服</span><small>未登录也可咨询</small></span><span class="chev" aria-hidden="true">${ic('chevR')}</span></button>
@@ -2286,7 +2287,9 @@ function limitDeniedLogin(root) {
   root.setAttribute('data-login-limited', 'true');
   $('#authTools', root).innerHTML = '';
   $('#li-pass', root).value = '';
-  root.querySelectorAll('[data-act="go-purchase"],[data-act="go-status"],[data-act="go-rebind"],[data-act="go-register"],[data-api-manual],[data-login-guide]').forEach(el => {
+  const manualResult = root.querySelector('[data-api-manual-result]');
+  if (manualResult) manualResult.textContent = '';
+  root.querySelectorAll('[data-act="go-purchase"],[data-act="go-status"],[data-act="go-rebind"],[data-act="go-register"],[data-api-manual],[data-api-manual-result],[data-login-guide]').forEach(el => {
     if (!el.hidden) { el.hidden = true; el.setAttribute('data-hidden-on-denial', ''); }
   });
 }
@@ -8429,9 +8432,21 @@ function downloadApiManual(deviceId = null) {
   }
 }
 const API_MANUAL_LINK = '<a href="#" data-api-manual style="color:var(--navy);font-size:12px">下载 API 说明书（预览）</a>';
+const API_MANUAL_RESULT = '<p class="psub" data-api-manual-result role="status" aria-atomic="true"></p>';
 function bindApiManualLinks(root) {
-  (root || document).querySelectorAll('[data-api-manual]').forEach(a => {
-    a.onclick = (e) => { e.preventDefault(); downloadApiManual(); };
+  const surface = root || document;
+  const result = surface.querySelector('[data-api-manual-result]');
+  surface.querySelectorAll('[data-api-manual]').forEach(a => {
+    a.onclick = (e) => {
+      e.preventDefault();
+      if (!a.isConnected || a.hidden || a.disabled) return;
+      const requested = downloadApiManual();
+      if (result?.isConnected && !result.hidden) {
+        result.textContent = requested
+          ? '已发起下载。请到浏览器下载记录查看 API 预览说明书。'
+          : '暂未能发起下载。请检查浏览器下载设置后重试。';
+      }
+    };
   });
 }
 
@@ -8476,13 +8491,14 @@ Views.apikeys = async function (view) {
           <button type="button" class="btn" style="min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere;opacity:.55;cursor:not-allowed" disabled aria-describedby="qfr-api-preview-status">生成 API 密钥</button>
           <button type="button" class="btn ghost task-action--outline" style="min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere" data-api-manual>下载 API 说明书（预览）</button>
         </div>
+        ${API_MANUAL_RESULT}
       </section>`;
     bindApiManualLinks(view);
     if (returnFocus) view.querySelector('[data-api-manual]').focus({preventScroll:true});
     return;
   }
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
-    <p class="m-6-0-10">${API_MANUAL_LINK}</p><div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="正在读取 API 密钥" tabindex="-1"></div></div></div>`;
+    <p class="m-6-0-10">${API_MANUAL_LINK}</p>${API_MANUAL_RESULT}<div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="正在读取 API 密钥" tabindex="-1"></div></div></div>`;
   const box = $('#akBody', view);
   const loading = $('[role="status"]', box);
   if (returnFocus) loading.focus({preventScroll:true});

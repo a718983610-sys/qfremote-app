@@ -72,3 +72,63 @@ test('device guide reports a download request without claiming that the file was
     }finally{await p.close();}
   });
 });
+
+test('preview guide downloads have local feedback on guest and API preview pages',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [screen,mode] of [['guest','download'],['preview','download'],['guest','unavailable']])await t.test(screen+' '+mode,async()=>{
+    const p=await browser.newPage({viewport:{width:390,height:760},acceptDownloads:true});
+    const errors=[],unexpected=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    p.setDefaultTimeout(2700);
+    if(mode==='unavailable')await p.addInitScript(()=>{
+      const original=URL.createObjectURL;
+      URL.createObjectURL=function(blob){
+        if(blob.type.startsWith('text/markdown'))throw new Error('Fixture: could not prepare local guide');
+        return original.call(this,blob);
+      };
+    });
+    await p.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin||req.method()!=='GET'||/^\/api\/(lea|qfr)\//.test(u.pathname)){
+        unexpected.push([req.method(),u.pathname]);return route.abort();
+      }
+      if(u.pathname==='/license/api/me')return screen==='guest'
+        ? route.fulfill({status:401,json:{ok:false,code:'SIGN_IN_REQUIRED'}})
+        : route.fulfill({json:{ok:true,username:'fixture-account',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
+      if(u.pathname==='/home/api/stats')return route.fulfill({json:{ok:true,displayName:'fixture-account',devices:[]}});
+      const filename=path.resolve(root,'.'+u.pathname);
+      if(!filename.startsWith(root+path.sep))return route.abort();
+      try{return route.fulfill({body:await fs.readFile(filename),contentType:types[path.extname(filename)]});}
+      catch{return route.fulfill({status:404});}
+    });
+    try{
+      await p.goto(origin+'/index.html'+(screen==='preview'?'#apikeys':''));
+      const guide=p.getByRole(screen==='guest'?'link':'button',{name:'下载 API 说明书（预览）',exact:true});
+      await guide.waitFor();
+      const result=p.locator('[data-api-manual-result]');
+      assert.equal(await result.count(),1,'preview guide needs a local, accessible result');
+      assert.equal(await result.getAttribute('role'),'status');
+      if(screen==='guest')await p.locator('#li-user').fill('fixture-account');
+      else assert.equal(await p.getByRole('button',{name:'生成 API 密钥',exact:true}).isDisabled(),true);
+      const download=mode==='download'?p.waitForEvent('download'):null;
+      await guide.press('Enter');
+      if(download){
+        const file=await download;
+        assert.equal(file.suggestedFilename(),'QFRemote-API预览说明书.md');
+        assert.doesNotMatch(await fs.readFile(await file.path(),'utf8'),/fixture-account/);
+        assert.match(await result.innerText(),/已发起下载.*浏览器下载记录/);
+      }else assert.match(await result.innerText(),/暂未能发起下载.*重试/);
+      assert.ok(await guide.evaluate(el=>el===document.activeElement));
+      assert.doesNotMatch(await result.innerText(),/fixture-account/);
+      if(screen==='guest'){
+        assert.equal(await p.locator('#li-user').inputValue(),'fixture-account');
+        assert.equal(await p.locator('#li-status').textContent(),'');
+      }else{
+        assert.match(await p.locator('#qfr-api-preview-status').innerText(),/尚未开放/);
+      }
+      assert.deepEqual(unexpected,[]);
+      assert.deepEqual(errors,[]);
+    }finally{await p.close();}
+  });
+});
