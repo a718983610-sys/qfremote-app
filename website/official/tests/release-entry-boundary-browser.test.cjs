@@ -37,6 +37,8 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       await preview.click();
       await p.waitForURL(origin+'/3.0/');
       assert.equal(await p.locator('#topic-preview-summary').isVisible(),true);
+      const previewSummary=await p.locator('meta[name="description"]').getAttribute('content');
+      assert.match(previewSummary,/Windows、Android、网页和 iPhone\/iPad.*3\.0.*未正式发布/s);
       assert.match(await p.locator('#topic-preview-summary').innerText(),/尚未正式发布/);
       assert.doesNotMatch(await p.locator('main .lead').innerText(),/装完即用/);
       const entries=p.locator('#topic-download');
@@ -51,6 +53,8 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       await entries.getByRole('link',{name:'查看 2.4.4 正式版下载',exact:true}).click();
       await p.waitForURL(origin+'/download/');
       assert.match(await p.locator('#download-release-boundary').innerText(),/2\.4\.4.*3\.0 尚未发布/s);
+      const downloadSummary=await p.locator('meta[name="description"]').getAttribute('content');
+      assert.match(downloadSummary,/Windows.*Android.*2\.4\.4.*iPhone\/iPad 暂无下载.*3\.0 未发布/s);
       assert.deepEqual(await p.locator('main a[href*="/dl/"]').evaluateAll(a=>a.map(e=>new URL(e.href).pathname)),[
         '/dl/QFRemote-Setup-v2.4.4.exe','/dl/QFRemote-v2.4.4.apk',
       ]);
