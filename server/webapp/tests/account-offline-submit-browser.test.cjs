@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('ordinary account forms do not send an offline action or imply an uncertain register failed',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['login','login-service-error','register','register-unconfirmed'])await t.test(mode,async()=>{
+  for(const mode of ['login','login-service-error','login-rate-limit','login-timeout','register','register-unconfirmed'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:320,height:710}});
     p.setDefaultTimeout(2250);
     const writes=[], other=[], errors=[];
@@ -35,6 +35,8 @@ test('ordinary account forms do not send an offline action or imply an uncertain
           return r.fulfill({status:503,json:{ok:false,msg:'服务暂时忙，请重试。'}});
         if(u.pathname==='/api/register')
           return r.fulfill({json:{ok:true,accountCreated:true,trialActivated:true}});
+        if(mode==='login-rate-limit')return r.fulfill({status:429,body:'retry later'});
+        if(mode==='login-timeout')return r.fulfill({status:408,body:'request timeout'});
         if(mode==='login-service-error')return r.fulfill({status:503,body:'service unavailable'});
         return r.fulfill({status:401,body:'not authenticated'});
       }
@@ -85,8 +87,9 @@ test('ordinary account forms do not send an offline action or imply an uncertain
         if(register){
           await p.getByText('注册成功，请使用新账号登录。',{exact:true}).waitFor();
           assert.equal(await p.locator('#li-pass').inputValue(),'');
-        }else if(mode==='login-service-error'){
-          await error.filter({hasText:'登录服务暂时不可用'}).waitFor();
+        }else if(['login-service-error','login-rate-limit','login-timeout'].includes(mode)){
+          const message={'login-service-error':'登录服务暂时不可用','login-rate-limit':'登录请求太频繁','login-timeout':'登录请求超时'}[mode];
+          await error.filter({hasText:message}).waitFor();
           assert.doesNotMatch(await error.textContent(),/账号或密码不正确/);
           assert.equal(await pass.inputValue(),'fixture-only-123');
           assert.ok(await button.evaluate(el=>!el.disabled&&el===document.activeElement));

@@ -1369,6 +1369,12 @@ async function doLogin(username, password, remember) {
     if (loginGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
     const loginResult = resp.headers.get('x-qf-login-result');
     if (resp.body) { try { await resp.body.cancel(); } catch (e) {} }
+    if (resp.status === 429) {
+      return { ok: false, msg: '登录请求太频繁，请稍后手动重试。此提示不代表密码错误。' };
+    }
+    if (resp.status === 408) {
+      return { ok: false, msg: '登录请求超时，尚未确认结果。请稍后手动重试。' };
+    }
     if (resp.status >= 500 && resp.status <= 599) {
       return { ok: false, msg: '登录服务暂时不可用，请稍后手动重试。无需重置密码或重新注册。' };
     }
