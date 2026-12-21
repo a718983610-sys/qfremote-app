@@ -519,15 +519,19 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       }
     } else {
       if (!noFrameWasShown) {
-        _status = '画面已关闭';
+        _rowOutcome = (
+          device: attempt.device,
+          hint: '本次查看已结束，可手动选择此设备。不会自动重新连接。',
+        );
+        _status = '本次画面已关闭。需要继续时，请手动选择原设备。不会自动重新连接。';
       } else {
         _rowOutcome = (
           device: attempt.device,
           hint: '未显示画面。设备和网络正常后，可再次选择此设备。',
         );
         _status = watchdogExpired
-            ? '等待首帧超时，未打开画面。请检查网络后重新选择设备。'
-            : '未收到首帧，未显示画面。请检查设备和网络，再重新选择设备。';
+            ? '等待首帧超时，未打开画面。请检查设备和网络，再手动重新选择设备。不会自动重新连接。'
+            : '未收到首帧，未显示画面。请检查设备和网络，再手动重新选择设备。不会自动重新连接。';
       }
     }
     _refresh();

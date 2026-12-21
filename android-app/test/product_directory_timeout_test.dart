@@ -242,7 +242,7 @@ void main() {
         }
         await tester.pump(const Duration(seconds: 23));
         await tester.pumpAndSettle();
-        const waitExpired = '等待首帧超时，未打开画面。请检查网络后重新选择设备。';
+        const waitExpired = '等待首帧超时，未打开画面。请检查设备和网络，再手动重新选择设备。不会自动重新连接。';
         expect(
           find.text(waitExpired),
           userStopped ? findsNothing : findsOneWidget,
@@ -281,7 +281,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 23));
     await tester.pumpAndSettle();
-    final timeout = find.text('等待首帧超时，未打开画面。请检查网络后重新选择设备。');
+    final timeout = find.text('等待首帧超时，未打开画面。请检查设备和网络，再手动重新选择设备。不会自动重新连接。');
     expect(timeout, findsOneWidget);
     await tester.tap(find.text('加载更多设备'));
     await tester.pump();
@@ -322,9 +322,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 40));
     });
     await tester.pumpAndSettle();
-    final notice = find.text('未收到首帧，未显示画面。请检查设备和网络，再重新选择设备。');
+    final notice = find.text('未收到首帧，未显示画面。请检查设备和网络，再手动重新选择设备。不会自动重新连接。');
     expect(notice, findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).join(' | '));
-    expect(find.text('画面已关闭'), findsNothing);
+    expect(find.textContaining('本次画面已关闭'), findsNothing);
     expect(find.textContaining('等待首帧超时'), findsNothing);
     expect(find.byKey(const ValueKey('qfr-native-first-frame')), findsNothing);
     expect(find.text('测试设备一').hitTestable(), findsOneWidget);
