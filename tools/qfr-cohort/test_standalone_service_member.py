@@ -41,3 +41,22 @@ class StandaloneServiceMember(unittest.TestCase):
                             zipfile.writestr(name,data)
                     result=subprocess.run([sys.executable,"-O",CHECK,archive],capture_output=True,text=True)
                     self.assertEqual(result.returncode==0,accept,(result.stdout,result.stderr))
+
+    def test_duplicate_commit_manifest_entries_are_not_silently_collapsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            archive=root/'test.zip'
+            with ZipFile(archive,'w') as z:
+                for member in (REGULAR,ISOLATED):
+                    z.writestr(member,(SOURCE/Path(member).name).read_bytes())
+                for name in ('COMMIT.txt','TREE.txt','MANIFEST.sha256','README.zh-CN.md'):
+                    z.writestr(name,'fixture')
+            manifest=root/'files.txt'
+            manifest.write_text(REGULAR+'\n'+ISOLATED+'\n')
+            command=[sys.executable,'-O',CHECK,archive,'--manifest',manifest]
+            good=subprocess.run(command,capture_output=True,text=True)
+            self.assertEqual(good.returncode,0,good.stderr)
+            manifest.write_text(REGULAR+'\n'+ISOLATED+'\n'+ISOLATED+'\n')
+            bad=subprocess.run(command,capture_output=True,text=True)
+            self.assertEqual(bad.returncode,1,(bad.stdout,bad.stderr))
+            self.assertIn('duplicate commit manifest entry',bad.stderr)

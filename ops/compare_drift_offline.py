@@ -15,6 +15,15 @@ MAX_BLOB = 64 * 1024 * 1024
 MAX_INPUT = 1024 * 1024
 
 
+def unique_fields(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("duplicate inventory JSON field")
+        result[key] = value
+    return result
+
+
 def inventory(rows):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 2000:
         raise ValueError("expected 1 to 2000 inventory rows")
@@ -90,7 +99,7 @@ def main():
             data = source.read(MAX_INPUT + 1)
         if len(data) > MAX_INPUT:
             raise ValueError("snapshot exceeds size limit")
-        rows = json.loads(data)
+        rows = json.loads(data, object_pairs_hook=unique_fields)
         if args.expected_rows is not None and isinstance(rows, list) and len(rows) != args.expected_rows:
             raise ValueError(f"expected {args.expected_rows} inventory rows, got {len(rows)}")
         report = compare(ROOT, args.revision, rows)

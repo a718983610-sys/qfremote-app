@@ -74,7 +74,14 @@ def main():
     parser.add_argument("--manifest", type=Path)
     args = parser.parse_args()
     try:
-        expected = set(args.manifest.read_text(encoding="utf-8").splitlines()) if args.manifest else None
+        expected = None
+        if args.manifest:
+            entries = args.manifest.read_text(encoding="utf-8").splitlines()
+            expected = set(entries)
+            if len(entries) != len(expected):
+                raise ValueError("duplicate commit manifest entry")
+            if not entries or any(not MEMBER.fullmatch(entry) for entry in entries):
+                raise ValueError("invalid commit manifest entry")
         check(args.archive, expected)
     except (OSError, ValueError, BadZipFile) as exc:
         parser.exit(1, f"standalone archive refused: {exc}\n")

@@ -58,6 +58,20 @@ class OfflineDrift(unittest.TestCase):
             self.assertEqual(len(report),36)
             self.assertTrue(all(row['action']=='hold_no_current_provenance' for row in report))
 
+    def test_raw_json_rejects_repeated_keys_before_reading_paths(self):
+        root = Path(__file__).resolve().parents[1]
+        revision = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+        for row in ['{"path":"web/one","path":"web/two"}',
+                    '{"path":"web/one","sha256":null,"sha256":"'+('a'*64)+'"}']:
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as tmp:
+                source=Path(tmp)/'inventory.json'
+                source.write_text('['+row+']')
+                result=subprocess.run([sys.executable,drift.__file__,str(source),'--revision',revision],
+                                      cwd=root,capture_output=True,text=True)
+                self.assertEqual(result.returncode,1)
+                self.assertIn('duplicate inventory JSON field',result.stderr)
+                self.assertEqual(result.stdout,'')
+
     def test_ambiguous_or_duplicate_inputs_never_expand_to_other_files(self):
         for sample in ([{"path":"web/../page"}], [{"path":"web//page"}],
                        [{"path":"web/*"}], [{"path":"web/page"},{"path":"web/page"}],
