@@ -105,7 +105,10 @@ def write_zip(output):
 from tempfile import TemporaryDirectory
 check = root / "tools/qfr-cohort/check-web-legacy-payload.py"
 check_bytes = pinned(check)
-with TemporaryDirectory() as temp:
+output = Path(args.output)
+# Keep the checked bytes on the destination filesystem. A single exclusive
+# link publishes them without a second compression pass or a partial output.
+with TemporaryDirectory(prefix=".qfr-web-", dir=output.parent) as temp:
     scan = Path(temp) / "check-web-legacy-payload.py"
     scan.write_bytes(check_bytes)
     probe = Path(temp) / "probe.zip"
@@ -113,4 +116,7 @@ with TemporaryDirectory() as temp:
     status = subprocess.run([sys.executable, str(scan), str(probe)]).returncode
     if status:
         raise SystemExit(status)
-write_zip(args.output)
+    try:
+        os.link(probe, output)
+    except FileExistsError:
+        raise SystemExit("candidate output already exists; left unchanged")

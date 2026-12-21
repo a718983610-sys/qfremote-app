@@ -60,6 +60,48 @@ class ReadOnlyBundle(unittest.TestCase):
             self.assertIn(b'data-qfr-login-authority="external-unwired"', archive.read("web/index.html"))
             self.assertNotIn(b"data-qfr-login-authority", (self.root / WEB / "index.html").read_bytes())
 
+    def test_publish_reuses_the_archive_that_was_checked(self):
+        out = self.root / "checked.zip"
+        # Inject a local write fault if the producer tries to write directly
+        # to the final filename instead of publishing the checked archive.
+        driver = """
+import pathlib, runpy, sys, zipfile
+builder, output = sys.argv[1:]
+original = zipfile.ZipFile
+writes = []
+class CheckedZip(original):
+    def __init__(self, file, mode="r", *args, **kwargs):
+        super().__init__(file, mode, *args, **kwargs)
+        self.final_target = mode == "x" and pathlib.Path(file) == pathlib.Path(output)
+        if mode == "x":
+            writes.append(pathlib.Path(file))
+    def writestr(self, *args, **kwargs):
+        if self.final_target:
+            raise OSError("fixture: direct final file write interrupted")
+        return super().writestr(*args, **kwargs)
+zipfile.ZipFile = CheckedZip
+sys.argv = [builder, output]
+runpy.run_path(builder, run_name="__main__")
+assert len(writes) == 1, writes
+"""
+        result = subprocess.run([sys.executable, "-c", driver, str(self.root/TOOL), str(out)],
+                                cwd=self.root, capture_output=True, text=True)
+        valid = False
+        if out.exists():
+            with ZipFile(out) as archive:
+                valid = "MANIFEST.sha256" in archive.namelist() and archive.testzip() is None
+        self.assertEqual((result.returncode, valid), (0, True), result.stderr)
+        self.assertEqual(list(self.root.glob(".qfr-web-*")), [])
+
+    def test_existing_archive_is_not_overwritten(self):
+        out = self.root / "existing.zip"
+        prior = b"previous candidate"
+        out.write_bytes(prior)
+        _, result = self.run_builder(out.name)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(out.read_bytes(), prior)
+        self.assertEqual(list(self.root.glob(".qfr-web-*")), [])
+
     def test_expected_revision_rejects_another_checkout_before_output(self):
         out, result = self.run_builder("wrong.zip", "--expected-revision", "1"*40)
         self.assertNotEqual(result.returncode, 0)
