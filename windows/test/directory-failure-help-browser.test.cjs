@@ -94,6 +94,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
           assert.equal(await refresh.textContent(),'重试核对设备');
           assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
           assert.match(await p.locator('#detail').textContent(),/未显示设备列表.*“重试核对设备”/);
+          assert.match(await p.locator('#detail').textContent(),/设备暂不显示，不代表已被删除或解绑/);
           assert.doesNotMatch(await p.locator('#detail').textContent(),/账号服务可用后/);
           assert.equal(await address.isVisible(),true,'an installed client with unverified directory needs a help route');
           assert.equal(await address.inputValue(),'https://qfremote.top/help/#contact');

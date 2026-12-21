@@ -340,10 +340,15 @@
     waitingForNetwork=false;
     if (reason==='view') return describeViewReturn('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
     if (reason==='stop') return describeViewReturn('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
-    if (reason==='next') return say('未能核验下一页设备','已清除旧设备列表。请刷新设备，从第一页重新核验。');
+    const hiddenDirectoryNote='设备暂不显示，不代表已被删除或解绑。';
+    if (reason==='next') {
+      say('未能核验下一页设备',`${hiddenDirectoryNote}请点“刷新设备”，从第一页重新核验。`);
+      refresh.setAttribute('aria-describedby','detail');
+      return;
+    }
     if (help) help.hidden=false;
     const retryLabel='重试核对设备';
-    say('暂时无法核验账号与设备',`未显示设备列表，也没有打开远程画面。可点“${retryLabel}”再次核对。`);
+    say('暂时无法核验账号与设备',`未显示设备列表，也没有打开远程画面。${hiddenDirectoryNote}可点“${retryLabel}”再次核对。`);
     refresh.textContent=retryLabel;
     refresh.setAttribute('aria-describedby','detail');
   }

@@ -8,10 +8,10 @@ const root=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'))
 const origin='https://ordinary-page-timeout.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
-test('timed-out pagination restores keyboard retry and does not promise unavailable viewing',async t=>{
+test('pagination distinguishes retained rows from an unconfirmed directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['offline-or-busy','empty-page','mixed','missing-frame-interface']) await t.test(mode,async()=>{
+  for(const mode of ['offline-or-busy','empty-page','mixed','missing-frame-interface','not-confirmed']) await t.test(mode,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='empty-page'?320:420,height:620}});
     page.setDefaultTimeout(2300);
     const errors=[],external=[];
@@ -25,7 +25,7 @@ test('timed-out pagination restores keyboard retry and does not promise unavaila
         [{...a,online:false},{...b,busy:true}]:[a,{...b,online:false}];
       window.qfrProduct={
         list:async()=>{calls.list++;return {state:'directory',more:true,devices:rows};},
-        next:async()=>{calls.next++;return calls.next===1?{state:'directory-timeout'}:{state:'directory',more:false,devices:[c]};},
+        next:async()=>{calls.next++;return calls.next===1?{state:mode==='not-confirmed'?'unavailable':'directory-timeout'}:{state:'directory',more:false,devices:[c]};},
         view:async()=>{calls.view++;return {state:'unavailable'};},
         stop:async()=>{calls.stop++;return {state:'stopped'};},
         onReset:()=>{},
@@ -45,6 +45,23 @@ test('timed-out pagination restores keyboard retry and does not promise unavaila
       const next=page.locator('#next'), detail=page.locator('#detail');
       await next.waitFor();
       await next.press('Enter');
+      if(mode==='not-confirmed'){
+        await page.locator('#status').getByText('未能核验下一页设备',{exact:true}).waitFor();
+        assert.match(await detail.innerText(),/设备暂不显示，不代表已被删除或解绑.*刷新设备.*第一页/s);
+        const refresh=page.getByRole('button',{name:'刷新设备',exact:true});
+        assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
+        assert.ok(await refresh.evaluate(el=>document.activeElement===el));
+        assert.equal(await page.locator('#devices li').count(),0);
+        assert.equal(await next.isVisible(),false);
+        assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,next:1,view:0,stop:0});
+        await page.keyboard.press('Enter');
+        await page.getByText('演示甲',{exact:true}).waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.calls),{list:2,next:1,view:0,stop:0});
+        assert.equal(await refresh.getAttribute('aria-describedby'),null);
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(external,[]);
+        return;
+      }
       await page.locator('#status').getByText('下一页加载超时',{exact:true}).waitFor();
       const text=await detail.innerText();
       assert.equal(text, mode==='mixed'?
