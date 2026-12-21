@@ -37,6 +37,15 @@ test('official download recovery offers same-platform recheck and resume',async 
         await p.goto(origin+'/help/#'+key+'-install-answer');
         const answer=p.locator('#'+key+'-install-answer');
         assert.ok(await answer.isVisible());
+        const failure=answer.locator('xpath=following-sibling::p[@data-install-failure="'+key+'"][1]');
+        assert.equal(await failure.count(),1,'installation help also needs a safe path for a failed update');
+        const rule=key==='android'
+          ? /无法覆盖安装.*保留现有应用和数据.*不要先卸载或清除存储/
+          : /更新失败.*保留现有安装.*不要手动删除服务、目录或注册表项/;
+        assert.match(await failure.innerText(),rule);
+        await follow(failure.getByRole('link',{name:'查看 '+label+' 卸载或重装前须知',exact:true}),'before-uninstall-'+key);
+        await p.goto(origin+'/help/#'+key+'-install-answer');
+        await focus(key+'-install-answer');
         const recovery=answer.locator('xpath=following-sibling::p[a[@href="/download/#download-recovery"]][1]').getByRole('link');
         await recovery.press('Enter');
         await focus('download-recovery');
