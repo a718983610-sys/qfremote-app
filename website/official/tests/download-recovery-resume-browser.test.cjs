@@ -56,6 +56,9 @@ test('official download recovery offers same-platform recheck and resume',async 
         // With scripts enabled the browser's anchor focus can precede the
         // hash handler. Let the real handler open the guide, without double toggling.
         await summary.locator('..').locator('code').first().waitFor({state:'visible',timeout:1800});
+        if(key==='windows'){
+          assert.match(await summary.locator('..').innerText(),/Hash.*完整的 64 位十六进制.*大小写不影响比对/s);
+        }
         const returnLink=summary.locator('..').getByRole('link',{name:'返回 '+label+' 下载恢复',exact:true});
         assert.equal(await returnLink.count(),1,'checksum guide needs a direct return to its own recovery actions');
         await follow(returnLink,key+'-download-recovery');
