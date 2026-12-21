@@ -28,3 +28,27 @@ test('staged Windows QFCore app contains only its actual runtime files',t=>{
  a.notEqual(again.status,0,'existing target must not be overwritten');
  a.deepEqual(walk(out).sort(),routes.sort());
 });
+
+test('candidate staging refuses a changed renderer before emitting any files',t=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-win-inputs-'));t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+ const root=path.join(temp,'windows');
+ for(const file of ['tools/stage-qfcore-only.cjs','package.json','product-window.cjs','product-native-client.cjs',
+ 'product-readonly.cjs','product-touch5.cjs','product-desktop.html','product-desktop.js','product-desktop.css',
+ 'product-preload.js','shared.css','build/icon.png']){
+  const target=path.join(root,file);
+  fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(path.join(windows,file),target);
+ }
+ const git=(...args)=>{
+  const result=spawnSync('git',['-C',temp,...args],{encoding:'utf8'});
+  a.equal(result.status,0,result.stderr);
+ };
+ git('init','-q');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','clean');
+ const stage=path.join(root,'tools','stage-qfcore-only.cjs');
+ a.equal(spawnSync(process.execPath,[stage,path.join(temp,'clean')]).status,0);
+ fs.appendFileSync(path.join(root,'product-desktop.js'),'\n// local draft; not in revision\n');
+ const target=path.join(temp,'unexpected');
+ const refusal=spawnSync(process.execPath,[stage,target],{encoding:'utf8'});
+ a.notEqual(refusal.status,0);
+ a.match(refusal.stderr,/differs from committed Windows input/);
+ a.equal(fs.existsSync(target),false);
+});

@@ -6,13 +6,16 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out=$1
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT
-node "$root/tools/stage-qfcore-only.cjs" "$temp/app"
+revision="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')"
+node "$root/tools/stage-qfcore-only.cjs" "$temp/app" "$revision"
 mkdir "$temp/build-assets"
-cp "$root/build/icon.ico" "$temp/build-assets/icon.ico"
-node - "$root" "$temp" "$out" <<'NODE'
-const [root,tmp,output]=process.argv.slice(2);
+node - "$root" "$temp" "$out" "$revision" <<'NODE'
+const [root,tmp,output,revision]=process.argv.slice(2);
 const fs=require('node:fs'),path=require('node:path');
-const read=n=>JSON.parse(fs.readFileSync(path.join(root,n)));
+const {committedWindowsInputs}=require(path.join(root,'tools/stage-qfcore-only.cjs'));
+const readBytes=committedWindowsInputs(root,revision);
+const read=n=>JSON.parse(readBytes(n));
+fs.writeFileSync(path.join(tmp,'build-assets/icon.ico'),readBytes('build/icon.ico'),{flag:'wx'});
 const source=read('package.json'), lock=read('package-lock.json');
 const electronVersion=lock.packages['node_modules/electron'].version;
 if(!/^\d+\.\d+\.\d+$/.test(electronVersion))throw Error('missing locked Electron version');

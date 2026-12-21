@@ -1,6 +1,8 @@
 """Reject known retired web-account/engine markers in an Apple iPhoneOS archive."""
 import plistlib
 import re
+import stat
+import unicodedata
 import sys
 from zipfile import ZipFile
 
@@ -17,9 +19,22 @@ with ZipFile(sys.argv[1]) as z:
     if len(plists) != 1:
         sys.exit("Expected one iPhoneOS application")
     main = plists[0]
+    app = main.rsplit("/", 1)[0]+"/"
+    normalized = set()
+    for entry in entries:
+        name = entry.filename
+        canonical = unicodedata.normalize("NFC", name.rstrip("/")).casefold()
+        mode = stat.S_IFMT(entry.external_attr >> 16)
+        expected_mode = stat.S_IFDIR if entry.is_dir() else stat.S_IFREG
+        if (canonical in normalized or "\\" in name or
+                any(piece in {"", ".", ".."} for piece in name.rstrip("/").split("/")) or
+                not (name == "Payload/" or name.startswith(app)) or
+                mode not in {0, expected_mode}):
+            sys.exit("Unexpected device IPA member outside the regular application payload")
+        normalized.add(canonical)
     p = plistlib.loads(z.read(main))
     exe = p.get("CFBundleExecutable")
-    if not isinstance(exe, str) or "/" in exe or p.get("QFRProductSessionContract") != "qfr.product-session.v1":
+    if not isinstance(exe, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]+", exe) or exe in {".", ".."} or p.get("QFRProductSessionContract") != "qfr.product-session.v1":
         sys.exit("Expected an explicitly assembled QFCore application")
     executable = main.rsplit("/", 1)[0]+"/"+exe
     if executable not in names or "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
@@ -35,4 +50,4 @@ with ZipFile(sys.argv[1]) as z:
             hits.append(f"{n}: {', '.join(found)}")
 if hits:
     sys.exit("Known legacy Apple account/engine markers remain:\n"+"\n".join(hits))
-print("No configured legacy Apple login/engine markers in device IPA payload; this is not native login verification.")
+print("One regular device application, no known legacy Apple account/engine markers in its IPA payload; this is not native login verification.")
