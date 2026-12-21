@@ -51,4 +51,22 @@ class IdentityTests(unittest.TestCase):
     run=subprocess.run(cmd,capture_output=True,text=True)
     self.assertEqual(run.returncode,2)
     self.assertTrue(all(v['status']=='FAIL' for v in json.loads(run.stdout).values()))
+ def test_cli_never_chooses_one_of_two_release_fields_or_emits_a_traceback(self):
+  good=json.dumps(self.j)
+  duplicates=[
+   '{"version":"2.4.4",'+good[1:],
+   '{"read":{"selected_release_fields":null,"selected_release_fields":'+good+'}}',
+   good.replace('"android": {', '"android": {"size": -1,', 1),
+  ]
+  for label, raw in [*(('duplicate', x) for x in duplicates),
+                     ('deep', '['*5000+'0'+']'*5000),
+                     ('oversize', good+' '*(2*1024*1024))]:
+   with self.subTest(label=label):
+    f=Path(self.temp.name)/'manifest.json';f.write_text(raw)
+    run=subprocess.run([sys.executable,str(Path(__file__).with_name('verify_candidate_artifacts.py')),
+                        str(f),'--goal','3.0.0','--windows',str(self.path),'--android',str(self.path)],
+                       capture_output=True,text=True,timeout=8)
+    self.assertEqual(run.returncode,2,run.stdout or run.stderr)
+    self.assertEqual(run.stderr,'')
+    self.assertTrue(all(x['status']=='FAIL' for x in json.loads(run.stdout).values()))
 if __name__=='__main__':unittest.main()

@@ -51,7 +51,7 @@ def summarize(rows):
             if not isinstance(record, dict) or set(record) != {'state', 'ms'}:
                 raise ValueError('expected exactly state and ms for each timing')
             state, ms = record['state'], record['ms']
-            if state not in STATES:
+            if not isinstance(state, str) or state not in STATES:
                 raise ValueError('invalid timing outcome')
             if state in ('observed', 'timeout'):
                 if type(ms) is not int or not 1 <= ms <= 3_600_000:
@@ -81,7 +81,11 @@ def main():
             data = source.read(MAX_BYTES + 1)
         if len(data) > MAX_BYTES:
             raise ValueError('timing input exceeds size limit')
-        report = summarize(json.loads(data, object_pairs_hook=unique_fields))
+        try:
+            rows = json.loads(data, object_pairs_hook=unique_fields)
+        except RecursionError as exc:
+            raise ValueError('timing JSON nested too deeply') from exc
+        report = summarize(rows)
     except (ValueError, OSError) as exc:
         parser.exit(1, f'timing report refused: {exc}\n')
     print(json.dumps(report, indent=2))

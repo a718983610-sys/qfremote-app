@@ -4,6 +4,21 @@ from pathlib import Path
 SHA=re.compile('[0-9a-f]{64}')
 DOWNLOAD='https://app.qfremote.top/dl/'
 SEGMENT=re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+MAX_MANIFEST_BYTES=2*1024*1024
+
+def unique_fields(pairs):
+ obj={}
+ for key,value in pairs:
+  if key in obj:raise ValueError('duplicate manifest field')
+  obj[key]=value
+ return obj
+
+def read_manifest(path):
+ with path.open('rb') as source:
+  data=source.read(MAX_MANIFEST_BYTES+1)
+ if len(data)>MAX_MANIFEST_BYTES:raise ValueError('manifest exceeds size limit')
+ return snapshot_fields(json.loads(data,object_pairs_hook=unique_fields))
+
 
 def canonical_download(url):
  # Reject parser normalization, encoded paths, explicit ports and empty names.
@@ -49,8 +64,8 @@ def main():
  k=argparse.ArgumentParser();k.add_argument('manifest',type=Path);k.add_argument('--goal',required=True);k.add_argument('--windows',type=Path);k.add_argument('--android',type=Path)
  a=k.parse_args()
  try:
-  j=snapshot_fields(json.loads(a.manifest.read_bytes()))
- except (OSError, UnicodeError, json.JSONDecodeError):
+  j=read_manifest(a.manifest)
+ except (OSError, ValueError, RecursionError):
   o={name:{'status':'FAIL','reasons':['manifest unavailable or malformed']} for name in ('windows','android')}
  else:
   o=verify(j,{'windows':a.windows,'android':a.android},a.goal)

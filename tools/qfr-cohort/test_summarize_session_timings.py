@@ -1,5 +1,9 @@
 """Timing aggregation keeps distinct clocks, outcomes, and evidence scopes."""
 import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -43,3 +47,39 @@ class SessionTimings(unittest.TestCase):
         sample=row(1);sample['metrics']['first_input']['ms']=0
         with self.assertRaises(ValueError):timing.summarize([sample])
         with self.assertRaises(ValueError):timing.summarize([row(1),row(1)])
+
+    def test_malformed_json_reports_a_clean_refusal_instead_of_a_traceback(self):
+        def assert_refused(raw, reason):
+            with tempfile.TemporaryDirectory() as folder:
+                evidence=Path(folder)/'timings.json'
+                evidence.write_text(raw, encoding='utf-8')
+                result=subprocess.run([sys.executable, str(SCRIPT), str(evidence)],
+                                      capture_output=True, text=True, timeout=8)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, '')
+            self.assertTrue(result.stderr.startswith('timing report refused:'), result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+            self.assertIn(reason, result.stderr)
+
+        for state in ([], {}, True, None):
+            sample=row(1)
+            sample['metrics']['first_frame']['state']=state
+            with self.subTest(state=state):
+                assert_refused(json.dumps([sample]), 'invalid timing outcome')
+        assert_refused('[' * 10000 + '0' + ']' * 10000, 'nested too deeply')
+
+    def test_cli_prints_scope_separated_results_without_claiming_evidence_verified(self):
+        with tempfile.TemporaryDirectory() as folder:
+            evidence=Path(folder)/'timings.json'
+            evidence.write_text(json.dumps([row(1), row(1,'fixture')]), encoding='utf-8')
+            result=subprocess.run([sys.executable, str(SCRIPT), str(evidence)],
+                                  capture_output=True, text=True, timeout=8)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
+        report=json.loads(result.stdout)
+        self.assertFalse(report['release_verified'])
+        self.assertEqual(report['classes'], ['authorized-device', 'fixture'])
+        self.assertEqual(len(report['groups']), 2)
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
