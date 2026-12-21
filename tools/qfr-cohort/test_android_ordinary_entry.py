@@ -1,6 +1,8 @@
 """Offline checks for the ordinary Android candidate preflight boundary."""
 from pathlib import Path
 import json
+import os
+import textwrap
 import subprocess
 import sys
 import tempfile
@@ -79,6 +81,40 @@ class Entry(unittest.TestCase):
         self.assertLess(guard,ordinary.index('subosito/flutter-action@'))
         self.assertLess(guard,ordinary.index('flutter pub get'))
         self.assertLess(guard,ordinary.index('Assemble QFCore candidate'))
+
+    def test_ci_preserves_the_negative_receipt_without_starting_a_build(self):
+        lab, ordinary = workflow.read_text().split('  identity_candidate:\n', 1)
+        _, _, rest = ordinary.partition('        id: ordinary_entry\n')
+        self.assertTrue(rest, 'ordinary source check must have its own named CI step')
+        step, after = rest.split('      - ', 1)
+        command = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        receipt_name = 'android-ordinary-entry-status.json'
+        self.assertIn("if: ${{ failure() && steps.ordinary_entry.outcome == 'failure' }}", after)
+        self.assertIn('path: android-ordinary-evidence/' + receipt_name, after)
+        self.assertIn('if-no-files-found: error', after)
+        self.assertNotIn(receipt_name, lab)
+        self.assertLess(after.index(receipt_name), after.index('actions/setup-java@'))
+        rev = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+        source = subprocess.check_output(['git', '-C', str(repo), 'show', rev+':android-app/lib/main_qfcore.dart'])
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            (workspace/'tools').symlink_to(repo/'tools', target_is_directory=True)
+            stage = workspace/'android-qfcore-stage'
+            (stage/'lib').mkdir(parents=True)
+            (stage/'lib/main_qfcore.dart').write_bytes(source)
+            (stage/'SOURCE-REVISION.txt').write_text(rev + '\n')
+            result = subprocess.run(['bash', '-c', command], cwd=workspace, capture_output=True,
+                                    text=True, env={**os.environ, 'GITHUB_SHA': rev})
+            self.assertEqual(result.returncode, 2, result.stderr)
+            evidence = workspace/'android-ordinary-evidence'
+            self.assertEqual([p.name for p in evidence.iterdir()], [receipt_name])
+            note = json.loads((evidence/receipt_name).read_text())
+            self.assertEqual(note, json.loads(result.stdout))
+            self.assertEqual(note['revision'], rev)
+            self.assertEqual(note['code'], 'ANDROID_NATIVE_AUTHORITY_NOT_COMPOSED')
+            for flag in ('ordinary_candidate_ready', 'device_verified', 'release_ready'):
+                self.assertIs(note[flag], False)
+
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

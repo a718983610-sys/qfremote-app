@@ -68,15 +68,30 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Stop before packaging when the ordinary entry is not verified
+      - name: Stage exact ordinary candidate sources and verify preflight tests
         shell: bash
         run: |
           set -euo pipefail
           bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
           python3 tools/qfr-cohort/test_android_legacy_payload.py
           python3 tools/qfr-cohort/test_android_ordinary_entry.py
+      - name: Stop before packaging when the ordinary entry is not verified
+        id: ordinary_entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir android-ordinary-evidence
           python3 tools/qfr-cohort/check-android-ordinary-entry.py \
-            android-qfcore-stage/lib/main_qfcore.dart --expected-revision "$GITHUB_SHA"
+            android-qfcore-stage/lib/main_qfcore.dart --expected-revision "$GITHUB_SHA" \
+            | tee android-ordinary-evidence/android-ordinary-entry-status.json
+      - name: Upload blocked ordinary entry evidence only
+        if: ${{ failure() && steps.ordinary_entry.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-ordinary-entry-blocked-${{ github.sha }}
+          path: android-ordinary-evidence/android-ordinary-entry-status.json
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin

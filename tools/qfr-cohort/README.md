@@ -31,3 +31,9 @@ and alternate HTML extensions as well as HTML, CSS and JS. Duplicate ZIP member
 names make the inspection ambiguous and are rejected. The Android APK audit
 also inspects packaged SVG. These are local artifact checks, not runtime traffic,
 installation, signing, or a repository-wide removal certificate.
+
+When the exact-source ordinary Android entry check refuses a candidate, the CI
+job remains failed before Java/Flutter setup. Its separate
+`android-ordinary-entry-blocked-<revision>` artifact contains only the checker JSON.
+It is evidence of a blocked source preflight and never an APK, build approval,
+or device receipt. The independently named lab workflow is unaffected.
