@@ -29,9 +29,27 @@ class SessionTimings(unittest.TestCase):
         self.assertFalse(report['release_verified'])
         self.assertEqual(report['classes'],['authorized-device'])
         p=report['groups'][0]['metrics']
-        self.assertEqual(p['first_frame'],{'observed':20,'timeout':0,'blocked':0,'not_run':0,'p50_ms':109.5,'p95_ms':118})
-        self.assertEqual(p['first_input'],{'observed':0,'timeout':0,'blocked':20,'not_run':0,'p50_ms':None,'p95_ms':None})
-        self.assertEqual(p['reconnect'],{'observed':0,'timeout':20,'blocked':0,'not_run':0,'p50_ms':None,'p95_ms':None})
+        self.assertEqual(p['first_frame'],{'observed':20,'timeout':0,'blocked':0,'not_run':0,'attempted':20,'timeout_min_ms':None,'timeout_max_ms':None,'p50_ms':109.5,'p95_ms':118})
+        self.assertEqual(p['first_input'],{'observed':0,'timeout':0,'blocked':20,'not_run':0,'attempted':0,'timeout_min_ms':None,'timeout_max_ms':None,'p50_ms':None,'p95_ms':None})
+        self.assertEqual(p['reconnect'],{'observed':0,'timeout':20,'blocked':0,'not_run':0,'attempted':20,'timeout_min_ms':9000,'timeout_max_ms':9000,'p50_ms':None,'p95_ms':None})
+    def test_mixed_results_keep_the_attempt_denominator_and_deadline_range(self):
+        rows=[row(i) for i in range(22)]
+        for sample, outcome in zip(rows[18:], (
+            {'state':'timeout','ms':2000}, {'state':'timeout','ms':9000},
+            {'state':'blocked','ms':None}, {'state':'not_run','ms':None},
+        )):
+            sample['metrics']['first_frame']=outcome
+        metrics=timing.summarize(rows)['groups'][0]['metrics']
+        frame=metrics['first_frame']
+        self.assertEqual(frame['attempted'],20)
+        self.assertEqual(frame['timeout_min_ms'],2000)
+        self.assertEqual(frame['timeout_max_ms'],9000)
+        self.assertEqual(frame['p50_ms'],108.5)
+        self.assertIsNone(frame['p95_ms'])
+        self.assertEqual(metrics['first_input']['attempted'],0)
+        self.assertIsNone(metrics['first_input']['timeout_min_ms'])
+        self.assertIsNone(metrics['first_input']['timeout_max_ms'])
+
     def test_groups_do_not_pool_lab_build_network_or_ipad(self):
         another=row(1)
         another['commit']='b'*40
