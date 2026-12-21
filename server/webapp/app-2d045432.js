@@ -17,7 +17,6 @@ const WEB_CLIENT_ASSET_ID = (() => {
 
 // This candidate has one transport. HTML attributes, URLs and persisted
 // preferences cannot re-enable the retired console engine.
-function meshRouteAvailable() { return false; }
 function renderPendingCoreGateway(view) {
   const title = document.createElement('h1');
   title.className = 'pt';
@@ -1141,10 +1140,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
    节点 id 时）再建；首屏缺失的共享设备 id 由 openSession 的服务端 resolve
    端点兜底（5 秒缓存＋单飞，不另开浏览器 WS）。 */
 let nodeMapCache = null;
-let nodeMapInflight = null;
 let nodeMapGen = 0; // 高-1：节点映射代次——invalidate 时自增，在飞请求回来先比代次，旧代次一律不得回填缓存
 let nodeMapSlowInflight = null;
-let nodeMapSlowDeferred = false; // X-05：首屏 deferSlow 后待补的慢源探测（下次非首屏取数时起）
 const NODE_MAP_TTL_MS = 60000;
 const CONTROL_PROBE_MS = 1500;      // 控制通道探测上限（原 6000，与慢源定位一致）
 /* NAV_LOOKUP_BUDGET_MS（900ms 点按竞态预算）已随 2.4.0 会话直达删除：解析改走
@@ -1228,57 +1225,13 @@ function startSlowProbe() {
     .catch(() => null)
     .then((grouped) => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; return grouped; });
 }
-async function fetchNodeMap(opts) {
-  if (!meshRouteAvailable()) return { at: 0, byName: new Map(), byId: new Map(), lockDevices: [], lockStatus: 'unavailable' };
-  const force = !!(opts && opts.force);
-  const deferSlow = !!(opts && opts.deferSlow);
-  const gen0 = nodeMapGen; // 高-1：本次取数代次，快源回包与 .then 清位都先比代次
-  // X-05：首屏 defer 过的慢源，在下一次非首屏取数时补起（哪怕本次命中页内缓存
-  // 直接返回，也要把 WS 建起来，否则共享设备 id 会一直缺到 TTL 过期）。
-  if (!deferSlow && nodeMapSlowDeferred && !nodeMapSlowInflight) { nodeMapSlowDeferred = false; startSlowProbe(); }
-  if (nodeMapInflight) return nodeMapInflight;                 // single-flight
-  const nm0 = ensureNodeMap();
-  if (!force && nm0.at && (Date.now() - nm0.at) < NODE_MAP_TTL_MS) return nm0;
-  nodeMapInflight = (async () => {
-    let lockStatus = 'ok', lockError = '';
-    try {
-      // X-14：force 时 /lock/devices 带 ?force=1，跳过服务端非机主缓存与失败抑制实读一次。
-      const lr = await lockApi('GET', force ? '/devices?force=1' : '/devices');
-      // 高-1：快源在飞期间已 invalidate（登出/换账号/强制下线）：旧账号结果
-      // 一个字节都不写缓存——校验必须在 applyLockDevices 之前，否则旧设备
-      // 已落缓存。返回当前缓存（新账号已取到的即新数据，尚未取到的为空壳
-      // 且 at=0，下次调用必重取），旧调用方凭原有守卫丢弃。
-      if (gen0 !== nodeMapGen) return ensureNodeMap();
-      if (lr.status === 200 && lr.json && Array.isArray(lr.json.devices)) {
-        applyLockDevices(lr.json.devices);
-        // X-13：服务端回 partial/pending（读路径预算用尽、部分设备未实读）时
-        // 记在节点图上，锁面板据此明示并补拉，不得静默漏设备。
-        const nm2 = ensureNodeMap();
-        nm2.lockPartial = !!lr.json.partial; nm2.lockPending = lr.json.pending || 0;
-      } else if (lr.status === 401) { lockStatus = 'needlogin'; lockError = apiErrText(lr, '登录状态已失效，请重新登录后再管理屏幕锁。'); }
-      else if (lr.networkError) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }
-      else { lockStatus = 'unavailable'; lockError = apiErrText(lr, '屏幕锁服务暂未开通网页通道，暂时无法在此管理。请通过软件端管理该设备的屏幕锁。'); }
-    } catch (e) { lockStatus = 'unreachable'; lockError = '暂时连不上屏幕锁服务，请检查网络后重试。'; }
-    if (gen0 !== nodeMapGen) return ensureNodeMap();
-    const nm = ensureNodeMap();
-    nm.lockStatus = lockStatus; nm.lockError = lockError; nm.at = Date.now();
-    // 慢源不阻塞：后台拉控制通道全量 nodes，回来只回填缓存（供后续导航/共享设备用）。
-    // X-05：首屏 deferSlow 时只记待补、不建 WS（见文件头注释）。
-    if (deferSlow) nodeMapSlowDeferred = true;
-    else startSlowProbe();
-    return nm;
-  })().then((v) => { if (gen0 === nodeMapGen) nodeMapInflight = null; return v; },
-            (e) => { if (gen0 === nodeMapGen) nodeMapInflight = null; throw e; });
-  return nodeMapInflight;
+// Compatibility views that still ask for the retired directory receive a
+// fresh unavailable result. The QFCore device page uses its own scoped port.
+async function fetchNodeMap() {
+  return { at: 0, byName: new Map(), byId: new Map(), lockDevices: [], lockStatus: 'unavailable' };
 }
-/* raceNodeId（点按 900ms 竞态解析）已随 2.4.0 会话直达整体删除：openSession 的
-   解析序＝入口 data-nodeid 数据携带 → nodeIdFor 缓存 → ext /api/device/resolve
-   兜底（见会话融合视图段），超时回落原生设备列表的路径不复存在。 */
-/* 高-1：清缓存即作废在飞请求——代次自增使旧快源/慢源回包全部丢弃，
- * nodeMapInflight 置空使下次调用不再复用旧 promise；慢源待补标记一并
- * 清掉（旧账号的 deferSlow 不得在新账号下补探）。登出/换账号/强制下线
- * 三处调用点共用此函数，一处修全防住。 */
-function invalidateNodeMap() { nodeMapCache = null; nodeMapGen++; nodeMapInflight = null; nodeMapSlowInflight = null; nodeMapSlowDeferred = false; }
+
+function invalidateNodeMap() { nodeMapCache = null; nodeMapGen++; nodeMapSlowInflight = null; }
 
 // Presentation only. Do not load an account theme while a cached identity is
 // unconfirmed or the account is on a restricted or signed-out surface.

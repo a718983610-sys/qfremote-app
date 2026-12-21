@@ -27,6 +27,20 @@ test('retired device lookup never asks the compatibility transport or populates 
   assert.equal(ctx.run('ensureNodeMap().byId.size'), 0);
 });
 
+test('retired directory no longer contains a switch or a compatibility fetch branch', async () => {
+  const ctx = loadApp();
+  assert.equal(ctx.run('typeof meshRouteAvailable'), 'undefined');
+  assert.doesNotMatch(ctx.run('fetchNodeMap.toString()'), /lockApi|startSlowProbe|meshRouteAvailable/);
+  ctx.run(`lockApi = () => { throw Error('retired compatibility lookup'); };`);
+  const stale = await ctx.run('fetchNodeMap({ force: true })');
+  stale.byId.set('stale-fixture-device','fixture');
+  const clean = await ctx.run('fetchNodeMap({ deferSlow: false })');
+  assert.equal(clean.lockStatus, 'unavailable');
+  assert.equal(clean.byId.size, 0);
+  assert.equal(clean.byName.size, 0);
+  assert.equal(clean.lockDevices.length, 0);
+});
+
 test('new account checks do not reuse an old account single flight', async () => {
   const ctx = loadApp();
   const old = deferred(), current = deferred();
