@@ -26,6 +26,14 @@ test('readers can distinguish the API preview without leaving first-device help'
       await p.goto(entry+'#qfcore-guide');
       await p.waitForFunction(()=>document.activeElement.id==='qfcore-guide');
       const initial=p.locator('#qfcore-guide');
+      const webBoundary=initial.locator('#qfcore-guide-web-boundary');
+      assert.equal(await webBoundary.count(),1,'first-device help must distinguish the current console from the local independent preview');
+      assert.match(await webBoundary.innerText(),/独立网页预览.*不能在这里登录或注册.*重新检查.*已有会话.*不.*绑定设备/);
+      const signInHelp=webBoundary.getByRole('link',{name:'查看登录服务排查',exact:true});
+      await signInHelp.press('Enter');
+      await p.waitForURL(entry+'#login-service-unavailable');
+      assert.ok(await p.locator('#login-service-unavailable').isVisible());
+      await p.goto(entry+'#qfcore-guide');
       const opener=initial.getByRole('link',{name:'区分 API 预览说明与设备专属说明书',exact:true});
       assert.equal(await opener.count(),1,'first-device help needs a route to the API preview boundary');
       assert.ok((await opener.boundingBox()).height>=44);
