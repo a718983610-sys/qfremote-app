@@ -3,7 +3,7 @@
   const byId = id => document.getElementById(id);
   const panel=byId('panel'), status=byId('status'), detail=byId('detail'), list=byId('devices');
   const pageJump=byId('jump-to-next'), pageTop=byId('directory-top');
-  const pageCount=byId('directory-page-count');
+  const pageCount=byId('directory-page-count'), stopDirectory=byId('stop-directory-wait');
   const refresh=byId('refresh'), next=byId('next'), stop=byId('stop'), canvas=document.querySelector('canvas');
   // Renderer and preload can come from different versions after an update.
   const bridge=window.qfrProduct;
@@ -159,7 +159,7 @@
   theme();dark.addEventListener('change',theme);
   let epoch=0, disposeTouch=null, waitingForNetwork=false, requiresNewSelection=false;
   let waitingForFirstFrame=false, directoryFocusPending=false, mountedControls=null;
-  let directoryNotConfigured=false;
+  let directoryNotConfigured=false, directoryWait=null;
   const viewOwnsFocus=el=>el===stop||el===canvas||mountedControls?.contains(el)===true;
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
@@ -175,7 +175,12 @@
       (list.childElementCount<8&&refresh.textContent!=='返回第一页');
   }
   function reset() {
-    epoch++;if(disposeTouch){disposeTouch();disposeTouch=null;}
+    epoch++;
+    const retired=directoryWait;
+    directoryWait=null;
+    retired?.controller.abort();
+    if (stopDirectory) stopDirectory.hidden=true;
+    if(disposeTouch){disposeTouch();disposeTouch=null;}
     showScope();
     showWait(false);
     showTarget();
@@ -442,15 +447,30 @@
     return el;
   }
   const directoryBridgeTimeout = Symbol('directory bridge timeout');
-  async function awaitDirectory(read) {
-    let timer;
+  const directoryWaitStopped = Symbol('local directory wait stopped');
+  async function awaitDirectory(read, signal) {
+    let timer, retire;
     try {
       return await Promise.race([
+        new Promise(resolve=>{
+          retire=()=>resolve(directoryWaitStopped);
+          if (signal.aborted) retire();
+          else signal.addEventListener('abort',retire,{once:true});
+          timer=setTimeout(()=>resolve(directoryBridgeTimeout),12000);
+        }),
         read(),
-        new Promise(resolve=>{timer=setTimeout(()=>resolve(directoryBridgeTimeout),12000);}),
       ]);
-    } finally { if (timer!==undefined) clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort',retire);
+    }
   }
+  stopDirectory?.addEventListener('click',()=>{
+    const wait=directoryWait;
+    if (!wait || wait.more || stopDirectory.hidden) return;
+    wait.stopHeldFocus=document.activeElement===stopDirectory;
+    wait.controller.abort();
+  });
   async function load(more=false) {
     if (!api || directoryNotConfigured) return blocked();
     if (navigator.onLine===false) return blocked('offline');
@@ -458,11 +478,12 @@
     const trigger = more ? next : refresh;
     const restoreDirectoryFocus = document.activeElement === trigger;
     let waitingStatusOwnsFocus=false;
+    let wait;
     const focusResult = target => {
       const focused = document.activeElement;
-      if (restoreDirectoryFocus && !target.disabled && !target.hidden &&
+      if ((restoreDirectoryFocus || wait?.stopHeldFocus) && !target.disabled && !target.hidden &&
           document.visibilityState === 'visible' &&
-          (focused === trigger || focused === document.body || (waitingStatusOwnsFocus && focused === status))) {
+          (focused === trigger || focused === document.body || focused === stopDirectory || (waitingStatusOwnsFocus && focused === status))) {
         target.focus({preventScroll: target === trigger && focused !== status});
       }
     };
@@ -479,6 +500,9 @@
       for (const [b] of retained) b.disabled=true;
     } else reset();
     const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
+    wait={controller:new AbortController(),more,stopHeldFocus:false};
+    directoryWait=wait;
+    if (stopDirectory) stopDirectory.hidden=more;
     list.setAttribute('aria-busy','true');
     if (more) {
       say('正在核对下一页','保留当前设备列表；如有设备，可核对编号。核对结束前暂不能打开画面。','list');
@@ -489,9 +513,19 @@
       waitingStatusOwnsFocus=document.activeElement === status;
     }
     try {
-      const p=await awaitDirectory(()=>more?api.next():api.list());
+      const p=await awaitDirectory(()=>more?api.next():api.list(),wait.controller.signal);
       if (epoch!==ticket) return;
+      wait.stopHeldFocus ||= document.activeElement===stopDirectory;
+      directoryWait=null;
+      if (stopDirectory) stopDirectory.hidden=true;
       list.removeAttribute('aria-busy');
+      if (p===directoryWaitStopped) {
+        describeViewReturn('已停止等待设备核对','没有取得新的设备目录，不代表设备已删除或解绑。可手动刷新设备；不会自动连接。');
+        refresh.disabled=false;
+        syncPageJump();
+        focusResult(refresh);
+        return;
+      }
       if (p===directoryBridgeTimeout) {
         // Only abandon the renderer's wait. Do not auto-retry, claim remote
         // cancellation, or paint an old response after a manual retry.
@@ -743,7 +777,7 @@
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
           (directoryFocusPending && focused===status) ||
-          viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
+          viewOwnsFocus(focused) || focused===stopDirectory || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
           list.contains(focused) || helpOwnsFocus(focused);
         if (waitingForNetwork || navigator.onLine===false) {
           offlineRestoreFocus ||= nativeRestoreFocus;
@@ -791,7 +825,7 @@
     // trigger may already have lost focus when it was disabled.
     offlineRestoreFocus=((offlineRestoreFocus || directoryFocusPending) && focused===document.body) ||
       (directoryFocusPending && focused===status) ||
-      viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
+      viewOwnsFocus(focused) || focused===stopDirectory || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
       list.contains(focused) || helpOwnsFocus(focused);
     blocked('offline');
     api.stop().catch(()=>{});

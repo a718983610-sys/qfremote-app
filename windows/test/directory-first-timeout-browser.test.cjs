@@ -12,7 +12,8 @@ const empty={state:'directory',more:false,devices:[]};
 test('ordinary Windows user can retry a stalled first directory without accepting an old result',async t=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
- for(const keyboard of [false,true])await t.test(keyboard?'keyboard retry':'cold launch',async()=>{
+ for(const [keyboard,cancel,waitFocus] of [[false,false],[true,false],[false,true],[true,true],[false,false,true]])
+ await t.test((keyboard?'keyboard retry':'cold launch')+(cancel?' / stop waiting':waitFocus?' / timeout with stop focused':''),async()=>{
   const page=await browser.newPage({viewport:{width:420,height:700}});
   const network=[],errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -51,11 +52,24 @@ test('ordinary Windows user can retry a stalled first directory without acceptin
     await page.waitForFunction(()=>typeof window.finishOldDirectory==='function');
     assert.equal(await refresh.isDisabled(),true);
     if(keyboard)assert.equal(await status.evaluate(el=>el===document.activeElement),true);
-    await page.clock.fastForward(12500);
-    await status.getByText('首次核对设备超时',{exact:true}).waitFor({timeout:1200});
+    if(cancel){
+      const cancelWait=page.getByRole('button',{name:'停止等待设备核对',exact:true});
+      await cancelWait.waitFor({timeout:1200});
+      await cancelWait.press('Enter');
+      await status.getByText('已停止等待设备核对',{exact:true}).waitFor({timeout:1200});
+      assert.equal(await cancelWait.isVisible(),false);
+      assert.ok(await refresh.evaluate(el=>el===document.activeElement));
+      await page.clock.fastForward(12500);
+      assert.match(await status.textContent(),/已停止等待/);
+      assert.equal(await page.evaluate(()=>window.calls.list),keyboard?2:1);
+    }else{
+      if(waitFocus)await page.getByRole('button',{name:'停止等待设备核对',exact:true}).focus();
+      await page.clock.fastForward(12500);
+      await status.getByText('首次核对设备超时',{exact:true}).waitFor({timeout:1200});
+      if(keyboard||waitFocus)assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
+    }
     assert.match(await page.locator('#detail').textContent(),/不代表设备已删除或解绑/);
     assert.equal(await refresh.isDisabled(),false);
-    if(keyboard)assert.equal(await refresh.evaluate(el=>el===document.activeElement),true);
     assert.equal(await page.locator('canvas').isHidden(),true);
     assert.equal(await page.locator('#devices li').count(),0);
     await refresh.press('Enter');
