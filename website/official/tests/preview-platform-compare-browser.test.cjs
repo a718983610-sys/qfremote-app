@@ -25,6 +25,9 @@ test('a public visitor can compare the current option and 3.0 status for the sam
       catch{return r.fulfill({status:404});}
     });
     await p.goto(origin+'/3.0/');
+    assert.match(await p.title(),/QFRemote 3\.0.*预览.*未发布/);
+    const robots=await p.locator('meta[name="robots"]').getAttribute('content');
+    assert.deepEqual(robots.split(',').map(flag=>flag.trim()).sort(),['nofollow','noindex']);
     const upgrade=p.getByRole('link',{name:'查看核心升级',exact:true});
     await upgrade.press('Enter');
     await p.waitForURL('**/3.0/#topic-features');
