@@ -74,12 +74,22 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('SelectableText(_officialApiPreviewAddress)', android)
         self.assertIn('不生成密钥', android)
         self.assertNotRegex(android, r'MethodChannel|Navigator|launchUrl')
-        apple = PANEL.split('if !model.configured {', 1)[1].split('if let help = AccountWebDestination.feedback.url', 1)[0]
+        unconfigured = PANEL.split('if !model.configured {', 1)[1].split('if let help = AccountWebDestination.feedback.url', 1)[0]
+        self.assertIn('apiPreviewHelp', unconfigured)
+        apple = PANEL.split('private var apiPreviewHelp: some View', 1)[1].split('private func directoryRefreshButton(', 1)[0]
         self.assertIn(url, apple)
         self.assertIn('Link(destination: apiPreview)', apple)
         self.assertIn('manualHelpAddress(apiPreview', apple)
         self.assertIn('不生成密钥', apple)
         self.assertNotRegex(apple, r'model\.refreshDevices\(|model\.pick\(')
+
+    def test_api_help_remains_available_in_apple_idle_directory(self):
+        idle = PANEL.split('if !model.devices.isEmpty {', 1)[1].split('if scene == .active, let target', 1)[0]
+        helper = PANEL.split('private var apiPreviewHelp: some View', 1)[1].split('private func directoryRefreshButton(', 1)[0]
+        self.assertIn('if scene == .active { apiPreviewHelp }', idle)
+        self.assertIn('不是下载按钮', helper)
+        self.assertIn('不生成密钥', helper)
+        self.assertNotRegex(helper, r'model\.refreshDevices\(|model\.pick\(')
 
     def test_permission_explanation_is_an_address_not_a_permission_action(self):
         url = 'https://qfremote.top/help/#stop-or-revoke'

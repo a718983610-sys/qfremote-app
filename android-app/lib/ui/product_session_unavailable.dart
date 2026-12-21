@@ -429,7 +429,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                       childrenPadding: const EdgeInsets.only(bottom: 12),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('正式 API 桥接尚未开放。下方官网地址只查看说明，不生成密钥或连接设备。'),
+                        const Text('正式 API 桥接尚未开放。复制下方地址后，可在浏览器手动打开官网说明。复制地址不会发起下载，不生成密钥或连接设备。'),
                         const SelectableText(_officialApiPreviewAddress),
                         _publicCopyAction(_officialApiPreviewAddress, '复制 API 预览说明地址'),
                         ..._publicCopyReceipt(_officialApiPreviewAddress),

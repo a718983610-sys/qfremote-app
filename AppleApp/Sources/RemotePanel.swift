@@ -562,15 +562,7 @@ extension EnvironmentValues {
                     manualHelpAddress(releaseStatus, copyTitle: "复制 Apple 端发布状态地址",
                                       disclosureTitle: "手动查看 Apple 端发布地址")
                 }
-                if let apiPreview = URL(string: "https://qfremote.top/help/#api-manual-preview") {
-                    Link(destination: apiPreview) {
-                        directoryActionLabel("查看 API 预览说明（官网）")
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("只查看说明，不生成密钥或连接设备。")
-                    manualHelpAddress(apiPreview, copyTitle: "复制 API 预览说明地址",
-                                      disclosureTitle: "手动查看 API 预览说明地址")
-                }
+                apiPreviewHelp
                 if let help = AccountWebDestination.feedback.url {
                     officialHelp(help)
                 }
@@ -670,6 +662,7 @@ extension EnvironmentValues {
                         .buttonStyle(.bordered)
                         .accessibilityHint("只滚动，不会刷新或开启查看。")
                     }
+                    if scene == .active { apiPreviewHelp }
                 }
                 if scene == .active, let target = model.viewTarget {
                     VStack(alignment: .leading, spacing: 4) {
@@ -803,6 +796,21 @@ extension EnvironmentValues {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var apiPreviewHelp: some View {
+        if let apiPreview = URL(string: "https://qfremote.top/help/#api-manual-preview") {
+            Link(destination: apiPreview) {
+                directoryActionLabel("查看 API 预览说明（官网）")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("只查看说明，不生成密钥或连接设备。")
+            Text("这是官网说明，不是下载按钮。浏览器未打开时，可展开下方地址手动打开。")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            manualHelpAddress(apiPreview, copyTitle: "复制 API 预览说明地址",
+                              disclosureTitle: "手动查看 API 预览说明地址")
+        }
     }
 
     private func directoryRefreshButton(title: String) -> some View {

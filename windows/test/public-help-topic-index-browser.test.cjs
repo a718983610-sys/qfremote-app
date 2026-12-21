@@ -59,6 +59,8 @@ test('Windows public help returns to the same topic so Tab continues to the next
         assert.equal(await p.evaluate(()=>document.activeElement.id),id+'-note');
         if(id==='api-preview-help'){
           assert.match(await section.locator('#api-preview-help-note').innerText(),/尚未开放.*不生成密钥/);
+          assert.match(await section.locator('#api-preview-help-note').innerText(),/复制地址.*浏览器.*不会发起下载/);
+
         }
         if(id==='entitlement-help'){
           assert.match(await section.locator('#entitlement-help-note').innerText(),/不代表会员已过期.*以原账号.*实际状态为准/);
