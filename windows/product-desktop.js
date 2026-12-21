@@ -335,7 +335,7 @@
       requiresNewSelection=true;
       refresh.disabled=true;
       if (networkGuide) networkGuide.hidden=false;
-      return say('网络已断开','没有显示远程画面。网络恢复后可手动刷新设备。');
+      return say('网络已断开','没有显示远程画面。设备目录暂不显示，不代表设备已删除或解绑。网络恢复后可手动刷新设备。');
     }
     waitingForNetwork=false;
     if (reason==='view') return describeViewReturn('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
@@ -726,7 +726,7 @@
        (offlineRestoreFocus && (focused===document.body || focused===refresh || helpOwnsFocus(focused))));
     offlineRestoreFocus=false;
     waitingForNetwork=false;reset();
-    describeViewReturn('网络已恢复','远程服务仍未核对。请手动刷新设备；不会自动重新连接。');
+    describeViewReturn('网络已恢复','远程服务仍未核对。请手动点「刷新设备」；不会自动连接或恢复旧画面。');
     if (claimFocus) refresh.focus();
   });
   load();
