@@ -232,7 +232,7 @@ test('official help search and shortcuts',async t=>{
         const recoverySection=p.locator('#account-recovery');
         assert.match(await recoverySection.innerText(),/服务不可用不等于密码错误/);
         assert.match(await recoverySection.innerText(),/能登录但已付款仍不可用.*先核对原订单/s);
-        const sources=['返回网络排查','查看账号受限与申诉说明','查看正式版与预览状态','查看账户注销说明','已付款？返回原订单核对说明'];
+        const sources=['返回网络排查','返回网页版更新与排查','查看账号受限与申诉说明','查看正式版与预览状态','查看账户注销说明','已付款？返回原订单核对说明'];
         for(const name of sources){
           await p.keyboard.press('Tab');
           const link=recoverySection.getByRole('link',{name,exact:true});
@@ -276,7 +276,16 @@ test('official help search and shortcuts',async t=>{
       const answer=p.locator('#login-service-unavailable');
       assert.match(await answer.innerText(),/不等于密码错误.*不必重新注册/);
       assert.equal(await answer.locator('form,input').count(),0);
-      assert.deepEqual(await answer.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#network-step-login']);
+      assert.deepEqual(await answer.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#network-step-login','/download/#upgrade-web-outage']);
+      const returnToWeb=answer.getByRole('link',{name:'返回网页版更新与排查',exact:true});
+      await p.keyboard.press('Tab');
+      assert.ok(await answer.getByRole('link',{name:'返回网络排查',exact:true}).evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Tab');
+      assert.ok(await returnToWeb.evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Enter');
+      await p.waitForURL(u=>u.pathname==='/download/'&&u.hash==='#upgrade-web-outage');
+      await p.waitForFunction(()=>document.activeElement.id==='upgrade-web-outage');
+      await p.goto(entry);
       await search.fill('忘记密码');
       assert.equal(await service.isVisible(),false);
       assert.equal(await lost.isVisible(),true);

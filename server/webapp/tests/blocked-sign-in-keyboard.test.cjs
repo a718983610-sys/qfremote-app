@@ -45,6 +45,8 @@ test('only a keyboard-triggered recheck can restore a still-blocked retry button
         await retry.waitFor();
         assert.equal(await retry.evaluate(el=>el===document.activeElement),false,'fresh entry must not grab focus');
         assert.equal(await p.locator('input[type=password]').count(),0);
+        assert.match(await p.locator('#authRoot').innerText(),/登录服务不可用不等于密码错误.*不用重新注册或重置密码/s);
+        assert.equal(await p.locator('#authRoot form').count(),0);
         const guide=p.getByRole('link',{name:'查看登录服务排查说明',exact:true});
         const address='https://qfremote.top/help/#login-service-unavailable';
         assert.equal(await guide.getAttribute('href',{timeout:1200}),address);

@@ -1762,7 +1762,7 @@ function showAuth(kind, extra) {
       <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
-      <p class="hint">登录服务不可用不等于密码错误。说明页不收集账号或密码，也不会重置密码。</p>
+      <p class="hint">登录服务不可用不等于密码错误，不用重新注册或重置密码。说明页不收集账号或密码。</p>
       ${authFeedbackChecklistLink()}
       <p class="hint" id="auth-feedback-note">说明在新标签页打开，不会提交反馈。截图非必需；确有需要时，先遮住账号、设备编号和远程画面。另存处理后的副本，重新打开确认只剩相关提示；不要发送原图。无法确认截图已脱敏时，改用文字描述，不附图。</p>
       ${authPublicAddresses({loginUnavailable:true})}
