@@ -36,7 +36,18 @@ def small_json(archive, member):
     require(member in archive.namelist(), f'missing {member}')
     require(0 < archive.getinfo(member).file_size <= 16384, f'invalid {member} size')
     raw = archive.read(member)
-    obj = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
+    try:
+        obj = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
+    except RecursionError as exc:
+        raise ValueError(f'{member} JSON nested too deeply') from exc
+    pending = [(obj, 0)]
+    while pending:
+        value, depth = pending.pop()
+        require(depth <= 32, f'{member} JSON nested too deeply')
+        if isinstance(value, dict):
+            pending.extend((child, depth + 1) for child in value.values())
+        elif isinstance(value, list):
+            pending.extend((child, depth + 1) for child in value)
     require(isinstance(obj, dict), f'{member} must be an object')
     return obj, raw
 
@@ -78,7 +89,8 @@ def verify(path, revision, checksum):
             condition = ('incomplete',absent_reason) if missing else ('present',present_reason)
             require((note['sources'],note['reason']) == condition and note['product_restore_verified'] is False and
                     channel.get('readonly_restore_verified') is False, 'restore claim is not valid staging evidence')
-            require((channel.get('artifact'),channel.get('version'),channel.get('build'),channel.get('channel'),
+            require(type(channel.get('build')) is int and
+                    (channel.get('artifact'),channel.get('version'),channel.get('build'),channel.get('channel'),
                     channel.get('engine'),channel.get('native_authority')) ==
                     (expected,'3.0.0',30000,'qfcore-identity-candidate-unsigned-not-for-release',
                      'qfr.product-session.v1','not_injected'), 'wrong candidate role')

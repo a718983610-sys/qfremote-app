@@ -49,6 +49,11 @@ class RestoreReceiptTests(unittest.TestCase):
                     channel='qfcore-identity-candidate-unsigned-not-for-release',
                     engine='qfr.product-session.v1',native_authority='not_injected',
                     readonly_restore_verified=False,readonly_restore_receipt_sha256=digest(note))
+        if change=='fractional_build_type':
+            channel['build']=30000.0
+        channel_wire=encode(channel)
+        if change=='deep_channel':
+            channel_wire=b'{"nested":'+b'['*2000+b'0'+b']'*2000+b'}'
         ident=dict(artifact=artifact,bytes=len(payload),sha256=digest(payload))
         if change=='modified_receipt':
             note+=b'\n'
@@ -57,7 +62,7 @@ class RestoreReceiptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             archive=Path(folder)/'candidate.zip'
             with ZipFile(archive,'w') as z:
-                z.writestr('build-channel.json',encode(channel))
+                z.writestr('build-channel.json',channel_wire)
                 z.writestr('apk-identity.json',encode(ident))
                 z.writestr(artifact,payload)
                 if change!='missing':
@@ -74,6 +79,17 @@ class RestoreReceiptTests(unittest.TestCase):
                 data=json.loads(r.stdout)
                 self.assertIs(data['product_restore_verified'],False)
                 self.assertIs(data['release_ready'],False)
+
+    def test_build_number_must_be_integer_and_metadata_errors_are_clean(self):
+        for mode,reason in [('fractional_build_type','wrong candidate role'),
+                            ('deep_channel','JSON nested too deeply')]:
+            with self.subTest(mode=mode):
+                r=self.check(mode)
+                self.assertEqual(r.returncode,1)
+                self.assertEqual(r.stdout,'')
+                self.assertTrue(r.stderr.startswith('REJECT:'),r.stderr)
+                self.assertIn(reason,r.stderr)
+                self.assertNotIn('Traceback',r.stderr)
 
     def test_inconsistent_or_absent_artifact_evidence_rejected(self):
         for mode in ('missing','wrong_revision','false_positive','bad_scope','modified_receipt','modified_payload','wrong_outer_sha','native_bad_scope','native_bad_digest','native_false_positive'):
