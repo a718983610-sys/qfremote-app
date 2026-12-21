@@ -2465,7 +2465,7 @@ Views.register = function (root) {
   const err = $('#rg-err', root);
   const userField = $('#rg-user', root), passField = $('#rg-pass', root);
   const confirmField = $('#rg-pass2', root), agreeField = $('#rg-agree', root);
-  let submitting = false, departed = false, invalidField = null;
+  let submitting = false, departed = false, invalidField = null, uncertainName = null;
   const clearLocalError = () => {
     if (!invalidField) return;
     invalidField.removeAttribute('aria-invalid');
@@ -2487,6 +2487,10 @@ Views.register = function (root) {
     if (!live()) return;
     departed = true;
     if (submitting) loginWithNotice({ notice: '注册请求已提交，结果尚未确认。请先尝试登录，不要重复注册。' });
+    else if (uncertainName) loginWithNotice({
+      notice: '注册结果未确认。请用刚才填写的账号尝试登录，不要重复注册。',
+      registrationLoginName: uncertainName
+    });
     else {
       showAuth('login');
       $('[data-act="go-register"]', root)?.focus();
@@ -2494,7 +2498,7 @@ Views.register = function (root) {
   };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!live() || submitting) return;
+    if (!live() || submitting || uncertainName) return;
     clearLocalError(); err.hidden = true;
     const u = userField.value.trim(), p1 = passField.value, p2 = confirmField.value;
     const fail = (m, field = null) => {
@@ -2550,8 +2554,18 @@ Views.register = function (root) {
       // Only an explicit client rejection should put the user back at Submit.
       const explicitRejection = r.status >= 400 && r.status < 500 && r.status !== 408;
       const message = explicitRejection && r.json?.ok === false && typeof r.json?.msg === 'string' && r.json.msg.trim();
-      fail(message || '注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
-      restoreLostFocus(message ? btn : backLink);
+      if (message) {
+        fail(message);
+        restoreLostFocus(btn);
+        return;
+      }
+      uncertainName = u;
+      passField.value = ''; confirmField.value = '';
+      userField.readOnly = true; passField.disabled = true; confirmField.disabled = true;
+      agreeField.disabled = true; btn.disabled = true;
+      if (status) status.textContent = '请返回登录核对结果。此页不会再次提交注册。';
+      fail('注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
+      restoreLostFocus(backLink);
     }
   });
 };

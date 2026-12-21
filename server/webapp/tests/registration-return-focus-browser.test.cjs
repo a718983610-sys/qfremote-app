@@ -11,7 +11,7 @@ const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.
 test('guest registration keeps the keyboard on the relevant next step',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['success','created-without-trial','rate-limit','focus-stays','leave-pending'])await t.test(mode,async()=>{
+  for(const mode of ['success','created-without-trial','rate-limit','unknown-timeout','unknown-server','unknown-receipt','focus-stays','leave-pending'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:320,height:710}});
     p.setDefaultTimeout(2400);
     let release,posts=0;
@@ -25,6 +25,9 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
         await new Promise(resolve=>{release=resolve;});
         if(mode==='success'||mode==='leave-pending')return r.fulfill({status:200,json:{ok:true,accountCreated:true,trialActivated:true}});
         if(mode==='created-without-trial')return r.fulfill({status:200,json:{ok:true,accountCreated:true,trialActivated:false}});
+        if(mode==='unknown-timeout')return r.fulfill({status:408,json:{ok:false}});
+        if(mode==='unknown-server')return r.fulfill({status:503,json:{ok:false}});
+        if(mode==='unknown-receipt')return r.fulfill({status:200,json:{}});
         return r.fulfill({status:429,json:{ok:false}});
       }
       if(method!=='GET'){writes.push(method+' '+u.pathname);return r.abort();}
@@ -86,6 +89,18 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
         assert.equal(await username.inputValue(),'Example100');
         assert.equal(await p.locator('#li-pass').inputValue(),'');
         assert.equal(await username.evaluate(el=>document.activeElement===el),true,mode+' should focus the confirmed account');
+      }else if(mode.startsWith('unknown-')){
+        const next=p.getByRole('link',{name:'返回登录',exact:true});
+        await p.getByText(/注册结果未确认/).waitFor();
+        assert.equal(await next.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await submit.isDisabled(),true,'unconfirmed outcome must not permit a second registration');
+        assert.equal(await p.locator('#rg-pass').inputValue(),'');
+        assert.equal(await p.locator('#rg-pass2').inputValue(),'');
+        await p.locator('#regForm').evaluate(form=>form.requestSubmit());
+        await next.press('Enter');
+        await p.getByText(/注册结果未确认/).waitFor();
+        assert.equal(await p.locator('#li-user').inputValue(),'Example100');
+        assert.equal(await p.locator('#li-pass').inputValue(),'');
       }else if(mode==='leave-pending'){
         await p.getByText(/注册请求已提交，结果尚未确认/).waitFor();
         const active=p.locator('#li-user');
