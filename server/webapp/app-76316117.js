@@ -1948,6 +1948,11 @@ Views.login = function (root, extra) {
       missingField.focus();
       return;
     }
+    if (navigator.onLine === false) {
+      err.textContent = '网络未连接，未发送登录请求。恢复网络后请手动登录。';
+      err.hidden = false;
+      return;
+    }
     const remField = $('#li-rem', root), saveField = $('#li-save', root);
     const remChecked = remField.checked, saveChecked = saveField.checked;
     const enteredPassword = passwordField.value;
@@ -2494,6 +2499,7 @@ Views.register = function (root) {
     if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。', passField);
     if (p1 !== p2) return fail('两次输入的密码不一致。', confirmField);
     if (!agreeField.checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。', agreeField);
+    if (navigator.onLine === false) return fail('网络未连接，未发送注册请求。恢复网络后请手动提交。');
     const btn = $('#rg-btn', root);
     const status = $('#rg-status', root);
     const setPending = (pending) => {
@@ -2519,17 +2525,20 @@ Views.register = function (root) {
       restoreLostFocus(btn);
       return;
     }
-    if (r.json && r.json.ok === true && r.json.trialActivated === true) {
+    if (r.ok === true && r.json?.ok === true && r.json.trialActivated === true) {
       toast('注册成功，已开通 3 天免费试用，请登录。', 'ok');
       loginWithNotice({ notice: '注册成功，请使用新账号登录。',
         firstDeviceAccount: r.json.accountCreated === true ? u : null,
         registrationLoginName: r.json.accountCreated === true ? u : null });
     }
-    else if (r.json?.accountCreated === true) {
+    else if (r.ok === true && r.json?.accountCreated === true) {
       loginWithNotice({ notice: '账号已创建，试用权益尚未确认。请先登录查看状态，不要重复注册。',
         registrationLoginName: u });
     } else {
-      const message = !r.json?.ok && r.json?.msg;
+      // A timeout or a server error can happen after the account was written.
+      // Only an explicit client rejection should put the user back at Submit.
+      const explicitRejection = r.status >= 400 && r.status < 500 && r.status !== 408;
+      const message = explicitRejection && r.json?.ok === false && typeof r.json?.msg === 'string' && r.json.msg.trim();
       fail(message || '注册结果未确认：账号可能已创建，请先返回登录试一次，不要重复注册。');
       restoreLostFocus(message ? btn : backLink);
     }
