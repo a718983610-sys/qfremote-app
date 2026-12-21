@@ -1010,8 +1010,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     op.timer=setTimeout(()=>{
       if(op.frame)closeView('本次只读查看已结束。如需继续，请重新选择设备。',
         'This read-only view ended. Select the device again to continue.');
-      else closeView('等待首帧超时，未显示画面。请检查网络后重新选择设备。',
-        'Waiting for the first frame timed out and no screen was shown. Check your network, then select the device again.');
+      else closeView('等待首帧超时，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。',
+        'The first frame timed out and no screen was shown. There is no automatic retry. Check your network and select the device again manually.');
     },22000);
     qfReadNativeView(id,op.ctrl.signal,(w,h,rgba,proof)=>{
       if(active!==op||!alive()||document.visibilityState!=='visible'||op.ctrl.signal.aborted)return false;
@@ -1045,9 +1045,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(active!==op)return;
       if(result==='unauthenticated')expireDirectory('登录状态已失效。画面已关闭。','Sign-in expired. The view is closed.');
       else if(result==='access-denied')closeView('当前账号不能查看这台设备。请刷新目录重新核对。','This account cannot view this device. Refresh the directory to check again.',{clearDirectory:true});
-      else if(result==='service-unready')closeView('查看服务暂未就绪。没有打开画面，请稍后重新选择该设备。','The viewing service is not ready. No view was opened. Select the device again later.');
+      else if(result==='service-unready')closeView('查看服务暂未就绪。没有打开画面，不会自动重试。请稍后手动重新选择该设备。','The viewing service is not ready. No view was opened and there is no automatic retry. Select the device again manually later.');
       else if(op.frame)closeView('画面已关闭。需要时可重新查看；不会切到旧引擎。','The view is closed. You can reopen it; no legacy fallback.');
-      else closeView('未收到实时首帧。请检查网络后重新选择该设备。','No live first frame was received. Check your network and select the device again.');
+      else closeView('未收到实时首帧，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。','No live first frame was received and no screen was shown. There is no automatic retry. Check your network and select the device again manually.');
     });
   }
   refresh.addEventListener('click', () => {

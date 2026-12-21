@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const longName="WorkstationGroup".repeat(7), longId="DEMO-"+"0123456789".repeat(8);
 const origin='https://directory-return.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
@@ -75,6 +75,7 @@ test('Web keyboard return names the outcome without starting another view',async
       if(outcome==='cancel')await cancel.press('Enter');else release();
       await status.getByText(outcome==='cancel'?/已取消查看/:/没有打开画面|未收到实时首帧/).waitFor();
       if(outcome==='cancel')assert.match(await status.innerText(),/不会撤销设备授权.*不会自动重新连接.*可手动选择设备/);
+      else assert.match(await status.innerText(),/不会自动重试.*手动重新选择该设备/);
       assert.equal(await view.evaluate(el=>el===document.activeElement),true);
       const described=(await view.getAttribute('aria-describedby')).split(' ');
       assert.ok(described.includes('qfProductStatus'));

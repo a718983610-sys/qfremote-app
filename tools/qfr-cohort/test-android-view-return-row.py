@@ -14,7 +14,7 @@ class AndroidViewReturn(unittest.TestCase):
         self.assertIn('hint: blockedHint ?? returnHint', ROW)
         self.assertIn('if (returnHint != null) Text(returnHint)', ROW)
         self.assertIn('设备和网络正常后，可再次选择此设备。', UI)
-        self.assertIn('已取消查看，可再次选择此设备。', UI)
+        self.assertIn('已取消查看，可手动选择此设备。不会撤销设备授权，也不会自动重新连接。', UI)
         self.assertIn('QfrNativeOpen(', UI)
 
     def test_previous_attempt_feedback_clears_when_leaving_that_context(self):
