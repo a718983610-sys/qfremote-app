@@ -29,6 +29,41 @@ RETIRED_UNIT_REFERENCE = re.compile(
 RECEIPTS = {"COMMIT.txt", "TREE.txt", "MANIFEST.sha256", "README.zh-CN.md"}
 
 
+CONFINEMENT = {
+    "DynamicUser": "yes",
+    "WorkingDirectory": "/opt/qfremote-product-session",
+    "NoNewPrivileges": "yes",
+    "ProtectSystem": "strict",
+    "ProtectHome": "yes",
+    "PrivateTmp": "yes",
+    "PrivateDevices": "yes",
+    "RestrictAddressFamilies": "AF_UNIX AF_INET",
+    "UMask": "0077",
+}
+
+
+def check_confinement(lines, name):
+    section = None
+    seen = {}
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.endswith(chr(92)):
+            raise ValueError(f"unsupported service confinement continuation in {name}")
+        if match := re.fullmatch(r"\[\s*([^\]]+?)\s*\]", line):
+            section = match[1]
+            continue
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if sep and key in CONFINEMENT:
+            if section != "Service" or key in seen or value.strip() != CONFINEMENT[key]:
+                raise ValueError(f"invalid service confinement setting {key} in {name}")
+            seen[key] = value.strip()
+    if seen != CONFINEMENT:
+        raise ValueError(f"missing service confinement settings in {name}")
+
+
 def check(file, expected=None):
     with ZipFile(file) as archive:
         rows = archive.infolist()
@@ -51,6 +86,7 @@ def check(file, expected=None):
             lines = archive.read(name).decode("utf-8").splitlines()
             if [line.strip() for line in lines if re.match(r"\s*ExecStart\s*=", line)] != ["ExecStart=" + start]:
                 raise ValueError("unexpected service launcher")
+            check_confinement(lines, name)
             if any(RETIRED_UNIT_REFERENCE.search(line) for line in lines
                    if not line.lstrip().startswith(("#", ";"))):
                 raise ValueError(f"known retired service reference in {name}")
@@ -64,7 +100,7 @@ def check(file, expected=None):
             payload = archive.read(name)
             if RETIRED_RUNTIME.search(payload) or BARE_RETIRED_PACKAGE.search(payload):
                 raise ValueError(f"known retired runtime marker in {name}")
-    print("Standalone archive: two approved QFCore units; isolated Web not auto-enabled.")
+    print("Standalone archive: approved launchers and required unit confinement settings; isolated Web not auto-enabled.")
     print(f"Known retired runtime markers absent in {len(runtime)} standalone runtime members.")
 
 

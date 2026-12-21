@@ -42,6 +42,29 @@ class StandaloneServiceMember(unittest.TestCase):
                     result=subprocess.run([sys.executable,"-O",CHECK,archive],capture_output=True,text=True)
                     self.assertEqual(result.returncode==0,accept,(result.stdout,result.stderr))
 
+    def test_required_service_confinement_remains_enabled(self):
+        sources = {name:(SOURCE/Path(name).name).read_text() for name in (REGULAR, ISOLATED)}
+        cases = (
+            (REGULAR, "DynamicUser=yes", "DynamicUser=no"),
+            (REGULAR, "ProtectSystem=strict", "ProtectSystem=full"),
+            (REGULAR, "PrivateDevices=yes", ""),
+            (ISOLATED, "NoNewPrivileges=yes", "NoNewPrivileges=no"),
+            (ISOLATED, "ProtectHome=yes", "ProtectHome=no"),
+            (ISOLATED, "WorkingDirectory=/opt/qfremote-product-session", "WorkingDirectory=/opt"),
+            (ISOLATED, "PrivateTmp=yes", "PrivateTmp=yes\nPrivateTmp=no"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            archive=Path(tmp)/"test.zip"
+            for changed, original, replacement in cases:
+                with self.subTest(unit=changed, setting=original):
+                    self.assertIn(original, sources[changed])
+                    with ZipFile(archive, "w") as out:
+                        for name, text in sources.items():
+                            out.writestr(name, text.replace(original, replacement, 1) if name==changed else text)
+                    result=subprocess.run([sys.executable,"-O",CHECK,archive],capture_output=True,text=True)
+                    self.assertEqual(result.returncode,1,(result.stdout,result.stderr))
+                    self.assertIn("service confinement",result.stderr)
+
     def test_duplicate_commit_manifest_entries_are_not_silently_collapsed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
