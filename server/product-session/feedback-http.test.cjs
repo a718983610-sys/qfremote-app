@@ -44,7 +44,9 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
   }
   expectResult(await post(disabled),503,'FEEDBACK_NOT_CONFIGURED');
   expectResult(await post(configured),503,'NOT_DELIVERED');
-  expectResult(await post(configured),202,'RECEIVED',body.id);
+  const accepted=await post(configured);
+  expectResult(accepted,202,'RECEIVED',body.id);
+  assert.equal(accepted.headers['retry-after'],undefined,'without inbox verification there is no recheck hint');
   expectResult(await post(configured),202,'RECEIVED',body.id);
   for(let i=0;i<9;i++)expectResult(await post(configured),202,'RECEIVED',body.id);
   now+=592_001;
@@ -129,13 +131,13 @@ test('credential-backed launcher can confirm an exact inbox receipt without send
       headers:{host:'feedback-local.invalid',origin,'sec-fetch-site':'same-origin',
         'x-forwarded-proto':'https','content-type':'application/json','content-length':bytes.length}},
       res=>{const chunks=[];res.on('data',c=>chunks.push(c));
-        res.on('end',()=>resolve([res.statusCode,JSON.parse(Buffer.concat(chunks))]));});
+        res.on('end',()=>resolve([res.statusCode,JSON.parse(Buffer.concat(chunks)),res.headers['retry-after']]));});
     req.on('error',reject);req.setTimeout(1500,()=>req.destroy(Error('loopback timeout')));req.end(bytes);
   });
-  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id}]);
+  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id},'5']);
   assert.deepEqual([sent,checked],[1,0], 'first acknowledgement must not wait on the mailbox');
-  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id}]);
-  assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id}]);
-  assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id}]);
+  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id},'5']);
+  assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id},undefined]);
+  assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id},undefined]);
   assert.deepEqual([sent,checked],[1,2]);
 });

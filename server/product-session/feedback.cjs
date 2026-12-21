@@ -5,7 +5,7 @@ const PATH = '/api/qfr-feedback/v1';
 const TYPES = new Set(['connection','account','billing','suggestion','other']);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WINDOW = 10 * 60_000, MAX_BODY = 720_000, MAX_ATTACHMENT = 512 * 1024;
-const BUSY_RETRY_SECONDS = 5, PROCESSING_RECHECK_SECONDS = 5;
+const BUSY_RETRY_SECONDS = 5, PROCESSING_RECHECK_SECONDS = 5, INBOX_RECHECK_SECONDS = 5;
 function reply(res,status,code,id=null,retryAfter=null) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(retryAfter===null?{}:{'Retry-After':String(retryAfter)})});
   res.end(JSON.stringify({ok:status===202||status===200,code,...(id?{id}:{})}));
@@ -38,11 +38,13 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
   if(!Number.isInteger(relayTimeoutMs)||relayTimeoutMs<1||relayTimeoutMs>8000)throw Error('feedback relay deadline refused');
   if(confirmInbox!==null&&typeof confirmInbox!=='function')throw Error('feedback inbox verifier refused');
   const rates=new Map(), receipts=new Map();let total=0, windowAt=0, active=0, checkingInbox=0;
+  // A recheck hint is actionable only when an inbox verifier is configured.
+  const received=(res,id)=>reply(res,202,'RECEIVED',id,confirmInbox?INBOX_RECHECK_SECONDS:null);
   async function reportReceipt(entry,res,id){
     if(entry.delivered)return reply(res,200,'DELIVERED',id);
     // Once the relay accepts, a mailbox query must not turn that receipt
     // back into a pending submission. Only the relay itself can do that.
-    if(!confirmInbox||entry.checkingInbox||checkingInbox>=3)return reply(res,202,'RECEIVED',id);
+    if(!confirmInbox||entry.checkingInbox||checkingInbox>=3)return received(res,id);
     entry.checkingInbox=true;
     checkingInbox++;
     const signal=AbortSignal.timeout(4000);
@@ -61,7 +63,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
     });
     try {
       const delivered=await Promise.race([settled,deadline]);
-      return delivered?reply(res,200,'DELIVERED',id):reply(res,202,'RECEIVED',id);
+      return delivered?reply(res,200,'DELIVERED',id):received(res,id);
     } finally {signal.removeEventListener('abort',onDeadline);}
   }
   return async function(req,res){
@@ -150,7 +152,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
         }
         // A newly accepted submission should not wait for a mailbox query.
         // Only a retry of the same receipt checks the inbox; it never resends.
-        if(outcome==='received')return reply(res,202,'RECEIVED',content.id);
+        if(outcome==='received')return received(res,content.id);
         return reply(res,503,'NOT_DELIVERED');
       } finally {signal.removeEventListener('abort',onDeadline);}
     } finally {if(!releaseAfterRelay)active--;}

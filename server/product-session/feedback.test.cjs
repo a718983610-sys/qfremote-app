@@ -130,6 +130,7 @@ test('an inbox check in flight reports the already accepted relay without resend
   a.equal(pending.status,202);
   a.deepEqual(pending.data,{ok:true,code:'RECEIVED',id:fixed.id});
   release({id:fixed.id,inbox:true});
+  a.equal(pending.headers['Retry-After'],'5');
   a.equal((await lookup).data.code,'DELIVERED');
   a.equal(sends,1);a.equal(checks,1);
 });
@@ -155,6 +156,7 @@ test('accepted inbox lookups do not block another user from submitting feedback'
   try {
     const receipt=await request(handler,submissions[3]);
     a.deepEqual(receipt.data,{ok:true,code:'RECEIVED',id:submissions[3].id});
+    a.equal(receipt.headers['Retry-After'],'5');
     a.equal(lookups.length,3,'receipt queries retain their own concurrency cap');
     const newSubmission=await request(handler,submissions[4]);
     a.deepEqual(newSubmission.data,{ok:true,code:'RECEIVED',id:submissions[4].id});
