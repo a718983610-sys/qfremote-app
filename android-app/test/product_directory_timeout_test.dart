@@ -826,9 +826,10 @@ void main() {
       final message = network
           ? '加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。'
           : '未能继续核对设备。请点“重新登录以查看设备”。';
-      expect(find.text(message), findsOneWidget);
+      final explanation = '$message 登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。';
+      expect(find.text(explanation), findsOneWidget);
       expect(find.ancestor(
-        of: find.text(message),
+        of: find.text(explanation),
         matching: find.byWidgetPredicate(
           (widget) => widget is Semantics && widget.properties.liveRegion == true,
         ),
@@ -838,7 +839,7 @@ void main() {
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(port.logins, 2);
-      expect(find.text(message), findsNothing);
+      expect(find.text(explanation), findsNothing);
       expect(find.text('测试设备一'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

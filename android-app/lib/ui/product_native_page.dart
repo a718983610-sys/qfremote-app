@@ -295,13 +295,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         if (_binding.sameLiveLogin(login)) {
           _directoryNotice = _directoryTimeoutNotice;
         } else {
-          _logout(notice: '未能继续核对设备。请点“重新登录以查看设备”。');
+          _returnToSignInAfterDirectoryFailure('未能继续核对设备。请点“重新登录以查看设备”。');
         }
       }
     } catch (error) {
       if (currentPage()) {
-        _logout(
-          notice: error is SocketException
+        _returnToSignInAfterDirectoryFailure(
+          error is SocketException
               ? '加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。'
               : '未能继续核对设备。请点“重新登录以查看设备”。',
         );
@@ -524,6 +524,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       }
     }
     _refresh();
+  }
+
+  void _returnToSignInAfterDirectoryFailure(String message) {
+    _logout(notice: '$message 登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。');
   }
 
   void _logout({String? notice}) {

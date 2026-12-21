@@ -24,6 +24,14 @@ class AndroidDirectoryRetry(unittest.TestCase):
         self.assertIn('加载更多设备时网络中断。请检查网络，再点“重新登录以查看设备”。', UI)
         self.assertEqual(UI.count('未能继续核对设备。请点“重新登录以查看设备”。'), 2)
 
+    def test_failed_pagination_clears_only_the_local_directory_and_says_so(self):
+        self.assertIn('登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。', UI)
+        helper = UI.split('void _returnToSignInAfterDirectoryFailure(String message)', 1)[1].split('void _logout', 1)[0]
+        self.assertIn("_logout(notice:", helper)
+        page = UI.split("Future<void> _nextPage()", 1)[1].split("} finally", 1)[0]
+        self.assertEqual(page.count("_returnToSignInAfterDirectoryFailure("), 2)
+        self.assertNotIn("_logout(", page)
+
     def test_pagination_retry_keeps_wrapping_and_a_full_touch_target(self):
         pagination = UI.split("if (_nextAfter != null)", 1)[1].split("],", 1)[0]
         self.assertIn("SizedBox(", pagination)
