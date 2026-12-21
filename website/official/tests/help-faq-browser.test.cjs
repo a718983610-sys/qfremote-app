@@ -552,6 +552,8 @@ test('official help search and shortcuts',async t=>{
       await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'查看反馈资料与脱敏清单');
       await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'查看反馈状态与送达的区别');
+      await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'返回反馈说明');
       await p.keyboard.press('Tab');
       assert.equal(await p.evaluate(()=>document.activeElement.textContent.trim()),'继续查看求助渠道');

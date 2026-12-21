@@ -36,7 +36,12 @@ test('readers can continue from the feedback checklist without opening the publi
       const summary=receipt.getByText('表单开放后，怎样确认反馈已送达？',{exact:true});
       assert.equal(await summary.count(),1,'feedback guidance must separate relay acceptance from delivery');
       assert.ok((await summary.boundingBox()).height>=44);
-      await summary.press('Enter');
+      const direct=contact.getByRole('link',{name:'查看反馈状态与送达的区别',exact:true});
+      assert.equal(await direct.count(),1,'status explanation should be reachable without passing help channels');
+      await direct.press('Enter');
+      await p.waitForURL(entry+'#feedback-receipt-summary');
+      await p.waitForFunction(()=>document.activeElement.id==='feedback-receipt-summary');
+      assert.ok(await receipt.evaluate(el=>el.open));
       assert.match(await receipt.innerText(),/处理中的请求还没有受理回执.*不要另开一份/s);
       assert.match(await receipt.innerText(),/已受理.*不代表收件箱已收到/s);
       assert.match(await receipt.innerText(),/同一提交编号.*已送达/s);
