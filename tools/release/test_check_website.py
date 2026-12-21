@@ -148,6 +148,25 @@ class OfficialDownloadGate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexpected external link or candidate download"):
                 check(fixture)
 
+    def test_skip_link_must_target_focusable_main_title(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            shutil.copytree(ROOT / "website/official", fixture / "website/official")
+            relative = Path("server/meshcentral/public/release.json")
+            (fixture / relative).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / relative, fixture / relative)
+            page = fixture / "website/official/help/index.html"
+            source = page.read_text()
+            for change in (
+                source.replace('class="skip" href="#main-title"', 'class="skip" href="#contact"', 1),
+                source.replace('id="main-title" tabindex="-1"', 'id="main-title"', 1),
+            ):
+                self.assertNotEqual(source, change)
+                page.write_text(change)
+                with self.assertRaisesRegex(ValueError, "skip link or focus target"):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        check(fixture)
+
 
 if __name__ == "__main__":
     unittest.main()

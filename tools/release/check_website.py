@@ -22,6 +22,8 @@ class Page(HTMLParser):
         self.actions, self.action = [], None
         self.collection = []
         self.descriptions = []
+        self.skip_links = []
+        self.focusable_main_title = False
         self.h1 = 0
         self.feed(source)
         self.close()
@@ -43,12 +45,15 @@ class Page(HTMLParser):
             self.descriptions.append(attrs.get("content") or "")
         if tag == "h1":
             self.h1 += 1
+            self.focusable_main_title |= attrs.get("id") == "main-title" and attrs.get("tabindex") == "-1"
         elif tag == "img":
             self.images.append(attrs.get("src", ""))
         elif tag == "article" and attrs.get("class") == "download-product" and "id" in attrs:
             self.card = self.cards[attrs["id"]] = {"text": [], "links": [], "copy": []}
         elif tag == "a":
             self.links.append(attrs["href"])
+            if "skip" in (attrs.get("class") or "").split():
+                self.skip_links.append(attrs["href"])
             self.action = (attrs["href"], [])
             self.actions.append(self.action)
             if self.card is not None:
@@ -109,6 +114,8 @@ def check(root=ROOT):
         for fragment in page.text:
             if re.search(r"3\.0\s*(?:已正式发布|现已发布|正式发布(?![前后时]))", fragment):
                 raise ValueError(f"{route}: unverified release announcement")
+        if page.skip_links != ["#main-title"] or not page.focusable_main_title:
+            raise ValueError(f"{route}: invalid skip link or focus target")
         if page.h1 != 1 or not policies.issubset(page.links):
             raise ValueError(f"{route}: check heading and policy links")
         if route != "/3.0/" and "正式版本记录 v2.4.4" not in page.text:
