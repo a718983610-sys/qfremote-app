@@ -315,6 +315,8 @@ void main() {
   ) async {
     final port = DirectoryPort()..emptyView = true;
     await signIn(tester, fixture: port);
+    final idTile = find.byKey(const ValueKey('qfr-native-id-disclosure-one'));
+    expect(idTile, findsNothing);
     await tester.tap(find.text('测试设备一'));
     await tester.pump();
     unawaited(port.emptyFrames!.close());
@@ -334,6 +336,23 @@ void main() {
     await tester.pump(const Duration(seconds: 24));
     expect(notice, findsOneWidget);
     expect(port.opens, 1);
+    expect(idTile, findsOneWidget);
+    final disclosure = find.descendant(
+      of: idTile,
+      matching: find.text('核对或复制编号'),
+    );
+    await tester.ensureVisible(disclosure);
+    await tester.tap(disclosure);
+    await tester.pumpAndSettle();
+    expect(find.descendant(
+      of: idTile,
+      matching: find.byWidgetPredicate((widget) =>
+          widget is SelectableText && widget.data == firstDevice.id),
+    ), findsOneWidget);
+    expect(port.opens, 1, reason: 'reading the ID must not start a view');
+    await tester.tap(disclosure);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('测试设备一'));
     await tester.tap(find.text('测试设备一'));
     await tester.pump();
     unawaited(port.emptyFrames!.close());

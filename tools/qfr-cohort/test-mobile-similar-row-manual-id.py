@@ -8,7 +8,6 @@ class ManualDeviceID(unittest.TestCase):
     def test_android_selection_is_separate_from_the_remote_row_action(self):
         s = (ROOT/'android-app/lib/ui/product_native_page.dart').read_text()
         row = s.split('Widget _directoryDeviceRow(',1)[1].split('@override',1)[0]
-        self.assertIn('if (!similarName) return action;',row)
         self.assertIn('SelectableText(device.id, textDirection: TextDirection.ltr)',row)
         manual = row.split('return Column(',1)[1]
         self.assertIn('action,',manual)
@@ -19,6 +18,13 @@ class ManualDeviceID(unittest.TestCase):
         self.assertIn('不会连接设备',manual)
         self.assertIn('不要公开分享',manual)
         self.assertNotIn('_begin(',manual)
+
+    def test_android_last_view_device_can_verify_id_even_without_a_name_collision(self):
+        s = (ROOT/'android-app/lib/ui/product_native_page.dart').read_text()
+        row = s.split('Widget _directoryDeviceRow(',1)[1].split('@override',1)[0]
+        self.assertIn('previous.device.sameScope(device)', row)
+        self.assertIn('if (!similarName && returnHint == null) return action;', row)
+        self.assertIn("key: ValueKey('qfr-native-id-disclosure-${device.id}')", row)
 
     def test_apple_selection_is_not_nested_in_the_view_button(self):
         s = (ROOT/'AppleApp/Sources/RemotePanel.swift').read_text()

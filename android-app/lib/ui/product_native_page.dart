@@ -679,12 +679,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         onTap: open,
       ),
     );
-    if (!similarName) return action;
+    if (!similarName && returnHint == null) return action;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         action,
         ExpansionTile(
+          key: ValueKey('qfr-native-id-disclosure-${device.id}'),
           title: Text(
             '核对或复制编号',
             semanticsLabel: '核对或复制编号：${device.label}，$identifier',
