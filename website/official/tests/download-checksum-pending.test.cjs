@@ -5,7 +5,7 @@ const {test} = require('node:test');
 const vm = require('node:vm');
 const script = readFileSync(require('node:path').join(__dirname, '../assets/site.js'), 'utf8');
 
-function setup(){
+function setup({selectionMode="normal"}={}){
   const eventTarget = (fields = {}) => ({listeners:{}, attrs:{},
     addEventListener(event,fn){this.listeners[event]=fn;},
     setAttribute(k,v){this.attrs[k]=v;},
@@ -27,8 +27,8 @@ function setup(){
       '[data-copy-status]':entry.status})[selector]};
     entries.push(entry);
   }
-  const window={isSecureContext:true,location:{},getSelection:()=>({
-    removeAllRanges(){selected=null;}, addRange(range){selected=range.value;}
+  const window={isSecureContext:true,location:{},getSelection:()=>selectionMode==="none"?null:({
+    removeAllRanges(){selected=null;}, addRange(range){if(selectionMode==="throw")throw new Error("selection unavailable");selected=range.value;}
   })};
   vm.runInNewContext(script,{document:doc,window,matchMedia:()=>({}),MutationObserver: class {observe() {}},
     navigator:{clipboard:{writeText(value){
@@ -71,5 +71,18 @@ test('a pending copy offers manual selection only for matching values',async()=>
   f.settle(true);
   await pending;
   assert.equal(android.manual.hidden,true);
+  assert.deepEqual(f.writes,[windows.value.textContent]);
+});
+
+for(const selectionMode of ['none','throw']) test('manual copy explains unavailable selection: '+selectionMode,async()=>{
+  const f=setup({selectionMode}), [windows]=f.entries;
+  const pending=windows.button.listeners.click();
+  f.timeout();
+  assert.doesNotThrow(()=>windows.manual.listeners.click());
+  assert.match(windows.status.textContent,/未能自动选中.*手动选取/);
+  assert.doesNotMatch(windows.status.textContent,/已选中/);
+  f.settle(false);
+  await pending;
+  assert.equal(f.focused,windows.value);
   assert.deepEqual(f.writes,[windows.value.textContent]);
 });

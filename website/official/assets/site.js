@@ -127,12 +127,16 @@ for(const entry of checksumCards){
     if(!confirmedChecksum(entry)){status.textContent='校验码未确认，请刷新页面后核对。';hideManual();return;}
     value.tabIndex=-1;value.focus({preventScroll:true});
     value.scrollIntoView({block:'nearest',inline:'nearest'});
-    const selection=window.getSelection();
-    if(selection){
-      const range=document.createRange();
-      range.selectNodeContents(value);selection.removeAllRanges();selection.addRange(range);
-      status.textContent='已选中该安装包的校验值，请手动复制。';
-    }
+    try{
+      const selection=window.getSelection();
+      if(selection){
+        const range=document.createRange();
+        range.selectNodeContents(value);selection.removeAllRanges();selection.addRange(range);
+        status.textContent='已选中该安装包的校验值，请手动复制。';
+        return;
+      }
+    }catch(_){/* Keep the visible checksum usable when browser selection is unavailable. */}
+    status.textContent='未能自动选中校验值，请在上方手动选取并复制。';
   });
   button.addEventListener('click',async()=>{
     if(checksumBusy||!card.open)return;
