@@ -34,6 +34,14 @@ test('readers can distinguish the API preview without leaving first-device help'
       await p.waitForURL(entry+'#login-service-unavailable');
       assert.ok(await p.locator('#login-service-unavailable').isVisible());
       await p.goto(entry+'#qfcore-guide');
+      const switchHelp=initial.getByRole('link',{name:'已换账号？先核对设备归属',exact:true});
+      assert.equal(await switchHelp.count(),1,'missing direct account-switch guidance');
+      await switchHelp.press('Enter');
+      await p.waitForURL(entry+'#account-switch-device-check');
+      const switchNote=p.locator('#account-switch-device-check');
+      assert.ok(await switchNote.isVisible());
+      assert.match(await switchNote.innerText(),/核对当前账号.*原账号.*不要重复绑定.*不代表.*撤销授权/);
+      await p.goto(entry+'#qfcore-guide');
       const opener=initial.getByRole('link',{name:'区分 API 预览说明与设备专属说明书',exact:true});
       assert.equal(await opener.count(),1,'first-device help needs a route to the API preview boundary');
       assert.ok((await opener.boundingBox()).height>=44);
