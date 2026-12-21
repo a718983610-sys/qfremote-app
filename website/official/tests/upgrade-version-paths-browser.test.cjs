@@ -64,6 +64,16 @@ test('update troubleshooting tells ordinary readers where to find their actual v
       await p.goBack();
       await p.waitForURL('**/download/#upgrade-platforms');
     }
+    await p.goto(origin+'/download/#before-uninstall-windows');
+    const uninstall=p.locator('#before-uninstall-windows');
+    const preparation=uninstall.locator('[data-uninstall-preparation]');
+    assert.equal(await preparation.count(),1,'Windows uninstall needs its own preflight explanation');
+    assert.match(await preparation.innerText(),/保存工作.*结束.*远控会话.*备份.*能导出的数据/);
+    assert.match(await preparation.innerText(),/本机卸载.*不等于.*注销账号.*撤销设备授权/);
+    const separate=uninstall.getByRole('link',{name:'卸载后还要撤销授权？',exact:true});
+    await separate.press('Enter');
+    await p.waitForURL('**/help/#stop-or-revoke');
+    assert.ok(await p.locator('#stop-or-revoke').isVisible());
     assert.deepEqual(unexpected,[]);
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
   });
