@@ -675,6 +675,11 @@ extension EnvironmentValues {
                             manualHelpAddress(networkGuide, copyTitle: "复制断网恢复排查地址",
                                               disclosureTitle: "手动查看断网恢复排查地址")
                         }
+                        Button { scrollToDirectoryTop() } label: {
+                            directoryActionLabel("回到设备列表开头")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityHint("只返回设备核对状态，不会刷新或开启查看。")
                     }
                     if !model.devices.isEmpty {
                         verifiedDeviceDirectory

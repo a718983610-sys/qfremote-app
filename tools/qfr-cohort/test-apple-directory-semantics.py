@@ -28,5 +28,12 @@ class AppleDirectorySemantics(unittest.TestCase):
         self.assertNotIn(".accessibilityElement(children: .combine)", section)
         self.assertIn('accessibilityLabel: "只读查看，\\(name)，\\(identifier)"', STATE)
 
+    def test_directory_help_has_a_local_return_without_refreshing(self):
+        help_block = NATIVE.split("let guide = model.directoryFeedback.directoryFailureGuideURL", 1)[1].split("if !model.devices.isEmpty", 1)[0]
+        self.assertIn('directoryActionLabel("回到设备列表开头")', help_block)
+        self.assertIn('Button { scrollToDirectoryTop() }', help_block)
+        self.assertIn('只返回设备核对状态，不会刷新或开启查看。', help_block)
+        self.assertNotRegex(help_block, r'model\.(refreshDevices|pick|stop)\(')
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
