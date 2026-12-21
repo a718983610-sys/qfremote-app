@@ -14,6 +14,27 @@ class OfficialDownloadGate(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             check(ROOT)
 
+    def test_cta_labels_and_platform_preview_destination_are_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            shutil.copytree(ROOT / "website/official", fixture / "website/official")
+            relative = Path("server/meshcentral/public/release.json")
+            (fixture / relative).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / relative, fixture / relative)
+            page = fixture / "website/official/download/index.html"
+            source = page.read_text()
+            for before, after in (
+                ("下载 Windows 版 2.4.4", "下载 Windows 版 3.0"),
+                ("下载 Android 版 2.4.4", "下载 Windows 版 2.4.4"),
+                ("preview-release-windows", "preview-release-android"),
+                ("查看网页版 3.0 预览（未发布）", "查看本平台 3.0 预览（未发布）"),
+            ):
+                with self.subTest(before=before):
+                    self.assertEqual(source.count(before), 1)
+                    page.write_text(source.replace(before, after))
+                    with self.assertRaisesRegex(ValueError, "download action or preview label"):
+                        check(fixture)
+
     def test_apple_card_keeps_blocking_unverified_package_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp)

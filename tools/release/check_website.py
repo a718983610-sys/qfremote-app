@@ -16,6 +16,7 @@ class Page(HTMLParser):
         self.images, self.links, self.text = [], [], []
         self.ids, self.cards = set(), {}
         self.card = None
+        self.actions, self.action = [], None
         self.h1 = 0
         self.feed(source)
         self.close()
@@ -34,18 +35,24 @@ class Page(HTMLParser):
             self.card = self.cards[attrs["id"]] = {"text": [], "links": [], "copy": []}
         elif tag == "a":
             self.links.append(attrs["href"])
+            self.action = (attrs["href"], [])
+            self.actions.append(self.action)
             if self.card is not None:
                 self.card["links"].append(attrs["href"])
         elif self.card is not None and "data-copy" in attrs:
             self.card["copy"].append(attrs["data-copy"])
 
     def handle_data(self, data):
+        if self.action is not None:
+            self.action[1].append(data)
         if data.strip():
             self.text.append(data.strip())
             if self.card is not None:
                 self.card["text"].append(data.strip())
 
     def handle_endtag(self, tag):
+        if tag == "a":
+            self.action = None
         if tag == "article":
             self.card = None
 
@@ -111,6 +118,19 @@ def check(root=ROOT):
     if (apple["copy"] or sorted(apple["links"]) != sorted(apple_help_links)
             or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
         raise ValueError("unverified Apple package metadata")
+    # Check the actual action text, not just metadata elsewhere in its card.
+    actions = [(url, " ".join("".join(label).split())) for url, label in pages["/download/"].actions]
+    expected = [(release["url"], f'下载 Windows 版 {release["version"]}'),
+                (release["android"]["url"], f'下载 Android 版 {release["android"]["version"]}')]
+    expected += [("/3.0/#preview-release-" + key, label) for key, label in (
+        ("windows", "查看 Windows 3.0 预览（未发布）"),
+        ("android", "查看 Android 3.0 预览（未发布）"),
+        ("apple", "查看 iPhone 与 iPad 3.0 预览（未发布）"),
+        ("web", "查看网页版 3.0 预览（未发布）"),
+    )]
+    if any(actions.count(pair) != 1 or sum(text == pair[1] for _, text in actions) != 1 for pair in expected):
+        raise ValueError("download action or preview label differs from the intended destination")
+
     expected_plans = [("1 天", "2"), ("7 天", "6"), ("30 天", "9.9"), ("永久", "18")]
     prices = pages["/pricing/"].text
     if [(prices[i-1], prices[i+1]) for i, word in enumerate(prices) if word == "¥"] != expected_plans:
