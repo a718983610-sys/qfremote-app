@@ -35,6 +35,24 @@ class OfficialDownloadGate(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "download action or preview label"):
                         check(fixture)
 
+    def test_public_help_cannot_publish_direct_email_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            shutil.copytree(ROOT / "website/official", fixture / "website/official")
+            relative = Path("server/meshcentral/public/release.json")
+            (fixture / relative).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / relative, fixture / relative)
+            help_page = fixture / "website/official/help/index.html"
+            original = help_page.read_text()
+            for href in ("mailto:fixture@example.invalid", "MAILTO&#58;fixture@example.invalid",
+                         "mail%74o:fixture@example.invalid"):
+                with self.subTest(href=href):
+                    help_page.write_text(original.replace(
+                        '</main>', f'<a href="{href}">示例联系</a></main>', 1))
+                    with self.assertRaisesRegex(ValueError, r"/help/: direct mail link is not allowed") as err:
+                        check(fixture)
+                    self.assertNotIn("example.invalid", str(err.exception))
+
     def test_apple_card_keeps_blocking_unverified_package_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp)

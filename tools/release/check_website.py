@@ -84,9 +84,12 @@ def check(root=ROOT):
                 raise ValueError(f"{route}: missing local image {raw}")
             seen.add(path)
         for raw in page.links:
+            # Suppress private destinations in the report as well as on the page.
+            if re.match(r"mailto\s*:", unquote(raw).lstrip(), re.IGNORECASE):
+                raise ValueError(f"{route}: direct mail link is not allowed")
             u = urlsplit(urljoin(route, raw))
             if u.scheme or u.netloc:
-                if raw not in allowed | policies and u.scheme != "mailto":
+                if raw not in allowed | policies:
                     links.append((route, raw))
             elif not raw or u.path not in pages or (u.fragment and unquote(u.fragment) not in pages[u.path].ids):
                 raise ValueError(f"{route}: broken internal link {raw}")
