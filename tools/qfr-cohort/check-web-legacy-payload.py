@@ -10,6 +10,8 @@ from zipfile import ZipFile
 # 2.4.4 paths. Keep this policy scoped to the candidate archive.
 RETIRED_ROUTE = rb"/(?:console-engine|meshcentral|control\.ashx|lock/devices|api/device/(?:resolve|presence))"
 RUNTIME_SUFFIXES = (".js", ".mjs", ".html", ".htm", ".xhtml", ".css", ".svg")
+MAX_MEMBER = 4 * 1024 * 1024
+MAX_RUNTIME = 16 * 1024 * 1024
 MARKERS = {
     "legacy control socket": re.compile(
         rb"new\s+WebSocket\([^;\r\n]*/control\.ashx\b", re.I
@@ -36,6 +38,10 @@ with ZipFile(sys.argv[1]) as archive:
         entry.filename.lower().endswith(".js") for entry in scope
     ):
         sys.exit("Cannot inspect Web runtime: expected Web HTML and JS members")
+    if sum(entry.file_size for entry in scope) > MAX_RUNTIME:
+        sys.exit("Cannot inspect Web runtime: total scan size limit exceeded")
+    if any(entry.file_size > MAX_MEMBER for entry in scope):
+        sys.exit("Cannot inspect Web runtime: runtime member exceeds scan size limit")
     hits = []
     for entry in scope:
         data = archive.read(entry)

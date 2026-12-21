@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 import warnings
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_DEFLATED
 
 CHECK = Path(__file__).with_name("check-web-legacy-payload.py")
 
@@ -74,6 +74,17 @@ class WebLegacyPayloadPolicy(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, accepted, (result.stdout, result.stderr))
                 if not accepted:
                     self.assertIn(name, result.stderr)
+
+    def test_clean_oversized_runtime_member_is_not_certified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "fixture.zip"
+            with ZipFile(archive, "w", compression=ZIP_DEFLATED) as out:
+                out.writestr("web/index.html", b"<!doctype html>")
+                out.writestr("web/app.js", b" " * (4 * 1024 * 1024 + 1))
+            result = subprocess.run([sys.executable, CHECK, archive], capture_output=True, text=True, timeout=8)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("runtime member exceeds scan size limit", result.stderr)
+            self.assertEqual(result.stdout, "")
 
     def test_duplicate_member_names_are_rejected_even_with_clean_contents(self):
         with tempfile.TemporaryDirectory() as tmp:
