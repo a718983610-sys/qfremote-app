@@ -82,7 +82,9 @@ test('keyboard recovery after disconnect remains in the directory only when it o
             assert.equal(await offlineURL.inputValue(),expectedURL);
             assert.deepEqual(await offlineURL.evaluate(el=>[document.activeElement===el,el.readOnly,
               el.value.slice(el.selectionStart,el.selectionEnd)]),[true,true,expectedURL]);
-            assert.equal(await offline.locator('a,button').count(),0,'offline help must not attempt to open a site or send anything');
+            assert.equal(await offline.locator('a,form').count(),0,'offline help must not attempt to open a site or send anything');
+            assert.equal(await offline.getByRole('button').count(),1,'only the local dismissal is expected');
+            assert.equal(await offline.getByRole('button',{name:'收起地址：手动查看断网排查地址',exact:true}).count(),1);
             if(process.env.QF_WEB_OFFLINE_SHOT)await p.screenshot({path:process.env.QF_WEB_OFFLINE_SHOT});
           }
         }

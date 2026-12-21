@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const origin='https://directory-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
@@ -56,6 +56,11 @@ test('Web reconnecting in the background leaves a keyboard-accessible manual ref
         await row.getByRole('button',{name:/查看实时画面/}).focus();
         await p.evaluate(()=>window.networkForReview(false));
         await p.getByText(/网络已断开，画面和旧目录已清除/).waitFor();
+        const connectivity=p.locator('#qfProductStatus');
+        assert.match(await connectivity.innerText(),/不代表设备已被删除或解绑.*不会自动恢复旧画面/s);
+        assert.equal(await row.count(),0);
+        assert.deepEqual(calls,[{}], 'disconnect should not open or retry a session');
+
         await p.waitForFunction(()=>document.activeElement===document.body);
         await p.evaluate(()=>{
           window.visibilityForReview('hidden');
@@ -63,6 +68,7 @@ test('Web reconnecting in the background leaves a keyboard-accessible manual ref
         });
         await p.getByText(/网络已恢复。回到此页/).waitFor();
         assert.match(await p.locator('#qfProductStatus').innerText(),/远程服务仍未核对/);
+        assert.match(await connectivity.innerText(),/远程服务仍未核对，不会自动连接/);
         assert.equal(await refresh.evaluate(el=>el===document.activeElement),false);
         if(scenario==='flap')await p.evaluate(()=>{
           window.networkForReview(false);

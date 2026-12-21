@@ -703,7 +703,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.disabled = waitingForNetwork;
     if (waitingForNetwork) {
       offlineAddress.hidden = false;
-      message('网络已断开，画面和旧目录已清除。前台恢复网络时可自动核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. The directory can be checked automatically when the page is visible; otherwise, return to refresh it manually.', handOffHelpFocus);
+      message('网络已断开，画面和旧目录已清除。这不代表设备已被删除或解绑，也不会自动恢复旧画面。前台网络恢复后只会重新核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. This does not mean devices were removed or unlinked, and the previous view will not resume automatically. If the page is visible when the network returns, only the directory is checked. Otherwise, return and refresh it manually.', handOffHelpFocus);
       return;
     }
     if (interruptedPage) {
