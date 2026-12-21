@@ -76,7 +76,7 @@ final class ProductNativeGatewayTests: XCTestCase {
 
     @MainActor func testLaterPageConnectionLossRequiresACompleteFreshDirectoryRetry() async throws {
         try await checkFreshDirectoryAfterNetworkFailure(.networkConnectionLost,
-            "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。")
+            "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。")
     }
 
     @MainActor private func checkFreshDirectoryAfterNetworkFailure(

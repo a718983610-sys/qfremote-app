@@ -13,6 +13,15 @@ class AppleDirectoryRetry(unittest.TestCase):
         self.assertTrue('核对设备超时，未显示设备列表。' in STATE)
         self.assertIn('guard self == .empty else { return nil }', STATE)
 
+    def test_hidden_directory_is_not_conflated_with_removal(self):
+        self.assertIn('这不代表设备已被删除或解绑。', STATE)
+        message = STATE.split('public var message: String', 1)[1].split('public var offersOfficialFailureHelp', 1)[0]
+        cases = dict(line.strip().split(': return ', 1) for line in message.splitlines() if ': return ' in line)
+        for state in ('.unavailable', '.timedOut', '.networkInterrupted'):
+            self.assertIn('+ Self.hiddenDirectoryNote', cases['case ' + state])
+        for state in ('.checking', '.empty', '.available(let count)', '.cancelled'):
+            self.assertNotIn('hiddenDirectoryNote', cases['case ' + state])
+
     def test_only_directory_failures_have_retry_specific_hint(self):
         self.assertTrue('public var retryAccessibilityHint: String?' in STATE)
         hint = STATE.split('public var retryAccessibilityHint: String?',1)[1].split('public var refreshTitle',1)[0]

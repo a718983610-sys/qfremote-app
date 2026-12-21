@@ -102,13 +102,15 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         }
     }
 
+    private static let hiddenDirectoryNote = " 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。"
+
     public var message: String {
         switch self {
         case .needsRefresh: return "先刷新已验证设备，再选一台查看。"
         case .checking: return "正在核对可查看设备…"
-        case .unavailable: return "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。"
-        case .timedOut: return "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。"
-        case .networkInterrupted: return "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。"
+        case .unavailable: return "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。" + Self.hiddenDirectoryNote
+        case .timedOut: return "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。" + Self.hiddenDirectoryNote
+        case .networkInterrupted: return "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。" + Self.hiddenDirectoryNote
         case .empty: return "没有已验证、可查看的电脑。"
         case .cancelled: return "已取消设备核对，可重新核对设备。"
         case .interrupted: return "设备核对已中断，请重新核对设备。"

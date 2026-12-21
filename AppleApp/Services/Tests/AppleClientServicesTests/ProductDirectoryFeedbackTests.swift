@@ -4,8 +4,8 @@ import AppleClientServices
 
 final class ProductDirectoryFeedbackTests: XCTestCase {
     func testDirectoryTimeoutAndFailureHaveADeviceRetry() {
-        XCTAssertEqual(ProductDirectoryFeedback.timedOut.message, "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。")
-        XCTAssertEqual(ProductDirectoryFeedback.unavailable.message, "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。")
+        XCTAssertEqual(ProductDirectoryFeedback.timedOut.message, "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。")
+        XCTAssertEqual(ProductDirectoryFeedback.unavailable.message, "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。")
         XCTAssertEqual(ProductDirectoryFeedback.timedOut.refreshTitle, "重新核对设备")
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.refreshTitle, "重新核对设备")
     }
@@ -40,7 +40,7 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         XCTAssertEqual(ProductDirectoryFeedback.afterDirectoryFailure(URLError(.timedOut)), .timedOut)
         for code: URLError.Code in [.notConnectedToInternet, .networkConnectionLost] {
             let state = ProductDirectoryFeedback.afterDirectoryFailure(URLError(code))
-            XCTAssertEqual(state.message, "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。")
+            XCTAssertEqual(state.message, "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。")
             XCTAssertEqual(state.refreshTitle, "重新核对设备")
             XCTAssertEqual(state.accessibilityAnnouncement, state.message)
         }
@@ -65,6 +65,9 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         let listed = ProductDirectoryFeedback.afterVerifiedDirectory(count: 33)
         XCTAssertEqual(listed.message, "已核对 33 台可查看的电脑。请选择一台。")
         XCTAssertEqual(listed.accessibilityAnnouncement, listed.message)
+        for state: ProductDirectoryFeedback in [.checking, .empty, .available(count: 1), .cancelled] {
+            XCTAssertFalse(state.message.contains("设备已被删除或解绑"))
+        }
         XCTAssertEqual(ProductDirectoryFeedback.checking.accessibilityAnnouncement, ProductDirectoryFeedback.checking.message)
         XCTAssertEqual(ProductDirectoryFeedback.timedOut.accessibilityAnnouncement, ProductDirectoryFeedback.timedOut.message)
         XCTAssertEqual(ProductDirectoryFeedback.empty.accessibilityAnnouncement, ProductDirectoryFeedback.empty.message)
