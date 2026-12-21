@@ -20,7 +20,7 @@ with ZipFile(sys.argv[1]) as z:
         sys.exit("Expected one iPhoneOS application")
     main = plists[0]
     app = main.rsplit("/", 1)[0]+"/"
-    normalized = set()
+    normalized = {}
     for entry in entries:
         name = entry.filename
         canonical = unicodedata.normalize("NFC", name.rstrip("/")).casefold()
@@ -31,13 +31,24 @@ with ZipFile(sys.argv[1]) as z:
                 not (name == "Payload/" or name.startswith(app)) or
                 mode not in {0, expected_mode}):
             sys.exit("Unexpected device IPA member outside the regular application payload")
-        normalized.add(canonical)
+        relative = name[len(app):].rstrip("/") if name.startswith(app) else ""
+        if relative and any(piece.casefold().endswith((".app", ".appex"))
+                            for piece in relative.split("/")):
+            sys.exit("Unexpected nested Apple application or extension")
+        normalized[canonical] = entry.is_dir()
+    for member in normalized:
+        parts = member.split("/")
+        if any(normalized.get("/".join(parts[:index])) is False for index in range(1, len(parts))):
+            sys.exit("Unexpected file used as an IPA directory")
     p = plistlib.loads(z.read(main))
+    if not isinstance(p, dict):
+        sys.exit("Invalid device application property list")
     exe = p.get("CFBundleExecutable")
     if not isinstance(exe, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]+", exe) or exe in {".", ".."} or p.get("QFRProductSessionContract") != "qfr.product-session.v1":
         sys.exit("Expected an explicitly assembled QFCore application")
     executable = main.rsplit("/", 1)[0]+"/"+exe
-    if executable not in names or "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
+    if (executable not in names or z.getinfo(executable).file_size == 0
+            or p.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]):
         sys.exit("Invalid Apple device app payload")
     hits = []
     for n in sorted(names):
