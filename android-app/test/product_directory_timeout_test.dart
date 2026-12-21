@@ -668,11 +668,12 @@ void main() {
         expect(fixture.logouts, 1);
         expect(fixture.logins, 1);
         final title = switch (outcome) {
-          'timeout' => '首次设备核对超时。请检查网络，再重新登录查看设备。',
-          'network' => '首次设备核对未能连接网络。请检查网络，再重新登录查看设备。',
+          'timeout' => '首次设备核对超时，未显示设备。请检查网络，再点“重新登录以查看设备”。',
+          'network' => '首次设备核对未能连接网络，未显示设备。请检查网络，再点“重新登录以查看设备”。',
           _ => '首次设备列表未能确认。未显示设备，请点“重新登录以查看设备”重试。',
         };
-        expect(find.text(title), findsOneWidget);
+        final notice = '$title 登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。';
+        expect(find.text(notice), findsOneWidget);
         expect(find.text('测试设备一'), findsNothing);
         expect(find.text('暂无可查看设备'), findsNothing);
         expect(fixture.opens, 0);
@@ -680,7 +681,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(fixture.logins, 2);
         expect(find.text('测试设备一'), findsOneWidget);
-        expect(find.text(title), findsNothing);
+        expect(find.text(notice), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );

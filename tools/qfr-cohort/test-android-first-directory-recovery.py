@@ -23,10 +23,14 @@ class FirstDirectoryRecovery(unittest.TestCase):
             self.assertIn('未显示设备', line)
             self.assertIn('重新登录以查看设备', line)
 
+    def test_only_a_first_directory_failure_clarifies_why_devices_are_hidden(self):
+        self.assertIn('登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。', UI)
+        self.assertIn("_status = checkingFirstDirectory ? '$failure $_unconfirmedDirectoryNote' : failure;", SIGN_IN)
+
     def test_keeps_directory_validation_before_display_and_safe_fresh_retry(self):
         self.assertLess(SIGN_IN.index('_checkPage(directory, query, receipt);'), SIGN_IN.index('_login = receipt;'))
         self.assertLess(SIGN_IN.index('_login = receipt;'), SIGN_IN.index('_devices ='))
-        self.assertLess(SIGN_IN.index('_retire(receipt);'), SIGN_IN.index('_status = switch'))
+        self.assertLess(SIGN_IN.index('_retire(receipt);'), SIGN_IN.index('final failure = switch'))
         self.assertIn('onPressed: _auth || !_front ? null : _signIn', UI)
         self.assertIn("if (login != null && _front && _binding.sameLiveLogin(login)) ...[", UI)
 

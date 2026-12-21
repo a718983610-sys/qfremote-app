@@ -95,6 +95,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   static const _firstDeviceGuideAddress = 'https://qfremote.top/help/#qfcore-guide';
   static const _firstFrameWaitNote = '画面尚未显示，可随时取消。';
   static const _directoryRetryLabel = '重试加载更多设备';
+  static const _unconfirmedDirectoryNote =
+      '登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。';
   static const _directoryTimeoutNotice =
       '加载更多设备超时。已保留当前列表，可点“$_directoryRetryLabel”。';
   static const _directoryInterruptedNotice =
@@ -216,7 +218,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       if (_currentAuth(epoch)) {
         _pendingLogin = null;
         _firstDirectoryUnconfirmed = checkingFirstDirectory;
-        _status = switch (error) {
+        final failure = switch (error) {
           TimeoutException() when checkingFirstDirectory =>
             '首次设备核对超时，未显示设备。请检查网络，再点“重新登录以查看设备”。',
           SocketException() when checkingFirstDirectory =>
@@ -225,6 +227,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             '首次设备列表未能确认。未显示设备，请点“重新登录以查看设备”重试。',
           _ => '登录未完成。请点“重新登录以查看设备”重试。',
         };
+        _status = checkingFirstDirectory ? '$failure $_unconfirmedDirectoryNote' : failure;
       }
     } finally {
       if (_currentAuth(epoch)) {
@@ -527,7 +530,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   }
 
   void _returnToSignInAfterDirectoryFailure(String message) {
-    _logout(notice: '$message 登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。');
+    _logout(notice: '$message $_unconfirmedDirectoryNote');
   }
 
   void _logout({String? notice}) {
