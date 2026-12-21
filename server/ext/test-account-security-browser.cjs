@@ -38,6 +38,22 @@ test('ordinary account security page in local Chromium',async t=>{
       await p.waitForFunction(()=>/执行完成/.test(document.querySelector('#del-state').textContent));
     });
   });
+  await t.test('3.0: pending receipt can be refreshed without offering another request',async()=>{
+    const pending={ok:true,pending:true,status:'pending',executeAfter:1_800_000_000_000};
+    await exercise(true,[pending,cleanup,{ok:true,pending:false,status:'executed'}],async(p,reads)=>{
+      await p.getByText(/冷静期截止/).waitFor();
+      const retry=p.getByRole('button',{name:'重新查询'});
+      assert.equal(await retry.count(),1);
+      assert.equal(await p.getByRole('button',{name:'提交注销申请'}).count(),0);
+      assert.equal(await p.getByRole('button',{name:'撤销注销申请'}).count(),0);
+      await retry.press('Enter');
+      await p.getByText(/已开始清理.*尚未完成/).waitFor();
+      await retry.press('Enter');
+      await p.getByText(/服务器已记录注销执行完成/).waitFor();
+      assert.equal(reads(),3);
+      assert.equal(await retry.count(),0);
+    });
+  });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
     await exercise(true,[{ok:true,pending:false}],async p=>{
       const labelToId=[

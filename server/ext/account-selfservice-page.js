@@ -115,7 +115,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
       // decides cancellation eligibility, not the clock on this device.
       return state('注销申请已提交，尚未确认处理完成。冷静期截止：' +
         deadline.toLocaleString() + (v3 ? '。冷静期内重新登录并通过核验可取消。' : '。能否撤销以服务器核验为准。'),
-        v3 ? undefined : 'cancel');
+        v3 ? 'retry' : 'cancel');
     }
     if (j.status === 'cancelled') return state('上一笔注销申请已撤销。', 'request');
     if (v3 && j.status === 'uncertain') return state('注销结果待核对，尚未确认完成。', 'retry');
