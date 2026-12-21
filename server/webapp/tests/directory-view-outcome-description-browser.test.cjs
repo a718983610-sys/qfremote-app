@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Web keyboard return names the outcome without starting another view',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [outcome,forcedColors] of [['cancel','none'],['unavailable','none'],['cancel','active']])await t.test(outcome+' '+forcedColors,async()=>{
+  for(const [outcome,forcedColors] of [['cancel','none'],['unavailable','none'],['expired','none'],['expired-focus-moved','none'],['cancel','active']])await t.test(outcome+' '+forcedColors,async()=>{
     const p=await browser.newPage({viewport:{width:320,height:480},colorScheme:'dark',forcedColors});
     p.setDefaultTimeout(3500);
     const calls=[];
@@ -30,7 +30,9 @@ test('Web keyboard return names the outcome without starting another view',async
       if(u.pathname.startsWith('/license/api/qfcore/')){
         calls.push(u.pathname);
         await held;
-        return route.fulfill({status:503,json:{ok:false,code:'UNAVAILABLE'}}).catch(()=>{});
+        return route.fulfill(outcome.startsWith('expired')
+          ? {status:401,headers:{'cache-control':'no-store'},json:{ok:false,code:'UNAUTHENTICATED'}}
+          : {status:503,json:{ok:false,code:'UNAVAILABLE'}}).catch(()=>{});
       }
       if(req.method()!=='GET')return route.abort();
       const file=path.resolve(root,'.'+u.pathname);
@@ -72,6 +74,29 @@ test('Web keyboard return names the outcome without starting another view',async
         return i.top>=n.bottom-.5 && document.documentElement.scrollWidth<=innerWidth;
       }),'name and ID should use separate wrapped lines without horizontal overflow');
       await p.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStop'));
+      if(outcome.startsWith('expired')){
+        const account=p.locator('#acctChip');
+        if(outcome==='expired-focus-moved')await account.focus();
+        release();
+        await status.getByText(/登录状态已失效/).waitFor();
+        assert.match(await status.innerText(),/没有显示画面.*「重新检查登录」.*不代表设备已被删除或解绑/s);
+        assert.equal(await view.count(),0);
+        assert.equal(await p.locator('#qfProductRefresh').isVisible(),false);
+        assert.equal(await waitNote.isVisible(),false);
+        assert.equal(await target.textContent(),'');
+        assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
+        const retry=p.getByRole('button',{name:'重新检查登录',exact:true});
+        assert.equal(await retry.isVisible(),true);
+        if(outcome==='expired-focus-moved'){
+          assert.equal(await account.evaluate(el=>el===document.activeElement),true);
+        }else{
+          assert.equal(await status.evaluate(el=>el===document.activeElement),true);
+          await p.keyboard.press('Tab');
+          assert.equal(await retry.evaluate(el=>el===document.activeElement),true);
+        }
+        assert.equal(calls.length,2,'do not automatically recheck or reopen the view');
+        return;
+      }
       if(outcome==='cancel')await cancel.press('Enter');else release();
       await status.getByText(outcome==='cancel'?/已取消查看/:/没有打开画面|未收到实时首帧/).waitFor();
       if(outcome==='cancel')assert.match(await status.innerText(),/不会撤销设备授权.*不会自动重新连接.*可手动选择设备/);

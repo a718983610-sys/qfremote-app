@@ -1043,7 +1043,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       return true;
     },pageKey,requestedProof).catch(()=> 'unavailable').then(result=>{
       if(active!==op)return;
-      if(result==='unauthenticated')expireDirectory('登录状态已失效。画面已关闭。','Sign-in expired. The view is closed.');
+      if(result==='unauthenticated')expireDirectory(
+        op.frame?'登录状态已失效。画面已关闭。请点「重新检查登录」。':'登录状态已失效。没有显示画面。请点「重新检查登录」。',
+        op.frame?'Sign-in expired. The view is closed. Select Check sign-in again.':'Sign-in expired. No screen was shown. Select Check sign-in again.');
       else if(result==='access-denied')closeView('当前账号不能查看这台设备。请刷新目录重新核对。','This account cannot view this device. Refresh the directory to check again.',{clearDirectory:true});
       else if(result==='service-unready')closeView('查看服务暂未就绪。没有打开画面，不会自动重试。请稍后手动重新选择该设备。','The viewing service is not ready. No view was opened and there is no automatic retry. Select the device again manually later.');
       else if(op.frame)closeView('画面已关闭。需要时可重新查看；不会切到旧引擎。','The view is closed. You can reopen it; no legacy fallback.');
