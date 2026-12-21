@@ -2465,7 +2465,7 @@ Views.register = function (root) {
   const err = $('#rg-err', root);
   const userField = $('#rg-user', root), passField = $('#rg-pass', root);
   const confirmField = $('#rg-pass2', root), agreeField = $('#rg-agree', root);
-  let submitting = false, departed = false, invalidField = null, uncertainName = null;
+  let submitting = false, departed = false, invalidField = null, uncertainName = null, pendingName = null;
   const clearLocalError = () => {
     if (!invalidField) return;
     invalidField.removeAttribute('aria-invalid');
@@ -2486,7 +2486,10 @@ Views.register = function (root) {
     ev.preventDefault();
     if (!live()) return;
     departed = true;
-    if (submitting) loginWithNotice({ notice: '注册请求已提交，结果尚未确认。请先尝试登录，不要重复注册。' });
+    if (submitting) loginWithNotice({
+      notice: '注册请求已提交，结果尚未确认。请用刚才填写的账号尝试登录，不要重复注册。',
+      registrationLoginName: pendingName
+    });
     else if (uncertainName) loginWithNotice({
       notice: '注册结果未确认。请用刚才填写的账号尝试登录，不要重复注册。',
       registrationLoginName: uncertainName
@@ -2526,6 +2529,7 @@ Views.register = function (root) {
       if (status) status.textContent = pending ? '正在提交当前资料，仍可返回登录。' : '';
     };
     const submittedWithFocus = document.activeElement === btn;
+    pendingName = u;
     setPending(true);
     let r;
     try { r = await api('/api/register', { method: 'POST', json: { username: u, password: p1, password2: p1 } }); }

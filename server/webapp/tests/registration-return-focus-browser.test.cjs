@@ -15,6 +15,10 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
     const p=await browser.newPage({viewport:{width:320,height:710}});
     p.setDefaultTimeout(2400);
     let release,posts=0;
+    if (mode==='leave-pending') await p.addInitScript(()=>{
+      localStorage.setItem('qf-console-login-prefs',JSON.stringify({rem:false,saveCred:true}));
+      localStorage.setItem('qf-console-cred',JSON.stringify({u:'Previous200'}));
+    });
     const writes=[],errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     await p.route('**/*',async r=>{
@@ -83,7 +87,13 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
       await p.waitForFunction(()=>document.getElementById('rg-btn').disabled);
       const back=p.getByRole('link',{name:'返回登录',exact:true});
       if(mode==='focus-stays')await back.focus();
-      if(mode==='leave-pending')await back.press('Enter');
+      if(mode==='leave-pending'){
+        await back.press('Enter');
+        const active=p.locator('#li-user');
+        assert.equal(await active.inputValue(),'Example100','use the submitted account, not the remembered account');
+        assert.equal(await p.locator('#li-pass').inputValue(),'');
+        assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('qf-console-cred'))),{u:'Previous200'});
+      }
       for(let i=0;i<22&&!release;i++)await new Promise(resolve=>setTimeout(resolve,15));
       assert.ok(release);
       release(); release=null;
@@ -118,7 +128,7 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
         await p.getByText(/注册请求已提交，结果尚未确认/).waitFor();
         const active=p.locator('#li-user');
         assert.equal(await active.evaluate(el=>document.activeElement===el),true);
-        assert.equal(await active.inputValue(),'');
+        assert.equal(await active.inputValue(),'Example100');
         assert.equal(await p.locator('#li-pass').inputValue(),'');
       }else{
         await p.locator('#rg-err').filter({hasText:'注册请求太频繁'}).waitFor();
