@@ -52,6 +52,7 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       const panel=p.locator('#qfFeedbackStatus');
       await panel.waitFor();
       assert.match(await panel.innerText(),/本页不会提交问题|本页不会发送反馈/);
+      assert.match(await panel.innerText(),/公开论坛不能代替私密反馈；不要发账号、订单凭证或完整密钥。/);
       assert.equal(await panel.locator('form,textarea,a[href^="mailto:"]').count(),0);
       assert.match(await panel.innerText(),/无法确认截图已脱敏时，改用文字描述，不附图。/);
       assert.match(await panel.innerText(),/只记版本、时间和复现步骤.*遮住账号、设备编号和远程画面.*另存处理后的副本.*重新打开.*不要发送原图/s);

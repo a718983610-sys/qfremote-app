@@ -41,6 +41,7 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     assert.ok(await guide.isVisible());
     assert.ok(await feedback.isVisible());
     assert.match(await p.locator('#auth-feedback-note').innerText(),/截图非必需.*另存处理后的副本.*重新打开.*不要发送原图/s);
+    assert.match(await p.locator('#auth-feedback-note').innerText(),/公开论坛不能代替私密反馈；不要发账号、订单凭证或完整密钥。/);
     assert.match(await p.locator('#auth-feedback-note').innerText(),/无法确认截图已脱敏时，改用文字描述，不附图。/);
     const checklist=p.getByRole('link',{name:'查看反馈资料与脱敏清单',exact:true});
     assert.equal(await checklist.count(),1,'guest login must expose the checklist directly');
@@ -66,6 +67,9 @@ test('ordinary sign-in help stays operable on a narrow screen with doubled text'
     assert.ok(shape.height>=44);
     assert.equal(shape.overlaps,false);
     await guide.focus();
+    await p.keyboard.press('Tab');
+    const apiPreview=p.getByText('在本页阅读 API 通用预览',{exact:true});
+    assert.ok(await apiPreview.evaluate(el=>el===document.activeElement));
     await p.keyboard.press('Tab');
     assert.ok(await help.evaluate(el=>el===document.activeElement));
     assert.match(await feedback.getAttribute('aria-describedby'),/auth-feedback-note/);
