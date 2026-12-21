@@ -76,6 +76,14 @@ test('verified empty directory reaches real local official help without offering
       assert.match(await android.innerText(),/只是查看说明，不必退出/);
       assert.equal(await android.locator('a,button,form,input').count(),0);
 
+      const outcomes=guide.locator('#qfcore-guide-recheck-outcomes');
+      assert.equal(await outcomes.count(),1,'the next step depends on whether the directory was checked');
+      const items=outcomes.locator('dd');
+      assert.equal(await items.count(),3);
+      assert.match(await items.nth(0).innerText(),/核对成功.*仍为空.*电脑端.*不要重复登记/s);
+      assert.match(await items.nth(1).innerText(),/未核对.*不等于.*没有设备.*设备目录排查/s);
+      assert.match(await items.nth(2).innerText(),/相似.*设备编号.*不要只凭名称/);
+      assert.equal(await outcomes.locator('form,button,input,a[href^="http"]').count(),0);
       assert.equal(await guide.locator('form,button').count(),0);
       assert.ok(await popup.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       if(width===390&&process.env.QF_FIRST_GUIDE_SHOT)await guide.screenshot({path:process.env.QF_FIRST_GUIDE_SHOT});
