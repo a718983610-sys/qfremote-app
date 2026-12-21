@@ -57,9 +57,17 @@ def check(raw, pin, sha, *, installer_sha256=None):
     if not raw:
         # Keep the existing offline source-check negative control exact.
         raise ValueError('no matching independently pinned acceptance record')
-    if not isinstance(raw, str) or len(raw) > 8192:
-        raise ValueError('expected compact Windows acceptance JSON (max 8192 characters)')
-    if _digest(pin, 'QFR_WINDOWS_ACCEPTANCE_PIN') != hashlib.sha256(raw.encode('utf-8')).hexdigest():
+    if not isinstance(raw, str):
+        raise ValueError('expected compact Windows acceptance JSON')
+    if len(raw) > 8192:
+        raise ValueError('expected compact Windows acceptance JSON (max 8192 UTF-8 bytes)')
+    try:
+        wire = raw.encode('utf-8')
+    except UnicodeEncodeError as exc:
+        raise ValueError('Windows acceptance JSON must be valid UTF-8') from exc
+    if len(wire) > 8192:
+        raise ValueError('expected compact Windows acceptance JSON (max 8192 UTF-8 bytes)')
+    if _digest(pin, 'QFR_WINDOWS_ACCEPTANCE_PIN') != hashlib.sha256(wire).hexdigest():
         raise ValueError('acceptance JSON does not match independent record pin')
     try:
         doc = json.loads(raw, object_pairs_hook=_object)

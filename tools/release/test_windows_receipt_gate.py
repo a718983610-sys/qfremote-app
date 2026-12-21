@@ -68,6 +68,19 @@ class SyntheticEvidence(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, key):
                 validate(doc)
 
+    def test_wire_limit_counts_utf8_bytes_before_processing_evidence(self):
+        raw = json.dumps({**fixture(), "note": "测" * 3000}, ensure_ascii=False)
+        self.assertLess(len(raw), 8192)
+        self.assertGreater(len(raw.encode("utf-8")), 8192)
+        with self.assertRaisesRegex(ValueError, "8192 UTF-8 bytes"):
+            gate.check(raw, digest(raw), SHA, installer_sha256=INSTALLER)
+
+    @unittest.skipUnless(os.name == "posix", "surrogateescape environment test uses POSIX")
+    def test_invalid_utf8_has_a_clean_evidence_error(self):
+        with self.assertRaisesRegex(ValueError, "Windows acceptance JSON must be valid UTF-8") as err:
+            gate.check("invalid:" + chr(0xdcff), "a" * 64, SHA, installer_sha256=INSTALLER)
+        self.assertNotIsInstance(err.exception, UnicodeError)
+
     def test_each_case_must_pass_and_supply_a_receipt(self):
         for case in RECEIPTS:
             doc = fixture()
