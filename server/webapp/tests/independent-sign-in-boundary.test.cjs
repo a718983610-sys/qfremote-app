@@ -11,7 +11,11 @@ const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.
 test('ordinary signed-out visitor in the independent package cannot land on the old credential form',async t=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
- for (const [width,status,hash] of [[390,401,'devices'],[1280,503,'register'],[390,200,'devices'],[390,0,'devices'],[390,-1,'devices']])await t.test(width+' / '+status,async()=>{
+ for (const [width,status,hash,action] of [
+  [390,401,'devices'],[1280,503,'register'],[390,200,'devices'],
+  [390,0,'devices','button'],[390,0,'devices','escape-check'],[1280,0,'devices','escape-stop'],
+  [390,-1,'devices','timeout']
+ ])await t.test(width+' / '+(action||status),async()=>{
   const page=await browser.newPage({viewport:{width,height:780}});
   const methods=[],faults=[],statusChecks=[];
   let release, firstReply;
@@ -78,9 +82,20 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
    if(status<=0){
     await page.waitForFunction(() => document.querySelector('#qf-recheck-sign-in')?.getAttribute('aria-disabled') === 'true');
     const cancel=page.getByRole('button',{name:'停止等待登录核验',exact:true});
-    await cancel.focus({timeout:1200});
-    if(status===0)await page.keyboard.press('Enter');
-    else await page.clock.fastForward(5100);
+    if(action==='escape-check'){
+      const summary=page.locator('#auth-public-addresses summary');
+      await summary.press('Enter');
+      const address=page.getByRole('textbox',{name:'官网登录服务排查地址',exact:true});
+      await address.press('Escape');
+      assert.ok(await cancel.isVisible(),'Escape outside the controls must not stop the check');
+      assert.ok(await address.evaluate(el=>document.activeElement===el));
+      await check.press('Escape');
+    }else{
+      await cancel.focus({timeout:1200});
+      if(action==='button')await page.keyboard.press('Enter');
+      else if(action==='escape-stop')await page.keyboard.press('Escape');
+      else await page.clock.fastForward(5100);
+    }
     await message.filter({hasText:status===0?'已停止等待登录核验':'核验现有会话超时'}).waitFor({timeout:1200});
     assert.ok(await cancel.isHidden());
     assert.ok(await check.evaluate(el=>document.activeElement===el));

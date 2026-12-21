@@ -1818,7 +1818,7 @@ function showAuth(kind, extra) {
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${QF_INDEPENDENT_SIGNIN_UNWIRED ? '此独立候选未接入登录服务，不会收集账号或密码。可查看帮助，或重新检查是否已有会话。' : extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
-      ${QF_INDEPENDENT_SIGNIN_UNWIRED ? '<button type="button" class="btn block ghost task-action--outline" id="qf-stop-sign-in-check" hidden>停止等待登录核验</button>' : ''}
+      ${QF_INDEPENDENT_SIGNIN_UNWIRED ? '<button type="button" class="btn block ghost task-action--outline" id="qf-stop-sign-in-check" aria-keyshortcuts="Escape" hidden>停止等待登录核验</button>' : ''}
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误，不用重新注册或重置密码。说明页不收集账号或密码。</p>
       ${authFeedbackChecklistLink()}
@@ -1853,9 +1853,20 @@ function showAuth(kind, extra) {
       attempt.controller.abort();
       finishStatus(attempt, message);
     };
-    if (stopCheck) stopCheck.onclick = () => abandonStatus(
-      '已停止等待登录核验。没有提交账号或密码，可手动重新检查。'
-    );
+    if (stopCheck) {
+      const stopWaiting = () => abandonStatus(
+        '已停止等待登录核验。没有提交账号或密码，可手动重新检查。'
+      );
+      stopCheck.onclick = stopWaiting;
+      const stopOnEscape = event => {
+        if (event.key !== 'Escape' || event.isComposing || !pendingStatus) return;
+        event.preventDefault();
+        stopWaiting();
+      };
+      // Keep Escape local to the check controls, never intercept it in help fields.
+      retry.addEventListener('keydown', stopOnEscape);
+      stopCheck.addEventListener('keydown', stopOnEscape);
+    }
     retry.onclick = async event => {
       if (QF_INDEPENDENT_SIGNIN_UNWIRED) {
         if (pendingStatus) return;
@@ -1865,7 +1876,7 @@ function showAuth(kind, extra) {
         pendingStatus = attempt;
         retry.setAttribute('aria-disabled', 'true');
         stopCheck.hidden = false;
-        status.textContent = '正在核验现有会话，不会提交账号或密码。';
+        status.textContent = '正在核验现有会话，不会提交账号或密码。焦点在核验按钮上时，可以按 Esc 停止等待。';
         attempt.timer = setTimeout(() => abandonStatus(
           '核验现有会话超时。请检查网络后手动重新检查，不需要输入账号或密码。'
         ), 5000);
