@@ -425,6 +425,8 @@ test('official help search and shortcuts',async t=>{
       await p.waitForFunction(()=>document.activeElement.id==='android-install-answer');
       assert.equal(await search.inputValue(),'');
       await p.keyboard.press('Tab');
+      assert.equal(await p.getByRole('link',{name:'查看 Android 卸载或重装前须知',exact:true}).evaluate(el=>el===document.activeElement),true);
+      await p.keyboard.press('Tab');
       assert.equal(await p.getByRole('link',{name:'返回 Android 安装指引'}).evaluate(el=>el===document.activeElement),true);
       await p.keyboard.press('Tab');
       const recovery=p.locator('#mobile').getByRole('link',{name:'安装包下载中断或校验不符',exact:true});

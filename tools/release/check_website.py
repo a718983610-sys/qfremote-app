@@ -8,6 +8,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 ROUTES = ("/", "/download/", "/features/", "/help/", "/pricing/", "/changelog/", "/3.0/")
 APP = "https://app.qfremote.top"
+PUBLIC_SEARCH = {("/help/", "faq-search"), ("/changelog/", "release-query")}
 
 
 class Page(HTMLParser):
@@ -17,12 +18,20 @@ class Page(HTMLParser):
         self.ids, self.cards = set(), {}
         self.card = None
         self.actions, self.action = [], None
+        self.collection = []
         self.h1 = 0
         self.feed(source)
         self.close()
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag in {"form", "textarea", "select"} or (
+                tag == "button" and attrs.get("type", "").lower() == "submit"):
+            self.collection.append(None)
+        elif tag == "input":
+            search_id = attrs.get("id") if (
+                attrs.get("type", "").lower() == "search" and "form" not in attrs) else None
+            self.collection.append(search_id)
         if "id" in attrs:
             if attrs["id"] in self.ids:
                 raise ValueError(f"duplicate anchor: {attrs['id']}")
@@ -70,6 +79,8 @@ def check(root=ROOT):
     policies = {APP + "/terms", APP + "/privacy"}
     seen, links = set(), []
     for route, page in pages.items():
+        if any((route, field) not in PUBLIC_SEARCH for field in page.collection):
+            raise ValueError(f"{route}: feedback collection is not open")
         for fragment in page.text:
             if re.search(r"3\.0\s*(?:已正式发布|现已发布|正式发布(?![前后时]))", fragment):
                 raise ValueError(f"{route}: unverified release announcement")
@@ -143,6 +154,7 @@ def check(root=ROOT):
         "/download/": ("正式版发布记录v2.4.4", "苹果端尚未开放下载，发布时间待确认", "免费签名有效期约 7 天", "检查新的到期日"),
         "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "官网 17 个图位目前仅显示文字，0 张正式实拍通过验收"),
         "/changelog/": ("3.0 尚未正式发布", "最新发布记录v2.4.4"),
+        "/help/": ("官网反馈表单暂未开放。", "当前没有提交或查询入口"),
         "/pricing/": ("普通四档价格不变：1 天 ¥2、7 天 ¥6、30 天 ¥9.9、永久 ¥18",
                       "1 天 ¥2／7 天 ¥6／30 天 ¥18", "不公开出售永久 Pro", "3.0 Pro 未开放购买",
                       "普通会员按账号绑定 2 台电脑和合计 2 台移动设备", "每个账号 2 台电脑，移动设备合计 2 台",

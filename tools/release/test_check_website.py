@@ -53,6 +53,25 @@ class OfficialDownloadGate(unittest.TestCase):
                         check(fixture)
                     self.assertNotIn("example.invalid", str(err.exception))
 
+    def test_public_site_does_not_collect_feedback_while_unverified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            shutil.copytree(ROOT / "website/official", fixture / "website/official")
+            relative = Path("server/meshcentral/public/release.json")
+            (fixture / relative).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / relative, fixture / relative)
+            page = fixture / "website/official/help/index.html"
+            original = page.read_text()
+            for tag in ('<form action="/feedback"></form>', '<textarea></textarea>',
+                        '<input type="email">', '<button type="submit">提交</button>'):
+                with self.subTest(tag=tag):
+                    page.write_text(original.replace('</main>', tag + '</main>', 1))
+                    with self.assertRaisesRegex(ValueError, "feedback collection is not open"):
+                        check(fixture)
+            page.write_text(original.replace("官网反馈表单暂未开放。", "官网反馈表单现已开放。", 1))
+            with self.assertRaisesRegex(ValueError, "missing disclosure"):
+                check(fixture)
+
     def test_apple_card_keeps_blocking_unverified_package_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp)
