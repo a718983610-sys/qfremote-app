@@ -26,6 +26,10 @@ class MobileViewReturn(unittest.TestCase):
         self.assertEqual(branch.count('不会自动重新连接'), 2)
         revoked = branch.split('else if case .revoked = reason', 1)[1].split('else if case .explicit', 1)[0]
         self.assertIn('请重新核对设备', revoked)
+        self.assertIn('不代表设备已删除或解绑', revoked)
+        self.assertIn('directoryFeedback.refreshTitle', revoked)
+        self.assertIn('不会自动打开旧画面', revoked)
+        self.assertIn('directoryRefreshButton(title: model.directoryFeedback.refreshTitle)', APPLE)
         self.assertNotIn('不会撤销设备授权', revoked)
 
     def test_apple_announces_only_a_foreground_view_failure(self):

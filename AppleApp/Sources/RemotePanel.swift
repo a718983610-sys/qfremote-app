@@ -289,7 +289,7 @@ extension EnvironmentValues {
         } else if case .explicit = reason, wasWaitingForView {
             message = "已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。"
         } else if case .revoked = reason {
-            message = "原设备授权已失效。已清除画面和设备列表，请重新核对设备。"
+            message = "原设备授权已失效。已清除此处的画面和列表，不代表设备已删除或解绑。请重新核对设备：点“\(directoryFeedback.refreshTitle)”，不会自动打开旧画面。"
         } else if case .explicit = reason {
             message = "查看已停止。此操作不会撤销设备授权，也不会自动重新连接。"
         } else {
