@@ -144,6 +144,13 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         return URL(string: "https://qfremote.top/help/#directory-recovery")
     }
 
+    /// An intentional pause is not a service failure, but the same local
+    /// recovery instructions remain useful before a manual recheck.
+    public var directoryStoppedGuideURL: URL? {
+        guard self == .cancelled || self == .interrupted else { return nil }
+        return URL(string: "https://qfremote.top/help/#directory-recovery")
+    }
+
     public var firstDeviceGuideURL: URL? {
         guard self == .empty else { return nil }
         return URL(string: "https://qfremote.top/help/#qfcore-guide")
@@ -161,7 +168,8 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         case .timedOut: return "上次核对超时，请检查网络后重试。"
         case .networkInterrupted: return "网络连接中断或不可用。恢复后点“重新核对设备”，只核对列表，不会开启查看。"
         case .cancelled: return "已取消。只重新核对列表，不会开启远程查看。"
-        case .needsRefresh, .checking, .empty, .available, .interrupted: return nil
+        case .interrupted: return "上次核对已中断。只重新核对列表，不会开启远程查看。"
+        case .needsRefresh, .checking, .empty, .available: return nil
         }
     }
 

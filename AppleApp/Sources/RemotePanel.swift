@@ -657,7 +657,8 @@ extension EnvironmentValues {
                             }
                     }
                     if scene == .active,
-                       let guide = model.directoryFeedback.directoryFailureGuideURL {
+                       let guide = model.directoryFeedback.directoryFailureGuideURL
+                       ?? model.directoryFeedback.directoryStoppedGuideURL {
                         Link(destination: guide) {
                             directoryActionLabel("查看设备目录排查说明")
                         }

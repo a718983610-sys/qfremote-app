@@ -36,7 +36,8 @@ class PublicDirectoryRecovery(unittest.TestCase):
     def test_android_only_shows_native_guide_for_a_directory_problem(self):
         self.assertIn('_firstDirectoryUnconfirmed = checkingFirstDirectory;', DART)
         self.assertIn('_auth = true;\n    _firstDirectoryUnconfirmed = false;', DART)
-        self.assertIn('_status = notice;\n    _firstDirectoryUnconfirmed = false;', DART)
+        self.assertIn('bool firstDirectoryUnconfirmed = false', DART)
+        self.assertIn('_status = notice;\n    _firstDirectoryUnconfirmed = firstDirectoryUnconfirmed;', DART)
         self.assertRegex(DART, r'if \(_front && !_auth && _firstDirectoryUnconfirmed\)\s+const ProductDirectoryHelp\(')
         self.assertRegex(DART, r'_directoryNotice == _directoryTimeoutNotice \|\|\s*_directoryNotice == _directoryInterruptedNotice\)\)\s+const ProductDirectoryHelp\(')
 
@@ -50,6 +51,16 @@ class PublicDirectoryRecovery(unittest.TestCase):
         self.assertIn('manualHelpAddress(guide, copyTitle: "复制设备目录排查地址"', branch[:1000])
         self.assertNotIn('AccountWebDestination.feedback', branch[:branch.index('if !model.devices.isEmpty')])
         self.assertIn('id="directory-recovery"', (ROOT/'website/official/help/index.html').read_text())
+
+    def test_apple_stopped_directory_has_local_recovery_without_a_failure_claim(self):
+        match = re.search(r'public var directoryStoppedGuideURL: URL\? \{(.*?)\n    \}', FEEDBACK, re.S)
+        self.assertIsNotNone(match)
+        self.assertIn('guard self == .cancelled || self == .interrupted else { return nil }', match[1])
+        self.assertIn('https://qfremote.top/help/#directory-recovery', match[1])
+        self.assertRegex(SWIFT, r'model\.directoryFeedback\.directoryFailureGuideURL\s*\?\? model\.directoryFeedback\.directoryStoppedGuideURL')
+        hint = FEEDBACK.split('public var retryAccessibilityHint: String?', 1)[1].split('public var refreshTitle:', 1)[0]
+        self.assertRegex(hint, r'case \.interrupted: return "[^"]*不会开启远程查看。')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

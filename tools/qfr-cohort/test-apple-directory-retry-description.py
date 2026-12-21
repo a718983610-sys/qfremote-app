@@ -36,9 +36,9 @@ class AppleDirectoryRetry(unittest.TestCase):
     def test_only_directory_recovery_states_have_retry_specific_hint(self):
         self.assertTrue('public var retryAccessibilityHint: String?' in STATE)
         hint = STATE.split('public var retryAccessibilityHint: String?',1)[1].split('public var refreshTitle',1)[0]
-        for state in ['.unavailable', '.timedOut', '.networkInterrupted', '.cancelled']:
+        for state in ['.unavailable', '.timedOut', '.networkInterrupted', '.cancelled', '.interrupted']:
             self.assertIn('case '+state+':', hint)
-        self.assertIn('case .needsRefresh, .checking, .empty, .available, .interrupted: return nil', hint)
+        self.assertIn('case .needsRefresh, .checking, .empty, .available: return nil', hint)
         network_hint = next(line for line in hint.splitlines() if 'case .networkInterrupted:' in line)
         self.assertIn('只核对列表，不会开启查看', network_hint)
         self.assertIn('directoryRefreshButton(title: model.directoryFeedback.refreshTitle)\n                        .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))', PANEL)

@@ -174,6 +174,22 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         }
     }
 
+    func testStoppedDirectoryCanReadRecoveryHelpWithoutBeingAFailure() {
+        for state: ProductDirectoryFeedback in [.cancelled, .interrupted] {
+            XCTAssertFalse(state.offersOfficialFailureHelp)
+            XCTAssertNil(state.directoryFailureGuideURL)
+            XCTAssertEqual(state.directoryStoppedGuideURL?.absoluteString,
+                           "https://qfremote.top/help/#directory-recovery")
+            XCTAssertNil(state.emptyNextStep)
+            XCTAssertTrue(state.retryAccessibilityHint?.contains("不会开启远程查看") == true)
+        }
+        for state: ProductDirectoryFeedback in [
+            .needsRefresh, .checking, .empty, .available(count: 1), .unavailable, .timedOut, .networkInterrupted
+        ] {
+            XCTAssertNil(state.directoryStoppedGuideURL)
+        }
+    }
+
     func testCheckingEmptyAndReadyAreNotFrameRecovery() {
         let states: [ProductDirectoryFeedback] = [.needsRefresh, .checking, .empty, .available(count: 1)]
         XCTAssertEqual(states.map(\.message), [
