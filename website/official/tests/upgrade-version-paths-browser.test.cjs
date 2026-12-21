@@ -42,6 +42,14 @@ test('update troubleshooting tells ordinary readers where to find their actual v
       assert.equal(await local.count(),1);
       assert.match(await local.innerText(),rule);
       assert.equal(await local.locator('a,input,button').count(),0);
+      const recovery=card.locator('[data-upgrade-failure-outcome]');
+      if(['windows','android'].includes(platform)){
+        assert.equal(await recovery.count(),1,'failed updates should distinguish known-good old installs from unconfirmed rollback');
+        assert.match(await recovery.innerText(),/旧版还能启动.*核对本机版本.*本机仍能启动.*不等于回滚已经验通/s);
+        assert.match(await recovery.innerText(),/旧版也打不开.*保留.*错误提示.*不要.*卸载或清除应用数据/s);
+        assert.equal(await recovery.locator('a,button,input').count(),0);
+      }else assert.equal(await recovery.count(),0);
+
       assert.doesNotMatch(await local.innerText(),/\b2\.4\.4\b/,'published version is not local evidence');
       assert.ok(await local.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
       if(platform==='android'&&width===320&&scripts&&process.env.QFR_UPDATE_VERSION_SHOT)
