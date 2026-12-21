@@ -126,7 +126,7 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
         case .networkInterrupted: return "核对设备时网络不可用或连接已中断。请检查网络后，手动重新核对。" + Self.hiddenDirectoryNote
         case .empty: return "没有已验证、可查看的电脑。"
         case .cancelled: return "已取消设备核对，可重新核对设备。"
-        case .interrupted: return "设备核对已中断，请重新核对设备。"
+        case .interrupted: return "设备核对已中断。请点“\(refreshTitle)”手动重试；不会自动连接。" + Self.hiddenDirectoryNote
         case .available(let count): return "已核对 \(count) 台可查看的电脑。请选择一台。"
         }
     }

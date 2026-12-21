@@ -165,10 +165,13 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
     func testInterruptedCheckStopsProgressWithoutReplacingOtherStates() {
         let state = ProductDirectoryFeedback.checking.endingCheck(.interrupted)
         XCTAssertEqual(state, .interrupted)
-        XCTAssertEqual(state.accessibilityAnnouncement, "设备核对已中断，请重新核对设备。")
+        XCTAssertEqual(state.accessibilityAnnouncement, state.message)
+        XCTAssertTrue(state.message.contains("请点“\(state.refreshTitle)”"))
+        XCTAssertTrue(state.message.contains("不会自动连接"))
+        XCTAssertTrue(state.message.contains("不代表设备已被删除或解绑"))
         XCTAssertEqual(state.refreshTitle, "重新核对设备")
         XCTAssertNil(state.emptyNextStep)
-        for previous: ProductDirectoryFeedback in [.needsRefresh, .empty, .available(count: 3), .timedOut, .cancelled] {
+        for previous: ProductDirectoryFeedback in [.needsRefresh, .empty, .available(count: 3), .timedOut, .cancelled, .interrupted] {
             XCTAssertEqual(previous.endingCheck(.interrupted), previous)
             XCTAssertEqual(previous.endingCheck(.cancelled), previous)
         }

@@ -17,10 +17,18 @@ class AppleDirectoryRetry(unittest.TestCase):
         self.assertIn('这不代表设备已被删除或解绑。', STATE)
         message = STATE.split('public var message: String', 1)[1].split('public var offersOfficialFailureHelp', 1)[0]
         cases = dict(line.strip().split(': return ', 1) for line in message.splitlines() if ': return ' in line)
-        for state in ('.unavailable', '.timedOut', '.networkInterrupted'):
+        for state in ('.unavailable', '.timedOut', '.networkInterrupted', '.interrupted'):
             self.assertIn('+ Self.hiddenDirectoryNote', cases['case ' + state])
         for state in ('.checking', '.empty', '.available(let count)', '.cancelled'):
             self.assertNotIn('hiddenDirectoryNote', cases['case ' + state])
+
+    def test_interrupted_directory_names_manual_action_without_promising_reconnect(self):
+        msg = STATE.split('public var message: String', 1)[1].split('public var offersOfficialFailureHelp', 1)[0]
+        line = next(line for line in msg.splitlines() if 'case .interrupted:' in line)
+        self.assertIn('设备核对已中断', line)
+        self.assertIn('请点“', line)
+        self.assertIn('refreshTitle', line)
+        self.assertIn('不会自动连接', line)
 
     def test_explicit_voiceover_cancel_returns_to_the_directory_only_action(self):
         checking = PANEL.split('if model.directoryFeedback == .checking {', 1)[1].split('} else if model.busy', 1)[0]
