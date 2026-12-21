@@ -967,13 +967,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     showOutageHelp(firstPageUnconfirmed);
     setBusy(false);
     const focused = document.activeElement;
+    const ownsRequestFocus = focused === document.body || focused === op.trigger ||
+      (op.restoreFromStatus && focused === status);
     if (op.restoreFocus && op.trigger === next && result.kind === 'page' &&
-        (focused === next || focused === document.body) &&
-        document.visibilityState === 'visible') {
+        ownsRequestFocus && document.visibilityState === 'visible') {
       status.tabIndex = -1;
       status.focus();
-    } else if (op.restoreFocus && document.visibilityState === 'visible' &&
-        (focused === document.body || focused === op.trigger || (op.restoreFromStatus && focused === status))) {
+    } else if (op.restoreFocus && ownsRequestFocus && document.visibilityState === 'visible') {
       const usable = el => el?.isConnected && !el.hidden && !el.disabled;
       const target = usable(op.trigger) ? op.trigger : op.trigger === next && usable(refresh) ? refresh : null;
       if (target && focused !== target) target.focus({ preventScroll: true });
@@ -997,8 +997,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (kind === 'directory' && selector !== null) message(
       '正在核对下一页，核对完成前暂不可查看设备。',
       'Checking the next page. Device actions are temporarily unavailable until the check finishes.');
-    else if (kind === 'directory') message('正在核对设备目录…', 'Checking the device directory…');
-    else message('正在核对会话服务；尚未连接。', 'Checking the session service. Not connected.');
+    if (kind === 'directory' && selector !== null && trigger === next && op.restoreFocus &&
+        document.visibilityState === 'visible' &&
+        (document.activeElement === next || document.activeElement === document.body)) {
+      status.tabIndex = -1;
+      status.focus();
+      op.restoreFromStatus = document.activeElement === status;
+    }
+    if (kind === 'directory' && selector === null) message('正在核对设备目录…', 'Checking the device directory…');
+    else if (kind !== 'directory') message('正在核对会话服务；尚未连接。', 'Checking the session service. Not connected.');
     op.timer = setTimeout(() => {
       op.ctrl.abort();
       finish(op, { kind: 'timeout' });

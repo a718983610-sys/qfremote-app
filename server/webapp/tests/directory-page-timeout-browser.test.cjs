@@ -57,6 +57,10 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
       assert.equal(await rows.count(),32);
       await next.press('Enter');
       await Promise.race([pagingStarted,page.waitForTimeout(3000).then(()=>assert.fail('paging did not start'))]);
+      await status.getByText(/正在核对下一页|Checking the next page/i).waitFor();
+      assert.equal(await next.isDisabled(),true);
+      await page.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStatus'),null,{timeout:1200});
+      if(mixed)await page.locator('#acctChip').focus();
       await page.clock.fastForward(6800);
       await next.waitFor();
       const expected=lang==='en'?
@@ -65,7 +69,9 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
       await status.getByText(/下一页加载超时|next page timed out/i).waitFor();
       assert.equal(await status.innerText(),expected);
       assert.equal(await next.getAttribute('aria-describedby'),'qfProductStatus');
-      assert.ok(await next.evaluate(el=>document.activeElement===el));
+      const expectedFocus=mixed?page.locator('#acctChip'):next;
+      assert.ok(await expectedFocus.evaluate(el=>document.activeElement===el));
+      if(mixed)await next.focus();
       assert.equal(await rows.count(),32);
       const enabled=await view.evaluateAll(els=>els.filter(el=>!el.disabled).length);
       assert.equal(enabled,mixed?1:0);
