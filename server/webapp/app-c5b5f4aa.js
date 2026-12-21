@@ -9101,16 +9101,31 @@ Views.profile = async function (view, param, seq) {
      深色模式行是开关行（rowActHtml 的 div，无 data-action），完全排除在
      操作行集合之外；7 个 button 行各按 data-action 精确绑定，删除账户行
      有独立处理。旧写法 acts[7] 按下标绑到 8 行上，致 7 行全错位、删除账户死钮。 */
+  const profileGuideDialog = ({ title, note, linkLabel, addressLabel, href }) => {
+    const {mask} = showModal(title, `<p>${esc(note)}</p>
+      <p><a class="btn sm ghost task-action--outline" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel)}</a></p>
+      <details id="profile-guide-address" class="qf-directory-manual-help">
+        <summary>手动查看官网说明地址</summary>
+        <p class="hint" id="profile-guide-address-note">可选中并手动复制地址，联网后再打开。这里不会打开网页、提交申请或修改账户。</p>
+        <label for="profile-guide-url">${esc(addressLabel)}</label>
+        <input id="profile-guide-url" type="text" value="${esc(href)}" autocomplete="off" readonly aria-describedby="profile-guide-address-note">
+        <button class="btn sm ghost task-action--quiet qf-manual-address-close" id="profile-guide-close" type="button">收起官网说明地址</button>
+      </details>`, [{ label: '知道了', primary: true }]);
+    wireFeedbackWebBuild(mask, 'profile-guide-url');
+    wireAuthDisclosureClose(mask, 'profile-guide-address', 'profile-guide-close');
+  };
   const pfSecActions = {
     'change-password': () => QF_VIEW_ON
-      ? showModal('更改密码', '<p>自助更改密码尚未接入此候选版，不是等待管理员批准。不要在聊天或工单里发送密码。</p><p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#account-recovery" target="_blank" rel="noopener noreferrer">查看官方账号恢复说明</a></p>', [{ label: '知道了', primary: true }])
+      ? profileGuideDialog({title:'更改密码', note:'自助更改密码尚未接入此候选版，不是等待管理员批准。不要在聊天或工单里发送密码。',
+          linkLabel:'查看官方账号恢复说明', addressLabel:'官网账号恢复说明地址', href:AUTH_RECOVERY_GUIDE_URL})
       : showModal('更改密码', '<p>网页暂不支持自助改密。忘记密码请走官方账号找回流程，不要在聊天或工单里发送密码。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }]),
     'login-history': () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     'appeals': () => navigate('appeal'),
     'feedback': () => { feedbackEntryFocusPending = true; navigate('feedback'); },
     'logout': () => doLogout(),
     'delete-account': () => QF_VIEW_ON
-      ? showModal('注销账户', '<p>自助注销账户尚未接入此候选版。说明不是受理回执；15 天冷静期只是计划，当前不生效。这里不会提交或撤回申请，不要在聊天或工单里发送密码。</p><p><a class="btn sm ghost task-action--outline" href="https://qfremote.top/help/#account-closure" target="_blank" rel="noopener noreferrer">查看账户注销说明</a></p>', [{ label: '知道了', primary: true }])
+      ? profileGuideDialog({title:'注销账户', note:'自助注销账户尚未接入此候选版。说明不是受理回执；15 天冷静期只是计划，当前不生效。这里不会提交或撤回申请，不要在聊天或工单里发送密码。',
+          linkLabel:'查看账户注销说明', addressLabel:'官网账户注销说明地址', href:'https://qfremote.top/help/#account-closure'})
       : showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
   };
   $('#pfSec', view).querySelectorAll('.row[data-action]').forEach((row) => { const fn = pfSecActions[row.getAttribute('data-action')]; if (fn) row.onclick = fn; });

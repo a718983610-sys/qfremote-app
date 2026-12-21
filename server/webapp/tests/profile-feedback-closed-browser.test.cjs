@@ -12,7 +12,7 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   const asset=JSON.parse(await fs.readFile(path.join(root,'ASSETS.json'),'utf8')).files['app.js'];
-  for(const [width,unlabelled] of [[390,false],[1280,false],[320,true]]) await t.test('width '+width+(unlabelled?' missing build marker':''),async()=>{
+  for(const [width,unlabelled] of [[390,false],[1280,false],[320,false],[320,true]]) await t.test('width '+width+(unlabelled?' missing build marker':''),async()=>{
     const ctx=await browser.newContext({viewport:{width,height:790}});
     const seen=[];
     await ctx.addInitScript(()=>{
@@ -174,24 +174,53 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
         assert.equal(await p.evaluate(()=>history.length),length);
         await p.clock.resume();
       }
+      const useLocalGuide=async(dialog,name,url)=>{
+        const summary=dialog.locator('summary').filter({hasText:'手动查看官网说明地址'});
+        const pages=ctx.pages().length;
+        const before=p.url();
+        await ctx.setOffline(true);
+        assert.ok(await summary.evaluate(el=>el.offsetHeight>=44));
+        await summary.press('Enter');
+        const address=dialog.getByRole('textbox',{name,exact:true});
+        assert.equal(await address.inputValue(),url);
+        assert.equal(await address.getAttribute('readonly'),'');
+        assert.equal(await dialog.locator('input[type=password],form').count(),0);
+        await p.keyboard.press('Tab');
+        assert.deepEqual(await address.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd]),[true,0,url.length]);
+        const close=dialog.getByRole('button',{name:'收起官网说明地址',exact:true});
+        await p.keyboard.press('Tab');
+        assert.equal(await close.evaluate(el=>el===document.activeElement),true);
+        await p.keyboard.press('Enter');
+        assert.equal(await address.isVisible(),false);
+        assert.equal(await summary.evaluate(el=>el===document.activeElement),true);
+        assert.equal(ctx.pages().length,pages);
+        assert.equal(p.url(),before);
+        assert.equal(await p.evaluate(()=>window.feedbackCopyWrites),0);
+        assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await ctx.setOffline(false);
+      };
       const change=p.locator('#pfSec [data-action="change-password"]');
       await change.press('Enter');
       const recovery=p.getByRole('link',{name:'查看官方账号恢复说明',exact:true});
       assert.equal(await recovery.getAttribute('href',{timeout:1500}),firstParty+'/help/#account-recovery');
       assert.match(await recovery.getAttribute('rel'),/noreferrer/);
+      await useLocalGuide(p.getByRole('dialog'),'官网账号恢复说明地址',firstParty+'/help/#account-recovery');
       const [recoveryPage]=await Promise.all([ctx.waitForEvent('page'),recovery.press('Enter')]);
       await recoveryPage.waitForURL(firstParty+'/help/#account-recovery',{waitUntil:'domcontentloaded'});
       await recoveryPage.locator('#account-recovery').waitFor();
       assert.equal(await recoveryPage.locator('input[type=password]').count(),0);
       await recoveryPage.close();
       await p.getByRole('button',{name:'知道了',exact:true}).press('Enter');
-      await p.locator('#pfSec [data-action="delete-account"]').press('Enter');
+      assert.ok(await change.evaluate(el=>el===document.activeElement));
+      const deleteAccount=p.locator('#pfSec [data-action="delete-account"]');
+      await deleteAccount.press('Enter');
       const closure=p.getByRole('link',{name:'查看账户注销说明',exact:true});
       const modal=p.getByRole('dialog');
       assert.match(await modal.innerText(),/说明不是受理回执.*15 天.*当前不生效/);
       assert.equal(await modal.getByRole('button',{name:'知道了',exact:true}).count(),1);
       assert.equal(await modal.getByRole('button',{name:/提交|撤回|确认注销/}).count(),0);
       assert.equal(await closure.getAttribute('href',{timeout:1500}),firstParty+'/help/#account-closure');
+      await useLocalGuide(modal,'官网账户注销说明地址',firstParty+'/help/#account-closure');
       const [closurePage]=await Promise.all([ctx.waitForEvent('page'),closure.press('Enter')]);
       await closurePage.waitForURL(firstParty+'/help/#account-closure',{waitUntil:'domcontentloaded'});
       const instructions=closurePage.locator('#account-closure');
@@ -203,6 +232,8 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       assert.equal(await prep.locator('a,button,form,input').count(),0);
       assert.equal(await instructions.locator('form,input,button').count(),0);
       await closurePage.close();
+      await modal.getByRole('button',{name:'知道了',exact:true}).press('Enter');
+      assert.ok(await deleteAccount.evaluate(el=>el===document.activeElement));
       assert.deepEqual(seen,[]);
       assert.equal(await p.evaluate(()=>window.feedbackCopyWrites),0);
       await p.goto(origin+'/index.html#feedback');
