@@ -4,14 +4,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'));
 const origin='https://renderer-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
 test('a Windows view returns keyboard users from removed input to manual retry',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const scenario of ['ended','failure','escape','offline','focus-moved']) await t.test(scenario,async()=>{
+  for(const scenario of ['no-frame','ended','failure','escape','offline','focus-moved']) await t.test(scenario,async()=>{
     const p=await browser.newPage({viewport:{width:740,height:720}});
     p.setDefaultTimeout(3100);
     await p.route('**/*',async route=>{
@@ -22,7 +22,7 @@ test('a Windows view returns keyboard users from removed input to manual retry',
       try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
       catch{return route.fulfill({status:404,body:''});}
     });
-    await p.addInitScript(()=>{
+    await p.addInitScript(scenario=>{
       window.calls={list:0,view:0,stop:0,input:0};
       let online=true;
       Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
@@ -40,6 +40,7 @@ test('a Windows view returns keyboard users from removed input to manual retry',
         },
         view:async()=>{
           window.calls.view++;
+          if(scenario==='no-frame')return {state:'unavailable'};
           return {state:'frame',width:2,height:2,pixels:new Uint8Array(16).fill(255),id:'DEMO-01',turn:'fixture'};
         },
         pull:()=>new Promise(resolve=>{window.finishView=state=>resolve({state});}),
@@ -50,7 +51,7 @@ test('a Windows view returns keyboard users from removed input to manual retry',
           return {state:'unavailable'};
         },
       };
-    });
+    },scenario);
 
     try {
       await p.goto(origin+'/product-desktop.html');
@@ -58,6 +59,18 @@ test('a Windows view returns keyboard users from removed input to manual retry',
       const input=p.getByRole('textbox',{name:'远端文字输入'});
       const canvas=p.locator('canvas'), heading=p.locator('h1'), refresh=p.locator('#refresh');
       const status=p.locator('#status');
+      if(scenario==='no-frame'){
+        await status.getByText('未能打开只读画面',{exact:true}).waitFor();
+        assert.match(await p.locator('#detail').innerText(),/没有显示远程画面.*不会自动重试.*「刷新设备」.*手动重新选择/s);
+        assert.equal(await canvas.isVisible(),false);
+        assert.equal(await input.count(),0);
+        assert.ok(await refresh.evaluate(el=>el===document.activeElement));
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,view:1,stop:0,input:0});
+        await p.keyboard.press('Enter');
+        await p.getByRole('button',{name:/只读查看 演示电脑/}).waitFor();
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:2,view:1,stop:0,input:0});
+        return;
+      }
       await input.waitFor();
       assert.equal(await p.locator('#view-wait-note').isVisible(),false);
       assert.ok(!(await p.locator('#stop').getAttribute('aria-describedby')).includes('view-wait-note'));
@@ -78,7 +91,11 @@ test('a Windows view returns keyboard users from removed input to manual retry',
         await status.getByText('网络已恢复',{exact:true}).waitFor();
       }else{
         await p.evaluate(state=>window.finishView(state),scenario==='ended'?'ended':'unavailable');
-        await status.getByText(scenario==='ended'?'本次查看已结束':'未能打开只读画面',{exact:true}).waitFor();
+        await status.getByText(scenario==='ended'?'本次查看已结束':'远程画面已关闭',{exact:true}).waitFor();
+        if(scenario!=='ended'){
+          assert.match(await p.locator('#detail').innerText(),/本机已清除画面.*不会自动重试.*「刷新设备」.*手动重新选择/s);
+          assert.doesNotMatch(await p.locator('#detail').innerText(),/没有显示远程画面/);
+        }
       }
       await input.waitFor({state:'detached'});
       assert.equal(await draft.evaluate(el=>el.value),'');

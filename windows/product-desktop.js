@@ -323,7 +323,7 @@
     canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
     disposeTouch=()=>{clearInterval(scopeWatch);clearTimeout(pendingWriteHint);releasePointer();abort.abort();input.value='';showScope();canvas.removeAttribute('tabindex');ctr.remove();mountedControls=null;};
   }
-  function blocked(reason='directory') {
+  function blocked(reason='directory', showedFrame=false) {
     reset();
     if (!api) {
       refresh.disabled=true;
@@ -338,7 +338,8 @@
       return say('网络已断开','没有显示远程画面。设备目录暂不显示，不代表设备已删除或解绑。网络恢复后可手动刷新设备。');
     }
     waitingForNetwork=false;
-    if (reason==='view') return describeViewReturn('未能打开只读画面','没有显示远程画面。可刷新设备后再试。');
+    if (reason==='view') return describeViewReturn(showedFrame?'远程画面已关闭':'未能打开只读画面',
+      (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新设备」后手动重新选择。');
     if (reason==='stop') return describeViewReturn('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
     const hiddenDirectoryNote='设备暂不显示，不代表已被删除或解绑。';
     if (reason==='next') {
@@ -523,6 +524,7 @@
     if (!slot && requiresNewSelection) return;
     if (slot) requiresNewSelection=false;
     reset();const ticket=epoch;
+    let showedFrame=false;
     waitingForFirstFrame=true;stop.textContent='取消查看';
     showWait(true);
     showTarget(slot?selected:null);
@@ -556,14 +558,14 @@
           if(ticket!==epoch)return;
           packet=await api.pull(packet.turn);continue;
         }
-        if (packet.state!=='frame') return returnToDirectory(()=>blocked('view'));
+        if (packet.state!=='frame') return returnToDirectory(()=>blocked('view',showedFrame));
         const {width,height,pixels,turn,id}=packet;
         if (!Number.isInteger(width)||width<1||width>960||!Number.isInteger(height)||height<1||height>540||
             !(pixels instanceof Uint8Array)||pixels.length!==width*height*4) throw Error('invalid frame');
         if (canvas.width!==width || canvas.height!==height) { canvas.width=width; canvas.height=height; }
         const ctx=canvas.getContext('2d',{alpha:false});
         ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);
-        canvas.hidden=false;
+        canvas.hidden=false;showedFrame=true;
         waitingForFirstFrame=false;stop.textContent='停止查看';
         showWait(false);
         await draw();
@@ -582,7 +584,7 @@
         packet=await api.pull(turn);
       }
     } catch (_) {
-      if (epoch===ticket) {returnToDirectory(()=>blocked('view'));api.stop().catch(()=>{});}
+      if (epoch===ticket) {returnToDirectory(()=>blocked('view',showedFrame));api.stop().catch(()=>{});}
     }
   }
   async function disconnect() {
