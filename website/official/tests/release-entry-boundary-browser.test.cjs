@@ -87,6 +87,10 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       assert.equal(await appleCard.locator('a[href*="/dl/"],a[href$=".ipa"]').count(),0);
       assert.equal(await nav.locator('a[href^="https:"],a[href*="/dl/"]').count(),0);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await p.goto(origin+'/pricing/#pricing-pro');
+      const pro=p.locator('#pricing-pro');
+      assert.match(await pro.innerText(),/3\.0 Pro 未开放购买.*2000 积分兑 7 天 Pro.*当前不开放兑换/s);
+      assert.equal(await pro.locator('form,a[href^="https:"]').count(),0);
       await p.goto(origin+'/help/#contact');
       const feedback=p.locator('#contact');
       assert.match(await feedback.innerText(),/官网反馈表单暂未开放/);
