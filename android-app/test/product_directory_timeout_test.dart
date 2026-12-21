@@ -165,6 +165,28 @@ Future<DirectoryPort> signIn(
 }
 
 void main() {
+  testWidgets('expired login clears directory and allows only a manual sign-in', (
+    tester,
+  ) async {
+    final port = await signIn(tester);
+    await tester.pump(const Duration(minutes: 2, seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备一'), findsNothing);
+    expect(find.textContaining('登录状态已失效'), findsOneWidget);
+    expect(port.logouts, 1);
+    expect(port.logins, 1);
+    expect(port.opens, 0);
+    final retry = find.widgetWithText(FilledButton, '重新登录以查看设备');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备一'), findsOneWidget);
+    expect(port.logins, 2);
+    expect(port.opens, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+
   for (final size in [const Size(320, 400), const Size(568, 240)]) {
     testWidgets(
       'verified empty directory keeps return action reachable at ${size.width}x${size.height} 200%',

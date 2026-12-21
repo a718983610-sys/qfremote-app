@@ -222,7 +222,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _nextAfter = directory.nextAfter;
       _authExpiry = Timer(
         receipt.expiresAt.difference(DateTime.now()),
-        _logout,
+        () {
+          if (identical(_login, receipt)) _expireDirectoryLogin();
+        },
       );
     } catch (error) {
       if (receipt != null) _retire(receipt);
@@ -291,6 +293,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         _loadingPage ||
         !_front ||
         _view != null) {
+      return;
+    }
+    if (!_binding.sameLiveLogin(login)) {
+      _expireDirectoryLogin();
       return;
     }
     final pageEpoch = ++_pageEpoch;
@@ -363,8 +369,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         login == null ||
         _view != null ||
         _loadingPage ||
-        !_binding.sameLiveLogin(login) ||
         !_devices.any(chosen.sameScope)) {
+      return;
+    }
+    if (!_binding.sameLiveLogin(login)) {
+      _expireDirectoryLogin();
       return;
     }
     _rowOutcome = null;
@@ -562,6 +571,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _logout(notice: '$message $_unconfirmedDirectoryNote');
   }
 
+  void _expireDirectoryLogin() {
+    _returnToSignInAfterDirectoryFailure(
+      '登录状态已失效。请点“重新登录以查看设备”核对，不会自动连接。',
+    );
+  }
+
   void _logout({String? notice}) {
     _authEpoch++;
     _pageEpoch++;
@@ -619,6 +634,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _closeView(preserve: _park != null);
       _status = _park != null ? '画面已暂停' : null;
     } else {
+      final login = _login;
+      if (login != null && !_binding.sameLiveLogin(login)) {
+        _expireDirectoryLogin();
+        return;
+      }
       final last = _park;
       _park = null;
       if (last != null) {
