@@ -5,7 +5,7 @@ const PATH = '/api/qfr-feedback/v1';
 const TYPES = new Set(['connection','account','billing','suggestion','other']);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WINDOW = 10 * 60_000, MAX_BODY = 720_000, MAX_ATTACHMENT = 512 * 1024;
-const BUSY_RETRY_SECONDS = 5;
+const BUSY_RETRY_SECONDS = 5, PROCESSING_RECHECK_SECONDS = 5;
 function reply(res,status,code,id=null,retryAfter=null) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(retryAfter===null?{}:{'Retry-After':String(retryAfter)})});
   res.end(JSON.stringify({ok:status===202||status===200,code,...(id?{id}:{})}));
@@ -103,7 +103,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       const previous=receipts.get(content.id);
       if(previous){
         if(previous.fingerprint!==fingerprint||previous.peer!==peer)return reply(res,409,'INVALID_RECEIPT');
-        if(previous.pending)return reply(res,409,'STILL_PROCESSING');
+        if(previous.pending)return reply(res,409,'STILL_PROCESSING',null,PROCESSING_RECHECK_SECONDS);
         // Return the promise without awaiting it here: finally releases the
         // intake slot now. reportReceipt enforces its own mailbox limit.
         return reportReceipt(previous,res,content.id);
@@ -146,7 +146,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
           // admission slot until it settles; checking the same ID cannot resend it.
           releaseAfterRelay=true;
           void settled.then(()=>{active--;});
-          return reply(res,409,'STILL_PROCESSING');
+          return reply(res,409,'STILL_PROCESSING',null,PROCESSING_RECHECK_SECONDS);
         }
         // A newly accepted submission should not wait for a mailbox query.
         // Only a retry of the same receipt checks the inbox; it never resends.

@@ -74,20 +74,23 @@ for (const delayedSuccess of [true,false]) test(`unresolved relay returns proces
   server.on('connection',socket=>peers.add(socket));
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();});
-  const bytes=Buffer.from(JSON.stringify(body));
-  const post=()=>new Promise((resolve,reject)=>{
+  const post=(payload=body)=>new Promise((resolve,reject)=>{
+    const bytes=Buffer.from(JSON.stringify(payload));
     const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:PATH,method:'POST',
       headers:{host:'feedback-local.invalid',origin,'sec-fetch-site':'same-origin',
         'x-forwarded-proto':'https','content-type':'application/json','content-length':bytes.length}},
       res=>{const chunks=[];res.on('data',chunk=>chunks.push(chunk));
-        res.on('end',()=>resolve([res.statusCode,JSON.parse(Buffer.concat(chunks))]));});
+        res.on('end',()=>resolve([res.statusCode,JSON.parse(Buffer.concat(chunks)),res.headers['retry-after']]));});
     req.on('error',reject);req.setTimeout(650,()=>req.destroy(Error('local feedback route never returned')));req.end(bytes);
   });
-  assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING'}]);
-  assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING'}]);
-  assert.equal(attempts,1,'an unresolved delivery must not be repeated');
-  resolveProvider(delayedSuccess);
-  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id:body.id}]);
+  try {
+    assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING'},'5']);
+    assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING'},'5']);
+    const conflict=await post({...body,description:'另一个本地测试内容'});
+    assert.deepEqual(conflict,[409,{ok:false,code:'INVALID_RECEIPT'},undefined]);
+    assert.equal(attempts,1,'an unresolved delivery must not be repeated');
+  } finally { resolveProvider?.(delayedSuccess); }
+  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id:body.id},undefined]);
   assert.equal(attempts,delayedSuccess?1:2);
 });
 
