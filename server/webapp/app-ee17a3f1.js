@@ -580,8 +580,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     list.setAttribute('aria-busy', String(on));
     refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
-    const canStopDirectory = on && active?.kind === 'directory' &&
-      (active.selector === null || devices.size > 0);
+    const canStopDirectory = on && active?.kind === 'directory';
     if (canStopDirectory) stopDirectoryWait.textContent = active.selector === null ? stopFirstLabel : stopNextLabel;
     stopDirectoryWait.hidden = !canStopDirectory;
     pageJump.hidden = on || expired || waitingForNetwork || next.hidden || devices.size === 0;
@@ -954,8 +953,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }
     if (result.kind === 'page') paintPage(result.page, op.selector);
     else if (result.kind === 'stopped-next') {
-      message('已停止等待下一页。保留当前已核对的设备，可点“下一页”重试。',
-        'Stopped waiting for the next page. Verified devices on the current page were kept. Select Next page to retry.');
+      if (devices.size > 0) {
+        message('已停止等待下一页。保留当前已核对的设备，可点“下一页”重试。',
+          'Stopped waiting for the next page. Verified devices on the current page were kept. Select Next page to retry.');
+      } else {
+        // When the failed page already hid the rows, retain only its request position.
+        refresh.textContent = firstPageLabel;
+        next.textContent = words('重试下一页', 'Retry next page');
+        message('已停止等待下一页。设备列表未显示，可点“重试下一页”，也可点“返回第一页”。',
+          'Stopped waiting for the next page. No device list was shown. Select Retry next page or Back to first page.');
+        refresh.setAttribute('aria-describedby', status.id);
+      }
       next.setAttribute('aria-describedby', status.id);
     }
     else if (result.kind === 'stopped-first') {

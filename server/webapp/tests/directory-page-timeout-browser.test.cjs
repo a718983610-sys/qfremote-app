@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Web paging timeout preserves rows, not a promise of viewing, with keyboard retry',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [lang,width,mixed,stopWaiting] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true],['en',390,false,true],['en',390,false,'initial']])await t.test(lang+' '+width+'px '+(stopWaiting==='initial'?'stop first check':stopWaiting?'stop waiting':mixed?'mixed':'offline'),async()=>{
+  for(const [lang,width,mixed,stopWaiting] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true],['en',390,false,true],['en',390,false,'initial'],['en',390,false,'cleared']])await t.test(lang+' '+width+'px '+(stopWaiting==='cleared'?'stop retry after hidden rows':stopWaiting==='initial'?'stop first check':stopWaiting?'stop waiting':mixed?'mixed':'offline'),async()=>{
     const page=await browser.newPage({viewport:{width,height:800}});
     page.setDefaultTimeout(4000);
     await page.clock.install();
@@ -31,6 +31,16 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
         if (stopWaiting==='initial' && calls.length===1) {
           started();await hold;
           return route.fulfill({json:{ok:true,schema:'qfr.product-session.v1',
+            devices:[{id:'DEMO-OLD',name:'Retired result',platform:'Windows',online:true,busy:false}],nextAfter:null}})
+            .catch(()=>{});
+        }
+        if(stopWaiting==='cleared'&&calls.length===2){
+          return route.fulfill({status:503,headers:{'cache-control':'no-store'},
+            json:{ok:false,code:'QFCORE_UNAVAILABLE'}});
+        }
+        if(stopWaiting==='cleared'&&calls.length===3){
+          started();await hold;
+          return route.fulfill({headers:{'cache-control':'no-store'},json:{ok:true,schema:'qfr.product-session.v1',
             devices:[{id:'DEMO-OLD',name:'Retired result',platform:'Windows',online:true,busy:false}],nextAfter:null}})
             .catch(()=>{});
         }
@@ -86,6 +96,30 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
       await rows.first().waitFor();
       assert.equal(await rows.count(),32);
       await next.press('Enter');
+      if(stopWaiting==='cleared'){
+        const retry=page.getByRole('button',{name:'Retry next page',exact:true});
+        await retry.waitFor();
+        assert.equal(await rows.count(),0);
+        await retry.press('Enter');
+        await Promise.race([pagingStarted,page.waitForTimeout(3000).then(()=>assert.fail('retry did not start'))]);
+        const stop=page.getByRole('button',{name:'Stop waiting for the next page',exact:true});
+        await stop.waitFor({timeout:1200});
+        await page.keyboard.press('Tab');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement));
+        await page.keyboard.press('Enter');
+        await status.getByText(/No device list was shown.*Retry next page.*Back to first page/i).waitFor();
+        assert.ok(await retry.evaluate(el=>el===document.activeElement));
+        assert.equal(await rows.count(),0);
+        assert.equal(await stop.isVisible(),false);
+        assert.deepEqual(calls,[{},{after:'DEMO-31'},{after:'DEMO-31'}]);
+        release();
+        await page.keyboard.press('Enter');
+        await rows.getByText('Verified second page',{exact:true}).waitFor();
+        assert.equal(await page.getByText('Retired result',{exact:true}).count(),0);
+        assert.deepEqual(calls,[{},{after:'DEMO-31'},{after:'DEMO-31'},{after:'DEMO-31'}]);
+        assert.deepEqual(faults,[]);
+        return;
+      }
       await Promise.race([pagingStarted,page.waitForTimeout(3000).then(()=>assert.fail('paging did not start'))]);
       await status.getByText(/正在核对下一页|Checking the next page/i).waitFor();
       assert.equal(await next.isDisabled(),true);
