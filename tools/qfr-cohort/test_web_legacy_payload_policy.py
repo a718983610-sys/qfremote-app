@@ -52,6 +52,29 @@ class WebLegacyPayloadPolicy(unittest.TestCase):
                     if not accepted:
                         self.assertIn(name, result.stderr)
 
+    def test_retired_device_routes_are_rejected_without_blocking_qfcore(self):
+        cases = (
+            ("web/app.js", b'fetch("/api/device/presence?node=fixture");', False),
+            ("web/app.js", b'fetch(`/api/device/resolve?node=${id}`);', False),
+            ("web/help.html", b'<a href=/lock/devices#fixture>old</a>', False),
+            ("web/site.css", b'.fixture{background:url(/lock/devices)}', False),
+            ("web/app.js", b'fetch("/license/api/qfcore/directory");', True),
+            ("web/app.js", b'fetch("/api/device/resolve-help");', True),
+            ("web/help.html", b'<!-- Historic route /api/device/presence is retired -->', True),
+        )
+        for name, body, accepted in cases:
+            with self.subTest(name=name, body=body), tempfile.TemporaryDirectory() as tmp:
+                archive = Path(tmp) / "fixture.zip"
+                with ZipFile(archive, "w") as out:
+                    out.writestr("web/index.html", b'<!doctype html>')
+                    out.writestr("web/app.js", body if name == "web/app.js" else b"'use strict';")
+                    if name != "web/app.js":
+                        out.writestr(name, body)
+                result = subprocess.run([sys.executable, CHECK, archive], capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, accepted, (result.stdout, result.stderr))
+                if not accepted:
+                    self.assertIn(name, result.stderr)
+
     def test_duplicate_member_names_are_rejected_even_with_clean_contents(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / "fixture.zip"

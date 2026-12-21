@@ -77,6 +77,18 @@ class ReadOnlyBundle(unittest.TestCase):
         self.assertFalse(out.exists())
         self.assertIn("Known legacy transport remains", result.stderr)
 
+    def test_default_build_refuses_retired_device_address_without_publishing_output(self):
+        html = self.root / WEB / "index.html"
+        markup = html.read_text()
+        self.assertIn("</body>", markup)
+        html.write_text(markup.replace("</body>", '<a href=/lock/devices>old fixture</a></body>'))
+        head = self.commit()
+        out, result = self.run_builder("retired-directory.zip", "--expected-revision", head, optimized=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(out.exists())
+        self.assertIn("web/index.html", result.stderr)
+        self.assertIn("Known legacy transport remains", result.stderr)
+
     def test_default_build_checks_the_shipped_vector_asset_before_output(self):
         svg = self.root / WEB / "assets/avatar-placeholder.svg"
         svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><use href="/meshcentral/icon.svg#device"/></svg>')

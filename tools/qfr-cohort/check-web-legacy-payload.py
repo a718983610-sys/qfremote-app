@@ -6,7 +6,9 @@ import re
 import sys
 from zipfile import ZipFile
 
-RETIRED_ROUTE = rb"/(?:console-engine|meshcentral|control\.ashx)"
+# The 3.0 Web directory uses /license/api/qfcore/directory, not these retired
+# 2.4.4 paths. Keep this policy scoped to the candidate archive.
+RETIRED_ROUTE = rb"/(?:console-engine|meshcentral|control\.ashx|lock/devices|api/device/(?:resolve|presence))"
 RUNTIME_SUFFIXES = (".js", ".mjs", ".html", ".htm", ".xhtml", ".css", ".svg")
 MARKERS = {
     "legacy control socket": re.compile(
