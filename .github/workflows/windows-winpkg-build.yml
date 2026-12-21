@@ -91,7 +91,11 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p /tmp/staging /tmp/out
-          sh windows/tools/build-installer.sh --plugins-dir /tmp/plugins --app-7z /tmp/app.7z --staging-dir /tmp/staging --out-dir /tmp/out --keep-staging 2>&1 | tee /tmp/makensis.log
+          qfcore_args=()
+          if [[ "$GITHUB_REF" == refs/heads/ci/laojiang-win-qfcore-unsigned-20261219 ]]; then
+            qfcore_args+=(--qfcore-candidate)
+          fi
+          sh windows/tools/build-installer.sh "${qfcore_args[@]}" --plugins-dir /tmp/plugins --app-7z /tmp/app.7z --staging-dir /tmp/staging --out-dir /tmp/out --keep-staging 2>&1 | tee /tmp/makensis.log
           ls -l /tmp/out; sha256sum /tmp/out/*.exe; file /tmp/out/*.exe
       - name: Release gate (package profile)
         run: |

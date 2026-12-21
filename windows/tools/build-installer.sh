@@ -5,7 +5,7 @@
 #   windows/tools/build-installer.sh \
 #     --plugins-dir <含 nsis7z.dll 的目录> \
 #     --app-7z <app.7z 路径> \
-#     [--version 3.0.0] [--skip-outer] [--keep-staging]
+#     [--version 3.0.0] [--skip-outer] [--keep-staging] [--qfcore-candidate]
 #     [--staging-dir <目录，默认 windows/build/installer-work>]
 #     [--out-dir <目录，默认 windows/dist>]
 #
@@ -31,6 +31,7 @@ PLUGINS_DIR=""
 APP7Z=""
 SKIP_OUTER=0
 KEEP_STAGING=0
+QFCORE_CANDIDATE=0
 STAGING_OVERRIDE=""
 OUTDIR_OVERRIDE=""
 while [ $# -gt 0 ]; do
@@ -39,6 +40,7 @@ while [ $# -gt 0 ]; do
     --app-7z) APP7Z="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
     --skip-outer) SKIP_OUTER=1; shift ;;
+    --qfcore-candidate) QFCORE_CANDIDATE=1; shift ;;
     --keep-staging) KEEP_STAGING=1; shift ;;
     --staging-dir) STAGING_OVERRIDE="$2"; shift 2 ;;
     --out-dir) OUTDIR_OVERRIDE="$2"; shift 2 ;;
@@ -53,6 +55,10 @@ PLUGIN_SIZE=$(wc -c < "$PLUGINS_DIR/nsis7z.dll" | tr -d ' ')
 [ "$PLUGIN_SIZE" = "543232" ] || { echo "build-installer: nsis7z.dll 大小 $PLUGIN_SIZE != 定版 543232 (x64-unicode)" >&2; exit 1; }
 if command -v file >/dev/null 2>&1; then file "$PLUGINS_DIR/nsis7z.dll" | grep -q "x86-64" || { echo "build-installer: nsis7z.dll 不是 x86-64 插件" >&2; file "$PLUGINS_DIR/nsis7z.dll"; exit 1; }; fi
 [ -f "$APP7Z" ] || { echo "build-installer: $APP7Z 不存在" >&2; exit 1; }
+if [ "$QFCORE_CANDIDATE" -eq 1 ]; then
+  PYTHONDONTWRITEBYTECODE=1 python3 "$TREE/tools/win-package-check/check_qfcore_source_inputs.py" --revision "$(git -C "$TREE" rev-parse HEAD)"
+fi
+node "$WIN/tools/app7z-preflight.js" "$APP7Z"
 command -v makensis >/dev/null 2>&1 || { echo "build-installer: makensis 不在 PATH" >&2; exit 1; }
 
 STAGING="${STAGING_OVERRIDE:-$WIN/build/installer-work}"

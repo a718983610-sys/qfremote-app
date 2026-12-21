@@ -21,6 +21,7 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
     if(!r||r.version!==3||r.account!==account||!validID(r.subject)||
       !validTime(r.requestedAt)||r.executeAfter!==r.requestedAt+15*DAY||!validTime(r.executeAfter)||
       !['pending','cancelled','executing','executed'].includes(r.status)||
+      (r.startedAt!==undefined&&(!validTime(r.startedAt)||r.startedAt<r.executeAfter))||
       !Array.isArray(r.done)||!r.done.every((id,i)=>id===STEPS[i])||
       (r.status==='executed'&&r.done.length!==STEPS.length)) throw Error('invalid record');
     return structuredClone(r);
@@ -34,7 +35,7 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
       const r=load(account);
       if(!r)return {status:'none'};
       const visible=r.status==='executing'?'uncertain':
-        r.status==='pending'&&r.done.length>0?'cleanup_pending':r.status;
+        r.status==='pending'&&(r.startedAt!==undefined||r.done.length>0)?'cleanup_pending':r.status;
       return {status:visible,requestedAt:r.requestedAt,executeAfter:r.executeAfter};
     } catch {return {status:'blocked'};}
   }
@@ -61,7 +62,7 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
     try {
       const r=load(account);
       if(!r||r.subject!==subject||r.status==='cancelled')return {status:'no_match'};
-      if(r.status==='executing'||r.status==='executed'||r.done.length>0)return {status:'too_late'};
+      if(r.status==='executing'||r.status==='executed'||r.startedAt!==undefined||r.done.length>0)return {status:'too_late'};
       const t=stamp();
       if(t>=r.executeAfter)return {status:'too_late'};
       persist(account,r,{...r,status:'cancelled',cancelledAt:t});
@@ -75,12 +76,14 @@ function createDeletionV3({now=Date.now,read,write,verifyRequest,currentSubject}
     try {
       const r=load(account);
       if(r?.status==='executing')return {status:'uncertain'};
-      if(r?.status!=='pending'||stamp()<r.executeAfter)return {status:'not_due'};
+      if(r?.status!=='pending')return {status:'not_due'};
+      const t=stamp();
+      if(r.startedAt===undefined&&r.done.length===0&&t<r.executeAfter)return {status:'not_due'};
       if(!steps||!STEPS.every(id=>typeof steps[id]==='function')||await currentSubject(account)!==r.subject)
         return {status:'blocked'};
       // Durable claim wins versus login cancellation or another worker.
       // Interrupted execution may have side effects: explicitly reconcile; never auto-replay it.
-      claimed={...r,status:'executing'};
+      claimed={...r,status:'executing',startedAt:r.startedAt??Math.max(t,r.executeAfter)};
       persist(account,r,claimed);
       for(const id of STEPS.slice(claimed.done.length)) {
         const ref=Object.freeze({account,subject:claimed.subject});

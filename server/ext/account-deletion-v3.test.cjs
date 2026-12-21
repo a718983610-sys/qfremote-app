@@ -127,3 +127,17 @@ test('a backwards clock correction cannot undo cleanup that has already started'
  a.equal(f.make().onVerifiedLogin(input.account,'subject-A').status,'too_late');
  a.equal(f.make().status(input.account).status,'cleanup_pending');
 });
+test('a durable deadline claim survives a no-effect first step and backwards clock correction',async()=>{
+ const f=fixture();const c=f.make();const first=await c.request(input);f.tick(15*DAY);
+ const disable=f.steps['disable-account'];
+ f.steps['disable-account']=async()=>({ok:false,noEffect:true});
+ a.equal((await c.runDue(input.account,f.steps)).status,'incomplete');
+ f.tick(-1);
+ const restarted=f.make();
+ a.equal(restarted.onVerifiedLogin(input.account,'subject-A').status,'too_late');
+ a.deepEqual(restarted.status(input.account),{status:'cleanup_pending',requestedAt:first.requestedAt,executeAfter:first.executeAfter});
+ a.deepEqual(f.touched,[]);
+ f.steps['disable-account']=disable;
+ a.equal((await restarted.runDue(input.account,f.steps)).status,'executed');
+ a.deepEqual(f.touched.map(([step])=>step),STEPS);
+});

@@ -303,7 +303,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _nextAfter = next.nextAfter;
       final count = next.devices.length;
       final end = _nextAfter == null ? '已到列表末尾。' : '';
-      _directoryNotice = count == 0 ? '没有更多设备。' : '已加载 $count 台设备。$end';
+      _directoryNotice = count == 0 ? '没有更多设备。' : '本页新增 $count 台设备。$end';
     } on TimeoutException {
       if (currentPage()) {
         if (_binding.sameLiveLogin(login)) {

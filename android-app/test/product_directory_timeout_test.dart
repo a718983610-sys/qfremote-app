@@ -819,7 +819,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('测试设备二'), findsOneWidget);
       expect(more, findsNothing);
-      expectLive('已加载 1 台设备。已到列表末尾。');
+      expectLive('本页新增 1 台设备。已到列表末尾。');
       semantics.dispose();
       await tester.pumpWidget(const SizedBox());
     },
