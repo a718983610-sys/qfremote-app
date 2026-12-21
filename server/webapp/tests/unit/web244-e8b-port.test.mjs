@@ -32,6 +32,11 @@ test('e8bd844 teardown forceDestroy destroys preheat frame', () => {
   assert.match(app, /teardownSession\(true\)/);
   assert.match(runtime, /QFHooks\.teardownSession\(true\)/);
 });
+test('retired engine preload and relay selection no longer ship as app entry points', () => {
+  assert.equal(/\b(?:startSessionPreheat|upgradePreheat|sessSelectRelay|QFRelayClient)\s*\(/.test(app), false,
+    'the product must not ship obsolete app wiring for the old engine');
+  assert.match(app, /function renderProductDirectory\(/);
+});
 test('e8bd844 identity change rerenders, stats fail clears isAdmin', () => {
   assert.match(app, /const identityChanged =/);
   assert.match(app, /else \{ S\.displayName = me\.json\.username; S\.isAdmin = false; \}/);

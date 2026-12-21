@@ -30,7 +30,7 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
         user:'fixture',displayName:'fixture',at:Date.now()
       }));
     });
-    const retired=/(?:control\.ashx|console-engine|meshcentral|\/lock\/devices|\/api\/device\/(?:resolve|presence))/i;
+    const retired=/(?:control\.ashx|console-engine|meshcentral|\/license\/api\/relays(?:\/|$)|\/lock\/devices|\/api\/device\/(?:resolve|presence))/i;
     p.on('websocket', socket=>{
       if(retired.test(new URL(socket.url()).pathname))legacyTraffic.push(socket.url());
     });

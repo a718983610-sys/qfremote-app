@@ -1292,7 +1292,7 @@ async function checkSessionInner(silent, opts) {
     if (limitedSurface && !waitingForColdIdentity && !BanLock.active()) {
       location.hash = '#home'; showShell();
     }
-    else if (identityChanged && !waitingForColdIdentity && !BanLock.active()) { try { renderNavs(); render(); startSessionPreheat(); } catch (e) {} }
+    else if (identityChanged && !waitingForColdIdentity && !BanLock.active()) { try { renderNavs(); render(); } catch (e) {} }
     return true;
   }
   if (me.status === 401 || me.status === 403) {
@@ -1627,7 +1627,6 @@ function showShell() {
   var _bf = document.getElementById('bootFail'); if (_bf) _bf.style.display = 'none';   // W4-2 启动兜底隐藏（内联脚本被拦截时的双保险）
   if (!location.hash) location.hash = '#home';
   render();
-  startSessionPreheat();   // 登录即预热引擎源（phase-0 E8 承重项，会话打开时收编加速）
 }
 const SIGN_IN_RECHECK_FOCUS = 'qfSignInRecheckFocusAt';
 let returnSignInRetryFocus = (() => {
@@ -2656,8 +2655,6 @@ const QF_PRE = { frame: null, nodeid: '', vm: 0, ready: false, t0: 0, warmMs: 0,
 /* W-08：预热框导航世代号——每次 frameNavigate/location.replace 前 ++navGen，
    onload 闭包捕获当时的世代值，回调首行比对，不符即丢弃（晚到回调不得把正在
    升格的会话框又导航去别的设备）。frameNavigate 本身也 ++navGen（见该函数）。 */
-function startSessionPreheat() {}
-function upgradePreheat() {}
 
 /* ---------- 会话运行态 ---------- */
 const Sess = {
@@ -2678,7 +2675,7 @@ const Sess = {
   resumeId: '', reconnectCtl: null, recovery: null, _restoredByReconnect: false,
   /* L5 客户端（RC-03/07/09/10）：中继 id、IDR 请求器、FEC 接收器、画质探针、
      录制控制。只在会话内存活，teardownSession 时全部停掉。 */
-  relayId: '', idrCtl: null, fecCtl: null, qualityCtl: null, recCtl: null, qualityBp: null,
+  idrCtl: null, fecCtl: null, qualityCtl: null, recCtl: null, qualityBp: null,
   lastFailCode: '', lastFailNodeid: '', lastFailVm: 0, morphTries: 0, morphRetryAt: 0, morphTryVm: 0, stageTextSec: -1,
   attemptGen: 0, attemptState: 'idle', clickT0: 0, lastProgressAt: 0, sentinelTimer: null,
   effKind: 'desktop', effVm: 11, morphPrev: null, morphAwaitConfirm: false,
@@ -2748,22 +2745,7 @@ function teardownSession(forceDestroy) {
   sessStopL5Clients();
 }
 
-/* ---------- L5 客户端（RC-03/07/09/10）会话接线 ---------- */
-/* RC-07：挂 iframe 之前按宣告列表选址（QF-RELAY-1 §2.2）。
- * 取列表 → pick → 校验待拨 URL（同源 /console-engine/ 深链）→ 异源跳过；
- * 列表为空/取失败/三级耗尽 → 降级态（不建连、不用硬编码地址兜底）。
- * 503 L5_UNAVAILABLE（服务端未加载 L5 模块）同样进降级态。 */
-async function sessSelectRelay(view, gen0) {
-  let client = null;
-  try { client = QFRelayClient({}); } catch (e) { return { ok: false, code: 'L5_UNAVAILABLE' }; }
-  const listR = await client.fetchList();
-  if (gen0 !== Sess.gen || !Sess.active) return { ok: false, code: 'ABORTED' };
-  if (!listR.ok) return { ok: false, code: listR.code === 'L5_UNAVAILABLE' ? 'L5_UNAVAILABLE' : 'RELAY_FETCH_FAILED' };
-  const pick = client.pickFor(() => sessionDeepLinkCurrent());
-  if (!pick.ok) return { ok: false, code: 'RELAY_DEGRADED', reason: pick.reason };
-  Sess.relayId = (pick.relay && pick.relay.id) || '';
-  return { ok: true, relay: pick.relay };
-}
+/* ---------- L5 客户端（RC-03/09/10）会话接线 ---------- */
 /* L5 客户端启动（setConnected 后调用）：IDR join、画质探针、FEC 接收器、录制。
  * 各服务失败只影响本功能，不阻断会话；服务端端点未实现时（503）服务返回
  * 码，调用方不伪造成功。 */
@@ -2828,7 +2810,6 @@ function sessStopL5Clients() {
   try { if (Sess.fecCtl) Sess.fecCtl.stop(); } catch (e) {}
   Sess.fecCtl = null;
   Sess.idrCtl = null;
-  Sess.relayId = '';
 }
 /* 画质设定行更新（设置抽屉内）：当前档位名＋背压级别。 */
 function setQualityTierUI(tier) {
@@ -4278,7 +4259,6 @@ function exitSession(toList) {
   try { sessionStorage.setItem('qfSessClosed', JSON.stringify([name || '', closedNodeid || ''].filter(Boolean))); } catch (e) {}
   try { history.replaceState(null, '', (!toList && name) ? ('#device/' + encodeURIComponent(name)) : '#devices'); } catch (e) {}
   render();
-  startSessionPreheat();
 }
 function syncFsBtn(view) {
   const button = view.querySelector('[data-act="fullscreen"]');
