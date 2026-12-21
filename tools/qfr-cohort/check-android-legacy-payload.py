@@ -4,6 +4,12 @@ import sys
 from zipfile import ZipFile
 
 markers = (b"inappwebview", b"meshcentral", b"/console-engine", b"control.ashx")
+encodings = {mark: tuple(mark.decode("ascii").encode(codec)
+                         for codec in ("ascii", "utf-16le", "utf-16be"))
+             for mark in markers}
+runtime_suffixes = (".so", ".js", ".mjs", ".html", ".htm", ".xhtml", ".css",
+                    ".xml", ".bin", ".json", ".snapshot", ".arsc")
+
 with ZipFile(sys.argv[1]) as archive:
     files = archive.infolist()
     names = {f.filename for f in files}
@@ -14,11 +20,12 @@ with ZipFile(sys.argv[1]) as archive:
     hits = []
     for entry in files:
         name = entry.filename
-        normalized = name.lower().encode()
-        found = {s for s in markers if s in normalized}
-        if re.fullmatch(r"classes\d*\.dex",name) or name.endswith((".so",".js",".xml",".bin",".json",".snapshot")):
+        normalized = name.lower()
+        found = {s for s in markers if s in normalized.encode()}
+        if re.fullmatch(r"classes\d*\.dex", normalized) or normalized.endswith(runtime_suffixes):
             data = archive.read(entry).lower()
-            found.update(s for s in markers if s in data or s.decode().encode("utf-16le") in data)
+            found.update(mark for mark, variants in encodings.items()
+                         if any(encoded in data for encoded in variants))
         if found:
             hits.append(f"{name}: "+", ".join(s.decode() for s in sorted(found)))
 if hits:
