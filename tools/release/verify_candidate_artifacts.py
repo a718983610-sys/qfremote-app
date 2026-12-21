@@ -31,7 +31,13 @@ def snapshot_fields(doc):
  raw=doc['read']
  inner=raw.get('selected_release_fields') if isinstance(raw,dict) else None
  if not isinstance(inner,dict): return {}
- return {**inner,'_pending':doc['_pending']} if '_pending' in doc else inner
+ # Covered snapshots have exactly one representation of platform fields.
+ release_keys={'version','url','size','sha256','minUsable','android','apple'}
+ if release_keys.intersection(doc) or release_keys.intersection(raw):
+  raise ValueError('ambiguous wrapped release fields')
+ if '_pending' in doc or '_pending' in raw or '_pending' in inner:
+  return {**inner,'_pending':True}
+ return inner
 
 def hashfile(p):
  h=hashlib.sha256()

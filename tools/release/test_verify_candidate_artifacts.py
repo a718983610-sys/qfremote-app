@@ -29,6 +29,26 @@ class IdentityTests(unittest.TestCase):
                       '--goal','3.0.0','--windows',str(self.path),'--android',str(self.path)],capture_output=True,text=True)
   self.assertEqual(run.returncode,2)
   self.assertTrue(all(r['status']=='FAIL' for r in json.loads(run.stdout).values()))
+ def test_unambiguous_wrapper_still_matches_artifact_identity(self):
+  from verify_candidate_artifacts import snapshot_fields
+  snapshot=snapshot_fields({'read':{'selected_release_fields':self.j}})
+  self.assertTrue(all(result['status']=='PASS_ARTIFACT_IDENTITY_ONLY'
+                      for result in verify(snapshot,self.files,'3.0.0').values()))
+ def test_wrapper_cannot_mask_pending_or_conflicting_direct_release_fields(self):
+  wrappers=[
+   {'read':{'_pending':False,'selected_release_fields':self.j}},
+   {'version':'2.4.4','read':{'selected_release_fields':self.j}},
+   {'android':{'_pending':True},'read':{'selected_release_fields':self.j}},
+  ]
+  for wrapper in wrappers:
+   with self.subTest(fields=list(wrapper)):
+    manifest=Path(self.temp.name)/'wrapped.json';manifest.write_text(json.dumps(wrapper))
+    run=subprocess.run([sys.executable,str(Path(__file__).with_name('verify_candidate_artifacts.py')),
+                        str(manifest),'--goal','3.0.0','--windows',str(self.path),'--android',str(self.path)],
+                        capture_output=True,text=True,timeout=8)
+    self.assertEqual(run.returncode,2)
+    self.assertEqual(run.stderr,'')
+    self.assertTrue(all(r['status']=='FAIL' for r in json.loads(run.stdout).values()))
  def test_legacy(self):self.j['version']='2.4.4';self.assertEqual(verify(self.j,self.files,'3.0.0')['windows']['status'],'FAIL')
  def test_bad_artifact(self):self.path.write_bytes(b'wrong');self.assertEqual(verify(self.j,self.files,'3.0.0')['windows']['status'],'FAIL')
  def test_bad_fields(self):
