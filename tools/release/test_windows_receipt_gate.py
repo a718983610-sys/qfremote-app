@@ -19,7 +19,7 @@ def digest(data):
 
 INSTALLER = digest('SYNTHETIC inert installer name')
 BOM = 'SYNTHETIC BOM text'
-RECEIPTS = {k: 'SYNTHETIC inert text: ' + k for k in ('install', 'cross_account_uac', 'rollback')}
+RECEIPTS = {k: 'SYNTHETIC inert text: ' + k for k in ('install', 'upgrade', 'uninstall', 'cross_account_uac', 'rollback')}
 SHA = '1234567890' * 4
 
 
@@ -97,6 +97,12 @@ class SyntheticEvidence(unittest.TestCase):
                 doc['cases'][case] = record
                 with self.assertRaisesRegex(ValueError, case):
                     validate(doc)
+
+    def test_old_three_case_receipt_cannot_clear_windows_lifecycle(self):
+        doc = fixture()
+        doc['cases'] = {k: doc['cases'][k] for k in ('install', 'cross_account_uac', 'rollback')}
+        with self.assertRaisesRegex(ValueError, 'missing uninstall, upgrade'):
+            validate(doc)
 
     def test_digest_constraints_and_reused_identities(self):
         for invalid in (True, 1, [], None, 'ab', '0' * 64, 'A' * 64, digest(''), digest('a') + '\n'):

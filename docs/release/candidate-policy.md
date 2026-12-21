@@ -8,11 +8,11 @@ Proposed rules scoped to the two named branches: PR required, at least one indep
 
 The Windows job only runs a presentation test and checks an external attestation. It does **not** download or run an installer. A green check verifies reported outcomes and identities, not the contents of a lab run or release approval.
 
-For each exact candidate, the independent reviewer must first inspect the sealed installer, BOM and three raw outputs from isolated installation, cross-account UAC and rollback. Confirm each is for that same checkout and installer, and retain the original files under separate access controls. Configure the following non-secret Actions variables **outside** the repository:
+For each exact candidate, the independent reviewer must first inspect the sealed installer, BOM and five raw outputs from isolated clean installation, upgrade from the approved prior release, uninstallation (including residue checks), cross-account UAC and rollback. Confirm each is for that same checkout and installer, and retain the original files under separate access controls. Configure the following non-secret Actions variables **outside** the repository:
 
-- `QFR_WINDOWS_ACCEPTANCE_JSON`: compact JSON, at most 8192 UTF-8 bytes. Exact top-level keys: `candidate_sha` (full lowercase 40-hex Git commit), `installer_sha256`, `bom_sha256`, `cases`. The latter has exactly `install`, `cross_account_uac`, `rollback`. Each case has exactly `result` (literal string `PASS`) and `raw_receipt_sha256`. Use a distinct, nonempty original for each case. No raw logs, account data or secrets belong in these settings.
+- `QFR_WINDOWS_ACCEPTANCE_JSON`: compact JSON, at most 8192 UTF-8 bytes. Exact top-level keys: `candidate_sha` (full lowercase 40-hex Git commit), `installer_sha256`, `bom_sha256`, `cases`. The latter has exactly `install`, `upgrade`, `uninstall`, `cross_account_uac`, `rollback`. Each case has exactly `result` (literal string `PASS`) and `raw_receipt_sha256`. Use a distinct, nonempty original for each case. No raw logs, account data or secrets belong in these settings.
 - `QFR_WINDOWS_ACCEPTANCE_PIN`: independently approved SHA-256 of the **exact UTF-8 bytes** of that JSON, without normalization, whitespace edits or a new trailing newline. Do not compute this value in the candidate workflow.
-- **New rollout prerequisite**: `QFR_WINDOWS_INSTALLER_SHA256`, supplied independently by the build custodian from the actual sealed installer for this candidate, not copied from the acceptance JSON. All SHA-256 values are full lowercase 64-hex strings. An absent setting, stale commit, mismatched pin, duplicate key, unknown field, blank/zero identity, missing or non-PASS case blocks the job. The candidate check intentionally stays red until genuine matching evidence exists.
+- **New rollout prerequisite**: `QFR_WINDOWS_INSTALLER_SHA256`, supplied independently by the build custodian from the actual sealed installer for this candidate, not copied from the acceptance JSON. All SHA-256 values are full lowercase 64-hex strings. An absent setting, stale commit, mismatched pin, duplicate key, unknown field, blank/zero identity, missing or non-PASS case blocks the job. The candidate check intentionally stays red until genuine matching evidence exists. Older three-case records need independent review of the two new runs and new approval of the full record; do not reuse receipt hashes or fabricate outcomes.
 
 For PRs the tested merge commit must equal the checkout and the attested SHA. A rebase, repackage or signature that changes the commit or installer bytes requires a new matching review; do not reuse an unsigned receipt for different signed bytes. Repository variables do not prove reviewer independence: restrict their writers separately and retain a review trail. No trigger, permission, approval, production setting or branch rule is changed here.
 
@@ -27,9 +27,11 @@ python3 tools/release/verify_frozen_release.py \
   --windows-bom <sealed-BOM-path> \
   --windows-install-receipt <original-install-output> \
   --windows-cross-account-uac-receipt <original-UAC-output> \
+  --windows-upgrade-receipt <original-upgrade-output> \
+  --windows-uninstall-receipt <original-uninstall-output> \
   --windows-rollback-receipt <original-rollback-output>
 ```
 
-The existing byte count, digest, HTTPS URL and pinned-key signature checks still run. The independent offline installer digest comes from the staged EXE bytes verified against that signed manifest, not a duplicate environment entry. The verifier also hashes the BOM and all three raw outputs directly against the externally pinned record. Missing or changed bytes fail. No receipt or approval is created.
+The existing byte count, digest, HTTPS URL and pinned-key signature checks still run. The independent offline installer digest comes from the staged EXE bytes verified against that signed manifest, not a duplicate environment entry. The verifier also hashes the BOM and all five raw outputs directly against the externally pinned record. Missing or changed bytes fail. No receipt or approval is created.
 
-This does not replace platform signature checks, independent provenance and raw-log review, actual installation/UAC/rollback, Apple testing, deployed-download collection or GO. Never replace the live 2.4.4 manifest with placeholders.
+This does not replace platform signature checks, independent provenance and raw-log review, actual installation/upgrade/uninstallation/UAC/rollback, Apple testing, deployed-download collection or GO. Never replace the live 2.4.4 manifest with placeholders.

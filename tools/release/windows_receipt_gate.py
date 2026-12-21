@@ -14,7 +14,7 @@ import sys
 from verify_candidate_artifacts import hashfile
 
 ROOT = Path(__file__).resolve().parents[2]
-CASES = frozenset(('install', 'cross_account_uac', 'rollback'))
+CASES = frozenset(('install', 'upgrade', 'uninstall', 'cross_account_uac', 'rollback'))
 INSTALLER_PIN = 'QFR_WINDOWS_INSTALLER_SHA256'
 EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
 
