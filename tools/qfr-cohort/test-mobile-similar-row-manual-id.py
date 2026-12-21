@@ -26,10 +26,19 @@ class ManualDeviceID(unittest.TestCase):
         self.assertIn('if (!similarName && returnHint == null) return action;', row)
         self.assertIn("key: ValueKey('qfr-native-id-disclosure-${device.id}')", row)
 
+    def test_apple_nonduplicate_id_controls_are_opt_in_and_reset(self):
+        native = (ROOT/'AppleApp/Sources/RemotePanel.swift').read_text()
+        self.assertIn('@State private var showAllDeviceIDControls = false', native)
+        directory = native.split('private var verifiedDeviceDirectory: some View', 1)[1].split('private func directoryRefreshButton', 1)[0]
+        self.assertIn('Toggle("为所有设备显示编号核对入口", isOn: $showAllDeviceIDControls)', directory)
+        self.assertIn('if hasSimilarName || showAllDeviceIDControls {', directory)
+        self.assertIn('if next != .active {\n                showAllDeviceIDControls = false', native)
+        self.assertIn('.onChange(of: model.busy) { if $0 { showAllDeviceIDControls = false } }', native)
+
     def test_apple_selection_is_not_nested_in_the_view_button(self):
         s = (ROOT/'AppleApp/Sources/RemotePanel.swift').read_text()
         row = s.split('ForEach(model.devices)',1)[1].split('private func directoryRefreshButton',1)[0]
-        manual = row.split('if hasSimilarName {\n                        DisclosureGroup',1)[1]
+        manual = row.split('if hasSimilarName || showAllDeviceIDControls {\n                        DisclosureGroup',1)[1]
         self.assertIn('Text(verbatim: device.id)',manual)
         self.assertIn('.textSelection(.enabled)',manual)
         self.assertIn('} label: {',manual)

@@ -534,6 +534,7 @@ extension EnvironmentValues {
     @Environment(\.scrollToDirectoryTop) private var scrollToDirectoryTop
     @EnvironmentObject private var account: AccountPresentation
     @StateObject private var model: NativeReadOnlyViewModel
+    @State private var showAllDeviceIDControls = false
     @State private var copiedHelpAddress: URL? = nil
     @State private var expandedHelpAddresses: Set<URL> = []
     @AccessibilityFocusState private var manualHelpHeadingFocus: URL?
@@ -691,8 +692,12 @@ extension EnvironmentValues {
         }
         .onAppear { if scene == .active { model.enterForeground() } }
         .onChange(of:scene) { next in
-            if next != .active { model.enterBackground() }
-            else if next == .active { model.enterForeground() }
+            if next != .active {
+                showAllDeviceIDControls = false
+                model.enterBackground()
+            } else {
+                model.enterForeground()
+            }
         }
         .onChange(of: model.directoryFeedback) { next in
             guard scene == .active, UIAccessibility.isVoiceOverRunning,
@@ -703,8 +708,17 @@ extension EnvironmentValues {
             guard retry, scene == .active, UIAccessibility.isVoiceOverRunning else { return }
             UIAccessibility.post(notification: .announcement, argument: model.message)
         }
-        .onChange(of:account.busy) { if $0 { model.stop(.logout) } }
-        .onDisappear { model.stop() }
+        .onChange(of: model.busy) { if $0 { showAllDeviceIDControls = false } }
+        .onChange(of:account.busy) {
+            if $0 {
+                showAllDeviceIDControls = false
+                model.stop(.logout)
+            }
+        }
+        .onDisappear {
+            showAllDeviceIDControls = false
+            model.stop()
+        }
     }
 
     private var verifiedDeviceDirectory: some View {
@@ -723,6 +737,9 @@ extension EnvironmentValues {
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Toggle("为所有设备显示编号核对入口", isOn: $showAllDeviceIDControls)
+                .tint(surface(.workAccent))
+                .accessibilityHint("只显示编号核对入口，不会连接设备或复制编号。")
             ForEach(model.devices) { device in
                 let row = ProductDirectoryFeedback.deviceRow(name: device.label, id: device.id)
                 let hasSimilarName = duplicateNames.contains(ProductDirectoryFeedback.deviceNameKey(device.label))
@@ -744,7 +761,7 @@ extension EnvironmentValues {
                     }
                     .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
                     .accessibilityHint(hasSimilarName ? Text("名称相近，请核对设备编号。") : Text(""))
-                    if hasSimilarName {
+                    if hasSimilarName || showAllDeviceIDControls {
                         DisclosureGroup {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: device.id)
