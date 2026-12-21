@@ -40,22 +40,33 @@ args=(--repo "$repo" --commit "$commit" --web "$w" --server "$s")
 python3 "$verifier" "${args[@]}" --web-sha "$(digest "$w")" --server-sha "$(digest "$s")"
 require_reject 'outer SHA mismatch' python3 "$verifier" "${args[@]}" --web-sha "$(digest "$s")" --server-sha "$(digest "$s")"
 # A self-consistent archive manifest is not authorization to change Web bytes.
-python3 - "$w" "$temp/edited-web.zip" <<'PYFIX'
+python3 - "$w" "$temp/edited-web.zip" "$temp/ambiguous-web.zip" <<'PYFIX'
 from hashlib import sha256
 import sys
 from zipfile import ZipFile
-source, output = sys.argv[1:]
+source, output, ambiguous = sys.argv[1:]
 with ZipFile(source) as original:
     files = {name: original.read(name) for name in original.namelist() if name != "MANIFEST.sha256"}
-files["web/index.html"] += b"\n<!-- unrelated review fixture -->\n"
-manifest = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name,data in sorted(files.items()))
-with ZipFile(output, "w") as changed:
-    for name, data in files.items():
-        changed.writestr(name, data)
-    changed.writestr("MANIFEST.sha256", manifest)
+
+def montage(path, entries):
+    manifest = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name,data in sorted(entries.items()))
+    with ZipFile(path, "w") as changed:
+        for name, data in entries.items():
+            changed.writestr(name, data)
+        changed.writestr("MANIFEST.sha256", manifest)
+
+markup = dict(files)
+markup["web/index.html"] += b"\n<!-- unrelated review fixture -->\n"
+montage(output, markup)
+metadata = files["BUILD-COHORT.json"]
+assert metadata.lstrip().startswith(b"{")
+files["BUILD-COHORT.json"] = metadata.replace(b"{", b'{"build":29999,', 1)
+montage(ambiguous, files)
 PYFIX
 require_reject 'web: source bytes mismatch: web/index.html' python3 "$verifier" "${args[@]}" \
     --web "$temp/edited-web.zip" --web-sha "$(digest "$temp/edited-web.zip")" --server-sha "$(digest "$s")"
+require_reject 'duplicate cohort metadata field' python3 "$verifier" "${args[@]}" \
+    --web "$temp/ambiguous-web.zip" --web-sha "$(digest "$temp/ambiguous-web.zip")" --server-sha "$(digest "$s")"
 printf '\n<!-- checkout-only fixture -->\n' >> "$repo/server/webapp/index.html"
 require_reject 'runtime input differs from cohort revision: server/webapp/index.html' \
     python3 "$repo/tools/qfr-cohort/build-readonly-web-zip.py" "$temp/dirty.zip"

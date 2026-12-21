@@ -53,6 +53,24 @@ def open_checked(path, expected):
     require(listed == files - {"MANIFEST.sha256"}, f"{path.name}: incomplete manifest")
     return z, files
 
+def read_web_metadata(payload, revision):
+    def unique(pairs):
+        result = {}
+        for name, value in pairs:
+            require(name not in result, "duplicate cohort metadata field")
+            result[name] = value
+        return result
+    require(len(payload) <= 4096, "web: oversized cohort metadata")
+    try:
+        meta = json.loads(payload, object_pairs_hook=unique)
+    except (json.JSONDecodeError, UnicodeError, RecursionError) as exc:
+        raise ValueError("web: invalid cohort metadata JSON") from exc
+    require(isinstance(meta, dict) and type(meta.get("build")) is int and
+            meta == {"revision":revision,"version":"3.0.0","build":30000,"role":"readonly-lab-static"},
+            "web: revision/version/role mismatch")
+    return meta
+
+
 def verify(a):
     require(re.fullmatch(r"[0-9a-f]{40}", a.commit), "expected full approved commit")
     for digest in (a.web_sha, a.server_sha):
@@ -63,9 +81,7 @@ def verify(a):
     web, wf = open_checked(a.web, a.web_sha)
     server, sf = open_checked(a.server, a.server_sha)
     with web, server:
-        meta = json.loads(web.read("BUILD-COHORT.json"))
-        require(meta == {"revision":a.commit,"version":"3.0.0","build":30000,"role":"readonly-lab-static"},
-                "web: revision/version/role mismatch")
+        read_web_metadata(web.read("BUILD-COHORT.json"), a.commit)
         require(server.read("COMMIT.txt") == (a.commit+"\n").encode(), "server: revision mismatch")
         require(server.read("TREE.txt") == (tree+"\n").encode(), "server: tree mismatch")
         manifest = json.loads(committed(a.repo,a.commit,"server/webapp/ASSETS.json"))
