@@ -93,3 +93,39 @@ test('trusted composition reads a restricted credential but does not open networ
   fs.chmodSync(file,0o600);fs.writeFileSync(file,JSON.stringify({...value,unexpected:true}));
   a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
 });
+
+test('matched inbox confirmation is distinct from relay acceptance and retries do not resend',async()=>{
+  let sends=0,checks=0;
+  const handler=createFeedback({
+    origin,
+    deliver:async()=>{sends++;return true;},
+    confirmInbox:async id=>{
+      checks++;
+      return checks===1?null:checks===2?{id:'different-fixture',inbox:true}:{id,inbox:true};
+    },
+  });
+  for(let i=0;i<2;i++){
+    const r=await request(handler);
+    a.equal(r.status,202);a.deepEqual(r.data,{ok:true,code:'RECEIVED',id:fixed.id});
+  }
+  for(let i=0;i<2;i++){
+    const r=await request(handler);
+    a.equal(r.status,200);a.deepEqual(r.data,{ok:true,code:'DELIVERED',id:fixed.id});
+  }
+  a.equal(sends,1);a.equal(checks,3);
+});
+
+test('an inbox check in flight does not resend or produce another inbox request',async()=>{
+  let release,started;
+  let sends=0,checks=0;
+  const checking=new Promise(resolve=>{started=resolve;});
+  const proof=new Promise(resolve=>{release=resolve;});
+  const handler=createFeedback({origin,deliver:async()=>{sends++;return true;},
+    confirmInbox:()=>{checks++;started();return proof;}});
+  const first=request(handler);
+  await checking;
+  a.equal((await request(handler)).data.code,'STILL_PROCESSING');
+  release({id:fixed.id,inbox:true});
+  a.equal((await first).data.code,'DELIVERED');
+  a.equal(sends,1);a.equal(checks,1);
+});

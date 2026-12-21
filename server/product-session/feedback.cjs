@@ -7,7 +7,7 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 const WINDOW = 10 * 60_000, MAX_BODY = 720_000, MAX_ATTACHMENT = 512 * 1024;
 function reply(res,status,code,id=null) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(status===429?{'Retry-After':'600'}:{})});
-  res.end(JSON.stringify({ok:status===202,code,...(id?{id}:{})}));
+  res.end(JSON.stringify({ok:status===202||status===200,code,...(id?{id}:{})}));
 }
 function validate(value) {
   if (!value || typeof value!=='object'||Array.isArray(value)||
@@ -31,11 +31,37 @@ function checkedImage(attachment) {
   return {filename:isPng?'screenshot.png':'screenshot.jpg',mime:isPng?'image/png':'image/jpeg',base64:attachment};
 }
 
-function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=null, clock=Date.now, relayTimeoutMs=8000}) {
+function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=null, clock=Date.now, relayTimeoutMs=8000, confirmInbox=null}) {
   const target=new URL(origin);
   if(target.protocol!=='https:'||target.origin!==origin||typeof deliver!=='function')throw Error('feedback configuration refused');
   if(!Number.isInteger(relayTimeoutMs)||relayTimeoutMs<1||relayTimeoutMs>8000)throw Error('feedback relay deadline refused');
-  const rates=new Map(), receipts=new Map();let total=0, windowAt=0, active=0;
+  if(confirmInbox!==null&&typeof confirmInbox!=='function')throw Error('feedback inbox verifier refused');
+  const rates=new Map(), receipts=new Map();let total=0, windowAt=0, active=0, checkingInbox=0;
+  async function reportReceipt(entry,res,id){
+    if(entry.delivered)return reply(res,200,'DELIVERED',id);
+    if(!confirmInbox||checkingInbox>=3)return reply(res,202,'RECEIVED',id);
+    if(entry.pending)return reply(res,409,'STILL_PROCESSING');
+    entry.pending=true;
+    checkingInbox++;
+    const signal=AbortSignal.timeout(4000);
+    let onDeadline;
+    const deadline=new Promise(resolve=>{
+      onDeadline=()=>resolve(false);
+      signal.addEventListener('abort',onDeadline,{once:true});
+    });
+    const settled=Promise.resolve().then(()=>confirmInbox(id,signal)).then(proof=>{
+      entry.delivered=!signal.aborted&&proof?.id===id&&proof.inbox===true;
+      return entry.delivered;
+    }).catch(()=>false).finally(()=>{
+      entry.pending=false;
+      entry.at=clock();
+      checkingInbox--;
+    });
+    try {
+      const delivered=await Promise.race([settled,deadline]);
+      return delivered?reply(res,200,'DELIVERED',id):reply(res,202,'RECEIVED',id);
+    } finally {signal.removeEventListener('abort',onDeadline);}
+  }
   return async function(req,res){
     if(req.url!==PATH)return reply(res,404,'NOT_FOUND');
     if(req.method!=='POST')return reply(res,405,'METHOD_NOT_ALLOWED');
@@ -68,7 +94,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       const fingerprint=createHash('sha256').update(JSON.stringify(content)).digest('hex');
       const previous=receipts.get(content.id);
       if(previous){if(previous.fingerprint!==fingerprint||previous.peer!==peer)return reply(res,409,'INVALID_RECEIPT');
-        return previous.pending?reply(res,409,'STILL_PROCESSING'):reply(res,202,'RECEIVED',content.id);}
+        return previous.pending?reply(res,409,'STILL_PROCESSING'):await reportReceipt(previous,res,content.id);}
       if(receipts.size>=256)return reply(res,429,'TRY_LATER');
       const entry={fingerprint,peer,at:now,pending:true};receipts.set(content.id,entry);
       if(content.attachment) {
@@ -109,7 +135,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
           void settled.then(()=>{active--;});
           return reply(res,409,'STILL_PROCESSING');
         }
-        if(outcome==='received')return reply(res,202,'RECEIVED',content.id);
+        if(outcome==='received')return await reportReceipt(entry,res,content.id);
         return reply(res,503,'NOT_DELIVERED');
       } finally {signal.removeEventListener('abort',onDeadline);}
     } finally {if(!releaseAfterRelay)active--;}

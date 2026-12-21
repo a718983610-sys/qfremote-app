@@ -14,8 +14,8 @@ test('trusted edge admits a canonical visitor address; unknown and internal addr
   for(const internal of ['127.0.0.1','::ffff:127.0.0.1','::1','10.1.2.3','172.31.1.1','192.168.1.3','100.64.0.3','fc00::1','fe80::1','192.0.2.1','']) {
     a.equal(publicRegistrationIP(internal), '');
   }
-  a.equal(edgeRegistrationIP({socket:{remoteAddress:'::1'},headers:{'cf-connecting-ip':A}},new Set()),A);
-  a.equal(edgeRegistrationIP({socket:{remoteAddress:'::1'},headers:{}},new Set()),'');
+  a.equal(edgeRegistrationIP({socket:{remoteAddress:'::1'},headersDistinct:{'cf-connecting-ip':[A]}},new Set()),A);
+  a.equal(edgeRegistrationIP({socket:{remoteAddress:'::1'},headersDistinct:{}},new Set()),'');
   a.equal(publicRegistrationIP(A,new Set([A])),'');
   a.equal(publicRegistrationIP('::ffff:'+B),B);
   a.equal(publicRegistrationIP('2606:4700:0000:0000:0000:0000:0000:1111'),'2606:4700::1111');

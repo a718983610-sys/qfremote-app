@@ -38,6 +38,8 @@ function registrationExclusions(values=[]) {
 function edgeRegistrationIP(req,excluded) {
   const peer=canonical(req?.socket?.remoteAddress);
   if(peer!=='127.0.0.1'&&peer!=='::1')return '';
-  return publicRegistrationIP(req.headers?.['cf-connecting-ip'],excluded);
+  const values=req?.headersDistinct?.['cf-connecting-ip'];
+  if(!Array.isArray(values)||values.length!==1)return '';
+  return publicRegistrationIP(values[0],excluded);
 }
 module.exports={publicRegistrationIP,registrationExclusions,edgeRegistrationIP};
