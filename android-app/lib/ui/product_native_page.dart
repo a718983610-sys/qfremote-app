@@ -196,9 +196,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     if (!_live || !_front || !_auth || _login != null) return;
     // Retire the page-local attempt and any already received login. A late
     // native response may still arrive; _currentAuth excludes that attempt.
-    _logout(notice: _pendingLogin == null
-        ? '已停止等待登录核对。未打开设备列表；需要时请手动重新登录。'
-        : '已停止等待首次设备核对。$_unconfirmedDirectoryNote 需要时请手动重新登录。');
+    final checkingDirectory = _pendingLogin != null;
+    _logout(
+      notice: checkingDirectory
+          ? '已停止等待首次设备核对。$_unconfirmedDirectoryNote 需要时请手动重新登录。'
+          : '已停止等待登录核对。未打开设备列表；需要时请手动重新登录。',
+      firstDirectoryUnconfirmed: checkingDirectory,
+    );
   }
 
   Future<void> _signIn() async {
@@ -596,7 +600,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     );
   }
 
-  void _logout({String? notice}) {
+  void _logout({String? notice, bool firstDirectoryUnconfirmed = false}) {
     _authEpoch++;
     _pageEpoch++;
     _auth = false;
@@ -613,7 +617,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _forgetView();
     _spentProofs.clear();
     _status = notice;
-    _firstDirectoryUnconfirmed = false;
+    _firstDirectoryUnconfirmed = firstDirectoryUnconfirmed;
     if (login != null) _retire(login);
     if (pending != null) _retire(pending);
     _refresh();
@@ -637,7 +641,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       if (_loadingPage) _directoryNotice = _directoryInterruptedNotice;
       _loadingPage = false;
       if (_auth) {
-        _logout();
+        final checkingDirectory = _pendingLogin != null;
+        _logout(
+          notice: checkingDirectory
+              ? '首次设备核对已中断。$_unconfirmedDirectoryNote 回到此页可手动重新登录。'
+              : '登录核对已中断。未打开设备列表，回到此页可手动重新登录。',
+          firstDirectoryUnconfirmed: checkingDirectory,
+        );
         return;
       }
       final active = _view;

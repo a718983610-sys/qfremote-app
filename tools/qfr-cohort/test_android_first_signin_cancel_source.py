@@ -19,9 +19,10 @@ class AndroidFirstSignInCancel(unittest.TestCase):
     def test_cancel_retires_pending_attempt_and_has_no_auto_retry(self):
         action = UI.split("void _stopWaitingForSignIn()",1)[1].split("Future<void> _signIn()",1)[0]
         self.assertIn("if (!_live || !_front || !_auth || _login != null) return;",action)
-        self.assertIn("_logout(notice:",action)
+        self.assertIn("_logout(",action)
+        self.assertIn("notice: checkingDirectory",action)
         self.assertNotIn("_signIn(",action)
-        logout = UI.split("void _logout({String? notice})",1)[1].split("@override",1)[0]
+        logout = UI.split("void _logout(",1)[1].split("@override",1)[0]
         self.assertIn("_authEpoch++;",logout)
         self.assertIn("if (pending != null) _retire(pending);",logout)
         sign_in = UI.split("Future<void> _signIn()",1)[1].split("void _checkPage",1)[0]
@@ -29,6 +30,19 @@ class AndroidFirstSignInCancel(unittest.TestCase):
         self.assertLess(sign_in.index("if (!_currentAuth(epoch)) return;", sign_in.index(".directory(query, receipt)")),
                         sign_in.index("_devices = List.unmodifiable(directory.devices);"))
         self.assertIn("manual cancellation ignores old completion in both sign-in stages",TEST)
+
+
+    def test_help_survives_stopping_or_backgrounding_the_first_directory_only(self):
+        cancel = UI.split("void _stopWaitingForSignIn()",1)[1].split("Future<void> _signIn()",1)[0]
+        lifecycle = UI.split("void didChangeAppLifecycleState(",1)[1].split("void dispose()",1)[0]
+        logout = UI.split("void _logout(",1)[1].split("@override",1)[0]
+        for path in (cancel, lifecycle):
+            self.assertIn("final checkingDirectory = _pendingLogin != null;", path)
+            self.assertIn("firstDirectoryUnconfirmed: checkingDirectory", path)
+        self.assertIn("bool firstDirectoryUnconfirmed = false", logout)
+        self.assertIn("_firstDirectoryUnconfirmed = firstDirectoryUnconfirmed;", logout)
+        self.assertIn("if (_front && !_auth && _firstDirectoryUnconfirmed)", UI)
+        self.assertIn("find.byType(ProductDirectoryHelp)", TEST)
 
 
 if __name__ == "__main__":
