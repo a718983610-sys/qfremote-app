@@ -105,6 +105,9 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     retry.hidden = action !== 'retry';
   }
   function unavailable(status) {
+    if (status === 401 && v3) {
+      return state('登录已过期，当前注销状态尚未确认。若要保留注销申请，请不要仅为查询而重新登录；冷静期内重新登录并通过核验可取消申请。若已在其他标签页登录，可在这里重新查询。', 'retry');
+    }
     state(status === 401 ? '登录已过期。请重新登录后查询注销状态。'
       : '暂时无法确认注销状态。请重新查询，不要重复提交。', 'retry');
   }

@@ -15,7 +15,10 @@ test('ordinary account security page in local Chromium',async t=>{
       if(u.origin!==origin)return r.abort();
       if(r.request().method()!=='GET'){posted.push(u.pathname);return r.abort();}
       if(u.pathname==='/account/security')return r.fulfill({contentType:'text/html',body:accountSecurityPageHtml({deletionV3:v3})});
-      if(u.pathname==='/license/api/account/deletion-status')return r.fulfill({json:await states[Math.min(reads++,states.length-1)]});
+      if(u.pathname==='/license/api/account/deletion-status'){
+        const reply=await states[Math.min(reads++,states.length-1)];
+        return r.fulfill({status:reply.httpStatus??200,json:reply});
+      }
       if(u.pathname==='/home')return r.fulfill({body:'local home'});
       return r.fulfill({status:404,body:''});
     });
@@ -73,6 +76,19 @@ test('ordinary account security page in local Chromium',async t=>{
       await retry.press('Enter');
       await p.getByText(/服务器已记录注销执行完成/).waitFor();
       assert.equal(reads(),2);
+    });
+  });
+  await t.test('3.0 expired session distinguishes a fresh login from read-only recheck',async()=>{
+    await exercise(true,[cleanup,{httpStatus:401,ok:false},cleanup],async(p,reads)=>{
+      const retry=p.getByRole('button',{name:'重新查询'});
+      await retry.press('Enter');
+      await p.getByText(/登录已过期.*冷静期内.*重新登录.*可取消/).waitFor({timeout:1200});
+      assert.equal(reads(),2);
+      assert.ok(await retry.evaluate(el=>el===document.activeElement));
+      assert.equal(await p.getByRole('button',{name:'提交注销申请'}).count(),0);
+      await retry.press('Enter');
+      await p.getByText(/已开始清理.*尚未完成/).waitFor();
+      assert.equal(reads(),3);
     });
   });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
