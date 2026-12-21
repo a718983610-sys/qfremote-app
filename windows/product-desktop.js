@@ -434,7 +434,18 @@
     el.append(device,state,button);
     return el;
   }
+  const firstDirectoryTimeout = Symbol('first directory timeout');
+  async function firstDirectory() {
+    let timer;
+    try {
+      return await Promise.race([
+        api.list(),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(firstDirectoryTimeout),12000);}),
+      ]);
+    } finally { if (timer!==undefined) clearTimeout(timer); }
+  }
   async function load(more=false) {
+    if (!api) return blocked();
     if (navigator.onLine===false) return blocked('offline');
     if (more && (next.disabled || next.hidden || typeof api.next!=='function')) return;
     const trigger = more ? next : refresh;
@@ -464,16 +475,24 @@
     list.setAttribute('aria-busy','true');
     if (more) {
       say('正在核对下一页','保留当前设备列表；如有设备，可核对编号。核对结束前暂不能打开画面。','list');
-      if (restoreDirectoryFocus && document.visibilityState === 'visible' &&
-          (document.activeElement === trigger || document.activeElement === document.body)) {
-        status.focus();
-        waitingStatusOwnsFocus=document.activeElement === status;
-      }
     } else say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
+    if (restoreDirectoryFocus && document.visibilityState === 'visible' &&
+        (document.activeElement === trigger || document.activeElement === document.body)) {
+      status.focus();
+      waitingStatusOwnsFocus=document.activeElement === status;
+    }
     try {
-      const p=await (more?api.next():api.list());
+      const p=await (more?api.next():firstDirectory());
       if (epoch!==ticket) return;
       list.removeAttribute('aria-busy');
+      if (!more && p===firstDirectoryTimeout) {
+        // Only abandon the renderer's wait. Do not auto-retry, claim remote
+        // cancellation, or paint an old response after a manual retry.
+        blocked();
+        say('首次核对设备超时','没有取得新的设备目录，不代表设备已删除或解绑。可手动重试核对；不会自动连接。');
+        focusResult(refresh);
+        return;
+      }
       if (more && p.state==='directory-timeout') {
         next.disabled=refresh.disabled=false;
         for (const [b,disabled] of retained) b.disabled=disabled;
