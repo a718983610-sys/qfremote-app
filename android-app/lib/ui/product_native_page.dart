@@ -367,6 +367,16 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     }
   }
 
+  void _stopWaitingForEmptyRecheck() {
+    if (!_front || !_checkingEmptyDirectory) return;
+    // Only stop waiting in this UI; the bridge may still finish the request.
+    _pageEpoch++;
+    _checkingEmptyDirectory = false;
+    _directoryNotice =
+        '已停止等待设备重查，未取得新列表。可手动再试，不会自动连接。';
+    _refresh();
+  }
+
   Future<void> _recheckEmptyDirectory() async {
     final login = _login;
     if (!_live || !_front || login == null || _devices.isNotEmpty ||
@@ -1058,6 +1068,23 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                             ),
                           ),
                         ),
+                        if (_checkingEmptyDirectory)
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                visualDensity: VisualDensity.standard,
+                              ),
+                              onPressed: _stopWaitingForEmptyRecheck,
+                              child: const Text(
+                                '停止等待设备重查',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        if (_directoryNotice case final notice?)
+                          Semantics(liveRegion: true, child: Text(notice)),
                         const SizedBox(height: 8),
                         SizedBox(
                           width: double.infinity,
@@ -1108,7 +1135,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   liveRegion: true,
                   child: const Text('正在加载更多设备。已保留当前列表，查看前仍需核对授权。'),
                 )
-              else if (_directoryNotice case final notice? when _view == null)
+              else if (_directoryNotice case final notice? when _view == null && _devices.isNotEmpty)
                 Semantics(liveRegion: true, child: Text(notice)),
               if (_view == null && _loadingPage)
                 TextButton(

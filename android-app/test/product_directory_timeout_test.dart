@@ -48,6 +48,7 @@ final class DirectoryPort implements QfrNativeProductPort {
   StreamController<List<int>>? emptyFrames;
   Completer<QfrNativeLease>? holdOpen;
   Completer<QfrNativeDirectory>? holdFirstPage;
+  QfrNativeDirectory? heldFirstResult;
   Completer<void>? holdLogin;
 
   @override
@@ -84,13 +85,15 @@ final class DirectoryPort implements QfrNativeProductPort {
     if (after == null) {
       final held = holdFirstPage;
       holdFirstPage = null;
-      if (held != null) return held.future;
-      return QfrNativeDirectory(
+      final result = QfrNativeDirectory(
         login: login,
         nonce: request.nonce,
         devices: firstDevices,
         nextAfter: firstDevices.isEmpty ? null : firstDevices.last.id,
       );
+      if (held == null) return result;
+      heldFirstResult = result;
+      return held.future;
     }
     final pending = Completer<QfrNativeDirectory>();
     paged.add((
@@ -464,6 +467,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('测试设备一'), findsOneWidget);
     expect(find.text('暂无可查看设备'), findsNothing);
+    expect(port.logins, 1);
+    expect(port.logouts, 0);
+    expect(port.opens, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stopped Android empty recheck ignores late valid data and allows retry', (
+    tester,
+  ) async {
+    final port = DirectoryPort()..firstDevices = const [];
+    await signIn(tester, fixture: port, expectDevices: false);
+    final old = Completer<QfrNativeDirectory>();
+    port
+      ..firstDevices = const [nextDevice]
+      ..holdFirstPage = old;
+    final recheck = find.widgetWithText(OutlinedButton, '重新核对设备');
+    await tester.ensureVisible(recheck);
+    await tester.tap(recheck);
+    await tester.pump();
+    expect(find.text('正在重新核对设备…'), findsOneWidget);
+    final stop = find.widgetWithText(OutlinedButton, '停止等待设备重查');
+    await tester.ensureVisible(stop);
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已停止等待设备重查'), findsOneWidget);
+    expect(find.text('暂无可查看设备'), findsOneWidget);
+    final late = port.heldFirstResult!;
+    port.firstDevices = const [firstDevice];
+    await tester.ensureVisible(recheck);
+    await tester.tap(recheck);
+    await tester.pumpAndSettle();
+    old.complete(late);
+    await tester.pumpAndSettle();
+    expect(find.text('测试设备一'), findsOneWidget);
+    expect(find.text('测试设备二'), findsNothing);
     expect(port.logins, 1);
     expect(port.logouts, 0);
     expect(port.opens, 0);

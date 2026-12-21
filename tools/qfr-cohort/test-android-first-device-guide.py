@@ -32,6 +32,17 @@ class AndroidFirstDeviceGuide(unittest.TestCase):
                         recheck.index("_devices ="))
         self.assertNotRegex(recheck, r"_signIn\(|freshLogin|_begin\(")
 
+    def test_manual_stop_only_retires_this_empty_directory_wait(self):
+        self.assertIn("停止等待设备重查", empty)
+        self.assertIn("onPressed: _stopWaitingForEmptyRecheck", empty)
+        stop = UI.split("void _stopWaitingForEmptyRecheck()", 1)[1].split(
+            "Future<void> _recheckEmptyDirectory()", 1)[0]
+        for text in ("if (!_front || !_checkingEmptyDirectory) return;",
+                     "_pageEpoch++;", "_checkingEmptyDirectory = false;",
+                     "不会自动连接"):
+            self.assertIn(text, stop)
+        self.assertNotRegex(stop, r"_logout\(|_port\.|_begin\(|_recheckEmptyDirectory\(")
+
     def test_guide_precedes_the_optional_sign_out_and_other_states_do_not_offer_it(self):
         self.assertIn("退出并返回登录", empty)
         self.assertIn("SelectableText(", empty)
