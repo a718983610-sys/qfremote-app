@@ -7,6 +7,7 @@ import AppleClientServices
 
 struct RemotePanel: View {
     let assembly: LiveRemoteAssembly?
+    let openAccount: (() -> Void)?
     @State private var inputMode = "触控"
     @EnvironmentObject private var account: AccountPresentation
     @Environment(\.nativeProductBootstrap) private var productBootstrap
@@ -17,7 +18,8 @@ struct RemotePanel: View {
         if contract.permitsLegacyRemoteFlow {
             legacyPreview
         } else if contract == .productSessionV1 {
-            NativeReadOnlyPanel(gateway: productBootstrap?.gateway, input: productInput)
+            NativeReadOnlyPanel(gateway: productBootstrap?.gateway, input: productInput,
+                                openAccount: openAccount)
         } else {
             Text("无法确认远程会话配置，本次不会连接设备。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -556,7 +558,11 @@ extension EnvironmentValues {
     @AccessibilityFocusState(for: .voiceOver) private var directoryRetryFocused: Bool
     @State private var returnFocusAfterDirectoryCancel = false
 
-    init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
+    let openAccount: (() -> Void)?
+
+    init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?,
+         openAccount: (() -> Void)?) {
+        self.openAccount = openAccount
         _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
     }
 
@@ -568,6 +574,13 @@ extension EnvironmentValues {
                 Text("当前版本尚未接入 QFCore 原生查看服务，不会尝试连接或退回旧通道。AI 桥接尚未开放。")
                     .font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let openAccount {
+                    Button(action: openAccount) {
+                        directoryActionLabel("前往账号帮助")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("此入口不会登录、绑定设备或开启连接。")
+                }
                 if let releaseStatus = URL(string: "https://qfremote.top/download/#apple") {
                     Link(destination: releaseStatus) {
                         directoryActionLabel("查看 Apple 端发布状态（官网）")

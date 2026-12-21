@@ -80,6 +80,7 @@ struct PadWorkspace: View {
                 PadProfessionalWorkspace()
             } else if let selection {
                 SectionScreen(section: selection, openAccount: { self.selection = .signIn })
+                    .id(selection)
             } else {
                 Text("在侧栏选择入口").foregroundStyle(.secondary)
             }
@@ -127,7 +128,7 @@ struct SectionScreen: View {
                     if section == .settings { LocalClientVersionPanel() }
                     if section == .membership { ActivityMembershipPanel() }
                     if section == .membership { MembershipComparisonPanel() }
-                    if section == .remote { RemotePanel(assembly: dependencies) }
+                    if section == .remote { RemotePanel(assembly: dependencies, openAccount: openAccount) }
                     if section == .workspace {
                         Text("工作台是 iPad 专属预览。").foregroundStyle(.secondary)
                     }
