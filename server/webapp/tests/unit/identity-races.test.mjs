@@ -44,12 +44,28 @@ test('retired directory no longer contains a switch or a compatibility fetch bra
 test('the retired browser control probe is absent but current account and directory checks remain', () => {
   const ctx = loadApp();
   for (const name of ['fetchControlNodes','controlNodeGroups','applyControlNodes',
-    'startSlowProbe','probeControlSessionOnce','checkSessionIdentity','refreshDevRowIds']) {
+    'startSlowProbe','probeControlSessionOnce','checkSessionIdentity','refreshDevRowIds','resolveDeviceId','checkPresence']) {
     assert.equal(ctx.run('typeof '+name), 'undefined', name);
   }
-  for (const name of ['qfPostProduct','checkSessionInner','checkPresence','invalidateNodeMap']) {
+  for (const name of ['qfPostProduct','checkSessionInner','qfReadNativeView','invalidateNodeMap']) {
     assert.equal(ctx.run('typeof '+name), 'function', name);
   }
+});
+
+test('retired retry only renders the old-link notice in its still-current view', async () => {
+  const ctx = loadApp();
+  ctx.run(`let retiredCalls = 0, retiredTraffic = [];
+    api = async pathname => { retiredTraffic.push(pathname); return {status:503}; };
+    Views.session = () => { retiredCalls++; };`);
+  await ctx.run(`(async () => {
+    S.route = {name:'devices'};
+    await retryFromMask({isConnected:true});
+    S.route = {name:'session'};
+    await retryFromMask({isConnected:false});
+    await retryFromMask({isConnected:true});
+  })()`);
+  assert.equal(ctx.run('retiredCalls'), 1);
+  assert.equal(ctx.run('retiredTraffic.length'), 0);
 });
 
 test('new account checks do not reuse an old account single flight', async () => {

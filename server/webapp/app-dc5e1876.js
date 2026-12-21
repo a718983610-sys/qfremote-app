@@ -2640,13 +2640,6 @@ function nodeIdFor(name) {
   if (nodeMapCache.ambig && nodeMapCache.ambig.has(name)) return ''; // 第三批#19 同名不猜，走 resolve 候选
   return bareNodeId(nodeMapCache.byName.get(name) || '');
 }
-async function resolveDeviceId(name) {
-  // W-03：解析独立超时 8 秒、不重试（服务端冷查标称 ≤3 秒）；Views.session
-  // 另有 10 秒总闸。默认 30 秒＋GET 自动重试一次最坏拖 60 秒以上。
-  const r = await api('/api/device/resolve?name=' + encodeURIComponent(name || ''), { timeoutMs: 8000, retry: false });
-  if (r.json && typeof r.json === 'object') return r.json;
-  return { ok: false, code: 'TIMEOUT' };
-}
 function sessionDeepLink() { return null; }
 
 /* ---------- 预热（phase-0 E8：Chromium 节流冷启 18–39s，预热是承重项） ---------- */
@@ -2868,24 +2861,6 @@ function fmtAgeMs(ms) {
   const m = Math.round(s / 60);
   if (m < 60) return m + ' 分钟前';
   return Math.round(m / 60) + ' 小时前';
-}
-async function checkPresence(nodeid) {
-  const id = bareNodeId(nodeid || '');
-  if (!id) return { ok: false, code: 'VALIDATION' };
-  try {
-    const r = await api('/api/device/presence?nodeid=' + encodeURIComponent(id), { timeoutMs: 8000, retry: false });
-    /* W-01：401 判断必须在 JSON 返回之前——通用 api() 对 401 也会解析并
-       返回 JSON 体（服务端 presence 路由 401 同回 {ok:false,
-       code:'UNAUTHORIZED'}），先认 JSON 会让 AUTH 分支永远走不到，登录
-       过期进会话只见 TIMEOUT 遮罩、走不到 sessionDied('preflight')。
-       另：JSON 体里 code 为 UNAUTHORIZED 同样当 AUTH（防状态码丢失时漏判）。 */
-    if (r && r.status === 401) return { ok: false, code: 'AUTH' };
-    if (r && r.json && typeof r.json === 'object') {
-      if (r.json.code === 'UNAUTHORIZED') return { ok: false, code: 'AUTH' };
-      return r.json;
-    }
-    return { ok: false, code: 'TIMEOUT' };
-  } catch (e) { return { ok: false, code: 'TIMEOUT' }; }
 }
 function setStage(view, stage) {
   Sess.stage = stage; Sess.stageAt = performance.now(); Sess.lastProgressAt = Sess.stageAt;
@@ -4280,48 +4255,10 @@ function sessionBackChain(view, trigger) {
   if (Sess.layers && view.contains(Sess.root)) Sess.layers.confirmExit(trigger);
   return true;
 }
-async function retryFromMask(view) {
-  if (Sess.retryBusy) return; // RC03 单飞：连点只产生一次连接尝试
-  Sess.retryBusy = true;
-  const retryBtn = view.querySelector('[data-act="retry"]'); if (retryBtn) retryBtn.disabled = true;
-  try { await retryFromMaskInner(view); }
-  finally { Sess.retryBusy = false; if (retryBtn && retryBtn.isConnected) retryBtn.disabled = false; }
-}
-async function retryFromMaskInner(view) {
-  Sess.clickT0 = performance.now(); sessAttempt('preflight');
-  const m = $('#qfMask', view); if (m) m.hidden = true;
-  const cn = $('#qfConnecting', view); if (cn) cn.hidden = false;
-  setBadge(view, 'wait', '连接中');
-  const gen = Sess.gen;
-  // W-12：重试统一先调 presence 预检（8 秒预算）——在线＋fresh 才重建；
-  // 离线/stale 直接重画 OFFLINE 遮罩（带「最后在线 X 分钟前」）；预检超时落
-  // TIMEOUT 遮罩。重试成功后 Sess.reloaded 复位为 false（恢复完整额度），
-  // 不要像原来那样预先把哨兵的一次重载额度消耗掉。
-  if ((Sess.maskCode === 'NOT_FOUND' || Sess.maskCode === 'OFFLINE' || Sess.maskCode === 'TIMEOUT' || Sess.maskCode === 'AMBIGUOUS' || /^TIMEOUT_/.test(Sess.maskCode || '') || Sess.maskCode === 'FAIL') && Sess.name && !Sess.nodeid) {
-    setStage(view, 'resolving');
-    resolveDeviceId(Sess.name).then(r => {
-      if (gen !== Sess.gen || !Sess.active) return;
-      if (r && r.ok && r.nodeid) { Sess.nodeid = bareNodeId(r.nodeid); Sess.reloaded = false; buildSessionFrame(view); }
-      else showSessionMask(view, (r && r.code) || 'TIMEOUT', r);
-    }).catch(() => { if (gen === Sess.gen) showSessionMask(view, 'TIMEOUT', null); });
-    return;
-  }
-  if (Sess.nodeid) {
-    setStage(view, 'preflight');
-    const pre = await checkPresence(Sess.nodeid);
-    if (gen !== Sess.gen || !Sess.active) return;
-    Sess.preflight = pre;
-    if (pre && pre.code === 'AUTH') { sessionDied('preflight'); return; }
-    if (!pre || !pre.ok || pre.code === 'TIMEOUT') { Sess.state = 'failed'; showSessionMask(view, 'TIMEOUT', { preflight: pre, stage: 'preflight' }); return; }
-    if (pre.code === 'NOT_FOUND') { Sess.state = 'failed'; showSessionMask(view, 'NOT_FOUND', { preflight: pre }); return; }
-    if (pre.code === 'OFFLINE' || pre.code === 'STALE' || pre.fresh === false) { Sess.state = 'failed'; showSessionMask(view, 'OFFLINE', { preflight: pre }); return; }
-    // 预检通过：完整重建（reloaded 复位，阶段与计数清零），不再直接 frameNavigate。
-    Sess.reloaded = false;
-    buildSessionFrame(view, pre);
-    return;
-  }
-  // 无 nodeid 又无 name：无从重试，回设备列表。
-  exitSession();
+function retryFromMask(view) {
+  // A leftover legacy button cannot issue presence or device lookup requests.
+  // A late callback also must not replace an unrelated current view.
+  if (S.route.name === 'session' && view?.isConnected) Views.session(view);
 }
 function exitSession(toList) {
   const name = Sess.name; const closedNodeid = Sess.nodeid;
