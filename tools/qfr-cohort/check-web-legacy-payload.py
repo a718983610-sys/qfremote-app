@@ -8,7 +8,7 @@ from zipfile import BadZipFile, ZipFile
 
 # The 3.0 Web directory uses /license/api/qfcore/directory, not these retired
 # 2.4.4 paths. Keep this policy scoped to the candidate archive.
-RETIRED_ROUTE = rb"/(?:console-engine|meshcentral|control\.ashx|lock/devices|api/device/(?:resolve|presence))"
+RETIRED_ROUTE = rb"/(?:console-engine|meshcentral|control\.ashx|lock/devices|license/api/relays|api/device/(?:resolve|presence))"
 RUNTIME_SUFFIXES = (".js", ".mjs", ".html", ".htm", ".xhtml", ".css", ".svg")
 MAX_MEMBER = 4 * 1024 * 1024
 MAX_RUNTIME = 16 * 1024 * 1024

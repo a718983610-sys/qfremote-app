@@ -203,7 +203,7 @@ export function loadWebapp(overrides) {
     QF_QUALITY_TIERS, QF_QUALITY_DEFAULT_TIER, QF_QUALITY_TIER_TABLE,
     qfQualityClassify, qfSplitTierChange,
     QF_REC_SEEK_INTERVAL_MS, qfRecSanitizeEvent, qfRecSeekAnchor, qfRecParseJsonl,
-    QFRelayClient, QFIdrRequester, QF_IDR_REASONS, QFFecReceiver,
+    QFIdrRequester, QF_IDR_REASONS, QFFecReceiver,
     QFQualityProbe, QFFileTransfer, QFRecording, QFRecPlayer,
   };`, sandbox, { filename: 'qf-test-expose.js' });
   return sandbox;

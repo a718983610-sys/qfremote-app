@@ -55,6 +55,7 @@ class WebLegacyPayloadPolicy(unittest.TestCase):
     def test_retired_device_routes_are_rejected_without_blocking_qfcore(self):
         cases = (
             ("web/app.js", b'fetch("/api/device/presence?node=fixture");', False),
+            ("web/app.js", b'fetch("/license/api/relays");', False),
             ("web/app.js", b'fetch(`/api/device/resolve?node=${id}`);', False),
             ("web/help.html", b'<a href=/lock/devices#fixture>old</a>', False),
             ("web/site.css", b'.fixture{background:url(/lock/devices)}', False),
