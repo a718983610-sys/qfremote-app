@@ -55,6 +55,8 @@ void main() {
       product.main();
       await tester.pumpAndSettle();
       final shortcut = find.widgetWithText(OutlinedButton, '跳到 Android 官网发布说明');
+      await tester.ensureVisible(shortcut);
+      await tester.pumpAndSettle();
       expect(shortcut.hitTestable(), findsOneWidget);
       expect(tester.getSize(shortcut).height, greaterThanOrEqualTo(48));
       final reveal = find.widgetWithText(
