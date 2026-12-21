@@ -14,3 +14,11 @@
 | 8 旧依赖清理 | 独立包复建通过，但在本次基线用 Git 检查跟踪文本，按 `git grep -inI meshcentral` 与 `git grep -ilI meshcentral` 分别为 336 行、128 文件匹配；不能等同运行依赖。 | 将实际分发成员与动态调用逐项复核，明确保护仍在运行的 2.4.4，分别登记剩余源码、依赖、文档和历史命中。 |
 
 先并行补第 1、2、3 项缺失输入；第 4、5 项使用独立测试资源；第 6–8 项据同一交付版本对照。拿不到这些输入时，不另造记录充数。候选对外交付前仍需复核[真人验收表](qfr-3-live-acceptance.zh-Hans.md)和[八项修复单](qfr-3-ordinary-release-eight.zh-Hans.md)。
+
+漂移正本取回后，用交付方独立给出的摘要和正本原字节执行离线核对：
+
+```sh
+python3 ops/compare_drift_offline.py <正本.json> --expected-rows 36 --inventory-sha256 <独立提供的SHA256> --revision <本地核定提交>
+```
+
+输出记录比对使用的原件摘要；它只说明字节与所给摘要一致，不认证来源或批准回收。没有正本和独立摘要时，不用重建清单冒充原件，也不覆盖现网文件。

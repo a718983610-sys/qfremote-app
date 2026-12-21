@@ -74,6 +74,28 @@ class OfflineDrift(unittest.TestCase):
                          ['hold_protected_live_path','hold_no_current_provenance'])
         self.assertEqual(rows[0]['comparisons'][0]['state'],'regular_blob')
 
+    def test_explicit_inventory_digest_binds_report_to_the_received_file(self):
+        root = Path(__file__).resolve().parents[1]
+        rev = drift.git(root,'rev-parse','HEAD').decode().strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/'inventory.json'
+            raw = b'[{"path":"web/example.html"}]'
+            source.write_bytes(raw)
+            digest = hashlib.sha256(raw).hexdigest()
+            command = [sys.executable, drift.__file__, str(source), '--revision', rev,
+                       '--expected-rows', '1', '--inventory-sha256', digest]
+            good = subprocess.run(command, cwd=root, capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stderr)
+            report = json.loads(good.stdout)
+            self.assertEqual(report['inventory_sha256'], digest)
+            self.assertEqual(report['classification'], 'offline-comparison-only')
+            self.assertEqual(report['rows'][0]['action'], 'hold_no_current_provenance')
+            source.write_bytes(raw + b' ')
+            wrong = subprocess.run(command, cwd=root, capture_output=True, text=True)
+            self.assertEqual(wrong.returncode, 1)
+            self.assertIn('inventory SHA-256 differs', wrong.stderr)
+            self.assertEqual(wrong.stdout, '')
+
     def test_raw_json_rejects_repeated_keys_before_reading_paths(self):
         root = Path(__file__).resolve().parents[1]
         revision = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()

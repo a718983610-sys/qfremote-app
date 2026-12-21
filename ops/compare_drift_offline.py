@@ -91,7 +91,10 @@ def main():
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--revision", required=True, action="append", help="Full local commit ID, repeat to compare.")
     parser.add_argument("--expected-rows", type=int, help="Refuse partial snapshots when the audit count is known.")
+    parser.add_argument("--inventory-sha256", help="Digest supplied independently with the inventory; include it in the report.")
     args = parser.parse_args()
+    if args.inventory_sha256 is not None and not SHA256.fullmatch(args.inventory_sha256):
+        parser.error("inventory digest must be 64 lowercase hex characters")
     if args.expected_rows is not None and not 1 <= args.expected_rows <= 2000:
         parser.error("expected row count must be 1 to 2000")
     if not 1 <= len(set(args.revision)) == len(args.revision) <= 4:
@@ -101,6 +104,9 @@ def main():
             data = source.read(MAX_INPUT + 1)
         if len(data) > MAX_INPUT:
             raise ValueError("snapshot exceeds size limit")
+        digest = hashlib.sha256(data).hexdigest() if args.inventory_sha256 is not None else None
+        if digest is not None and digest != args.inventory_sha256:
+            raise ValueError("inventory SHA-256 differs from the supplied digest")
         try:
             rows = json.loads(data, object_pairs_hook=unique_fields)
         except RecursionError as exc:
@@ -110,6 +116,9 @@ def main():
         report = compare(ROOT, args.revision, rows)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"offline inventory comparison stopped: {exc}\n")
+    if digest is not None:
+        report = {"classification":"offline-comparison-only", "inventory_sha256":digest,
+                  "row_count":len(report), "rows":report}
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
