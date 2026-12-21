@@ -45,7 +45,7 @@ function validProofKey(value) {
 function createNativeLoginIssuer(cfg) {
   const {
     issuer, deployment, origin, gateway, webAssetSha256,
-    signingKey, verifyPassword, evaluateAccount,
+    signingKey, verifyPassword, evaluateAccount, resolveIdentity,
     ttlSec = MAX_TTL_SEC, now = () => Math.floor(Date.now() / 1000),
   } = cfg || {};
   checkId(issuer); checkId(deployment); checkId(gateway);
@@ -57,6 +57,8 @@ function createNativeLoginIssuer(cfg) {
     signingKey.asymmetricKeyType === 'ed25519');
   requireTrue(typeof verifyPassword === 'function' &&
     typeof evaluateAccount === 'function');
+  requireTrue(resolveIdentity === undefined ||
+    typeof resolveIdentity === 'function');
   requireTrue(Number.isSafeInteger(ttlSec) && ttlSec > 0 && ttlSec <= MAX_TTL_SEC);
 
   const publicSpki = createPublicKey(signingKey)
@@ -115,18 +117,40 @@ function createNativeLoginIssuer(cfg) {
     if (!verdict || verdict.allow !== true) fail();
 
     prune();
-    const accountId = 'acct-' + sha256hex('qfr-account\0' + username).slice(0, 32);
-    const generation = (generations.get(accountId) || 0) + 1;
-    generations.set(accountId, generation);
+    // Identity binding: the native gateway additionally requires the signed
+    // authority to resolve (session_hash -> account/login/generation). When
+    // a resolver is injected (production assembly), the ticket must carry
+    // exactly that authority identity; a resolver that cannot bind the
+    // account rejects the login instead of issuing an unbound ticket the
+    // gateway would refuse anyway. Without a resolver the derived identity
+    // below is only usable for isolated issuer tests.
+    let bound = null;
+    if (resolveIdentity) {
+      try { bound = await resolveIdentity(username); } catch { bound = null; }
+      if (!bound || typeof bound !== 'object') fail();
+      try {
+        checkId(bound.account_id); checkId(bound.login_id);
+      } catch { fail(); }
+      if (!Number.isSafeInteger(bound.login_generation) ||
+          bound.login_generation < 1 ||
+          !/^[a-f0-9]{64}$/.test(bound.session_hash || '') ||
+          !Number.isSafeInteger(bound.http_expires_at_ms) ||
+          bound.http_expires_at_ms <= now() * 1000) fail();
+    }
+    const accountId = bound ? bound.account_id
+      : 'acct-' + sha256hex('qfr-account\0' + username).slice(0, 32);
+    const generation = bound ? bound.login_generation
+      : (generations.get(accountId) || 0) + 1;
+    if (!bound) generations.set(accountId, generation);
     const issued = now();
     const expires = issued + ttlSec;
     const claims = {
       schema: CLAIMS_SCHEMA, audience: AUDIENCE, issuer, deployment, origin,
       channel: 'software', purpose: 'readonly', application,
       token_id: sha256hex(randomBytes(32)),
-      session_hash: sha256hex(randomBytes(32)),
+      session_hash: bound ? bound.session_hash : sha256hex(randomBytes(32)),
       account_id: accountId,
-      login_id: 'login-' + randomBytes(16).toString('hex'),
+      login_id: bound ? bound.login_id : 'login-' + randomBytes(16).toString('hex'),
       login_generation: generation,
       issued_at_unix: issued, expires_at_unix: expires,
       proof_key: b64url(proofWire),
@@ -137,7 +161,10 @@ function createNativeLoginIssuer(cfg) {
     const compactTicket = b64url(payload) + '.' + b64url(signature);
     sessions.set(claims.session_hash, {
       token_id: claims.token_id, subject: username, audience: AUDIENCE,
-      application, channel: 'software', expires_at_ms: expires * 1000,
+      application, channel: 'software',
+      // Gateway requires this to equal the authority login http expiry,
+      // which outlives the 90-second ticket.
+      expires_at_ms: bound ? bound.http_expires_at_ms : expires * 1000,
       proof_key_sha256: sha256hex(proofWire),
       account_id: accountId, login_id: claims.login_id,
       login_generation: generation,
@@ -165,8 +192,13 @@ function createNativeLoginIssuer(cfg) {
     const accountId = 'acct-' + sha256hex(
       'qfr-account\0' + String(username || '').trim().toLowerCase()).slice(0, 32);
     let removed = 0;
+    const subject = String(username || '').trim().toLowerCase();
     for (const [hash, rec] of sessions) {
-      if (rec.account_id === accountId) { sessions.delete(hash); removed += 1; }
+      // Bound sessions carry the authority account_id, so match the
+      // authenticated subject as well as the derived id.
+      if (rec.account_id === accountId || rec.subject === subject) {
+        sessions.delete(hash); removed += 1;
+      }
     }
     return removed;
   }
@@ -215,6 +247,7 @@ function createNativeLoginIssuer(cfg) {
   return Object.freeze({
     marker, issue, readNativeSession, revoke, revokeAccount, handle,
     issuer, deployment, gateway, origin,
+    identityBound: typeof resolveIdentity === 'function',
   });
 }
 

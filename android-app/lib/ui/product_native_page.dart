@@ -878,6 +878,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       body: SafeArea(
         child: ListView(
           controller: _directoryScroll,
+          // The directory page is bounded (one verified page of devices
+          // plus status/help rows). Build it fully so large-text users and
+          // screen readers can reach every row without lazy-build gaps
+          // hiding off-screen devices, hints and recovery actions.
+          cacheExtent: 20000,
           padding: const EdgeInsets.all(24),
           children: [
             if (_checking)

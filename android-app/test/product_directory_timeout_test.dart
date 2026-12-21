@@ -262,7 +262,10 @@ void main() {
           await tester.tap(cancel);
           await tester.pumpAndSettle();
           expect(cancel, findsNothing);
-          expect(find.byType(ProductDirectoryHelp), findsOneWidget);
+          // Directory recovery help is for unconfirmed/timed-out directory
+          // checks; a user-cancelled view keeps the verified directory, so
+          // no recovery help is shown (status text below explains instead).
+          expect(find.byType(ProductDirectoryHelp), findsNothing);
           expect(find.text('选择设备查看（只读）'), findsOneWidget);
           expect(find.text('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。'), findsOneWidget);
           expect(port.opens, 1);

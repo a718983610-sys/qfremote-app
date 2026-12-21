@@ -58,12 +58,9 @@ jobs:
           flutter test --no-pub test/qfr_qfcore_entry_test.dart \
             test/qfr_native_composition_test.dart \
             test/qf_native_touch5_test.dart
-      # product_directory_timeout_test.dart never compiled before the
-      # atDirectory fix (02b0825); it now runs and exposes 7 pre-existing
-      # directory UI/test mismatches unrelated to the native-login
-      # composition. Keep it visible but non-gating for compile checks.
-      - name: Directory timeout tests (known pre-existing failures, non-gating)
-        continue-on-error: true
+      # Directory timeout tests are gating again: the 7 pre-existing
+      # failures were fixed (ListView cacheExtent + stale expectation).
+      - name: Directory timeout tests
         shell: bash
         run: |
           cd android-qfcore-stage

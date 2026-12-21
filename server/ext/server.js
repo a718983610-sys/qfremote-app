@@ -2282,7 +2282,7 @@ function notifyOwnerOrderResult(order, out, actor, decision, now) {
 // ---------- 路由 ----------
 // Isolated product assembly point. No implicit authority, environment-driven
 // plugin loading, legacy SSO fallback or dependency on the P29 gateway.
-function createExtServer(productConfig, nativeConfig, touchReceiptPorts) {
+function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeLoginAssembly) {
   let product = null, nativeProduct = null;
   try {
     const { createProductGateway } = require('../product-session/gateway.cjs');
@@ -2296,7 +2296,7 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts) {
       nativeProduct = createProductNativeGateway(nativeConfig);
     } catch (_) { /* native namespace stays unavailable */ }
   }
-  const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct));
+  const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly));
   // Optional in-process receipt composition only; no HTTP route or input sender.
   // The default launcher passes no ports and remains view-only.
   if (typeof touchReceiptPorts?.permits === 'function' &&
@@ -2337,12 +2337,88 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts) {
   }
   return server;
 }
-const server = createExtServer();
+// Native login + gateway assembly (A3 issuer + A4 signed authority):
+// mounted only when the deployment provisions all three of
+// QFR_NATIVE_CONFIG_FILE, QFR_NATIVE_SIGNING_KEY_FILE and
+// QFR_NATIVE_AUTHORITY_CONFIG_FILE. Unconfigured keeps the namespace at
+// 503 exactly as today; partial/invalid configuration logs loudly and
+// also stays 503 rather than issuing unbound tickets. Device ownership
+// comes from the LEA binding ledger; softwareView stays unprovisioned
+// until a QFCore readonly worker exists, so view refuses honestly.
+let nativeLoginAssembly = null, nativeGatewayConfig = undefined;
+try {
+  const nativeEnv = [process.env.QFR_NATIVE_CONFIG_FILE,
+    process.env.QFR_NATIVE_SIGNING_KEY_FILE,
+    process.env.QFR_NATIVE_AUTHORITY_CONFIG_FILE];
+  if (nativeEnv.some(Boolean)) {
+    if (!nativeEnv.every(Boolean)) {
+      throw new Error('QFR_NATIVE_CONFIG_FILE, ' +
+        'QFR_NATIVE_SIGNING_KEY_FILE and ' +
+        'QFR_NATIVE_AUTHORITY_CONFIG_FILE must be set together');
+    }
+    if (!leaCore) throw new Error('LEA binding ledger unavailable');
+    const { loadNativeProdConfig, createNativeProdAssembly } =
+      require('../product-session/native-prod-assembly.cjs');
+    const { loadNativeAuthorityConfig, createNativeAuthorityAssembly } =
+      require('../product-session/native-authority-assembly.cjs');
+    const { config, signingKey } = loadNativeProdConfig(
+      process.env.QFR_NATIVE_CONFIG_FILE,
+      process.env.QFR_NATIVE_SIGNING_KEY_FILE);
+    const authorityConfig = loadNativeAuthorityConfig(
+      process.env.QFR_NATIVE_AUTHORITY_CONFIG_FILE);
+    if (authorityConfig.deployment !== config.deployment ||
+        authorityConfig.origin !== config.origin ||
+        authorityConfig.issuer !== config.issuer) {
+      throw new Error('native authority config deployment/origin/issuer ' +
+        'must match native prod config');
+    }
+    const { createPublicKey } = require('crypto');
+    const authorityAssembly = createNativeAuthorityAssembly(
+      authorityConfig, {
+        ledger: lic,
+        issuerPublicKey: createPublicKey(signingKey),
+        listBoundDevices: (username) =>
+          leaCore.devicesForAccount(username).map((deviceId) => {
+            const b = leaCore.getBinding(deviceId);
+            return { deviceId, epoch: (b && b.binding_epoch) || 0,
+              state: (b && b.state) || 'ACTIVE' };
+          }),
+        onSyncError: (deviceId, err) => log({
+          ev: 'native-authority-sync-error', device: deviceId,
+          err: String(err && err.message || err) }),
+      });
+    nativeLoginAssembly = createNativeProdAssembly({
+      config, signingKey,
+      verifyPassword: (u, p) => verifyAccountPassword(u, p),
+      evaluateAccount: (u) => lic.evaluate(u, Date.now(),
+        { channel: 'software' }),
+      resolveIdentity: (u) => authorityAssembly.resolveIdentity(u),
+    });
+    nativeGatewayConfig = nativeLoginAssembly.gatewayConfig(
+      authorityAssembly.gatewayRest());
+    log({ ev: 'native-login-assembly-ready' });
+  }
+} catch (e) {
+  log({ ev: 'native-login-assembly-unavailable', err: String(e && e.message || e) });
+  nativeLoginAssembly = null;
+  nativeGatewayConfig = undefined;
+}
+const server = createExtServer(undefined, nativeGatewayConfig, undefined, nativeLoginAssembly);
 
-async function dispatchExt(req, res, product, nativeProduct) {
+async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly) {
   try {
     const u = new URL(req.url, 'http://localhost');
     const p = u.pathname;
+
+    // Native login issuer paths, before the qfcore product namespace that
+    // would otherwise swallow them (native-login/native-marker are not
+    // under native/).
+    if (p === '/license/api/qfcore/native-login/v1' ||
+        p === '/license/api/qfcore/native-marker/v1') {
+      res.setHeader('Cache-Control','no-store, private');
+      if (!nativeLoginAssembly) return sendJson(res,503,{ok:false,code:'NATIVE_AUTHORITY_UNAVAILABLE'});
+      return await nativeLoginAssembly.handle(req,res);
+    }
 
     // Reserved separately, before the browser gateway or legacy resolver.
     if (p === '/license/api/qfcore/native' || p.startsWith('/license/api/qfcore/native/')) {
