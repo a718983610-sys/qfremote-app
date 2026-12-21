@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const origin='https://directory-expiry.invalid';
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
 test('expired directory clears rows and preserves keyboard ownership',async t=>{
@@ -55,6 +55,7 @@ test('expired directory clears rows and preserves keyboard ownership',async t=>{
       if(scenario==='moved to account')await account.focus();
       release();
       await status.getByText(/登录状态已失效/).waitFor();
+      assert.match(await status.innerText(),/登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑/);
       const retry=panel.getByRole('button',{name:'重新检查登录'});
       assert.equal(await retry.isVisible(),true);
       assert.equal(await refresh.isVisible(),false);

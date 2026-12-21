@@ -633,7 +633,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.style.display = 'none';
     recheckLogin.hidden = false;
     recheckLogin.style.display = '';
-    message(zh,en);
+    message(zh + ' 登录核对通过前，此页不会显示设备目录；这不代表设备已被删除或解绑。',
+      en + ' This page hides the device directory until sign-in is checked. It does not mean your devices were removed or unlinked.');
     status.tabIndex = -1;
     if (ownedFocus && document.visibilityState === 'visible' &&
         (document.activeElement === focused || document.activeElement === document.body)) {
