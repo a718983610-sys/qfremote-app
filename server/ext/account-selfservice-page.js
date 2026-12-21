@@ -43,6 +43,14 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   var button = document.getElementById('cp-btn');
   var status = document.getElementById('cp-msg');
   var busy = false;
+  var v3 = ${deletionV3 === true};
+  var offlineAttempt = false;
+  if (v3) window.addEventListener('online', function () {
+    if (!offlineAttempt || busy || navigator.onLine === false) return;
+    offlineAttempt = false;
+    status.className = 'msg';
+    status.textContent = '网络已恢复连接，请手动提交改密。';
+  });
   function setBusy(on) {
     busy = on;
     old.readOnly = next.readOnly = confirm.readOnly = on;
@@ -51,6 +59,12 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   }
   async function changePassword() {
     if (busy) return;
+    if (v3 && navigator.onLine === false) {
+      offlineAttempt = true;
+      show('cp-msg', {msg: '网络未连接，未发送改密请求。请恢复网络后手动提交。'});
+      return;
+    }
+    offlineAttempt = false;
     setBusy(true);
     status.className = 'msg';
     status.textContent = '正在核对改密结果…';

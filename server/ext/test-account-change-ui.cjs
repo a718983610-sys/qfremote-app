@@ -29,6 +29,28 @@ test('keyboard password change in the actual account template, local responses o
       await exercise(p,hits);
     }finally{await p.close();}
   }
+  await t.test('offline change does not send or lose fields; reconnect is manual',async()=>{
+    await run(r=>r.fulfill({json:{ok:false,msg:'当前密码核验未通过。'}}),async(p,hits)=>{
+      const field=p.locator('#cp-new2');
+      const status=p.locator('#cp-msg');
+      await p.evaluate(()=>{
+        let online=false;
+        Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+        window.restoreFixtureNetwork=()=>{online=true;window.dispatchEvent(new Event('online'));};
+      });
+      await field.press('Enter');
+      await status.filter({hasText:'网络未连接，未发送改密请求'}).waitFor({timeout:1000});
+      assert.equal(hits.length,0);
+      assert.equal(await field.inputValue(),'fixtureNext2');
+      assert.equal(await field.evaluate(el=>el===document.activeElement&&!el.readOnly),true);
+      await p.evaluate(()=>window.restoreFixtureNetwork());
+      await status.filter({hasText:'网络已恢复连接，请手动提交改密'}).waitFor({timeout:1000});
+      assert.equal(hits.length,0);
+      await field.press('Enter');
+      await status.filter({hasText:'密码核验未通过'}).waitFor();
+      assert.equal(hits.length,1);
+    });
+  });
   await t.test('composition confirmation does not submit; final-field Enter works and is single-flight through redirect',async()=>{
     let release;
     const pause=new Promise(resolve=>{release=resolve;});
