@@ -21,6 +21,7 @@ class Page(HTMLParser):
         self.card = None
         self.actions, self.action = [], None
         self.collection = []
+        self.descriptions = []
         self.h1 = 0
         self.feed(source)
         self.close()
@@ -38,6 +39,8 @@ class Page(HTMLParser):
             if attrs["id"] in self.ids:
                 raise ValueError(f"duplicate anchor: {attrs['id']}")
             self.ids.add(attrs["id"])
+        if tag == "meta" and (attrs.get("name") or "").casefold() == "description":
+            self.descriptions.append(attrs.get("content") or "")
         if tag == "h1":
             self.h1 += 1
         elif tag == "img":
@@ -88,6 +91,15 @@ def check(root=ROOT):
         raise ValueError("invalid official release baseline")
     pages = {route: Page((base / route.strip("/") / "index.html").read_text(encoding="utf-8"))
              for route in ROUTES}
+    summary_requirements = {
+        "/3.0/": ("Windows", "Android", "网页", "iPhone/iPad", "3.0 尚未正式发布"),
+        "/download/": ("Windows", "Android", "2.4.4", "iPhone/iPad 暂无下载", "3.0 未发布"),
+    }
+    for route, required in summary_requirements.items():
+        descriptions = pages[route].descriptions
+        if (len(descriptions) != 1 or not all(word in descriptions[0] for word in required)
+                or re.search(r"3\.0\s*(?:已正式发布|现已发布|已开放下载|正式发布(?![前后时]))", descriptions[0])):
+            raise ValueError(f"{route}: release description must distinguish current downloads from preview")
     allowed = {APP, APP + "/forum", "https://qfremote.top"}
     policies = {APP + "/terms", APP + "/privacy"}
     seen, links = set(), []

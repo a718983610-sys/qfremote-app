@@ -90,6 +90,29 @@ class OfficialDownloadGate(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "invalid official release baseline"):
                         check(fixture)
 
+    def test_public_descriptions_keep_the_same_release_boundary_as_page_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            shutil.copytree(ROOT / "website/official", fixture / "website/official")
+            relative = Path("server/meshcentral/public/release.json")
+            (fixture / relative).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / relative, fixture / relative)
+            for path, old, new in (
+                ("3.0/index.html", "3.0 尚未正式发布，本页不提供预览安装包。",
+                 "3.0 已正式发布，欢迎下载。"),
+                ("download/index.html", "3.0 未发布。", "3.0 已开放下载。"),
+                ("download/index.html", 'name="description"/>',
+                 'name="description"/><meta name="description" content="第二份摘要"/>'),
+            ):
+                with self.subTest(path=path, replacement=new):
+                    p = fixture / "website/official" / path
+                    original = p.read_text()
+                    self.assertEqual(original.count(old), 1)
+                    p.write_text(original.replace(old, new))
+                    with self.assertRaisesRegex(ValueError, "release description"):
+                        check(fixture)
+                    p.write_text(original)
+
     def test_apple_card_keeps_blocking_unverified_package_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp)
