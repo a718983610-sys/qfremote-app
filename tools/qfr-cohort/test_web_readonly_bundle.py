@@ -77,6 +77,15 @@ class ReadOnlyBundle(unittest.TestCase):
         self.assertFalse(out.exists())
         self.assertIn("Known legacy transport remains", result.stderr)
 
+    def test_default_build_checks_the_shipped_vector_asset_before_output(self):
+        svg = self.root / WEB / "assets/avatar-placeholder.svg"
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><use href="/meshcentral/icon.svg#device"/></svg>')
+        self.commit()
+        out, result = self.run_builder("old-vector.zip", optimized=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(out.exists())
+        self.assertIn("web/assets/avatar-placeholder.svg", result.stderr)
+
     def test_compiled_python_keeps_role_gate(self):
         html = self.root / WEB / "index.html"
         html.write_text(html.read_text().replace('data-qfr-readonly-view="view-v1"',

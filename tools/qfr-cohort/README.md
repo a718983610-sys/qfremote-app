@@ -25,3 +25,9 @@ Flutter SDK; it must accept the normal `flutter test --no-pub` arguments.
 A failing or missing lane yields a nonzero exit but other lanes are still checked.
 Reports record the exact source commit. An offline PASS is not a real authority,
 OS clipboard, desktop, or iPhone/iPad end-to-end result.
+
+The known legacy-transport check for the allow-listed Web candidate includes SVG
+and alternate HTML extensions as well as HTML, CSS and JS. Duplicate ZIP member
+names make the inspection ambiguous and are rejected. The Android APK audit
+also inspects packaged SVG. These are local artifact checks, not runtime traffic,
+installation, signing, or a repository-wide removal certificate.

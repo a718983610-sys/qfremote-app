@@ -7,6 +7,7 @@ import sys
 from zipfile import ZipFile
 
 RETIRED_ROUTE = rb"/(?:console-engine|meshcentral|control\.ashx)"
+RUNTIME_SUFFIXES = (".js", ".mjs", ".html", ".htm", ".xhtml", ".css", ".svg")
 MARKERS = {
     "legacy control socket": re.compile(
         rb"new\s+WebSocket\([^;\r\n]*/control\.ashx\b", re.I
@@ -22,14 +23,21 @@ MARKERS = {
     ),
 }
 with ZipFile(sys.argv[1]) as archive:
-    scope = [name for name in archive.namelist()
-             if name.startswith("web/") and name.lower().endswith((".js", ".mjs", ".html", ".css"))]
-    if "web/index.html" not in scope or not any(name.lower().endswith(".js") for name in scope):
+    entries = archive.infolist()
+    names = {entry.filename for entry in entries}
+    if len(names) != len(entries):
+        sys.exit("Cannot inspect Web runtime: duplicate archive names")
+    scope = [entry for entry in entries if not entry.is_dir()
+             and entry.filename.startswith("web/")
+             and entry.filename.lower().endswith(RUNTIME_SUFFIXES)]
+    if not any(entry.filename == "web/index.html" for entry in scope) or not any(
+        entry.filename.lower().endswith(".js") for entry in scope
+    ):
         sys.exit("Cannot inspect Web runtime: expected Web HTML and JS members")
     hits = []
-    for name in scope:
-        data = archive.read(name)
-        hits.extend((name, label) for label, pattern in MARKERS.items() if pattern.search(data))
+    for entry in scope:
+        data = archive.read(entry)
+        hits.extend((entry.filename, label) for label, pattern in MARKERS.items() if pattern.search(data))
 if hits:
     sys.exit("Known legacy transport remains:\n" + "\n".join(f"{path}: {label}" for path, label in hits))
 print(f"No configured legacy transport markers in {len(scope)} Web runtime files")

@@ -28,6 +28,7 @@ class AndroidLegacyPayloadTest(unittest.TestCase):
             ("assets/flutter_assets/help/main.mjs", b"export const version = 3"),
             ("assets/flutter_assets/NOTICE.txt", b"Historical name: MeshCentral"),
             ("resources.arsc", b"Current product resource"),
+            ("assets/flutter_assets/help/icon.svg", b'<svg><use href="#help"/></svg>'),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("not an installation or signing check", result.stdout)
@@ -41,6 +42,7 @@ class AndroidLegacyPayloadTest(unittest.TestCase):
             ("res/raw/view.xhtml", "MeshCentral", "utf-16be"),
             ("res/raw/strings.xml", "MeshCentral", "utf-16be"),
             ("classes2.dex", "MeshCentral", "ascii"),
+            ("assets/flutter_assets/help/icon.SVG", "/console-engine", "ascii"),
         )
         for name, marker, encoding in cases:
             with self.subTest(name=name, encoding=encoding):

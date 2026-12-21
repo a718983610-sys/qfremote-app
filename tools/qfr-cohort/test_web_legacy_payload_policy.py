@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from zipfile import ZipFile
 
 CHECK = Path(__file__).with_name("check-web-legacy-payload.py")
@@ -33,6 +34,10 @@ class WebLegacyPayloadPolicy(unittest.TestCase):
             ("web/help.html", b'<iframe src="/console-engineering-help"></iframe>', True),
             ("web/help.html", b'<iframe src=/console-engine/legacy></iframe>', False),
             ("web/site.css", b'@import "/meshcentral-tools.css";', True),
+            ("web/assets/diagram.svg", b'<use href="/meshcentral/icons.svg#old"/>', False),
+            ("web/assets/diagram.svg", b'<svg><use href="#device"/></svg>', True),
+            ("web/help.htm", b'<iframe src="/console-engine/help"></iframe>', False),
+            ("web/help.xhtml", b'<iframe src="/console-engine/help"/>', False),
         )
         with tempfile.TemporaryDirectory() as tmp:
             for name, body, accepted in cases:
@@ -46,3 +51,20 @@ class WebLegacyPayloadPolicy(unittest.TestCase):
                     self.assertEqual(result.returncode == 0, accepted, (result.stdout, result.stderr))
                     if not accepted:
                         self.assertIn(name, result.stderr)
+
+    def test_duplicate_member_names_are_rejected_even_with_clean_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "fixture.zip"
+            with ZipFile(archive, "w") as out:
+                out.writestr("web/index.html", b"<!doctype html>")
+                out.writestr("web/app.js", b"'use strict';")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    out.writestr("web/app.js", b"'use strict';")
+            result = subprocess.run([sys.executable, CHECK, archive], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("duplicate", result.stderr.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

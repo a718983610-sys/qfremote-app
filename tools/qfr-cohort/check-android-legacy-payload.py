@@ -8,7 +8,7 @@ encodings = {mark: tuple(mark.decode("ascii").encode(codec)
                          for codec in ("ascii", "utf-16le", "utf-16be"))
              for mark in markers}
 runtime_suffixes = (".so", ".js", ".mjs", ".html", ".htm", ".xhtml", ".css",
-                    ".xml", ".bin", ".json", ".snapshot", ".arsc")
+                    ".xml", ".svg", ".bin", ".json", ".snapshot", ".arsc")
 
 with ZipFile(sys.argv[1]) as archive:
     files = archive.infolist()
