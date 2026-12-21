@@ -158,6 +158,9 @@ function configuredRelay({url,apiKey,to}) {
       'Content-Type':'application/json','Authorization':'Bearer '+apiKey,'Idempotency-Key':content.id
     },body:JSON.stringify({to,reference:content.id,subject:'QFRemote 反馈',type:content.type,
       title:content.title,description:content.description,contact:content.contact,attachment:content.attachment})});
+    // The relay body is outside the receipt contract. Cancel it so an
+    // unused stream does not linger; do not delay or override the status.
+    void response.body?.cancel().catch(()=>{});
     return response.status===202;
   };
 }

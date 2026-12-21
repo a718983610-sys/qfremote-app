@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict');
 const {Readable}=require('node:stream');
-const {createFeedback,validate,PATH}=require('./feedback.cjs');
+const {createFeedback,configuredRelay,validate,PATH}=require('./feedback.cjs');
 const origin='https://feedback-fixture.invalid';
 const fixed={id:'986f6bf8-7392-4dda-82f7-70f8e89c5274',type:'connection',title:'连接体验',description:'这是一条离线反馈夹具',contact:'',honey:'',attachment:null};
 async function request(handler, body=fixed, opts={}) {
@@ -163,5 +163,28 @@ test('accepted inbox lookups do not block another user from submitting feedback'
     for(const {id,resolve} of lookups)resolve({id,inbox:true});
     const checked=await Promise.all(waiting);
     for(const result of checked)a.equal(result.data.code,'DELIVERED');
+  }
+});
+
+
+test('relay closes unused response bodies without waiting or confusing acceptance with arrival',{timeout:1000},async t=>{
+  const relay=configuredRelay({url:'https://relay-fixture.invalid/feedback',
+    apiKey:'local-unit-fixture',to:'review@example.invalid'});
+  for(const status of [202,429,503]){
+    let canceled=0, finish;
+    const body={cancel:()=>{
+      canceled++;
+      if(status===503)return Promise.reject(Error('fixture body already closed'));
+      return new Promise(resolve=>{finish=resolve;});
+    }};
+    const stub=t.mock.method(globalThis,'fetch',async()=>({status,body}));
+    try {
+      const accepted=await relay(fixed,new AbortController().signal);
+      a.equal(accepted,status===202);
+      a.equal(canceled,1,'the unused relay response body should be closed');
+    } finally {
+      finish?.();
+      stub.mock.restore();
+    }
   }
 });
