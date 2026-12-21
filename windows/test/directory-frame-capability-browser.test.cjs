@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('an older Windows bridge lists verified devices without offering unsupported viewing',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const scenario of ['older','complete','verified-empty','older-mixed','complete-mixed']) await t.test(scenario,async()=>{
+  for(const scenario of ['older','complete','verified-empty','older-mixed','complete-mixed','complete-later']) await t.test(scenario,async()=>{
     const mixed=scenario.endsWith('-mixed');
     const legacy=scenario.startsWith('older');
     const p=await browser.newPage({viewport:{width:mixed?320:420,height:680}});
@@ -25,7 +25,7 @@ test('an older Windows bridge lists verified devices without offering unsupporte
       catch{return route.fulfill({status:404,body:''});}
     });
     await p.addInitScript(scenario=>{
-      window.calls={list:0,view:0,stop:0};
+      window.calls={list:0,view:0,stop:0,page:0};
       window.qfrProduct={
         onReset:()=>{},
         list:async()=>{
@@ -37,12 +37,21 @@ test('an older Windows bridge lists verified devices without offering unsupporte
             {...device,name:'忙碌夹具',id:'DEMO-03',slot:'busy',busy:true},
             {...device,name:'未开放夹具',id:'DEMO-04',slot:'unavailable',available:false},
           );
-          return {state:'directory',more:false,devices};
+          return {state:'directory',more:scenario==='complete-later',devices};
         },
         view:async()=>{window.calls.view++;return {state:'unavailable'};},
         stop:async()=>{window.calls.stop++;return {state:'stopped'};},
       };
       if(scenario.startsWith('complete'))window.qfrProduct.pull=async()=>({state:'ended'});
+      if(scenario==='complete-later')window.qfrProduct.next=async()=>{
+        window.calls.page++;
+        const base={platform:'Windows',available:true,online:true,busy:false};
+        return {state:'directory',more:false,devices:[
+          {...base,name:'后页离线',id:'DEMO-02',slot:'offline',online:false},
+          {...base,name:'后页使用中',id:'DEMO-03',slot:'busy',busy:true},
+          {...base,name:'后页在线',id:'DEMO-04',slot:'online'}
+        ]};
+      };
     },scenario);
     try {
       await p.goto(origin+'/product-desktop.html');
@@ -53,7 +62,27 @@ test('an older Windows bridge lists verified devices without offering unsupporte
       await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
       const count=p.locator('#directory-page-count');
       assert.match(await count.innerText(),new RegExp('本页已核对 '+(scenario==='verified-empty'?0:mixed?4:1)+' 台.*不是账号设备总数，也不代表套餐名额'));
-      if(mixed){
+      if(scenario==='complete-later'){
+        await p.locator('#next').press('Enter');
+        for(const [name,id] of [['后页离线','DEMO-02'],['后页使用中','DEMO-03']]){
+          const row=p.locator('#devices li').filter({hasText:name});
+          const summary=row.locator('summary');
+          assert.equal(await summary.count(),1,'later-page row needs a keyboard device ID control');
+          assert.match(await row.locator('.directory-action-hint').innerText(),/先核对完整设备编号.*返回第一页.*按编号/);
+          assert.equal(await row.getByRole('button',{name:/只读查看/}).isDisabled(),true);
+          await summary.press('Enter');
+          await summary.press('Tab');
+          const field=row.getByRole('textbox',{name:'完整设备编号'});
+          assert.equal(await field.inputValue(),id);
+          assert.equal(await field.evaluate(el=>el===document.activeElement && el.selectionStart===0 && el.selectionEnd===el.value.length),true);
+          await row.getByRole('button',{name:/收起编号/}).press('Enter');
+          assert.equal(await summary.evaluate(el=>el===document.activeElement && !el.parentElement.open),true);
+        }
+        assert.equal(await p.locator('#devices li').filter({hasText:'后页在线'}).locator('summary').count(),0);
+        await refresh.press('Enter');
+        await button.waitFor();
+        assert.equal(await p.locator('#devices summary').count(),0);
+      }else if(mixed){
         const states=[
           ['离线夹具','离线','设备联网后，点“刷新设备”重新核对。'],
           ['忙碌夹具','使用中','等设备空闲后，点“刷新设备”重新核对。'],
@@ -101,7 +130,7 @@ test('an older Windows bridge lists verified devices without offering unsupporte
         assert.equal(await button.isDisabled(),true);
       }
       assert.equal(await p.locator('canvas').isVisible(),false);
-      assert.deepEqual(await p.evaluate(()=>window.calls),{list:scenario==='older'?2:1,view:0,stop:0});
+      assert.deepEqual(await p.evaluate(()=>window.calls),{list:scenario==='older'||scenario==='complete-later'?2:1,view:0,stop:0,page:scenario==='complete-later'?1:0});
     }finally{await p.close();}
   });
 });

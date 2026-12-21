@@ -354,7 +354,7 @@
     refresh.setAttribute('aria-describedby','detail');
   }
   const hasFrameStream=()=>typeof api?.pull==='function';
-  function row(d,index,refreshLabel,similarName) {
+  function row(d,index,refreshLabel,similarName,laterPage) {
     const el=document.createElement('li');
     const device=document.createElement('div'), name=document.createElement('strong');
     const category=document.createElement('p'), id=document.createElement('code');
@@ -381,6 +381,9 @@
       nameNote.textContent='名称相近，请核对设备编号。';
       device.append(nameNote);
       descriptions.push(nameNote.id);
+    }
+    const needsReturnId=laterPage&&(!d.online||d.busy);
+    if (similarName||needsReturnId) {
       const proof=document.createElement('details'), caption=document.createElement('summary');
       const field=document.createElement('input');
       proof.className='similar-id-check';
@@ -413,7 +416,9 @@
       const hint=document.createElement('p');
       hint.className='directory-action-hint';
       hint.id='qf-directory-action-hint-'+index;
-      const deviceHint=!d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
+      const deviceHint=needsReturnId?
+        `先核对完整设备编号。${!d.online?'设备联网':'设备空闲'}后，点“${refreshLabel}”，再按编号找回这台设备。`:
+        !d.online?`设备联网后，点“${refreshLabel}”重新核对。`:
         d.busy?`等设备空闲后，点“${refreshLabel}”重新核对。`:
         !d.available?'当前未开放只读查看。如需查看，请向设备管理者确认。':'';
       const versionHint=canStream?'':deviceHint?
@@ -515,7 +520,7 @@
         duplicateHint||'请选择要只读查看的设备。';
       say('已获授权的设备',paginationUnavailable?instruction+partialNotice:instruction,'list');
       if (paginationUnavailable) refresh.setAttribute('aria-describedby','detail');
-      list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent,duplicateNames.has(deviceNameKey(d.name)))));
+      list.replaceChildren(...p.devices.map((d,index)=>row(d,index,refresh.textContent,duplicateNames.has(deviceNameKey(d.name)),more)));
       syncPageJump();
       focusResult(more ? status : refresh);
     } catch (_) { if (epoch===ticket) directoryFailed(); }
