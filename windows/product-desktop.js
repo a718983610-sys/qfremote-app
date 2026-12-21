@@ -159,7 +159,7 @@
   theme();dark.addEventListener('change',theme);
   let epoch=0, disposeTouch=null, waitingForNetwork=false, requiresNewSelection=false;
   let waitingForFirstFrame=false, directoryFocusPending=false, mountedControls=null;
-  let directoryNotConfigured=false, directoryWait=null;
+  let directoryNotConfigured=false, directoryWait=null, nativeDirectoryInterrupted=false;
   const viewOwnsFocus=el=>el===stop||el===canvas||mountedControls?.contains(el)===true;
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
@@ -700,7 +700,7 @@
       returnFocus();
     } catch (_) { if (epoch===ticket) {blocked('stop');returnFocus();} }
   }
-  refresh.addEventListener('click',()=>load());
+  refresh.addEventListener('click',()=>{nativeDirectoryInterrupted=false;load();});
   next.addEventListener('click',()=>load(true));
   pageJump?.addEventListener('click',()=>{if (!pageJump.hidden && !next.hidden && !next.disabled) next.focus();});
   pageTop?.addEventListener('click',()=>{if (!pageTop.hidden&&!refresh.disabled) refresh.focus();});
@@ -769,6 +769,8 @@
   });
   if (!api) {blocked();return;}
   let offlineRestoreFocus=false, nativeRestoreFocus=false;
+  const describeInterruptedDirectory=()=>describeViewReturn('设备核对已中断',
+    '没有取得新的设备目录，不代表设备已删除或解绑。请手动点「刷新设备」重新核对；不会自动连接。');
   try {
     api.onReset(reason=>{
       if (!api) return;
@@ -782,11 +784,17 @@
         if (waitingForNetwork || navigator.onLine===false) {
           offlineRestoreFocus ||= nativeRestoreFocus;
           nativeRestoreFocus=false;
+          nativeDirectoryInterrupted=false;
           return blocked('offline');
         }
         if (reason==='hidden') {
-          reset();say('画面已清除','请刷新设备。');return;
+          nativeDirectoryInterrupted ||= directoryWait!==null;
+          reset();
+          if (nativeDirectoryInterrupted) describeInterruptedDirectory();
+          else say('画面已清除','请刷新设备。');
+          return;
         }
+        nativeDirectoryInterrupted=false;
         blocked();
         if (document.visibilityState==='visible') {
           if (nativeRestoreFocus && !refresh.disabled &&
@@ -798,7 +806,8 @@
         return;
       }
       const restoreFocus=nativeRestoreFocus;
-      nativeRestoreFocus=false;
+      const interruptedDirectory=nativeDirectoryInterrupted;
+      nativeRestoreFocus=nativeDirectoryInterrupted=false;
       if (reason==='resume' && typeof api.resume==='function' && hasFrameStream()) return view(null);
       if (reason==='refresh'||reason==='resume') {
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
@@ -806,7 +815,8 @@
         if (reason==='resume') {
           say('当前版本无法自动恢复查看','未显示远程画面。请刷新设备后重新选择。');
           api.stop().catch(()=>{});
-        } else say('画面已清除','请刷新设备。');
+        } else if (interruptedDirectory) describeInterruptedDirectory();
+        else say('画面已清除','请刷新设备。');
         if (restoreFocus && document.visibilityState==='visible' &&
             (document.activeElement===document.body || document.activeElement===refresh || document.activeElement===status)) refresh.focus();
         return;
@@ -818,8 +828,9 @@
     blocked();
     return;
   }
-  window.addEventListener('pagehide',()=>{offlineRestoreFocus=false;reset();api.stop().catch(()=>{});});
+  window.addEventListener('pagehide',()=>{offlineRestoreFocus=nativeDirectoryInterrupted=false;reset();api.stop().catch(()=>{});});
   window.addEventListener('offline',()=>{
+    nativeDirectoryInterrupted=false;
     const focused=document.activeElement;
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.

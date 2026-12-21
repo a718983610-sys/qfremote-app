@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Windows manual refresh stays keyboard reachable when restoring a minimized window',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const scenario of ['directory-row','view-input','focus-moved','window-clear','window-clear-focus-moved','window-clear-hidden']) await t.test(scenario,async()=>{
+  for(const scenario of ['directory-row','view-input','focus-moved','window-clear','window-clear-focus-moved','window-clear-hidden','first-stop','first-focus-moved','first-unowned']) await t.test(scenario,async()=>{
     const p=await browser.newPage({viewport:{width:740,height:720}});
     p.setDefaultTimeout(3100);
     await p.route('**/*',async route=>{
@@ -22,7 +22,8 @@ test('Windows manual refresh stays keyboard reachable when restoring a minimized
       try{return await route.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
       catch{return route.fulfill({status:404,body:''});}
     });
-    await p.addInitScript(()=>{
+    const first=scenario.startsWith('first-');
+    await p.addInitScript(first=>{
       let hidden=false;
       Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
       window.fixtureWindowVisibility=value=>{hidden=value;};
@@ -30,7 +31,11 @@ test('Windows manual refresh stays keyboard reachable when restoring a minimized
       window.qfrProduct={
         onReset:fn=>{window.nativeWindowReset=fn;},
         list:async()=>{
-          window.calls.list++;
+          const count=++window.calls.list;
+          if(first&&count===1) {
+            await new Promise(resolve=>{window.finishFirstDirectory=resolve;});
+            return {state:'directory',more:false,devices:[{name:'旧回执设备',id:'OLD-DEMO',slot:'old',platform:'Windows',available:true,online:true,busy:false}]};
+          }
           return {state:'directory',more:false,devices:[{
             name:'演示电脑',id:'DEMO-01',slot:'demo',platform:'Windows',available:true,online:true,busy:false
           }]};
@@ -47,7 +52,7 @@ test('Windows manual refresh stays keyboard reachable when restoring a minimized
           return {state:'unavailable'};
         },
       };
-    });
+    },first);
 
     try {
       await p.goto(origin+'/product-desktop.html');
@@ -55,6 +60,29 @@ test('Windows manual refresh stays keyboard reachable when restoring a minimized
       const input=p.getByRole('textbox',{name:'远端文字输入'});
       const canvas=p.locator('canvas'), heading=p.locator('h1'), refresh=p.locator('#refresh');
       const status=p.locator('#status');
+      if(first){
+        const stop=p.getByRole('button',{name:'停止等待设备核对',exact:true});
+        await stop.waitFor();
+        await p.waitForFunction(()=>typeof window.finishFirstDirectory==='function');
+        if(scenario!=='first-unowned') await stop.focus();
+        await p.evaluate(()=>{window.fixtureWindowVisibility(true);window.nativeWindowReset('hidden');});
+        await status.getByText('设备核对已中断',{exact:true}).waitFor({timeout:1000});
+        assert.equal(await stop.isVisible(),false);
+        if(scenario==='first-focus-moved')await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
+        await p.evaluate(()=>{window.fixtureWindowVisibility(false);window.nativeWindowReset('refresh');window.finishFirstDirectory();});
+        assert.equal(await status.textContent(),'设备核对已中断');
+        assert.match(await p.locator('#detail').textContent(),/不代表设备已删除或解绑/);
+        const expected=scenario==='first-stop'?refresh:scenario==='first-unowned'?p.locator('body'):heading;
+        assert.ok(await expected.evaluate(el=>el===document.activeElement));
+        assert.equal(await p.locator('#devices li').count(),0);
+        assert.equal(await canvas.isVisible(),false);
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,view:0,stop:0,input:0});
+        if(expected!==refresh)await refresh.focus();
+        await p.keyboard.press('Enter');
+        await row.waitFor();
+        assert.deepEqual(await p.evaluate(()=>window.calls),{list:2,view:0,stop:0,input:0});
+        return;
+      }
       let draft=null;
       if(scenario==='view-input'){
         await row.press('Enter');

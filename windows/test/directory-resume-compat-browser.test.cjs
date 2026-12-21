@@ -74,7 +74,10 @@ test('a Windows bridge without Resume provides an honest manual refresh path',as
       }
       await p.evaluate(()=>window.nativeWindowReset('resume'));
       if(scenario==='supported-resume'){
-        await status.getByText('本次查看已结束',{exact:true}).waitFor();
+        // The resumed attempt ended without a first frame; the earlier
+        // frame was explicitly cleared when the window was hidden.
+        await status.getByText('查看在首帧前已结束',{exact:true}).waitFor();
+        assert.match(await p.locator('#detail').textContent(),/没有显示远程画面.*不会自动重试/);
         assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,view:1,stop:0,input:0,resume:1});
       }else{
         assert.match(await status.innerText(),/当前版本无法自动恢复查看/);
