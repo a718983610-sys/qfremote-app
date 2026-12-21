@@ -589,6 +589,15 @@ extension EnvironmentValues {
                     manualHelpAddress(releaseStatus, copyTitle: "复制 Apple 端发布状态地址",
                                       disclosureTitle: "手动查看 Apple 端发布地址")
                 }
+                if let updateGuide = URL(string: "https://qfremote.top/download/#upgrade-apple") {
+                    Link(destination: updateGuide) {
+                        directoryActionLabel("查看 Apple 更新与续签排查")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("只查看官网说明，不会安装、续签或更新。")
+                    manualHelpAddress(updateGuide, copyTitle: "复制 Apple 更新与续签排查地址",
+                                      disclosureTitle: "手动查看 Apple 更新与续签排查地址")
+                }
                 apiPreviewHelp
                 if let help = AccountWebDestination.feedback.url {
                     officialHelp(help)

@@ -32,6 +32,13 @@ class AppleReleaseHelpAddress(unittest.TestCase):
         page.feed((ROOT / "website/official/download/index.html").read_text())
         self.assertEqual(page.apple, 1)
 
+    def test_unavailable_screen_has_distinct_update_and_manual_address(self):
+        self.assertIn('URL(string: "https://qfremote.top/download/#upgrade-apple")', NO_SERVICE)
+        self.assertIn('Link(destination: updateGuide)', NO_SERVICE)
+        self.assertIn('manualHelpAddress(updateGuide, copyTitle: "复制 Apple 更新与续签排查地址"', NO_SERVICE)
+        self.assertIn("不会安装、续签或更新", NO_SERVICE)
+        self.assertIn('id="upgrade-apple"', (ROOT / "website/official/download/index.html").read_text())
+
     def test_shared_fallback_discloses_clear_name_and_announces_only_the_copied_address(self):
         manual = NATIVE.split("private func manualHelpAddress", 1)[1].split("private func directoryActionLabel", 1)[0]
         self.assertIn('disclosureTitle: String = "浏览器打不开？"', manual)
