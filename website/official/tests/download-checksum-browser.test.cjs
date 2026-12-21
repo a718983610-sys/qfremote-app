@@ -200,6 +200,25 @@ test('download checksum uses the actual public card',async t=>{
       assert.doesNotMatch(await status(a).textContent(),/已复制/);
       assert.equal(await c(b).getAttribute('aria-disabled'),null);
     });
+    await each('reopening after clipboard denial retains manual recovery for both packages',async(p,a,b,c,status)=>{
+      for(const [card,label] of [[a,'Windows'],[b,'Android']]){
+        await c(card).press('Enter');
+        await p.evaluate(()=>operations.at(-1).reject(new Error('simulated denial')));
+        const manual=card.getByRole('button',{name:'选择 '+label+' 安装包校验值'});
+        await manual.waitFor();
+        const summary=card.locator('summary');
+        await summary.press('Enter');
+        await summary.press('Enter');
+        assert.equal(await status(card).textContent(),'');
+        assert.ok(await manual.isVisible(),'reopening must not discard the manual alternative');
+        await p.keyboard.press('Tab');
+        await p.keyboard.press('Tab');
+        assert.ok(await manual.evaluate(el=>el===document.activeElement));
+        await p.keyboard.press('Enter');
+        assert.equal(await p.evaluate(()=>getSelection().toString()),await card.locator('.sha-value').textContent());
+      }
+      assert.deepEqual(await p.evaluate(()=>[attempts.length,legacy]),[2,0]);
+    });
     await each('an invalid manual selection keeps keyboard focus within the same card',async(p,a,b,c,status)=>{
       await c(a).press('Enter');
       await p.evaluate(()=>operations[0].reject(new Error('simulated denial')));

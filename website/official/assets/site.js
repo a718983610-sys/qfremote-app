@@ -118,8 +118,8 @@ for(const entry of checksumCards){
     if(!changes.some(change=>change.oldValue!==null))return;
     receiptRevision++;
     status.textContent='';
-    // Closing clears the receipt, not the manual path during a stalled OS write.
-    manual.hidden=!(checksumStalled&&confirmedChecksum(entry));
+    // Clear the old result, not an available way to select the current value.
+    manual.hidden=!((checksumStalled||!manual.hidden)&&confirmedChecksum(entry));
   });
   observeClose.observe(card,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
   manual.addEventListener('click',()=>{
