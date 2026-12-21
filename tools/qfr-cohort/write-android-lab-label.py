@@ -27,6 +27,8 @@ def main():
                               package_rows[0]) if len(package_rows) == 1 else None)
         if not match or match[1] != PACKAGE or lines.count('application-debuggable') != 1:
             raise ValueError('expected the isolated debuggable lab package')
+        if args.apk.name != f'QFRemote-{match[3]}-QFCore-LAB-debug.apk':
+            raise ValueError('lab filename must match the package version and include QFCore-LAB-debug')
         with args.apk.open('rb') as source:
             size = source.seek(0, 2)
             if not size:

@@ -41,6 +41,22 @@ class LabLabel(unittest.TestCase):
                     self.assertEqual(bad.returncode,2,bad.stderr)
                     self.assertEqual(bad.stdout,'')
 
+    def test_refuses_a_lab_package_named_like_an_ordinary_download(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp)
+            badging=base/'badging.txt'
+            badging.write_text("package: name='com.qfremote.android.qfcorelab' versionCode='30000' versionName='3.0.0'\napplication-debuggable\n")
+            for name in ('QFRemote-v3.0.0.apk','QFRemote-2.4.4-QFCore-LAB-debug.apk',
+                         'QFRemote-3.0.0-QFCore-LAB-debug.apk.zip'):
+                with self.subTest(name=name):
+                    apk=base/name
+                    apk.write_bytes(b'inert fixture')
+                    r=subprocess.run([sys.executable,str(SCRIPT),str(apk),str(badging),'a'*40],
+                                     capture_output=True,text=True)
+                    self.assertEqual(r.returncode,2)
+                    self.assertEqual(r.stdout,'')
+                    self.assertIn('lab filename must match',r.stderr)
+
     def test_workflow_packs_label_with_its_apk_but_not_with_ordinary_evidence(self):
         lab, ordinary=(ROOT/'.github/workflows/android-qfcore-lab-debug.yml').read_text().split('  identity_candidate:\n',1)
         self.assertIn('write-android-lab-label.py',lab)
