@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 UI = (ROOT / "android-app/lib/ui/product_session_unavailable.dart").read_text()
-ACTIVITY = (ROOT / "android-app/android/app/src/main/kotlin/com/qfremote/android/MainActivity.kt").read_text()
+ACTIVITY_PATH = ROOT / "android-app/android/app/src/main/kotlin/com/qfremote/android/MainActivity.kt"
+ACTIVITY = ACTIVITY_PATH.read_text()
 
 
 class AndroidInstalledVersion(unittest.TestCase):
@@ -39,7 +40,7 @@ class AndroidInstalledVersion(unittest.TestCase):
         self.assertNotRegex(method, r"qfremote\.top|3\.0\.0|_openHelp|Navigator")
         self.assertIn("Semantics(liveRegion: true, child: Text(version))", UI)
         profile = (ROOT / "tools/qfr-cohort/android-product/files.txt").read_text().splitlines()
-        self.assertIn("android", profile)
+        self.assertIn(ACTIVITY_PATH.relative_to(ROOT / "android-app").as_posix(), profile)
         self.assertIn("lib/ui/product_session_unavailable.dart", profile)
 
 

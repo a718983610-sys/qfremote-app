@@ -54,6 +54,9 @@ void main() {
       });
       product.main();
       await tester.pumpAndSettle();
+      final shortcut = find.widgetWithText(OutlinedButton, '跳到 Android 官网发布说明');
+      expect(shortcut.hitTestable(), findsOneWidget);
+      expect(tester.getSize(shortcut).height, greaterThanOrEqualTo(48));
       final reveal = find.widgetWithText(
         OutlinedButton,
         '手动查看 Android 版本、更新与卸载指引地址',
@@ -103,6 +106,16 @@ void main() {
       expect(address, findsNothing);
       expect(removal, findsNothing);
       expect(update, findsNothing);
+      await tester.ensureVisible(shortcut);
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      final expanded = find.widgetWithText(
+        OutlinedButton,
+        '收起 Android 版本、更新与卸载指引地址',
+      );
+      expect(tester.widget<OutlinedButton>(expanded).focusNode?.hasFocus, isTrue);
+      expect(expanded.hitTestable(), findsOneWidget);
+      expect(address, findsOneWidget);
       expect(bridgeCalls, isEmpty);
       expect(clipboardWrites, isEmpty);
       expect(tester.takeException(), isNull);

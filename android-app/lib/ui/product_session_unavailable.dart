@@ -300,6 +300,21 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
                     style: theme.textTheme.bodyLarge,
                   ),
                   const SizedBox(height: 12),
+                  if (widget.product)
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          visualDensity: VisualDensity.standard,
+                        ),
+                        onPressed: _showOfficialReleaseGuide,
+                        child: const Text(
+                          '跳到 Android 官网发布说明',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
                   Semantics(
                     header: true,
                     child: Text(
@@ -614,6 +629,14 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
       if (_copyHelpStatus case final status?)
         Semantics(liveRegion: true, child: Text(status)),
   ];
+
+  void _showOfficialReleaseGuide() {
+    if (!_showReleaseGuide) _toggleReleaseGuide();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_showReleaseGuide) return;
+      _focusVersionGuide(_releaseGuideFocus);
+    });
+  }
 
   void _toggleReleaseGuide() {
     setState(() {
