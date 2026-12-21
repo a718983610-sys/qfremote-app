@@ -1369,6 +1369,9 @@ async function doLogin(username, password, remember) {
     if (loginGen !== S.sessGen) return { ok: false, msg: '登录状态已变更，请重新登录。' };
     const loginResult = resp.headers.get('x-qf-login-result');
     if (resp.body) { try { await resp.body.cancel(); } catch (e) {} }
+    if (resp.status >= 500 && resp.status <= 599) {
+      return { ok: false, msg: '登录服务暂时不可用，请稍后手动重试。无需重置密码或重新注册。' };
+    }
     // 2026-10-26 热修（冻结误报）：密码正确但账号被冻结（B1 当日冻结）时，
     // 垫片回冻结提示页并带 X-QF-Login-Result: frozen——此时根本没有会话
     // 可供 /me 校验，若继续走 /me 必 401 并被误报「账号或密码不正确」。

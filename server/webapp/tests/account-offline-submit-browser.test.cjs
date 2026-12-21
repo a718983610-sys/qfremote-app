@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('ordinary account forms do not send an offline action or imply an uncertain register failed',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['login','register','register-unconfirmed'])await t.test(mode,async()=>{
+  for(const mode of ['login','login-service-error','register','register-unconfirmed'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:320,height:710}});
     p.setDefaultTimeout(2250);
     const writes=[], other=[], errors=[];
@@ -35,6 +35,7 @@ test('ordinary account forms do not send an offline action or imply an uncertain
           return r.fulfill({status:503,json:{ok:false,msg:'服务暂时忙，请重试。'}});
         if(u.pathname==='/api/register')
           return r.fulfill({json:{ok:true,accountCreated:true,trialActivated:true}});
+        if(mode==='login-service-error')return r.fulfill({status:503,body:'service unavailable'});
         return r.fulfill({status:401,body:'not authenticated'});
       }
       if(req.method()!=='GET'){other.push(u.pathname);return r.abort();}
@@ -47,7 +48,7 @@ test('ordinary account forms do not send an offline action or imply an uncertain
     });
     try{
       await p.goto(origin+'/index.html');
-      const register=mode!=='login';
+      const register=mode.startsWith('register');
       if(register)await p.getByRole('link',{name:'注册新账号',exact:true}).press('Enter');
       const prefix=register?'rg':'li';
       const user=p.locator('#'+prefix+'-user'), pass=p.locator('#'+prefix+'-pass');
@@ -84,7 +85,12 @@ test('ordinary account forms do not send an offline action or imply an uncertain
         if(register){
           await p.getByText('注册成功，请使用新账号登录。',{exact:true}).waitFor();
           assert.equal(await p.locator('#li-pass').inputValue(),'');
-        }else await error.filter({hasNotText:'网络未连接'}).waitFor();
+        }else if(mode==='login-service-error'){
+          await error.filter({hasText:'登录服务暂时不可用'}).waitFor();
+          assert.doesNotMatch(await error.textContent(),/账号或密码不正确/);
+          assert.equal(await pass.inputValue(),'fixture-only-123');
+          assert.ok(await button.evaluate(el=>!el.disabled&&el===document.activeElement));
+        }else await error.filter({hasText:'账号或密码不正确'}).waitFor();
         assert.deepEqual(writes,[{url:register?'/api/register':'/qf-login',online:true}]);
       }
       assert.deepEqual(other,[]);
