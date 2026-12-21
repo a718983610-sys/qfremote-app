@@ -17,7 +17,12 @@ STATUSES = ('not_run', 'blocked', 'failed', 'verified')
 LIMIT = 256 * 1024
 
 
-def check(path):
+COMMIT = re.compile(r'[a-f0-9]{40}')
+
+
+def check(path, expected_revision=None):
+    if expected_revision is not None and not COMMIT.fullmatch(expected_revision):
+        raise ValueError('expected release commit must be a full commit ID')
     with path.open('rb') as fd:
         data = fd.read(LIMIT + 1)
     if len(data) > LIMIT:
@@ -27,6 +32,7 @@ def check(path):
         raise ValueError('unexpected column header')
     seen = set()
     counts = dict.fromkeys(STATUSES, 0)
+    platform_counts = {p: dict.fromkeys(STATUSES, 0) for p in PLATFORMS}
     for line, cells in enumerate(table, 2):
         if len(cells) != len(HEADER):
             raise ValueError(f'line {line}: unexpected column count')
@@ -39,6 +45,7 @@ def check(path):
         if status not in counts:
             raise ValueError(f'line {line}: unrecognized status')
         counts[status] += 1
+        platform_counts[key[0]][status] += 1
         if status == 'blocked' and not row['blocker']:
             raise ValueError(f'line {line}: blocker required')
         if status in ('failed', 'verified'):
@@ -49,8 +56,10 @@ def check(path):
                 raise ValueError(f'line {line}: missing verification fields')
             if status == 'verified' and row['blocker']:
                 raise ValueError(f'line {line}: unresolved blocker')
-            if not re.fullmatch(r'[a-f0-9]{40}', row['commit']):
+            if not COMMIT.fullmatch(row['commit']):
                 raise ValueError(f'line {line}: expected a full commit ID')
+            if expected_revision is not None and row['commit'] != expected_revision:
+                raise ValueError(f'line {line}: observation does not match the expected release commit')
             try:
                 start = datetime.fromisoformat(row['started_at'])
                 end = datetime.fromisoformat(row['ended_at'])
@@ -61,15 +70,18 @@ def check(path):
     if seen != EXPECTED:
         raise ValueError('incomplete platform/step coverage')
     return {'classification': 'sheet-structure-only',
-            'release_verified': False, 'reported_status_counts': counts}
+            'release_verified': False, 'expected_revision': expected_revision,
+            'reported_status_counts': counts,
+            'reported_platform_status_counts': platform_counts}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sheet', type=Path)
+    parser.add_argument('--expected-revision', help='approved full release commit to require in observed rows')
     args = parser.parse_args()
     try:
-        report = check(args.sheet)
+        report = check(args.sheet, args.expected_revision)
     except (OSError, UnicodeError, csv.Error, ValueError) as exc:
         # Do not echo cell contents or evidence references.
         message = str(exc) if type(exc) is ValueError else 'unreadable or malformed CSV'
