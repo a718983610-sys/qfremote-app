@@ -41,3 +41,20 @@ class LiveAcceptanceInventory(unittest.TestCase):
         self.assertRegex(note,r'Windows、Android.*2\.4\.4.*升级.*回滚')
         self.assertRegex(note,r'网页.*不要求安装器.*部署版本')
         self.assertRegex(note,r'iPhone 和 iPad.*没有公开 2\.4\.4.*不得记为升级验通')
+
+    def test_feedback_has_a_closed_to_delivered_path_without_releasing_the_form(self):
+        checklist=(ROOT/'docs/qa/qfr-3-live-acceptance.zh-Hans.md').read_text()
+        section=checklist.split('### U08 反馈到信取证',1)
+        self.assertEqual(len(section),2)
+        note=section[1].split('### 四端自检',1)[0]
+        self.assertRegex(note,r'保持公开表单关闭.*授权的验收入口')
+        self.assertRegex(note,r'RECEIVED.*DELIVERED')
+        self.assertRegex(note,r'同一提交编号.*不重新提交')
+        self.assertRegex(note,r'实际收件箱.*消息标识.*送达回执')
+        self.assertRegex(note,r'仅脱敏.*不记录.*邮件正文')
+        self.assertRegex(note,r'缺.*证据.*保持关闭')
+
+    def test_release_order_requires_upgrade_uninstall_and_rollback(self):
+        checklist=(ROOT/'docs/qa/qfr-3-live-acceptance.zh-Hans.md').read_text()
+        order=checklist.split('## 4. 发布顺序',1)[1]
+        self.assertRegex(order,r'装、升、卸、回滚.*→.*反馈实到信')
