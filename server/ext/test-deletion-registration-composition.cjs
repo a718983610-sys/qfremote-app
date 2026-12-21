@@ -5,7 +5,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createDeletionV3,STEPS,DAY}=require('./account-deletion-v3.cjs');
 const {createLicenseCore}=require('./license-core.js');
 
-test('expired isolated deletion removes both actual registration indexes and keeps the other account',async t=>{
+test('expired isolated deletion removes both actual registration indexes allows reuse of the same account name and leaves the other account intact',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-deletion-ledger-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const account='fixture01',subject='subject-A',neighbor='fixture02';
@@ -47,9 +47,14 @@ test('expired isolated deletion removes both actual registration indexes and kee
  a.equal(next.registerCheck(device,address).allow,true);
  a.equal(next.registerCheck(otherDevice,'').reason,'device');
  a.equal(next.registerCheck('',otherAddress).reason,'ip');
- next.registerSuccess('fixture03',device,address,now);
+ const beforeNewRegistration=next.state().regLedger;
+ a.equal(beforeNewRegistration.byDevice[device],undefined);
+ a.equal(beforeNewRegistration.byIp[address],undefined);
+ next.registerSuccess(account,device,address,now);
  const reopened=openLedger();
- a.deepEqual(reopened.state().regLedger.byDevice[device],{username:'fixture03',at:now});
- a.deepEqual(reopened.state().regLedger.byIp[address],{username:'fixture03',at:now});
+ a.deepEqual(reopened.state().regLedger.byDevice[device],{username:account,at:now});
+ a.deepEqual(reopened.state().regLedger.byIp[address],{username:account,at:now});
+ a.deepEqual(reopened.state().regLedger.byDevice[otherDevice],{username:neighbor,at:createdAt});
+ a.deepEqual(reopened.state().regLedger.byIp[otherAddress],{username:neighbor,at:createdAt});
  a.equal(executed.filter(id=>id==='disable-account').length,1);
 });
