@@ -1,0 +1,36 @@
+name: Android ordinary-user entry evidence
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ordinary_entry:
+    if: ${{ github.repository == 'a718983610-sys/qfremote-app' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Stage sources for the selected revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/qfr-cohort/stage-android-product.sh "$RUNNER_TEMP/qfr-android-ordinary"
+      - name: Check ordinary entry and retain the verdict
+        id: entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir android-ordinary-evidence
+          python3 tools/qfr-cohort/check-android-ordinary-entry.py \
+            "$RUNNER_TEMP/qfr-android-ordinary/lib/main_qfcore.dart" --expected-revision "$GITHUB_SHA" \
+            | tee android-ordinary-evidence/android-ordinary-entry-status.json
+      - name: Upload source verdict only
+        if: ${{ always() && steps.entry.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-ordinary-source-blocked-${{ github.sha }}
+          path: android-ordinary-evidence/android-ordinary-entry-status.json
+          if-no-files-found: error
+          retention-days: 3
