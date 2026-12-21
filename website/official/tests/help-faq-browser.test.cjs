@@ -353,6 +353,7 @@ test('official help search and shortcuts',async t=>{
           assert.match(await progress.innerText(),/未受理.*没有明确回执.*不要开始计时/s);
           assert.match(await progress.innerText(),/撤回.*状态明确显示.*已撤回.*不能凭.*登录/s);
           assert.match(await progress.innerText(),/清理完成与重注册.*冷静期到了也不等于.*清理完成/s);
+          assert.match(await progress.innerText(),/先核对是原账号的同一笔申请.*不能用另一个账号的回执/s);
           assert.equal(await progress.locator('form,button,input,a').count(),0);
         }
 
