@@ -156,7 +156,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
         if(outcome==='received')return received(res,content.id);
         // A configured relay did not acknowledge this attempt. The delay is
         // manual recovery guidance, not a receipt or a scheduled delivery.
-        return reply(res,503,'NOT_DELIVERED',null,DELIVERY_RETRY_SECONDS);
+        return reply(res,503,'NOT_DELIVERED',content.id,DELIVERY_RETRY_SECONDS);
       } finally {signal.removeEventListener('abort',onDeadline);}
     } finally {if(!releaseAfterRelay)active--;}
   };

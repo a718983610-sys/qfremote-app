@@ -44,12 +44,13 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
   }
   const closed=await post(disabled);
   expectResult(closed,503,'FEEDBACK_NOT_CONFIGURED');
+  assert.equal(closed.body.id,undefined);
   assert.equal(closed.headers['retry-after'],undefined,'a closed channel must not promise a retry');
   assert.equal(attempts,0);
   const failure=await post(configured);
-  expectResult(failure,503,'NOT_DELIVERED');
+  expectResult(failure,503,'NOT_DELIVERED',body.id);
   assert.equal(failure.headers['retry-after'],'5');
-  assert.deepEqual(failure.body,{ok:false,code:'NOT_DELIVERED'});
+  assert.deepEqual(failure.body,{ok:false,code:'NOT_DELIVERED',id:body.id});
   assert.equal(attempts,1,'feedback is not retried in the background');
   const accepted=await post(configured);
   expectResult(accepted,202,'RECEIVED',body.id);
