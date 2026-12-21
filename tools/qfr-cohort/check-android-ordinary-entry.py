@@ -12,6 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRYPATH = "android-app/lib/main_qfcore.dart"
+MAX_ENTRY_BYTES = 1024 * 1024
 
 CLOSED_MAIN = re.compile(r"(?m)^\s*void\s+main\s*\(\s*\)\s*=>\s*runQfrProduct\s*\(\s*\)\s*;")
 CONFIGURATION_GATE = re.compile(r'binding\s*!=\s*null\s*&&\s*binding\.configured')
@@ -36,8 +37,10 @@ def matches_frozen_entry(path, data, revision):
     if path.name != "main_qfcore.dart" or path.parent.name != "lib" or path.is_symlink() or marker.is_symlink():
         return False
     try:
-        if marker.read_bytes() != (revision + "\n").encode("ascii"):
-            return False
+        expected = (revision + "\n").encode("ascii")
+        with marker.open("rb") as stream:
+            if stream.read(len(expected) + 1) != expected:
+                return False
         head = subprocess.check_output(
             ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=ROOT,
             stderr=subprocess.PIPE, timeout=12,
@@ -62,7 +65,11 @@ def main():
     if revision is not None and not re.fullmatch(r'[0-9a-f]{40}', revision):
         parser.error('--expected-revision must be a full commit identifier')
     try:
-        data = args.staged_main.read_bytes()
+        with args.staged_main.open("rb") as stream:
+            data = stream.read(MAX_ENTRY_BYTES + 1)
+        if len(data) > MAX_ENTRY_BYTES:
+            return report(4, 'ANDROID_STAGED_ENTRY_UNREADABLE',
+                          'The staged ordinary Android entry exceeds the 1 MiB preflight limit.')
         source = data.decode('utf-8')
     except (OSError, UnicodeError):
         return report(4, 'ANDROID_STAGED_ENTRY_UNREADABLE',

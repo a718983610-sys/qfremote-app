@@ -40,6 +40,16 @@ class Entry(unittest.TestCase):
         self.assertEqual(receipt['code'],'ANDROID_STAGED_ENTRY_UNREADABLE')
         self.assertFalse(receipt['ordinary_candidate_ready'])
 
+    def test_large_source_is_reported_as_unreadable_without_classifying_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'main_qfcore.dart'
+            path.write_bytes(b' ' * (1024 * 1024 + 1))
+            result,receipt=self.invoke(path)
+            self.assertEqual(result.returncode,4)
+            self.assertEqual(receipt['code'],'ANDROID_STAGED_ENTRY_UNREADABLE')
+            self.assertIsNone(receipt['revision'])
+            self.assertFalse(receipt['ordinary_candidate_ready'])
+
     def test_frozen_stage_requires_the_exact_marker_and_staged_entry_bytes(self):
         revision = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
         source = subprocess.check_output(['git', '-C', str(repo), 'show', revision+':android-app/lib/main_qfcore.dart'])
