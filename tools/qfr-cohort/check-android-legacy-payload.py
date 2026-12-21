@@ -12,6 +12,23 @@ encodings = {mark: tuple(mark.decode("ascii").encode(codec)
 runtime_suffixes = (".so", ".js", ".mjs", ".html", ".htm", ".xhtml", ".css",
                     ".xml", ".svg", ".bin", ".json", ".snapshot", ".arsc")
 
+CHUNK_BYTES = 1024 * 1024
+OVERLAP_BYTES = max(len(pattern) for variants in encodings.values() for pattern in variants) - 1
+
+
+def scan_member(archive, entry, found):
+    # Keep enough original bytes to detect a marker split across two reads.
+    # Read to EOF even after a hit so ZipFile can check the member's CRC.
+    tail = b""
+    with archive.open(entry) as member:
+        while chunk := member.read(CHUNK_BYTES):
+            window = tail + chunk
+            data = window.lower()
+            found.update(mark for mark, variants in encodings.items()
+                         if mark not in found and any(encoded in data for encoded in variants))
+            tail = window[-OVERLAP_BYTES:]
+
+
 with ZipFile(sys.argv[1]) as archive:
     files = archive.infolist()
     names = {f.filename for f in files}
@@ -25,9 +42,7 @@ with ZipFile(sys.argv[1]) as archive:
         normalized = name.lower()
         found = {s for s in markers if s in normalized.encode()}
         if re.fullmatch(r"classes\d*\.dex", normalized) or normalized.endswith(runtime_suffixes):
-            data = archive.read(entry).lower()
-            found.update(mark for mark, variants in encodings.items()
-                         if any(encoded in data for encoded in variants))
+            scan_member(archive, entry, found)
         if found:
             hits.append(f"{name}: "+", ".join(s.decode() for s in sorted(found)))
 if hits:
