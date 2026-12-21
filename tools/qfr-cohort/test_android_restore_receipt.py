@@ -24,6 +24,20 @@ class RestoreReceiptTests(unittest.TestCase):
              reason='RESTORE_SOURCE_MISSING')
         if change=='source_only':
             receipt.update(sources='present',missing=[],reason='PRODUCT_WIRING_UNVERIFIED')
+        if change in ('native_source_only','native_missing','native_bad_scope','native_bad_digest','native_false_positive'):
+            paths=['lib/main_qfcore.dart','lib/ui/product_native_page.dart','lib/app/session/qf_native_product_contract.dart','lib/app/session/qf_native_software_port.dart']
+            absent=paths[:1] if change=='native_missing' else []
+            receipt=dict(schema='qfr.android.readonly-restore-stage.v2',scope='native-product-view-source',
+                         revision=revision,sources='incomplete' if absent else 'present',
+                         missing=absent,product_restore_verified=False,
+                         reason='NATIVE_SOURCE_MISSING' if absent else 'NATIVE_RUNTIME_UNVERIFIED',
+                         source_sha256={name:'a'*64 for name in paths if name not in absent})
+            if change=='native_bad_scope':
+                receipt['scope']='paired-browser'
+            if change=='native_bad_digest':
+                receipt['source_sha256'][paths[0]]='unverified'
+            if change=='native_false_positive':
+                receipt['product_restore_verified']=True
         if change=='wrong_revision':
             receipt.update(revision='b'*40)
         if change=='false_positive':
@@ -53,7 +67,7 @@ class RestoreReceiptTests(unittest.TestCase):
                  capture_output=True,text=True)
 
     def test_present_and_incomplete_never_claim_restore_or_release(self):
-        for mode in (None,'source_only'):
+        for mode in (None,'source_only','native_source_only','native_missing'):
             with self.subTest(mode=mode):
                 r=self.check(mode)
                 self.assertEqual(r.returncode,0,r.stderr)
@@ -62,7 +76,7 @@ class RestoreReceiptTests(unittest.TestCase):
                 self.assertIs(data['release_ready'],False)
 
     def test_inconsistent_or_absent_artifact_evidence_rejected(self):
-        for mode in ('missing','wrong_revision','false_positive','bad_scope','modified_receipt','modified_payload','wrong_outer_sha'):
+        for mode in ('missing','wrong_revision','false_positive','bad_scope','modified_receipt','modified_payload','wrong_outer_sha','native_bad_scope','native_bad_digest','native_false_positive'):
             with self.subTest(mode=mode):
                 r=self.check(mode)
                 self.assertNotEqual(r.returncode,0)

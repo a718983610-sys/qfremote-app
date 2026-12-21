@@ -39,9 +39,10 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
   const rates=new Map(), receipts=new Map();let total=0, windowAt=0, active=0, checkingInbox=0;
   async function reportReceipt(entry,res,id){
     if(entry.delivered)return reply(res,200,'DELIVERED',id);
-    if(!confirmInbox||checkingInbox>=3)return reply(res,202,'RECEIVED',id);
-    if(entry.pending)return reply(res,409,'STILL_PROCESSING');
-    entry.pending=true;
+    // Once the relay accepts, a mailbox query must not turn that receipt
+    // back into a pending submission. Only the relay itself can do that.
+    if(!confirmInbox||entry.checkingInbox||checkingInbox>=3)return reply(res,202,'RECEIVED',id);
+    entry.checkingInbox=true;
     checkingInbox++;
     const signal=AbortSignal.timeout(4000);
     let onDeadline;
@@ -53,7 +54,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       entry.delivered=!signal.aborted&&proof?.id===id&&proof.inbox===true;
       return entry.delivered;
     }).catch(()=>false).finally(()=>{
-      entry.pending=false;
+      entry.checkingInbox=false;
       entry.at=clock();
       checkingInbox--;
     });
@@ -79,7 +80,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
     if(length>MAX_BODY)return reply(res,413,'ATTACHMENT_OR_BODY_TOO_LARGE');
     const now=clock();
     if(now-windowAt>=WINDOW||windowAt===0){rates.clear();total=0;windowAt=now;}
-    for(const [key,item] of receipts)if(!item.pending&&now-item.at>WINDOW)receipts.delete(key);
+    for(const [key,item] of receipts)if(!item.pending&&!item.checkingInbox&&now-item.at>WINDOW)receipts.delete(key);
     const count=rates.get(peer)||0;
     if(count>=12||total>=45||active>=3||rates.size>=256&&!rates.has(peer))return reply(res,429,'TRY_LATER');
     rates.set(peer,count+1);total++;active++;

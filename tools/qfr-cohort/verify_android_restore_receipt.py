@@ -9,9 +9,16 @@ from zipfile import BadZipFile, ZipFile
 HEX = re.compile(r'[0-9a-f]{64}')
 COMMIT = re.compile(r'[0-9a-f]{40}')
 SIDECAR = 'readonly-restore-status.json'
-EXPECTED = [
+LEGACY_EXPECTED = [
     'lib/app/session/qf_readonly_foreground.dart',
     'lib/app/session/qf_readonly_lifecycle.dart',
+]
+
+NATIVE_EXPECTED = [
+    'lib/main_qfcore.dart',
+    'lib/ui/product_native_page.dart',
+    'lib/app/session/qf_native_product_contract.dart',
+    'lib/app/session/qf_native_software_port.dart',
 ]
 
 def require(ok, message):
@@ -48,14 +55,27 @@ def verify(path, revision, checksum):
             note, raw = small_json(archive, SIDECAR)
             require(channel.get('readonly_restore_receipt_sha256') == hashlib.sha256(raw).hexdigest(),
                     'restore receipt SHA-256 mismatch')
-            require(set(note) == {'schema','scope','revision','sources','missing','product_restore_verified','reason'} and
-                    note['schema'] == 'qfr.android.readonly-restore-stage.v1' and
-                    note['scope'] == 'standalone-foreground-helper-pair' and note['revision'] == revision,
+            schema = note.get('schema')
+            common = {'schema','scope','revision','sources','missing','product_restore_verified','reason'}
+            if schema == 'qfr.android.readonly-restore-stage.v1':
+                fields, scope, paths = common, 'standalone-foreground-helper-pair', LEGACY_EXPECTED
+                absent_reason, present_reason = 'RESTORE_SOURCE_MISSING', 'PRODUCT_WIRING_UNVERIFIED'
+            elif schema == 'qfr.android.readonly-restore-stage.v2':
+                fields, scope, paths = common | {'source_sha256'}, 'native-product-view-source', NATIVE_EXPECTED
+                absent_reason, present_reason = 'NATIVE_SOURCE_MISSING', 'NATIVE_RUNTIME_UNVERIFIED'
+            else:
+                raise ValueError('unsupported restore receipt schema')
+            require(set(note) == fields and note['scope'] == scope and note['revision'] == revision,
                     'restore scope or revision mismatch')
             missing = note['missing']
-            require(isinstance(missing, list) and missing == [name for name in EXPECTED if name in missing],
-                    'unexpected helper list')
-            condition = ('incomplete','RESTORE_SOURCE_MISSING') if missing else ('present','PRODUCT_WIRING_UNVERIFIED')
+            require(isinstance(missing, list) and missing == [name for name in paths if name in missing],
+                    'unexpected missing source list')
+            if schema.endswith('.v2'):
+                sources = note['source_sha256']
+                require(isinstance(sources, dict) and set(sources) == set(paths).difference(missing) and
+                        all(isinstance(value, str) and HEX.fullmatch(value) for value in sources.values()),
+                        'source digest inventory does not match the reported native paths')
+            condition = ('incomplete',absent_reason) if missing else ('present',present_reason)
             require((note['sources'],note['reason']) == condition and note['product_restore_verified'] is False and
                     channel.get('readonly_restore_verified') is False, 'restore claim is not valid staging evidence')
             require((channel.get('artifact'),channel.get('version'),channel.get('build'),channel.get('channel'),
@@ -69,7 +89,8 @@ def verify(path, revision, checksum):
                     0 < size <= 96*1024**2 and size == ident['bytes'], 'APK size or name mismatch')
             with archive.open(expected) as apk:
                 require(ident.get('sha256') == hashlib.file_digest(apk, 'sha256').hexdigest(), 'APK SHA-256 mismatch')
-    return {'source_revision':revision,'helper_source_status':note['sources'],'missing':missing,
+    return {'source_revision':revision,'scope':scope,'source_status':note['sources'],
+            'helper_source_status':note['sources'] if schema.endswith('.v1') else None,'missing':missing,
             'product_restore_verified':False,'release_ready':False,'classification':'staging-receipt-only'}
 
 def main():

@@ -115,7 +115,7 @@ test('matched inbox confirmation is distinct from relay acceptance and retries d
   a.equal(sends,1);a.equal(checks,3);
 });
 
-test('an inbox check in flight does not resend or produce another inbox request',async()=>{
+test('an inbox check in flight reports the already accepted relay without resending',async()=>{
   let release,started;
   let sends=0,checks=0;
   const checking=new Promise(resolve=>{started=resolve;});
@@ -124,7 +124,9 @@ test('an inbox check in flight does not resend or produce another inbox request'
     confirmInbox:()=>{checks++;started();return proof;}});
   const first=request(handler);
   await checking;
-  a.equal((await request(handler)).data.code,'STILL_PROCESSING');
+  const pending=await request(handler);
+  a.equal(pending.status,202);
+  a.deepEqual(pending.data,{ok:true,code:'RECEIVED',id:fixed.id});
   release({id:fixed.id,inbox:true});
   a.equal((await first).data.code,'DELIVERED');
   a.equal(sends,1);a.equal(checks,1);

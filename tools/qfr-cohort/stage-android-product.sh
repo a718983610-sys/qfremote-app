@@ -39,24 +39,35 @@ printf '%s\n' "$revision" > "$tmp/android-app/SOURCE-REVISION.txt"
 # A clean staged tree and a passing build prove neither the product wiring
 # nor a restore on a verified host. Record this distinction in CI artifacts.
 node - "$tmp/android-app" "$revision" <<'JS'
-const { lstatSync, writeFileSync } = require('node:fs');
+const { lstatSync, readFileSync, writeFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
 const { join } = require('node:path');
 const [stage, revision] = process.argv.slice(2);
 const expected = [
-  'lib/app/session/qf_readonly_foreground.dart',
-  'lib/app/session/qf_readonly_lifecycle.dart',
+  'lib/main_qfcore.dart',
+  'lib/ui/product_native_page.dart',
+  'lib/app/session/qf_native_product_contract.dart',
+  'lib/app/session/qf_native_software_port.dart',
 ];
-const missing = expected.filter(file => !lstatSync(join(stage, file), {
-  throwIfNoEntry: false,
-})?.isFile());
+const missing = [];
+const source_sha256 = {};
+for (const file of expected) {
+  const filename = join(stage, file);
+  if (!lstatSync(filename, { throwIfNoEntry: false })?.isFile()) {
+    missing.push(file);
+  } else {
+    source_sha256[file] = createHash('sha256').update(readFileSync(filename)).digest('hex');
+  }
+}
 const receipt = {
-  schema: 'qfr.android.readonly-restore-stage.v1',
-  scope: 'standalone-foreground-helper-pair',
+  schema: 'qfr.android.readonly-restore-stage.v2',
+  scope: 'native-product-view-source',
   revision,
   sources: missing.length ? 'incomplete' : 'present',
   missing,
+  source_sha256,
   product_restore_verified: false,
-  reason: missing.length ? 'RESTORE_SOURCE_MISSING' : 'PRODUCT_WIRING_UNVERIFIED',
+  reason: missing.length ? 'NATIVE_SOURCE_MISSING' : 'NATIVE_RUNTIME_UNVERIFIED',
 };
 writeFileSync(join(stage, 'readonly-restore-status.json'),
   JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
