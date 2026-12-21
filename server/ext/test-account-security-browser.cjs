@@ -133,6 +133,33 @@ test('ordinary account security page in local Chromium',async t=>{
       });
     }
   });
+  await t.test('3.0 offline submission does not send or reuse a stale confirmation',async()=>{
+    await exercise(true,[{ok:true,pending:false,status:'none'},cleanup],async(p,reads)=>{
+      await p.getByText(/当前没有进行中的注销申请/).waitFor();
+      const apply=p.getByRole('button',{name:'提交注销申请'});
+      await p.locator('#del-pw').fill('fixture-password');
+      await p.locator('#del-confirm').fill('注销');
+      await p.evaluate(()=>{
+        let online=false;
+        Object.defineProperty(navigator,'onLine',{get:()=>online});
+        window.restoreFixtureNetwork=()=>{online=true;window.dispatchEvent(new Event('online'));};
+      });
+      await apply.press('Enter');
+      await p.getByText(/网络未连接，未发送注销申请/).waitFor({timeout:1200});
+      assert.equal(await apply.count(),0);
+      assert.equal(await p.locator('#del-pw').inputValue(),'');
+      assert.equal(await p.locator('#del-confirm').inputValue(),'');
+      const retry=p.getByRole('button',{name:'重新查询'});
+      assert.ok(await retry.evaluate(el=>el===document.activeElement));
+      await p.evaluate(()=>window.restoreFixtureNetwork());
+      await p.getByText(/网络已恢复连接，请手动重新查询/).waitFor({timeout:1200});
+      assert.equal(reads(),1);
+      await retry.press('Enter');
+      await p.getByText(/已开始清理.*尚未完成/).waitFor();
+      assert.equal(reads(),2);
+      assert.equal(await apply.count(),0);
+    });
+  });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
     await exercise(true,[{ok:true,pending:false,status:'none'}],async p=>{
       const labelToId=[

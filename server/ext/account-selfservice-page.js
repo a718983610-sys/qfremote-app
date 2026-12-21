@@ -228,9 +228,17 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     show('del-msg', { msg: known ? messages[j.code] : '未收到有效回执，请先核对注销状态。' });
   }
   async function submit(path, body, cancel) {
-    state('正在核对操作结果…');
+    var follow = document.activeElement === el('del-btn') || document.activeElement === el('cancel-btn');
     el('del-msg').textContent = '';
     el('del-pw').value = el('cancel-pw').value = el('del-confirm').value = '';
+    if (v3 && navigator.onLine === false) {
+      offlineCheck = true;
+      state(cancel ? '网络未连接，未发送撤销申请。请联网后先重新查询。'
+        : '网络未连接，未发送注销申请。请联网后先重新查询。', 'retry');
+      if (follow) retry.focus();
+      return;
+    }
+    state('正在核对操作结果…');
     try {
       var options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
