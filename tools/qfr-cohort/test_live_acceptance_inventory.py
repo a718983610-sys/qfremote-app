@@ -58,3 +58,17 @@ class LiveAcceptanceInventory(unittest.TestCase):
         checklist=(ROOT/'docs/qa/qfr-3-live-acceptance.zh-Hans.md').read_text()
         order=checklist.split('## 4. 发布顺序',1)[1]
         self.assertRegex(order,r'装、升、卸、回滚.*→.*反馈实到信')
+
+    def test_field_sheet_starts_with_all_real_device_steps_unrun(self):
+        import csv
+        from itertools import product
+        sheet=ROOT/'docs/qa/qfr-3-field-evidence-template.csv'
+        self.assertTrue(sheet.is_file(), 'ordinary-user field evidence needs a blank per-platform sheet')
+        with sheet.open(encoding='utf-8', newline='') as f:
+            rows=list(csv.DictReader(f))
+        self.assertEqual([(r['platform'],r['step']) for r in rows],[
+            (p,f'U{i:02d}') for p,i in product(('windows','android','web','iphone','ipad'),range(1,11))
+        ])
+        for row in rows:
+            self.assertEqual(row['status'],'not_run')
+            self.assertTrue(all(not value for key,value in row.items() if key not in {'platform','step','status'}))
