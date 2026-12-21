@@ -5,6 +5,7 @@ SHA=re.compile('[0-9a-f]{64}')
 DOWNLOAD='https://app.qfremote.top/dl/'
 SEGMENT=re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 MAX_MANIFEST_BYTES=2*1024*1024
+ARTIFACT_SUFFIX={'windows':'.exe','android':'.apk'}
 
 def unique_fields(pairs):
  obj={}
@@ -60,6 +61,7 @@ def verify(m, files, goal):
   if not isinstance(h,str) or not SHA.fullmatch(h):errors.append('missing or malformed SHA-256')
   if not isinstance(url,str):errors.append('missing download URL')
   elif not canonical_download(url):errors.append('download is not a canonical path on the approved HTTPS origin')
+  elif not url.lower().endswith(ARTIFACT_SUFFIX[name]):errors.append('download file type does not match platform')
   has_file=bool(p and p.is_file())
   if has_file:
    if p.stat().st_size!=n:errors.append('downloaded byte count mismatch')

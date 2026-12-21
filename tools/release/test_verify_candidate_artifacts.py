@@ -5,8 +5,8 @@ class IdentityTests(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
   p=Path(self.temp.name)/'synthetic';p.write_bytes(b'identity test');self.path=p
-  x={'version':'3.0.0','size':p.stat().st_size,'sha256':hashfile(p),'url':'https://app.qfremote.top/dl/example'}
-  self.j={**x,'android':dict(x)};self.files={'windows':p,'android':p}
+  x={'version':'3.0.0','size':p.stat().st_size,'sha256':hashfile(p),'url':'https://app.qfremote.top/dl/example.exe'}
+  self.j={**x,'android':{**x,'url':'https://app.qfremote.top/dl/example.apk'}};self.files={'windows':p,'android':p}
  def test_exact(self):self.assertEqual(verify(self.j,self.files,'3.0.0')['windows']['status'],'PASS_ARTIFACT_IDENTITY_ONLY')
  def test_absent(self):self.assertEqual(verify(self.j,{},'3.0.0')['android']['status'],'NOT_RUN_ARTIFACT_ABSENT')
  def test_pending_template_with_populated_fields(self):
@@ -55,6 +55,16 @@ class IdentityTests(unittest.TestCase):
   for k,v in [('size',True),('size',None),('sha256','a'*63),('url','https://bad.example/dl/file')]:
    with self.subTest(k=k,v=v):
     c=copy.deepcopy(self.j);c['android'][k]=v;self.assertEqual(verify(c,self.files,'3.0.0')['android']['status'],'FAIL')
+ def test_swapped_or_extensionless_release_links_are_rejected(self):
+  for platform, name in (('windows','setup.apk'),('android','setup.exe'),
+                         ('windows','setup'),('android','setup.apk.zip')):
+   with self.subTest(platform=platform,name=name):
+    c=copy.deepcopy(self.j)
+    target=c if platform=='windows' else c['android']
+    target['url']='https://app.qfremote.top/dl/'+name
+    result=verify(c,self.files,'3.0.0')[platform]
+    self.assertEqual(result['status'],'FAIL')
+    self.assertIn('download file type does not match platform',result['reasons'])
  def test_noncanonical_distribution_urls_fail(self):
   for url in ('https://app.qfremote.top:8443/dl/file','https://app.qfremote.top/dl/../terms',
               'https://app.qfremote.top/dl/%2e%2e/terms','https://app.qfremote.top/dl/a%2fb',
