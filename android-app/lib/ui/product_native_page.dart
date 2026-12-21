@@ -1147,7 +1147,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                   (_directoryNotice == _directoryTimeoutNotice ||
                    _directoryNotice == _directoryInterruptedNotice))
                 const ProductDirectoryHelp(),
-              if (_view == null && _park == null && !_loadingPage && _devices.length >= 8)
+              if (_view == null && _park == null && !_loadingPage &&
+                  (_devices.length >= 8 ||
+                   _directoryNotice == _directoryTimeoutNotice ||
+                   _directoryNotice == _directoryInterruptedNotice))
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   onPressed: () {

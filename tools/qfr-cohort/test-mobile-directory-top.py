@@ -12,6 +12,19 @@ class DirectoryTop(unittest.TestCase):
         self.assertIn('_devices.length >= 8',s)
         self.assertIn('回到设备列表开头',s)
 
+    def test_android_short_directory_can_return_after_a_timeout_or_interruption(self):
+        s=(ROOT/'android-app/lib/ui/product_native_page.dart').read_text()
+        area=s.split("else if (_directoryNotice case final notice? when _view",1)[1].split("if (_nextAfter != null)",1)[0]
+        jump=area.split('const ProductDirectoryHelp(),',1)[1]
+        self.assertIn('_devices.length >= 8 ||',jump)
+        for condition in ('_view == null','_park == null','!_loadingPage',
+                          '_directoryNotice == _directoryTimeoutNotice',
+                          '_directoryNotice == _directoryInterruptedNotice'):
+            self.assertIn(condition,jump)
+        self.assertIn('_directoryScroll.jumpTo(_directoryScroll.position.minScrollExtent);',jump)
+        self.assertIn('minimumSize: const Size(48, 48)',jump)
+        self.assertNotRegex(jump,r'_logout\(|_nextPage\(|_begin\(|launchUrl|Navigator')
+
     def test_apple_uses_the_current_scroll_view_and_no_gateway_for_the_jump(self):
         root=(ROOT/'AppleApp/Sources/RootNavigation.swift').read_text()
         s=(ROOT/'AppleApp/Sources/RemotePanel.swift').read_text()
