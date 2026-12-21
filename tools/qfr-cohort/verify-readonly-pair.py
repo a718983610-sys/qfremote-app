@@ -62,7 +62,7 @@ def read_web_metadata(payload, revision):
         return result
     require(len(payload) <= 4096, "web: oversized cohort metadata")
     try:
-        meta = json.loads(payload, object_pairs_hook=unique)
+        meta = json.loads(payload.decode("utf-8"), object_pairs_hook=unique)
     except (json.JSONDecodeError, UnicodeError, RecursionError) as exc:
         raise ValueError("web: invalid cohort metadata JSON") from exc
     require(isinstance(meta, dict) and type(meta.get("build")) is int and

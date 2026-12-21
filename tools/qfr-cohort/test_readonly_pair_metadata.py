@@ -26,3 +26,10 @@ class CohortMetadata(unittest.TestCase):
         for raw in (b'{broken', b'['*10000+b'0'+b']'*10000):
             with self.subTest(size=len(raw)), self.assertRaisesRegex(ValueError,'invalid cohort metadata JSON|oversized cohort metadata'):
                 pair.read_web_metadata(raw,'a'*40)
+
+    def test_export_metadata_is_utf8(self):
+        revision='a'*40
+        expected={'revision':revision,'version':'3.0.0','build':30000,'role':'readonly-lab-static'}
+        for codec in ('utf-16','utf-32'):
+            with self.subTest(codec=codec), self.assertRaisesRegex(ValueError,'invalid cohort metadata JSON'):
+                pair.read_web_metadata(json.dumps(expected).encode(codec),revision)
