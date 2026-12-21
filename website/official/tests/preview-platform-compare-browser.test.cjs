@@ -41,6 +41,13 @@ test('a public visitor can compare the current option and 3.0 status for the sam
     await p.goto(origin+'/download/');
     const previewNames=['查看 Windows 3.0 预览（未发布）','查看 Android 3.0 预览（未发布）',
       '查看 iPhone 与 iPad 3.0 预览（未发布）','查看网页版 3.0 预览（未发布）'];
+    await p.goto(origin+'/3.0/#preview-release-windows');
+    for(const platform of ['windows','android']){
+      const notice=p.locator('#preview-release-'+platform+' [data-current-release-boundary]');
+      assert.equal(await notice.count(),1,'current download must not read like a preview installer');
+      assert.match(await notice.innerText(),/2\.4\.4.*现有正式版.*不是.*3\.0.*安装包/);
+    }
+    await p.goto(origin+'/download/');
     for(const name of previewNames){
       assert.equal(await p.getByRole('link',{name,exact:true}).count(),1,name);
     }
