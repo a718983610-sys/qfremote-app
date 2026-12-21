@@ -81,3 +81,47 @@ for (const delayedSuccess of [true,false]) test(`unresolved relay returns proces
   assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id:body.id}]);
   assert.equal(attempts,delayedSuccess?1:2);
 });
+
+test('credential-backed launcher can confirm an exact inbox receipt without sending twice',async t=>{
+  const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-credential-http-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'feedback.json');
+  const origin='https://feedback-local.invalid';
+  const relay='https://relay-fixture.invalid/receive';
+  fs.writeFileSync(file,JSON.stringify({origin,relayUrl:relay,apiKey:'local-unit-fixture',
+    recipient:'review@example.invalid'}),{mode:0o600});
+  const id='986f6bf8-7392-4dda-82f7-70f8e89c5274';
+  let sent=0,checked=0;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(url.href,relay);
+    assert.equal(options.headers['Idempotency-Key'],id);
+    assert.equal(JSON.parse(options.body).reference,id);
+    sent++;
+    return {status:202};
+  });
+  const peers=new WeakSet();
+  const server=createStandalone({feedbackCredential:{file,verifyPeer:socket=>peers.has(socket),
+    confirmInbox:async (reference,signal)=>{
+      assert.equal(reference,id);
+      assert.equal(signal.aborted,false);
+      return ++checked===1?null:{id,inbox:true};
+    }}});
+  server.on('connection',socket=>peers.add(socket));
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const bytes=Buffer.from(JSON.stringify({id,type:'connection',title:'本地测试',
+    description:'仅使用隔离回执，不发邮件。',contact:'',honey:'',attachment:null}));
+  const post=()=>new Promise((resolve,reject)=>{
+    const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:PATH,method:'POST',
+      headers:{host:'feedback-local.invalid',origin,'sec-fetch-site':'same-origin',
+        'x-forwarded-proto':'https','content-type':'application/json','content-length':bytes.length}},
+      res=>{const chunks=[];res.on('data',c=>chunks.push(c));
+        res.on('end',()=>resolve([res.statusCode,JSON.parse(Buffer.concat(chunks))]));});
+    req.on('error',reject);req.setTimeout(1500,()=>req.destroy(Error('loopback timeout')));req.end(bytes);
+  });
+  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id}]);
+  assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id}]);
+  assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id}]);
+  assert.deepEqual([sent,checked],[1,2]);
+});

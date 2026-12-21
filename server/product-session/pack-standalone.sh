@@ -36,11 +36,13 @@ zipname=QFRemote-Server-3.0.0-independent.zip
 )
 mkdir "$temp/unpacked" "$temp/home"
 unzip -t "$temp/$zipname"
+git -C "$repo" show "$commit:tools/qfr-cohort/check-standalone-service-member.py" > "$temp/service-member-check.py"
+python3 "$temp/service-member-check.py" "$temp/$zipname" --manifest "$temp/paths"
 unzip -q "$temp/$zipname" -d "$temp/unpacked"
 (
   cd "$temp/unpacked"
   sha256sum -c MANIFEST.sha256
-  env -i PATH="$PATH" HOME="$temp/home" node --test server/product-session/standalone.test.cjs server/product-session/signed-web-package.test.cjs
+  env -i PATH="$PATH" HOME="$temp/home" node --test server/product-session/standalone.test.cjs server/product-session/signed-web-package.test.cjs server/product-session/feedback-http.test.cjs
 )
 mv -- "$temp/$zipname" "$out/$zipname"
 (cd "$out"; sha256sum "$zipname" > ARCHIVE.sha256)

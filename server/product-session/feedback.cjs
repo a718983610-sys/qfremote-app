@@ -154,11 +154,12 @@ function configuredRelay({url,apiKey,to}) {
   };
 }
 // Only a trusted launcher supplies this absolute path. The default CLI never reads it.
-function loadFeedbackCredential(file, {verifyPeer=null, inspectAttachment=null}={}) {
+function loadFeedbackCredential(file, {verifyPeer=null, inspectAttachment=null, confirmInbox=null}={}) {
   const fs=require('node:fs'), path=require('node:path');
   let fd;
   try {
-    if(typeof file!=='string'||!path.isAbsolute(file)||!fs.constants.O_NOFOLLOW)throw Error();
+    if(typeof file!=='string'||!path.isAbsolute(file)||!fs.constants.O_NOFOLLOW||
+       (confirmInbox!==null&&typeof confirmInbox!=='function'))throw Error();
     fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
     const stat=fs.fstatSync(fd),uid=process.getuid();
     if(!stat.isFile()||(stat.uid!==uid&&stat.uid!==0)||(stat.mode&0o077)!==0||stat.size>4096)throw Error();
@@ -172,7 +173,7 @@ function loadFeedbackCredential(file, {verifyPeer=null, inspectAttachment=null}=
     const site=new URL(cfg.origin);
     if(site.protocol!=='https:'||site.origin!==cfg.origin)throw Error();
     const deliver=configuredRelay({url:cfg.relayUrl, apiKey:cfg.apiKey, to:cfg.recipient});
-    return Object.freeze({origin:cfg.origin,deliver,verifyPeer,inspectAttachment});
+    return Object.freeze({origin:cfg.origin,deliver,verifyPeer,inspectAttachment,confirmInbox});
   } catch {
     // Never include file paths, parse context, URLs, or credential values in errors.
     throw Error('FEEDBACK_CREDENTIAL_REFUSED');

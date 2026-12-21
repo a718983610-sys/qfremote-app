@@ -1,5 +1,6 @@
 server/product-session/STANDALONE.zh-Hans.md
 server/product-session/authority-boundary.cjs
+server/product-session/feedback-http.test.cjs
 server/product-session/feedback.cjs
 server/product-session/gateway.cjs
 server/product-session/host-control-consent.cjs

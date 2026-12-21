@@ -24,6 +24,7 @@ function createStandalone({ web, native, tls, feedback, feedbackCredential } = {
        (!tls&&typeof feedbackCredential.verifyPeer!=='function'))throw Error('FEEDBACK_TRUSTED_TRANSPORT_REQUIRED');
     feedback=loadFeedbackCredential(feedbackCredential.file,{
       verifyPeer:feedbackCredential.verifyPeer,inspectAttachment:feedbackCredential.inspectAttachment,
+      confirmInbox:feedbackCredential.confirmInbox,
     });
   }
   if (web && typeof web.readSessionByHash !== 'function') throw Error('WEB_SESSION_SOURCE_REQUIRED');
