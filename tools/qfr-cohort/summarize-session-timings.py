@@ -65,14 +65,17 @@ def summarize(rows):
         for name, outcomes in measures.items():
             data = sorted(outcomes['observed'])
             timeouts = outcomes['timeout']
+            attempted = len(data) + len(timeouts)
             report[name] = {**{state:len(outcomes[state]) for state in STATES},
-                            'attempted':len(data) + len(timeouts),
+                            'attempted':attempted,
+                            'timeout_rate_percent':round(100 * len(timeouts) / attempted, 2) if attempted else None,
                             'timeout_min_ms':min(timeouts, default=None),
                             'timeout_max_ms':max(timeouts, default=None),
                             'p50_ms':median(data) if data else None,
                             'p95_ms':data[ceil(.95 * len(data)) - 1] if len(data) >= 20 else None}
         result.append({'commit':commit, 'scope':scope, 'platform':platform, 'scenario':scenario, 'metrics':report})
     return {'classification':'reported-measurements-only', 'release_verified':False,
+            'percentile_population':'observed-only',
             'classes':sorted({item['scope'] for item in result}), 'groups':result}
 
 

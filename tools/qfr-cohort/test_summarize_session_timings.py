@@ -29,9 +29,9 @@ class SessionTimings(unittest.TestCase):
         self.assertFalse(report['release_verified'])
         self.assertEqual(report['classes'],['authorized-device'])
         p=report['groups'][0]['metrics']
-        self.assertEqual(p['first_frame'],{'observed':20,'timeout':0,'blocked':0,'not_run':0,'attempted':20,'timeout_min_ms':None,'timeout_max_ms':None,'p50_ms':109.5,'p95_ms':118})
-        self.assertEqual(p['first_input'],{'observed':0,'timeout':0,'blocked':20,'not_run':0,'attempted':0,'timeout_min_ms':None,'timeout_max_ms':None,'p50_ms':None,'p95_ms':None})
-        self.assertEqual(p['reconnect'],{'observed':0,'timeout':20,'blocked':0,'not_run':0,'attempted':20,'timeout_min_ms':9000,'timeout_max_ms':9000,'p50_ms':None,'p95_ms':None})
+        self.assertEqual(p['first_frame'],{'observed':20,'timeout':0,'blocked':0,'not_run':0,'attempted':20,'timeout_rate_percent':0.0,'timeout_min_ms':None,'timeout_max_ms':None,'p50_ms':109.5,'p95_ms':118})
+        self.assertEqual(p['first_input'],{'observed':0,'timeout':0,'blocked':20,'not_run':0,'attempted':0,'timeout_rate_percent':None,'timeout_min_ms':None,'timeout_max_ms':None,'p50_ms':None,'p95_ms':None})
+        self.assertEqual(p['reconnect'],{'observed':0,'timeout':20,'blocked':0,'not_run':0,'attempted':20,'timeout_rate_percent':100.0,'timeout_min_ms':9000,'timeout_max_ms':9000,'p50_ms':None,'p95_ms':None})
     def test_mixed_results_keep_the_attempt_denominator_and_deadline_range(self):
         rows=[row(i) for i in range(22)]
         for sample, outcome in zip(rows[18:], (
@@ -49,6 +49,21 @@ class SessionTimings(unittest.TestCase):
         self.assertEqual(metrics['first_input']['attempted'],0)
         self.assertIsNone(metrics['first_input']['timeout_min_ms'])
         self.assertIsNone(metrics['first_input']['timeout_max_ms'])
+
+    def test_report_identifies_percentiles_as_observed_only_and_exposes_timeout_rate(self):
+        samples=[row(i) for i in range(30)]
+        for sample in samples[20:]:
+            sample['metrics']['first_frame']={'state':'timeout','ms':1500}
+        samples.append(row(30))
+        samples[-1]['metrics']['first_frame']={'state':'blocked','ms':None}
+        report=timing.summarize(samples)
+        self.assertEqual(report['percentile_population'],'observed-only')
+        frame=report['groups'][0]['metrics']['first_frame']
+        self.assertEqual(frame['attempted'],30)
+        self.assertEqual(frame['observed'],20)
+        self.assertEqual(frame['timeout_rate_percent'],33.33)
+        self.assertEqual(frame['p95_ms'],118, 'p95 covers observed successes, not all attempts')
+        self.assertFalse(report['release_verified'])
 
     def test_groups_do_not_pool_lab_build_network_or_ipad(self):
         another=row(1)
