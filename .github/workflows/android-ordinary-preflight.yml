@@ -13,10 +13,26 @@ jobs:
         with:
           persist-credentials: false
       - name: Stage sources for the selected revision
+        id: stage
         shell: bash
         run: |
           set -euo pipefail
-          bash tools/qfr-cohort/stage-android-product.sh "$RUNNER_TEMP/qfr-android-ordinary"
+          rc=0
+          bash tools/qfr-cohort/stage-android-product.sh "$RUNNER_TEMP/qfr-android-ordinary" || rc=$?
+          if (( rc != 0 )); then
+            mkdir -p android-ordinary-evidence
+            printf '%s\n' '{"code":"ANDROID_SOURCE_STAGE_FAILED","scope":"staged-source-only","revision":null,"ordinary_candidate_ready":false,"device_verified":false,"release_ready":false}' \
+              > android-ordinary-evidence/android-ordinary-stage-status.json
+            exit "$rc"
+          fi
+      - name: Upload blocked staging verdict only
+        if: ${{ failure() && steps.stage.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-ordinary-stage-blocked-${{ github.sha }}
+          path: android-ordinary-evidence/android-ordinary-stage-status.json
+          if-no-files-found: error
+          retention-days: 3
       - name: Check ordinary entry and retain the verdict
         id: entry
         shell: bash
