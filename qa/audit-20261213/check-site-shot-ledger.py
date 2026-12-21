@@ -3,13 +3,14 @@ import hashlib
 import re
 import struct
 from collections import Counter
-from html.parser import HTMLParser
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/release"))
+from site_shot_slots import EXPECTED, PAGES, check_public_slots
 
 SITE = Path(__file__).resolve().parents[2] / "website" / "official"
 ARCHIVE = Path(__file__).resolve().parent / "site-shot-archive"
-PAGES = {"D": "download/index.html", "F": "features/index.html",
-         "H": "index.html", "T": "3.0/index.html"}
 
 # Source class, visible caption, accessible description. Changing a candidate to
 # a real capture requires a separate review, not just replacing the PNG.
@@ -33,50 +34,6 @@ SHOTS = {
     "T-07": ("Android 模拟器", "Android 模拟器截图", "Android 客户端深色启动页界面示例（模拟器截图）"),
     "T-08": ("网页 staging 示例", "Web 界面示例", "网页版设备页界面示例（示例数据）"),
 }
-
-
-class ShotSlots(HTMLParser):
-    def __init__(self, page):
-        super().__init__()
-        self.page = page
-        self.slots = []
-        self.slot = None
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == "figure":
-            slot = attrs.get("data-slot")
-            if self.slot or slot not in SHOTS or self.page != PAGES[slot[0]]:
-                raise ValueError(f"unexpected slot: {self.page} {slot}")
-            self.slot = slot
-            self.in_caption = self.has_caption = self.has_notice = False
-            self.caption = []
-        if not self.slot:
-            return
-        if (tag in {"img", "picture", "source", "video", "canvas", "svg", "object", "embed", "iframe"}
-                or "hidden" in attrs or attrs.get("aria-hidden") == "true" and tag == "figure"
-                or "style" in attrs or "srcset" in attrs):
-            raise ValueError(f"{self.slot}: unsupported media or hidden placeholder")
-        if "shot-awaiting" in attrs.get("class", "").split():
-            self.has_notice = True
-        if tag == "figcaption":
-            if self.has_caption:
-                raise ValueError(f"{self.slot}: duplicate caption")
-            self.has_caption = self.in_caption = True
-
-    def handle_data(self, data):
-        if self.slot and self.in_caption:
-            self.caption.append(data)
-
-    def handle_endtag(self, tag):
-        if tag == "figcaption":
-            self.in_caption = False
-        if tag == "figure" and self.slot:
-            if (not self.has_notice or self.in_caption
-                    or "".join(self.caption).strip() != f"图位 {self.slot} · 待新版实拍"):
-                raise ValueError(f"{self.slot}: missing text-only disclosure")
-            self.slots.append(self.slot)
-            self.slot = None
 
 
 def check(site=SITE, archive=ARCHIVE):
@@ -109,25 +66,10 @@ def check(site=SITE, archive=ARCHIVE):
             current = register.partition("## F-03｜")[2].split("\n## ", 1)[0]
             if name != "F-03-multi-platform.png" or f"`{expected[name]}`" not in current:
                 raise ValueError("F-03 panel record differs from registered artwork")
-    if (site / "assets" / "shots").exists() or "0 张正式实拍" not in (site / "SHOTS.md").read_text(encoding="utf-8"):
-        raise ValueError("historical artwork is public or the public register is inaccurate")
-    slots = Counter()
-    for file in site.rglob("*"):
-        if file.suffix not in {".html", ".css", ".js"} or not file.is_file():
-            continue
-        source = file.read_text(encoding="utf-8")
-        if "assets/shots/" in source or "site-shot-archive/" in source:
-            raise ValueError(f"archived artwork referenced by public renderer: {file}")
-        if file.suffix == ".html":
-            parser = ShotSlots(file.relative_to(site).as_posix())
-            parser.feed(source)
-            parser.close()
-            if parser.slot:
-                raise ValueError(f"unclosed figure: {file}")
-            slots.update(parser.slots)
-    if slots != Counter(SHOTS.keys()):
-        raise ValueError("missing or duplicate public text-only slots")
-    print(f"Checked {len(disk)} archived hashes and {sum(slots.values())} public text-only slots; 0 real-device signoffs.")
+    if set(SHOTS) != EXPECTED:
+        raise ValueError("archive and public slot catalog disagree")
+    check_public_slots(site)
+    print(f"Checked {len(disk)} archived hashes and {len(EXPECTED)} public text-only slots; 0 real-device signoffs.")
 
 
 if __name__ == "__main__":

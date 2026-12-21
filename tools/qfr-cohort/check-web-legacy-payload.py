@@ -14,7 +14,7 @@ MARKERS = {
         rb"""['"`][^'"`\r\n]*/console-engine[^'"`\r\n]*['"`]""", re.I
     ),
     "legacy embed route value": re.compile(
-        rb"""['"`][^'"`\r\n]*/meshcentral/[^'"`\r\n]*['"`]""", re.I
+        rb"""['"`][^'"`\r\n]*/meshcentral(?:[/?#][^'"`\r\n]*)?['"`]""", re.I
     ),
 }
 with ZipFile(sys.argv[1]) as archive:

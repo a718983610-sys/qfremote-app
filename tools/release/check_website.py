@@ -51,7 +51,9 @@ class Page(HTMLParser):
 
 
 def check(root=ROOT):
+    from runpy import run_path
     base = root / "website/official"
+    run_path(str(Path(__file__).with_name("site_shot_slots.py")))["check_public_slots"](base)
     release = json.loads((root / "server/meshcentral/public/release.json").read_text(encoding="utf-8"))
     if release["version"] != "2.4.4" or release["android"]["version"] != "2.4.4":
         raise ValueError("release baseline changed: review website copy and the 3.0 preview gate together")
@@ -61,6 +63,9 @@ def check(root=ROOT):
     policies = {APP + "/terms", APP + "/privacy"}
     seen, links = set(), []
     for route, page in pages.items():
+        for fragment in page.text:
+            if re.search(r"3\.0\s*(?:已正式发布|现已发布|正式发布(?![前后时]))", fragment):
+                raise ValueError(f"{route}: unverified release announcement")
         if page.h1 != 1 or not policies.issubset(page.links):
             raise ValueError(f"{route}: check heading and policy links")
         if route != "/3.0/" and "正式版本记录 v2.4.4" not in page.text:
