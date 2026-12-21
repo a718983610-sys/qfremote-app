@@ -47,6 +47,14 @@ test('web users can distinguish a stale page from unavailable sign-in and return
       await focus('upgrade-web-outage');
       assert.ok(await link.evaluate(el=>el===document.activeElement));
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+      const localData=card.getByRole('link',{name:'查看清理网页数据前的须知',exact:true});
+      await localData.press('Enter');
+      await focus('before-uninstall-web');
+      const data=p.locator('#before-uninstall-web');
+      assert.match(await data.innerText(),/先保存输入、结束会话，再刷新/);
+      assert.match(await data.innerText(),/可能需要重新登录.*不会注销账号.*不撤销.*设备授权/);
+      await data.getByRole('link',{name:'返回网页版排查',exact:true}).press('Enter');
+      await focus('upgrade-web');
       assert.deepEqual(unexpected,[]);
     } finally { await p.close(); }
   });
