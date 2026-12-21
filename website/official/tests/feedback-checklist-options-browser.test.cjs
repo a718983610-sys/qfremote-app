@@ -37,6 +37,8 @@ test('readers can continue from the feedback checklist without opening the publi
       assert.match(await receipt.innerText(),/处理中的请求还没有受理回执.*不要另开一份/s);
       assert.match(await receipt.innerText(),/已受理.*不代表收件箱已收到/s);
       assert.match(await receipt.innerText(),/同一提交编号.*已送达/s);
+      assert.match(await receipt.innerText(),/未收到受理确认.*保留原内容.*不要连续重发/s);
+      assert.match(await receipt.innerText(),/已送达不代表已读或已回复/);
       assert.match(await receipt.innerText(),/当前没有提交或查询入口/);
       assert.equal(await receipt.locator('form,input,textarea,button,a').count(),0);
       await summary.press('Enter');
