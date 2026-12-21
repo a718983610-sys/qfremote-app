@@ -64,8 +64,18 @@ test('official download recovery offers same-platform recheck and resume',async 
         assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
       }
       await p.goto(entry+'#download-recovery');
-      assert.equal(await p.locator('#download-recovery a').count(),4);
-      assert.ok((await p.locator('#download-recovery a').evaluateAll(es=>es.every(e=>e.getAttribute('href').startsWith('#')))));
+      const repeat=p.locator('#download-recovery-repeat');
+      assert.equal(await repeat.count(),1,'missing instructions for repeated mismatch');
+      assert.match(await repeat.innerText(),/重新下载后仍不符.*不要安装.*只记录.*平台.*时间.*大小.*不发安装包或日志/);
+      const advice=repeat.getByRole('link',{name:'查看脱敏记录清单',exact:true});
+      await advice.press('Enter');
+      await p.waitForURL(origin+'/help/#feedback-privacy-checklist');
+      assert.ok(await p.locator('#feedback-privacy-checklist').isVisible());
+      assert.equal(await p.locator('#contact form').count(),0);
+      await p.goBack();
+      await p.waitForURL(entry+'#download-recovery');
+      assert.equal(await p.locator('#download-recovery a').count(),5);
+      assert.ok((await p.locator('#download-recovery a').evaluateAll(es=>es.every(e=>e.getAttribute('href').startsWith('#')||e.getAttribute('href')==='/help/#feedback-privacy-checklist'))));
       assert.deepEqual(unexpected,[]);
     } finally { await p.close(); }
   });
