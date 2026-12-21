@@ -5,10 +5,13 @@ const web=process.env.QFR_WEB_ROOT||path.join(__dirname,'..'),origin='https://no
 test('3.0 stays on QFCore, keeps utility navigation, and retires old session bookmarks',async t=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox']});t.after(()=>b.close());
  for(const [width,height,theme] of [[390,800,'dark'],[1280,780,'light']])await t.test(theme,async()=>{
-  const p=await b.newPage({viewport:{width,height},colorScheme:theme});try{
+  const p=await b.newPage({viewport:{width,height},colorScheme:theme});p.setDefaultTimeout(4000);try{
    const old=[],errors=[],directory=[],unsafeFileOps=[];
-   let requests=0, releaseFirst, emptyInbox=false;
+   const viewRequests=[];
+   let releaseFirst, receivedFirst, settledFirst, emptyInbox=false;
    const first=new Promise(resolve=>{releaseFirst=resolve;});
+   const firstReceived=new Promise(resolve=>{receivedFirst=resolve;});
+   const firstSettled=new Promise(resolve=>{settledFirst=resolve;});
    p.on('pageerror',e=>errors.push(e.message));
    p.on('websocket',s=>old.push(s.url()));
    await p.routeWebSocket('**/*',s=>s.close());
@@ -22,7 +25,13 @@ test('3.0 stays on QFCore, keeps utility navigation, and retires old session boo
     if(u.pathname==='/license/api/qfcore/directory'){
      directory.push(r.request().method());return r.fulfill({headers:{'cache-control':'no-store','content-type':'application/json'},json:{ok:true,schema:'qfr.product-session.v1',devices:[{id:'PC-A',name:'工作室电脑（演示）',platform:'Windows',online:true,busy:false}],nextAfter:null}});
     }
-    if(u.pathname==='/license/api/qfcore/view')return (++requests===1?first:Promise.resolve()).then(()=>r.fulfill({status:503})).catch(()=>{});
+    if(u.pathname==='/license/api/qfcore/session'||u.pathname==='/license/api/qfcore/view'){
+     viewRequests.push([r.request().method(),u.pathname]);
+     const isFirst=viewRequests.length===1;
+     if(isFirst)receivedFirst();
+     const held=isFirst?first:Promise.resolve();
+     return held.then(()=>r.fulfill({status:503,json:{ok:false,code:'UNAVAILABLE'}})).catch(()=>{}).finally(()=>{if(isFirst)settledFirst();});
+    }
     if(u.pathname==='/license/api/files/audit')return r.fulfill({json:{ok:true,audit:[]}});
     if(u.pathname==='/license/api/files/sent')return r.fulfill({json:{ok:true,files:[]}});
     if(u.pathname==='/license/api/recordings')return r.fulfill({json:{ok:true,recordings:[]}});
@@ -43,16 +52,29 @@ test('3.0 stays on QFCore, keeps utility navigation, and retires old session boo
    if(process.env.QFR_SCREENS)await p.screenshot({path:path.join(process.env.QFR_SCREENS,theme+'.png')});
    await view.focus();
    await p.keyboard.press('Enter');
-   const stop=p.getByRole('button',{name:'停止查看'});
-   await stop.waitFor();
+   const cancel=p.getByRole('button',{name:'取消查看',exact:true});
+   const status=p.locator('#qfProductStatus');
    try {
-    assert.equal(await stop.evaluate(el=>document.activeElement===el),true,'keyboard focus must reach Stop');
+    await cancel.waitFor();
+    let timer;
+    try {
+     await Promise.race([firstReceived,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('initial QFCore view preflight never reached the fixture')),3000);})]);
+    } finally { clearTimeout(timer); }
+    await p.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStop'));
+    assert.equal(await cancel.evaluate(el=>document.activeElement===el),true,'keyboard focus must reach Cancel');
     await p.keyboard.press('Enter');
-    await p.getByText('画面已关闭。',{exact:true}).waitFor();
-    assert.equal(await view.evaluate(el=>document.activeElement===el),true,'Stop must return focus to its opener');
+    await status.getByText(/已取消查看/).waitFor();
+    assert.match(await status.innerText(),/不会撤销设备授权.*不会自动重新连接/);
+    assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
+    assert.equal(await view.evaluate(el=>document.activeElement===el),true,'Cancel must return focus to its opener');
    } finally { releaseFirst(); }
+   await firstSettled;
+   assert.deepEqual(viewRequests,[['POST','/license/api/qfcore/view']],'a late response after cancellation must not retry');
+   assert.match(await status.innerText(),/已取消查看/);
    await view.click();
-   await p.getByText('未收到实时首帧，未建立画面。').waitFor();
+   await status.getByText(/没有打开画面|未收到实时首帧/).waitFor();
+   assert.match(await status.innerText(),/不会自动重试.*手动重新选择该设备/);
+   assert.deepEqual(viewRequests,[['POST','/license/api/qfcore/view'],['POST','/license/api/qfcore/view']],'only explicit actions may request a view');
    assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
    assert.equal(await p.locator('iframe').count(),0);
    await p.evaluate(()=>location.hash='#files');
