@@ -74,6 +74,16 @@ test('update troubleshooting tells ordinary readers where to find their actual v
     await separate.press('Enter');
     await p.waitForURL('**/help/#stop-or-revoke');
     assert.ok(await p.locator('#stop-or-revoke').isVisible());
+    await p.goto(origin+'/download/#before-uninstall-android');
+    const androidUninstall=p.locator('#before-uninstall-android');
+    const androidPrep=androidUninstall.locator('[data-uninstall-preparation]');
+    assert.equal(await androidPrep.count(),1,'Android uninstall must explain backup and account boundaries');
+    assert.match(await androidPrep.innerText(),/结束远控会话.*备份能导出的数据.*本机卸载.*不等于注销账号.*不会撤销设备授权/);
+    assert.match(await androidUninstall.innerText(),/不要为了绕过提示而先卸载或清除存储/);
+    const androidUpdate=androidUninstall.getByRole('link',{name:'返回 Android 更新指引',exact:true});
+    await androidUpdate.press('Enter');
+    await p.waitForURL('**/download/#upgrade-android');
+    await p.waitForFunction(()=>document.activeElement.id==='upgrade-android');
     assert.deepEqual(unexpected,[]);
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
   });
