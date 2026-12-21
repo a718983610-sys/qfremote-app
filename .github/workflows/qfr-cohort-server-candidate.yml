@@ -26,7 +26,9 @@ jobs:
       - name: Package and run the independent QFCore service
         shell: bash
         run: |
-          bash server/product-session/pack-standalone.sh "$GITHUB_WORKSPACE/candidate"
+          set -euo pipefail
+          python3 tools/qfr-cohort/test_standalone_committed_package.py
+          bash server/product-session/pack-standalone.sh "$GITHUB_WORKSPACE/candidate" --expected-revision "$GITHUB_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: server-independent-${{ github.sha }}
