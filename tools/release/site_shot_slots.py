@@ -98,6 +98,9 @@ def check_public_slots(site):
             parser.close()
             if parser.slot:
                 raise ValueError(f"unclosed shot slot: {file}")
+            page_order = sorted(slot for slot in EXPECTED if PAGES[slot[0]] == parser.page)
+            if Counter(parser.slots) == Counter(page_order) and parser.slots != page_order:
+                raise ValueError(f"{parser.page}: incorrect shot slot order")
             slots.update(parser.slots)
     if slots != Counter(EXPECTED):
         raise ValueError("missing or duplicate public text-only slots")

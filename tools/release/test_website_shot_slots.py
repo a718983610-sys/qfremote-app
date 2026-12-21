@@ -51,6 +51,13 @@ class WebsiteShotSlots(unittest.TestCase):
             self.assertNotEqual(page.read_text(), original)
             with self.assertRaisesRegex(ValueError, "unverified release"):
                 check(fixture)
+            # IDs and captions can all remain valid while the page presents the
+            # shots in the wrong order. Swap both identifiers as complete pairs.
+            swapped = original.replace("F-01", "TEMP-SLOT").replace("F-02", "F-01").replace("TEMP-SLOT", "F-02")
+            self.assertNotEqual(swapped, original)
+            page.write_text(swapped)
+            with self.assertRaisesRegex(ValueError, "shot slot order"):
+                check(fixture)
             page.write_text(original)
             with contextlib.redirect_stdout(io.StringIO()):
                 check(fixture)
