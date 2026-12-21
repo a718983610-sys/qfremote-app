@@ -59,6 +59,11 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               for(const [j,pattern] of [/重试核对设备/,/重试加载更多设备.*回到登录页.*重新登录以查看设备/s,/重新核对设备/,/重试核对目录.*刷新目录/s].entries())
                 assert.match(await guide.locator('dd').nth(j).innerText(),pattern);
               const rows=guide.locator('dd');
+              assert.match(await rows.nth(0).innerText(),/核对下一页时.*核对编号.*暂不能打开画面.*等本次核对结束/);
+              assert.match(await rows.nth(1).innerText(),/「停止等待下一页」.*保留.*「重试加载更多设备」/);
+              assert.match(await rows.nth(2).innerText(),/「停止核对设备」.*「重新核对设备」/);
+              assert.match(await rows.nth(3).innerText(),/「停止等待下一页」.*保留.*「下一页」/);
+
               assert.match(await p.locator('#directory-recovery').innerText(),/目录暂不显示.*不代表设备已删除或解绑/);
               assert.match(await rows.nth(0).innerText(),/未能核验下一页设备.*「刷新设备」.*第一页/);
               assert.match(await rows.nth(3).innerText(),/登录状态已失效.*「重新检查登录」/);

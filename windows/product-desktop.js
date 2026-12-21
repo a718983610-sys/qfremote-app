@@ -463,7 +463,7 @@
     const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
     list.setAttribute('aria-busy','true');
     if (more) {
-      say('正在核对下一页','当前页暂不能查看，核对结束后可继续。','list');
+      say('正在核对下一页','保留当前设备列表；如有设备，可核对编号。核对结束前暂不能打开画面。','list');
       if (restoreDirectoryFocus && document.visibilityState === 'visible' &&
           (document.activeElement === trigger || document.activeElement === document.body)) {
         status.focus();

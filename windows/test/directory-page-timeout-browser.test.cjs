@@ -61,6 +61,9 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
       const status=page.locator('#status');
       await status.getByText('正在核对下一页',{exact:true}).waitFor();
       assert.equal(await next.isDisabled(),true);
+      assert.match(await detail.innerText(),/保留当前设备列表.*核对编号.*暂不能打开画面/);
+      assert.equal(await page.getByRole('button',{name:'停止等待下一页',exact:true}).count(),0);
+
       assert.ok(await status.evaluate(el=>el===document.activeElement),'waiting next page must keep a location for keyboard users');
       const independent=page.locator('h1');
       if(mode==='focus-moved')await independent.evaluate(el=>{el.tabIndex=-1;el.focus();});
