@@ -9,6 +9,13 @@ PANEL = (ROOT / 'AppleApp/Sources/RemotePanel.swift').read_text()
 
 
 class MobileFeedback(unittest.TestCase):
+    def test_native_help_does_not_offer_the_forum_as_a_private_feedback_channel(self):
+        windows = (ROOT / 'windows/product-desktop.html').read_text()
+        note = windows.split('id="official-feedback-note"', 1)[1].split('</p>', 1)[0]
+        for name, content in [('Android', ANDROID), ('Apple 远程页', PANEL), ('Apple 账号页', ACCOUNT), ('Windows', note)]:
+            with self.subTest(platform=name):
+                self.assertTrue('公开论坛不能代替私密反馈；不要发账号、订单凭证或完整密钥。' in content)
+
     def test_android_labels_the_browser_handoff_as_read_only_help(self):
         self.assertTrue('只打开说明，不会提交问题或发送日志。' in ANDROID)
         self.assertIn("child: const Text('查看官方反馈说明')",ANDROID)
