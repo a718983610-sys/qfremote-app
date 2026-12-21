@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('Web paging timeout preserves rows, not a promise of viewing, with keyboard retry',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const [lang,width,mixed,stopWaiting] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true],['en',390,false,true]])await t.test(lang+' '+width+'px '+(stopWaiting?'stop waiting':mixed?'mixed':'offline'),async()=>{
+  for(const [lang,width,mixed,stopWaiting] of [['zh-CN',390,false],['en',1280,false],['zh-CN',390,true],['en',390,false,true],['en',390,false,'initial']])await t.test(lang+' '+width+'px '+(stopWaiting==='initial'?'stop first check':stopWaiting?'stop waiting':mixed?'mixed':'offline'),async()=>{
     const page=await browser.newPage({viewport:{width,height:800}});
     page.setDefaultTimeout(4000);
     await page.clock.install();
@@ -28,7 +28,13 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
       if(u.pathname==='/license/api/qfcore/directory'){
         const body=req.postDataJSON();
         calls.push(body);
-        if(calls.length===2){started();await hold;return route.abort().catch(()=>{});}
+        if (stopWaiting==='initial' && calls.length===1) {
+          started();await hold;
+          return route.fulfill({json:{ok:true,schema:'qfr.product-session.v1',
+            devices:[{id:'DEMO-OLD',name:'Retired result',platform:'Windows',online:true,busy:false}],nextAfter:null}})
+            .catch(()=>{});
+        }
+        if(stopWaiting!=='initial' && calls.length===2){started();await hold;return route.abort().catch(()=>{});}
         const second=Object.hasOwn(body,'after');
         const rows=Array.from({length:second?1:32},(_,i)=>({
           id:second?'DEMO-99':'DEMO-'+String(i).padStart(2,'0'),
@@ -53,6 +59,30 @@ test('Web paging timeout preserves rows, not a promise of viewing, with keyboard
       const next=page.locator('#qfProductNext'), status=page.locator('#qfProductStatus');
       const rows=page.locator('[data-qf-product-row]');
       const view=rows.getByRole('button',{name:/只读|read only/i});
+      if(stopWaiting==='initial'){
+        await Promise.race([pagingStarted,page.waitForTimeout(3000).then(()=>assert.fail('first directory check did not start'))]);
+        const stop=page.getByRole('button',{name:'Stop waiting for the device directory',exact:true});
+        await stop.waitFor({timeout:1200});
+        assert.equal(await rows.count(),0);
+        await stop.press('Enter');
+        await status.getByText(/Stopped waiting for the device directory/i).waitFor();
+        const retry=page.getByRole('button',{name:'Retry directory check',exact:true});
+        assert.ok(await retry.evaluate(el=>document.activeElement===el));
+        assert.equal(await retry.getAttribute('aria-describedby'),'qfProductStatus');
+        assert.equal(await stop.isVisible(),false);
+        await page.clock.fastForward(6800);
+        assert.deepEqual(calls,[{}]);
+        assert.equal(await rows.count(),0);
+        await page.keyboard.press('Enter');
+        await rows.first().waitFor();
+        release();
+        assert.equal(await rows.count(),32);
+        assert.equal(await page.getByText('Retired result',{exact:true}).count(),0);
+        assert.equal(await page.locator('#qfProductCanvas').isVisible(),false);
+        assert.deepEqual(calls,[{},{}]);
+        assert.deepEqual(faults,[]);
+        return;
+      }
       await rows.first().waitFor();
       assert.equal(await rows.count(),32);
       await next.press('Enter');

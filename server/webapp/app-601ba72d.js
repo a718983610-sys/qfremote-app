@@ -410,9 +410,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const nextLabel = words('下一页', 'Next page');
   const next = button(nextLabel, 'btn sm ghost task-action--outline');
   next.id = 'qfProductNext';
-  const stopNext = button(words('停止等待下一页', 'Stop waiting for the next page'), 'btn sm ghost task-action--outline');
-  stopNext.hidden = true;
-  stopNext.setAttribute('aria-describedby', status.id);
+  const stopFirstLabel = words('停止等待设备目录', 'Stop waiting for the device directory');
+  const stopNextLabel = words('停止等待下一页', 'Stop waiting for the next page');
+  const stopDirectoryWait = button(stopFirstLabel, 'btn sm ghost task-action--outline');
+  stopDirectoryWait.hidden = true;
+  stopDirectoryWait.setAttribute('aria-describedby', status.id);
   const pageJump = button(words('跳到下一页按钮', 'Move to the Next page button'), 'btn sm ghost task-action--outline');
   pageJump.id = 'qfProductJumpNext';
   pageJump.hidden = true;
@@ -531,7 +533,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
-  panel.append(status, stopNext, offlineAddress);
+  panel.append(status, stopDirectoryWait, offlineAddress);
   if(QF_VIEW_ON)panel.append(pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
   else panel.append(pageJump,list,pageCount,actions,pageTop,outageAddress);
   view.replaceChildren(title, lead, panel);
@@ -580,7 +582,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     list.setAttribute('aria-busy', String(on));
     refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
-    stopNext.hidden = !(on && active?.kind === 'directory' && active.selector !== null && devices.size > 0);
+    const canStopDirectory = on && active?.kind === 'directory' &&
+      (active.selector === null || devices.size > 0);
+    if (canStopDirectory) stopDirectoryWait.textContent = active.selector === null ? stopFirstLabel : stopNextLabel;
+    stopDirectoryWait.hidden = !canStopDirectory;
     pageJump.hidden = on || expired || waitingForNetwork || next.hidden || devices.size === 0;
     pageTop.hidden = on || expired || waitingForNetwork ||
       (devices.size < 8 && refresh.textContent !== firstPageLabel);
@@ -590,7 +595,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function stopRequest(){
     const previous = active;
     active = null;
-    stopNext.hidden = true;
+    stopDirectoryWait.hidden = true;
     const unsubscribe=stopTouchWatch;stopTouchWatch=null;unsubscribe?.();
     if(disposeTouch){disposeTouch();disposeTouch=null;}
     clearRecovery();
@@ -703,13 +708,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       handOffHelpFocus = focused === outageHelp || outageAddress.contains(focused);
       offlineRestoreFocus = ((offlineRestoreFocus || pendingDirectoryFocus || backgroundDirectoryRetryFocus) && focused === document.body) ||
         (focused === status && (offlineRestoreFocus || active?.restoreFromStatus || backgroundDirectoryRetryFocus)) ||
-        focused === stopView || focused === refresh || focused === next || focused === stopNext ||
+        focused === stopView || focused === refresh || focused === next || focused === stopDirectoryWait ||
         handOffHelpFocus || focused === pageJump || focused === pageTop || list.contains(focused);
     } else if (event?.type === 'pagehide') {
       offlineRestoreFocus = false;
       const focused = document.activeElement;
       cachedDirectoryRetryFocus = Boolean(event.persisted && interruptedPage && active.restoreFocus &&
-        (focused === document.body || focused === next));
+        (focused === document.body || focused === next || focused === stopDirectoryWait ||
+         (focused === status && active.restoreFromStatus)));
     }
     backgroundDirectoryRetryFocus = false;
     stopRequest();
@@ -737,7 +743,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (!event.persisted || !retry || expired || !alive() || active ||
         navigator.onLine === false || refresh.disabled || document.visibilityState !== 'visible') return;
     // Returning to a saved page does not reissue the abandoned page request.
-    if (document.activeElement === document.body) refresh.focus();
+    if (document.activeElement === document.body || document.activeElement === status) refresh.focus();
   }
   function networkRestored() {
     if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
@@ -927,9 +933,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 
   function finish(op, result) {
     if (active !== op) return;
-    const stopHeldFocus = document.activeElement === stopNext;
+    const stopHeldFocus = document.activeElement === stopDirectoryWait;
     active = null;
-    stopNext.hidden = true;
+    stopDirectoryWait.hidden = true;
     clearTimeout(op.timer);
     if (!alive()) {
       clearRows();
@@ -944,6 +950,13 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       message('已停止等待下一页。保留当前已核对的设备，可点“下一页”重试。',
         'Stopped waiting for the next page. Verified devices on the current page were kept. Select Next page to retry.');
       next.setAttribute('aria-describedby', status.id);
+    }
+    else if (result.kind === 'stopped-first') {
+      clearRows();
+      message(`已停止等待设备目录。没有显示设备，也不会自动重试。可点“${retryDirectoryLabel.zh}”。`,
+        `Stopped waiting for the device directory. No devices were shown. Select ${retryDirectoryLabel.en} to check again manually.`);
+      refresh.textContent = words(retryDirectoryLabel.zh, retryDirectoryLabel.en);
+      refresh.setAttribute('aria-describedby', status.id);
     }
     else if (result.kind === 'timeout' && op.kind === 'directory' &&
              op.selector !== null && cursor === op.selector && devices.size > 0) {
@@ -993,7 +1006,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     showOutageHelp(firstPageUnconfirmed);
     setBusy(false);
     const focused = document.activeElement;
-    const ownsRequestFocus = focused === document.body || focused === op.trigger || focused === stopNext ||
+    const ownsRequestFocus = focused === document.body || focused === op.trigger || focused === stopDirectoryWait ||
       (op.restoreFromStatus && focused === status);
     const restoreFocus = op.restoreFocus || stopHeldFocus;
     if (restoreFocus && op.trigger === next && result.kind === 'page' &&
@@ -1002,7 +1015,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       status.focus();
     } else if (restoreFocus && ownsRequestFocus && document.visibilityState === 'visible') {
       const usable = el => el?.isConnected && !el.hidden && !el.disabled;
-      const target = usable(op.trigger) ? op.trigger : op.trigger === next && usable(refresh) ? refresh : null;
+      const useRefresh = op.trigger === next || result.kind === 'stopped-first';
+      const target = usable(op.trigger) ? op.trigger : useRefresh && usable(refresh) ? refresh : null;
       if (target && focused !== target) target.focus({ preventScroll: true });
     }
   }
@@ -1100,11 +1114,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (alive() && !pageJump.hidden && !next.hidden && !next.disabled) next.focus();
   });
   pageTop.addEventListener('click', () => { if (alive() && !pageTop.hidden && !active) status.focus(); });
-  stopNext.addEventListener('click', () => {
+  stopDirectoryWait.addEventListener('click', () => {
     const op = active;
-    if (stopNext.hidden || op?.kind !== 'directory' || op.selector === null || !alive()) return;
+    if (stopDirectoryWait.hidden || op?.kind !== 'directory' || !alive()) return;
     op.ctrl.abort();
-    finish(op, { kind: 'stopped-next' });
+    finish(op, { kind: op.selector === null ? 'stopped-first' : 'stopped-next' });
   });
   next.addEventListener('click', () => { if (!active && cursor !== null) start('directory', cursor, next); });
   return start('directory', null);

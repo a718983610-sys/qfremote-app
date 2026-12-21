@@ -65,7 +65,7 @@ test('keyboard recovery after disconnect remains in the directory only when it o
         if(scenario==='pending'){
           await p.keyboard.press('Enter');
           await p.getByText(/正在核对下一页/).waitFor();
-          await p.waitForFunction(()=>document.activeElement===document.body);
+          await p.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStatus'));
         }
         await p.evaluate(()=>window.changeReviewNetwork(false));
         await p.getByText(/画面和旧目录已清除/).waitFor();

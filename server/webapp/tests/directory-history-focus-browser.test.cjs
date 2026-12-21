@@ -51,7 +51,7 @@ test('returning to a cached directory restores manual retry focus after interrup
         await row.first().waitFor();
         await next.press('Enter');
         await p.getByText(/正在核对下一页/).waitFor();
-        await p.waitForFunction(()=>document.activeElement===document.body);
+        await p.waitForFunction(()=>document.activeElement===document.querySelector('#qfProductStatus'));
         const persisted=scenario!=='nonpersisted';
         await p.evaluate(persisted=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted})),persisted);
         await p.getByText(/未完成的翻页已取消/).waitFor();
@@ -59,7 +59,7 @@ test('returning to a cached directory restores manual retry focus after interrup
         if(scenario==='moved')await independent.focus();
         await p.evaluate(persisted=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted})),persisted);
         releasePending();
-        const expected=scenario==='moved'?independent:scenario==='pending'?refresh:p.locator('body');
+        const expected=scenario==='moved'?independent:scenario==='pending'?refresh:p.locator('#qfProductStatus');
         assert.equal(await expected.evaluate(el=>el===document.activeElement),true,
           'cached navigation lost retry focus or stole unrelated focus');
         assert.equal(await row.count(),0);
