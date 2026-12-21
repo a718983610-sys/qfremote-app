@@ -510,9 +510,13 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _forgetView();
     if (failed) {
       _logout();
-      _status = openingNetworkError
-          ? '未能连接查看服务。请检查网络，再重新登录核对设备。'
-          : '画面已关闭，请重新登录核对授权';
+      if (openingNetworkError) {
+        _status = '未能连接查看服务。请检查网络，再重新登录核对设备。';
+      } else if (noFrameWasShown) {
+        _status = '未显示画面。请重新登录核对授权，再选择设备。';
+      } else {
+        _status = '画面已关闭，请重新登录核对授权';
+      }
     } else {
       if (!noFrameWasShown) {
         _status = '画面已关闭';

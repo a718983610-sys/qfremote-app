@@ -8,6 +8,11 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
 
     public static let viewRetryTitle = "重新核对设备列表"
 
+    public static func streamEndMessage(showedFrame: Bool) -> String {
+        let outcome = showedFrame ? "只读画面已关闭。" : "未收到可显示的首帧。"
+        return "\(outcome)请点“\(viewRetryTitle)”，再手动选择设备。不会自动重开画面。"
+    }
+
     public enum Operation: Equatable, Sendable {
         case directory, initialView, resumeView
 

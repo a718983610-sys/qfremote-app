@@ -421,8 +421,9 @@ extension EnvironmentValues {
                 try decoder.finish()
             } catch { }
             guard let self, self.active?.0 == id else { channel.close(); return }
+            let showedFrame = self.lifecycle.phase == .viewing
             self.lifecycle.didFail(id.attempt)
-            self.failMessage(operation)
+            self.failMessage(operation, streamEndedAfterFrame: showedFrame)
         }
     }
 
@@ -469,7 +470,8 @@ extension EnvironmentValues {
         }
     }
 
-    private func failMessage(_ operation: ProductDirectoryFeedback.Operation, error: (any Error)? = nil) {
+    private func failMessage(_ operation: ProductDirectoryFeedback.Operation, error: (any Error)? = nil,
+                             streamEndedAfterFrame: Bool? = nil) {
         presentationScope = nil
         gateway?.invalidateIntent()
         deadline?.cancel(); deadline = nil
@@ -477,7 +479,11 @@ extension EnvironmentValues {
         if case .directory = operation {
             directoryFeedback = error.map(ProductDirectoryFeedback.afterDirectoryFailure) ?? .timedOut
         }
-        message = error.map { operation.failureMessage(for: $0) } ?? operation.failureMessage
+        if let showedFrame = streamEndedAfterFrame {
+            message = ProductDirectoryFeedback.streamEndMessage(showedFrame: showedFrame)
+        } else {
+            message = error.map { operation.failureMessage(for: $0) } ?? operation.failureMessage
+        }
         viewRetrySuggested = operation != .directory
     }
 

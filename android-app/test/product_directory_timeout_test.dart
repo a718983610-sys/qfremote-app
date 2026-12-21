@@ -358,7 +358,9 @@ void main() {
       await signIn(tester, fixture: port);
       await tester.tap(find.text('测试设备一'));
       await tester.pumpAndSettle();
-      final failure = network ? '未能连接查看服务。请检查网络，再重新登录核对设备。' : '画面已关闭，请重新登录核对授权';
+      final failure = network
+          ? '未能连接查看服务。请检查网络，再重新登录核对设备。'
+          : '未显示画面。请重新登录核对授权，再选择设备。';
       expect(find.text(failure), findsOneWidget);
       expect(find.text('重新登录以查看设备'), findsOneWidget);
       expect(find.text('测试设备一'), findsNothing);

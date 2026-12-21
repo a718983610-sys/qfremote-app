@@ -3,6 +3,18 @@ import XCTest
 import AppleClientServices
 
 final class ProductDirectoryFeedbackTests: XCTestCase {
+    func testStreamEndCopyDistinguishesPresentedFrameAndNamesManualRecovery() {
+        let before = ProductDirectoryFeedback.streamEndMessage(showedFrame: false)
+        let after = ProductDirectoryFeedback.streamEndMessage(showedFrame: true)
+        XCTAssertTrue(before.hasPrefix("未收到可显示的首帧。"))
+        XCTAssertTrue(after.hasPrefix("只读画面已关闭。"))
+        for message in [before, after] {
+            XCTAssertTrue(message.contains(ProductDirectoryFeedback.viewRetryTitle))
+            XCTAssertTrue(message.contains("再手动选择设备。不会自动重开画面。"))
+        }
+    }
+
+
     func testDirectoryTimeoutAndFailureHaveADeviceRetry() {
         XCTAssertEqual(ProductDirectoryFeedback.timedOut.message, "核对设备超时，未显示设备列表。请检查网络，再点“重新核对设备”。 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。")
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.message, "设备列表未确认，未显示设备，也没有建立连接。可点“重新核对设备”重试。 核对完成前，此页不显示设备列表；这不代表设备已被删除或解绑。")
