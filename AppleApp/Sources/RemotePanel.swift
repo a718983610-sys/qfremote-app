@@ -252,6 +252,10 @@ extension EnvironmentValues {
         foreground = true
         lifecycle.enterForeground()
         if lifecycle.phase == .idle && picture == nil && busy == false {
+            if devices.contains(where: { gateway?.isCurrent($0.scope) != true }) {
+                retireStaleDirectory()
+                return
+            }
             message = configured ? directoryFeedback.message : "原生只读服务尚未接入，不会改用旧连接。"
         }
     }
@@ -338,9 +342,19 @@ extension EnvironmentValues {
     }
 
     func pick(_ device: ProductNativeReadOnlyDevice) {
-        guard foreground, !busy, devices.contains(device), lifecycle.phase == .idle,
-              gateway?.isCurrent(device.scope) == true else { return }
+        guard foreground, !busy, devices.contains(device), lifecycle.phase == .idle else { return }
+        guard gateway?.isCurrent(device.scope) == true else {
+            retireStaleDirectory()
+            return
+        }
         open(device.scope,resume:nil)
+    }
+
+    private func retireStaleDirectory() {
+        devices = []
+        directoryFeedback = .needsRefresh
+        viewRetrySuggested = false
+        message = "当前账号的设备核对状态已变化，旧列表已隐藏，不代表设备已删除或解绑。请点“\(directoryFeedback.refreshTitle)”重新核对，不会自动连接。"
     }
 
     private func validate(_ id: UUID, _ scope: ProductViewForeground.Scope) {
