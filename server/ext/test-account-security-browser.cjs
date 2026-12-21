@@ -102,6 +102,27 @@ test('ordinary account security page in local Chromium',async t=>{
       assert.equal(reads(),2);
     });
   });
+  await t.test('3.0 lets users stop a slow status check and ignores its late result',async()=>{
+    let release;
+    const delayed=new Promise(resolve=>{release=resolve;});
+    try {
+      await exercise(true,[cleanup,delayed,{ok:true,pending:true,status:'pending',executeAfter:1_800_000_000_000}],async(p,reads)=>{
+        const retry=p.getByRole('button',{name:'重新查询'});
+        await retry.press('Enter');
+        await p.getByText('正在查询注销状态…',{exact:true}).waitFor();
+        const stop=p.getByRole('button',{name:'停止等待查询',exact:true});
+        assert.equal(await stop.count(),1);
+        await stop.press('Enter');
+        await p.getByText(/已停止等待，注销状态尚未确认/).waitFor();
+        assert.ok(await retry.evaluate(el=>el===document.activeElement));
+        release({ok:true,pending:false,status:'executed'});
+        await retry.press('Enter');
+        await p.getByText(/冷静期截止/).waitFor();
+        assert.equal(await p.getByText(/服务器已记录注销执行完成/).count(),0);
+        assert.equal(reads(),3);
+      });
+    } finally{release({ok:true,pending:false,status:'executed'});}
+  });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
     await exercise(true,[{ok:true,pending:false,status:'none'}],async p=>{
       const labelToId=[

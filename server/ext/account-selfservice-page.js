@@ -21,7 +21,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     + '<label for="cp-new2">再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
     + '<button type="button" id="cp-btn">确认修改</button><div class="msg" id="cp-msg" role="status" aria-atomic="true"></div>'
     + '<p class="note">修改成功后全部登录会话失效，须用新密码重新登录。</p></div>'
-    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status" tabindex="-1">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button>'
+    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status" tabindex="-1">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button><button type="button" class="ghost" id="del-stop" hidden>停止等待查询</button>'
     + '<div id="del-form" hidden><label for="del-pw">账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<label for="del-confirm">请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
     + '<button class="danger" id="del-btn">提交注销申请</button></div>'
@@ -87,6 +87,9 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
 (function () {
   var el = function (id) { return document.getElementById(id); };
   var retry = el('del-retry');
+  var stop = el('del-stop');
+  var readRevision = 0;
+  var controller = null;
   var querying = false;
   var v3 = ${deletionV3 === true};
   var offlineCheck = false;
@@ -140,22 +143,50 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     }
     offlineCheck = false;
     querying = true;
+    var attempt = ++readRevision;
+    var timer;
     if (fromRetry) retry.setAttribute?.('aria-disabled', 'true');
     state('正在查询注销状态…', fromRetry ? 'retry' : undefined);
+    if (v3) stop.hidden = false;
     try {
       var options = { cache: 'no-store' };
-      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      if (v3 && typeof AbortController === 'function') {
+        var active = new AbortController();
+        controller = active;
+        options.signal = active.signal;
+        timer = setTimeout(function () { active.abort(); }, 30000);
+      } else if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
         options.signal = AbortSignal.timeout(30000);
       }
       var response = await fetch('/license/api/account/deletion-status', options);
+      if (attempt !== readRevision) return;
       if (!response.ok) return unavailable(response.status);
-      renderStatus(await response.json());
-    } catch (e) { unavailable(); }
+      var body = await response.json();
+      if (attempt === readRevision) renderStatus(body);
+    } catch (e) { if (attempt === readRevision) unavailable(); }
     finally {
-      querying = false;
-      if (fromRetry) retry.removeAttribute?.('aria-disabled');
+      clearTimeout(timer);
+      if (attempt === readRevision) {
+        querying = false;
+        controller = null;
+        if (fromRetry) retry.removeAttribute?.('aria-disabled');
+        if (document.activeElement === stop) (retry.hidden ? el('del-state') : retry).focus();
+        stop.hidden = true;
+      }
     }
   }
+  stop.onclick = function () {
+    if (!v3 || !querying || stop.hidden) return;
+    const wasFocused = document.activeElement === stop;
+    readRevision++;
+    querying = false;
+    controller?.abort();
+    controller = null;
+    retry.removeAttribute?.('aria-disabled');
+    state('已停止等待，注销状态尚未确认。你可以手动重新查询。', 'retry');
+    if (wasFocused) retry.focus();
+    stop.hidden = true;
+  };
   function showReceipt(httpOK, j, cancel) {
     if (httpOK && j && j.ok === true) {
       return show('del-msg', { ok: true, msg: cancel ? '注销申请已撤销。' : '注销申请已提交，不代表账号已删除。' });
