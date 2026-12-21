@@ -24,3 +24,25 @@ class WebLegacyPayloadPolicy(unittest.TestCase):
                         out.writestr("web/app.js", b"'use strict';")
                     result = subprocess.run([sys.executable, CHECK, archive], capture_output=True, text=True)
                     self.assertEqual(result.returncode == 0, accepted, (result.stdout, result.stderr))
+
+    def test_runtime_styles_and_configured_addresses_are_checked(self):
+        cases = (
+            ("web/site.css", b'@import "/console-engine/theme.css";', False),
+            ("web/site.css", b'.scene{background:url(/meshcentral/assets/style.svg)}', False),
+            ("web/router.mjs", b'export const socket="/control.ashx";', False),
+            ("web/help.html", b'<iframe src="/console-engineering-help"></iframe>', True),
+            ("web/help.html", b'<iframe src=/console-engine/legacy></iframe>', False),
+            ("web/site.css", b'@import "/meshcentral-tools.css";', True),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, body, accepted in cases:
+                with self.subTest(name=name, body=body):
+                    archive = Path(tmp) / "fixture.zip"
+                    with ZipFile(archive, "w") as out:
+                        out.writestr("web/index.html", b'<!doctype html>')
+                        out.writestr("web/app.js", b"'use strict';")
+                        out.writestr(name, body)
+                    result = subprocess.run([sys.executable, CHECK, archive], capture_output=True, text=True)
+                    self.assertEqual(result.returncode == 0, accepted, (result.stdout, result.stderr))
+                    if not accepted:
+                        self.assertIn(name, result.stderr)
