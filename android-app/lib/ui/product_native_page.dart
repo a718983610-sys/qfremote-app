@@ -342,6 +342,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         !_front ||
         login == null ||
         _view != null ||
+        _loadingPage ||
         !_binding.sameLiveLogin(login) ||
         !_devices.any(chosen.sameScope)) {
       return;
@@ -645,10 +646,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   }
 
   Widget _directoryDeviceRow(QfrNativeDevice device, String closeViewLabel, bool similarName) {
-    final enabled = _view == null;
+    final enabled = _view == null && !_loadingPage;
     final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
     final identifier = '设备编号：${device.id}';
-    final blockedHint = enabled ? null : '请先点“$closeViewLabel”，再选择设备。';
+    final blockedHint = _loadingPage
+        ? '正在核对下一页，核对结束后可再选择设备。'
+        : enabled ? null : '请先点“$closeViewLabel”，再选择设备。';
     final nameHint = similarName ? '名称相近，请核对设备编号。' : null;
     final previous = _rowOutcome;
     final returnHint = enabled && previous != null && previous.device.sameScope(device)

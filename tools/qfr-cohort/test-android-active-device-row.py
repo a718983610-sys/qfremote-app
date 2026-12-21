@@ -15,8 +15,17 @@ class AndroidActiveDeviceRow(unittest.TestCase):
         self.assertIn('_directoryDeviceRow(device, closeViewLabel,', UI)
         self.assertIn('请先点“$closeViewLabel”，再选择设备。', ROW)
 
+    def test_paging_blocks_only_the_view_action_and_explains_wait(self):
+        begin = UI.split('Future<void> _begin(', 1)[1].split('final attempt =', 1)[0]
+        self.assertIn('_loadingPage ||', begin)
+        self.assertIn('final enabled = _view == null && !_loadingPage;', ROW)
+        self.assertIn('正在核对下一页，核对结束后可再选择设备。', ROW)
+        self.assertIn('SelectableText(device.id, textDirection: TextDirection.ltr)', ROW)
+        manual = ROW.split('return Column(', 1)[1]
+        self.assertNotIn('onTap: open', manual)
+
     def test_hint_does_not_add_any_open_action_to_disabled_rows(self):
-        self.assertIn('final enabled = _view == null;', ROW)
+        self.assertIn('final enabled = _view == null && !_loadingPage;', ROW)
         self.assertIn('enabled ? () => unawaited(_begin(device)) : null', ROW)
         self.assertTrue('hint: blockedHint' in ROW)
         self.assertIn('onTap: open', ROW)
