@@ -4,14 +4,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WINDOWS_ROOT||path.join(__dirname,'..'));
 const origin='https://renderer-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 
 test('Windows manual refresh stays keyboard reachable when restoring a minimized window',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const scenario of ['directory-row','view-input','focus-moved']) await t.test(scenario,async()=>{
+  for(const scenario of ['directory-row','view-input','focus-moved','window-clear','window-clear-focus-moved','window-clear-hidden']) await t.test(scenario,async()=>{
     const p=await browser.newPage({viewport:{width:740,height:720}});
     p.setDefaultTimeout(3100);
     await p.route('**/*',async route=>{
@@ -23,6 +23,9 @@ test('Windows manual refresh stays keyboard reachable when restoring a minimized
       catch{return route.fulfill({status:404,body:''});}
     });
     await p.addInitScript(()=>{
+      let hidden=false;
+      Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
+      window.fixtureWindowVisibility=value=>{hidden=value;};
       window.calls={list:0,view:0,stop:0,input:0};
       window.qfrProduct={
         onReset:fn=>{window.nativeWindowReset=fn;},
@@ -59,20 +62,29 @@ test('Windows manual refresh stays keyboard reachable when restoring a minimized
         await input.fill('本机未发送草稿');
         draft=await input.elementHandle();
       }else await row.focus();
-      await p.evaluate(()=>window.nativeWindowReset('hidden'));
-      await status.getByText('画面已清除',{exact:true}).waitFor();
+      if(scenario==='window-clear-focus-moved')await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
+      if(scenario==='window-clear-hidden')await p.evaluate(()=>window.fixtureWindowVisibility(true));
+      const cleared=scenario.startsWith('window-clear');
+      await p.evaluate(reason=>window.nativeWindowReset(reason),cleared?'unavailable':'hidden');
+      await status.getByText(cleared?'暂时无法核验账号与设备':'画面已清除',{exact:true}).waitFor();
       assert.equal(await row.count(),0);
       assert.equal(await canvas.isVisible(),false);
       if(draft)assert.equal(await draft.evaluate(el=>el.value),'');
-      await p.waitForFunction(()=>document.activeElement===document.body);
-      if(scenario==='focus-moved')await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
-      await p.evaluate(()=>window.nativeWindowReset('refresh'));
-      const expected=scenario==='focus-moved'?heading:refresh;
+      if(scenario==='window-clear-hidden'){
+        await p.waitForFunction(()=>document.activeElement===document.body);
+        await p.evaluate(()=>{window.fixtureWindowVisibility(false);window.nativeWindowReset('unavailable');});
+      }else if(!cleared){
+        await p.waitForFunction(()=>document.activeElement===document.body);
+        if(scenario==='focus-moved')await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
+        await p.evaluate(()=>window.nativeWindowReset('refresh'));
+      }
+      const moved=scenario.endsWith('focus-moved');
+      const expected=moved?heading:refresh;
       assert.equal(await expected.evaluate(el=>el===document.activeElement),true,
         'native window restore lost the manual refresh focus or stole unrelated focus');
       const view=scenario==='view-input'?1:0;
       assert.deepEqual(await p.evaluate(()=>window.calls),{list:1,view,stop:0,input:0});
-      if(scenario==='focus-moved')await refresh.focus();
+      if(moved)await refresh.focus();
       await p.keyboard.press('Enter');
       await row.waitFor();
       assert.deepEqual(await p.evaluate(()=>window.calls),{list:2,view,stop:0,input:0});

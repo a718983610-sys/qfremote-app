@@ -739,14 +739,29 @@
     api.onReset(reason=>{
       if (!api) return;
       if (directoryNotConfigured) return blocked();
-      if (reason==='hidden') {
+      if (reason==='hidden' || reason==='unavailable') {
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
           (directoryFocusPending && focused===status) ||
           viewOwnsFocus(focused) || focused===refresh || focused===next || focused===pageJump || focused===pageTop ||
           list.contains(focused) || helpOwnsFocus(focused);
-        if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
-        reset();say('画面已清除','请刷新设备。');return;
+        if (waitingForNetwork || navigator.onLine===false) {
+          offlineRestoreFocus ||= nativeRestoreFocus;
+          nativeRestoreFocus=false;
+          return blocked('offline');
+        }
+        if (reason==='hidden') {
+          reset();say('画面已清除','请刷新设备。');return;
+        }
+        blocked();
+        if (document.visibilityState==='visible') {
+          if (nativeRestoreFocus && !refresh.disabled &&
+              (document.activeElement===document.body || document.activeElement===refresh || document.activeElement===status)) {
+            refresh.focus();
+          }
+          nativeRestoreFocus=false;
+        }
+        return;
       }
       const restoreFocus=nativeRestoreFocus;
       nativeRestoreFocus=false;
