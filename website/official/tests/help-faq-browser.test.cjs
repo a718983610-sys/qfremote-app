@@ -346,6 +346,16 @@ test('official help search and shortcuts',async t=>{
         await p.waitForURL(url=>url.hash===hash);
         await p.waitForFunction(id=>document.activeElement.id===id,hash.slice(1));
         assert.equal(await p.locator(hash).locator('form, input').count(),0);
+        if(hash==='#account-closure'){
+          const progress=p.locator('#account-closure-progress');
+          assert.equal(await progress.count(),1,'planned closure needs an explicit status guide');
+          assert.deepEqual(await progress.locator('dt').allTextContents(),['未受理','冷静期内','撤回','清理完成与重注册']);
+          assert.match(await progress.innerText(),/未受理.*没有明确回执.*不要开始计时/s);
+          assert.match(await progress.innerText(),/撤回.*状态明确显示.*已撤回.*不能凭.*登录/s);
+          assert.match(await progress.innerText(),/清理完成与重注册.*冷静期到了也不等于.*清理完成/s);
+          assert.equal(await progress.locator('form,button,input,a').count(),0);
+        }
+
         assert.equal(await input.inputValue(),term);
         assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
