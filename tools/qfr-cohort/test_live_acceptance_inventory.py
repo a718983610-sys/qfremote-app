@@ -30,3 +30,14 @@ class LiveAcceptanceInventory(unittest.TestCase):
         self.assertEqual(re.findall(r'^(\d+)\. ',help_items,re.M),list(map(str,range(1,11))))
         self.assertIn('任何环节半开即阻塞',checklist)
         self.assertIn('仍要运行',checklist)
+
+    def test_u02_does_not_require_a_native_install_on_web_or_invent_an_apple_baseline(self):
+        checklist=(ROOT/'docs/qa/qfr-3-live-acceptance.zh-Hans.md').read_text()
+        rows=re.findall(r'^\| (U\d\d) ',checklist,re.M)
+        self.assertEqual(rows,[f'U{i:02d}' for i in range(1,11)])
+        parts=checklist.split('### U02 按平台分别判定',1)
+        self.assertEqual(len(parts),2)
+        note=parts[1].split('### 四端自检',1)[0]
+        self.assertRegex(note,r'Windows、Android.*2\.4\.4.*升级.*回滚')
+        self.assertRegex(note,r'网页.*不要求安装器.*部署版本')
+        self.assertRegex(note,r'iPhone 和 iPad.*没有公开 2\.4\.4.*不得记为升级验通')
