@@ -6,6 +6,7 @@ const TYPES = new Set(['connection','account','billing','suggestion','other']);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WINDOW = 10 * 60_000, MAX_BODY = 720_000, MAX_ATTACHMENT = 512 * 1024;
 const BUSY_RETRY_SECONDS = 5, PROCESSING_RECHECK_SECONDS = 5, INBOX_RECHECK_SECONDS = 5;
+const DELIVERY_RETRY_SECONDS = 5;
 function reply(res,status,code,id=null,retryAfter=null) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(retryAfter===null?{}:{'Retry-After':String(retryAfter)})});
   res.end(JSON.stringify({ok:status===202||status===200,code,...(id?{id}:{})}));
@@ -153,7 +154,9 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
         // A newly accepted submission should not wait for a mailbox query.
         // Only a retry of the same receipt checks the inbox; it never resends.
         if(outcome==='received')return received(res,content.id);
-        return reply(res,503,'NOT_DELIVERED');
+        // A configured relay did not acknowledge this attempt. The delay is
+        // manual recovery guidance, not a receipt or a scheduled delivery.
+        return reply(res,503,'NOT_DELIVERED',null,DELIVERY_RETRY_SECONDS);
       } finally {signal.removeEventListener('abort',onDeadline);}
     } finally {if(!releaseAfterRelay)active--;}
   };
