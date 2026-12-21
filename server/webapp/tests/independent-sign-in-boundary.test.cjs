@@ -55,6 +55,23 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
    const guide=page.getByRole('link',{name:'查看登录服务排查说明',exact:true});
    assert.equal(await guide.getAttribute('href'),'https://qfremote.top/help/#login-service-unavailable');
    assert.deepEqual(statusChecks,[],'cold boot must not contact a legacy account service or silently probe');
+   if(status===401){
+    // Model a stale view callback calling a shared account helper. These
+    // empty test arguments never contain credentials; every route is local.
+    const retried=await page.evaluate(async()=>{
+      Views.login(document.getElementById('authRoot'));
+      const hasLogin=Boolean(document.getElementById('loginForm'));
+      Views.register(document.getElementById('authRoot'));
+      const hasRegistration=Boolean(document.getElementById('regForm'));
+      const session=await checkSessionInner(true);
+      const inserted=await doLogin('', '', false);
+      showShell();
+      return {hasLogin,hasRegistration,session,loggedIn:inserted.ok};
+    });
+    assert.deepEqual(retried,{hasLogin:false,hasRegistration:false,session:false,loggedIn:false});
+    assert.ok(await page.locator('#shellRoot').isHidden());
+    assert.deepEqual(methods,[],'shared helpers must not request the compatibility service');
+   }
    const check=page.getByRole('button',{name:'重新检查登录'});
    await check.press('Enter');
    const message=page.locator('#authRoot [role=status]').first();

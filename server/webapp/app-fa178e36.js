@@ -1314,6 +1314,7 @@ function sessionDied(source) {
 
 let _lastSessionOkAt = 0;   // WEB244 7246e0d P2-1 最近一次成功校验时刻（切前台节流）
 async function checkSessionInner(silent, opts) {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) return false;
   // P1（2026-11-11）：本页内已显式登出（doLogout 置标记）后，心跳/定时器
   // 不得凭残留会话把 S.auth 翻回 'in'（cookie 若未清干净，/me 仍回 ok，
   // 致登出后状态回潮；动态桩测已证实）。冷启时本标记为 falsy，不影响
@@ -1408,6 +1409,7 @@ async function checkSessionInner(silent, opts) {
 }
 
 async function doLogin(username, password, remember) {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) return { ok: false, msg: '此独立候选未接入登录服务。' };
   const loginGen = S.sessGen;
   clearMyProfile(); // 核对 S1：新登录先清上一账号档案，防切号串号
   // 登录一律走自家登录垫片 /qf-login（与原生登录页同口径）：垫片负责登录冻结、
@@ -1494,6 +1496,7 @@ function forceGate(code) {
   toast('本设备已被退出登录，请重新登录后在「我的 · 兑换 KEY」中处理激活。', 'warn');
 }
 async function doLogout() {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) return;
   confirmModal('退出登录', '退出后将清除本设备的登录状态，再次使用需要重新登录；「记住账号」按登录页勾选保留，仅保留账号名。', '退出登录', async () => {
     BanLock.suppress = true;
     S.sessGen++; // DS-R49：登出即身份代数变化，旧在飞响应作废
@@ -1703,6 +1706,7 @@ window.addEventListener('storage', (e) => {
 
 /* ---------------- 壳与未登录区切换 ---------------- */
 function showShell() {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) return;
   if (BanLock.active()) return;   // 防止 showShell 掀掉锁定界面的 authRoot
   // P1-4a（2026-11-11）：手动登出后（内存或持久标记在），任何路径不得把
   // 壳翻回来——须等一次真实新登录清标记后才能进壳；此处直接出登录表单，
@@ -1799,7 +1803,7 @@ function wireAuthPublicAddresses(root) {
 function showAuth(kind, extra) {
   // The standalone artifact has no account issuer. Do not solicit
   // credentials for the shared site's compatibility handler.
-  if (QF_INDEPENDENT_SIGNIN_UNWIRED && (kind === 'login' || kind === 'register')) kind = 'login-unavailable';
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) kind = 'login-unavailable';
   concealProfileKey();
   resetNavOverlays();   // WEB244 e5d8f54 D02 壳隐藏即复位抽屉/遮罩/body 类/焦点状态
   $('#shellRoot').hidden = true;
@@ -1918,6 +1922,7 @@ function _landAfterLogin(firstDevice = false) {
 }
 
 Views.login = function (root, extra) {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) return showAuth('login-unavailable');
   extra = extra || {};
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1>登录 QFRemote</h1><p class="psub">使用您的账号和密码登录</p>
@@ -2475,6 +2480,7 @@ Views.gate = function (root, extra) {
   const logout = $('#gt-logout', root); if (logout) logout.onclick = () => doLogout();
 };
 Views.register = function (root) {
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED) return showAuth('login-unavailable');
   root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
     <h1 id="rg-heading" tabindex="-1">注册新账号</h1><p class="psub">注册新账号可获 3 天免费试用，以发放回执为准。免费试用仅限 Windows 和 Android 客户端；网页版远控须真实付费并具备有效授权。</p>
     <form id="regForm">
