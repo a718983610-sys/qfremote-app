@@ -93,8 +93,8 @@ for (const delayedSuccess of [true,false]) test(`unresolved relay returns proces
     req.on('error',reject);req.setTimeout(650,()=>req.destroy(Error('local feedback route never returned')));req.end(bytes);
   });
   try {
-    assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING'},'5']);
-    assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING'},'5']);
+    assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING',id:body.id},'5']);
+    assert.deepEqual(await post(),[409,{ok:false,code:'STILL_PROCESSING',id:body.id},'5']);
     const conflict=await post({...body,description:'另一个本地测试内容'});
     assert.deepEqual(conflict,[409,{ok:false,code:'INVALID_RECEIPT'},undefined]);
     assert.equal(attempts,1,'an unresolved delivery must not be repeated');

@@ -106,7 +106,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       const previous=receipts.get(content.id);
       if(previous){
         if(previous.fingerprint!==fingerprint||previous.peer!==peer)return reply(res,409,'INVALID_RECEIPT');
-        if(previous.pending)return reply(res,409,'STILL_PROCESSING',null,PROCESSING_RECHECK_SECONDS);
+        if(previous.pending)return reply(res,409,'STILL_PROCESSING',content.id,PROCESSING_RECHECK_SECONDS);
         // Return the promise without awaiting it here: finally releases the
         // intake slot now. reportReceipt enforces its own mailbox limit.
         return reportReceipt(previous,res,content.id);
@@ -149,7 +149,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
           // admission slot until it settles; checking the same ID cannot resend it.
           releaseAfterRelay=true;
           void settled.then(()=>{active--;});
-          return reply(res,409,'STILL_PROCESSING',null,PROCESSING_RECHECK_SECONDS);
+          return reply(res,409,'STILL_PROCESSING',content.id,PROCESSING_RECHECK_SECONDS);
         }
         // A newly accepted submission should not wait for a mailbox query.
         // Only a retry of the same receipt checks the inbox; it never resends.
