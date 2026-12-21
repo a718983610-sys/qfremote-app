@@ -54,6 +54,27 @@ test('ordinary account security page in local Chromium',async t=>{
       assert.equal(await retry.count(),0);
     });
   });
+  await t.test('3.0 offline recheck does not send, and requires manual retry after reconnect',async()=>{
+    await exercise(true,[cleanup,{ok:true,pending:false,status:'executed'}],async(p,reads)=>{
+      const retry=p.getByRole('button',{name:'重新查询'});
+      await retry.waitFor();
+      await p.evaluate(()=>{
+        let online=false;
+        Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+        window.restoreFixtureNetwork=()=>{online=true;window.dispatchEvent(new Event('online'));};
+      });
+      await retry.press('Enter');
+      await p.getByText(/网络未连接，未查询注销状态/).waitFor({timeout:1200});
+      assert.equal(reads(),1);
+      assert.ok(await retry.evaluate(el=>el===document.activeElement));
+      await p.evaluate(()=>window.restoreFixtureNetwork());
+      await p.getByText(/网络已恢复连接，请手动重新查询/).waitFor({timeout:1200});
+      assert.equal(reads(),1);
+      await retry.press('Enter');
+      await p.getByText(/服务器已记录注销执行完成/).waitFor();
+      assert.equal(reads(),2);
+    });
+  });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
     await exercise(true,[{ok:true,pending:false}],async p=>{
       const labelToId=[

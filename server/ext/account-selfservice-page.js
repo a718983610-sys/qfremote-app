@@ -89,6 +89,12 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   var retry = el('del-retry');
   var querying = false;
   var v3 = ${deletionV3 === true};
+  var offlineCheck = false;
+  if (v3) window.addEventListener('online', function () {
+    if (!offlineCheck || querying || navigator.onLine === false) return;
+    offlineCheck = false;
+    state('网络已恢复连接，请手动重新查询。当前注销状态尚未确认。', 'retry');
+  });
   function state(text, action) {
     var status = el('del-state');
     var moveFocus = action !== 'retry' && document.activeElement === retry;
@@ -125,6 +131,11 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   }
   async function refreshDel(fromRetry) {
     if (querying) return;
+    if (v3 && navigator.onLine === false) {
+      offlineCheck = true;
+      return state('网络未连接，未查询注销状态。请恢复网络后手动重查。', 'retry');
+    }
+    offlineCheck = false;
     querying = true;
     if (fromRetry) retry.setAttribute?.('aria-disabled', 'true');
     state('正在查询注销状态…', fromRetry ? 'retry' : undefined);
