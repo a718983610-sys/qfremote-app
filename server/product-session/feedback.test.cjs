@@ -188,3 +188,42 @@ test('relay closes unused response bodies without waiting or confusing acceptanc
     }
   }
 });
+
+test('the rate-limit retry hint counts down to the existing window reset',async()=>{
+  const opened=1000;
+  let now=opened,sends=0;
+  const handler=createFeedback({origin,clock:()=>now,deliver:async()=>{sends++;return true;}});
+  for(let i=0;i<12;i++)a.equal((await request(handler)).status,202);
+  now=opened+590_001;
+  const blocked=await request(handler);
+  a.equal(blocked.status,429);
+  a.equal(blocked.headers['Retry-After'],'10');
+  now=opened+599_999;
+  a.equal((await request(handler)).headers['Retry-After'],'1');
+  now=opened+600_000;
+  a.equal((await request(handler)).status,202);
+  a.equal(sends,1,'rechecking the same accepted receipt still does not resend');
+});
+
+test('temporary relay saturation does not tell a new sender to wait ten minutes',async()=>{
+  const pending=[];
+  let ready;
+  const full=new Promise(resolve=>{ready=resolve;});
+  const handler=createFeedback({origin,deliver:()=>new Promise(resolve=>{
+    pending.push(resolve);if(pending.length===3)ready();
+  })});
+  const body=n=>({...fixed,id:fixed.id.slice(0,-1)+n});
+  const inFlight=[1,2,3].map(n=>request(handler,body(n)));
+  await full;
+  try {
+    const busy=await request(handler,body(4));
+    a.equal(busy.status,429);
+    a.equal(busy.data.code,'TRY_LATER');
+    a.equal(busy.headers['Retry-After'],'5');
+    a.equal(pending.length,3,'the intake cap still holds');
+  } finally {
+    for(const finish of pending)finish(true);
+    await Promise.all(inFlight);
+  }
+  a.equal((await request(handler,body(1))).data.code,'RECEIVED');
+});

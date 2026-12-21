@@ -13,8 +13,8 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
   const body={id:'986f6bf8-7392-4dda-82f7-70f8e89c5274',type:'connection',
     title:'本地验收',description:'隔离服务验证，不会发送邮件',contact:'',honey:'',attachment:null};
   const peers=new WeakSet();
-  let attempts=0;
-  const configured=createStandalone({feedback:{origin,
+  let attempts=0, now=1000;
+  const configured=createStandalone({feedback:{origin,clock:()=>now,
     verifyPeer:socket=>peers.has(socket),
     deliver:async message=>{
       assert.equal(message.id,body.id);
@@ -33,7 +33,7 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
         headers:{host:'feedback-local.invalid',origin,'sec-fetch-site':'same-origin',
           'x-forwarded-proto':'https','content-type':'application/json','content-length':bytes.length}},
         res=>{const chunks=[];res.on('data',c=>chunks.push(c));
-          res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks))}));});
+          res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:JSON.parse(Buffer.concat(chunks))}));});
       req.on('error',reject);req.setTimeout(2500,()=>req.destroy(Error('fixture timeout')));req.end(bytes);
     });
   }
@@ -45,6 +45,15 @@ test('packaged feedback ingress distinguishes not open, failed relay, and accept
   expectResult(await post(disabled),503,'FEEDBACK_NOT_CONFIGURED');
   expectResult(await post(configured),503,'NOT_DELIVERED');
   expectResult(await post(configured),202,'RECEIVED',body.id);
+  expectResult(await post(configured),202,'RECEIVED',body.id);
+  for(let i=0;i<9;i++)expectResult(await post(configured),202,'RECEIVED',body.id);
+  now+=592_001;
+  const limited=await post(configured);
+  expectResult(limited,429,'TRY_LATER');
+  assert.equal(limited.headers['retry-after'],'8');
+  assert.equal(limited.headers['cache-control'],'no-store');
+  assert.equal(limited.body.id,undefined);
+  now=601_000;
   expectResult(await post(configured),202,'RECEIVED',body.id);
   assert.equal(attempts,2,'confirmed retry must not deliver again');
 });

@@ -5,8 +5,9 @@ const PATH = '/api/qfr-feedback/v1';
 const TYPES = new Set(['connection','account','billing','suggestion','other']);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WINDOW = 10 * 60_000, MAX_BODY = 720_000, MAX_ATTACHMENT = 512 * 1024;
-function reply(res,status,code,id=null) {
-  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(status===429?{'Retry-After':'600'}:{})});
+const BUSY_RETRY_SECONDS = 5;
+function reply(res,status,code,id=null,retryAfter=null) {
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(retryAfter===null?{}:{'Retry-After':String(retryAfter)})});
   res.end(JSON.stringify({ok:status===202||status===200,code,...(id?{id}:{})}));
 }
 function validate(value) {
@@ -82,7 +83,13 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
     if(now-windowAt>=WINDOW||windowAt===0){rates.clear();total=0;windowAt=now;}
     for(const [key,item] of receipts)if(!item.pending&&!item.checkingInbox&&now-item.at>WINDOW)receipts.delete(key);
     const count=rates.get(peer)||0;
-    if(count>=12||total>=45||active>=3||rates.size>=256&&!rates.has(peer))return reply(res,429,'TRY_LATER');
+    // Keep the existing admission limits; distinguish a known rate reset
+    // from temporary saturation, where the retry time is only a hint.
+    if(count>=12||total>=45||rates.size>=256&&!rates.has(peer)){
+      const wait=Math.min(WINDOW, Math.max(1,windowAt+WINDOW-now));
+      return reply(res,429,'TRY_LATER',null,Math.ceil(wait/1000));
+    }
+    if(active>=3)return reply(res,429,'TRY_LATER',null,BUSY_RETRY_SECONDS);
     rates.set(peer,count+1);total++;active++;
     let releaseAfterRelay=false;
     try {
@@ -101,7 +108,7 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
         // intake slot now. reportReceipt enforces its own mailbox limit.
         return reportReceipt(previous,res,content.id);
       }
-      if(receipts.size>=256)return reply(res,429,'TRY_LATER');
+      if(receipts.size>=256)return reply(res,429,'TRY_LATER',null,WINDOW/1000);
       const entry={fingerprint,peer,at:now,pending:true};receipts.set(content.id,entry);
       if(content.attachment) {
         // The trusted processor must decode, apply pixel/metadata policy, and
