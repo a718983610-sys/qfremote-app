@@ -19,6 +19,10 @@ class StandaloneServiceMember(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for label, extra, accept in (
                 ("exact", [], True),
+                ("runtime-imports-retired-module", [("server/product-session/gateway.cjs", "require('../meshcentral/server.js');")], False),
+                ("runtime-uses-retired-route", [("server/product-session/gateway.cjs", "const p = '/api/device/presence';")], False),
+                ("runtime-mentions-unrelated-name", [("server/product-session/gateway.cjs", "const p = '/license/api/qfcore/directory';")], True),
+                ("negative-test-and-docs", [("server/product-session/standalone.test.cjs", "reject('/control.ashx');"), ("README.zh-CN.md", "No meshcentral.service")], True),
                 ("extra-unit", [("server/product-session/compat.service", "[Unit]")], False),
                 ("old-runtime", [("server/meshcentral/bootstrap.js", "unused")], False),
                 ("wrong-launcher", [(REGULAR, "ExecStart=/bin/false")], False),

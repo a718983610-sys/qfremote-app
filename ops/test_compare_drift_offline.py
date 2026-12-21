@@ -1,5 +1,7 @@
 """Offline comparison never substitutes working copy bytes or implies recovery."""
 import hashlib
+import json
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -36,6 +38,25 @@ class OfflineDrift(unittest.TestCase):
             self.assertEqual([row["comparisons"][0]["state"] for row in rows], ["regular_blob","non_regular","missing"])
             self.assertTrue(all(row["action"] == "hold_no_current_provenance" for row in rows))
             self.assertEqual(file.read_bytes(), b"unsaved")
+
+    def test_required_count_never_treats_a_partial_inventory_as_the_full_set(self):
+        root = Path(__file__).resolve().parents[1]
+        revision = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/'inventory.json'
+            rows = [{'path':f'web/page-{i}.html'} for i in range(36)]
+            command = [sys.executable, drift.__file__, str(source), '--revision', revision, '--expected-rows', '36']
+            source.write_text(json.dumps(rows[:-1]))
+            partial = subprocess.run(command,cwd=root,capture_output=True,text=True)
+            self.assertEqual(partial.returncode,1)
+            self.assertIn('expected 36 inventory rows, got 35',partial.stderr)
+            self.assertEqual(partial.stdout,'')
+            source.write_text(json.dumps(rows))
+            complete = subprocess.run(command,cwd=root,capture_output=True,text=True)
+            self.assertEqual(complete.returncode,0,complete.stderr)
+            report = json.loads(complete.stdout)
+            self.assertEqual(len(report),36)
+            self.assertTrue(all(row['action']=='hold_no_current_provenance' for row in report))
 
     def test_ambiguous_or_duplicate_inputs_never_expand_to_other_files(self):
         for sample in ([{"path":"web/../page"}], [{"path":"web//page"}],

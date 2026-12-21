@@ -79,7 +79,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--revision", required=True, action="append", help="Full local commit ID, repeat to compare.")
+    parser.add_argument("--expected-rows", type=int, help="Refuse partial snapshots when the audit count is known.")
     args = parser.parse_args()
+    if args.expected_rows is not None and not 1 <= args.expected_rows <= 2000:
+        parser.error("expected row count must be 1 to 2000")
     if not 1 <= len(set(args.revision)) == len(args.revision) <= 4:
         parser.error("supply one to four distinct revisions")
     try:
@@ -87,7 +90,10 @@ def main():
             data = source.read(MAX_INPUT + 1)
         if len(data) > MAX_INPUT:
             raise ValueError("snapshot exceeds size limit")
-        report = compare(ROOT, args.revision, json.loads(data))
+        rows = json.loads(data)
+        if args.expected_rows is not None and isinstance(rows, list) and len(rows) != args.expected_rows:
+            raise ValueError(f"expected {args.expected_rows} inventory rows, got {len(rows)}")
+        report = compare(ROOT, args.revision, rows)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"offline inventory comparison stopped: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))

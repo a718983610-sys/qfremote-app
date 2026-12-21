@@ -15,6 +15,13 @@ UNITS = {
     PREFIX + "qfremote-product-session-isolated-web.service":
         "/usr/bin/node " + RUNTIME_ROOT + "signed-web-service.cjs",
 }
+# This is a conservative literal scan of shipped runtime sources, not a
+# dependency or execution proof. Do not interpret test assertions or docs as imports.
+MAX_RUNTIME_BYTES = 2 * 1024 * 1024
+RETIRED_RUNTIME = re.compile(
+    rb"""['"`][^'"`\r\n]*(?:/(?:meshcentral|console-engine|control\.ashx|lock/devices|api/device/(?:resolve|presence))|meshcentral\.service)(?=[/?#'"`])""",
+    re.I,
+)
 RECEIPTS = {"COMMIT.txt", "TREE.txt", "MANIFEST.sha256", "README.zh-CN.md"}
 
 
@@ -42,7 +49,15 @@ def check(file, expected=None):
                 raise ValueError("unexpected service launcher")
             if "-isolated-web." in name and any(re.fullmatch(r"\s*\[\s*Install\s*\]\s*", line) for line in lines):
                 raise ValueError("isolated Web service must not be install-enabled")
+        runtime = sorted(name for name in names if name.endswith((".js", ".cjs", ".mjs", ".service"))
+                         and not name.endswith((".test.js", ".test.cjs", ".test.mjs")))
+        for name in runtime:
+            if archive.getinfo(name).file_size > MAX_RUNTIME_BYTES:
+                raise ValueError(f"cannot scan oversized standalone runtime member: {name}")
+            if RETIRED_RUNTIME.search(archive.read(name)):
+                raise ValueError(f"known retired runtime marker in {name}")
     print("Standalone archive: two approved QFCore units; isolated Web not auto-enabled.")
+    print(f"Known retired runtime markers absent in {len(runtime)} standalone runtime members.")
 
 
 def main():
