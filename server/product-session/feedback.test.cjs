@@ -133,3 +133,35 @@ test('an inbox check in flight reports the already accepted relay without resend
   a.equal((await lookup).data.code,'DELIVERED');
   a.equal(sends,1);a.equal(checks,1);
 });
+
+test('accepted inbox lookups do not block another user from submitting feedback',async()=>{
+  const submissions = [1,2,3,4,5].map(serial=>({
+    ...fixed,id:fixed.id.slice(0,-1)+serial,
+  }));
+  const lookups = [];
+  let start, sends=0;
+  const busy=new Promise(resolve=>{start=resolve;});
+  const handler=createFeedback({
+    origin,
+    deliver:async()=>{sends++;return true;},
+    confirmInbox:id=>new Promise(resolve=>{
+      lookups.push({id,resolve});
+      if(lookups.length===3)start();
+    }),
+  });
+  for(const body of submissions.slice(0,4))a.equal((await request(handler,body)).status,202);
+  const waiting=submissions.slice(0,3).map(body=>request(handler,body));
+  await busy;
+  try {
+    const receipt=await request(handler,submissions[3]);
+    a.deepEqual(receipt.data,{ok:true,code:'RECEIVED',id:submissions[3].id});
+    a.equal(lookups.length,3,'receipt queries retain their own concurrency cap');
+    const newSubmission=await request(handler,submissions[4]);
+    a.deepEqual(newSubmission.data,{ok:true,code:'RECEIVED',id:submissions[4].id});
+    a.equal(sends,5,'accepted receipt queries must not resend');
+  } finally {
+    for(const {id,resolve} of lookups)resolve({id,inbox:true});
+    const checked=await Promise.all(waiting);
+    for(const result of checked)a.equal(result.data.code,'DELIVERED');
+  }
+});

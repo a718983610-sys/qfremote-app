@@ -94,8 +94,13 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       if(!content)return reply(res,400,'INVALID_FEEDBACK');
       const fingerprint=createHash('sha256').update(JSON.stringify(content)).digest('hex');
       const previous=receipts.get(content.id);
-      if(previous){if(previous.fingerprint!==fingerprint||previous.peer!==peer)return reply(res,409,'INVALID_RECEIPT');
-        return previous.pending?reply(res,409,'STILL_PROCESSING'):await reportReceipt(previous,res,content.id);}
+      if(previous){
+        if(previous.fingerprint!==fingerprint||previous.peer!==peer)return reply(res,409,'INVALID_RECEIPT');
+        if(previous.pending)return reply(res,409,'STILL_PROCESSING');
+        // Return the promise without awaiting it here: finally releases the
+        // intake slot now. reportReceipt enforces its own mailbox limit.
+        return reportReceipt(previous,res,content.id);
+      }
       if(receipts.size>=256)return reply(res,429,'TRY_LATER');
       const entry={fingerprint,peer,at:now,pending:true};receipts.set(content.id,entry);
       if(content.attachment) {
