@@ -37,6 +37,17 @@ class LegacyInventory(unittest.TestCase):
             self.assertEqual(doc['by_top_level'],{
                 'docs':{'lines':2,'files':1}, 'server':{'lines':1,'files':1},
             })
+            scoped=subprocess.run([sys.executable,SCRIPT,sha,'--scope','server'],
+                                  cwd=root,capture_output=True,text=True)
+            self.assertEqual(scoped.returncode,0,scoped.stderr)
+            scoped_doc=json.loads(scoped.stdout)
+            self.assertEqual(scoped_doc['scope'],'server')
+            self.assertEqual((scoped_doc['matched_lines'],scoped_doc['matched_files']),(1,1))
+            for scope in ('server/*', 'missing', 'docs/../server'):
+                refused=subprocess.run([sys.executable,SCRIPT,sha,'--scope',scope],
+                                       cwd=root,capture_output=True,text=True)
+                self.assertEqual(refused.returncode,1)
+                self.assertEqual(refused.stdout,'')
             self.assertFalse(doc['runtime_verified'])
             self.assertNotIn('meshcentral again',run.stdout)
 
