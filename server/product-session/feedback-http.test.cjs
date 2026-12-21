@@ -121,6 +121,8 @@ test('credential-backed launcher can confirm an exact inbox receipt without send
     req.on('error',reject);req.setTimeout(1500,()=>req.destroy(Error('loopback timeout')));req.end(bytes);
   });
   assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id}]);
+  assert.deepEqual([sent,checked],[1,0], 'first acknowledgement must not wait on the mailbox');
+  assert.deepEqual(await post(),[202,{ok:true,code:'RECEIVED',id}]);
   assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id}]);
   assert.deepEqual(await post(),[200,{ok:true,code:'DELIVERED',id}]);
   assert.deepEqual([sent,checked],[1,2]);

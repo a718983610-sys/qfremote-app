@@ -104,7 +104,7 @@ test('matched inbox confirmation is distinct from relay acceptance and retries d
       return checks===1?null:checks===2?{id:'different-fixture',inbox:true}:{id,inbox:true};
     },
   });
-  for(let i=0;i<2;i++){
+  for(let i=0;i<3;i++){
     const r=await request(handler);
     a.equal(r.status,202);a.deepEqual(r.data,{ok:true,code:'RECEIVED',id:fixed.id});
   }
@@ -122,12 +122,14 @@ test('an inbox check in flight reports the already accepted relay without resend
   const proof=new Promise(resolve=>{release=resolve;});
   const handler=createFeedback({origin,deliver:async()=>{sends++;return true;},
     confirmInbox:()=>{checks++;started();return proof;}});
-  const first=request(handler);
+  a.equal((await request(handler)).data.code,'RECEIVED');
+  a.equal(checks,0);
+  const lookup=request(handler);
   await checking;
   const pending=await request(handler);
   a.equal(pending.status,202);
   a.deepEqual(pending.data,{ok:true,code:'RECEIVED',id:fixed.id});
   release({id:fixed.id,inbox:true});
-  a.equal((await first).data.code,'DELIVERED');
+  a.equal((await lookup).data.code,'DELIVERED');
   a.equal(sends,1);a.equal(checks,1);
 });

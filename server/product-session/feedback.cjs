@@ -136,7 +136,9 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
           void settled.then(()=>{active--;});
           return reply(res,409,'STILL_PROCESSING');
         }
-        if(outcome==='received')return await reportReceipt(entry,res,content.id);
+        // A newly accepted submission should not wait for a mailbox query.
+        // Only a retry of the same receipt checks the inbox; it never resends.
+        if(outcome==='received')return reply(res,202,'RECEIVED',content.id);
         return reply(res,503,'NOT_DELIVERED');
       } finally {signal.removeEventListener('abort',onDeadline);}
     } finally {if(!releaseAfterRelay)active--;}
