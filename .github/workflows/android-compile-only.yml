@@ -1,7 +1,8 @@
 name: Android compile-only check (CI branch, NOT a release)
 # Compile verification for the native-login composition (hard-bone A2).
-# Placeholder dart-defines only: the APK produced here is NOT provisioned,
-# NOT signed, NOT distributable. No production variables, no deploy.
+# Dart-defines come from repo Variables when set (A5 production assembly
+# candidate, unsigned, NOT distributable until real-device acceptance);
+# placeholder fallback keeps compile-only behaviour when vars are absent.
 on:
   workflow_dispatch:
   push:
@@ -14,13 +15,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      # Placeholders: format-valid, point nowhere real.
-      QFR_NATIVE_GATEWAY: ci-compile-only-gateway
-      QFR_NATIVE_AUTHORITY: ci-compile-only-authority
-      QFR_NATIVE_DEPLOYMENT: ci-compile-only-deployment
-      QFR_NATIVE_WEB_ASSET_SHA256: '0000000000000000000000000000000000000000000000000000000000000000'
-      QFR_NATIVE_MARKER_SHA256: '0000000000000000000000000000000000000000000000000000000000000000'
-      QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI: 'MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+      # Repo Variables when provisioned; placeholder fallback otherwise.
+      QFR_NATIVE_GATEWAY: ${{ vars.QFR_NATIVE_GATEWAY || 'ci-compile-only-gateway' }}
+      QFR_NATIVE_AUTHORITY: ${{ vars.QFR_NATIVE_AUTHORITY || 'ci-compile-only-authority' }}
+      QFR_NATIVE_DEPLOYMENT: ${{ vars.QFR_NATIVE_DEPLOYMENT || 'ci-compile-only-deployment' }}
+      QFR_NATIVE_WEB_ASSET_SHA256: ${{ vars.QFR_NATIVE_WEB_ASSET_SHA256 || '0000000000000000000000000000000000000000000000000000000000000000' }}
+      QFR_NATIVE_MARKER_SHA256: ${{ vars.QFR_NATIVE_MARKER_SHA256 || '0000000000000000000000000000000000000000000000000000000000000000' }}
+      QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI: ${{ vars.QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI || 'MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
