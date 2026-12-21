@@ -1,5 +1,6 @@
 """Exercise exact standalone package provenance using disposable local repos."""
 from pathlib import Path
+from hashlib import sha256
 import os
 import shutil
 import subprocess
@@ -62,6 +63,31 @@ class StandaloneCommitted(unittest.TestCase):
         with ZipFile(out / ARCHIVE) as archive:
             self.assertEqual(archive.read(TARGET), original)
             self.assertEqual(archive.read("COMMIT.txt").decode().strip(), rev)
+
+    def test_publish_pair_does_not_replace_an_existing_half(self):
+        rev = self.git("rev-parse", "HEAD")
+        for prior_name in (ARCHIVE, "ARCHIVE.sha256"):
+            with self.subTest(prior=prior_name):
+                label = "existing-" + prior_name
+                out = self.home / label
+                out.mkdir()
+                prior = b"previous retained handoff"
+                (out / prior_name).write_bytes(prior)
+                _, run = self.build(rev, label=label)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual({f.name for f in out.iterdir()}, {prior_name})
+                self.assertEqual((out / prior_name).read_bytes(), prior)
+
+    def test_publish_pair_matches_and_preserves_unrelated_files(self):
+        out = self.home / "candidate"
+        out.mkdir()
+        (out / "web-build.log").write_text("keep earlier build evidence")
+        _, run = self.build(self.git("rev-parse", "HEAD"))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual({f.name for f in out.iterdir()}, {ARCHIVE, "ARCHIVE.sha256", "web-build.log"})
+        digest = sha256((out / ARCHIVE).read_bytes()).hexdigest()
+        self.assertEqual((out / "ARCHIVE.sha256").read_text(), f"{digest}  {ARCHIVE}\n")
+        self.assertEqual((out / "web-build.log").read_text(), "keep earlier build evidence")
 
     def test_duplicate_members_are_rejected_without_an_output_directory(self):
         with (self.repo / MEMBERS).open("a") as dest:

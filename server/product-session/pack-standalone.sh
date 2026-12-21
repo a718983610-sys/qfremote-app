@@ -14,8 +14,14 @@ if [[ $# == 3 && $3 != "$commit" ]]; then
   exit 2
 fi
 tree=$(git -C "$repo" rev-parse --verify "${commit}^{tree}")
+zipname=QFRemote-Server-3.0.0-independent.zip
+if [[ -e "$out/$zipname" || -L "$out/$zipname" || -e "$out/ARCHIVE.sha256" || -L "$out/ARCHIVE.sha256" ]]; then
+  echo 'Standalone candidate output already exists; left unchanged' >&2
+  exit 2
+fi
 temp=$(mktemp -d)
-trap 'rm -rf -- "$temp"' EXIT
+publish=
+trap 'if [[ -n $publish ]]; then rm -rf -- "$publish"; fi; rm -rf -- "$temp"' EXIT
 stage="$temp/stage"
 mkdir -p "$stage/server/product-session"
 # Read from the exact committed tree; no ignored files, in-progress edits or machine settings.
@@ -40,7 +46,6 @@ done
 printf '%s\n' "$commit" > "$stage/COMMIT.txt"
 printf '%s\n' "$tree" > "$stage/TREE.txt"
 cp "$stage/server/product-session/STANDALONE.zh-Hans.md" "$stage/README.zh-CN.md"
-zipname=QFRemote-Server-3.0.0-independent.zip
 (
   cd "$stage"
   find . -type f ! -name MANIFEST.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$temp/MANIFEST.sha256"
@@ -62,5 +67,14 @@ unzip -q "$temp/$zipname" -d "$temp/unpacked"
   env -i PATH="$PATH" HOME="$temp/home" node --test server/product-session/standalone.test.cjs server/product-session/signed-web-package.test.cjs server/product-session/feedback-http.test.cjs
 )
 mkdir -p -- "$out"
-mv -- "$temp/$zipname" "$out/$zipname"
-(cd "$out"; sha256sum "$zipname" > ARCHIVE.sha256)
+# Prepare both sorted bytes and the receipt before exposing either file.
+publish=$(mktemp -d "$out/.qfr-server-XXXXXXXX")
+cp -- "$temp/$zipname" "$publish/$zipname"
+(cd "$publish"; sha256sum "$zipname" > ARCHIVE.sha256)
+ln -T -- "$publish/$zipname" "$out/$zipname"
+if ! ln -T -- "$publish/ARCHIVE.sha256" "$out/ARCHIVE.sha256"; then
+  # Roll back only this invocation's archive, never a pre-existing artifact.
+  if [[ "$out/$zipname" -ef "$publish/$zipname" ]]; then rm -- "$out/$zipname"; fi
+  echo 'Standalone checksum receipt was not published' >&2
+  exit 2
+fi
