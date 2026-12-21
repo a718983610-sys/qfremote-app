@@ -41,6 +41,17 @@ test('retired directory no longer contains a switch or a compatibility fetch bra
   assert.equal(clean.lockDevices.length, 0);
 });
 
+test('the retired browser control probe is absent but current account and directory checks remain', () => {
+  const ctx = loadApp();
+  for (const name of ['fetchControlNodes','controlNodeGroups','applyControlNodes',
+    'startSlowProbe','probeControlSessionOnce','checkSessionIdentity','refreshDevRowIds']) {
+    assert.equal(ctx.run('typeof '+name), 'undefined', name);
+  }
+  for (const name of ['qfPostProduct','checkSessionInner','checkPresence','invalidateNodeMap']) {
+    assert.equal(ctx.run('typeof '+name), 'function', name);
+  }
+});
+
 test('new account checks do not reuse an old account single flight', async () => {
   const ctx = loadApp();
   const old = deferred(), current = deferred();

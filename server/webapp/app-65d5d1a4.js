@@ -1,7 +1,6 @@
 /* app.js — W-05 机械拆分后：应用壳（2026-11-15，全进 3.0）
  * 视图（Views.*）、会话融合（iframe 外壳＋阶段机）、聊天/论坛/订单等业务页与启动 boot。
- * 本文件保留 windows/test 钉住的函数原样（doLogin/doLogout/checkSessionInner、节点图/
- * 防御(a)函数簇、NODE_MAP_TTL_MS/CONTROL_PROBE_MS），改动须同步更新该线快照。
+ * 历史兼容视图与 QFCore 只读目录分离；历史测试快照不代表当前传输。
  * 加载顺序第 4 位（最后）。 */
 'use strict';
 
@@ -1124,31 +1123,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 }
 
 
-/* ---------------- 设备节点标识（node id）----------------
-   /home/api/stats 的设备只有名称/系统/分组/在线，不带节点 id（服务端口径）。
-   节点 id 的真实来源有二：①/lock/devices（机主设备，id 即节点 id）；
-   ②控制台引擎同源控制通道（/control.ashx，浏览器凭会话自动鉴权，与原生
-   控制台同一通道）的 nodes 应答。两者都取不到的设备不冒充、不许发送。 */
-/* ---------------- 设备节点标识（node id）----------------
-   修 C3/C6（原 fetchNodeMap 串行：lockApi 6224ms + fetchControlNodes 618ms，且无单飞）：
-   ① 快源＝/lock/devices（服务端已做缓存/单飞，命中 <1s），先返回、先可用；
-   ② 慢源＝控制通道全量 nodes（补好友共享设备的 id），后台回填同一份缓存，不阻塞导航与面板首屏；
-   ③ 全流程 single-flight；页内缓存 60s 有效（原随页生死且永不刷新）。
-   X-05：设备页首屏传 {deferSlow:true} 时慢源不在首屏建控制 WS（浏览器直连
-   /control.ashx 另开一条 WS 是深查验收「≤1 条新 WS」超标的根源），改为记
-   nodeMapSlowDeferred，延迟到下一次非首屏取数（设备详情/锁面板等真正需要
-   节点 id 时）再建；首屏缺失的共享设备 id 由 openSession 的服务端 resolve
-   端点兜底（5 秒缓存＋单飞，不另开浏览器 WS）。 */
+/* Compatibility presentation map. QFCore does not use this retired node lookup. */
 let nodeMapCache = null;
-let nodeMapGen = 0; // 高-1：节点映射代次——invalidate 时自增，在飞请求回来先比代次，旧代次一律不得回填缓存
-let nodeMapSlowInflight = null;
-const NODE_MAP_TTL_MS = 60000;
-const CONTROL_PROBE_MS = 1500;      // 控制通道探测上限（原 6000，与慢源定位一致）
-/* NAV_LOOKUP_BUDGET_MS（900ms 点按竞态预算）已随 2.4.0 会话直达删除：解析改走
-   数据携带→缓存→服务端 resolve 端点的确定序，不再有超时回落老列表这条路。 */
 
 function ensureNodeMap() {
-  if (!nodeMapCache) nodeMapCache = { at: 0, byName: new Map(), byId: new Map(), lockDevices: [], lockStatus: 'ok', lockError: '', ambig: new Set(), lockIds: new Set(), ctrlIds: new Set() };
+  if (!nodeMapCache) nodeMapCache = { at: 0, byName: new Map(), byId: new Map(), lockDevices: [], lockStatus: 'ok', lockError: '', ambig: new Set(), lockIds: new Set() };
   return nodeMapCache;
 }
 function applyLockDevices(devices) {
@@ -1175,63 +1154,13 @@ function applyLockDevices(devices) {
   nm.at = Date.now();
   return nm;
 }
-function applyControlNodes(grouped) {
-  const nm = ensureNodeMap();
-  // 第三批#20：清旧 control 来源（不在 lock 列表里的）条目
-  (nm.ctrlIds||new Set()).forEach(id=>{ if(!(nm.lockDevices||[]).some(d=>d.id===id)){ nm.byId.delete(id); nm.byId.delete(bareNodeId(id)); for(const [n,v] of nm.byName) if(v===id) nm.byName.delete(n);} });
-  nm.ctrlIds = new Set(); const cCount=new Map();
-  Object.values(grouped || {}).forEach(arr => {
-    (Array.isArray(arr) ? arr : []).forEach(n => {
-      if (!n || !n._id) return;
-      const id = String(n._id);
-      const nmName = String(n.name || n.rname || '');
-      nm.ctrlIds.add(id); if (nmName) { cCount.set(nmName,(cCount.get(nmName)||0)+1); if(cCount.get(nmName)>1 && !(nm.lockDevices||[]).some(d=>d.name===nmName)){ nm.ambig.add(nmName); nm.byName.delete(nmName);} else if(!nm.byName.has(nmName) && !nm.ambig.has(nmName)) nm.byName.set(nmName, id); }
-      if (!nm.byId.has(id)) nm.byId.set(id, nmName);
-      if (!nm.byId.has(bareNodeId(id))) nm.byId.set(bareNodeId(id), nmName);
-    });
-  });
-  // [gate2-delta N6] slow fill renews the TTL only when the lock leg is healthy; on failure backdate so retry happens in ~5s
-  nm.at = (nm.lockStatus === 'ok') ? Date.now() : (Date.now() - (NODE_MAP_TTL_MS - 5000));
-  return nm;
-}
-/* An explicit empty grouped list is evidence; an error envelope or a
-   malformed group is not. Replacing only part of the map can erase shared
-   device identities as surely as accepting a fabricated empty list. */
-function controlNodeGroups(reply) {
-  if (reply.ok === false || reply.error || (reply.action !== undefined && reply.action !== 'nodes')) return null;
-  const groups = reply.nodes;
-  if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return null;
-  if (!Object.values(groups).every(group => Array.isArray(group) && group.every(node =>
-      node && typeof node === 'object' && !Array.isArray(node) &&
-      typeof node._id === 'string' && node._id.trim() === node._id && node._id.length > 0))) return null;
-  return groups;
-}
-function fetchControlNodes() { return Promise.resolve(null); }
-
-/* X-05：慢源探测单入口——开一条浏览器直连 /control.ashx 的 WS 取全量 nodes。
-   只在真正需要节点 id 时调用（见 fetchNodeMap 的 deferSlow），设备页首屏不调。 */
-function startSlowProbe() {
-  if (nodeMapSlowInflight) return;
-  const gen0 = nodeMapGen; // 高-1：慢源回填前比代次，换账号后旧探测结果不写缓存、不刷设备行
-  nodeMapSlowInflight = fetchControlNodes(CONTROL_PROBE_MS)
-    .then((grouped) => {
-      if (gen0 === nodeMapGen && grouped) { applyControlNodes(grouped); refreshDevRowIds(document); }
-      else if (gen0 === nodeMapGen) {
-        const nm = ensureNodeMap();
-        nm.at = Math.min(nm.at || 0, Date.now() - (NODE_MAP_TTL_MS - 5000));
-      }
-      return gen0 === nodeMapGen ? grouped : null;
-    })
-    .catch(() => null)
-    .then((grouped) => { if (gen0 === nodeMapGen) nodeMapSlowInflight = null; return grouped; });
-}
 // Compatibility views that still ask for the retired directory receive a
 // fresh unavailable result. The QFCore device page uses its own scoped port.
 async function fetchNodeMap() {
   return { at: 0, byName: new Map(), byId: new Map(), lockDevices: [], lockStatus: 'unavailable' };
 }
 
-function invalidateNodeMap() { nodeMapCache = null; nodeMapGen++; nodeMapSlowInflight = null; }
+function invalidateNodeMap() { nodeMapCache = null; }
 
 // Presentation only. Do not load an account theme while a cached identity is
 // unconfirmed or the account is on a restricted or signed-out surface.
@@ -2645,7 +2574,7 @@ Views.home = async function (view, param, seq) {
 };
 function devRowHtml(d, owned) {
   /* 2.4.0 数据携带解析：渲染时能查到节点 id 就直接盖进按钮（data-nodeid），
-     点按零等待；查不到的由 refreshDevRowIds 在节点图落地后补盖，再兜底 resolve 端点。
+     仅使用本行已有的设备编号；QFCore 目录另走自己的授权查询。
      X-07：共享设备在线态未知时（onlineUnknown）不再写死「离线」——显示
      「状态未知」，且不给远程按钮（未确认在线前不让点进会话）。 */
   const nid = d.nodeid ? bareNodeId(d.nodeid) : nodeIdFor(d.name);
@@ -2710,15 +2639,6 @@ function nodeIdFor(name) {
   if (!name || !nodeMapCache || !nodeMapCache.byName) return '';
   if (nodeMapCache.ambig && nodeMapCache.ambig.has(name)) return ''; // 第三批#19 同名不猜，走 resolve 候选
   return bareNodeId(nodeMapCache.byName.get(name) || '');
-}
-/* 节点图落地后把 id 盖进已渲染的设备行按钮（数据携带解析的第一级来源） */
-function refreshDevRowIds(root) {
-  if (!nodeMapCache) return;
-  (root || document).querySelectorAll('[data-remote],[data-terminal],[data-files]').forEach(el => {
-    const nm = el.getAttribute('data-remote') || el.getAttribute('data-terminal') || el.getAttribute('data-files');
-    const id = nodeIdFor(nm);
-    if (id) el.setAttribute('data-nodeid', id);
-  });
 }
 async function resolveDeviceId(name) {
   // W-03：解析独立超时 8 秒、不重试（服务端冷查标称 ≤3 秒）；Views.session
@@ -2948,46 +2868,6 @@ function fmtAgeMs(ms) {
   const m = Math.round(s / 60);
   if (m < 60) return m + ' 分钟前';
   return Math.round(m / 60) + ' 小时前';
-}
-/* ---------- 防御 (a) 挂载前控制面会话绑定校验（r13 复测阻塞项，DS 定夺发版前必须实现） ----------
-   buildSessionFrame 挂 iframe 之前，以控制 WS（/control.ashx，与原生控制台
-   同一通道、浏览器凭会话自动鉴权）核对当前会话的可见节点是否包含目标设备。
-   W-01 presence 预检只验设备在线、不验会话归属：会话有效但目标不在其可见
-   集内时（共享撤销/切号/解析残留），预热框可能仍是旧会话暖页，必须强制走
-   W-04 失配重建分支重新导航，不得原样复用。探针失败/超时（unknown）时也不续用暖页，但仍允许正常新建并由挂后校验兜底。
-   预算 CONTROL_PROBE_MS（1500ms，与慢源探测一致）；至多开一条 WS，且在途
-   慢探测存在时复用它、不另开（X-05：首屏 WS 数约束）。 */
-function controlNodesContain(grouped, nodeid) {
-  const want = bareNodeId(nodeid || '');
-  if (!want) return false;
-  let found = false;
-  Object.values(grouped || {}).forEach((arr) => {
-    (Array.isArray(arr) ? arr : []).forEach((n) => {
-      if (!n || !n._id) return;
-      if (bareNodeId(n._id) === want) found = true;
-    });
-  });
-  return found;
-}
-async function probeControlSessionOnce(nodeid, timeoutMs) {
-  const gen = nodeMapGen;
-  const nodes = await fetchControlNodes(timeoutMs, 'qf-sess-identity');
-  if (gen !== nodeMapGen || !nodes) return { status: 'unknown' };
-  applyControlNodes(nodes);
-  return { status: controlNodesContain(nodes, nodeid) ? 'match' : 'mismatch' };
-}
-async function checkSessionIdentity(nodeid) {
-  const id = bareNodeId(nodeid || '');
-  if (!id) return { status: 'mismatch' };
-  const nm = ensureNodeMap();
-  if (nm.at && (Date.now() - nm.at) < NODE_MAP_TTL_MS && nm.byId.has(id)) return { status: 'match' };
-  if (nodeMapSlowInflight) {
-    const gen = nodeMapGen;
-    const nodes = await nodeMapSlowInflight;
-    if (gen !== nodeMapGen || !nodes) return { status: 'unknown' };
-    return { status: controlNodesContain(nodes, id) ? 'match' : 'mismatch' };
-  }
-  return probeControlSessionOnce(id, CONTROL_PROBE_MS);
 }
 async function checkPresence(nodeid) {
   const id = bareNodeId(nodeid || '');

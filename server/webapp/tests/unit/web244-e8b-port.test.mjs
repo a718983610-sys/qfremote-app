@@ -17,11 +17,10 @@ test('e8bd844 onceFlight in qf-ui, used by points/apikeys/transfer', () => {
   assert.match(ui, /async function onceFlight\(key, fn\)/);
   for (const k of ['points-redeem:', 'api-revoke:', 'api-revoke-all', 'transfer-claim', 'transfer-gift']) assert.ok(app.includes(k), k);
 });
-test('e8bd844 node map ambig + stale cleanup + probe null', () => {
+test('compatibility node display keeps ambiguity guard, but retired probes cannot run', () => {
   assert.match(app, /ambig: new Set\(\)/);
   assert.match(app, /nodeMapCache\.ambig\.has\(name\)/);
-  assert.match(app, /if \(!groups \|\| typeof groups !== 'object' \|\| Array\.isArray\(groups\)\) return null/);
-  assert.match(app, /gen0 === nodeMapGen && grouped/);
+  assert.doesNotMatch(app, /function (startSlowProbe|controlNodeGroups|checkSessionIdentity)\(/);
 });
 test('e8bd844 chunked readFileBase64 + checkSession queue in runtime', () => {
   assert.match(runtime, /CHUNK = 3 \* 1024 \* 1024/);

@@ -23,17 +23,22 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
     const p=await browser.newPage({viewport:{width,height:820}});
     p.setDefaultTimeout(4500);
     let recovery=false;
-    const authority=[], writes=[], sessionRequests=[],faults=[];
+    const authority=[], writes=[], sessionRequests=[],faults=[],legacyTraffic=[];
     p.on('pageerror',e=>faults.push(e.message));
     await p.addInitScript(()=>{
       if(!localStorage.getItem('qf-console-cache'))localStorage.setItem('qf-console-cache',JSON.stringify({
         user:'fixture',displayName:'fixture',at:Date.now()
       }));
     });
+    const retired=/(?:control\.ashx|console-engine|meshcentral|\/lock\/devices|\/api\/device\/resolve)/i;
+    p.on('websocket', socket=>{
+      if(retired.test(new URL(socket.url()).pathname))legacyTraffic.push(socket.url());
+    });
     await p.routeWebSocket('**/*',ws=>ws.close());
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin!==origin)return route.abort();
+      if(retired.test(u.pathname)){legacyTraffic.push(u.pathname);return route.abort();}
       if(u.pathname==='/license/api/me'){
         if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
         const status=!recovery||result==='unavailable'?503:result==='expired'?401:200;
@@ -111,6 +116,7 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
       }
       assert.equal(new URL(p.url()).search,'?keep=1');
       assert.deepEqual(sessionRequests,[]);
+      assert.deepEqual(legacyTraffic,[]);
       assert.deepEqual(writes,[]);
       assert.deepEqual(faults,[]);
     } finally {await p.close();}
