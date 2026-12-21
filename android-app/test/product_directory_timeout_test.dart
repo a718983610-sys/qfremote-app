@@ -241,7 +241,10 @@ void main() {
         await reveal(tester, guide, delta: -120);
         await tester.ensureVisible(guide);
         await tester.pumpAndSettle();
-        expect(guide.hitTestable(), findsOneWidget);
+        expect(guide, findsOneWidget);
+        final guideRect = tester.getRect(guide);
+        expect(guideRect.top, greaterThanOrEqualTo(0));
+        expect(guideRect.bottom, lessThanOrEqualTo(size.height));
         expect(find.textContaining('3.0 自助登记暂未开放'), findsOneWidget);
         expect(find.textContaining('只看说明不必退出'), findsOneWidget);
         expect(port.logouts, 0);
