@@ -1753,6 +1753,7 @@ function showAuth(kind, extra) {
     root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
       <h1>暂时无法登录</h1>
       <p class="psub" role="status">${QF_INDEPENDENT_SIGNIN_UNWIRED ? '此独立候选未接入登录服务，不会收集账号或密码。可查看帮助，或重新检查是否已有会话。' : extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
+      ${QF_INDEPENDENT_SIGNIN_UNWIRED ? '<p class="hint" id="auth-independent-boundary">此预览不接收账号或密码，不能在这里登录或注册。重新检查仅核对已有会话，不会打开控制台。</p>' : ''}
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
       ${QF_INDEPENDENT_SIGNIN_UNWIRED ? '<button type="button" class="btn block ghost task-action--outline" id="qf-stop-sign-in-check" aria-keyshortcuts="Escape" hidden>停止等待登录核验</button>' : ''}
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>

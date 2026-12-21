@@ -121,6 +121,10 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
     assert.equal(await message.filter({hasText:'没有可核验的现有会话'}).count(),1);
    } else await message.filter({hasText:status===200?'已核验现有会话':status===401?'没有可核验的现有会话':'暂时无法核验现有会话'}).waitFor({timeout:2500});
    assert.deepEqual(statusChecks,status<=0?['{}','{}']:['{}'],'a click may only query the existing QFCore session');
+   const boundary=page.locator('#auth-independent-boundary');
+   assert.equal(await boundary.count(),1);
+   assert.match(await boundary.innerText(),/不接收账号或密码.*不能在这里登录或注册.*不会打开控制台/);
+   assert.equal(await boundary.getAttribute('role'),null,'persistent explanation is not a second live region');
    assert.equal(await check.evaluate(el=>document.activeElement===el),true);
    assert.ok(await page.locator('#shellRoot').isHidden());
    assert.equal(await page.getByText('fixture-prior-user',{exact:true}).count(),0);
