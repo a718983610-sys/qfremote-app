@@ -48,14 +48,27 @@ test('RC02/RC04 sentinel restart leaves one poller, single handle', async () => 
   assert.equal(ctx.run('Sess.sentinelTimer'), null);
 });
 
-test('RC03/RC05 sessDelay drops stale attempt, retry single-flight guard present', async () => {
+test('RC03/RC05 sessDelay drops stale attempt and terminal failures stop polling', async () => {
   const ctx = loadApp();
   ctx.run(`Sess.active=true; Sess.gen=1; Sess.attemptGen=1; Sess.timers=[]; window.__ran=0;
     sessDelay(()=>{window.__ran++;}, 1); Sess.attemptGen++;`);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(ctx.run('window.__ran'), 0);
-  assert.match(app, /if \(Sess\.retryBusy\) return; \/\/ RC03/);
   assert.match(app, /sessAttempt\('failed'\); stopSentinel\(\)/);
+});
+
+test('retired mask retry shows only the retired-session notice on its current view', () => {
+  const ctx = loadApp();
+  ctx.run(`window.__maskNotices=[];
+    Views.session = view => window.__maskNotices.push(view.id);
+    S.route={name:'devices'};
+    retryFromMask({id:'unrelated',isConnected:true});
+    S.route={name:'session'};
+    retryFromMask({id:'detached',isConnected:false});
+    retryFromMask({id:'visible-session',isConnected:true});
+  `);
+  assert.deepEqual([...ctx.__maskNotices], ['visible-session']);
+  assert.doesNotMatch(app, /function (resolveDeviceId|checkPresence|driveConnect)\(/);
 });
 
 test('RC07/RC08 morph confirm unique + cancel restore wiring', () => {
@@ -87,7 +100,10 @@ test('WR02/WR03/WR05/WR06/WR07/WR08/WR09 markers', () => {
   assert.doesNotMatch(index, /fetch\('\/health'/);
   assert.match(app, /forumBoard = 'announcements'/);
   assert.match(app, /data-devheadstate/);
-  assert.match(app, /id="devRefresh"/);
+  // The visible directory is now rendered by QFCore, not the old device panel.
+  assert.match(app, /refresh\.id = 'qfProductRefresh';/);
+  assert.match(app, /start\('directory', null, refresh\)/);
+  assert.doesNotMatch(app, /id="devRefresh"/);
   assert.match(app, /状态未知，请刷新后重试/);
   assert.match(app, /WR08 旧选择失效/);
   assert.match(app, /暂无可用板块/);
