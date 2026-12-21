@@ -543,7 +543,11 @@
     try {
       let packet=await (slot?api.view(slot):api.resume()), first=true;
       while (ticket===epoch) {
-        if (packet.state==='ended') return returnToDirectory(()=>{reset();describeViewReturn('本次查看已结束','需要继续时，请刷新设备。');});
+        if (packet.state==='ended') return returnToDirectory(()=>{
+          reset();
+          describeViewReturn(showedFrame?'本次查看已结束':'查看在首帧前已结束',
+            (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新设备」后手动重新选择。');
+        });
         if (packet.state==='renewing') {
           const focused=document.activeElement;
           const removedFocus=focused!==stop&&viewOwnsFocus(focused);
