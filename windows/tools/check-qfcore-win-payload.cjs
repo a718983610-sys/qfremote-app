@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
+const {verifyRuntimeTransport}=require('./stage-qfcore-only.cjs');
 const engineFiles=Object.freeze([
   'build/icon.png','main.js','package.json','product-desktop.css','product-desktop.html','product-desktop.js',
   'product-native-client.cjs','product-preload.js','product-readonly.cjs','product-touch5.cjs','product-window.cjs','shared.css'
@@ -21,6 +22,7 @@ function verify(stage,payload,asar){
   if(files.sort().join('\n')!==engineFiles.join('\n'))throw Error('ASAR file set differs from the QFCore-only allowlist');
   for (const name of files) {
     const expected=fs.readFileSync(path.join(stage,name)), actual=asar.extractFile(archive,name);
+    verifyRuntimeTransport(name,actual);
     if(name==='package.json'){
       const a=JSON.parse(actual), b=JSON.parse(expected);
       if(['name','version','main','productName'].some(k=>a[k]!==b[k]) ||

@@ -32,3 +32,9 @@ test('changed main or metadata version, even with the same file names, fails',t=
  f.inspector.extractFile=(a,n)=>n==='package.json'?Buffer.from(JSON.stringify({...JSON.parse(base(a,n)),version:'2.4.4'})):base(a,n);
  assert.throws(()=>verify(f.stage,f.payload,f.inspector),/package.json/);
 });
+
+test('known runtime filename and matching bytes still cannot ship a retired dependency',t=>{
+ const f=fixture(t);
+ fs.appendFileSync(path.join(f.stage,'product-window.cjs'), "\nrequire('meshcentral');\n");
+ assert.throws(()=>verify(f.stage,f.payload,f.inspector),/retired transport.*product-window\.cjs/i);
+});

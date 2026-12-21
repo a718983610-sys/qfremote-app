@@ -51,4 +51,12 @@ test('candidate staging refuses a changed renderer before emitting any files',t=
  a.notEqual(refusal.status,0);
  a.match(refusal.stderr,/differs from committed Windows input/);
  a.equal(fs.existsSync(target),false);
+ fs.appendFileSync(path.join(root,'product-desktop.html'),'\n<iframe src="/console-engine"></iframe>\n');
+ git('add','windows/product-desktop.js','windows/product-desktop.html');
+ git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','old renderer fixture');
+ const oldOutput=path.join(temp,'legacy');
+ const legacy=spawnSync(process.execPath,[stage,oldOutput],{encoding:'utf8'});
+ a.notEqual(legacy.status,0,'a committed old route in a known file must still be refused');
+ a.match(legacy.stderr,/retired transport.*product-desktop\.html/i);
+ a.equal(fs.existsSync(oldOutput),false);
 });

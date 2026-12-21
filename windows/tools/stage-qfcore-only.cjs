@@ -10,6 +10,15 @@ const runtime=Object.freeze([
   'product-window.cjs','product-native-client.cjs','product-readonly.cjs','product-touch5.cjs',
   'product-desktop.html','product-desktop.js','product-desktop.css','product-preload.js','shared.css','build/icon.png',
 ]);
+// This static check covers known literals only; the allowlist is still required.
+function verifyRuntimeTransport(file, bytes) {
+  if (!/\.(?:cjs|js|html|css)$/i.test(file)) return;
+  const source=bytes.toString('utf8');
+  const oldRoute=/\/(?:console-engine|meshcentral|control\.ashx)(?=$|[/?#'"\x60\s])/i;
+  const oldImport=/\b(?:require\s*\(\s*|import\s*(?:\(\s*)?|from\s+)['"]meshcentral(?:\/[^'"\r\n]*)?['"]/i;
+  if(oldRoute.test(source)||oldImport.test(source))throw Error('retired transport in '+file);
+}
+
 function committedWindowsInputs(worktree, expectedRevision) {
   const git=(...args)=>execFileSync('git',['--literal-pathspecs','-C',worktree,...args],{maxBuffer:32*1024*1024});
   const head=git('rev-parse','--verify','HEAD^{commit}').toString().trim();
@@ -37,6 +46,7 @@ function stage(outArg, revision) {
   const pkg=JSON.parse(read('package.json'));
   if(!/^[0-9]+(?:\.[0-9]+){2}$/.test(pkg.version))throw new Error('invalid product version');
   const bytes=runtime.map(file=>[file,read(file)]);
+  for(const [file,data] of bytes)verifyRuntimeTransport(file,data);
   // Exclusive destination creation preserves the previous stage and any rollback material.
   fs.mkdirSync(out,{mode:0o755});
   fs.mkdirSync(path.join(out,'build'),{mode:0o755});
@@ -57,4 +67,4 @@ if (require.main===module) {
     process.exitCode=1;
   }
 }
-module.exports={committedWindowsInputs};
+module.exports={committedWindowsInputs,verifyRuntimeTransport};
