@@ -434,13 +434,13 @@
     el.append(device,state,button);
     return el;
   }
-  const firstDirectoryTimeout = Symbol('first directory timeout');
-  async function firstDirectory() {
+  const directoryBridgeTimeout = Symbol('directory bridge timeout');
+  async function awaitDirectory(read) {
     let timer;
     try {
       return await Promise.race([
-        api.list(),
-        new Promise(resolve=>{timer=setTimeout(()=>resolve(firstDirectoryTimeout),12000);}),
+        read(),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(directoryBridgeTimeout),12000);}),
       ]);
     } finally { if (timer!==undefined) clearTimeout(timer); }
   }
@@ -482,14 +482,21 @@
       waitingStatusOwnsFocus=document.activeElement === status;
     }
     try {
-      const p=await (more?api.next():firstDirectory());
+      const p=await awaitDirectory(()=>more?api.next():api.list());
       if (epoch!==ticket) return;
       list.removeAttribute('aria-busy');
-      if (!more && p===firstDirectoryTimeout) {
+      if (p===directoryBridgeTimeout) {
         // Only abandon the renderer's wait. Do not auto-retry, claim remote
         // cancellation, or paint an old response after a manual retry.
-        blocked();
-        say('首次核对设备超时','没有取得新的设备目录，不代表设备已删除或解绑。可手动重试核对；不会自动连接。');
+        if (more) {
+          // The native cursor can already have moved. Do not simply request
+          // "next" again or make stale row actions available.
+          blocked('next');
+          say('等待下一页超时','未能确认目录进度。可点“刷新设备”从第一页重新核对；不会自动连接。');
+        } else {
+          blocked();
+          say('首次核对设备超时','没有取得新的设备目录，不代表设备已删除或解绑。可手动重试核对；不会自动连接。');
+        }
         focusResult(refresh);
         return;
       }

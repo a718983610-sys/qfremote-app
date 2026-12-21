@@ -11,9 +11,10 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('pagination distinguishes retained rows from an unconfirmed directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed','focus-moved','offline-pending']) await t.test(mode,async()=>{
+  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed','focus-moved','offline-pending','no-bridge-reply']) await t.test(mode,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='empty-page'?320:420,height:620}});
     page.setDefaultTimeout(2300);
+    if(mode==='no-bridge-reply')await page.clock.install();
     const errors=[],external=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(mode=>{
@@ -32,6 +33,7 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         next:async()=>{
           calls.next++;
           if(calls.next===1)await new Promise(resolve=>{window.finishPage=resolve;});
+          if(mode==='no-bridge-reply')return {state:'directory',more:false,devices:[c]};
           return calls.next===1?{state:mode==='not-confirmed'?'unavailable':'directory-timeout'}:{state:'directory',more:false,devices:[c]};
         },
         view:async()=>{calls.view++;return {state:'unavailable'};},
@@ -77,6 +79,23 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,next:1,view:0,stop:1});
         assert.deepEqual(errors,[]);
         assert.deepEqual(external,[]);
+        return;
+      }
+      if(mode==='no-bridge-reply'){
+        await page.clock.fastForward(12500);
+        await status.getByText('等待下一页超时',{exact:true}).waitFor();
+        assert.match(await detail.innerText(),/未能确认目录进度.*从第一页/);
+        const refresh=page.locator('#refresh');
+        assert.ok(await refresh.evaluate(el=>el===document.activeElement));
+        assert.equal(await next.isHidden(),true);
+        assert.equal(await page.locator('#devices li').count(),0);
+        await page.keyboard.press('Enter');
+        await page.getByText('演示甲',{exact:true}).waitFor();
+        await page.evaluate(async()=>{window.finishPage();await Promise.resolve();});
+        assert.equal(await page.getByText('下一页演示',{exact:true}).count(),0);
+        assert.equal(await page.locator('canvas').isVisible(),false);
+        assert.deepEqual(await page.evaluate(()=>window.calls),{list:2,next:1,view:0,stop:0});
+        assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
         return;
       }
       await page.evaluate(()=>window.finishPage());
