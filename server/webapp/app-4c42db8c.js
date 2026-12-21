@@ -389,6 +389,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const pageCount = node('p', 'text-sub');
   pageCount.id = 'qfDirectoryPageCount';
   pageCount.hidden = true;
+  const guideDownloadStatus = node('p', 'psub');
+  guideDownloadStatus.id = 'qfProductGuideDownloadStatus';
+  guideDownloadStatus.setAttribute('role', 'status');
+  guideDownloadStatus.setAttribute('aria-atomic', 'true');
 
   const actions = node('div', 'flex-row mt-10');
   const refreshLabel = words('刷新目录', 'Refresh directory');
@@ -482,7 +486,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (!show) outageAddress.open = false;
   }
   showOutageHelp(false);
-  actions.append(refresh, next, recheckLogin, outageHelp);
+  actions.append(refresh, next, recheckLogin, outageHelp, guideDownloadStatus);
   const waitNote=node('p','psub',words('画面尚未显示，可随时取消。','No screen is showing yet. You can cancel at any time.'));
   waitNote.id='qfProductWaitNote';
   waitNote.hidden=true;
@@ -556,6 +560,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     list.replaceChildren();
     pageCount.hidden = true;
     pageCount.textContent = '';
+    guideDownloadStatus.textContent = '';
     list.removeAttribute('role');
     list.removeAttribute('aria-label');
     refresh.textContent = refreshLabel;
@@ -901,7 +906,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       guide.setAttribute('aria-label',guideLabel+words('：', ': ')+d.name+' · '+d.id);
       guide.addEventListener('click',()=>{
         if (!expired && alive() && devices.get(d.id) === d && guide.isConnected && !guide.disabled) {
-          downloadApiManual(d.id);
+          guideDownloadStatus.textContent = downloadApiManual(d.id)
+            ? words('已发起下载。请在浏览器下载记录中查看设备目录核对说明。', "Download requested. Check your browser’s downloads for the device directory guide.")
+            : words('暂未能发起下载。请检查浏览器的下载设置后重试。', 'Could not request the download. Check your browser download settings and try again.');
         }
       });
       ops.append(check, guide);
@@ -8398,18 +8405,28 @@ Views.points = async function (view) {
    说明书供用户自己看或丢给可操作 AI 照着操作。 */
 const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（预览）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 正式开放后的使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。查看权限不等于控制权限。3.0 正式 AI 桥接尚未开放，当前没有可用的正式密钥，不使用旧接口或替代凭据。\n";
 function downloadApiManual(deviceId = null) {
-  if (deviceId !== null && !qfProductId(deviceId)) return;
+  if (deviceId !== null && !qfProductId(deviceId)) return false;
   const preview = deviceId === null;
   const body = preview
     ? API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。正式 API 桥接尚未开放。\n'
     : '# QFRemote 3.0 · 设备目录核对说明\n\n设备 ID：`' + deviceId + '`\n\n仅在正文显示设备编号，供你核对当前目录选中的设备。文件名不含设备编号；正文不含密钥，也不含设备名称或账号标识。不要公开转发含设备编号的文件。\n\n本文件不是正式 API 设备专属说明书，也不证明设备在线、权限有效或可以连接。3.0 正式桥接尚未开放。打开文件不会连接设备。\n';
-  const blob = new Blob([body], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  // Keep the ID inside the document, not in download history or the filename.
-  a.download = preview ? 'QFRemote-API预览说明书.md' : 'QFRemote-设备目录核对说明.md';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  let href = null;
+  try {
+    href = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
+    a.href = href;
+    // Keep the ID inside the document, not in download history or the filename.
+    a.download = preview ? 'QFRemote-API预览说明书.md' : 'QFRemote-设备目录核对说明.md';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 4000);
+    return true;
+  } catch (_) {
+    if (href !== null) URL.revokeObjectURL(href);
+    return false;
+  } finally {
+    a.remove();
+  }
 }
 const API_MANUAL_LINK = '<a href="#" data-api-manual style="color:var(--navy);font-size:12px">下载 API 说明书（预览）</a>';
 function bindApiManualLinks(root) {
