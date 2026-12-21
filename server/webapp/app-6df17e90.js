@@ -2540,20 +2540,23 @@ Views.register = function (root) {
       restoreLostFocus(btn);
       return;
     }
-    if (r.ok === true && r.json?.ok === true && r.json.trialActivated === true) {
+    if (r.ok === true && r.json?.accountCreated === true && r.json.ok === true && r.json.trialActivated === true) {
       toast('注册成功，已开通 3 天免费试用，请登录。', 'ok');
       loginWithNotice({ notice: '注册成功，请使用新账号登录。',
-        firstDeviceAccount: r.json.accountCreated === true ? u : null,
-        registrationLoginName: r.json.accountCreated === true ? u : null });
+        firstDeviceAccount: u, registrationLoginName: u });
     }
     else if (r.ok === true && r.json?.accountCreated === true) {
       loginWithNotice({ notice: '账号已创建，试用权益尚未确认。请先登录查看状态，不要重复注册。',
         registrationLoginName: u });
     } else {
       // A timeout or a server error can happen after the account was written.
-      // Only an explicit client rejection should put the user back at Submit.
-      const explicitRejection = r.status >= 400 && r.status < 500 && r.status !== 408;
-      const message = explicitRejection && r.json?.ok === false && typeof r.json?.msg === 'string' && r.json.msg.trim();
+      // The register endpoint also reports business rejections as HTTP 200.
+      // A positive or pending account receipt, timeout, or 5xx must not unlock Submit.
+      const explicitRejection = r.status === 200 || (r.status >= 400 && r.status < 500 && r.status !== 408);
+      const body = r.json;
+      const message = explicitRejection && body?.ok === false &&
+        body.code !== 'TRIAL_UNCONFIRMED' && body.trialActivated !== true &&
+        typeof body.msg === 'string' && body.msg.trim();
       if (message) {
         fail(message);
         restoreLostFocus(btn);

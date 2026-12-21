@@ -11,7 +11,7 @@ const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.
 test('guest registration keeps the keyboard on the relevant next step',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['success','created-without-trial','rate-limit','unknown-timeout','unknown-server','unknown-receipt','focus-stays','leave-pending'])await t.test(mode,async()=>{
+  for(const mode of ['success','created-without-trial','rate-limit','business-rejection','trial-pending','unknown-contradictory','unknown-pending-no-proof','unknown-timeout','unknown-server','unknown-receipt','focus-stays','leave-pending'])await t.test(mode,async()=>{
     const p=await browser.newPage({viewport:{width:320,height:710}});
     p.setDefaultTimeout(2400);
     let release,posts=0;
@@ -25,6 +25,10 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
         await new Promise(resolve=>{release=resolve;});
         if(mode==='success'||mode==='leave-pending')return r.fulfill({status:200,json:{ok:true,accountCreated:true,trialActivated:true}});
         if(mode==='created-without-trial')return r.fulfill({status:200,json:{ok:true,accountCreated:true,trialActivated:false}});
+        if(mode==='business-rejection')return r.fulfill({status:200,json:{ok:false,code:'PASSWORD_INVALID',msg:'密码不符合要求，请修改后重试。'}});
+        if(mode==='trial-pending')return r.fulfill({status:200,json:{ok:false,accountCreated:true,code:'TRIAL_UNCONFIRMED'}});
+        if(mode==='unknown-contradictory')return r.fulfill({status:200,json:{ok:true,accountCreated:false,trialActivated:true}});
+        if(mode==='unknown-pending-no-proof')return r.fulfill({status:200,json:{ok:false,code:'TRIAL_UNCONFIRMED',msg:'账号状态待核对。'}});
         if(mode==='unknown-timeout')return r.fulfill({status:408,json:{ok:false}});
         if(mode==='unknown-server')return r.fulfill({status:503,json:{ok:false}});
         if(mode==='unknown-receipt')return r.fulfill({status:200,json:{}});
@@ -89,6 +93,15 @@ test('guest registration keeps the keyboard on the relevant next step',async t=>
         assert.equal(await username.inputValue(),'Example100');
         assert.equal(await p.locator('#li-pass').inputValue(),'');
         assert.equal(await username.evaluate(el=>document.activeElement===el),true,mode+' should focus the confirmed account');
+      }else if(mode==='business-rejection'){
+        await p.locator('#rg-err').filter({hasText:'密码不符合要求，请修改后重试。'}).waitFor();
+        assert.equal(await submit.isEnabled(),true);
+        assert.equal(await submit.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await p.locator('#rg-pass').inputValue(),'test-input-1');
+      }else if(mode==='trial-pending'){
+        await p.getByText(/账号已创建，试用权益尚未确认/).waitFor();
+        assert.equal(await p.locator('#li-user').inputValue(),'Example100');
+        assert.equal(await p.locator('#li-pass').inputValue(),'');
       }else if(mode.startsWith('unknown-')){
         const next=p.getByRole('link',{name:'返回登录',exact:true});
         await p.getByText(/注册结果未确认/).waitFor();
