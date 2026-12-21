@@ -20,6 +20,9 @@ class StandaloneServiceMember(unittest.TestCase):
             for label, extra, accept in (
                 ("exact", [], True),
                 ("runtime-imports-retired-module", [("server/product-session/gateway.cjs", "require('../meshcentral/server.js');")], False),
+                ("runtime-imports-bare-retired-package", [("server/product-session/gateway.cjs", "require('meshcentral');")], False),
+                ("runtime-imports-retired-package-subpath", [("server/product-session/gateway.mjs", "import 'meshcentral/submodule';")], False),
+                ("systemd-depends-on-retired-service", [(REGULAR, allowed[0][1]+"\n[Unit]\nAfter=network.target meshcentral.service\n")], False),
                 ("runtime-uses-retired-route", [("server/product-session/gateway.cjs", "const p = '/api/device/presence';")], False),
                 ("runtime-mentions-unrelated-name", [("server/product-session/gateway.cjs", "const p = '/license/api/qfcore/directory';")], True),
                 ("negative-test-and-docs", [("server/product-session/standalone.test.cjs", "reject('/control.ashx');"), ("README.zh-CN.md", "No meshcentral.service")], True),
@@ -30,7 +33,7 @@ class StandaloneServiceMember(unittest.TestCase):
                 ("duplicate", [allowed[0]], False),
             ):
                 with self.subTest(label=label):
-                    rows = allowed[1:] if label == "wrong-launcher" else allowed
+                    rows = allowed[1:] if label in {"wrong-launcher","systemd-depends-on-retired-service"} else allowed
                     archive=Path(tmp)/"test.zip"
                     with ZipFile(archive,"w") as zipfile, warnings.catch_warnings():
                         warnings.simplefilter("ignore",UserWarning)

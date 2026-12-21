@@ -22,6 +22,10 @@ RETIRED_RUNTIME = re.compile(
     rb"""['"`][^'"`\r\n]*(?:/(?:meshcentral|console-engine|control\.ashx|lock/devices|api/device/(?:resolve|presence))|meshcentral\.service)(?=[/?#'"`])""",
     re.I,
 )
+BARE_RETIRED_PACKAGE = re.compile(rb"""['"`]meshcentral(?=[/'"`])""", re.I)
+RETIRED_UNIT_REFERENCE = re.compile(
+    r"(?<![a-z0-9_.@-])meshcentral\.service(?![a-z0-9_.@-])", re.I
+)
 RECEIPTS = {"COMMIT.txt", "TREE.txt", "MANIFEST.sha256", "README.zh-CN.md"}
 
 
@@ -47,6 +51,9 @@ def check(file, expected=None):
             lines = archive.read(name).decode("utf-8").splitlines()
             if [line.strip() for line in lines if re.match(r"\s*ExecStart\s*=", line)] != ["ExecStart=" + start]:
                 raise ValueError("unexpected service launcher")
+            if any(RETIRED_UNIT_REFERENCE.search(line) for line in lines
+                   if not line.lstrip().startswith(("#", ";"))):
+                raise ValueError(f"known retired service reference in {name}")
             if "-isolated-web." in name and any(re.fullmatch(r"\s*\[\s*Install\s*\]\s*", line) for line in lines):
                 raise ValueError("isolated Web service must not be install-enabled")
         runtime = sorted(name for name in names if name.endswith((".js", ".cjs", ".mjs", ".service"))
@@ -54,7 +61,8 @@ def check(file, expected=None):
         for name in runtime:
             if archive.getinfo(name).file_size > MAX_RUNTIME_BYTES:
                 raise ValueError(f"cannot scan oversized standalone runtime member: {name}")
-            if RETIRED_RUNTIME.search(archive.read(name)):
+            payload = archive.read(name)
+            if RETIRED_RUNTIME.search(payload) or BARE_RETIRED_PACKAGE.search(payload):
                 raise ValueError(f"known retired runtime marker in {name}")
     print("Standalone archive: two approved QFCore units; isolated Web not auto-enabled.")
     print(f"Known retired runtime markers absent in {len(runtime)} standalone runtime members.")

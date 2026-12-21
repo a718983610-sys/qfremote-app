@@ -106,6 +106,13 @@ const confirmedChecksum=({button,value})=>{
 for(const entry of checksumCards){
   const {card,button,value,status,manual}=entry;
   let receiptRevision=0;
+  const hideManual=()=>{
+    if(!manual.hidden&&card.open&&document.activeElement===manual){
+      // Keep a keyboard user at the originating package when its fallback becomes unusable.
+      card.querySelector('summary')?.focus({preventScroll:true});
+    }
+    manual.hidden=true;
+  };
   const observeClose=new MutationObserver(changes=>{
     // Native details toggle events may coalesce close and immediate reopen.
     if(!changes.some(change=>change.oldValue!==null))return;
@@ -116,7 +123,7 @@ for(const entry of checksumCards){
   observeClose.observe(card,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
   manual.addEventListener('click',()=>{
     if(!card.open)return;
-    if(!confirmedChecksum(entry)){status.textContent='校验码未确认，请刷新页面后核对。';manual.hidden=true;return;}
+    if(!confirmedChecksum(entry)){status.textContent='校验码未确认，请刷新页面后核对。';hideManual();return;}
     value.tabIndex=-1;value.focus({preventScroll:true});
     value.scrollIntoView({block:'nearest',inline:'nearest'});
     const selection=window.getSelection();
@@ -154,7 +161,8 @@ for(const entry of checksumCards){
       if(isCurrent()){
         if(confirmedChecksum(entry)!==text){
           status.textContent='校验值已变化，之前的复制不代表当前值。请重新核对。';
-          manual.hidden=!confirmedChecksum(entry);
+          if(confirmedChecksum(entry))manual.hidden=false;
+          else hideManual();
         }else{
           status.textContent=copied?'已复制完整 SHA-256。':'未能复制。可选择该安装包的校验值后手动复制。';
           // A late receipt must not remove a fallback the user may now be focused on.
@@ -180,7 +188,10 @@ function goAnchor(id,focusQuestion=false){
     if(location.hash!==hash||!el.isConnected)return;
     if(focusQuestion&&(navigationInputEpoch!==interaction||
        (document.activeElement!==origin&&document.activeElement!==document.body)))return;
-    el.scrollIntoView({block:'start'});
+    // At a panel permalink, keep the sibling tab controls below the sticky header.
+    // Links to a specific instruction inside a panel still scroll to that instruction.
+    const surface=el.matches('[data-panel][role="tabpanel"]')?el.closest('[data-tabs]')||el:el;
+    surface.scrollIntoView({block:'start'});
     if(focusQuestion==='answer')el.focus({preventScroll:true});
     else if(focusQuestion&&faq)faq.querySelector(':scope > summary')?.focus({preventScroll:true});
   });

@@ -620,11 +620,17 @@ test('actual official tab groups',async t=>{
       await p.goto(entry+'/download/?reordered#install-platform-panel-1');
       assert.equal(await p.getByRole('tab',{name:'Android'}).getAttribute('aria-selected'),'true');
       assert.equal(await p.locator('#install-platform-panel-1').isVisible(),true);
-      await p.getByRole('tab',{name:'Windows'}).click();
+      const windows=p.getByRole('tab',{name:'Windows'});
+      await p.waitForFunction(()=>{
+        const tab=document.getElementById('install-platform-tab-0');
+        const box=tab.getBoundingClientRect();
+        return box.height>0&&tab.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+      });
+      await windows.click();
       assert.equal(await p.locator('#install-platform-panel-0').isVisible(),true);
       assert.equal(await p.locator('#install-platform-panel-1').isVisible(),false);
       assert.equal(new URL(p.url()).hash,'#install-platform-panel-0');
-    });
+    },{viewport:{width:390,height:720},reducedMotion:'reduce'});
     await each('incomplete pairing degrades to readable static sections, not a broken set of choices',async p=>{
       await p.goto(entry+'/download/?incomplete');
       const group=p.locator('[data-tabs]');

@@ -12,7 +12,7 @@ function fixture(mode='static',hash='',options={}){
     return {listeners,isConnected:true,hidden:false,open:false,parentElement:null,tagName:'DIV',textContent:'',
       addEventListener(type,fn){(listeners[type]??=[]).push(fn);},
       fire(type,event={}){for(const fn of listeners[type]??[])fn(event);},
-      closest(){return null;},contains(){return false;},setAttribute(){},focus(){},
+      closest(){return null;},matches(){return false;},contains(){return false;},setAttribute(){},focus(){},
       scrollIntoView(){this.scrolled=(this.scrolled??0)+1;},...extra};
   }
   const outer=target({tagName:'DETAILS'});
@@ -30,6 +30,10 @@ function fixture(mode='static',hash='',options={}){
   panels[1].contains=node=>node===panelChild;
   ids['panel-0']=panels[0];ids['panel-1']=panels[1];ids['panel-child']=panelChild;
   const group=target({querySelector:sel=>sel==='[role="tablist"]'?rail:null,querySelectorAll:sel=>sel==='[data-tab]'?tabs:sel==='[data-panel]'?panels:[]});
+  for(const panel of panels){
+    panel.matches=sel=>sel==='[data-panel][role="tabpanel"]'&&options.tabs;
+    panel.closest=sel=>sel==='[data-tabs]'?group:null;
+  }
   const document=target({body:{dataset:{mode}},getElementById:id=>ids[id]??null,querySelector:()=>null,
     querySelectorAll:sel=>sel==='#faq-list details'?[install,keys]:sel==='[data-tabs]'&&options.tabs?[group]:[]});
   const window=target({scrollTo(){}});
@@ -37,7 +41,7 @@ function fixture(mode='static',hash='',options={}){
   vm.runInNewContext(script,{document,window,location,matchMedia:()=>target(),requestAnimationFrame:fn=>fn(),clearTimeout(){},setTimeout(){}});
   const change=value=>{location.hash=value;window.fire('hashchange');};
   const query=value=>{search.value=value;search.fire('input');};
-  return {install,keys,outer,nested,search,empty,document,location,menu,change,query,tabs,panels,panelChild};
+  return {install,keys,outer,nested,search,empty,document,location,menu,change,query,tabs,panels,panelChild,group};
 }
 test('initial and subsequent anchors open nested details',()=>{
   const f=fixture('static','#nested');
@@ -87,4 +91,14 @@ test('topic direct links reveal the containing tab initially and after hash chan
   f.document.fire('click',{target:{closest:sel=>sel==='a[href^="#"]'?{hash:'#panel-0'}:null}});
   assert.equal(f.panels[0].hidden,false);
   f.change('#%E0%A4%A');assert.equal(f.panels[0].hidden,false);
+});
+
+test('exact panel anchors reveal the control strip without moving descendant targets',()=>{
+  const f=fixture('static','',{tabs:true});
+  f.change('#panel-1');
+  assert.equal(f.group.scrolled,1);
+  assert.equal(f.panels[1].scrolled,undefined);
+  f.change('#panel-child');
+  assert.equal(f.group.scrolled,1);
+  assert.equal(f.panelChild.scrolled,1);
 });

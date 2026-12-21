@@ -43,8 +43,10 @@ test('official download recovery offers same-platform recheck and resume',async 
         const nav=p.locator('#download-recovery').getByRole('navigation',{name:label+' 下载恢复',exact:true});
         await follow(nav.getByRole('link',{name:'查看 '+label+' 校验步骤',exact:true}),key+'-checksum-guide');
         const summary=p.locator('#'+key+'-checksum-guide');
-        if(!await summary.locator('..').evaluate(el=>el.open))await summary.press('Enter');
-        assert.ok(await summary.locator('..').locator('code').first().isVisible());
+        if(!javaScriptEnabled&&!await summary.locator('..').evaluate(el=>el.open))await summary.press('Enter');
+        // With scripts enabled the browser's anchor focus can precede the
+        // hash handler. Let the real handler open the guide, without double toggling.
+        await summary.locator('..').locator('code').first().waitFor({state:'visible',timeout:1800});
         await p.goBack();
         await p.waitForURL(u=>u.hash==='#download-recovery');
         await follow(nav.getByRole('link',{name:'返回 '+label+' 正式下载区',exact:true}),key);

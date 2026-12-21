@@ -160,6 +160,34 @@ test('download checksum uses the actual public card',async t=>{
       assert.doesNotMatch(await status(a).textContent(),/已复制/);
       assert.equal(await c(b).getAttribute('aria-disabled'),null);
     });
+    await each('an invalid manual selection keeps keyboard focus within the same card',async(p,a,b,c,status)=>{
+      await c(a).press('Enter');
+      await p.evaluate(()=>operations[0].reject(new Error('simulated denial')));
+      const manual=a.getByRole('button',{name:'选择 Windows 安装包校验值',exact:true});
+      await manual.waitFor();
+      await a.locator('.sha-value').evaluate(el=>{el.textContent='obsolete';});
+      await manual.press('Enter');
+      assert.match(await status(a).textContent(),/校验码未确认/);
+      assert.equal(await manual.isVisible(),false);
+      assert.equal(await a.locator('summary').evaluate(el=>el===document.activeElement),true);
+      assert.deepEqual(await p.evaluate(()=>[attempts.length,legacy]),[1,0]);
+    });
+    await each('a late clipboard result with an invalid value returns focus only from its own fallback',async(p,a,b,c,status)=>{
+      await p.clock.install();
+      for(const [row,other,platform] of [[a,b,'Windows'],[b,a,'Android']]){
+        await c(row).press('Enter');
+        await p.clock.runFor(8100);
+        const manual=row.getByRole('button',{name:'选择 '+platform+' 安装包校验值',exact:true});
+        const expected=(row===a?row:other).locator('summary');
+        if(row===a)await manual.focus();else await expected.focus();
+        await row.locator('.sha-value').evaluate(el=>{el.textContent='obsolete';});
+        await p.evaluate(()=>operations.at(-1).resolve());
+        assert.match(await status(row).textContent(),/校验值已变化/);
+        assert.equal(await manual.isVisible(),false);
+        assert.equal(await expected.evaluate(el=>el===document.activeElement),true);
+      }
+      assert.deepEqual(await p.evaluate(()=>[attempts.length,legacy]),[2,0]);
+    });
     await each('mismatched or malformed checksum never reaches a copy method',async(p,a,b,c,status)=>{
       await c(a).evaluate(x=>{x.dataset.copy='a'.repeat(64)});
       await c(a).click();
