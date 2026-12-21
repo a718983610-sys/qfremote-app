@@ -65,6 +65,15 @@ class OfflineDrift(unittest.TestCase):
             self.assertEqual(len(report),36)
             self.assertTrue(all(row['action']=='hold_no_current_provenance' for row in report))
 
+    def test_friends_page_is_explicitly_protected_even_in_a_valid_inventory(self):
+        root=Path(__file__).resolve().parents[1]
+        head=drift.git(root,'rev-parse','HEAD').decode().strip()
+        paths=['server/friends/friends.html','website/official/index.html']
+        rows=drift.compare(root,[head],[{'path':p} for p in paths])
+        self.assertEqual([r['action'] for r in rows],
+                         ['hold_protected_live_path','hold_no_current_provenance'])
+        self.assertEqual(rows[0]['comparisons'][0]['state'],'regular_blob')
+
     def test_raw_json_rejects_repeated_keys_before_reading_paths(self):
         root = Path(__file__).resolve().parents[1]
         revision = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()

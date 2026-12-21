@@ -13,6 +13,7 @@ OID = re.compile(r"[0-9a-f]{40}")
 PATH_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./@+ -]{1,254}")
 MAX_BLOB = 64 * 1024 * 1024
 MAX_INPUT = 1024 * 1024
+PROTECTED_LIVE_PATHS = frozenset({"server/friends/friends.html"})
 
 
 def unique_fields(items):
@@ -79,8 +80,9 @@ def compare(root, revisions, rows):
                     state = "regular_blob"
             info.append({"commit":rev, "state":state, "sha256":sha, "git_mode":mode,
                          "history_match": ("match" if old == sha else "different") if old and sha else "unknown"})
+        action = "hold_protected_live_path" if path in PROTECTED_LIVE_PATHS else "hold_no_current_provenance"
         result.append({"path":path, "historical_sha256":old, "comparisons":info,
-                       "action":"hold_no_current_provenance"})
+                       "action":action})
     return result
 
 
