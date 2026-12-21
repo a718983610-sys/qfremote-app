@@ -11,7 +11,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','
 test('pagination distinguishes retained rows from an unconfirmed directory',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['offline-or-busy','empty-page','mixed','missing-frame-interface','not-confirmed']) await t.test(mode,async()=>{
+  for(const mode of ['offline-or-busy','offline-same-name','empty-page','mixed','missing-frame-interface','not-confirmed']) await t.test(mode,async()=>{
     const page=await browser.newPage({viewport:{width:mode==='empty-page'?320:420,height:620}});
     page.setDefaultTimeout(2300);
     const errors=[],external=[];
@@ -21,7 +21,8 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
       const a={name:'演示甲',id:'DEMO-A',slot:'A',available:true,online:true,busy:false,platform:'Windows'};
       const b={...a,name:'演示乙',id:'DEMO-B',slot:'B'};
       const c={...a,name:'下一页演示',id:'DEMO-C',slot:'C'};
-      const rows=mode==='empty-page'?[]:mode==='offline-or-busy'?
+      const rows=mode==='offline-same-name'?
+        [{...a,online:false},{...b,name:a.name,busy:true}]:mode==='empty-page'?[]:mode==='offline-or-busy'?
         [{...a,online:false},{...b,busy:true}]:[a,{...b,online:false}];
       window.qfrProduct={
         list:async()=>{calls.list++;return {state:'directory',more:true,devices:rows};},
@@ -44,6 +45,11 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
       await page.goto(origin+'/product-desktop.html');
       const next=page.locator('#next'), detail=page.locator('#detail');
       await next.waitFor();
+      const sameNameId=page.locator('#devices li').first().locator('summary');
+      if(mode==='offline-same-name'){
+        await sameNameId.press('Enter');
+        assert.equal(await page.locator('#devices details[open] input').inputValue(),'DEMO-A');
+      }
       await next.press('Enter');
       if(mode==='not-confirmed'){
         await page.locator('#status').getByText('未能核验下一页设备',{exact:true}).waitFor();
@@ -69,7 +75,12 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         '当前页没有可查看的设备。可点“下一页”重试。');
       assert.equal(await next.getAttribute('aria-describedby'),'detail');
       assert.ok(await next.evaluate(el=>document.activeElement===el));
-      assert.equal(await page.locator('#devices button:enabled').count(),mode==='mixed'?1:0);
+      assert.equal(await page.locator('#devices').getByRole('button',{name:/^只读查看/}).evaluateAll(buttons=>buttons.filter(button=>!button.disabled).length),mode==='mixed'?1:0);
+      if(mode==='offline-same-name'){
+        await page.getByRole('button',{name:/收起编号.*DEMO-A/}).press('Enter');
+        assert.equal(await sameNameId.evaluate(el=>document.activeElement===el && !el.parentElement.open),true);
+        await next.focus();
+      }
       assert.equal(await page.locator('#devices li').count(),mode==='empty-page'?0:2);
       assert.deepEqual(await page.evaluate(()=>window.calls),{list:1,next:1,view:0,stop:0});
       await page.keyboard.press('Enter');

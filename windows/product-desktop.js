@@ -372,6 +372,7 @@
     state.append(dot,!d.online?'离线':d.busy?'使用中':permitted?'在线':'只读查看未开放');
     const button=document.createElement('button');
     button.type='button';button.textContent='只读查看';button.disabled=!allowed;
+    button.dataset.qfDirectoryViewAction='';
     button.setAttribute('aria-label','只读查看 '+d.name+' · 设备编号：'+d.id);
     const descriptions=[state.id];
     if (similarName) {
@@ -450,7 +451,8 @@
       blocked(more?'next':'directory');
       focusResult(refresh);
     };
-    const retained = more ? Array.from(list.querySelectorAll('button'), b=>[b,b.disabled]) : [];
+    // Local identifier disclosures are not remote viewing actions.
+    const retained = more ? Array.from(list.querySelectorAll('[data-qf-directory-view-action]'), b=>[b,b.disabled]) : [];
     if (more) {
       clearHelpCopyReceipts();
       epoch++;next.disabled=true;next.removeAttribute('aria-describedby');
