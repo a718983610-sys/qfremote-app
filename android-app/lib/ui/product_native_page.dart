@@ -173,6 +173,15 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     }
   }
 
+  void _stopWaitingForSignIn() {
+    if (!_live || !_front || !_auth || _login != null) return;
+    // Retire the page-local attempt and any already received login. A late
+    // native response may still arrive; _currentAuth excludes that attempt.
+    _logout(notice: _pendingLogin == null
+        ? '已停止等待登录核对。未打开设备列表；需要时请手动重新登录。'
+        : '已停止等待首次设备核对。$_unconfirmedDirectoryNote 需要时请手动重新登录。');
+  }
+
   Future<void> _signIn() async {
     if (!_front || !_paired || _auth || _login != null) return;
     final epoch = ++_authEpoch;
@@ -773,6 +782,21 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               Semantics(
                 liveRegion: true,
                 child: Text(_pendingLogin == null ? '正在核对登录状态' : '正在核对可查看设备'),
+              ),
+            if (_auth && _front)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    visualDensity: VisualDensity.standard,
+                  ),
+                  onPressed: _stopWaitingForSignIn,
+                  child: Text(
+                    _pendingLogin == null ? '停止等待登录核对' : '停止等待首次设备核对',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
             if (_status case final status?)
               Semantics(liveRegion: true, child: Text(status)),

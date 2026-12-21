@@ -479,6 +479,43 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final atDirectory in [false, true]) {
+    testWidgets('manual cancellation ignores old completion in both sign-in stages ($atDirectory)', (
+      tester,
+    ) async {
+      final lateLogin = Completer<void>();
+      final lateDirectory = Completer<QfrNativeDirectory>();
+      final port = DirectoryPort()
+        ..holdLogin = atDirectory ? null : lateLogin
+        ..holdFirstPage = atDirectory ? lateDirectory : null;
+      await signIn(tester, fixture: port, expectDevices: false);
+      final cancel = find.text(atDirectory ? '停止等待首次设备核对' : '停止等待登录核对');
+      await tester.ensureVisible(cancel);
+      final button = find.ancestor(of: cancel, matching: find.byType(OutlinedButton));
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(cancel, findsNothing);
+      expect(find.text('测试设备一'), findsNothing);
+      expect(port.logins, 1);
+      expect(port.logouts, atDirectory ? 1 : 0);
+      await tester.tap(find.text('重新登录以查看设备'));
+      await tester.pumpAndSettle();
+      expect(port.logins, 2);
+      expect(find.text('测试设备一'), findsOneWidget);
+      if (atDirectory) {
+        lateDirectory.completeError(const SocketException('retired test directory'));
+      } else {
+        lateLogin.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(port.logouts, 1);
+      expect(port.opens, 0);
+      expect(find.text('测试设备一'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('signed-in toolbar title stays readable at 320px and 200%', (
     tester,
   ) async {
