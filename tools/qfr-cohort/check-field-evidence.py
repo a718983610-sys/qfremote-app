@@ -41,10 +41,13 @@ def check(path):
         counts[status] += 1
         if status == 'blocked' and not row['blocker']:
             raise ValueError(f'line {line}: blocker required')
-        if status == 'verified':
-            if any(not row[k] for k in HEADER[3:-1]):
+        if status in ('failed', 'verified'):
+            if any(not row[k] for k in HEADER[3:12]):
+                label = 'verification' if status == 'verified' else 'failure observation'
+                raise ValueError(f'line {line}: missing {label} fields')
+            if status == 'verified' and not row['reviewer']:
                 raise ValueError(f'line {line}: missing verification fields')
-            if row['blocker']:
+            if status == 'verified' and row['blocker']:
                 raise ValueError(f'line {line}: unresolved blocker')
             if not re.fullmatch(r'[a-f0-9]{40}', row['commit']):
                 raise ValueError(f'line {line}: expected a full commit ID')

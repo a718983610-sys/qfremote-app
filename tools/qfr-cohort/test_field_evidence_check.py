@@ -56,3 +56,25 @@ class FieldSheet(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('"verified": 1', r.stdout)
         self.assertIn('"release_verified": false', r.stdout)
+
+    def test_failure_is_not_a_synonym_for_blocked_or_unrun(self):
+        r = self.run_sheet(lambda rows: rows[0].update(status='failed'))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('missing failure observation fields', r.stderr)
+
+    def test_failed_observation_requires_ordered_zoned_times(self):
+        def edit(rows):
+            rows[0].update(status='failed',commit='a'*40,artifact_digest_or_web_build='b'*64,
+                           environment='fixture',test_account_alias='alias-a',device_alias='device-a',
+                           started_at='2026-01-01T09:00:00+08:00',ended_at='2026-01-01T08:00:00+08:00',
+                           observed_result='synthetic timeout',evidence_ref='fixture-1')
+        r = self.run_sheet(edit)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ordered timestamps', r.stderr)
+        def valid(rows):
+            edit(rows)
+            rows[0]['ended_at']='2026-01-01T09:01:00+08:00'
+        r = self.run_sheet(valid)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('"failed": 1', r.stdout)
+        self.assertIn('"release_verified": false', r.stdout)
