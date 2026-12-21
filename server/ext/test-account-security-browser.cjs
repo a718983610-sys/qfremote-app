@@ -112,7 +112,8 @@ test('ordinary account security page in local Chromium',async t=>{
         await p.getByText('正在查询注销状态…',{exact:true}).waitFor();
         const stop=p.getByRole('button',{name:'停止等待查询',exact:true});
         assert.equal(await stop.count(),1);
-        await stop.press('Enter');
+        assert.equal(await stop.getAttribute('aria-keyshortcuts'),'Escape');
+        await retry.press('Escape');
         await p.getByText(/已停止等待，注销状态尚未确认/).waitFor();
         assert.ok(await retry.evaluate(el=>el===document.activeElement));
         release({ok:true,pending:false,status:'executed'});
@@ -122,6 +123,15 @@ test('ordinary account security page in local Chromium',async t=>{
         assert.equal(reads(),3);
       });
     } finally{release({ok:true,pending:false,status:'executed'});}
+  });
+  await t.test('3.0 account page uses neutral actions without changing the legacy look',async()=>{
+    for(const [v3,expected] of [[true,'rgb(28, 30, 33)'],[false,'rgb(24, 119, 242)']]){
+      await exercise(v3,[cleanup],async p=>{
+        const action=p.getByRole('button',{name:'确认修改'});
+        assert.equal(await action.evaluate(el=>getComputedStyle(el).backgroundColor),expected);
+        if(v3)assert.ok((await action.boundingBox()).height>=44);
+      });
+    }
   });
   await t.test('labels resolve to their intended fields; a keyboard user can return to the home page',async()=>{
     await exercise(true,[{ok:true,pending:false,status:'none'}],async p=>{

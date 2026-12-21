@@ -13,7 +13,9 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     + 'button{margin-top:16px;padding:10px 18px;border:0;border-radius:8px;background:#1877f2;color:#fff;font-size:15px;cursor:pointer}'
     + 'button.danger{background:#d92d20}button.ghost{background:#e4e6eb;color:#1c1e21}'
     + 'button[aria-disabled="true"]{cursor:wait;opacity:.75}.back{display:inline-flex;align-items:center;min-height:44px;color:#1256a3}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline:2px solid #1256a3;outline-offset:3px}'
-    + '.msg{margin-top:12px;font-size:14px}.err{color:#d92d20}.ok{color:#067647}.note{font-size:13px;color:#606770;line-height:1.6}</style></head><body>'
+    + '.msg{margin-top:12px;font-size:14px}.err{color:#d92d20}.ok{color:#067647}.note{font-size:13px;color:#606770;line-height:1.6}'
+    + (deletionV3 ? 'body{background:#f5f5f5}input{border-color:#bcbcbc}button{min-height:44px;background:#1c1e21}button.ghost{background:#e8e8e8}button.danger{background:#1c1e21;border:2px solid #1c1e21}.back{text-decoration:underline;color:#1c1e21}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline-color:#333}.err,.ok,.note{color:#454545}' : '')
+    + '</style></head><body>'
     + '<main class="wrap"><a class="back" href="/home">返回个人主页</a><h1>账号安全</h1>'
     + '<div class="card"><h2>修改密码</h2>'
     + '<label for="cp-old">当前密码</label><input id="cp-old" type="password" autocomplete="current-password" maxlength="256">'
@@ -21,7 +23,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     + '<label for="cp-new2">再次输入新密码</label><input id="cp-new2" type="password" autocomplete="new-password" maxlength="64">'
     + '<button type="button" id="cp-btn">确认修改</button><div class="msg" id="cp-msg" role="status" aria-atomic="true"></div>'
     + '<p class="note">修改成功后全部登录会话失效，须用新密码重新登录。</p></div>'
-    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status" tabindex="-1">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button><button type="button" class="ghost" id="del-stop" hidden>停止等待查询</button>'
+    + '<div class="card" data-deletion-policy="' + (deletionV3 ? 'v3' : 'legacy') + '"><h2>注销账号</h2><div id="del-state" class="note" role="status" tabindex="-1">正在查询注销状态…</div><button type="button" class="ghost" id="del-retry" hidden>重新查询</button><button type="button" class="ghost" id="del-stop" aria-keyshortcuts="Escape" hidden>停止等待查询</button>'
     + '<div id="del-form" hidden><label for="del-pw">账号密码（身份核验）</label><input id="del-pw" type="password" autocomplete="current-password" maxlength="256">'
     + '<label for="del-confirm">请输入「注销」二字确认</label><input id="del-confirm" type="text" maxlength="8">'
     + '<button class="danger" id="del-btn">提交注销申请</button></div>'
@@ -174,6 +176,14 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
         stop.hidden = true;
       }
     }
+  }
+  if (v3) {
+    retry.parentElement.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || stop.hidden) return;
+      if (event.target !== retry && event.target !== stop && event.target !== el('del-state')) return;
+      event.preventDefault();
+      stop.click();
+    });
   }
   stop.onclick = function () {
     if (!v3 || !querying || stop.hidden) return;
