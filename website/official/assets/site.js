@@ -151,7 +151,7 @@ for(const entry of checksumCards){
       stalled=checksumStalled=true;
       if(isCurrent())status.textContent='浏览器尚未确认复制结果。可选择安装包的校验值后手动复制。';
       // Selection does not issue a clipboard request while the old write is pending.
-      checksumCards.forEach(({manual:select})=>{select.hidden=false;});
+      checksumCards.forEach(item=>{item.manual.hidden=!confirmedChecksum(item);});
     },8000);
     let copied=false;
     try{

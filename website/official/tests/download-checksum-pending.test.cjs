@@ -60,3 +60,16 @@ for(const ok of [true,false]) test('stalled clipboard permits both selections wi
   assert.equal(android.button.attrs['aria-disabled'],undefined);
   assert.match(windows.status.textContent,ok?/已复制/:/未能复制/);
 });
+
+test('a pending copy offers manual selection only for matching values',async()=>{
+  const f=setup(), [windows,android]=f.entries;
+  android.value.textContent='incomplete';
+  const pending=windows.button.listeners.click();
+  f.timeout();
+  assert.equal(windows.manual.hidden,false);
+  assert.equal(android.manual.hidden,true);
+  f.settle(true);
+  await pending;
+  assert.equal(android.manual.hidden,true);
+  assert.deepEqual(f.writes,[windows.value.textContent]);
+});
