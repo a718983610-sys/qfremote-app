@@ -538,6 +538,9 @@ extension EnvironmentValues {
     @State private var copiedHelpAddress: URL? = nil
     @State private var expandedHelpAddresses: Set<URL> = []
     @AccessibilityFocusState private var manualHelpHeadingFocus: URL?
+    @AccessibilityFocusState(for: .voiceOver) private var directoryCancelFocused: Bool
+    @AccessibilityFocusState(for: .voiceOver) private var directoryRetryFocused: Bool
+    @State private var returnFocusAfterDirectoryCancel = false
 
     init(gateway: (any ProductNativeReadOnlyGateway)?, input: (any NativeProductInput)?) {
         _model = StateObject(wrappedValue: NativeReadOnlyViewModel(gateway:gateway, input:input))
@@ -575,10 +578,14 @@ extension EnvironmentValues {
                 Text(model.message).font(.subheadline).lineSpacing(2).foregroundStyle(.secondary)
                 if model.directoryFeedback == .checking {
                     ProgressView().accessibilityHidden(true)
-                    Button(role: .cancel) { model.cancelDirectoryRefresh() } label: {
+                    Button(role: .cancel) {
+                        returnFocusAfterDirectoryCancel = scene == .active && directoryCancelFocused
+                        model.cancelDirectoryRefresh()
+                    } label: {
                         directoryActionLabel("停止核对设备")
                     }
                     .buttonStyle(.bordered)
+                    .accessibilityFocused($directoryCancelFocused)
                 } else if model.busy || model.picture != nil {
                     Button(role: .cancel) { model.stop() } label: {
                         directoryActionLabel(model.waitingToShowView ? "取消查看" : "停止查看")
@@ -621,6 +628,14 @@ extension EnvironmentValues {
                     } else {
                         directoryRefreshButton(title: model.directoryFeedback.refreshTitle)
                         .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))
+                            .accessibilityFocused($directoryRetryFocused)
+                            .onAppear {
+                                let restore = returnFocusAfterDirectoryCancel
+                                returnFocusAfterDirectoryCancel = false
+                                if restore && scene == .active && model.directoryFeedback == .cancelled {
+                                    directoryRetryFocused = true
+                                }
+                            }
                     }
                     if scene == .active,
                        let guide = model.directoryFeedback.directoryFailureGuideURL {
@@ -694,6 +709,7 @@ extension EnvironmentValues {
         .onChange(of:scene) { next in
             if next != .active {
                 showAllDeviceIDControls = false
+                returnFocusAfterDirectoryCancel = false
                 model.enterBackground()
             } else {
                 model.enterForeground()
@@ -717,6 +733,7 @@ extension EnvironmentValues {
         }
         .onDisappear {
             showAllDeviceIDControls = false
+            returnFocusAfterDirectoryCancel = false
             model.stop()
         }
     }

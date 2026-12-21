@@ -22,12 +22,23 @@ class AppleDirectoryRetry(unittest.TestCase):
         for state in ('.checking', '.empty', '.available(let count)', '.cancelled'):
             self.assertNotIn('hiddenDirectoryNote', cases['case ' + state])
 
-    def test_only_directory_failures_have_retry_specific_hint(self):
+    def test_explicit_voiceover_cancel_returns_to_the_directory_only_action(self):
+        checking = PANEL.split('if model.directoryFeedback == .checking {', 1)[1].split('} else if model.busy', 1)[0]
+        self.assertIn('scene == .active && directoryCancelFocused', checking)
+        self.assertIn('.accessibilityFocused($directoryCancelFocused)', checking)
+        self.assertIn('model.cancelDirectoryRefresh()', checking)
+        retry = PANEL.split('directoryRefreshButton(title: model.directoryFeedback.refreshTitle)', 1)[1].split('if scene == .active,', 1)[0]
+        self.assertIn('.accessibilityFocused($directoryRetryFocused)', retry)
+        self.assertIn('model.directoryFeedback == .cancelled', retry)
+        self.assertIn('directoryRetryFocused = true', retry)
+        self.assertIn('已取消。只重新核对列表，不会开启远程查看。', STATE)
+
+    def test_only_directory_recovery_states_have_retry_specific_hint(self):
         self.assertTrue('public var retryAccessibilityHint: String?' in STATE)
         hint = STATE.split('public var retryAccessibilityHint: String?',1)[1].split('public var refreshTitle',1)[0]
-        for state in ['.unavailable', '.timedOut', '.networkInterrupted']:
+        for state in ['.unavailable', '.timedOut', '.networkInterrupted', '.cancelled']:
             self.assertIn('case '+state+':', hint)
-        self.assertIn('case .needsRefresh, .checking, .empty, .available, .cancelled, .interrupted: return nil', hint)
+        self.assertIn('case .needsRefresh, .checking, .empty, .available, .interrupted: return nil', hint)
         network_hint = next(line for line in hint.splitlines() if 'case .networkInterrupted:' in line)
         self.assertIn('只核对列表，不会开启查看', network_hint)
         self.assertIn('directoryRefreshButton(title: model.directoryFeedback.refreshTitle)\n                        .accessibilityHint(Text(verbatim: model.directoryFeedback.retryAccessibilityHint ?? ""))', PANEL)

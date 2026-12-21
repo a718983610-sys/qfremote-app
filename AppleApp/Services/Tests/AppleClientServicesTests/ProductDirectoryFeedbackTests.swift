@@ -30,12 +30,14 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         XCTAssertEqual(ProductDirectoryFeedback.unavailable.refreshTitle, "重新核对设备")
     }
 
-    func testDirectoryRetryHintsDoNotAppearOnVerifiedOrCancelledStates() {
+    func testDirectoryRetryHintsStayScopedToRecoveryStates() {
         XCTAssertTrue(ProductDirectoryFeedback.unavailable.retryAccessibilityHint?.contains("未确认") == true)
         XCTAssertTrue(ProductDirectoryFeedback.timedOut.retryAccessibilityHint?.contains("超时") == true)
         XCTAssertTrue(ProductDirectoryFeedback.networkInterrupted.retryAccessibilityHint?.contains("网络") == true)
+        XCTAssertEqual(ProductDirectoryFeedback.cancelled.retryAccessibilityHint,
+                       "已取消。只重新核对列表，不会开启远程查看。")
         let regular: [ProductDirectoryFeedback] = [
-            .needsRefresh, .checking, .empty, .available(count: 1), .cancelled, .interrupted
+            .needsRefresh, .checking, .empty, .available(count: 1), .interrupted
         ]
         for state in regular { XCTAssertNil(state.retryAccessibilityHint) }
     }
