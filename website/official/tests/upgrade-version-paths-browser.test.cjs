@@ -42,6 +42,13 @@ test('update troubleshooting tells ordinary readers where to find their actual v
       assert.equal(await local.count(),1);
       assert.match(await local.innerText(),rule);
       assert.equal(await local.locator('a,input,button').count(),0);
+      const success=card.locator('[data-upgrade-success-check]');
+      if(['windows','android'].includes(platform)){
+        assert.equal(await success.count(),1,'successful install messages must lead to a local version check');
+        assert.match(await success.innerText(),/重新打开 QFRemote.*本机版本.*安装完成.*不等于.*更新成功/s);
+        assert.match(await success.innerText(),/仍是原版本.*不要先卸载/s);
+        assert.equal(await success.locator('a,button,input').count(),0);
+      }else assert.equal(await success.count(),0);
       const recovery=card.locator('[data-upgrade-failure-outcome]');
       if(['windows','android'].includes(platform)){
         assert.equal(await recovery.count(),1,'failed updates should distinguish known-good old installs from unconfirmed rollback');
