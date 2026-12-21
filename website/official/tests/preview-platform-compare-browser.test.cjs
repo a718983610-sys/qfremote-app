@@ -24,10 +24,16 @@ test('a public visitor can compare the current option and 3.0 status for the sam
       try{return await r.fulfill({body:await fs.readFile(f),contentType:types[path.extname(f)]});}
       catch{return r.fulfill({status:404});}
     });
-    for(const [current,platform] of [['windows','windows'],['android','android'],['apple','apple'],['web-access','web']]){
+    await p.goto(origin+'/download/');
+    const previewNames=['查看 Windows 3.0 预览（未发布）','查看 Android 3.0 预览（未发布）',
+      '查看 iPhone 与 iPad 3.0 预览（未发布）','查看网页版 3.0 预览（未发布）'];
+    for(const name of previewNames){
+      assert.equal(await p.getByRole('link',{name,exact:true}).count(),1,name);
+    }
+    for(const [index,[current,platform]] of [['windows','windows'],['android','android'],['apple','apple'],['web-access','web']].entries()){
       await p.goto(origin+'/download/#'+current);
       const card=p.locator('#'+current);
-      const preview=card.getByRole('link',{name:'查看本平台 3.0 预览（未发布）',exact:true});
+      const preview=card.getByRole('link',{name:previewNames[index],exact:true});
       assert.equal(await preview.count(),1,current+' is missing a clearly labeled preview route');
       assert.ok((await preview.boundingBox()).height>=44);
       const id='preview-release-'+platform;
