@@ -838,6 +838,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         nameNote.id = pill.id + '-similar';
         text.append(nameNote);
         description.push(nameNote.id);
+      }
+      if (duplicateNames.has(deviceNameKey(d.name)) || (after !== null && QF_VIEW_ON && (!d.online || d.busy))) {
         const proof = node('details', 'qf-similar-id');
         const caption = node('summary', '', words('核对或复制编号', 'Check or copy ID'));
         caption.setAttribute('aria-label', words(
@@ -870,12 +872,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         const hint = node('small', 'qf-device-presence-hint', !d.online
           ? (after === null
               ? words('设备在线后，点“刷新目录”重新核对。', 'When the device is back online, select Refresh directory to check again.')
-              : words('设备在线后，点“返回第一页”，再找到这台设备。', 'When the device is back online, select Back to first page, then find this device again.'))
+              : words('先核对这台设备的完整设备编号。设备在线后，点“返回第一页”，再按编号找到这台设备。', 'First check its device ID. When the device is back online, select Back to first page, then find it by that ID.'))
           : (after === null
               ? words('可等设备空闲后点“刷新目录”重新核对。查看前会重新核对是否可用。',
                 'When the device is free, select Refresh directory to check again. Availability is checked again before opening a view.')
-              : words('可等设备空闲后点“返回第一页”，再按设备编号找到这台设备。查看前会重新核对是否可用。',
-                'When the device is free, select Back to first page, then find it by device ID. Availability is checked again before opening a view.')));
+              : words('先核对这台设备的完整设备编号。可等设备空闲后点“返回第一页”，再按编号找到这台设备。查看前会重新核对是否可用。',
+                'First check its device ID. When the device is free, select Back to first page, then find it by that ID. Availability is checked again before opening a view.')));
         hint.id = pill.id + '-hint';
         text.append(hint);
         description.push(hint.id);

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'..');
+const root=path.resolve(process.env.QFR_WEB_ROOT||path.join(__dirname,'..'));
 const origin='https://directory-review.invalid';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 
@@ -70,6 +70,19 @@ test('offline and busy guidance names the actual recovery action on the current 
         await checkStatus('PAST',new RegExp(backName,'i'));
         assert.equal(await refresh.innerText(),backName);
         await checkStatus('BUSY-LATER',new RegExp(backName,'i'),{enabled:true,busy:true});
+        for(const [name,id] of [['PAST','DEMO-98'],['BUSY-LATER','DEMO-99']]){
+          const device=row.filter({has:p.getByText(name,{exact:true})});
+          const disclosure=device.locator('summary');
+          assert.equal(await disclosure.count(),1,'a later-page device needs a keyboard way to read and select its full ID');
+          assert.match(await device.locator('.qf-device-presence-hint').innerText(),/先核对.*设备编号|check its device ID/i);
+          await disclosure.press('Enter');
+          const field=device.getByRole('textbox',{name:english?'Full device ID':'完整设备编号'});
+          assert.equal(await field.inputValue(),id);
+          await disclosure.press('Tab');
+          assert.equal(await field.evaluate(el=>el===document.activeElement && el.selectionStart===0 && el.selectionEnd===el.value.length),true);
+          await device.getByRole('button',{name:new RegExp(english?'Hide ID':'收起编号')}).press('Enter');
+          assert.equal(await disclosure.evaluate(el=>el===document.activeElement && !el.parentElement.open),true);
+        }
         assert.equal(await row.count(),2);
         assert.equal(await p.locator('#qfProductCanvas').isVisible(),false);
         assert.deepEqual(calls,[{}, {after:'DEMO-31'}]);
