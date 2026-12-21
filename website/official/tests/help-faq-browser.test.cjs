@@ -609,6 +609,24 @@ test('official help search and shortcuts',async t=>{
         assert.match(await p.locator('#faq-feedback').textContent(),/已显示全部/);
       }
     });
+    await each('Escape returns from a link inside an opened FAQ answer to search',async p=>{
+      await p.setViewportSize({width:320,height:620});
+      const search=p.getByRole('searchbox',{name:'搜索常见问题'});
+      await search.fill('被控电脑需要安装什么');
+      await search.press('Enter');
+      await p.keyboard.press('Enter');
+      const answer=p.locator('#install');
+      assert.equal(await answer.evaluate(el=>el.open),true);
+      await p.keyboard.press('Tab');
+      const action=answer.getByRole('link',{name:'返回下载中心 · 安装与校验'});
+      assert.equal(await action.evaluate(el=>document.activeElement===el),true);
+      await p.keyboard.press('Escape');
+      assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await search.inputValue(),'');
+      assert.match(await p.locator('#faq-feedback').textContent(),/已显示全部/);
+      assert.equal(await answer.evaluate(el=>el.open),true);
+      assert.equal(new URL(p.url()).hash,'');
+    });
     await each('FAQ Escape respects modifiers, input composition and unrelated controls',async p=>{
       const search=p.locator('#faq-search');
       await search.fill('连接中断');

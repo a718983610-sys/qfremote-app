@@ -360,9 +360,7 @@ if(search){
     clearFaqSearch();
   }
   search.addEventListener('keydown',faqEscape);
-  for(const summary of document.querySelectorAll('#faq-list details > summary')) {
-    summary.addEventListener('keydown',faqEscape);
-  }
+  document.getElementById('faq-list')?.addEventListener('keydown',faqEscape);
   for(const id of ['faq-topic-results','no-results']) {
     document.getElementById(id)?.addEventListener('keydown',faqEscape);
   }
