@@ -44,6 +44,7 @@ const QF_PRODUCT_DIRECTORY_PATH = '/license/api/qfcore/directory';
 const QF_PRODUCT_PREFLIGHT_PATH = '/license/api/qfcore/session';
 const QF_VIEW_PATH = '/license/api/qfcore/view';
 const QF_VIEW_ON = document.documentElement.getAttribute('data-qfr-readonly-view') === 'view-v1';
+const QF_INDEPENDENT_SIGNIN_UNWIRED = document.documentElement.getAttribute('data-qfr-login-authority') === 'external-unwired';
 const QF_VIEW_TYPE = 'application/vnd.qfr.view-rgba.v1';
 const QF_VIEW_MAX = 960*540*4;
 
@@ -1790,6 +1791,9 @@ function wireAuthPublicAddresses(root) {
   wireAuthDisclosureClose(root, 'auth-public-addresses', 'auth-public-addresses-close');
 }
 function showAuth(kind, extra) {
+  // The standalone artifact has no account issuer. Do not solicit
+  // credentials for the shared site's compatibility handler.
+  if (QF_INDEPENDENT_SIGNIN_UNWIRED && (kind === 'login' || kind === 'register')) kind = 'login-unavailable';
   concealProfileKey();
   resetNavOverlays();   // WEB244 e5d8f54 D02 壳隐藏即复位抽屉/遮罩/body 类/焦点状态
   $('#shellRoot').hidden = true;
@@ -1802,7 +1806,7 @@ function showAuth(kind, extra) {
   if (kind === 'login-unavailable') {
     root.innerHTML = `<div class="authwrap"><div class="auth">${brandBlock()}
       <h1>暂时无法登录</h1>
-      <p class="psub" role="status">${extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
+      <p class="psub" role="status">${QF_INDEPENDENT_SIGNIN_UNWIRED ? '此独立候选未接入登录服务，不会收集账号或密码。可查看帮助，或重新检查是否已有会话。' : extra?.hint === 'network' ? '暂时连不上登录服务，请检查网络后重试。此时无需输入账号或密码。' : '登录服务暂不可用，请稍后重新检查。此时无需输入账号或密码。'}</p>
       <button type="button" class="btn block task-action--primary" id="qf-recheck-sign-in">重新检查登录</button>
       <div class="authlinks"><a href="${LOGIN_SERVICE_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看登录服务排查说明</a></div>
       <p class="hint">登录服务不可用不等于密码错误，不用重新注册或重置密码。说明页不收集账号或密码。</p>

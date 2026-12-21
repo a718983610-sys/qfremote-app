@@ -78,6 +78,14 @@ if app_scripts != [app.encode()]:
 if (b'data-qfr-session-engine="qfcore"' not in files["index.html"] or
         b'data-qfr-readonly-view="view-v1"' not in files["index.html"]):
     raise ValueError("index.html does not declare the required QFCore read-only role")
+# The independent service has no credential issuer. Label this emitted
+# candidate without altering the shared site's committed HTML template.
+role_attr = b'data-qfr-readonly-view="view-v1"'
+html_tag = re.search(rb"<html\b[^>]*>",files["index.html"],re.I)
+if (files["index.html"].count(role_attr) != 1 or not html_tag or role_attr not in html_tag[0]
+        or b"data-qfr-login-authority" in files["index.html"].lower()):
+    raise ValueError("ambiguous independent login authority marker")
+files["index.html"] = files["index.html"].replace(role_attr, role_attr+b' data-qfr-login-authority="external-unwired"', 1)
 v = json.loads(pinned(root / "version.json"))
 if (v["version"], v["build"]) != ("3.0.0", 30000):
     raise ValueError("unexpected cohort")

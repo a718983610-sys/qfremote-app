@@ -57,6 +57,8 @@ class ReadOnlyBundle(unittest.TestCase):
             report = json.loads(archive.read("BUILD-COHORT.json"))
             self.assertEqual(report["revision"], head)
             self.assertEqual(report["role"], "readonly-lab-static")
+            self.assertIn(b'data-qfr-login-authority="external-unwired"', archive.read("web/index.html"))
+            self.assertNotIn(b"data-qfr-login-authority", (self.root / WEB / "index.html").read_bytes())
 
     def test_expected_revision_rejects_another_checkout_before_output(self):
         out, result = self.run_builder("wrong.zip", "--expected-revision", "1"*40)
