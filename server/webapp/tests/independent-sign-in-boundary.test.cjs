@@ -14,7 +14,7 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
  for (const [width,status,hash,action] of [
   [390,401,'devices'],[1280,503,'register'],[390,200,'devices'],
   [390,0,'devices','button'],[390,0,'devices','escape-check'],[1280,0,'devices','escape-stop'],
-  [390,-1,'devices','timeout']
+  [390,-1,'devices','timeout'],[390,401,'devices','offline-manual']
  ])await t.test(width+' / '+(action||status),async()=>{
   const page=await browser.newPage({viewport:{width,height:780}});
   const methods=[],faults=[],statusChecks=[];
@@ -24,6 +24,11 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
   await page.addInitScript(()=>localStorage.setItem('qf-console-cache',JSON.stringify({
     user:'fixture-prior-user',displayName:'fixture-prior-user',at:Date.now()
   })));
+  if(action==='offline-manual')await page.addInitScript(()=>{
+    let online=false;
+    Object.defineProperty(navigator,'onLine',{get:()=>online,configurable:true});
+    window.restoreFixtureNetwork=()=>{online=true;window.dispatchEvent(new Event('online'));};
+  });
   page.on('pageerror',e=>faults.push(e.message));
   await page.route('**/*',async route=>{
    const request=route.request(),u=new URL(request.url());
@@ -77,8 +82,17 @@ test('ordinary signed-out visitor in the independent package cannot land on the 
     assert.deepEqual(methods,[],'shared helpers must not request the compatibility service');
    }
    const check=page.getByRole('button',{name:'重新检查登录'});
-   await check.press('Enter');
    const message=page.locator('#authRoot [role=status]').first();
+   if(action==='offline-manual'){
+    await check.press('Enter');
+    await message.filter({hasText:'网络未连接'}).waitFor({timeout:1200});
+    assert.deepEqual(statusChecks,[],'offline recheck must not send a status request');
+    assert.ok(await check.evaluate(el=>el===document.activeElement));
+    assert.ok(await page.getByRole('button',{name:'停止等待登录核验'}).isHidden());
+    await page.evaluate(()=>window.restoreFixtureNetwork());
+    assert.deepEqual(statusChecks,[],'reconnecting does not start a check');
+   }
+   await check.press('Enter');
    if(status<=0){
     await page.waitForFunction(() => document.querySelector('#qf-recheck-sign-in')?.getAttribute('aria-disabled') === 'true');
     const cancel=page.getByRole('button',{name:'停止等待登录核验',exact:true});

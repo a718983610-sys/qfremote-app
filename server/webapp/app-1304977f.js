@@ -1794,6 +1794,11 @@ function showAuth(kind, extra) {
         if (pendingStatus) return;
         const status = root.querySelector('.psub[role="status"]');
         if (!status) return;
+        const offline = '网络未连接。请联网后手动点“重新检查登录”，无需输入账号或密码。';
+        if (navigator.onLine === false) {
+          status.textContent = offline;
+          return;
+        }
         const attempt = { controller: new AbortController(), status, timer: null };
         pendingStatus = attempt;
         retry.setAttribute('aria-disabled', 'true');
@@ -1807,7 +1812,7 @@ function showAuth(kind, extra) {
         finishStatus(attempt, result.kind === 'verified-status-only' ?
           '已核验现有会话。此独立候选仍未开放账户页面或设备目录。' :
           result.kind === 'unauthenticated' ? '没有可核验的现有会话。此独立候选不能登录或注册。' :
-          '暂时无法核验现有会话。此独立候选不能登录或注册。');
+          navigator.onLine === false ? offline : '暂时无法核验现有会话。此独立候选不能登录或注册。');
         return;
       }
       if (event.detail === 0 && document.activeElement === retry) {
