@@ -1736,6 +1736,21 @@ function wireAuthPublicAddresses(root) {
   }
   wireAuthDisclosureClose(root, 'auth-public-addresses', 'auth-public-addresses-close');
 }
+window.addEventListener('online', () => {
+  if (navigator.onLine === false) return;
+  const root = $('#authRoot');
+  if (!root || root.hidden) return;
+  for (const [formId, prefix, action] of [['loginForm', 'li', '登录'], ['regForm', 'rg', '提交注册']]) {
+    const form = $('#' + formId, root);
+    if (!form) continue;
+    const error = $('#' + prefix + '-err', form);
+    const status = $('#' + prefix + '-status', form);
+    if (!error || error.hidden || error.dataset.offlineSubmit !== 'true' || !status) continue;
+    delete error.dataset.offlineSubmit;
+    error.hidden = true;
+    status.textContent = '网络已恢复连接，可以手动' + action + '。';
+  }
+});
 function showAuth(kind, extra) {
   // The standalone artifact has no account issuer. Do not solicit
   // credentials for the shared site's compatibility handler.
@@ -1949,6 +1964,9 @@ Views.login = function (root, extra) {
     const nameField = $('#li-user', root), passwordField = $('#li-pass', root);
     clearMissingField();
     err.hidden = true;
+    delete err.dataset.offlineSubmit;
+    const status = $('#li-status', root);
+    if (status) status.textContent = '';
     const uname = nameField.value.trim();
     if (!uname || !passwordField.value) {
       missingField = !uname ? nameField : passwordField;
@@ -1960,6 +1978,7 @@ Views.login = function (root, extra) {
       return;
     }
     if (navigator.onLine === false) {
+      err.dataset.offlineSubmit = 'true';
       err.textContent = '网络未连接，未发送登录请求。恢复网络后请手动登录。';
       err.hidden = false;
       return;
@@ -1967,7 +1986,6 @@ Views.login = function (root, extra) {
     const remField = $('#li-rem', root), saveField = $('#li-save', root);
     const remChecked = remField.checked, saveChecked = saveField.checked;
     const enteredPassword = passwordField.value;
-    const status = $('#li-status', root);
     const entrances = Array.from(root.querySelectorAll('[data-act]'));
     const setPending = (pending) => {
       submitting = pending;
@@ -2503,6 +2521,9 @@ Views.register = function (root) {
     e.preventDefault();
     if (!live() || submitting || uncertainName) return;
     clearLocalError(); err.hidden = true;
+    delete err.dataset.offlineSubmit;
+    const status = $('#rg-status', root);
+    if (status) status.textContent = '';
     const u = userField.value.trim(), p1 = passField.value, p2 = confirmField.value;
     const fail = (m, field = null) => {
       err.textContent = m; err.hidden = false;
@@ -2517,9 +2538,11 @@ Views.register = function (root) {
     if (!p1 || p1.length < 8 || p1.length > 64) return fail('密码须为 8 至 64 位。', passField);
     if (p1 !== p2) return fail('两次输入的密码不一致。', confirmField);
     if (!agreeField.checked) return fail('请先阅读并同意《用户协议》与《隐私说明》。', agreeField);
-    if (navigator.onLine === false) return fail('网络未连接，未发送注册请求。恢复网络后请手动提交。');
+    if (navigator.onLine === false) {
+      err.dataset.offlineSubmit = 'true';
+      return fail('网络未连接，未发送注册请求。恢复网络后请手动提交。');
+    }
     const btn = $('#rg-btn', root);
-    const status = $('#rg-status', root);
     const setPending = (pending) => {
       submitting = pending;
       for (const field of [userField, passField, confirmField]) field.readOnly = pending;

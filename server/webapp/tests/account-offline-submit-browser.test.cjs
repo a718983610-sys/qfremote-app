@@ -76,6 +76,10 @@ test('ordinary account forms do not send an offline action or imply an uncertain
         online=true;
         await p.evaluate(()=>window.setReviewOnline(true));
         assert.deepEqual(writes,[]);
+        await p.locator('#'+prefix+'-status').filter({hasText:/网络已恢复.*手动/}).waitFor();
+        assert.equal(await error.isVisible(),false);
+        assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await pass.inputValue(),'fixture-only-123');
         await button.press('Enter');
         if(register){
           await p.getByText('注册成功，请使用新账号登录。',{exact:true}).waitFor();
