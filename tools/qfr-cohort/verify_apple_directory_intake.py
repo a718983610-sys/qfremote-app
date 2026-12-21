@@ -43,6 +43,10 @@ def compiled_directory_feedback(source, expected_version=None):
         if expected_version is not None:
             require((plist.get('CFBundleShortVersionString'), plist.get('CFBundleVersion')) == expected_version,
                     'IPA embedded app version/build mismatch')
+            families = plist.get('UIDeviceFamily')
+            require(isinstance(families, list) and len(families) == 2 and
+                    all(type(value) is int for value in families) and set(families) == {1, 2},
+                    'IPA must declare iPhone and iPad device families')
         executable = plist['CFBundleExecutable']
         require(isinstance(executable, str) and re.fullmatch(r'[A-Za-z0-9_.-]+', executable)
                 and executable not in {'.', '..'}, 'invalid app executable name')

@@ -51,7 +51,11 @@ class Evidence(unittest.TestCase):
         if case=='old_cancel_action': cancel_label='取消核对'.encode()
         if case=='old_cancel_status': cancel_status='已取消设备核对，可重新刷新。'.encode()
         with ZipFile(stream,'w') as app:
-            app_plist={'CFBundleExecutable':'QFRemoteApple','CFBundleShortVersionString':'3.0.0','CFBundleVersion':'3.0.0'}
+            app_plist={'CFBundleExecutable':'QFRemoteApple','CFBundleShortVersionString':'3.0.0','CFBundleVersion':'3.0.0','UIDeviceFamily':[1,2]}
+            if case=='iphone_only': app_plist['UIDeviceFamily']=[1]
+            if case=='missing_device_family': del app_plist['UIDeviceFamily']
+            if case=='invalid_device_family': app_plist['UIDeviceFamily']=[True,2]
+            if case=='reversed_device_family': app_plist['UIDeviceFamily']=[2,1]
             if case=='old_embedded_version': app_plist['CFBundleShortVersionString']='2.4.4'
             if case=='missing_embedded_build': del app_plist['CFBundleVersion']
             app.writestr(root+'Info.plist',plistlib.dumps(app_plist))
@@ -106,6 +110,16 @@ class Evidence(unittest.TestCase):
                 result=self.invoke(case)
                 self.assertEqual(result.returncode,1,result.stdout)
                 self.assertIn('IPA embedded app version/build mismatch',result.stderr)
+
+    def test_apple_candidate_declares_both_device_families_without_claiming_device_test(self):
+        for case in ('iphone_only','missing_device_family','invalid_device_family'):
+            with self.subTest(case=case):
+                result=self.invoke(case)
+                self.assertEqual(result.returncode,1,result.stdout)
+                self.assertIn('IPA must declare iPhone and iPad device families',result.stderr)
+        valid=self.invoke('reversed_device_family')
+        self.assertEqual(valid.returncode,0,valid.stderr)
+        self.assertIs(json.loads(valid.stdout)['device_verified'],False)
 
     def test_swift_result_formats_with_no_device_or_release_claim(self):
         for case in (None,'linux'):
