@@ -467,7 +467,7 @@
   }
   stopDirectory?.addEventListener('click',()=>{
     const wait=directoryWait;
-    if (!wait || wait.more || stopDirectory.hidden) return;
+    if (!wait || stopDirectory.hidden) return;
     wait.stopHeldFocus=document.activeElement===stopDirectory;
     wait.controller.abort();
   });
@@ -502,7 +502,10 @@
     const ticket=epoch;directoryFocusPending=restoreDirectoryFocus;refresh.disabled=true;
     wait={controller:new AbortController(),more,stopHeldFocus:false};
     directoryWait=wait;
-    if (stopDirectory) stopDirectory.hidden=more;
+    if (stopDirectory) {
+      stopDirectory.textContent=more?'停止等待下一页':'停止等待设备核对';
+      stopDirectory.hidden=false;
+    }
     list.setAttribute('aria-busy','true');
     if (more) {
       say('正在核对下一页','保留当前设备列表；如有设备，可核对编号。核对结束前暂不能打开画面。','list');
@@ -520,9 +523,16 @@
       if (stopDirectory) stopDirectory.hidden=true;
       list.removeAttribute('aria-busy');
       if (p===directoryWaitStopped) {
-        describeViewReturn('已停止等待设备核对','没有取得新的设备目录，不代表设备已删除或解绑。可手动刷新设备；不会自动连接。');
-        refresh.disabled=false;
-        syncPageJump();
+        if (more) {
+          // The renderer stopped waiting; the native cursor may have advanced.
+          // Require a fresh first page rather than reusing rows or asking for next.
+          blocked('next');
+          describeViewReturn('已停止等待下一页','未能确认目录进度，不代表设备已被删除或解绑。可点“刷新设备”从第一页重新核对；不会自动连接。');
+        } else {
+          describeViewReturn('已停止等待设备核对','没有取得新的设备目录，不代表设备已删除或解绑。可手动刷新设备；不会自动连接。');
+          refresh.disabled=false;
+          syncPageJump();
+        }
         focusResult(refresh);
         return;
       }
