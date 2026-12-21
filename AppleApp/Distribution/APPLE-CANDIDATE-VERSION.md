@@ -13,3 +13,8 @@ VerifiedPreview/ 是只读历史快照：旧 build 1 保持原数字，不随当
 与归档内标记一致时记录这项证据。它只证明字段与本地提交一致，不代替构建
 来源证明、签名、AltStore 安装或 iPhone／iPad 真机回执。没有开启此检查的
 旧调用仅有提交标签（`SOURCE_LABEL_ONLY`）。
+
+隔离产品候选（`--require-product-session-v1`）先对同一份 IPA 字节完成单一 iPhoneOS
+应用结构及已知旧账号／传输标记检查，通过后才写测量回执。回执
+`legacyArchiveEvidence` 只表示该次扫描未命中已知标记，不表示已签名、已安装、
+真实会话可用或全仓已清理。通用的历史测量入口不增加该字段。

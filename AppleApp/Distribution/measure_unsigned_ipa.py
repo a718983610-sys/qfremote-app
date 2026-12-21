@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import hashlib
+from io import BytesIO
 import json
 import plistlib
 import re
@@ -10,6 +11,7 @@ import subprocess
 import zipfile
 
 from check_apple_version import ROOT, verify
+from check_ipa_legacy_account import check_product_archive
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("ipa", type=Path)
@@ -32,21 +34,24 @@ if args.verify_checkout:
     if head != args.source_sha:
         raise ValueError("expected source commit does not match checkout HEAD")
 blob = ipa.read_bytes()
-with zipfile.ZipFile(ipa) as z:
+# Use the same snapshot for validation and the published byte digest.
+with zipfile.ZipFile(BytesIO(blob)) as z:
     members = z.namelist()
-    if z.testzip() is not None or len(set(members)) != len(members):
-        raise ValueError("IPA must have valid CRC and unique entries")
-    paths = [name for name in members if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", name)]
-    if len(paths) != 1:
-        raise ValueError("one top-level device application required")
-    plist_path = paths[0]
+    if require_product_session:
+        plist_path, p = check_product_archive(z)
+        raw = z.read(plist_path)
+    else:
+        if z.testzip() is not None or len(set(members)) != len(members):
+            raise ValueError("IPA must have valid CRC and unique entries")
+        paths = [name for name in members if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", name)]
+        if len(paths) != 1:
+            raise ValueError("one top-level device application required")
+        plist_path = paths[0]
+        raw = z.read(plist_path)
+        p = plistlib.loads(raw)
     bundle = plist_path.removesuffix("Info.plist")
-    raw = z.read(plist_path)
-    p = plistlib.loads(raw)
     if args.verify_checkout and p.get("QFRSourceRevision") != args.source_sha:
         raise ValueError("archived source marker is missing or differs from checkout HEAD")
-    if require_product_session and p.get("QFRProductSessionContract") != "qfr.product-session.v1":
-        raise ValueError("IPA is not the explicit qfr.product-session.v1 candidate; no candidate receipt written")
     if "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
         raise ValueError("simulator content is not an iPhone device IPA candidate")
     exe = p.get("CFBundleExecutable")
@@ -83,6 +88,7 @@ if require_product_session:
     metadata.update(
         classification="UNSIGNED_PRODUCT_SESSION_BOUNDARY_CANDIDATE",
         sessionContract=p["QFRProductSessionContract"],
+        legacyArchiveEvidence="NO_KNOWN_MARKERS_IN_MEASURED_IPA",
         # Legacy conservative status is retained for prior receipt readers.
         productGateway="NOT_IMPLEMENTED",
         productGatewayEvidence="NOT_MEASURED_BY_ARCHIVE_CHECK",

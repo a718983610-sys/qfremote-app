@@ -27,11 +27,17 @@ app_root=tool.resolve().parents[2]
 def current_cancel_markers():
     view=(app_root/'AppleApp/Sources/RemotePanel.swift').read_text()
     feedback=(app_root/'AppleApp/Services/Sources/AppleClientServices/ProductDirectoryFeedback.swift').read_text()
-    action=re.search(r'Button\(role: \.cancel\) \{ model\.cancelDirectoryRefresh\(\) \} label: \{\s*directoryActionLabel\("([^"]+)"\)',view)
+    # Scope the check to the waiting-state button. It now manages VoiceOver
+    # focus before calling cancel; the action closure is not a one-line body.
+    waiting=view.partition("if model.directoryFeedback == .checking {")[2]
+    waiting=waiting.partition("} else if model.busy || model.picture != nil {")[0]
+    action=re.search(r'Button\(role: \.cancel\)\s*\{([\s\S]*?)\}\s*label:\s*\{\s*directoryActionLabel\("([^"]+)"\)',waiting)
+    if action and not re.search(r"^\s*model\.cancelDirectoryRefresh\(\)\s*$",action.group(1),re.M):
+        action=None
     status=re.search(r'case \.cancelled: return "([^"]+)"',feedback)
     if not action or not status:
         raise AssertionError('ordinary directory cancellation wording was not found in app source')
-    return action.group(1).encode(),status.group(1).encode()
+    return action.group(2).encode(),status.group(1).encode()
 
 class Evidence(unittest.TestCase):
     def invoke(self, case=None):
