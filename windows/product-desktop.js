@@ -20,6 +20,12 @@
   const theme=()=>document.documentElement.dataset.theme=dark.matches?'dark':'light';
   theme();dark.addEventListener('change',theme);
   let epoch=0, disposeTouch=null, waitingForNetwork=false;
+  let isSignedIn=false, manualDisconnected=false, activeSlot=null, resumeTarget=null, reconnecting=false, reconnectTimer=null;
+  const RECONNECT_DELAYS=[300,1000,2500];
+  function clearReconnect(){
+    if(reconnectTimer!==null){clearTimeout(reconnectTimer);reconnectTimer=null;}
+    reconnecting=false;
+  }
   function say(title,copy,kind='empty') {
     panel.dataset.kind=kind;
     status.textContent=title;detail.textContent=copy;
@@ -159,6 +165,7 @@
     return el;
   }
   async function load(more=false) {
+    manualDisconnected=false;clearReconnect();
     if (navigator.onLine===false) return blocked('offline');
     reset();const ticket=epoch;refresh.disabled=true;
     say('正在核验账号与设备','仅显示当前账号已获授权的设备。');
@@ -174,13 +181,15 @@
   }
   const draw=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   async function view(slot) {
+    manualDisconnected=false;clearReconnect();
+    if(slot) activeSlot=slot;
     reset();const ticket=epoch;
     refresh.hidden=true;stop.hidden=false;stop.focus();
     say('正在等待首帧','核对通过后才会显示画面。','view');
     try {
       let packet=await (slot?api.view(slot):api.resume()), first=true;
       while (ticket===epoch) {
-        if (packet.state==='ended') {reset();say('本次查看已结束','需要继续时，请刷新设备。');return;}
+        if (packet.state==='ended') {activeSlot=null;reset();say('本次查看已结束','需要继续时，请刷新设备。');return;}
         if (packet.state==='renewing') {
           if(disposeTouch){disposeTouch();disposeTouch=null;}
           canvas.hidden=true;canvas.width=1;canvas.height=1;
@@ -214,6 +223,7 @@
     }
   }
   async function disconnect() {
+    manualDisconnected=true;waitingForNetwork=false;activeSlot=null;resumeTarget=null;clearReconnect();
     reset(); const ticket=epoch;
     refresh.disabled=true;say('正在停止查看','已清除画面。');
     try {
@@ -231,6 +241,8 @@
   const welcome=byId('welcome'),workspace=byId('workspace');
   let register=false;
   function signedIn(value){
+    isSignedIn=Boolean(value);
+    if(!isSignedIn){waitingForNetwork=false;activeSlot=null;resumeTarget=null;clearReconnect();}
     if(!welcome)return;
     welcome.hidden=value;workspace.hidden=!value;
     byId('password').value='';
@@ -264,12 +276,52 @@
     signedIn(false);
   }
   if (!api) {blocked();return;}
-  window.addEventListener('pagehide',()=>{reset();api.stop().catch(()=>{});});
-  window.addEventListener('offline',()=>{blocked('offline');api.stop().catch(()=>{});});
+  function attemptReconnect(attempt=0){
+    if(!reconnecting)return;
+    if(!isSignedIn||manualDisconnected||navigator.onLine===false){clearReconnect();return;}
+    const target=resumeTarget;
+    reset();const ticket=epoch;refresh.disabled=true;
+    say('网络已恢复，正在自动重连…','第 '+(attempt+1)+' 次尝试恢复设备连接。');
+    api.list().then(p=>{
+      if(!reconnecting||epoch!==ticket||!isSignedIn||manualDisconnected)return;
+      if(p?.state==='directory'){
+        clearReconnect();resumeTarget=null;
+        if(target?.slot){
+          const matched=(p.devices||[]).find(d=>d.slot===target.slot||d.id===target.slot);
+          if(matched){view(matched.slot||target.slot);return;}
+        }
+        refresh.disabled=false;next.hidden=!p.more;
+        if(!p.devices.length){say('暂无可查看的设备','当前账号未查到已授权的设备。');return;}
+        say('已获授权的设备','网络已恢复，设备列表已自动刷新。','list');
+        list.replaceChildren(...p.devices.map(row));
+        return;
+      }
+      scheduleNextReconnect(attempt);
+    }).catch(()=>{
+      if(!reconnecting||epoch!==ticket)return;
+      scheduleNextReconnect(attempt);
+    });
+  }
+  function scheduleNextReconnect(attempt){
+    if(!reconnecting||!isSignedIn||manualDisconnected||navigator.onLine===false){clearReconnect();return;}
+    if(attempt+1>=RECONNECT_DELAYS.length){
+      clearReconnect();resumeTarget=null;reset();
+      refresh.disabled=false;
+      say('自动重连未成功','请手动点击刷新设备重试。');
+      return;
+    }
+    reconnectTimer=setTimeout(()=>{reconnectTimer=null;attemptReconnect(attempt+1);},RECONNECT_DELAYS[attempt+1]);
+  }
+  window.addEventListener('pagehide',()=>{clearReconnect();resumeTarget=null;reset();api.stop().catch(()=>{});});
+  window.addEventListener('offline',()=>{
+    clearReconnect();
+    resumeTarget=(isSignedIn&&!manualDisconnected)?{slot:activeSlot}:null;
+    blocked('offline');api.stop().catch(()=>{});
+  });
   window.addEventListener('online',()=>{
-    if (!waitingForNetwork||navigator.onLine===false) return;
-    waitingForNetwork=false;reset();
-    say('网络已恢复','请手动刷新设备。不会自动重新连接。');
+    if(!waitingForNetwork||navigator.onLine===false||!isSignedIn||manualDisconnected||reconnecting)return;
+    waitingForNetwork=false;reconnecting=true;
+    reconnectTimer=setTimeout(()=>{reconnectTimer=null;attemptReconnect(0);},RECONNECT_DELAYS[0]);
   });
   api.onReset(reason=>{
     if (reason==='unavailable'&&api.login){reset();signedIn(false);return;}
