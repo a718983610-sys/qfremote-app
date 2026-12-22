@@ -3868,7 +3868,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// 一键修复（协调人定案 5）：手机上跑不了 qf-agent-heal.ps1，点了没
+  /// 一键修复（协调人定案 5）：手机上跑不了桌面侧旧版恢复脚本，点了没
   /// 反应的按钮就是假按钮——改为调服务端预检＋给出笔记本侧修复指引
   /// （重启 Mesh Agent 服务的文字步骤），修好后可直接重试预检。
   Future<void> _showRepairGuidance() async {

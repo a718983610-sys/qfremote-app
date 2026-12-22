@@ -105,6 +105,9 @@ function createAccountSelfService(opts) {
     return false;
   }
 
+  // 并发改密互斥锁（单进程内存 Set，非落盘锁）：
+  // - 单实例部署下可阻止同一账号并发改密导致哈希覆盖或审计乱序；
+  // - 多实例水平扩展时内存锁无法跨进程互斥，必须升级为共享存储锁（数据库行锁/条件更新或共享锁服务）。
   const inFlightChange = new Set();
 
   // ---- 自助改密 ----

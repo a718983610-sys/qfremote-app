@@ -975,7 +975,7 @@
   window.addEventListener('pagehide',()=>{offlineRestoreFocus=nativeDirectoryInterrupted=false;activeTarget=null;clearReconnect();reset();api.stop().catch(()=>{});});
   window.addEventListener('offline',()=>{
     nativeDirectoryInterrupted=false;
-    const locked=(!manualDisconnected && !signedOut && activeTarget && activeTarget.id) ? { ...activeTarget } : null;
+    const locked=(!manualDisconnected && !signedOut) ? ((activeTarget && activeTarget.id) ? { ...activeTarget } : (reconnectTarget && reconnectTarget.id ? { ...reconnectTarget } : null)) : null;
     clearReconnect();
     reconnectTarget=locked;
     activeTarget=null;

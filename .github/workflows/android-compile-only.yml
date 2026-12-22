@@ -110,22 +110,52 @@ jobs:
           echo "COMPILE-ONLY OK: placeholder-provisioned unsigned APK built; NOT distributable."
           mkdir -p "$GITHUB_WORKSPACE/dist-android"
           cp "${APKS[0]}" "$GITHUB_WORKSPACE/dist-android/"
-          APK_NAME="$(basename "${APKS[0]}")"
-          PROVISIONED="yes"
-          if [ "${QFR_NATIVE_GATEWAY}" = "ci-compile-only-gateway" ]; then
-            PROVISIONED="no (repo Variables not configured; compile-only fallback — NOT a production APK)"
-          fi
-          {
-            echo "artifact=$APK_NAME"
-            echo "commit=$GITHUB_SHA"
-            echo "signed=false (unsigned candidate)"
-            echo "variables_provisioned=$PROVISIONED"
-          } > "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
+          export APK_NAME="$(basename "${APKS[0]}")"
+          python3 - <<'PY' > "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
+import os, re, sys
+
+apk_name = os.environ["APK_NAME"]
+commit = os.environ["GITHUB_SHA"]
+
+placeholder_word = re.compile(r"(ci-compile-only|example|placeholder|localhost|127\.0\.0\.1|changeme|todo|dummy)", re.I)
+hex64 = re.compile(r"^[0-9a-fA-F]{64}$")
+
+checks = [
+    ("QFR_NATIVE_GATEWAY", lambda v: bool(v) and not placeholder_word.search(v)),
+    ("QFR_NATIVE_AUTHORITY", lambda v: bool(v) and not placeholder_word.search(v)),
+    ("QFR_NATIVE_DEPLOYMENT", lambda v: bool(v) and not placeholder_word.search(v)),
+    ("QFR_NATIVE_WEB_ASSET_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
+    ("QFR_NATIVE_MARKER_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
+    ("QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI", lambda v: bool(v) and v != "MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" and "AAAAAAAAAAAAAAAA" not in v and not placeholder_word.search(v)),
+]
+
+results = []
+all_ok = True
+for name, validator in checks:
+    val = (os.environ.get(name) or "").strip()
+    ok = validator(val)
+    if not ok:
+        all_ok = False
+    results.append((name, "ok" if ok else "missing_or_placeholder"))
+
+print(f"artifact={apk_name}")
+print(f"commit={commit}")
+print("signed=false (unsigned candidate)")
+for name, status in results:
+    print(f"var_{name}={status}")
+print(f"variables_provisioned={'yes' if all_ok else 'no'}")
+PY
           (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && cat BUILD_PROVENANCE.txt)
-      - name: Upload unsigned Android candidate APK artifact
+          if grep -q '^variables_provisioned=no
+ "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"; then
+            echo "::error::Android native assembly provenance check FAILED: one or more of the 6 required QFR_NATIVE_* repo Variables are missing or placeholder values."
+            exit 1
+          fi
+      - name: Upload unsigned Android candidate APK / provenance artifact
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: qfremote-android-unsigned-${{ github.sha }}
           path: dist-android/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7

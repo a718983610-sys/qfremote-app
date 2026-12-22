@@ -3,19 +3,21 @@ import path from 'node:path';
 import { REPO_ROOT, walkFiles } from './_common.mjs';
 
 /**
- * 门禁 1：旧内核（MeshCentral / MeshAgent 等）残留扫描
- * 严格区分：
- *   A. 3.0 实际分发面（官网、Web 分发目录、3.0 独立服务端、Windows 3.0 渲染层、Android 3.0 分发代码、Apple 端）
- *   B. 仓库内尚未下线的 2.x 历史文件 / 预编译 PE（单独统计报告，绝不拿全仓命中冒充分发包命中）
+ * 门禁 1：旧内核（MeshCentral / MeshAgent / control.ashx / agent-heal 等）残留扫描
+ * 口径：
+ *   - 强制输出扫描范围（scope）
+ *   - 读取 known-residue-ledger.json 三类已知残留台账（web_hashed_comments / windows_companion_pe / legacy_2x_excluded_source）
+ *   - 任何不在台账中的新增残留、或台账条目新增未登记标记、或已清零类别出现回流 -> 立即 exit 1 红灯
+ *   - 报告如实区分 ledgerCount（台账挂账数）与 unexpectedCount（新增违规数），绝不把台账挂账说成清零
  */
 const LEGACY_MARKERS = [
   'meshcentral', 'meshagent', 'meshcore', 'meshcmd',
   'meshserver', 'meshrelay', 'meshctrl', 'amtmanager',
   'control.ashx', 'meshservice', 'meshcommander',
+  'agent-heal', 'qf-agent-heal',
 ];
 const MARKER_RE = new RegExp(LEGACY_MARKERS.join('|'), 'gi');
 
-// 3.0 分发面扫描范围（仅用户侧实际分发文件，排除测试与文档）
 const DIST_TARGETS = [
   { group: 'website', dir: 'website/official' },
   { group: 'server-3.0', dir: 'server/product-session' },
@@ -24,41 +26,53 @@ const DIST_TARGETS = [
   { group: 'android-native', dir: 'android-app/android/app/src' },
   { group: 'apple', dir: 'apple-app' },
   { group: 'windows-3.0-renderer', files: ['windows/product-desktop.js', 'windows/product-desktop.html', 'windows/product-desktop.css'] },
+  { group: 'windows-companion-pe', files: ['windows/lea/QFRLEA.exe', 'windows/privacy-lock/app/QFLockService.exe', 'windows/privacy-lock/app/qf-lockctl.exe'] },
 ];
-
-// 已核查且明确记录原因的“当前分支无法原地改写”的注释/2.x 兼容文件白名单
-// 任何未在此表中的新命中都会导致门禁直接红灯退出（exit 1）
-const KNOWN_UNREMOVABLE_DIST_NOTES = new Map([
-  ['server/webapp/app-44c6118d.js', '仅 3 处 JS 注释（L1412/L1456/L3618），文件名含内容 SHA-256 哈希且被 HTML/清单/打包校验锁定，原地改动会破坏 build-readonly-web-zip.py 哈希校验。'],
-  ['server/webapp/qf-runtime-89e9c2c8.js', '仅 2 处 JS 注释（L878/L1500），文件名含内容 SHA-256 哈希且被 HTML/打包校验锁定，原地改动会破坏哈希校验。'],
-  ['server/webapp/qf-schema-02173329.js', '仅 2 处 JS 注释（L135/L214），文件名含内容 SHA-256 哈希且被 HTML/打包校验锁定，原地改动会破坏哈希校验。'],
-  ['android-app/lib/app/session/session_coordinator.dart', '2.x 旧会话源码，3.0 Android 组装脚本 stage-android-product.sh 已排除，不进 3.0 APK。'],
-  ['android-app/lib/core/login_bridge.dart', '2.x 旧登录桥接源码，3.0 Android 组装脚本 stage-android-product.sh 已排除，不进 3.0 APK。'],
-  ['android-app/lib/core/session_perf.dart', '2.x 旧性能埋点源码，3.0 Android 组装脚本 stage-android-product.sh 已排除，不进 3.0 APK。'],
-  ['android-app/lib/data/session/session_recording.dart', '2.x 旧录制源码，3.0 Android 组装脚本 stage-android-product.sh 已排除，不进 3.0 APK。'],
-]);
 
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'test', 'tests', 'dist', 'build', 'fixtures', 'docs', '__tests__']);
 const IGNORE_FILE_RE = /(\.test\.|\.spec\.|test[-_]|[-_]test\.|\.md$|\.txt$)/i;
 
+const ledgerPath = path.join(REPO_ROOT, 'scripts/gates/known-residue-ledger.json');
+const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+const ledgerMap = new Map();
+for (const [catName, cat] of Object.entries(ledger.categories)) {
+  for (const entry of cat.entries) {
+    ledgerMap.set(entry.path, { category: catName, ...entry });
+  }
+}
+
 const unexpectedHits = [];
-const knownNotes = [];
+const ledgerHits = [];
 let scannedFiles = 0;
 
 function scanFile(full, rel) {
   scannedFiles++;
   const buf = fs.readFileSync(full);
-  const str = buf.toString('latin1');
+  const strAscii = buf.toString('latin1');
+  const strUtf16 = rel.toLowerCase().endsWith('.exe') || rel.toLowerCase().endsWith('.dll')
+    ? buf.toString('utf16le')
+    : '';
   const found = new Set();
-  let m;
-  MARKER_RE.lastIndex = 0;
-  while ((m = MARKER_RE.exec(str)) !== null) found.add(m[0].toLowerCase());
+  for (const hay of [strAscii, strUtf16]) {
+    if (!hay) continue;
+    MARKER_RE.lastIndex = 0;
+    let m;
+    while ((m = MARKER_RE.exec(hay)) !== null) found.add(m[0].toLowerCase());
+  }
   if (found.size === 0) return;
-  const entry = { rel, bytes: buf.length, markers: [...found].sort() };
-  if (KNOWN_UNREMOVABLE_DIST_NOTES.has(rel)) {
-    knownNotes.push({ ...entry, reason: KNOWN_UNREMOVABLE_DIST_NOTES.get(rel) });
+
+  const markers = [...found].sort();
+  const reg = ledgerMap.get(rel);
+  if (reg) {
+    const allowed = new Set(reg.markers.map((x) => x.toLowerCase()));
+    const extra = markers.filter((x) => !allowed.has(x));
+    if (extra.length > 0) {
+      unexpectedHits.push({ rel, bytes: buf.length, markers, extraMarkers: extra, note: 'exceeds registered ledger markers' });
+    } else {
+      ledgerHits.push({ rel, category: reg.category, bytes: buf.length, markers, reason: reg.reason });
+    }
   } else {
-    unexpectedHits.push(entry);
+    unexpectedHits.push({ rel, bytes: buf.length, markers, note: 'unregistered residue' });
   }
 }
 
@@ -76,41 +90,29 @@ for (const target of DIST_TARGETS) {
   }
 }
 
-// 单独盘点 Windows 预编译伴随 PE（不与 3.0 分发包混为一谈，明确标注状态）
-const WIN_COMPANIONS = [
-  'windows/lea/QFRLEA.exe',
-  'windows/privacy-lock/app/QFLockService.exe',
-  'windows/privacy-lock/app/qf-lockctl.exe',
-];
-const companionReport = [];
-for (const rel of WIN_COMPANIONS) {
-  const full = path.join(REPO_ROOT, rel);
-  if (!fs.existsSync(full)) continue;
-  const buf = fs.readFileSync(full);
-  const str = buf.toString('latin1');
-  const found = new Set();
-  let m;
-  MARKER_RE.lastIndex = 0;
-  while ((m = MARKER_RE.exec(str)) !== null) found.add(m[0].toLowerCase());
-  companionReport.push({ rel, bytes: buf.length, markers: [...found].sort() });
-}
+const byCategory = { web_hashed_comments: 0, windows_companion_pe: 0, legacy_2x_excluded_source: 0 };
+for (const h of ledgerHits) byCategory[h.category] = (byCategory[h.category] || 0) + 1;
 
-console.log('[gate-meshcentral] scanned 3.0 distribution surface files:', scannedFiles);
-console.log('[gate-meshcentral] unexpected legacy hits:', unexpectedHits.length);
-console.log('[gate-meshcentral] documented comment-only/excluded items:', knownNotes.length);
-for (const n of knownNotes) {
-  console.log('  [DOCUMENTED]', n.rel, 'markers=' + n.markers.join(','), '—', n.reason);
+const scope = {
+  targets: DIST_TARGETS.map((t) => t.dir || t.files),
+  extensions: 'all non-test/non-doc files + 3 Windows companion PEs',
+  excludedDirs: [...IGNORE_DIRS],
+  excludedFilePattern: IGNORE_FILE_RE.source,
+  scannedFiles,
+};
+
+console.log('[gate-meshcentral] scope:', JSON.stringify(scope));
+console.log('[gate-meshcentral] ledgerCount:', ledgerHits.length, '(byCategory:', JSON.stringify(byCategory) + ') — 注：台账挂账不等于全仓清零');
+for (const h of ledgerHits) {
+  console.log('  [LEDGER:' + h.category + ']', h.rel, 'markers=' + h.markers.join(','), '—', h.reason);
 }
-console.log('[gate-meshcentral] windows prebuilt companion PE audit (separate from 3.0 web/android/apple):');
-for (const c of companionReport) {
-  console.log('  [WIN-PE]', c.rel, '(' + c.bytes + ' B) markers=' + (c.markers.join(',') || 'none'));
-}
+console.log('[gate-meshcentral] unexpectedCount:', unexpectedHits.length);
 
 if (unexpectedHits.length > 0) {
-  console.error('[gate-meshcentral] FAIL: unexpected legacy kernel markers in distribution surface:');
+  console.error('[gate-meshcentral] FAIL: unexpected/unregistered legacy kernel markers:');
   for (const h of unexpectedHits) {
-    console.error('  -', h.rel, 'markers=' + h.markers.join(','));
+    console.error('  -', h.rel, 'markers=' + h.markers.join(','), h.note || '');
   }
   process.exit(1);
 }
-console.log('[gate-meshcentral] PASS');
+console.log('[gate-meshcentral] PASS (0 unexpected hits; ' + ledgerHits.length + ' known items tracked in ledger)');

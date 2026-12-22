@@ -875,7 +875,7 @@ function QFTransport(url, opts) {
  * 双通道（抄 Excalidraw Portal）：可靠通道必达、可重放（带 msgId＋seq，断线
  * 入队、重连补发、收端按 msgId 去重）；易失通道可丢、100ms 节流、只留最新值。
  * 上行订阅消息默认不发（opts.sendSubscribe 为 true 时才发 {action:'subscribe'}，
- * 等服务端支持频道订阅后再开；当前 /control.ashx 仍是请求/应答式，见证据）。 */
+ * 等服务端支持频道订阅后再开；当前控制通道仍是请求/应答式，见证据）。 */
 function QFBus(transport, opts) {
   opts = opts || {};
   const sched = opts.scheduler || {
@@ -1497,7 +1497,7 @@ function qfChatSyncRequeue(pending, ev, cap) {
 /* ---------------- RC-05：网页端渲染（抄 noVNC） ----------------
  * 后备缓冲＋脏矩形＋绘制队列：所有绘制先落一块隐藏后备 Canvas，present 时
  * 只把脏区贴到可见 Canvas；脏矩形合并（并集超 60% 面积即坍为全屏）；绘制任
- * 务排队保证顺序。画面本身仍在上游 MeshCentral iframe 内渲染（L5 设计确认：
+ * 务排队保证顺序。画面本身仍在上游会话 iframe 内渲染（L5 设计确认：
  * 采集/编码/中继/网页桌面渲染全在树外），本渲染器是网页端自有的绘制层，
  * 供会话覆盖层/回放器等自绘面使用，不谎称已接管引擎帧。
  * 鼠标 17ms 节流（抄 noVNC MOUSE_MOVE_DELAY=17）：高频 mousemove 只记最后

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-22",
+  "policy": "已知残留逐项挂账；任何未在台账登记的新命中、或已清零类别出现回流、或已挂账条目新增未登记标记，CI 必红（exit 1）。台账挂账不等于清零。",
+  "categories": {
+    "web_hashed_comments": {
+      "description": "Web 带内容哈希 JS 文件中的旧内核注释（已在第三批通过 server/webapp/tests/bump-version.mjs 重生为 app-4613bd4b.js / qf-runtime-52b7b9fc.js / qf-schema-61f530fa.js 清零）",
+      "entries": []
+    },
+    "windows_companion_pe": {
+      "description": "Windows 仓库基线预编译伴随 PE（含旧内核退役标记；Windows CI 预检门禁已恢复必红拦停，待接入父线 B2 带公钥重编外部替换件后清账）",
+      "entries": [
+        {
+          "path": "windows/lea/QFRLEA.exe",
+          "sha256": "c84032f787dd7c91e3cd0d573bb4b099f3b2ff7b0ccb8df99b0cb0610cd659bd",
+          "markers": [
+            "agent-heal",
+            "meshagent",
+            "qf-agent-heal"
+          ],
+          "reason": "仓库基线旧预编译伴随，等待父线 B2 重编件通过 Windows CI workflow_dispatch 替换接入；接入前 Windows CI 必红拦停。"
+        },
+        {
+          "path": "windows/privacy-lock/app/QFLockService.exe",
+          "sha256": "eae8784c58e2cdae27fdf12758d6445a755685562ecbef814ac1f3137044206e",
+          "markers": [
+            "control.ashx"
+          ],
+          "reason": "仓库基线旧预编译锁服务，等待父线 B2 重编件替换接入；接入前 Windows CI 必红拦停。"
+        },
+        {
+          "path": "windows/privacy-lock/app/qf-lockctl.exe",
+          "sha256": "cdc797a2ec0fcb50a6b5ed85047bea28caade3e78e7146deab204959f26596b4",
+          "markers": [
+            "control.ashx"
+          ],
+          "reason": "仓库基线旧预编译锁控制端，等待父线 B2 重编件替换接入；接入前 Windows CI 必红拦停。"
+        }
+      ]
+    },
+    "legacy_2x_excluded_source": {
+      "description": "仓库内保留的 2.x Android 旧源码（已被 tools/qfr-cohort/stage-android-product.sh 明确排除，不进入 3.0 APK）",
+      "entries": [
+        {
+          "path": "android-app/lib/app/session/session_coordinator.dart",
+          "markers": [
+            "control.ashx",
+            "meshcentral"
+          ],
+          "reason": "2.x 旧会话源码，stage-android-product.sh 已排除出 3.0 APK。"
+        },
+        {
+          "path": "android-app/lib/core/login_bridge.dart",
+          "markers": [
+            "meshcentral"
+          ],
+          "reason": "2.x 旧登录桥接源码，stage-android-product.sh 已排除出 3.0 APK。"
+        },
+        {
+          "path": "android-app/lib/core/session_perf.dart",
+          "markers": [
+            "meshcentral"
+          ],
+          "reason": "2.x 旧性能埋点源码，stage-android-product.sh 已排除出 3.0 APK。"
+        },
+        {
+          "path": "android-app/lib/data/session/session_recording.dart",
+          "markers": [
+            "meshcentral"
+          ],
+          "reason": "2.x 旧录制源码，stage-android-product.sh 已排除出 3.0 APK。"
+        }
+      ]
+    }
+  }
+}

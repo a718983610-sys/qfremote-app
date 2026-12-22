@@ -5,9 +5,21 @@ on:
     branches:
       - 'bot/**'
   workflow_dispatch:
+    inputs:
+      external_companions_artifact:
+        description: 'Optional B2 rebuilt companion artifact name (contains QFRLEA.exe, QFLockService.exe, qf-lockctl.exe)'
+        required: false
+        default: ''
+        type: string
+      external_companions_run_id:
+        description: 'Optional GitHub Actions run ID providing external_companions_artifact'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Signing slots intentionally blank (build-only, unsigned candidate):
@@ -27,6 +39,43 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
+
+      - name: Prepare dist-windows evidence directory
+        run: mkdir -p "$GITHUB_WORKSPACE/dist-windows"
+
+      - name: Inject external B2 rebuilt companions (when provided via workflow_dispatch)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.external_companions_artifact != '' && inputs.external_companions_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ART_NAME: ${{ inputs.external_companions_artifact }}
+          ART_RUN_ID: ${{ inputs.external_companions_run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ext-companions
+          gh run download "$ART_RUN_ID" -n "$ART_NAME" -D /tmp/ext-companions
+          for pair in             "QFRLEA.exe:windows/lea/QFRLEA.exe"             "QFLockService.exe:windows/privacy-lock/app/QFLockService.exe"             "qf-lockctl.exe:windows/privacy-lock/app/qf-lockctl.exe"; do
+            src_name="${pair%%:*}"
+            dst_path="${pair#*:}"
+            found="$(find /tmp/ext-companions -type f -name "$src_name" | head -n 1)"
+            test -n "$found" || { echo "Missing external companion: $src_name"; exit 1; }
+            cp "$found" "$dst_path"
+            sha256sum "$dst_path"
+          done
+          echo "EXTERNAL_COMPANIONS_SOURCE=run:${ART_RUN_ID}/artifact:${ART_NAME}" >> "$GITHUB_ENV"
+
+      - name: MANDATORY Pre-build Gate - Companion PE Retired Marker Scan (fail-closed)
+        run: |
+          set -euo pipefail
+          EXT_SRC="${EXTERNAL_COMPANIONS_SOURCE:-none (repo baseline companions — NOT B2 rebuilt)}"
+          PRE_RC=0
+          python3 tools/win-package-check/check_qfcore_source_inputs.py > "$GITHUB_WORKSPACE/dist-windows/prebuild-companion-check.json" || PRE_RC=$?
+          cat "$GITHUB_WORKSPACE/dist-windows/prebuild-companion-check.json"
+          SCAN_RC=0
+          python3 tools/win-package-check/scan_pe_retired_markers.py             --stage prebuild             --external-companions "$EXT_SRC"             --out "$GITHUB_WORKSPACE/dist-windows/pe-retired-markers-evidence.json"             windows/lea/QFRLEA.exe             windows/privacy-lock/app/QFLockService.exe             windows/privacy-lock/app/qf-lockctl.exe || SCAN_RC=$?
+          if [ "$PRE_RC" -ne 0 ] || [ "$SCAN_RC" -ne 0 ]; then
+            echo "::error::BLOCKED_PREBUILD: Retired markers (agent-heal/meshagent/qf-agent-heal/control.ashx) detected in Windows companion PEs. Inject clean B2 rebuilt companions via workflow_dispatch; unpatched builds are flow-verification-only and cannot pass."
+            exit 1
+          fi
 
       - name: Validate version, Electron safety & Windows reconnect tests
         run: |
@@ -66,8 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/plugins /tmp/nsis-res
-          curl -fsSL -o /tmp/nsis-resources-3.4.1.7z \
-            https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
+          curl -fsSL -o /tmp/nsis-resources-3.4.1.7z             https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
           7z x -y -o/tmp/nsis-res /tmp/nsis-resources-3.4.1.7z >/dev/null
           DLL_PATH="/tmp/nsis-res/plugins/x64-unicode/nsis7z.dll"
           test -f "$DLL_PATH"
@@ -86,31 +134,23 @@ jobs:
           7z t /tmp/app.7z | tail -n 3
           sha256sum /tmp/app.7z
 
-      - name: Build unsigned amd64-unicode NSIS installer & run release-gate + package profile check
+      - name: Build unsigned amd64-unicode NSIS installer & scan all staged/installer PEs
         run: |
           set -euo pipefail
           mkdir -p /tmp/staging /tmp/out "$GITHUB_WORKSPACE/dist-windows"
-          sh windows/tools/build-installer.sh \
-            --version 3.0.0 \
-            --plugins-dir /tmp/plugins \
-            --app-7z /tmp/app.7z \
-            --staging-dir /tmp/staging \
-            --out-dir /tmp/out \
-            --keep-staging
-          node windows/tools/release-gate.js --version 3.0.0 \
-            --exe /tmp/out/QFRemote-Setup-v3.0.0.exe \
-            --inner /tmp/out/QFRSetupAdmin.exe \
-            --plugins-dir /tmp/plugins \
-            --app-7z /tmp/app.7z \
-            --payload-dir windows/dist/win-unpacked
+          sh windows/tools/build-installer.sh             --version 3.0.0             --plugins-dir /tmp/plugins             --app-7z /tmp/app.7z             --staging-dir /tmp/staging             --out-dir /tmp/out             --keep-staging
+          EXT_SRC="${EXTERNAL_COMPANIONS_SOURCE:-none}"
+          python3 tools/win-package-check/scan_pe_retired_markers.py             --stage postbuild-all-pe             --external-companions "$EXT_SRC"             --out "$GITHUB_WORKSPACE/dist-windows/pe-retired-markers-postbuild.json"             /tmp/staging /tmp/out windows/dist/win-unpacked
+          node windows/tools/release-gate.js --version 3.0.0             --exe /tmp/out/QFRemote-Setup-v3.0.0.exe             --inner /tmp/out/QFRSetupAdmin.exe             --plugins-dir /tmp/plugins             --app-7z /tmp/app.7z             --payload-dir windows/dist/win-unpacked
           python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out "$GITHUB_WORKSPACE/dist-windows/winpkg-check.json"
           cp /tmp/out/QFRemote-Setup-v3.0.0.exe /tmp/out/QFRSetupAdmin.exe "$GITHUB_WORKSPACE/dist-windows/"
           (cd "$GITHUB_WORKSPACE/dist-windows" && sha256sum *.exe > SHA256SUMS.txt && ls -lh && cat SHA256SUMS.txt)
 
-      - name: Upload Windows unsigned installer candidate artifact
+      - name: Upload Windows unsigned installer / PE scan evidence artifact
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: qfremote-windows-unsigned-${{ github.sha }}
           path: dist-windows/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7

@@ -1,9 +1,10 @@
 {
+  "generatedAt": "2026-12-22T07:48:39.431Z",
   "files": {
-    "qf-schema.js": "qf-schema-02173329.js",
-    "qf-runtime.js": "qf-runtime-89e9c2c8.js",
+    "qf-schema.js": "qf-schema-61f530fa.js",
+    "qf-runtime.js": "qf-runtime-52b7b9fc.js",
     "qf-ui.js": "qf-ui-1139f277.js",
-    "app.js": "app-44c6118d.js",
+    "app.js": "app-4613bd4b.js",
     "qf-tokens.css": "qf-tokens-35a1c644.css",
     "app.css": "app-3de19684.css",
     "session.css": "session-9fadd6f8.css",

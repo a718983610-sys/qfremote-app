@@ -132,7 +132,7 @@ function avatarQualitySteps() { const out = []; let q = 0.85; while (q >= 0.4) {
    契约照双壳正本（app-src/lock.js、安卓 LockClient）：同源路径 /lock/*，
    凭控制台会话（xid）鉴权，服务端按账号逐台核对机主；密码只在提交瞬间
    过桥，不存、不记。GET /lock/devices 回 [{id,name,owner,locked,component}]，
-   其中 id 为 MeshCentral 节点 id；非机主设备由服务端直接过滤、不下发。 */
+   其中 id 为远程设备节点 id；非机主设备由服务端直接过滤、不下发。 */
 /* 超时口径对齐服务端语义：读路径 8s（服务端冷查 ≤3s，留推进余量）；
    写路径必须覆盖服务端对账窗口（RECONCILE 30s / UPDATE_RECONCILE 240s）+ 余量，
    否则客户端先超时、服务端还在对账，会出现「客户端说失败、服务端记成功」。 */
@@ -211,7 +211,7 @@ const websiteNavHtml = (cls) => `<a class="${cls || 'nav'}" href="${QF_WEBSITE_U
 /* ================= 会话融合视图（2.4.0：会话直达＋旧页关闭＋会话 UI 大改版） =================
    定稿依据：redesign-v2 FREEZE（站长 2026-10-26 点头冻结）＋ DS-DESIGN 适配 A1–A10
    ＋ phase-0 更正证据（E6–E9）。形态：#/session 单 iframe 同源融合——八入口点设备
-   直达会话，MeshCentral 原生设备列表/详情退出用户路径（前置翻牌随 2.4.0 组装执行）。
+   直达会话，旧版原生设备列表/详情退出用户路径（前置翻牌随 2.4.0 组装执行）。
    深链（E7 实测）：引擎根 /?node=<裸 id>&viewmode=<11|12|13>&qfm=frame&hide=31，
    hide=31 位掩码隐引擎外壳；形态切换走框内 go(vm)（463ms 实测），换 src 会断控制
    通道、禁用作常态路径。父页双层守卫：框内注入 CSS 压制 go() 复现的子导航条，

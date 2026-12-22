@@ -33,14 +33,16 @@ for (const t of TARGETS) {
     const text = fs.readFileSync(f, 'utf8');
     const matches = text.match(BANNED_BLUE_RE);
     if (matches && matches.length) {
-      hits.push({ rel, count: matches.length, samples: [...new Set(matches.map(s => s.toLowerCase()))] });
+      hits.push({ rel, count: matches.length, samples: [...new Set(matches.map((s) => s.toLowerCase()))] });
     }
   }
 }
 
-console.log('[gate-blue-aesthetic] scanned files:', scanned, 'violations:', hits.length);
+const scope = { targets: TARGETS, extensions: TEXT_EXT.source, excludedDirs: [...IGNORE_DIRS], scannedFiles: scanned };
+console.log('[gate-blue-aesthetic] scope:', JSON.stringify(scope));
+console.log('[gate-blue-aesthetic] violations:', hits.length);
 if (hits.length > 0) {
-  for (const h of hits) console.error('  [FAIL]', h.rel, 'count=' + h.count, h.samples.join(','));
+  for (const h of hits) console.error('  [FAIL]', h.rel, 'count=' + h.count, 'colors=' + h.samples.join(','));
   process.exit(1);
 }
 console.log('[gate-blue-aesthetic] PASS');

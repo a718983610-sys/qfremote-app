@@ -440,6 +440,9 @@ test('actual official tab groups',async t=>{
         assert.equal(await p.evaluate(()=>document.activeElement.id),'android-install-answer');
         assert.match(await answer.innerText(),/SHA-256[\s\S]*不要继续安装/);
         await p.keyboard.press('Tab');
+        const uninstallHint=p.getByRole('link',{name:'查看 Android 卸载或重装前须知',exact:true});
+        assert.equal(await uninstallHint.evaluate(e=>document.activeElement===e),true);
+        await p.keyboard.press('Tab');
         const back=p.getByRole('link',{name:'返回 Android 安装指引'});
         assert.equal(await back.evaluate(e=>document.activeElement===e),true);
         await p.keyboard.press('Enter');
@@ -468,6 +471,9 @@ test('actual official tab groups',async t=>{
         await answer.waitFor();
         assert.equal(await p.evaluate(()=>document.activeElement.id),'windows-install-answer');
         assert.match(await answer.innerText(),/SHA-256[\s\S]*不要运行/);
+        await p.keyboard.press('Tab');
+        const uninstallHint=p.getByRole('link',{name:'查看 Windows 卸载或重装前须知',exact:true});
+        assert.equal(await uninstallHint.evaluate(e=>document.activeElement===e),true);
         await p.keyboard.press('Tab');
         const back=p.getByRole('link',{name:'返回 Windows 安装指引'});
         assert.equal(await back.evaluate(e=>document.activeElement===e),true);
