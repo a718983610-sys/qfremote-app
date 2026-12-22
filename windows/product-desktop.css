@@ -49,13 +49,13 @@ header button,#switch,#logout{background:transparent;border-color:transparent}
 #sign-in label{font-weight:500}
 #sign-in input{width:100%;min-height:46px;padding:8px 12px;display:block;font:inherit;margin-top:6px;border:1px solid var(--line-strong);border-radius:10px;color:var(--text-1);background:var(--bg1)}
 #sign-in h2,h1{font:600 26px/1.35 "Segoe UI Variable Display","Microsoft YaHei",sans-serif;margin:0}
-#submit{color:white;background:#205bbd;border:0}
+#submit{color:white;background:#565656;border:0}
 #submit:disabled{opacity:.65}
 #auth-message:empty{display:none}
 #auth-message,.guide p{color:var(--text-2)}
 .kicker{font:600 13px/22px "Segoe UI",sans-serif;color:var(--text-2);letter-spacing:.08em}
 .guide h1{margin:14px 0}
-.tip{margin:28px 0;padding:12px 18px;border-inline-start:3px solid #528de9}
+.tip{margin:28px 0;padding:12px 18px;border-inline-start:3px solid #878787}
 .tip p{margin-top:4px}
 @media(max-width:680px){
  #welcome:not([hidden]){grid-template-columns:1fr;gap:20px}
