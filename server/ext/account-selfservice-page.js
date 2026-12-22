@@ -84,7 +84,9 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
       if (receipt.ok) {
         changed = true;
         old.value = next.value = confirm.value = '';
-        setTimeout(function () { location.href = '/'; }, 1500);
+        if (receipt.code !== 'SESSIONS_UNCONFIRMED' && receipt.sessionsRevoked !== false) {
+          setTimeout(function () { location.href = '/'; }, 1500);
+        }
       }
     } catch (e) {
       show('cp-msg', {msg: '改密结果未确认。请先核对能否登录，再决定是否重试。'});

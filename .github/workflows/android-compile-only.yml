@@ -6,7 +6,7 @@ name: Android compile-only check (CI branch, NOT a release)
 on:
   workflow_dispatch:
   push:
-    branches: [ci/android-compile-20261221]
+    branches: [ci/android-compile-20261221, 'bot/**']
 permissions:
   contents: read
 jobs:
@@ -108,3 +108,24 @@ jobs:
           sha256sum "${APKS[0]}"
           python3 tools/qfr-cohort/check-android-legacy-payload.py "${APKS[0]}"
           echo "COMPILE-ONLY OK: placeholder-provisioned unsigned APK built; NOT distributable."
+          mkdir -p "$GITHUB_WORKSPACE/dist-android"
+          cp "${APKS[0]}" "$GITHUB_WORKSPACE/dist-android/"
+          APK_NAME="$(basename "${APKS[0]}")"
+          PROVISIONED="yes"
+          if [ "${QFR_NATIVE_GATEWAY}" = "ci-compile-only-gateway" ]; then
+            PROVISIONED="no (repo Variables not configured; compile-only fallback — NOT a production APK)"
+          fi
+          {
+            echo "artifact=$APK_NAME"
+            echo "commit=$GITHUB_SHA"
+            echo "signed=false (unsigned candidate)"
+            echo "variables_provisioned=$PROVISIONED"
+          } > "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
+          (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && cat BUILD_PROVENANCE.txt)
+      - name: Upload unsigned Android candidate APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-android-unsigned-${{ github.sha }}
+          path: dist-android/
+          if-no-files-found: error
+          retention-days: 7

@@ -122,5 +122,48 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     ok(srv.includes(frag), 'server wiring: ' + frag);
   }
 
+  
+  // ---- 2026-12-22 对齐补测：未确认旧会话失效 / 字段精确校验 / 并发改密竞态 ----
+  // 1) 改密成功但旧会话失效未确认 -> 返回 SESSIONS_UNCONFIRMED + sessionsRevoked:false
+  users.alice01 = 'newpass22';
+  const unconfirmed = await svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'thirdpass9', newPassword2: 'thirdpass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: deps.verifyPassword,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => { throw new Error('revoke timeout'); }
+    }
+  );
+  ok(unconfirmed.ok === true && unconfirmed.code === 'SESSIONS_UNCONFIRMED' && unconfirmed.sessionsRevoked === false, 'unconfirmed revoke distinguishes password success vs unconfirmed session revoke');
+  ok(!unconfirmed.msg.includes('全部登录会话已失效'), 'unconfirmed revoke does not claim all sessions ended');
+
+  // 2) 字段精确校验：非字符串/空当前密码/非对象
+  let bad = await svc.changePassword(null, deps);
+  ok(!bad.ok && bad.code === 'VALIDATION', 'null input rejected');
+  bad = await svc.changePassword({ username: 'alice01', currentPassword: 12345678, newPassword: 'thirdpass9', newPassword2: 'thirdpass9', ip: '9.9.9.9' }, deps);
+  ok(!bad.ok && bad.code === 'VALIDATION', 'non-string currentPassword rejected');
+  bad = await svc.changePassword({ username: 'alice01', currentPassword: '', newPassword: 'thirdpass9', newPassword2: 'thirdpass9', ip: '9.9.9.9' }, deps);
+  ok(!bad.ok && bad.code === 'VALIDATION', 'empty currentPassword rejected');
+  bad = await svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: ['arr'], newPassword2: ['arr'], ip: '9.9.9.9' }, deps);
+  ok(!bad.ok && bad.code === 'VALIDATION', 'non-string newPassword rejected');
+
+  // 3) 并发改密竞态保护：同账号并发第二次请求立即返回 CONCURRENT_CHANGE，完成后释放锁
+  let releaseVerify;
+  const slowVerify = new Promise((resolve) => { releaseVerify = resolve; });
+  const slowDeps = {
+    verifyPassword: async (u, p) => { await slowVerify; return deps.verifyPassword(u, p); },
+    hashPassword: deps.hashPassword,
+    setPasswordHash: async () => ({ ok: true }),
+    invalidateSessions: async () => ({ ok: true })
+  };
+  const p1 = svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'fourthpass9', newPassword2: 'fourthpass9', ip: '9.9.9.9' }, slowDeps);
+  const p2 = svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'fifthpass9', newPassword2: 'fifthpass9', ip: '9.9.9.9' }, slowDeps);
+  const r2 = await p2;
+  ok(!r2.ok && r2.code === 'CONCURRENT_CHANGE', 'concurrent password change blocked');
+  releaseVerify();
+  const r1 = await p1;
+  ok(r1.ok === true && r1.sessionsRevoked === true, 'first concurrent password change succeeds with confirmed revoke');
+
   console.log('account-selfservice tests PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

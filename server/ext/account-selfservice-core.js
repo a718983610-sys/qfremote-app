@@ -105,15 +105,26 @@ function createAccountSelfService(opts) {
     return false;
   }
 
+  const inFlightChange = new Set();
+
   // ---- 自助改密 ----
   // deps: verifyPassword(u,p)->bool, hashPassword(p)->{salt,hash},
   //       setPasswordHash(u,salt,hash)->{ok}, invalidateSessions(u)->summary
   async function changePassword(input, deps) {
-    const username = String((input && input.username) || '').trim().toLowerCase();
-    const ip = String((input && input.ip) || '');
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return { ok: false, code: 'VALIDATION', msg: '改密参数格式不正确。' };
+    }
+    const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
+    const ip = typeof input.ip === 'string' ? input.ip : '';
     const now = nowFn();
     const lockKey = 'cp:' + username + ':' + ip;
     if (!username) return { ok: false, code: 'VALIDATION', msg: '账号不能为空。' };
+    if (typeof input.currentPassword !== 'string' || !input.currentPassword || input.currentPassword.length > 256) {
+      return { ok: false, code: 'VALIDATION', msg: '请输入当前密码。' };
+    }
+    if (typeof input.newPassword !== 'string' || typeof input.newPassword2 !== 'string') {
+      return { ok: false, code: 'VALIDATION', msg: '新密码参数格式不正确。' };
+    }
     if (locked(lockKey, now)) {
       audit({ ev: 'account-change-password', username, ok: false, why: 'locked', ip });
       return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
@@ -124,30 +135,49 @@ function createAccountSelfService(opts) {
       audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-unavailable', ip });
       return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '改密通道暂未开通，请稍后再试或联系站长。' };
     }
-    const okOld = await deps.verifyPassword(username, String(input.currentPassword || ''));
-    if (!okOld) {
-      hit(lockKey, false, now);
-      audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
-      return { ok: false, code: 'VERIFY_FAILED', msg: '当前密码不正确，无法修改。' };
+    if (inFlightChange.has(username)) {
+      audit({ ev: 'account-change-password', username, ok: false, why: 'concurrent', ip });
+      return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
     }
-    hit(lockKey, true, now);
-    let saltHash;
-    try { saltHash = await deps.hashPassword(String(input.newPassword)); }
-    catch (e) { return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' }; }
-    let setOut;
-    try { setOut = await deps.setPasswordHash(username, saltHash.salt, saltHash.hash); }
-    catch (e) { setOut = { ok: false }; }
-    if (!setOut || !setOut.ok) {
-      audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
-      return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
+    inFlightChange.add(username);
+    try {
+      const okOld = await deps.verifyPassword(username, input.currentPassword);
+      if (!okOld) {
+        hit(lockKey, false, now);
+        audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
+        return { ok: false, code: 'VERIFY_FAILED', msg: '当前密码不正确，无法修改。' };
+      }
+      hit(lockKey, true, now);
+      let saltHash;
+      try { saltHash = await deps.hashPassword(input.newPassword); }
+      catch (e) { return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' }; }
+      let setOut;
+      try { setOut = await deps.setPasswordHash(username, saltHash.salt, saltHash.hash); }
+      catch (e) { setOut = { ok: false }; }
+      if (!setOut || !setOut.ok) {
+        audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
+        return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
+      }
+      // 改后尝试撤销全部旧会话；未确认全部退出时明确返回 SESSIONS_UNCONFIRMED + sessionsRevoked:false
+      let sessions = null;
+      if (typeof deps.invalidateSessions === 'function') {
+        try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
+      }
+      const sessionsRevoked = !!(sessions && !sessions.error && sessions.ok !== false);
+      audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked });
+      if (!sessionsRevoked) {
+        return {
+          ok: true,
+          code: 'SESSIONS_UNCONFIRMED',
+          sessionsRevoked: false,
+          msg: '密码已修改。旧登录会话尚未确认全部退出，这次不能当作全部已退出。',
+          sessions
+        };
+      }
+      return { ok: true, sessionsRevoked: true, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
+    } finally {
+      inFlightChange.delete(username);
     }
-    // 改后全部会话失效，须用新密码重登（含当前会话）
-    let sessions = null;
-    if (typeof deps.invalidateSessions === 'function') {
-      try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
-    }
-    audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: !!sessions && !sessions.error });
-    return { ok: true, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
   }
 
   // ---- 自助删号：申请（二次确认 + 冷静期）----

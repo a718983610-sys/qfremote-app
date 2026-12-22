@@ -158,6 +158,35 @@
   const theme=()=>document.documentElement.dataset.theme=dark.matches?'dark':'light';
   theme();dark.addEventListener('change',theme);
   let epoch=0, disposeTouch=null, waitingForNetwork=false, requiresNewSelection=false;
+  const RECONNECT_DELAYS=[300,1000,2500];
+  let manualDisconnected=false, signedOut=false;
+  let activeTarget=null, reconnectTarget=null, reconnecting=false, pendingReconnectOnVisible=false, reconnectTimer=null;
+  const isPageVisible=()=>!document.hidden && document.visibilityState==='visible';
+  function clearReconnect(keepTarget=false) {
+    if (reconnectTimer!==null) { clearTimeout(reconnectTimer); reconnectTimer=null; }
+    reconnecting=false;
+    pendingReconnectOnVisible=false;
+    if (!keepTarget) reconnectTarget=null;
+  }
+  function normalizeDeviceList(rawDevices) {
+    if (!Array.isArray(rawDevices)) return [];
+    const safe=[];
+    for (const item of rawDevices) {
+      if (!item || typeof item!=='object') continue;
+      const id=typeof item.id==='string'?item.id.trim():'';
+      if (!id) continue;
+      safe.push({
+        id,
+        name:typeof item.name==='string'&&item.name.trim()?item.name:id,
+        platform:typeof item.platform==='string'?item.platform:'',
+        slot:typeof item.slot==='string'?item.slot:'',
+        available:item.available===true,
+        online:item.online===true,
+        busy:item.busy===true
+      });
+    }
+    return safe;
+  }
   let waitingForFirstFrame=false, directoryFocusPending=false, mountedControls=null;
   let directoryNotConfigured=false, directoryWait=null, nativeDirectoryInterrupted=false;
   const viewOwnsFocus=el=>el===stop||el===canvas||mountedControls?.contains(el)===true;
@@ -577,6 +606,7 @@
         return blocked();
       }
       if (p.state!=='directory') return directoryFailed();
+      p.devices=normalizeDeviceList(p.devices);
       if (pageCount) {
         pageCount.textContent=`本页已核对 ${p.devices.length} 台，不是账号设备总数，也不代表套餐名额。`;
         pageCount.hidden=false;
@@ -629,6 +659,9 @@
   const draw=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   async function view(slot,selected=null) {
     if (navigator.onLine===false || waitingForNetwork || !hasFrameStream()) return;
+    manualDisconnected=false;signedOut=false;clearReconnect();
+    const selectedId=selected && typeof selected.id==='string' ? selected.id.trim() : '';
+    activeTarget=(slot && selectedId) ? { id:selectedId, slot:String(slot), name:typeof selected.name==='string'&&selected.name.trim()?selected.name:selectedId } : null;
     if (!slot && requiresNewSelection) return;
     if (slot) requiresNewSelection=false;
     reset();const ticket=epoch;
@@ -652,7 +685,7 @@
       let packet=await (slot?api.view(slot):api.resume()), first=true;
       while (ticket===epoch) {
         if (packet.state==='ended') return returnToDirectory(()=>{
-          reset();
+          activeTarget=null;clearReconnect();reset();
           describeViewReturn(showedFrame?'本次查看已结束':'查看在首帧前已结束',
             (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新设备」后手动重新选择。');
         });
@@ -670,7 +703,7 @@
           if(ticket!==epoch)return;
           packet=await api.pull(packet.turn);continue;
         }
-        if (packet.state!=='frame') return returnToDirectory(()=>blocked('view',showedFrame));
+        if (packet.state!=='frame') { if (navigator.onLine!==false && !waitingForNetwork) activeTarget=null; return returnToDirectory(()=>blocked('view',showedFrame)); }
         const {width,height,pixels,turn,id}=packet;
         if (!Number.isInteger(width)||width<1||width>960||!Number.isInteger(height)||height<1||height>540||
             !(pixels instanceof Uint8Array)||pixels.length!==width*height*4) throw Error('invalid frame');
@@ -684,6 +717,9 @@
         if (first) await draw();
         if (ticket!==epoch) return;
         if (first) {
+          if (slot && typeof id==='string' && id.trim()) {
+            activeTarget={ id:id.trim(), slot:String(slot), name:(selected && typeof selected.name==='string' && selected.name.trim()) ? selected.name : id.trim() };
+          }
           const access=await askTouch('availability');
           if(ticket!==epoch)return;
           const picked=slot && selected && selected.id===id;
@@ -700,6 +736,7 @@
     }
   }
   async function disconnect() {
+    manualDisconnected=true;waitingForNetwork=false;activeTarget=null;clearReconnect();
     const canceling=waitingForFirstFrame;
     const focused=document.activeElement;
     const restoreFocus=viewOwnsFocus(focused);
@@ -795,7 +832,13 @@
     api.onReset(reason=>{
       if (!api) return;
       if (directoryNotConfigured) return blocked();
+      if (reason==='logout' || reason==='signed_out') {
+        signedOut=true;activeTarget=null;clearReconnect();
+        reset();blocked();return;
+      }
       if (reason==='hidden' || reason==='unavailable') {
+        if (reason==='unavailable') { signedOut=true;activeTarget=null;clearReconnect(); }
+        else if (reconnecting) { clearReconnect(true);pendingReconnectOnVisible=true; }
         const focused=document.activeElement;
         nativeRestoreFocus=((nativeRestoreFocus || directoryFocusPending) && focused===document.body) ||
           (directoryFocusPending && focused===status) ||
@@ -848,9 +891,94 @@
     blocked();
     return;
   }
-  window.addEventListener('pagehide',()=>{offlineRestoreFocus=nativeDirectoryInterrupted=false;reset();api.stop().catch(()=>{});});
+  function startControlledReconnect() {
+    if (reconnecting || manualDisconnected || signedOut || navigator.onLine===false || !reconnectTarget?.id) return;
+    if (!isPageVisible()) {
+      pendingReconnectOnVisible=true;
+      return;
+    }
+    reconnecting=true;
+    pendingReconnectOnVisible=false;
+    reconnectTimer=setTimeout(()=>{ reconnectTimer=null; attemptReconnect(0); }, RECONNECT_DELAYS[0]);
+  }
+  function scheduleNextReconnect(attempt) {
+    if (!reconnecting || manualDisconnected || signedOut || navigator.onLine===false || !reconnectTarget?.id) {
+      clearReconnect();
+      return;
+    }
+    if (!isPageVisible()) {
+      clearReconnect(true);
+      pendingReconnectOnVisible=true;
+      return;
+    }
+    if (attempt+1>=RECONNECT_DELAYS.length) {
+      activeTarget=null;clearReconnect();reset();
+      refresh.disabled=false;
+      describeViewReturn('自动重连未成功','已达重试上限，请手动点「刷新设备」重试。');
+      return;
+    }
+    reconnectTimer=setTimeout(()=>{ reconnectTimer=null; attemptReconnect(attempt+1); }, RECONNECT_DELAYS[attempt+1]);
+  }
+  function attemptReconnect(attempt=0) {
+    if (!reconnecting) return;
+    if (manualDisconnected || signedOut || navigator.onLine===false || !reconnectTarget?.id) {
+      clearReconnect();
+      return;
+    }
+    if (!isPageVisible()) {
+      clearReconnect(true);
+      pendingReconnectOnVisible=true;
+      return;
+    }
+    const target=reconnectTarget;
+    reset();const ticket=epoch;refresh.disabled=true;
+    say('网络已恢复，正在自动重连…','第 '+(attempt+1)+' 次核对锁定设备。');
+    Promise.resolve().then(()=>api.list()).then(p=>{
+      if (!reconnecting || epoch!==ticket || manualDisconnected || signedOut || navigator.onLine===false) return;
+      if (!isPageVisible()) { clearReconnect(true); pendingReconnectOnVisible=true; return; }
+      if (!p || typeof p!=='object' || p.state!=='directory') {
+        scheduleNextReconnect(attempt);
+        return;
+      }
+      const devices=normalizeDeviceList(p.devices);
+      const matched=devices.find(d=>d.id===target.id);
+      if (!matched || matched.available!==true) {
+        activeTarget=null;clearReconnect();reset();
+        refresh.disabled=false;
+        describeViewReturn('目标设备已不可用或已撤销授权','已停止自动重连，不会自动打开其他设备。请点「刷新设备」重新选择。');
+        return;
+      }
+      if (matched.online===true && matched.busy!==true && matched.slot) {
+        clearReconnect();
+        view(matched.slot,{name:matched.name,id:matched.id});
+        return;
+      }
+      scheduleNextReconnect(attempt);
+    }).catch(()=>{
+      if (!reconnecting || epoch!==ticket) return;
+      scheduleNextReconnect(attempt);
+    });
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if (!isPageVisible()) {
+      if (reconnecting) {
+        clearReconnect(true);
+        pendingReconnectOnVisible=true;
+      }
+      return;
+    }
+    if (pendingReconnectOnVisible && reconnectTarget?.id && !manualDisconnected && !signedOut && navigator.onLine!==false) {
+      pendingReconnectOnVisible=false;
+      startControlledReconnect();
+    }
+  });
+  window.addEventListener('pagehide',()=>{offlineRestoreFocus=nativeDirectoryInterrupted=false;activeTarget=null;clearReconnect();reset();api.stop().catch(()=>{});});
   window.addEventListener('offline',()=>{
     nativeDirectoryInterrupted=false;
+    const locked=(!manualDisconnected && !signedOut && activeTarget && activeTarget.id) ? { ...activeTarget } : null;
+    clearReconnect();
+    reconnectTarget=locked;
+    activeTarget=null;
     const focused=document.activeElement;
     // Directory actions disappear during the offline reset. A pending keyboard
     // trigger may already have lost focus when it was disabled.
@@ -872,9 +1000,21 @@
       ((networkGuide && focused===networkGuide) ||
        (offlineRestoreFocus && (focused===document.body || focused===refresh || focused===status || helpOwnsFocus(focused))));
     offlineRestoreFocus=false;
-    waitingForNetwork=false;reset();
-    describeViewReturn('网络已恢复','远程服务仍未核对。请手动点「刷新设备」；不会自动连接或恢复旧画面。');
-    if (claimFocus) refresh.focus();
+    waitingForNetwork=false;
+    if (manualDisconnected || signedOut || !reconnectTarget?.id) {
+      clearReconnect();
+      reset();
+      describeViewReturn('网络已恢复','远程服务仍未核对。请手动点「刷新设备」；不会自动连接或恢复旧画面。');
+      if (claimFocus) refresh.focus();
+      return;
+    }
+    if (!isPageVisible()) {
+      pendingReconnectOnVisible=true;
+      reset();
+      say('网络已恢复，等待页面回到前台','页面隐藏期间不会自动重连。');
+      return;
+    }
+    startControlledReconnect();
   });
   load();
 })();

@@ -75,7 +75,7 @@ const String kLockApiBase = '$kServerOrigin/lock';
 bool isTrustedWebViewHostPort(String host, int port) =>
     host == kServerHost && (port == kServerPort || port == kFriendsPort);
 
-/// 正式更新清单地址（服务器 meshcentral-web/public 覆盖目录）。
+/// 正式更新清单地址（服务端静态发布目录）。
 /// 测试覆盖（仅 debug/测试构建经 --dart-define 注入，生产恒为正式地址）：
 /// QF_RELEASE_URL 覆盖清单地址，同时该地址的 origin 成为本次运行的唯一
 /// 可信源（与 Windows 版 QFREMOTE_RELEASE_URL 同口径）。

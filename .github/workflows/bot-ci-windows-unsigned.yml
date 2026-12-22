@@ -1,0 +1,116 @@
+name: Bot CI - Windows Unsigned Installer Candidate (Build-Only)
+
+on:
+  push:
+    branches:
+      - 'bot/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Signing slots intentionally blank (build-only, unsigned candidate):
+  WIN_CSC_LINK: ''
+  WIN_CSC_KEY_PASSWORD: ''
+
+jobs:
+  build-windows-unsigned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Validate version, Electron safety & Windows reconnect tests
+        run: |
+          node tools/check-release-version.js
+          node windows/tools/check-electron-safety.js
+          node --test windows/test/product-desktop-reconnect.test.cjs windows/test/product-controller-test.js windows/test/product-touch5.test.cjs
+
+      - name: Install makensis / 7z / wine / pefile
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis p7zip-full wine64 file python3-pefile
+          makensis -VERSION
+          7z | head -n 2
+
+      - name: Install Windows dependencies & build win-unpacked (x64)
+        working-directory: windows
+        run: |
+          npm ci --no-audit --no-fund
+          node tools/gen_build_info.js
+          npx electron-builder --win --dir --x64
+          file dist/win-unpacked/QFRemote.exe
+
+      - name: Verify product-desktop.js bytes inside ASAR
+        working-directory: windows
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const { extractFile } = require('@electron/asar');
+          const packed = extractFile('dist/win-unpacked/resources/app.asar', 'product-desktop.js');
+          if (!packed.equals(fs.readFileSync('product-desktop.js'))) {
+            throw new Error('Packaged product-desktop.js differs from source');
+          }
+          console.log('Verified product-desktop.js inside app.asar');
+          NODE
+
+      - name: Fetch pinned nsis-resources-3.4.1 & verify x64-unicode nsis7z.dll SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/plugins /tmp/nsis-res
+          curl -fsSL -o /tmp/nsis-resources-3.4.1.7z \
+            https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
+          7z x -y -o/tmp/nsis-res /tmp/nsis-resources-3.4.1.7z >/dev/null
+          DLL_PATH="/tmp/nsis-res/plugins/x64-unicode/nsis7z.dll"
+          test -f "$DLL_PATH"
+          cp "$DLL_PATH" /tmp/plugins/nsis7z.dll
+          # Pinned size (543232 B) & SHA-256 from windows/tools/release-gate.js
+          test "$(wc -c < /tmp/plugins/nsis7z.dll)" -eq 543232
+          echo "3136e5bf77a6094c43639ad6667740bb35dbaffda88cb263ae982829713fa19c  /tmp/plugins/nsis7z.dll" | sha256sum -c -
+          file /tmp/plugins/nsis7z.dll
+
+      - name: Pack app.7z with locked release profile (non-solid, BCJ, LZMA2 dict 2^20)
+        run: |
+          set -euo pipefail
+          python3 windows/tools/gen_file_manifest.py --payload windows/dist/win-unpacked
+          (cd windows/dist/win-unpacked && 7z a -t7z -ms=off -mf=BCJ -m0=LZMA2:d=1m /tmp/app.7z . >/tmp/7z-pack.log)
+          7z l -slt /tmp/app.7z | head -n 20
+          7z t /tmp/app.7z | tail -n 3
+          sha256sum /tmp/app.7z
+
+      - name: Build unsigned amd64-unicode NSIS installer & run release-gate + package profile check
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/staging /tmp/out "$GITHUB_WORKSPACE/dist-windows"
+          sh windows/tools/build-installer.sh \
+            --version 3.0.0 \
+            --plugins-dir /tmp/plugins \
+            --app-7z /tmp/app.7z \
+            --staging-dir /tmp/staging \
+            --out-dir /tmp/out \
+            --keep-staging
+          node windows/tools/release-gate.js --version 3.0.0 \
+            --exe /tmp/out/QFRemote-Setup-v3.0.0.exe \
+            --inner /tmp/out/QFRSetupAdmin.exe \
+            --plugins-dir /tmp/plugins \
+            --app-7z /tmp/app.7z \
+            --payload-dir windows/dist/win-unpacked
+          python3 tools/win-package-check/check_win_package.py /tmp/out/QFRemote-Setup-v3.0.0.exe --json --out "$GITHUB_WORKSPACE/dist-windows/winpkg-check.json"
+          cp /tmp/out/QFRemote-Setup-v3.0.0.exe /tmp/out/QFRSetupAdmin.exe "$GITHUB_WORKSPACE/dist-windows/"
+          (cd "$GITHUB_WORKSPACE/dist-windows" && sha256sum *.exe > SHA256SUMS.txt && ls -lh && cat SHA256SUMS.txt)
+
+      - name: Upload Windows unsigned installer candidate artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-windows-unsigned-${{ github.sha }}
+          path: dist-windows/
+          if-no-files-found: error
+          retention-days: 7
