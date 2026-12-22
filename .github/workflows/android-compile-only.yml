@@ -112,39 +112,39 @@ jobs:
           cp "${APKS[0]}" "$GITHUB_WORKSPACE/dist-android/"
           export APK_NAME="$(basename "${APKS[0]}")"
           python3 - <<'PY' > "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
-import os, re, sys
+          import os, re
 
-apk_name = os.environ["APK_NAME"]
-commit = os.environ["GITHUB_SHA"]
+          apk_name = os.environ["APK_NAME"]
+          commit = os.environ["GITHUB_SHA"]
 
-placeholder_word = re.compile(r"(ci-compile-only|example|placeholder|localhost|127\.0\.0\.1|changeme|todo|dummy)", re.I)
-hex64 = re.compile(r"^[0-9a-fA-F]{64}$")
+          placeholder_word = re.compile(r"(ci-compile-only|example|placeholder|localhost|127\.0\.0\.1|changeme|todo|dummy)", re.I)
+          hex64 = re.compile(r"^[0-9a-fA-F]{64}$")
 
-checks = [
-    ("QFR_NATIVE_GATEWAY", lambda v: bool(v) and not placeholder_word.search(v)),
-    ("QFR_NATIVE_AUTHORITY", lambda v: bool(v) and not placeholder_word.search(v)),
-    ("QFR_NATIVE_DEPLOYMENT", lambda v: bool(v) and not placeholder_word.search(v)),
-    ("QFR_NATIVE_WEB_ASSET_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
-    ("QFR_NATIVE_MARKER_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
-    ("QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI", lambda v: bool(v) and v != "MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" and "AAAAAAAAAAAAAAAA" not in v and not placeholder_word.search(v)),
-]
+          checks = [
+              ("QFR_NATIVE_GATEWAY", lambda v: bool(v) and not placeholder_word.search(v)),
+              ("QFR_NATIVE_AUTHORITY", lambda v: bool(v) and not placeholder_word.search(v)),
+              ("QFR_NATIVE_DEPLOYMENT", lambda v: bool(v) and not placeholder_word.search(v)),
+              ("QFR_NATIVE_WEB_ASSET_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
+              ("QFR_NATIVE_MARKER_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
+              ("QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI", lambda v: bool(v) and v != "MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" and "AAAAAAAAAAAAAAAA" not in v and not placeholder_word.search(v)),
+          ]
 
-results = []
-all_ok = True
-for name, validator in checks:
-    val = (os.environ.get(name) or "").strip()
-    ok = validator(val)
-    if not ok:
-        all_ok = False
-    results.append((name, "ok" if ok else "missing_or_placeholder"))
+          results = []
+          all_ok = True
+          for name, validator in checks:
+              val = (os.environ.get(name) or "").strip()
+              ok = validator(val)
+              if not ok:
+                  all_ok = False
+              results.append((name, "ok" if ok else "missing_or_placeholder"))
 
-print(f"artifact={apk_name}")
-print(f"commit={commit}")
-print("signed=false (unsigned candidate)")
-for name, status in results:
-    print(f"var_{name}={status}")
-print(f"variables_provisioned={'yes' if all_ok else 'no'}")
-PY
+          print(f"artifact={apk_name}")
+          print(f"commit={commit}")
+          print("signed=false (unsigned candidate)")
+          for name, status in results:
+              print(f"var_{name}={status}")
+          print(f"variables_provisioned={'yes' if all_ok else 'no'}")
+          PY
           (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && cat BUILD_PROVENANCE.txt)
           if grep -q '^variables_provisioned=no
  "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"; then
