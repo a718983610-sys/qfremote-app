@@ -1321,7 +1321,7 @@ body :is(.card,.auth,.modal,.own-home section){border:1px solid var(--line);bord
 body :is(.btn,.auth input,.own-home select,.own-home button,.own-account button){border-radius:10px;min-height:44px}
 body :is(.auth h1,.own-home h1,.pt){font:600 26px/1.35 "Segoe UI Variable Display","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:-.025em;margin:16px 0}
 .authwrap{background:radial-gradient(ellipse at 70% 12%,#528df21c,transparent 64%),var(--bg)}
-body .auth .btn,body .own-home .btn{background:#565656;color:white;border-color:#565656}
+body .auth .btn,body .own-home .btn{background:#205bbd;color:white;border-color:#205bbd}
 .auth .psub{margin:12px 0 20px;line-height:22px}
 .account-help,#own-mode{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:6px;color:var(--tx);font-weight:500}
 .own-home{max-width:880px;margin:auto;padding:clamp(18px,4vw,42px);overflow-wrap:anywhere}
