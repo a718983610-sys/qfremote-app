@@ -108,3 +108,10 @@ jobs:
           sha256sum "${APKS[0]}"
           python3 tools/qfr-cohort/check-android-legacy-payload.py "${APKS[0]}"
           echo "COMPILE-ONLY OK: placeholder-provisioned unsigned APK built; NOT distributable."
+      - name: Upload unsigned APK artifact (CI branch only, NOT a release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-android-unsigned-${{ github.sha }}
+          path: android-qfcore-stage/build/app/outputs/apk/unsigned/*.apk
+          if-no-files-found: error
+          retention-days: 7
