@@ -477,3 +477,52 @@ body.drawer-open .burger{border-color:transparent;background:transparent}
 
 .profile-summary .dev>span:nth-child(2){flex:1;min-width:0;overflow-wrap:break-word}
 @media(max-width:760px){.profile-summary .dev>.ops{flex:0 0 auto;margin-left:auto}}
+
+/* WEB244-LAYOUT: local presentation only; keep the established 2.4.4 palette. */
+.drawer{width:min(336px,84vw);padding-right:calc(var(--sp-3) + var(--safe-r));gap:var(--sp-2)}
+.drawer-head{display:flex;align-items:center;gap:var(--sp-1);flex:none;min-width:0;border-bottom:1px solid #27497C}
+.drawer .drawer-head .brand{flex:1;min-width:0;border:0;padding:var(--sp-1) 0 var(--sp-3)}
+.drawer .brand>span:last-child{min-width:0;overflow-wrap:anywhere}
+.drawer .brand small{letter-spacing:1px}
+.drawer-close{flex:none;display:grid;place-items:center;width:44px;height:44px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:var(--r)}
+.drawer-close:hover,.drawer-close:active{background:#27497C}
+.drawer .sidenav{padding:var(--sp-1);scroll-padding-block:var(--sp-2);min-width:0}
+.drawer .nav{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.drawer .nav>span,.sideidtx{min-width:0;overflow-wrap:anywhere}
+.drawer .nav:focus-visible,.drawer-close:focus-visible,.drawer .sideid:focus-visible,.side .nav:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acctmenu{box-sizing:border-box;width:max-content;min-width:min(196px,calc(100vw - var(--safe-l) - var(--safe-r) - 32px));max-width:calc(100vw - var(--safe-l) - var(--safe-r) - 32px);max-height:calc(100vh - 96px - var(--safe-t) - var(--safe-b));max-height:calc(100dvh - 96px - var(--safe-t) - var(--safe-b));overflow-wrap:anywhere}
+.acctmenu a>span,.acctmenu button>span{min-width:0;overflow-wrap:anywhere}
+.acctmenu svg.ic{flex-shrink:0}
+.card{min-width:0;border-color:var(--line)}
+.card h3,.card h4,.row b,.row small,.dev b,.dev small{overflow-wrap:anywhere}
+.devic{flex:none}
+.dev>span:not(.devic):not(.ops):not(.pill):not(.tag){min-width:0;overflow-wrap:anywhere}
+.row .ops,.dev .ops{min-width:0;max-width:100%}
+.row .ops .btn,.dev .ops .btn,.tabs button,.drawerops .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#modalRoot .modal{display:flex;flex-direction:column;min-width:0;overflow:hidden;gap:var(--sp-3);box-shadow:0 16px 48px rgba(11,26,51,.22)}
+#modalRoot .modal h3{flex:none;margin:0;min-height:24px;overflow-wrap:anywhere}
+#modalRoot .mbody{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:3px;overflow-wrap:anywhere}
+#modalRoot .mbody>*{max-width:100%}
+#modalRoot .modal-feedback{flex:none;margin:0;overflow-wrap:anywhere}
+#modalRoot .modal-feedback[hidden]{display:none}
+#modalRoot .mops{flex:none;flex-wrap:wrap;min-width:0;gap:var(--sp-2);padding-top:var(--sp-3);border-top:1px solid var(--line)}
+#modalRoot .mops .btn{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#toasts .toast{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:400px){
+ .row .ops{margin-left:0;flex:1 1 100%;justify-content:flex-start}
+ .routebar{flex-wrap:wrap}
+ .breadcrumbs{flex:1 1 100%;order:1}
+ .quick-results small{white-space:normal;max-width:35%;overflow-wrap:anywhere}
+ #modalRoot .mops .btn{flex:1 1 100%}
+}
+@media(max-height:480px){
+ .drawer{overflow-y:auto;overscroll-behavior:contain}
+ .drawer .sidenav{flex:0 0 auto;overflow:visible}
+ #modalRoot .modal{display:block;overflow-y:auto}
+ #modalRoot .modal h3{margin-bottom:var(--sp-3)}
+ #modalRoot .mbody{overflow:visible}
+ #modalRoot .mops{margin-top:var(--sp-3)}
+}
+/* 我的文件：文件名、设备名与选中文件提示在内容列换行，不撑宽移动视口。 */
+:is(#fileDevs,#inboxList,#sentList) .devtx, #fileSendBox .fs-chosen { min-width:0; overflow-wrap:anywhere; }
+#fileSendBox :is(.fs-from,.fs-to) { min-width:0; max-width:100%; }

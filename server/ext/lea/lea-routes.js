@@ -483,7 +483,7 @@ function createLeaRoutes(core, channel, deps) {
         confirmMethod: typeof deps.verifyMfa === 'function' ? 'password+mfa' : 'password',
       });
     } catch (e) {
-      if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '该账号未授权 Muse 操作，请先请站长授予 muse.execute。');
+      if (e && (e.code === 'QFR_MUSE_NOT_AUTHORIZED' || e.code === 'QFR_GRANT_REVOKED')) return fail(res, 403, e.code, '该账号 Muse 操作授权已被撤销，请联系站长。');
       if (e && e.code === 'QFR_SCOPE_DENIED') {
         // D2-K1：同码两种拒绝须区分——归属拒绝用统一文案（不透露设备属于
         // 谁、不区分“不存在”与“非本人设备”）；dangerous scope 拒绝保留原

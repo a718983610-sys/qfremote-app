@@ -67,7 +67,7 @@ function purchasePageHtml(opts) {
       + 'var openPlan=null,orders={};'
       + 'function drawerOf(plan){return document.getElementById("drawer-"+plan);}'
       + 'function collapseAll(){document.querySelectorAll(".drawer").forEach(function(d){d.style.display="none";});document.querySelectorAll(".plan[data-plan]").forEach(function(x){x.classList.remove("sel");});openPlan=null;}'
-      + 'function renderSubmitted(plan){var d=drawerOf(plan);d.innerHTML="<div class=\\"ok\\">已提交，正在审核。审核通过后订单会显示「审核通过」，请在「我的订单」查看并复制密钥，再到软件的「输入密钥激活」处粘贴激活；审核通过不会自动激活。</div>";}'
+      + 'function renderSubmitted(plan){var d=drawerOf(plan);d.innerHTML="<div class=\\"ok\\">已提交，正在核对。确认到账并发放密钥后，订单会显示「审核通过」，请在「我的订单」查看并复制密钥，再到软件的「输入密钥激活」处粘贴激活；审核通过不会自动激活。</div>";}'
       + 'function renderDrawer(plan){var st=orders[plan];if(!st||!st.pay)return;var pay=st.pay;var dOld=drawerOf(plan);if(dOld){var onoOld=dOld.querySelector("[data-ono]");if(onoOld)st.onoVal=onoOld.value;var shotOld=dOld.querySelector("[data-shot]");if(shotOld&&shotOld.files&&shotOld.files[0])st.shotFile=shotOld.files[0];}'
       + 'var h="<p style=\\"margin-top:12px\\">应付金额 <b>"+pay.amount+" 元</b>（金额已锁定）。剩余支付时间：<b id=\\"cd-"+plan+"\\">"+fmtSec(st.deadlineAt?Math.max(0,Math.round((st.deadlineAt-Date.now())/1000)):pay.remainingSec)+"</b>。</p>"'
       + '+"<div class=\\"payseg\\"><div class=\\"payopt"+(pay.method==="wechat"?" sel":"")+"\\" data-card=\\"wechat\\">微信</div><div class=\\"payopt"+(pay.method==="alipay"?" sel":"")+"\\" data-card=\\"alipay\\">支付宝</div></div>"'
@@ -77,7 +77,7 @@ function purchasePageHtml(opts) {
       + '+"<button class=\\"btn\\" data-act=\\"cancel\\" type=\\"button\\" style=\\"background:#fff;color:#43536a;border:1px solid #c9d6e8\\">取消</button>"'
       + '+"<p class=\\"note\\">点「取消」不会取消订单：订单将保留为待支付（15 分钟内有效），可在「我的订单」继续支付或手动取消。</p>"'
       + '+"<div data-up=\\"1\\" style=\\"display:"+(st.paidClicked?"block":"none")+"\\"><div style=\\"margin-top:14px;border-top:1px solid #EDF1F7;padding-top:14px\\"><h1>提交付款截图</h1>"'
-      + '+"<p>请上传付款账单详情截图。<b style=\\"color:#a40000\\">截图必须露出完整订单号</b>，并填写订单号（在账单详情页中查看，如下图红框位置）。审核通过后密钥将自动发放到本账号。</p>"'
+      + '+"<p>请上传付款账单详情截图。<b style=\\"color:#a40000\\">截图必须露出完整订单号</b>，并填写订单号（在账单详情页中查看，如下图红框位置）。能够确认到账的订单将自动通过并发放密钥；暂时无法确认的订单会进入人工核对，您可以在“我的订单”中查看最新进度，无需重复提交。</p>"'
       + '+"<img src=\\"/license/assets/pay-example.jpg\\" alt=\\"账单详情截图示例\\" style=\\"display:block;width:250px;max-width:100%;margin:12px auto;border:1px solid #DFE7F2;border-radius:12px\\">"'
       + '+"<label>订单号</label><input data-ono=\\"1\\" type=\\"text\\" maxlength=\\"64\\" placeholder=\\"请填写截图中的完整订单号\\">"'
       + '+"<label>账单详情截图（JPG / PNG，不超过 12 MB）</label><input data-shot=\\"1\\" type=\\"file\\" accept=\\"image/jpeg,image/png\\">"'
@@ -106,11 +106,11 @@ function purchasePageHtml(opts) {
   }
   const inner = '<h1>购买密钥</h1>' + plansHead
     + (payEnabled ? '<button class="btn" id="buyBtn" type="button">确认购买</button>'
-      : '<div class="err" style="background:#FFF8E6;border-color:#F0DFA8;color:#7A5B00">当前暂无法在线付款。您可以先创建订单记录，待可付款时继续完成付款；付款成功后密钥将自动发放到您的账号。</div>'
+      : '<div class="err" style="background:#FFF8E6;border-color:#F0DFA8;color:#7A5B00">当前暂无法在线付款。您可以先创建订单记录，待可付款时继续完成付款；系统确认到账后，密钥将自动发放到您的账号。</div>'
       + '<button class="btn" id="buyBtn" type="button">创建订单（待支付）</button><p class="note">现在可以先创建订单记录，待可付款时继续付款；未付款不会发放密钥。</p>')
     + '<div id="out"></div>'
     + permScript
-    + 'document.getElementById("buyBtn").onclick=function(){fetch("/license/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan:sel})}).then(function(r){return r.json()}).then(function(j){var o=document.getElementById("out");if(j.ok){o.innerHTML="<div class=\\"ok\\">订单已创建："+j.orderId+"（"+j.amount+" 元）。"+(j.payUnavailable?"待可付款时可继续付款。":"请按页面提示完成付款，付款成功后密钥自动发放到本账号。")+"</div>";}else{o.innerHTML="<div class=\\"err\\">"+(j.msg||"下单未成功，请稍后再试。")+"</div>";}}).catch(function(){document.getElementById("out").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};'
+    + 'document.getElementById("buyBtn").onclick=function(){fetch("/license/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan:sel})}).then(function(r){return r.json()}).then(function(j){var o=document.getElementById("out");if(j.ok){o.innerHTML="<div class=\\"ok\\">订单已创建："+j.orderId+"（"+j.amount+" 元）。"+(j.payUnavailable?"待可付款时可继续付款。":"请按页面提示完成付款，系统确认到账后密钥自动发放到本账号。")+"</div>";}else{o.innerHTML="<div class=\\"err\\">"+(j.msg||"下单未成功，请稍后再试。")+"</div>";}}).catch(function(){document.getElementById("out").innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};'
     + '</' + 'script>';
   return shell('购买密钥', '购买密钥（须先登录，密钥发放到下单账号）', inner);
 }

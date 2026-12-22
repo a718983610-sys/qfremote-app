@@ -1912,3 +1912,7 @@
 @media (max-width:360px){
 .viewer{--float-x:8px;--float-y:8px;--bar-px:8px;--tools-px:8px}
 }
+
+/* 桌面形态手机输入行（键盘/粘贴/复制）：与终端同款，hidden 由 JS 按触屏控制 */
+.viewer[data-morph="desktop"] .sv-input{ display:flex; }
+.viewer[data-morph="desktop"] .sv-input[hidden]{ display:none !important; }

@@ -5,8 +5,10 @@
  * 正式收款方式：买家在购买页选套餐＋支付方式 → 本站支付页展示该套餐
  * 该金额的固定金额品牌收款卡 → 点「支付成功」→ 提交账单详情截图（须
  * 露出订单号）→ 订单转「待审核」进双审队列：助手一审（收款人/金额/
- * 订单号三方对齐）通过即自动发钥（来源＝付费、含网页开通标记）；
- * 站长二审（到账核对）通过结案，判假则封禁账号并回收密钥。
+ * 订单号三方对齐）通过只记预审通过（payState=PROOF_MATCHED，不发钥）；
+ * 可信到账核验（台账匹配/站长确认到账）后由唯一入口 issueKeyIfVerified
+ * 发钥（来源＝付费、含网页开通标记）；站长二审（到账核对）通过结案，
+ * 判假则封禁账号并回收密钥。（V2 方案 B，2026-11-20）
  *
  * 硬规则：
  *  - 订单号全局唯一登记：一号只能兑一把钥，重复提交同号直接拦截；
@@ -44,6 +46,18 @@ function createOrdersCore(deps) {
   const file = path.join(dir, 'orders-pay.json');
   const shotsDir = path.join(dir, 'order-shots');
   try { fs.mkdirSync(shotsDir, { recursive: true, mode: 0o700 }); } catch (e) {}
+
+  // ===== V2 接线（协调人）：队列实例化在 orders-core 之后（队列本身依赖
+  // orders），故钩子不能只走构造期 deps；server.js 在两边都建好后调
+  // setPayVerifyHooks 补挂。只挂一处（orders-core 侧）：秒审调 decide() 时
+  // 已触发本钩子，instant-review 自身的 onProofMatched 不另配，避免双调。
+  const verifyHooks = { onProofSubmitted: null, onProofMatched: null };
+  function setPayVerifyHooks(hooks) {
+    if (!hooks || typeof hooks !== 'object') return { ok: false };
+    if (typeof hooks.onProofSubmitted === 'function') verifyHooks.onProofSubmitted = hooks.onProofSubmitted;
+    if (typeof hooks.onProofMatched === 'function') verifyHooks.onProofMatched = hooks.onProofMatched;
+    return { ok: true };
+  }
 
   // ===== FIX-B1-3（2026-10-26）：台账加载失败处置 =====
   // 原实现：解析失败或缺 orders/orderNos 时静默回落近空台账，下一次 save()
@@ -274,6 +288,42 @@ function createOrdersCore(deps) {
   function planOf(planId) { return PLANS[planId] || null; }
   function amountStr(amount) { return String(amount); } // 2 / 6 / 9.9 / 18 与付款卡文件名一致
 
+  // ===== V2（方案 B）：付款核验状态机 payState =====
+  // 旧订单兼容：无 payState 字段的老订单按 status/stage/keyId 派生（任务书
+  // 核心语义节）；新订单建单即写全字段。normalizePayFields 只补缺失字段，
+  // 永不覆盖已有值；派生是确定性的，读路径调用不落盘，下次 save 顺带持久化。
+  const PAY_STATE_TEXT = {
+    PENDING_PAYMENT: '待付款',
+    PROOF_SUBMITTED: '已提交，正在核对',
+    PROOF_MATCHED: '资料核对通过，等待到账确认',
+    PAYMENT_UNVERIFIED: '已提交，正在核对',
+    PAYMENT_VERIFIED: '已确认到账，正在发钥',
+    KEY_ISSUED: '审核通过',
+    COMPLETED: '已完成',
+  };
+  function derivePayState(o) {
+    if (o.status === 'completed') return 'COMPLETED';
+    if (o.status === 'reviewing' && (o.stage === 2 || o.keyId)) return 'KEY_ISSUED';
+    if (o.status === 'reviewing' && o.stage === 1) return o.review1 ? 'PROOF_MATCHED' : 'PROOF_SUBMITTED';
+    if (o.status === 'pending_pay') return 'PENDING_PAYMENT';
+    // rejected / cancelled：保持原 payState，无则按 submittedAt 有无派生
+    if (typeof o.payState === 'string' && o.payState) return o.payState;
+    return o.submittedAt != null ? 'PROOF_SUBMITTED' : 'PENDING_PAYMENT';
+  }
+  function normalizePayFields(o) {
+    if (!o) return o;
+    if (typeof o.payState !== 'string' || !o.payState) o.payState = derivePayState(o);
+    if (typeof o.paymentVerified !== 'boolean') o.paymentVerified = false;
+    if (!Number.isSafeInteger(o.amountCents)) {
+      const p = planOf(o.plan);
+      o.amountCents = p ? Math.round(p.price * 100) : Math.round(Number(o.amount || 0) * 100);
+    }
+    if (o.providerTxId === undefined) o.providerTxId = o.orderNo || null;
+    if (o.outTradeNo === undefined) o.outTradeNo = null;
+    return o;
+  }
+  function payStateOf(o) { return normalizePayFields(o).payState; }
+
   // 待支付到期（懒结算：任何读/写路径先过一遍）
   function settle(o, now) {
     if (o && o.status === 'pending_pay' && now > o.payDeadline) {
@@ -335,6 +385,13 @@ function createOrdersCore(deps) {
       submittedAt: null, orderNo: null, shotFile: null, shotType: null,
       keyId: null, review1: null, review2: null,
       deletedByUser: false, cancelReason: null, fakeFlag: false,
+      // V2（方案 B）：付款核验状态机新字段。amountCents 建单即写整数分；
+      // providerTxId＝提交的 orderNo 同值（submitShot 时写）；outTradeNo
+      // 本轮不生成、不伪造（未接商户支付），恒为 null。
+      payState: 'PENDING_PAYMENT', paymentVerified: false,
+      amountCents: Math.round(plan.price * 100),
+      providerTxId: null, outTradeNo: null,
+      payVerifiedAt: null, payLedgerRef: null,
     };
     store.orders[o.id] = o; save();
     log({ ev: 'pay-order-created', orderId: o.id, target: username, plan: planId, amount: plan.price, method });
@@ -343,17 +400,29 @@ function createOrdersCore(deps) {
 
   function view(o, now) {
     settle(o, now);
-    // #48 购钥交付形态（站长 2026-10-26 定版）：一审通过即已发钥——内部状态
-    // 仍为 reviewing/stage=2（待站长二审到账核对），但买家侧须显示「审核
-    // 通过」并可查看该单所发密钥完整串；一审未过（stage=1）才显示「正在
-    // 审核」；二审结案 completed 显示「已完成」（密钥仍可查看）。
+    normalizePayFields(o);
+    // V2（方案 B）状态文案：payState 与 status/stage 对齐；一审通过不再等
+    // 于发钥，stage=1 的 reviewing 按 payState 分流显示；stage=2（已发钥）
+    // 与 completed 保持原口径。
     const delivered = !!o.keyId && (o.status === 'completed' || (o.status === 'reviewing' && o.stage === 2));
-    const stText = o.status === 'reviewing'
-      ? (delivered ? '审核通过' : '正在审核')
-      : ({
-        pending_pay: '待支付', completed: '已完成',
+    let stText;
+    if (o.status === 'reviewing' && o.stage === 1) {
+      stText = {
+        PROOF_SUBMITTED: '已提交，正在核对',
+        PROOF_MATCHED: '资料核对通过，等待到账确认',
+        PAYMENT_UNVERIFIED: '已提交，正在核对',
+        PAYMENT_VERIFIED: '已确认到账，正在发钥',
+      }[o.payState] || '正在审核';
+    } else if (o.status === 'reviewing') {
+      stText = delivered ? '审核通过' : '正在审核';
+    } else {
+      stText = ({
+        pending_pay: '待付款', completed: '已完成',
         cancelled: '已取消', rejected: '审核未通过',
       }[o.status] || o.status);
+    }
+    // payStateText 与买家侧所见 statusText 取同一文案，避免终态单（驳回/
+    // 取消）上 payState 的旧值与状态文案打架；非终态两者本就一一对应。
     // 密钥原文下发口径：仅本单买家本人的订单视图（listUser 按会话账号过滤、
     // 后台 listRecent 为站长侧），且钥须仍归属买家本人、未被回收。
     let keyStr = null;
@@ -386,6 +455,7 @@ function createOrdersCore(deps) {
     return {
       id: o.id, plan: o.plan, planName: o.planName, amount: o.amount, method: o.method,
       status: o.status, statusText: stText, stage: o.stage,
+      payState: o.payState, payStateText: stText, amountCents: o.amountCents,
       createdAt: o.createdAt, payDeadline: o.payDeadline,
       remainingSec: o.status === 'pending_pay' ? Math.max(0, Math.floor((o.payDeadline - now) / 1000)) : null,
       submittedAt: o.submittedAt, orderNo: o.orderNo, keyId: o.keyId,
@@ -454,14 +524,18 @@ function createOrdersCore(deps) {
     settle(o, now);
     if (o.status === 'reviewing') return { ok: false, code: 'ALREADY_SUBMITTED', msg: '该订单已提交审核，请勿重复提交。' };
     if (o.status !== 'pending_pay') return { ok: false, code: 'BAD_STATE', msg: '该订单当前状态不能提交付款截图。' };
+    // V2 铁律：客户端入参里的 paymentVerified/payState 一律剥离、永不采信
+    // （到账事实只能由可信服务端核验流程设置）。只取白名单字段。
+    const safeInput = Object.assign({}, input);
+    delete safeInput.paymentVerified; delete safeInput.payState;
     // #37：提交前先查入口冻结态（当日一审判假驳回超 5 次冻结至次日 0 点）
     const fz = submitFrozen(username, now);
     if (fz) return { ok: false, code: 'SUBMIT_FROZEN', msg: '付款截图提交入口已临时冻结，将于次日 0 点自动恢复。如有疑问，请联系客服处理。', frozenUntil: fz };
-    const orderNo = String((input && input.orderNo) || '').trim();
+    const orderNo = String((safeInput && safeInput.orderNo) || '').trim();
     if (!orderNo || orderNo.length < 6 || orderNo.length > 64) return { ok: false, code: 'ORDER_NO_REQUIRED', msg: '请填写账单详情截图中的完整订单号。' };
     // 硬规则：订单号全局唯一登记，一号一钥，重复提交直接拦截
     if (store.orderNos[orderNo]) return { ok: false, code: 'ORDER_NO_USED', msg: '该订单号已被使用，一笔付款只能兑换一把密钥。如确属本人付款且未收到密钥，请联系客服处理。' };
-    const b64 = String((input && input.imageBase64) || '');
+    const b64 = String((safeInput && safeInput.imageBase64) || '');
     if (!b64) return { ok: false, code: 'SHOT_REQUIRED', msg: '请上传账单详情截图。' };
     let buf;
     try { buf = Buffer.from(b64.replace(/^data:image\/[a-z]+;base64,/i, ''), 'base64'); } catch (e) { buf = null; }
@@ -475,9 +549,13 @@ function createOrdersCore(deps) {
     o.shotFile = fname; o.shotType = ext === 'jpg' ? 'image/jpeg' : 'image/png';
     o.orderNo = orderNo; o.submittedAt = now; o.submitSeq = ++store.seq; // 待审游标按提交序号（非建单序号）
     o.status = 'reviewing'; o.stage = 1;
+    // V2：提交即置 PROOF_SUBMITTED、providerTxId＝orderNo 同值；paymentVerified
+    // 恒 false（入参已剥离，见本函数入口）。
+    o.payState = 'PROOF_SUBMITTED'; o.paymentVerified = false; o.providerTxId = orderNo;
     store.orderNos[orderNo] = { orderId: o.id, username, at: now }; // 提交即登记，防并发同号双兑
     save();
     log({ ev: 'pay-order-submitted', orderId: o.id, target: username, orderNoTail: orderNo.slice(-4) });
+    if (deps.onProofSubmitted || verifyHooks.onProofSubmitted) { try { (deps.onProofSubmitted || verifyHooks.onProofSubmitted)(o, now); } catch (e) {} }
     return { ok: true, order: view(o, now) };
   }
 
@@ -515,35 +593,23 @@ function createOrdersCore(deps) {
       return { ok: true, stage: 1, fake: true, fakeCountToday: rec.count, frozenUntil: rec.frozenUntil || null, order: view(o, now) };
     }
     if (stage === 1 && decision === 'approve') {
-      // 一审通过即自动发钥（来源＝付费，网页权益随付费钥开通）
-      // 门一 N1：store 为进程内单例，grant/save 任一抛错须回滚本单内存变更
-      // （review 槽/keyId/stage），否则内存 stage=2 与磁盘 stage=1 分家——同
-      // 进程重试被 ALREADY_DECIDED 挡死、无关 save 又会把未落盘裁定顺带
-      // 持久化。回滚后内存与磁盘一致，重试路径干净（与 B1-4 幂等层互补）。
-      const prevKeyId = o.keyId;
-      let g;
+      // V2（方案 B）：一审通过 ≠ 发钥。只表示「视觉/资料预审通过」：记
+      // review1、置 payState='PROOF_MATCHED'、调 onProofMatched 钩子；发钥
+      // 须等可信到账核验后走唯一的 issueKeyIfVerified 入口。门一 N1 回滚
+      // 纪律保留：save 抛错时 review 槽/payState 字面回滚、抛错，内存与
+      // 磁盘一致，重试路径干净。
+      const prevPayState = o.payState;
       try {
-        g = lic.grantPurchase(o.username, o.plan, 'paid', now, { actor: 'order-review', orderId: o.id });
-        if (g.alreadyPermanent) {
-          o[slot] = null; // 发放失败不落裁定，留待站长处理
-          return { ok: false, code: 'ALREADY_PERMANENT', msg: '该账号已持有永久套餐，一审发放被拦截，订单留待站长处理。' };
-        }
-        o.keyId = g.key ? g.key.id : null;
-        o.stage = 2; // 进站长二审（到账核对）
+        o.payState = 'PROOF_MATCHED';
         save();
       } catch (e) {
-        // DS-R03-③：发钥已由 grantPurchase 幂等落盘（FIX-B1-4 grantsByOrder
-        // 同单查重回原钥，绝不双发），订单侧落盘失败不回收已发钥——买家
-        // 权益以许可台账为准，本单内存回滚与磁盘一致后抛错，调用方保留
-        // 待审事件，重试时 grantPurchase 命中原钥回填 keyId 即收敛。此处
-        // 补记事件让「已发未落单」的悬置发放可在日志中对账，不再无声。
-        const grantedKeyId = o.keyId;
-        o[slot] = null; o.keyId = prevKeyId; o.stage = stage;
-        try { log({ ev: 'pay-order-review1-save-failed', orderId: o.id, target: o.username, grantedKeyId, err: String(e && e.message) }); } catch (e2) {}
+        o[slot] = null; o.payState = prevPayState;
+        try { log({ ev: 'pay-order-review1-save-failed', orderId: o.id, target: o.username, err: String(e && e.message) }); } catch (e2) {}
         throw e;
       }
-      log({ ev: 'pay-order-review1-approved', orderId: o.id, target: o.username, keyId: o.keyId, actor });
-      return { ok: true, stage: 1, issued: true, keyId: o.keyId, order: view(o, now) };
+      log({ ev: 'pay-order-proof-matched', orderId: o.id, target: o.username, actor });
+      if (deps.onProofMatched || verifyHooks.onProofMatched) { try { (deps.onProofMatched || verifyHooks.onProofMatched)(o, now); } catch (e) {} }
+      return { ok: true, stage: 1, proofMatched: true, keyId: null, order: view(o, now) };
     }
     if (stage === 1 && decision === 'reject') {
       o.status = 'rejected'; o.stage = null; save();
@@ -551,13 +617,25 @@ function createOrdersCore(deps) {
       return { ok: true, stage: 1, order: view(o, now) };
     }
     if (stage === 2 && decision === 'approve') {
-      o.status = 'completed'; o.stage = null; o.settledAt = now; save();
+      o.status = 'completed'; o.stage = null; o.settledAt = now; o.payState = 'COMPLETED'; save();
       log({ ev: 'pay-order-completed', orderId: o.id, target: o.username, actor });
       return { ok: true, stage: 2, order: view(o, now) };
     }
     if (stage === 2 && decision === 'reject') {
       // 二审驳回（非造假，如到账信息对不上需进一步核对）：订单转未通过，
       // 已发密钥处置由站长另行决定，本入口不动密钥。
+      // V2 争议流程：带 dispute 标记时落 dispute 记录＋审计日志，供人工
+      // 申诉处理；已发密钥不动（不自动回收、不删设备状态）。
+      const disp = hooks && (hooks.dispute === true
+        ? { reason: (typeof hooks.disputeReason === 'string' && hooks.disputeReason) || null }
+        : (hooks.dispute && typeof hooks.dispute === 'object' ? hooks.dispute : null))
+        || (hooks && typeof hooks.disputeReason === 'string' && hooks.disputeReason ? { reason: hooks.disputeReason } : null);
+      if (disp) {
+        o.dispute = { reason: disp.reason || null, at: now, by: actor };
+        o.status = 'rejected'; o.stage = null; save();
+        log({ ev: 'pay-order-dispute', orderId: o.id, target: o.username, actor, reason: disp.reason || null, keyId: o.keyId });
+        return { ok: true, stage: 2, dispute: true, order: view(o, now) };
+      }
       o.status = 'rejected'; o.stage = null; save();
       log({ ev: 'pay-order-review2-rejected', orderId: o.id, target: o.username, actor });
       return { ok: true, stage: 2, order: view(o, now) };
@@ -622,18 +700,151 @@ function createOrdersCore(deps) {
       return { ok: false, code: 'BAD_STATE', msg: '只有未发钥且未经二审的驳回订单可以改判重审。' };
     }
     o.status = 'reviewing'; o.stage = 1; o.review1 = null; o.fakeFlag = false;
+    // V2：放回一审时付款核验态重置为 PROOF_SUBMITTED（已提交待预审），
+    // 到账事实清零，须重新走预审＋台账核验。
+    o.payState = 'PROOF_SUBMITTED'; o.paymentVerified = false; o.payVerifiedAt = null;
     o.submitSeq = ++store.seq; // 以新提交序号重新进入一审待审队列
     save();
     log({ ev: 'pay-order-reopened', orderId: o.id, target: o.username, actor });
     return { ok: true, order: view(o, now) };
   }
 
+  // ===== V2（方案 B）新增导出：付款核验＋唯一发钥入口 =====
+  // 预审通过标记（decide stage=1 approve 内部同语义；独立导出供秒审/
+  // 队列等可信服务端调用方复用同一落盘口径）。
+  function markProofMatched(id, actor, now) {
+    const sg = storeGuard(); if (sg) return sg;
+    const o = getRaw(id);
+    if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
+    normalizePayFields(o);
+    o.payState = 'PROOF_MATCHED';
+    save();
+    log({ ev: 'pay-order-proof-matched', orderId: o.id, target: o.username, actor });
+    return { ok: true, order: view(o, now) };
+  }
+  // 到账确认（仅可信服务端调用：台账匹配 worker、站长确认到账后触发的
+  // worker）。ledgerRef 为台账记录引用（record id 或 sourceRef），供审计追溯。
+  function markPaymentVerified(id, ledgerRef, actor, now) {
+    const sg = storeGuard(); if (sg) return sg;
+    const o = getRaw(id);
+    if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
+    // 协调人加固：仅审核中订单可标到账（已取消/已完成/已驳回的单标了也发不出钥，
+    // 但直接拒掉更干净；迟到账走 recoverLatePayment，不走这里）。
+    if (o.status !== 'reviewing') return { ok: false, code: 'BAD_STATE', msg: '该订单不在审核中。' };
+    normalizePayFields(o);
+    const refId = (ledgerRef && typeof ledgerRef === 'object') ? (ledgerRef.id || null) : (ledgerRef || null);
+    o.paymentVerified = true; o.payState = 'PAYMENT_VERIFIED';
+    o.payVerifiedAt = now; o.payLedgerRef = refId;
+    save();
+    log({ ev: 'pay-order-payment-verified', orderId: o.id, target: o.username, ledgerRef: refId, actor });
+    return { ok: true, order: view(o, now) };
+  }
+  // 台账查无到账（转异常队列时由 worker 调用；不发钥、不关单，等人工确认）。
+  function markPaymentUnverified(id, reason, now) {
+    const sg = storeGuard(); if (sg) return sg;
+    const o = getRaw(id);
+    if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
+    normalizePayFields(o);
+    o.paymentVerified = false; o.payState = 'PAYMENT_UNVERIFIED';
+    o.payUnverifiedAt = now; o.payUnverifiedReason = reason || null;
+    save();
+    log({ ev: 'pay-order-payment-unverified', orderId: o.id, target: o.username, reason: reason || null });
+    return { ok: true, order: view(o, now) };
+  }
+  // 唯一发钥入口：只有 payState==='PAYMENT_VERIFIED' && paymentVerified===true
+  // 才发钥。已有 keyId 直接返回原钥（不重发）；grantPurchase 复用 license-core
+  // 现成的 grantsByOrder 幂等（一笔支付一把钥）；alreadyPermanent 按旧 decide
+  // 口径：不落任何订单变更、payState 留 PAYMENT_VERIFIED 待人工。
+  function issueKeyIfVerified(id, actor, now) {
+    const sg = storeGuard(); if (sg) return sg; // FIX-B1-3：健康闸在发钥之前
+    const o = getRaw(id);
+    if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
+    normalizePayFields(o);
+    if (o.keyId) return { ok: true, duplicated: true, keyId: o.keyId, order: view(o, now) };
+    if (o.payState !== 'PAYMENT_VERIFIED' || o.paymentVerified !== true) {
+      log({ ev: 'pay-order-issue-blocked', orderId: o.id, target: o.username, payState: o.payState, paymentVerified: o.paymentVerified, actor });
+      return { ok: false, code: 'PAYMENT_NOT_VERIFIED', msg: '尚未确认到账，不能发钥。' };
+    }
+    if (o.status !== 'reviewing') return { ok: false, code: 'BAD_STATE', msg: '该订单不在审核中。' };
+    let g;
+    try {
+      g = lic.grantPurchase(o.username, o.plan, 'paid', now, { actor: actor || 'pay-verify', orderId: o.id });
+    } catch (e) {
+      // 发放抛错（如 license save 失败）：订单侧零变更，调用方可重试；
+      // grantPurchase 自身幂等保证重试不双发。返回错误对象（不抛错），
+      // 便于队列 tick 按返回码重试；审计留痕。
+      log({ ev: 'pay-order-issue-failed', orderId: o.id, target: o.username, err: String(e && e.message) });
+      return { ok: false, code: 'ISSUE_FAILED', msg: '发钥失败，可重试。', err: String(e && e.message) };
+    }
+    if (g.alreadyPermanent) {
+      log({ ev: 'pay-order-issue-already-permanent', orderId: o.id, target: o.username, actor });
+      return { ok: false, code: 'ALREADY_PERMANENT', msg: '该账号已持有永久套餐，订单留待站长处理。' };
+    }
+    const prevKeyId = o.keyId, prevStage = o.stage, prevPayState = o.payState;
+    o.keyId = g.key ? g.key.id : null;
+    o.payState = 'KEY_ISSUED'; o.stage = 2; // 进站长二审
+    try { save(); } catch (e) {
+      // DS-R03-③ 同 decide 旧口径：发放已由 grantPurchase 幂等落盘（同单
+      // 重试命中原钥），订单侧落盘失败不回收已发钥；内存回滚与磁盘一致
+      // 后返回可重试错误，重试时 grantPurchase 命中原钥回填即收敛。
+      o.keyId = prevKeyId; o.stage = prevStage; o.payState = prevPayState;
+      log({ ev: 'pay-order-issue-save-failed', orderId: o.id, target: o.username, grantedKeyId: g.key ? g.key.id : null, err: String(e && e.message) });
+      return { ok: false, code: 'ISSUE_FAILED', msg: '发钥落单失败，可重试。', err: String(e && e.message) };
+    }
+    log({ ev: 'pay-order-issued-verified', orderId: o.id, target: o.username, keyId: o.keyId, duplicated: !!g.duplicated, actor });
+    return { ok: true, duplicated: !!g.duplicated, keyId: o.keyId, order: view(o, now) };
+  }
+  // 后台对账查找：按渠道/整数分金额/平台交易单号找单（含已删/已取消的单）。
+  // 金额用整数分全等；老订单无 amountCents 时按套餐价派生后比较。
+  function findOrderByTx(channel, amountCents, providerTxId) {
+    if (!healthy) return null;
+    const tx = String(providerTxId || '');
+    if (!tx) return null;
+    const cents = Number(amountCents);
+    for (const o of Object.values(store.orders)) {
+      if (o.method !== channel) continue;
+      normalizePayFields(o);
+      if (o.amountCents !== cents) continue;
+      if (o.orderNo === tx || o.providerTxId === tx) return o;
+    }
+    return null;
+  }
+  // 迟到账恢复：仅 status==='cancelled' 且 cancelReason==='timeout' 的单可
+  // 恢复（15 分钟超时取消后台账出现对应付款）。恢复后置 PAYMENT_VERIFIED，
+  // 调用方随后调 issueKeyIfVerified 发钥；其余状态一律 BAD_STATE。
+  function recoverLatePayment(id, ledgerRef, actor, now) {
+    const sg = storeGuard(); if (sg) return sg;
+    const o = getRaw(id);
+    if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
+    if (o.status !== 'cancelled' || o.cancelReason !== 'timeout') {
+      return { ok: false, code: 'BAD_STATE', msg: '只有超时取消的订单可以恢复迟到账。' };
+    }
+    normalizePayFields(o);
+    const refId = (ledgerRef && typeof ledgerRef === 'object') ? (ledgerRef.id || null) : (ledgerRef || null);
+    // 协调人加固：台账交易号回填到订单（超时取消单本无交易号，恢复后后台
+    // findOrderByTx 才能按该笔交易号找到它）。
+    if (ledgerRef && typeof ledgerRef === 'object' && ledgerRef.providerTxId) {
+      o.providerTxId = String(ledgerRef.providerTxId);
+      if (!o.orderNo) o.orderNo = String(ledgerRef.providerTxId);
+    }
+    o.status = 'reviewing'; o.stage = 1;
+    o.payState = 'PAYMENT_VERIFIED'; o.paymentVerified = true;
+    o.payVerifiedAt = now; o.payLedgerRef = refId;
+    save();
+    log({ ev: 'pay-order-late-payment-recovered', orderId: o.id, target: o.username, ledgerRef: refId, actor });
+    return { ok: true, order: view(o, now) };
+  }
+
   // 助手一审待审队列（游标增量：按 seq 拉取 stage=1 待审单，#21 触达口径）
+  // V2 修正（协调人）：一审通过后 stage 仍为 1（只记 review1、置 PROOF_MATCHED），
+  // 故须排除已有 review1 的单——否则已预审通过、等台账的单会永久滞留在助手
+  // 待审队列里（decide 再裁只会回 ALREADY_DECIDED）。改判重审（#38）会把
+  // review1 清空，单子自然重新入队。
   function pendingReview(afterSeq, limit) {
     const after = Number(afterSeq) || 0;
     const lim = Math.min(100, Math.max(1, Number(limit) || 50));
     const list = Object.values(store.orders)
-      .filter((o) => o.status === 'reviewing' && o.stage === 1 && (o.submitSeq || 0) > after)
+      .filter((o) => o.status === 'reviewing' && o.stage === 1 && !o.review1 && (o.submitSeq || 0) > after)
       .sort((a, b) => (a.submitSeq || 0) - (b.submitSeq || 0)).slice(0, lim);
     return {
       orders: list.map((o) => ({
@@ -661,12 +872,23 @@ function createOrdersCore(deps) {
     };
   }
 
+  // 截图保留清理枚举（管理/保留侧专用，不进用户侧响应）：返回全部订单原对象。
+  function listAllOrders() {
+    if (!healthy) return [];
+    return Object.values(store.orders);
+  }
+
   return {
     enabled: () => cfg().enabled,
     healthy: () => healthy, loadError: () => loadError, // FIX-B1-3：供上层接健康面
+    save, // V2 接线：截图保留清理落盘入口（orders-core 自有 save 路径，健康闸在内）
+    setPayVerifyHooks, listAllOrders, // V2 接线
     createOrder, listUser, getRaw, view, payViewData, switchMethod,
     cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent,
     shotPath, reviewHints, settleAll, fakeStatus, reopenForOwner,
+    // V2（方案 B）新增导出
+    issueKeyIfVerified, markPaymentVerified, markPaymentUnverified,
+    markProofMatched, findOrderByTx, recoverLatePayment,
   };
 }
 

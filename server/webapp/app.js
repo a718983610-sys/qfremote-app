@@ -37,7 +37,9 @@ const ICONS = {
   send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   check: '<path d="M4 12.5l5 5L20 6.5"/>',
-  mute: '<path d="M4 10v4h3l5 4V6l-5 4H4z"/><path d="M16 9l5 6M21 9l-5 6"/>'
+  mute: '<path d="M4 10v4h3l5 4V6l-5 4H4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+  paste: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 12h6M9 16h4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,29 +50,41 @@ const fmtDate = ms => { if (!ms) return '—'; const d = new Date(ms); if (isNaN
 /* UX-61：减动效偏好判定——JS 平滑滚动与 CSS prefers-reduced-motion 同口径 */
 function uxReducedMotion() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
 function uxScrollBehavior() { return uxReducedMotion() ? 'auto' : 'smooth'; }
+// One lifecycle per notification, including the fade-out removal timer.
+function _clearToastTimers(el) {
+  clearTimeout(el._toastTimer);
+  clearTimeout(el._toastRemoveTimer);
+}
+function _scheduleToast(el, kind) {
+  _clearToastTimers(el);
+  el.style.opacity = '';
+  el.style.transition = '';
+  el._toastTimer = setTimeout(() => {
+    if (uxReducedMotion()) { el.remove(); return; }
+    el.style.opacity = '0';
+    el.style.transition = 'opacity .3s';
+    el._toastRemoveTimer = setTimeout(() => el.remove(), 320);
+  }, kind === 'err' ? 8000 : 4200);
+}
 function toast(msg, type) {
   const box = $('#toasts'); if (!box) return;
   const kind = type || 'info';
-  // V06：重复提示合并、同时最多 3 条，容器 pointer-events:none 不挡底层控件
-  // UX-KA：同文案同类型不再删旧建新，合并计数 ×N 并重置消失计时，避免连点刷屏闪烁
   let dup = null;
   box.querySelectorAll('.toast').forEach(el => { if (el.dataset.msg === String(msg) && el.dataset.kind === kind) dup = el; });
   if (dup) {
     const n = (Number(dup.dataset.count) || 1) + 1;
     dup.dataset.count = String(n);
     dup.textContent = String(msg) + '（×' + n + '）';
-    clearTimeout(dup._toastTimer);
-    dup.style.opacity = ''; dup.style.transition = '';
-    box.appendChild(dup);   // 移到最新位置
-    dup._toastTimer = setTimeout(() => { dup.style.opacity = '0'; dup.style.transition = 'opacity .3s'; setTimeout(() => dup.remove(), 320); }, kind === 'err' ? 8000 : 4200);
+    box.appendChild(dup);
+    _scheduleToast(dup, kind);
     return;
   }
-  while (box.children.length >= 3) { const old = box.firstElementChild; clearTimeout(old._toastTimer); old.remove(); }
+  while (box.children.length >= 3) { const old = box.firstElementChild; _clearToastTimers(old); old.remove(); }
   const t = document.createElement('div');
   t.className = 'toast ' + kind; t.dataset.kind = kind; t.dataset.msg = String(msg); t.dataset.count = '1'; t.textContent = msg;
   if (kind === 'err') t.setAttribute('role', 'alert');
   box.appendChild(t);
-  t._toastTimer = setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 320); }, kind === 'err' ? 8000 : 4200);
+  _scheduleToast(t, kind);
 }
 /* V02 服务状态：只认真实请求结果，不把 navigator.onLine 当服务健康。
    unknown=尚未验证 / ok=最近请求到达服务 / bad=5xx 或请求失败 / offline=浏览器离线 */
@@ -174,6 +188,8 @@ function closeModal(id) {
   const wasTop = idx === _modalStack.length - 1;
   const inst = _modalStack.splice(idx, 1)[0];
   inst.mask.remove();
+  const root = $('#modalRoot');
+  if (root) { const top = _modalStack[_modalStack.length - 1]; if (top) root.dataset.modalId = String(top.id); else delete root.dataset.modalId; }
   if (_leavePrompt && _leavePrompt.id === inst.id) _leavePrompt = null;
   syncModalIsolation();
   if (wasTop) {
@@ -1426,7 +1442,7 @@ function _saveNavState() {
     drawerScroll: dr ? (dr.querySelector('.sidenav') || dr).scrollTop : 0,
     sideScroll: sb ? (sb.querySelector('.sidenav') || sb).scrollTop : 0,
     acctOpen: !!(am && am.classList.contains('open')),
-    focusNav: null, focusBox: null
+    focusNav: null, focusBox: null, focusDrawerClose: !!(dr && dr.querySelector('.drawer-close') === document.activeElement)
   };
   const ae = document.activeElement;
   if (ae && ae.getAttribute && ae.getAttribute('data-nav')) {
@@ -1440,6 +1456,7 @@ function _restoreNavState(keep) {
   const drNav = dr && dr.querySelector('.sidenav'); if (drNav) drNav.scrollTop = keep.drawerScroll;
   const sbNav = sb && sb.querySelector('.sidenav'); if (sbNav) sbNav.scrollTop = keep.sideScroll;
   if (keep.acctOpen && am) { am.classList.add('open'); const chip = $('#acctChip'); if (chip) chip.setAttribute('aria-expanded', 'true'); }
+  if (keep.focusDrawerClose && drawerOpen) { const close = dr && dr.querySelector('.drawer-close'); if (close) close.focus({ preventScroll: true }); }
   if (keep.focusNav && keep.focusBox) {
     const box = $(keep.focusBox);
     const tgt = box && box.querySelector('[data-nav="' + keep.focusNav + '"]');
@@ -1461,7 +1478,7 @@ function renderNavs() {
     `<button class="nav red" data-nav="logout">${ic('logout')}<span>登出</span></button></div>` +
     `<div class="sidefoot">安全 · 便捷 · 远程连接</div>`;
   $('#drawer').innerHTML =
-    `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#FFFFFF" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#FFFFFF"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>` +
+    `<div class="drawer-head"><div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#FFFFFF" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#FFFFFF"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div><button type="button" class="drawer-close" aria-label="关闭主菜单">${ic('x')}</button></div>` +
     `<button class="sideid" data-nav="profile"><span data-my-avatar="38">${myAvatarHtml(38)}</span><span class="sideidtx"><b data-my-nick>${esc(myEffectiveNickname())}</b><small>${esc(S.user || '')}</small></span></button>` +
     `<div class="sidenav"><div class="gtitle">主菜单</div>` + menu34Html(a, 'nav') + `</div>`;
   $('#acctMenu').innerHTML = MENU34.map(i =>
@@ -1516,6 +1533,7 @@ function setDrawer(open, opts) {
   const burger = $('#burgerBtn');
   if (burger) { burger.setAttribute('aria-expanded', open ? 'true' : 'false'); burger.setAttribute('aria-label', open ? '关闭主菜单' : '打开主菜单'); }
   if (open && !was) {
+    closeAcctMenu();
     _drawerScrollY = window.scrollY || 0;
     _drawerRoute = S.route ? S.route.name : '';
     const first = d && d.querySelector('[data-nav]');
@@ -1541,6 +1559,7 @@ function resetNavOverlays() {   // D02 壳隐藏/退出/身份变更/锁定统�
 }
 // D04：关闭走完整 click 手势（滑动/长按不误关）；遮罩盖正文这一击不落正文，顶栏控件照常生效后顺带关抽屉
 document.addEventListener('click', (e) => {
+  if (drawerOpen && e.target.closest('#drawer .drawer-close')) { setDrawer(false); return; }
   if (drawerOpen && !e.target.closest('#drawer') && !e.target.closest('#burgerBtn')) setDrawer(false);
   const m = $('#acctMenu');
   if (m && m.classList.contains('open') && !e.target.closest('.acctwrap')) closeAcctMenu();
@@ -2636,6 +2655,8 @@ function sessionMarkup(name, kind) {
     </main>
     <form class="sv-input" id="qfInput" hidden>
       <input class="sv-input__field" id="qfInputField" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="输入命令，点发送或回车落到终端">
+      <button class="sv-iconbtn" type="button" data-act="paste" id="qfPasteBtn" aria-label="粘贴到电脑" title="把手机剪贴板打到电脑">${ic('paste')}</button>
+      <button class="sv-iconbtn" type="button" data-act="copy" id="qfCopyBtn" aria-label="复制电脑剪贴板" title="把电脑剪贴板复制到手机">${ic('copy')}</button>
       <button class="sv-iconbtn" type="button" data-act="keyboard" id="qfKbBtn" aria-label="召唤键盘">${ic('keyboard')}</button>
       <button class="sv-iconbtn sv-iconbtn--brand" type="submit" aria-label="发送">${ic('send')}</button>
     </form>
@@ -2918,6 +2939,7 @@ function onFrameLoad(view, gen) {
   if (gen != null && gen !== Sess.gen) return;
   if (!Sess.active) return;
   injectFrameGuard();
+  injectDeskGestures();
   injectFrameReady(); // §5.1：往框内插 ready 探针脚本（同源才插得进，跨域降级见该函数）
   if (Sess.stage === 'iframe-attach') setStage(view, 'iframe-load');
   sessDelay(() => driveConnect(), 700);
@@ -3071,6 +3093,7 @@ function startSentinel(view) {
        链与 exitSession（Sess.active 先置假），不被本守卫打架。 */
     try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
     injectFrameGuard();
+    injectDeskGestures();
     /* URL 规范化守卫：框内逃逸（丢 qfm 标记）拉回 hide 形态，上限 3 次防循环；
        X-18：第 4 次逃逸不再放任，直接落 FAIL 遮罩（不再是裸引擎页、无提示）。 */
     try {
@@ -3393,12 +3416,34 @@ function wireSession(view) {
     e.preventDefault();
     if (field._qfComposing) return; // RC12 输入法组合未完成不提交
     const v = field.value;
+    if (Sess.kind === 'desktop') {
+      if (sendDeskText(v || '\r')) field.value = '';
+      else toast('未能打到电脑（桌面会话未就绪），内容已保留，连接稳定后请重试。', 'warn');
+      return;
+    }
     if (!v) return;
     /* DS P2-4：发送失败必须可见——不清空输入行、明示未送达，不静默吞。 */
     if (sendTermText(v + '\r')) field.value = '';
     else toast('未能送入终端（终端输入未就绪），内容已保留在输入行，连接稳定后请重试。', 'warn');
   });
   $('#qfKbBtn', view).onclick = () => { field.focus(); };
+  $('#qfPasteBtn', view).onclick = async () => {
+    let text = '';
+    try { if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText(); } catch (e) {}
+    if (text) {
+      setDeskClipboard(text);
+      if (sendDeskText(text)) { toast('已粘贴到电脑。', 'ok'); return; }
+      field.value = text; field.focus();
+      toast('桌面会话未就绪，内容已放进输入行，连接稳定后点发送。', 'warn');
+      return;
+    }
+    field.focus();
+    toast('读不到手机剪贴板，请长按输入框粘贴，再点发送。', 'info');
+  };
+  $('#qfCopyBtn', view).onclick = () => {
+    if (copyDeskClipboard()) toast('正在把电脑剪贴板复制到手机…', 'info');
+    else toast('复制失败（桌面会话未就绪），连接稳定后请重试。', 'warn');
+  };
   field.addEventListener('focus', () => { if (Sess.kbMode === 'auto') updateKbBtn(view); });
   /* 返回链：sheet（开着按返回＝取消关闭）→ 全屏 → 断开确认 → 设备详情。
      浏览器返回先于本处理把 URL 改到上一条，链内消化时以 pushState 复位会话 URL
@@ -3548,8 +3593,13 @@ function setFs(view, on) {
 }
 function applyMorphChrome(view, focusOnce) {
   const form = $('#qfInput', view);
-  const narrow = window.matchMedia && window.matchMedia('(max-width: 820px)').matches;
-  if (form) form.hidden = !(Sess.kind === 'terminal' && narrow);
+  const narrow = !!(window.matchMedia && (window.matchMedia('(max-width: 820px)').matches || window.matchMedia('(pointer: coarse)').matches));
+  if (form) form.hidden = !((Sess.kind === 'terminal' || Sess.kind === 'desktop') && narrow);
+  const fld = $('#qfInputField', view);
+  if (fld) fld.placeholder = Sess.kind === 'desktop' ? '先点电脑上的输入框，再在这里打字发送' : '输入命令，点发送或回车落到终端';
+  const pb = $('#qfPasteBtn', view), cb = $('#qfCopyBtn', view);
+  if (pb) pb.hidden = Sess.kind !== 'desktop';
+  if (cb) cb.hidden = Sess.kind !== 'desktop';
   // RC11：resize/旋转/键盘开合不抢焦点；仅用户明确切入终端时聚焦一次
   if (focusOnce && Sess.kind === 'terminal' && Sess.kbMode === 'auto' && narrow) {
     const f = $('#qfInputField', view); if (f) sessDelay(() => { try { f.focus({ preventScroll: true }); } catch (e) {} }, 350);
@@ -3651,6 +3701,211 @@ function sendTermText(text) {
     const after = String(ta.value || '');
     return ok && (after !== before || after === '');
   } catch (e) { return false; }
+}
+/* 桌面打字/剪贴板：同源 iframe 内引擎钩子（default.handlebars）——
+   showDeskTypeEx(text) unicode 打字、desktop.m.setClipboard 写被控端剪贴板、
+   deskClipboardInFunction() 取被控端剪贴板写本机。会话未连通（desktop
+   不在或 State!==3）一律 return false，调用方明示失败，不假报成功。 */
+function deskWin() {
+  try {
+    const w = Sess.frame && Sess.frame.contentWindow;
+    if (!w || !w.desktop || w.desktop.State !== 3) return null;
+    return w;
+  } catch (e) { return null; }
+}
+function sendDeskText(text) {
+  const w = deskWin(); if (!w || !text) return false;
+  try {
+    if (typeof w.showDeskTypeEx === 'function') { w.showDeskTypeEx(text); return true; }
+    if (w.desktop.m && typeof w.desktop.m.SendStringUnicode === 'function') { w.desktop.m.SendStringUnicode(text); return true; }
+  } catch (e) {}
+  return false;
+}
+function setDeskClipboard(text) {
+  const w = deskWin(); if (!w || !text) return false;
+  try {
+    if (w.desktop.m && typeof w.desktop.m.setClipboard === 'function') { w.desktop.m.setClipboard(text); return true; }
+    if (w.meshserver && w.currentNode) { w.meshserver.send({ action: 'msg', type: 'setclip', nodeid: w.currentNode._id, data: text }); return true; }
+  } catch (e) {}
+  return false;
+}
+function copyDeskClipboard() {
+  const w = deskWin(); if (!w) return false;
+  try {
+    if (typeof w.deskClipboardInFunction === 'function') { w.deskClipboardInFunction(); return true; }
+  } catch (e) {}
+  return false;
+}
+/* 桌面触摸手势：引擎 xxTouchStart 按下即发左键 DOWN、长按变左键拖动，
+   双点只是两次普通点击（间隔/缩放下常超系统双击阈值打不开应用），
+   长按更不是右键。外壳在框内文档捕获阶段接管单指手势（同源才行，
+   跨域降级回引擎原生触摸）：
+   - 单点＝左键点击（延迟 320ms 等第二下，超时才发 DOWN+UP）；
+   - 双点（700ms 内、48px 内第二下）＝连发两次完整左键 DOWN+UP
+     （间隔 70ms）模拟真双击打开应用。真机实证单发引擎 DBLCLICK
+     帧（0x88）被控端不认、打不开应用，故不用该帧；
+   - 长按 500ms 不动＝右键 DOWN+UP，抬起不再补左键；
+   - 移动超 12px＝左键拖动（DOWN 在起点、NONE 跟随、UP 收尾）；
+   - 第二指落下＝取消手势（拖动中先 UP），多指事件放行给引擎/浏览器缩放；
+   - touchenabled===2（原生触摸透传模式）与 stopInput（只看模式）不接管。
+   坐标用 pageX/pageY 交引擎 SendMouseMsg 自行换算缩放/旋转。 */
+function injectDeskGestures() {
+  try {
+    if (Sess.kind !== 'desktop' || !Sess.frame) return;
+    attachDeskGestures(Sess.frame.contentDocument, Sess.frame.contentWindow);
+  } catch (e) { /* 跨域插不进：保持引擎原生触摸，不报错 */ }
+}
+function attachDeskGestures(doc, w) {
+  if (!doc || !w || typeof doc.getElementById !== 'function') return false;
+  const canvas = doc.getElementById('Desk');
+  if (!canvas || doc.__qfGestureCanvas === canvas) return false;
+  doc.__qfGestureCanvas = canvas;
+  const opts = w.__qfGestureOpts || {};
+  const LONG_MS = opts.longMs || 500, DOUBLE_MS = opts.doubleMs || 700;
+  const MOVE_PX = opts.movePx || 12, DOUBLE_PX = opts.doublePx || 48;
+  const TAP_WAIT_MS = opts.tapWaitMs || 320, DBL_GAP_MS = opts.dblGapMs || 70;
+  let cur = null, pendingTap = null, two = null;
+  const live = () => {
+    try {
+      const d = w.desktop;
+      return !!(d && d.State === 3 && d.m && !d.m.stopInput && d.m.touchenabled !== 2);
+    } catch (e) { return false; }
+  };
+  const send = (action, x, y, which) => {
+    const m = w.desktop.m;
+    const ev = { pageX: x, pageY: y, which: which, button: which - 1, preventDefault: () => {}, stopPropagation: () => {} };
+    if (typeof m.SendMouseMsg === 'function' && m.KeyAction && m.KeyAction[action] != null) { m.SendMouseMsg(m.KeyAction[action], ev); return true; }
+    const fn = { DOWN: 'xxMouseDown', UP: 'xxMouseUp', NONE: 'xxMouseMove', DBLCLICK: 'xxMouseDblClick' }[action];
+    if (fn && typeof m[fn] === 'function') { m[fn](ev); return true; }
+    return false;
+  };
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  /* 滑动滚页：手指上滑=页面往下滚。引擎 SCROLL 帧 Delta=wheelDelta*3，
+     wheelDelta 取手指位移（上滑40px -> -40 -> Delta -120 = 向下1格）。 */
+  const sendWheel = (x, y, dy) => {
+    const m = w.desktop.m;
+    const ev = { pageX: x, pageY: y, wheelDelta: dy, which: 0, button: 0, preventDefault: () => {}, stopPropagation: () => {} };
+    if (typeof m.mousewheel === 'function') { m.mousewheel(ev); return true; }
+    if (typeof m.SendMouseMsg === 'function' && m.KeyAction && m.KeyAction.SCROLL != null) { m.SendMouseMsg(m.KeyAction.SCROLL, ev); return true; }
+    if (typeof m.xxMouseWheel === 'function') { m.xxMouseWheel(ev); return true; }
+    return false;
+  };
+  const clearLong = () => { if (cur && cur.timer) { clearTimeout(cur.timer); cur.timer = null; } };
+  /* 待发单击：等第二下凑双击；被拖动/长按/滚页/远点打断时先补发这一击 */
+  const flushTap = () => {
+    if (!pendingTap) return;
+    const p = pendingTap; pendingTap = null;
+    if (p.timer) clearTimeout(p.timer);
+    send('DOWN', p.x, p.y, 1); send('UP', p.x, p.y, 1);
+  };
+  const dropTap = () => { if (pendingTap) { if (pendingTap.timer) clearTimeout(pendingTap.timer); pendingTap = null; } };
+  /* 触摸 target 不一定是 canvas 本身：DeskParent/DeskFocus 覆盖层、
+     画布矩形内的非交互元素都算桌面区；按钮/输入框等交互元素放行 */
+  const isDeskTarget = (e) => {
+    const tg = e && e.target;
+    if (!tg) return false;
+    if (tg === canvas || tg.id === 'DeskParent' || tg.id === 'DeskFocus') return true;
+    const tag = String(tg.tagName || '').toUpperCase();
+    if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'LABEL') return false;
+    try {
+      const r = canvas.getBoundingClientRect && canvas.getBoundingClientRect();
+      const t = e.touches && e.touches[0];
+      if (r && t && typeof t.clientX === 'number') return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top && t.clientY <= r.bottom;
+    } catch (err) {}
+    return false;
+  };
+  const onStart = (e) => {
+    if (!e || !e.touches || !live() || !isDeskTarget(e)) return;
+    if (e.touches.length > 1) { /* 双指：同向纵滑=滚页，捏合=放行缩放 */
+      if (cur) { clearLong(); if (cur.dragging) send('UP', cur.x, cur.y, 1); cur = null; }
+      flushTap();
+      const a = e.touches[0], b = e.touches[1];
+      two = { mx: (a.pageX + b.pageX) / 2, my: (a.pageY + b.pageY) / 2, d: Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY), mode: null, acc: 0 };
+      return;
+    }
+    const t = e.touches[0];
+    cur = { x: t.pageX, y: t.pageY, sx: t.pageX, sy: t.pageY, at: Date.now(), dragging: false, scrolling: false, acc: 0, consumed: false, timer: null, maybeDouble: false };
+    if (pendingTap) {
+      if (dist(cur, pendingTap) <= DOUBLE_PX && Date.now() - pendingTap.at <= DOUBLE_MS) {
+        cur.maybeDouble = true; /* 第二下已落：暂停待发计时，等它抬起判定 */
+        if (pendingTap.timer) { clearTimeout(pendingTap.timer); pendingTap.timer = null; }
+      } else flushTap();
+    }
+    cur.timer = setTimeout(() => {
+      if (!cur || cur.dragging || cur.consumed) return;
+      cur.consumed = true; flushTap();
+      send('DOWN', cur.x, cur.y, 3); send('UP', cur.x, cur.y, 3);
+      try { if (navigator.vibrate) navigator.vibrate(30); } catch (err) {}
+    }, LONG_MS);
+    e.preventDefault(); e.stopPropagation();
+  };
+  const onMove = (e) => {
+    if (two && e.touches && e.touches.length > 1) {
+      const a = e.touches[0], b = e.touches[1];
+      const mx = (a.pageX + b.pageX) / 2, my = (a.pageY + b.pageY) / 2;
+      const d = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+      if (!two.mode) {
+        if (Math.abs(d - two.d) > 24) two.mode = 'pinch';
+        else if (Math.abs(my - two.my) > 12) two.mode = 'scroll';
+      }
+      if (two.mode === 'scroll') {
+        two.acc += my - two.my; two.mx = mx; two.my = my;
+        while (Math.abs(two.acc) >= 40) { const step = two.acc > 0 ? 40 : -40; sendWheel(mx, my, step); two.acc -= step; }
+        e.preventDefault(); e.stopPropagation();
+      }
+      return; /* pinch 不拦截，放行浏览器/引擎缩放 */
+    }
+    if (!cur || !e.touches || e.touches.length !== 1) return;
+    const t = e.touches[0], p = { x: t.pageX, y: t.pageY };
+    if (cur.consumed) { e.preventDefault(); e.stopPropagation(); return; }
+    if (!cur.dragging && !cur.scrolling && dist(p, { x: cur.sx, y: cur.sy }) > MOVE_PX) {
+      clearLong(); flushTap();
+      /* 纵向为主的滑动=滚页（不吞滑动）；横向/斜向=左键拖动 */
+      if (Math.abs(p.y - cur.sy) > Math.abs(p.x - cur.sx) * 1.5) cur.scrolling = true;
+      else { cur.dragging = true; send('DOWN', cur.sx, cur.sy, 1); }
+    }
+    if (cur.scrolling) {
+      cur.acc += p.y - cur.y; cur.x = p.x; cur.y = p.y;
+      while (Math.abs(cur.acc) >= 40) { const step = cur.acc > 0 ? 40 : -40; sendWheel(p.x, p.y, step); cur.acc -= step; }
+    } else if (cur.dragging) { cur.x = p.x; cur.y = p.y; send('NONE', p.x, p.y, 1); }
+    e.preventDefault(); e.stopPropagation();
+  };
+  const onEnd = (e) => {
+    if (two && (!e.touches || e.touches.length < 2)) { const wasScroll = two.mode === 'scroll'; two = null; if (wasScroll) { e.preventDefault(); e.stopPropagation(); } if (!cur) return; }
+    if (!cur) return;
+    const c = cur; cur = null; clearLong();
+    e.preventDefault(); e.stopPropagation();
+    if (c.consumed) return; /* 长按已发右键，抬起不补左键 */
+    if (c.scrolling) return; /* 滚页抬起不补点击 */
+    if (c.dragging) { send('UP', c.x, c.y, 1); return; }
+    const now = Date.now();
+    if (c.maybeDouble && pendingTap && now - pendingTap.at <= DOUBLE_MS + TAP_WAIT_MS) {
+      /* 双点成立：同坐标连发两次完整左键点击（间隔70ms），
+         被控端系统按真双击处理打开应用；不用 DBLCLICK 帧 */
+      dropTap();
+      send('DOWN', c.x, c.y, 1); send('UP', c.x, c.y, 1);
+      setTimeout(() => { send('DOWN', c.x, c.y, 1); send('UP', c.x, c.y, 1); }, DBL_GAP_MS);
+    } else {
+      flushTap();
+      pendingTap = { x: c.x, y: c.y, at: now, timer: null };
+      pendingTap.timer = setTimeout(flushTap, TAP_WAIT_MS);
+    }
+  };
+  const onCancel = (e) => {
+    if (!cur) return;
+    const c = cur; cur = null; two = null; clearLong(); flushTap();
+    if (c.dragging) send('UP', c.x, c.y, 1);
+    if (e && e.preventDefault) e.preventDefault();
+    if (e && e.stopPropagation) e.stopPropagation();
+  };
+  doc.addEventListener('touchstart', onStart, { capture: true, passive: false });
+  doc.addEventListener('touchmove', onMove, { capture: true, passive: false });
+  doc.addEventListener('touchend', onEnd, { capture: true, passive: false });
+  doc.addEventListener('touchcancel', onCancel, { capture: true, passive: false });
+  doc.addEventListener('contextmenu', (e) => {
+    if (e && live() && (e.target === canvas || (e.target && (e.target.id === 'DeskParent' || e.target.id === 'DeskFocus')))) { e.preventDefault(); e.stopPropagation(); }
+  }, { capture: true });
+  return true;
 }
 /* 发送到手机（会话邀请）：四态 idle/picking/sending/sent/failed，失败文案照 DS2 §2.6 */
 function resetSendSheet(view) {
@@ -4147,9 +4402,9 @@ async function loadInboxList(root, seq) {
     const inv = f._ctrl && !QF_INVITE_REJECTED.has(f.id) && /^qf-invite-([A-Za-z0-9_-]+)\.json$/.exec(f.filename || '');
     if (inv) {
       const targetName = nm.byId.get(inv[1]) || '远程设备';
-      return `<div class="dev"><span class="devic">${ic('phone')}</span><span><b>会话邀请：${esc(targetName)}</b><small>来自 ${esc(fromName)} · 发送到这台手机 · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-open-invite="${esc(f.id)}" data-inv-node="${esc(inv[1])}">打开会话</button></span></div>`;
+      return `<div class="dev"><span class="devic">${ic('phone')}</span><span class="devtx"><b>会话邀请：${esc(targetName)}</b><small>来自 ${esc(fromName)} · 发送到这台手机 · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-open-invite="${esc(f.id)}" data-inv-node="${esc(inv[1])}">打开会话</button></span></div>`;
     }
-    return `<div class="dev"><span class="devic">${ic('file')}</span><span><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 来自 ${esc(fromName)} · 接收到 ${esc(f._toName)} · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}">下载</button></span><div class="bar" data-dlbar="${esc(f.id)}" hidden style="flex-basis:100%"><i style="width:0%"></i></div></div>`;
+    return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 来自 ${esc(fromName)} · 接收到 ${esc(f._toName)} · ${esc(fmtRemain(f.expiresAt))}</small></span><span class="ops"><button class="btn sm" data-dl="${esc(f.id)}" data-fn="${esc(f.filename)}">下载</button></span><div class="bar" data-dlbar="${esc(f.id)}" hidden style="flex-basis:100%"><i style="width:0%"></i></div></div>`;
   }).join('');
   box.querySelectorAll('[data-open-invite]').forEach(btn => btn.onclick = async () => {
     const id = btn.getAttribute('data-open-invite'), nodeid = bareNodeId(btn.getAttribute('data-inv-node') || '');
@@ -4218,7 +4473,7 @@ async function loadSentList(root, seq) {
   box.innerHTML = files.map(f => {
     const toName = (f.toNode && f.toNode.indexOf('ctrl:') === 0) ? '这台手机' : ((f.toNode && nm.byId.get(f.toNode)) || '其他设备');
     const st = stText[f.status] || '状态未知';
-    return `<div class="dev"><span class="devic">${ic('file')}</span><span><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
+    return `<div class="dev"><span class="devic">${ic('file')}</span><span class="devtx"><b>${esc(f.filename)}</b><small>${esc(fmtSize(f.size))} · 发送到 ${esc(toName)} · ${esc(fmtDate(f.createdAt))}${f.status === 'delivered' && f.deliveredAt ? ' · 送达于 ' + esc(fmtDate(f.deliveredAt)) : ''}</small></span><span class="ops"><span class="pill ${f.status === 'delivered' ? 'ok' : (f.status === 'expired' ? 'err' : 'warn')}">${esc(st)}</span></span></div>`;
   }).join('');
 }
 Views.files = async function (view, name, seq) {

@@ -16,6 +16,9 @@ function adminPageHtml() {
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#F4F7FB;color:#1c2733}
 .wrap{max-width:860px;margin:0 auto;padding:22px 14px 48px}
+/* 底部留白（2026-11-21 滚动三次修复）：旧 100vh 写死留白使短栏目下方常年留一屏空白，
+   手动滚到底全是空白；改为 JS 按当前目标精确补足（见 applyView 内 fitBottomPad），
+   静态值恢复 48px。 */
 h1{font-size:21px;color:#0B2B5B;margin:6px 2px 2px}
 .sub{font-size:13px;color:#5b6b7d;margin:0 2px 16px;line-height:1.7}
 .card{background:#fff;border:1px solid #DFE7F2;border-radius:14px;padding:18px 16px;margin-bottom:16px}
@@ -55,13 +58,17 @@ h1{font-size:21px;color:#0B2B5B;margin:6px 2px 2px}
 .topbar .sp{flex:1}
 a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .adminnav{padding:8px 0 4px}
-.adminnav .nrow{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.adminnav .nrow{display:flex;flex-wrap:wrap;gap:8px;overflow-x:visible;padding-bottom:4px}
 .adminnav a{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:1px solid #2470E0;background:#fff;color:#2470E0;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 13px;text-decoration:none}
 .adminnav a.on{background:#2470E0;color:#fff}
 .adminnav .cnt{min-width:20px;text-align:center;font-size:11.5px;line-height:1.6;border-radius:10px;padding:0 6px;background:#c0271a;color:#fff}
 .adminnav a.on .cnt{background:#fff;color:#c0271a}
 .view{display:none}
 .view.on{display:block}
+/* 滚动落点留出吸顶导航高度（2026-11-21 滚动修复）：scrollIntoView 到元素顶部时不被吸顶栏盖住。
+   2026-11-21 三次修复：导航换两行后吸顶栏更高，兜底值改为 190px；精确落点由 JS
+   实测吸顶栏高度计算（见 applyView 内 stickyH），此处只保冷入口原生锚点跳转不被盖住。 */
+.view,#users-card,#payorders-card,#genkey-card,#create-card,#lic-devices-h{scroll-margin-top:190px}
 .foldhead{cursor:pointer}
 .foldhead .foldchev{float:right;font-size:13px;font-weight:400;color:#2470E0}
 .foldbody{display:none}
@@ -99,8 +106,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <label style="display:block;font-size:14px;line-height:2"><input type="checkbox" id="create-show"> 显示密码（交付前核对）</label>
     <div class="row"><div class="who"><div class="meta">显示名（可选）</div><input id="create-name" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="不填则只显示账号名"></div></div>
     <button class="btn" id="create-btn" type="button">创建账号</button></div>
-  </div>
-  <div class="card">
+  <div class="card" id="users-card">
     <h2>账号列表</h2>
     <p class="hint">冻结后对方暂时无法登录，账号与数据保留，可随时解封。封禁将禁用账号、保留数据，对方可以申诉（2.3.1 起不再删号）。</p>
     <div id="users"><p class="empty">正在加载…</p></div>
@@ -181,9 +187,9 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
     <div id="profileAppeals"><p class="empty">正在加载…</p></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="payorders-card">
     <h2>付款订单审核</h2>
-    <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即发钥；二审由站长核对实际到账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
+    <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即记预审通过（资料核对通过，等待到账确认），确认到账后才发钥；二审由站长对账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
     <div id="payOrders"><p class="empty">正在加载…</p></div>
   </div>
   </section>
@@ -216,10 +222,30 @@ var $ = function(id){ return document.getElementById(id); };
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var toastTimer = null;
 function toast(msg){ var t = $('toast'); t.textContent = msg; t.style.display = 'block'; if (toastTimer) clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.style.display = 'none'; }, 4200); }
+var API_TIMEOUT_MS = 15000; /* 站长管理页接口超时：15 秒无响应即报错并可重试，不再无限“正在加载…” */
 function api(path, body){
   var opt = { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' } };
   if (body) opt.body = JSON.stringify(body);
-  return fetch(path, opt).then(function(r){ return r.json().catch(function(){ return { ok:false, msg:'服务器没有返回内容，请稍后再试。' }; }); });
+  var ctrl = null, timer = null;
+  if (typeof AbortController !== 'undefined') {
+    ctrl = new AbortController();
+    opt.signal = ctrl.signal;
+    timer = setTimeout(function(){ try { ctrl.abort(); } catch (e) {} }, API_TIMEOUT_MS);
+  }
+  function clearTimer(){ if (timer) { clearTimeout(timer); timer = null; } }
+  return fetch(path, opt).then(function(r){
+    return r.json().then(function(j){ clearTimer(); return j; }, function(){
+      clearTimer();
+      if (ctrl && ctrl.signal.aborted) throw new Error('请求超时，请重试。');
+      return { ok:false, msg:'服务器没有返回内容，请稍后再试。' };
+    });
+  }, function(e){ clearTimer(); throw e; });
+}
+function loadErr(boxId, msg, retryFn){
+  var el = $(boxId); if (!el) return;
+  el.innerHTML = '<p class="empty">' + esc(msg) + ' <button class="btn ghost" data-load-retry="1">重试</button></p>';
+  var b = el.querySelector('[data-load-retry]');
+  if (b && retryFn) b.onclick = function(){ el.innerHTML = '<p class="empty">正在加载…</p>'; retryFn(); };
 }
 var modalCb = null;
 var modalValidate = null;
@@ -260,7 +286,7 @@ function userRow(u){
   if (!u.exists) tags += '<span class="tag">账号已删除</span>';
   var meta = [];
   if (u.nickname) meta.push('昵称：' + esc(u.nickname));
-  var thumb = u.hasAvatar ? '<img alt=\"\" src=\"/profile/' + encodeURIComponent(u.login) + '/avatar?v=' + (u.avatarUpdatedAt || 0) + '\" style=\"width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px\" onerror=\"this.style.display=\'none\'\">' : '';
+  var thumb = u.hasAvatar ? '<img alt=\"\" src=\"/profile/' + encodeURIComponent(u.login) + '/avatar?v=' + (u.avatarUpdatedAt || 0) + '\" style=\"width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px\" onerror=\"this.style.display=\\'none\\'\">' : '';
   if (u.displayName && u.displayName !== u.login) meta.push('显示名：' + esc(u.displayName));
   if (u.label) meta.push('称呼：' + esc(u.label));
   if (u.template) meta.push('模板：' + esc(u.template));
@@ -312,7 +338,7 @@ function loadUsers(){
     $('users').innerHTML = r.users.map(userRow).join('');
     var btns = document.querySelectorAll('#users button[data-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onUserAction;
-  }).catch(function(){ $('users').innerHTML = '<p class="empty">加载失败，请刷新页面重试。</p>'; });
+  }).catch(function(){ loadErr('users', '加载失败，请重试。', loadUsers); });
 }
 
 function onUserAction(){
@@ -399,6 +425,12 @@ function fmtTime(ts){
   if (!ts) return '';
   try { return new Date(ts).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); } catch (e) { return ''; }
 }
+// V2 §5.2：datetime-local 输入框的值（本地时间 YYYY-MM-DDTHH:mm），到账时间默认
+// 买家提交截图的时间（付款在提交前，服务端在 24 小时窗口内校验），站长可改。
+function fmtLocalInput(ts){
+  if (!ts) return '';
+  try { var d = new Date(ts); function p(n){ return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; }
+}
 // ===== 状态代码 → 中文展示（P11-08，DeepSeek 成稿；仅显示层，查不到原样兜底） =====
 var TXT_LIFE = { unactivated: '未激活', activated: '已激活', expired: '已过期', revoked: '已收回' };
 var TXT_LINK = { normal: '正常', frozen: '已冻结', banned: '已封禁' };
@@ -452,7 +484,7 @@ function loadProfileAppeals(){
     $('profileAppeals').innerHTML = r.appeals.length ? r.appeals.map(profileAppealRow).join('') : '<p class="empty">现在没有待审的资料申诉。</p>';
     var btns = document.querySelectorAll('#profileAppeals button[data-pmappeal-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onProfileAppealDecide;
-  }).catch(function(){ $('profileAppeals').innerHTML = '<p class="empty">加载失败，请刷新页面重试。</p>'; });
+  }).catch(function(){ loadErr('profileAppeals', '加载失败，请重试。', loadProfileAppeals); });
 }
 function onProfileAppealDecide(){
   var act = this.getAttribute('data-pmappeal-act'), id = this.getAttribute('data-id');
@@ -486,7 +518,7 @@ function loadAppeals(){
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onAppealAction;
     var obtns = document.querySelectorAll('button[data-appeal-override]');
     for (var j = 0; j < obtns.length; j++) obtns[j].onclick = onAppealOverride;
-  }).catch(function(){ $('appeals').innerHTML = '<p class="empty">加载失败，请刷新页面重试。</p>'; setPill('appeals', 0); setPill('rebind', 0); });
+  }).catch(function(){ loadErr('appeals', '加载失败，请重试。', loadAppeals); $('rebind-list').innerHTML = '<p class="empty">加载失败，请在上方重试。</p>'; $('rebind-done').innerHTML = ''; setPill('appeals', 0); setPill('rebind', 0); });
 }
 function onAppealAction(){
   var act = this.getAttribute('data-appeal-act'), u = this.getAttribute('data-u');
@@ -607,7 +639,7 @@ function loadLicense(){
         api('/admin/api/license/unban', { banId: bid }).then(function(r){ toast(r.msg || (r.ok ? '已解封。' : '解封未成功。')); loadLicense(); loadUsers(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
       }});
     };
-  }).catch(function(){ $('lic-keys').innerHTML = '<p class="empty">许可概览加载失败。</p>'; });
+  }).catch(function(){ loadErr('lic-keys', '许可概览加载失败，请重试。', loadLicense); $('lic-bans').innerHTML = ''; $('lic-devices').innerHTML = ''; });
 }
 $('create-show').onclick = function(){ $('create-pass').type = this.checked ? 'text' : 'password'; };
 $('create-btn').onclick = function(){
@@ -723,7 +755,7 @@ function loadGenerated(){
         }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
       }});
     };
-  }).catch(function(){ $('gen-list').innerHTML = '<p class="empty">生成记录加载失败，请刷新页面重试。</p>'; });
+  }).catch(function(){ loadErr('gen-list', '生成记录加载失败，请重试。', loadGenerated); });
 }
 
 function supportTicketRow(t){
@@ -752,7 +784,7 @@ function loadSupportInbox(){
     $('supportInbox').innerHTML = h;
     var btns = document.querySelectorAll('#supportInbox button[data-support-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onSupportAction;
-  }).catch(function(){ $('supportInbox').innerHTML = '<p class="empty">收件箱加载失败，请刷新页面重试。</p>'; });
+  }).catch(function(){ loadErr('supportInbox', '收件箱加载失败，请重试。', loadSupportInbox); });
 }
 function onSupportAction(){
   var act = this.getAttribute('data-support-act'), tid = this.getAttribute('data-t');
@@ -782,15 +814,29 @@ function loadPayOrders(){
     var done = (r.orders || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
     setPill('orders', list.filter(function(o){ return o.status === 'reviewing'; }).length);
     var h = '<p class="hint">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
+    // V2 §5.3：官方账单 CSV 导入（辅路径）＋截图保留清理（180 天）手动触发
+    h += '<div class="row"><div class="who"><div class="meta">官方账单导入：从微信收款小账本 / 支付宝商家服务导出 CSV 后上传；服务端按渠道＋收款主体＋平台交易单号去重入库，导入后未确认订单自动重跑匹配。文件不长期存明文流水。</div></div>'
+      + '<label class="btn ghost">选择账单 CSV<input type="file" id="billCsvFile" accept=".csv,text/csv" style="display:none"></label>'
+      + '<button class="btn" id="btnImportBill">导入账单</button>'
+      + '<button class="btn ghost" id="btnRetentionSweep">清理过期截图</button></div>'
+      + '<p class="meta" id="billResult"></p>';
     if (!list.length) h += '<p class="empty">暂无待处理订单。</p>';
     list.forEach(function(o){
       h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + o.amount + ' 元 · ' + (o.method === 'wechat' ? '微信' : '支付宝') + ' · ' + esc(o.statusText || '') + (o.stage ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
         + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + fmtTime(o.createdAt) + '</div></div>';
       if (o.status === 'reviewing') {
         h += '<a class="btn ghost" href="/admin/api/orders/' + encodeURIComponent(o.id) + '/screenshot" target="_blank" rel="noopener">看截图</a>'
-          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（发钥）') + '</button>'
+          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（预审）') + '</button>'
           + '<button class="btn danger" data-po-act="reject" data-id="' + esc(o.id) + '">驳回</button>';
         if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake" data-id="' + esc(o.id) + '">判假封禁</button>';
+        // V2 §5.2 到账核对区（未发钥的审核单）：站长在官方 App 看到到账后点
+        // 「确认到账」，服务端写可信台账、worker 随即匹配并发钥；到账时间默认
+        // 买家提交截图的时间，可改。预审未过时先确认到账亦可，仍须等预审通过才发钥。
+        if (!o.keyId) {
+          h += '<div class="meta" style="margin-top:8px">到账核对：' + esc(o.statusText || '') + ' · 金额 ' + o.amount + ' 元 · 交易单号 ' + esc(o.orderNo || '—') + ' · 提交 ' + fmtTime(o.submittedAt || o.createdAt) + '</div>'
+            + '<label class="meta" style="margin-top:4px">到账时间 <input type="datetime-local" id="paidat-' + esc(o.id) + '" value="' + fmtLocalInput(o.submittedAt || o.createdAt) + '"></label>'
+            + ' <button class="btn" data-po-confirm="1" data-id="' + esc(o.id) + '" data-channel="' + esc(o.method || '') + '" data-amount="' + (o.amountCents || '') + '" data-txid="' + esc(o.orderNo || '') + '">确认到账</button>';
+        }
       }
       h += '</div>';
     });
@@ -807,7 +853,49 @@ function loadPayOrders(){
         api('/admin/api/orders/decide', { orderId: id, decision: act }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
       };
     });
-  }).catch(function(){ $('payOrders').innerHTML = '<p class="empty">订单加载失败，请刷新页面重试。</p>'; });
+    // V2 §5.2：确认到账（主路径）。金额/单号/渠道取订单自身值，到账时间默认
+    // 提交时间、可改；服务端逐项核对，对不上回 409、不写台账。
+    box.querySelectorAll('[data-po-confirm]').forEach(function(el){
+      el.onclick = function(){
+        var id = el.getAttribute('data-id');
+        var channel = el.getAttribute('data-channel');
+        var amountCents = parseInt(el.getAttribute('data-amount'), 10);
+        var txid = el.getAttribute('data-txid');
+        var input = document.getElementById('paidat-' + id);
+        var paidAt = input && input.value ? new Date(input.value).getTime() : null;
+        if (!channel || !amountCents || !txid || !paidAt) { toast('到账信息不完整，无法确认。'); return; }
+        if (!confirm('确认该笔 ' + (channel === 'wechat' ? '微信' : '支付宝') + ' 收款 ' + (amountCents / 100) + ' 元已到账？确认后将写入可信台账并自动发钥（交易单号 ' + txid + '）。')) return;
+        api('/admin/api/orders/confirm-receipt', { orderId: id, channel: channel, amountCents: amountCents, providerTxId: txid, paidAt: paidAt }).then(function(rr){
+          toast(rr.ok ? (rr.keyId ? '已确认到账，密钥已发放。' : '已确认到账，正在发钥。') : (rr.msg || '确认未成功。'));
+          loadPayOrders(); loadLicense();
+        }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
+      };
+    });
+    // V2 §5.3：官方账单 CSV 导入（辅路径）——读 dataURL 去前缀后发 base64，
+    // 服务端按 UTF-8/GBK 解码、去重入库、导入后自动重跑未确认队列。
+    var billBtn = $('btnImportBill');
+    if (billBtn) billBtn.onclick = function(){
+      var f = $('billCsvFile'); var file = f && f.files && f.files[0];
+      if (!file) { toast('请先选择官方账单 CSV 文件。'); return; }
+      var rd = new FileReader();
+      rd.onload = function(){
+        var b64 = String(rd.result || '').replace(/^data:[^,]*,/, '');
+        api('/admin/api/orders/import-bill', { csvBase64: b64, fileName: file.name }).then(function(rr){
+          var msg = rr.ok ? ('已导入 ' + (rr.imported || 0) + ' 条，跳过 ' + (rr.skipped || 0) + ' 条。') : (rr.msg || '导入未成功。');
+          if (rr.errors && rr.errors.length) msg += ' 首条错误：' + rr.errors[0];
+          toast(msg); var br = $('billResult'); if (br) br.textContent = msg; loadPayOrders();
+        }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
+      };
+      rd.onerror = function(){ toast('读取文件失败，请重试。'); };
+      rd.readAsDataURL(file);
+    };
+    // V2 §7：截图保留清理（180 天）手动触发；另有每日定时自动跑。
+    var swBtn = $('btnRetentionSweep');
+    if (swBtn) swBtn.onclick = function(){
+      if (!confirm('清理 180 天前已终态订单的付款截图？台账与订单号登记不动。')) return;
+      api('/admin/api/orders/retention-sweep', {}).then(function(rr){ toast(rr.ok ? ('已清理 ' + (rr.deleted || 0) + ' 张过期截图（扫描 ' + (rr.scanned || 0) + ' 单）。') : (rr.msg || '清理未成功。')); }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
+    };
+  }).catch(function(){ loadErr('payOrders', '订单加载失败，请重试。', loadPayOrders); });
 }
 function loadAssistantApi(){
   api('/admin/api/assistant').then(function(r){
@@ -829,7 +917,7 @@ function loadAssistantApi(){
     box.innerHTML = h;
     var g = $('tokGen'); if (g) g.onclick = function(){ if (!confirm('生成/重置令牌后，旧令牌立即失效，助手需重新经 SSH 领取新令牌。继续？')) return; api('/admin/api/assistant/token', { action: 'generate' }).then(function(rr){ toast(rr.ok ? '令牌已生成，明文已写入服务器文件。' : '生成失败。'); loadAssistantApi(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); }) };
     var v = $('tokRev'); if (v) v.onclick = function(){ if (!confirm('吊销后助手接口立即不可用。继续？')) return; api('/admin/api/assistant/token', { action: 'revoke' }).then(function(rr){ toast(rr.ok ? '已吊销。' : '吊销失败。'); loadAssistantApi(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); }) };
-  }).catch(function(){ $('assistantApi').innerHTML = '<p class="empty">加载失败，请刷新页面重试。</p>'; });
+  }).catch(function(){ loadErr('assistantApi', '加载失败，请重试。', loadAssistantApi); });
 }
 
 loadUsers();
@@ -855,13 +943,74 @@ function applyView(){
   for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === h) primary = links[k];
   if (!primary) for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === v) primary = links[k];
   for (k = 0; k < links.length; k++) links[k].className = (links[k] === primary ? 'on' : '');
+  /* 导航横向露出（2026-11-21 滚动二次修复）：导航栏一行横向滚动时，当前项可能被挤到
+     右边缘外；只调 nrow 的 scrollLeft（纯横向，不碰纵向视口），把当前项完整露出来。 */
+  if (primary) {
+    var navRow = document.querySelector('.adminnav .nrow');
+    if (navRow) {
+      var nr = navRow.getBoundingClientRect(), pr = primary.getBoundingClientRect();
+      if (pr.left < nr.left) navRow.scrollLeft -= (nr.left - pr.left);
+      else if (pr.right > nr.right) navRow.scrollLeft += (pr.right - nr.right);
+    }
+  }
   if (v === 'license' || v === 'bans') resetFolds();
-  setTimeout(function(){
-    if (v === 'bans' && (h === 'devices' || h === 'lic-devices')) { var dh = $('lic-devices-h'); if (dh) dh.scrollIntoView({ block: 'start' }); }
-    else if (v === 'license' && h === 'genkey') { var gh = $('genkey-card'); if (gh) gh.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); }
-    else if (v === 'users' && h === 'create') { var ch = $('create-card'); if (ch) ch.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); }
-    else window.scrollTo(0, 0);
-  }, 0);
+  /* 滚动口径（2026-11-21 滚动修复，三次修复改）：点导航/带 hash 直达后，视口必须落到该栏目
+     对应卡片上，而非文档顶部。旧代码对多数视图直接 window.scrollTo(0,0)，只落
+     到 H1/副标题处；而账号列表是 users 视图第二卡、付款订单审核是 orders 视图
+     第二卡，须手动下滚才看得到；且 setTimeout(0) 时异步数据未到、目标位置未
+     定。改为滚到目标元素，布局稳定后与数据到达后各补滚一次。
+     三次修复：弃用 scrollIntoView + 写死 scroll-margin（真机实测吸顶栏 122px，
+     写死 120px 少 2px，裸 h2 目标如设备异常标题顶部会被盖住；且导航换两行后
+     吸顶栏更高，写死值无法自适应），改为实测吸顶栏高度精确计算落点。 */
+  var scrollTarget = null;
+  if (v === 'bans' && (h === 'devices' || h === 'lic-devices')) scrollTarget = $('lic-devices-h');
+  else if (v === 'license' && h === 'genkey') scrollTarget = $('genkey-card');
+  else if (v === 'users' && h === 'create') scrollTarget = $('create-card');
+  else if (v === 'users') scrollTarget = $('users-card');
+  else if (v === 'orders') scrollTarget = $('payorders-card');
+  else scrollTarget = document.querySelector('.view[data-view="' + v + '"]');
+  var scrollHash = h;
+  var scrollYAfter = null;
+  /* 吸顶栏实测高度（2026-11-21 滚动三次修复）：导航换行后吸顶栏高度随视口宽度变化，
+     写死值无法自适应；本地实测 122px，真机字体/滚动条下只会更高。每次滚动前实测。 */
+  function stickyH(){
+    var s = document.querySelector('.stickyhead');
+    return s ? s.getBoundingClientRect().height : 0;
+  }
+  /* 底部留白按需补（2026-11-21 滚动三次修复）：只补到“当前目标能顶到吸顶栏下方”
+     所需的最小值，不够 48px 时保持 48px；目标高大时不补。替代旧 100vh 写死留白。 */
+  function fitBottomPad(){
+    var wrap = document.querySelector('.wrap');
+    if (!wrap || !scrollTarget) return;
+    /* 注意：documentElement.scrollHeight 在内容不足一屏时会被钳制到视口高，
+       用它算会少补、须多次补滚才收敛（实测 api 栏：初滚后须等 2500ms 才到位）；
+       改用 body.scrollHeight（真实内容高），一次算准。 */
+    var curPad = parseFloat(window.getComputedStyle(wrap).paddingBottom) || 0;
+    var docH0 = document.body.scrollHeight - curPad;
+    var targetTop = scrollTarget.getBoundingClientRect().top + window.scrollY;
+    var need = (targetTop - stickyH() - 8) + window.innerHeight - docH0;
+    wrap.style.paddingBottom = Math.max(48, Math.ceil(need)) + 'px';
+  }
+  function doScroll(){
+    if (scrollTarget) {
+      fitBottomPad();
+      var y = scrollTarget.getBoundingClientRect().top + window.scrollY - stickyH() - 8;
+      window.scrollTo(0, Math.max(0, y));
+    } else window.scrollTo(0, 0);
+    scrollYAfter = window.scrollY;
+  }
+  function scrollSoon(fn){ if (window.requestAnimationFrame) requestAnimationFrame(function(){ requestAnimationFrame(fn); }); else setTimeout(fn, 0); }
+  scrollSoon(doScroll);
+  /* 异步数据到达后栏目高度会变，目标可能移位；数据到达前用户未动过视口时
+     再补滚（400ms、1200ms、2500ms、4000ms 与 6000ms 各一次；6000ms 覆盖慢网下数据迟到，
+     hash 已变或用户已手动滚动则不补）。 */
+  [400, 1200, 2500, 4000, 6000].forEach(function(ms){
+    setTimeout(function(){
+      if ((location.hash || '').replace(/^#/, '') !== scrollHash) return;
+      if (scrollYAfter !== null && window.scrollY !== scrollYAfter) return;
+      doScroll();
+    }, ms);
+  });
 }
 /* 返回与历史口径（P2-028，站长 2026-10-26 13:50 亲报「返回按钮呢」）：切视图只替换
    当前历史条目、不新增——浏览器后退一次即离开本页，不在各功能页之间打转；

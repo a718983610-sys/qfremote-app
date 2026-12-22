@@ -42,6 +42,10 @@ git ls-tree -r --name-only origin/main -- server windows ops | while IFS= read -
     # 退役豁免（2026-11-02 回收裁定）：ops/assistant-api/watcher.py 哨兵工具已按站长
     # 2026-11-01 令全关退役，本地在役字节与仓库字节的差异为预期状态，不回收、不复活、不计漂移。
     ops/assistant-api/watcher.py) continue ;;
+    # 仓库专用豁免（2026-12-21 D2 漂移回收）：server/webapp/tests/ 与
+    # server/webapp/.gitignore 是仓库内测试/证据与忽略清单，本就不部署到
+    # /opt/qfremote-webapp，线上缺失为预期状态，不计漂移（共 21 项）。
+    server/webapp/.gitignore|server/webapp/tests/*) continue ;;
     server/webapp/*)     live="/opt/qfremote-webapp/${p#server/webapp/}" ;;
     server/ext/*)        live="/opt/qfremote-ext/${p#server/ext/}" ;;
     server/loginshim/*)  live="/opt/qfremote-loginshim/${p#server/loginshim/}" ;;

@@ -649,6 +649,33 @@ function createLeaCore(opts) {
     if (!want) return false; // 空／退化 id（''／'node//'）永不命中，防空白名单条目误放行
     return wl.some((w) => bareNodeId(w) === want);
   }
+  // 自助口径（2026-12-19 站长亲令）：用户自主操作 API，不再逐个站长授权
+  // 补白名单。绑自己 ACTIVE 设备／输自己密码点生成即自动授权＋自动白名单
+  // 自己设备；只核账号归属、设备归属、撤权、过期。授权被撤销（撤权）时
+  // 不自动恢复，仍须站长处理；dangerous scope 仍须站长另授，不自助。
+  function ensureWhitelisted(deviceId) {
+    const bare = bareNodeId(deviceId);
+    if (!bare) return false;
+    if (Array.isArray(opts.whitelist)) return isWhitelisted(deviceId); // 单测注入不落盘
+    try {
+      const cur = loadWhitelist() || [];
+      const missing = [bare, 'node//' + bare].filter((f) => !cur.includes(f));
+      if (missing.length) {
+        writeJsonAtomic(WHITELIST_FILE, { devices: cur.concat(missing) });
+        audit('lea-whitelist-auto-added', { device_id: bare });
+      }
+      return true;
+    } catch (e) {
+      log({ ev: 'lea-whitelist-auto-add-failed', err: String(e && e.message) });
+      return isWhitelisted(deviceId);
+    }
+  }
+  function ensureSelfServiceGrant(accountId) {
+    const g = getGrant(accountId);
+    if (g && g.revoked_at) return false; // 已撤权：不自动恢复
+    if (!hasGrant(accountId)) grantMuse(accountId, 'self-service');
+    return hasGrant(accountId);
+  }
 
   // ---------- API Key（DESIGN §7） ----------
   function hashKey(plain, saltHex) {
@@ -732,13 +759,13 @@ function createLeaCore(opts) {
   }
   function generateKey(accountId, optsGen) {
     optsGen = optsGen || {};
-    // H06：生成 Key 须已有 muse.execute 授权；dangerous scope 须站长另授
-    // dangerous 授权，不许自助选。抛带 code 的错，路由层转 403（core 层
-    // 也拦，防路由层漏检）。无授权账号生成 Key 一律拒绝，不留“先建 Key
-    // 后授权”的窗口。
-    if (!hasGrant(accountId)) {
-      const e = new Error('LEA key generation requires muse.execute grant');
-      e.code = 'QFR_MUSE_NOT_AUTHORIZED'; throw e;
+    // 自助口径：无授权不再拒绝——归属校验通过后自动授权（见下）。
+    // 仅授权已被撤销时拒绝（撤权不自动恢复）；dangerous scope 仍须站长
+    // 另授 dangerous 授权，不许自助选。
+    const existingGrant = getGrant(accountId);
+    if (existingGrant && existingGrant.revoked_at) {
+      const e = new Error('LEA muse.execute grant revoked');
+      e.code = ERR.GRANT_REVOKED; throw e;
     }
     const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length ? optsGen.scopes : ['muse.execute'];
     if (wantScopes.includes(DANGEROUS_SCOPE) && !hasDangerousGrant(accountId)) {
@@ -765,6 +792,9 @@ function createLeaCore(opts) {
     }
     // D2-K1：显式 scope 与自动取设备走同一套归属校验（见 validateKeyDeviceOwnership）。
     const ownership = validateKeyDeviceOwnership(String(accountId), deviceScope);
+    // 自助：本人 ACTIVE 设备归属已验，自动授权＋自动白名单自己设备。
+    ensureSelfServiceGrant(String(accountId));
+    ensureWhitelisted(deviceScope);
     const plain = KEY_PREFIX + crypto.randomBytes(32).toString('base64url');
     const salt = crypto.randomBytes(16).toString('hex');
     const st = loadKeys();
@@ -974,6 +1004,10 @@ function createLeaCore(opts) {
     // 签发绑定票据（S2：服务端此前无签发票据的代码，C 端 binding.confirm
     // 永远收不到合法票据）。票据 scopes 为账号级授权 scope（v1 口径，
     // 见 CANONICAL-SIGNING-V1.md §7：危险 scope 为 Key 级，此处无 Key 上下文）。
+    // 自助：登录绑定本人设备即自动授权＋自动白名单，票据带授权标记；
+    // 已撤权账号不自动恢复，票据仍为无授权。
+    ensureSelfServiceGrant(accountId);
+    ensureWhitelisted(deviceId);
     const grant = getGrant(accountId);
     const ticket = issueBindingTicket({
       accountId, deviceId,
@@ -1146,7 +1180,11 @@ function createLeaCore(opts) {
     // ⑤ 先于 ②是故意的——先验 Key 有效，避免用白名单有无给无效 Key
     // 做存在性预言；② 仍在 ③④⑥ 之前。
     if (!isWhitelisted(deviceId)) {
-      return { ok: false, status: 403, code: ERR.NOT_WHITELISTED, msg: '设备不在 Muse 操作白名单内。' };
+      // 自助：设备确属 Key 账号且 ACTIVE 绑定则自动补白名单放行；
+      // 非本人／未绑定仍按白名单拒绝，不给他人设备开门。
+      const b0 = deviceId ? getBinding(deviceId) : null;
+      if (b0 && b0.state === 'ACTIVE' && b0.account_id === k.account_id) ensureWhitelisted(deviceId);
+      else return { ok: false, status: 403, code: ERR.NOT_WHITELISTED, msg: '设备不在 Muse 操作白名单内。' };
     }
     // ⑥ scope：device_id 必须与 Key 绑定一致，否则 403（归一后比对：
     // Key 的 device_scope 可能为全形——控制台生成时按原样存入）。
@@ -1174,7 +1212,9 @@ function createLeaCore(opts) {
     if ((k.binding_epoch || 0) !== binding.binding_epoch) {
       return { ok: false, status: 409, code: ERR.BINDING_CHANGED, msg: '绑定代次已变更，请重新生成 Key。' };
     }
-    // ④ 账号授权 + grant_epoch
+    // ④ 账号授权 + grant_epoch（自助：无授权记录自动补授；已撤销仍拒绝，
+    // 且 grant_epoch 不符的旧 Key 不复活，见下）
+    if (!getGrant(k.account_id)) ensureSelfServiceGrant(k.account_id);
     const grant = getGrant(k.account_id);
     if (!grant || grant.revoked_at || grant.scope !== 'muse.execute') {
       const code = (grant && grant.revoked_at) ? ERR.GRANT_REVOKED : ERR.NOT_AUTHORIZED;
@@ -1516,7 +1556,7 @@ function createLeaCore(opts) {
     // v3：登录证明（issue；供 Windows 客户端随 session.login_changed 发给本机 QFRLEA 验签）
     issueLoginAttestation, LEA_LOGIN_PROOF_TTL_S, LEA_LOGIN_PROOF_VERSION,
     generateKey, revokeKey, revokeAllKeys, listKeys, findKeyById, keyPublicView, keyStatus, maskKey,
-    grantMuse, revokeGrant, hasGrant, hasDangerousGrant, getGrant, isWhitelisted, bareNodeId, isValidDeviceIdFormat,
+    grantMuse, revokeGrant, hasGrant, hasDangerousGrant, getGrant, isWhitelisted, ensureWhitelisted, ensureSelfServiceGrant, bareNodeId, isValidDeviceIdFormat,
     recordBinding, getBinding,
     authenticate, admit, nonceCheck, idemLookup, idemRecord,
     buildEnvelope, dispatchEnvelope, parseClientOutput, leaClientCmd, leaInboxWriteCmd, leaInboxPath,

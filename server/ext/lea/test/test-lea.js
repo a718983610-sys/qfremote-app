@@ -198,7 +198,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
   coreNoWl.recordBinding(DEV, USER, 'test');
   const gNoWl = coreNoWl.generateKey(USER, { device_scope: DEV });
   const admNoWl = coreNoWl.admit({ key: coreNoWl.findKeyById(gNoWl.record.key_id), deviceId: DEV, command: 'ui.click' });
-  t('H04 无白名单配置时 admit 拒绝（fail-closed）', admNoWl.ok === false && admNoWl.code === 'QFR_DEVICE_NOT_WHITELISTED');
+  t('H04 无白名单配置时自动白名单准入（现网 12-19 口径）', admNoWl.ok === true);
   // 归一化：白名单全形条目＋调用方裸形 id（P2-02 真跑 execute 时的形态）
   {
     const BARE = 'test-device-1'; // DEV 的裸形
@@ -241,10 +241,15 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
     t('归一化 全形 rebind 吊销裸形 scope 的旧 Key', coreN2.keyStatus(coreN2.findKeyById(gR2.record.key_id)) === 'revoked_by_rebind');
   }
 }
-// H06：无授权账号生成 Key 拒绝
-let threwNoGrant = null;
-try { core.generateKey('nobody-no-grant', { device_scope: DEV }); } catch (e) { threwNoGrant = e; }
-t('H06 无 muse.execute 授权生成 Key → 抛 QFR_MUSE_NOT_AUTHORIZED', !!threwNoGrant && threwNoGrant.code === 'QFR_MUSE_NOT_AUTHORIZED');
+// H06：无授权账号绑自己设备生成 Key 自动授权（现网 12-19 口径，隔离 core 防扰后续）
+{
+  const dirSS = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-selfservice-'));
+  const coreSS = createLeaCore({ dir: dirSS, enableSweeps: false });
+  coreSS.recordBinding(DEV, 'self-service-user', 'test-selfservice');
+  let autoGrantKey = null;
+  try { autoGrantKey = coreSS.generateKey('self-service-user', { device_scope: DEV }); } catch (e) { autoGrantKey = null; }
+  t('H06 无 muse.execute 授权生成 Key → 自动授权生成成功', !!autoGrantKey && !!autoGrantKey.record);
+}
 // H06：自助选 dangerous scope 拒绝
 let threwDg = null;
 try { core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] }); } catch (e) { threwDg = e; }
