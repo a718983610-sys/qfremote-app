@@ -146,8 +146,7 @@ jobs:
           print(f"variables_provisioned={'yes' if all_ok else 'no'}")
           PY
           (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && cat BUILD_PROVENANCE.txt)
-          if grep -q '^variables_provisioned=no
- "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"; then
+          if grep -q '^variables_provisioned=no$' "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"; then
             echo "::error::Android native assembly provenance check FAILED: one or more of the 6 required QFR_NATIVE_* repo Variables are missing or placeholder values."
             exit 1
           fi
