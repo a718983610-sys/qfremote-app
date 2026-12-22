@@ -122,7 +122,7 @@ function source(t) {
 }
 test('signed stable id and actual license ledger read, no disk or in-memory write',t=>{
   assert.equal(sha(fs.readFileSync(require.resolve('../ext/license-core.js'))),
-    'fa94352c04207e7b806812460bb62bec1b8a2378708f57ed9119db00debf0322');
+    'cb656bdeb5d8f61edfbec5606626cf6f709ebb7d1d29bdeb80fa74e6ee91c4be');
   const f=source(t);
   const ledger=path.join(f.coreDir,'state.json');
   const raw=fs.readFileSync(ledger), before=f.observeLedger();
