@@ -116,3 +116,22 @@ canvas { display:block; width:auto; height:auto; max-width:100%; max-height:65vh
 
 .help-topic-shortcut { margin-block-start:8px; }
 #network-recovery-note { scroll-margin-block-start:8px; }
+
+/* 2026-12-22 aesthetic refinement: native-feeling chrome, hairline cards, custom disclosure markers (no browser triangles). */
+header strong{font-weight:650;letter-spacing:-.2px}
+.tag{background:var(--bg1);color:var(--text-2);border-color:var(--line);font-size:12px;font-weight:550;letter-spacing:.02em}
+h1#device-directory-title{font-size:24px;font-weight:700;letter-spacing:-.4px}
+#panel{border-color:var(--line);border-radius:var(--radius-2,16px);box-shadow:var(--shadow-e1,none)}
+html[data-theme="dark"] #panel{box-shadow:none;border-color:var(--line-strong)}
+button{border-radius:var(--radius-1,8px);transition:background-color var(--dur-hover,140ms) ease,border-color var(--dur-hover,140ms) ease,color var(--dur-hover,140ms) ease}
+button:enabled:active{background:var(--bg4)}
+li button:enabled:active,#stop:enabled:active{background:var(--text-2)}
+button:focus-visible{outline:2px solid var(--text-1);outline-offset:2px}
+input{transition:border-color var(--dur-hover,140ms) ease}
+.directory-help input:hover,.similar-id-check input:hover{border-color:var(--text-3)}
+details.directory-help>summary{list-style:none;display:flex;align-items:center;gap:8px;color:var(--text-2)}
+details.directory-help>summary::-webkit-details-marker{display:none}
+details.directory-help>summary::before{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-inline:2px 4px;transition:transform var(--dur-hover,140ms) ease}
+details.directory-help[open]>summary::before{transform:rotate(45deg)}
+details.directory-help>summary:hover{color:var(--text-1)}
+@media(forced-colors:active){details.directory-help>summary::before{border-color:CanvasText}}

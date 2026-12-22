@@ -130,3 +130,25 @@ html { accent-color: var(--accent); }
 .topic-hero, .end-cta { grid-template-columns: minmax(0,1fr); }
 .topic-hero > *, .end-cta > * { min-inline-size: 0; max-inline-size: 100%; }
 .topic-hero :is(h1,.link,.button), .end-cta :is(h2,.button) { overflow-wrap: anywhere; }
+
+/* 2026-12-22 aesthetic refinement: black/white/gray base, Pro black-gold accents, calmer card surfaces. */
+:root{--pro-gold:#7d5b28;--pro-gold-line:#c9a45c;--pro-ink:#121212;--pro-on:#f5f5f5;--pro-muted:#c6c6c6;--hairline-soft:rgba(8,8,8,.06)}
+@media(prefers-color-scheme:dark){:root{--pro-gold:#c9a45c;--hairline-soft:rgba(255,255,255,.07)}}
+.button{border-radius:12px}
+.button.secondary{border-color:var(--line-strong);background:var(--bg)}
+.button.secondary:hover{background:var(--surface);border-color:var(--fg)}
+.button.primary{box-shadow:inset 0 1px 0 rgba(255,255,255,.10)}
+@media(prefers-color-scheme:dark){.button.primary{box-shadow:inset 0 1px 0 rgba(0,0,0,.18)}}
+.stage-slot,.visual-window{box-shadow:0 1px 2px var(--hairline-soft),0 18px 48px -24px rgba(0,0,0,.22)}
+@media(prefers-color-scheme:dark){.stage-slot,.visual-window{box-shadow:none}}
+.stage-bar{background:var(--surface)}
+.plan{background:var(--bg);border-color:var(--line);transition:border-color .18s}
+.plan:hover,.plan:focus-within{border-color:var(--line-strong)}
+#pricing-pro>.section-head{max-width:none;background:linear-gradient(160deg,#1a1a1a 0%,var(--pro-ink) 60%,#0c0c0c 100%);color:var(--pro-on);border:1px solid #2c2c2c;border-inline-start:3px solid var(--pro-gold-line);border-radius:18px;padding:clamp(22px,3.2vw,36px) clamp(20px,3.4vw,40px);box-shadow:inset 0 1px 0 rgba(201,164,92,.22)}
+#pricing-pro>.section-head h2{color:var(--pro-on)}
+#pricing-pro>.section-head :is(p,.small){color:var(--pro-muted)}
+#pricing-pro>.section-head .eyebrow{color:var(--pro-gold-line);letter-spacing:.16em}
+#pricing-pro .pricing-comparison{border:1px solid var(--line);border-radius:16px}
+#pricing-pro thead th:last-child{color:var(--pro-gold)}
+#pricing-pro tbody td:last-child{background:rgba(201,164,92,.06)}
+@media(forced-colors:active){#pricing-pro>.section-head{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}#pricing-pro tbody td:last-child{background:Canvas}}
