@@ -1,0 +1,79 @@
+name: Bot CI - Web & Server Candidate Packages (Build-Only)
+
+on:
+  push:
+    branches:
+      - 'bot/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Deployment / relay secrets intentionally left blank (build-only, no deploy, no live env):
+  # MISSING: RESEND_API_KEY (feedback relay not deployed in this CI)
+  # MISSING: PROD_SSH_KEY (build-only; no deployment)
+  RESEND_API_KEY: ''
+  PROD_SSH_KEY: ''
+
+jobs:
+  build-web-and-server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Validate version & design tokens
+        run: |
+          node tools/check-release-version.js
+          node tools/check-design-tokens.mjs
+
+      - name: Build Web candidate package & Website static bundle
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist-web" "$GITHUB_WORKSPACE/dist-server"
+          python3 tools/qfr-cohort/build-readonly-web-zip.py "$GITHUB_WORKSPACE/dist-web/QFRemote-Web-3.0.0-readonly-lab.zip"
+          python3 - "$GITHUB_WORKSPACE/website/official" "$GITHUB_WORKSPACE/dist-web/QFRemote-Website-3.0.0-candidate.zip" <<'PY'
+          import os, sys, zipfile
+          src, out = sys.argv[1], sys.argv[2]
+          files = []
+          for base, _, names in os.walk(src):
+              for n in names:
+                  p = os.path.join(base, n)
+                  files.append(os.path.relpath(p, src).replace(os.sep, "/"))
+          files.sort()
+          with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+              for rel in files:
+                  zi = zipfile.ZipInfo(rel, date_time=(2000, 1, 1, 0, 0, 0))
+                  zi.external_attr = 0o100644 << 16
+                  with open(os.path.join(src, rel), "rb") as fh:
+                      zf.writestr(zi, fh.read())
+          PY
+          (cd "$GITHUB_WORKSPACE/dist-web" && sha256sum *.zip > SHA256SUMS.txt && ls -lh && cat SHA256SUMS.txt)
+
+      - name: Build standalone Server candidate package
+        run: |
+          bash server/product-session/pack-standalone.sh "$GITHUB_WORKSPACE/dist-server"
+          (cd "$GITHUB_WORKSPACE/dist-server" && ls -lh && cat ARCHIVE.sha256)
+
+      - name: Upload Web candidate artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-web-candidate-${{ github.sha }}
+          path: dist-web/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Server candidate artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-server-candidate-${{ github.sha }}
+          path: dist-server/
+          if-no-files-found: error
+          retention-days: 7

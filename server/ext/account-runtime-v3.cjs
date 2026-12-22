@@ -58,6 +58,30 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
   }
   const userFor=token=>db.prepare('SELECT name FROM accounts WHERE subject=?').get(session(token)).name;
   const logout=token=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(token));
+  async function changePassword(token,oldPassword,newPassword){
+    const subject=session(token);
+    check(typeof oldPassword==='string'&&oldPassword.length>=8&&oldPassword.length<=256);
+    check(typeof newPassword==='string'&&newPassword.length>=8&&newPassword.length<=256&&newPassword!==oldPassword);
+    const row=db.prepare('SELECT name,salt,verifier FROM accounts WHERE subject=?').get(subject);
+    check(row);
+    const oldVerifier=await credentials(oldPassword,row.salt);
+    try {
+      check(timingSafeEqual(row.verifier,oldVerifier));
+    } finally { oldVerifier.fill(0); }
+    const newSalt=random();
+    const newVerifier=await credentials(newPassword,newSalt);
+    try {
+      return atomic(()=>{
+        check(session(token)===subject);
+        check(db.prepare('UPDATE accounts SET salt=?,verifier=? WHERE subject=? AND disabled=0')
+          .run(newSalt,newVerifier,subject).changes===1);
+        db.prepare('DELETE FROM sessions WHERE subject=?').run(subject);
+        const freshToken=random();
+        db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(freshToken),subject,clock()+3600000);
+        return {user:row.name,token:freshToken};
+      });
+    } finally { newVerifier.fill(0); }
+  }
   const read=account=>{
     const row=db.prepare('SELECT record FROM cancellation JOIN accounts USING(subject) WHERE name=?').get(account);
     return row?JSON.parse(row.record):null;
@@ -213,7 +237,7 @@ function openAccountRuntime({file,clock=Date.now,serverIPs=[],intervalMs=60000,
   const timer=setInterval(()=>{try{sweep();}catch{onError('SWEEP_FAILED');}},intervalMs);
   timer.unref();
   sweep();
-  return Object.freeze({authenticate,signIn,isActive,session,userFor,logout,requestDeletion,sweep,
+  return Object.freeze({authenticate,signIn,isActive,session,userFor,logout,changePassword,requestDeletion,sweep,
     enroll,list,owned,authorizeRecovery,inventory,generate,revoke,authorize,close(){clearInterval(timer);db.close();}});
 }
 module.exports={openAccountRuntime};

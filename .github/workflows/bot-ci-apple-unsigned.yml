@@ -1,0 +1,73 @@
+name: Bot CI - Apple Unsigned / Simulator Build (Build-Only)
+
+on:
+  push:
+    branches:
+      - 'bot/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+  # Signing / App Store slots intentionally left blank (build-only, unsigned/simulator):
+  # MISSING: APPLE_TEAM_ID (not configured; free/personal signing or developer cert not stored in CI)
+  # MISSING: APPLE_CERT_P12_BASE64 (not configured)
+  # MISSING: APPLE_CERT_PASSWORD (not configured)
+  # MISSING: APPLE_PROVISIONING_PROFILE_BASE64 (not configured)
+  APPLE_TEAM_ID: ''
+  APPLE_CERT_P12_BASE64: ''
+  APPLE_CERT_PASSWORD: ''
+  APPLE_PROVISIONING_PROFILE_BASE64: ''
+
+jobs:
+  build-apple-unsigned:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - name: Record toolchain & verify Apple version
+        run: |
+          xcodebuild -version
+          swift --version
+          python3 AppleApp/Distribution/check_apple_version.py
+
+      - name: Build unsigned iOS Simulator app (iPhone & iPad)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist-apple"
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/apple-sim" \
+            QFR_PRODUCT_SESSION_CONTRACT=qfr.product-session.v1 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          ditto -c -k --norsrc --keepParent \
+            "$RUNNER_TEMP/apple-sim/Build/Products/Debug-iphonesimulator/QFRemoteApple.app" \
+            "$GITHUB_WORKSPACE/dist-apple/QFRemote-Apple-3.0.0-iphonesimulator.app.zip"
+
+      - name: Archive unsigned iOS device IPA candidate
+        run: |
+          xcodebuild -project AppleApp/QFRemoteApple.xcodeproj -scheme QFRemoteApple \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/QFRemoteApple.xcarchive" SKIP_INSTALL=NO \
+            QFR_PRODUCT_SESSION_CONTRACT=qfr.product-session.v1 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+          mkdir -p "$RUNNER_TEMP/ipa-stage/Payload"
+          ditto "$RUNNER_TEMP/QFRemoteApple.xcarchive/Products/Applications/QFRemoteApple.app" \
+            "$RUNNER_TEMP/ipa-stage/Payload/QFRemoteApple.app"
+          (cd "$RUNNER_TEMP/ipa-stage" && ditto -c -k --norsrc --keepParent Payload "$GITHUB_WORKSPACE/dist-apple/QFRemote-Apple-3.0.0-unsigned.ipa")
+          cd "$GITHUB_WORKSPACE/dist-apple"
+          shasum -a 256 *.zip *.ipa > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Upload Apple unsigned / simulator artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-apple-unsigned-${{ github.sha }}
+          path: dist-apple/
+          if-no-files-found: error
+          retention-days: 7

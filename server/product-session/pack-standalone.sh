@@ -32,11 +32,43 @@ zipname=QFRemote-Server-3.0.0-independent.zip
   # The payload is source, docs and service units; none needs an execute bit.
   find . -type f -exec chmod 0644 {} +
   find . -type f -exec touch -d '2000-01-01 00:00:00 UTC' {} +
-  find . -type f -print | LC_ALL=C sort | TZ=UTC LC_ALL=C zip -q -X -6 "$temp/$zipname" -@
+  if command -v zip >/dev/null 2>&1; then
+    find . -type f -print | LC_ALL=C sort | TZ=UTC LC_ALL=C zip -q -X -6 "$temp/$zipname" -@
+  else
+    python3 - "$stage" "$temp/$zipname" <<'PY'
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+files = []
+for base, _, names in os.walk(root):
+    for n in names:
+        p = os.path.join(base, n)
+        files.append(os.path.relpath(p, root).replace(os.sep, "/"))
+files.sort()
+with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    for rel in files:
+        zi = zipfile.ZipInfo(rel, date_time=(2000, 1, 1, 0, 0, 0))
+        zi.external_attr = 0o100644 << 16
+        with open(os.path.join(root, rel), "rb") as fh:
+            zf.writestr(zi, fh.read())
+PY
+  fi
 )
 mkdir "$temp/unpacked" "$temp/home"
-unzip -t "$temp/$zipname"
-unzip -q "$temp/$zipname" -d "$temp/unpacked"
+if command -v unzip >/dev/null 2>&1; then
+  unzip -t "$temp/$zipname"
+  unzip -q "$temp/$zipname" -d "$temp/unpacked"
+else
+  python3 - "$temp/$zipname" "$temp/unpacked" <<'PY'
+import sys, zipfile
+zp, dest = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(zp, "r") as zf:
+    bad = zf.testzip()
+    if bad is not None:
+        raise SystemExit(f"Corrupt ZIP member: {bad}")
+    zf.extractall(dest)
+print(f"python3 zipfile verified and extracted {len(zf.namelist())} files")
+PY
+fi
 (
   cd "$temp/unpacked"
   sha256sum -c MANIFEST.sha256

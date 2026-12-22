@@ -1,0 +1,77 @@
+name: Bot CI - Android Unsigned APK (Build-Only)
+
+on:
+  push:
+    branches:
+      - 'bot/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.47.8'
+  # Signing slots intentionally left blank (build-only, unsigned candidate):
+  # MISSING: ANDROID_KEYSTORE_BASE64 (not configured; no official signing in this CI)
+  # MISSING: ANDROID_STORE_PASSWORD (not configured)
+  # MISSING: ANDROID_KEY_ALIAS (not configured)
+  # MISSING: ANDROID_KEY_PASSWORD (not configured)
+  ANDROID_KEYSTORE_BASE64: ''
+  ANDROID_STORE_PASSWORD: ''
+  ANDROID_KEY_ALIAS: ''
+  ANDROID_KEY_PASSWORD: ''
+
+jobs:
+  build-android-unsigned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - name: Verify no signing config is committed
+        run: |
+          test ! -f android-app/android/key.properties
+          echo "Signing slots left blank (unsigned build-only candidate)"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Validate single version source
+        run: node tools/check-release-version.js
+
+      - name: Flutter pub get & analyze
+        working-directory: android-app
+        run: |
+          flutter pub get
+          flutter analyze
+
+      - name: Build unsigned release APK
+        working-directory: android-app
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist-android"
+          flutter build apk --release --no-pub
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/dist-android/QFRemote-Android-3.0.0-unsigned.apk"
+          cd "$GITHUB_WORKSPACE/dist-android"
+          sha256sum QFRemote-Android-3.0.0-unsigned.apk > SHA256SUMS.txt
+          ls -lh QFRemote-Android-3.0.0-unsigned.apk
+          cat SHA256SUMS.txt
+
+      - name: Upload Android unsigned APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-android-unsigned-${{ github.sha }}
+          path: dist-android/
+          if-no-files-found: error
+          retention-days: 7
