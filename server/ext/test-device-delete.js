@@ -53,7 +53,7 @@ t('首页设备卡有删除按钮+确认弹窗', homeSrc.includes('data-deldev')
 const privacy = fs.readFileSync(path.join(__dirname, '..', 'nginx', 'policy', 'privacy.html'), 'utf8');
 t('隐私正文不再与智谱披露矛盾', privacy.includes('已披露的第三方人工智能服务处理')
   && !privacy.includes('<li>除法律法规要求外，我们不会向第三方提供您的信息。</li>'));
-t('隐私注销口径同步自助注销+冷静期', privacy.includes('账号安全') && privacy.includes('7 天冷静期'));
+t('隐私注销口径同步自助注销+冷静期', privacy.includes('账号安全') && privacy.includes('15 天冷静期'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

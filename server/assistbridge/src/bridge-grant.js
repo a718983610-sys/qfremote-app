@@ -19,7 +19,10 @@ function decideOpenGrant(rec, { nodeId, now = Date.now() } = {}) {
         return { allow: false, status: 403, code: 'token-device-mismatch' };
     }
     const legacyUnbound = typeof rec.boundNodeId !== 'string' || rec.boundNodeId.length === 0;
-    return { allow: true, legacyUnbound, code: legacyUnbound ? 'legacy-unbound' : 'device-bound' };
+    if (legacyUnbound) {
+        return { allow: false, status: 403, code: 'token-unbound', legacyUnbound: true };
+    }
+    return { allow: true, legacyUnbound: false, code: 'device-bound' };
 }
 
 function manualText(id, nodeId) {
@@ -61,4 +64,24 @@ function downloadManual(store, plaintext) {
     return { ok: true, manual, containsSecret: manual.includes(plaintext) };
 }
 
-module.exports = { decideOpenGrant, manualText, issueDeviceToken, downloadManual };
+function migrateIssuedToken(store, { id, nodeId } = {}) {
+    if (!store || typeof store.findById !== 'function' || typeof store.bindNode !== 'function') {
+        return { ok: false, code: 'store-unsupported' };
+    }
+    if (!isValidNodeId(nodeId)) return { ok: false, code: 'bad-nodeId' };
+    const rec = store.findById(id);
+    if (!rec) return { ok: false, code: 'NOT_FOUND' };
+    if (rec.role !== 'assistant' && rec.role !== 'view') return { ok: false, code: 'role-forbidden' };
+    const bound = store.bindNode(id, nodeId);
+    if (!bound.ok) return bound;
+    return {
+        ok: true,
+        id,
+        boundNodeId: nodeId,
+        already: bound.already === true,
+        migrated: bound.migrated === true,
+        note: '已发令牌必须由父线写明这一台设备后才能开会话。迁移不轮换秘密，也不打印明文。没绑定的旧 assistant 令牌一律拒绝。',
+    };
+}
+
+module.exports = { decideOpenGrant, manualText, issueDeviceToken, downloadManual, migrateIssuedToken };

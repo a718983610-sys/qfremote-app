@@ -89,6 +89,28 @@ class ClipboardChannel {
   }
 }
 
+// GET 调用方视图。正文留在通道内存里，响应当中没有 text。
+// 旧调用方如果还读 json.text，会得到 undefined。改读
+// clipboard.bytes、clipboard.sha256、clipboard.version。
+// 写入仍走 POST {text}；POST 响应同样不回正文，调用方用自己算出的
+// sha256 和响应里的 sha256 核对。
+function publicClipboardView(channel) {
+  const meta = channel && typeof channel.meta === 'function' ? channel.meta() : { present: false, version: 0 };
+  const present = meta.present === true;
+  return {
+    ok: true,
+    bodyIncluded: false,
+    compat: 'text-field-removed',
+    clipboard: {
+      present,
+      version: Number.isInteger(meta.version) ? meta.version : 0,
+      bytes: present ? meta.bytes : 0,
+      sha256: present ? meta.sha256 : null,
+      origin: present ? meta.origin : null,
+    },
+  };
+}
+
 // ---------- 远端原生拖拽 ----------
 function buildDragPlan(input) {
   const o = input || {};
@@ -218,6 +240,6 @@ class AudioJitterBuffer {
 
 module.exports = {
   CLIPBOARD_MAX_BYTES, DRAG_MAX_STEPS, AUDIO_CODECS, AUDIO_SAMPLE_RATES, AUDIO_MAX_FRAME_BYTES,
-  validateClipboardText, ClipboardChannel, buildDragPlan,
+  validateClipboardText, ClipboardChannel, publicClipboardView, buildDragPlan,
   negotiateAudio, encodeAudioFrame, decodeAudioFrame, AudioJitterBuffer,
 };

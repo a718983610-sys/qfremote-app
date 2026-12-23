@@ -50,6 +50,25 @@ t('password_ok_digits_only', S.validatePasswordInput('12345678', '12345678', 'x'
 t('password_mismatch', S.validatePasswordInput('abc12345', 'abc12346', 'x').ok === false);
 t('password_too_short', S.validatePasswordInput('ab12', 'ab12', 'x').ok === false);
 
+// 注册频率：普通重试放行，恶意批量拒绝
+const t0 = 1_700_000_000_000;
+const slow = [];
+let slowBlocked = false;
+for (let i = 0; i < 16; i++) {
+  const d = S.registerRateDecision(t0 + i * 30000, slow);
+  slow.splice(0, slow.length, ...d.recent);
+  if (d.blocked) slowBlocked = true;
+}
+t('human_retry_16_in_10min_not_blocked', slowBlocked === false && slow.length === 16);
+const burstPrior = [];
+for (let i = 0; i < 8; i++) burstPrior.push(t0 + i * 1000);
+const ninth = S.registerRateDecision(t0 + 9000, burstPrior);
+t('burst_ninth_in_10s_blocked', ninth.blocked === true && ninth.reason === 'burst');
+const windowPrior = [];
+for (let i = 0; i < 40; i++) windowPrior.push(t0 + i * 1000);
+const fortyFirst = S.registerRateDecision(t0 + 50000, windowPrior.filter((t) => t0 + 50000 - t < S.REGISTER_WINDOW_MS));
+t('window_41st_blocked', fortyFirst.blocked === true && fortyFirst.reason === 'window');
+
 // F-12 provisioning pending：upsert 幂等、重试成功删记录、失败保留累计
 (async () => {
   const st = {};

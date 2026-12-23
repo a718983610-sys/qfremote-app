@@ -68,6 +68,7 @@ function buildRun(srcDir, supportDir) { // A2: support defaults to srcDir
         // old leg does not have it, so copy candidate-only like connect-session.
         fs.copyFileSync(path.join(srcDir, 'session-channels.js'), path.join(run, 'session-channels.js'));
         fs.copyFileSync(path.join(srcDir, 'bridge-grant.js'), path.join(run, 'bridge-grant.js'));
+        fs.copyFileSync(path.join(srcDir, 'stream-bridge.js'), path.join(run, 'stream-bridge.js'));
     }
     for (const f of CAND_FILES) fs.copyFileSync(path.join(srcDir, f), path.join(run, f));
     for (const f of SUPPORT) {
@@ -182,6 +183,11 @@ function makeBridge(run, cfg, kvmFactory) {
     clearInterval(bridge._timer);
     const tok = TokenStore.generate('assistant');
     bridge.tokens.add(tok.record);
+    if (typeof bridge.tokens.bindNode === 'function') {
+        const { migrateIssuedToken } = require(path.join(run, 'bridge-grant.js'));
+        const moved = migrateIssuedToken(bridge.tokens, { id: tok.record.id, nodeId: NODE });
+        if (!moved.ok) throw new Error('fixture token was not migrated: ' + moved.code);
+    }
     return { bridge, token: tok.plaintext };
 }
 

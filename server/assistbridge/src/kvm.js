@@ -70,6 +70,7 @@ function waitOpeningSignal(value, signal) {
     });
 }
 const crypto = require('crypto');
+const { acceptChunk } = require('./stream-bridge');
 const { ConnectSession } = require('./connect-session');
 const mc = require('./mc-session');
 const wsmod = require('./ws-client');
@@ -594,6 +595,29 @@ class InputChannel {
             }
         }
         await this.releaseAllModifiers();
+    }
+    // File bytes go out on the same emit path as keys. Integrity is
+    // checked before any frame is written. This does not insert a
+    // character interval or a combo dwell.
+    async sendFileFrame(frame, state) {
+        const payload = frame && Buffer.isBuffer(frame.payload) ? frame.payload : Buffer.alloc(0);
+        const accepted = acceptChunk(state || { nextSeq: 1, segments: {} }, {
+            segment: 'file',
+            seq: frame && frame.seq,
+            bytes: frame && frame.bytes,
+            sha256: frame && frame.sha256,
+            payload,
+            complete: !!(frame && frame.complete),
+        });
+        if (!accepted.ok) {
+            const err = new Error('file-frame-rejected');
+            err.code = accepted.code;
+            err.integrity = true;
+            throw err;
+        }
+        await this._flushOrThrow();
+        await this._emitOrThrow('file', payload);
+        return { ok: true, sha256: accepted.sha256, state: accepted.state };
     }
     // MISC-2（R1 核对保留，未改编码）：Win 用扩展抬起 (3)，与 keyCombo
     // 内一致；其余修饰键仍用普通抬起 (1)。三处扫尾见 PATCH-NOTES-R1.md。

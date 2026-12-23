@@ -157,6 +157,36 @@ class TokenStore {
         if (removed) this._persist();
         return removed;
     }
+
+    // Lookup by token id. Returns a copy, never a plaintext.
+    findById(id) {
+        if (typeof id !== 'string') return null;
+        for (const r of this.records.values()) {
+            if (r.id === id) return { ...r };
+        }
+        return null;
+    }
+
+    // Bind an already-issued record to one node. Does not rotate the
+    // secret and does not print it. Refuses to move a token that is
+    // already bound to a different node.
+    bindNode(id, nodeId) {
+        if (typeof id !== 'string' || typeof nodeId !== 'string' || nodeId.length === 0) {
+            return { ok: false, code: 'bad-bind' };
+        }
+        let found = null;
+        for (const r of this.records.values()) {
+            if (r.id === id) { found = r; break; }
+        }
+        if (!found) return { ok: false, code: 'NOT_FOUND' };
+        if (typeof found.boundNodeId === 'string' && found.boundNodeId.length > 0 && found.boundNodeId !== nodeId) {
+            return { ok: false, code: 'already-bound-elsewhere', boundNodeId: found.boundNodeId };
+        }
+        if (found.boundNodeId === nodeId) return { ok: true, already: true, boundNodeId: nodeId };
+        found.boundNodeId = nodeId;
+        this._persist();
+        return { ok: true, migrated: true, boundNodeId: nodeId };
+    }
 }
 
 // Extract the bearer token from an incoming request: Authorization:

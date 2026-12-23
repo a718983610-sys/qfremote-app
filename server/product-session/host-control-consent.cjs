@@ -6,6 +6,7 @@ const scopes=new Set(['input','clipboard:read-host','clipboard:write-host']);
 const choices=new Set(['allow','deny','revoke']);
 const fields=['account','device','session','revision','hostKey'];
 const grants=new WeakMap();
+const issuedOwners=new WeakSet();
 const same=(a,b)=>!!a&&!!b&&fields.every(k=>a[k]===b[k]);
 const time=()=>Math.floor(performance.timeOrigin+performance.now());
 const verifyShape=b=>b&&fields.every(k=>typeof b[k]==='string'&&b[k].length>0&&b[k].length<=256)&&/^[a-f0-9]{64}$/.test(b.hostKey);
@@ -74,6 +75,7 @@ function createHostControlConsent({hostPublicKey,binding,current,retireView,now=
     invalidate:close
   });
   grants.set(owner,{bind,valid,listen(fn){if(!valid())return false;listeners.add(fn);return ()=>listeners.delete(fn);}});
+  issuedOwners.add(owner);
   return owner;
 }
 
@@ -110,4 +112,7 @@ function requireHostControl(upstream,ownerFor,onRetire) {
     return grants.get(view.o).listen(()=>listener(notice))||null;
   }});
 }
-module.exports={createHostControlConsent,hostDecisionBytes,requireHostControl};
+function isHostControlConsent(owner) {
+  return !!owner && typeof owner === 'object' && issuedOwners.has(owner);
+}
+module.exports={createHostControlConsent,hostDecisionBytes,requireHostControl,isHostControlConsent};

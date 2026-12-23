@@ -42,7 +42,7 @@ test('official help search and shortcuts',async t=>{
         for(const [id,copy] of [
           ['contact',/反馈表单尚未开放/],
           ['account-recovery',/账号恢复/],
-          ['account-closure',/尚未接入.*15 天.*计划/s],
+          ['account-closure',/正式路由.*15 天.*不会开始 15 天计划.*尚未生效/s],
           ['expiry-next-steps',/网页版尚未开通.*设备数量也不能用来判断是否到期/s],
           ['directory-recovery',/目录未核对.*目录已核对但没有设备.*设备有列出.*账号设备总数.*套餐名额/s],
         ]){

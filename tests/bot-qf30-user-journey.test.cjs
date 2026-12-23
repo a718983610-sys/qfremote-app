@@ -196,7 +196,7 @@ test('09. [真模块+外部清理假件说明] 注销到期执行：缺少真实
       username: 'alice01', password: 'OldPass#2026', confirmText: '注销', ip: '10.0.0.2',
     }, { verifyPassword: ctx.baseDeps.verifyPassword });
     assert.equal(req.ok, true);
-    ctx.advance(8 * 24 * 3600 * 1000);
+    ctx.advance(15 * 24 * 3600 * 1000 + 1);
     // 故意不注入外部生产库清理步骤，验证真实模块的 fail-closed 行为
     const execOut = await ctx.svc.executeDue({ steps: {} });
     assert.equal(Array.isArray(execOut), true);

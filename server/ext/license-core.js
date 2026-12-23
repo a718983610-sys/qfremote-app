@@ -2164,7 +2164,7 @@ function createLicenseCore(opts) {
       statusNote = '到期时间：' + fmtShanghai(timed.endsAt) + '。如对处理结果有异议，可提交申诉。';
     } else {
       const ev = evaluate(username, now, { channel: 'software' });
-      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '普通会员套餐为 ¥2／1天、¥6／7天、¥9.9／30天、¥18／永久；购买密钥激活后即可使用。'; }
+      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '普通会员四档为 ¥2／1天、¥6／7天、¥9.9／30天、¥18。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。购买密钥激活后即可使用。'; }
       else if (ev.code === 'G2') { displayStatus = '试用已到期'; statusNote = '3 天免费试用已到期，购买密钥后即可继续使用。'; }
       else if (ev.code === 'G5') { displayStatus = '密钥已过期'; const exp = primary && primary.expiresBaseMs ? effectiveExpiry(primary, now) : null; statusNote = (exp ? '密钥已于 ' + fmtDateCn(exp) + ' 到期并收回，' : '密钥已到期并收回，') + '购买新密钥后即可继续使用。'; }
     }

@@ -59,8 +59,9 @@ test('help center has the ten required questions and does not publish a real mai
   ];
   for (const title of titles) assert.equal(help.includes(title), true, title);
   assert.equal(help.indexOf('id="qf30-help-ten"') < help.indexOf('</main>'), true);
-  assert.match(help, /冷静期常量仍是 7 天/);
-  assert.match(help, /目前还没有生效/);
+  assert.match(help, /冷静期常量是 15 天/);
+  assert.match(help, /删除执行默认关闭/);
+  assert.match(help, /现网尚未生效/);
   assert.match(help, /尚未通过真机验收/);
   assert.match(help, /点输入框会弹出键盘/);
   assert.match(help, /长按等于鼠标右键/);

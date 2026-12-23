@@ -9,16 +9,17 @@
  * 自助改密：旧密校验 → 新密强度 → 设密（salt/hash，口径同申诉改密
  *   spool 通道）→ 全部会话失效（须重登）→ 审计。失败限流：
  *   同账号+IP 5 次失败锁 1 小时（与 verify-password 现行口径一致）。
- * 自助删号：密码 + 输入「注销」二次确认 → 7 天冷静期（可凭密码
+ * 自助删号：密码 + 输入「注销」二次确认 → 15 天冷静期（可凭密码
  *   撤销）→ 到期执行数据处置清单 → 审计留痕。执行器缺失时
- *   fail-closed：只记 NOT_RUN，绝不假报已删。
+ *   fail-closed：只记 NOT_RUN，绝不假报已删。已写入的 executeAfter
+ *   不因常量改值而被改写。生产删除仍要 QFEXT_ACCOUNT_DELETE_EXECUTE=1。
  * 密码原文绝不落盘、绝不进审计/状态文件。
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const COOLING_MS_DEFAULT = 7 * 24 * 3600000; // 冷静期 7 天
+const COOLING_MS_DEFAULT = 15 * 24 * 3600000; // 冷静期 15 天。只作用于新申请。
 const FAIL_LIMIT = 5;
 const LOCK_MS = 3600000;
 const PROD_SETPASS_TIMEOUT_MS = 90000;
@@ -488,8 +489,9 @@ function createAccountSelfService(opts) {
     if (typeof deps.invalidateSessions === 'function') {
       try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
     }
+    const coolingDays = Math.max(1, Math.round(coolingMs / 86400000));
     audit({ ev: 'account-delete-request', username, ok: true, ip, executeAfter: rec.executeAfter });
-    return { ok: true, msg: '注销申请已提交，冷静期 7 天；到期前登录本页可撤销，到期后账号与数据将按清单处置且不可恢复。', executeAfter: rec.executeAfter, sessions };
+    return { ok: true, msg: '注销申请已提交，冷静期 ' + coolingDays + ' 天；到期前登录本页可撤销，到期后账号与数据将按清单处置且不可恢复。', executeAfter: rec.executeAfter, sessions };
   }
 
   // ---- 冷静期内撤销 ----

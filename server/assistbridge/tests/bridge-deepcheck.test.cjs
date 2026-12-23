@@ -13,7 +13,10 @@ const {
     FRONTEND_QFR, chooseControl, finishBridgeStep, acceptChunk, segmentLatencies,
     observeFrame, observePermission,
 } = require('../src/stream-bridge');
-const { decideOpenGrant, issueDeviceToken, downloadManual } = require('../src/bridge-grant');
+const { decideOpenGrant, issueDeviceToken, downloadManual, migrateIssuedToken } = require('../src/bridge-grant');
+const { InputChannel } = require('../src/kvm');
+const { ClipboardChannel, publicClipboardView } = require('../src/session-channels');
+const crypto = require('node:crypto');
 
 const NODE = 'node//TESTNODE12345678';
 const OTHER = 'node//OTHERNODE12345678';
@@ -103,8 +106,24 @@ test('open refuses a missing token, a bad node, another device, and a non-whitel
     assert.equal(mismatch.body.error, 'token-device-mismatch');
     assert.equal(bridge.session, null);
 
+    const unbound = mockRes();
+    await bridge._routeOpen(mockReq({ authorization: 'Bearer ' + plain.plaintext }, { nodeId: NODE }), unbound);
+    assert.equal(unbound.status, 403);
+    assert.equal(unbound.body.error, 'token-unbound');
+    assert.equal(bridge.session, null);
+    assert.equal(decideOpenGrant(plain.record, { nodeId: NODE }).code, 'token-unbound');
+
+    const moved = migrateIssuedToken(bridge.tokens, { id: plain.record.id, nodeId: NODE });
+    assert.equal(moved.ok, true);
+    assert.equal(moved.migrated, true);
+    assert.equal(migrateIssuedToken(bridge.tokens, { id: plain.record.id, nodeId: OTHER }).code, 'already-bound-elsewhere');
+    assert.equal(decideOpenGrant(bridge.tokens.findById(plain.record.id), { nodeId: NODE }).allow, true);
+    assert.equal(migrateIssuedToken(bridge.tokens, { id: 'missing', nodeId: NODE }).code, 'NOT_FOUND');
+
+    const boundOther = TokenStore.generate('assistant', { boundNodeId: OTHER, expiresAt: Date.now() + 60_000 });
+    bridge.tokens.add(boundOther.record);
     const outsider = mockRes();
-    await bridge._routeOpen(mockReq({ authorization: 'Bearer ' + plain.plaintext }, { nodeId: OTHER }), outsider);
+    await bridge._routeOpen(mockReq({ authorization: 'Bearer ' + boundOther.plaintext }, { nodeId: OTHER }), outsider);
     assert.equal(outsider.status, 403);
     assert.equal(outsider.body.error, 'node-not-whitelisted');
     assert.equal(bridge.session, null);
@@ -246,3 +265,133 @@ test('backend stream keeps per-segment integrity and the browser stays auxiliary
     assert.equal(loud.code, 'PERMISSION_DENIED');
     assert.equal(loud.silent, false);
 });
+
+function plantLive(bridge, tokenId) {
+    const sent = [];
+    const input = new InputChannel((buf) => {
+        sent.push(Buffer.from(buf));
+        return { sendResult: 'SENT_ACCEPTED' };
+    }, { throttleMs: 10, screenW: 1920, screenH: 1080 });
+    const kvm = {
+        screenW: 1920, screenH: 1080, closed: false, relay: { closed: false },
+        input, inputLocked: false, sessionGeneration: 1,
+        hash: 'ab'.repeat(32),
+        source: 'direct',
+        snapshot() {
+            return {
+                jpeg: Buffer.from('jpeg'), hash: this.hash, source: this.source,
+                frameComplete: true, frameFresh: true, stale: false, width: 1920, height: 1080,
+                desktopHealth: 'HEALTHY', consecutiveRefreshFailures: 0, sessionGeneration: 1,
+                reportedOk: true,
+            };
+        },
+        screenState: () => 'desktop',
+        waitChange: async () => null,
+    };
+    const now = Number(process.hrtime.bigint() / 1000000n);
+    const savedMax = bridge.cfg.maxSessionMs;
+    const savedIdle = bridge.cfg.idleTimeoutMs;
+    bridge.cfg.controlEnabled = true;
+    bridge.session = {
+        id: 'sess_plant', nodeId: NODE, tokenId, state: 'live', kvm, generation: 1,
+        cancelled: false, inputCancelled: false, inputEpoch: 1,
+        openedAtMono: now, lastEffectiveActivityMono: now, openedAt: Date.now(), lastActivityAt: Date.now(),
+        transportHealth: 'HEALTHY', desktopHealth: 'HEALTHY', inputAvailable: false,
+        counters: { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 },
+        clipboardChannel: new ClipboardChannel(),
+        inputQueue: Promise.resolve(), inputQueueJobs: [],
+        inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
+        lease: null,
+    };
+    return { kvm, sent, savedMax, savedIdle };
+}
+
+test('per-key text and file frames reach the real send only after the integrity check', async () => {
+    const bridge = makeBridge(tmpDir());
+    const issued = issueDeviceToken(bridge.tokens, { role: 'assistant', nodeId: NODE, ttlMs: 60_000, now: Date.now() });
+    const planted = plantLive(bridge, issued.id);
+    const text = 'hi';
+    const textHash = crypto.createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
+    const badText = mockRes();
+    await bridge._routeText(mockReq({ authorization: 'Bearer ' + issued.secret }, { text, sha256: '00'.repeat(32) }), badText, 'sess_plant');
+    assert.equal(badText.status, 400);
+    assert.equal(badText.body.error, 'HASH_MISMATCH');
+    assert.equal(planted.sent.length, 0);
+    const goodText = mockRes();
+    await bridge._routeText(mockReq({ authorization: 'Bearer ' + issued.secret }, { text, sha256: textHash }), goodText, 'sess_plant');
+    assert.equal(goodText.status, 200);
+    assert.equal(goodText.body.scalars, 2);
+    assert.equal(goodText.body.bodyIncluded, false);
+    assert.equal(JSON.stringify(goodText.body).includes(text), false);
+    assert.ok(planted.sent.length >= 2);
+    const beforeFile = planted.sent.length;
+    const payload = Buffer.from('file-bytes');
+    const fileHash = crypto.createHash('sha256').update(payload).digest('hex');
+    const badFile = mockRes();
+    await bridge._routeFile(mockReq({ authorization: 'Bearer ' + issued.secret }, {
+        seq: 1, bytes: payload.length, sha256: '11'.repeat(32), payloadBase64: payload.toString('base64'),
+    }), badFile, 'sess_plant');
+    assert.equal(badFile.status, 400);
+    assert.equal(badFile.body.error, 'HASH_MISMATCH');
+    assert.equal(planted.sent.length, beforeFile);
+    const goodFile = mockRes();
+    await bridge._routeFile(mockReq({ authorization: 'Bearer ' + issued.secret }, {
+        seq: 1, bytes: payload.length, sha256: fileHash, payloadBase64: payload.toString('base64'),
+    }), goodFile, 'sess_plant');
+    assert.equal(goodFile.status, 200);
+    assert.equal(goodFile.body.bodyIncluded, false);
+    assert.equal(goodFile.body.sha256, fileHash);
+    assert.ok(planted.sent.length > beforeFile);
+    assert.equal(bridge.cfg.maxSessionMs, planted.savedMax);
+    assert.equal(bridge.cfg.idleTimeoutMs, planted.savedIdle);
+});
+
+test('clipboard GET returns length and hash, never the body', async () => {
+    const bridge = makeBridge(tmpDir());
+    const issued = issueDeviceToken(bridge.tokens, { role: 'assistant', nodeId: NODE, ttlMs: 60_000, now: Date.now() });
+    const planted = plantLive(bridge, issued.id);
+    const phrase = 'clipboard-secret-phrase';
+    planted.kvm; // session owns the channel
+    bridge.session.clipboardChannel.localChanged(phrase);
+    const view = publicClipboardView(bridge.session.clipboardChannel);
+    assert.equal(view.bodyIncluded, false);
+    assert.equal(Object.hasOwn(view, 'text'), false);
+    assert.equal(JSON.stringify(view).includes(phrase), false);
+    assert.equal(view.clipboard.bytes, Buffer.byteLength(phrase));
+    const req = mockReq({ authorization: 'Bearer ' + issued.secret }, undefined, '/session/sess_plant/clipboard');
+    req.method = 'GET';
+    const res = mockRes();
+    await bridge._routeClipboard(req, res, 'sess_plant');
+    assert.equal(res.status, 200);
+    assert.equal(Object.hasOwn(res.body, 'text'), false);
+    assert.equal(res.body.bodyIncluded, false);
+    assert.equal(res.body.compat, 'text-field-removed');
+    assert.equal(res.body.clipboard.sha256, view.clipboard.sha256);
+    assert.equal(res.body.clipboard.bytes, view.clipboard.bytes);
+    assert.equal(JSON.stringify(res.body).includes(phrase), false);
+});
+
+test('health beat records freeze and silent permission loss without changing session duration', () => {
+    const bridge = makeBridge(tmpDir());
+    const planted = plantLive(bridge, 'tok_plant');
+    const maxBefore = bridge.cfg.maxSessionMs;
+    const idleBefore = bridge.cfg.idleTimeoutMs;
+    bridge.session.permissionWatch = { allowed: true, silent: false, code: 'PERMISSION_OK' };
+    bridge.session.frameWatch = { hash: planted.kvm.hash, changedAt: Date.now() - 60000, frozen: false };
+    planted.kvm.inputLocked = true;
+    bridge._tick();
+    assert.equal(bridge.session.state, 'live');
+    assert.equal(bridge.session.frameWatch.code, 'FRAME_FROZEN');
+    assert.equal(bridge.session.frameWatch.frozen, true);
+    assert.equal(bridge.session.permissionWatch.code, 'PERMISSION_SILENT_FAILURE');
+    assert.equal(bridge.session.permissionWatch.silent, true);
+    assert.equal(bridge.cfg.maxSessionMs, maxBefore);
+    assert.equal(bridge.cfg.idleTimeoutMs, idleBefore);
+    planted.kvm.source = 'screenshot';
+    bridge.session.frameWatch = null;
+    bridge._tick();
+    assert.equal(bridge.session.state, 'live');
+    assert.equal(bridge.session.frameWatch.code, 'SCREENSHOT_NOT_DIRECT');
+    assert.equal(bridge.cfg.maxSessionMs, maxBefore);
+});
+

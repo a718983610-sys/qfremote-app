@@ -13,10 +13,10 @@
 // 5 min after local-kill / owner-remote-kill. /kill also writes the
 // persistent DISABLED flag (clearing it requires a human deleting the file).
 //
-// Control surface (mouse/key) is CLOSED in this build: controlEnabled=false
-// by default and /mouse /key return 409 until 0d passes AND an explicit,
-// recorded decision flips the flag (P5 gate). /text returns 403 always
-// (textEnabled=false; DESIGN §5 default-disabled).
+// Control surface (mouse/key/text/file) stays closed until controlEnabled
+// is explicitly on. /text is no longer a blanket 403: a checked per-key
+// string is sent through the existing input queue, so the live 20ms
+// character interval and combo dwell are unchanged. A bad hash sends nothing.
 //
 // Nothing in this file logs a credential, cookie, or token value.
 //
@@ -59,8 +59,9 @@ const { SessionReplay } = require('./replay');
 const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require('./kvm');
 const { zoneOf, snapshotResponse } = require('./frame-assembler');
 const mcSession = require('./mc-session');
-const { ClipboardChannel, buildDragPlan, negotiateAudio } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
+const { ClipboardChannel, buildDragPlan, negotiateAudio, publicClipboardView } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
 const { decideOpenGrant } = require('./bridge-grant');
+const { acceptChunk, observeFrame, observePermission } = require('./stream-bridge');
 
 const VERSION = '1.1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,6 +115,8 @@ const P3_TEXT_BATCH_MAX_ACTIONS = 40; // 裁决 §五 Q4：文本类 batch 最�
 //   - 代价仅为每字多等约 4ms（508 字约多 2 秒），20ms 是“最小间隔”
 //     而非精确目标值，偏慢符合裁决安全优先的试验初值语义。
 const P3_TIMER_GUARD_MS = 5;      // 定时器早触发守卫（G2-02 返修：1→5）
+// 画面冻结观察。只记在健康节拍上，不参与空闲或绝对时长裁决。
+const FRAME_WATCH_MS = 30000;
 
 // P4 (BRIDGE-IDLE-FREEZE, TASK-P4 §二/§三): seven-layer input outcome
 // taxonomy. The layers are distinct states, not synonyms:
@@ -351,6 +354,7 @@ class Bridge {
         // 1. 消费 P1/P2 健康信号：唯一适配层（GAP-B；合同 V2 §三）。
         // 适配层判定关闭（closeRequired）时立即关闭（§10.5），不等下个周期。
         const health = this._unifiedHealthAdapter(sess);
+        this._noteFrameAndPermission(sess);
         if (health.closeRequired) {
             this._actOnHealthClose(sess, health);
             return;
@@ -377,6 +381,35 @@ class Bridge {
             }
         } else {
             sess.healthStableSinceMono = null;
+        }
+    }
+
+    // 健康节拍上的观察，不关闭会话，也不改 maxSessionMs / idleTimeoutMs。
+    // 冻结和权限静默失效只记在会话和审计上，供父线复查。
+    _noteFrameAndPermission(sess) {
+        if (!sess) return;
+        let snap = null;
+        try { snap = sess.kvm && typeof sess.kvm.snapshot === 'function' ? sess.kvm.snapshot() : null; } catch (e) { snap = null; }
+        const hash = snap && typeof snap.hash === 'string' ? snap.hash : (snap && typeof snap.sha256 === 'string' ? snap.sha256 : null);
+        const source = snap && snap.source === 'screenshot' ? 'screenshot' : 'direct';
+        const frame = hash ? { sha256: hash, source } : null;
+        const prevFrozen = !!(sess.frameWatch && sess.frameWatch.frozen === true);
+        const prevFrameCode = sess.frameWatch ? sess.frameWatch.code : null;
+        sess.frameWatch = observeFrame(sess.frameWatch, frame, Date.now(), FRAME_WATCH_MS);
+        if (sess.frameWatch && sess.frameWatch.frozen === true && !prevFrozen) {
+            this.audit.append('frame-frozen', { sessionId: sess.id, code: sess.frameWatch.code, silentMs: sess.frameWatch.silentMs || 0, closesSession: false });
+        } else if (sess.frameWatch && sess.frameWatch.code === 'SCREENSHOT_NOT_DIRECT' && prevFrameCode !== 'SCREENSHOT_NOT_DIRECT') {
+            this.audit.append('frame-watch', { sessionId: sess.id, code: 'SCREENSHOT_NOT_DIRECT', closesSession: false });
+        }
+        const sample = {
+            allowed: sess.inputAvailable === true,
+            reportedOk: !!(snap && snap.reportedOk === true),
+            error: snap && snap.error ? String(snap.error) : '',
+        };
+        const prevSilent = !!(sess.permissionWatch && sess.permissionWatch.silent === true);
+        sess.permissionWatch = observePermission(sess.permissionWatch, sample);
+        if (sess.permissionWatch && sess.permissionWatch.silent === true && !prevSilent) {
+            this.audit.append('permission-silent-failure', { sessionId: sess.id, code: 'PERMISSION_SILENT_FAILURE', closesSession: false });
         }
     }
 
@@ -729,7 +762,7 @@ class Bridge {
             const lm = p.match(/^\/session\/([^/]+)\/lease$/);
             if (lm && req.method === 'POST') return this._routeLeaseCreate(req, res, decodeURIComponent(lm[1]));
             if (lm && req.method === 'GET') return this._routeLeaseGet(req, res, decodeURIComponent(lm[1]));
-            const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|status|input-queue|drag|clipboard)$/);
+            const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|status|input-queue|drag|clipboard|file)$/);
             if (m) {
                 const id = decodeURIComponent(m[1]);
                 const action = m[2];
@@ -738,6 +771,7 @@ class Bridge {
                 if (action === 'key' && req.method === 'POST') return this._routeKey(req, res, id);
                 if (action === 'batch' && req.method === 'POST') return this._routeBatch(req, res, id);
                 if (action === 'text' && req.method === 'POST') return this._routeText(req, res, id);
+                if (action === 'file' && req.method === 'POST') return this._routeFile(req, res, id);
                 if (action === 'close' && req.method === 'POST') return this._routeClose(req, res, id);
                 if (action === 'status' && req.method === 'GET') return this._routeSessionStatus(req, res, id);
                 if (action === 'input-queue' && req.method === 'GET') return this._routeInputQueue(req, res, id);
@@ -757,16 +791,16 @@ class Bridge {
 
     // ---------- G2-10 返修：P4 STATUS-PATCH-SPEC.md S1 ----------
     // status 必须报告真实能力，不回显配置愿望。两条 status 路由共用
-    // 同一个能力对象（本函数），不得各写一份。textAvailable 恒 false，
-    // 因为 _routeText() 在本构建中无条件 403，与 cfg.textEnabled 无关；
+    // 同一个能力对象（本函数），不得各写一份。textAvailable 跟着
+    // controlEnabled：控制没开时文本入口关闭；开了以后按逐键发送。
     // unicodeByteOrderVerified 恒 false，直到 0d 夹具实证通过。
     // pacing 报告已实现的队列值（STATUS-PATCH-SPEC §4）：直接读
     // P3 队列常量，不得手写第二份数字；implemented 不得再报 false。
     _capabilityStatus() {
         const unicodeLE = !!this.cfg.unicodeLE;
         return {
-            textAvailable: false, // _routeText() always 403 in this build
-            textEndpoint: 'disabled',
+            textAvailable: this.cfg.controlEnabled === true,
+            textEndpoint: this.cfg.controlEnabled === true ? 'per-key' : 'closed-until-control',
             textEnabledConfig: !!this.cfg.textEnabled, // config echo only
             unicodeLE,
             unicodeByteOrder: unicodeLE ? 'LE' : 'BE',
@@ -813,10 +847,8 @@ class Bridge {
             state: this.session ? this.session.state : 'idle',
             sessionId: this.session ? this.session.id : null,
             controlEnabled: !!this.cfg.controlEnabled,
-            // G2-10 返修（STATUS-PATCH-SPEC S2）：删顶层 textEnabled 字段
-            // （其名已被调用方理解为“文本可用”，而 _routeText 恒 403），
-            // 改接 _capabilityStatus()；配置值只在 capabilities 内以
-            // textEnabledConfig 之名回显。
+            // G2-10 返修（STATUS-PATCH-SPEC S2）：不设顶层 textEnabled。
+            // 文本是否可发只看 capabilities.textAvailable，它跟着 controlEnabled。
             capabilities: this._capabilityStatus(),
             disabled: this._isDisabled(),
             coolingUntil: this.coolingUntil,
@@ -1647,9 +1679,9 @@ class Bridge {
                     if (typeof remoteText === 'string') ch.remotePushed({ type: 'clipboard', text: remoteText });
                 } catch (e) { return this._err(res, 502, 'clipboard-read-failed', { detail: String(e && e.message || e).slice(0, 120) }); }
             }
-            const meta = ch.meta();
-            return this._json(res, 200, { ok: true, clipboard: meta, text: ch.current ? ch.current.text : null,
-                agentChannel: (sess.kvm && typeof sess.kvm.getClipboard === 'function') ? 'agent' : 'NOT_RUN' });
+            const view = publicClipboardView(ch);
+            view.agentChannel = (sess.kvm && typeof sess.kvm.getClipboard === 'function') ? 'agent' : 'NOT_RUN';
+            return this._json(res, 200, view);
         }
         if (!this.cfg.controlEnabled) {
             this.audit.append('clipboard-refused', { sessionId: id, reason: 'control-disabled' });
@@ -2128,6 +2160,10 @@ class Bridge {
             return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, combo: r, sendStats: sendStats() };
         }
         if (p.kind === 'unicode') { await input.keyUnicodeChar(p.char); return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, sendStats: sendStats() }; }
+        if (p.kind === 'file') {
+            const out = await input.sendFileFrame(p.frame, p.prior);
+            return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, file: out, sendStats: sendStats() };
+        }
     }
 
     // P3/P4：只对实际已发出的动作记审计与计数。stepResults（与 plan
@@ -2512,18 +2548,100 @@ class Bridge {
         if (!a.ok) return this._err(res, a.code, a.error);
         const sess = this._getSession(id);
         if (!sess) return this._err(res, 404, 'session-not-found');
-        // /text is disabled by default (DESIGN §5) and stays disabled in this
-        // build regardless of controlEnabled: text is the highest-risk input
-        // (paste / IME) and is only reconsidered after the 0d unicode proof.
-        // P3（裁决 §六 Q5、§十二 TEXT_ENDPOINT = DISABLED）：本轮继续
-        // 关闭，不得删除本 403、不得放开；textEnabled 标志不由 _routeText
-        // 读取启用（Q7 的配置纠正是 P4 线的候选配置文件，不由本线改）。
-        this.audit.append('text-refused', { sessionId: id, reason: 'text-input-disabled' });
-        // G2-10 返修（STATUS-PATCH-SPEC S4）：403 维持 text-input-disabled，
-        // detail 追加真实能力说明（textAvailable: false），供调用方直接
-        // 读到，不用再查 status。_err(res, code, error, extra) 本就接受
-        // extra 形参，不改通用签名。
-        return this._err(res, 403, 'text-input-disabled', { textAvailable: false, reason: 'TEXT_ENDPOINT = DISABLED (ruling QFR-ASSISTBRIDGE-INPUT-FIX-RULING-20261123-001 §八 Q5)' });
+        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        if (!this.cfg.controlEnabled) {
+            this.audit.append('text-refused', { sessionId: id, reason: 'control-disabled' });
+            return this._err(res, 409, 'control-disabled', { textAvailable: false });
+        }
+        if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
+        if (this._isDisabled()) return this._err(res, 503, 'bridge-disabled');
+        let body;
+        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        const kvm = sess.kvm;
+        if (!kvm || !kvm.input) return this._err(res, 502, 'no-input-channel');
+        const gate0 = this._inputGateCheck(sess, sess.inputEpoch, kvm);
+        if (!gate0.ok) {
+            this.audit.append('text-refused', { sessionId: id, reason: gate0.reason });
+            return this._err(res, 409, gate0.reason, { outcome: 'REFUSED', outcomeDetail: gate0.reason });
+        }
+        const text = body && body.text;
+        const scalars = typeof text === 'string' ? [...text] : [];
+        if (scalars.length < 1 || scalars.length > P3_TEXT_BATCH_MAX_ACTIONS) {
+            this.audit.append('text-refused', { sessionId: id, reason: 'bad-text' });
+            return this._err(res, 400, 'bad-text');
+        }
+        const sum = crypto.createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
+        if (body.sha256 !== sum) {
+            this.audit.append('text-refused', { sessionId: id, reason: 'HASH_MISMATCH' });
+            return this._err(res, 400, 'HASH_MISMATCH');
+        }
+        let state = sess.textStream || { nextSeq: 1, segments: {} };
+        const plan = [];
+        for (const scalar of scalars) {
+            if (!isSingleUnicodeScalar(scalar)) {
+                this.audit.append('text-refused', { sessionId: id, reason: 'TEXT_NOT_PER_KEY' });
+                return this._err(res, 400, 'TEXT_NOT_PER_KEY');
+            }
+            const payload = Buffer.from(scalar, 'utf8');
+            const sha = crypto.createHash('sha256').update(payload).digest('hex');
+            const accepted = acceptChunk(state, { segment: 'text-key', seq: state.nextSeq, bytes: payload.length, sha256: sha, payload: scalar });
+            if (!accepted.ok) {
+                this.audit.append('text-refused', { sessionId: id, reason: accepted.code });
+                return this._err(res, 400, accepted.code);
+            }
+            state = accepted.state;
+            plan.push({ kind: 'unicode', char: scalar, counter: 'key' });
+        }
+        const result = await this._enqueueInput(sess, plan, kvm);
+        if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
+        if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
+        sess.textStream = state;
+        const changeP = kvm.waitChange(null, 3000);
+        const changed = await Promise.race([changeP, sleep(800)]);
+        this._touch(sess);
+        sess.counters.text += scalars.length;
+        this.audit.append('text', { sessionId: id, ...textDetail(text) });
+        if (sess.replay) sess.replay.recordAction('text', { scalars: scalars.length, changed: !!changed });
+        return this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, scalars: scalars.length, changed: !!changed, sendStats: result.sendStats || null, bodyIncluded: false });
+    }
+
+    async _routeFile(req, res, id) {
+        const a = this._auth(req, ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        const sess = this._getSession(id);
+        if (!sess) return this._err(res, 404, 'session-not-found');
+        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        if (!this.cfg.controlEnabled) {
+            this.audit.append('file-refused', { sessionId: id, reason: 'control-disabled' });
+            return this._err(res, 409, 'control-disabled');
+        }
+        if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
+        if (this._isDisabled()) return this._err(res, 503, 'bridge-disabled');
+        let body;
+        try { body = await this._readBody(req, 262144); } catch (e) { return this._err(res, 400, e.message); }
+        const kvm = sess.kvm;
+        if (!kvm || !kvm.input || typeof kvm.input.sendFileFrame !== 'function') return this._err(res, 502, 'no-input-channel');
+        const gate0 = this._inputGateCheck(sess, sess.inputEpoch, kvm);
+        if (!gate0.ok) {
+            this.audit.append('file-refused', { sessionId: id, reason: gate0.reason });
+            return this._err(res, 409, gate0.reason, { outcome: 'REFUSED', outcomeDetail: gate0.reason });
+        }
+        const payload = Buffer.from(String((body && body.payloadBase64) || ''), 'base64');
+        const frame = { seq: body && body.seq, bytes: body && body.bytes, sha256: body && body.sha256, payload, complete: !!(body && body.complete) };
+        const prior = sess.fileStream || { nextSeq: 1, segments: {} };
+        const preview = acceptChunk(prior, { segment: 'file', seq: frame.seq, bytes: frame.bytes, sha256: frame.sha256, payload, complete: frame.complete });
+        if (!preview.ok) {
+            this.audit.append('file-refused', { sessionId: id, reason: preview.code });
+            return this._err(res, 400, preview.code);
+        }
+        const result = await this._enqueueInput(sess, [{ kind: 'file', frame, prior, counter: 'file' }], kvm);
+        if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
+        if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
+        const sent = result.stepResults && result.stepResults[0] && result.stepResults[0].file;
+        if (sent && sent.state) sess.fileStream = sent.state;
+        this._touch(sess);
+        this.audit.append('file', { sessionId: id, bytes: payload.length, sha256: preview.sha256, seq: frame.seq });
+        return this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, bytes: payload.length, sha256: preview.sha256, bodyIncluded: false });
     }
 
     async _routeClose(req, res, id) {

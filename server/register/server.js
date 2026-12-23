@@ -26,7 +26,9 @@
  *    所有请求仍受 IP 限速，已有封禁不放行，成功不清空当日计数。
  *  - 同一设备当日累计失败「超过 5 次」（即第 6 次失败）触发封禁，封到次日
  *    0 点（Asia/Shanghai）自动解除；解除在下一次请求时惰性判定并落日志。
- *  - 另有单 IP 限速：10 分钟内 POST 超过 15 次直接 429，与封禁叠加。
+ *  - 另有单 IP 限速：只拦恶意批量。10 秒内超过 8 次 POST 视为突发，429。
+ *    10 分钟内超过 40 次 POST 也 429。手改表单的普通重试不按这个门槛封。
+ *    与按自然日的失败封禁叠加，两套计数不互相替代。
  *  - 日志只记时间、设备短哈希、IP、尝试的账号名、结果与计数——绝不记密码明文。
  *
  * 配置（QFREG_CONFIG，默认 /opt/qfremote-register/config.json）：
@@ -101,6 +103,20 @@ function applyFailure(rec, now) {
     return { fails: rec.fails, justBanned: true, until: rec.bannedUntil };
   }
   return { fails: rec.fails, justBanned: false };
+}
+
+// 注册频率只拦恶意批量。普通改表单重试留在 10 分钟 40 次以内。
+// 10 秒内第 9 次起算突发。prior 不含本次；返回的 recent 含本次，调用方写回。
+const REGISTER_WINDOW_MS = 600000;
+const REGISTER_WINDOW_MAX = 40;
+const REGISTER_BURST_MS = 10000;
+const REGISTER_BURST_MAX = 8;
+function registerRateDecision(now, prior) {
+  const recent = (Array.isArray(prior) ? prior : []).filter((t) => Number.isFinite(t) && now - t < REGISTER_WINDOW_MS && now - t >= 0);
+  recent.push(now);
+  const burst = recent.filter((t) => now - t < REGISTER_BURST_MS).length;
+  const blocked = burst > REGISTER_BURST_MAX || recent.length > REGISTER_WINDOW_MAX;
+  return { blocked, recent, reason: blocked ? (burst > REGISTER_BURST_MAX ? 'burst' : 'window') : '' };
 }
 
 // ---------- 校验规矩 ----------
@@ -253,10 +269,9 @@ function main() {
     const devTag = shortHash(dkey);
 
     // 限速（单 IP 10 分钟 15 次 POST）
-    const win = (state.ipWindows[ip] || []).filter(t => now - t < 600000);
-    win.push(now);
-    state.ipWindows[ip] = win;
-    if (win.length > 15) { saveState(); log({ ev: 'ratelimited', dev: devTag, ip }); return sendJson(res, 429, { ok: false, msg: '操作过于频繁，请稍后再试。' }); }
+    const rate = registerRateDecision(now, state.ipWindows[ip]);
+    state.ipWindows[ip] = rate.recent;
+    if (rate.blocked) { saveState(); log({ ev: 'ratelimited', dev: devTag, ip, reason: rate.reason }); return sendJson(res, 429, { ok: false, msg: '操作过于频繁，请稍后再试。' }); }
 
     // 设备记录与封禁判定
     let rec = state.devices[dkey];
@@ -445,4 +460,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { shanghaiDayKey, nextShanghaiMidnightMs, rollDay, checkBan, applyFailure, validateUsernameInput, validatePasswordInput, upsertProvisioningPending, clearProvisioningPending, retryProvisioningPending };
+module.exports = { shanghaiDayKey, nextShanghaiMidnightMs, rollDay, checkBan, applyFailure, registerRateDecision, REGISTER_WINDOW_MS, REGISTER_WINDOW_MAX, REGISTER_BURST_MS, REGISTER_BURST_MAX, validateUsernameInput, validatePasswordInput, upsertProvisioningPending, clearProvisioningPending, retryProvisioningPending };

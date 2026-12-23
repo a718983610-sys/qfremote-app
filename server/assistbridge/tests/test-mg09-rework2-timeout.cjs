@@ -71,7 +71,7 @@ if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); proc
 // Real dependency modules (same list as the GAP-D cross-line suite).
 // session-channels.js: bridge.js requires ./session-channels (补改线3);
 // omitting it made every copied carrier fail to load (X2-R7 §3.1).
-const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js'];
+const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js', 'stream-bridge.js'];
 const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 // ---------------------------------------------------------------------------
@@ -124,6 +124,9 @@ async function makeBridge() {
     clearInterval(bridge._timer); // deterministic: no background health tick
     const tok = TokenStore.generate('assistant');
     bridge.tokens.add(tok.record);
+    const { migrateIssuedToken } = require(path.join(src, 'bridge-grant.js'));
+    const moved = migrateIssuedToken(bridge.tokens, { id: tok.record.id, nodeId: NODE });
+    if (!moved.ok) throw new Error('fixture token was not migrated: ' + moved.code);
     return { bridge, tmp, run, sock: cfg.sockPath, auditDir: cfg.auditDir, token: tok.plaintext, holder };
 }
 async function stopBridge(b) {
@@ -531,8 +534,12 @@ async function sectionT12() {
         const id = r.json.sessionId;
         const snap = await httpReq(b.sock, 'GET', '/session/' + id + '/snapshot', { token: b.token });
         check('T12-snapshot-200', snap.status === 200, `snapshot status=${snap.status}`);
-        const text = await httpReq(b.sock, 'POST', '/session/' + id + '/text', { token: b.token, body: { text: 'hi' } });
-        check('T12-text-403', text.status === 403 && text.json && text.json.error === 'text-input-disabled', `text status=${text.status}`);
+        const textBody = 'hi';
+        const textHash = require('crypto').createHash('sha256').update(Buffer.from(textBody, 'utf8')).digest('hex');
+        const text = await httpReq(b.sock, 'POST', '/session/' + id + '/text', { token: b.token, body: { text: textBody, sha256: textHash } });
+        check('T12-text-sent', text.status === 200 && text.json && text.json.ok === true && text.json.scalars === 2 && text.json.bodyIncluded === false, `text status=${text.status} error=${text.json && text.json.error}`);
+        const bad = await httpReq(b.sock, 'POST', '/session/' + id + '/text', { token: b.token, body: { text: textBody, sha256: 'ab'.repeat(32) } });
+        check('T12-text-bad-hash', bad.status === 400 && bad.json && bad.json.error === 'HASH_MISMATCH', `bad text status=${bad.status}`);
         const mouse = await httpReq(b.sock, 'POST', '/session/' + id + '/mouse', { token: b.token, body: { x: 10, y: 10 } });
         // The fake's healthSnapshot reports VERIFIED + ctrl/relay connected,
         // so input is available and the real input gates accept the mouse

@@ -107,4 +107,57 @@ test('gateway header evaluation rejects disconnect and does not grant control', 
   assert.equal(evaluateKeepaliveHeaders(headers('auth-revoked')).allow, false);
   assert.equal(evaluateKeepaliveHeaders(headers('auth-expired')).allow, false);
   assert.equal(evaluateKeepaliveHeaders(headers('device-offline')).allow, false);
+  const forged = evaluateKeepaliveHeaders({
+    'x-qfr-keepalive-event': ['network-recovery'],
+    'x-qfr-keepalive-device': ['device-a'],
+    'x-qfr-keepalive-control': ['allow'],
+  });
+  assert.equal(forged.allow, true);
+  assert.equal(forged.decision.controllable, false);
+  assert.equal(forged.decision.controlChannel, 'builtin');
+});
+
+test('a duck-typed permits() does not make a resume controllable', () => {
+  const fake = { permits: () => true };
+  const decision = decideKeepalive(live, 'network-recovery', { owner: fake, binding: { account: 'a' } });
+  assert.equal(decision.action, 'resume-same');
+  assert.equal(decision.controllable, false);
+  assert.equal(decision.readOnly, true);
+  assert.equal(decision.controlChannel, 'builtin');
+});
+
+test('signed host consent for input makes only that resume controllable', () => {
+  const { generateKeyPairSync, sign, createHash } = require('node:crypto');
+  const { createHostControlConsent, hostDecisionBytes } = require('./host-control-consent.cjs');
+  const host = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const jwk = host.publicKey.export({ format: 'jwk' });
+  const hostKey = createHash('sha256').update(Buffer.concat([
+    Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url'),
+  ])).digest('hex');
+  const binding = { account: 'pilot-a', device: 'host-1', session: 'session-1', revision: 'rev-1', hostKey };
+  const owner = createHostControlConsent({
+    hostPublicKey: host.publicKey,
+    binding,
+    current: () => binding,
+    retireView: () => {},
+    now: () => 100000,
+  });
+  const bare = decideKeepalive(live, 'network-recovery', { owner, binding });
+  assert.equal(bare.controllable, false);
+  const challenge = owner.prepare('input');
+  const signature = sign('sha256', hostDecisionBytes(challenge, 'allow'), { key: host.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  assert.ok(owner.accept(challenge, 'allow', signature));
+  const granted = decideKeepalive(live, 'network-recovery', { owner, binding });
+  assert.equal(granted.action, 'resume-same');
+  assert.equal(granted.controllable, true);
+  assert.equal(granted.readOnly, false);
+  assert.equal(granted.controlChannel, 'host-consent');
+  assert.equal(granted.deviceId, 'device-a');
+  const stopped = decideKeepalive(live, 'user-disconnect', { owner, binding });
+  assert.equal(stopped.action, 'stay-disconnected');
+  assert.equal(stopped.controllable, false);
+  const held = decideHeldResume({ ...live, deviceOnline: true }, { owner, binding });
+  assert.equal(held.action, 'resume-same');
+  assert.equal(held.controllable, true);
+  assert.equal(held.controlChannel, 'host-consent');
 });

@@ -206,7 +206,7 @@ function gateCopyFor(d) {
     case 'G1': // L9
       return {
         title: '尚未激活',
-        body: '您尚未购买密钥激活。普通会员套餐为 ¥2／1天、¥6／7天、¥9.9／30天、¥18／永久。',
+        body: '您尚未购买密钥激活。普通会员四档为 ¥2／1天、¥6／7天、¥9.9／30天、¥18。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     case 'G2': { // L8

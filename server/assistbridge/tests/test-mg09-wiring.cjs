@@ -37,7 +37,7 @@ const tokenStub = {
     TokenStore: class TokenStore {
         constructor() { this._recs = new Map(); }
         verify(tok) {
-            if (tok === ASSISTANT_TOKEN) return { id: 'tok-assistant-1', role: 'assistant' };
+            if (tok === ASSISTANT_TOKEN) return { id: 'tok-assistant-1', role: 'assistant', boundNodeId: NODEID };
             if (tok === 'test-owner-token') return { id: 'tok-owner-1', role: 'owner' };
             return null;
         }
@@ -106,7 +106,7 @@ const sha256Hex = (s) => crypto.createHash('sha256').update(String(s)).digest('h
 // 只存 sha256，绝不写明文）。bridge 构造时由 TokenStore._load 读入。
 function seedTokensFile(tokensPath) {
     const doc = { version: 1, records: [
-        { id: 'tok-assistant-1', role: 'assistant', plaintextHash: sha256Hex(ASSISTANT_TOKEN), createdAt: Date.now() },
+        { id: 'tok-assistant-1', role: 'assistant', plaintextHash: sha256Hex(ASSISTANT_TOKEN), createdAt: Date.now(), boundNodeId: NODEID },
         { id: 'tok-owner-1', role: 'owner', plaintextHash: sha256Hex('test-owner-token'), createdAt: Date.now() },
     ] };
     fs.mkdirSync(path.dirname(tokensPath), { recursive: true });
@@ -563,8 +563,8 @@ async function teardown(ctx) {
             assert.strictEqual(st.json.capabilities.unicodeByteOrderVerified, false, 'unicode not verified');
             assert.strictEqual(st.json.controlEnabled, false, 'controlEnabled false by default');
             const text = await httpCall(18281, 'POST', '/session/' + sid + '/text', { body: { text: 'hi' } });
-            assert.strictEqual(text.status, 403, 'text endpoint closed: ' + JSON.stringify(text.json));
-            assert.strictEqual(text.json.error, 'text-input-disabled');
+            assert.strictEqual(text.status, 409, 'text stays closed while control is off: ' + JSON.stringify(text.json));
+            assert.strictEqual(text.json.error, 'control-disabled');
             const mouse = await httpCall(18281, 'POST', '/session/' + sid + '/mouse', { body: { x: 10, y: 10, action: 'click' } });
             assert.strictEqual(mouse.status, 409, 'mouse gated by P5: ' + JSON.stringify(mouse.json));
             assert.strictEqual(mouse.json.error, 'control-disabled');

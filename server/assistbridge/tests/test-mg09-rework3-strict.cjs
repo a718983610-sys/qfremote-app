@@ -71,7 +71,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowMs = () => Date.now();
 const monoMs = () => Number(process.hrtime.bigint() / 1000000n);
 const NODE = 'node//TESTNODE12345678';
-const NODE2 = 'node//TESTNODE2-87654321';
+const NODE2 = 'node//TESTNODE287654321';
 
 // ---------------------------------------------------------------------------
 // Candidate resolution — same search as test-gap-d-crossline.cjs (A4 upward
@@ -95,7 +95,7 @@ if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); proc
 // Real dependency modules (same list as the GAP-D cross-line suite).
 // session-channels.js: bridge.js requires ./session-channels (补改线3);
 // omitting it made every copied carrier fail to load (X2-R7 §3.1).
-const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js'];
+const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js', 'stream-bridge.js'];
 const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 // ---------------------------------------------------------------------------
@@ -146,7 +146,14 @@ async function makeBridge({ keepTick = false } = {}) {
     bridge.tokens.add(tok.record);
     const tok2 = TokenStore.generate('assistant');
     bridge.tokens.add(tok2.record);
-    return { bridge, tmp, run, sock: cfg.sockPath, auditDir: cfg.auditDir, token: tok.plaintext, tokenId: tok.record.id, token2: tok2.plaintext, token2Id: tok2.record.id, holder, KvmSession, InputChannel };
+    const tokNode2 = TokenStore.generate('assistant');
+    bridge.tokens.add(tokNode2.record);
+    const { migrateIssuedToken } = require(path.join(src, 'bridge-grant.js'));
+    for (const [rec, nodeId] of [[tok.record, NODE], [tok2.record, NODE], [tokNode2.record, NODE2]]) {
+        const moved = migrateIssuedToken(bridge.tokens, { id: rec.id, nodeId });
+        if (!moved.ok) throw new Error('fixture token was not migrated: ' + moved.code);
+    }
+    return { bridge, tmp, run, sock: cfg.sockPath, auditDir: cfg.auditDir, token: tok.plaintext, tokenId: tok.record.id, token2: tok2.plaintext, token2Id: tok2.record.id, tokenNode2: tokNode2.plaintext, holder, KvmSession, InputChannel };
 }
 async function stopBridge(b) {
     try {
@@ -450,7 +457,7 @@ async function sectionT10D() {
         check('T10-D4-refusal-audit', audit.some((l) => l.type === 'session-open-refused' && l.reason === 'resource-isolation-unproven'), 'session-open-refused resource-isolation-unproven in audit');
         // Different nodeId: NOT blocked by node-1's fence — it proceeds to
         // the connect phase and times out 504 on its own deadline.
-        const r3 = await withTimeout(openAcked(b, { nodeId: NODE2 }), 10000, 'T10-D third open other node');
+        const r3 = await withTimeout(openAcked(b, { nodeId: NODE2, token: b.tokenNode2 }), 10000, 'T10-D third open other node');
         check('T10-D5-other-node-not-blocked', r3.status === 504 && r3.json && r3.json.error === 'open-timeout', `other-node open status=${r3.status} error=${r3.json && r3.json.error} (504 by connect, not 409)`);
     } finally { await stopBridge(b); }
 }

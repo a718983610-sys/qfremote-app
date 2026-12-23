@@ -4,11 +4,11 @@
 
 | 项 | 现在到哪 | 卡点 |
 | --- | --- | --- |
-| 注册只拦恶意批量 | `server/register/server.js` 的 `handleRegister` 没有人工放行。同一 IP 10 分钟超过 15 次 POST 会 429，设备失败过多会封到次日。 | 这也会拦住反复重试的普通人，不是只认恶意批量。阈值还在这一个函数里，本批没有改现网注册。 |
+| 注册只拦恶意批量 | `server/register/server.js` 的 `registerRateDecision`：10 秒内超过 8 次，或 10 分钟内超过 40 次，才 429。手改表单的十几次重试不再被旧的 15 次门槛拦住。当日失败满 6 次仍封到次日，这套没放宽。 | 没有人工放行。真机注册不在本分支冒充已经验过。 |
+| API 自助 | `server/product-session/api-key-desk.cjs` 生成时写出账号加设备的说明书，秘密只出现一次。`server/ext/server.js` 挂了 generate、manual、revoke 三条，须登录。落盘只有哈希。 | 现网要等父线部署后才算能用。帮助页不写秘密。 |
 | 下载安装 | 下载页提供现网 2.4.4。3.0 包写明尚未发布。 | 没有 3.0 安装文件。见 `website/official/download/index.html`。 |
-| 登录绑机 | 见 `docs/qf30-bot/08-install-direct-gaps.md`。 | Windows 仍上报设备码。Android 普通入口没有编译期装配就进不可用页。 |
-| API 自助 | `server/product-session/api-key-desk.cjs` 能生成、下载说明书、撤销。说明书里有三条尚未挂上的路由。 | `server/ext/server.js` 没有引用这个模块，也没有 `/license/api/self-api-key/`。负测守住未挂载。 |
-| 买套餐、Pro、邀请、积分 | 价格页有四档。`server/ext/license-core.js` 约 2167 行仍把 ¥18 写成永久。 | 和定版“常规付费没有永久 Pro”冲突。本批不改现网计费文案，避免把 2.4.4 的在售套餐直接改掉。邀请入口在第十批单独做。 |
+| 登录绑机 | 见 `docs/qf30-bot/08-install-direct-gaps.md`。 | Windows 仍上报设备码，没有不报设备码就上线的回调。Android 普通入口没有编译期六值就进不可用页。六值未由父线写入，本批不造。 |
+| 买套餐、Pro、邀请、积分 | 价格页四档仍是 ¥2、¥6、¥9.9、¥18。未激活状态文案改成没有永久 Pro，2000 积分兑换 7 天 Pro。`PLANS.permanent` 这把现网普通密钥身份没有改，购买页仍可能写出永久套餐。 | 不是已经下架永久普通套餐，也不是永久 Pro 已经验收。真机价格截图父线拍。 |
 | 改密、找回 | 改密在 `server/ext/account-selfservice-core.js`。超时后的回报和实际设密对齐。 | 找回不在改密页。没有自助找回通道。 |
 | 撤权下线 | 网页保活遇撤权回列表。触控宿主撤回会关画面。 | 真机撤权下线没有验收记录。 |
 | 旧版升级迁移 | 下载页写 3.0 尚未发布，不要把预览包当升级。 | 没有 3.0 升级器，不能证明账号和设备还在。 |

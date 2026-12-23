@@ -385,6 +385,9 @@ function createProductGateway(options, readSessionByHash) {
         resume={page:ph[0],proof:rh?.[0]};
       }
       const keepalive = evaluateKeepaliveHeaders(req.headersDistinct);
+      // Read-only gate. decideKeepalive's third argument is the only
+      // control grant, and only a signed host consent satisfies it.
+      // Do not read control from these headers.
       if (keepalive.apply && !keepalive.allow) fail('deny');
       if (signInCheck) {
         // Confirm an already-authenticated stable subject, without creating a

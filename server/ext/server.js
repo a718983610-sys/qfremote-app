@@ -125,6 +125,10 @@ let _acctSelfMod = null, _acctSelfPageMod = null;
 try { _acctSelfMod = require('./account-selfservice-core'); _acctSelfPageMod = require('./account-selfservice-page'); }
 catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core'); _acctSelfPageMod = require('../ext-svc/account-selfservice-page'); } catch (e2) {} }
 const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
+let apiKeyDesk = null;
+try {
+  apiKeyDesk = require('../product-session/api-key-desk.cjs').createApiKeyDesk({ dataDir: DATA_DIR });
+} catch (e) { apiKeyDesk = null; }
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -3073,6 +3077,38 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
       // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (p.startsWith('/license/api/self-api-key/')) {
+        if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
+        const auth = await resolveAuth(req).catch(() => null);
+        if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+        const me = String(auth.user).toLowerCase();
+        if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
+          const body = await readJsonBody(req);
+          const out = apiKeyDesk.generate(me, body && body.deviceId);
+          if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
+          return sendJson(res, 200, {
+            ok: true,
+            id: out.id,
+            secret: out.secret,
+            shownOnce: true,
+            deviceId: out.deviceId,
+            account: out.account,
+            manual: out.manual,
+          });
+        }
+        if (req.method === 'GET' && p === '/license/api/self-api-key/manual') {
+          const out = apiKeyDesk.downloadManual(me, u.searchParams.get('id') || '');
+          if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
+          return sendJson(res, 200, { ok: true, manual: out.manual, bodyIncluded: false });
+        }
+        if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
+          const body = await readJsonBody(req);
+          const out = apiKeyDesk.revoke(me, body && body.id);
+          if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
+          return sendJson(res, 200, { ok: true, revoked: true });
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
       if (p.startsWith('/license/api/account/')) {
         if (!accountSelfService) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: '账号自助服务暂未开通。' });
         const auth = await resolveAuth(req).catch(() => null);

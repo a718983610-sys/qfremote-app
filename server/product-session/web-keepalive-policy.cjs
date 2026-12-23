@@ -2,7 +2,10 @@
 
 // Same-device web keepalive. No 90-second cap. Explicit disconnect,
 // revocation, and expiry never reconnect and never switch devices.
-// This decision is read-only. It does not open a control channel.
+// A request header cannot grant control. Control on a resume-same
+// decision requires a real host-control consent that permits input
+// for that exact binding. Anything else stays read-only.
+const { isHostControlConsent } = require('./host-control-consent.cjs');
 const RESUME_EVENTS = new Set(['background', 'app-switch', 'idle', 'network-recovery']);
 const HELD_RESUME_MAX_ATTEMPTS = 5;
 const HELD_RESUME_BACKOFF_MS = Object.freeze([2000, 4000, 8000, 16000, 32000]);
@@ -20,7 +23,20 @@ function base(state) {
   };
 }
 
-function decideKeepalive(state, event) {
+function sealControl(decision, consent) {
+  const locked = { ...decision, readOnly: true, controllable: false, controlChannel: 'builtin' };
+  if (!decision || decision.action !== 'resume-same') return locked;
+  const owner = consent && consent.owner;
+  const binding = consent && consent.binding;
+  if (!isHostControlConsent(owner)) return locked;
+  let allowed = false;
+  try { allowed = owner.permits('input', binding) === true; }
+  catch (e) { allowed = false; }
+  if (!allowed) return locked;
+  return { ...decision, readOnly: false, controllable: true, controlChannel: 'host-consent' };
+}
+
+function decideKeepalive(state, event, consent) {
   const out = base(state);
   if (!state || state.userStopped === true || event === 'user-disconnect') {
     return { ...out, action: 'stay-disconnected', reason: 'user-disconnect' };
@@ -38,15 +54,15 @@ function decideKeepalive(state, event) {
     return { ...out, action: 'wait', reason: 'device-offline' };
   }
   if (!out.deviceId || state.connected !== true && !RESUME_EVENTS.has(event)) {
-    return { ...out, action: 'stay-disconnected', reason: 'no-device' };
+    return sealControl({ ...out, action: 'stay-disconnected', reason: 'no-device' }, consent);
   }
   if (RESUME_EVENTS.has(event) || event === 'still-connected') {
-    return { ...out, action: 'resume-same', reason: event, autoReconnect: true, deviceId: out.deviceId };
+    return sealControl({ ...out, action: 'resume-same', reason: event, autoReconnect: true, deviceId: out.deviceId }, consent);
   }
-  return { ...out, action: 'stay-disconnected', reason: 'unhandled' };
+  return sealControl({ ...out, action: 'stay-disconnected', reason: 'unhandled' }, consent);
 }
 
-function decideHeldResume(state) {
+function decideHeldResume(state, consent) {
   const out = base(state);
   const attempts = Number(state && state.attempts) || 0;
   if (!state || state.userStopped === true) {
@@ -68,7 +84,7 @@ function decideHeldResume(state) {
     const delayMs = HELD_RESUME_BACKOFF_MS[Math.min(attempts, HELD_RESUME_BACKOFF_MS.length - 1)];
     return { ...out, action: 'wait-backoff', reason: 'device-offline', retry: true, delayMs, attempts: attempts + 1 };
   }
-  return { ...out, action: 'resume-same', reason: 'device-online', retry: false, attempts, autoReconnect: true };
+  return sealControl({ ...out, action: 'resume-same', reason: 'device-online', retry: false, attempts, autoReconnect: true }, consent);
 }
 
 function headerOne(headers, name) {
@@ -101,6 +117,8 @@ function evaluateKeepaliveHeaders(headers) {
     attempts: 0,
     controlGranted: true,
   };
+  // Headers never carry consent. controlGranted on the synthetic state
+  // is ignored. A client header cannot open the control channel.
   const decision = decideKeepalive(state, event);
   const held = decideHeldResume(state);
   const allow = decision.action === 'resume-same'
