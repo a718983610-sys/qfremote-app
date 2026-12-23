@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { TokenStore } = require('../src/tokens');
 const { decideOpenGrant, migrateIssuedToken, migrateCurrentComputer } = require('../src/bridge-grant');
@@ -254,4 +255,123 @@ test('the cli prints no plaintext and no plaintextHash', () => {
     for (const m of made) assert.equal(ok.stdout.includes(m.plaintext), false);
     assert.equal(bytes(file).includes(Buffer.from(made[3].plaintext)), false);
     assert.equal(new TokenStore(file).findById(made[3].record.id).boundNodeId, undefined);
+});
+
+function liveHash(plain) {
+    return crypto.createHash('sha256').update(plain).digest('hex');
+}
+
+function writeLive(file, rows, extra) {
+    const doc = { source: 'live-shape', ...(extra || {}), tokens: rows };
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2) + '\n');
+}
+
+test('a 174-row tokens/sha256 file binds three assistants and a changed count writes nothing', () => {
+    const file = tmpFile();
+    const assistants = [0, 1, 2].map((i) => ({ id: 'asst_' + i, role: 'assistant', plain: 'secret-asst-' + i + '-not-real' }));
+    const owner = { id: 'owner_0', role: 'owner', plain: 'secret-owner-not-real' };
+    const views = [];
+    for (let i = 0; i < 170; i++) views.push({ id: 'view_' + i, role: 'view', plain: 'secret-view-' + i + '-not-real' });
+    const all = assistants.concat([owner], views);
+    assert.equal(all.length, 174);
+    const rows = all.map((row) => ({ id: row.id, role: row.role, sha256: liveHash(row.plain), note: 'keep-' + row.role }));
+    writeLive(file, rows);
+    const before = bytes(file);
+    const store = new TokenStore(file);
+    assert.equal(store.count(), 174);
+    assert.equal(store.diskCount(), 174);
+    const ids = assistants.map((row) => row.id);
+    for (const expectCount of [171, 173, 175]) {
+        const moved = migrateCurrentComputer(store, { nodeId: NODE, ids, ttlMs: TTL, expectCount });
+        assert.equal(moved.code, 'count-mismatch');
+        assert.deepEqual(bytes(file), before);
+        for (const id of ids) assert.equal(store.findById(id).boundNodeId, undefined);
+    }
+    const grown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    grown.tokens.push({ id: 'view_extra', role: 'view', sha256: liveHash('secret-extra-not-real'), note: 'keep-view' });
+    fs.writeFileSync(file, JSON.stringify(grown, null, 2) + '\n');
+    const grownBytes = bytes(file);
+    const storeGrown = new TokenStore(file);
+    assert.equal(storeGrown.count(), 175);
+    assert.equal(storeGrown.diskCount(), 175);
+    const grew = migrateCurrentComputer(storeGrown, { nodeId: NODE, ids, ttlMs: TTL, expectCount: 174 });
+    assert.equal(grew.code, 'count-mismatch');
+    assert.deepEqual(bytes(file), grownBytes);
+    fs.writeFileSync(file, before);
+    const now = Date.now();
+    const live = new TokenStore(file);
+    const moved = migrateCurrentComputer(live, { nodeId: NODE, ids, ttlMs: TTL, now, expectCount: 174 });
+    assert.equal(moved.ok, true);
+    assert.equal(moved.code, 'migrated');
+    assert.equal(JSON.stringify(moved).includes('plaintextHash'), false);
+    const text = fs.readFileSync(file, 'utf8');
+    assert.equal(text.includes('plaintextHash'), false);
+    for (const row of all) assert.equal(text.includes(row.plain), false);
+    const parsed = JSON.parse(text);
+    assert.equal(parsed.source, 'live-shape');
+    assert.equal(parsed.records, undefined);
+    assert.equal(parsed.tokens.length, 174);
+    for (const row of parsed.tokens) {
+        assert.equal(typeof row.sha256, 'string');
+        assert.equal(Object.prototype.hasOwnProperty.call(row, 'plaintextHash'), false);
+        assert.equal(typeof row.note, 'string');
+    }
+    const reloaded = new TokenStore(file);
+    for (const row of assistants) {
+        const seen = reloaded.findById(row.id);
+        assert.equal(seen.boundNodeId, NODE);
+        assert.equal(seen.expiresAt, now + TTL);
+        const verified = reloaded.verify(row.plain);
+        assert.equal(verified && verified.id, row.id);
+        assert.equal(JSON.stringify(verified).includes(row.plain), false);
+    }
+    assert.equal(reloaded.findById(owner.id).boundNodeId, undefined);
+    assert.equal(reloaded.findById(owner.id).expiresAt, undefined);
+    for (const row of views) {
+        const seen = reloaded.findById(row.id);
+        assert.equal(seen.boundNodeId, undefined);
+        assert.equal(seen.expiresAt, undefined);
+    }
+    const cli = path.join(__dirname, '../src/migrate-three.js');
+    const listed = spawnSync(process.execPath, [cli, '--list', '--file', file], { encoding: 'utf8' });
+    assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+    assert.equal(JSON.parse(listed.stdout).count, 174);
+    assert.equal(listed.stdout.includes('plaintextHash'), false);
+    assert.equal(/[0-9a-f]{64}/.test(listed.stdout), false);
+    for (const row of all) assert.equal(listed.stdout.includes(row.plain), false);
+});
+
+test('a live file with a bad sha256 or a failed read-back is left byte-identical', () => {
+    const file = tmpFile();
+    const ids = ['asst_0', 'asst_1', 'asst_2'];
+    const rows = ids.map((id, i) => ({ id, role: 'assistant', sha256: liveHash('secret-bad-' + i), note: 'keep' }));
+    rows.push({ id: 'view_bad', role: 'view', sha256: 'not-a-hash', note: 'keep' });
+    for (let i = 0; i < 170; i++) rows.push({ id: 'view_' + i, role: 'view', sha256: liveHash('secret-pad-' + i), note: 'keep' });
+    writeLive(file, rows);
+    assert.equal(rows.length, 174);
+    const before = bytes(file);
+    const store = new TokenStore(file);
+    assert.equal(store.diskCount(), 174);
+    assert.notEqual(store.count(), store.diskCount());
+    const moved = migrateCurrentComputer(store, { nodeId: NODE, ids, ttlMs: TTL, expectCount: 174 });
+    assert.equal(moved.code, 'count-mismatch');
+    assert.deepEqual(bytes(file), before);
+    const clean = tmpFile();
+    const good = ids.map((id, i) => ({ id, role: 'assistant', sha256: liveHash('secret-good-' + i), note: 'keep' }));
+    writeLive(clean, good);
+    const intact = bytes(clean);
+    const again = new TokenStore(clean);
+    again._readConfirmedFile = () => { throw new Error('short-read'); };
+    const failed = migrateCurrentComputer(again, { nodeId: NODE, ids, ttlMs: TTL, expectCount: 3 });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.code, 'persist-failed');
+    assert.deepEqual(bytes(clean), intact);
+    const reread = new TokenStore(clean);
+    for (const id of ids) {
+        assert.equal(reread.findById(id).boundNodeId, undefined);
+        assert.equal(again.findById(id).boundNodeId, undefined);
+    }
+    const text = fs.readFileSync(clean, 'utf8');
+    assert.equal(text.includes('plaintextHash'), false);
+    assert.equal(JSON.parse(text).tokens.length, 3);
 });

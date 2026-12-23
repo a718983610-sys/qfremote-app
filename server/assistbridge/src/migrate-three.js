@@ -1,8 +1,9 @@
 'use strict';
 
 // Production helper. Run from this checkout against the live token file.
-// Not one of the 15 bridge process files. Never prints a token plaintext
-// or a plaintextHash. Secrets are not accepted on the command line.
+// Not one of the 19 bridge process files. Do not copy it into $BRIDGE_SRC.
+// Never prints a token plaintext, a sha256, or a plaintextHash.
+// Secrets are not accepted on the command line.
 
 const { TokenStore } = require('./tokens');
 const { migrateCurrentComputer } = require('./bridge-grant');
@@ -61,7 +62,7 @@ function main() {
         nodeId: result.nodeId,
     };
     const text = JSON.stringify(out);
-    if (text.includes('plaintextHash')) fail('refused-output');
+    if (text.includes('plaintextHash') || /[0-9a-f]{64}/.test(text)) fail('refused-output');
     process.stdout.write(text + '\n');
 }
 

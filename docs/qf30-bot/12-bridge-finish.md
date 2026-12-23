@@ -62,7 +62,9 @@
 
 ## 生产三把 assistant 迁移
 
-生产令牌库现有 171 条，全部没有 `boundNodeId`，也没有到期。新代码对未绑定的 assistant 一律 403 `token-unbound`。先重启桥、后迁移，会把现网桥锁死。顺序是：先备份，再迁，迁成功才重启桥。
+生产令牌文件的条数会变，不要写死 171，也不要写死某一次点到的 174。现网信封是 `{tokens:[...]}`，哈希字段是 `sha256`。旧夹具才是 `{records:[{plaintextHash}]}`。两种都读。写回时保持原信封：`tokens` 文件仍写 `sha256`，不改成 `plaintextHash`；`records` 文件仍写 `plaintextHash`。明文不进文件，也不进脚本的返回值。
+
+新代码对未绑定的 assistant 一律 403 `token-unbound`。先重启桥、后迁移，会把现网桥锁死。顺序是：先备份，再迁，迁成功才重启桥。条数以第 0 步选定的那一份生产文件为准。staging 的条数不能拿来当生产的 `--expect-count`。
 
 只迁 3 把 assistant。绑定当前这台电脑的 nodeId，并设置到期。到期不得超过 7 天。示例 `--ttl-ms 604800000`（正好 7 天）。不要写成永不过期。到期后开会话是 401 `token-expired`。到期之前父线用同一条命令再迁一次。密钥不轮换。
 
@@ -70,13 +72,13 @@ view 令牌不动。三条 id 里只要有一把 view，脚本回 `view-untouche
 
 其余 assistant 保持未绑定。重启之后它们开会话是 403 `token-unbound`。这是这一批的预期，不是故障。
 
-`migrateIssuedToken` 仍是夹具和 MG-09 的单把绑定，不写到期。生产这 171 条不要走它。生产只用仓库里的 `server/assistbridge/src/migrate-three.js`，对着现网令牌文件跑。这个脚本不是桥进程的 19 个文件之一，不要把它拷进 `$BRIDGE_SRC`。
+`migrateIssuedToken` 仍是夹具和 MG-09 的单把绑定，不写到期。生产令牌不要走它。生产只用仓库里的 `server/assistbridge/src/migrate-three.js`，对着第 0 步确认过的生产令牌文件跑。这个脚本不是桥进程的 19 个文件之一，不要把它拷进 `$BRIDGE_SRC`。
 
 命令不接收秘密。不要把令牌明文放进参数、环境变量、日志或本仓库。`--list` 只打印 `id`、`role`、`bound`、`expiresAt`、`boundNodeId`。没有明文，没有 `plaintextHash`。不要把 `--list` 的输出提交进 git。不要 `cat` 令牌文件。
 
-`--expect-count` 必须等于脚本载入的条数，也必须等于文件里 `records` 的条数。生产预期是 171。对不上就停，脚本不写盘。
+`--expect-count` 必须等于脚本载入的条数，也必须等于这份文件里 `tokens` 或 `records` 数组的长度。不要填 171，也不要填冻结的 174。对不上就停，脚本不写盘，不要重启桥。
 
-迁移失败（含写盘后读回不对）会把内存改动撤回，并把令牌文件恢复成写入前的字节。父线仍要用下面的 `.bak-<旧SHA>` 再覆盖一次令牌文件，确认条数仍是 171，然后不要重启桥。
+迁移失败（含写盘后读回不对）会把内存改动撤回，并把令牌文件恢复成写入前的字节。父线仍要用下面的 `.bak-<旧SHA>` 再覆盖一次令牌文件，再跑一次条数命令，确认条数、角色和 `bound 0` 与备份一致，然后不要重启桥。
 
 ## 剪贴板调用方
 
@@ -120,9 +122,9 @@ view 令牌不动。三条 id 里只要有一把 view，脚本回 `view-untouche
 
 分支上的 `server/register/server.js` 和 `server/loginshim/server.js` 有改动。这一轮不覆盖它们，不重启注册，不重启登录垫片，不重启好友服务。不改 `server/friends/friends.html`。不部署 Windows 安装包、Android 上架包、任何密钥或邮箱。
 
-### 0. 找出桥进程
+### 0. 找出生产桥和 staging 桥
 
-在东京执行。零个或不止一个就停。只记下 pid 和脚本路径。命令行里若还有别的参数，不要贴进工单。
+在东京执行。零个就停。有多个也不要因为 `bridge_count !== 1` 就停，先分开。不要新起第二份。只记下 pid 和脚本路径。命令行里若还有别的参数，不要贴进工单。
 
 ```
 python3 - << 'PY'
@@ -145,9 +147,11 @@ for pid, script in hits:
 PY
 ```
 
-`bridge_count` 必须是 1。`$BRIDGE_SRC` 是那个 `script` 的目录。后面的桥文件都拷进这个目录。目标写成 `$BRIDGE_SRC/<文件名>`。
+`bridge_count` 可以大于 1。每个 pid 的 `$BRIDGE_SRC` 是它自己的 `script` 目录。后面的桥文件只拷进生产那一个目录。目标写成 `$BRIDGE_SRC/<文件名>`。
 
-从 `/proc/<pid>/environ` 里只取出 `BRIDGE_CONFIG` 的值（NUL 分隔，别的变量不要打印）。没有这个变量时，配置文件是 `/opt/qfremote-bridge/bridge-config.json`。令牌文件用配置里的 `tokensPath`。读不到就停，不要猜第二份令牌库。
+从每个 pid 的 `/proc/<pid>/environ` 里只取出 `BRIDGE_CONFIG` 的值（NUL 分隔，别的变量不要打印）。没有这个变量时，配置文件是 `/opt/qfremote-bridge/bridge-config.json`。令牌文件用配置里的 `tokensPath`。读不到就停，不要猜第二份令牌库。
+
+生产桥是父线已经确认的那一份：令牌文件信封是 `tokens`，哈希字段是 `sha256`。staging 是其余进程。两边都有、或者哪一个都对不上这个信封，就停。不要把 staging 的条数抄到生产的 `--expect-count`。不要迁 staging 的令牌文件。重启时只重启确认过的生产桥。
 
 ### 1. 备份
 
@@ -164,10 +168,10 @@ systemctl show qfremote-ext.service -p FragmentPath,ActiveState,MainPID,Environm
 - 令牌文件。备份后用节点只打条数，不要打印记录：
 
 ```
-node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const rs=d.records||[]; console.log("count", rs.length, "bound", rs.filter(r=>r&&r.boundNodeId).length, "expiring", rs.filter(r=>r&&r.expiresAt).length);' "$TOKEN_FILE"
+node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const env=Array.isArray(d.tokens)?"tokens":(Array.isArray(d.records)?"records":"unknown"); const rs=env==="tokens"?d.tokens:(env==="records"?d.records:[]); const roles={assistant:0,owner:0,view:0,other:0}; for (const r of rs){ const role=r&&r.role; if(role==="assistant"||role==="owner"||role==="view") roles[role]++; else roles.other++; } console.log("envelope", env); console.log("count", rs.length, "assistant", roles.assistant, "owner", roles.owner, "view", roles.view, "other", roles.other, "bound", rs.filter(r=>r&&r.boundNodeId).length, "expiring", rs.filter(r=>r&&Number.isFinite(r.expiresAt)).length);' "$TOKEN_FILE"
 ```
 
-  `count` 不是 171 就停，不要写令牌文件，不要重启桥。预期 `bound 0`、`expiring 0`。不是这个数也停，先核对是不是那一份文件。
+  信封不是 `tokens` 就停，这不是生产文件。`count` 就是后面的 `--expect-count`，不要改成 171 或 174。不要打印记录、哈希或明文。预期迁移前 `bound 0`、`expiring 0`。不是这个绑定状态也停，先核对是不是那一份文件。条数对不上或写失败：不改文件，不重启。
 
 - `/opt/qfremote-ext/data/self-api-keys.json`。没有就在笔记里写“不存在”，不要新建空文件。
 - `/opt/qfremote-ext/data/account-selfservice.json`
@@ -252,6 +256,8 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 `gateway.cjs` 直接要 `view-continuity.cjs`、`web-keepalive-policy.cjs`、`authority-boundary.cjs`。保活策略再要 `host-control-consent.cjs`，同意再要 `local-authority-wire.cjs`，线格式再要 `signed-authority-ports.cjs`，端口再要 `license-snapshot.cjs`。`authority-boundary.cjs` 也要 `license-snapshot.cjs`。`api-key-desk.cjs` 没有本地 require，但和这一套一起放。`session-admission.cjs` 不是网关启动时加载的，这一轮改过，仍然放进同一目录。
 
+扩展服务旁边如果已经有 `native-gateway.cjs`、`native-prod-assembly.cjs`、`native-authority-assembly.cjs`，保留这三件。不要用仓库里的旧副本覆盖，回滚时也不要删。不要设置六个 `QFR_NATIVE_*`。未配置的 native 入口保持 503。
+
 对上面每一个覆盖或新增的 js 和 cjs 跑 `node --check`。失败就停，不要重启。
 
 ### 4. 官网只改永久套餐那一句
@@ -260,7 +266,11 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 只看现网正在对外的那一页。第四格如果已经是「已下架」而且没有新购链接，就不要改。如果还是购买按钮，或者还写着「终生免费更新」，只改这一格：标题改成已下架，去掉新购链接，句子用「已持有的旧永久密钥仍然有效。¥18 不是新的永久档。不能新购。」1 天 ¥2、7 天 ¥6、30 天 ¥9.9 不动。找不到这一格就停，不要重写整页。
 
-改一句不要 `nginx -s reload`。不要覆盖 help、privacy 或 `server/webapp`。`server/webapp/app-5018ec7b.js` 仍写着永久套餐，不要碰。会员对比那三份（网页 `index.html`、Windows `about.html`、安卓 `me_page.dart`）这一轮也不要改。
+改一句不要 `nginx -s reload`。不要覆盖 help、privacy 或 `server/webapp`。`server/webapp/app-5018ec7b.js` 仍写着永久套餐，不要碰。
+
+官网价格页只加对比表里的一行「远控通道」。普通列仍是原来的快照速度和功能，窄条不能当成全屏。Pro 列才有持续画面订阅、独立输入、快速 batch 和会话复用；服务端核验当前权益，到期或撤销后立刻回到快照；请求头、本地标记和旧令牌打不开；只能收快照时不是原生视频。仓库里的 `website/official/pricing/index.html` 只插了这一行。现网如果还没有，只插入这一行，不要整页覆盖。已经有了就不要再改别的格子。不要改 `website/official/index.html`，不要改 help。
+
+三端同一句已经在仓库的 `server/webapp/index.html`、`windows/about.html`、`android-app/lib/ui/me_page.dart`。这一轮东京重启不发布 Windows、不上架 Android，也不要为了这句话去覆盖 `server/webapp/app-5018ec7b.js`。
 
 ### 5. 先迁三把，再重启
 
@@ -270,41 +280,52 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 node server/assistbridge/src/migrate-three.js --list --file "$TOKEN_FILE"
 ```
 
-`count` 必须是 171。从输出里自己挑 3 个 `role` 为 `assistant` 且 `bound` 为 false 的 id。不要挑 view。不要把这份输出提交进 git。
+`count` 必须等于第 1 步打出来的那一个数。从输出里自己挑 3 个 `role` 为 `assistant` 且 `bound` 为 false 的 id。挑不够 3 个就停。不要挑 view，不要挑 owner。不要把这份输出提交进 git。
 
-nodeId 用第 0 步从现网白名单和这台设备读到的那一个，整段相等。不要从仓库 `config.js` 的默认值抄。
+nodeId 用第 0 步从现网白名单和这台设备读到的那一个，整段相等。不要从仓库 `config.js` 的默认值抄。`$TOKEN_COUNT` 就是第 1 步打印的 `count`，原样抄，不要心算，也不要改成 171 或 174。
 
 ```
 node server/assistbridge/src/migrate-three.js \
   --file "$TOKEN_FILE" \
   --node "$NODE_ID" \
   --ttl-ms 604800000 \
-  --expect-count 171 \
+  --expect-count "$TOKEN_COUNT" \
   --id "$ID1" --id "$ID2" --id "$ID3"
 ```
 
 成功时标准输出只有一行 JSON：`ok`、`code` 为 `migrated`、`ids`、`expiresAt`、`nodeId`。没有明文。退出码不是 0 就是失败。
 
-失败时：用 `.bak-旧SHA` 把令牌文件覆盖回去，再跑一次第 1 步的条数命令，确认仍是 171、bound 0。不要重启桥。已经拷上的 js 也用备份盖回去。扩展服务也不要重启。
+失败时：用 `.bak-旧SHA` 把令牌文件覆盖回去，再跑一次第 1 步的条数命令，确认条数回到备份、`bound 0`。不要重启桥。已经拷上的 js 也用备份盖回去。扩展服务也不要重启。
 
 成功时再确认读回，仍然不要打印记录正文：
 
 ```
-node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const rs=d.records||[]; const ids=new Set(process.argv.slice(2)); const hit=rs.filter(r=>ids.has(r.id)); console.log("count", rs.length, "hit", hit.length, "hitBound", hit.filter(r=>r.boundNodeId).length, "hitExpiry", hit.filter(r=>Number.isFinite(r.expiresAt)).length, "otherBound", rs.filter(r=>!ids.has(r.id)&&r.boundNodeId).length);' "$TOKEN_FILE" "$ID1" "$ID2" "$ID3"
+node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const rs=Array.isArray(d.tokens)?d.tokens:(Array.isArray(d.records)?d.records:[]); const ids=new Set(process.argv.slice(2)); const hit=rs.filter(r=>ids.has(r.id)); console.log("envelope", Array.isArray(d.tokens)?"tokens":"records", "count", rs.length, "hit", hit.length, "hitBound", hit.filter(r=>r.boundNodeId).length, "hitExpiry", hit.filter(r=>Number.isFinite(r.expiresAt)).length, "otherBound", rs.filter(r=>!ids.has(r.id)&&r.boundNodeId).length);' "$TOKEN_FILE" "$ID1" "$ID2" "$ID3"
 ```
 
-必须是 `count 171`、`hit 3`、`hitBound 3`、`hitExpiry 3`、`otherBound 0`。不是就按失败处理，不要重启。
+必须是 `count` 等于 `$TOKEN_COUNT`、`hit 3`、`hitBound 3`、`hitExpiry 3`、`otherBound 0`，信封仍是 `tokens`。不是就按失败处理，不要重启。输出里不得出现明文或 `plaintextHash`。
 
 ### 6. 重启
 
 只在第 5 步读回成功之后做。
 
 1. `sudo systemctl restart qfremote-ext.service`
-2. 只重启第 0 步那个 pid 的桥进程，以及父线已经确认会拉起它的那个看门狗。启动方式必须和这个进程原来的启动方式一样，工作目录和脚本路径不变。不知道原来怎么拉起的，就停，不要新起一份。
+2. 只重启第 0 步确认过的生产桥进程，以及父线已经确认会拉起它的那个看门狗。启动方式必须和这个进程原来的启动方式一样，工作目录和脚本路径不变。不知道原来怎么拉起的，就停，不要新起一份，也不要重启 staging。
 3. 不要重启 `qfremote-register.service`，不要重启登录垫片，不要重启好友服务。
 4. 不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
-5. 没有改现网那一句永久文案，就不要 `nginx -s reload`。
-6. 不要把 `QFR_ENTITLEMENT_SECRET` 写进仓库、单元文件的公开片段或命令行历史。父线自己持有，长度至少 16。没设或太短时，快速通道是 `ENTITLEMENT_UNAVAILABLE`，普通快照仍可用。细节在 `docs/qf30-bot/14-fast-lane.md`。
+5. 没有改现网那一句永久文案、也没有插入「远控通道」这一行，就不要 `nginx -s reload`。只插了一行时也不要整页覆盖，reload 只在这一行已经写进现网文件之后。
+6. `QFR_ENTITLEMENT_SECRET` 由父线在这台机器上现生成，同时注入扩展服务和桥。不要写进仓库，不要写进命令历史，不要写进会进 git 的配置。长度至少 16。没设、太短、或只注入了一边，Pro 的 `/fast/open` 是 503 `ENTITLEMENT_UNAVAILABLE`，普通快照不读这个秘密、不受影响。做法：
+
+```
+umask 077
+openssl rand -hex 32 > /root/qfr-entitlement-secret
+install -d -m 0755 /etc/systemd/system/qfremote-ext.service.d
+# 用编辑器把下面两行写进 drop-in，值从 /root/qfr-entitlement-secret 读，不要 echo 到终端：
+# [Service]
+# Environment=QFR_ENTITLEMENT_SECRET=<文件里的那一行>
+```
+
+桥没有现成单元就不要新造一个。把同一行写进已经在拉起生产桥的那个环境文件或已有 drop-in，权限 600。读不出来原来怎么注入环境，就停。写完 `shred -u /root/qfr-entitlement-secret`。然后 `systemctl daemon-reload`。这一步还不重启，重启仍在上面的 1 和 2。细节在 `docs/qf30-bot/14-fast-lane.md`。
 
 ### 7. 部署后验
 
@@ -326,10 +347,10 @@ node -e 'const {resolveProductSessionFile,usesExtProductSession}=require("/opt/q
 
 ### 8. 回滚
 
-1. 用 `.bak-旧SHA` 把桥的 19 个文件、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。官网若只改了一句，把那一句改回备份里的原句。没改过官网就不要动页面。
-2. 只重启这一轮真正重启过的单元和桥进程。没重启过的不要碰。不要重启注册，不要重启登录垫片，不要重启好友服务。
+1. 用 `.bak-旧SHA` 把桥的 19 个文件、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。`native-gateway.cjs`、`native-prod-assembly.cjs`、`native-authority-assembly.cjs` 不在这份删除名单里，回滚时保留，不要用仓库副本覆盖。官网若只改了一句或只插了「远控通道」一行，把那一处改回备份里的原文。没改过官网就不要动页面。
+2. 只重启这一轮真正重启过的单元和生产桥进程。没重启过的不要碰。不要重启 staging，不要重启注册，不要重启登录垫片，不要重启好友服务。
 3. 不要删除 `account-selfservice.json`，不要改已经写出的 `executeAfter`。回滚后确认仍不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
-4. 令牌文件用备份覆盖。不要在回滚时打印令牌明文，不要 `cat` 令牌文件。盖完后只打条数，应回到 171。
+4. 令牌文件用备份覆盖。不要在回滚时打印令牌明文，不要 `cat` 令牌文件。盖完后只打条数和信封，应回到备份时的 `count`，信封仍是 `tokens`。不要拿 171 或 174 当必须相等的目标。
 5. `/opt/qfremote-license/state.json` 若这一轮没有新的永久发钥，就不要用账本备份覆盖。若误发过，先停扩展服务，再把账本备份盖回去，然后启动。不要手改账本。
 6. `self-api-keys.json` 只含哈希。回滚代码后可以留着，也可以改名为 `.held`。不要把它拷进仓库。
 7. 回滚后再看扩展服务是 active，未登录 API 仍是 401，删除执行器仍不是 `1`。

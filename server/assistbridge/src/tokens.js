@@ -41,12 +41,32 @@ function sha256Hex(s) {
     return crypto.createHash('sha256').update(String(s)).digest('hex');
 }
 
+function rowHash(raw, envelope) {
+    if (!raw || typeof raw !== 'object') return '';
+    const sha = typeof raw.sha256 === 'string' ? raw.sha256.toLowerCase() : '';
+    const plain = typeof raw.plaintextHash === 'string' ? raw.plaintextHash.toLowerCase() : '';
+    const shaOk = HASH_RE.test(sha);
+    const plainOk = HASH_RE.test(plain);
+    if (shaOk && plainOk && sha !== plain) return '';
+    if (envelope === 'tokens') return shaOk ? sha : '';
+    return plainOk ? plain : '';
+}
+
+function applyBound(next, src) {
+    if (typeof src.boundNodeId === 'string' && src.boundNodeId.length > 0) next.boundNodeId = src.boundNodeId;
+    else delete next.boundNodeId;
+    if (Number.isFinite(src.expiresAt)) next.expiresAt = src.expiresAt;
+    else delete next.expiresAt;
+}
+
 class TokenStore {
     constructor(filePath) {
         this.filePath = filePath || null;
         this.records = new Map(); // plaintextHash -> record
         this._diskRecords = [];
         this._persistFailed = false;
+        this._envelope = 'records'; // 'records' | 'tokens' | 'invalid'
+        this._root = {};
         if (this.filePath) this._load();
     }
 
@@ -64,31 +84,89 @@ class TokenStore {
             console.error('[tokens] token file ' + this.filePath + ' is not valid JSON; starting with an empty store (fail-closed)');
             return;
         }
-        const list = doc && Array.isArray(doc.records) ? doc.records : [];
-        this._diskRecords = list.map((r) => ({ ...r }));
-        for (const r of list) {
-            if (r && typeof r.id === 'string' && typeof r.role === 'string'
-                && typeof r.plaintextHash === 'string' && HASH_RE.test(r.plaintextHash)) {
-                this.records.set(r.plaintextHash, {
-                    id: r.id, role: r.role, plaintextHash: r.plaintextHash,
-                    sessionId: typeof r.sessionId === 'string' ? r.sessionId : undefined,
-                    createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0,
-                    ...boundFields(r),
-                });
-            }
+        if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+            console.error('[tokens] token file ' + this.filePath + ' has no token list; starting with an empty store (fail-closed)');
+            return;
         }
+        const hasTokens = Object.prototype.hasOwnProperty.call(doc, 'tokens');
+        const hasRecords = Object.prototype.hasOwnProperty.call(doc, 'records');
+        const root = {};
+        for (const key of Object.keys(doc)) {
+            if (key === 'tokens' || key === 'records') continue;
+            root[key] = doc[key];
+        }
+        if (hasTokens && hasRecords) {
+            this._envelope = 'invalid';
+            const a = Array.isArray(doc.tokens) ? doc.tokens : [{}];
+            const b = Array.isArray(doc.records) ? doc.records : [{}];
+            this._diskRecords = a.concat(b).map((r) => ({ ...(r && typeof r === 'object' ? r : {}) }));
+            return;
+        }
+        if (hasTokens) {
+            if (!Array.isArray(doc.tokens)) {
+                this._envelope = 'invalid';
+                this._diskRecords = [{}];
+                return;
+            }
+            this._envelope = 'tokens';
+            this._root = root;
+            this._absorb(doc.tokens, 'tokens');
+            return;
+        }
+        if (hasRecords && !Array.isArray(doc.records)) {
+            this._envelope = 'invalid';
+            this._diskRecords = [{}];
+            return;
+        }
+        this._envelope = 'records';
+        this._root = root;
+        this._absorb(Array.isArray(doc.records) ? doc.records : [], 'records');
+    }
+
+    _absorb(list, envelope) {
+        this._diskRecords = list.map((r) => ({ ...(r && typeof r === 'object' ? r : {}) }));
+        for (const r of list) {
+            const hash = rowHash(r, envelope);
+            if (!r || typeof r.id !== 'string' || typeof r.role !== 'string' || !hash) continue;
+            this.records.set(hash, {
+                id: r.id, role: r.role, plaintextHash: hash,
+                sessionId: typeof r.sessionId === 'string' ? r.sessionId : undefined,
+                createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0,
+                ...boundFields(r),
+            });
+        }
+    }
+
+    _docFrom(rows) {
+        const doc = {};
+        const root = this._root && typeof this._root === 'object' ? this._root : {};
+        for (const key of Object.keys(root)) doc[key] = root[key];
+        if (this._envelope === 'tokens') {
+            doc.tokens = rows;
+            return doc;
+        }
+        doc.version = 1;
+        doc.records = rows;
+        return doc;
     }
 
     _persist() {
         if (!this.filePath) return true; // memory-only mode: nothing to persist
-        const doc = { version: 1, records: [...this.records.values()] };
+        if (this._envelope === 'invalid') {
+            this._persistFailed = true;
+            return false;
+        }
+        const doc = this._envelope === 'tokens'
+            ? this._docFrom(this._rowsForPersist())
+            : { version: 1, records: [...this.records.values()] };
         try {
             fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
             const tmp = this.filePath + '.tmp-' + process.pid;
             fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n', { mode: 0o600 });
             fs.renameSync(tmp, this.filePath);
             try { fs.chmodSync(this.filePath, 0o600); } catch (e) { /* best effort */ }
-            this._diskRecords = doc.records.map((r) => ({ ...r }));
+            const list = this._envelope === 'tokens' ? doc.tokens : doc.records;
+            this._diskRecords = list.map((r) => ({ ...r }));
             this._persistFailed = false;
             return true;
         } catch (e) {
@@ -138,30 +216,72 @@ class TokenStore {
         }
     }
 
-    _bodyRecords() {
+    _rowsForPersist() {
         const live = [...this.records.values()];
         const disk = Array.isArray(this._diskRecords) ? this._diskRecords : [];
-        if (disk.length !== live.length) return live;
+        const byHash = new Map(live.map((r) => [r.plaintextHash, r]));
+        const merged = [];
+        const seen = new Set();
+        for (const raw of disk) {
+            const h = rowHash(raw, 'tokens');
+            if (!h || !byHash.has(h) || seen.has(h)) continue;
+            seen.add(h);
+            const src = byHash.get(h);
+            const next = { ...raw };
+            applyBound(next, src);
+            delete next.plaintextHash;
+            if (typeof next.sha256 !== 'string') next.sha256 = h;
+            merged.push(next);
+        }
+        for (const src of live) {
+            if (seen.has(src.plaintextHash)) continue;
+            const next = { ...src, sha256: src.plaintextHash };
+            delete next.plaintextHash;
+            merged.push(next);
+        }
+        return merged;
+    }
+
+    _bodyRecords() {
+        if (this._envelope !== 'tokens' && this._envelope !== 'records') return null;
+        const live = [...this.records.values()];
+        const disk = Array.isArray(this._diskRecords) ? this._diskRecords : [];
+        if (disk.length !== live.length) return null;
         const byHash = new Map(live.map((r) => [r.plaintextHash, r]));
         const merged = [];
         for (const raw of disk) {
-            if (!raw || typeof raw.plaintextHash !== 'string' || !byHash.has(raw.plaintextHash)) return live;
-            const src = byHash.get(raw.plaintextHash);
+            const h = rowHash(raw, this._envelope);
+            if (!h || !byHash.has(h)) return null;
+            const src = byHash.get(h);
             const next = { ...raw };
-            if (typeof src.boundNodeId === 'string' && src.boundNodeId.length > 0) next.boundNodeId = src.boundNodeId;
-            else delete next.boundNodeId;
-            if (Number.isFinite(src.expiresAt)) next.expiresAt = src.expiresAt;
-            else delete next.expiresAt;
+            applyBound(next, src);
+            if (this._envelope === 'tokens') {
+                delete next.plaintextHash;
+                if (typeof next.sha256 !== 'string') next.sha256 = h;
+            }
             merged.push(next);
-            byHash.delete(raw.plaintextHash);
+            byHash.delete(h);
         }
-        if (byHash.size !== 0) return live;
+        if (byHash.size !== 0) return null;
         return merged;
     }
 
     _writeConfirmed(expectRows, prevBytes, hadFile) {
         if (!this.filePath) return false;
-        const doc = { version: 1, records: this._bodyRecords() };
+        if (this._envelope === 'invalid') {
+            this._restorePrevious(prevBytes, hadFile);
+            this._persistFailed = true;
+            return false;
+        }
+        const rows = this._bodyRecords();
+        if (!Array.isArray(rows)) {
+            this._restorePrevious(prevBytes, hadFile);
+            this._persistFailed = true;
+            return false;
+        }
+        const doc = this._envelope === 'tokens'
+            ? this._docFrom(rows)
+            : { version: 1, records: rows };
         const body = JSON.stringify(doc, null, 2) + '\n';
         let fd = null;
         const tmp = this.filePath + '.tmp-' + process.pid;
@@ -180,7 +300,9 @@ class TokenStore {
             } catch (e) { /* directory fsync is best effort */ }
             const raw = this._readConfirmedFile();
             const parsed = JSON.parse(raw);
-            const list = parsed && Array.isArray(parsed.records) ? parsed.records : [];
+            const list = this._envelope === 'tokens'
+                ? (parsed && Array.isArray(parsed.tokens) ? parsed.tokens : [])
+                : (parsed && Array.isArray(parsed.records) ? parsed.records : []);
             for (const expect of expectRows) {
                 const row = list.find((r) => r && r.id === expect.id);
                 if (!row || row.boundNodeId !== expect.boundNodeId) {

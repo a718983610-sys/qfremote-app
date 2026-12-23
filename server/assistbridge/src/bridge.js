@@ -241,6 +241,24 @@ function isSingleUnicodeScalar(ch) {
     return true;
 }
 
+const HOST_RECEIPT_STATUSES = new Set(['executed', 'rejected', 'timeout', 'takeover', 'interrupted']);
+
+function parseHostReceipt(raw) {
+    let obj = raw;
+    if (typeof raw === 'string') {
+        const text = raw.trim();
+        if (!text.startsWith('{')) return null;
+        try { obj = JSON.parse(text); } catch (e) { return null; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    if (obj.qfHostReceipt !== true) return null;
+    const opId = typeof obj.opId === 'string' ? obj.opId : '';
+    const status = typeof obj.status === 'string' ? obj.status : '';
+    if (!opId || !HOST_RECEIPT_STATUSES.has(status)) return null;
+    const accepted = status === 'executed' && obj.accepted === true && obj.host !== false;
+    return { qfHostReceipt: true, opId, status, host: true, accepted };
+}
+
 class Bridge {
     constructor(cfg, deps = {}) {
         // Fill any missing key from DEFAULTS: a caller that builds cfg by
@@ -288,6 +306,10 @@ class Bridge {
         this._recovery = new Map();
         // P3：最近一次关闭记录（含重连建议，供 /status 回显，BF-T05）。
         this._lastClosed = null;
+        this._hostReceipts = new Map();
+        this._earlyReceipts = new Map();
+        this._hostSent = new Set();
+        this._hostReceiptDeadlineMs = 200;
     }
 
     // ---------- lifecycle ----------
@@ -1048,6 +1070,10 @@ class Bridge {
                 // a tile/event arriving after close must never be recorded.
                 onTile: (t) => { if (this.session && this.session.id === sessionId && this.session.generation === generation && !this.session.cancelled && this.session.replay && t.changed && t.x === 0 && t.y === 0) this.session.replay.recordFrame(t.hash, t.jpeg.length); },
                 onEvent: (e) => { if (this.session && this.session.id === sessionId && this.session.generation === generation && !this.session.cancelled && this.session.replay) this.session.replay.recordAction('kvm-event', { ev: e.ev }); },
+                onAgentText: (text) => {
+                    if (!this.session || this.session.id !== sessionId || this.session.generation !== generation || this.session.cancelled) return;
+                    this.noteHostReceipt(text);
+                },
             });
             this.session.kvm = kvm;
             this.session.replay = replay;
@@ -2256,6 +2282,7 @@ class Bridge {
         if (sess && sess.fastSession && typeof sess.fastSession.userTakeover === 'function') {
             sess.fastSession.userTakeover();
         }
+        this.settleHostReceipts('takeover');
         const st = sess.inputQueueState;
         const ctl = { started: false, cancelled: false, planLength: plan.length, droppedCounted: false };
         sess.inputQueueJobs.push(ctl);
@@ -2941,6 +2968,128 @@ class Bridge {
         }
     }
 
+    // Host execution receipt. Transport SENT_ACCEPTED is not a receipt.
+    // The ordinary tier never starts a timer. The fast tier's deadline
+    // stays referenced so a missing host message becomes timeout.
+    hostReceiptFor(op) {
+        const opId = op && op.opId ? String(op.opId) : '';
+        if (!opId) return null;
+        if (this._earlyReceipts && this._earlyReceipts.has(opId)) {
+            const early = this._earlyReceipts.get(opId);
+            this._earlyReceipts.delete(opId);
+            if (early && early.status === 'executed' && !(this._hostSent && this._hostSent.has(opId))) {
+                return { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false };
+            }
+            return early;
+        }
+        if (this._hostReceipts && this._hostReceipts.has(opId)) return this._hostReceipts.get(opId).promise;
+        let resolve;
+        const promise = new Promise((res) => { resolve = res; });
+        const tier = op && op.tier === 'fast' ? 'fast' : 'snapshot';
+        const waiter = {
+            resolve, promise, opId, tier, noted: false, timer: null,
+            sent: !!(this._hostSent && this._hostSent.has(opId)),
+        };
+        this._hostReceipts.set(opId, waiter);
+        if (tier === 'fast') {
+            const ms = Number.isFinite(this._hostReceiptDeadlineMs) ? this._hostReceiptDeadlineMs : 200;
+            waiter.timer = setTimeout(() => {
+                this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'timeout', host: true, accepted: false });
+            }, ms);
+        }
+        return promise;
+    }
+
+    noteHostReceipt(raw) {
+        const parsed = parseHostReceipt(raw);
+        if (!parsed) return { ok: false, code: 'RECEIPT_NOT_HOST' };
+        const waiter = this._hostReceipts.get(parsed.opId);
+        if (!waiter) {
+            this._rememberEarlyReceipt(parsed);
+            return { ok: true, queued: true };
+        }
+        if (parsed.status === 'executed' && waiter.sent !== true) return { ok: false, code: 'NOT_SENT' };
+        this._finishHostReceipt(parsed.opId, parsed);
+        return { ok: true };
+    }
+
+    _rememberEarlyReceipt(parsed) {
+        this._earlyReceipts.set(parsed.opId, parsed);
+        while (this._earlyReceipts.size > 32) {
+            const first = this._earlyReceipts.keys().next().value;
+            this._earlyReceipts.delete(first);
+        }
+    }
+
+    _markHostOpSent(opId) {
+        if (!opId) return;
+        this._hostSent.add(opId);
+        const waiter = this._hostReceipts.get(opId);
+        if (waiter) waiter.sent = true;
+        while (this._hostSent.size > 64) {
+            const first = this._hostSent.keys().next().value;
+            this._hostSent.delete(first);
+        }
+    }
+
+    _finishHostReceipt(opId, receipt) {
+        const waiter = this._hostReceipts.get(opId);
+        if (!waiter) return false;
+        if (waiter.timer) clearTimeout(waiter.timer);
+        waiter.timer = null;
+        waiter.noted = true;
+        this._hostReceipts.delete(opId);
+        waiter.resolve(receipt);
+        return true;
+    }
+
+    settleHostReceipts(status) {
+        if (status === 'executed' || !HOST_RECEIPT_STATUSES.has(status)) return;
+        for (const opId of [...this._hostReceipts.keys()]) {
+            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status, host: true, accepted: false });
+        }
+    }
+
+    async fastSendInput(op) {
+        const opId = op && op.opId ? String(op.opId) : '';
+        if (!opId) return { ok: false, status: 'rejected', transport: null };
+        const sess = this.session;
+        const kvm = sess && sess.kvm;
+        const gate = sess ? this._inputGateCheck(sess, sess.inputEpoch, kvm) : { ok: false, reason: 'session-replaced' };
+        if (!gate.ok || !kvm || !kvm.input) {
+            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
+            return { ok: false, status: 'rejected', reason: (gate && gate.reason) || 'no-input', transport: null };
+        }
+        this._markHostOpSent(opId);
+        try {
+            await this._emitFastAction(kvm, op);
+        } catch (e) {
+            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
+            return { ok: false, status: 'rejected', reason: 'send-failed', transport: null };
+        }
+        if (!op || op.tier !== 'fast') {
+            const waiter = this._hostReceipts.get(opId);
+            if (waiter && waiter.noted !== true) this._finishHostReceipt(opId, null);
+        }
+        return { ok: true, status: 'SENT_UNCONFIRMED', transport: 'SENT_UNCONFIRMED' };
+    }
+
+    async _emitFastAction(kvm, op) {
+        const input = kvm.input;
+        const x = Number.isFinite(Number(op.x)) ? Number(op.x) : 0;
+        const y = Number.isFinite(Number(op.y)) ? Number(op.y) : 0;
+        if (op.kind === 'click') return input.click(x, y);
+        if (op.kind === 'down') return input.down(0x02, x, y);
+        if (op.kind === 'up') return input.up(0x04, x, y);
+        if (op.kind === 'move') return input.move(x, y);
+        if (op.kind === 'key-down' || op.kind === 'key-up' || op.kind === 'key') {
+            const kc = Number(op.code);
+            if (!Number.isInteger(kc) || kc < 1 || kc > 255) throw new Error('bad-key');
+            return input.key(op.kind === 'key-up' ? 1 : 0, kc);
+        }
+        throw new Error('bad-kind');
+    }
+
     _closeSession(reason, sess = this.session, opts = {}) {
         if (!sess) return Promise.resolve(null);
         // 幂等：同一会话的关闭正在进行中时加入同一 promise；已关闭／已非
@@ -2968,6 +3117,7 @@ class Bridge {
         // 旧队列残留：同一时刻只允许一个会话存在（_routeOpen 遇已
         // 有会话即 409），新会话建全新 inputQueue/inputQueueState。
         sess.inputCancelled = true;
+        this.settleHostReceipts('interrupted');
         if (sess.fastSession && typeof sess.fastSession.disconnect === 'function') {
             try { sess.fastSession.disconnect(); } catch (e) { /* key release must not block close */ }
         }

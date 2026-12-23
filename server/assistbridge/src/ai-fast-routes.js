@@ -49,7 +49,7 @@ function fastOf(bridge, sess, claim) {
         plane: ensurePlane(sess),
         transport: 'frames',
         hostReceipt: (op) => (typeof bridge.hostReceiptFor === 'function' ? bridge.hostReceiptFor(op) : null),
-        sendInput: bridge.fastSendInput,
+        sendInput: (op) => bridge.fastSendInput(op),
     });
     sess.fastSession = session;
     return session;
@@ -112,7 +112,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         if (!sess.snapshotControl) {
             sess.snapshotControl = createFastSession({
                 tier: 'snapshot', deviceId: sess.nodeId, sessionId: sess.id, plane,
-                hostReceipt: (op) => (typeof bridge.hostReceiptFor === 'function' ? bridge.hostReceiptFor(op) : null), sendInput: bridge.fastSendInput,
+                hostReceipt: (op) => (typeof bridge.hostReceiptFor === 'function' ? bridge.hostReceiptFor(op) : null), sendInput: (op) => bridge.fastSendInput(op),
             });
             sess.snapshotControl.open();
         }

@@ -672,6 +672,7 @@ class KvmSession {
     // capture-value rule). It is NOT a gate by itself; the beforeFlush
     // gate is installed by the bridge after connect (option (b)).
     constructor({ nodeid, creds, throttleMs = 50, unicodeLE = false, onTile = null, onEvent = null, onFullFrame = null,
+        onAgentText = null,
         rttIntervalMs = 10000, rttResponseTimeoutMs = 8000,
         rttMissToDegraded = 1, rttMissToSuspect = 2, rttMissToClose = 3,
         rttDeathEnabled = false, getInputEpoch = null, base = null } = {}) {
@@ -685,6 +686,7 @@ class KvmSession {
         this.unicodeLE = unicodeLE;
         this.onTile = onTile;   // (tile) => void; tile = {x, y, jpeg, hash, seq, t}
         this.onEvent = onEvent; // (event) => void; event = {t, ev, ...}
+        this.onAgentText = onAgentText; // (text) => void; cmd 17 only, not a transport accept
         // GAP-A: epoch provider for delayed-move capture (see above).
         this._getInputEpoch = typeof getInputEpoch === 'function' ? getInputEpoch : null;
         this.rttIntervalMs = rttIntervalMs;
@@ -1239,7 +1241,14 @@ class KvmSession {
             }
             return;
         }
-        if (cmd === 17) { this._log('agent-message', { text: view.slice(4, cmdsize).toString('utf8').slice(0, 160) }); return; }
+        if (cmd === 17) {
+            const text = view.slice(4, cmdsize).toString('utf8');
+            this._log('agent-message', { text: text.slice(0, 160) });
+            if (typeof this.onAgentText === 'function') {
+                try { this.onAgentText(text); } catch (e) { /* receipt parser must not break the kvm loop */ }
+            }
+            return;
+        }
         if (cmd === 65) { this._log('agent-alert', { text: view.slice(4, cmdsize).toString('utf8').slice(0, 160) }); return; }
         if (cmd === 87) { // MNG_KVM_INPUT_LOCK — viewer-proven (agent-desktop-0.0.2.js:304-310):
             // reply is exactly 5 bytes; lock state is byte 4 (non-zero = locked).

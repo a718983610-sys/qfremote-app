@@ -44,7 +44,7 @@ function cmd3(body, x, y) {
     body.copy(frame, 8);
     return frame;
 }
-function hostOk(op) { return { host: true, accepted: true, opId: op.opId }; }
+function hostOk(op) { return { host: true, accepted: true, opId: op.opId, status: 'executed' }; }
 
 test('a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe', () => {
     const kvm = new KvmSession({ nodeid: NODE });
@@ -326,7 +326,7 @@ function bootBridge() {
         inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
         lease: null,
     };
-    bridge.hostReceiptFor = (op) => ({ host: true, accepted: true, opId: op.opId });
+    bridge.hostReceiptFor = (op) => ({ host: true, accepted: true, opId: op.opId, status: 'executed' });
     bridge.lastSnapshotAt = Date.now();
     return { bridge, token: issued.plaintext, kvm };
 }
@@ -477,4 +477,114 @@ test('fast lane timings are measured locally and do not invent a device speedup'
         batch8Ms: { median: batchTimes[5], p95: batchTimes[10], n: 11, fail: 0 },
         recoverMs: { median: recover[15], p95: recover[29], n: 31, fail: 0 },
     }));
+});
+
+function cmd17(text) {
+    const body = Buffer.from(String(text), 'utf8');
+    const frame = Buffer.alloc(4 + body.length);
+    frame.writeUInt16BE(17, 0);
+    frame.writeUInt16BE(frame.length, 2);
+    body.copy(frame, 4);
+    return frame;
+}
+
+test('production host receipt is not a transport accept', async () => {
+    const { bridge, token, kvm } = bootBridge();
+    delete bridge.hostReceiptFor;
+    bridge._hostReceiptDeadlineMs = 50;
+    const auth = { authorization: 'Bearer ' + token };
+    const t0 = performance.now();
+    const ordinary = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/ai/op', auth, {
+        opId: 'ord-1', kind: 'click', x: 10, y: 10, space: 'screen',
+    }), ordinary);
+    assert.ok(performance.now() - t0 < 80, 'ordinary receipt wait ' + (performance.now() - t0));
+    assert.equal(ordinary.status, 409);
+    assert.equal(ordinary.body.fast, false);
+    assert.equal(ordinary.body.receiptStatus, 'rejected');
+    assert.equal(ordinary.body.code, 'HOST_REJECTED');
+    const now = Date.now();
+    const ticket = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const opened = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': ticket }, {}), opened);
+    assert.equal(opened.status, 200);
+    const t1 = performance.now();
+    const blocked = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/input', { ...auth, 'x-qfr-entitlement': ticket }, {
+        opId: 'fast-gate', kind: 'click', x: 1, y: 1, space: 'screen',
+    }), blocked);
+    assert.ok(performance.now() - t1 < 80, 'gate refuse waited ' + (performance.now() - t1));
+    assert.equal(blocked.body.receiptStatus, 'rejected');
+    assert.equal(blocked.body.code, 'HOST_REJECTED');
+    assert.notEqual(blocked.body.receiptStatus, 'executed');
+    assert.equal((await bridge.hostReceiptFor({ opId: 'wait-1', tier: 'fast' })).status, 'timeout');
+    const forged = bridge.hostReceiptFor({ opId: 'forge-1', tier: 'fast' });
+    assert.equal(bridge.noteHostReceipt({ ok: true }).code, 'RECEIPT_NOT_HOST');
+    assert.equal(bridge.noteHostReceipt({ host: true }).code, 'RECEIPT_NOT_HOST');
+    assert.equal(bridge.noteHostReceipt('SENT_ACCEPTED').code, 'RECEIPT_NOT_HOST');
+    assert.equal(bridge.noteHostReceipt({ sendResult: 'SENT_ACCEPTED', opId: 'forge-1' }).code, 'RECEIPT_NOT_HOST');
+    assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'forge-1', status: 'executed', host: true, accepted: true }).code, 'NOT_SENT');
+    assert.equal((await forged).status, 'timeout');
+    bridge._inputGateCheck = () => ({ ok: true });
+    kvm.input = { click: async () => ({ sendResult: 'SENT_ACCEPTED', status: 'SENT_ACCEPTED' }) };
+    const pending = bridge.hostReceiptFor({ opId: 'sent-1', tier: 'fast' });
+    const sent = await bridge.fastSendInput({ opId: 'sent-1', kind: 'click', x: 2, y: 3, tier: 'fast' });
+    assert.equal(sent.transport, 'SENT_UNCONFIRMED');
+    assert.equal(sent.status, 'SENT_UNCONFIRMED');
+    const still = await Promise.race([
+        pending.then(() => 'settled'),
+        new Promise((resolve) => setTimeout(() => resolve('waiting'), 15)),
+    ]);
+    assert.equal(still, 'waiting');
+    assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'sent-1', status: 'executed', host: true, accepted: true }).ok, true);
+    const executed = await pending;
+    assert.equal(executed.status, 'executed');
+    assert.equal(executed.host, true);
+    assert.equal(executed.accepted, true);
+    kvm.onAgentText = (text) => bridge.noteHostReceipt(text);
+    bridge._markHostOpSent('cmd-1');
+    const fromHost = bridge.hostReceiptFor({ opId: 'cmd-1', tier: 'fast' });
+    kvm._feedBinary(cmd17(JSON.stringify({ qfHostReceipt: true, opId: 'cmd-1', status: 'executed', host: true, accepted: true })));
+    assert.equal((await fromHost).status, 'executed');
+    bridge._markHostOpSent('cmd-bad');
+    const bad = bridge.hostReceiptFor({ opId: 'cmd-bad', tier: 'fast' });
+    kvm._feedBinary(cmd17(JSON.stringify({ ok: true, host: true })));
+    assert.equal((await bad).status, 'timeout');
+    const script = ['executed', 'rejected', 'timeout', 'takeover', 'interrupted'];
+    let cursor = 0;
+    const session = createFastSession({
+        claim: claimFromProState({ permanent: true }, Date.now()),
+        deviceId: NODE, sessionId: 'receipt-batch', tier: 'fast',
+        hostReceipt: (item) => bridge.hostReceiptFor({ ...item, tier: 'fast' }),
+        sendInput: async (item) => {
+            bridge._markHostOpSent(item.opId);
+            const status = script[cursor++];
+            if (status === 'timeout') return;
+            bridge.noteHostReceipt({ qfHostReceipt: true, opId: item.opId, status, host: true, accepted: status === 'executed' });
+        },
+    });
+    session.open();
+    const seen = [];
+    for (const status of script) {
+        const result = await session.runOp({ opId: 'step-' + status, kind: 'click', x: 1, y: 1, space: 'screen', screenW: 32, screenH: 32 });
+        seen.push(result.receiptStatus);
+        assert.equal(result.ok, status === 'executed');
+    }
+    assert.deepEqual(seen, script);
+    cursor = 0;
+    script.length = 0;
+    script.push('executed', 'rejected');
+    const batched = await session.batch([
+        { opId: 'b-ok', kind: 'click', x: 1, y: 1, space: 'screen', screenW: 32, screenH: 32 },
+        { opId: 'b-no', kind: 'click', x: 1, y: 1, space: 'screen', screenW: 32, screenH: 32 },
+    ]);
+    assert.equal(batched.actions[0].receiptStatus, 'executed');
+    assert.equal(batched.actions[1].receiptStatus, 'rejected');
+    assert.equal(batched.actions[1].code, 'HOST_REJECTED');
+    const interrupted = bridge.hostReceiptFor({ opId: 'close-1', tier: 'fast' });
+    bridge.settleHostReceipts('interrupted');
+    assert.equal((await interrupted).status, 'interrupted');
+    const taken = bridge.hostReceiptFor({ opId: 'take-1', tier: 'fast' });
+    bridge.settleHostReceipts('takeover');
+    assert.equal((await taken).status, 'takeover');
 });

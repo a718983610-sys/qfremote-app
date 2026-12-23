@@ -3,6 +3,28 @@
 const { decideFastLane } = require('./fast-lane-gate');
 const { mapPointer } = require('./frame-assembler');
 
+function receiptCode(status) {
+    if (status === 'timeout') return 'TIMEOUT';
+    if (status === 'takeover') return 'USER_TAKEOVER';
+    if (status === 'interrupted') return 'USER_DISCONNECT';
+    if (status === 'rejected') return 'HOST_REJECTED';
+    return 'RECEIPT_NOT_HOST';
+}
+
+function judgeReceipt(receipt, opId) {
+    const allowed = ['executed', 'rejected', 'timeout', 'takeover', 'interrupted'];
+    if (!receipt || typeof receipt !== 'object' || !allowed.includes(receipt.status)) {
+        return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid' };
+    }
+    if (receipt.status !== 'executed') {
+        return { ok: false, code: receiptCode(receipt.status), receiptStatus: receipt.status };
+    }
+    if (receipt.host !== true || receipt.accepted !== true || receipt.opId !== opId) {
+        return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid' };
+    }
+    return { ok: true, code: 'executed', receiptStatus: 'executed' };
+}
+
 function createHeldKeys() {
     const down = new Set();
     return {
@@ -68,7 +90,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     async function runOp(op, auto) {
         const d = gate();
         if (!opened || stopped || !d.allow) return closed(stopped ? 'USER_DISCONNECT' : (d.code || 'FAST_CLOSED'), { released: !d.allow });
-        if (auto && paused) return closed('USER_TAKEOVER');
+        if (auto && paused) return closed('USER_TAKEOVER', { receiptStatus: 'takeover' });
         if (op && op.expired === true) return closed('EXPIRED_ACTION', { replayed: false });
         const opId = op && op.opId ? String(op.opId) : '';
         if (!opId) return closed('BAD_OP');
@@ -80,25 +102,36 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             });
             if (!point.ok) return closed(point.code);
         }
-        const sentOp = { ...op, opId, x: point ? point.x : op.x, y: point ? point.y : op.y };
+        const sentOp = { ...op, opId, x: point ? point.x : op.x, y: point ? point.y : op.y, tier };
         const before = plane ? plane.latest() : null;
+        let receiptPromise = null;
+        if (typeof hostReceipt === 'function') {
+            try { receiptPromise = Promise.resolve(hostReceipt({ opId, kind: op.kind, x: sentOp.x, y: sentOp.y, tier })); }
+            catch (e) { receiptPromise = Promise.resolve(null); }
+        }
         if (typeof sendInput === 'function') {
             try { await sendInput(sentOp); }
-            catch (e) { return closed('RECEIPT_NOT_HOST', { opId, detail: 'send-failed' }); }
+            catch (e) {
+                const failedSend = receiptPromise ? await receiptPromise : null;
+                const judgedSend = judgeReceipt(failedSend, opId);
+                if (!judgedSend.ok && judgedSend.receiptStatus !== 'invalid') {
+                    if (op.kind === 'key-down') lift([op.code]);
+                    return closed(judgedSend.code, { opId, receiptStatus: judgedSend.receiptStatus });
+                }
+                return closed('RECEIPT_NOT_HOST', { opId, detail: 'send-failed', receiptStatus: 'invalid' });
+            }
         }
-        let receipt = null;
-        if (typeof hostReceipt === 'function') {
-            receipt = await hostReceipt({ opId, kind: op.kind, x: sentOp.x, y: sentOp.y });
-        }
-        if (!receipt || receipt.host !== true || receipt.accepted !== true || receipt.opId !== opId) {
+        const receipt = receiptPromise ? await receiptPromise : null;
+        const judged = judgeReceipt(receipt, opId);
+        if (!judged.ok) {
             if (op.kind === 'key-down') lift([op.code]);
-            return closed('RECEIPT_NOT_HOST', { opId });
+            return closed(judged.code, { opId, receiptStatus: judged.receiptStatus });
         }
         if (op.kind === 'key-down') held.down(op.code);
         if (op.kind === 'key-up') held.up(op.code);
         const after = plane ? plane.latest() : null;
         const frameChanged = !!(before && before.frame && after && after.frame && after.frame.seq !== before.frame.seq);
-        return { ok: true, opId, hostReceipt: true, frameChanged, frame: after && after.ok ? after.frame : null, fast: tier === 'fast' };
+        return { ok: true, opId, hostReceipt: true, receiptStatus: 'executed', frameChanged, frame: after && after.ok ? after.frame : null, fast: tier === 'fast' };
     }
     async function batch(actions, { timeoutMs = 1000, signal, auto = false } = {}) {
         if (tier !== 'fast') return { ok: false, code: 'FAST_LANE_PRO_REQUIRED', fallback: 'snapshot', fast: false, hostReceipt: false };
