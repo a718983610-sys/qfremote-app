@@ -547,9 +547,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
-  let pending=null,resumeTimer=null,heldResume=null,resumeAfterDirectory=false;
+  let pending=null,resumeTimer=null,heldResume=null,resumeAfterDirectory=false,heldResumeAttempts=0;
+  const HELD_RESUME_MAX_ATTEMPTS=5;
+  const HELD_RESUME_BACKOFF_MS=[2000,4000,8000,16000,32000];
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
-  function dropResume(){heldResume=null;resumeAfterDirectory=false;clearRecovery();}
+  function dropResume(){heldResume=null;heldResumeAttempts=0;resumeAfterDirectory=false;clearRecovery();}
   function captureLiveView(){
     if(active?.kind==='view'&&active.id&&active.proof) return {id:active.id,proof:active.proof,trigger:active.trigger||null};
     if(pending?.id&&pending.proof) return {id:pending.id,proof:pending.proof,trigger:pending.trigger||null};
@@ -822,6 +824,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   document.addEventListener('visibilitychange',stopHiddenView);
   const stopByUser=()=>{
     heldResume=null;
+    heldResumeAttempts=0;
     resumeAfterDirectory=false;
     if (active?.kind==='view' && !active.frame) {
       closeView('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。','Viewing canceled. This does not revoke device access or reconnect automatically. You can select a device manually.',{scrollToTarget:true});
@@ -996,18 +999,33 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       message('原设备已不在目录或授权已失效，已停止并回到设备列表。不会改连其他设备。', 'The previous device is not in the directory or is no longer authorized. Stopped and returned to the device list. Another device will not be opened.');
       return;
     }
-    if (document.visibilityState !== 'visible' || dev.online !== true) {
+    if (dev.online !== true) {
+      heldResumeAttempts += 1;
       pending = target;
-      message(dev.online === true
-        ? '目录已核对。回到此页后会自动接回原来这台设备，不会改连其他设备。'
-        : '原设备暂时不在线。不会改连其他设备。它恢复在线并回到此页后会再接回这台。',
-        dev.online === true
-          ? 'The directory is checked. Returning to this page reconnects the same device. Another device will not be opened.'
-          : 'The previous device is offline. Another device will not be opened. When it is online and you return, this page reconnects that same device.');
+      if (heldResumeAttempts > HELD_RESUME_MAX_ATTEMPTS) {
+        dropResume();
+        message('原设备连续离线，已停止自动接回（最多 5 次）。不会改连其他设备，也不会变成可控制。请稍后手动再选这台。', 'The previous device stayed offline. Automatic reconnect stopped after 5 tries. Another device will not be opened, and this did not become controllable. Select that device manually later.');
+        return;
+      }
+      const delay = HELD_RESUME_BACKOFF_MS[Math.min(heldResumeAttempts - 1, HELD_RESUME_BACKOFF_MS.length - 1)];
+      message('原设备暂时不在线，将在 ' + (delay / 1000) + ' 秒后重试（第 ' + heldResumeAttempts + ' 次，最多 5 次）。不会改连其他设备。这一页仍是只读。', 'The previous device is offline. Retry ' + heldResumeAttempts + ' of 5 starts in ' + (delay / 1000) + ' seconds. Another device will not be opened. This page stays read-only.');
+      if (resumeTimer !== null) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        resumeTimer = null;
+        if (!heldResume || !alive() || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+        resumeAfterDirectory = true;
+        if (!active) void start('directory', null, null, true, false);
+      }, delay);
+      return;
+    }
+    if (document.visibilityState !== 'visible') {
+      pending = target;
+      message('目录已核对。回到此页后会自动接回原来这台设备，不会改连其他设备。', 'The directory is checked. Returning to this page reconnects the same device. Another device will not be opened.');
       return;
     }
     resumeAfterDirectory = false;
     heldResume = null;
+    heldResumeAttempts = 0;
     startView(target.id, target.proof, target.trigger);
   }
 

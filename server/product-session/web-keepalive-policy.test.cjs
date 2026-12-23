@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { decideKeepalive } = require('./web-keepalive-policy.cjs');
+const { decideKeepalive, decideHeldResume, evaluateKeepaliveHeaders, HELD_RESUME_MAX_ATTEMPTS, HELD_RESUME_BACKOFF_MS } = require('./web-keepalive-policy.cjs');
 
 const live = { connected: true, deviceId: 'device-a', authAlive: true, deviceInDirectory: true, userStopped: false };
 
@@ -49,4 +49,62 @@ test('a missing device is not replaced by another authorized device', () => {
   assert.equal(missing.deviceId, '');
   assert.equal(missing.switchDevice, false);
   assert.notEqual(missing.deviceId, 'device-b');
+});
+
+test('authorization expiry stops and does not reconnect', () => {
+  const expired = decideKeepalive(live, 'auth-expired');
+  assert.equal(expired.action, 'stop-to-list');
+  assert.equal(expired.reason, 'auth-expired');
+  assert.equal(expired.autoReconnect, false);
+  const later = decideKeepalive({ ...live, authExpired: true }, 'network-recovery');
+  assert.equal(later.action, 'stop-to-list');
+  assert.equal(later.autoReconnect, false);
+});
+
+test('keepalive stays read-only even if a caller claims control was granted', () => {
+  const decision = decideKeepalive({ ...live, controlGranted: true }, 'network-recovery');
+  assert.equal(decision.action, 'resume-same');
+  assert.equal(decision.readOnly, true);
+  assert.equal(decision.controllable, false);
+});
+
+test('an offline held resume backs off and stops after the cap', () => {
+  assert.equal(HELD_RESUME_MAX_ATTEMPTS, 5);
+  assert.deepEqual([...HELD_RESUME_BACKOFF_MS], [2000, 4000, 8000, 16000, 32000]);
+  const delays = [];
+  let attempts = 0;
+  for (let i = 0; i < 5; i += 1) {
+    const wait = decideHeldResume({ ...live, deviceOnline: false, attempts });
+    assert.equal(wait.action, 'wait-backoff');
+    assert.equal(wait.retry, true);
+    assert.equal(wait.controllable, false);
+    delays.push(wait.delayMs);
+    attempts = wait.attempts;
+  }
+  assert.deepEqual(delays, [2000, 4000, 8000, 16000, 32000]);
+  const stopped = decideHeldResume({ ...live, deviceOnline: false, attempts });
+  assert.equal(stopped.action, 'stop-to-list');
+  assert.equal(stopped.reason, 'retry-exhausted');
+  assert.equal(stopped.retry, false);
+});
+
+test('held resume does not retry after disconnect, revocation, or expiry', () => {
+  assert.equal(decideHeldResume({ ...live, userStopped: true, deviceOnline: false }).action, 'stay-disconnected');
+  assert.equal(decideHeldResume({ ...live, authAlive: false, deviceOnline: true }).reason, 'auth-revoked');
+  assert.equal(decideHeldResume({ ...live, authExpired: true, deviceOnline: true }).reason, 'auth-expired');
+});
+
+test('gateway header evaluation rejects disconnect and does not grant control', () => {
+  const headers = (event) => ({
+    'x-qfr-keepalive-event': [event],
+    'x-qfr-keepalive-device': ['device-a'],
+  });
+  assert.equal(evaluateKeepaliveHeaders({}).apply, false);
+  const resume = evaluateKeepaliveHeaders(headers('network-recovery'));
+  assert.equal(resume.allow, true);
+  assert.equal(resume.decision.controllable, false);
+  assert.equal(evaluateKeepaliveHeaders(headers('user-disconnect')).allow, false);
+  assert.equal(evaluateKeepaliveHeaders(headers('auth-revoked')).allow, false);
+  assert.equal(evaluateKeepaliveHeaders(headers('auth-expired')).allow, false);
+  assert.equal(evaluateKeepaliveHeaders(headers('device-offline')).allow, false);
 });

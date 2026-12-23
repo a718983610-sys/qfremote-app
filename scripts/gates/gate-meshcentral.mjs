@@ -12,7 +12,8 @@ import { loadDistributionMembers } from './distribution-membership.mjs';
  *   - Apple 扫描面扩到 AppleApp 全仓（含 Distribution）
  * 第六批：分发成员才可跳过 test/docs；IPA 检查器豁免须登记且不能随包；UTF-16BE 与无扩展名同样扫描。
  * 第七批：台账身份钉死不再看文件名。生产调用一律对照 PINNED_LEDGER_PATHS。
- * 只有夹具显式传入 skipLedgerPin: true 才跳过；把台账改名不能绕过。
+ * 第八批：skipLedgerPin / pinnedPaths 只有测试注入口 testPinOverride 才能改。
+ * 生产入口和命令行参数到不了这个口。
  */
 export const LEGACY_MARKERS = [
   'meshcentral', 'mesh central', 'mesh-central', 'mesh_central',
@@ -66,6 +67,17 @@ export const PINNED_LEDGER_PATHS = [
   'android-app/lib/core/session_perf.dart',
   'android-app/lib/data/session/session_recording.dart',
 ];
+
+/** Tests must pass this exact token. Production calls and CLI flags cannot. */
+export const TEST_PIN_OVERRIDE = 'qf30-gate-test-inject';
+
+export function resolveLedgerPin(options = {}) {
+  const injected = options.testPinOverride === TEST_PIN_OVERRIDE;
+  if (!injected) return { paths: PINNED_LEDGER_PATHS, source: 'production-pinned' };
+  if (options.skipLedgerPin === true) return { paths: null, source: 'test-skip' };
+  if (Array.isArray(options.pinnedPaths)) return { paths: options.pinnedPaths, source: 'test-custom' };
+  return { paths: PINNED_LEDGER_PATHS, source: 'test-default' };
+}
 
 export const IPA_LEGACY_CHECKER = {
   path: 'AppleApp/Distribution/check_ipa_legacy_account.py',
@@ -133,9 +145,8 @@ export function runMeshCentralGate(options = {}) {
       });
     }
     const ledgerBase = path.basename(ledgerPath);
-    const pin = options.skipLedgerPin === true
-      ? null
-      : (Array.isArray(options.pinnedPaths) ? options.pinnedPaths : PINNED_LEDGER_PATHS);
+    const pinChoice = resolveLedgerPin(options);
+    const pin = pinChoice.paths;
     if (pin) {
       const actual = new Set(ledgerMap.keys());
       const expected = new Set(pin.map((p) => String(p)));
@@ -302,6 +313,7 @@ export function runMeshCentralGate(options = {}) {
     distributionMemberCount: members.size,
     skippedNonMemberFiles: skippedNonMembers,
     exemptions,
+    pinSource: resolveLedgerPin(options).source,
   };
 
   return {
@@ -312,11 +324,18 @@ export function runMeshCentralGate(options = {}) {
     ledgerErrors,
     unexpectedHits,
     exemptions,
+    pinSource: scope.pinSource,
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+export function runMeshCentralGateFromCli(argv = []) {
+  const ignoredCliPinFlags = argv.some((arg) => arg === '--skip-ledger-pin' || String(arg).startsWith('--pinned-paths'));
   const res = runMeshCentralGate();
+  return { ...res, ignoredCliPinFlags, pinSource: 'production-pinned' };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const res = runMeshCentralGateFromCli(process.argv);
   console.log('[gate-meshcentral] scope:', JSON.stringify(res.scope));
   console.log('[gate-meshcentral] ledgerCount:', res.ledgerHits.length, 'byCategory:', JSON.stringify(res.byCategory));
   for (const h of res.ledgerHits) {

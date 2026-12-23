@@ -4,7 +4,7 @@
   "policy": "已知残留逐项挂账并钉死文件 SHA-256；任何未在台账登记的新命中、已挂账条目新增未登记标记、登记文件 SHA-256 漂移、或已清零/已删除文件仍挂在台账里，CI 必红（exit 1）。台账挂账不等于清零。",
   "categories": {
     "web_hashed_comments": {
-      "description": "Web 带内容哈希的脚本由 server/webapp/tests/bump-version.mjs 生成。第七批网页脚本是 app-e32354c7.js。旧内核注释不在这些哈希文件里。",
+      "description": "Web 带内容哈希的脚本由 server/webapp/tests/bump-version.mjs 生成。第八批网页脚本是 app-573eade3.js。旧内核注释不在这些哈希文件里。",
       "entries": []
     },
     "windows_companion_pe": {

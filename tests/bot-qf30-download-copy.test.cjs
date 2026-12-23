@@ -16,13 +16,15 @@ function sliceAround(html, id) {
   return html.slice(at, at + 1800);
 }
 
-test('Windows and Android download copy is one package, not a coming-soon stand-in', () => {
+test('Windows and Android download copy does not claim live 2.4.4 auto-bind', () => {
   for (const id of ['windows', 'android']) {
     const card = sliceAround(download, id);
     assert.match(card, /2\.4\.4/);
+    assert.match(card, /现网 2\.4\.4 不会在登录后自动绑定本机/);
+    assert.match(card, /3\.0 目标/);
     assert.match(card, /一个安装包/);
-    assert.match(card, /登录后自动绑定本机/);
-    assert.match(card, /点一次连接/);
+    assert.match(card, /尚未发布/);
+    assert.equal(/正式版 2\.4\.4，一个安装包。登录后自动绑定/.test(card), false);
     assert.equal(card.includes('敬请期待'), false);
     assert.equal(card.includes('设备码'), false);
     assert.equal(card.includes('助手'), false);
@@ -30,6 +32,7 @@ test('Windows and Android download copy is one package, not a coming-soon stand-
     assert.equal(card.includes('3.0 安装包已经发布'), false);
   }
   assert.equal(download.includes('3.0 安装包尚未发布'), true);
+  assert.equal(download.includes('使用口径是一个安装包、登录后自动绑定本机'), false);
 });
 
 test('Apple download copy says coming soon and points at the web console', () => {
@@ -55,12 +58,18 @@ test('help center has the ten required questions and does not publish a real mai
     '旧版升级会丢掉账号或设备吗？',
   ];
   for (const title of titles) assert.equal(help.includes(title), true, title);
+  assert.equal(help.indexOf('id="qf30-help-ten"') < help.indexOf('</main>'), true);
   assert.match(help, /冷静期常量仍是 7 天/);
   assert.match(help, /目前还没有生效/);
   assert.match(help, /尚未通过真机验收/);
-  assert.match(help, /单击打开键盘/);
-  assert.match(help, /长按等于右键/);
-  assert.match(help, /单指滑动是滚动/);
+  assert.match(help, /点输入框会弹出键盘/);
+  assert.match(help, /长按等于鼠标右键/);
+  assert.match(help, /单指滑动用来滚页/);
+  assert.match(help, /生成、下载和撤销 API 密钥/);
+  assert.match(help, /专属说明书/);
+  assert.equal(help.includes('单击打开键盘'), false);
+  assert.equal(help.includes('配套组件，并按客户端'), false);
+  assert.equal(help.includes('免费试用不包含网页版'), false);
   assert.equal(help.includes('双指长按'), false);
   assert.equal(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(help), false);
 });
@@ -70,4 +79,8 @@ test('the web viewer no longer expires a hidden view at 90 seconds', () => {
   assert.equal(viewer.includes('function dropResume'), true);
   assert.equal(viewer.includes('不会改连其他设备'), true);
   assert.equal(viewer.includes('也不会自动重新连接'), true);
+  assert.equal(viewer.includes('HELD_RESUME_MAX_ATTEMPTS=5'), true);
+  assert.equal(viewer.includes('已停止自动接回'), true);
+  assert.equal(viewer.includes('它恢复在线并回到此页后会再接回这台'), false);
+  assert.equal(viewer.includes('这一页仍是只读'), true);
 });

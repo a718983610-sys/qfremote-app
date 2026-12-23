@@ -23,7 +23,8 @@ const FAIL_LIMIT = 5;
 const LOCK_MS = 3600000;
 const PROD_SETPASS_TIMEOUT_MS = 90000;
 // 依赖阶段硬超时：真实定时器，默认 150s，必须大于生产设密 90s。
-// 到点返回 DEP_TIMEOUT 并释放并发锁。不用时钟 TTL，伪造 now() 不能抢走还在跑的请求。
+// 到点时如果还没开始设密：回报“密码没有改”，并且不放锁，直到这次依赖真正结束。
+// 如果设密已经开始：不报“无法确认”，等设密的真实结果再回报。伪造 now() 不能抢走锁。
 const DEFAULT_DEP_TIMEOUT_MS = 150000;
 
 const PUBLIC_SESSION_ID_FIELDS = [
@@ -309,104 +310,134 @@ function createAccountSelfService(opts) {
       return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
     }
     const lockToken = crypto.randomBytes(8).toString('hex');
-    const lockEntry = { token: lockToken, acquiredAt: now };
+    const lockEntry = { token: lockToken, acquiredAt: now, setpassStarted: false };
     inFlightChange.set(username, lockEntry);
     let timeoutHandle = null;
     let abandoned = false;
-    const depTimeoutResult = () => ({
+    let callerDone = false;
+    let finishCaller = () => {};
+    const outcome = new Promise((resolve) => { finishCaller = resolve; });
+    const finish = (value) => {
+      if (callerDone) return;
+      callerDone = true;
+      finishCaller(value);
+    };
+    const timeoutResult = () => ({
       ok: false,
       code: 'DEP_TIMEOUT',
-      msg: '改密依赖超时，并发锁已释放。密码是否已经改成无法确认，请稍后再试，不要把这次当成修改成功。',
+      passwordChanged: false,
+      confirmed: true,
+      alarm: 'dep-timeout-before-setpass',
+      lockHeld: true,
+      msg: '改密依赖超时。密码没有被修改。这次校验结束前，不会接受同一账号的另一笔改密。',
     });
-    const giveUp = () => abandoned ? depTimeoutResult() : null;
-    try {
-      const work = (async () => {
+    const giveUp = () => abandoned === true;
+    const releaseLock = () => {
+      const cur = inFlightChange.get(username);
+      if (cur && cur.token === lockToken) inFlightChange.delete(username);
+    };
+    const work = (async () => {
+      let passwordChanged = false;
+      try {
         let okOld = false;
         try {
           okOld = await deps.verifyPassword(username, input.currentPassword);
         } catch (e) {
-          const stopped = giveUp();
-          if (stopped) return stopped;
+          if (giveUp()) return;
           const rateLimited = hit(lockKey, false, now);
           audit({ ev: 'account-change-password', username, ok: false, why: 'verify-error', ip, rateLimited });
-          return { ok: false, code: 'VERIFY_ERROR', msg: '密码校验服务暂时不可用，请稍后再试。' };
+          finish({ ok: false, code: 'VERIFY_ERROR', passwordChanged: false, msg: '密码校验服务暂时不可用，请稍后再试。' });
+          return;
         }
-        if (giveUp()) return depTimeoutResult();
+        if (giveUp()) return;
         if (!okOld) {
           hit(lockKey, false, now);
           audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
-          return { ok: false, code: 'VERIFY_FAILED', msg: '当前密码不正确，无法修改。' };
+          finish({ ok: false, code: 'VERIFY_FAILED', passwordChanged: false, msg: '当前密码不正确，无法修改。' });
+          return;
         }
         hit(lockKey, true, now);
         let saltHash;
         try { saltHash = await deps.hashPassword(input.newPassword); }
         catch (e) {
-          if (giveUp()) return depTimeoutResult();
-          return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' };
+          if (giveUp()) return;
+          finish({ ok: false, code: 'IO', passwordChanged: false, msg: '服务器暂时无法处理，请稍后再试。' });
+          return;
         }
-        if (giveUp()) return depTimeoutResult();
+        if (giveUp()) return;
+        lockEntry.setpassStarted = true;
         let setOut;
         try { setOut = await deps.setPasswordHash(username, saltHash.salt, saltHash.hash); }
         catch (e) { setOut = { ok: false }; }
-        if (giveUp()) return depTimeoutResult();
-        if (!setOut || !setOut.ok) {
+        passwordChanged = !!(setOut && setOut.ok);
+        const alarm = abandoned ? 'dep-timeout-during-setpass' : undefined;
+        if (abandoned) {
+          audit({ ev: 'account-change-password', username, ok: passwordChanged, why: 'dep-timeout-during-setpass', ip, passwordChanged });
+        }
+        if (!passwordChanged) {
           audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
-          return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
+          finish({
+            ok: false,
+            code: 'SETPASS_FAILED',
+            passwordChanged: false,
+            alarm,
+            msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。',
+          });
+          return;
         }
         let sessions = null;
         if (typeof deps.invalidateSessions === 'function') {
           try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
         }
-        if (giveUp()) return depTimeoutResult();
         const revokeEval = evaluateSessionsRevoked(sessions);
         const sessionsRevoked = revokeEval.confirmed;
         const publicSessions = redactSessionIds(sessions);
-        audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked, revokedCount: revokeEval.revokedCount, zeroOtherSessions: revokeEval.zeroOtherSessions, deduplicated: revokeEval.deduplicated === true });
-        if (!sessionsRevoked) {
-          return {
-            ok: true,
-            code: 'SESSIONS_UNCONFIRMED',
-            sessionsRevoked: false,
-            zeroOtherSessions: false,
-            revokedCount: revokeEval.revokedCount,
-            deduplicated: revokeEval.deduplicated === true,
-            msg: '密码已修改，但旧登录会话撤销尚未全部确认（含在线网页推送通道），请手动检查其他设备退出状态。',
-            sessions: publicSessions,
-          };
-        }
-        if (revokeEval.zeroOtherSessions) {
-          return {
-            ok: true,
-            sessionsRevoked: true,
-            zeroOtherSessions: true,
-            revokedCount: 0,
-            deduplicated: revokeEval.deduplicated === true,
-            msg: '密码已修改成功，当前无其他活跃会话需要退出。',
-            sessions: publicSessions,
-          };
-        }
-        return {
+        audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked, revokedCount: revokeEval.revokedCount, zeroOtherSessions: revokeEval.zeroOtherSessions, deduplicated: revokeEval.deduplicated === true, alarm });
+        const base = {
           ok: true,
-          sessionsRevoked: true,
-          zeroOtherSessions: false,
+          passwordChanged: true,
+          alarm,
+          sessionsRevoked,
+          zeroOtherSessions: revokeEval.zeroOtherSessions === true,
           revokedCount: revokeEval.revokedCount,
           deduplicated: revokeEval.deduplicated === true,
-          msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。',
           sessions: publicSessions,
         };
-      })();
-      const timeoutPromise = new Promise((resolve) => {
-        timeoutHandle = scheduleTimeout(() => {
-          abandoned = true;
-          resolve(depTimeoutResult());
-        }, depTimeoutMs);
-      });
-      return await Promise.race([work, timeoutPromise]);
-    } finally {
-      if (timeoutHandle != null) clearScheduled(timeoutHandle);
-      const cur = inFlightChange.get(username);
-      if (cur && cur.token === lockToken) inFlightChange.delete(username);
-    }
+        if (!sessionsRevoked) {
+          finish({
+            ...base,
+            code: 'SESSIONS_UNCONFIRMED',
+            zeroOtherSessions: false,
+            msg: '密码已修改，但旧登录会话撤销尚未全部确认（含在线网页推送通道），请手动检查其他设备退出状态。',
+          });
+          return;
+        }
+        if (revokeEval.zeroOtherSessions) {
+          finish({ ...base, revokedCount: 0, msg: '密码已修改成功，当前无其他活跃会话需要退出。' });
+          return;
+        }
+        finish({ ...base, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。' });
+      } catch (e) {
+        finish({
+          ok: false,
+          code: 'IO',
+          passwordChanged,
+          alarm: abandoned ? 'dep-timeout-during-setpass' : undefined,
+          msg: '服务器暂时无法处理，请稍后再试。',
+        });
+      } finally {
+        if (timeoutHandle != null) clearScheduled(timeoutHandle);
+        releaseLock();
+        if (!callerDone) finish(timeoutResult());
+      }
+    })();
+    timeoutHandle = scheduleTimeout(() => {
+      abandoned = true;
+      audit({ ev: 'account-change-password', username, ok: false, why: 'dep-timeout-lock-held', ip, setpassStarted: lockEntry.setpassStarted === true });
+      if (!lockEntry.setpassStarted) finish(timeoutResult());
+    }, depTimeoutMs);
+    void work;
+    return outcome;
   }
 
   // ---- 自助删号：申请（二次确认 + 冷静期）----

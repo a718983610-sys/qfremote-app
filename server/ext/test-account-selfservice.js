@@ -224,7 +224,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   );
   ok(afterThrow.ok === true && afterThrow.sessionsRevoked === true && afterThrow.revokedCount === 2, 'lock released after verifyPassword throw; next valid call succeeds');
 
-  // 7) 第一请求挂起时，伪造时钟不能解锁定时器。只有注入的定时器触发才返回 DEP_TIMEOUT 并放锁。
+  // 7) 超时发生在设密之前：立刻回报“密码没有改”，但不放锁，直到挂起的校验真正结束。
   let fakeClock = 1_000_000;
   let hungFire = null;
   let hungDelay = null;
@@ -236,12 +236,13 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   });
   let releaseHung;
   const hungVerify = new Promise((resolve) => { releaseHung = resolve; });
+  let hungSetCalls = 0;
   const pHung = svcTtl.changePassword(
     { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
     {
       verifyPassword: async () => { await hungVerify; return false; },
       hashPassword: deps.hashPassword,
-      setPasswordHash: async () => ({ ok: true }),
+      setPasswordHash: async () => { hungSetCalls += 1; return { ok: true }; },
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
@@ -269,7 +270,22 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   ok(!stillBlocked.ok && stillBlocked.code === 'CONCURRENT_CHANGE', 'hung first request still rejects the second after a fake clock jump');
   hungFire();
   const hungResult = await pHung;
-  ok(hungResult.ok === false && hungResult.code === 'DEP_TIMEOUT', 'firing the dep timer returns DEP_TIMEOUT and does not claim success');
+  ok(hungResult.ok === false && hungResult.code === 'DEP_TIMEOUT' && hungResult.passwordChanged === false && hungResult.confirmed === true, 'timeout before setpass reports the password was not changed');
+  ok(!String(hungResult.msg).includes('无法确认'), 'timeout before setpass does not say the result is unknown');
+  const duringHung = await svcTtl.changePassword(
+    { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
+    }
+  );
+  ok(!duringHung.ok && duringHung.code === 'CONCURRENT_CHANGE', 'lock stays held after the timeout until the hung verify ends');
+  ok(hungSetCalls === 0, 'a timed-out verify must not still set the password');
+  releaseHung();
+  await new Promise((r) => setImmediate(r));
+  ok(hungSetCalls === 0, 'late verify completion still does not set the password');
   const afterHung = await svcTtl.changePassword(
     { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
     {
@@ -279,8 +295,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
-  ok(afterHung.ok === true && afterHung.sessionsRevoked === true, 'lock is released after DEP_TIMEOUT so a later request can proceed');
-  releaseHung();
+  ok(afterHung.ok === true && afterHung.sessionsRevoked === true && afterHung.passwordChanged === true, 'lock is released only after the timed-out dependency finishes');
 
   // 8) 默认依赖超时必须大于生产设密 90s。短超时只有显式测试旗标才生效。
   ok(DEFAULT_DEP_TIMEOUT_MS === 150000 && DEFAULT_DEP_TIMEOUT_MS > PROD_SETPASS_TIMEOUT_MS, 'default dep timeout is 150s (> 90s setpass timeout)');
@@ -341,6 +356,50 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   releaseSlowSet();
   const raceR1 = await raceP1;
   ok(raceR1.ok === true && raceR1.sessionsRevoked === true && raceR1.deduplicated === false, 'numeric setpass summary is not marked deduplicated');
+
+  // 9b) 设密已经开始才超时：不能回报无法确认，也不能让第二请求交错。迟到的成功必须和实际设密一致。
+  let lateFire = null;
+  const svcLate = createAccountSelfService({
+    dataDir: dir,
+    now: () => 8_000_000,
+    scheduleTimeout: (fn) => { lateFire = fn; return 'late-timer'; },
+    clearScheduledTimeout: () => {},
+  });
+  let releaseLate;
+  const lateGate = new Promise((resolve) => { releaseLate = resolve; });
+  let lateCalls = 0;
+  let stored = 'oldpass11';
+  const lateP = svcLate.changePassword(
+    { username: 'lateuser', currentPassword: 'oldpass11', newPassword: 'latepass22', newPassword2: 'latepass22', ip: '10.1.0.1' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => { lateCalls += 1; await lateGate; stored = 'latepass22'; return { ok: true }; },
+      invalidateSessions: async () => ({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }),
+    }
+  );
+  await new Promise((r) => setImmediate(r));
+  lateFire();
+  let lateSettled = false;
+  lateP.then(() => { lateSettled = true; });
+  await new Promise((r) => setImmediate(r));
+  ok(lateSettled === false, 'timeout during setpass does not answer before the password write finishes');
+  const lateSecond = await svcLate.changePassword(
+    { username: 'lateuser', currentPassword: 'oldpass11', newPassword: 'otherpass22', newPassword2: 'otherpass22', ip: '10.1.0.1' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => { lateCalls += 1; stored = 'otherpass22'; return { ok: true }; },
+      invalidateSessions: async () => ({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }),
+    }
+  );
+  ok(lateSecond.ok === false && lateSecond.code === 'CONCURRENT_CHANGE', 'second request cannot interleave while the timed-out setpass is still running');
+  ok(lateCalls === 1 && stored === 'oldpass11', 'the second request has not written a password');
+  releaseLate();
+  const lateResult = await lateP;
+  ok(lateResult.ok === true && lateResult.passwordChanged === true && lateResult.alarm === 'dep-timeout-during-setpass', 'late setpass success is reported as a real change');
+  ok(lateResult.code !== 'DEP_TIMEOUT' && !String(lateResult.msg).includes('无法确认'), 'late setpass is not reported as unconfirmed');
+  ok(lateCalls === 1 && stored === 'latepass22', 'report matches the single password write');
 
   // 10) verifyPassword 连续抛错计入失败限流（5 次后触发 VERIFY_LOCKED，且不锁死并发锁）
   let rlClock = 9_000_000;

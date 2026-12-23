@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runMeshCentralGate, PINNED_LEDGER_PATHS, IPA_LEGACY_CHECKER } from './gate-meshcentral.mjs';
+import { runMeshCentralGate, runMeshCentralGateFromCli, PINNED_LEDGER_PATHS, IPA_LEGACY_CHECKER, TEST_PIN_OVERRIDE } from './gate-meshcentral.mjs';
 import { runPlaceholdersGate } from './gate-placeholders-links.mjs';
 import { runSecretsGate } from './gate-secrets-email.mjs';
 
@@ -221,6 +221,7 @@ try {
       targets: [{ group: 'src', dir: 'src' }],
       distributionProof: { ok: true, members: new Set() },
       skipLedgerPin: true,
+      testPinOverride: TEST_PIN_OVERRIDE,
     });
     check(
       'pos-gates: non-member test and docs files are not scanned',
@@ -244,6 +245,7 @@ try {
       targets: [{ group: 'src', dir: 'src' }, { group: 'apple', dir: 'AppleApp' }],
       distributionProof: { ok: true, members: new Set() },
       skipLedgerPin: true,
+      testPinOverride: TEST_PIN_OVERRIDE,
     });
     check(
       'pos-ipa: check_ipa_legacy_account.py exemption is registered when it does not ship',
@@ -356,6 +358,33 @@ try {
       'neg-14: kt, entitlements, and gradle fake domains are scanned',
       !ph.ok && hitExt.has('.kt') && hitExt.has('.entitlements') && hitExt.has('.gradle'),
       ph.hits.map((h) => h.rel).join(',')
+    );
+  }
+
+  // 14) Production callers cannot skip or replace the ledger pin
+  {
+    const r = makeMiniRepo('pin-production');
+    fs.writeFileSync(path.join(r, 'src/clean.js'), 'console.log(1);\n');
+    const lp = path.join(r, 'ledger.json');
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries: [] } } }));
+    const spoofed = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }],
+      distributionProof: { ok: true, members: new Set() },
+      skipLedgerPin: true,
+      pinnedPaths: ['src/clean.js'],
+    });
+    check(
+      'neg-15: skipLedgerPin and pinnedPaths are ignored without the test token',
+      !spoofed.ok && spoofed.pinSource === 'production-pinned' && spoofed.ledgerErrors.some((e) => e.reason.includes('ledger_identity_changed')),
+      spoofed.pinSource + ' ' + spoofed.ledgerErrors.map((e) => e.reason).join('; ')
+    );
+    const cli = runMeshCentralGateFromCli(['node', 'gate-meshcentral.mjs', '--skip-ledger-pin', '--pinned-paths=src/clean.js']);
+    check(
+      'neg-16: CLI pin flags are ignored and the production pin stays on',
+      cli.ignoredCliPinFlags === true && cli.pinSource === 'production-pinned',
+      JSON.stringify({ ignored: cli.ignoredCliPinFlags, pinSource: cli.pinSource, ok: cli.ok })
     );
   }
 

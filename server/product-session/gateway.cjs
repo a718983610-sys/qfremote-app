@@ -4,6 +4,7 @@
 // No signer, secret store, control channel, fallback or external-AI gateway.
 const { createHash } = require('node:crypto');
 const {newContinuity,isPage,isProof}=require('./view-continuity.cjs');
+const {evaluateKeepaliveHeaders}=require('./web-keepalive-policy.cjs');
 const { once } = require('node:events');
 const { createVerifiedAccountSource } = require('./authority-boundary.cjs');
 const SCHEMA = 'qfr.product-session.v1';
@@ -383,6 +384,8 @@ function createProductGateway(options, readSessionByHash) {
         if(req.url!==VIEW||ph?.length!==1||!isPage(ph[0])||(rh&&(rh.length!==1||!isProof(rh[0]))))fail('invalid');
         resume={page:ph[0],proof:rh?.[0]};
       }
+      const keepalive = evaluateKeepaliveHeaders(req.headersDistinct);
+      if (keepalive.apply && !keepalive.allow) fail('deny');
       if (signInCheck) {
         // Confirm an already-authenticated stable subject, without creating a
         // session, returning a user identifier, or asking for any device grant.
