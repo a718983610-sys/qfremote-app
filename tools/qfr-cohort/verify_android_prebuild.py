@@ -570,6 +570,23 @@ def run_prebuild_gate(
     return all_ok, "\n".join(out_lines) + "\n"
 
 
+def formal_placeholder_acceptance(values: dict) -> dict:
+    """Count how many of the six formal assembly values would be accepted.
+
+    Placeholder, empty, and low-entropy values must not be counted as provisioned.
+    """
+    accepted = []
+    rejected = []
+    for name in VAR_NAMES:
+        raw = "" if values is None else values.get(name, "")
+        ok, reason = VALIDATORS[name]("" if raw is None else str(raw))
+        if ok:
+            accepted.append(name)
+        else:
+            rejected.append({"name": name, "reason": reason})
+    return {"accepted": accepted, "rejected": rejected, "acceptedCount": len(accepted)}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".")

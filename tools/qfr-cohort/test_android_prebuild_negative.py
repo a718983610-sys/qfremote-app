@@ -294,6 +294,21 @@ def main() -> int:
             lie_blob,
         )
 
+    placeholders = {
+        "QFR_NATIVE_GATEWAY": "ci-compile-only",
+        "QFR_NATIVE_AUTHORITY": "placeholder",
+        "QFR_NATIVE_DEPLOYMENT": "changeme",
+        "QFR_NATIVE_WEB_ASSET_SHA256": "0" * 64,
+        "QFR_NATIVE_MARKER_SHA256": "ab" * 32,
+        "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI": "A" * 44,
+    }
+    verdict = vap.formal_placeholder_acceptance(placeholders)
+    check(
+        "neg-17: six formal assembly placeholders are accepted zero times",
+        verdict["acceptedCount"] == 0 and len(verdict["rejected"]) == 6 and len(vap.VAR_NAMES) == 6,
+        str(verdict),
+    )
+
     print(f"test_android_prebuild_negative PASS {passed}/{passed}")
     return 0
 

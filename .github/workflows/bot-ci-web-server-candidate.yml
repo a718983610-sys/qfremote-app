@@ -39,7 +39,7 @@ jobs:
           node tools/check-release-version.js
           node tools/check-design-tokens.mjs
           node server/ext/test-account-selfservice.js
-          node --test windows/test/product-desktop-reconnect.test.cjs tests/bot-qf30-user-journey.test.cjs tests/bot-qf30-download-copy.test.cjs server/product-session/view-continuity.test.cjs server/product-session/web-keepalive-policy.test.cjs
+          node --test windows/test/product-desktop-reconnect.test.cjs tests/bot-qf30-user-journey.test.cjs tests/bot-qf30-download-copy.test.cjs tests/bot-qf30-same-commit.test.cjs tests/bot-qf30-touch5.test.cjs tests/bot-qf30-api-key-desk.test.cjs tests/bot-qf30-site-honesty.test.cjs tests/bot-qf30-mc-surface.test.mjs server/product-session/view-continuity.test.cjs server/product-session/web-keepalive-policy.test.cjs
 
       - name: Build Web candidate package & Website static bundle
         run: |
