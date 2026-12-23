@@ -45,6 +45,7 @@ class TokenStore {
     constructor(filePath) {
         this.filePath = filePath || null;
         this.records = new Map(); // plaintextHash -> record
+        this._diskRecords = [];
         this._persistFailed = false;
         if (this.filePath) this._load();
     }
@@ -64,6 +65,7 @@ class TokenStore {
             return;
         }
         const list = doc && Array.isArray(doc.records) ? doc.records : [];
+        this._diskRecords = list.map((r) => ({ ...r }));
         for (const r of list) {
             if (r && typeof r.id === 'string' && typeof r.role === 'string'
                 && typeof r.plaintextHash === 'string' && HASH_RE.test(r.plaintextHash)) {
@@ -86,6 +88,7 @@ class TokenStore {
             fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n', { mode: 0o600 });
             fs.renameSync(tmp, this.filePath);
             try { fs.chmodSync(this.filePath, 0o600); } catch (e) { /* best effort */ }
+            this._diskRecords = doc.records.map((r) => ({ ...r }));
             this._persistFailed = false;
             return true;
         } catch (e) {
@@ -95,12 +98,70 @@ class TokenStore {
         }
     }
 
-    // Write the store and read it back. Migration is not done until the
-    // file on disk contains this id and bound node. No fsync, no file,
-    // or a read-back that does not match is a failure.
-    _persistConfirmed(id, nodeId) {
+    // Write the store and read it back. A migration is not done until the
+    // file on disk matches every expected id. No file, no fsync, or a
+    // read-back that does not match is a failure. On that failure the
+    // previous file bytes are written back.
+    _snapshotFile() {
+        if (!this.filePath) return { error: true };
+        try {
+            return { prevBytes: fs.readFileSync(this.filePath), hadFile: true, error: false };
+        } catch (e) {
+            if (e && e.code === 'ENOENT') return { prevBytes: null, hadFile: false, error: false };
+            return { error: true };
+        }
+    }
+
+    _readConfirmedFile() {
+        return fs.readFileSync(this.filePath, 'utf8');
+    }
+
+    _restorePrevious(prevBytes, hadFile) {
+        const tmp = this.filePath + '.restore-' + process.pid;
+        try {
+            if (!hadFile) {
+                try { fs.unlinkSync(this.filePath); } catch (e) { /* nothing to remove */ }
+                return;
+            }
+            const fd = fs.openSync(tmp, 'w', 0o600);
+            try {
+                fs.writeFileSync(fd, prevBytes);
+                fs.fsyncSync(fd);
+            } finally {
+                fs.closeSync(fd);
+            }
+            fs.renameSync(tmp, this.filePath);
+            try { fs.chmodSync(this.filePath, 0o600); } catch (e) { /* best effort */ }
+        } catch (e) {
+            try { fs.unlinkSync(tmp); } catch (e2) { /* ignore */ }
+            console.error('[tokens] cannot restore token file ' + this.filePath + ': ' + e.message);
+        }
+    }
+
+    _bodyRecords() {
+        const live = [...this.records.values()];
+        const disk = Array.isArray(this._diskRecords) ? this._diskRecords : [];
+        if (disk.length !== live.length) return live;
+        const byHash = new Map(live.map((r) => [r.plaintextHash, r]));
+        const merged = [];
+        for (const raw of disk) {
+            if (!raw || typeof raw.plaintextHash !== 'string' || !byHash.has(raw.plaintextHash)) return live;
+            const src = byHash.get(raw.plaintextHash);
+            const next = { ...raw };
+            if (typeof src.boundNodeId === 'string' && src.boundNodeId.length > 0) next.boundNodeId = src.boundNodeId;
+            else delete next.boundNodeId;
+            if (Number.isFinite(src.expiresAt)) next.expiresAt = src.expiresAt;
+            else delete next.expiresAt;
+            merged.push(next);
+            byHash.delete(raw.plaintextHash);
+        }
+        if (byHash.size !== 0) return live;
+        return merged;
+    }
+
+    _writeConfirmed(expectRows, prevBytes, hadFile) {
         if (!this.filePath) return false;
-        const doc = { version: 1, records: [...this.records.values()] };
+        const doc = { version: 1, records: this._bodyRecords() };
         const body = JSON.stringify(doc, null, 2) + '\n';
         let fd = null;
         const tmp = this.filePath + '.tmp-' + process.pid;
@@ -117,23 +178,126 @@ class TokenStore {
                 const dirfd = fs.openSync(path.dirname(this.filePath), 'r');
                 try { fs.fsyncSync(dirfd); } finally { fs.closeSync(dirfd); }
             } catch (e) { /* directory fsync is best effort */ }
-            const raw = fs.readFileSync(this.filePath, 'utf8');
+            const raw = this._readConfirmedFile();
             const parsed = JSON.parse(raw);
             const list = parsed && Array.isArray(parsed.records) ? parsed.records : [];
-            const row = list.find((r) => r && r.id === id);
-            if (!row || row.boundNodeId !== nodeId) {
-                this._persistFailed = true;
-                return false;
+            for (const expect of expectRows) {
+                const row = list.find((r) => r && r.id === expect.id);
+                if (!row || row.boundNodeId !== expect.boundNodeId) {
+                    this._restorePrevious(prevBytes, hadFile);
+                    this._persistFailed = true;
+                    return false;
+                }
+                if (Object.prototype.hasOwnProperty.call(expect, 'expiresAt') && row.expiresAt !== expect.expiresAt) {
+                    this._restorePrevious(prevBytes, hadFile);
+                    this._persistFailed = true;
+                    return false;
+                }
             }
+            this._diskRecords = list.map((r) => ({ ...r }));
             this._persistFailed = false;
             return true;
         } catch (e) {
             if (fd != null) { try { fs.closeSync(fd); } catch (e2) { /* ignore */ } }
             try { fs.unlinkSync(tmp); } catch (e2) { /* ignore */ }
+            this._restorePrevious(prevBytes, hadFile);
             console.error('[tokens] cannot confirm token file ' + this.filePath + ': ' + e.message);
             this._persistFailed = true;
             return false;
         }
+    }
+
+    _persistConfirmed(id, nodeId) {
+        if (!this.filePath) return false;
+        const snap = this._snapshotFile();
+        if (snap.error) return false;
+        return this._writeConfirmed([{ id, boundNodeId: nodeId }], snap.prevBytes, snap.hadFile);
+    }
+
+    count() {
+        return this.records.size;
+    }
+
+    diskCount() {
+        return Array.isArray(this._diskRecords) ? this._diskRecords.length : 0;
+    }
+
+    // Safe listing. No plaintext and no plaintextHash.
+    inventory() {
+        const out = [];
+        for (const r of this.records.values()) {
+            const bound = typeof r.boundNodeId === 'string' && r.boundNodeId.length > 0;
+            out.push({
+                id: r.id,
+                role: r.role,
+                bound,
+                expiresAt: Number.isFinite(r.expiresAt) ? r.expiresAt : null,
+                boundNodeId: bound ? r.boundNodeId : null,
+            });
+        }
+        return out;
+    }
+
+    // Bind exactly three assistant rows, with expiry, or change nothing.
+    // A failed read-back restores the previous file bytes and the caller
+    // rolls memory back via the false return (this method rolls it back).
+    bindAssistants(specs) {
+        if (!Array.isArray(specs) || specs.length !== 3) return { ok: false, code: 'not-three' };
+        const ids = specs.map((s) => s && s.id);
+        if (ids.some((id) => typeof id !== 'string' || !ID_RE.test(id)) || new Set(ids).size !== 3) {
+            return { ok: false, code: 'duplicate-id' };
+        }
+        const groups = [];
+        for (const spec of specs) {
+            if (!spec || typeof spec.nodeId !== 'string' || spec.nodeId.length === 0 || !Number.isFinite(spec.expiresAt)) {
+                return { ok: false, code: 'bad-bind' };
+            }
+            const group = [];
+            for (const r of this.records.values()) {
+                if (r.id === spec.id) group.push(r);
+            }
+            if (group.length === 0) return { ok: false, code: 'NOT_FOUND' };
+            if (group.some((r) => r.role === 'view')) return { ok: false, code: 'view-untouched' };
+            if (group.some((r) => r.role !== 'assistant')) return { ok: false, code: 'role-forbidden' };
+            if (group.some((r) => typeof r.boundNodeId === 'string' && r.boundNodeId.length > 0 && r.boundNodeId !== spec.nodeId)) {
+                const other = group.find((r) => typeof r.boundNodeId === 'string' && r.boundNodeId.length > 0 && r.boundNodeId !== spec.nodeId);
+                return { ok: false, code: 'already-bound-elsewhere', boundNodeId: other.boundNodeId };
+            }
+            groups.push(group.map((rec) => ({
+                rec,
+                boundNodeId: rec.boundNodeId,
+                hadBound: Object.prototype.hasOwnProperty.call(rec, 'boundNodeId'),
+                expiresAt: rec.expiresAt,
+                hadExpiry: Object.prototype.hasOwnProperty.call(rec, 'expiresAt'),
+            })));
+        }
+        if (!this.filePath) return { ok: false, code: 'persist-failed' };
+        const snap = this._snapshotFile();
+        if (snap.error) return { ok: false, code: 'persist-failed' };
+        for (let i = 0; i < specs.length; i++) {
+            for (const item of groups[i]) {
+                item.rec.boundNodeId = specs[i].nodeId;
+                item.rec.expiresAt = specs[i].expiresAt;
+            }
+        }
+        const expectRows = specs.map((s) => ({ id: s.id, boundNodeId: s.nodeId, expiresAt: s.expiresAt }));
+        if (!this._writeConfirmed(expectRows, snap.prevBytes, snap.hadFile)) {
+            for (const group of groups) {
+                for (const item of group) {
+                    if (item.hadBound) item.rec.boundNodeId = item.boundNodeId;
+                    else delete item.rec.boundNodeId;
+                    if (item.hadExpiry) item.rec.expiresAt = item.expiresAt;
+                    else delete item.rec.expiresAt;
+                }
+            }
+            return { ok: false, code: 'persist-failed' };
+        }
+        return {
+            ok: true,
+            ids: specs.map((s) => s.id),
+            expiresAt: specs[0].expiresAt,
+            nodeId: specs[0].nodeId,
+        };
     }
     // Create a new token. Returns { record, plaintext }. The plaintext is
     // returned exactly once to the caller; only its hash is stored.

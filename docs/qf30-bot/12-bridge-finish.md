@@ -1,6 +1,6 @@
 # 桥收口与东京部署清单（父线执行）
 
-分支 `bot/qf-bridge-deepcheck-20261223`。接 `6251c2b` 继续，没有新开基线。没有合并 main，没有签名，没有上架，没有改 `server/friends/friends.html`。正式八项验收仍是 0/8。没有真机截图。Windows B2 仍是 `PENDING_PARENT_B2`，不记成绿。
+分支 `bot/qf-bridge-deepcheck-20261223`。接 `5a42041` 继续，没有新开基线。三处硬伤和五段计时保持下面的原样。这一轮只把部署清单改成父线能照单执行的步骤。没有合并 main，没有签名，没有上架，没有改 `server/friends/friends.html`。正式八项验收仍是 0/8。没有真机截图。Windows B2 仍是 `PENDING_PARENT_B2`，不记成绿。
 
 父线验完下面的负向结果和本清单后部署。部署不是本分支已经做完的事。没有部署，没有发布。
 
@@ -50,62 +50,6 @@
 7. 画面冻结超过 30 秒只记审计，`closesSession` 为 false。截图源是 `SCREENSHOT_NOT_DIRECT`。
 8. 八项陌生人验收的截图仍未拍。拍完之前保持 0/8。
 
-## 本批要部署的文件
-
-在上一节桥和扩展文件之外，加上：
-
-- `server/ext/orders-core.js`
-- `server/ext/license-pages.js`
-- `server/ext/page.js`
-- `server/ext/home-page.js`
-- `server/loginshim/server.js`（只改了两句购买文案。父线若这次不发登录垫片，就不要重启它，文案留到下次。）
-- `windows/license.js`（客户端文案。不随东京服务重启生效。未签名，不上架。）
-- `website/official/index.html`
-- `website/official/pricing/index.html`
-- `android-app/lib/ui/product_native_page.dart`（要进安卓包才生效。这次 CI 只说明编译，不是上架包。）
-
-不要部署：`server/friends/friends.html`、Windows 安装包、Android 正式包、任何密钥或邮箱。
-
-## 备份
-
-1. 记下待部署 SHA、`systemctl show qfremote-ext.service qfremote-register.service -p FragmentPath,ActiveState,MainPID`。桥进程的 cwd 和 pid 由父线在东京找出来再记。漂移表没有桥的单元名，不要新猜一个。
-2. 复制这些文件到服务器上的 `.bak-<旧SHA>`，权限不要放宽，不进 git：
-   - 桥令牌库（父线找到的那个文件，不是仓库里的夹具）
-   - `/opt/qfremote-ext/data/self-api-keys.json`（没有就记“不存在”）
-   - `/opt/qfremote-ext/data/account-selfservice.json`
-   - `/opt/qfremote-license/state.json`（永久套餐闸门上线前的账本）
-3. 复制即将覆盖的线上 js 和两份官网 html 到同目录 `.bak-<旧SHA>`。
-
-## 重启
-
-1. 覆盖后对每个改过的 js 跑 `node --check`。
-2. `sudo systemctl restart qfremote-ext.service`
-3. 这次改了 `server/register/server.js` 才重启 `qfremote-register.service`。本批硬伤没有改注册逻辑。若线上注册文件与仓库一致，不要为了本批重启它。
-4. 桥：只重启父线已经对上 cwd 的那一个进程和它的看门狗。没对上之前不要新起一份。
-5. 登录垫片只有在本批确实覆盖了 `server/loginshim/server.js` 时才重启那个现有单元。不要为了文案去动好友服务。
-6. 不要重启好友服务。不要改 `server/friends/friends.html`。官网 html 覆盖后，父线确认站点根指向这份文件再 `nginx -s reload`。没有覆盖官网就不要 reload。
-
-## 部署后验
-
-1. `systemctl is-active qfremote-ext.service` 是 active。若重启了注册或垫片，那几个也是 active，且没有启动即退出。
-2. 未登录调用三条 API，期望 401，响应里没有秘密。
-3. 负例四条，用测试账号，不要用真实用户的设备码：别的账号的设备、未绑定设备、封禁后的设备、设备哈希和令牌对不上。四条都不得返回 `secret`。一条对得上的才返回一次秘密。说明书里有账号和设备哈希，没有秘密，没有设备码明文。撤销后再下载说明书期望 404。
-4. `QFEXT_ACCOUNT_DELETE_EXECUTE` 不是 `1`。不要为了验证去打开它。
-5. 测试账号新下永久单，期望失败，码是 `plan-retired` 或 `PLAN_RETIRED`。该账号已有的按天密钥生命周期不得变成 `revoked`，事由不得是 `upgrade-permanent`。
-6. 购买页和官网价格页看不到“终生免费更新”这种在售永久句。第四格是已下架。应用内那张旧购买卡本批可以仍显示永久，记下来，不要说成已经改掉。
-7. 桥按上面真机项 1 到 4。内置可用时通道记录写内置。
-8. 帮助页没有邮箱。反馈进程没有被本批启动。
-
-## 回滚
-
-1. 用 `.bak-<旧SHA>` 覆盖回去。桥、扩展、垫片、官网各回各的。没重启过的服务不要重启。
-2. 重启刚才重启过的同样几个单元和桥进程。
-3. 不要删除 `account-selfservice.json`，不要改已经写出的 `executeAfter`。回滚后确认 `QFEXT_ACCOUNT_DELETE_EXECUTE` 仍不是 `1`。
-4. `self-api-keys.json` 只含哈希。回滚代码后可以留着，也可以改名为 `.held`。不要把它拷进仓库。令牌库用备份覆盖回去。不要在回滚时打印令牌明文。
-5. `/opt/qfremote-license/state.json` 若本批部署后没有新的永久发钥，就不必用账本备份覆盖。若父线误发过，先停扩展服务，再把账本备份覆盖回去，然后启动。不要手改账本。
-6. 回滚后重复部署后验的 1、2、5。未迁移令牌应回到父线备份时记下的旧行为。
-
-
 ## 五项桥
 
 | 项 | 结果 |
@@ -116,15 +60,23 @@
 | 剪贴板 GET | 无 `text`。有 `bodyIncluded: false`、`compat: text-field-removed`、`clipboard.bytes`、`clipboard.sha256`、`clipboard.version`、`clipboard.origin`、`clipboard.present`。 |
 | 真机前检查 | 见下文。父线按条做。本文件不代替真机。 |
 
-## 已发令牌迁移
+## 生产三把 assistant 迁移
 
-`migrateIssuedToken(store, { id, nodeId })` 在 `server/assistbridge/src/bridge-grant.js`。
+生产令牌库现有 171 条，全部没有 `boundNodeId`，也没有到期。新代码对未绑定的 assistant 一律 403 `token-unbound`。先重启桥、后迁移，会把现网桥锁死。顺序是：先备份，再迁，迁成功才重启桥。
 
-1. 先备份令牌库文件。不要把明文令牌打进日志、工单或本仓库。
-2. nodeId 必须匹配 `^node//[A-Za-z0-9@$]{8,}$`。连字符不合格。必须是这台设备自己的 id，并且在白名单里。
-3. 只迁移 assistant 或 view。`bindNode` 不轮换秘密。已经绑到别的设备会回 `already-bound-elsewhere`，不要强行改。
-4. 找不到 id 是 `NOT_FOUND`。迁完再用原秘密开会话：对的设备放行，别的设备 403。没迁移的旧 assistant 令牌继续 403 `token-unbound`。
-5. 夹具侧：MG-09 在开会话前对自己生成的令牌做了同一次迁移。这不表示生产令牌已经迁过。
+只迁 3 把 assistant。绑定当前这台电脑的 nodeId，并设置到期。到期不得超过 7 天。示例 `--ttl-ms 604800000`（正好 7 天）。不要写成永不过期。到期后开会话是 401 `token-expired`。到期之前父线用同一条命令再迁一次。密钥不轮换。
+
+view 令牌不动。三条 id 里只要有一把 view，脚本回 `view-untouched`，整批不写盘。不要改 view，不要删 view。view 不能拿来开 assistant 会话（`role-forbidden`），这不是把它们迁掉。
+
+其余 assistant 保持未绑定。重启之后它们开会话是 403 `token-unbound`。这是这一批的预期，不是故障。
+
+`migrateIssuedToken` 仍是夹具和 MG-09 的单把绑定，不写到期。生产这 171 条不要走它。生产只用仓库里的 `server/assistbridge/src/migrate-three.js`，对着现网令牌文件跑。这个脚本不是桥进程的 15 个文件之一，不要把它拷进 `$BRIDGE_SRC`。
+
+命令不接收秘密。不要把令牌明文放进参数、环境变量、日志或本仓库。`--list` 只打印 `id`、`role`、`bound`、`expiresAt`、`boundNodeId`。没有明文，没有 `plaintextHash`。不要把 `--list` 的输出提交进 git。不要 `cat` 令牌文件。
+
+`--expect-count` 必须等于脚本载入的条数，也必须等于文件里 `records` 的条数。生产预期是 171。对不上就停，脚本不写盘。
+
+迁移失败（含写盘后读回不对）会把内存改动撤回，并把令牌文件恢复成写入前的字节。父线仍要用下面的 `.bak-<旧SHA>` 再覆盖一次令牌文件，确认条数仍是 171，然后不要重启桥。
 
 ## 剪贴板调用方
 
@@ -134,11 +86,11 @@
 
 ## 白名单、nodeId、东京转发、画面冻结：真机前检查
 
-每条都要留下命令输出或审计行。没有输出就停。不要用截图占位。
+每条都要留下命令输出或审计行。没有输出就停。不要用截图占位。不要把令牌明文贴进记录。
 
-1. 白名单。读桥配置里的允许节点。目标 `nodeId` 必须整段相等，而且通过上一节的格式。不在名单里时，即使令牌已绑定，开会话也应 403 `node-not-whitelisted`。
+1. 白名单。读桥配置里的允许节点。目标 `nodeId` 必须整段相等，而且通过 `^node//[A-Za-z0-9@$]{8,}$`。不在名单里时，即使令牌已绑定，开会话也应 403 `node-not-whitelisted`。nodeId 从现网白名单和这台设备自己读，不要从 `config.js` 里的默认值手抄。
 2. nodeId。从设备自身读出，不手打一个看起来像的值。和令牌上的 `boundNodeId` 逐字比对。不一致时期望 403 `token-device-mismatch`。
-3. 未迁移负例。拿一把没有 `boundNodeId` 的旧 assistant 令牌开会话，期望 HTTP 403，码 `token-unbound`，会话为空。然后按迁移节绑到这台，再开会话。
+3. 未迁移负例。拿一把没有 `boundNodeId` 的旧 assistant 令牌开会话，期望 HTTP 403，码 `token-unbound`，会话为空。三把已迁的，用父线自己保存的秘密开会话，对的设备放行。秘密不要出现在命令行。
 4. 东京转发。从东京桥的健康口看到会话，确认画面走桥的后端入口，浏览器 QFR 只标辅助。内置通道能用时不要切桥。内置不能用时，父线批一次，只做这一步，做完切回内置，并在记录里写通道名。桥前面若还有一层只为转发存在的反代，能少一跳就少一跳。本分支没有量到这一跳，不要写成已经缩短。
 5. 自动确认。轻量 ACK 不占每日 agent 次数。主动断开、掐断、撤权不得自动重连。网络断开只建议接回同一台。
 6. 画面冻结。同一画面超过 30 秒，审计出现冻结，且 `closesSession` 为 false，会话仍在，`maxSessionMs` 未变。随后真实画面变化应不再把这一帧当冻结。截图源必须是 `SCREENSHOT_NOT_DIRECT`，不能记成直接帧。
@@ -151,94 +103,227 @@
 ## 一并改了什么，以及没改成的
 
 - 可控恢复：见上面“硬伤三处”。同一设备、未过期、未撤权的宿主同意才可控。不认 `inputReady`。请求头不能授权。恢复不补发旧输入。
-- API：三条路由仍挂在扩展服务，要登录。发钥还必须过 `proveApiDevice`。说明书按账号加设备哈希，不含秘密和设备码。盘上只存哈希。现网未部署前不要对东京调用。
-- 注销：新申请 `COOLING_MS_DEFAULT` 为 15 天。登录钩子仍是 `deletionGate`，只加标记，不改放行。清理仍是 `executeDue`，只有 `QFEXT_ACCOUNT_DELETE_EXECUTE=1` 才跑。已写入的 `executeAfter` 不改。帮助页写明现网尚未生效。本批不打开执行器。
-- 注册：10 秒内超过 8 次，或 10 分钟内超过 40 次，才 429。当日第 6 次失败仍封到次日。没有人工放行。
-- 文案：新购永久普通套餐已下架，见上面“本批还改了什么”。不要说成已经部署，也不要说成应用内旧购买卡已经改掉。
+- API：三条路由仍挂在扩展服务，要登录。发钥还必须过 `proveApiDevice`。说明书按账号和设备哈希，不含秘密和设备码。盘上只存哈希。现网未部署前不要对东京调用。
+- 注销：新申请 `COOLING_MS_DEFAULT` 为 15 天。登录钩子仍是 `deletionGate`，只加标记，不改放行。清理仍是 `executeDue`，只有 `QFEXT_ACCOUNT_DELETE_EXECUTE=1` 才跑。已写入的 `executeAfter` 不改。帮助页写明现网尚未生效。本批不打开执行器。不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
+- 注册：分支里的 `server/register/server.js` 有 10 秒 8 次、10 分钟 40 次的限速。这一轮不部署注册，不重启 `qfremote-register.service`。现网注册维持原样，直到另一次被点名的部署。
+- 登录垫片：分支里的购买文案有改。这一轮不部署 `server/loginshim/server.js`，不重启登录垫片。
+- 文案：新购永久普通套餐已下架，见上面“本批还改了什么”。不要说成已经部署，也不要说成应用内旧购买卡已经改掉。官网只改现网页面上的永久套餐那一格，见下面，不要整页覆盖。
 - 超限：`admitSession` 只在超过上限时去掉最旧的另一条，不去掉当前这条。安卓产品页现在会在打开和关闭当前这一台时调用它，上限常量是 1。不能写成已经会在真机上踢掉另一台手机。
 - 反馈：独立清单是 `12-feedback-deploy.md`。表单没有部署。
 - Windows 登录自动绑机：没做。`windows/main.js` 仍是上报设备码再 enroll。没有一条不报设备码、不进人审就上线的路径。下载页继续写现网 2.4.4 不会自动绑定。
-- Android 普通入口：没有父线写入的六个编译期值就不装配，仍进不可用页。本批不造 `QFR_NATIVE_GATEWAY` 等六值。
+- Android 普通入口：没有父线写入的六个编译期值就不装配，仍进不可用页。本批不造 `QFR_NATIVE_GATEWAY` 等六值，也不要在扩展服务上设置那六个 `QFR_NATIVE_*`。未配置的 native 入口保持 503。
 - 17 图位：`08-shot-slots.md` 再数仍是 17，全是待实拍。父线拍，本分支不放图。
 
-## 要部署的文件
+## 照单部署
 
-桥：
+找不到正在跑的那一个 `bridge.js` 就停。不要新起第二份。漂移表没有桥的单元名，不要发明一个 systemd 单元。
 
-- `server/assistbridge/src/bridge.js`
-- `server/assistbridge/src/bridge-grant.js`
-- `server/assistbridge/src/kvm.js`
-- `server/assistbridge/src/session-channels.js`
-- `server/assistbridge/src/tokens.js`
-- `server/assistbridge/src/notify.js`
-- `server/assistbridge/src/direct-lane.js`
-- `server/assistbridge/src/stream-bridge.js`（文件帧依赖它，确认线上副本在）
+分支上的 `server/register/server.js` 和 `server/loginshim/server.js` 有改动。这一轮不覆盖它们，不重启注册，不重启登录垫片，不重启好友服务。不改 `server/friends/friends.html`。不部署 Windows 安装包、Android 上架包、任何密钥或邮箱。
 
-扩展服务（API、15 天、文案）：
+### 0. 找出桥进程
 
-- `server/ext/server.js`
-- `server/ext/account-selfservice-core.js`
-- `server/ext/account-selfservice-page.js`
-- `server/ext/license-core.js`
-- `server/ext/home-page.js`
-- `server/product-session/api-key-desk.cjs`
-- `server/product-session/web-keepalive-policy.cjs`
-- `server/product-session/host-control-consent.cjs`
-- `server/product-session/gateway.cjs`
+在东京执行。零个或不止一个就停。只记下 pid 和脚本路径。命令行里若还有别的参数，不要贴进工单。
 
-注册：
+```
+python3 - << 'PY'
+import pathlib
+hits = []
+for p in pathlib.Path('/proc').iterdir():
+    if not p.name.isdigit():
+        continue
+    try:
+        parts = [x.decode('utf-8', 'replace') for x in (p/'cmdline').read_bytes().split(b'\0') if x]
+    except Exception:
+        continue
+    scripts = [x for x in parts if x.endswith('/bridge.js') or x.endswith('bridge.js')]
+    if scripts and any(x.endswith('node') or x.endswith('/node') or x == 'node' for x in parts):
+        hits.append((p.name, scripts[0]))
+print('bridge_count', len(hits))
+for pid, script in hits:
+    print('pid', pid)
+    print('script', script)
+PY
+```
 
-- `server/register/server.js`
+`bridge_count` 必须是 1。`$BRIDGE_SRC` 是那个 `script` 的目录。后面的桥文件都拷进这个目录。目标写成 `$BRIDGE_SRC/<文件名>`。
 
-对外页面（若这次一起发官网）：
+从 `/proc/<pid>/environ` 里只取出 `BRIDGE_CONFIG` 的值（NUL 分隔，别的变量不要打印）。没有这个变量时，配置文件是 `/opt/qfremote-bridge/bridge-config.json`。令牌文件用配置里的 `tokensPath`。读不到就停，不要猜第二份令牌库。
 
-- `website/official/help/index.html`
-- `server/nginx/policy/privacy.html`
-- `server/webapp/index.html`
+### 1. 备份
 
-不要部署：`server/friends/friends.html`、Windows 安装包、Android 正式包、任何密钥文件。
+记下即将被换掉的线上 SHA，记成 `旧SHA`。再记：
 
-桥的线上目录不在漂移表里。父线先在东京找出正在跑 `server/assistbridge` 的进程和它的工作目录，再覆盖上面的桥文件。不要猜一条新路径另起一份。
+```
+systemctl show qfremote-ext.service -p FragmentPath,ActiveState,MainPID,EnvironmentFiles
+```
 
-扩展服务线上目录是 `/opt/qfremote-ext/`，单元是 `qfremote-ext.service`，工作目录 `/opt/qfremote-ext`，启动 `/usr/bin/node /opt/qfremote-ext/server.js`。
+不要为了记录去重启。桥的 pid、`$BRIDGE_SRC`、令牌文件路径一并记下。
 
-注册线上目录是 `/opt/qfremote-register/`，单元是 `qfremote-register.service`。
+下面每个备份都用 `cp -a --preserve=mode`，文件名以 `.bak-旧SHA` 结尾，留在服务器上，不进 git，权限不要放宽：
 
-## 备份
+- 令牌文件。备份后用节点只打条数，不要打印记录：
 
-1. 记录当前线上版本：`git rev-parse HEAD` 的部署笔记，加上 `systemctl show qfremote-ext.service qfremote-register.service -p FragmentPath,ActiveState,MainPID`。桥进程的 cwd 和 pid 一并记下。
-2. 复制令牌库、`/opt/qfremote-ext/data/account-selfservice.json`、若已存在的 `self-api-keys.json`、`/opt/qfremote-license/` 里这次会碰到的账本。备份留在服务器，权限不要放宽。不要把备份提交进 git。
-3. 复制即将覆盖的线上文件到同一目录的 `.bak-<旧SHA>`。
+```
+node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const rs=d.records||[]; console.log("count", rs.length, "bound", rs.filter(r=>r&&r.boundNodeId).length, "expiring", rs.filter(r=>r&&r.expiresAt).length);' "$TOKEN_FILE"
+```
 
-## 重启
+  `count` 不是 171 就停，不要写令牌文件，不要重启桥。预期 `bound 0`、`expiring 0`。不是这个数也停，先核对是不是那一份文件。
 
-上面“硬伤三处”的重启节优先。和那里冲突时不要执行下面第 3 步。本批没有改注册逻辑，不要为了硬伤重启 `qfremote-register.service`。
+- `/opt/qfremote-ext/data/self-api-keys.json`。没有就在笔记里写“不存在”，不要新建空文件。
+- `/opt/qfremote-ext/data/account-selfservice.json`
+- `/opt/qfremote-license/state.json`
+- 下面每一张表里即将覆盖的线上文件。线上还没有的新文件不用备份。
 
-1. 覆盖文件后，先 `node --check` 覆盖过的每个 js。
-2. `sudo systemctl restart qfremote-ext.service`
-3. 只有这次覆盖了 `server/register/server.js` 才 `sudo systemctl restart qfremote-register.service`。
-4. 桥：只重启第“要部署的文件”里父线已经确认的那一个进程，以及它的 watchdog。没有确认进程之前不要新起一份。
-5. 不要重启好友服务。不要 `nginx -s reload`，除非这次也发了官网 html 或 `privacy.html`，且父线确认站点根指向这份文件。
+### 2. 桥：全套 15 个 js
 
-## 部署后验
+从本仓库这一次的检出拷贝。拷完之后这 15 个文件名必须都在 `$BRIDGE_SRC` 里。漏一个就不算完成。`ack-budget.js` 不在这 15 个里，不要为了清单去删它，也不要把它算进这 15 个。`migrate-three.js` 也不在这 15 个里。
 
-1. `systemctl is-active qfremote-ext.service qfremote-register.service` 都是 active。日志里没有启动即退出。
-2. 未登录调用三条 API 路径，期望 401，响应里没有秘密。
-3. 用专用测试账号按上面硬伤节的四条负例发钥。四条都不得返回秘密。对得上的那一条秘密只出现一次。说明书含该账号和设备哈希、不含秘密和设备码。撤销后再下载说明书期望 404。不要用真实用户的密钥。
-4. 看 `QFEXT_ACCOUNT_DELETE_EXECUTE`。不是 `1` 时，删号扫掠不得删除账号。不要为了验证去打开它，除非备份已做好且只用测试账号。
-5. 新的注销申请文案是 15 天。抽一条旧 pending，`executeAfter` 与备份一致。
-6. 同一测试机 16 次慢速注册请求不被 429；9 次挤在 10 秒内被 429。不要对生产 IP 打满 41 次。
-7. 桥按上一节 1 到 9 做。内置可用时通道记录写内置。
-8. 帮助页没有邮箱，注销段写着尚未生效，不会因为打开页面就开始 15 天。
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/assistbridge/src/bridge.js | `$BRIDGE_SRC/bridge.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/connect-session.js | `$BRIDGE_SRC/connect-session.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/config.js | `$BRIDGE_SRC/config.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/tokens.js | `$BRIDGE_SRC/tokens.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/audit.js | `$BRIDGE_SRC/audit.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/notify.js | `$BRIDGE_SRC/notify.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/replay.js | `$BRIDGE_SRC/replay.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/kvm.js | `$BRIDGE_SRC/kvm.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/frame-assembler.js | `$BRIDGE_SRC/frame-assembler.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/mc-session.js | `$BRIDGE_SRC/mc-session.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/session-channels.js | `$BRIDGE_SRC/session-channels.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/bridge-grant.js | `$BRIDGE_SRC/bridge-grant.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/stream-bridge.js | `$BRIDGE_SRC/stream-bridge.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/direct-lane.js | `$BRIDGE_SRC/direct-lane.js` | 新增 |
+| server/assistbridge/src/ws-client.js | `$BRIDGE_SRC/ws-client.js` | 覆盖。线上没有这个文件名才改为新增 |
 
-## 回滚
+新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。
 
-1. 把 `.bak-<旧SHA>` 覆盖回去。桥、扩展、注册各回各的。
-2. 重启刚才重启过的同样几个单元和桥进程。
-3. 不要删除 `account-selfservice.json`。已经写出的 `executeAfter` 保持。回滚代码后，新申请会重新按旧常量 7 天计算，旧记录不动。
-4. `self-api-keys.json` 只含哈希。回滚代码后可以留着，也可以改名为 `.held`。不要把它拷进仓库。
-5. 确认 `QFEXT_ACCOUNT_DELETE_EXECUTE` 在回滚后仍不是 `1`，除非父线本来就批准了删除。
-6. 回滚后重复“部署后验”的 1、2、5。桥用未迁移令牌应回到父线记录的旧行为。以当时备份的行为为准，不要靠记忆。
+然后对这 15 个都跑 `node --check`。有一个失败就停，按回滚把这 15 个盖回去，不要重启。
+
+### 3. 扩展服务
+
+单元是 `qfremote-ext.service`。工作目录 `/opt/qfremote-ext`。启动是 `/usr/bin/node /opt/qfremote-ext/server.js`。
+
+`server.js` 顶部硬加载，缺了会启动即崩。这四份必须在：
+
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/ext/server.js | `/opt/qfremote-ext/server.js` | 覆盖 |
+| server/ext/product-session-path.js | `/opt/qfremote-ext/product-session-path.js` | 新增 |
+| server/ext/points-core.js | `/opt/qfremote-ext/points-core.js` | 缺则新增，已有不覆盖 |
+| server/ext/points-welfare-settlement.js | `/opt/qfremote-ext/points-welfare-settlement.js` | 缺则新增，已有不覆盖 |
+
+`points-welfare-settlement.js` 再硬加载 `./points-core`。这两份自 `6251c2b` 起仓库没有改过。线上已经有的，不要用仓库这份盖掉。线上没有的，才新增。`page.js` 这一轮改过，要覆盖。
+
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/ext/page.js | `/opt/qfremote-ext/page.js` | 覆盖 |
+| server/ext/license-core.js | `/opt/qfremote-ext/license-core.js` | 覆盖 |
+| server/ext/license-pages.js | `/opt/qfremote-ext/license-pages.js` | 覆盖 |
+| server/ext/orders-core.js | `/opt/qfremote-ext/orders-core.js` | 覆盖 |
+| server/ext/home-page.js | `/opt/qfremote-ext/home-page.js` | 覆盖 |
+| server/ext/account-selfservice-core.js | `/opt/qfremote-ext/account-selfservice-core.js` | 覆盖 |
+| server/ext/account-selfservice-page.js | `/opt/qfremote-ext/account-selfservice-page.js` | 覆盖 |
+
+`require('../product-session/...')` 从 `/opt/qfremote-ext/server.js` 会走到不存在的 `/opt/product-session`。现网模块在 `/opt/qfremote-ext/product-session/`。`product-session-path.js` 先找同目录下的 `product-session`，仓库布局才落到上一层。部署后解析结果必须落在 `/opt/qfremote-ext/product-session/`，落到 `/opt/product-session` 就是失败。
+
+下面这组成套拷贝。漏一个，`gateway.cjs` 起不来（扩展会把它留空）。不要只拷 `api-key-desk.cjs`。不要拷任何 `*.test.cjs`。不要为了能加载去设置六个 `QFR_NATIVE_*`，也不要部署 native 那一条链。未配置保持 503。
+
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/product-session/api-key-desk.cjs | `/opt/qfremote-ext/product-session/api-key-desk.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/gateway.cjs | `/opt/qfremote-ext/product-session/gateway.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/web-keepalive-policy.cjs | `/opt/qfremote-ext/product-session/web-keepalive-policy.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/host-control-consent.cjs | `/opt/qfremote-ext/product-session/host-control-consent.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/view-continuity.cjs | `/opt/qfremote-ext/product-session/view-continuity.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/authority-boundary.cjs | `/opt/qfremote-ext/product-session/authority-boundary.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/local-authority-wire.cjs | `/opt/qfremote-ext/product-session/local-authority-wire.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/signed-authority-ports.cjs | `/opt/qfremote-ext/product-session/signed-authority-ports.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/license-snapshot.cjs | `/opt/qfremote-ext/product-session/license-snapshot.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/session-admission.cjs | `/opt/qfremote-ext/product-session/session-admission.cjs` | 覆盖。目录或文件不存在则新增 |
+
+`gateway.cjs` 直接要 `view-continuity.cjs`、`web-keepalive-policy.cjs`、`authority-boundary.cjs`。保活策略再要 `host-control-consent.cjs`，同意再要 `local-authority-wire.cjs`，线格式再要 `signed-authority-ports.cjs`，端口再要 `license-snapshot.cjs`。`authority-boundary.cjs` 也要 `license-snapshot.cjs`。`api-key-desk.cjs` 没有本地 require，但和这一套一起放。`session-admission.cjs` 不是网关启动时加载的，这一轮改过，仍然放进同一目录。
+
+对上面每一个覆盖或新增的 js 和 cjs 跑 `node --check`。失败就停，不要重启。
+
+### 4. 官网只改永久套餐那一句
+
+不要整页覆盖 `website/official/index.html`。不要整页覆盖 `website/official/pricing/index.html`，也不要覆盖 `website/official/help/index.html`。分支上的 index 和 pricing 比现网旧，整页覆盖会把现网打回旧版。
+
+只看现网正在对外的那一页。第四格如果已经是「已下架」而且没有新购链接，就不要改。如果还是购买按钮，或者还写着「终生免费更新」，只改这一格：标题改成已下架，去掉新购链接，句子用「已持有的旧永久密钥仍然有效。¥18 不是新的永久档。不能新购。」1 天 ¥2、7 天 ¥6、30 天 ¥9.9 不动。找不到这一格就停，不要重写整页。
+
+改一句不要 `nginx -s reload`。不要覆盖 help、privacy 或 `server/webapp`。`server/webapp/app-5018ec7b.js` 仍写着永久套餐，不要碰。会员对比那三份（网页 `index.html`、Windows `about.html`、安卓 `me_page.dart`）这一轮也不要改。
+
+### 5. 先迁三把，再重启
+
+这一步仍用仓库检出里的脚本，对着第 0 步找到的令牌文件。不要在桥已经换成新代码并重启之后才迁。
+
+```
+node server/assistbridge/src/migrate-three.js --list --file "$TOKEN_FILE"
+```
+
+`count` 必须是 171。从输出里自己挑 3 个 `role` 为 `assistant` 且 `bound` 为 false 的 id。不要挑 view。不要把这份输出提交进 git。
+
+nodeId 用第 0 步从现网白名单和这台设备读到的那一个，整段相等。不要从仓库 `config.js` 的默认值抄。
+
+```
+node server/assistbridge/src/migrate-three.js \
+  --file "$TOKEN_FILE" \
+  --node "$NODE_ID" \
+  --ttl-ms 604800000 \
+  --expect-count 171 \
+  --id "$ID1" --id "$ID2" --id "$ID3"
+```
+
+成功时标准输出只有一行 JSON：`ok`、`code` 为 `migrated`、`ids`、`expiresAt`、`nodeId`。没有明文。退出码不是 0 就是失败。
+
+失败时：用 `.bak-旧SHA` 把令牌文件覆盖回去，再跑一次第 1 步的条数命令，确认仍是 171、bound 0。不要重启桥。已经拷上的 js 也用备份盖回去。扩展服务也不要重启。
+
+成功时再确认读回，仍然不要打印记录正文：
+
+```
+node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const rs=d.records||[]; const ids=new Set(process.argv.slice(2)); const hit=rs.filter(r=>ids.has(r.id)); console.log("count", rs.length, "hit", hit.length, "hitBound", hit.filter(r=>r.boundNodeId).length, "hitExpiry", hit.filter(r=>Number.isFinite(r.expiresAt)).length, "otherBound", rs.filter(r=>!ids.has(r.id)&&r.boundNodeId).length);' "$TOKEN_FILE" "$ID1" "$ID2" "$ID3"
+```
+
+必须是 `count 171`、`hit 3`、`hitBound 3`、`hitExpiry 3`、`otherBound 0`。不是就按失败处理，不要重启。
+
+### 6. 重启
+
+只在第 5 步读回成功之后做。
+
+1. `sudo systemctl restart qfremote-ext.service`
+2. 只重启第 0 步那个 pid 的桥进程，以及父线已经确认会拉起它的那个看门狗。启动方式必须和这个进程原来的启动方式一样，工作目录和脚本路径不变。不知道原来怎么拉起的，就停，不要新起一份。
+3. 不要重启 `qfremote-register.service`，不要重启登录垫片，不要重启好友服务。
+4. 不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
+5. 没有改现网那一句永久文案，就不要 `nginx -s reload`。
+
+### 7. 部署后验
+
+1. `systemctl is-active qfremote-ext.service` 是 active，日志里没有启动即退出。注册、登录垫片、好友的 pid 与重启前相同。
+2. 在服务器上确认九个模块都从扩展目录解析，而不是 `/opt/product-session`：
+
+```
+node -e 'const {resolveProductSessionFile,usesExtProductSession}=require("/opt/qfremote-ext/product-session-path"); const from="/opt/qfremote-ext/server.js"; const names=["api-key-desk.cjs","gateway.cjs","web-keepalive-policy.cjs","host-control-consent.cjs","view-continuity.cjs","authority-boundary.cjs","local-authority-wire.cjs","signed-authority-ports.cjs","license-snapshot.cjs"]; for (const n of names) { const p=resolveProductSessionFile(n, from); if (!usesExtProductSession(p, from) || p.startsWith("/opt/product-session")) { console.log("FAIL", n, p); process.exit(1);} console.log("ok", n);} '
+```
+
+3. 未登录调用三条 API，期望 401，响应里没有秘密。
+4. 用测试账号做四条负例，不要用真实用户的设备码：别人的设备、未绑定、已封禁、设备哈希和令牌对不上。四条都不得返回 `secret`。一条对得上的才返回一次秘密。说明书里有账号和设备哈希，没有秘密，没有设备码明文。撤销后再下载说明书期望 404。`self-api-keys.json` 里搜不到秘密和设备码明文。
+5. 三把迁过的令牌能在这台 nodeId 上开会话。换一台是 403 `token-device-mismatch`。任意另一把未绑定的 assistant 是 403 `token-unbound`。秘密从父线原有的、权限 600 的文件里读进进程，不要放进命令行。用完若做了临时副本，`shred -u` 掉。
+6. `GET /session/:id/clipboard` 的 JSON 有 `bodyIncluded: false`，没有 `text` 字段，响应里没有剪贴板正文。
+7. 不给 ACK 的 open 在 `ackTimeoutMs`（默认 75000）内返回 503 `notify-ack-required`，会话被清掉，不得一直挂着。补一次轻量 ACK 不占用 agent 次数，之后的 open 不再被 ACK 堵住。
+8. `QFEXT_ACCOUNT_DELETE_EXECUTE` 不是 `1`。不要为了验证去打开它。
+9. 测试账号新下永久单失败，码是 `plan-retired` 或 `PLAN_RETIRED`。该账号已有的按天密钥不得变成 `revoked`，事由不得是 `upgrade-permanent`。
+10. 现网价格页若改过那一格，第四格是已下架，没有新购链接。应用内旧购买卡可以仍显示永久，不要说成已经改掉。
+
+### 8. 回滚
+
+1. 用 `.bak-旧SHA` 把桥的 15 个文件、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。官网若只改了一句，把那一句改回备份里的原句。没改过官网就不要动页面。
+2. 只重启这一轮真正重启过的单元和桥进程。没重启过的不要碰。不要重启注册，不要重启登录垫片，不要重启好友服务。
+3. 不要删除 `account-selfservice.json`，不要改已经写出的 `executeAfter`。回滚后确认仍不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
+4. 令牌文件用备份覆盖。不要在回滚时打印令牌明文，不要 `cat` 令牌文件。盖完后只打条数，应回到 171。
+5. `/opt/qfremote-license/state.json` 若这一轮没有新的永久发钥，就不要用账本备份覆盖。若误发过，先停扩展服务，再把账本备份盖回去，然后启动。不要手改账本。
+6. `self-api-keys.json` 只含哈希。回滚代码后可以留着，也可以改名为 `.held`。不要把它拷进仓库。
+7. 回滚后再看扩展服务是 active，未登录 API 仍是 401，删除执行器仍不是 `1`。
 
 ## Windows
 

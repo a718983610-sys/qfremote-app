@@ -84,4 +84,42 @@ function migrateIssuedToken(store, { id, nodeId } = {}) {
     };
 }
 
-module.exports = { decideOpenGrant, manualText, issueDeviceToken, downloadManual, migrateIssuedToken };
+function migrateCurrentComputer(store, { nodeId, ids, ttlMs, now = Date.now(), expectCount } = {}) {
+    if (!store || typeof store.findById !== 'function' || typeof store.bindAssistants !== 'function') {
+        return { ok: false, code: 'store-unsupported' };
+    }
+    if (!isValidNodeId(nodeId)) return { ok: false, code: 'bad-nodeId' };
+    if (!Array.isArray(ids) || ids.length !== 3) return { ok: false, code: 'not-three' };
+    if (ids.some((id) => typeof id !== 'string') || new Set(ids).size !== 3) {
+        return { ok: false, code: 'duplicate-id' };
+    }
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0 || ttlMs > 7 * 24 * 60 * 60 * 1000) {
+        return { ok: false, code: 'bad-ttl' };
+    }
+    if (Number.isFinite(expectCount)) {
+        const loaded = typeof store.count === 'function' ? store.count() : NaN;
+        const disk = typeof store.diskCount === 'function' ? store.diskCount() : loaded;
+        if (loaded !== expectCount || disk !== expectCount) return { ok: false, code: 'count-mismatch' };
+    }
+    for (const id of ids) {
+        const rec = store.findById(id);
+        if (!rec) return { ok: false, code: 'NOT_FOUND' };
+        if (rec.role === 'view') return { ok: false, code: 'view-untouched' };
+        if (rec.role !== 'assistant') return { ok: false, code: 'role-forbidden' };
+        if (typeof rec.boundNodeId === 'string' && rec.boundNodeId.length > 0 && rec.boundNodeId !== nodeId) {
+            return { ok: false, code: 'already-bound-elsewhere', boundNodeId: rec.boundNodeId };
+        }
+    }
+    const expiresAt = now + ttlMs;
+    const bound = store.bindAssistants(ids.map((id) => ({ id, nodeId, expiresAt })));
+    if (!bound.ok) return bound;
+    return {
+        ok: true,
+        code: 'migrated',
+        ids: bound.ids,
+        expiresAt: bound.expiresAt,
+        nodeId: bound.nodeId,
+    };
+}
+
+module.exports = { decideOpenGrant, manualText, issueDeviceToken, downloadManual, migrateIssuedToken, migrateCurrentComputer };

@@ -30,6 +30,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { loadProductSession } = require('./product-session-path');
 const pointsCore = require('./points-core');
 const { settleWelfare, settleProWelfare } = require('./points-welfare-settlement');
 const { adminPageHtml } = require('./page');
@@ -127,7 +128,7 @@ catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core');
 const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
 let apiKeyDesk = null;
 try {
-  apiKeyDesk = require('../product-session/api-key-desk.cjs').createApiKeyDesk({
+  apiKeyDesk = loadProductSession('api-key-desk.cjs', __filename).createApiKeyDesk({
     dataDir: DATA_DIR,
     lookupDevice: (account, deviceId, token) => lic.proveApiDevice(account, deviceId, token, Date.now()),
   });
@@ -2312,14 +2313,14 @@ function notifyOwnerOrderResult(order, out, actor, decision, now) {
 function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeLoginAssembly) {
   let product = null, nativeProduct = null;
   try {
-    const { createProductGateway } = require('../product-session/gateway.cjs');
+    const { createProductGateway } = loadProductSession('gateway.cjs', __filename);
     product = createProductGateway(productConfig, hash => Object.hasOwn(sessions, hash) ? sessions[hash] : null);
   } catch (_) { /* the reserved namespace remains unavailable */ }
   // A separate composition input, never created from browser auth, config
   // requests, environment, or the existing product gateway.
   if (nativeConfig !== undefined) {
     try {
-      const { createProductNativeGateway } = require('../product-session/native-gateway.cjs');
+      const { createProductNativeGateway } = loadProductSession('native-gateway.cjs', __filename);
       nativeProduct = createProductNativeGateway(nativeConfig);
     } catch (_) { /* native namespace stays unavailable */ }
   }
@@ -2328,7 +2329,7 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
   // The default launcher passes no ports and remains view-only.
   if (typeof touchReceiptPorts?.permits === 'function' &&
       typeof touchReceiptPorts?.isTrusted === 'function') {
-    const { createReceiptMatcher } = require('../product-session/touch5-receipt.cjs');
+    const { createReceiptMatcher } = loadProductSession('touch5-receipt.cjs', __filename);
     const { randomUUID } = require('node:crypto');
     const { performance } = require('node:perf_hooks');
     const now = () => Math.floor(performance.timeOrigin + performance.now());
@@ -2344,8 +2345,8 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
   }
   if (touchReceiptPorts?.sessionAuthority && touchReceiptPorts?.hostInput &&
       typeof touchReceiptPorts.hostOwnerFor === 'function') {
-    const { createTouchSessionBroker } = require('../product-session/touch5-session.cjs');
-    const { requireHostControl } = require('../product-session/host-control-consent.cjs');
+    const { createTouchSessionBroker } = loadProductSession('touch5-session.cjs', __filename);
+    const { requireHostControl } = loadProductSession('host-control-consent.cjs', __filename);
     const ports = new WeakMap();
     const gate = requireHostControl(touchReceiptPorts.sessionAuthority, touchReceiptPorts.hostOwnerFor, handle => {
       ports.get(handle)?.close();
@@ -2385,9 +2386,9 @@ try {
     }
     if (!leaCore) throw new Error('LEA binding ledger unavailable');
     const { loadNativeProdConfig, createNativeProdAssembly } =
-      require('../product-session/native-prod-assembly.cjs');
+      loadProductSession('native-prod-assembly.cjs', __filename);
     const { loadNativeAuthorityConfig, createNativeAuthorityAssembly } =
-      require('../product-session/native-authority-assembly.cjs');
+      loadProductSession('native-authority-assembly.cjs', __filename);
     const { config, signingKey } = loadNativeProdConfig(
       process.env.QFR_NATIVE_CONFIG_FILE,
       process.env.QFR_NATIVE_SIGNING_KEY_FILE);
