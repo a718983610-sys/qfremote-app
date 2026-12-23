@@ -40,7 +40,7 @@ test('isolated signed startup can listen while an ordinary signed-out browser re
   for(const name of ['signed-web-approved-site','signed-web-startup','signed-web-standalone',
     'web-public-intake','standalone','signed-authority-ports','license-snapshot','gateway',
     'native-gateway','local-authority-wire','native-wire','native-replay-guard','authority-boundary','touch5-receipt',
-    'touch5-session','view-continuity','feedback','host-control-consent','readonly-worker','pilot-possession']){
+    'touch5-session','view-continuity','web-keepalive-policy','feedback','host-control-consent','readonly-worker','pilot-possession']){
     fs.copyFileSync(path.join(__dirname,name+'.cjs'),path.join(files,name+'.cjs'));
   }
   const revision='1'.repeat(40);

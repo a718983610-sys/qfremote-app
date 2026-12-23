@@ -29,4 +29,5 @@ server/product-session/touch5-host.cjs
 server/product-session/touch5-receipt.cjs
 server/product-session/touch5-session.cjs
 server/product-session/view-continuity.cjs
+server/product-session/web-keepalive-policy.cjs
 server/product-session/web-public-intake.cjs
