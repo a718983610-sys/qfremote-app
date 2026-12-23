@@ -325,7 +325,7 @@ MeshCentral 自带的 agent 不会发 `qfHostReceipt`。桥只听两处：桌面
 
 确认不了那个目录就停。模块的 `tryInstall` 若 `hooked` 为 false，就还没有接到桌面帧，不要当成已经会发回执。`injectInput` 只有在操作系统接受了这次输入时才能返回 `{executed:true}`。没有注入函数、注入抛错、或只返回 `SENT_ACCEPTED` / `{ok:true}` 时，模块发出的是 `rejected`，不是 `executed`。被控端还没加载这份文件之前，东京的 `/ai/op` 和 `/fast/input` 不得记成已执行。
 
-桥这一轮只为这件事多覆盖 `bridge.js` 和 `kvm.js`。发出 `qfHostOp` 只是向宿主提问，提问本身不是回执。普通快照不等 200 毫秒。快速通道仍只 Pro，没消息则 `timeout`。
+桥这一轮只为这件事多覆盖 `bridge.js` 和 `kvm.js`。发出 `qfHostOp` 只是向宿主提问，提问本身不是回执。普通快照不等 200 毫秒。快速通道仍只 Pro，没消息则 `timeout`。只换这两份的命令、宿主安装命令和普通与 Pro 的分验在 [docs/qf30-bot/15-receipt-delta.md](15-receipt-delta.md)。不要按上面整张表重拷，也不要为了这一轮重启 `qfremote-ext.service`。
 
 #### Pro 票
 

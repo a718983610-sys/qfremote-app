@@ -1,6 +1,6 @@
 # 反馈表单独立部署清单
 
-本清单只给父线。本分支没有部署表单，没有填写真实邮箱、密钥或口令，没有把官网表单打开。正式八项仍是 0/8。L1、L2 截图父线拍，这里不放图。不要写成已经部署或已发布。
+本清单只给父线。本分支没有把表单接到公网，没有填写真实邮箱、密钥或口令，没有把官网表单打开。正式八项仍是 0/8。L1、L2 截图父线拍，这里不放图。不要写成已经上线，也不要写成已经开放。
 
 ## 现在的代码
 
@@ -50,3 +50,46 @@
 - 只停独立反馈进程。恢复 `<回执目录>.bak-<旧SHA>` 和凭证备份。
 - 官网帮助页保持关闭文案。不需要回滚好友页，也不要重启好友服务。
 - 回滚后重复“验”的第一项和一笔失败提交。失败提交仍不得显示已送达。
+
+## 照单执行
+
+默认命令不读凭证。先在检出里确认它仍是关闭的，再单独启动带凭证的回环进程。凭证文件由父线在服务器上现写，绝对路径，模式 0600，JSON 只有 `apiKey`、`origin`、`recipient`、`relayUrl` 四个字符串。内容不进 git，不进工单。`origin` 必须是 `https:` 源。下面用 `$FEEDBACK_CREDENTIAL` 代表那个路径。
+
+```
+set -euo pipefail
+node --check server/product-session/standalone.cjs
+node --check server/product-session/feedback-standalone-launch.cjs
+node --check server/product-session/feedback.cjs
+```
+
+先跑默认入口，确认反馈仍是 503 `FEEDBACK_NOT_CONFIGURED`。它只听 `127.0.0.1`，端口默认 8449，可用 `QFPRODUCT_PORT` 改端口，不能改地址。
+
+```
+QFPRODUCT_PORT=8449 node server/product-session/standalone.cjs
+```
+
+另开一条命令：
+
+```
+curl -sS -D- -o /tmp/qfr-feedback-body -X POST http://127.0.0.1:8449/api/qfr-feedback/v1
+```
+
+响应必须是 503，正文 `code` 是 `FEEDBACK_NOT_CONFIGURED`，不能是 `DELIVERED`。然后只停这个 pid。不重启 `qfremote-ext.service`。不重启 `qfremote-register.service`。不重启登录垫片。不重启好友。不改 `server/friends/friends.html`。
+
+凭证写好并且 `stat` 的权限不含 group/other 之后，才用受信启动器。这条命令不传入 `confirmInbox`，所以不会返回 200 `DELIVERED`。
+
+```
+node server/product-session/feedback-standalone-launch.cjs --credential "$FEEDBACK_CREDENTIAL" --host 127.0.0.1 --port 8449
+```
+
+标准输出应含 `QFPRODUCT_FEEDBACK_LISTEN 127.0.0.1:8449 delivered=false`。`--host` 不是 `127.0.0.1` 或 `::1` 时进程拒绝启动。相对路径的凭证拒绝启动，错误是 `FEEDBACK_CREDENTIAL_REFUSED`，日志里没有路径和密钥。
+
+负测按这个顺序，页面和响应都不得是 `DELIVERED`：
+
+1. 不带 `origin`、`host`、`x-forwarded-proto` 的 POST 是 403 `ACCESS_DENIED`。
+2. 中继不是 202，或中继超时，是 503 `NOT_DELIVERED` 或 409 `STILL_PROCESSING`。都不是送达。
+3. 同一 `id` 换正文再提交，是 409 `INVALID_RECEIPT`。
+4. 即便父线后来在自己的受信进程里传入 `confirmInbox`，也只有 `proof.id` 相同且 `proof.inbox === true` 才是 200 `DELIVERED`。`inbox: true` 对不上、查询超时、或查询抛错，仍是 202 `RECEIVED`，不是送达。默认这条命令没有 `confirmInbox`。
+
+官网帮助页 `#contact` 继续写着「官网反馈表单尚未开放」。不要改这句，不要 `nginx -s reload`。不要把这个回环进程指到公网。正式仍是 0/8。
+
