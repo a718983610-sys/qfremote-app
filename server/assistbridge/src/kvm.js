@@ -686,7 +686,7 @@ class KvmSession {
         this.unicodeLE = unicodeLE;
         this.onTile = onTile;   // (tile) => void; tile = {x, y, jpeg, hash, seq, t}
         this.onEvent = onEvent; // (event) => void; event = {t, ev, ...}
-        this.onAgentText = onAgentText; // (text) => void; cmd 17 only, not a transport accept
+        this.onAgentText = onAgentText; // (text) => void; cmd 17 or a console frame, never a transport accept
         // GAP-A: epoch provider for delayed-move capture (see above).
         this._getInputEpoch = typeof getInputEpoch === 'function' ? getInputEpoch : null;
         this.rttIntervalMs = rttIntervalMs;
@@ -1102,6 +1102,37 @@ class KvmSession {
         };
     }
 
+    // Ask the host module to execute and answer. The send itself is not a
+    // receipt. Stock MeshAgent does not answer until qf-host-receipt.js is
+    // loaded on that computer and its injector returns executed:true.
+    requestHostOp(op) {
+        if (!op || !op.opId || !this.relay) return false;
+        const text = JSON.stringify({
+            type: 'qfHostOp',
+            opId: String(op.opId),
+            kind: op.kind || '',
+            x: Number.isFinite(Number(op.x)) ? Number(op.x) : 0,
+            y: Number.isFinite(Number(op.y)) ? Number(op.y) : 0,
+            code: op.code == null ? null : op.code,
+        });
+        const body = Buffer.from(text, 'utf8');
+        const frame = Buffer.alloc(4 + body.length);
+        frame.writeUInt16BE(17, 0);
+        frame.writeUInt16BE(frame.length, 2);
+        body.copy(frame, 4);
+        try {
+            if (typeof this.relay.sendText === 'function') {
+                const sent = this.relay.sendText(text);
+                if (sent && typeof sent.catch === 'function') sent.catch(() => {});
+            }
+            if (typeof this.relay.sendBinary === 'function') {
+                const sent = this.relay.sendBinary(frame);
+                if (sent && typeof sent.catch === 'function') sent.catch(() => {});
+            }
+        } catch (e) { return false; }
+        return true;
+    }
+
     _onRelay(data, isBinary) {
         // MG-09 接线：本尝试已取消／失败／超时后到达的任何中继消息
         // （含迟到配对信号）一律丢弃，不得建立旧会话。成功连接期间
@@ -1117,6 +1148,19 @@ class KvmSession {
             try {
                 const m = JSON.parse(s);
                 if (!m || typeof m !== 'object') return;
+                if (m.qfHostReceipt === true) {
+                    if (typeof this.onAgentText === 'function') {
+                        try { this.onAgentText(s); } catch (e) { /* receipt parser must not break the kvm loop */ }
+                    }
+                    return;
+                }
+                if (m.type === 'console' && typeof m.msg === 'string') {
+                    this._log('console', { msg: String(m.msg).slice(0, 160) });
+                    if (m.msg.trim().startsWith('{') && typeof this.onAgentText === 'function') {
+                        try { this.onAgentText(m.msg); } catch (e) { /* receipt parser must not break the kvm loop */ }
+                    }
+                    return;
+                }
                 // ctrlChannel 类型容忍（BF-T03 静态核查结论）：
                 //  - 发送方用数值型 102938（与 MeshCentral 自身 agent-redir-ws-0.1.1.js
                 //    L91/L95 一致）；MeshCentral 服务端（meshrelay.js / meshdesktopmultiplex.js
@@ -1138,7 +1182,6 @@ class KvmSession {
                         }
                     }
                     else if (m.type === 'ping') { this.relay.sendText('{"ctrlChannel":"102938","type":"pong"}'); }
-                    else if (m.type === 'console') { this._log('console', { msg: String(m.msg).slice(0, 160) }); }
                 } else if (cc != null && m.type === 'rtt') {
                     // 非 102938 的 rtt：不匹配、不擅自放行，只记诊断（BF-T03 证据）。
                     this._log('rtt-type-mismatch', { ctrlChannel: String(cc).slice(0, 32), time: m.time });

@@ -2322,7 +2322,9 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
     try {
       const { createProductNativeGateway } = loadProductSession('native-gateway.cjs', __filename);
       nativeProduct = createProductNativeGateway(nativeConfig);
-    } catch (_) { /* native namespace stays unavailable */ }
+    } catch (e) {
+      log({ ev: 'native-gateway-unavailable', err: String(e && e.message || e) });
+    }
   }
   const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly));
   // Optional in-process receipt composition only; no HTTP route or input sender.

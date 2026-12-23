@@ -3067,6 +3067,12 @@ class Bridge {
             this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
             return { ok: false, status: 'rejected', reason: 'send-failed', transport: null };
         }
+        if (typeof kvm.requestHostOp === 'function') {
+            try {
+                const asked = kvm.requestHostOp(op);
+                if (asked && typeof asked.then === 'function') asked.catch(() => {});
+            } catch (e) { /* asking the host is not a receipt */ }
+        }
         if (!op || op.tier !== 'fast') {
             const waiter = this._hostReceipts.get(opId);
             if (waiter && waiter.noted !== true) this._finishHostReceipt(opId, null);

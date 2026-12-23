@@ -113,7 +113,7 @@ view 令牌不动。三条 id 里只要有一把 view，脚本回 `view-untouche
 - 超限：`admitSession` 只在超过上限时去掉最旧的另一条，不去掉当前这条。安卓产品页现在会在打开和关闭当前这一台时调用它，上限常量是 1。不能写成已经会在真机上踢掉另一台手机。
 - 反馈：独立清单是 `12-feedback-deploy.md`。表单没有部署。
 - Windows 登录自动绑机：没做。`windows/main.js` 仍是上报设备码再 enroll。没有一条不报设备码、不进人审就上线的路径。下载页继续写现网 2.4.4 不会自动绑定。
-- Android 普通入口：没有父线写入的六个编译期值就不装配，仍进不可用页。本批不造 `QFR_NATIVE_GATEWAY` 等六值，也不要在扩展服务上设置那六个 `QFR_NATIVE_*`。未配置的 native 入口保持 503。
+- Android 普通入口：没有父线写入的六个编译期值就不装配，仍进不可用页。本批不造 `QFR_NATIVE_GATEWAY`、`QFR_NATIVE_AUTHORITY`、`QFR_NATIVE_DEPLOYMENT`、`QFR_NATIVE_WEB_ASSET_SHA256`、`QFR_NATIVE_MARKER_SHA256`、`QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI`。这六个不是服务端文件路径。未配置时 native 入口保持 503。`QFR_NATIVE_CONFIG_FILE`、`QFR_NATIVE_SIGNING_KEY_FILE`、`QFR_NATIVE_AUTHORITY_CONFIG_FILE` 是另外三个，只在下面的 staging 演练打出 `native-login-assembly-ready` 之后才可以一起写进生产扩展进程。演练没过就不要写。
 - 17 图位：`08-shot-slots.md` 再数仍是 17，全是待实拍。父线拍，本分支不放图。
 
 ## 照单部署
@@ -180,6 +180,8 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 ### 2. 桥：全套 19 个 js
 
+父线已经把桥换上并保留。这一轮不要整表重拷。只备份后覆盖本轮改过的两份：`bridge.js` 和 `kvm.js`。其余 17 个保持现在正在跑的那一版。`qf-host-receipt.js` 不在这 19 个里，不要拷进 `$BRIDGE_SRC`。
+
 从本仓库这一次的检出拷贝。拷完之后这 19 个文件名必须都在 `$BRIDGE_SRC` 里。漏一个就不算完成。`ack-budget.js` 不在这 19 个里，不要为了清单去删它，也不要把它算进这 19 个。`migrate-three.js` 也不在这 19 个里。快速通道的权益、回执和真机分账在 [docs/qf30-bot/14-fast-lane.md](14-fast-lane.md)。本表只负责把文件放到会加载它们的目录。
 
 | 源 | 目标 | 动作 |
@@ -235,7 +237,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 `require('../product-session/...')` 从 `/opt/qfremote-ext/server.js` 会走到不存在的 `/opt/product-session`。现网模块在 `/opt/qfremote-ext/product-session/`。`product-session-path.js` 先找同目录下的 `product-session`，仓库布局才落到上一层。部署后解析结果必须落在 `/opt/qfremote-ext/product-session/`，落到 `/opt/product-session` 就是失败。
 
-下面这组成套拷贝。漏一个，`gateway.cjs` 起不来（扩展会把它留空）。不要只拷 `api-key-desk.cjs`。不要拷任何 `*.test.cjs`。不要为了能加载去设置六个 `QFR_NATIVE_*`，也不要部署 native 那一条链。未配置保持 503。
+下面这组成套拷贝。漏一个，`gateway.cjs` 起不来（扩展会把它留空）。不要只拷 `api-key-desk.cjs`。不要拷任何 `*.test.cjs`。不要设置上面那六个编译期 `QFR_NATIVE_*`。三个 `QFR_NATIVE_*_FILE` 先只给演练进程，演练没过不要写进生产单元。
 
 | 源 | 目标 | 动作 |
 | --- | --- | --- |
@@ -256,7 +258,78 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 `gateway.cjs` 直接要 `view-continuity.cjs`、`web-keepalive-policy.cjs`、`authority-boundary.cjs`。保活策略再要 `host-control-consent.cjs`，同意再要 `local-authority-wire.cjs`，线格式再要 `signed-authority-ports.cjs`，端口再要 `license-snapshot.cjs`。`authority-boundary.cjs` 也要 `license-snapshot.cjs`。`api-key-desk.cjs` 没有本地 require，但和这一套一起放。`session-admission.cjs` 不是网关启动时加载的，这一轮改过，仍然放进同一目录。
 
-扩展服务旁边如果已经有 `native-gateway.cjs`、`native-prod-assembly.cjs`、`native-authority-assembly.cjs`，保留这三件。不要用仓库里的旧副本覆盖，回滚时也不要删。不要设置六个 `QFR_NATIVE_*`。未配置的 native 入口保持 503。
+扩展服务旁边如果已经有 `native-gateway.cjs`、`native-prod-assembly.cjs`、`native-authority-assembly.cjs`，保留这三件。不要用仓库里的旧副本覆盖，回滚时也不要删。六个编译期变量仍然不设。三个 `QFR_NATIVE_*_FILE` 没配齐时，native 入口保持 503。
+
+上一轮清单漏了 `registration-ip.cjs`。`server/ext/license-core.js` 第 22 行是 `require('../registration-ip.cjs')`。文件在 `/opt/qfremote-ext/license-core.js` 时，Node 找的是 `/opt/registration-ip.cjs`，不是 `/opt/qfremote-ext/registration-ip.cjs`。放到扩展目录旁边等于没补上。注册服务同一行 require，这一轮不覆盖注册、不重启 `qfremote-register.service`。正在跑的注册进程不会因为旁边多了一个文件就换代码。
+
+上一轮补件之后日志是 `native-login-assembly-unavailable`。三个 `QFR_NATIVE_*_FILE` 只要设了其中一个，装配抛错就打这行，并且登录入口保持 503。`leaCore` 没起来时抛的是 `LEA binding ledger unavailable`。`relay-core.js` 是另一段：失败打 `l5-modules-load-failed`，不一定挡住上面那行 ready。演练要两段都过，不能只看见 ready。
+
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/registration-ip.cjs | `/opt/registration-ip.cjs` | 新增。不要改成扩展目录下的同名文件 |
+| server/ext/qf-diagnostics.js | `/opt/qfremote-ext/qf-diagnostics.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/lea/forbidden-keys.js | `/opt/qfremote-ext/lea/forbidden-keys.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/lea/lea-core.js | `/opt/qfremote-ext/lea/lea-core.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/lea/lea-channel.js | `/opt/qfremote-ext/lea/lea-channel.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/lea/lea-routes.js | `/opt/qfremote-ext/lea/lea-routes.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/lea/mfa-core.js | `/opt/qfremote-ext/lea/mfa-core.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/relay-core.js | `/opt/qfremote-ext/relay-core.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/idr-core.js | `/opt/qfremote-ext/idr-core.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/quality-core.js | `/opt/qfremote-ext/quality-core.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/transfer-core.js | `/opt/qfremote-ext/transfer-core.js` | 缺则新增，已有则备份后覆盖 |
+| server/ext/recording-core.js | `/opt/qfremote-ext/recording-core.js` | 缺则新增，已有则备份后覆盖 |
+
+`lea-core.js` 要 `../qf-diagnostics`，`qf-diagnostics.js` 要 `./lea/forbidden-keys`。`lea-routes.js` 要 `./lea-channel`。`mfa-core.js` 没有项目内 require，仍然要在。五份 L5 一起缺一就打 `l5-modules-load-failed`。不要拷 `lea/test/`。
+
+native 登录这条链的依赖在产品会话目录。三件已有文件继续保留。下面这些不是那三件；线上没有就新增，已有就备份后覆盖。不要拷 `*.test.cjs`。
+
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/product-session/native-login-issuer.cjs | `/opt/qfremote-ext/product-session/native-login-issuer.cjs` | 缺则新增，已有则备份后覆盖 |
+| server/product-session/native-wire.cjs | `/opt/qfremote-ext/product-session/native-wire.cjs` | 缺则新增，已有则备份后覆盖 |
+| server/product-session/local-authority.cjs | `/opt/qfremote-ext/product-session/local-authority.cjs` | 缺则新增，已有则备份后覆盖 |
+| server/product-session/local-authority-store.cjs | `/opt/qfremote-ext/product-session/local-authority-store.cjs` | 缺则新增，已有则备份后覆盖 |
+| server/product-session/native-replay-guard.cjs | `/opt/qfremote-ext/product-session/native-replay-guard.cjs` | 缺则新增，已有则备份后覆盖 |
+| server/product-session/readonly-worker.cjs | `/opt/qfremote-ext/product-session/readonly-worker.cjs` | 缺则新增，已有则备份后覆盖 |
+| server/product-session/native-gateway.cjs | `/opt/qfremote-ext/product-session/native-gateway.cjs` | 线上已有则保留。没有才新增，不要用仓库旧副本覆盖 |
+| server/product-session/native-prod-assembly.cjs | `/opt/qfremote-ext/product-session/native-prod-assembly.cjs` | 线上已有则保留。没有才新增，不要用仓库旧副本覆盖 |
+| server/product-session/native-authority-assembly.cjs | `/opt/qfremote-ext/product-session/native-authority-assembly.cjs` | 线上已有则保留。没有才新增，不要用仓库旧副本覆盖 |
+
+`native-prod-assembly.cjs` 要 `native-login-issuer.cjs`。issuer 要 `native-wire.cjs` 和 `local-authority-wire.cjs`。`native-authority-assembly.cjs` 要 `local-authority.cjs`、`native-replay-guard.cjs`。`local-authority.cjs` 要 `local-authority-store.cjs` 和 `license-snapshot.cjs`。`native-gateway.cjs` 另要 `readonly-worker.cjs`。加载失败打 `native-gateway-unavailable`，native 网关入口保持 503。
+
+#### staging 演练
+
+在将要启动的那套文件的副本上做，不要对正在听端口的生产扩展进程做。生产扩展现在仍是回滚后的那一版，演练没过就不要重启它。密钥在演练机器上现生成，模式 0600，不要打印，不要写进 git。六个编译期变量不要出现在环境里。
+
+演练通过必须同时满足：标准输出有 `"ev":"native-login-assembly-ready"`，有 `"ev":"l5-modules-loaded"`，没有 `native-login-assembly-unavailable`，没有 `lea-unavailable`，没有 `l5-modules-load-failed`，没有 `native-gateway-unavailable`。只看到 ready、旁边却是 `l5-modules-load-failed`，不算过。缺 `registration-ip.cjs`、缺 `lea-core.js`、缺 `native-login-issuer.cjs` 或 `local-authority.cjs` 时不得出现 ready。
+
+仓库里的负测是 `node --test server/ext/test-native-login-drill.cjs`。对着演练副本时，把副本摆成和仓库一样的相对路径（`registration-ip.cjs` 在扩展目录的上一层），然后：
+
+```
+umask 077
+export DRILL_ROOT=$(mktemp -d)
+QF_DRILL_SERVER=/绝对路径/演练副本/qfremote-ext/server.js \
+  node -e 'const {runLauncher}=require("./server/ext/native-login-drill.cjs"); const out=runLauncher(process.env.DRILL_ROOT,[]); console.log(JSON.stringify(out.verdict)); if(!out.verdict.ok) process.exit(1);'
+rm -rf "$DRILL_ROOT"
+```
+
+`verdict.ok` 不是 true 就停。不要把 stdout 里的指纹以外的材料贴进工单。不要重启生产扩展。
+
+#### 宿主回执
+
+MeshCentral 自带的 agent 不会发 `qfHostReceipt`。桥只听两处：桌面通道二进制 cmd 17，以及文本帧 `{"type":"console","msg":"<严格 JSON>"}`。请求体 `{ok:true}`、传输层 `SENT_ACCEPTED` 都不是回执。`/ai/op` 和 `/fast/input` 只有宿主真的送出 `status:"executed"` 且 `host:true`、`accepted:true`、`opId` 对得上才成功。
+
+| 源 | 目标 | 动作 |
+| --- | --- | --- |
+| server/assistbridge/host/qf-host-receipt.js | 被控电脑上 MeshAgent 确认会加载的模块目录 | 新增。不要放进 `$BRIDGE_SRC`，不要放进 `/opt/qfremote-ext` |
+
+确认不了那个目录就停。模块的 `tryInstall` 若 `hooked` 为 false，就还没有接到桌面帧，不要当成已经会发回执。`injectInput` 只有在操作系统接受了这次输入时才能返回 `{executed:true}`。没有注入函数、注入抛错、或只返回 `SENT_ACCEPTED` / `{ok:true}` 时，模块发出的是 `rejected`，不是 `executed`。被控端还没加载这份文件之前，东京的 `/ai/op` 和 `/fast/input` 不得记成已执行。
+
+桥这一轮只为这件事多覆盖 `bridge.js` 和 `kvm.js`。发出 `qfHostOp` 只是向宿主提问，提问本身不是回执。普通快照不等 200 毫秒。快速通道仍只 Pro，没消息则 `timeout`。
+
+#### Pro 票
+
+`POST /license/api/self-api-key/entitlement` 的代码已经在 `server.js`。它只在扩展服务按本清单重启之后才在线上。签发要 `ai-guide.cjs` 和两份字节相同的 `fast-lane-gate.js`，以及同一个 `QFR_ENTITLEMENT_SECRET` 同时在扩展进程和已经保留的桥进程里。普通快照不读这个秘密。验的时候分开：没有票、过期、只有 `proActive` 不得进快速通道；有效 Pro 才 `fast: true`。`transport=snapshot` 仍是 `SNAPSHOT_NOT_VIDEO`。
 
 对上面每一个覆盖或新增的 js 和 cjs 跑 `node --check`。失败就停，不要重启。
 
@@ -307,7 +380,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 ### 6. 重启
 
-只在第 5 步读回成功之后做。
+只在第 5 步读回成功、并且上一节 staging 演练 `verdict.ok` 为 true 之后做。演练没过就不要做下面第 1 步。扩展服务现在仍是回滚后的那一版。
 
 1. `sudo systemctl restart qfremote-ext.service`
 2. 只重启第 0 步确认过的生产桥进程，以及父线已经确认会拉起它的那个看门狗。启动方式必须和这个进程原来的启动方式一样，工作目录和脚本路径不变。不知道原来怎么拉起的，就停，不要新起一份，也不要重启 staging。
@@ -347,7 +420,7 @@ node -e 'const {resolveProductSessionFile,usesExtProductSession}=require("/opt/q
 
 ### 8. 回滚
 
-1. 用 `.bak-旧SHA` 把桥的 19 个文件、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。`native-gateway.cjs`、`native-prod-assembly.cjs`、`native-authority-assembly.cjs` 不在这份删除名单里，回滚时保留，不要用仓库副本覆盖。官网若只改了一句或只插了「远控通道」一行，把那一处改回备份里的原文。没改过官网就不要动页面。
+1. 用 `.bak-旧SHA` 把这一轮覆盖过的 `bridge.js`、`kvm.js`、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。`/opt/registration-ip.cjs` 若是这一轮才新增的，删掉；原来就有的用备份盖回去。不要重启注册。`native-gateway.cjs`、`native-prod-assembly.cjs`、`native-authority-assembly.cjs` 不在这份删除名单里，回滚时保留，不要用仓库副本覆盖。被控端的 `qf-host-receipt.js` 若已放上，拿掉之后回执回到未证实，不要改记成已执行。官网若只改了一句或只插了「远控通道」一行，把那一处改回备份里的原文。没改过官网就不要动页面。
 2. 只重启这一轮真正重启过的单元和生产桥进程。没重启过的不要碰。不要重启 staging，不要重启注册，不要重启登录垫片，不要重启好友服务。
 3. 不要删除 `account-selfservice.json`，不要改已经写出的 `executeAfter`。回滚后确认仍不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
 4. 令牌文件用备份覆盖。不要在回滚时打印令牌明文，不要 `cat` 令牌文件。盖完后只打条数和信封，应回到备份时的 `count`，信封仍是 `tokens`。不要拿 171 或 174 当必须相等的目标。
