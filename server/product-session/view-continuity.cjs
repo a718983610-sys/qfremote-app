@@ -7,7 +7,7 @@ function newContinuity(now=Date.now) {
   return Object.freeze({
     issue(page,scope,before) {
       if (!isPage(page) || !Number.isSafeInteger(before)) return null;
-      const time=now(), expires=Math.min(time+90000,before);
+      const time=now(), expires=before;
       if (expires<=time) return null;
       for (const [key,v] of pending) if (v.expires<=time) pending.delete(key);
       if (pending.size>=128) return null;

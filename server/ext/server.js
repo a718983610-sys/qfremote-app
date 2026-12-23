@@ -764,11 +764,9 @@ async function invalidateAllSessions(username) {
   summary.webPush = await mcForceCloseUserSessions(username);
   if (_acctSelfMod && typeof _acctSelfMod.buildInvalidationReceipt === 'function') {
     const receipt = _acctSelfMod.buildInvalidationReceipt({ xidIds, extIds, webPush: summary.webPush });
-    summary.uniqueSessionIds = receipt.uniqueSessionIds;
     summary.revokedCount = receipt.revokedCount;
     summary.allRevoked = receipt.allRevoked === true;
   } else {
-    summary.uniqueSessionIds = [];
     summary.revokedCount = null;
     summary.allRevoked = false;
   }

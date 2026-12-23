@@ -220,6 +220,7 @@ try {
       ledgerPath: lp,
       targets: [{ group: 'src', dir: 'src' }],
       distributionProof: { ok: true, members: new Set() },
+      skipLedgerPin: true,
     });
     check(
       'pos-gates: non-member test and docs files are not scanned',
@@ -242,6 +243,7 @@ try {
       ledgerPath: lp,
       targets: [{ group: 'src', dir: 'src' }, { group: 'apple', dir: 'AppleApp' }],
       distributionProof: { ok: true, members: new Set() },
+      skipLedgerPin: true,
     });
     check(
       'pos-ipa: check_ipa_legacy_account.py exemption is registered when it does not ship',
@@ -314,6 +316,46 @@ try {
       'neg-12: pbxproj and storyboard emails are scanned, not skipped as binary',
       !sec.ok && sec.violations.some((v) => v.rel.endsWith('.pbxproj')) && sec.violations.some((v) => v.rel.endsWith('.storyboard')),
       sec.violations.map((v) => v.rel).join(',')
+    );
+  }
+
+  // 12) Renaming the ledger file cannot skip the identity pin
+  {
+    const r = makeMiniRepo('ledger-rename');
+    const entries = [];
+    for (let i = 0; i < 8; i++) {
+      const rel = `src/renamed${i}.js`;
+      const buf = Buffer.from('console.log(1);\n', 'utf8');
+      fs.writeFileSync(path.join(r, rel), buf);
+      entries.push({ path: rel, sha256: sha256(buf), markers: [], reason: 'renamed' });
+    }
+    const lp = path.join(r, 'not-the-known-ledger.json');
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries } } }));
+    const res = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }],
+      distributionProof: { ok: true, members: new Set() },
+    });
+    check(
+      'neg-13: a renamed ledger with eight different paths is still ledger_identity_changed',
+      !res.ok && res.ledgerErrors.some((e) => e.reason.includes('ledger_identity_changed')) && path.basename(lp) !== 'known-residue-ledger.json',
+      res.ledgerErrors.map((e) => e.reason).join('; ')
+    );
+  }
+
+  // 13) New placeholder extensions cannot hide a fake domain
+  {
+    const r = makeMiniRepo('new-ext');
+    fs.writeFileSync(path.join(r, 'src/Evil.kt'), 'val host = "example.com"\n');
+    fs.writeFileSync(path.join(r, 'src/App.entitlements'), '<string>example.com</string>\n');
+    fs.writeFileSync(path.join(r, 'src/app.gradle'), 'url "https://example.com/repo"\n');
+    const ph = runPlaceholdersGate({ repoRoot: r, targets: ['src'] });
+    const hitExt = new Set(ph.hits.map((h) => path.extname(h.rel)));
+    check(
+      'neg-14: kt, entitlements, and gradle fake domains are scanned',
+      !ph.ok && hitExt.has('.kt') && hitExt.has('.entitlements') && hitExt.has('.gradle'),
+      ph.hits.map((h) => h.rel).join(',')
     );
   }
 

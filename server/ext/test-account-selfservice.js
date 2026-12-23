@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, DEFAULT_LOCK_TIMEOUT_MS, PROD_SETPASS_TIMEOUT_MS, decideWebForceClose, buildInvalidationReceipt, isWebPushConfirmed } = require('./account-selfservice-core');
+const { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, DEFAULT_DEP_TIMEOUT_MS, PROD_SETPASS_TIMEOUT_MS, decideWebForceClose, buildInvalidationReceipt, isWebPushConfirmed, redactSessionIds } = require('./account-selfservice-core');
 const { accountSecurityPageHtml } = require('./account-selfservice-page');
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -224,9 +224,16 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   );
   ok(afterThrow.ok === true && afterThrow.sessionsRevoked === true && afterThrow.revokedCount === 2, 'lock released after verifyPassword throw; next valid call succeeds');
 
-  // 7) 第一请求挂起时，时钟走过锁 TTL 后第二请求仍然被拒，不许并发改密成功
+  // 7) 第一请求挂起时，伪造时钟不能解锁定时器。只有注入的定时器触发才返回 DEP_TIMEOUT 并放锁。
   let fakeClock = 1_000_000;
-  const svcTtl = createAccountSelfService({ dataDir: dir, now: () => fakeClock, lockTimeoutMs: 5000, allowShortLockTimeoutForTest: true });
+  let hungFire = null;
+  let hungDelay = null;
+  const svcTtl = createAccountSelfService({
+    dataDir: dir,
+    now: () => fakeClock,
+    scheduleTimeout: (fn, ms) => { hungFire = fn; hungDelay = ms; return 'hung-timer'; },
+    clearScheduledTimeout: () => {},
+  });
   let releaseHung;
   const hungVerify = new Promise((resolve) => { releaseHung = resolve; });
   const pHung = svcTtl.changePassword(
@@ -238,6 +245,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
+  ok(hungDelay === DEFAULT_DEP_TIMEOUT_MS, 'hung verify arms the real dep timeout, not a clock TTL');
   const blockedBeforeTtl = await svcTtl.changePassword(
     { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
     {
@@ -247,7 +255,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
-  ok(!blockedBeforeTtl.ok && blockedBeforeTtl.code === 'CONCURRENT_CHANGE', 'lock blocks concurrent call before TTL');
+  ok(!blockedBeforeTtl.ok && blockedBeforeTtl.code === 'CONCURRENT_CHANGE', 'lock blocks concurrent call before the dep timer fires');
   fakeClock += 200000;
   const stillBlocked = await svcTtl.changePassword(
     { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
@@ -258,10 +266,10 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
-  ok(!stillBlocked.ok && stillBlocked.code === 'CONCURRENT_CHANGE', 'hung first request still rejects the second after the lock TTL');
-  releaseHung();
+  ok(!stillBlocked.ok && stillBlocked.code === 'CONCURRENT_CHANGE', 'hung first request still rejects the second after a fake clock jump');
+  hungFire();
   const hungResult = await pHung;
-  ok(hungResult.ok === false && hungResult.code === 'VERIFY_FAILED', 'hung request settles without handing the lock to the second writer');
+  ok(hungResult.ok === false && hungResult.code === 'DEP_TIMEOUT', 'firing the dep timer returns DEP_TIMEOUT and does not claim success');
   const afterHung = await svcTtl.changePassword(
     { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
     {
@@ -271,18 +279,41 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
-  ok(afterHung.ok === true && afterHung.sessionsRevoked === true, 'lock is released only after the first request settles');
+  ok(afterHung.ok === true && afterHung.sessionsRevoked === true, 'lock is released after DEP_TIMEOUT so a later request can proceed');
+  releaseHung();
 
-  // ---- 2026-12-22 第五批补测：改密锁竞态（TTL > 90s / 挂起拦截 / 验密抛错计限流）与确认口径（webPush / allRevoked / 三路去重 / 0会话分清）----
-  // 8) 默认锁 TTL 必须大于生产设密 90s 超时并留余量（150s），且非测试模式不允许配成 <= 90s
-  ok(DEFAULT_LOCK_TIMEOUT_MS === 150000 && DEFAULT_LOCK_TIMEOUT_MS > PROD_SETPASS_TIMEOUT_MS, 'default lock TTL is 150s (> 90s setpass timeout)');
-  ok(svc._lockTimeoutMs() === 150000, 'service default lockTimeoutMs is 150000');
-  const svcClamped = createAccountSelfService({ dataDir: dir, now: () => now, lockTimeoutMs: 30000 });
-  ok(svcClamped._lockTimeoutMs() === 150000, 'short lockTimeoutMs <= 90s rejected/clamped in production mode');
+  // 8) 默认依赖超时必须大于生产设密 90s。短超时只有显式测试旗标才生效。
+  ok(DEFAULT_DEP_TIMEOUT_MS === 150000 && DEFAULT_DEP_TIMEOUT_MS > PROD_SETPASS_TIMEOUT_MS, 'default dep timeout is 150s (> 90s setpass timeout)');
+  let clampedDelay = null;
+  const svcClamped = createAccountSelfService({
+    dataDir: dir,
+    now: () => now,
+    depTimeoutMs: 30000,
+    scheduleTimeout: (fn, ms) => { clampedDelay = ms; return 'clamp-timer'; },
+    clearScheduledTimeout: () => {},
+  });
+  const clampProbe = svcClamped.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'clamppass9', newPassword2: 'clamppass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ revokedCount: 1, allRevoked: true, webPush: { pushed: true, detail: 'closed-and-restored' } }),
+    }
+  );
+  ok(clampedDelay === 150000, 'depTimeoutMs <= 90s is clamped to 150000 without the test flag');
+  await clampProbe;
 
-  // 9) 生产设密耗时 90s 挂起期间（未超 150s TTL），第二并发请求必须被拒（绝不双双成功）
+  // 9) 设密挂起、伪造时钟 +90s，第二请求仍是 CONCURRENT_CHANGE。定时器不触发就不放锁。
   let setClock = 5_000_000;
-  const svcRace = createAccountSelfService({ dataDir: dir, now: () => setClock });
+  let setFire = null;
+  let setDelay = null;
+  const svcRace = createAccountSelfService({
+    dataDir: dir,
+    now: () => setClock,
+    scheduleTimeout: (fn, ms) => { setFire = fn; setDelay = ms; return 'set-timer'; },
+    clearScheduledTimeout: () => {},
+  });
   let releaseSlowSet;
   const slowSetPromise = new Promise((resolve) => { releaseSlowSet = resolve; });
   const raceP1 = svcRace.changePassword(
@@ -295,7 +326,6 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     }
   );
   await new Promise((r) => setImmediate(r));
-  // 模拟设密已进行 90 秒（等于生产超时，但仍 < 150s 锁 TTL）
   setClock += 90000;
   const raceP2 = await svcRace.changePassword(
     { username: 'raceuser', currentPassword: 'oldpass11', newPassword: 'racepass33', newPassword2: 'racepass33', ip: '10.0.0.1' },
@@ -306,10 +336,11 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }),
     }
   );
-  ok(raceP2.ok === false && raceP2.code === 'CONCURRENT_CHANGE', 'second concurrent request blocked at 90s while first is pending (< 150s TTL)');
+  ok(setDelay === 150000 && raceP2.ok === false && raceP2.code === 'CONCURRENT_CHANGE', 'second concurrent request blocked at fake +90s while setpass is pending');
+  ok(typeof setFire === 'function', 'setpass hang registered a dep timer that has not fired');
   releaseSlowSet();
   const raceR1 = await raceP1;
-  ok(raceR1.ok === true && raceR1.sessionsRevoked === true, 'first pending request completes cleanly after second was rejected');
+  ok(raceR1.ok === true && raceR1.sessionsRevoked === true && raceR1.deduplicated === false, 'numeric setpass summary is not marked deduplicated');
 
   // 10) verifyPassword 连续抛错计入失败限流（5 次后触发 VERIFY_LOCKED，且不锁死并发锁）
   let rlClock = 9_000_000;
@@ -368,7 +399,8 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     webPush: { pushed: true, detail: 'closed-and-restored' },
     allRevoked: true,
   });
-  ok(dedupRes.ok === true && dedupRes.sessionsRevoked === true && dedupRes.revokedCount === 3, '3-way session IDs deduplicated to 3 (not inflated to 6)');
+  ok(dedupRes.ok === true && dedupRes.sessionsRevoked === true && dedupRes.revokedCount === 3 && dedupRes.deduplicated === true, '3-way session IDs deduplicated to 3 (not inflated to 6)');
+  ok(dedupRes.sessions && !('uniqueSessionIds' in dedupRes.sessions) && !('revokedXidIds' in dedupRes.sessions) && !('extSessionIds' in dedupRes.sessions) && !('webPushIds' in dedupRes.sessions), 'id lists are removed from the changePassword sessions object');
   const numericMax = await mkRevokeRes({
     revokedXids: 2,
     extSessionsCleared: 2,
@@ -376,7 +408,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     webPush: { pushed: true, detail: 'closed-and-restored' },
     allRevoked: true,
   });
-  ok(numericMax.ok === true && numericMax.sessionsRevoked === true && numericMax.revokedCount === 2, 'numeric three-path counts use max 2, not sum 6');
+  ok(numericMax.ok === true && numericMax.sessionsRevoked === true && numericMax.revokedCount === 2 && numericMax.deduplicated === false, 'numeric three-path counts use max 2, not sum 6, and are not marked deduplicated');
 
   // 13) 0 会话合法用户与未确认（{}）文案完全分清
   const zeroLegit = await mkRevokeRes({
@@ -418,6 +450,9 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     allRevoked: true,
   });
   ok(mismatch.sessionsRevoked === false && mismatch.code === 'SESSIONS_UNCONFIRMED', 'uniqueSessionIds length disagreeing with revokedCount is unverifiable');
+  ok(mismatch.sessions && !('uniqueSessionIds' in mismatch.sessions), 'unverifiable receipt still does not leak uniqueSessionIds');
+  const stripped = redactSessionIds({ uniqueSessionIds: ['xid:a'], revokedCount: 1, channels: { web: ['a'] }, webPush: { pushed: true } });
+  ok(!('uniqueSessionIds' in stripped) && !('channels' in stripped) && stripped.revokedCount === 1, 'redact keeps the count and drops id lists');
   const receipt = buildInvalidationReceipt({
     xidIds: ['a', 'a', 'b'],
     extIds: ['b', 'c'],
@@ -452,8 +487,11 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   const serverSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const coreSrc = fs.readFileSync(path.join(__dirname, 'account-selfservice-core.js'), 'utf8');
   ok(serverSrc.includes('buildInvalidationReceipt'), 'production invalidateAllSessions uses the receipt helper');
+  ok(!/summary\.uniqueSessionIds\s*=/.test(serverSrc), 'production summary does not publish uniqueSessionIds');
   ok(serverSrc.includes('decideWebForceClose'), 'production mcForceCloseUserSessions asks decideWebForceClose before the lock toggle');
   ok(!/if\s*\(\s*wp\.ok\s*===\s*true\s*\)\s*return true/.test(coreSrc), 'wp.ok standalone bypass is deleted');
+  ok(!coreSrc.includes('heartbeatAt'), 'dead heartbeat field is deleted');
+  ok(!coreSrc.includes('lockTimeoutMs') && !coreSrc.includes('_lockTimeoutMs'), 'dead lock TTL config is deleted');
 
   console.log('account-selfservice tests PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

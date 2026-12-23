@@ -59,6 +59,8 @@ function globToRegExp(pattern) {
  * - android-app/ + tools/qfr-cohort/android-product/files.txt (APK stage)
  * - windows/package.json build.files, including globs (installer payload)
  * - the 12 Windows companion destinations
+ * - Apple 3.0.1 sources that the unsigned package builds: Sources, Resources,
+ *   Services/Sources, and the xcodeproj. Not Docs, not Distribution, not Services/Tests.
  */
 export function loadDistributionMembers(repoRoot = REPO_ROOT) {
   const members = new Set();
@@ -141,6 +143,26 @@ export function loadDistributionMembers(repoRoot = REPO_ROOT) {
     else add(dest);
   }
   notes.push('windows-companions=12');
+
+  const appleDirs = [
+    'AppleApp/Sources',
+    'AppleApp/Resources',
+    'AppleApp/Services/Sources',
+    'AppleApp/QFRemoteApple.xcodeproj',
+  ];
+  for (const dir of appleDirs) {
+    const full = path.join(repoRoot, dir);
+    if (!fs.existsSync(full)) errors.push('missing ' + dir);
+    else {
+      let n = 0;
+      for (const file of walkFiles(full, { repoRoot, ignoreDirs: WALK_IGNORE })) {
+        add(file.rel);
+        n++;
+      }
+      if (n === 0) errors.push('apple member dir empty ' + dir);
+      notes.push(dir + '=' + n);
+    }
+  }
 
   return { ok: errors.length === 0, members, errors, notes };
 }

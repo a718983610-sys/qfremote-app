@@ -21,9 +21,38 @@ const crypto = require('crypto');
 const COOLING_MS_DEFAULT = 7 * 24 * 3600000; // 冷静期 7 天
 const FAIL_LIMIT = 5;
 const LOCK_MS = 3600000;
-// 生产设密超时（server.js setPasswordHashViaSpool）为 90s，并发锁 TTL 必须大于 90s 并留足余量（150s）
 const PROD_SETPASS_TIMEOUT_MS = 90000;
-const DEFAULT_LOCK_TIMEOUT_MS = 150000;
+// 依赖阶段硬超时：真实定时器，默认 150s，必须大于生产设密 90s。
+// 到点返回 DEP_TIMEOUT 并释放并发锁。不用时钟 TTL，伪造 now() 不能抢走还在跑的请求。
+const DEFAULT_DEP_TIMEOUT_MS = 150000;
+
+const PUBLIC_SESSION_ID_FIELDS = [
+  'uniqueSessionIds',
+  'revokedXidIds',
+  'xidIds',
+  'extSessionIds',
+  'sessionIds',
+  'webPushIds',
+  'wsIds',
+  'closedWsIds',
+  'channels',
+];
+
+function resolveDepTimeoutMs(opts) {
+  const requested = Number(opts && opts.depTimeoutMs);
+  if (Number.isFinite(requested) && requested > 0 &&
+      (opts.allowShortDepTimeoutForTest === true || requested > PROD_SETPASS_TIMEOUT_MS)) {
+    return requested;
+  }
+  return DEFAULT_DEP_TIMEOUT_MS;
+}
+
+function redactSessionIds(sessions) {
+  if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions)) return sessions;
+  const out = Object.assign({}, sessions);
+  for (const field of PUBLIC_SESSION_ID_FIELDS) delete out[field];
+  return out;
+}
 
 // 新密码强度（与注册口径对齐并加固：注册仅 8–64 位，见
 // server/register/server.js validatePasswordInput）
@@ -152,15 +181,15 @@ function createAccountSelfService(opts) {
     return false;
   }
 
-  // 并发改密互斥锁（单进程内存 Map）。
-  // 默认配置 150 秒，大于生产设密 90 秒超时。续期只给持有者自己看进度。
-  // 第一请求还在 Map 里时，第二请求一律拒绝，不许因为时钟走过 TTL 就并行改密。
-  const lockTimeoutMs =
-    Number.isFinite(opts.lockTimeoutMs) && opts.lockTimeoutMs > 0
-      ? (opts.allowShortLockTimeoutForTest === true || opts.lockTimeoutMs > PROD_SETPASS_TIMEOUT_MS
-          ? opts.lockTimeoutMs
-          : DEFAULT_LOCK_TIMEOUT_MS)
-      : DEFAULT_LOCK_TIMEOUT_MS;
+  // 并发改密互斥。第一请求还在 Map 里时，第二请求一律 CONCURRENT_CHANGE。
+  // 依赖挂起只由注入的定时器（生产是 setTimeout）打断，默认 150 秒。
+  const scheduleTimeout = typeof opts.scheduleTimeout === 'function'
+    ? opts.scheduleTimeout
+    : (fn, ms) => setTimeout(fn, ms);
+  const clearScheduled = typeof opts.clearScheduledTimeout === 'function'
+    ? opts.clearScheduledTimeout
+    : (handle) => clearTimeout(handle);
+  const depTimeoutMs = resolveDepTimeoutMs(opts);
   const inFlightChange = new Map();
 
   function extractDeduplicatedCount(sessions) {
@@ -207,43 +236,42 @@ function createAccountSelfService(opts) {
       }
     }
     // 没有会话 id 时取三路最大值，禁止把同一会话加三次。
-    if (counts.length) return { hasCount: true, count: Math.max(...counts), deduplicated: true };
+    // 这只是数值封顶，没有 id 集合，不能标成已去重。
+    if (counts.length) return { hasCount: true, count: Math.max(...counts), deduplicated: false };
     return { hasCount: false, count: null, deduplicated: false };
   }
 
   function evaluateSessionsRevoked(sessions) {
     if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions)) {
-      return { confirmed: false, revokedCount: null, zeroOtherSessions: false };
+      return { confirmed: false, revokedCount: null, zeroOtherSessions: false, deduplicated: false };
     }
     if (sessions.error || sessions.ok === false || sessions.allRevoked === false) {
-      return { confirmed: false, revokedCount: null, zeroOtherSessions: false };
+      return { confirmed: false, revokedCount: null, zeroOtherSessions: false, deduplicated: false };
     }
+    const cnt = extractDeduplicatedCount(sessions);
     if (Array.isArray(sessions.uniqueSessionIds) && Number.isInteger(sessions.revokedCount) && sessions.revokedCount >= 0) {
       const listed = new Set();
       for (const id of sessions.uniqueSessionIds) {
         if (typeof id === 'string' && id.trim()) listed.add(id.trim());
       }
       if (listed.size !== sessions.revokedCount) {
-        return { confirmed: false, revokedCount: null, zeroOtherSessions: false, unverifiable: true };
+        return { confirmed: false, revokedCount: null, zeroOtherSessions: false, unverifiable: true, deduplicated: cnt.deduplicated };
       }
     }
     const hasWebPush = Object.prototype.hasOwnProperty.call(sessions, 'webPush') && sessions.webPush !== undefined;
     const webPushOk = hasWebPush ? isWebPushConfirmed(sessions.webPush) : false;
-    // 若 webPush 字段存在但未确认成功，一律未确认（即便 allRevoked 被误标为 true 也不放行）
     if (hasWebPush && !webPushOk) {
-      const cnt = extractDeduplicatedCount(sessions);
-      return { confirmed: false, revokedCount: cnt.count, zeroOtherSessions: false };
+      return { confirmed: false, revokedCount: cnt.count, zeroOtherSessions: false, deduplicated: cnt.deduplicated };
     }
-    // 必须满足：webPush 明确成功，或生产摘要显式给出 allRevoked === true
     const channelConfirmed = webPushOk || sessions.allRevoked === true;
-    const cnt = extractDeduplicatedCount(sessions);
     if (!channelConfirmed || !cnt.hasCount) {
-      return { confirmed: false, revokedCount: cnt.count, zeroOtherSessions: false };
+      return { confirmed: false, revokedCount: cnt.count, zeroOtherSessions: false, deduplicated: cnt.deduplicated };
     }
     return {
       confirmed: true,
       revokedCount: cnt.count,
       zeroOtherSessions: cnt.count === 0,
+      deduplicated: cnt.deduplicated,
     };
   }
 
@@ -281,67 +309,101 @@ function createAccountSelfService(opts) {
       return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
     }
     const lockToken = crypto.randomBytes(8).toString('hex');
-    const lockEntry = { token: lockToken, acquiredAt: now, heartbeatAt: now };
+    const lockEntry = { token: lockToken, acquiredAt: now };
     inFlightChange.set(username, lockEntry);
+    let timeoutHandle = null;
+    let abandoned = false;
+    const depTimeoutResult = () => ({
+      ok: false,
+      code: 'DEP_TIMEOUT',
+      msg: '改密依赖超时，并发锁已释放。密码是否已经改成无法确认，请稍后再试，不要把这次当成修改成功。',
+    });
+    const giveUp = () => abandoned ? depTimeoutResult() : null;
     try {
-      let okOld = false;
-      try {
-        okOld = await deps.verifyPassword(username, input.currentPassword);
-      } catch (e) {
-        // 验密抛错同样计入失败限流，防止探测或故障风暴绕过限流；finally 释放并发锁不锁死账号
-        const rateLimited = hit(lockKey, false, now);
-        audit({ ev: 'account-change-password', username, ok: false, why: 'verify-error', ip, rateLimited });
-        return { ok: false, code: 'VERIFY_ERROR', msg: '密码校验服务暂时不可用，请稍后再试。' };
-      }
-      if (!okOld) {
-        hit(lockKey, false, now);
-        audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
-        return { ok: false, code: 'VERIFY_FAILED', msg: '当前密码不正确，无法修改。' };
-      }
-      hit(lockKey, true, now);
-      let saltHash;
-      try { saltHash = await deps.hashPassword(input.newPassword); }
-      catch (e) { return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' }; }
-      lockEntry.heartbeatAt = nowFn();
-      let setOut;
-      try { setOut = await deps.setPasswordHash(username, saltHash.salt, saltHash.hash); }
-      catch (e) { setOut = { ok: false }; }
-      if (!setOut || !setOut.ok) {
-        audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
-        return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
-      }
-      // 改后核对全部旧会话。未确认不得写成已全部退出；核对后确实是 0 会话则另给文案。
-      let sessions = null;
-      if (typeof deps.invalidateSessions === 'function') {
-        try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
-      }
-      lockEntry.heartbeatAt = nowFn();
-      const revokeEval = evaluateSessionsRevoked(sessions);
-      const sessionsRevoked = revokeEval.confirmed;
-      audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked, revokedCount: revokeEval.revokedCount, zeroOtherSessions: revokeEval.zeroOtherSessions });
-      if (!sessionsRevoked) {
-        return {
-          ok: true,
-          code: 'SESSIONS_UNCONFIRMED',
-          sessionsRevoked: false,
-          zeroOtherSessions: false,
-          revokedCount: revokeEval.revokedCount,
-          msg: '密码已修改，但旧登录会话撤销尚未全部确认（含在线网页推送通道），请手动检查其他设备退出状态。',
-          sessions
-        };
-      }
-      if (revokeEval.zeroOtherSessions) {
+      const work = (async () => {
+        let okOld = false;
+        try {
+          okOld = await deps.verifyPassword(username, input.currentPassword);
+        } catch (e) {
+          const stopped = giveUp();
+          if (stopped) return stopped;
+          const rateLimited = hit(lockKey, false, now);
+          audit({ ev: 'account-change-password', username, ok: false, why: 'verify-error', ip, rateLimited });
+          return { ok: false, code: 'VERIFY_ERROR', msg: '密码校验服务暂时不可用，请稍后再试。' };
+        }
+        if (giveUp()) return depTimeoutResult();
+        if (!okOld) {
+          hit(lockKey, false, now);
+          audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
+          return { ok: false, code: 'VERIFY_FAILED', msg: '当前密码不正确，无法修改。' };
+        }
+        hit(lockKey, true, now);
+        let saltHash;
+        try { saltHash = await deps.hashPassword(input.newPassword); }
+        catch (e) {
+          if (giveUp()) return depTimeoutResult();
+          return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' };
+        }
+        if (giveUp()) return depTimeoutResult();
+        let setOut;
+        try { setOut = await deps.setPasswordHash(username, saltHash.salt, saltHash.hash); }
+        catch (e) { setOut = { ok: false }; }
+        if (giveUp()) return depTimeoutResult();
+        if (!setOut || !setOut.ok) {
+          audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
+          return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
+        }
+        let sessions = null;
+        if (typeof deps.invalidateSessions === 'function') {
+          try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
+        }
+        if (giveUp()) return depTimeoutResult();
+        const revokeEval = evaluateSessionsRevoked(sessions);
+        const sessionsRevoked = revokeEval.confirmed;
+        const publicSessions = redactSessionIds(sessions);
+        audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked, revokedCount: revokeEval.revokedCount, zeroOtherSessions: revokeEval.zeroOtherSessions, deduplicated: revokeEval.deduplicated === true });
+        if (!sessionsRevoked) {
+          return {
+            ok: true,
+            code: 'SESSIONS_UNCONFIRMED',
+            sessionsRevoked: false,
+            zeroOtherSessions: false,
+            revokedCount: revokeEval.revokedCount,
+            deduplicated: revokeEval.deduplicated === true,
+            msg: '密码已修改，但旧登录会话撤销尚未全部确认（含在线网页推送通道），请手动检查其他设备退出状态。',
+            sessions: publicSessions,
+          };
+        }
+        if (revokeEval.zeroOtherSessions) {
+          return {
+            ok: true,
+            sessionsRevoked: true,
+            zeroOtherSessions: true,
+            revokedCount: 0,
+            deduplicated: revokeEval.deduplicated === true,
+            msg: '密码已修改成功，当前无其他活跃会话需要退出。',
+            sessions: publicSessions,
+          };
+        }
         return {
           ok: true,
           sessionsRevoked: true,
-          zeroOtherSessions: true,
-          revokedCount: 0,
-          msg: '密码已修改成功，当前无其他活跃会话需要退出。',
-          sessions
+          zeroOtherSessions: false,
+          revokedCount: revokeEval.revokedCount,
+          deduplicated: revokeEval.deduplicated === true,
+          msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。',
+          sessions: publicSessions,
         };
-      }
-      return { ok: true, sessionsRevoked: true, zeroOtherSessions: false, revokedCount: revokeEval.revokedCount, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
+      })();
+      const timeoutPromise = new Promise((resolve) => {
+        timeoutHandle = scheduleTimeout(() => {
+          abandoned = true;
+          resolve(depTimeoutResult());
+        }, depTimeoutMs);
+      });
+      return await Promise.race([work, timeoutPromise]);
     } finally {
+      if (timeoutHandle != null) clearScheduled(timeoutHandle);
       const cur = inFlightChange.get(username);
       if (cur && cur.token === lockToken) inFlightChange.delete(username);
     }
@@ -494,7 +556,7 @@ function createAccountSelfService(opts) {
     return results;
   }
 
-  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, decideWebForceClose, buildInvalidationReceipt, _state: () => state, _storageAvailable: () => storageAvailable, _lockTimeoutMs: () => lockTimeoutMs };
+  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, decideWebForceClose, buildInvalidationReceipt, redactSessionIds, _state: () => state, _storageAvailable: () => storageAvailable };
 }
 
 module.exports = {
@@ -502,9 +564,10 @@ module.exports = {
   validateNewPassword,
   DELETION_CHECKLIST,
   COOLING_MS_DEFAULT,
-  DEFAULT_LOCK_TIMEOUT_MS,
+  DEFAULT_DEP_TIMEOUT_MS,
   PROD_SETPASS_TIMEOUT_MS,
   decideWebForceClose,
   buildInvalidationReceipt,
+  redactSessionIds,
   isWebPushConfirmed,
 };

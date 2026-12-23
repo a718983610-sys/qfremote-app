@@ -13,12 +13,17 @@ test('same proof and authoritative tuple can re-open exactly once', () => {
   assert.equal(p.consume(token,page,scope),true);
   assert.equal(p.consume(token,page,scope),false);
 });
-test('auth expiry and bounded age prevent renewal from a stale view', () => {
+test('auth expiry bounds continuation and ninety seconds does not', () => {
   let now=1000;
   const p=newContinuity(()=>now), t=p.issue(page,['a'],1450);
   now=1450; assert.equal(p.consume(t,page,['a']),false);
   const u=p.issue(page,['a'],200000);
-  now+=90000; assert.equal(p.consume(u,page,['a']),false);
+  now+=90000; assert.equal(p.consume(u,page,['a']),true);
+  const v=p.issue(page,['a'],200000);
+  now=200000; assert.equal(p.consume(v,page,['a']),false);
+  const w=p.issue(page,['a'],5000);
+  p.remove(w);
+  assert.equal(p.consume(w,page,['a']),false);
 });
 test('explicit retirement and invalid headers cannot reopen a stream', () => {
   const p=newContinuity(()=>1000), t=p.issue(page,['a'],5000);

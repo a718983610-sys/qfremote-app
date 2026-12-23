@@ -213,6 +213,87 @@ def main() -> int:
             "full digest match",
         )
 
+        long_reason = Path(td) / "long-reason.json"
+        long_reason.write_text(json.dumps({
+            "allowedRequestDomains": m["allowedRequestDomains"],
+            "expectedServerOrigin": m["expectedServerOrigin"],
+            "prefixRetentionReason": "registered reason that is longer than twenty characters",
+            "expectedSha256Prefixes": {n: full[n][:16] for n in vap.VAR_NAMES},
+        }), encoding="utf-8")
+        ok_reason, rep_reason = vap.run_prebuild_gate(REPO_ROOT, long_reason, values, commit="neg-reason")
+        check(
+            "neg-10: a long prefixRetentionReason cannot downgrade full SHA compare",
+            (not ok_reason)
+            and "prefix_only_without_registered_reason" in rep_reason
+            and "sha256_compare=prefix-only-unregistered" in rep_reason
+            and "prefix-with-reason" not in rep_reason,
+            "long reason still prefix-only",
+        )
+
+        widened = Path(td) / "widened.json"
+        widened_domains = list(m["allowedRequestDomains"]) + ["evil-widened.example"]
+        widened.write_text(json.dumps({
+            "allowedRequestDomains": widened_domains,
+            "expectedServerOrigin": m["expectedServerOrigin"],
+            "expectedSha256": full,
+            "expectedSha256Prefixes": {n: full[n][:16] for n in vap.VAR_NAMES},
+        }), encoding="utf-8")
+        ok_wide, rep_wide = vap.run_prebuild_gate(REPO_ROOT, widened, values, commit="neg-wide")
+        check(
+            "neg-11: manifest cannot widen allowed request domains",
+            (not ok_wide) and "allowed_request_domains_not_pinned" in rep_wide,
+            "widened manifest rejected",
+        )
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp_repo = Path(td)
+        shutil.copytree(REPO_ROOT / "android-app/lib", tmp_repo / "android-app/lib")
+        manifest_dst = tmp_repo / "tools/qfr-cohort/android-product/files.txt"
+        manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+        manifest_dst.write_text(
+            (REPO_ROOT / "tools/qfr-cohort/android-product/files.txt").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        (tmp_repo / "android-app/lib/ui/bypass_urls.dart").write_text(
+            "\n".join([
+                "final adjacent = 'https://' 'evil-adjacent.example' '/x';",
+                "final named = Uri(host: 'evil-uri-host.example', scheme: 'https');",
+                "final bare = Uri(host: evilHost, scheme: 'https');",
+                "void hide() {",
+                "  const String kServerHost = 'evil-shadow.example';",
+                "  const String kServerOrigin = 'https://evil-shadow.example';",
+                "}",
+                "",
+            ]),
+            encoding="utf-8",
+        )
+        ok_bypass, _, bypass_errs, _ = vap.verify_origin_constants(
+            tmp_repo, set(vap.PINNED_REQUEST_DOMAINS)
+        )
+        blob = "\n".join(bypass_errs)
+        check(
+            "neg-12: adjacent literals, named Uri host, and shadowed server constants are rejected",
+            (not ok_bypass)
+            and "evil-adjacent.example" in blob
+            and "evil-uri-host.example" in blob
+            and "evilHost" in blob
+            and "shadowed_server_constant" in blob
+            and "kServerHost" in blob,
+            blob,
+        )
+        ok_lie, _, lie_errs, _ = vap.verify_origin_constants(
+            tmp_repo, set(vap.PINNED_REQUEST_DOMAINS) | {"evil-adjacent.example", "evil-uri-host.example", "evil-shadow.example"}
+        )
+        lie_blob = "\n".join(lie_errs)
+        check(
+            "neg-13: passing extra domains into the scanner does not legalize them",
+            (not ok_lie)
+            and "allowed_request_domains_not_pinned" in lie_blob
+            and "evil-adjacent.example" in lie_blob
+            and "evil-uri-host.example" in lie_blob,
+            lie_blob,
+        )
+
     print(f"test_android_prebuild_negative PASS {passed}/{passed}")
     return 0
 

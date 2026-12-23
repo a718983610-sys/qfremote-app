@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Pre-build verification gate for Android 6 QFR_NATIVE_* variables and request-domain constants.
 
-Batch 6:
-- Compare the full SHA-256 of each provisioned value. A prefix-only manifest is rejected
-  unless it registers a prefixRetentionReason of at least 20 characters.
-- URL checks cover any string, not only const/final/static: assignments, Uri.parse arguments,
-  concatenation, interpolation, and multi-line literals.
-- android-app/lib/app/services.dart is skipped only when android-product/files.txt plus the
-  staged Dart import graph prove it does not ship. Otherwise it is scanned.
+Batch 7:
+- Full SHA-256 only. A prefix-only manifest is always rejected, including when it
+  carries a long prefixRetentionReason. That reason cannot select a weaker compare.
+- Allowed request domains are the code constants app.qfremote.top and qfremote.top.
+  A manifest that adds another host does not make that host legal.
+- URL checks cover assignments, Uri.parse, '+' concatenation, adjacent string
+  literals, interpolation, multi-line literals, named Uri host arguments, and
+  shadowed kServerHost / kServerOrigin bindings.
 """
 import argparse
 import base64
@@ -42,6 +43,11 @@ SERVICES_REL = "lib/app/services.dart"
 URL_HOST_RE = re.compile(r"(?:https?|wss?)://([^\s/\\?#]*)", re.I)
 IMPORT_STMT_RE = re.compile(r"(?m)^(?:import|export|part)\s+([^;]*);")
 DART_SPEC_RE = re.compile(r"""['\"]([^'\"]+\.dart)['\"]""")
+HOST_ARG_RE = re.compile(
+    r"""\bhost\s*:\s*(?:(?P<q>['\"])(?P<lit>[^'\"]+)(?P=q)|(?P<name>[A-Za-z_][A-Za-z0-9_]*))"""
+)
+SHADOW_RE = re.compile(r"\b(?:kServerHost|kServerOrigin)\s*=")
+PINNED_REQUEST_DOMAINS = frozenset({"app.qfremote.top", "qfremote.top"})
 
 REQUIRED_CONSTANTS = [
     ("kServerHost", "const String kServerHost = 'app.qfremote.top';"),
@@ -261,7 +267,7 @@ def concatenated_strings(text: str, literals: list[tuple[int, int, str]]) -> lis
         joined = False
         while j < len(literals):
             gap = text[cursor : literals[j][0]]
-            if not re.fullmatch(r"\s*\+\s*", gap):
+            if not re.fullmatch(r"\s*\+\s*", gap) and not re.fullmatch(r"\s+", gap):
                 break
             combined += literals[j][2]
             cursor = literals[j][1]
@@ -271,6 +277,37 @@ def concatenated_strings(text: str, literals: list[tuple[int, int, str]]) -> lis
             chains.append((pos, combined))
         start_i = j if joined else start_i + 1
     return chains
+
+
+def named_host_violations(text: str, allowed: set[str]) -> list[str]:
+    stripped = _strip_comments_keep_strings(text)
+    found: list[str] = []
+    for match in HOST_ARG_RE.finditer(stripped):
+        if match.group("name"):
+            end = match.end()
+            if end < len(stripped) and stripped[end] == ".":
+                continue
+            if match.group("name") != "kServerHost":
+                found.append(match.group("name"))
+            continue
+        host = match.group("lit") or ""
+        why = classify_host(host, allowed)
+        if why:
+            found.append(host.replace("\x00", "$"))
+    return found
+
+
+def shadowed_server_constants(rel: str, text: str) -> list[str]:
+    official = rel.endswith("lib/core/constants.dart")
+    allowed_lines = {line.strip() for _name, line in REQUIRED_CONSTANTS}
+    hits: list[str] = []
+    for index, line in enumerate(text.splitlines(), 1):
+        if not SHADOW_RE.search(line):
+            continue
+        if official and line.strip() in allowed_lines:
+            continue
+        hits.append(f"{rel}:{index} name={SHADOW_RE.search(line).group(0).split('=')[0].strip()}")
+    return hits
 
 
 def line_of(text: str, index: int) -> int:
@@ -376,10 +413,15 @@ def verify_origin_constants(
     allowed_domains: set[str],
     product_manifest: Path | None = None,
 ) -> tuple[bool, list[str], list[str], int]:
-    """Scan Dart strings for request URLs. services.dart is excluded only with a package proof."""
+    """Scan Dart strings for request URLs. Classification uses the pinned domains only."""
     checked: list[str] = []
     errors: list[str] = []
-    allowed = {d.lower() for d in allowed_domains}
+    requested = {str(d).lower() for d in allowed_domains}
+    if requested != set(PINNED_REQUEST_DOMAINS):
+        errors.append(
+            "allowed_request_domains_not_pinned requested=" + ",".join(sorted(requested))
+        )
+    allowed = set(PINNED_REQUEST_DOMAINS)
     lib_dir = repo_root / "android-app/lib"
     constants_path = lib_dir / "core/constants.dart"
     if not constants_path.is_file():
@@ -422,6 +464,12 @@ def verify_origin_constants(
                     errors.append(
                         f"disallowed_request_domain {rel}:{line} form={form} url={match.group(0)[:180]} host={shown} ({why})"
                     )
+        for host_hit in named_host_violations(text, allowed):
+            errors.append(f"disallowed_request_domain {rel} form=uri_host host={host_hit}")
+            checked.append(f"{df.name}:uri_host={host_hit}")
+        for shadow_hit in shadowed_server_constants(rel, text):
+            errors.append(f"shadowed_server_constant {shadow_hit}")
+            checked.append(f"shadow={shadow_hit}")
 
     return len(errors) == 0, checked, errors, scanned_files
 
@@ -437,18 +485,22 @@ def run_prebuild_gate(
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     full_map = manifest.get("expectedSha256") if isinstance(manifest.get("expectedSha256"), dict) else {}
     prefix_map = manifest.get("expectedSha256Prefixes") if isinstance(manifest.get("expectedSha256Prefixes"), dict) else {}
-    reason = str(manifest.get("prefixRetentionReason") or "").strip()
     if full_map:
         compare_mode = "full"
-    elif len(reason) >= 20:
-        compare_mode = "prefix-with-reason"
     else:
         compare_mode = "prefix-only-unregistered"
-    allowed_domains = {d.lower() for d in (manifest.get("allowedRequestDomains") or [])}
+    manifest_domains = {
+        str(d).lower() for d in (manifest.get("allowedRequestDomains") or []) if isinstance(d, str)
+    }
 
     origin_ok, checked_consts, origin_errors, scanned_dart_files = verify_origin_constants(
-        repo_root, allowed_domains
+        repo_root, PINNED_REQUEST_DOMAINS
     )
+    if manifest_domains != set(PINNED_REQUEST_DOMAINS):
+        origin_ok = False
+        origin_errors.append(
+            "allowed_request_domains_not_pinned manifest=" + ",".join(sorted(manifest_domains))
+        )
 
     all_ok = origin_ok
     rows = []
@@ -466,16 +518,9 @@ def run_prebuild_gate(
         exp_prefix = str(prefix_map.get(n, "")).strip().lower()
         ok, status = VALIDATORS[n](val)
         if ok:
-            if compare_mode == "prefix-only-unregistered":
+            if compare_mode != "full":
                 ok = False
                 status = "prefix_only_without_registered_reason"
-            elif compare_mode == "prefix-with-reason":
-                if not HEX16_RE.match(exp_prefix):
-                    ok = False
-                    status = "invalid_expected_prefix_config"
-                elif fp_prefix != exp_prefix:
-                    ok = False
-                    status = "fingerprint_mismatch"
             else:
                 if not HEX64_RE.match(exp_full):
                     ok = False

@@ -10,11 +10,9 @@ import { loadDistributionMembers } from './distribution-membership.mjs';
  *   - 台账条目总数钉死上限 MAX_LEDGER_ENTRIES = 8（超限必红），类别白名单强校验
  *   - 展开顺序修为 { ...entry, category: catName, visited: false }，防止条目伪造 visited/category
  *   - Apple 扫描面扩到 AppleApp 全仓（含 Distribution）
- * 第六批：
- *   - 生产台账 known-residue-ledger.json 的 8 条路径钉死；删旧加新（条数仍是 8）红灯
- *   - test/docs/txt/.test 排除只在「证明不进分发包」时成立，进包的必须扫描
- *   - check_ipa_legacy_account.py 豁免必须登记理由，且仅当它不是分发成员
- *   - UTF-16BE 与无扩展名文件走同一套启发式
+ * 第六批：分发成员才可跳过 test/docs；IPA 检查器豁免须登记且不能随包；UTF-16BE 与无扩展名同样扫描。
+ * 第七批：台账身份钉死不再看文件名。生产调用一律对照 PINNED_LEDGER_PATHS。
+ * 只有夹具显式传入 skipLedgerPin: true 才跳过；把台账改名不能绕过。
  */
 export const LEGACY_MARKERS = [
   'meshcentral', 'mesh central', 'mesh-central', 'mesh_central',
@@ -135,9 +133,9 @@ export function runMeshCentralGate(options = {}) {
       });
     }
     const ledgerBase = path.basename(ledgerPath);
-    const pin = Array.isArray(options.pinnedPaths)
-      ? options.pinnedPaths
-      : (ledgerBase === 'known-residue-ledger.json' ? PINNED_LEDGER_PATHS : null);
+    const pin = options.skipLedgerPin === true
+      ? null
+      : (Array.isArray(options.pinnedPaths) ? options.pinnedPaths : PINNED_LEDGER_PATHS);
     if (pin) {
       const actual = new Set(ledgerMap.keys());
       const expected = new Set(pin.map((p) => String(p)));

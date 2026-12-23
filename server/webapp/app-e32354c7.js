@@ -547,8 +547,14 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   view.replaceChildren(title, lead, panel);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
-  let pending=null,resumeTimer=null;
+  let pending=null,resumeTimer=null,heldResume=null,resumeAfterDirectory=false;
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
+  function dropResume(){heldResume=null;resumeAfterDirectory=false;clearRecovery();}
+  function captureLiveView(){
+    if(active?.kind==='view'&&active.id&&active.proof) return {id:active.id,proof:active.proof,trigger:active.trigger||null};
+    if(pending?.id&&pending.proof) return {id:pending.id,proof:pending.proof,trigger:pending.trigger||null};
+    return null;
+  }
   let expired = false, waitingForNetwork = false, offlineRestoreFocus = false;
   let disposed = false, active = null, cursor = null, devices = new Map(), buttons = [];
   let backgroundDirectoryRetryFocus = false;
@@ -647,6 +653,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }
   }
   function expireDirectory(zh,en,restoreRequestFocus=false){
+    dropResume();
     if (!alive()) return;
     const focused = document.activeElement;
     // A directory action may have blurred when it was disabled; never
@@ -682,7 +689,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const old=active;
       const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now(),trigger:old.trigger}:null;
       closeView('画面已暂停。','The view is paused.',{describeReturn:false});
-      if(recover){pending=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
+      if(recover){pending=recover;heldResume=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
       return;
     }
     if(backgroundDirectoryRetryFocus){
@@ -697,8 +704,18 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     resumeTimer=setTimeout(()=>{
       if(pending!==current)return;
       clearRecovery();
-      if(!alive()||document.visibilityState!=='visible'||!devices.has(current.id)||performance.now()-current.at>=90000){
-        if(alive()){stopRequest();setBusy(false);message('恢复失败，请重新选择设备。','Could not restore. Select the device again.');}
+      if(!alive()){dropResume();return;}
+      if(document.visibilityState!=='visible'||!devices.has(current.id)){
+        if(heldResume&&document.visibilityState==='visible'&&navigator.onLine!==false){
+          resumeAfterDirectory=true;
+          message('正在核对目录，准备接回原来的设备。不会改连其他设备。','Checking the directory to reconnect the same device. Another device will not be opened.');
+          void start('directory', null, null, true, false);
+          return;
+        }
+        if(!devices.has(current.id)){
+          dropResume();
+          stopRequest();setBusy(false);message('原设备已不在目录，已停止并回到设备列表。不会改连其他设备。','The previous device is not in the directory. Stopped and returned to the device list. Another device will not be opened.');
+        }
         return;
       }
       startView(current.id,current.proof,current.trigger);
@@ -730,8 +747,10 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       cachedDirectoryRetryFocus = Boolean(event.persisted && ownsRetryFocus);
     }
     backgroundDirectoryRetryFocus = false;
+    const remembered = (event?.type === 'offline' || event?.type === 'pagehide') ? captureLiveView() : null;
     stopRequest();
     clearRows();
+    if (remembered) { heldResume = remembered; pending = remembered; }
     if (!alive()) return;
     setBusy(false);
     waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
@@ -740,7 +759,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       offlineAddress.hidden = false;
       const transferOfflineFocus = offlineRestoreFocus && (document.activeElement === offlineOwner ||
         document.activeElement === document.body || document.activeElement === status);
-      message('网络已断开，画面和旧目录已清除。这不代表设备已被删除或解绑，也不会自动恢复旧画面。前台网络恢复后只会重新核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. This does not mean devices were removed or unlinked, and the previous view will not resume automatically. If the page is visible when the network returns, only the directory is checked. Otherwise, return and refresh it manually.', transferOfflineFocus);
+      if (heldResume) message('网络已断开。网络恢复后会自动接回原来这台设备，不需要重新选择或重新登录。不会改连其他设备。', 'Network disconnected. When it returns, this page reconnects the same device. You do not sign in again, and another device will not be opened.', transferOfflineFocus);
+      else message('网络已断开，画面和旧目录已清除。这不代表设备已被删除或解绑，也不会自动恢复旧画面。前台网络恢复后只会重新核对目录；在后台恢复时，请回到此页手动刷新。', 'Network disconnected. The view and old directory were cleared. This does not mean devices were removed or unlinked, and the previous view will not resume automatically. If the page is visible when the network returns, only the directory is checked. Otherwise, return and refresh it manually.', transferOfflineFocus);
+      return;
+    }
+    if (heldResume && event?.type === 'pagehide') {
+      message('已离开此页。回到页面后会自动接回原来这台设备，不需要重新选择或重新登录。不会改连其他设备。', 'You left this page. Returning reconnects the same device. You do not sign in again, and another device will not be opened.');
       return;
     }
     if (interruptedPage) {
@@ -766,7 +790,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         document.activeElement === stopDirectoryWait) refresh.focus();
   }
   function networkRestored() {
-    if (!waitingForNetwork || navigator.onLine === false || expired || !alive()) return;
+    if (expired || !alive()) { dropResume(); return; }
+    if (!waitingForNetwork || navigator.onLine === false) return;
     const retiringShortcut = !offlineAddress.open && document.activeElement === offlineSummary;
     if (retiringShortcut && document.visibilityState === 'visible') status.focus({preventScroll:true});
     // An open guide is independent of the directory check and remains intact.
@@ -777,6 +802,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     offlineRestoreFocus = false;
     waitingForNetwork = false;
     refresh.disabled = false;
+    if (heldResume) {
+      resumeAfterDirectory = true;
+      if (document.visibilityState !== 'visible') message('网络已恢复。回到此页后会自动接回原来这台设备。不会改连其他设备，也不会重新登录。', 'Network restored. Returning to this page reconnects the same device. Another device will not be opened and you do not sign in again.');
+      if (!active) void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
+      return;
+    }
     if (document.visibilityState === 'visible' && !active) {
       void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
     } else if (!active) {
@@ -790,9 +821,12 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   window.addEventListener('pageshow', restoreCachedDirectoryFocus);
   document.addEventListener('visibilitychange',stopHiddenView);
   const stopByUser=()=>{
+    heldResume=null;
+    resumeAfterDirectory=false;
     if (active?.kind==='view' && !active.frame) {
       closeView('已取消查看。此操作不会撤销设备授权，也不会自动重新连接。可手动选择设备。','Viewing canceled. This does not revoke device access or reconnect automatically. You can select a device manually.',{scrollToTarget:true});
-    } else closeView('画面已关闭。此操作不会撤销设备授权，也不会自动重新连接。','The view is closed. This does not revoke device access or reconnect automatically.',{scrollToTarget:true});
+    } else if (active?.kind==='view' || pending) closeView('画面已关闭。此操作不会撤销设备授权，也不会自动重新连接。','The view is closed. This does not revoke device access or reconnect automatically.',{scrollToTarget:true});
+    else clearRecovery();
   };
   stopView.addEventListener('click',stopByUser);
   stopView.addEventListener('keydown', e => {
@@ -951,6 +985,32 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }
   }
 
+  function maybeResumeSameDevice(op, result) {
+    if (!resumeAfterDirectory || result.kind !== 'page' || op.kind !== 'directory' || op.selector !== null) return;
+    const target = heldResume;
+    if (!target) { resumeAfterDirectory = false; return; }
+    if (!alive()) { dropResume(); return; }
+    const dev = devices.get(target.id);
+    if (!dev) {
+      dropResume();
+      message('原设备已不在目录或授权已失效，已停止并回到设备列表。不会改连其他设备。', 'The previous device is not in the directory or is no longer authorized. Stopped and returned to the device list. Another device will not be opened.');
+      return;
+    }
+    if (document.visibilityState !== 'visible' || dev.online !== true) {
+      pending = target;
+      message(dev.online === true
+        ? '目录已核对。回到此页后会自动接回原来这台设备，不会改连其他设备。'
+        : '原设备暂时不在线。不会改连其他设备。它恢复在线并回到此页后会再接回这台。',
+        dev.online === true
+          ? 'The directory is checked. Returning to this page reconnects the same device. Another device will not be opened.'
+          : 'The previous device is offline. Another device will not be opened. When it is online and you return, this page reconnects that same device.');
+      return;
+    }
+    resumeAfterDirectory = false;
+    heldResume = null;
+    startView(target.id, target.proof, target.trigger);
+  }
+
   function finish(op, result) {
     if (active !== op) return;
     const stopHeldFocus = document.activeElement === stopDirectoryWait;
@@ -1015,6 +1075,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         '当前账号不能读取设备目录。取得目录权限后，再点“刷新目录”核对。',
         'This account cannot read the device directory. Once you have directory access, select Refresh directory to check again.');
       else if (result.kind === 'denied') message('当前账号不能读取此设备信息，请刷新目录核对。', 'This account cannot read that device information. Refresh the directory.');
+      else if (op.networkRecovery && op.kind === 'directory' && heldResume) message(
+        `网络已恢复，但目录尚未核对完成。不会改连其他设备。可点“${retryDirectoryLabel.zh}”，核对到原设备后会接回这台。`,
+        `Network restored, but the directory check did not finish. Another device will not be opened. Select ${retryDirectoryLabel.en}; the same device is reconnected after it is listed.`);
       else if (op.networkRecovery && op.kind === 'directory') message(
         `网络已恢复，但自动核对未完成。可点“${retryDirectoryLabel.zh}”；不会恢复旧画面。`,
         `Network restored, but the directory check did not complete. Select ${retryDirectoryLabel.en}; the old view will not resume.`);
@@ -1033,6 +1096,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       refresh.setAttribute('aria-describedby', status.id);
     }
     showOutageHelp(firstPageUnconfirmed);
+    maybeResumeSameDevice(op, result);
     setBusy(false);
     const focused = document.activeElement;
     const ownsRequestFocus = focused === document.body || focused === op.trigger || focused === stopDirectoryWait ||
@@ -1084,6 +1148,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   function startView(id,requestedProof=null,trigger=null){
     if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||devices.get(id)?.online!==true)return;
+    heldResume=null;
+    resumeAfterDirectory=false;
     const moveFocus=trigger&&document.activeElement===trigger;
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
     active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
@@ -1113,7 +1179,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
           if(injected?.binding?.device===id){
             const touch=qfTouchClient(injected.binding,injected.port,current);
             const watch=qfWatchTouchRevocation(injected.port,injected.binding,()=>{
-              if(active===op)closeView('宿主已撤回控制，画面已关闭。','Host revoked control. The view is closed.');
+              if(active===op){dropResume();closeView('宿主已撤回控制，画面已关闭。','Host revoked control. The view is closed.');}
             });
             if(!current()){watch?.();return false;}
             if(watch){stopTouchWatch=watch;
@@ -1130,7 +1196,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(result==='unauthenticated')expireDirectory(
         op.frame?'登录状态已失效。画面已关闭。请点「重新检查登录」。':'登录状态已失效。没有显示画面。请点「重新检查登录」。',
         op.frame?'Sign-in expired. The view is closed. Select Check sign-in again.':'Sign-in expired. No screen was shown. Select Check sign-in again.');
-      else if(result==='access-denied')closeView('当前账号不能查看这台设备。请刷新目录重新核对。','This account cannot view this device. Refresh the directory to check again.',{clearDirectory:true});
+      else if(result==='access-denied'){dropResume();closeView('当前账号不能查看这台设备。请刷新目录重新核对。','This account cannot view this device. Refresh the directory to check again.',{clearDirectory:true});}
       else if(result==='service-unready')closeView('查看服务暂未就绪。没有打开画面，不会自动重试。请稍后手动重新选择该设备。','The viewing service is not ready. No view was opened and there is no automatic retry. Select the device again manually later.');
       else if(op.frame)closeView('画面已关闭。需要时可重新查看；不会切到旧引擎。','The view is closed. You can reopen it; no legacy fallback.');
       else closeView('未收到实时首帧，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。','No live first frame was received and no screen was shown. There is no automatic retry. Check your network and select the device again manually.');

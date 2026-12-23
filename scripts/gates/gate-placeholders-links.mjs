@@ -8,7 +8,8 @@ import { loadDistributionMembers } from './distribution-membership.mjs';
  * 门禁 4：官网、Web、Windows、Apple 全仓与 Android 分发面占位符/假下载链接/假 URL 检查
  * 第五批加固：
  *   - 模式补齐：裸文本 example.com、协议相对 //example.com、JS 字符串拼接
- * 第六批：扩展名补 plist/strings/xml；Android 与 Windows 扩到分发成员（不是整个 windows/test）。
+ * 第六批：扩展名补 plist/strings/xml；Android 与 Windows 扩到分发成员。
+ * 第七批：扩展名再补 kt/java/gradle/properties/pbxproj/storyboard/entitlements。
  * 分发清单加载失败则红灯，不退回“扫全仓”以免把未进包的测试夹具误当成分发面。
  */
 export const DEFAULT_TARGETS = [
@@ -17,7 +18,7 @@ export const DEFAULT_TARGETS = [
   'AppleApp',
 ];
 
-const EXT = /\.(?:html?|css|js|mjs|cjs|json|dart|swift|ps1|bat|plist|strings|xml)$/i;
+const EXT = /\.(?:html?|css|js|mjs|cjs|json|dart|swift|ps1|bat|plist|strings|xml|kt|java|gradle|properties|pbxproj|storyboard|entitlements)$/i;
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'test', 'tests', 'dist', 'build', '__tests__']);
 const IGNORE_FILE_RE = /(\.test\.|\.spec\.|test[-_]|[-_]test\.)/i;
 
