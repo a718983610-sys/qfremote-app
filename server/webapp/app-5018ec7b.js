@@ -255,6 +255,14 @@ function qfTouchGesture(start,end,last) {
   if(last&&start.t>=last.t&&end.t-last.t<=350&&Math.hypot(end.x-last.x,end.y-last.y)<=20)return {action:'double'};
   return {action:'tap'};
 }
+const qfSpeedLog={};
+function qfSpeedMark(name,source){
+  if(source==='screenshot')return false;
+  const allowed={firstFeedback:1,firstFrame:1,firstInputEcho:1,reconnectRecovery:1};
+  if(!allowed[name])return false;
+  if(!qfSpeedLog[name])qfSpeedLog[name]={name,source:source||'direct'};
+  return true;
+}
 function qfWatchTouchRevocation(port,binding,retire) {
   if(!binding||typeof port?.watchRevocation!=='function')return null;
   const keys=['account','device','session','revision'];
@@ -281,7 +289,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const copy=make('复制电脑文本','Copy from computer'),paste=make('粘贴到电脑','Paste to computer');
   const feedback=document.createElement('span');feedback.setAttribute('role','status');
   const abort=new AbortController(), opts={signal:abort.signal};
-  const report=(ok)=>{if(alive())feedback.textContent=ok?words('宿主已确认','Confirmed by host'):words('未确认操作','Operation not confirmed');};
+  const report=(ok)=>{if(alive())feedback.textContent=ok?words('宿主已确认','Confirmed by host'):words('未确认操作','Operation not confirmed'); if(ok)qfSpeedMark('firstInputEcho','host-receipt');};
   let field=null,keyboard=null,send=null;
   const keyAllowed=()=>{try{return alive()&&touch.available('key');}catch{return false;}};
   const dropKey=()=>{
@@ -574,6 +582,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       viewReturnDescription = null;
     }
     status.textContent = words(zh, en);
+    qfSpeedMark('firstFeedback','status');
     // Set a durable focus target before hiding help or replacing the directory.
     if (handOffHelpFocus && document.visibilityState === 'visible') status.focus({preventScroll:true});
     showOutageHelp(false);
@@ -1026,6 +1035,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     resumeAfterDirectory = false;
     heldResume = null;
     heldResumeAttempts = 0;
+    qfSpeedMark('reconnectRecovery','same-device');
     startView(target.id, target.proof, target.trigger);
   }
 
@@ -1189,6 +1199,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
       if(!op.frame){
         op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
+        qfSpeedMark('firstFrame','rgba');
         waitNote.hidden=true;describeStop();
         // Only a verified, separately injected control session may mount these handlers.
         if (typeof resolveTouchPort === 'function') {

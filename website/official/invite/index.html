@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>邀请 | QFRemote</title>
+<link rel="stylesheet" href="/assets/site.css?v=skip-reflow-1075067388"/>
+</head>
+<body>
+<main class="wrap section" id="invite-campaign" data-invite-end="2030-01-01T00:00:00+08:00">
+<p><a href="/">返回首页</a></p>
+<h1>邀请</h1>
+<p data-invite-open>普通邀新和星耀创始者开放到 2030-01-01。结束后本页只显示活动已结束。</p>
+<p data-invite-closed hidden>活动已结束</p>
+<h2>轻量被控端</h2>
+<p>轻量被控端暂未开放。这里没有安装包，也不提供密钥文件下载。</p>
+</main>
+<script>
+(function () {
+  var root = document.getElementById('invite-campaign');
+  var end = Date.parse(root.getAttribute('data-invite-end'));
+  var bypass = new URLSearchParams(location.search).has('invite');
+  if (!(Number.isFinite(end) && Date.now() < end) || bypass) {
+    root.querySelector('[data-invite-open]').hidden = true;
+    var closed = root.querySelector('[data-invite-closed]');
+    closed.hidden = false;
+  }
+})();
+</script>
+</body>
+</html>
