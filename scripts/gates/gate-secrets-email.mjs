@@ -1,6 +1,5 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import { REPO_ROOT, walkFiles } from './_common.mjs';
+import { requireTargetExists, walkFiles } from './_common.mjs';
 
 /**
  * 门禁 2：真实邮箱、私钥、API 密钥/令牌防泄漏扫描
@@ -51,14 +50,15 @@ const SCAN_DIRS = [
   'server/ext/account-selfservice-page.js',
   'tests/bot-qf30-user-journey.test.cjs',
   'android-app/lib',
-  'apple-app',
+  'AppleApp',
 ];
 
-const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|otf|zip|7z|exe|dll|so|dylib|apk|ipa|pdf|mp4|mov)$/i;
+const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|otf|zip|7z|exe|dll|so|dylib|apk|ipa|pdf|mp4|mov|xcassets|storyboard|pbxproj)$/i;
 
 const violations = [];
 const whitelisted = [];
 let scanned = 0;
+let appleScanned = 0;
 
 function isWhitelisted(match, rel, ruleId, line) {
   for (const w of FALSE_POSITIVE_WHITELIST) {
@@ -70,6 +70,7 @@ function isWhitelisted(match, rel, ruleId, line) {
 function scanOne(full, rel) {
   if (BINARY_EXT.test(rel)) return;
   scanned++;
+  if (rel.startsWith('AppleApp/')) appleScanned++;
   const text = fs.readFileSync(full, 'utf8');
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -92,13 +93,17 @@ function scanOne(full, rel) {
 }
 
 for (const target of SCAN_DIRS) {
-  const full = path.join(REPO_ROOT, target);
-  if (!fs.existsSync(full)) continue;
+  const full = requireTargetExists(target, 'gate-secrets-email');
   const st = fs.statSync(full);
   if (st.isFile()) {
     scanOne(full, target);
   } else {
-    for (const f of walkFiles(full)) scanOne(f.full, f.rel);
+    const list = walkFiles(full);
+    if (list.length === 0) {
+      console.error(`[gate-secrets-email] [FAIL] target directory yielded 0 files: ${target}`);
+      process.exit(1);
+    }
+    for (const f of list) scanOne(f.full, f.rel);
   }
 }
 
@@ -107,6 +112,7 @@ const scope = {
   excludedExtensions: BINARY_EXT.source,
   excludedDirs: ['.git', 'node_modules'],
   scannedFiles: scanned,
+  appleScannedFiles: appleScanned,
 };
 
 console.log('[gate-secrets-email] scope:', JSON.stringify(scope));

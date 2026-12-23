@@ -1,0 +1,85 @@
+{
+  "observedAt": "2026-12-23T02:09:02.025Z",
+  "browser": "Chromium (headless via Playwright)",
+  "pageServed": "windows/product-desktop.html + windows/product-desktop.js (HTTP 127.0.0.1)",
+  "allPassed": true,
+  "scenarios": [
+    {
+      "scenario": "1_double_offline_to_online_locked_target_recovery",
+      "passed": true,
+      "events": [
+        {
+          "tMs": 650,
+          "step": "initial_devices_rendered",
+          "status": "已获授权的设备",
+          "count": 2
+        },
+        {
+          "tMs": 846,
+          "step": "opened_dev_A",
+          "status": "正在只读查看",
+          "viewCalls": [
+            "slot-A"
+          ]
+        },
+        {
+          "tMs": 1005,
+          "step": "after_double_offline",
+          "status": "网络已断开",
+          "detail": "没有显示远程画面。设备目录暂不显示，不代表设备已删除或解绑。网络恢复后可手动刷新设备。"
+        },
+        {
+          "tMs": 1614,
+          "step": "after_online_recovery",
+          "status": "正在只读查看",
+          "detail": "已收到所选设备画面。",
+          "viewCalls": [
+            "slot-A",
+            "slot-A"
+          ],
+          "listCalls": 2
+        }
+      ]
+    },
+    {
+      "scenario": "2_page_hidden_blocks_until_visible",
+      "passed": true,
+      "events": [
+        {
+          "tMs": 3028,
+          "step": "online_while_hidden",
+          "status": "网络已恢复，等待页面回到前台",
+          "listCalls": 1,
+          "viewCalls": [
+            "slot-A"
+          ]
+        },
+        {
+          "tMs": 3633,
+          "step": "after_visibility_restored",
+          "status": "正在只读查看",
+          "listCalls": 2,
+          "viewCalls": [
+            "slot-A",
+            "slot-A"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": "3_target_revoked_slot_reused_no_wrong_device",
+      "passed": true,
+      "events": [
+        {
+          "tMs": 5041,
+          "step": "after_target_revoked_slot_reused",
+          "status": "目标设备已不可用或已撤销授权",
+          "listCalls": 2,
+          "viewCalls": [
+            "slot-A"
+          ]
+        }
+      ]
+    }
+  ]
+}

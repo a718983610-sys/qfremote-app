@@ -382,3 +382,25 @@ test('6. 手动断开与退出登录：手动 stop 或 onReset(unavailable/logou
   assert.equal(await h2.runNextTimer(), false, 'no reconnect after sign-out/unavailable');
   assert.deepEqual(h2.calls.view, ['slot-A']);
 });
+
+test('7. 连续两次 offline 回归：双 offline 不清空重连目标，恢复后仍锁定原设备', async () => {
+  const h = createHarness([DEV_A, DEV_B]);
+  await h.flushMicrotasks();
+  h.clickDeviceRow(0);
+  await h.flushMicrotasks();
+  assert.deepEqual(h.calls.view, ['slot-A']);
+
+  // 连续触发两次 offline（模拟真实浏览器/网卡抖动双 offline 事件）
+  h.setOnline(false);
+  await h.flushMicrotasks();
+  h.setOnline(false);
+  await h.flushMicrotasks();
+
+  h.setOnline(true);
+  await h.flushMicrotasks();
+  assert.equal(await h.runNextTimer(), true, 'must schedule reconnect after double offline');
+  assert.equal(h.calls.list, 2, 'must refresh directory once on recovery');
+  await h.flushMicrotasks();
+  assert.deepEqual(h.calls.view, ['slot-A', 'slot-A'], 'must reconnect locked DEV_A without clearing target');
+  assert.match(h.elements.get('status').textContent, /正在只读查看/);
+});

@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT, walkFiles } from './_common.mjs';
+import { requireTargetExists, walkFiles } from './_common.mjs';
 
 /**
- * 门禁 5：官网本地相对/站内静态资源与页面死链检查
+ * 门禁 5：官网相对路径死链检查（目标不存在直接红）
  */
-const SITE_ROOT = path.join(REPO_ROOT, 'website/official');
+const SITE_ROOT = requireTargetExists('website/official', 'gate-dead-links');
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'test', 'tests', 'dist', 'build']);
 const ATTR_RE = /(?:href|src)\s*=\s*["']([^"']+)["']/gi;
 
@@ -36,7 +36,12 @@ for (const { full, rel } of walkFiles(SITE_ROOT, { ignoreDirs: IGNORE_DIRS })) {
   }
 }
 
-const scope = { targets: ['website/official'], extensions: '\.html?$', excludedDirs: [...IGNORE_DIRS], scannedFiles: scannedHtml, checkedLinks };
+if (scannedHtml === 0) {
+  console.error('[gate-dead-links] [FAIL] website/official yielded 0 HTML files');
+  process.exit(1);
+}
+
+const scope = { targets: ['website/official'], extensions: '\\.html?$', excludedDirs: [...IGNORE_DIRS], scannedFiles: scannedHtml, checkedLinks };
 console.log('[gate-dead-links] scope:', JSON.stringify(scope));
 console.log('[gate-dead-links] broken links:', broken.length);
 if (broken.length > 0) {

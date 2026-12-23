@@ -1,10 +1,16 @@
 name: Android compile-only check (CI branch, NOT a release)
-# Compile verification for the native-login composition (hard-bone A2).
-# Dart-defines come from repo Variables when set (A5 production assembly
-# candidate, unsigned, NOT distributable until real-device acceptance);
-# placeholder fallback keeps compile-only behaviour when vars are absent.
+# Compile verification for the native-login composition (hard-bone A2/A5).
+# Pre-build gate validates all 6 QFR_NATIVE_* variables (grammar, domain,
+# 64-hex SHA-256, 44-byte Ed25519 DER SPKI structure, anti-placeholder)
+# BEFORE Flutter/Gradle runs. On failure, CI exits red and uploads NO APK.
 on:
   workflow_dispatch:
+    inputs:
+      simulate_missing_var:
+        description: 'Optional negative-test switch: unset one QFR_NATIVE_* var name to verify fail-closed pre-build gate (leave empty for normal build)'
+        required: false
+        default: ''
+        type: string
   push:
     branches: [ci/android-compile-20261221, 'bot/**']
 permissions:
@@ -15,17 +21,133 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      # Repo Variables when provisioned; placeholder fallback otherwise.
-      QFR_NATIVE_GATEWAY: ${{ vars.QFR_NATIVE_GATEWAY || 'ci-compile-only-gateway' }}
-      QFR_NATIVE_AUTHORITY: ${{ vars.QFR_NATIVE_AUTHORITY || 'ci-compile-only-authority' }}
-      QFR_NATIVE_DEPLOYMENT: ${{ vars.QFR_NATIVE_DEPLOYMENT || 'ci-compile-only-deployment' }}
-      QFR_NATIVE_WEB_ASSET_SHA256: ${{ vars.QFR_NATIVE_WEB_ASSET_SHA256 || '0000000000000000000000000000000000000000000000000000000000000000' }}
-      QFR_NATIVE_MARKER_SHA256: ${{ vars.QFR_NATIVE_MARKER_SHA256 || '0000000000000000000000000000000000000000000000000000000000000000' }}
-      QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI: ${{ vars.QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI || 'MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }}
+      QFR_NATIVE_GATEWAY: ${{ vars.QFR_NATIVE_GATEWAY }}
+      QFR_NATIVE_AUTHORITY: ${{ vars.QFR_NATIVE_AUTHORITY }}
+      QFR_NATIVE_DEPLOYMENT: ${{ vars.QFR_NATIVE_DEPLOYMENT }}
+      QFR_NATIVE_WEB_ASSET_SHA256: ${{ vars.QFR_NATIVE_WEB_ASSET_SHA256 }}
+      QFR_NATIVE_MARKER_SHA256: ${{ vars.QFR_NATIVE_MARKER_SHA256 }}
+      QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI: ${{ vars.QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI }}
+      SIMULATE_MISSING_VAR: ${{ github.event_name == 'workflow_dispatch' && inputs.simulate_missing_var || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+
+      - name: MANDATORY Pre-build Gate - Validate all 6 QFR_NATIVE_* variables & production fingerprints
+        id: prebuild_vars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/dist-android"
+          python3 - <<'PY' > "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
+          import base64, hashlib, os, re, sys
+
+          commit = os.environ["GITHUB_SHA"]
+          sim_missing = (os.environ.get("SIMULATE_MISSING_VAR") or "").strip()
+
+          # Optional negative-test unset (only via explicit workflow_dispatch input)
+          env_vals = {}
+          names = [
+              "QFR_NATIVE_GATEWAY",
+              "QFR_NATIVE_AUTHORITY",
+              "QFR_NATIVE_DEPLOYMENT",
+              "QFR_NATIVE_WEB_ASSET_SHA256",
+              "QFR_NATIVE_MARKER_SHA256",
+              "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI",
+          ]
+          for n in names:
+              env_vals[n] = "" if (sim_missing and sim_missing == n) else (os.environ.get(n) or "").strip()
+
+          placeholder_re = re.compile(
+              r"(ci-compile-only|example|placeholder|localhost|127\.0\.0\.1|changeme|todo|dummy|invalid|staging|test-only)",
+              re.I,
+          )
+          ident_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
+          domain_tld_re = re.compile(r"\.(?:com|net|org|io|cn|top|dev|app|local|invalid|xyz|info|biz)$", re.I)
+          hex64_re = re.compile(r"^[a-f0-9]{64}$")
+          # Exact 12-byte ASN.1 DER prefix for Ed25519 SubjectPublicKeyInfo (44 bytes total)
+          ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
+
+          def check_identifier(v: str) -> tuple[bool, str]:
+              if not v:
+                  return False, "missing"
+              if v == "constructor" or not ident_re.match(v):
+                  return False, "invalid_identifier_grammar"
+              if placeholder_re.search(v):
+                  return False, "placeholder_rejected"
+              # If value looks like a hostname/domain, enforce production qfremote.top domain
+              if domain_tld_re.search(v) and not (v.lower() == "qfremote.top" or v.lower().endswith(".qfremote.top")):
+                  return False, "wrong_domain_rejected"
+              return True, "ok"
+
+          def check_sha256(v: str) -> tuple[bool, str]:
+              if not v:
+                  return False, "missing"
+              if not hex64_re.match(v):
+                  return False, "invalid_sha256_format"
+              if len(set(v)) <= 2:
+                  return False, "low_entropy_placeholder_hash"
+              return True, "ok"
+
+          def check_ed25519_spki(v: str) -> tuple[bool, str]:
+              if not v:
+                  return False, "missing"
+              if placeholder_re.search(v) or "AAAAAAAAAAAAAAAA" in v:
+                  return False, "placeholder_key_rejected"
+              try:
+                  pad = "=" * ((4 - len(v) % 4) % 4)
+                  raw = base64.urlsafe_b64decode(v + pad)
+              except Exception:
+                  return False, "invalid_base64url"
+              if len(raw) != 44:
+                  return False, f"invalid_spki_length_{len(raw)}"
+              if not raw.startswith(ED25519_SPKI_PREFIX):
+                  return False, "invalid_ed25519_spki_asn1_header"
+              key_bytes = raw[12:]
+              if len(set(key_bytes)) <= 2:
+                  return False, "low_entropy_public_key"
+              return True, "ok"
+
+          validators = {
+              "QFR_NATIVE_GATEWAY": check_identifier,
+              "QFR_NATIVE_AUTHORITY": check_identifier,
+              "QFR_NATIVE_DEPLOYMENT": check_identifier,
+              "QFR_NATIVE_WEB_ASSET_SHA256": check_sha256,
+              "QFR_NATIVE_MARKER_SHA256": check_sha256,
+              "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI": check_ed25519_spki,
+          }
+
+          # Verify pinned production server origin in constants.dart
+          const_text = open("android-app/lib/core/constants.dart", encoding="utf-8").read()
+          origin_ok = "const String kServerHost = 'app.qfremote.top';" in const_text
+
+          all_ok = origin_ok
+          rows = []
+          for n in names:
+              val = env_vals[n]
+              ok, status = validators[n](val)
+              if not ok:
+                  all_ok = False
+              fp = hashlib.sha256(val.encode("utf-8")).hexdigest()[:16] if val else "none"
+              rows.append((n, status, fp))
+
+          print(f"commit={commit}")
+          print("stage=prebuild_variable_gate")
+          print("signed=false (unsigned candidate)")
+          print(f"simulate_missing_var={sim_missing or 'none'}")
+          print(f"pinned_server_origin_ok={'yes' if origin_ok else 'no'} (expected=https://app.qfremote.top)")
+          for n, status, fp in rows:
+              print(f"var_{n}={status} (sha256_prefix={fp})")
+          print(f"variables_provisioned={'yes' if all_ok else 'no'}")
+          if not all_ok:
+              print("apk_uploaded=no (blocked before Gradle build; no placeholder APK generated)")
+          PY
+          cat "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
+          if grep -q '^variables_provisioned=no$' "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"; then
+            echo "::error::BLOCKED_PREBUILD: One or more QFR_NATIVE_* variables failed production validation. Build aborted; no placeholder APK uploaded."
+            exit 1
+          fi
+
       - name: Stage sources and check composed entry
         shell: bash
         run: |
@@ -38,15 +160,18 @@ jobs:
           rc=$?
           set -e
           test "$rc" -eq 6
+
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: '3.47.8'
           channel: stable
           cache: true
+
       - name: Analyze and test staged product sources
         shell: bash
         run: |
@@ -59,14 +184,14 @@ jobs:
           flutter test --no-pub test/qfr_qfcore_entry_test.dart \
             test/qfr_native_composition_test.dart \
             test/qf_native_touch5_test.dart
-      # Directory timeout tests are gating again: the 7 pre-existing
-      # failures were fixed (ListView cacheExtent + stale expectation).
+
       - name: Directory timeout tests
         shell: bash
         run: |
           cd android-qfcore-stage
           flutter test --no-pub test/product_directory_timeout_test.dart
-      - name: Assemble unsigned APK with placeholder defines (compile check only)
+
+      - name: Assemble unsigned APK with verified production defines
         working-directory: android-qfcore-stage/android
         shell: bash
         run: |
@@ -98,59 +223,94 @@ jobs:
           ./gradlew -Pqfr-qfcore-identity-candidate=true \
             -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" \
             --console=plain :app:assembleUnsigned
-      - name: Verify APK exists and legacy payload check
+
+      - name: Verify APK, extract compiled assembly values from APK, and run apksigner check
         shell: bash
         run: |
           set -euo pipefail
           mapfile -t APKS < <(find android-qfcore-stage/build/app/outputs/apk/unsigned -maxdepth 1 -type f -name '*.apk' | sort)
           test "${#APKS[@]}" -eq 1
-          ls -l "${APKS[0]}"
-          sha256sum "${APKS[0]}"
-          python3 tools/qfr-cohort/check-android-legacy-payload.py "${APKS[0]}"
-          echo "COMPILE-ONLY OK: placeholder-provisioned unsigned APK built; NOT distributable."
-          mkdir -p "$GITHUB_WORKSPACE/dist-android"
-          cp "${APKS[0]}" "$GITHUB_WORKSPACE/dist-android/"
-          export APK_NAME="$(basename "${APKS[0]}")"
-          python3 - <<'PY' > "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
-          import os, re
+          APK_PATH="${APKS[0]}"
+          ls -l "$APK_PATH"
+          sha256sum "$APK_PATH"
+          python3 tools/qfr-cohort/check-android-legacy-payload.py "$APK_PATH"
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/dist-android/"
+          export APK_NAME="$(basename "$APK_PATH")"
+          export APK_FULL="$GITHUB_WORKSPACE/dist-android/$APK_NAME"
 
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1 || true)"
+          APKSIGNER_OUT=""
+          APKSIGNER_RC=0
+          if [ -n "$APKSIGNER" ]; then
+            APKSIGNER_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_FULL" 2>&1)" || APKSIGNER_RC=$?
+          else
+            APKSIGNER_OUT="apksigner_not_found"
+            APKSIGNER_RC=127
+          fi
+          export APKSIGNER_OUT APKSIGNER_RC
+
+          python3 - <<'PY' >> "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"
+          import hashlib, os, zipfile
+
+          apk_path = os.environ["APK_FULL"]
           apk_name = os.environ["APK_NAME"]
-          commit = os.environ["GITHUB_SHA"]
+          apk_bytes = open(apk_path, "rb").read()
+          apk_sha = hashlib.sha256(apk_bytes).hexdigest()
 
-          placeholder_word = re.compile(r"(ci-compile-only|example|placeholder|localhost|127\.0\.0\.1|changeme|todo|dummy)", re.I)
-          hex64 = re.compile(r"^[0-9a-fA-F]{64}$")
+          # Extract compiled AOT string pool from lib/*/libapp.so inside APK to prove values were embedded
+          libapp_blobs = []
+          libapp_entries = []
+          with zipfile.ZipFile(apk_path, "r") as zf:
+              for info in zf.infolist():
+                  if info.filename.endswith("/libapp.so"):
+                      libapp_entries.append(info.filename)
+                      libapp_blobs.append(zf.read(info.filename))
 
-          checks = [
-              ("QFR_NATIVE_GATEWAY", lambda v: bool(v) and not placeholder_word.search(v)),
-              ("QFR_NATIVE_AUTHORITY", lambda v: bool(v) and not placeholder_word.search(v)),
-              ("QFR_NATIVE_DEPLOYMENT", lambda v: bool(v) and not placeholder_word.search(v)),
-              ("QFR_NATIVE_WEB_ASSET_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
-              ("QFR_NATIVE_MARKER_SHA256", lambda v: bool(hex64.match(v)) and v != "0" * 64),
-              ("QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI", lambda v: bool(v) and v != "MCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" and "AAAAAAAAAAAAAAAA" not in v and not placeholder_word.search(v)),
+          names = [
+              "QFR_NATIVE_GATEWAY",
+              "QFR_NATIVE_AUTHORITY",
+              "QFR_NATIVE_DEPLOYMENT",
+              "QFR_NATIVE_WEB_ASSET_SHA256",
+              "QFR_NATIVE_MARKER_SHA256",
+              "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI",
           ]
 
-          results = []
-          all_ok = True
-          for name, validator in checks:
-              val = (os.environ.get(name) or "").strip()
-              ok = validator(val)
-              if not ok:
-                  all_ok = False
-              results.append((name, "ok" if ok else "missing_or_placeholder"))
-
           print(f"artifact={apk_name}")
-          print(f"commit={commit}")
-          print("signed=false (unsigned candidate)")
-          for name, status in results:
-              print(f"var_{name}={status}")
-          print(f"variables_provisioned={'yes' if all_ok else 'no'}")
+          print(f"artifact_bytes={len(apk_bytes)}")
+          print(f"artifact_sha256={apk_sha}")
+          print(f"apk_libapp_entries={','.join(libapp_entries) if libapp_entries else 'none'}")
+
+          all_extracted = bool(libapp_blobs)
+          for n in names:
+              val = (os.environ.get(n) or "").strip()
+              needle = val.encode("utf-8")
+              hit_count = sum(1 for blob in libapp_blobs if needle and needle in blob)
+              found = hit_count == len(libapp_blobs) and hit_count > 0
+              if not found:
+                  all_extracted = False
+              fp = hashlib.sha256(needle).hexdigest()[:16]
+              print(f"apk_extracted_{n}={'matched' if found else 'MISSING'} (libapp_hits={hit_count}/{len(libapp_blobs)}, sha256_prefix={fp})")
+
+          origin_needle = b"https://app.qfremote.top"
+          origin_hits = sum(1 for blob in libapp_blobs if origin_needle in blob)
+          origin_found = origin_hits == len(libapp_blobs) and origin_hits > 0
+          if not origin_found:
+              all_extracted = False
+          print(f"apk_extracted_origin={'matched' if origin_found else 'MISSING'} (expected=https://app.qfremote.top, libapp_hits={origin_hits}/{len(libapp_blobs)})")
+          print(f"apk_extracted_all_verified={'yes' if all_extracted else 'no'}")
+
+          rc = os.environ.get("APKSIGNER_RC", "unknown")
+          out_lines = [l.strip() for l in (os.environ.get("APKSIGNER_OUT") or "").splitlines() if l.strip()]
+          summary = " | ".join(out_lines[:4]) if out_lines else "empty"
+          print(f"apksigner_verify_exit={rc}")
+          print(f"apksigner_verify_output={summary}")
+
+          if not all_extracted:
+              raise SystemExit("APK extraction check failed: one or more provisioned values missing from libapp.so")
           PY
-          (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && cat BUILD_PROVENANCE.txt)
-          if grep -q '^variables_provisioned=no$' "$GITHUB_WORKSPACE/dist-android/BUILD_PROVENANCE.txt"; then
-            echo "::error::Android native assembly provenance check FAILED: one or more of the 6 required QFR_NATIVE_* repo Variables are missing or placeholder values."
-            exit 1
-          fi
-      - name: Upload unsigned Android candidate APK / provenance artifact
+          (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && echo "--- BUILD_PROVENANCE.txt ---" && cat BUILD_PROVENANCE.txt)
+
+      - name: Upload unsigned Android APK and provenance (or provenance-only on prebuild failure)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

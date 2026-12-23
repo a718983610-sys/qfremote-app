@@ -3870,7 +3870,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 一键修复（协调人定案 5）：手机上跑不了桌面侧旧版恢复脚本，点了没
   /// 反应的按钮就是假按钮——改为调服务端预检＋给出笔记本侧修复指引
-  /// （重启 Mesh Agent 服务的文字步骤），修好后可直接重试预检。
+  /// （重启轻帆远程 3.0 被控端客户端的文字步骤），修好后可直接重试预检。
   Future<void> _showRepairGuidance() async {
     if (!mounted) return;
     final device = _sessionDeviceName ?? _sessionNodeid ?? '该设备';
@@ -3881,12 +3881,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         title: const Text('一键修复'),
         content: Text(
           '正在为 $device 检查被控端状态。\n\n'
-          '请在笔记本上操作：\n'
-          '1. 按 Win+R，输入 services.msc 回车；\n'
-          '2. 找到 Mesh Agent 服务，右键「重新启动」；\n'
+          '请在电脑上操作：\n'
+          '1. 确认电脑已开机且网络正常；\n'
+          '2. 重新打开或重启轻帆远程（QFRemote）客户端；\n'
           '3. 等 10 秒后，回到手机点「重新预检」。\n\n'
-          '若服务不在列表里，说明 agent 未安装或已被卸载，'
-          '需重新安装被控端。',
+          '若电脑尚未安装轻帆远程被控端，请重新安装 3.0 客户端并登录绑定。',
         ),
         actions: [
           QfButtonTapTarget(

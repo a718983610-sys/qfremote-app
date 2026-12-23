@@ -1,14 +1,14 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "updatedAt": "2026-12-22",
-  "policy": "已知残留逐项挂账；任何未在台账登记的新命中、或已清零类别出现回流、或已挂账条目新增未登记标记，CI 必红（exit 1）。台账挂账不等于清零。",
+  "policy": "已知残留逐项挂账并钉死文件 SHA-256；任何未在台账登记的新命中、已挂账条目新增未登记标记、登记文件 SHA-256 漂移、或已清零/已删除文件仍挂在台账里，CI 必红（exit 1）。台账挂账不等于清零。",
   "categories": {
     "web_hashed_comments": {
-      "description": "Web 带内容哈希 JS 文件中的旧内核注释（已在第三批通过 server/webapp/tests/bump-version.mjs 重生为 app-4613bd4b.js / qf-runtime-52b7b9fc.js / qf-schema-61f530fa.js 清零）",
+      "description": "Web 带内容哈希 JS 文件中的旧内核注释与文案（已在第四批通过 server/webapp/tests/bump-version.mjs 重生为 app-dce58054.js / qf-runtime-52b7b9fc.js / qf-schema-61f530fa.js 清零）",
       "entries": []
     },
     "windows_companion_pe": {
-      "description": "Windows 仓库基线预编译伴随 PE（含旧内核退役标记；Windows CI 预检门禁已恢复必红拦停，待接入父线 B2 带公钥重编外部替换件后清账）",
+      "description": "Windows 仓库基线预编译伴随 PE 与安装脚本（含旧内核退役标记；Windows CI 预检门禁必红拦停，待接入父线 B2 带公钥重编外部替换件后清账）",
       "entries": [
         {
           "path": "windows/lea/QFRLEA.exe",
@@ -18,7 +18,7 @@
             "meshagent",
             "qf-agent-heal"
           ],
-          "reason": "仓库基线旧预编译伴随，等待父线 B2 重编件通过 Windows CI workflow_dispatch 替换接入；接入前 Windows CI 必红拦停。"
+          "reason": "仓库基线旧预编译伴随，等待父线 B2 重编件通过 Windows CI workflow_dispatch（带来源与 SHA-256 强校验）替换接入；接入前 Windows CI 必红拦停。"
         },
         {
           "path": "windows/privacy-lock/app/QFLockService.exe",
@@ -35,6 +35,14 @@
             "control.ashx"
           ],
           "reason": "仓库基线旧预编译锁控制端，等待父线 B2 重编件替换接入；接入前 Windows CI 必红拦停。"
+        },
+        {
+          "path": "windows/privacy-lock/install.ps1",
+          "sha256": "10945e1f1a98ce3122d679fd8d7f3df63b5cdeb96e55dab4a668c645279e11d3",
+          "markers": [
+            "meshcentral"
+          ],
+          "reason": "仓库基线旧隐私锁安装脚本，随父线 B2 伴随与安装脚本清单一起替换；接入前 Windows CI 必红拦停。"
         }
       ]
     },
@@ -43,14 +51,15 @@
       "entries": [
         {
           "path": "android-app/lib/app/session/session_coordinator.dart",
+          "sha256": "3f1975e602f89c29fe24a8bb4f732b9ccb937eed34f70e0583b1cfdcf61230c7",
           "markers": [
-            "control.ashx",
             "meshcentral"
           ],
           "reason": "2.x 旧会话源码，stage-android-product.sh 已排除出 3.0 APK。"
         },
         {
           "path": "android-app/lib/core/login_bridge.dart",
+          "sha256": "a562a2ebf152d6dd286d606589ff414132cf656907a39ba0b3b87ab026b8776d",
           "markers": [
             "meshcentral"
           ],
@@ -58,6 +67,7 @@
         },
         {
           "path": "android-app/lib/core/session_perf.dart",
+          "sha256": "adc8bf03bc74f2520e3bfb4608fed01d4f9148848690e08dab228fa1f1637748",
           "markers": [
             "meshcentral"
           ],
@@ -65,6 +75,7 @@
         },
         {
           "path": "android-app/lib/data/session/session_recording.dart",
+          "sha256": "24ff6b2450fc9bcc8bb4cc9de2b7f178ef80457982a707c615f703e30cabbe4a",
           "markers": [
             "meshcentral"
           ],

@@ -192,7 +192,17 @@ struct PanelActions<Content: View>: View {
 
 private struct SelectedPanelCard: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     let selected: Bool
+
+    private var hairlineColor: Color {
+        let rgb = QFDesignTokens.rgb(.calmLine, dark: colorScheme == .dark)
+        return Color(
+            red: Double((rgb >> 16) & 255) / 255,
+            green: Double((rgb >> 8) & 255) / 255,
+            blue: Double(rgb & 255) / 255
+        )
+    }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(QFDesignTokens.calmCardRadius))
@@ -202,7 +212,11 @@ private struct SelectedPanelCard: ViewModifier {
             .padding()
             .background(Color.secondary.opacity(0.08), in: shape)
             .overlay {
-                if selected { shape.strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false) }
+                if selected {
+                    shape.strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false)
+                } else {
+                    shape.strokeBorder(hairlineColor, lineWidth: 1).allowsHitTesting(false)
+                }
             }
             .animation(reduceMotion ? nil : fade, value: selected)
     }

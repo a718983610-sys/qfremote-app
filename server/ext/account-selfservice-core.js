@@ -105,10 +105,39 @@ function createAccountSelfService(opts) {
     return false;
   }
 
-  // 并发改密互斥锁（单进程内存 Set，非落盘锁）：
+  // 并发改密互斥锁（单进程内存 Map + TTL 超时保护，非落盘锁）：
   // - 单实例部署下可阻止同一账号并发改密导致哈希覆盖或审计乱序；
-  // - 多实例水平扩展时内存锁无法跨进程互斥，必须升级为共享存储锁（数据库行锁/条件更新或共享锁服务）。
-  const inFlightChange = new Set();
+  // - 锁带超时（默认 30s），防止异常挂起永久锁死账号；
+  // - 多实例水平扩展时内存锁无法跨进程互斥，上线多实例前须升级为共享存储锁（详见 docs/qf30-bot/05-release-and-rollback-checklist.md）。
+  const lockTimeoutMs = Number.isFinite(opts.lockTimeoutMs) && opts.lockTimeoutMs > 0 ? opts.lockTimeoutMs : 30000;
+  const inFlightChange = new Map();
+
+  function evaluateSessionsRevoked(sessions) {
+    if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions)) {
+      return { confirmed: false, revokedCount: null };
+    }
+    if (sessions.error || sessions.ok === false) {
+      return { confirmed: false, revokedCount: null };
+    }
+    // 必须返回可核验的正整数撤销计数；空对象 {} 或撤销 0 个一律不得算作全部退出
+    const directFields = ['revokedCount', 'count', 'revoked'];
+    for (const k of directFields) {
+      if (typeof sessions[k] === 'number' && Number.isInteger(sessions[k]) && sessions[k] >= 0) {
+        return { confirmed: sessions[k] > 0, revokedCount: sessions[k] };
+      }
+    }
+    const detailFields = ['revokedXids', 'extSessionsCleared', 'closedWs'];
+    let hasAnyDetail = false;
+    let total = 0;
+    for (const k of detailFields) {
+      if (typeof sessions[k] === 'number' && Number.isInteger(sessions[k]) && sessions[k] >= 0) {
+        hasAnyDetail = true;
+        total += sessions[k];
+      }
+    }
+    if (!hasAnyDetail) return { confirmed: false, revokedCount: null };
+    return { confirmed: total > 0, revokedCount: total };
+  }
 
   // ---- 自助改密 ----
   // deps: verifyPassword(u,p)->bool, hashPassword(p)->{salt,hash},
@@ -138,13 +167,25 @@ function createAccountSelfService(opts) {
       audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-unavailable', ip });
       return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '改密通道暂未开通，请稍后再试或联系站长。' };
     }
-    if (inFlightChange.has(username)) {
-      audit({ ev: 'account-change-password', username, ok: false, why: 'concurrent', ip });
-      return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
+    const existingLock = inFlightChange.get(username);
+    if (existingLock) {
+      if ((now - existingLock.acquiredAt) < lockTimeoutMs) {
+        audit({ ev: 'account-change-password', username, ok: false, why: 'concurrent', ip });
+        return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
+      }
+      // 超时旧锁自动失效，避免永久锁死账号
+      inFlightChange.delete(username);
     }
-    inFlightChange.add(username);
+    const lockToken = crypto.randomBytes(8).toString('hex');
+    inFlightChange.set(username, { token: lockToken, acquiredAt: now });
     try {
-      const okOld = await deps.verifyPassword(username, input.currentPassword);
+      let okOld = false;
+      try {
+        okOld = await deps.verifyPassword(username, input.currentPassword);
+      } catch (e) {
+        audit({ ev: 'account-change-password', username, ok: false, why: 'verify-error', ip });
+        return { ok: false, code: 'VERIFY_ERROR', msg: '密码校验服务暂时不可用，请稍后再试。' };
+      }
       if (!okOld) {
         hit(lockKey, false, now);
         audit({ ev: 'account-change-password', username, ok: false, why: 'bad-current', ip });
@@ -161,25 +202,28 @@ function createAccountSelfService(opts) {
         audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
         return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
       }
-      // 改后尝试撤销全部旧会话；未确认全部退出时明确返回 SESSIONS_UNCONFIRMED + sessionsRevoked:false
+      // 改后尝试撤销全部旧会话；必须确认撤销成功且计数 > 0，否则明确返回 SESSIONS_UNCONFIRMED + sessionsRevoked:false
       let sessions = null;
       if (typeof deps.invalidateSessions === 'function') {
         try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
       }
-      const sessionsRevoked = !!(sessions && !sessions.error && sessions.ok !== false);
-      audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked });
+      const revokeEval = evaluateSessionsRevoked(sessions);
+      const sessionsRevoked = revokeEval.confirmed;
+      audit({ ev: 'account-change-password', username, ok: true, ip, sessionsInvalidated: sessionsRevoked, revokedCount: revokeEval.revokedCount });
       if (!sessionsRevoked) {
         return {
           ok: true,
           code: 'SESSIONS_UNCONFIRMED',
           sessionsRevoked: false,
+          revokedCount: revokeEval.revokedCount,
           msg: '密码已修改。旧登录会话尚未确认全部退出，这次不能当作全部已退出。',
           sessions
         };
       }
-      return { ok: true, sessionsRevoked: true, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
+      return { ok: true, sessionsRevoked: true, revokedCount: revokeEval.revokedCount, msg: '密码已修改，全部登录会话已失效，请用新密码重新登录。', sessions };
     } finally {
-      inFlightChange.delete(username);
+      const cur = inFlightChange.get(username);
+      if (cur && cur.token === lockToken) inFlightChange.delete(username);
     }
   }
 

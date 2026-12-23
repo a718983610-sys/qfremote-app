@@ -324,7 +324,7 @@ PreflightOutcome classifyPreflight(DevicePresence? p, {bool timedOut = false}) {
     case PreflightOutcome.offlineConn:
       return (
         title: '设备当前不在线',
-        body: '$name 未连接到服务器，请确认被控端已开机且 Mesh Agent 正在运行。',
+        body: '$name 未连接到服务器，请确认被控端已开机联网且轻帆远程（QFRemote）客户端正在运行。',
       );
     case PreflightOutcome.preflightTimeout:
       return (

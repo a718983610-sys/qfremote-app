@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,19 @@ const DEFAULT_IGNORE_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', '.dart_tool', '.gradle',
   'DerivedData', 'Pods', '__pycache__', '.cache', 'coverage',
 ]);
+
+export function requireTargetExists(relTarget, gateName) {
+  const full = path.join(REPO_ROOT, relTarget);
+  if (!fs.existsSync(full)) {
+    console.error(`[${gateName}] [FAIL] required scan target does not exist: ${relTarget}`);
+    process.exit(1);
+  }
+  return full;
+}
+
+export function sha256File(fullPath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(fullPath)).digest('hex');
+}
 
 export function walkFiles(dir, opts = {}) {
   const ignoreDirs = opts.ignoreDirs || DEFAULT_IGNORE_DIRS;

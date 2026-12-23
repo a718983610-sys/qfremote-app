@@ -155,7 +155,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     verifyPassword: async (u, p) => { await slowVerify; return deps.verifyPassword(u, p); },
     hashPassword: deps.hashPassword,
     setPasswordHash: async () => ({ ok: true }),
-    invalidateSessions: async () => ({ ok: true })
+    invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
   };
   const p1 = svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'fourthpass9', newPassword2: 'fourthpass9', ip: '9.9.9.9' }, slowDeps);
   const p2 = svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'fifthpass9', newPassword2: 'fifthpass9', ip: '9.9.9.9' }, slowDeps);
@@ -164,6 +164,103 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   releaseVerify();
   const r1 = await p1;
   ok(r1.ok === true && r1.sessionsRevoked === true, 'first concurrent password change succeeds with confirmed revoke');
+
+  
+  // ---- 2026-12-22 第四批收紧负例：空对象/0 计数/验密抛错释放锁/锁超时过期 ----
+  // 4) invalidateSessions 返回空对象 {} -> 不得算全部退出
+  const emptyRevoke = await svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'sixthpass9', newPassword2: 'sixthpass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: deps.verifyPassword,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({})
+    }
+  );
+  ok(emptyRevoke.ok === true && emptyRevoke.code === 'SESSIONS_UNCONFIRMED' && emptyRevoke.sessionsRevoked === false, 'empty object revoke must NOT count as all sessions revoked');
+
+  // 5) invalidateSessions 返回 0 个会话 -> 不得算全部退出
+  const zeroRevoke1 = await svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'seventhpass9', newPassword2: 'seventhpass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: deps.verifyPassword,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 0 })
+    }
+  );
+  ok(zeroRevoke1.ok === true && zeroRevoke1.code === 'SESSIONS_UNCONFIRMED' && zeroRevoke1.sessionsRevoked === false && zeroRevoke1.revokedCount === 0, 'revokedCount=0 must NOT count as all sessions revoked');
+
+  const zeroRevoke2 = await svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'eighthpass9', newPassword2: 'eighthpass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: deps.verifyPassword,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ revokedXids: 0, extSessionsCleared: 0 })
+    }
+  );
+  ok(zeroRevoke2.ok === true && zeroRevoke2.code === 'SESSIONS_UNCONFIRMED' && zeroRevoke2.sessionsRevoked === false && zeroRevoke2.revokedCount === 0, 'zero detail counters must NOT count as all sessions revoked');
+
+  // 6) verifyPassword 抛错必须捕获且立即释放锁，绝不冒泡锁死账号
+  const verifyThrowRes = await svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'ninthpass9', newPassword2: 'ninthpass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: async () => { throw new Error('db connection reset'); },
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 2 })
+    }
+  );
+  ok(verifyThrowRes.ok === false && verifyThrowRes.code === 'VERIFY_ERROR', 'verifyPassword throw is caught and returns VERIFY_ERROR');
+  const afterThrow = await svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'tenthpass9', newPassword2: 'tenthpass9', ip: '9.9.9.9' },
+    {
+      verifyPassword: deps.verifyPassword,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 2 })
+    }
+  );
+  ok(afterThrow.ok === true && afterThrow.sessionsRevoked === true && afterThrow.revokedCount === 2, 'lock released after verifyPassword throw; next valid call succeeds');
+
+  // 7) 并发内存锁超时过期：超过 lockTimeoutMs 后自动失效，不永久锁死账号
+  let fakeClock = 1_000_000;
+  const svcTtl = createAccountSelfService({ dataDir: dir, now: () => fakeClock, lockTimeoutMs: 5000 });
+  let releaseHung;
+  const hungVerify = new Promise((resolve) => { releaseHung = resolve; });
+  const pHung = svcTtl.changePassword(
+    { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
+    {
+      verifyPassword: async () => { await hungVerify; return false; },
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+    }
+  );
+  const blockedBeforeTtl = await svcTtl.changePassword(
+    { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+    }
+  );
+  ok(!blockedBeforeTtl.ok && blockedBeforeTtl.code === 'CONCURRENT_CHANGE', 'lock blocks concurrent call before TTL');
+  fakeClock += 6000; // 超过 5000ms 超时
+  const allowedAfterTtl = await svcTtl.changePassword(
+    { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+    }
+  );
+  ok(allowedAfterTtl.ok === true && allowedAfterTtl.sessionsRevoked === true, 'expired memory lock auto-evicted after TTL');
+  releaseHung();
+  await pHung;
 
   console.log('account-selfservice tests PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

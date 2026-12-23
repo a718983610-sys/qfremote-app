@@ -80,3 +80,11 @@ jobs:
           path: dist-server/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload Windows browser reconnect observation evidence artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-reconnect-evidence-${{ github.sha }}
+          path: windows/test/evidence/browser-reconnect-observation.json
+          if-no-files-found: error
+          retention-days: 7
