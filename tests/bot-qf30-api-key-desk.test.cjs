@@ -126,6 +126,58 @@ test('issuance refuses another account, an unbound device, a revoked device, and
   assert.equal(raw.includes('secret'), false);
 });
 
+test('a lookup that echoes the requested device id does not prove the token', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-api-echo-'));
+  const requested = 'device-alice-1';
+  const desk = createApiKeyDesk({
+    dataDir: dir,
+    random: () => 'echo-secret-0123456789abcdef',
+    lookupDevice: () => ({
+      lookup: true,
+      bound: true,
+      revoked: false,
+      owner: 'alice',
+      deviceId: requested,
+      tokenHash: requested,
+    }),
+  });
+  const made = desk.generate('alice', requested, token);
+  assert.equal(made.ok, false);
+  assert.equal(made.code, 'TOKEN_MISMATCH');
+  assert.equal(JSON.stringify(made).includes('echo-secret'), false);
+  assert.equal(fs.existsSync(path.join(dir, 'self-api-keys.json')), false);
+});
+
+test('proof prefers the caller when the same device hash sits on two accounts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-api-prefer-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ shadow: false }));
+  const lic = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json'), allowEmptyState: true });
+  const T = Date.parse('2027-06-01T10:00:00+08:00');
+  lic.ensureAccount('bob', T, {});
+  lic.ensureAccount('alice', T, {});
+  const aliceBuy = lic.grantPurchase('alice', 'd1', 'paid', T, { orderId: 'ord-api-pref-a' });
+  const bobBuy = lic.grantPurchase('bob', 'd1', 'paid', T, { orderId: 'ord-api-pref-b' });
+  assert.equal(lic.bindKey('alice', aliceBuy.key.str, token, 'pc', T).ok, true);
+  const st = lic.state();
+  const bobKey = Object.values(st.keys).find((k) => k.username === 'bob' && k.str === bobBuy.key.str);
+  bobKey.lifecycle = 'activated';
+  bobKey.activatedAt = T;
+  bobKey.expiresBaseMs = T + 30 * 24 * 3600 * 1000;
+  bobKey.slots.pc = [deviceId];
+  assert.equal(lic.proveApiDevice('alice', deviceId, token, T).owner, 'alice');
+  assert.equal(lic.proveApiDevice('bob', deviceId, token, T).owner, 'bob');
+  const desk = createApiKeyDesk({
+    lookupDevice: (account, id, presented) => lic.proveApiDevice(account, id, presented, T),
+    random: () => 'prefer-0123456789abcdef',
+  });
+  const made = desk.generate('alice', deviceId, token);
+  assert.equal(made.ok, true);
+  assert.equal(made.account, 'alice');
+  assert.equal(made.containsSecret, false);
+  assert.equal(made.manual.includes(made.secret), false);
+  assert.equal(made.manual.includes(token), false);
+});
+
 test('license proof follows the hashed device code in the current account slots', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-api-lic-'));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ shadow: false }));

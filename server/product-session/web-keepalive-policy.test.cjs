@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { decideKeepalive, decideHeldResume, evaluateKeepaliveHeaders, HELD_RESUME_MAX_ATTEMPTS, HELD_RESUME_BACKOFF_MS } = require('./web-keepalive-policy.cjs');
+const { decideKeepalive, decideHeldResume, evaluateKeepaliveHeaders, evaluateKeepaliveResume, HELD_RESUME_MAX_ATTEMPTS, HELD_RESUME_BACKOFF_MS } = require('./web-keepalive-policy.cjs');
 
 const live = { connected: true, deviceId: 'device-a', authAlive: true, deviceInDirectory: true, userStopped: false };
 
@@ -126,7 +126,7 @@ test('a duck-typed permits() does not make a resume controllable', () => {
   assert.equal(decision.controlChannel, 'builtin');
 });
 
-test('signed host consent controls only the same device after input is ready, and does not replay', () => {
+test('signed host consent controls only the same device, and does not replay', () => {
   const { generateKeyPairSync, sign, createHash } = require('node:crypto');
   const { createHostControlConsent, hostDecisionBytes } = require('./host-control-consent.cjs');
   const host = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -155,9 +155,14 @@ test('signed host consent controls only the same device after input is ready, an
   assert.equal(notReady.action, 'resume-same');
   assert.equal(notReady.deviceId, 'device-a');
   assert.equal(notReady.autoReconnect, true);
-  assert.equal(notReady.controllable, false);
+  assert.equal(notReady.controllable, true);
+  assert.equal(notReady.controlChannel, 'host-consent');
   assert.equal(notReady.replayed, 0);
   assert.equal(notReady.staleInput, 'dropped');
+  assert.equal(notReady.droppedInput, 1);
+  const bare = decideKeepalive(live, 'network-recovery', same);
+  assert.equal(bare.controllable, true);
+  assert.equal(bare.deviceId, 'device-a');
   const foreign = decideKeepalive(live, 'network-recovery', { ...other, inputReady: true, staleInput: [{ id: 1 }, { id: 2 }] });
   assert.equal(foreign.action, 'resume-same');
   assert.equal(foreign.deviceId, 'device-a');
@@ -198,4 +203,34 @@ test('signed host consent controls only the same device after input is ready, an
   assert.equal(expired.deviceId, 'device-a');
   assert.equal(expired.controllable, false);
   assert.equal(expired.autoReconnect, true);
+  clock = 100000 + 120000;
+  const fresh = consentFor('device-a');
+  const otherNow = consentFor('device-b');
+  const headers = {
+    'x-qfr-keepalive-event': ['network-recovery'],
+    'x-qfr-keepalive-device': ['device-a'],
+    'x-qfr-keepalive-control': ['allow'],
+  };
+  const fromHeader = evaluateKeepaliveResume(headers, null);
+  assert.equal(fromHeader.allow, true);
+  assert.equal(fromHeader.decision.controllable, false);
+  assert.equal(fromHeader.controlFromHeader, false);
+  const fromServer = evaluateKeepaliveResume(headers, () => fresh);
+  assert.equal(fromServer.allow, true);
+  assert.equal(fromServer.decision.controllable, true);
+  assert.equal(fromServer.decision.deviceId, 'device-a');
+  assert.equal(fromServer.decision.replayed, 0);
+  const foreignHeader = evaluateKeepaliveResume(headers, () => otherNow);
+  assert.equal(foreignHeader.allow, true);
+  assert.equal(foreignHeader.decision.controllable, false);
+  assert.equal(foreignHeader.decision.deviceId, 'device-a');
+  const stoppedHeader = evaluateKeepaliveResume({
+    'x-qfr-keepalive-event': ['user-disconnect'],
+    'x-qfr-keepalive-device': ['device-a'],
+  }, () => fresh);
+  assert.equal(stoppedHeader.allow, false);
+  assert.equal(stoppedHeader.decision.autoReconnect, false);
+  const expiredHeader = evaluateKeepaliveResume(headers, () => expiredOwner);
+  assert.equal(expiredHeader.decision.controllable, false);
+  assert.equal(expiredHeader.decision.autoReconnect, true);
 });

@@ -29,10 +29,15 @@ function decideApiDeviceGrant({ account, deviceId, token, device } = {}) {
   const owner = typeof device.owner === 'string' ? device.owner.trim().toLowerCase() : '';
   const me = account.trim().toLowerCase();
   if (!owner || owner !== me) return { ok: false, code: 'NOT_OWNED' };
+  const presented = hashSecret(token);
   const confirmed = typeof device.deviceId === 'string' ? device.deviceId : '';
   const tokenHash = typeof device.tokenHash === 'string' ? device.tokenHash : '';
-  if (confirmed !== deviceId || tokenHash !== deviceId) return { ok: false, code: 'TOKEN_MISMATCH' };
-  return { ok: true, account: me, deviceId };
+  // The desk hashes the presented token itself. A lookup that echoes the
+  // requested id is not proof, unless that id is the token hash.
+  if (confirmed !== presented || tokenHash !== presented || deviceId !== presented) {
+    return { ok: false, code: 'TOKEN_MISMATCH' };
+  }
+  return { ok: true, account: me, deviceId: presented };
 }
 
 function manualFor(row) {

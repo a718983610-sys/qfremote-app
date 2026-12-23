@@ -7,6 +7,7 @@
 // Nothing here dials a live host or stores a secret.
 
 const crypto = require('node:crypto');
+const { resumeLiveTransport, fpsForRtt, createDirectLane } = require('./direct-lane');
 
 const FRONTEND_QFR = Object.freeze({
     role: 'auxiliary',
@@ -130,4 +131,5 @@ function observePermission(prev, sample) {
 module.exports = {
     FRONTEND_QFR, SEGMENTS, chooseControl, finishBridgeStep, acceptChunk,
     segmentLatencies, observeFrame, observePermission,
+    resumeLiveTransport, fpsForRtt, createDirectLane,
 };

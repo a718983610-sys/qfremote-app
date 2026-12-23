@@ -4,8 +4,7 @@
 // revocation, and expiry never reconnect and never switch devices.
 // A request header cannot grant control. Control on a resume-same
 // decision requires a real host-control consent that permits input
-// for this same device, and inputReady must already be true because
-// the caller proved input works. Anything else stays read-only.
+// for this same device. A client inputReady flag is not a grant.
 // A resume never replays input that was queued before the drop.
 const { isHostControlConsent } = require('./host-control-consent.cjs');
 const RESUME_EVENTS = new Set(['background', 'app-switch', 'idle', 'network-recovery']);
@@ -49,7 +48,6 @@ function sealControl(decision, consent) {
   const binding = consent && consent.binding;
   const deviceId = typeof decision.deviceId === 'string' ? decision.deviceId : '';
   if (!deviceId || !binding || binding.device !== deviceId) return locked;
-  if (!consent || consent.inputReady !== true) return locked;
   if (!isHostControlConsent(owner)) return locked;
   let allowed = false;
   try { allowed = owner.permits('input', binding) === true; }
@@ -128,29 +126,38 @@ function headerOne(headers, name) {
   return typeof value === 'string' ? value : null;
 }
 
-function evaluateKeepaliveHeaders(headers) {
+function stateFromHeaders(headers) {
   const event = headerOne(headers, 'x-qfr-keepalive-event');
-  if (event === undefined) return { apply: false, allow: true };
+  if (event === undefined) return { apply: false };
   if (event === null || event.length === 0 || event.length > 64) {
-    return { apply: true, allow: false, reason: 'bad-event' };
+    return { apply: true, bad: true };
   }
   const deviceHeader = headerOne(headers, 'x-qfr-keepalive-device');
   const deviceId = typeof deviceHeader === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/.test(deviceHeader) ? deviceHeader : '';
-  const state = {
-    connected: true,
-    deviceId,
-    authAlive: event !== 'auth-revoked' && event !== 'auth-expired',
-    authExpired: event === 'auth-expired',
-    deviceInDirectory: event !== 'device-missing',
-    deviceOnline: event !== 'device-offline',
-    userStopped: event === 'user-disconnect',
-    attempts: 0,
-    controlGranted: true,
+  return {
+    apply: true,
+    bad: false,
+    event,
+    state: {
+      connected: true,
+      deviceId,
+      authAlive: event !== 'auth-revoked' && event !== 'auth-expired',
+      authExpired: event === 'auth-expired',
+      deviceInDirectory: event !== 'device-missing',
+      deviceOnline: event !== 'device-offline',
+      userStopped: event === 'user-disconnect',
+      attempts: 0,
+    },
   };
-  // Headers never carry consent. controlGranted on the synthetic state
-  // is ignored. A client header cannot open the control channel.
-  const decision = decideKeepalive(state, event);
-  const held = decideHeldResume(state);
+}
+
+function evaluateKeepaliveHeaders(headers) {
+  const parsed = stateFromHeaders(headers);
+  if (!parsed.apply) return { apply: false, allow: true };
+  if (parsed.bad) return { apply: true, allow: false, reason: 'bad-event' };
+  // Headers never carry consent. A client header cannot open the control channel.
+  const decision = decideKeepalive(parsed.state, parsed.event);
+  const held = decideHeldResume(parsed.state);
   const allow = decision.action === 'resume-same'
     && decision.controllable === false
     && held.action === 'resume-same'
@@ -158,10 +165,28 @@ function evaluateKeepaliveHeaders(headers) {
   return { apply: true, allow, decision, held };
 }
 
+function evaluateKeepaliveResume(headers, consentFor) {
+  const parsed = stateFromHeaders(headers);
+  if (!parsed.apply) return { apply: false, allow: true };
+  if (parsed.bad) return { apply: true, allow: false, reason: 'bad-event' };
+  let consent = null;
+  if (typeof consentFor === 'function') {
+    try {
+      const value = consentFor(parsed.state.deviceId);
+      if (value && typeof value === 'object' && typeof value.then !== 'function') consent = value;
+    } catch (e) { consent = null; }
+  }
+  const decision = decideKeepalive(parsed.state, parsed.event, consent);
+  const held = decideHeldResume(parsed.state, consent);
+  const allow = decision.action === 'resume-same' && held.action === 'resume-same';
+  return { apply: true, allow, decision, held, controlFromHeader: false };
+}
+
 module.exports = {
   decideKeepalive,
   decideHeldResume,
   evaluateKeepaliveHeaders,
+  evaluateKeepaliveResume,
   RESUME_EVENTS,
   HELD_RESUME_MAX_ATTEMPTS,
   HELD_RESUME_BACKOFF_MS,

@@ -35,8 +35,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 class Outbox {
     constructor(outboxPath, acksPath) {
         this.outboxPath = outboxPath || null;
@@ -44,6 +42,8 @@ class Outbox {
         this.events = new Map(); // eventId -> event
         this.acked = new Map();  // eventId -> ack record
         this._acksReadOffset = 0;
+        this._waiters = new Map(); // eventId -> Set<fn>
+        this._ackWatch = null;
         if (this.outboxPath) this._loadOutbox();
         if (this.acksPath) this._loadAcks(true);
     }
@@ -123,23 +123,85 @@ class Outbox {
         const ack = { eventId, by: by == null ? null : String(by), at: new Date().toISOString(), atMs: Date.now() };
         if (this.acksPath) this._appendLine(this.acksPath, ack); // throws on failure
         this.acked.set(eventId, ack);
+        this._wake(eventId);
         return { ...ack };
+    }
+
+    _wake(eventId) {
+        const set = this._waiters.get(eventId);
+        if (!set) return;
+        for (const fn of [...set]) fn();
+    }
+
+    _closeAckWatchIfIdle() {
+        if (this._waiters.size === 0 && this._ackWatch) {
+            try { this._ackWatch.close(); } catch (e) { /* ignore */ }
+            this._ackWatch = null;
+        }
+    }
+
+    _armAckWatch() {
+        if (this._ackWatch || !this.acksPath) return;
+        const dir = path.dirname(this.acksPath);
+        const base = path.basename(this.acksPath);
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            this._ackWatch = fs.watch(dir, (event, filename) => {
+                if (filename && filename !== base) return;
+                try { this._loadAcks(false); } catch (e) { /* the poll below still reads */ }
+                for (const id of [...this._waiters.keys()]) {
+                    if (this.acked.has(id)) this._wake(id);
+                }
+            });
+        } catch (e) {
+            this._ackWatch = null;
+        }
+    }
+
+    _waitAckSignal(eventId, ms) {
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                const set = this._waiters.get(eventId);
+                if (set) {
+                    set.delete(finish);
+                    if (set.size === 0) this._waiters.delete(eventId);
+                }
+                if (this._waiters.size === 0) this._closeAckWatchIfIdle();
+                resolve();
+            };
+            const timer = setTimeout(finish, ms);
+            let set = this._waiters.get(eventId);
+            if (!set) {
+                set = new Set();
+                this._waiters.set(eventId, set);
+            }
+            set.add(finish);
+            if (this.acked.has(eventId)) finish();
+        });
     }
 
     // Wait until the event is ACKed or the timeout expires. Returns true
     // only on a real ACK record, false on timeout. Never fabricates
-    // success. Polls the acks file each round so ACKs written by another
-    // process are honoured.
+    // success. ack() wakes a same-process waiter. A directory watch wakes
+    // a waiter when another process appends the acks file. The poll remains
+    // the fallback if the watch misses. A late ACK never rewrites a wait
+    // that already returned false.
     async waitAck(eventId, { timeoutMs = 75000, pollMs = 2000 } = {}) {
         const timeout = Math.max(0, Number(timeoutMs) || 0);
         const poll = Math.min(Math.max(10, Number(pollMs) || 2000), 60000);
         const deadline = Date.now() + timeout;
+        this._armAckWatch();
         for (;;) {
-            if (this.acked.has(eventId)) return true;
+            if (this.acked.has(eventId)) { this._closeAckWatchIfIdle(); return true; }
             this._loadAcks(false);
-            if (this.acked.has(eventId)) return true;
-            if (Date.now() >= deadline) return false;
-            await sleep(Math.min(poll, Math.max(0, deadline - Date.now())));
+            if (this.acked.has(eventId)) { this._closeAckWatchIfIdle(); return true; }
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) { this._closeAckWatchIfIdle(); return false; }
+            await this._waitAckSignal(eventId, Math.min(poll, remaining));
         }
     }
 

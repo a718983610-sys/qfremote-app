@@ -422,8 +422,12 @@ test('issued-token migration stays bound after reload and a failed write does no
     const mem = TokenStore.generate('assistant');
     memory.add(mem.record);
     const memMoved = migrateIssuedToken(memory, { id: mem.record.id, nodeId: NODE });
-    assert.equal(memMoved.ok, true);
-    assert.equal(decideOpenGrant(memory.findById(mem.record.id), { nodeId: NODE }).allow, true);
+    assert.equal(memMoved.ok, false);
+    assert.equal(memMoved.code, 'persist-failed');
+    assert.equal(JSON.stringify(memMoved).includes(mem.plaintext), false);
+    assert.equal(memory.findById(mem.record.id).boundNodeId, undefined);
+    assert.equal(decideOpenGrant(memory.findById(mem.record.id), { nodeId: NODE }).allow, false);
+    assert.equal(decideOpenGrant(memory.findById(mem.record.id), { nodeId: NODE }).code, 'token-unbound');
 
     const blocker = path.join(dir, 'blocker');
     fs.writeFileSync(blocker, 'not-a-directory');

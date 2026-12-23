@@ -15,8 +15,9 @@
 //
 // Control surface (mouse/key/text/file) stays closed until controlEnabled
 // is explicitly on. /text is no longer a blanket 403: a checked per-key
-// string is sent through the existing input queue, so the live 20ms
-// character interval and combo dwell are unchanged. A bad hash sends nothing.
+// string is sent through the existing input queue. A bad hash sends nothing.
+// The queue stays serial and does not retry an unknown send. The old
+// 20ms/200ms trial floor is no longer inserted between keys or batches.
 //
 // Nothing in this file logs a credential, cookie, or token value.
 //
@@ -95,26 +96,13 @@ const REFRESH_RETRY_MIN_GAP_MS = 3000;
 // 回显补丁落到本文件（见 _capabilityStatus）；G2-02 pacing 尾部毛刺
 // 修复见 P3_TIMER_GUARD_MS（1→5ms）。
 //
-// Pacing 初值（裁决 §五 Q4，安全优先的试验初值，非已证明最优值）：
-//   单个逻辑字符或 Enter 后最小间隔 20 ms；
-//   两个 batch（/key 与 /batch 统一按一次提交计）之间最小间隔 200 ms；
-//   文本类 batch 最多 40 个动作（见 _routeBatch，超限整批 400 拒绝）。
-const P3_CHAR_INTERVAL_MS = 20;   // 裁决 §五 Q4：单个逻辑字符/Enter 后最小间隔
-const P3_BATCH_INTERVAL_MS = 200; // 裁决 §五 Q4：两个 batch 之间最小间隔
-const P3_TEXT_BATCH_MAX_ACTIONS = 40; // 裁决 §五 Q4：文本类 batch 最多动作数
-// G2-02 返修（裁决 §五 Q4＋G2-02）：定时器守卫由 1ms 加大到 5ms，
-// 等待目标改为 25ms/205ms。门禁数值 20ms/200ms 本身未改（仍为下限）。
-// 选 (a) 加大守卫、不选 (b) hrtime deadline 循环等待，理由：
-//   - 根因误差预算约 2ms：Date.now() 毫秒取整（lastInputAt 在发出后
-//     取值，向下取整最多低估约 1ms）＋ setTimeout 早触发约 1ms；
-//     实测最差毛刺仅低 0.53ms（19.47ms），5ms 守卫留约 3ms 余量；
-//   - (b) 须另记一套 hrtime 时钟：_routeInputQueue 对外暴露的
-//     lastInputAt/lastBatchCompletedAt 是 epoch 毫秒数，改 pacing
-//     时钟会造成双时钟并存、增加分叉风险，而 P3 自测只断言下限，
-//     (b) 无额外收益；(a) 只改一个常量，API 与队列逻辑一字不动；
-//   - 代价仅为每字多等约 4ms（508 字约多 2 秒），20ms 是“最小间隔”
-//     而非精确目标值，偏慢符合裁决安全优先的试验初值语义。
-const P3_TIMER_GUARD_MS = 5;      // 定时器早触发守卫（G2-02 返修：1→5）
+// Pacing（2026-12-23）：裁决 §五 Q4 的 20ms/200ms 是试验下限，不是已证明
+// 的最优值。父线要求点击和按键回显压到实测最低。批与批、键与键不再
+// 额外 sleep。队列仍串行，发送失败不自动重发，文本批上限仍是 40。
+const P3_CHAR_INTERVAL_MS = 0;
+const P3_BATCH_INTERVAL_MS = 0;
+const P3_TEXT_BATCH_MAX_ACTIONS = 40;
+const P3_TIMER_GUARD_MS = 0;
 // 画面冻结观察。只记在健康节拍上，不参与空闲或绝对时长裁决。
 const FRAME_WATCH_MS = 30000;
 

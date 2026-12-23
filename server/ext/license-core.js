@@ -2223,11 +2223,18 @@ function createLicenseCore(opts) {
       return { lookup: true, bound: false, revoked: false, owner: null, deviceId: null, tokenHash: null };
     }
     const hash = sha(token);
+    const wanted = typeof account === 'string' ? account.trim().toLowerCase() : '';
+    const owns = (name) => accountSlotHashes(name, 'pc', nowMs).has(hash) || accountSlotHashes(name, 'mobile', nowMs).has(hash);
     let owner = null;
-    for (const name of Object.keys(state.accounts)) {
-      if (accountSlotHashes(name, 'pc', nowMs).has(hash) || accountSlotHashes(name, 'mobile', nowMs).has(hash)) {
-        owner = name;
-        break;
+    if (wanted) {
+      for (const name of Object.keys(state.accounts)) {
+        if (String(name).toLowerCase() === wanted && owns(name)) { owner = name; break; }
+      }
+    }
+    if (!owner) {
+      for (const name of Object.keys(state.accounts)) {
+        if (String(name).toLowerCase() === wanted) continue;
+        if (owns(name)) { owner = name; break; }
       }
     }
     const rec = state.deviceAccounts[hash];

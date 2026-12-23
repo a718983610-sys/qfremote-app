@@ -95,6 +95,46 @@ class TokenStore {
         }
     }
 
+    // Write the store and read it back. Migration is not done until the
+    // file on disk contains this id and bound node. No fsync, no file,
+    // or a read-back that does not match is a failure.
+    _persistConfirmed(id, nodeId) {
+        if (!this.filePath) return false;
+        const doc = { version: 1, records: [...this.records.values()] };
+        const body = JSON.stringify(doc, null, 2) + '\n';
+        let fd = null;
+        const tmp = this.filePath + '.tmp-' + process.pid;
+        try {
+            fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+            fd = fs.openSync(tmp, 'w', 0o600);
+            fs.writeFileSync(fd, body);
+            fs.fsyncSync(fd);
+            fs.closeSync(fd);
+            fd = null;
+            fs.renameSync(tmp, this.filePath);
+            try { fs.chmodSync(this.filePath, 0o600); } catch (e) { /* best effort */ }
+            try {
+                const dirfd = fs.openSync(path.dirname(this.filePath), 'r');
+                try { fs.fsyncSync(dirfd); } finally { fs.closeSync(dirfd); }
+            } catch (e) { /* directory fsync is best effort */ }
+            const raw = fs.readFileSync(this.filePath, 'utf8');
+            const parsed = JSON.parse(raw);
+            const list = parsed && Array.isArray(parsed.records) ? parsed.records : [];
+            const row = list.find((r) => r && r.id === id);
+            if (!row || row.boundNodeId !== nodeId) {
+                this._persistFailed = true;
+                return false;
+            }
+            this._persistFailed = false;
+            return true;
+        } catch (e) {
+            if (fd != null) { try { fs.closeSync(fd); } catch (e2) { /* ignore */ } }
+            try { fs.unlinkSync(tmp); } catch (e2) { /* ignore */ }
+            console.error('[tokens] cannot confirm token file ' + this.filePath + ': ' + e.message);
+            this._persistFailed = true;
+            return false;
+        }
+    }
     // Create a new token. Returns { record, plaintext }. The plaintext is
     // returned exactly once to the caller; only its hash is stored.
     // role must be a non-empty string ('assistant' | 'owner' | 'view' ...).
@@ -182,13 +222,14 @@ class TokenStore {
         if (typeof found.boundNodeId === 'string' && found.boundNodeId.length > 0 && found.boundNodeId !== nodeId) {
             return { ok: false, code: 'already-bound-elsewhere', boundNodeId: found.boundNodeId };
         }
+        if (!this.filePath) return { ok: false, code: 'persist-failed' };
         if (found.boundNodeId === nodeId) {
-            if (this.filePath && !this._persist()) return { ok: false, code: 'persist-failed' };
+            if (!this._persistConfirmed(id, nodeId)) return { ok: false, code: 'persist-failed' };
             return { ok: true, already: true, boundNodeId: nodeId };
         }
         const previous = found.boundNodeId;
         found.boundNodeId = nodeId;
-        if (this.filePath && !this._persist()) {
+        if (!this._persistConfirmed(id, nodeId)) {
             if (typeof previous === 'string' && previous.length > 0) found.boundNodeId = previous;
             else delete found.boundNodeId;
             return { ok: false, code: 'persist-failed' };
