@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "status": "PENDING_PARENT_B2",
+  "note": "待父线 B2 重建 6 件伴随 PE 与 6 件安装脚本/清单后由父线录入真实 64 位小写 SHA-256，并将 status 改为 APPROVED_PARENT_B2。清单缺失、缺件或任一条目为占位符时，Windows 伴随注入一律红灯拦停，不可靠 workflow_dispatch 输入绕过。",
+  "companions": {
+    "QFRLEA.exe": {
+      "dst": "windows/lea/QFRLEA.exe",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "qf-lea-client.exe": {
+      "dst": "windows/lea/qf-lea-client.exe",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "QFLockService.exe": {
+      "dst": "windows/privacy-lock/app/QFLockService.exe",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "qf-lockctl.exe": {
+      "dst": "windows/privacy-lock/app/qf-lockctl.exe",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "QFLockUI.exe": {
+      "dst": "windows/privacy-lock/app/QFLockUI.exe",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "qf-lockupdater.exe": {
+      "dst": "windows/privacy-lock/app/qf-lockupdater.exe",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "install-lea.ps1": {
+      "dst": "windows/install-lea.ps1",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "install-system-services.ps1": {
+      "dst": "windows/install-system-services.ps1",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "install.ps1": {
+      "dst": "windows/privacy-lock/install.ps1",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "install-upgrade.ps1": {
+      "dst": "windows/privacy-lock/install-upgrade.ps1",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "uninstall.ps1": {
+      "dst": "windows/privacy-lock/uninstall.ps1",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    },
+    "install-manifest.template.json": {
+      "dst": "windows/privacy-lock/install-manifest.template.json",
+      "sha256": "TBD_PARENT_B2_SHA256"
+    }
+  }
+}

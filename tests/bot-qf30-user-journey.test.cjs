@@ -41,7 +41,7 @@ function makeTempAccountService() {
     verifyPassword: async (u, p) => users.get(u) === p,
     hashPassword: async (p) => ({ salt: 's1', hash: 'h:' + p }),
     setPasswordHash: async (u, _s, h) => { users.set(u, h.slice(2)); return { ok: true }; },
-    invalidateSessions: async () => ({ ok: true, revokedCount: 2 }),
+    invalidateSessions: async () => ({ ok: true, revokedCount: 2, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }),
   };
   return { svc, users, audits, baseDeps, advance: (ms) => { nowMs += ms; }, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }

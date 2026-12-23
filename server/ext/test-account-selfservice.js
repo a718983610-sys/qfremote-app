@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST } = require('./account-selfservice-core');
+const { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, DEFAULT_LOCK_TIMEOUT_MS, PROD_SETPASS_TIMEOUT_MS } = require('./account-selfservice-core');
 const { accountSecurityPageHtml } = require('./account-selfservice-page');
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -32,7 +32,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     verifyPassword: async (u, p) => users[u] === p,
     hashPassword: async (p) => ({ salt: 'salt-' + crypto.randomBytes(4).toString('hex'), hash: 'hash(' + p.length + ')' }),
     setPasswordHash: async (u, salt, hash) => { setCalls.push({ u, salt, hash }); return { ok: true }; },
-    invalidateSessions: async (u) => { invalidated.push(u); return { revokedXids: 1, extSessionsCleared: 1 }; },
+    invalidateSessions: async (u) => { invalidated.push(u); return { revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }; },
   };
   const svc = createAccountSelfService({ dataDir: dir, audit: (e) => audits.push(e), now: () => now, coolingMs: 7 * 24 * 3600000 });
 
@@ -155,7 +155,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     verifyPassword: async (u, p) => { await slowVerify; return deps.verifyPassword(u, p); },
     hashPassword: deps.hashPassword,
     setPasswordHash: async () => ({ ok: true }),
-    invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+    invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
   };
   const p1 = svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'fourthpass9', newPassword2: 'fourthpass9', ip: '9.9.9.9' }, slowDeps);
   const p2 = svc.changePassword({ username: 'alice01', currentPassword: 'newpass22', newPassword: 'fifthpass9', newPassword2: 'fifthpass9', ip: '9.9.9.9' }, slowDeps);
@@ -209,7 +209,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       verifyPassword: async () => { throw new Error('db connection reset'); },
       hashPassword: deps.hashPassword,
       setPasswordHash: async () => ({ ok: true }),
-      invalidateSessions: async () => ({ ok: true, revokedCount: 2 })
+      invalidateSessions: async () => ({ ok: true, revokedCount: 2, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
   ok(verifyThrowRes.ok === false && verifyThrowRes.code === 'VERIFY_ERROR', 'verifyPassword throw is caught and returns VERIFY_ERROR');
@@ -219,14 +219,14 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       verifyPassword: deps.verifyPassword,
       hashPassword: deps.hashPassword,
       setPasswordHash: async () => ({ ok: true }),
-      invalidateSessions: async () => ({ ok: true, revokedCount: 2 })
+      invalidateSessions: async () => ({ ok: true, revokedCount: 2, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
   ok(afterThrow.ok === true && afterThrow.sessionsRevoked === true && afterThrow.revokedCount === 2, 'lock released after verifyPassword throw; next valid call succeeds');
 
   // 7) 并发内存锁超时过期：超过 lockTimeoutMs 后自动失效，不永久锁死账号
   let fakeClock = 1_000_000;
-  const svcTtl = createAccountSelfService({ dataDir: dir, now: () => fakeClock, lockTimeoutMs: 5000 });
+  const svcTtl = createAccountSelfService({ dataDir: dir, now: () => fakeClock, lockTimeoutMs: 5000, allowShortLockTimeoutForTest: true });
   let releaseHung;
   const hungVerify = new Promise((resolve) => { releaseHung = resolve; });
   const pHung = svcTtl.changePassword(
@@ -235,7 +235,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       verifyPassword: async () => { await hungVerify; return false; },
       hashPassword: deps.hashPassword,
       setPasswordHash: async () => ({ ok: true }),
-      invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
   const blockedBeforeTtl = await svcTtl.changePassword(
@@ -244,7 +244,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       verifyPassword: async () => true,
       hashPassword: deps.hashPassword,
       setPasswordHash: async () => ({ ok: true }),
-      invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
   ok(!blockedBeforeTtl.ok && blockedBeforeTtl.code === 'CONCURRENT_CHANGE', 'lock blocks concurrent call before TTL');
@@ -255,12 +255,133 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       verifyPassword: async () => true,
       hashPassword: deps.hashPassword,
       setPasswordHash: async () => ({ ok: true }),
-      invalidateSessions: async () => ({ ok: true, revokedCount: 1 })
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
   ok(allowedAfterTtl.ok === true && allowedAfterTtl.sessionsRevoked === true, 'expired memory lock auto-evicted after TTL');
   releaseHung();
   await pHung;
+
+  // ---- 2026-12-22 第五批补测：改密锁竞态（TTL > 90s / 挂起拦截 / 验密抛错计限流）与确认口径（webPush / allRevoked / 三路去重 / 0会话分清）----
+  // 8) 默认锁 TTL 必须大于生产设密 90s 超时并留余量（150s），且非测试模式不允许配成 <= 90s
+  ok(DEFAULT_LOCK_TIMEOUT_MS === 150000 && DEFAULT_LOCK_TIMEOUT_MS > PROD_SETPASS_TIMEOUT_MS, 'default lock TTL is 150s (> 90s setpass timeout)');
+  ok(svc._lockTimeoutMs() === 150000, 'service default lockTimeoutMs is 150000');
+  const svcClamped = createAccountSelfService({ dataDir: dir, now: () => now, lockTimeoutMs: 30000 });
+  ok(svcClamped._lockTimeoutMs() === 150000, 'short lockTimeoutMs <= 90s rejected/clamped in production mode');
+
+  // 9) 生产设密耗时 90s 挂起期间（未超 150s TTL），第二并发请求必须被拒（绝不双双成功）
+  let setClock = 5_000_000;
+  const svcRace = createAccountSelfService({ dataDir: dir, now: () => setClock });
+  let releaseSlowSet;
+  const slowSetPromise = new Promise((resolve) => { releaseSlowSet = resolve; });
+  const raceP1 = svcRace.changePassword(
+    { username: 'raceuser', currentPassword: 'oldpass11', newPassword: 'racepass22', newPassword2: 'racepass22', ip: '10.0.0.1' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => { await slowSetPromise; return { ok: true }; },
+      invalidateSessions: async () => ({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }),
+    }
+  );
+  await new Promise((r) => setImmediate(r));
+  // 模拟设密已进行 90 秒（等于生产超时，但仍 < 150s 锁 TTL）
+  setClock += 90000;
+  const raceP2 = await svcRace.changePassword(
+    { username: 'raceuser', currentPassword: 'oldpass11', newPassword: 'racepass33', newPassword2: 'racepass33', ip: '10.0.0.1' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true }),
+    }
+  );
+  ok(raceP2.ok === false && raceP2.code === 'CONCURRENT_CHANGE', 'second concurrent request blocked at 90s while first is pending (< 150s TTL)');
+  releaseSlowSet();
+  const raceR1 = await raceP1;
+  ok(raceR1.ok === true && raceR1.sessionsRevoked === true, 'first pending request completes cleanly after second was rejected');
+
+  // 10) verifyPassword 连续抛错计入失败限流（5 次后触发 VERIFY_LOCKED，且不锁死并发锁）
+  let rlClock = 9_000_000;
+  const svcRl = createAccountSelfService({ dataDir: dir, now: () => rlClock });
+  const throwDeps = {
+    verifyPassword: async () => { throw new Error('upstream verify timeout'); },
+    hashPassword: deps.hashPassword,
+    setPasswordHash: async () => ({ ok: true }),
+    invalidateSessions: async () => ({ revokedCount: 1, allRevoked: true }),
+  };
+  for (let i = 0; i < 5; i++) {
+    const tr = await svcRl.changePassword(
+      { username: 'flakyuser', currentPassword: 'oldpass11', newPassword: 'flakypass22', newPassword2: 'flakypass22', ip: '10.0.0.2' },
+      throwDeps
+    );
+    ok(tr.ok === false && tr.code === 'VERIFY_ERROR', 'verify throw #' + (i + 1) + ' returns VERIFY_ERROR and releases concurrency lock');
+  }
+  const rlBlocked = await svcRl.changePassword(
+    { username: 'flakyuser', currentPassword: 'oldpass11', newPassword: 'flakypass22', newPassword2: 'flakypass22', ip: '10.0.0.2' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ revokedCount: 1, allRevoked: true }),
+    }
+  );
+  ok(rlBlocked.ok === false && rlBlocked.code === 'VERIFY_LOCKED', '5 verifyPassword throws trigger VERIFY_LOCKED failure rate limit');
+
+  // 11) sessionsRevoked 确认口径：webPush 缺失或失败、allRevoked:false 一律 SESSIONS_UNCONFIRMED
+  const mkRevokeRes = (summary) => svc.changePassword(
+    { username: 'alice01', currentPassword: 'newpass22', newPassword: 'confirm99a', newPassword2: 'confirm99a', ip: '9.9.9.8' },
+    {
+      verifyPassword: deps.verifyPassword,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => summary,
+    }
+  );
+  const noWebPushNoAll = await mkRevokeRes({ revokedXids: 1, extSessionsCleared: 1 });
+  ok(noWebPushNoAll.ok === true && noWebPushNoAll.code === 'SESSIONS_UNCONFIRMED' && noWebPushNoAll.sessionsRevoked === false, 'missing webPush and allRevoked -> SESSIONS_UNCONFIRMED');
+
+  const webPushFail = await mkRevokeRes({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: false, detail: 'error' }, allRevoked: true });
+  ok(webPushFail.ok === true && webPushFail.code === 'SESSIONS_UNCONFIRMED' && webPushFail.sessionsRevoked === false, 'webPush.pushed=false -> SESSIONS_UNCONFIRMED even if allRevoked=true');
+
+  const webPushUnconfirmedDetail = await mkRevokeRes({ revokedXids: 1, extSessionsCleared: 1, webPush: { pushed: true, detail: 'closed-restore-unconfirmed' } });
+  ok(webPushUnconfirmedDetail.ok === true && webPushUnconfirmedDetail.code === 'SESSIONS_UNCONFIRMED' && webPushUnconfirmedDetail.sessionsRevoked === false, 'webPush closed-restore-unconfirmed -> SESSIONS_UNCONFIRMED');
+
+  const allRevokedFalse = await mkRevokeRes({ revokedXids: 2, extSessionsCleared: 1, allRevoked: false });
+  ok(allRevokedFalse.ok === true && allRevokedFalse.code === 'SESSIONS_UNCONFIRMED' && allRevokedFalse.sessionsRevoked === false, 'allRevoked=false -> SESSIONS_UNCONFIRMED');
+
+  // 12) revokedCount 三路去重不虚高（同一会话 ID 出现在 xid / extSession / webPush 三路只计 1 次）
+  const dedupRes = await mkRevokeRes({
+    revokedXidIds: ['sess-A', 'sess-B'],
+    extSessionIds: ['sess-B', 'sess-C'],
+    webPushIds: ['sess-A', 'sess-C'],
+    webPush: { pushed: true, detail: 'closed-and-restored' },
+    allRevoked: true,
+  });
+  ok(dedupRes.ok === true && dedupRes.sessionsRevoked === true && dedupRes.revokedCount === 3, '3-way session IDs deduplicated to 3 (not inflated to 6)');
+
+  // 13) 0 会话合法用户与未确认（{}）文案完全分清
+  const zeroLegit = await mkRevokeRes({
+    revokedXids: 0,
+    extSessionsCleared: 0,
+    webPush: { pushed: true, detail: 'closed-and-restored' },
+    allRevoked: true,
+  });
+  ok(
+    zeroLegit.ok === true &&
+    zeroLegit.sessionsRevoked === true &&
+    zeroLegit.zeroOtherSessions === true &&
+    zeroLegit.revokedCount === 0 &&
+    zeroLegit.msg.includes('当前无其他活跃会话需要退出') &&
+    !zeroLegit.msg.includes('尚未全部确认'),
+    'legitimate 0-session user confirmed with distinct zero-session message'
+  );
+  ok(
+    emptyRevoke.sessionsRevoked === false &&
+    emptyRevoke.code === 'SESSIONS_UNCONFIRMED' &&
+    emptyRevoke.msg.includes('尚未全部确认') &&
+    !emptyRevoke.msg.includes('当前无其他活跃会话需要退出'),
+    'unconfirmed empty revoke has distinct warning message from 0-session user'
+  );
 
   console.log('account-selfservice tests PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

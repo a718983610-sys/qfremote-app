@@ -30,6 +30,9 @@ jobs:
       - name: Run Real Static Gates (MeshCentral / Secrets & Email / Blue / Placeholders / Dead Links)
         run: |
           node scripts/gates/run-all-gates.mjs
+          node scripts/gates/test-gates-negative.mjs
+          python3 tools/win-package-check/test_b2_injection.py
+          python3 tools/qfr-cohort/test_android_prebuild_negative.py
 
       - name: Validate version, design tokens & core unit tests
         run: |

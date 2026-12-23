@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan Windows PE/script files (.exe/.dll/.node/.sys/.ps1/.bat) for retired legacy kernel markers and emit JSON evidence."""
+"""Scan Windows PE/script files (.exe/.dll/.node/.sys/.ps1/.bat + expected manifest) for retired legacy kernel markers and emit JSON evidence."""
 import argparse
 import hashlib
 import json
@@ -32,21 +32,26 @@ RETIRED_MARKERS = (
 )
 
 SCAN_EXTENSIONS = (".exe", ".dll", ".node", ".sys", ".ps1", ".bat")
-BINARY_UTF16_EXTENSIONS = (".exe", ".dll", ".node", ".sys")
+
+
+def decode_utf16le_variants(raw: bytes) -> str:
+    """Decode UTF-16LE (with or without BOM, and at odd byte offset for embedded strings)."""
+    parts = []
+    data = raw[2:] if raw.startswith(b"\xff\xfe") else raw
+    parts.append(data.decode("utf-16le", errors="ignore").lower())
+    if len(data) > 1:
+        parts.append(data[1:].decode("utf-16le", errors="ignore").lower())
+    return "\n".join(parts)
 
 
 def scan_file(path: Path, root: Path | None) -> dict:
     raw = path.read_bytes()
     sha256 = hashlib.sha256(raw).hexdigest()
     lower_ascii = raw.decode("latin1").lower()
-    lower_utf16le = (
-        raw.decode("utf-16le", errors="ignore").lower()
-        if path.suffix.lower() in BINARY_UTF16_EXTENSIONS
-        else ""
-    )
+    lower_utf16le = decode_utf16le_variants(raw)
     hits = []
     for marker in RETIRED_MARKERS:
-        if marker in lower_ascii or (lower_utf16le and marker in lower_utf16le):
+        if marker in lower_ascii or marker in lower_utf16le:
             hits.append(marker)
     rel = str(path)
     if root is not None:
@@ -64,7 +69,7 @@ def scan_file(path: Path, root: Path | None) -> dict:
     }
 
 
-def collect_targets(inputs: list[str]) -> tuple[list[Path], list[str]]:
+def collect_targets(inputs: list[str], expected_names: set[str]) -> tuple[list[Path], list[str]]:
     files: list[Path] = []
     missing: list[str] = []
     seen: set[Path] = set()
@@ -80,7 +85,9 @@ def collect_targets(inputs: list[str]) -> tuple[list[Path], list[str]]:
                 files.append(p)
         elif p.is_dir():
             for child in sorted(p.rglob("*")):
-                if child.is_file() and child.suffix.lower() in SCAN_EXTENSIONS:
+                if child.is_file() and (
+                    child.suffix.lower() in SCAN_EXTENSIONS or child.name in expected_names
+                ):
                     rp = child.resolve()
                     if rp not in seen:
                         seen.add(rp)
@@ -103,11 +110,12 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
-    files, missing_targets = collect_targets(args.targets)
+    expected_list = [x.strip() for x in args.expected_companions.split(",") if x.strip()]
+    expected_set = set(expected_list)
+    files, missing_targets = collect_targets(args.targets, expected_set)
     rows = [scan_file(p, root) for p in files]
     failed = [r for r in rows if r["status"] != "NO_KNOWN_MARKERS"]
 
-    expected_list = [x.strip() for x in args.expected_companions.split(",") if x.strip()]
     scanned_names = [r["name"] for r in rows]
     scanned_name_set = set(scanned_names)
     missing_companions = [name for name in expected_list if name not in scanned_name_set]
@@ -120,45 +128,25 @@ def main() -> int:
     if missing_companions:
         errors.append(f"MISSING_EXPECTED_COMPANIONS: {', '.join(missing_companions)}")
     if failed:
-        errors.append(f"RETIRED_MARKERS_FOUND_IN_{len(failed)}_FILES")
-
-    passed = len(errors) == 0
-    status = "PASS" if passed else ("FAIL_MISSING_TARGETS" if missing_targets or missing_companions else "FAIL_RETIRED_MARKERS")
+        errors.append(f"RETIRED_MARKERS_DETECTED_IN_{len(failed)}_FILES")
 
     report = {
         "stage": args.stage,
-        "status": status,
-        "classification": (
-            "clean-pe-flow-verified (still unsigned; requires official signing before release)"
-            if passed
-            else "flow-verification-only (BLOCKED: retired markers or missing targets — NOT a candidate)"
-        ),
-        "extensionsChecked": list(SCAN_EXTENSIONS),
-        "markersChecked": list(RETIRED_MARKERS),
-        "externalCompanionsSource": args.external_companions,
-        "missingTargets": missing_targets,
-        "expectedCompanions": expected_list,
-        "expectedCompanionCount": len(expected_list),
-        "matchedExpectedCompanionCount": len(expected_list) - len(missing_companions),
-        "missingExpectedCompanions": missing_companions,
-        "scannedFileCount": len(rows),
-        "failedFileCount": len(failed),
+        "external_companions": args.external_companions,
+        "scanned_count": len(rows),
+        "failed_count": len(failed),
+        "expected_companions": expected_list,
+        "missing_companions": missing_companions,
+        "missing_targets": missing_targets,
         "errors": errors,
+        "status": "PASS" if not errors else "FAIL",
         "files": rows,
     }
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"[scan-pe-retired-markers] stage={args.stage} scanned={len(rows)} "
-        f"failed={len(failed)} missing_targets={len(missing_targets)} "
-        f"expected_matched={len(expected_list) - len(missing_companions)}/{len(expected_list)} status={status}"
-    )
-    for err in errors:
-        print(f"  [ERROR] {err}")
-    for r in failed:
-        print(f"  [REJECTED] {r['path']} ({r['bytes']} B, sha256={r['sha256'][:16]}...) markers={','.join(r['markers'])}")
-    return 0 if passed else 1
+    out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if not errors else 1
 
 
 if __name__ == "__main__":

@@ -1,9 +1,13 @@
 import fs from 'node:fs';
-import { requireTargetExists, walkFiles } from './_common.mjs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { REPO_ROOT, decodeFileVariants, walkFiles } from './_common.mjs';
 
 /**
  * 门禁 2：真实邮箱、私钥、API 密钥/令牌防泄漏扫描
- * 严格白名单（无公开官方客服邮箱放行条——经核查前端与 3.0 服务端均无真实邮箱，与 check-public-contact-policy.py 口径一致）：
+ * 第五批加固：
+ *   - 实际扫描文件总数或任一目标实际扫描数（排除二进制后）为 0 时直接红灯
+ *   - UTF-16LE 解码支持全部文本扩展名
  */
 const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 
@@ -36,7 +40,7 @@ const RULES = [
   { id: 'email-address', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
 ];
 
-const SCAN_DIRS = [
+export const DEFAULT_SCAN_DIRS = [
   'website/official',
   'server/product-session',
   'server/webapp',
@@ -55,11 +59,6 @@ const SCAN_DIRS = [
 
 const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|otf|zip|7z|exe|dll|so|dylib|apk|ipa|pdf|mp4|mov|xcassets|storyboard|pbxproj)$/i;
 
-const violations = [];
-const whitelisted = [];
-let scanned = 0;
-let appleScanned = 0;
-
 function isWhitelisted(match, rel, ruleId, line) {
   for (const w of FALSE_POSITIVE_WHITELIST) {
     if (w.test(match, rel, ruleId, line)) return w;
@@ -67,65 +66,104 @@ function isWhitelisted(match, rel, ruleId, line) {
   return null;
 }
 
-function scanOne(full, rel) {
-  if (BINARY_EXT.test(rel)) return;
-  scanned++;
-  if (rel.startsWith('AppleApp/')) appleScanned++;
-  const text = fs.readFileSync(full, 'utf8');
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    for (const rule of RULES) {
-      rule.re.lastIndex = 0;
-      let m;
-      while ((m = rule.re.exec(line)) !== null) {
-        const hit = m[0];
-        if (rule.id === 'email-address' && /@[0-9]+\./.test(hit)) continue;
-        const wl = isWhitelisted(hit, rel, rule.id, line);
-        if (wl) {
-          whitelisted.push({ rel, line: i + 1, rule: rule.id, whitelistId: wl.id, match: hit });
-        } else {
-          violations.push({ rel, line: i + 1, rule: rule.id, sample: hit.slice(0, 6) + '***' });
+export function runSecretsGate(options = {}) {
+  const repoRoot = options.repoRoot || REPO_ROOT;
+  const targets = options.targets || DEFAULT_SCAN_DIRS;
+  const violations = [];
+  const whitelisted = [];
+  const errors = [];
+  let scanned = 0;
+  let appleScanned = 0;
+
+  function scanOne(full, rel) {
+    if (BINARY_EXT.test(rel)) return false;
+    scanned++;
+    if (rel.startsWith('AppleApp/')) appleScanned++;
+    const buf = fs.readFileSync(full);
+    const { primaryText, utf16le } = decodeFileVariants(buf, rel);
+    const text = utf16le && utf16le !== primaryText ? primaryText + '\n' + utf16le : primaryText;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      for (const rule of RULES) {
+        rule.re.lastIndex = 0;
+        let m;
+        while ((m = rule.re.exec(line)) !== null) {
+          const hit = m[0];
+          if (rule.id === 'email-address' && /@[0-9]+\./.test(hit)) continue;
+          const wl = isWhitelisted(hit, rel, rule.id, line);
+          if (wl) {
+            whitelisted.push({ rel, line: i + 1, rule: rule.id, whitelistId: wl.id, match: hit });
+          } else {
+            violations.push({ rel, line: i + 1, rule: rule.id, sample: hit.slice(0, 6) + '***' });
+          }
         }
       }
     }
+    return true;
   }
-}
 
-for (const target of SCAN_DIRS) {
-  const full = requireTargetExists(target, 'gate-secrets-email');
-  const st = fs.statSync(full);
-  if (st.isFile()) {
-    scanOne(full, target);
-  } else {
-    const list = walkFiles(full);
-    if (list.length === 0) {
-      console.error(`[gate-secrets-email] [FAIL] target directory yielded 0 files: ${target}`);
-      process.exit(1);
+  for (const target of targets) {
+    const full = path.join(repoRoot, target);
+    if (!fs.existsSync(full)) {
+      errors.push(`missing_target: ${target}`);
+      continue;
     }
-    for (const f of list) scanOne(f.full, f.rel);
+    const st = fs.statSync(full);
+    if (st.isFile()) {
+      if (!scanOne(full, target)) {
+        errors.push(`zero_scannable_files: ${target}`);
+      }
+    } else {
+      const list = walkFiles(full, { repoRoot });
+      let targetScanned = 0;
+      for (const f of list) {
+        if (scanOne(f.full, f.rel)) targetScanned++;
+      }
+      if (targetScanned === 0) {
+        errors.push(`zero_scannable_files: ${target}`);
+      }
+    }
   }
+
+  if (scanned === 0) {
+    errors.push('total_scanned_zero');
+  }
+
+  const scope = {
+    targets,
+    excludedExtensions: BINARY_EXT.source,
+    excludedDirs: ['.git', 'node_modules'],
+    scannedFiles: scanned,
+    appleScannedFiles: appleScanned,
+  };
+
+  return {
+    ok: errors.length === 0 && violations.length === 0 && scanned > 0,
+    scope,
+    whitelisted,
+    violations,
+    errors,
+  };
 }
 
-const scope = {
-  targets: SCAN_DIRS,
-  excludedExtensions: BINARY_EXT.source,
-  excludedDirs: ['.git', 'node_modules'],
-  scannedFiles: scanned,
-  appleScannedFiles: appleScanned,
-};
-
-console.log('[gate-secrets-email] scope:', JSON.stringify(scope));
-console.log('[gate-secrets-email] whitelistRules:', FALSE_POSITIVE_WHITELIST.map((w) => ({ id: w.id, scope: w.scope })));
-console.log('[gate-secrets-email] whitelistedCount:', whitelisted.length);
-for (const w of whitelisted) {
-  console.log('  [WHITELIST:' + w.whitelistId + ']', w.rel + ':' + w.line, w.rule, 'match=' + w.match);
-}
-console.log('[gate-secrets-email] violations:', violations.length);
-if (violations.length > 0) {
-  for (const v of violations.slice(0, 30)) {
-    console.error('  [FAIL]', v.rel + ':' + v.line, v.rule, v.sample);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const res = runSecretsGate();
+  console.log('[gate-secrets-email] scope:', JSON.stringify(res.scope));
+  console.log('[gate-secrets-email] whitelistRules:', FALSE_POSITIVE_WHITELIST.map((w) => ({ id: w.id, scope: w.scope })));
+  console.log('[gate-secrets-email] whitelistedCount:', res.whitelisted.length);
+  for (const w of res.whitelisted) {
+    console.log('  [WHITELIST:' + w.whitelistId + ']', w.rel + ':' + w.line, w.rule, 'match=' + w.match);
   }
-  process.exit(1);
+  if (res.errors.length > 0) {
+    for (const e of res.errors) console.error('  [FAIL:TARGET]', e);
+  }
+  console.log('[gate-secrets-email] violations:', res.violations.length);
+  if (res.violations.length > 0) {
+    for (const v of res.violations.slice(0, 30)) {
+      console.error('  [FAIL]', v.rel + ':' + v.line, v.rule, v.sample);
+    }
+  }
+  if (!res.ok) process.exit(1);
+  console.log('[gate-secrets-email] PASS');
 }
-console.log('[gate-secrets-email] PASS');

@@ -17,7 +17,7 @@ on:
         default: ''
         type: string
       external_companions_sha256_manifest:
-        description: 'JSON object mapping each of the 12 companion/script basenames to expected lowercase 64-hex SHA-256'
+        description: 'Optional cross-check only (NOT authoritative): JSON object mapping the 12 basenames to SHA-256; must match repo-pinned tools/win-package-check/b2-companions-sha256.json'
         required: false
         default: ''
         type: string
@@ -32,7 +32,7 @@ env:
   WIN_CSC_KEY_PASSWORD: ''
   # Approved source workflow & branch allowlists for external B2 companion injection:
   ALLOWED_B2_WORKFLOWS: '.github/workflows/b2-windows-companions.yml,.github/workflows/windows-b2-companions.yml'
-  ALLOWED_B2_BRANCHES: 'b2/windows-companions,release/b2-companions,main'
+  ALLOWED_B2_BRANCHES: 'main'
 
 jobs:
   build-windows-unsigned:
@@ -64,85 +64,20 @@ jobs:
           test -n "$ART_RUN_ID" || { echo "::error::external_companions_run_id is required"; exit 1; }
           [[ "$ART_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::external_companions_run_id must be numeric"; exit 1; }
 
-          # 1. Verify source run workflow, branch, status and conclusion via GitHub API
+          # 1. Fail-closed verification: repo-pinned manifest + provenance + workflow existence on protected branch + exact 12-item artifact
           RUN_META="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ART_RUN_ID}")"
-          python3 - "$RUN_META" <<'PY'
-          import json, os, sys
-          meta = json.loads(sys.argv[1])
-          allowed_wf = {x.strip() for x in os.environ["ALLOWED_B2_WORKFLOWS"].split(",") if x.strip()}
-          allowed_br = {x.strip() for x in os.environ["ALLOWED_B2_BRANCHES"].split(",") if x.strip()}
-          wf_path = meta.get("path", "")
-          head_branch = meta.get("head_branch", "")
-          status = meta.get("status", "")
-          conclusion = meta.get("conclusion", "")
-          repo = (meta.get("repository") or {}).get("full_name", "")
-          expected_repo = os.environ["GITHUB_REPOSITORY"]
-          print(f"[b2-provenance] repo={repo} workflow={wf_path} branch={head_branch} status={status} conclusion={conclusion}")
-          if repo != expected_repo:
-              raise SystemExit(f"REJECTED: source repo {repo!r} != {expected_repo!r}")
-          if wf_path not in allowed_wf:
-              raise SystemExit(f"REJECTED: source workflow {wf_path!r} not in allowlist {sorted(allowed_wf)}")
-          if head_branch not in allowed_br:
-              raise SystemExit(f"REJECTED: source branch {head_branch!r} not in allowlist {sorted(allowed_br)}")
-          if status != "completed" or conclusion != "success":
-              raise SystemExit(f"REJECTED: source run status={status!r}, conclusion={conclusion!r} (must be completed/success)")
-          PY
-
-          # 2. Download artifact and verify all 6 companions + 6 install scripts/manifest (no duplicates, exact SHA-256)
           mkdir -p /tmp/ext-companions
           gh run download "$ART_RUN_ID" -n "$ART_NAME" -D /tmp/ext-companions
 
-          python3 - <<'PY'
-          import hashlib, json, os, re, shutil
-          from pathlib import Path
-
-          ITEMS = [
-              ("QFRLEA.exe", "windows/lea/QFRLEA.exe"),
-              ("qf-lea-client.exe", "windows/lea/qf-lea-client.exe"),
-              ("QFLockService.exe", "windows/privacy-lock/app/QFLockService.exe"),
-              ("qf-lockctl.exe", "windows/privacy-lock/app/qf-lockctl.exe"),
-              ("QFLockUI.exe", "windows/privacy-lock/app/QFLockUI.exe"),
-              ("qf-lockupdater.exe", "windows/privacy-lock/app/qf-lockupdater.exe"),
-              ("install-lea.ps1", "windows/install-lea.ps1"),
-              ("install-system-services.ps1", "windows/install-system-services.ps1"),
-              ("install.ps1", "windows/privacy-lock/install.ps1"),
-              ("install-upgrade.ps1", "windows/privacy-lock/install-upgrade.ps1"),
-              ("uninstall.ps1", "windows/privacy-lock/uninstall.ps1"),
-              ("install-manifest.template.json", "windows/privacy-lock/install-manifest.template.json"),
-          ]
-
-          manifest_raw = os.environ.get("SHA_MANIFEST_JSON", "").strip()
-          pinned_path = Path("tools/win-package-check/b2-companions-sha256.json")
-          if manifest_raw:
-              expected_hashes = json.loads(manifest_raw)
-          elif pinned_path.is_file():
-              expected_hashes = json.loads(pinned_path.read_text(encoding="utf-8"))
-          else:
-              raise SystemExit("REJECTED: external_companions_sha256_manifest is required (no pinned manifest in repo)")
-
-          if not isinstance(expected_hashes, dict):
-              raise SystemExit("REJECTED: SHA-256 manifest must be a JSON object")
-
-          hex64 = re.compile(r"^[0-9a-f]{64}$")
-          src_root = Path("/tmp/ext-companions")
-          verified = {}
-          for basename, dst_rel in ITEMS:
-              exp_sha = str(expected_hashes.get(basename, "")).strip().lower()
-              if not hex64.match(exp_sha):
-                  raise SystemExit(f"REJECTED: missing or invalid expected SHA-256 for {basename}")
-              matches = [p for p in src_root.rglob(basename) if p.is_file()]
-              if len(matches) == 0:
-                  raise SystemExit(f"REJECTED: missing companion/script in artifact: {basename}")
-              if len(matches) > 1:
-                  raise SystemExit(f"REJECTED: duplicate files named {basename} in artifact: {[str(m) for m in matches]}")
-              src = matches[0]
-              actual_sha = hashlib.sha256(src.read_bytes()).hexdigest()
-              if actual_sha != exp_sha:
-                  raise SystemExit(f"REJECTED: SHA-256 mismatch for {basename}: expected={exp_sha}, actual={actual_sha}")
-              shutil.copy2(src, Path(dst_rel))
-              verified[dst_rel] = actual_sha
-              print(f"[b2-verified] {dst_rel} sha256={actual_sha}")
-          PY
+          python3 tools/win-package-check/verify_b2_injection.py \
+            --pinned-manifest tools/win-package-check/b2-companions-sha256.json \
+            --dispatch-manifest "$SHA_MANIFEST_JSON" \
+            --run-meta-json "$RUN_META" \
+            --expected-repo "$GITHUB_REPOSITORY" \
+            --allowed-workflows "$ALLOWED_B2_WORKFLOWS" \
+            --allowed-branches "$ALLOWED_B2_BRANCHES" \
+            --artifact-dir /tmp/ext-companions \
+            --repo-root "$GITHUB_WORKSPACE"
           echo "EXTERNAL_COMPANIONS_SOURCE=run:${ART_RUN_ID}/artifact:${ART_NAME}" >> "$GITHUB_ENV"
 
       - name: MANDATORY Pre-build Gate - Companion PE & Script Retired Marker Scan (fail-closed)
@@ -247,7 +182,7 @@ jobs:
           python3 tools/win-package-check/scan_pe_retired_markers.py \
             --stage postbuild-all-pe-and-scripts \
             --external-companions "$EXT_SRC" \
-            --expected-companions "QFRLEA.exe,qf-lea-client.exe,QFLockService.exe,qf-lockctl.exe,QFLockUI.exe,qf-lockupdater.exe,install-lea.ps1,install-system-services.ps1,install.ps1,install-upgrade.ps1,uninstall.ps1" \
+            --expected-companions "QFRLEA.exe,qf-lea-client.exe,QFLockService.exe,qf-lockctl.exe,QFLockUI.exe,qf-lockupdater.exe,install-lea.ps1,install-system-services.ps1,install.ps1,install-upgrade.ps1,uninstall.ps1,install-manifest.template.json" \
             --out "$GITHUB_WORKSPACE/dist-windows/pe-retired-markers-postbuild.json" \
             /tmp/staging /tmp/out windows/dist/win-unpacked
           node windows/tools/release-gate.js --version 3.0.0 \

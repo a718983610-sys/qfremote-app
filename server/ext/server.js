@@ -750,7 +750,14 @@ async function invalidateAllSessions(username) {
   if (cleared) saveSessions();
   summary.extSessionsCleared = cleared;
   summary.webPush = await mcForceCloseUserSessions(username);
-  log({ ev: 'account-sessions-invalidated', target: username, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush });
+  const wp = summary.webPush || {};
+  const webPushConfirmed = wp.pushed === true && (wp.detail === 'closed-and-restored' || wp.detail === 'no-active-sessions');
+  summary.allRevoked = Boolean(
+    webPushConfirmed &&
+    typeof summary.revokedXids === 'number' &&
+    typeof summary.extSessionsCleared === 'number'
+  );
+  log({ ev: 'account-sessions-invalidated', target: username, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush, allRevoked: summary.allRevoked });
   return summary;
 }
 // 设密通道：复用申诉改密 spool+setpass 脚本（salt/hash 落 spool 600，
