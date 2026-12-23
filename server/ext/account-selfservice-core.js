@@ -108,9 +108,9 @@ function createAccountSelfService(opts) {
     return false;
   }
 
-  // 并发改密互斥锁（单进程内存 Map + TTL 超时保护 + 阶段续期心跳，非落盘锁）：
-  // - 默认 TTL = 150s（> 生产设密 90s 超时 + 60s 余量），防止慢设密未完成时锁提前过期引发并发覆盖；
-  // - 多实例水平扩展时内存锁无法跨进程互斥，上线多实例前须升级为共享存储锁（详见 docs/qf30-bot/05-release-and-rollback-checklist.md）。
+  // 并发改密互斥锁（单进程内存 Map）。
+  // 默认配置 150 秒，大于生产设密 90 秒超时。续期只给持有者自己看进度。
+  // 第一请求还在 Map 里时，第二请求一律拒绝，不许因为时钟走过 TTL 就并行改密。
   const lockTimeoutMs =
     Number.isFinite(opts.lockTimeoutMs) && opts.lockTimeoutMs > 0
       ? (opts.allowShortLockTimeoutForTest === true || opts.lockTimeoutMs > PROD_SETPASS_TIMEOUT_MS
@@ -167,15 +167,14 @@ function createAccountSelfService(opts) {
       }
     }
     const detailFields = ['revokedXids', 'extSessionsCleared', 'closedWs'];
-    let hasAnyDetail = false;
-    let total = 0;
+    const counts = [];
     for (const k of detailFields) {
       if (typeof sessions[k] === 'number' && Number.isInteger(sessions[k]) && sessions[k] >= 0) {
-        hasAnyDetail = true;
-        total += sessions[k];
+        counts.push(sessions[k]);
       }
     }
-    if (hasAnyDetail) return { hasCount: true, count: total, deduplicated: false };
+    // 没有会话 id 时取三路最大值，禁止把同一会话加三次。
+    if (counts.length) return { hasCount: true, count: Math.max(...counts), deduplicated: true };
     return { hasCount: false, count: null, deduplicated: false };
   }
 
@@ -236,13 +235,8 @@ function createAccountSelfService(opts) {
     }
     const existingLock = inFlightChange.get(username);
     if (existingLock) {
-      const refTime = existingLock.heartbeatAt || existingLock.acquiredAt;
-      if ((now - refTime) < lockTimeoutMs) {
-        audit({ ev: 'account-change-password', username, ok: false, why: 'concurrent', ip });
-        return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
-      }
-      // 超时旧锁自动失效，避免永久锁死账号
-      inFlightChange.delete(username);
+      audit({ ev: 'account-change-password', username, ok: false, why: 'concurrent', ip });
+      return { ok: false, code: 'CONCURRENT_CHANGE', msg: '正在处理该账号的改密请求，请稍后再试。' };
     }
     const lockToken = crypto.randomBytes(8).toString('hex');
     const lockEntry = { token: lockToken, acquiredAt: now, heartbeatAt: now };
@@ -274,7 +268,7 @@ function createAccountSelfService(opts) {
         audit({ ev: 'account-change-password', username, ok: false, why: 'setpass-failed', ip });
         return { ok: false, code: 'SETPASS_FAILED', msg: '修改未成功，请稍后再试；如仍不成功，请联系站长。' };
       }
-      // 改后尝试撤销全部旧会话；必须确认撤销成功且计数 > 0，否则明确返回 SESSIONS_UNCONFIRMED + sessionsRevoked:false
+      // 改后核对全部旧会话。未确认不得写成已全部退出；核对后确实是 0 会话则另给文案。
       let sessions = null;
       if (typeof deps.invalidateSessions === 'function') {
         try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }

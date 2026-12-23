@@ -224,7 +224,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   );
   ok(afterThrow.ok === true && afterThrow.sessionsRevoked === true && afterThrow.revokedCount === 2, 'lock released after verifyPassword throw; next valid call succeeds');
 
-  // 7) 并发内存锁超时过期：超过 lockTimeoutMs 后自动失效，不永久锁死账号
+  // 7) 第一请求挂起时，时钟走过锁 TTL 后第二请求仍然被拒，不许并发改密成功
   let fakeClock = 1_000_000;
   const svcTtl = createAccountSelfService({ dataDir: dir, now: () => fakeClock, lockTimeoutMs: 5000, allowShortLockTimeoutForTest: true });
   let releaseHung;
@@ -248,8 +248,8 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     }
   );
   ok(!blockedBeforeTtl.ok && blockedBeforeTtl.code === 'CONCURRENT_CHANGE', 'lock blocks concurrent call before TTL');
-  fakeClock += 6000; // 超过 5000ms 超时
-  const allowedAfterTtl = await svcTtl.changePassword(
+  fakeClock += 200000;
+  const stillBlocked = await svcTtl.changePassword(
     { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
     {
       verifyPassword: async () => true,
@@ -258,9 +258,20 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
       invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
     }
   );
-  ok(allowedAfterTtl.ok === true && allowedAfterTtl.sessionsRevoked === true, 'expired memory lock auto-evicted after TTL');
+  ok(!stillBlocked.ok && stillBlocked.code === 'CONCURRENT_CHANGE', 'hung first request still rejects the second after the lock TTL');
   releaseHung();
-  await pHung;
+  const hungResult = await pHung;
+  ok(hungResult.ok === false && hungResult.code === 'VERIFY_FAILED', 'hung request settles without handing the lock to the second writer');
+  const afterHung = await svcTtl.changePassword(
+    { username: 'bob01', currentPassword: 'oldpass11', newPassword: 'newbobpass9', newPassword2: 'newbobpass9', ip: '1.2.3.4' },
+    {
+      verifyPassword: async () => true,
+      hashPassword: deps.hashPassword,
+      setPasswordHash: async () => ({ ok: true }),
+      invalidateSessions: async () => ({ ok: true, revokedCount: 1, webPush: { pushed: true, detail: 'closed-and-restored' }, allRevoked: true })
+    }
+  );
+  ok(afterHung.ok === true && afterHung.sessionsRevoked === true, 'lock is released only after the first request settles');
 
   // ---- 2026-12-22 第五批补测：改密锁竞态（TTL > 90s / 挂起拦截 / 验密抛错计限流）与确认口径（webPush / allRevoked / 三路去重 / 0会话分清）----
   // 8) 默认锁 TTL 必须大于生产设密 90s 超时并留余量（150s），且非测试模式不允许配成 <= 90s
@@ -358,6 +369,14 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     allRevoked: true,
   });
   ok(dedupRes.ok === true && dedupRes.sessionsRevoked === true && dedupRes.revokedCount === 3, '3-way session IDs deduplicated to 3 (not inflated to 6)');
+  const numericMax = await mkRevokeRes({
+    revokedXids: 2,
+    extSessionsCleared: 2,
+    closedWs: 2,
+    webPush: { pushed: true, detail: 'closed-and-restored' },
+    allRevoked: true,
+  });
+  ok(numericMax.ok === true && numericMax.sessionsRevoked === true && numericMax.revokedCount === 2, 'numeric three-path counts use max 2, not sum 6');
 
   // 13) 0 会话合法用户与未确认（{}）文案完全分清
   const zeroLegit = await mkRevokeRes({
