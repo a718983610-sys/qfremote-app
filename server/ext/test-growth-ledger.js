@@ -195,7 +195,7 @@ function register(lic, u, now) { lic.registerSuccess(u, 'dev-' + u, 'ip-' + u, n
 {
   const { lic, growth } = fixture(true);
   register(lic, 'permuser', T0);
-  lic.grantPurchase('permuser', 'permanent', 'paid', T0, { orderId: 'ord-perm' });
+  lic.grantPurchase('permuser', 'permanent', 'paid', T0, { orderId: 'ord-perm', keepLegacyPermanent: true });
   const r = lic.grantNormalDays('permuser', 3, 'invite', T0, { grantId: 'g-perm-1' });
   ok('永久普通奖励保留不虚构到期', r.retained === true && /无需消耗/.test(r.msg));
   lic.grantProDays('permuser', 7, 'invite', T0, { grantId: 'g-pro-1' });

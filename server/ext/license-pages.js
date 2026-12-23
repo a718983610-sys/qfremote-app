@@ -31,10 +31,8 @@ function purchasePageHtml(opts) {
   const payEnabled = !!(opts && opts.payEnabled);
   const shotPay = !!(opts && opts.shotPayEnabled);
   const plansHead = '<div id="plans">'
-    + '<div class="plan sel" data-plan="permanent"><span>QFRemote 永久套餐</span><b>18 元</b></div>'
-    + '<div class="drawer" id="drawer-permanent" style="display:none"></div>'
-    + '<p class="note" style="margin-top:6px">购买永久套餐前请确认：如您当前持有按天套餐，购买永久套餐后，按天套餐的剩余时效将作废，以永久套餐为准。</p>'
-    + '<div class="plan" data-plan="d30"><span>QFRemote 30日套餐</span><b>9.9 元</b></div>'
+    + '<p class="note">永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。¥18 不是新的永久档。在售普通档是 1 日 2 元、7 日 6 元、30 日 9.9 元。没有普通永久 Pro。</p>'
+    + '<div class="plan sel" data-plan="d30"><span>QFRemote 30日套餐</span><b>9.9 元</b></div>'
     + '<div class="drawer" id="drawer-d30" style="display:none"></div>'
     + '<p class="note plan-sub">自激活起 720 小时有效</p>'
     + '<div class="plan" data-plan="d7"><span>QFRemote 7日套餐</span><b>6 元</b></div>'
@@ -43,8 +41,8 @@ function purchasePageHtml(opts) {
     + '<div class="plan" data-plan="d1"><span>QFRemote 1日套餐</span><b>2 元</b></div>'
     + '<div class="drawer" id="drawer-d1" style="display:none"></div>'
     + '<p class="note plan-sub">自激活起 24 小时有效</p></div>'
-    + '<p class="note" style="margin-top:12px">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。真实付费购买后开通网页版（不限设备登录）。永久套餐一次购买、终生免费更新。</p>';
-  const permScript = '<script>var sel="permanent";document.querySelectorAll(".plan[data-plan]").forEach(function(el){el.onclick=function(){if(el.style.opacity==="0.45")return;document.querySelectorAll(".plan[data-plan]").forEach(function(x){x.classList.remove("sel")});el.classList.add("sel");sel=el.getAttribute("data-plan");}});'
+    + '<p class="note" style="margin-top:12px">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。真实付费购买后开通网页版（不限设备登录）。永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。</p>';
+  const permScript = '<script>var sel="d30";document.querySelectorAll(".plan[data-plan]").forEach(function(el){el.onclick=function(){if(el.style.opacity==="0.45")return;document.querySelectorAll(".plan[data-plan]").forEach(function(x){x.classList.remove("sel")});el.classList.add("sel");sel=el.getAttribute("data-plan");}});'
     + 'fetch("/license/api/me").then(function(r){return r.json()}).then(function(j){if(j.ok&&j.planName==="QFRemote 永久套餐"){var el=document.querySelector("[data-plan=permanent]");if(el){el.style.opacity="0.45";el.title="您已持有永久套餐，不可重复购买";var n=document.createElement("p");n.className="note";n.textContent="您已持有永久套餐，永久档不可重复购买。";document.getElementById("plans").appendChild(n);}}}).catch(function(){});';
   if (shotPay) {
     // 截图审核付款通道（#21 定版＋#44 折叠抽屉式＋#47 单卡选择结构，
@@ -90,7 +88,7 @@ function purchasePageHtml(opts) {
       + 'd.querySelector("[data-act=submit]").onclick=function(){var ono=d.querySelector("[data-ono]").value.trim();var shotInp=d.querySelector("[data-shot]");var f=(shotInp&&shotInp.files&&shotInp.files[0])||st.shotFile;var o=d.querySelector("[data-sout]");'
       + 'if(!ono){o.innerHTML="<div class=\\"err\\">请填写订单号。</div>";return;}if(!f){o.innerHTML="<div class=\\"err\\">请选择账单详情截图。</div>";return;}if(f.size>12*1024*1024){o.innerHTML="<div class=\\"err\\">截图文件过大，请上传不超过 12 MB 的 JPG 或 PNG 图片。</div>";return;}'
       + 'var rd=new FileReader();rd.onload=function(){fetch("/license/api/pay/orders/"+st.orderId+"/submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderNo:ono,imageBase64:String(rd.result||"")})}).then(function(r){return r.json()}).then(function(j){if(j.ok){st.submitted=true;st.shotFile=null;st.onoVal="";renderSubmitted(plan);}else{o.innerHTML="<div class=\\"err\\">"+esc(j.msg||"提交失败，请稍后再试。")+"</div>";}}).catch(function(){o.innerHTML="<div class=\\"err\\">网络异常，请稍后再试。</div>";});};rd.readAsDataURL(f);};}'
-      + 'function openDrawer(plan){collapseAll();openPlan=plan;var head=document.querySelector(".plan[data-plan=\\""+plan+"\\"]");if(head)head.classList.add("sel");var d=drawerOf(plan);d.style.display="block";'
+      + 'function openDrawer(plan){if(plan==="permanent"){document.getElementById("out").innerHTML="<div class=\\"err\\">永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。</div>";return;}collapseAll();openPlan=plan;var head=document.querySelector(".plan[data-plan=\\""+plan+"\\"]");if(head)head.classList.add("sel");var d=drawerOf(plan);d.style.display="block";'
       + 'var st=orders[plan];if(st&&st.submitted){renderSubmitted(plan);return;}'
       + 'if(st&&st.orderId){fetch("/license/api/pay/orders/"+st.orderId+"/continue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})}).then(function(r){return r.json()}).then(function(j){if(j.ok){st.pay=j.pay;st.deadlineAt=Date.now()+(j.pay.remainingSec||0)*1000;if(openPlan===plan)renderDrawer(plan);}else{delete orders[plan];createInto(plan);}}).catch(function(){if(openPlan===plan)renderDrawer(plan);});return;}'
       + 'createInto(plan);}'

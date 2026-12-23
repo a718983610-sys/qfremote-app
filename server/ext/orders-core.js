@@ -311,6 +311,7 @@ function createOrdersCore(deps) {
     const sg = storeGuard(); if (sg) return sg; // FIX-B1-3
     const plan = planOf(planId);
     if (!plan || planId === 'trial' || plan.rewardOnly) return { ok: false, code: 'VALIDATION', msg: '套餐不正确。' };
+    if (planId === 'permanent') return { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。在售普通档是 1 日 ¥2、7 日 ¥6、30 日 ¥9.9。¥18 不是新的永久档。已持有的旧永久密钥仍然有效。' };
     // 买 Pro 前置校验（会员合同 RF-Q09）：首次付费 Pro 须有效付费普通会员；
     // 永久 Pro 已拥有不再开放限期购买。下单即拦，不让用户付款后才发现。
     if (plan.pro && lic && typeof lic.proPurchaseGate === 'function') {
@@ -515,6 +516,9 @@ function createOrdersCore(deps) {
         save();
       } catch (e) {
         o[slot] = null; o.keyId = prevKeyId; o.stage = stage;
+        if (e && e.message === 'plan-retired') {
+          return { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。这笔订单不要发永久密钥。已持有的旧永久密钥仍然有效。' };
+        }
         throw e;
       }
       log({ ev: 'pay-order-review1-approved', orderId: o.id, target: o.username, keyId: o.keyId, actor });

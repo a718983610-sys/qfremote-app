@@ -206,7 +206,7 @@ function gateCopyFor(d) {
     case 'G1': // L9
       return {
         title: '尚未激活',
-        body: '您尚未购买密钥激活。普通会员四档为 ¥2／1天、¥6／7天、¥9.9／30天、¥18。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。',
+        body: '您尚未购买密钥激活。在售普通档是 ¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购。¥18 不是新的永久档。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     case 'G2': { // L8
@@ -221,7 +221,7 @@ function gateCopyFor(d) {
       const when = d.keyExpiresMs != null ? formatDateZh(d.keyExpiresMs) : '';
       return {
         title: '密钥已过期',
-        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版不限设备使用。',
+        body: (when ? '您的密钥已于 ' + when + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥。在售普通档是 1 日 ¥2、7 日 ¥6、30 日 ¥9.9。永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。网页版不限设备使用。',
         primary: 'purchase', hasClaimBox: true, hasTransferGuide: true
       };
     }

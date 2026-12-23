@@ -127,7 +127,10 @@ catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core');
 const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
 let apiKeyDesk = null;
 try {
-  apiKeyDesk = require('../product-session/api-key-desk.cjs').createApiKeyDesk({ dataDir: DATA_DIR });
+  apiKeyDesk = require('../product-session/api-key-desk.cjs').createApiKeyDesk({
+    dataDir: DATA_DIR,
+    lookupDevice: (account, deviceId, token) => lic.proveApiDevice(account, deviceId, token, Date.now()),
+  });
 } catch (e) { apiKeyDesk = null; }
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
@@ -2842,6 +2845,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const username = String(body.username || '').trim().toLowerCase();
         const plan = String(body.plan || '');
         if (!LIC_PLANS[plan]) return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: '套餐不正确。' });
+        if (plan === 'permanent') return sendJson(res, 400, { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。' });
         if (body.source !== 'paid' && body.source !== 'free') return sendJson(res, 400, { ok: false, code: 'SOURCE_REQUIRED', msg: '必须选择密钥来源。' });
         const docs = loadDb();
         if (!findDbUser(docs, username)) return sendJson(res, 404, { ok: false, msg: '账号不存在。' });
@@ -3084,7 +3088,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const me = String(auth.user).toLowerCase();
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
-          const out = apiKeyDesk.generate(me, body && body.deviceId);
+          const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           return sendJson(res, 200, {
             ok: true,
@@ -4202,6 +4206,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const plan = String(body.plan || '');
         if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, msg: '账号格式不正确，请检查后重试。' });
         if (!LIC_PLANS[plan]) return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: '套餐不正确。' });
+        if (plan === 'permanent') return sendJson(res, 400, { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。' });
         if (body.source !== 'paid' && body.source !== 'free') return sendJson(res, 400, { ok: false, code: 'SOURCE_REQUIRED', msg: '必须选择密钥来源（付费购买入账 / 免费发放），不设默认。' });
         const docs = loadDb();
         if (!findDbUser(docs, username)) return sendJson(res, 404, { ok: false, msg: '账号不存在：' + username });

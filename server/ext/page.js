@@ -137,7 +137,7 @@ html{scroll-padding-bottom:12px}
     <h2>密钥发放</h2>
     <p class="hint">给账号发放密钥（入许可台账）。请按实际来源选择付费购买或免费发放。网页版远程控制须真实付费并具备有效授权；试用、赠送、活动发放和积分兑换不自动开通网页版远控。此处不设默认，选错会影响对方网页权益。</p>
     <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="lic-user" type="text" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qflic2510a"></div></div>
-    <div class="row"><div class="who"><div class="meta">套餐</div><select id="lic-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
+    <div class="row"><div class="who"><div class="meta">套餐</div><select id="lic-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
       <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="paid"> 付费购买入账（网页版远控须有有效授权）</label>
       <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不自动开通网页版远控）</label>
@@ -148,7 +148,7 @@ html{scroll-padding-bottom:12px}
   <div class="card" id="genkey-card">
     <h2>生成密钥（不绑账号）</h2>
     <p class="hint">生成一把不绑定任何账号的密钥串：选套餐、选来源后点「生成密钥」，把完整串复制给对方即可。对方在「我的账户 · 兑换 KEY」处粘贴，或在登录拦截页粘贴提交，首个兑换的账号即为归属，兑换当时开始计时。请选择实际来源。生成密钥不等于开通网页版远控，须真实付费并具备有效授权。此处不设默认，选错会影响对方网页权益。</p>
-    <div class="row"><div class="who"><div class="meta">套餐</div><select id="gen-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
+    <div class="row"><div class="who"><div class="meta">套餐</div><select id="gen-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
       <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="paid"> 付费购买入账（网页版远控须有有效授权）</label>
       <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="free"> 免费发放（不自动开通网页版远控）</label></div>

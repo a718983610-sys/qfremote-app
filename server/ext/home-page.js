@@ -690,7 +690,7 @@ document.querySelectorAll('[data-quick]').forEach(function(el){ el.addEventListe
 /* ----- 付费与激活行 ----- */
 var LICROWS=[
  ['activate','输入密钥激活',IC.key,'密钥与账号绑定；普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准'],
- ['buy','购买激活密钥',IC.crown,'普通四档 ¥2／1天、¥6／7天、¥9.9／30天、¥18。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro。'],
+ ['buy','购买激活密钥',IC.crown,'在售普通档 ¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购。¥18 不是新的永久档。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro。'],
  ['redeem','兑换KEY',IC.key,'粘贴密钥兑换激活；福利兑换的密钥可在此一键兑换'],
  ['orders','我的订单',IC.file,'截图付款订单：待支付、审核进度与历史订单'],
  ['welfare','福利中心',IC.medal,'签到与使用计时赚积分，积分兑换密钥'],

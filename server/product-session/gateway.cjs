@@ -386,8 +386,9 @@ function createProductGateway(options, readSessionByHash) {
       }
       const keepalive = evaluateKeepaliveHeaders(req.headersDistinct);
       // Read-only gate. decideKeepalive's third argument is the only
-      // control grant, and only a signed host consent satisfies it.
-      // Do not read control from these headers.
+      // control grant, and only a signed host consent for this same
+      // device with inputReady satisfies it. Do not read control from
+      // these headers. A resume does not replay queued input.
       if (keepalive.apply && !keepalive.allow) fail('deny');
       if (signInCheck) {
         // Confirm an already-authenticated stable subject, without creating a

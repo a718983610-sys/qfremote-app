@@ -5,13 +5,34 @@ const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
 
 // Self-service API key desk. Mounted at /license/api/self-api-key/ on
-// server/ext/server.js. generate shows the secret once and builds a manual
-// for that account and device. The manual and the on-disk row never contain
-// the secret. revoke makes later downloads fail.
+// server/ext/server.js. A key is issued only after lookupDevice proves the
+// device token belongs to this account. The secret is returned once. The
+// manual names that account and device only. Disk stores the hash, never
+// the secret or the device token.
 const DEVICE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{7,96}$/;
 
 function hashSecret(secret) {
   return createHash('sha256').update(String(secret)).digest('hex');
+}
+
+function tokenShapeOk(token) {
+  return typeof token === 'string' && token.length >= 8 && token.length <= 256 && !/[\u0000\r\n]/.test(token);
+}
+
+function decideApiDeviceGrant({ account, deviceId, token, device } = {}) {
+  if (typeof account !== 'string' || !account.trim()) return { ok: false, code: 'VALIDATION' };
+  if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId)) return { ok: false, code: 'BAD_DEVICE' };
+  if (!tokenShapeOk(token)) return { ok: false, code: 'BAD_DEVICE' };
+  if (!device || device.lookup !== true) return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' };
+  if (device.revoked === true) return { ok: false, code: 'DEVICE_REVOKED' };
+  if (device.bound !== true) return { ok: false, code: 'UNBOUND' };
+  const owner = typeof device.owner === 'string' ? device.owner.trim().toLowerCase() : '';
+  const me = account.trim().toLowerCase();
+  if (!owner || owner !== me) return { ok: false, code: 'NOT_OWNED' };
+  const confirmed = typeof device.deviceId === 'string' ? device.deviceId : '';
+  const tokenHash = typeof device.tokenHash === 'string' ? device.tokenHash : '';
+  if (confirmed !== deviceId || tokenHash !== deviceId) return { ok: false, code: 'TOKEN_MISMATCH' };
+  return { ok: true, account: me, deviceId };
 }
 
 function manualFor(row) {
@@ -29,7 +50,7 @@ function manualFor(row) {
   ].join('\n');
 }
 
-function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null } = {}) {
+function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null } = {}) {
   const file = dataDir ? path.join(dataDir, 'self-api-keys.json') : null;
   const rows = new Map();
   function load() {
@@ -70,29 +91,36 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
   }
   load();
   return {
-    generate(user, deviceId) {
+    generate(user, deviceId, token) {
       if (typeof user !== 'string' || !user.trim()) return { ok: false, code: 'VALIDATION' };
       if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId)) return { ok: false, code: 'BAD_DEVICE' };
+      if (!tokenShapeOk(token)) return { ok: false, code: 'BAD_DEVICE' };
+      if (typeof lookupDevice !== 'function') return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' };
       const account = user.trim().toLowerCase();
+      let device = null;
+      try { device = lookupDevice(account, deviceId, token); }
+      catch (e) { return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' }; }
+      const grant = decideApiDeviceGrant({ account, deviceId, token, device });
+      if (!grant.ok) return { ok: false, code: grant.code };
       for (const row of rows.values()) {
-        if (row.account === account && row.deviceId === deviceId && row.revoked !== true) row.revoked = true;
+        if (row.account === grant.account && row.deviceId === grant.deviceId && row.revoked !== true) row.revoked = true;
       }
       const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
       const secret = String(random());
       if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
-      const row = { id, account, deviceId, hash: hashSecret(secret), revoked: false, at: now() };
-      rows.set(account + '\n' + id, row);
+      const row = { id, account: grant.account, deviceId: grant.deviceId, hash: hashSecret(secret), revoked: false, at: now() };
+      rows.set(grant.account + '\n' + id, row);
       persist();
       const manual = manualFor(row);
       return {
         ok: true,
         id,
         secret,
-        deviceId,
-        account,
+        deviceId: grant.deviceId,
+        account: grant.account,
         shownOnce: true,
         manual,
-        containsSecret: manual.includes(secret) || manual.includes(row.hash),
+        containsSecret: manual.includes(secret) || manual.includes(row.hash) || manual.includes(token),
       };
     },
     downloadManual(user, id) {
@@ -113,4 +141,4 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
   };
 }
 
-module.exports = { createApiKeyDesk, manualFor, DEVICE_RE };
+module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant };

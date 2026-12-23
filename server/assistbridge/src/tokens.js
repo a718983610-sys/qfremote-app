@@ -182,9 +182,17 @@ class TokenStore {
         if (typeof found.boundNodeId === 'string' && found.boundNodeId.length > 0 && found.boundNodeId !== nodeId) {
             return { ok: false, code: 'already-bound-elsewhere', boundNodeId: found.boundNodeId };
         }
-        if (found.boundNodeId === nodeId) return { ok: true, already: true, boundNodeId: nodeId };
+        if (found.boundNodeId === nodeId) {
+            if (this.filePath && !this._persist()) return { ok: false, code: 'persist-failed' };
+            return { ok: true, already: true, boundNodeId: nodeId };
+        }
+        const previous = found.boundNodeId;
         found.boundNodeId = nodeId;
-        this._persist();
+        if (this.filePath && !this._persist()) {
+            if (typeof previous === 'string' && previous.length > 0) found.boundNodeId = previous;
+            else delete found.boundNodeId;
+            return { ok: false, code: 'persist-failed' };
+        }
         return { ok: true, migrated: true, boundNodeId: nodeId };
     }
 }

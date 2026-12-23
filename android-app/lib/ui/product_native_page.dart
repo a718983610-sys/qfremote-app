@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../app/session/qf_native_product_contract.dart';
 import '../app/session/qf_native_touch5.dart';
+import '../app/session/qfr_session_admission.dart';
 import 'product_session_unavailable.dart';
 import 'theme.dart';
 
@@ -117,6 +118,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   QfrTouchGate? _touch;
   void Function()? _stopTouchWatch;
   ({QfrNativeOpen open, Object proof, Duration firstAt})? _park;
+  // This page still shows one picture. The cap is the local view, not a
+  // claim that several phones are already controlled.
+  static const int _localViewCap = 1;
+  List<QfrLiveSession> _admitted = const [];
 
   QfrNativeProductBinding get _binding => widget.binding;
   QfrNativeProductPort get _port => _binding.port;
@@ -456,6 +461,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _expireDirectoryLogin();
       return;
     }
+    _noteAdmitted(chosen.id);
     _rowOutcome = null;
     final attempt = QfrNativeOpen(
       challenge: _binding.challenge(),
@@ -525,6 +531,26 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     }
   }
 
+  void _noteAdmitted(String deviceId) {
+    if (deviceId.isEmpty) return;
+    final decision = admitSession(
+      _admitted,
+      QfrLiveSession(
+        id: deviceId,
+        startedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+      cap: _localViewCap,
+    );
+    _admitted = decision.kept;
+    final evicted = decision.evicted;
+    if (evicted != null &&
+        evicted.id != deviceId &&
+        _view != null &&
+        _view!.device.id == evicted.id) {
+      _closeView();
+    }
+  }
+
   QfrTouchGate? _composeTouch(QfrNativeOpen open, QfrNativeLease lease) {
     try {
       final trust = _binding.bindTouch?.call(open);
@@ -584,6 +610,12 @@ final class _ProductSurfaceState extends State<_ProductSurface>
 
   void _closeView({bool preserve = false}) {
     final active = _view;
+    if (active != null) {
+      _admitted = [
+        for (final row in _admitted)
+          if (row.id != active.device.id) row,
+      ];
+    }
     final frames = _frames;
     final image = _image;
     _touch = null;

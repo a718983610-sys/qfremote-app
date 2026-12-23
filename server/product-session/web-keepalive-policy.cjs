@@ -4,7 +4,9 @@
 // revocation, and expiry never reconnect and never switch devices.
 // A request header cannot grant control. Control on a resume-same
 // decision requires a real host-control consent that permits input
-// for that exact binding. Anything else stays read-only.
+// for this same device, and inputReady must already be true because
+// the caller proved input works. Anything else stays read-only.
+// A resume never replays input that was queued before the drop.
 const { isHostControlConsent } = require('./host-control-consent.cjs');
 const RESUME_EVENTS = new Set(['background', 'app-switch', 'idle', 'network-recovery']);
 const HELD_RESUME_MAX_ATTEMPTS = 5;
@@ -20,20 +22,48 @@ function base(state) {
     switchDevice: false,
     readOnly: true,
     controllable: false,
+    replayed: 0,
+    staleInput: 'dropped',
+    droppedInput: 0,
   };
 }
 
+function dropStaleInput(queue) {
+  const dropped = Array.isArray(queue) ? queue.length : 0;
+  return { queue: [], dropped, replayed: 0 };
+}
+
 function sealControl(decision, consent) {
-  const locked = { ...decision, readOnly: true, controllable: false, controlChannel: 'builtin' };
+  const stale = dropStaleInput(consent && consent.staleInput);
+  const locked = {
+    ...decision,
+    readOnly: true,
+    controllable: false,
+    controlChannel: 'builtin',
+    replayed: 0,
+    staleInput: 'dropped',
+    droppedInput: stale.dropped,
+  };
   if (!decision || decision.action !== 'resume-same') return locked;
   const owner = consent && consent.owner;
   const binding = consent && consent.binding;
+  const deviceId = typeof decision.deviceId === 'string' ? decision.deviceId : '';
+  if (!deviceId || !binding || binding.device !== deviceId) return locked;
+  if (!consent || consent.inputReady !== true) return locked;
   if (!isHostControlConsent(owner)) return locked;
   let allowed = false;
   try { allowed = owner.permits('input', binding) === true; }
   catch (e) { allowed = false; }
   if (!allowed) return locked;
-  return { ...decision, readOnly: false, controllable: true, controlChannel: 'host-consent' };
+  return {
+    ...decision,
+    readOnly: false,
+    controllable: true,
+    controlChannel: 'host-consent',
+    replayed: 0,
+    staleInput: 'dropped',
+    droppedInput: stale.dropped,
+  };
 }
 
 function decideKeepalive(state, event, consent) {

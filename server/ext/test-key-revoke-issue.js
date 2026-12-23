@@ -53,7 +53,7 @@ ok('已收回不激活', a6.ok === false && a6.lifecycle === 'revoked');
 
 
 // 7 付费永久发放并激活 → 网页开通（站长 16:49 截图套餐）
-const g7 = lic.grantPurchase('frank', 'permanent', 'paid', T, { actor: 'admin', orderId: 'ord_perm7' });
+const g7 = lic.grantPurchase('frank', 'permanent', 'paid', T, { actor: 'admin', orderId: 'ord_perm7', keepLegacyPermanent: true });
 lic.activateIssuedKey('frank', g7.key.id, T, { actor: 'admin' });
 ok('付费永久 webEnabled', lic.buildStatusView('frank', T + 1).webEnabled === true);
 ok('付费永久网页放行', lic.evaluate('frank', T + 1, { channel: 'web' }).allow === true);
@@ -75,12 +75,12 @@ ok('付费叠加已激活免费钥 webEnabled', lic.buildStatusView('heidi', T +
 
 // 10 已有免费永久未激活，付费发放永久：升级开通+激活，不再 alreadyPermanent 卡死
 const k10 = lic.issueKey('ivan', 'permanent', 'free', T, { actor: 'admin' });
-const g10 = lic.grantPurchase('ivan', 'permanent', 'paid', T + 1000, { actor: 'admin', orderId: 'ord_perm10' });
+const g10 = lic.grantPurchase('ivan', 'permanent', 'paid', T + 1000, { actor: 'admin', orderId: 'ord_perm10', keepLegacyPermanent: true });
 ok('免费永久付费升级回原钥', !g10.alreadyPermanent && g10.key.id === k10.id && g10.upgradedWeb === true);
 lic.activateIssuedKey('ivan', g10.key.id, T + 1000, { actor: 'admin' });
 ok('升级永久已激活+webEnabled', lic.buildStatusView('ivan', T + 2000).webEnabled === true
   && lic.buildStatusView('ivan', T + 2000).keyLifecycle === 'activated');
-ok('已付费永久重复发放仍拒', lic.grantPurchase('ivan', 'permanent', 'paid', T + 3000, { actor: 'admin', orderId: 'ord_perm10b' }).alreadyPermanent === true);
+ok('已付费永久重复发放仍拒', lic.grantPurchase('ivan', 'permanent', 'paid', T + 3000, { actor: 'admin', orderId: 'ord_perm10b', keepLegacyPermanent: true }).alreadyPermanent === true);
 
 // 11 免费叠加不误开通网页
 const k11 = lic.issueKey('judy', 'd7', 'free', T, { actor: 'admin' });

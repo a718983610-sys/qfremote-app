@@ -327,7 +327,7 @@ GateCopy? gateCopyFor(LicenseDecision d) {
     case 'G1': // L9
       return const GateCopy(
         title: '尚未激活',
-        body: '您尚未激活。普通会员可选 1 天 2 元、7 天 6 元、30 天 9.9 元或永久 18 元。',
+        body: '您尚未激活。在售普通档是 1 天 2 元、7 天 6 元、30 天 9.9 元。永久套餐已下架，不能新购。¥18 不是新的永久档。',
         primary: GatePrimary.purchase,
         hasClaimBox: true,
         hasTransferGuide: true,
@@ -347,7 +347,7 @@ GateCopy? gateCopyFor(LicenseDecision d) {
           d.keyExpiresMs != null ? formatDateZh(d.keyExpiresMs!) : '';
       return GateCopy(
         title: '密钥已过期',
-        body: '${when.isNotEmpty ? '您的密钥已于 $when 到期' : '您的密钥已到期'}，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）。普通会员合同名额为 2 台电脑，Android、iPhone、iPad 共用 2 台移动设备；具体可用名额以账号显示为准。',
+        body: '${when.isNotEmpty ? '您的密钥已于 $when 到期' : '您的密钥已到期'}，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥。在售普通档是 1 天 2 元、7 天 6 元、30 天 9.9 元。永久套餐已下架，不能新购。普通会员合同名额为 2 台电脑，Android、iPhone、iPad 共用 2 台移动设备；具体可用名额以账号显示为准。',
         primary: GatePrimary.purchase,
         hasClaimBox: true,
         hasTransferGuide: true,

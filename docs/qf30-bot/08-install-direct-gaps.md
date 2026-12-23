@@ -17,6 +17,8 @@
 ## Android
 
 - 普通入口 `android-app/lib/main_qfcore.dart` 的 `runQfrProduct()`：没有编译期 `QfrNativeComposition` 就进 `ProductSessionUnavailable`。登录自动绑机的页面不会出现。
+- 产品页 `android-app/lib/ui/product_native_page.dart` 已在打开和关闭当前这一台时调用 `admitSession`。`_localViewCap` 是 1，超限只关掉被点名的那一个旧视图。页面仍是一张画面。这不是多台真机，也不是登录后自动绑机。
+- 正式六值 `QFR_NATIVE_GATEWAY`、`QFR_NATIVE_AUTHORITY`、`QFR_NATIVE_DEPLOYMENT`、`QFR_NATIVE_WEB_ASSET_SHA256`、`QFR_NATIVE_MARKER_SHA256`、`QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI` 未由父线写入。占位不能当成正式装配。
 - 正式六值 `QFR_NATIVE_GATEWAY`、`QFR_NATIVE_AUTHORITY`、`QFR_NATIVE_DEPLOYMENT`、`QFR_NATIVE_WEB_ASSET_SHA256`、`QFR_NATIVE_MARKER_SHA256`、`QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI` 未由父线写入。占位不能当成正式装配。
 - 服务端 `server/product-session/native-prod-assembly.cjs` 在没有 `resolveIdentity` 时拒绝装配。`server/ext/server.js` 的原生配置未在本分支打开。
 

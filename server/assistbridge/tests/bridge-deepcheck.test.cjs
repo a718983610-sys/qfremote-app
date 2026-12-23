@@ -395,3 +395,48 @@ test('health beat records freeze and silent permission loss without changing ses
     assert.equal(bridge.cfg.maxSessionMs, maxBefore);
 });
 
+test('issued-token migration stays bound after reload and a failed write does not open', () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'tokens.json');
+    const store = new TokenStore(file);
+    const plain = TokenStore.generate('assistant');
+    store.add(plain.record);
+    assert.equal(decideOpenGrant(store.findById(plain.record.id), { nodeId: NODE }).code, 'token-unbound');
+    const moved = migrateIssuedToken(store, { id: plain.record.id, nodeId: NODE });
+    assert.equal(moved.ok, true);
+    assert.equal(moved.migrated, true);
+    assert.equal(JSON.stringify(moved).includes(plain.plaintext), false);
+    const raw = fs.readFileSync(file, 'utf8');
+    assert.equal(raw.includes(plain.plaintext), false);
+    assert.equal(raw.includes(NODE), true);
+    const reloaded = new TokenStore(file);
+    const seen = reloaded.verify(plain.plaintext);
+    assert.equal(seen && seen.boundNodeId, NODE);
+    assert.equal(decideOpenGrant(seen, { nodeId: NODE }).allow, true);
+    assert.equal(decideOpenGrant(reloaded.findById(plain.record.id), { nodeId: OTHER }).code, 'token-device-mismatch');
+    const again = migrateIssuedToken(reloaded, { id: plain.record.id, nodeId: NODE });
+    assert.equal(again.ok, true);
+    assert.equal(again.already, true);
+
+    const memory = new TokenStore(null);
+    const mem = TokenStore.generate('assistant');
+    memory.add(mem.record);
+    const memMoved = migrateIssuedToken(memory, { id: mem.record.id, nodeId: NODE });
+    assert.equal(memMoved.ok, true);
+    assert.equal(decideOpenGrant(memory.findById(mem.record.id), { nodeId: NODE }).allow, true);
+
+    const blocker = path.join(dir, 'blocker');
+    fs.writeFileSync(blocker, 'not-a-directory');
+    const bad = new TokenStore(path.join(blocker, 'tokens.json'));
+    const loose = TokenStore.generate('assistant');
+    bad.add(loose.record);
+    const failed = migrateIssuedToken(bad, { id: loose.record.id, nodeId: NODE });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.code, 'persist-failed');
+    assert.equal(JSON.stringify(failed).includes(loose.plaintext), false);
+    const after = bad.findById(loose.record.id);
+    assert.equal(after.boundNodeId, undefined);
+    assert.equal(decideOpenGrant(after, { nodeId: NODE }).allow, false);
+    assert.equal(decideOpenGrant(after, { nodeId: NODE }).code, 'token-unbound');
+});
+

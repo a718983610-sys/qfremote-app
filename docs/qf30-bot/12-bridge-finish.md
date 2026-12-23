@@ -2,7 +2,95 @@
 
 分支 `bot/qf-bridge-deepcheck-20261223`。接 `6251c2b` 继续，没有新开基线。没有合并 main，没有签名，没有上架，没有改 `server/friends/friends.html`。正式八项验收仍是 0/8。没有真机截图。Windows B2 仍是 `PENDING_PARENT_B2`，不记成绿。
 
-父线验完下面的负向结果和本清单后部署。部署不是本分支已经做完的事。
+父线验完下面的负向结果和本清单后部署。部署不是本分支已经做完的事。没有部署，没有发布。
+
+## 硬伤三处（接 3656c62，同一分支）
+
+| 项 | 代码现在怎么拒绝 |
+| --- | --- |
+| API 发钥 | `POST /license/api/self-api-key/generate` 把 `deviceId` 和 `deviceToken` 交给 `lic.proveApiDevice`。账号、设备哈希、令牌对不上是 `TOKEN_MISMATCH`。别人的设备是 `NOT_OWNED`。当前槽位里没有这台是 `UNBOUND`。封禁或 `deviceAccounts.banned` 是 `DEVICE_REVOKED`（先于未绑定）。没有证明函数是 `OWNERSHIP_UNAVAILABLE`，不发钥。说明书只有账号和设备哈希。秘密只在这一次响应里。`self-api-keys.json` 只有哈希。 |
+| 保活可控 | `decideKeepalive` 的第三参必须是 `createHostControlConsent` 发出的同一设备同意，`binding.device === deviceId`，`permits('input')` 为真，并且 `inputReady === true`。另一台设备的同意、过期（签发后 120 秒）、`invalidate` 之后，都是 `controllable: false`。没点断开，`network-recovery` 仍是 `resume-same` 回原 `deviceId`。`user-disconnect` 或 `userStopped` 不重连。恢复决策带 `replayed: 0`、`staleInput: 'dropped'`，不把掉线前的输入队列交回去。请求头包括 `x-qfr-keepalive-control` 不能授权。 |
+| 旧令牌迁移 | `migrateIssuedToken` 成功后，同一文件新建 `TokenStore` 仍读到原 `boundNodeId`，原秘密仍能校验，文件里没有明文。`bindNode` 写盘失败会滚回内存里的绑定并回 `persist-failed`，`decideOpenGrant` 仍是 403 `token-unbound`。不轮换秘密。没绑定的旧 assistant 令牌继续 403。 |
+
+内存里的夹具（没有文件路径）仍可迁移，这只给 MG-09。生产必须有令牌文件，写失败不得放行。
+
+## 本批还改了什么，以及仍红的
+
+- 新购永久普通套餐已下架。`createOrder('permanent')` 和公开的 `grantPurchase(..., 'permanent')` 抛 `plan-retired`，而且抛在作废按天密钥之前。付款单 `orders-core` 回 `PLAN_RETIRED`，不建待支付单。旧的待审永久单在一审发放时也回 `PLAN_RETIRED`，不把按天密钥作废。`PLANS.permanent` 还在，已持有的旧钥仍能解析。测试要用 `keepLegacyPermanent: true` 才能再发一把历史永久钥。`issueKey` 仍能直接造测试钥，公开的发码路由对 `plan === 'permanent'` 回 400 `PLAN_RETIRED`。
+- 在售文案是 1 日 ¥2、7 日 ¥6、30 日 ¥9.9。¥18 不是新的永久档。没有普通永久 Pro。2000 积分仍是 7 天 Pro。官网价格页第四格是“已下架”，不是购买按钮。购买页默认 30 日。控制台发码下拉不再列出永久。
+- 网页内置购买卡 `server/webapp/app-5018ec7b.js` 仍写着永久套餐。本批不改这包。不要说成应用内卡片已经下架。会员对比页（网页 `index.html`、Windows `about.html`、安卓 `me_page.dart`）仍是原来的四价句子，本批没改那三份对照，避免把已经对不齐的对照测再改散。
+- 安卓产品页 `product_native_page.dart` 在打开和关闭当前这一台时调用 `admitSession`。`_localViewCap` 是 1。超限只关掉被点名的那一个旧视图，页面仍是一张画面。没有父线的六个 `QFR_NATIVE_*` 值，普通入口仍进不可用页。这不是多台真机通过。
+- 反馈表单见 `12-feedback-deploy.md`。没有部署。
+- Windows 自动绑机见 `13-windows-autobind.md`。状态红。
+- 注销执行器仍默认关。不要把 `QFEXT_ACCOUNT_DELETE_EXECUTE` 设成 `1`。
+- 正式验收 0/8。17 个图位仍未拍。Windows B2 仍是 `PENDING_PARENT_B2`。
+
+## 真机项（父线做，本分支不代做）
+
+1. 白名单里整段相等的 `nodeId`，格式 `^node//[A-Za-z0-9@$]{8,}$`。不在名单里，即使令牌已绑定，开会话应 403 `node-not-whitelisted`。
+2. 设备自己读出的 `nodeId` 与令牌 `boundNodeId` 逐字相同。不同则 403 `token-device-mismatch`。
+3. 未迁移的旧 assistant 令牌 403 `token-unbound`。迁移写盘后重启桥进程，同一把秘密仍只放行这一台。写盘失败的演练应仍是 403，明文不出现在日志里。
+4. 东京桥健康口看得到会话。画面走桥的后端入口。浏览器 QFR 标辅助。内置能用时不要切桥。内置不能用时父线批一次，做完切回内置，记录里写通道名。
+5. 主动断开、撤权、同意过期都不可控。网络断开只接回同一台。恢复后要真的能输入才记可控。掉线前的输入不得补发。
+6. API：测试账号加这台已绑定设备的设备码。哈希对上才发钥。用另一账号、解绑后、封禁后各发一次，三次都不得收到秘密。盘上 `self-api-keys.json` 搜不到秘密和设备码明文。
+7. 画面冻结超过 30 秒只记审计，`closesSession` 为 false。截图源是 `SCREENSHOT_NOT_DIRECT`。
+8. 八项陌生人验收的截图仍未拍。拍完之前保持 0/8。
+
+## 本批要部署的文件
+
+在上一节桥和扩展文件之外，加上：
+
+- `server/ext/orders-core.js`
+- `server/ext/license-pages.js`
+- `server/ext/page.js`
+- `server/ext/home-page.js`
+- `server/loginshim/server.js`（只改了两句购买文案。父线若这次不发登录垫片，就不要重启它，文案留到下次。）
+- `windows/license.js`（客户端文案。不随东京服务重启生效。未签名，不上架。）
+- `website/official/index.html`
+- `website/official/pricing/index.html`
+- `android-app/lib/ui/product_native_page.dart`（要进安卓包才生效。这次 CI 只说明编译，不是上架包。）
+
+不要部署：`server/friends/friends.html`、Windows 安装包、Android 正式包、任何密钥或邮箱。
+
+## 备份
+
+1. 记下待部署 SHA、`systemctl show qfremote-ext.service qfremote-register.service -p FragmentPath,ActiveState,MainPID`。桥进程的 cwd 和 pid 由父线在东京找出来再记。漂移表没有桥的单元名，不要新猜一个。
+2. 复制这些文件到服务器上的 `.bak-<旧SHA>`，权限不要放宽，不进 git：
+   - 桥令牌库（父线找到的那个文件，不是仓库里的夹具）
+   - `/opt/qfremote-ext/data/self-api-keys.json`（没有就记“不存在”）
+   - `/opt/qfremote-ext/data/account-selfservice.json`
+   - `/opt/qfremote-license/state.json`（永久套餐闸门上线前的账本）
+3. 复制即将覆盖的线上 js 和两份官网 html 到同目录 `.bak-<旧SHA>`。
+
+## 重启
+
+1. 覆盖后对每个改过的 js 跑 `node --check`。
+2. `sudo systemctl restart qfremote-ext.service`
+3. 这次改了 `server/register/server.js` 才重启 `qfremote-register.service`。本批硬伤没有改注册逻辑。若线上注册文件与仓库一致，不要为了本批重启它。
+4. 桥：只重启父线已经对上 cwd 的那一个进程和它的看门狗。没对上之前不要新起一份。
+5. 登录垫片只有在本批确实覆盖了 `server/loginshim/server.js` 时才重启那个现有单元。不要为了文案去动好友服务。
+6. 不要重启好友服务。不要改 `server/friends/friends.html`。官网 html 覆盖后，父线确认站点根指向这份文件再 `nginx -s reload`。没有覆盖官网就不要 reload。
+
+## 部署后验
+
+1. `systemctl is-active qfremote-ext.service` 是 active。若重启了注册或垫片，那几个也是 active，且没有启动即退出。
+2. 未登录调用三条 API，期望 401，响应里没有秘密。
+3. 负例四条，用测试账号，不要用真实用户的设备码：别的账号的设备、未绑定设备、封禁后的设备、设备哈希和令牌对不上。四条都不得返回 `secret`。一条对得上的才返回一次秘密。说明书里有账号和设备哈希，没有秘密，没有设备码明文。撤销后再下载说明书期望 404。
+4. `QFEXT_ACCOUNT_DELETE_EXECUTE` 不是 `1`。不要为了验证去打开它。
+5. 测试账号新下永久单，期望失败，码是 `plan-retired` 或 `PLAN_RETIRED`。该账号已有的按天密钥生命周期不得变成 `revoked`，事由不得是 `upgrade-permanent`。
+6. 购买页和官网价格页看不到“终生免费更新”这种在售永久句。第四格是已下架。应用内那张旧购买卡本批可以仍显示永久，记下来，不要说成已经改掉。
+7. 桥按上面真机项 1 到 4。内置可用时通道记录写内置。
+8. 帮助页没有邮箱。反馈进程没有被本批启动。
+
+## 回滚
+
+1. 用 `.bak-<旧SHA>` 覆盖回去。桥、扩展、垫片、官网各回各的。没重启过的服务不要重启。
+2. 重启刚才重启过的同样几个单元和桥进程。
+3. 不要删除 `account-selfservice.json`，不要改已经写出的 `executeAfter`。回滚后确认 `QFEXT_ACCOUNT_DELETE_EXECUTE` 仍不是 `1`。
+4. `self-api-keys.json` 只含哈希。回滚代码后可以留着，也可以改名为 `.held`。不要把它拷进仓库。令牌库用备份覆盖回去。不要在回滚时打印令牌明文。
+5. `/opt/qfremote-license/state.json` 若本批部署后没有新的永久发钥，就不必用账本备份覆盖。若父线误发过，先停扩展服务，再把账本备份覆盖回去，然后启动。不要手改账本。
+6. 回滚后重复部署后验的 1、2、5。未迁移令牌应回到父线备份时记下的旧行为。
+
 
 ## 五项桥
 
@@ -48,12 +136,12 @@
 
 ## 一并改了什么，以及没改成的
 
-- 可控恢复：`decideKeepalive(state, event, { owner, binding })`。只有 `createHostControlConsent` 发出、并且 `permits('input', binding)` 为真的恢复才是 `controllable: true`、`controlChannel: 'host-consent'`。请求头，包括 `x-qfr-keepalive-control`，不能授权。网关头检查仍要求可控为 false 才放行这次只读恢复。主动断开、撤权、到期即使拿着同意书也不可控。
-- API：`POST /license/api/self-api-key/generate`、`GET /license/api/self-api-key/manual`、`POST /license/api/self-api-key/revoke` 挂在扩展服务，要登录。生成响应当次给出秘密和说明书。说明书按账号加设备，不含秘密。盘上 `self-api-keys.json` 只存哈希。现网未部署前不要对东京调用。
-- 注销：新申请 `COOLING_MS_DEFAULT` 为 15 天。登录钩子仍是 `deletionGate`，只加标记，不改放行。清理仍是 `executeDue`，只有 `QFEXT_ACCOUNT_DELETE_EXECUTE=1` 才跑。已写入的 `executeAfter` 不改。帮助页写明现网尚未生效。
+- 可控恢复：见上面“硬伤三处”。同一设备、未过期、未撤权、并且 `inputReady === true` 才可控。请求头不能授权。恢复不补发旧输入。
+- API：三条路由仍挂在扩展服务，要登录。发钥还必须过 `proveApiDevice`。说明书按账号加设备哈希，不含秘密和设备码。盘上只存哈希。现网未部署前不要对东京调用。
+- 注销：新申请 `COOLING_MS_DEFAULT` 为 15 天。登录钩子仍是 `deletionGate`，只加标记，不改放行。清理仍是 `executeDue`，只有 `QFEXT_ACCOUNT_DELETE_EXECUTE=1` 才跑。已写入的 `executeAfter` 不改。帮助页写明现网尚未生效。本批不打开执行器。
 - 注册：10 秒内超过 8 次，或 10 分钟内超过 40 次，才 429。当日第 6 次失败仍封到次日。没有人工放行。
-- 文案：未激活说明、首页购买句、网页和 Windows 关于页改成四档 ¥2／¥6／¥9.9／¥18，没有永久 Pro，2000 积分兑换 7 天 Pro。`PLANS.permanent` 和购买页上的永久普通套餐按钮没有下架。不要说成 SKU 已停售。
-- 超限：`admitSession` 只在超过上限时去掉最旧的另一条，不去掉当前这条，也不把多出来的一次扫光。安卓有同口径文件。普通产品页仍是单视图，没有在登录时调用它。不能写成已经会踢掉另一台手机。
+- 文案：新购永久普通套餐已下架，见上面“本批还改了什么”。不要说成已经部署，也不要说成应用内旧购买卡已经改掉。
+- 超限：`admitSession` 只在超过上限时去掉最旧的另一条，不去掉当前这条。安卓产品页现在会在打开和关闭当前这一台时调用它，上限常量是 1。不能写成已经会在真机上踢掉另一台手机。
 - 反馈：独立清单是 `12-feedback-deploy.md`。表单没有部署。
 - Windows 登录自动绑机：没做。`windows/main.js` 仍是上报设备码再 enroll。没有一条不报设备码、不进人审就上线的路径。下载页继续写现网 2.4.4 不会自动绑定。
 - Android 普通入口：没有父线写入的六个编译期值就不装配，仍进不可用页。本批不造 `QFR_NATIVE_GATEWAY` 等六值。
@@ -108,17 +196,19 @@
 
 ## 重启
 
+上面“硬伤三处”的重启节优先。和那里冲突时不要执行下面第 3 步。本批没有改注册逻辑，不要为了硬伤重启 `qfremote-register.service`。
+
 1. 覆盖文件后，先 `node --check` 覆盖过的每个 js。
 2. `sudo systemctl restart qfremote-ext.service`
-3. `sudo systemctl restart qfremote-register.service`
+3. 只有这次覆盖了 `server/register/server.js` 才 `sudo systemctl restart qfremote-register.service`。
 4. 桥：只重启第“要部署的文件”里父线已经确认的那一个进程，以及它的 watchdog。没有确认进程之前不要新起一份。
-5. 不要重启好友服务。不要 `nginx -s reload`，除非这次也发了 `privacy.html` 且父线确认站点根指向这份文件。
+5. 不要重启好友服务。不要 `nginx -s reload`，除非这次也发了官网 html 或 `privacy.html`，且父线确认站点根指向这份文件。
 
 ## 部署后验
 
 1. `systemctl is-active qfremote-ext.service qfremote-register.service` 都是 active。日志里没有启动即退出。
 2. 未登录调用三条 API 路径，期望 401，响应里没有秘密。
-3. 用专用测试账号生成一把密钥：响应里秘密只此一次，说明书含该账号和设备、不含秘密。撤销后再下载说明书期望 404。不要用真实用户的密钥。
+3. 用专用测试账号按上面硬伤节的四条负例发钥。四条都不得返回秘密。对得上的那一条秘密只出现一次。说明书含该账号和设备哈希、不含秘密和设备码。撤销后再下载说明书期望 404。不要用真实用户的密钥。
 4. 看 `QFEXT_ACCOUNT_DELETE_EXECUTE`。不是 `1` 时，删号扫掠不得删除账号。不要为了验证去打开它，除非备份已做好且只用测试账号。
 5. 新的注销申请文案是 15 天。抽一条旧 pending，`executeAfter` 与备份一致。
 6. 同一测试机 16 次慢速注册请求不被 429；9 次挤在 10 秒内被 429。不要对生产 IP 打满 41 次。

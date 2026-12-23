@@ -105,8 +105,8 @@ test('actual official tab groups',async t=>{
     },{javaScriptEnabled:false});
     for(const [width,js] of [[320,true],[1280,false]])
       await each('home comparison cards land on the exact ordinary plan '+width+'px JS='+js,async p=>{
-        const plans=[['1 天','2','plan-1-day'],['7 天','6','plan-7-days'],['30 天','9.9','plan-30-days'],['永久','18','plan-lifetime']];
-        for(const [label,price,id] of plans){
+        const plans=[['1 天','2','plan-1-day',/登录后购买/],['7 天','6','plan-7-days',/登录后购买/],['30 天','9.9','plan-30-days',/登录后购买/],['已下架','18','plan-lifetime',/不能新购|已下架/]];
+        for(const [label,price,id,buy] of plans){
           await p.goto(entry+'/');
           const cards=p.locator('.mini-prices');
           const link=cards.getByRole('link',{name:new RegExp('^'+label+'\\s*¥'+price.replace('.','\\.')+'$')});
@@ -118,7 +118,7 @@ test('actual official tab groups',async t=>{
           assert.equal(await p.evaluate(()=>document.activeElement.id),id);
           assert.equal(await title.locator('..').locator('.price').innerText(),'¥'+price);
           await p.keyboard.press('Tab');
-          const purchase=title.locator('..').getByRole('link',{name:/登录后购买/});
+          const purchase=title.locator('..').getByRole('link',{name:buy});
           assert.equal(await purchase.evaluate(el=>el===document.activeElement),true);
           assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
           if(id==='plan-7-days'&&js&&process.env.QF_PLAN_SHOT)

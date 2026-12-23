@@ -92,7 +92,7 @@ function gatePageHtml(username, d) {
     btn = '<a class="btn" href="/appeal?u=' + u + '">提交申诉</a>';
   } else if (d.code === 'G1') {
     title = '尚未激活';
-    text = '软件已升级为一次性付费版本，您尚未购买密钥激活。价格为 18 元，一次购买，终生免费更新。';
+    text = '软件需要购买密钥后才能继续使用。在售普通档是 1 日 2 元、7 日 6 元、30 日 9.9 元。永久套餐已下架，不能新购。¥18 不是新的永久档。已持有的旧永久密钥仍然有效。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G2') {
     title = '试用已到期';
@@ -104,7 +104,7 @@ function gatePageHtml(username, d) {
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G5') {
     title = '密钥已过期';
-    text = (d.keyExpiresMs ? '您的密钥已于 ' + fmtDate(d.keyExpiresMs) + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）：两台电脑与两台移动设备可绑定同一密钥，网页版不限设备使用。';
+    text = (d.keyExpiresMs ? '您的密钥已于 ' + fmtDate(d.keyExpiresMs) + ' 到期' : '您的密钥已到期') + '，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥。在售普通档是 1 日 2 元、7 日 6 元、30 日 9.9 元。永久套餐已下架，不能新购：两台电脑与两台移动设备可绑定同一密钥，网页版不限设备使用。';
     btn = '<a class="btn" href="/purchase">前往购买</a>';
   } else if (d.code === 'G3') {
     title = '设备名额已满';

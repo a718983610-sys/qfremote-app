@@ -28,7 +28,8 @@ void main() {
     await showGate(t,'G1');
     final body=t.widget<Text>(find.text(gateCopyFor(const LicenseDecision(allow:false,code:'G1'))!.body)).data!;
     expect(body,contains('1 天 2 元')); expect(body,contains('7 天 6 元'));
-    expect(body,contains('30 天 9.9 元'));expect(body,contains('永久 18 元'));
+    expect(body,contains('30 天 9.9 元'));expect(body,contains('永久套餐已下架'));
+    expect(body,isNot(contains('或永久 18 元')));
     expect(body,isNot(contains('一次性付费版本')));
   });
   testWidgets('G2 contract: date and shared mobile quota rendered', (t) async {

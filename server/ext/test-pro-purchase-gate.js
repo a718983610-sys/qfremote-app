@@ -46,7 +46,7 @@ ok('付费Pro续购不重复卡前置', lic.proPurchaseGate('paiduser', T0 + 40 
   && lic.proPurchaseGate('paiduser', T0 + 40 * DAY).basis === 'paid-pro-renewal');
 // 永久付费普通：放行
 lic.ensureAccount('permuser', T0, {});
-lic.grantPurchase('permuser', 'permanent', 'paid', T0, { orderId: 'ord-perm-1' });
+lic.grantPurchase('permuser', 'permanent', 'paid', T0, { orderId: 'ord-perm-1', keepLegacyPermanent: true });
 ok('永久付费普通可买Pro', lic.proPurchaseGate('permuser', T0).ok === true);
 // 已有永久 Pro：不再开放限期购买
 lic.grantPermanentPro('permuser', 'invite', T0, { grantId: 'perm-pro-1' });

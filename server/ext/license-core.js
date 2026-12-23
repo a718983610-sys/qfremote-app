@@ -1571,6 +1571,7 @@ function createLicenseCore(opts) {
     // DS-R40（dsr01-fix-batch-20261029）：试用套餐无订单支付面，createOrder 与
     // grantPurchase 同口径拒绝 trial，避免生成只能卡在 pending_payment 的坏单。
     if (planId === 'trial' || plan.rewardOnly) throw new Error('bad-plan');
+    if (planId === 'permanent') throw new Error('plan-retired');
     ensureAccount(username, now, {});
     const order = { id: 'ord_' + crypto.randomBytes(8).toString('hex'), username, plan: planId, amount: plan.price, status: 'pending_payment', createdAt: now, keyId: null, channel: 'web' };
     state.orders[order.id] = order; save();
@@ -1726,6 +1727,9 @@ function createLicenseCore(opts) {
     }
   }
   function grantPurchaseInnerExec(username, planId, source, now, meta, plan, orderId) {
+    if (planId === 'permanent' && !(meta && meta.keepLegacyPermanent === true)) {
+      throw new Error('plan-retired');
+    }
     // 试用→付费换卡（站长 17:02 定版）：持有有效试用密钥时购任一付费档，整卡
     // 换新——原试用钥退役留档（revokedReason=trial-converted，串永不再用），
     // 新钥自动承继试用钥已占槽位（记台账），来源记付费、网页权益随之开通。
@@ -2164,7 +2168,7 @@ function createLicenseCore(opts) {
       statusNote = '到期时间：' + fmtShanghai(timed.endsAt) + '。如对处理结果有异议，可提交申诉。';
     } else {
       const ev = evaluate(username, now, { channel: 'software' });
-      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '普通会员四档为 ¥2／1天、¥6／7天、¥9.9／30天、¥18。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。购买密钥激活后即可使用。'; }
+      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '在售普通档是 ¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购。¥18 不是新的永久档。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。已持有的旧永久密钥仍然有效。购买密钥激活后即可使用。'; }
       else if (ev.code === 'G2') { displayStatus = '试用已到期'; statusNote = '3 天免费试用已到期，购买密钥后即可继续使用。'; }
       else if (ev.code === 'G5') { displayStatus = '密钥已过期'; const exp = primary && primary.expiresBaseMs ? effectiveExpiry(primary, now) : null; statusNote = (exp ? '密钥已于 ' + fmtDateCn(exp) + ' 到期并收回，' : '密钥已到期并收回，') + '购买新密钥后即可继续使用。'; }
     }
@@ -2212,12 +2216,31 @@ function createLicenseCore(opts) {
     };
   }
 
+  function proveApiDevice(account, deviceId, token, now) {
+    const nowMs = Number.isFinite(now) ? now : Date.now();
+    const tokenOk = typeof token === 'string' && token.length >= 8 && token.length <= 256 && !/[\u0000\r\n]/.test(token);
+    if (!tokenOk) {
+      return { lookup: true, bound: false, revoked: false, owner: null, deviceId: null, tokenHash: null };
+    }
+    const hash = sha(token);
+    let owner = null;
+    for (const name of Object.keys(state.accounts)) {
+      if (accountSlotHashes(name, 'pc', nowMs).has(hash) || accountSlotHashes(name, 'mobile', nowMs).has(hash)) {
+        owner = name;
+        break;
+      }
+    }
+    const rec = state.deviceAccounts[hash];
+    const revoked = !!(activeDeviceBan(hash, nowMs) || (rec && rec.banned === true));
+    return { lookup: true, bound: owner !== null, revoked, owner, deviceId: hash, tokenHash: hash };
+  }
+
   function audit(ev) { state.audit.push(Object.assign({ at: Date.now() }, ev)); if (state.audit.length > 1000) state.audit = state.audit.slice(-1000); save(); }
 
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,

@@ -126,7 +126,7 @@ test('a duck-typed permits() does not make a resume controllable', () => {
   assert.equal(decision.controlChannel, 'builtin');
 });
 
-test('signed host consent for input makes only that resume controllable', () => {
+test('signed host consent controls only the same device after input is ready, and does not replay', () => {
   const { generateKeyPairSync, sign, createHash } = require('node:crypto');
   const { createHostControlConsent, hostDecisionBytes } = require('./host-control-consent.cjs');
   const host = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -134,30 +134,68 @@ test('signed host consent for input makes only that resume controllable', () => 
   const hostKey = createHash('sha256').update(Buffer.concat([
     Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url'),
   ])).digest('hex');
-  const binding = { account: 'pilot-a', device: 'host-1', session: 'session-1', revision: 'rev-1', hostKey };
-  const owner = createHostControlConsent({
-    hostPublicKey: host.publicKey,
-    binding,
-    current: () => binding,
-    retireView: () => {},
-    now: () => 100000,
-  });
-  const bare = decideKeepalive(live, 'network-recovery', { owner, binding });
-  assert.equal(bare.controllable, false);
-  const challenge = owner.prepare('input');
-  const signature = sign('sha256', hostDecisionBytes(challenge, 'allow'), { key: host.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-  assert.ok(owner.accept(challenge, 'allow', signature));
-  const granted = decideKeepalive(live, 'network-recovery', { owner, binding });
+  let clock = 100000;
+  function consentFor(device) {
+    const binding = { account: 'pilot-a', device, session: 'session-1', revision: 'rev-1', hostKey };
+    const owner = createHostControlConsent({
+      hostPublicKey: host.publicKey,
+      binding,
+      current: () => binding,
+      retireView: () => {},
+      now: () => clock,
+    });
+    const challenge = owner.prepare('input');
+    const signature = sign('sha256', hostDecisionBytes(challenge, 'allow'), { key: host.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+    assert.ok(owner.accept(challenge, 'allow', signature));
+    return { owner, binding };
+  }
+  const same = consentFor('device-a');
+  const other = consentFor('device-b');
+  const notReady = decideKeepalive(live, 'network-recovery', { ...same, inputReady: false, staleInput: [{ id: 1 }] });
+  assert.equal(notReady.action, 'resume-same');
+  assert.equal(notReady.deviceId, 'device-a');
+  assert.equal(notReady.autoReconnect, true);
+  assert.equal(notReady.controllable, false);
+  assert.equal(notReady.replayed, 0);
+  assert.equal(notReady.staleInput, 'dropped');
+  const foreign = decideKeepalive(live, 'network-recovery', { ...other, inputReady: true, staleInput: [{ id: 1 }, { id: 2 }] });
+  assert.equal(foreign.action, 'resume-same');
+  assert.equal(foreign.deviceId, 'device-a');
+  assert.equal(foreign.controllable, false);
+  assert.equal(foreign.controlChannel, 'builtin');
+  assert.equal(foreign.replayed, 0);
+  assert.equal(foreign.droppedInput, 2);
+  const granted = decideKeepalive(live, 'network-recovery', { ...same, inputReady: true, staleInput: [{ id: 9 }] });
   assert.equal(granted.action, 'resume-same');
   assert.equal(granted.controllable, true);
   assert.equal(granted.readOnly, false);
   assert.equal(granted.controlChannel, 'host-consent');
   assert.equal(granted.deviceId, 'device-a');
-  const stopped = decideKeepalive(live, 'user-disconnect', { owner, binding });
+  assert.equal(granted.replayed, 0);
+  assert.equal(granted.droppedInput, 1);
+  assert.equal(granted.autoReconnect, true);
+  const stopped = decideKeepalive(live, 'user-disconnect', { ...same, inputReady: true, staleInput: [{ id: 3 }] });
   assert.equal(stopped.action, 'stay-disconnected');
+  assert.equal(stopped.autoReconnect, false);
   assert.equal(stopped.controllable, false);
-  const held = decideHeldResume({ ...live, deviceOnline: true }, { owner, binding });
+  assert.equal(stopped.replayed, 0);
+  const laterStopped = decideKeepalive({ ...live, userStopped: true }, 'network-recovery', { ...same, inputReady: true });
+  assert.equal(laterStopped.action, 'stay-disconnected');
+  assert.equal(laterStopped.autoReconnect, false);
+  const held = decideHeldResume({ ...live, deviceOnline: true }, { ...same, inputReady: true, staleInput: [{ id: 4 }] });
   assert.equal(held.action, 'resume-same');
   assert.equal(held.controllable, true);
-  assert.equal(held.controlChannel, 'host-consent');
+  assert.equal(held.replayed, 0);
+  assert.equal(decideHeldResume({ ...live, deviceOnline: true }, { ...other, inputReady: true }).controllable, false);
+  same.owner.invalidate();
+  const revoked = decideKeepalive(live, 'network-recovery', { ...same, inputReady: true });
+  assert.equal(revoked.controllable, false);
+  assert.equal(revoked.controlChannel, 'builtin');
+  const expiredOwner = consentFor('device-a');
+  clock = 100000 + 120000;
+  const expired = decideKeepalive(live, 'network-recovery', { ...expiredOwner, inputReady: true });
+  assert.equal(expired.action, 'resume-same');
+  assert.equal(expired.deviceId, 'device-a');
+  assert.equal(expired.controllable, false);
+  assert.equal(expired.autoReconnect, true);
 });
