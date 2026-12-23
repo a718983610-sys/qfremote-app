@@ -29,6 +29,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { confirmSessionRequests, decideAckPoll, LIGHTWEIGHT_ACK, AGENT_TURN } = require('../src/ack-budget');
 
 const TOKYO_SSH = path.join(process.env.HOME, 'workspace/qfremote/tokyo-ssh.sh');
 // Latency (2026-11-09): reuse one SSH connection for repeat bridge calls.
@@ -107,6 +108,17 @@ function ackEvent(eventId) {
     return doc;
 }
 
+// This process is the lightweight auto-confirm poll. It must be started
+// by cron or systemd, not by an agent turn. A daily agent cap must not
+// be able to skip it: that was the opening-stuck failure.
+function lightweightConfirm(outbox, budget = {}) {
+    return confirmSessionRequests(outbox, { ...budget, kind: LIGHTWEIGHT_ACK, by: 'lightweight-poll' });
+}
+
+function agentConfirm(outbox, budget = {}) {
+    return confirmSessionRequests(outbox, { ...budget, kind: AGENT_TURN, by: 'agent-turn' });
+}
+
 function main() {
     const [cmd, arg] = process.argv.slice(2);
     if (cmd === '--list') {
@@ -124,4 +136,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { listPending, ackEvent, buildBridgeCall };
+module.exports = { listPending, ackEvent, buildBridgeCall, lightweightConfirm, agentConfirm, decideAckPoll, LIGHTWEIGHT_ACK };

@@ -60,6 +60,7 @@ const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require(
 const { zoneOf, snapshotResponse } = require('./frame-assembler');
 const mcSession = require('./mc-session');
 const { ClipboardChannel, buildDragPlan, negotiateAudio } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
+const { decideOpenGrant } = require('./bridge-grant');
 
 const VERSION = '1.1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -628,14 +629,34 @@ class Bridge {
 
     // P3：重连建议（BF-T05），供 session-closed 审计与 /status 回显。
     _reconnectAdvice(nodeId, reason) {
+        const explicit = new Set(['assistant-close', 'user-disconnect', 'local-kill', 'owner-remote-kill', 'authorization-revoked', 'bridge-stop']);
         const gate = this._recoveryGate(nodeId);
+        if (explicit.has(reason)) {
+            return {
+                reason,
+                autoReconnect: false,
+                action: 'stay-disconnected',
+                sameDevice: false,
+                retryAfterMs: 0,
+                attemptsRemaining: 0,
+                needsReview: false,
+                backoffMs: [...this.cfg.recoveryBackoffMs],
+                note: reason === 'authorization-revoked'
+                    ? 'revocation stops this session and does not reconnect'
+                    : 'explicit disconnect does not reconnect',
+            };
+        }
+        const review = !!(gate && gate.needsReview);
         return {
             reason,
+            autoReconnect: !review,
+            action: review ? 'manual-review' : 'reconnect-same-device',
+            sameDevice: true,
             retryAfterMs: gate ? gate.retryAfterMs : 0,
             attemptsRemaining: gate ? gate.attemptsRemaining : this.cfg.recoveryMaxAttempts,
-            needsReview: gate ? gate.needsReview : false,
+            needsReview: review,
             backoffMs: [...this.cfg.recoveryBackoffMs],
-            note: gate && gate.needsReview
+            note: review
                 ? 'recovery limit reached within 10 minutes; manual review required'
                 : 're-open with the original auth gate (notify ACK, whitelist, single-session limit)',
         };
@@ -814,12 +835,17 @@ class Bridge {
         const a = this._auth(req, ['assistant']);
         if (!a.ok) return this._err(res, a.code, a.error);
         // MG-09 rework 3 (R3-06): keep the request-scoped plaintext token
-        // so the live-grant point can re-verify it (tokens.js is NOT
-        // modified — this reuses the existing extractToken + verify path).
+        // so the live-grant point can re-verify it. verify() still
+        // rejects an unknown, revoked, or expired token and never logs it.
         const presentedToken = extractToken(req);
         let body;
         try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
         const nodeId = body.nodeId;
+        const grant = decideOpenGrant(a.rec, { nodeId, now: Date.now() });
+        if (!grant.allow) {
+            this.audit.append('session-open-refused', { reason: grant.code });
+            return this._err(res, grant.status, grant.code);
+        }
         // --- synchronous check-and-set BEFORE the first await (single-session) ---
         if (this._isDisabled()) { this.audit.append('session-open-refused', { reason: 'disabled' }); return this._err(res, 503, 'bridge-disabled'); }
         if (this._isCooling()) { this.audit.append('session-open-refused', { reason: 'cooling', coolingUntil: this.coolingUntil }); return this._err(res, 503, 'cooling', { coolingUntil: this.coolingUntil }); }

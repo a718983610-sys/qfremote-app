@@ -30,6 +30,13 @@ const crypto = require('crypto');
 const HASH_RE = /^[0-9a-f]{64}$/;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
+function boundFields(r) {
+    const out = {};
+    if (r && typeof r.boundNodeId === 'string' && r.boundNodeId.length > 0) out.boundNodeId = r.boundNodeId;
+    if (r && Number.isFinite(r.expiresAt)) out.expiresAt = r.expiresAt;
+    return out;
+}
+
 function sha256Hex(s) {
     return crypto.createHash('sha256').update(String(s)).digest('hex');
 }
@@ -64,6 +71,7 @@ class TokenStore {
                     id: r.id, role: r.role, plaintextHash: r.plaintextHash,
                     sessionId: typeof r.sessionId === 'string' ? r.sessionId : undefined,
                     createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0,
+                    ...boundFields(r),
                 });
             }
         }
@@ -90,12 +98,13 @@ class TokenStore {
     // Create a new token. Returns { record, plaintext }. The plaintext is
     // returned exactly once to the caller; only its hash is stored.
     // role must be a non-empty string ('assistant' | 'owner' | 'view' ...).
-    static generate(role, { idPrefix = 'tok' } = {}) {
+    static generate(role, opts = {}) {
+        const { idPrefix = 'tok', boundNodeId, expiresAt } = opts;
         if (typeof role !== 'string' || role.length === 0) throw new Error('TokenStore.generate: role required');
         const prefix = String(idPrefix).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'tok';
         const id = prefix + '_' + crypto.randomBytes(8).toString('hex');
         const plaintext = id + '.' + crypto.randomBytes(16).toString('hex');
-        const record = { id, role, plaintextHash: sha256Hex(plaintext), createdAt: Date.now() };
+        const record = { id, role, plaintextHash: sha256Hex(plaintext), createdAt: Date.now(), ...boundFields({ boundNodeId, expiresAt }) };
         return { record, plaintext };
     }
 
@@ -112,6 +121,7 @@ class TokenStore {
             id: record.id, role: record.role, plaintextHash: record.plaintextHash,
             sessionId: typeof record.sessionId === 'string' ? record.sessionId : undefined,
             createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
+            ...boundFields(record),
         };
         this.records.set(stored.plaintextHash, stored);
         this._persist();
@@ -132,6 +142,7 @@ class TokenStore {
         const a = Buffer.from(h, 'utf8');
         const b = Buffer.from(rec.plaintextHash, 'utf8');
         if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+        if (Number.isFinite(rec.expiresAt) && Date.now() >= rec.expiresAt) return null;
         return { ...rec };
     }
 

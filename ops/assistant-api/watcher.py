@@ -6,6 +6,7 @@
 令牌只读 token.txt（600），从不打印。点火时以 systemd/常驻方式启动。
 """
 import json, os, subprocess, sys, time, urllib.request
+from watchdog import Watchdog
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TOKEN = open(os.path.join(BASE_DIR, "token.txt")).read().strip()
@@ -15,15 +16,37 @@ LOCAL = "http://127.0.0.1:18080"
 SSH_KEY = "/home/hatch/workspace/cloudphone/node-eng/keys/LightsailDefaultKey-ap-northeast-1.pem"
 PROXY = "python3 /home/hatch/workspace/cloudphone/ssh_proxy_connect.py %h %p"
 
-def ensure_forward():
+class Forward:
+    def __init__(self, proc):
+        self.proc = proc
+
+    def poll(self):
+        if self.proc is not None and self.proc.poll() is None:
+            return None
+        if _port_open():
+            return None
+        return 1
+
+    def terminate(self):
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+
+
+def _port_open():
     r = subprocess.run(["bash", "-c", "ss -ltn | grep -q ':18080 '"],
                        capture_output=True)
-    if r.returncode != 0:
-        subprocess.Popen(["ssh", "-i", SSH_KEY, "-o", f"ProxyCommand={PROXY}",
-                          "-o", "StrictHostKeyChecking=accept-new", "-o", "ExitOnForwardFailure=yes",
-                          "-N", "-L", "18080:127.0.0.1:8080", "ubuntu@app.qfremote.top"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(3)
+    return r.returncode == 0
+
+
+def spawn_forward():
+    proc = None
+    if not _port_open():
+        proc = subprocess.Popen(
+            ["ssh", "-i", SSH_KEY, "-o", f"ProxyCommand={PROXY}",
+             "-o", "StrictHostKeyChecking=accept-new", "-o", "ExitOnForwardFailure=yes",
+             "-N", "-L", "18080:127.0.0.1:8080", "ubuntu@app.qfremote.top"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return Forward(proc)
 
 def poll(cursor):
     req = urllib.request.Request(f"{LOCAL}/assistant-api/events?after={cursor}&limit=50",
@@ -32,21 +55,31 @@ def poll(cursor):
         return json.loads(resp.read().decode())
 
 def main():
-    cursor = 0
-    if os.path.exists(STATE):
-        cursor = json.load(open(STATE)).get("cursor", 0)
-    while True:
-        try:
-            ensure_forward()
-            data = poll(cursor)
-            for ev in data.get("events", []):
-                with open(QUEUE, "a") as f:
-                    f.write(json.dumps(ev, ensure_ascii=False) + "\n")
-            cursor = data.get("nextCursor", cursor)
-            json.dump({"cursor": cursor}, open(STATE, "w"))
-        except Exception as e:
-            print(f"watcher poll error: {e}", file=sys.stderr)
-        time.sleep(5)
+    wd = Watchdog(BASE_DIR, spawn=spawn_forward)
+    gate = wd.acquire()
+    if not gate.ok:
+        print(f"watcher not started: {gate.reason}", file=sys.stderr)
+        return gate.exit_code
+    cursor = wd.cursor.load()
+    try:
+        while not wd.stop_requested():
+            try:
+                state = wd.heal()
+                if state == "stopped":
+                    break
+                if state == "restarted":
+                    time.sleep(3)
+                data = poll(cursor)
+                for ev in data.get("events", []):
+                    with open(QUEUE, "a") as f:
+                        f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+                cursor = wd.cursor.commit(data.get("nextCursor", cursor), cursor)
+            except Exception as e:
+                print(f"watcher poll error: {e}", file=sys.stderr)
+            time.sleep(5)
+    finally:
+        wd.release()
+    return 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

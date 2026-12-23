@@ -67,6 +67,7 @@ function buildRun(srcDir, supportDir) { // A2: support defaults to srcDir
         // candidate bridge.js requires ./session-channels (added after 1c444aa);
         // old leg does not have it, so copy candidate-only like connect-session.
         fs.copyFileSync(path.join(srcDir, 'session-channels.js'), path.join(run, 'session-channels.js'));
+        fs.copyFileSync(path.join(srcDir, 'bridge-grant.js'), path.join(run, 'bridge-grant.js'));
     }
     for (const f of CAND_FILES) fs.copyFileSync(path.join(srcDir, f), path.join(run, f));
     for (const f of SUPPORT) {
