@@ -179,6 +179,66 @@ def main() -> int:
         staged = vbi.verify_and_stage_artifact(art_dir, tmp / "stage", loaded, dry_run=True)
         check("pos-2: exact 12-item clean artifact passes", len(staged) == 12)
 
+        empty = art_dir / "empty-extra"
+        empty.mkdir()
+        expect_reject(
+            "neg-11: empty directory in artifact counts as extra",
+            lambda: vbi.verify_and_stage_artifact(art_dir, tmp / "stage", loaded, dry_run=True),
+            "unexpected extra file",
+        )
+        empty.rmdir()
+
+        broken = art_dir / "broken-link"
+        broken.symlink_to(art_dir / "does-not-exist")
+        expect_reject(
+            "neg-12: broken symlink in artifact counts as extra",
+            lambda: vbi.verify_and_stage_artifact(art_dir, tmp / "stage", loaded, dry_run=True),
+            "unexpected extra file",
+        )
+        broken.unlink()
+
+        meta_shell = {
+            "path": ".github/workflows/b2-windows-companions.yml",
+            "head_branch": "main",
+            "head_sha": "a" * 40,
+            "status": "completed",
+            "conclusion": "success",
+            "repository": {"full_name": "a718983610-sys/qfremote-app"},
+        }
+        expect_reject(
+            "neg-13: missing head_sha cannot borrow an old run",
+            lambda: vbi.verify_run_provenance(
+                {k: v for k, v in meta_shell.items() if k != "head_sha"},
+                "a718983610-sys/qfremote-app",
+                vbi.DEFAULT_ALLOWED_WORKFLOWS,
+                vbi.DEFAULT_ALLOWED_BRANCHES,
+                workflow_exists_fn=lambda r, w, b: True,
+                workflow_blob_fn=lambda r, w, ref: "b" * 40,
+            ),
+            "借壳",
+        )
+        expect_reject(
+            "neg-14: workflow blob mismatch rejects a borrowed shell",
+            lambda: vbi.verify_run_provenance(
+                meta_shell,
+                "a718983610-sys/qfremote-app",
+                vbi.DEFAULT_ALLOWED_WORKFLOWS,
+                vbi.DEFAULT_ALLOWED_BRANCHES,
+                workflow_exists_fn=lambda r, w, b: True,
+                workflow_blob_fn=lambda r, w, ref: ("c" * 40) if ref == "main" else ("d" * 40),
+            ),
+            "借壳",
+        )
+        proved = vbi.verify_run_provenance(
+            meta_shell,
+            "a718983610-sys/qfremote-app",
+            vbi.DEFAULT_ALLOWED_WORKFLOWS,
+            vbi.DEFAULT_ALLOWED_BRANCHES,
+            workflow_exists_fn=lambda r, w, b: True,
+            workflow_blob_fn=lambda r, w, ref: "e" * 40,
+        )
+        check("pos-3: matching workflow blob at head_sha and branch accepted", proved.get("workflow_blob") == "e" * 40)
+
         # 10. Postbuild scan missing install-manifest.template.json -> REJECT
         post_dir = tmp / "postbuild"
         post_dir.mkdir()

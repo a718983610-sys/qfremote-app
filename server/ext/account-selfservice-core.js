@@ -53,6 +53,50 @@ const DELETION_CHECKLIST = [
   { id: 'retain-audit', label: '审计日志留痕（账号标识哈希化保留）', kind: 'retain' },
 ];
 
+const CONFIRMABLE_WEB_DETAILS = new Set(['closed-and-restored', 'no-active-sessions', 'already-locked']);
+
+function isWebPushConfirmed(wp) {
+  if (!wp || typeof wp !== 'object' || Array.isArray(wp)) return false;
+  if (wp.ok === false || wp.pushed !== true || wp.error) return false;
+  return CONFIRMABLE_WEB_DETAILS.has(wp.detail);
+}
+
+function countKnownWebSessions(user) {
+  if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
+  if (Array.isArray(user.wssessions)) return user.wssessions.length;
+  if (Array.isArray(user.sessions)) return user.sessions.length;
+  if (Number.isInteger(user.wscount) && user.wscount >= 0) return user.wscount;
+  if (Number.isInteger(user.sessionCount) && user.sessionCount >= 0) return user.sessionCount;
+  return null;
+}
+
+// 无在线会话时直接回 no-active-sessions，不要再做锁定位翻转。
+// 会话数未知时仍走原锁定翻转。已锁定由调用方在这之前返回 already-locked。
+function decideWebForceClose(user) {
+  const count = countKnownWebSessions(user);
+  if (count === 0) return { action: 'return', result: { pushed: true, detail: 'no-active-sessions' } };
+  return { action: 'toggle-lock', reason: count == null ? 'unknown-session-count' : 'has-sessions' };
+}
+
+function buildInvalidationReceipt(input) {
+  input = input || {};
+  const ids = new Set();
+  for (const id of Array.isArray(input.xidIds) ? input.xidIds : []) {
+    if (typeof id === 'string' && id.trim()) ids.add('xid:' + id.trim());
+  }
+  for (const id of Array.isArray(input.extIds) ? input.extIds : []) {
+    if (typeof id === 'string' && id.trim()) ids.add('ext:' + id.trim());
+  }
+  const uniqueSessionIds = [...ids].sort();
+  const webPush = input.webPush && typeof input.webPush === 'object' ? input.webPush : {};
+  return {
+    uniqueSessionIds,
+    revokedCount: uniqueSessionIds.length,
+    allRevoked: isWebPushConfirmed(webPush),
+    webPush,
+  };
+}
+
 function createAccountSelfService(opts) {
   opts = opts || {};
   const dataDir = opts.dataDir || null;
@@ -119,17 +163,6 @@ function createAccountSelfService(opts) {
       : DEFAULT_LOCK_TIMEOUT_MS;
   const inFlightChange = new Map();
 
-  function isWebPushConfirmed(wp) {
-    if (!wp || typeof wp !== 'object' || Array.isArray(wp)) return false;
-    if (wp.ok === false || wp.pushed === false || wp.error) return false;
-    if (wp.ok === true) return true;
-    if (wp.pushed === true) {
-      if (!wp.detail) return true;
-      return wp.detail === 'closed-and-restored' || wp.detail === 'no-active-sessions';
-    }
-    return false;
-  }
-
   function extractDeduplicatedCount(sessions) {
     const idFields = [
       'uniqueSessionIds',
@@ -184,6 +217,15 @@ function createAccountSelfService(opts) {
     }
     if (sessions.error || sessions.ok === false || sessions.allRevoked === false) {
       return { confirmed: false, revokedCount: null, zeroOtherSessions: false };
+    }
+    if (Array.isArray(sessions.uniqueSessionIds) && Number.isInteger(sessions.revokedCount) && sessions.revokedCount >= 0) {
+      const listed = new Set();
+      for (const id of sessions.uniqueSessionIds) {
+        if (typeof id === 'string' && id.trim()) listed.add(id.trim());
+      }
+      if (listed.size !== sessions.revokedCount) {
+        return { confirmed: false, revokedCount: null, zeroOtherSessions: false, unverifiable: true };
+      }
     }
     const hasWebPush = Object.prototype.hasOwnProperty.call(sessions, 'webPush') && sessions.webPush !== undefined;
     const webPushOk = hasWebPush ? isWebPushConfirmed(sessions.webPush) : false;
@@ -452,7 +494,17 @@ function createAccountSelfService(opts) {
     return results;
   }
 
-  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, _state: () => state, _storageAvailable: () => storageAvailable, _lockTimeoutMs: () => lockTimeoutMs };
+  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, decideWebForceClose, buildInvalidationReceipt, _state: () => state, _storageAvailable: () => storageAvailable, _lockTimeoutMs: () => lockTimeoutMs };
 }
 
-module.exports = { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, COOLING_MS_DEFAULT, DEFAULT_LOCK_TIMEOUT_MS, PROD_SETPASS_TIMEOUT_MS };
+module.exports = {
+  createAccountSelfService,
+  validateNewPassword,
+  DELETION_CHECKLIST,
+  COOLING_MS_DEFAULT,
+  DEFAULT_LOCK_TIMEOUT_MS,
+  PROD_SETPASS_TIMEOUT_MS,
+  decideWebForceClose,
+  buildInvalidationReceipt,
+  isWebPushConfirmed,
+};

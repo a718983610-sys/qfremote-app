@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REPO_ROOT, decodeFileVariants, sha256File, walkFiles } from './_common.mjs';
+import { REPO_ROOT, decodeFileVariants, sha256File } from './_common.mjs';
+import { loadDistributionMembers } from './distribution-membership.mjs';
 
 /**
  * 门禁 1：旧内核（MeshCentral / MeshAgent / Mesh Agent / control.ashx / agent-heal 等）残留扫描
@@ -9,7 +10,11 @@ import { REPO_ROOT, decodeFileVariants, sha256File, walkFiles } from './_common.
  *   - 台账条目总数钉死上限 MAX_LEDGER_ENTRIES = 8（超限必红），类别白名单强校验
  *   - 展开顺序修为 { ...entry, category: catName, visited: false }，防止条目伪造 visited/category
  *   - Apple 扫描面扩到 AppleApp 全仓（含 Distribution）
- *   - UTF-16LE 解码扩到全部文本扩展名（.ps1/.js/.html/.dart/.swift 等）及二进制
+ * 第六批：
+ *   - 生产台账 known-residue-ledger.json 的 8 条路径钉死；删旧加新（条数仍是 8）红灯
+ *   - test/docs/txt/.test 排除只在「证明不进分发包」时成立，进包的必须扫描
+ *   - check_ipa_legacy_account.py 豁免必须登记理由，且仅当它不是分发成员
+ *   - UTF-16BE 与无扩展名文件走同一套启发式
  */
 export const LEGACY_MARKERS = [
   'meshcentral', 'mesh central', 'mesh-central', 'mesh_central',
@@ -53,9 +58,26 @@ export const DEFAULT_DIST_TARGETS = [
   },
 ];
 
+export const PINNED_LEDGER_PATHS = [
+  'windows/lea/QFRLEA.exe',
+  'windows/privacy-lock/app/QFLockService.exe',
+  'windows/privacy-lock/app/qf-lockctl.exe',
+  'windows/privacy-lock/install.ps1',
+  'android-app/lib/app/session/session_coordinator.dart',
+  'android-app/lib/core/login_bridge.dart',
+  'android-app/lib/core/session_perf.dart',
+  'android-app/lib/data/session/session_recording.dart',
+];
+
+export const IPA_LEGACY_CHECKER = {
+  path: 'AppleApp/Distribution/check_ipa_legacy_account.py',
+  reason: 'IPA 出包前拒签脚本：文件自身带 meshcentral/control.ashx 拒绝名单，命中会 raise ValueError。它不是 IPA 成员。仅当不在分发清单中才豁免；一旦打进分发包必须扫描，不能靠豁免藏残留。',
+};
+
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'test', 'tests', 'dist', 'build', 'fixtures', 'docs', '__tests__']);
-// Exclude unit tests, markdown/txt docs, and the IPA legacy-marker rejector script itself (which defines the deny-list)
-const IGNORE_FILE_RE = /(\.test\.|\.spec\.|test[-_]|[-_]test\.|\.md$|\.txt$|AppleApp\/Distribution\/check_ipa_legacy_account\.py$)/i;
+// Unit tests, markdown, and txt are skipped only after distribution membership proves they do not ship.
+const IGNORE_FILE_RE = /(\.test\.|\.spec\.|test[-_]|[-_]test\.|\.md$|\.txt$)/i;
+const IGNORED_DIR_NAMES = new Set(['test', 'tests', 'fixtures', 'docs', '__tests__']);
 
 export function runMeshCentralGate(options = {}) {
   const repoRoot = options.repoRoot || REPO_ROOT;
@@ -112,21 +134,60 @@ export function runMeshCentralGate(options = {}) {
         reason: `ledger_entry_limit_exceeded (count=${totalEntries}, max=${maxEntries})`,
       });
     }
+    const ledgerBase = path.basename(ledgerPath);
+    const pin = Array.isArray(options.pinnedPaths)
+      ? options.pinnedPaths
+      : (ledgerBase === 'known-residue-ledger.json' ? PINNED_LEDGER_PATHS : null);
+    if (pin) {
+      const actual = new Set(ledgerMap.keys());
+      const expected = new Set(pin.map((p) => String(p)));
+      const missing = [...expected].filter((p) => !actual.has(p));
+      const extra = [...actual].filter((p) => !expected.has(p));
+      if (missing.length || extra.length) {
+        ledgerErrors.push({
+          rel: ledgerBase,
+          reason: `ledger_identity_changed (missing=${missing.join('|')}; extra=${extra.join('|')})`,
+        });
+      }
+    }
   }
 
   const unexpectedHits = [];
   const ledgerHits = [];
+  const exemptions = [];
   let scannedFiles = 0;
+  let skippedNonMembers = 0;
   const groupCounts = {};
+  const proof = options.distributionProof || loadDistributionMembers(repoRoot);
+  if (!proof.ok) {
+    ledgerErrors.push({
+      rel: 'distribution-membership',
+      reason: 'distribution_membership_unproven (' + (proof.errors || []).join('; ') + ')',
+    });
+  }
+  const members = proof.members || new Set();
+
+  function pathHasIgnoredDir(rel) {
+    return rel.split('/').some((part) => IGNORED_DIR_NAMES.has(part));
+  }
+
+  function exemptionApplies(rel, full) {
+    if (rel !== IPA_LEGACY_CHECKER.path) return false;
+    if (!proof.ok || members.has(rel)) return false;
+    let text = '';
+    try { text = fs.readFileSync(full, 'utf8'); } catch (e) { return false; }
+    const stillRejects = text.includes('meshcentral') && text.includes('control.ashx') && /raise\s+ValueError/.test(text);
+    return stillRejects;
+  }
 
   function scanFile(full, rel, group) {
     scannedFiles++;
     groupCounts[group] = (groupCounts[group] || 0) + 1;
     const buf = fs.readFileSync(full);
-    const { latin1Lower, utf16leLower } = decodeFileVariants(buf, rel);
+    const { latin1Lower, utf16leLower, utf16beLower } = decodeFileVariants(buf, rel);
     const found = new Set();
     for (const marker of LEGACY_MARKERS) {
-      if (latin1Lower.includes(marker) || (utf16leLower && utf16leLower.includes(marker))) {
+      if (latin1Lower.includes(marker) || (utf16leLower && utf16leLower.includes(marker)) || (utf16beLower && utf16beLower.includes(marker))) {
         found.add(marker);
       }
     }
@@ -157,6 +218,46 @@ export function runMeshCentralGate(options = {}) {
     }
   }
 
+  function considerFile(full, rel, group) {
+    const structuralIgnore = pathHasIgnoredDir(rel) || IGNORE_FILE_RE.test(rel);
+    const ipa = rel === IPA_LEGACY_CHECKER.path;
+    if (!structuralIgnore && !ipa) {
+      scanFile(full, rel, group);
+      return;
+    }
+    if (!proof.ok || members.has(rel)) {
+      scanFile(full, rel, group);
+      return;
+    }
+    if (ipa && exemptionApplies(rel, full)) {
+      exemptions.push({ rel, reason: IPA_LEGACY_CHECKER.reason });
+      return;
+    }
+    if (ipa) {
+      scanFile(full, rel, group);
+      return;
+    }
+    skippedNonMembers++;
+  }
+
+  function walkTarget(dir, group) {
+    let seen = 0;
+    function visit(cur) {
+      for (const ent of fs.readdirSync(cur, { withFileTypes: true })) {
+        if (ent.name === '.git' || ent.name === 'node_modules') continue;
+        const full = path.join(cur, ent.name);
+        if (ent.isDirectory()) visit(full);
+        else if (ent.isFile()) {
+          const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
+          seen++;
+          considerFile(full, rel, group);
+        }
+      }
+    }
+    visit(dir);
+    return seen;
+  }
+
   for (const target of targets) {
     if (target.files) {
       for (const f of target.files) {
@@ -165,7 +266,7 @@ export function runMeshCentralGate(options = {}) {
           ledgerErrors.push({ rel: f, reason: 'missing_required_target' });
           continue;
         }
-        scanFile(full, f, target.group);
+        considerFile(full, f, target.group);
       }
     } else {
       const dir = path.join(repoRoot, target.dir);
@@ -173,13 +274,9 @@ export function runMeshCentralGate(options = {}) {
         ledgerErrors.push({ rel: target.dir, reason: 'missing_required_target_dir' });
         continue;
       }
-      const files = walkFiles(dir, { repoRoot, ignoreDirs: IGNORE_DIRS, ignoreFileRe: IGNORE_FILE_RE });
-      if (files.length === 0) {
+      const seen = walkTarget(dir, target.group);
+      if (seen === 0) {
         ledgerErrors.push({ rel: target.dir, reason: 'zero_scannable_files_in_target_dir' });
-        continue;
-      }
-      for (const { full, rel } of files) {
-        scanFile(full, rel, target.group);
       }
     }
   }
@@ -203,6 +300,10 @@ export function runMeshCentralGate(options = {}) {
     scannedByGroup: groupCounts,
     appleScannedFiles: groupCounts.apple || 0,
     ledgerFile: path.relative(repoRoot, ledgerPath).replace(/\\/g, '/'),
+    distributionProofOk: !!proof.ok,
+    distributionMemberCount: members.size,
+    skippedNonMemberFiles: skippedNonMembers,
+    exemptions,
   };
 
   return {
@@ -212,6 +313,7 @@ export function runMeshCentralGate(options = {}) {
     byCategory,
     ledgerErrors,
     unexpectedHits,
+    exemptions,
   };
 }
 
@@ -222,6 +324,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const h of res.ledgerHits) {
     console.log(`  [LEDGER:${h.category}] ${h.rel} sha256=${h.sha256.slice(0, 12)}... markers=${h.markers.join(',')}`);
   }
+  console.log('[gate-meshcentral] exemptions:', res.exemptions.length);
+  for (const ex of res.exemptions) console.log('  [EXEMPT]', ex.rel, ex.reason);
   console.log('[gate-meshcentral] ledgerErrors:', res.ledgerErrors.length);
   for (const e of res.ledgerErrors) {
     console.error('  [FAIL:LEDGER]', e.rel, e.reason);

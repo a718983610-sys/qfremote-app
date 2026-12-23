@@ -2,28 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, decodeFileVariants, walkFiles } from './_common.mjs';
+import { loadDistributionMembers } from './distribution-membership.mjs';
 
 /**
  * 门禁 4：官网、Web、Windows、Apple 全仓与 Android 分发面占位符/假下载链接/假 URL 检查
  * 第五批加固：
- *   - 目标扩到 AppleApp 全仓（含 Distribution）+ Android 分发面 + Windows 分发面
- *   - 模式补齐：裸文本 example.com、协议相对 //example.com、JS 字符串拼接（'example' + '.com' / join / 模板字面量）
- *   - UTF-16LE 解码支持全部文本扩展名
+ *   - 模式补齐：裸文本 example.com、协议相对 //example.com、JS 字符串拼接
+ * 第六批：扩展名补 plist/strings/xml；Android 与 Windows 扩到分发成员（不是整个 windows/test）。
+ * 分发清单加载失败则红灯，不退回“扫全仓”以免把未进包的测试夹具误当成分发面。
  */
 export const DEFAULT_TARGETS = [
   'website/official',
   'server/webapp',
-  'windows/product-desktop.html',
-  'windows/product-desktop.js',
-  'windows/product-desktop.css',
   'AppleApp',
-  'android-app/lib/main_qfcore.dart',
-  'android-app/lib/core',
-  'android-app/lib/ui',
-  'android-app/lib/app/session',
 ];
 
-const EXT = /\.(?:html?|css|js|mjs|cjs|json|dart|swift|ps1|bat)$/i;
+const EXT = /\.(?:html?|css|js|mjs|cjs|json|dart|swift|ps1|bat|plist|strings|xml)$/i;
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'test', 'tests', 'dist', 'build', '__tests__']);
 const IGNORE_FILE_RE = /(\.test\.|\.spec\.|test[-_]|[-_]test\.)/i;
 
@@ -39,11 +33,30 @@ export const BAD_PATTERNS = [
   { id: 'empty-href-javascript', re: /href\s*=\s*["']javascript:/gi },
 ];
 
+export function isPlaceholderScannable(rel) {
+  return EXT.test(rel) || !path.extname(rel);
+}
+
 export function runPlaceholdersGate(options = {}) {
   const repoRoot = options.repoRoot || REPO_ROOT;
-  const targets = options.targets || DEFAULT_TARGETS;
+  let targets = options.targets;
   const hits = [];
   const errors = [];
+  if (!targets) {
+    const dist = loadDistributionMembers(repoRoot);
+    if (!dist.ok) {
+      return {
+        ok: false,
+        scope: { targets: DEFAULT_TARGETS, distributionProofOk: false },
+        hits,
+        errors: dist.errors.map((e) => 'distribution_unproven: ' + e),
+      };
+    }
+    const extra = [...dist.members]
+      .filter((rel) => (rel.startsWith('android-app/') || rel.startsWith('windows/')) && isPlaceholderScannable(rel))
+      .sort();
+    targets = DEFAULT_TARGETS.concat(extra);
+  }
   let scanned = 0;
   let appleScanned = 0;
 
@@ -58,13 +71,15 @@ export function runPlaceholdersGate(options = {}) {
       : walkFiles(full, { repoRoot, ignoreDirs: IGNORE_DIRS, ignoreFileRe: IGNORE_FILE_RE });
     let targetScanned = 0;
     for (const { full: f, rel } of list) {
-      if (!EXT.test(rel)) continue;
+      if (!isPlaceholderScannable(rel)) continue;
       scanned++;
       targetScanned++;
       if (rel.startsWith('AppleApp/')) appleScanned++;
       const buf = fs.readFileSync(f);
-      const { primaryText, utf16le } = decodeFileVariants(buf, rel);
-      const textsToScan = utf16le && utf16le !== primaryText ? [primaryText, utf16le] : [primaryText];
+      const { primaryText, utf16le, utf16be } = decodeFileVariants(buf, rel);
+      const textsToScan = [primaryText];
+      if (utf16le && utf16le !== primaryText) textsToScan.push(utf16le);
+      if (utf16be && utf16be !== primaryText) textsToScan.push(utf16be);
       for (const p of BAD_PATTERNS) {
         let count = 0;
         for (const text of textsToScan) {
@@ -93,7 +108,7 @@ export function runPlaceholdersGate(options = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const res = runPlaceholdersGate();
-  console.log('[gate-placeholders-links] scope:', JSON.stringify(res.scope));
+  console.log('[gate-placeholders-links] scope:', JSON.stringify({ ...res.scope, targets: (res.scope.targets || []).length }));
   if (res.errors.length > 0) {
     for (const e of res.errors) console.error('  [FAIL:TARGET]', e);
   }

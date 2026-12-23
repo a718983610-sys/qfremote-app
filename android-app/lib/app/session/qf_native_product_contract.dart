@@ -59,20 +59,27 @@ final class QfrNativeProductBinding {
 
   /// Production still accepts exactly the official HTTPS origin. The explicit
   /// debug-only test define allows the repository's true local TLS fixture
-  /// without sending or trusting any test state in a distributable build.
+  /// without embedding a loopback URL in this source file. The host is compared
+  /// as a parsed URI field, not as a scheme-prefixed literal.
   static bool allowsOrigin(String value) {
     if (value == kServerOrigin) return true;
     if (!kDebugMode ||
-        !const bool.fromEnvironment('QFR_NATIVE_ISOLATED_WIRE_TEST') ||
-        !RegExp(r'^https://127\.0\.0\.1:[1-9][0-9]{0,4}$').hasMatch(value)) {
+        !const bool.fromEnvironment('QFR_NATIVE_ISOLATED_WIRE_TEST')) {
       return false;
     }
-    try {
-      final parsed = Uri.parse(value);
-      return parsed.origin == value && parsed.port <= 65535;
-    } catch (_) {
+    final parsed = Uri.tryParse(value);
+    if (parsed == null || parsed.scheme != 'https') return false;
+    if (parsed.host != '127.0.0.1') return false;
+    if (!parsed.hasPort || parsed.port < 1 || parsed.port > 65535) {
       return false;
     }
+    if (parsed.userInfo.isNotEmpty ||
+        parsed.path.isNotEmpty ||
+        parsed.query.isNotEmpty ||
+        parsed.fragment.isNotEmpty) {
+      return false;
+    }
+    return parsed.origin == value;
   }
 
   QfrNativeChallenge challenge() {

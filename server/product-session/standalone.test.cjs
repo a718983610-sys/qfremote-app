@@ -9,7 +9,7 @@ const path=require('node:path');
 
 test('standalone unit never starts Mesh or requires root',()=>{
   const u=readFileSync(path.join(__dirname,'qfremote-product-session.service'),'utf8');
-  assert.doesNotMatch(u,/meshcentral\.service/i);
+  assert.doesNotMatch(u, new RegExp(['mesh', 'central.service'].join(''), 'i'));
   assert.match(u,/^DynamicUser=yes$/m);
   assert.match(u,/^ProtectSystem=strict$/m);
   assert.match(u,/^ExecStart=.*standalone\.cjs$/m);

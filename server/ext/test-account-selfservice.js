@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, DEFAULT_LOCK_TIMEOUT_MS, PROD_SETPASS_TIMEOUT_MS } = require('./account-selfservice-core');
+const { createAccountSelfService, validateNewPassword, DELETION_CHECKLIST, DEFAULT_LOCK_TIMEOUT_MS, PROD_SETPASS_TIMEOUT_MS, decideWebForceClose, buildInvalidationReceipt, isWebPushConfirmed } = require('./account-selfservice-core');
 const { accountSecurityPageHtml } = require('./account-selfservice-page');
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -401,6 +401,59 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
     !emptyRevoke.msg.includes('当前无其他活跃会话需要退出'),
     'unconfirmed empty revoke has distinct warning message from 0-session user'
   );
+
+  // 14) wp.ok 不能单独确认；无 detail 也不能单独确认
+  ok(isWebPushConfirmed({ ok: true }) === false, 'wp.ok alone is not a confirmation');
+  ok(isWebPushConfirmed({ ok: true, pushed: true }) === false, 'pushed without a confirmable detail is not a confirmation');
+  const wpOkOnly = await mkRevokeRes({ revokedCount: 0, allRevoked: true, webPush: { ok: true } });
+  ok(wpOkOnly.sessionsRevoked === false && wpOkOnly.code === 'SESSIONS_UNCONFIRMED', 'wp.ok cannot confirm even if allRevoked is true');
+  const noDetail = await mkRevokeRes({ revokedCount: 1, allRevoked: true, webPush: { pushed: true, ok: true } });
+  ok(noDetail.sessionsRevoked === false && noDetail.code === 'SESSIONS_UNCONFIRMED', 'missing webPush detail cannot confirm');
+
+  // 15) 回执数字必须与唯一会话 ID 列表一致，否则不可确认
+  const mismatch = await mkRevokeRes({
+    uniqueSessionIds: ['xid:a'],
+    revokedCount: 3,
+    webPush: { pushed: true, detail: 'closed-and-restored' },
+    allRevoked: true,
+  });
+  ok(mismatch.sessionsRevoked === false && mismatch.code === 'SESSIONS_UNCONFIRMED', 'uniqueSessionIds length disagreeing with revokedCount is unverifiable');
+  const receipt = buildInvalidationReceipt({
+    xidIds: ['a', 'a', 'b'],
+    extIds: ['b', 'c'],
+    webPush: { pushed: true, detail: 'no-active-sessions' },
+  });
+  ok(receipt.revokedCount === 4 && receipt.uniqueSessionIds.length === 4 && receipt.allRevoked === true, 'receipt dedupes xid/ext ids and count matches the list');
+  ok(receipt.uniqueSessionIds.join(',') === 'ext:b,ext:c,xid:a,xid:b', 'receipt ids are prefixed and sorted: ' + receipt.uniqueSessionIds.join(','));
+
+  // 16) 合法 0 会话：no-active-sessions；已锁定是可确认态
+  const noneActive = await mkRevokeRes({
+    uniqueSessionIds: [],
+    revokedCount: 0,
+    webPush: { pushed: true, detail: 'no-active-sessions' },
+    allRevoked: true,
+  });
+  ok(
+    noneActive.sessionsRevoked === true &&
+      noneActive.zeroOtherSessions === true &&
+      noneActive.msg.includes('当前无其他活跃会话需要退出'),
+    'no-active-sessions with an empty id list confirms a legitimate 0-session user'
+  );
+  const locked = await mkRevokeRes({
+    revokedCount: 0,
+    webPush: { pushed: true, detail: 'already-locked' },
+    allRevoked: true,
+  });
+  ok(locked.sessionsRevoked === true && locked.zeroOtherSessions === true, 'already-locked is a confirmable webPush state');
+  ok(decideWebForceClose({ wssessions: [] }).result.detail === 'no-active-sessions', 'zero wssessions returns no-active-sessions without toggling');
+  ok(decideWebForceClose({ wscount: 0 }).result.detail === 'no-active-sessions', 'wscount 0 returns no-active-sessions');
+  ok(decideWebForceClose({ sessionCount: 2 }).action === 'toggle-lock', 'known live sessions still toggle the lock bit');
+  ok(decideWebForceClose({}).action === 'toggle-lock', 'unknown session count keeps the lock toggle');
+  const serverSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const coreSrc = fs.readFileSync(path.join(__dirname, 'account-selfservice-core.js'), 'utf8');
+  ok(serverSrc.includes('buildInvalidationReceipt'), 'production invalidateAllSessions uses the receipt helper');
+  ok(serverSrc.includes('decideWebForceClose'), 'production mcForceCloseUserSessions asks decideWebForceClose before the lock toggle');
+  ok(!/if\s*\(\s*wp\.ok\s*===\s*true\s*\)\s*return true/.test(coreSrc), 'wp.ok standalone bypass is deleted');
 
   console.log('account-selfservice tests PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

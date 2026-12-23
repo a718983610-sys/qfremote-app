@@ -57,7 +57,7 @@ export const DEFAULT_SCAN_DIRS = [
   'AppleApp',
 ];
 
-const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|otf|zip|7z|exe|dll|so|dylib|apk|ipa|pdf|mp4|mov|xcassets|storyboard|pbxproj)$/i;
+const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|otf|zip|7z|exe|dll|so|dylib|apk|ipa|pdf|mp4|mov|xcassets)$/i;
 
 function isWhitelisted(match, rel, ruleId, line) {
   for (const w of FALSE_POSITIVE_WHITELIST) {
@@ -80,8 +80,11 @@ export function runSecretsGate(options = {}) {
     scanned++;
     if (rel.startsWith('AppleApp/')) appleScanned++;
     const buf = fs.readFileSync(full);
-    const { primaryText, utf16le } = decodeFileVariants(buf, rel);
-    const text = utf16le && utf16le !== primaryText ? primaryText + '\n' + utf16le : primaryText;
+    const { primaryText, utf16le, utf16be } = decodeFileVariants(buf, rel);
+    const chunks = [primaryText];
+    if (utf16le && utf16le !== primaryText) chunks.push(utf16le);
+    if (utf16be && utf16be !== primaryText) chunks.push(utf16be);
+    const text = chunks.join('\n');
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];

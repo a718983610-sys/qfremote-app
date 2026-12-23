@@ -568,6 +568,10 @@ async function mcForceCloseUserSessions(username) {
       const cur = u.siteadmin || 0;
       if (cur === SITEADMIN_FULL) return { pushed: false, detail: 'skipped-guarded-admin' };
       if (cur & SITEADMIN_LOCKED_BIT) return { pushed: true, detail: 'already-locked' };
+      const closeDecision = (_acctSelfMod && typeof _acctSelfMod.decideWebForceClose === 'function')
+        ? _acctSelfMod.decideWebForceClose(u)
+        : { action: 'toggle-lock' };
+      if (closeDecision && closeDecision.action === 'return' && closeDecision.result) return closeDecision.result;
       const lockRes = await cmd({ action: 'edituser', userid: u._id, siteadmin: (cur | SITEADMIN_LOCKED_BIT), responseid: 'qf-force-lock' }, (m) => m.responseid === 'qf-force-lock');
       if (!lockRes.ok) return { pushed: false, detail: 'lock-cmd-failed' };
       let unlockRes = await cmd({ action: 'edituser', userid: u._id, siteadmin: cur, responseid: 'qf-force-unlock' }, (m) => m.responseid === 'qf-force-unlock');
@@ -744,20 +748,31 @@ async function executeClaimForceLogout(fromUser) {
 // ⑥自助改密删号：全会话失效（口径同 executeClaimForceLogout，独立日志事件）
 async function invalidateAllSessions(username) {
   const summary = { target: username, at: Date.now() };
+  const xidIds = [];
+  for (const [hash, hit] of validateCache.entries()) {
+    if (hit && hit.user === username && typeof hash === 'string' && hash) xidIds.push(hash);
+  }
+  const extIds = [];
+  for (const h of Object.keys(sessions)) {
+    if (sessions[h] && sessions[h].user === username) extIds.push(h);
+  }
   summary.revokedXids = revokeXidsForUser(username);
   let cleared = 0;
   for (const h of Object.keys(sessions)) { if (sessions[h].user === username) { delete sessions[h]; cleared += 1; } }
   if (cleared) saveSessions();
   summary.extSessionsCleared = cleared;
   summary.webPush = await mcForceCloseUserSessions(username);
-  const wp = summary.webPush || {};
-  const webPushConfirmed = wp.pushed === true && (wp.detail === 'closed-and-restored' || wp.detail === 'no-active-sessions');
-  summary.allRevoked = Boolean(
-    webPushConfirmed &&
-    typeof summary.revokedXids === 'number' &&
-    typeof summary.extSessionsCleared === 'number'
-  );
-  log({ ev: 'account-sessions-invalidated', target: username, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush, allRevoked: summary.allRevoked });
+  if (_acctSelfMod && typeof _acctSelfMod.buildInvalidationReceipt === 'function') {
+    const receipt = _acctSelfMod.buildInvalidationReceipt({ xidIds, extIds, webPush: summary.webPush });
+    summary.uniqueSessionIds = receipt.uniqueSessionIds;
+    summary.revokedCount = receipt.revokedCount;
+    summary.allRevoked = receipt.allRevoked === true;
+  } else {
+    summary.uniqueSessionIds = [];
+    summary.revokedCount = null;
+    summary.allRevoked = false;
+  }
+  log({ ev: 'account-sessions-invalidated', target: username, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush, allRevoked: summary.allRevoked, revokedCount: summary.revokedCount });
   return summary;
 }
 // 设密通道：复用申诉改密 spool+setpass 脚本（salt/hash 落 spool 600，

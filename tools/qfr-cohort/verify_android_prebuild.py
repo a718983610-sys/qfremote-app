@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Pre-build verification gate for Android 6 QFR_NATIVE_* variables & all request-domain constants.
+"""Pre-build verification gate for Android 6 QFR_NATIVE_* variables and request-domain constants.
 
-Enforces:
-1. All 6 QFR_NATIVE_* variables pass grammar/format/domain/entropy/SPKI validation AND strictly
-   match their repository-pinned sha256_prefix in android-app/config/expected-native-fingerprints.json.
-2. Expanded request-domain / origin verification across ALL Dart files in android-app/lib/
-   (verifying constants.dart core origin constants AND every const/final URL literal across lib/,
-   excluding only explicitly excluded legacy test-memory fixture).
-3. Emits machine-readable BUILD_PROVENANCE.txt; exits non-zero on any failure so Gradle never runs.
+Batch 6:
+- Compare the full SHA-256 of each provisioned value. A prefix-only manifest is rejected
+  unless it registers a prefixRetentionReason of at least 20 characters.
+- URL checks cover any string, not only const/final/static: assignments, Uri.parse arguments,
+  concatenation, interpolation, and multi-line literals.
+- android-app/lib/app/services.dart is skipped only when android-product/files.txt plus the
+  staged Dart import graph prove it does not ship. Otherwise it is scanned.
 """
 import argparse
 import base64
 import hashlib
 import json
 import os
+import posixpath
 import re
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 VAR_NAMES = [
     "QFR_NATIVE_GATEWAY",
@@ -35,9 +35,14 @@ PLACEHOLDER_RE = re.compile(
 IDENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
 DOMAIN_TLD_RE = re.compile(r"\.(?:com|net|org|io|cn|top|dev|app|local|invalid|xyz|info|biz)$", re.I)
 HEX64_RE = re.compile(r"^[a-f0-9]{64}$")
+HEX16_RE = re.compile(r"^[a-f0-9]{16}$")
 ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
+ALLOWED_HOST_INTERP = {"kServerHost"}
+SERVICES_REL = "lib/app/services.dart"
+URL_HOST_RE = re.compile(r"(?:https?|wss?)://([^\s/\\?#]*)", re.I)
+IMPORT_STMT_RE = re.compile(r"(?m)^(?:import|export|part)\s+([^;]*);")
+DART_SPEC_RE = re.compile(r"""['\"]([^'\"]+\.dart)['\"]""")
 
-# Required exact definitions in android-app/lib/core/constants.dart
 REQUIRED_CONSTANTS = [
     ("kServerHost", "const String kServerHost = 'app.qfremote.top';"),
     ("kServerOrigin", "const String kServerOrigin = 'https://$kServerHost';"),
@@ -46,13 +51,6 @@ REQUIRED_CONSTANTS = [
     ("kProductJsonUrl", "const String kProductJsonUrl = 'https://qfremote.top/product.json';"),
     ("kWebsiteUrl", "const String kWebsiteUrl = 'https://qfremote.top/';"),
 ]
-
-# Legacy 2.x excluded file (not in tools/qfr-cohort/android-product/files.txt) with in-memory test factory
-EXCLUDED_LEGACY_FILES = {
-    "android-app/lib/app/services.dart",
-}
-
-URL_LITERAL_RE = re.compile(r"""(?:const|final|static)[^;\n]*?['"]((?:https?|wss?)://[^'"\s$]+)['"]""")
 
 
 def check_identifier(v: str) -> tuple[bool, str]:
@@ -108,20 +106,280 @@ VALIDATORS = {
 
 
 def make_synthetic_wrong_value(var_name: str) -> str:
-    """Return a syntactically valid value with a WRONG sha256_prefix for CI negative testing."""
+    """Return a syntactically valid value with a wrong SHA-256 for CI negative testing."""
     if var_name in ("QFR_NATIVE_GATEWAY", "QFR_NATIVE_AUTHORITY", "QFR_NATIVE_DEPLOYMENT"):
         return "wrong-value.qfremote.top"
     if var_name in ("QFR_NATIVE_WEB_ASSET_SHA256", "QFR_NATIVE_MARKER_SHA256"):
         return "0123456789abcdef" * 4
-    # Syntactically valid 44-byte Ed25519 SPKI with wrong key bytes
     fake_spki = ED25519_SPKI_PREFIX + bytes(range(1, 33))
     return base64.urlsafe_b64encode(fake_spki).decode("ascii").rstrip("=")
 
 
-def verify_origin_constants(repo_root: Path, allowed_domains: set[str]) -> tuple[bool, list[str], list[str], int]:
-    """Verify core constants in constants.dart AND all const/final URL literals across android-app/lib."""
+def _find_string_end(text: str, i: int, quote: str, triple: bool, raw: bool) -> int:
+    n = len(text)
+    if triple:
+        token = quote * 3
+        while i < n:
+            if text.startswith(token, i):
+                return i
+            if not raw and text[i] == "\\":
+                i += 2
+                continue
+            i += 1
+        return n
+    while i < n:
+        if not raw and text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == quote or text[i] == "\n":
+            return i
+        i += 1
+    return n
+
+
+def _decode_string_body(body: str, raw: bool) -> str:
+    if raw:
+        return body
+    out: list[str] = []
+    i = 0
+    n = len(body)
+    while i < n:
+        if body[i] == "\\" and i + 1 < n:
+            out.append(body[i + 1])
+            i += 2
+            continue
+        if body[i] == "$" and i + 1 < n:
+            if body[i + 1] == "{":
+                depth = 1
+                j = i + 2
+                while j < n and depth:
+                    if body[j] == "{":
+                        depth += 1
+                    elif body[j] == "}":
+                        depth -= 1
+                    j += 1
+                expr = body[i + 2 : j - 1].strip() if depth == 0 else ""
+                name = expr if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", expr) else "EXPR"
+                out.append("\x00" + name + "\x00")
+                i = j
+                continue
+            m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", body[i + 1 :])
+            if m:
+                out.append("\x00" + m.group(0) + "\x00")
+                i += 1 + len(m.group(0))
+                continue
+        out.append(body[i])
+        i += 1
+    return "".join(out)
+
+
+def iter_string_literals(text: str) -> list[tuple[int, int, str]]:
+    """Return (start, end, decoded) for Dart string literals, skipping comments."""
+    found: list[tuple[int, int, str]] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text.startswith("//", i):
+            nl = text.find("\n", i)
+            i = n if nl < 0 else nl + 1
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        raw = False
+        if text[i] in "rR" and i + 1 < n and text[i + 1] in "'\"":
+            raw = True
+            i += 1
+        if i < n and text[i] in "'\"":
+            quote = text[i]
+            triple = text.startswith(quote * 3, i)
+            start = i - (1 if raw else 0)
+            content_at = i + (3 if triple else 1)
+            end_at = _find_string_end(text, content_at, quote, triple, raw)
+            if triple:
+                if text.startswith(quote * 3, end_at):
+                    body = text[content_at:end_at]
+                    finish = end_at + 3
+                else:
+                    body = text[content_at:]
+                    finish = n
+            elif end_at < n and text[end_at] == quote:
+                body = text[content_at:end_at]
+                finish = end_at + 1
+            else:
+                i = content_at
+                continue
+            found.append((start, finish, _decode_string_body(body, raw)))
+            i = finish
+            continue
+        i += 1
+    return found
+
+
+def classify_host(host: str, allowed: set[str]) -> str | None:
+    if not host:
+        return None
+    if re.fullmatch(r"\x00[A-Za-z_][A-Za-z0-9_]*\x00", host):
+        name = host[1:-1]
+        return None if name in ALLOWED_HOST_INTERP else "unresolved_interpolation"
+    if "\x00" in host:
+        return "unresolved_interpolation"
+    value = host.lower()
+    if "@" in value:
+        value = value.rsplit("@", 1)[-1]
+    if value.startswith("["):
+        return "disallowed_host"
+    if ":" in value:
+        value = value.split(":", 1)[0]
+    if not value or value in allowed:
+        return None
+    return "disallowed_host"
+
+
+def urls_in_decoded(decoded: str, allowed: set[str]) -> list[tuple[str, str]]:
+    bad: list[tuple[str, str]] = []
+    for match in URL_HOST_RE.finditer(decoded):
+        host = match.group(1)
+        why = classify_host(host, allowed)
+        if why:
+            shown = host.replace("\x00", "$")
+            bad.append((match.group(0)[:180], why + ":" + shown))
+    return bad
+
+
+def concatenated_strings(text: str, literals: list[tuple[int, int, str]]) -> list[tuple[int, str]]:
+    chains: list[tuple[int, str]] = []
+    if not literals:
+        return chains
+    start_i = 0
+    while start_i < len(literals):
+        pos, end, decoded = literals[start_i]
+        combined = decoded
+        cursor = end
+        j = start_i + 1
+        joined = False
+        while j < len(literals):
+            gap = text[cursor : literals[j][0]]
+            if not re.fullmatch(r"\s*\+\s*", gap):
+                break
+            combined += literals[j][2]
+            cursor = literals[j][1]
+            joined = True
+            j += 1
+        if joined:
+            chains.append((pos, combined))
+        start_i = j if joined else start_i + 1
+    return chains
+
+
+def line_of(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1
+
+
+def resolve_dart_import(from_rel: str, spec: str) -> str | None:
+    if spec.startswith("dart:"):
+        return None
+    if spec.startswith("package:"):
+        rest = spec[len("package:") :]
+        parts = rest.split("/", 1)
+        if len(parts) == 2 and parts[1].endswith(".dart"):
+            return posixpath.normpath("lib/" + parts[1])
+        return None
+    if not spec.endswith(".dart"):
+        return None
+    joined = posixpath.normpath(posixpath.join(posixpath.dirname(from_rel), spec))
+    if joined.startswith("../") or joined.startswith("/"):
+        return None
+    return joined
+
+
+def prove_services_not_in_package(repo_root: Path, product_manifest: Path | None = None) -> tuple[bool, str]:
+    """True only when services.dart is absent from the APK stage and no staged Dart imports it."""
+    manifest = product_manifest or (repo_root / "tools/qfr-cohort/android-product/files.txt")
+    if not manifest.is_file():
+        return False, "manifest-missing"
+    staged: list[str] = []
+    for raw in manifest.read_text(encoding="utf-8").splitlines():
+        line = raw.strip().replace("\\", "/")
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("android-app/"):
+            line = line[len("android-app/") :]
+        staged.append(line)
+    if SERVICES_REL in staged:
+        return False, "listed-in-android-product-files"
+    seen: set[str] = set()
+    queue = [p for p in staged if p.endswith(".dart")]
+    while queue:
+        rel = queue.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        if rel == SERVICES_REL:
+            return False, "imported-by-staged-dart"
+        full = repo_root / "android-app" / rel
+        if not full.is_file():
+            continue
+        source = full.read_text(encoding="utf-8", errors="replace")
+        stripped = _strip_comments_keep_strings(source)
+        for stmt in IMPORT_STMT_RE.findall(stripped):
+            for spec in DART_SPEC_RE.findall(stmt):
+                resolved = resolve_dart_import(rel, spec)
+                if resolved and resolved not in seen:
+                    queue.append(resolved)
+    return True, "proven-not-in-package"
+
+
+def _strip_comments_keep_strings(text: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text.startswith("//", i):
+            nl = text.find("\n", i)
+            out.append("\n")
+            i = n if nl < 0 else nl + 1
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            out.append(" ")
+            i = n if end < 0 else end + 2
+            continue
+        if text[i] in "rR" and i + 1 < n and text[i + 1] in "'\"":
+            # Copy the raw string verbatim so its contents are not treated as code.
+            raw_mark = i
+            i += 1
+        else:
+            raw_mark = -1
+        if i < n and text[i] in "'\"":
+            quote = text[i]
+            triple = text.startswith(quote * 3, i)
+            content_at = i + (3 if triple else 1)
+            end_at = _find_string_end(text, content_at, quote, triple, raw_mark >= 0)
+            finish = end_at + (3 if triple and text.startswith(quote * 3, end_at) else 1 if end_at < n and not triple and text[end_at] == quote else 0)
+            if finish <= i:
+                out.append(text[i])
+                i += 1
+                continue
+            start = raw_mark if raw_mark >= 0 else i
+            out.append(text[start:finish])
+            i = finish
+            continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def verify_origin_constants(
+    repo_root: Path,
+    allowed_domains: set[str],
+    product_manifest: Path | None = None,
+) -> tuple[bool, list[str], list[str], int]:
+    """Scan Dart strings for request URLs. services.dart is excluded only with a package proof."""
     checked: list[str] = []
     errors: list[str] = []
+    allowed = {d.lower() for d in allowed_domains}
     lib_dir = repo_root / "android-app/lib"
     constants_path = lib_dir / "core/constants.dart"
     if not constants_path.is_file():
@@ -134,25 +392,36 @@ def verify_origin_constants(repo_root: Path, allowed_domains: set[str]) -> tuple
         else:
             errors.append(f"constants.dart missing or altered {cname}")
 
+    excluded, why = prove_services_not_in_package(repo_root, product_manifest)
+    if excluded:
+        checked.append("services_dart_excluded=proven-not-in-package")
+    else:
+        checked.append(f"services_dart_excluded=scanned:{why}")
+
     dart_files = sorted(lib_dir.rglob("*.dart"))
     scanned_files = 0
+    services_repo = "android-app/" + SERVICES_REL
     for df in dart_files:
         rel = df.relative_to(repo_root).as_posix()
-        if rel in EXCLUDED_LEGACY_FILES:
+        if excluded and rel == services_repo:
             continue
         scanned_files += 1
-        lines = df.read_text(encoding="utf-8").splitlines()
-        for idx, line in enumerate(lines, start=1):
-            stripped = line.strip()
-            if stripped.startswith("//") or stripped.startswith("/*") or stripped.startswith("*"):
-                continue
-            for m in URL_LITERAL_RE.finditer(line):
-                url = m.group(1)
-                parsed = urlparse(url)
-                host = (parsed.hostname or "").lower()
-                checked.append(f"{df.name}:{idx}={host}")
-                if host not in allowed_domains:
-                    errors.append(f"disallowed_request_domain {rel}:{idx} url={url} host={host}")
+        text = df.read_text(encoding="utf-8", errors="replace")
+        literals = iter_string_literals(text)
+        pieces: list[tuple[int, str, str]] = [(start, decoded, "literal") for start, _end, decoded in literals]
+        for start, decoded in concatenated_strings(text, literals):
+            pieces.append((start, decoded, "concat"))
+        for start, decoded, form in pieces:
+            line = line_of(text, start)
+            for match in URL_HOST_RE.finditer(decoded):
+                host = match.group(1)
+                why = classify_host(host, allowed)
+                shown = (host or "").replace("\x00", "$")
+                checked.append(f"{df.name}:{line}={shown or '-'}")
+                if why:
+                    errors.append(
+                        f"disallowed_request_domain {rel}:{line} form={form} url={match.group(0)[:180]} host={shown} ({why})"
+                    )
 
     return len(errors) == 0, checked, errors, scanned_files
 
@@ -166,8 +435,16 @@ def run_prebuild_gate(
     sim_wrong: str = "",
 ) -> tuple[bool, str]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    expected_prefixes: dict[str, str] = manifest["expectedSha256Prefixes"]
-    allowed_domains = {d.lower() for d in manifest["allowedRequestDomains"]}
+    full_map = manifest.get("expectedSha256") if isinstance(manifest.get("expectedSha256"), dict) else {}
+    prefix_map = manifest.get("expectedSha256Prefixes") if isinstance(manifest.get("expectedSha256Prefixes"), dict) else {}
+    reason = str(manifest.get("prefixRetentionReason") or "").strip()
+    if full_map:
+        compare_mode = "full"
+    elif len(reason) >= 20:
+        compare_mode = "prefix-with-reason"
+    else:
+        compare_mode = "prefix-only-unregistered"
+    allowed_domains = {d.lower() for d in (manifest.get("allowedRequestDomains") or [])}
 
     origin_ok, checked_consts, origin_errors, scanned_dart_files = verify_origin_constants(
         repo_root, allowed_domains
@@ -183,39 +460,68 @@ def run_prebuild_gate(
         else:
             val = (env.get(n) or "").strip()
 
-        exp_prefix = str(expected_prefixes.get(n, "")).strip().lower()
+        fp_full = hashlib.sha256(val.encode("utf-8")).hexdigest() if val else "none"
+        fp_prefix = fp_full[:16] if val else "none"
+        exp_full = str(full_map.get(n, "")).strip().lower()
+        exp_prefix = str(prefix_map.get(n, "")).strip().lower()
         ok, status = VALIDATORS[n](val)
-        fp = hashlib.sha256(val.encode("utf-8")).hexdigest()[:16] if val else "none"
         if ok:
-            if not re.match(r"^[0-9a-f]{16}$", exp_prefix):
+            if compare_mode == "prefix-only-unregistered":
                 ok = False
-                status = "invalid_expected_prefix_config"
-            elif fp != exp_prefix:
-                ok = False
-                status = "fingerprint_mismatch"
+                status = "prefix_only_without_registered_reason"
+            elif compare_mode == "prefix-with-reason":
+                if not HEX16_RE.match(exp_prefix):
+                    ok = False
+                    status = "invalid_expected_prefix_config"
+                elif fp_prefix != exp_prefix:
+                    ok = False
+                    status = "fingerprint_mismatch"
+            else:
+                if not HEX64_RE.match(exp_full):
+                    ok = False
+                    status = "invalid_expected_sha256_config"
+                elif exp_prefix and exp_prefix != exp_full[:16]:
+                    ok = False
+                    status = "prefix_inconsistent_with_full_sha256"
+                elif fp_full != exp_full:
+                    ok = False
+                    status = "fingerprint_mismatch"
         if not ok:
             all_ok = False
-        rows.append((n, status, fp, exp_prefix))
+        rows.append((n, status, fp_full, fp_prefix, exp_full or exp_prefix))
 
+    services_note = next(
+        (c.split("=", 1)[1] for c in checked_consts if c.startswith("services_dart_excluded=")),
+        "unknown",
+    )
+    try:
+        manifest_rel = manifest_path.relative_to(repo_root).as_posix()
+    except ValueError:
+        manifest_rel = str(manifest_path)
     out_lines = [
         f"commit={commit}",
         "stage=prebuild_variable_gate",
         "signed=false (unsigned candidate)",
-        f"expected_fingerprint_manifest={manifest_path.relative_to(repo_root).as_posix() if manifest_path.is_relative_to(repo_root) else manifest_path}",
+        f"expected_fingerprint_manifest={manifest_rel}",
+        f"sha256_compare={compare_mode}",
         f"simulate_missing_var={sim_missing or 'none'}",
         f"simulate_wrong_var={sim_wrong or 'none'}",
         f"origin_constants_scanned_dart_files={scanned_dart_files}",
         f"origin_constants_checked_count={len(checked_consts)}",
         f"origin_constants_checked={','.join(checked_consts[:30])}",
-        f"pinned_server_origin_ok={'yes' if origin_ok else 'no'} (expected={manifest['expectedServerOrigin']})",
+        f"services_dart_excluded={services_note}",
+        f"url_forms=assignment,uri_parse,concat,interpolation,multiline",
+        f"pinned_server_origin_ok={'yes' if origin_ok else 'no'} (expected={manifest.get('expectedServerOrigin', '')})",
     ]
     if origin_errors:
         out_lines.append(f"origin_errors={'; '.join(origin_errors)}")
-    for n, status, fp, exp_prefix in rows:
-        out_lines.append(f"var_{n}={status} (sha256_prefix={fp}, expected_prefix={exp_prefix})")
+    for n, status, fp_full, fp_prefix, expected in rows:
+        out_lines.append(
+            f"var_{n}={status} (sha256={fp_full}, sha256_prefix={fp_prefix}, expected={expected})"
+        )
     out_lines.append(f"variables_provisioned={'yes' if all_ok else 'no'}")
     if not all_ok:
-        out_lines.append("apk_uploaded=no (blocked before Gradle build; no placeholder APK generated)")
+        out_lines.append("apk_uploaded=no (blocked before native build; no placeholder APK generated)")
     return all_ok, "\n".join(out_lines) + "\n"
 
 

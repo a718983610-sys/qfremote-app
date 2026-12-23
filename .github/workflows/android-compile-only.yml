@@ -1,7 +1,7 @@
 name: Android compile-only check (CI branch, NOT a release)
 # Compile verification for the native-login composition (hard-bone A2/A5).
 # Pre-build gate validates all 6 QFR_NATIVE_* variables (grammar, domain,
-# 64-hex SHA-256, 44-byte Ed25519 DER SPKI structure, anti-placeholder)
+# full SHA-256 against the pinned digest, 44-byte Ed25519 DER SPKI, anti-placeholder)
 # BEFORE Flutter/Gradle runs. On failure, CI exits red and uploads NO APK.
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         default: ''
         type: string
       simulate_wrong_var:
-        description: 'Optional negative-test switch: substitute a syntactically valid wrong-fingerprint value for one QFR_NATIVE_* var name to verify sha256_prefix gate'
+        description: 'Optional negative-test switch: substitute a syntactically valid wrong-fingerprint value for one QFR_NATIVE_* var name to verify the full sha256 gate'
         required: false
         default: ''
         type: string

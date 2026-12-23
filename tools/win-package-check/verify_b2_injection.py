@@ -11,7 +11,9 @@ Security invariants (Batch 5 anti-self-certification):
    feature/release branches (b2/windows-companions, release/b2-companions) are rejected.
 4. Source workflow path must actually exist on the protected branch (checked via GitHub Contents API).
 5. Downloaded artifact directory must contain EXACTLY the 12 expected files (0 missing, 0 duplicates,
-   0 unexpected extra files), each matching its pinned SHA-256.
+   0 unexpected extra files). Empty directories and symlinks, including broken symlinks, count as extras.
+6. The source run's head_sha must resolve to the same workflow git blob as the protected branch tip.
+   An older run cannot be reused as a shell around a workflow that has since changed.
 """
 import argparse
 import hashlib
@@ -137,12 +139,30 @@ def check_workflow_exists_via_gh(repo: str, wf_path: str, branch: str) -> bool:
     return isinstance(data, dict) and data.get("type") == "file" and data.get("path") == wf_path
 
 
+def fetch_workflow_blob_sha(repo: str, wf_path: str, ref: str) -> str | None:
+    """Git blob sha of the workflow file at ref, via the GitHub Contents API. None if missing."""
+    api_path = f"repos/{repo}/contents/{wf_path}?ref={ref}"
+    proc = subprocess.run(
+        ["gh", "api", api_path, "--jq", ".sha"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    sha = (proc.stdout or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return None
+    return sha
+
+
 def verify_run_provenance(
     run_meta: dict,
     expected_repo: str,
     allowed_workflows: set[str],
     allowed_branches: set[str],
     workflow_exists_fn=check_workflow_exists_via_gh,
+    workflow_blob_fn=fetch_workflow_blob_sha,
 ) -> dict:
     wf_path = str(run_meta.get("path") or "").strip()
     head_branch = str(run_meta.get("head_branch") or "").strip()
@@ -166,13 +186,54 @@ def verify_run_provenance(
         raise ValueError(
             f"REJECTED: workflow file {wf_path!r} does not exist on protected branch {head_branch!r}"
         )
+    head_sha = str(run_meta.get("head_sha") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", head_sha):
+        raise ValueError(
+            "REJECTED: 借壳 source run is missing head_sha; an old run cannot be reused as a shell"
+        )
+    blob_at_sha = workflow_blob_fn(expected_repo, wf_path, head_sha)
+    blob_at_branch = workflow_blob_fn(expected_repo, wf_path, head_branch)
+    if not blob_at_sha or not blob_at_branch or blob_at_sha != blob_at_branch:
+        raise ValueError(
+            "REJECTED: 借壳 workflow blob at head_sha "
+            f"{head_sha} does not match protected branch {head_branch} "
+            f"(blob_at_sha={blob_at_sha!r}, blob_at_branch={blob_at_branch!r})"
+        )
     return {
         "repo": repo,
         "workflow": wf_path,
         "branch": head_branch,
+        "head_sha": head_sha,
+        "workflow_blob": blob_at_sha,
         "status": status,
         "conclusion": conclusion,
     }
+
+
+def _artifact_entries(src_root: Path) -> tuple[list[Path], list[str]]:
+    """Regular files, plus extras: empty directories and any symlink (including broken ones)."""
+    files: list[Path] = []
+    extras: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(src_root, followlinks=False):
+        kept: list[str] = []
+        for name in list(dirnames):
+            path = Path(dirpath) / name
+            if path.is_symlink():
+                extras.append(str(path.relative_to(src_root)) + " (symlink-dir)")
+            else:
+                kept.append(name)
+        dirnames[:] = kept
+        here = Path(dirpath)
+        if here != src_root and not filenames and not dirnames:
+            extras.append(str(here.relative_to(src_root)) + " (empty-dir)")
+        for name in filenames:
+            path = Path(dirpath) / name
+            if path.is_symlink() or not path.is_file():
+                kind = "broken-symlink" if path.is_symlink() and not path.exists() else "symlink"
+                extras.append(str(path.relative_to(src_root)) + f" ({kind})")
+            else:
+                files.append(path)
+    return files, extras
 
 
 def verify_and_stage_artifact(
@@ -183,12 +244,12 @@ def verify_and_stage_artifact(
 ) -> dict[str, str]:
     if not src_root.is_dir():
         raise ValueError(f"REJECTED: artifact directory does not exist: {src_root}")
-    all_files = [p for p in sorted(src_root.rglob("*")) if p.is_file()]
-    if not all_files:
+    all_files, extra_entries = _artifact_entries(src_root)
+    if not all_files and not extra_entries:
         raise ValueError("REJECTED: downloaded artifact directory is empty")
 
-    # Reject any unexpected extra files in the artifact
     extra_files = [str(p.relative_to(src_root)) for p in all_files if p.name not in EXPECTED_BASENAMES]
+    extra_files.extend(extra_entries)
     if extra_files:
         raise ValueError(f"REJECTED: unexpected extra file(s) in artifact: {extra_files}")
 
@@ -251,7 +312,13 @@ def main() -> int:
         run_meta = json.loads(run_meta_raw)
         allowed_wf = {x.strip() for x in args.allowed_workflows.split(",") if x.strip()}
         allowed_br = {x.strip() for x in args.allowed_branches.split(",") if x.strip()}
-        prov = verify_run_provenance(run_meta, args.expected_repo, allowed_wf, allowed_br)
+        prov = verify_run_provenance(
+            run_meta,
+            args.expected_repo,
+            allowed_wf,
+            allowed_br,
+            workflow_blob_fn=fetch_workflow_blob_sha,
+        )
         print(f"[b2-provenance] OK {json.dumps(prov)}")
         # 4. Artifact verification (exact 12 items, 0 extra files, exact SHA-256)
         staged = verify_and_stage_artifact(

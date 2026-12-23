@@ -27,35 +27,71 @@ export function sha256File(fullPath) {
 }
 
 /**
- * Decode a file buffer into UTF-8/latin1 AND UTF-16LE variants (with or without BOM)
- * across all text and binary extensions so UTF-16LE hidden payloads in .ps1/.js/etc. cannot evade gates.
+ * Decode a file buffer into UTF-8/latin1, UTF-16LE, and UTF-16BE variants
+ * (with or without BOM). Extensionless files use the same text/UTF-16 heuristics
+ * as known text extensions so a hidden payload cannot move to a nameless file.
  */
 export function decodeFileVariants(buf, relPath = '') {
   const hasUtf16LeBom = buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe;
+  const hasUtf16BeBom = buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff;
   let oddNulls = 0;
+  let evenNulls = 0;
   const samplePairs = Math.min(Math.floor(buf.length / 2), 256);
   for (let i = 0; i < samplePairs; i++) {
-    if (buf[i * 2 + 1] === 0x00 && buf[i * 2] !== 0x00) oddNulls++;
+    const lo = buf[i * 2];
+    const hi = buf[i * 2 + 1];
+    if (hi === 0x00 && lo !== 0x00) oddNulls++;
+    if (lo === 0x00 && hi !== 0x00) evenNulls++;
   }
-  const looksUtf16Le = hasUtf16LeBom || (samplePairs >= 4 && oddNulls / samplePairs >= 0.3);
-  const body = hasUtf16LeBom ? buf.subarray(2) : buf;
+  const looksUtf16Le = hasUtf16LeBom || (!hasUtf16BeBom && samplePairs >= 4 && oddNulls / samplePairs >= 0.3 && oddNulls > evenNulls);
+  const looksUtf16Be = hasUtf16BeBom || (!hasUtf16LeBom && samplePairs >= 4 && evenNulls / samplePairs >= 0.3 && evenNulls > oddNulls);
+  const extensionless = !path.extname(relPath || '');
+  const knownText = TEXT_UTF16_EXT_RE.test(relPath || '') || extensionless;
+  const decodeLe = looksUtf16Le || (knownText && !hasUtf16BeBom);
+  const decodeBe = looksUtf16Be || (knownText && !hasUtf16LeBom);
+
+  function swap16(body) {
+    const n = body.length - (body.length % 2);
+    const out = Buffer.allocUnsafe(n);
+    for (let i = 0; i < n; i += 2) {
+      out[i] = body[i + 1];
+      out[i + 1] = body[i];
+    }
+    return out;
+  }
+
+  let utf16le = '';
+  if (decodeLe && buf.length >= 2) {
+    const body = hasUtf16LeBom ? buf.subarray(2) : buf;
+    if (body.length >= 2) {
+      const evenStr = body.toString('utf16le');
+      const oddStr = body.length >= 3 ? body.subarray(1).toString('utf16le') : '';
+      utf16le = looksUtf16Le ? evenStr : evenStr + '\n' + oddStr;
+    }
+  }
+  let utf16be = '';
+  if (decodeBe && buf.length >= 2) {
+    const body = hasUtf16BeBom ? buf.subarray(2) : buf;
+    if (body.length >= 2) {
+      const evenStr = swap16(body).toString('utf16le');
+      const oddBody = body.length >= 3 ? body.subarray(1) : Buffer.alloc(0);
+      const oddStr = oddBody.length >= 2 ? swap16(oddBody).toString('utf16le') : '';
+      utf16be = looksUtf16Be ? evenStr : evenStr + '\n' + oddStr;
+    }
+  }
   const utf8 = buf.toString('utf8');
   const latin1Lower = buf.toString('latin1').toLowerCase();
-  const shouldDecodeUtf16 = looksUtf16Le || TEXT_UTF16_EXT_RE.test(relPath);
-  let utf16le = '';
-  if (shouldDecodeUtf16 && body.length >= 2) {
-    const evenStr = body.toString('utf16le');
-    const oddStr = body.length >= 3 ? body.subarray(1).toString('utf16le') : '';
-    utf16le = looksUtf16Le ? evenStr : evenStr + '\n' + oddStr;
-  }
-  const primaryText = looksUtf16Le ? utf16le : utf8;
+  const primaryText = looksUtf16Be ? utf16be : looksUtf16Le ? utf16le : utf8;
   return {
     utf8,
     primaryText,
     latin1Lower,
     utf16le,
     utf16leLower: utf16le.toLowerCase(),
+    utf16be,
+    utf16beLower: utf16be.toLowerCase(),
     looksUtf16Le,
+    looksUtf16Be,
   };
 }
 

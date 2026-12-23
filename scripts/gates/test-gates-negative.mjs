@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runMeshCentralGate } from './gate-meshcentral.mjs';
+import { runMeshCentralGate, PINNED_LEDGER_PATHS, IPA_LEGACY_CHECKER } from './gate-meshcentral.mjs';
 import { runPlaceholdersGate } from './gate-placeholders-links.mjs';
 import { runSecretsGate } from './gate-secrets-email.mjs';
 
@@ -161,6 +161,159 @@ try {
       'neg-6b: gate-secrets-email fails on binary-only (0 scannable) directory',
       !resBin.ok && resBin.scope.scannedFiles === 0 && resBin.errors.some((e) => e.includes('zero_scannable_files')),
       resBin.errors.join('; ')
+    );
+  }
+
+  // 7) Equal-count ledger path swap is an identity change
+  {
+    const r = makeMiniRepo('ledger-identity');
+    const entries = [];
+    for (let i = 0; i < 8; i++) {
+      const rel = `src/swap${i}.js`;
+      const buf = Buffer.from('meshcentral\n', 'utf8');
+      fs.writeFileSync(path.join(r, rel), buf);
+      entries.push({ path: rel, sha256: sha256(buf), markers: ['meshcentral'], reason: 'swap' });
+    }
+    const lp = path.join(r, 'known-residue-ledger.json');
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries } } }));
+    const res = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }],
+      distributionProof: { ok: true, members: new Set() },
+    });
+    check(
+      'neg-7: deleting one ledger path and adding another (still 8) is ledger_identity_changed',
+      !res.ok && res.ledgerErrors.some((e) => e.reason.includes('ledger_identity_changed')) && entries.length === PINNED_LEDGER_PATHS.length,
+      res.ledgerErrors.map((e) => e.reason).join('; ')
+    );
+  }
+
+  // 8) test/docs files ship only when membership says so
+  {
+    const r = makeMiniRepo('dist-member');
+    fs.mkdirSync(path.join(r, 'src/test'), { recursive: true });
+    fs.mkdirSync(path.join(r, 'src/docs'), { recursive: true });
+    fs.writeFileSync(path.join(r, 'src/test/hidden.js'), 'meshcentral\n');
+    fs.writeFileSync(path.join(r, 'src/docs/note.md'), 'meshcentral\n');
+    fs.writeFileSync(path.join(r, 'src/clean.js'), 'console.log(1);\n');
+    const lp = path.join(r, 'ledger.json');
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries: [] } } }));
+    const shipped = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }],
+      distributionProof: { ok: true, members: new Set(['src/test/hidden.js']) },
+    });
+    check(
+      'neg-8a: a test file that is a distribution member is scanned',
+      !shipped.ok && shipped.unexpectedHits.some((h) => h.rel === 'src/test/hidden.js'),
+      JSON.stringify(shipped.unexpectedHits)
+    );
+    check(
+      'neg-8b: a docs markdown file that is not a member stays skipped',
+      !shipped.unexpectedHits.some((h) => h.rel === 'src/docs/note.md'),
+      JSON.stringify(shipped.unexpectedHits)
+    );
+    const unshipped = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }],
+      distributionProof: { ok: true, members: new Set() },
+    });
+    check(
+      'pos-gates: non-member test and docs files are not scanned',
+      unshipped.ok && unshipped.unexpectedHits.length === 0,
+      JSON.stringify(unshipped.unexpectedHits)
+    );
+  }
+
+  // 9) IPA checker exemption requires the registered reason and dies if the file ships
+  {
+    const r = makeMiniRepo('ipa-exempt');
+    const rel = IPA_LEGACY_CHECKER.path;
+    fs.mkdirSync(path.join(r, path.dirname(rel)), { recursive: true });
+    fs.writeFileSync(path.join(r, rel), 'markers = ("meshcentral", "control.ashx")\nraise ValueError("legacy")\n');
+    fs.writeFileSync(path.join(r, 'src/clean.js'), 'console.log(1);\n');
+    const lp = path.join(r, 'ledger.json');
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries: [] } } }));
+    const exempt = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }, { group: 'apple', dir: 'AppleApp' }],
+      distributionProof: { ok: true, members: new Set() },
+    });
+    check(
+      'pos-ipa: check_ipa_legacy_account.py exemption is registered when it does not ship',
+      exempt.ok && exempt.exemptions.some((e) => e.rel === rel && e.reason.includes('不是 IPA 成员')),
+      JSON.stringify(exempt.exemptions)
+    );
+    const shipped = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }, { group: 'apple', dir: 'AppleApp' }],
+      distributionProof: { ok: true, members: new Set([rel]) },
+    });
+    check(
+      'neg-9: IPA checker exemption does not apply once the file is a distribution member',
+      !shipped.ok && shipped.unexpectedHits.some((h) => h.rel === rel),
+      JSON.stringify(shipped.unexpectedHits)
+    );
+  }
+
+  // 10) UTF-16BE and extensionless files cannot hide a marker
+  {
+    const r = makeMiniRepo('utf16be');
+    const lp = path.join(r, 'ledger.json');
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries: [] } } }));
+    function toBe(s) {
+      const le = Buffer.from(s, 'utf16le');
+      const be = Buffer.alloc(le.length);
+      for (let i = 0; i < le.length; i += 2) {
+        be[i] = le[i + 1];
+        be[i + 1] = le[i];
+      }
+      return be;
+    }
+    fs.writeFileSync(path.join(r, 'src/be.ps1'), Buffer.concat([Buffer.from([0xfe, 0xff]), toBe('meshcentral\n')]));
+    fs.writeFileSync(path.join(r, 'src/noext'), toBe('mesh agent\nxxxx'));
+    const res = runMeshCentralGate({
+      repoRoot: r,
+      ledgerPath: lp,
+      targets: [{ group: 'src', dir: 'src' }],
+      distributionProof: { ok: true, members: new Set() },
+    });
+    check(
+      'neg-10a: UTF-16BE BOM payload rejected',
+      !res.ok && res.unexpectedHits.some((h) => h.rel === 'src/be.ps1' && h.markers.includes('meshcentral')),
+      JSON.stringify(res.unexpectedHits)
+    );
+    check(
+      'neg-10b: extensionless UTF-16BE payload rejected',
+      !res.ok && res.unexpectedHits.some((h) => h.rel === 'src/noext' && h.markers.includes('mesh agent')),
+      JSON.stringify(res.unexpectedHits)
+    );
+  }
+
+  // 11) plist fake link, and pbxproj is no longer a secrets binary exclusion
+  {
+    const r = makeMiniRepo('plist-pbx');
+    fs.writeFileSync(path.join(r, 'src/Info.plist'), '<string>https://example.com/app</string>\n');
+    const ph = runPlaceholdersGate({ repoRoot: r, targets: ['src'] });
+    check(
+      'neg-11: plist fake URL rejected',
+      !ph.ok && ph.hits.some((h) => h.rule === 'fake-url-example-or-placeholder'),
+      ph.hits.map((h) => h.rule).join(',')
+    );
+    const mail = ['dev', 'real-company.com'].join('@');
+    const mail2 = ['ops', 'real-company.com'].join('@');
+    fs.writeFileSync(path.join(r, 'src/project.pbxproj'), 'owner = "' + mail + '";\n');
+    fs.writeFileSync(path.join(r, 'src/Main.storyboard'), '<string>' + mail2 + '</string>\n');
+    const sec = runSecretsGate({ repoRoot: r, targets: ['src'] });
+    check(
+      'neg-12: pbxproj and storyboard emails are scanned, not skipped as binary',
+      !sec.ok && sec.violations.some((v) => v.rel.endsWith('.pbxproj')) && sec.violations.some((v) => v.rel.endsWith('.storyboard')),
+      sec.violations.map((v) => v.rel).join(',')
     );
   }
 

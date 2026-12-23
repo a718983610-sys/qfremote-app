@@ -1,12 +1,20 @@
 {
-  "schemaVersion": 1,
-  "note": "Pinned production SHA-256 prefixes (first 16 hex chars) verified in Batch 4 provenance and allowed production request domains.",
+  "schemaVersion": 2,
+  "note": "Pinned production SHA-256 of each QFR_NATIVE_* value (digest only; the value itself is not stored). Prefixes must equal the first 16 hex of the full digest.",
   "expectedServerHost": "app.qfremote.top",
   "expectedServerOrigin": "https://app.qfremote.top",
   "allowedRequestDomains": [
     "app.qfremote.top",
     "qfremote.top"
   ],
+  "expectedSha256": {
+    "QFR_NATIVE_GATEWAY": "06c5d7655ad0710963d01cdb2009cebb49b0e054186ee77f602ad13514d806a6",
+    "QFR_NATIVE_AUTHORITY": "83fe8267e78b660f12f9b53da57586340e8ec3dce8dc8b6de8b3d812fd83cd38",
+    "QFR_NATIVE_DEPLOYMENT": "fe8bc66632f6dea3c1ed9db79e532da5064350aa37ddf0dca2a702494b672a5c",
+    "QFR_NATIVE_WEB_ASSET_SHA256": "707f46d0347fa72da51d4ba15a0e4cedebd830e4aab955fbd58a9bfc4b8b36c3",
+    "QFR_NATIVE_MARKER_SHA256": "f4a75e6ebb4859ce10a2809cbc73a8c5057378d98ba8b2b0e1edcd8f19595fb1",
+    "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI": "2840cd72c1f29bfa63b0eb55da512c847c78df083a5226f33d93c4c25234df8d"
+  },
   "expectedSha256Prefixes": {
     "QFR_NATIVE_GATEWAY": "06c5d7655ad07109",
     "QFR_NATIVE_AUTHORITY": "83fe8267e78b660f",
