@@ -70,7 +70,7 @@ view 令牌不动。三条 id 里只要有一把 view，脚本回 `view-untouche
 
 其余 assistant 保持未绑定。重启之后它们开会话是 403 `token-unbound`。这是这一批的预期，不是故障。
 
-`migrateIssuedToken` 仍是夹具和 MG-09 的单把绑定，不写到期。生产这 171 条不要走它。生产只用仓库里的 `server/assistbridge/src/migrate-three.js`，对着现网令牌文件跑。这个脚本不是桥进程的 15 个文件之一，不要把它拷进 `$BRIDGE_SRC`。
+`migrateIssuedToken` 仍是夹具和 MG-09 的单把绑定，不写到期。生产这 171 条不要走它。生产只用仓库里的 `server/assistbridge/src/migrate-three.js`，对着现网令牌文件跑。这个脚本不是桥进程的 19 个文件之一，不要把它拷进 `$BRIDGE_SRC`。
 
 命令不接收秘密。不要把令牌明文放进参数、环境变量、日志或本仓库。`--list` 只打印 `id`、`role`、`bound`、`expiresAt`、`boundNodeId`。没有明文，没有 `plaintextHash`。不要把 `--list` 的输出提交进 git。不要 `cat` 令牌文件。
 
@@ -174,9 +174,9 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 - `/opt/qfremote-license/state.json`
 - 下面每一张表里即将覆盖的线上文件。线上还没有的新文件不用备份。
 
-### 2. 桥：全套 15 个 js
+### 2. 桥：全套 19 个 js
 
-从本仓库这一次的检出拷贝。拷完之后这 15 个文件名必须都在 `$BRIDGE_SRC` 里。漏一个就不算完成。`ack-budget.js` 不在这 15 个里，不要为了清单去删它，也不要把它算进这 15 个。`migrate-three.js` 也不在这 15 个里。
+从本仓库这一次的检出拷贝。拷完之后这 19 个文件名必须都在 `$BRIDGE_SRC` 里。漏一个就不算完成。`ack-budget.js` 不在这 19 个里，不要为了清单去删它，也不要把它算进这 19 个。`migrate-three.js` 也不在这 19 个里。快速通道的权益、回执和真机分账在 [docs/qf30-bot/14-fast-lane.md](14-fast-lane.md)。本表只负责把文件放到会加载它们的目录。
 
 | 源 | 目标 | 动作 |
 | --- | --- | --- |
@@ -195,10 +195,14 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/assistbridge/src/stream-bridge.js | `$BRIDGE_SRC/stream-bridge.js` | 覆盖。线上没有这个文件名才改为新增 |
 | server/assistbridge/src/direct-lane.js | `$BRIDGE_SRC/direct-lane.js` | 新增 |
 | server/assistbridge/src/ws-client.js | `$BRIDGE_SRC/ws-client.js` | 覆盖。线上没有这个文件名才改为新增 |
+| server/assistbridge/src/ai-fast-routes.js | `$BRIDGE_SRC/ai-fast-routes.js` | 新增 |
+| server/assistbridge/src/fast-lane-gate.js | `$BRIDGE_SRC/fast-lane-gate.js` | 新增 |
+| server/assistbridge/src/fast-session.js | `$BRIDGE_SRC/fast-session.js` | 新增 |
+| server/assistbridge/src/frame-plane.js | `$BRIDGE_SRC/frame-plane.js` | 新增 |
 
 新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。
 
-然后对这 15 个都跑 `node --check`。有一个失败就停，按回滚把这 15 个盖回去，不要重启。
+然后对这 19 个都跑 `node --check`。有一个失败就停，按回滚把这 19 个盖回去，不要重启。
 
 ### 3. 扩展服务
 
@@ -241,6 +245,10 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/product-session/signed-authority-ports.cjs | `/opt/qfremote-ext/product-session/signed-authority-ports.cjs` | 覆盖。目录或文件不存在则新增 |
 | server/product-session/license-snapshot.cjs | `/opt/qfremote-ext/product-session/license-snapshot.cjs` | 覆盖。目录或文件不存在则新增 |
 | server/product-session/session-admission.cjs | `/opt/qfremote-ext/product-session/session-admission.cjs` | 覆盖。目录或文件不存在则新增 |
+| server/product-session/ai-guide.cjs | `/opt/qfremote-ext/product-session/ai-guide.cjs` | 新增 |
+| server/product-session/fast-lane-gate.js | `/opt/qfremote-ext/product-session/fast-lane-gate.js` | 新增 |
+
+`ai-guide.cjs` 在同目录 `require('./fast-lane-gate.js')`。`loadProductSession` 的文件名只允许 `.cjs`，不要改 `server.js` 去用它加载这个 `.js`。两份 `fast-lane-gate.js`（桥目录和产品会话目录）必须是同一份字节。漏了 `.js`，扩展服务发指南或权益票时会崩。
 
 `gateway.cjs` 直接要 `view-continuity.cjs`、`web-keepalive-policy.cjs`、`authority-boundary.cjs`。保活策略再要 `host-control-consent.cjs`，同意再要 `local-authority-wire.cjs`，线格式再要 `signed-authority-ports.cjs`，端口再要 `license-snapshot.cjs`。`authority-boundary.cjs` 也要 `license-snapshot.cjs`。`api-key-desk.cjs` 没有本地 require，但和这一套一起放。`session-admission.cjs` 不是网关启动时加载的，这一轮改过，仍然放进同一目录。
 
@@ -296,6 +304,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 3. 不要重启 `qfremote-register.service`，不要重启登录垫片，不要重启好友服务。
 4. 不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
 5. 没有改现网那一句永久文案，就不要 `nginx -s reload`。
+6. 不要把 `QFR_ENTITLEMENT_SECRET` 写进仓库、单元文件的公开片段或命令行历史。父线自己持有，长度至少 16。没设或太短时，快速通道是 `ENTITLEMENT_UNAVAILABLE`，普通快照仍可用。细节在 `docs/qf30-bot/14-fast-lane.md`。
 
 ### 7. 部署后验
 
@@ -317,7 +326,7 @@ node -e 'const {resolveProductSessionFile,usesExtProductSession}=require("/opt/q
 
 ### 8. 回滚
 
-1. 用 `.bak-旧SHA` 把桥的 15 个文件、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。官网若只改了一句，把那一句改回备份里的原句。没改过官网就不要动页面。
+1. 用 `.bak-旧SHA` 把桥的 19 个文件、扩展服务改过的文件、产品会话目录、令牌文件盖回去。没有备份的新文件（只在这一轮出现的）删掉，不要留着被旧进程意外加载。官网若只改了一句，把那一句改回备份里的原句。没改过官网就不要动页面。
 2. 只重启这一轮真正重启过的单元和桥进程。没重启过的不要碰。不要重启注册，不要重启登录垫片，不要重启好友服务。
 3. 不要删除 `account-selfservice.json`，不要改已经写出的 `executeAfter`。回滚后确认仍不设 `QFEXT_ACCOUNT_DELETE_EXECUTE=1`。
 4. 令牌文件用备份覆盖。不要在回滚时打印令牌明文，不要 `cat` 令牌文件。盖完后只打条数，应回到 171。

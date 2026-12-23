@@ -58,7 +58,8 @@ const { AuditLog, textDetail, keyDetail, mouseDetail, snapshotDetail } = require
 const { Outbox } = require('./notify');
 const { SessionReplay } = require('./replay');
 const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require('./kvm');
-const { zoneOf, snapshotResponse } = require('./frame-assembler');
+const { zoneOf, snapshotResponse, ordinarySnapshotDecision, mapPointer } = require('./frame-assembler');
+const { handleAiSession } = require('./ai-fast-routes');
 const mcSession = require('./mc-session');
 const { ClipboardChannel, buildDragPlan, negotiateAudio, publicClipboardView } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
 const { decideOpenGrant } = require('./bridge-grant');
@@ -768,6 +769,8 @@ class Bridge {
             }
             const am = p.match(/^\/session\/([^/]+)\/audio\/negotiate$/);
             if (am && req.method === 'POST') return this._routeAudioNegotiate(req, res, decodeURIComponent(am[1]));
+            const fm = p.match(/^\/session\/([^/]+)\/(?:fast|frame|ai)(?:\/.*)?$/);
+            if (fm) return handleAiSession(this, req, res, decodeURIComponent(fm[1]), u);
             const om = p.match(/^\/observe\/([^/]+)\/stream$/);
             if (om && req.method === 'GET') return this._routeObserveStream(req, res, decodeURIComponent(om[1]));
             return this._err(res, 404, 'not-found');
@@ -1451,6 +1454,12 @@ class Bridge {
         const forceRefresh = u.searchParams.get('refresh') === '1';
         const wantHash = u.searchParams.get('hash') || null;
         const run = this.snapshotChain.then(async () => {
+            if (this.session !== sess || sess.state !== 'live') return { replaced: true };
+            const kvm = sess.kvm;
+            if (!kvm) throw new Error('no-kvm');
+            let snap = kvm.snapshot();
+            const early = ordinarySnapshotDecision(snap, kvm);
+            if (early.action === 'refuse') return { stripRefused: early };
             const now = Date.now();
             const minGap = Math.floor(1000 / (this.cfg.snapshotRatePerSec || 2));
             const wait = this.lastSnapshotAt + minGap - now;
@@ -1458,9 +1467,9 @@ class Bridge {
             this.lastSnapshotAt = Date.now();
             // P3：代次守卫——等待期间会话被替代／关闭时丢弃本次截图。
             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-            const kvm = sess.kvm;
-            if (!kvm) throw new Error('no-kvm');
-            let snap = kvm.snapshot();
+            snap = kvm.snapshot();
+            const again = ordinarySnapshotDecision(snap, kvm);
+            if (again.action === 'refuse') return { stripRefused: again };
             let refreshed = false;
             let refreshBackoffMs = null;
             if (forceRefresh || !snap.jpeg || !snap.frameComplete) {
@@ -1477,6 +1486,8 @@ class Bridge {
                 else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
                 else return { refreshFailed: true, cause: rr.cause };
             }
+            const post = ordinarySnapshotDecision(snap, kvm);
+            if (post.action === 'refuse') return { stripRefused: post };
             // GAP-A (UG-T02, contract §1.4): a snapshot whose generation
             // is missing or does not match this session is discarded —
             // never served as the current frame (UG-T25's snapshot leg).
@@ -1506,7 +1517,15 @@ class Bridge {
         let resp;
         try { resp = await run; } catch (e) { return this._err(res, 502, 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
         // P3：等待期间会话被替代／关闭（见上代次守卫）。
-        if (resp.replaced === true) return this._err(res, 409, 'session-replaced', { sessionId: id });
+        if (resp.stripRefused) {
+            const early = resp.stripRefused;
+            return this._err(res, 409, early.code, {
+                encodedWidth: early.encodedWidth,
+                encodedHeight: early.encodedHeight,
+                impersonatesFull: false,
+                waited: false,
+            });
+        }
         // GAP-A (UG-T02): snapshot generation mismatch — the frame does
         // not belong to this session; refuse it instead of serving it.
         if (resp.generationMismatch === true) return this._err(res, 409, 'generation-mismatch', { sessionId: id });
@@ -1545,9 +1564,21 @@ class Bridge {
         if (this._isDisabled()) return this._err(res, 503, 'bridge-disabled');
         let body;
         try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
-        const x = Number(body.x), y = Number(body.y);
+        const xIn = Number(body.x), yIn = Number(body.y);
         const action = String(body.action || 'click');
         const button = String(body.button || 'left');
+        let x = xIn, y = yIn;
+        if (body && (body.space || body.display)) {
+            const mapped = mapPointer({
+                x: xIn, y: yIn, space: body.space, clientW: Number(body.clientW), clientH: Number(body.clientH),
+                screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH, display: body.display,
+            });
+            if (!mapped.ok) {
+                this.audit.append('mouse-refused', { sessionId: id, reason: mapped.code, action });
+                return this._err(res, 400, 'bad-mouse-params');
+            }
+            x = mapped.x; y = mapped.y;
+        }
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || !['click', 'move', 'down', 'up'].includes(action)) {
             // MISC-3-R1：参数拒绝记 mouse-refused（拒绝态），不产生任何鼠标事件。
             this.audit.append('mouse-refused', { sessionId: id, reason: 'bad-mouse-params', action });
@@ -2222,6 +2253,9 @@ class Bridge {
     //     本层不在同一逻辑动作内插入等待、也不跨 batch 拆开——plan
     //     的一个 unicode 步即一个逻辑动作，绝不拆分。
     _enqueueInput(sess, plan, kvm) {
+        if (sess && sess.fastSession && typeof sess.fastSession.userTakeover === 'function') {
+            sess.fastSession.userTakeover();
+        }
         const st = sess.inputQueueState;
         const ctl = { started: false, cancelled: false, planLength: plan.length, droppedCounted: false };
         sess.inputQueueJobs.push(ctl);
@@ -2934,6 +2968,12 @@ class Bridge {
         // 旧队列残留：同一时刻只允许一个会话存在（_routeOpen 遇已
         // 有会话即 409），新会话建全新 inputQueue/inputQueueState。
         sess.inputCancelled = true;
+        if (sess.fastSession && typeof sess.fastSession.disconnect === 'function') {
+            try { sess.fastSession.disconnect(); } catch (e) { /* key release must not block close */ }
+        }
+        if (sess.snapshotControl && typeof sess.snapshotControl.disconnect === 'function') {
+            try { sess.snapshotControl.disconnect(); } catch (e) { /* snapshot tier holds no fast subscription */ }
+        }
         // MG-09 接线（裁决 §5.4）：关闭／撤销／替换正在 opening 的会话
         // 时，中止其在途 kvm.connect——AbortController 一 abort，kvm 层
         // 即 destroy 在途 HTTP/WS 请求并回收已建通道（不是只让上层提前

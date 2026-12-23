@@ -133,7 +133,7 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       const row = rows.get(account + '\n' + id);
       if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
       const manual = manualFor(row);
-      return { ok: true, manual, containsSecret: manual.includes(row.hash) };
+      return { ok: true, manual, deviceId: row.deviceId, containsSecret: manual.includes(row.hash) };
     },
     revoke(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
@@ -142,6 +142,15 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       row.revoked = true;
       persist();
       return { ok: true, revoked: true };
+    },
+    verify(user, id, secret) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const row = rows.get(account + '\n' + id);
+      if (!row || row.revoked || typeof secret !== 'string' || !secret) return { ok: false, code: 'NOT_FOUND' };
+      const got = Buffer.from(hashSecret(secret));
+      const want = Buffer.from(row.hash);
+      if (got.length !== want.length || !require('node:crypto').timingSafeEqual(got, want)) return { ok: false, code: 'NOT_FOUND' };
+      return { ok: true, account: row.account, deviceId: row.deviceId, id: row.id };
     },
   };
 }

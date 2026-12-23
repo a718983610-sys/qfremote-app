@@ -46,6 +46,84 @@ function zoneOf(x, y, screenW, screenH) {
 
 function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 
+function jpegSize(buf) {
+    if (!Buffer.isBuffer(buf) || buf.length < 8 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+    let p = 2;
+    while (p + 4 < buf.length && p < 65536) {
+        if (buf[p] !== 0xff) { p += 1; continue; }
+        const marker = buf[p + 1];
+        if (marker === 0xd9 || marker === 0xda) return null;
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { p += 2; continue; }
+        const len = buf.readUInt16BE(p + 2);
+        if (len < 2 || p + 2 + len > buf.length) return null;
+        if (marker === 0xc0 || marker === 0xc2) {
+            if (len < 8) return null;
+            const height = buf.readUInt16BE(p + 5);
+            const width = buf.readUInt16BE(p + 7);
+            if (!width || !height) return null;
+            return { width, height };
+        }
+        p += 2 + len;
+    }
+    return null;
+}
+
+// A (0,0) tile is not a full screen unless its encoded size covers the
+// display. 1920x32 and 1024x64 are strips. No SOF means the legacy path
+// (tests and agents that do not send a readable header).
+function tileRole(jpeg, screenW, screenH) {
+    const size = jpegSize(jpeg);
+    if (!size || !screenW || !screenH) return { role: 'legacy', size };
+    if (size.width >= screenW * 0.9 && size.height >= screenH * 0.9) return { role: 'keyframe', size };
+    const strip = size.height <= 64 || size.height < screenH * 0.25 || size.width < screenW * 0.25;
+    return { role: 'region', size, strip };
+}
+
+// Ordinary snapshot: a strip is refused immediately. Do not enter the
+// refresh wait, and do not hand the strip bytes out as the picture.
+// A previous keyframe still uses the existing snapshot path.
+function ordinarySnapshotDecision(snap, kvm) {
+    const region = kvm && kvm.lastRegion;
+    if (region && !(snap && snap.jpeg)) {
+        return {
+            action: 'refuse',
+            code: region.strip ? 'strip-not-full' : 'region-not-full',
+            waited: false,
+            impersonatesFull: false,
+            encodedWidth: region.w,
+            encodedHeight: region.h,
+        };
+    }
+    return { action: 'legacy', waited: false, impersonatesFull: false };
+}
+
+function mapPointer({ x, y, space, clientW, clientH, screenW, screenH, display } = {}) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, code: 'bad-pointer' };
+    const view = display && Number.isFinite(display.w) && Number.isFinite(display.h)
+        ? display
+        : { x: 0, y: 0, w: screenW, h: screenH };
+    if (!Number.isFinite(view.w) || !Number.isFinite(view.h) || view.w <= 0 || view.h <= 0) {
+        return { ok: false, code: 'bad-screen' };
+    }
+    let px = x;
+    let py = y;
+    if (space === 'client') {
+        if (!Number.isFinite(clientW) || !Number.isFinite(clientH) || clientW <= 0 || clientH <= 0) {
+            return { ok: false, code: 'bad-pointer' };
+        }
+        px = (x / clientW) * view.w;
+        py = (y / clientH) * view.h;
+    } else if (space && space !== 'screen') {
+        return { ok: false, code: 'bad-pointer' };
+    }
+    const ox = Number.isFinite(view.x) ? view.x : 0;
+    const oy = Number.isFinite(view.y) ? view.y : 0;
+    const sx = Math.round(ox + px);
+    const sy = Math.round(oy + py);
+    if (sx < ox || sy < oy || sx >= ox + view.w || sy >= oy + view.h) return { ok: false, code: 'pointer-outside' };
+    return { ok: true, x: sx, y: sy, display: { x: ox, y: oy, w: view.w, h: view.h } };
+}
+
 // Read only the existing frame header, not pixels or EXIF. Restrict the
 // observation to 8-bit baseline, one scan, all components. No decode, no
 // JPEG quality estimate, no inferred bitrate/FPS, no control-plane ACK.
@@ -165,4 +243,4 @@ function replayTiles(tileFiles) {
     return full;
 }
 
-module.exports = { zoneOf, sha256, snapshotResponse, replayTiles };
+module.exports = { zoneOf, sha256, snapshotResponse, replayTiles, jpegSize, tileRole, ordinarySnapshotDecision, mapPointer };

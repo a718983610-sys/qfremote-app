@@ -1,0 +1,79 @@
+'use strict';
+
+function loadGate() {
+    try { return require('./fast-lane-gate.js'); }
+    catch (e) { return require('../assistbridge/src/fast-lane-gate.js'); }
+}
+
+const { decideFastLane, claimFromProState, mintTicket } = loadGate();
+
+function buildAiGuide({ account, deviceId, pro, now = Date.now(), base = '' } = {}) {
+    const claim = claimFromProState(pro, now, { account, deviceId });
+    const decision = decideFastLane(claim, now);
+    const lines = [
+        'QFRemote 外部 AI 控制指南',
+        '账号：' + (account || ''),
+        '设备：' + (deviceId || ''),
+        '秘密不在这份指南里。不要把秘密写进日志或说明书。',
+        '基址：' + base,
+        '画面接口和快照不是一回事。连续截屏不是视频流。',
+        '窄条不能当成全屏。旧帧不能当成新帧。没有宿主回执就不能当成功。',
+        '断线松开全部按键。过期动作不重放。用户正在操作时自动指令暂停。',
+    ];
+    if (!decision.allow) {
+        lines.push(
+            '当前权益：普通快照控制。功能和以前的快照控制一样。',
+            '快速通道是 Pro 权益：持续画面订阅、键鼠独立并行、快速 batch、会话复用恢复。',
+            '这份指南不写绕过办法。改请求头、改本地标记、拿旧令牌，都不能打开快速通道。',
+            '取最新完整帧：GET /session/:id/frame/latest 。这是完整帧，不是实时视频。',
+            '单次操作：POST /session/:id/ai/op ，带操作编号。宿主回执之后才返回成功，并带上当时的实际画面。',
+        );
+        return { tier: 'snapshot', fast: false, guide: lines.join('\n') };
+    }
+    lines.push(
+        '当前权益：Pro。模式：' + decision.mode + '。',
+        '权益由服务端核验。到期或撤销后，快速通道马上停下，按键松开，回到普通快照。重新开通后可以再建立。',
+        '权益票由扩展服务签发。桥只核验签名。票里没有 API 秘密。',
+        'POST /session/:id/fast/open 打开快速通道。',
+        'GET /session/:id/frame/latest 最新完整帧。GET /session/:id/frame/region 指定区域。GET /session/:id/frame/seq/:n 按帧序号。',
+        'POST /session/:id/frame/keyframe 请求关键帧。',
+        'POST /session/:id/fast/input 和 POST /session/:id/fast/batch 走独立输入通道。batch 按顺序执行，可设前置画面、超时、取消，遇错停止。',
+        'POST /session/:id/fast/close 断开并松开按键。断线后不重放过期动作。',
+        '重连前核对设备归属和会话仍然有效，不重新握手，不重放旧动作。',
+        '如果运行环境只能接收快照，打开时声明 transport=snapshot。响应 video 为 false，码是 SNAPSHOT_NOT_VIDEO。这是兼容模式，不是原生实时视频。',
+        '错误码：FAST_LANE_PRO_REQUIRED、FAST_LANE_REVOKED、ENTITLEMENT_EXPIRED、STRIP_NOT_FULL、STALE_SEQ、RECEIPT_NOT_HOST、USER_TAKEOVER、USER_DISCONNECT、EXPIRED_ACTION、WRONG_DEVICE。',
+    );
+    return { tier: decision.mode, fast: true, guide: lines.join('\n') };
+}
+
+function toolsFor(pro, now = Date.now()) {
+    const decision = decideFastLane(claimFromProState(pro, now), now);
+    const tools = [
+        { name: 'frame_latest', tier: 'snapshot', video: false },
+        { name: 'snapshot_op', tier: 'snapshot', needsHostReceipt: true, video: false },
+    ];
+    if (!decision.allow) return { fast: false, fallback: 'snapshot', tools };
+    return {
+        fast: true,
+        mode: decision.mode,
+        tools: tools.concat([
+            { name: 'fast_open', tier: 'pro' },
+            { name: 'fast_input', tier: 'pro', needsHostReceipt: true },
+            { name: 'fast_batch', tier: 'pro', needsHostReceipt: true },
+            { name: 'fast_close', tier: 'pro' },
+        ]),
+    };
+}
+
+function issueEntitlement({ pro, now = Date.now(), account, deviceId, secret } = {}) {
+    const claim = claimFromProState(pro, now, { account, deviceId });
+    const decision = decideFastLane(claim, now);
+    if (!decision.allow) return { ok: true, fast: false, fallback: 'snapshot', code: decision.code, ticket: null };
+    try {
+        return { ok: true, fast: true, mode: decision.mode, code: 'pro', ticket: mintTicket(claim, secret), fallback: null };
+    } catch (e) {
+        return { ok: false, fast: false, fallback: 'snapshot', code: e.code || 'ENTITLEMENT_UNAVAILABLE', ticket: null };
+    }
+}
+
+module.exports = { buildAiGuide, toolsFor, issueEntitlement };

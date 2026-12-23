@@ -25,16 +25,20 @@ function localClosure(file, seen = new Set()) {
     return out;
 }
 
-test('bridge.js closure is the fifteen files and the deploy doc names each one', () => {
+test('bridge.js closure is the nineteen files and the deploy doc names each one', () => {
     const names = localClosure(path.join(srcDir, 'bridge.js')).sort();
     const expected = [
+        'ai-fast-routes.js',
         'audit.js',
         'bridge-grant.js',
         'bridge.js',
         'config.js',
         'connect-session.js',
         'direct-lane.js',
+        'fast-lane-gate.js',
+        'fast-session.js',
         'frame-assembler.js',
+        'frame-plane.js',
         'kvm.js',
         'mc-session.js',
         'notify.js',

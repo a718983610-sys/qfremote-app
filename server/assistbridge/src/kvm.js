@@ -70,6 +70,7 @@ function waitOpeningSignal(value, signal) {
     });
 }
 const crypto = require('crypto');
+const { tileRole } = require('./frame-assembler');
 const { acceptChunk } = require('./stream-bridge');
 const { ConnectSession } = require('./connect-session');
 const mc = require('./mc-session');
@@ -717,7 +718,8 @@ class KvmSession {
         this.onFullFrame = onFullFrame;
         this.enc = makeEnc(unicodeLE);
         this.tiles = new Map(); // "x,y" -> {x, y, hash, seq, jpegLen}
-        this.fullFrame = null;  // {jpeg: Buffer, hash, w, h, t} — the (0,0) tile, i.e. the whole screen
+        this.fullFrame = null;  // {jpeg: Buffer, hash, w, h, t} — a real full-screen tile, not a strip
+        this.lastRegion = null; // last (0,0) tile that was not a full screen
         this.tileSeq = 0; this.tileMsgs = 0; this.tileBytes = 0;
         this.lastTileAt = 0; this.firstTileAt = 0; this.lastFullRefreshAt = 0;
         // P2 (BF-F02, ruling §4.2): the three times are tracked separately.
@@ -1183,6 +1185,20 @@ class KvmSession {
                 this.tiles.set(key, { x, y, hash: h, seq, jpegLen: jpeg.length });
             }
             if (x === 0 && y === 0) {
+                const role = tileRole(jpeg, this.screenW, this.screenH);
+                if (role.role === 'region') {
+                    this.lastRegion = {
+                        w: role.size.width, h: role.size.height, strip: role.strip === true,
+                        at: tWall, seq, x, y,
+                    };
+                    this.tiles.set(key, { x, y, hash: h, seq, jpegLen: jpeg.length, w: role.size.width, h: role.size.height });
+                    this.tileSeq++; this.tileMsgs++; this.tileBytes += jpeg.length; this.lastTileAt = tWall; this._lastTileMono = tMono;
+                    if (!this.firstTileAt) this.firstTileAt = this.lastTileAt;
+                    if (this.onTile) this.onTile({ x, y, jpeg, hash: h, seq, t: this.lastTileAt, changed, region: true, encodedWidth: role.size.width, encodedHeight: role.size.height, strip: role.strip === true });
+                    if (changed) this._notifyChange(x, y, this.lastTileAt);
+                    return;
+                }
+                if (role.role === 'keyframe') this.lastRegion = null;
                 // P2 (BF-F02, ruling §4.2): the (0,0) tile is the agent's
                 // full-screen frame. Its ARRIVAL is recorded on EVERY
                 // receipt, whether or not the pixels changed — the old code

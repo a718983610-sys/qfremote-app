@@ -3091,6 +3091,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           const body = await readJsonBody(req);
           const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
+          const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
+          const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
           return sendJson(res, 200, {
             ok: true,
             id: out.id,
@@ -3099,18 +3101,40 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             deviceId: out.deviceId,
             account: out.account,
             manual: out.manual,
+            guide: guide.guide,
+            fast: guide.fast === true,
           });
         }
         if (req.method === 'GET' && p === '/license/api/self-api-key/manual') {
           const out = apiKeyDesk.downloadManual(me, u.searchParams.get('id') || '');
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
-          return sendJson(res, 200, { ok: true, manual: out.manual, bodyIncluded: false });
+          const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
+          const rowGuide = buildAiGuide({ account: me, deviceId: out.deviceId || '', pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
+          return sendJson(res, 200, { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
           const body = await readJsonBody(req);
           const out = apiKeyDesk.revoke(me, body && body.id);
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
           return sendJson(res, 200, { ok: true, revoked: true });
+        }
+        if (req.method === 'POST' && p === '/license/api/self-api-key/entitlement') {
+          const body = await readJsonBody(req);
+          const verified = apiKeyDesk.verify(me, body && body.id, body && body.secret);
+          if (!verified.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+          const { issueEntitlement, buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
+          const now = Date.now();
+          const pro = lic.proState(me, now);
+          const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
+          const guide = buildAiGuide({ account: verified.account, deviceId: verified.deviceId, pro, now, base: '/license/api' });
+          return sendJson(res, issued.ok === false && issued.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 200, {
+            ok: issued.code !== 'ENTITLEMENT_UNAVAILABLE',
+            fast: issued.fast === true,
+            fallback: issued.fallback || null,
+            code: issued.code,
+            ticket: issued.ticket || null,
+            guide: guide.guide,
+          });
         }
         return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
       }
