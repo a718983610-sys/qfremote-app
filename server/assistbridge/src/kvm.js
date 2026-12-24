@@ -1102,35 +1102,19 @@ class KvmSession {
         };
     }
 
-    // Ask the host module to execute and answer. The send itself is not a
-    // receipt. Stock MeshAgent does not answer until qf-host-receipt.js is
-    // loaded on that computer and its injector returns executed:true.
-    requestHostOp(op) {
-        if (!op || !op.opId || !this.relay) return false;
-        const text = JSON.stringify({
-            type: 'qfHostOp',
-            opId: String(op.opId),
-            kind: op.kind || '',
-            x: Number.isFinite(Number(op.x)) ? Number(op.x) : 0,
-            y: Number.isFinite(Number(op.y)) ? Number(op.y) : 0,
-            code: op.code == null ? null : op.code,
-        });
+    // Never retry through a second channel after a possibly effective send.
+    async requestHostOp(op) {
+        if (!op?.opId || !this.relay) return false;
+        const text = JSON.stringify({ ...op, type: 'qfHostOp' });
+        if (typeof this.relay.sendText === 'function') return await this.relay.sendText(text) !== false;
+        if (typeof this.relay.sendBinary !== 'function') return false;
         const body = Buffer.from(text, 'utf8');
+        if (body.length > 65531) return false;
         const frame = Buffer.alloc(4 + body.length);
         frame.writeUInt16BE(17, 0);
         frame.writeUInt16BE(frame.length, 2);
         body.copy(frame, 4);
-        try {
-            if (typeof this.relay.sendText === 'function') {
-                const sent = this.relay.sendText(text);
-                if (sent && typeof sent.catch === 'function') sent.catch(() => {});
-            }
-            if (typeof this.relay.sendBinary === 'function') {
-                const sent = this.relay.sendBinary(frame);
-                if (sent && typeof sent.catch === 'function') sent.catch(() => {});
-            }
-        } catch (e) { return false; }
-        return true;
+        return await this.relay.sendBinary(frame) !== false;
     }
 
     _onRelay(data, isBinary) {

@@ -45,53 +45,17 @@ test('host sender does not treat transport accept as executed', () => {
     assert.equal(onHostFrame(JSON.stringify({ ok: true, host: true }), () => ({ executed: true }), mesh), null);
 });
 
-test('real injector cmd 17 is the only success, and the request echo is not', async () => {
-    const calls = [];
-    const mesh = { sendBinary(buf) { calls.push(buf); } };
-    const installed = tryInstall(mesh, () => ({ executed: true }));
-    const out = installed.deliver(op('did'));
-    assert.equal(out.receipt.status, 'executed');
-    assert.equal(out.receipt.host, true);
-    assert.equal(out.receipt.accepted, true);
-    assert.equal(calls.length, 1);
-
+test('legacy unsigned cmd17 and console messages cannot authenticate a host', async () => {
     const kvm = new KvmSession({ nodeid: NODE });
-    const seen = [];
-    kvm.onAgentText = (text) => seen.push(text);
-    kvm._feedBinary(out.cmd17);
-    assert.equal(seen.length, 1);
-    assert.equal(JSON.parse(seen[0]).status, 'executed');
-
-    const bridge = new Bridge({
-        tokensPath: '/tmp/qfr-host-receipt-unused-tokens.json',
-        auditDir: '/tmp/qfr-host-receipt-unused-audit',
-        outboxPath: '/tmp/qfr-host-receipt-unused-outbox.json',
-        acksPath: '/tmp/qfr-host-receipt-unused-acks.json',
-        sockPath: '/tmp/qfr-host-receipt-unused.sock',
-        tcpPort: 0,
-    });
+    const bridge = new Bridge({tcpPort:0});
     bridge._hostReceiptDeadlineMs = 40;
-    kvm.onAgentText = (text) => bridge.noteHostReceipt(text);
-    bridge._markHostOpSent('did');
-    const pending = bridge.hostReceiptFor({ opId: 'did', tier: 'fast' });
-    kvm._feedBinary(calls[0]);
-    assert.equal((await pending).status, 'executed');
-
-    const echo = bridge.hostReceiptFor({ opId: 'echo-1', tier: 'fast' });
-    bridge._markHostOpSent('echo-1');
-    kvm._onRelay(op('echo-1'), false);
-    kvm._onRelay(JSON.stringify({ ok: true }), false);
-    kvm._onRelay(JSON.stringify({ type: 'console', msg: JSON.stringify({ ok: true, host: true }) }), false);
-    const early = await Promise.race([
-        echo.then(() => 'settled'),
-        new Promise((resolve) => setTimeout(() => resolve('waiting'), 15)),
-    ]);
-    assert.equal(early, 'waiting');
-
-    const viaConsole = bridge.hostReceiptFor({ opId: 'con-1', tier: 'fast' });
-    bridge._markHostOpSent('con-1');
-    const consoleOut = handleHostOp({ type: 'qfHostOp', opId: 'con-1' }, () => ({ executed: true }));
-    kvm._onRelay(consoleOut.consoleText, false);
-    assert.equal((await viaConsole).status, 'executed');
-    assert.equal((await echo).status, 'timeout');
+    kvm.onAgentText = text => bridge.noteHostReceipt(text);
+    const pending = bridge.hostReceiptFor({opId:'did',tier:'fast'});
+    const {cmd17,consoleText,receipt} = handleHostOp(JSON.parse(op('did')), () => ({executed:true}));
+    assert.equal(receipt.status,'rejected');
+    kvm._feedBinary(cmd17);
+    kvm._onRelay(consoleText,false);
+    kvm._onRelay(op('did'),false);
+    assert.equal((await pending).status,'timeout');
+    assert.equal(bridge.noteHostReceipt({...receipt,status:'executed',accepted:true}).ok,false);
 });

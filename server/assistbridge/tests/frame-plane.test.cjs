@@ -526,30 +526,31 @@ test('production host receipt is not a transport accept', async () => {
     assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'forge-1', status: 'executed', host: true, accepted: true }).code, 'NOT_SENT');
     assert.equal((await forged).status, 'timeout');
     bridge._inputGateCheck = () => ({ ok: true });
-    kvm.input = { click: async () => ({ sendResult: 'SENT_ACCEPTED', status: 'SENT_ACCEPTED' }) };
+    const {createSender,createVerifier}=require('../host/qf-host-receipt.js');
+    const binding={account:'acct',deviceId:'devhash',session:'sess_ai',revision:'1'};
+    const cfg={binding,key:require('node:crypto').randomBytes(32),allowed:()=>true};
+    bridge.session.hostVerifier=createVerifier(cfg);
+    const host=createSender({...cfg,injectInput:()=>({executed:true,inserted:3,expected:3})});
+    let direct=0, request;
+    kvm.input = {click:async()=>{direct++;}};
+    kvm.requestHostOp=async packet=>{request=packet;return true;};
     const pending = bridge.hostReceiptFor({ opId: 'sent-1', tier: 'fast' });
     const sent = await bridge.fastSendInput({ opId: 'sent-1', kind: 'click', x: 2, y: 3, tier: 'fast' });
+    assert.equal(direct,0);
     assert.equal(sent.transport, 'SENT_UNCONFIRMED');
-    assert.equal(sent.status, 'SENT_UNCONFIRMED');
-    const still = await Promise.race([
-        pending.then(() => 'settled'),
-        new Promise((resolve) => setTimeout(() => resolve('waiting'), 15)),
-    ]);
-    assert.equal(still, 'waiting');
-    assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'sent-1', status: 'executed', host: true, accepted: true }).ok, true);
-    const executed = await pending;
-    assert.equal(executed.status, 'executed');
-    assert.equal(executed.host, true);
-    assert.equal(executed.accepted, true);
+    assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'sent-1', status: 'executed', host: true, accepted: true }).ok,false);
+    const proof=await host(request);
+    assert.equal(bridge.noteHostReceipt(proof).ok,true);
+    assert.equal((await pending).status,'executed');
+    assert.equal(bridge.noteHostReceipt(proof).ok,false);
     kvm.onAgentText = (text) => bridge.noteHostReceipt(text);
-    bridge._markHostOpSent('cmd-1');
     const fromHost = bridge.hostReceiptFor({ opId: 'cmd-1', tier: 'fast' });
-    kvm._feedBinary(cmd17(JSON.stringify({ qfHostReceipt: true, opId: 'cmd-1', status: 'executed', host: true, accepted: true })));
-    assert.equal((await fromHost).status, 'executed');
-    bridge._markHostOpSent('cmd-bad');
-    const bad = bridge.hostReceiptFor({ opId: 'cmd-bad', tier: 'fast' });
-    kvm._feedBinary(cmd17(JSON.stringify({ ok: true, host: true })));
-    assert.equal((await bad).status, 'timeout');
+    await bridge.fastSendInput({opId:'cmd-1',kind:'click',tier:'fast'});
+    kvm._feedBinary(cmd17(JSON.stringify(await host(request))));
+    assert.equal((await fromHost).status,'executed');
+    const bad = bridge.hostReceiptFor({opId:'cmd-bad',tier:'fast'});
+    kvm._feedBinary(cmd17(JSON.stringify({ok:true,host:true})));
+    assert.equal((await bad).status,'timeout');
     const script = ['executed', 'rejected', 'timeout', 'takeover', 'interrupted'];
     let cursor = 0;
     const session = createFastSession({
@@ -557,10 +558,11 @@ test('production host receipt is not a transport accept', async () => {
         deviceId: NODE, sessionId: 'receipt-batch', tier: 'fast',
         hostReceipt: (item) => bridge.hostReceiptFor({ ...item, tier: 'fast' }),
         sendInput: async (item) => {
-            bridge._markHostOpSent(item.opId);
+            await bridge.fastSendInput({...item,tier:'fast'});
             const status = script[cursor++];
             if (status === 'timeout') return;
-            bridge.noteHostReceipt({ qfHostReceipt: true, opId: item.opId, status, host: true, accepted: status === 'executed' });
+            if (status==='executed') bridge.noteHostReceipt(await host(request));
+            else bridge.settleHostReceipts(status);
         },
     });
     session.open();
