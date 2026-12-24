@@ -461,6 +461,10 @@ function createNativeAuthorityAssembly(config, deps) {
   function gatewayRest() {
     return {mode: config.mode || 'production',
       verifierConfig: authority.verifierConfig, replay, fetchSelected,
+      readNativePlan(accountId) {
+        const found = accountById(accountId);
+        return found ? deps.ledger.proState(found.username, Date.now()) : null;
+      },
       validateLiveBinding, softwareView: deps.softwareView};
   }
 

@@ -4815,6 +4815,10 @@ function profileSnapshotSweep() { try { if (profileCore) profileCore.cleanupSnap
 if (!process.env.QFEXT_NO_LISTEN) { const _profileSweepT = setInterval(profileSnapshotSweep, 24 * 3600000); if (_profileSweepT && _profileSweepT.unref) _profileSweepT.unref(); setTimeout(profileSnapshotSweep, 120000); }
 
 if (!process.env.QFEXT_NO_LISTEN) {
+  if (process.env.QFR_NATIVE_TLS_FILE) {
+    const {listenNativeTls} = loadProductSession('native-tls.cjs', __filename);
+    listenNativeTls(process.env.QFR_NATIVE_TLS_FILE, server);
+  }
   server.listen(PORT, BIND, () => {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     log({ ev: 'listening', bind: BIND, port: PORT });

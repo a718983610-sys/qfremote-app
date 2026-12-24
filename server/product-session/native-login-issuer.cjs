@@ -250,6 +250,10 @@ function createNativeLoginIssuer(cfg) {
       res.end(bytes);
     };
     try {
+      if (origin === 'https://app.qfremote.top' &&
+          (req.socket?.encrypted !== true || req.headers.host !== new URL(origin).host)) {
+        return send(403, {ok: false, code: 'NATIVE_LOGIN_REJECTED'});
+      }
       const url = new URL(req.url, 'https://placeholder.invalid');
       if (req.method === 'GET' && url.pathname === MARKER_PATH) {
         return send(200, markerBytes);
