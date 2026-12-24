@@ -104,10 +104,11 @@ test('rectangles compose by coordinate and a narrow strip never becomes the pict
     const asked = small.bySeq(key.frame.seq);
     assert.equal(asked.frame.current, true);
     small.requestKeyframe();
-    assert.equal(small.latest().frame.current, false);
-    assert.equal(small.latest().frame.awaitingKeyframe, true);
+    assert.equal(small.latest().ok, false);
+    assert.equal(small.latest().awaitingKeyframe, true);
+    assert.equal(small.bySeq(key.frame.seq).frame.current, false);
     const region = small.region({ x: 0, y: 0, w: 10, h: 10 });
-    assert.equal(region.ok, true);
+    assert.equal(region.ok, false);
     const resized = small.setScreen(80, 80);
     assert.equal(resized.code, 'RESOLUTION_CHANGED');
     assert.equal(small.latest().ok, false);
@@ -213,7 +214,8 @@ test('pro fast lane gives a receipt, then expiry drops it and releases keys', as
         plane, hostReceipt: hostOk, transport: 'frames',
     });
     assert.equal(session.open().code, 'pro');
-    assert.equal(session.open().video, true);
+    assert.equal(session.open().video, false);
+    assert.equal(session.open().continuousFrames, true);
     const compat = createFastSession({
         claim: claimFromProState({ permanent: true }, now), now: () => clock, deviceId: NODE, sessionId: 's2',
         plane, hostReceipt: hostOk, transport: 'snapshot', tier: 'fast',
@@ -232,7 +234,7 @@ test('pro fast lane gives a receipt, then expiry drops it and releases keys', as
     const gone = session.review(claimFromProState({ proUntil: now - 1 }, now));
     assert.equal(gone.fast, false);
     assert.equal(gone.fallback, 'snapshot');
-    assert.deepEqual(gone.releasedKeys, ['KeyA']);
+    assert.deepEqual(gone.releasedKeys, []); // takeover already released KeyA
     assert.equal(session.held.size(), 0);
     const again = session.review(claimFromProState({ permanent: true }, now));
     assert.equal(again.fast, true);
@@ -326,6 +328,7 @@ function bootBridge() {
         inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
         lease: null,
     };
+    bridge.fastAuthority = ({account,deviceId,nodeId}) => account === "acct" && deviceId === "devhash" && nodeId === NODE;
     bridge.hostReceiptFor = (op) => ({ host: true, accepted: true, opId: op.opId, status: 'executed' });
     bridge.lastSnapshotAt = Date.now();
     return { bridge, token: issued.plaintext, kvm };
@@ -384,7 +387,8 @@ test('a valid pro ticket opens the fast lane and expiry releases keys', async ()
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': ticket }, {}), opened);
     assert.equal(opened.status, 200);
     assert.equal(opened.body.fast, true);
-    assert.equal(opened.body.video, true);
+    assert.equal(opened.body.video, false);
+    assert.equal(opened.body.continuousFrames,true);
     assert.equal(opened.body.code, 'pro');
     const compat = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': ticket }, { transport: 'snapshot' }), compat);
@@ -395,7 +399,8 @@ test('a valid pro ticket opens the fast lane and expiry releases keys', async ()
     const frames = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': ticket }, { transport: 'frames' }), frames);
     assert.equal(frames.body.code, 'pro');
-    assert.equal(frames.body.video, true);
+    assert.equal(frames.body.video, false);
+    assert.equal(frames.body.continuousFrames,true);
     const down = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/input', { ...auth, 'x-qfr-entitlement': ticket }, { opId: 'k1', kind: 'key-down', code: 'KeyA' }), down);
     assert.equal(down.status, 200);
@@ -406,7 +411,7 @@ test('a valid pro ticket opens the fast lane and expiry releases keys', async ()
     const wrong = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/input', { ...auth, 'x-qfr-entitlement': other }, { opId: 'k2', kind: 'click', x: 1, y: 1, space: 'screen' }), wrong);
     assert.equal(wrong.status, 403);
-    assert.equal(wrong.body.code, 'WRONG_DEVICE');
+    assert.equal(wrong.body.code, 'FAST_LANE_REVOKED');
     assert.equal(bridge.session.fastSession.held.size(), 1);
     const expired = mintTicket(claimFromProState({ proUntil: now - 1 }, now, { account: 'acct', deviceId: 'devhash' }), SECRET);
     const gone = mockRes();
@@ -526,7 +531,8 @@ test('production host receipt is not a transport accept', async () => {
     assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'forge-1', status: 'executed', host: true, accepted: true }).code, 'NOT_SENT');
     assert.equal((await forged).status, 'timeout');
     bridge._inputGateCheck = () => ({ ok: true });
-    kvm.input = { click: async () => ({ sendResult: 'SENT_ACCEPTED', status: 'SENT_ACCEPTED' }) };
+    kvm.input = { click: async () => { throw new Error('legacy click must not run'); } };
+    kvm.requestHostOp = () => true;
     const pending = bridge.hostReceiptFor({ opId: 'sent-1', tier: 'fast' });
     const sent = await bridge.fastSendInput({ opId: 'sent-1', kind: 'click', x: 2, y: 3, tier: 'fast' });
     assert.equal(sent.transport, 'SENT_UNCONFIRMED');
@@ -587,4 +593,90 @@ test('production host receipt is not a transport accept', async () => {
     const taken = bridge.hostReceiptFor({ opId: 'take-1', tier: 'fast' });
     bridge.settleHostReceipts('takeover');
     assert.equal((await taken).status, 'takeover');
+});
+
+test('fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device', async () => {
+    const { EventEmitter } = require('node:events');
+    const { bridge, token, kvm } = bootBridge();
+    bridge.fastAuthority = ({account,deviceId,nodeId}) =>
+        account === 'acct' && deviceId === 'devhash' && nodeId === NODE;
+    const auth = {authorization:'Bearer '+token};
+    const denied=mockRes();
+    await bridge._handle(mockReq('GET','/session/sess_ai/fast/stream',auth),denied);
+    assert.equal(denied.status,403);
+    const now=Date.now();
+    const ticket=mintTicket(claimFromProState({proUntil:now+60000},now,{account:'acct',deviceId:'devhash'}),SECRET);
+    const wrong=mintTicket(claimFromProState({permanent:true},now,{account:'acct',deviceId:'other'}),SECRET);
+    const wrongRes=mockRes();
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',{...auth,'x-qfr-entitlement':wrong},{}),wrongRes);
+    assert.equal(wrongRes.status,403);
+    const headers={...auth,'x-qfr-entitlement':ticket};
+    const open=mockRes();
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',headers,{}),open);
+    assert.equal(open.status,200);
+    const req=mockReq('GET','/session/sess_ai/fast/stream',headers);
+    const response=new EventEmitter();
+    const records=[];
+    response.writeHead=(code,h)=>{response.status=code;response.headers=h;};
+    response.write=(line)=>{records.push(JSON.parse(line));return true;};
+    response.end=()=>{response.ended=true;};
+    await bridge._handle(req,response);
+    assert.equal(response.status,200);
+    kvm._feedBinary(cmd3(jpeg(1920,1080,5000),0,0));
+    assert.equal(records.filter(r=>r.type==='frame').length,1);
+    kvm._feedBinary(cmd3(jpeg(1920,32,100),0,0));
+    assert.equal(records.filter(r=>r.type==='frame').length,2);
+    assert.equal(records.at(-1).frame.rects.length,2);
+    bridge.fastAuthority=()=>false;
+    kvm._feedBinary(cmd3(jpeg(1920,32,101),0,0));
+    assert.equal(response.ended,true);
+    assert.equal(records.filter(r=>r.type==='frame').length,2);
+    req.emit('close');
+});
+
+test('stream socket loss releases held keys and requires explicit reopen', async () => {
+    const {EventEmitter}=require('node:events');
+    const {bridge,token}=bootBridge();
+    const now=Date.now();
+    const ticket=mintTicket(claimFromProState({proUntil:now+60000},now,{account:'acct',deviceId:'devhash'}),SECRET);
+    const headers={authorization:'Bearer '+token,'x-qfr-entitlement':ticket};
+    const open=mockRes();
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',headers,{}),open);
+    const down=mockRes();
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/input',headers,{opId:'key',kind:'key-down',code:65}),down);
+    assert.equal(bridge.session.fastSession.held.size(),1);
+    const response=new EventEmitter();
+    response.writeHead=()=>{}; response.write=()=>true;response.end=()=>{};
+    await bridge._handle(mockReq('GET','/session/sess_ai/fast/stream',headers),response);
+    response.emit('close');
+    assert.equal(bridge.session.fastSession.held.size(),0);
+    const again=mockRes();
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/input',headers,{opId:'new',kind:'click',x:2,y:2}),again);
+    assert.equal(again.body.code,'FAST_CLOSED');
+});
+
+test('real signed authority file binds API key and exact bridge token, then revoke stops lane', async () => {
+    const {encodeFastAuthority}=require('../src/fast-lane-gate');
+    const {bridge,token}=bootBridge();
+    bridge.fastAuthority=undefined;
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-auth-fixture-'));
+    bridge.cfg.fastAuthorityFile=path.join(dir,'authority');
+    const tokenId=bridge.session.tokenId;
+    assert.equal(bridge.tokens.bindNode(tokenId,NODE).ok,true);
+    const now=Date.now();
+    const headers={authorization:'Bearer '+token,'x-qfr-entitlement':mintTicket(claimFromProState({permanent:true},now,{account:'acct',deviceId:'devhash',keyId:'key1'}),SECRET)};
+    const binding={account:'acct',deviceId:'devhash',keyId:'key1',nodeId:NODE,tokenId};
+    try {
+        fs.writeFileSync(bridge.cfg.fastAuthorityFile,encodeFastAuthority([{...binding,keyId:'wrong'}],SECRET,Date.now()));
+        const no=mockRes();await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',headers,{}),no);assert.equal(no.status,403);
+        fs.writeFileSync(bridge.cfg.fastAuthorityFile,encodeFastAuthority([binding],SECRET,Date.now()));
+        const yes=mockRes();await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',headers,{}),yes);assert.equal(yes.status,200);
+        fs.writeFileSync(bridge.cfg.fastAuthorityFile,encodeFastAuthority([],SECRET,Date.now()));
+        await new Promise(r=>setTimeout(r,300));
+        assert.equal(bridge.session.fastOpened,false);
+        const revoked=mockRes();await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',headers,{}),revoked);assert.equal(revoked.status,403);
+    } finally {
+        if(bridge.session.fastAuthorityTimer)clearInterval(bridge.session.fastAuthorityTimer);
+        fs.rmSync(dir,{recursive:true,force:true});
+    }
 });

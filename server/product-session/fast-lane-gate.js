@@ -28,6 +28,7 @@ function claimFromProState(pro, now, extra = {}) {
         revoked: !!(pro && pro.revoked === true),
         account: typeof extra.account === 'string' ? extra.account : '',
         deviceId: typeof extra.deviceId === 'string' ? extra.deviceId : '',
+        keyId: typeof extra.keyId === 'string' ? extra.keyId : '',
         exp: now + (Number.isFinite(extra.ttlMs) ? extra.ttlMs : 120000),
     };
 }
@@ -66,4 +67,31 @@ function verifyTicket(ticket, secret, now = Date.now()) {
     return { ok: decision.allow, code: decision.allow ? 'pro' : decision.code, claim, decision, fallback: decision.fallback };
 }
 
-module.exports = { decideFastLane, claimFromProState, mintTicket, verifyTicket };
+const BIND_FIELDS=['account','deviceId','keyId','nodeId','tokenId'];
+const DOMAIN='qfr-fast-authority-v1:';
+function binding(row) {
+    if (!row || !BIND_FIELDS.every(k=>typeof row[k]==='string' && row[k].length>0 && row[k].length<=256)) return null;
+    return Object.fromEntries(BIND_FIELDS.map(k=>[k,row[k]]));
+}
+function encodeFastAuthority(rows,secret,now=Date.now()) {
+    if (typeof secret!=='string' || secret.length<16 || !Array.isArray(rows) || rows.length>1000) throw new Error('authority-unavailable');
+    const safe=rows.map(binding);
+    if (safe.some(r=>!r)) throw new Error('bad-authority-binding');
+    const body=Buffer.from(JSON.stringify({version:1,issuedAt:now,rows:safe})).toString('base64url');
+    return body+'.'+crypto.createHmac('sha256',secret).update(DOMAIN+body).digest('base64url');
+}
+function checkFastAuthority(encoded,secret,wanted,now=Date.now()) {
+    if (typeof secret!=='string' || secret.length<16 || typeof encoded!=='string' || encoded.length>1024*1024 || !binding(wanted)) return false;
+    const parts=encoded.split('.');
+    if (parts.length!==2) return false;
+    const [body,sig]=parts;
+    const expected=Buffer.from(crypto.createHmac('sha256',secret).update(DOMAIN+body).digest('base64url'));
+    const actual=Buffer.from(sig);
+    if (actual.length!==expected.length || !crypto.timingSafeEqual(actual,expected)) return false;
+    try {
+        const parsed=JSON.parse(Buffer.from(body,'base64url').toString('utf8'));
+        if (parsed.version!==1 || !Number.isFinite(parsed.issuedAt) || now<parsed.issuedAt || now-parsed.issuedAt>=1000 || !Array.isArray(parsed.rows)) return false;
+        return parsed.rows.some(row=>binding(row) && BIND_FIELDS.every(k=>row[k]===wanted[k]));
+    } catch {return false;}
+}
+module.exports = { decideFastLane, claimFromProState, mintTicket, verifyTicket, encodeFastAuthority,checkFastAuthority };

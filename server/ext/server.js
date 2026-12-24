@@ -133,6 +133,36 @@ try {
     lookupDevice: (account, deviceId, token) => lic.proveApiDevice(account, deviceId, token, Date.now()),
   });
 } catch (e) { apiKeyDesk = null; }
+// Optional bridge-side authority publisher, disabled unless parent provisions
+// the verified account/device/API-key/bridge-node/token binding registry and
+// a private shared runtime path. No ticket or caller may write that registry.
+function publishBridgeFastAuthority() {
+  const registry=process.env.QFR_FAST_BINDINGS_FILE;
+  const destination=process.env.QFR_FAST_AUTHORITY_FILE;
+  const secret=process.env.QFR_ENTITLEMENT_SECRET;
+  if (!registry || !destination || !path.isAbsolute(registry) || !path.isAbsolute(destination) || registry===destination) return;
+  try {
+    if (fs.statSync(registry).size>1024*1024) return;
+    const doc=JSON.parse(fs.readFileSync(registry,'utf8'));
+    if (!Array.isArray(doc.rows) || doc.rows.length>1000) return;
+    const now=Date.now();
+    const gate=loadProductSession('fast-lane-gate.js',__filename);
+    const rows=doc.rows.filter(row=>{
+      if (!row || !apiKeyDesk || !apiKeyDesk.activeBinding(row.account,row.keyId,row.deviceId)) return false;
+      if (!lic.ownsFastDeviceHash(row.account,row.deviceId,now)) return false;
+      return gate.decideFastLane(gate.claimFromProState(lic.proState(row.account,now),now),now).allow;
+    });
+    const data=gate.encodeFastAuthority(rows,secret,now);
+    const temp=destination+'.tmp-'+process.pid;
+    fs.writeFileSync(temp,data,{mode:0o600});
+    fs.renameSync(temp,destination);
+  } catch { /* prior record expires in one second; never retain an unbounded grant */ }
+}
+if (!process.env.QFEXT_NO_LISTEN && process.env.QFR_FAST_BINDINGS_FILE && process.env.QFR_FAST_AUTHORITY_FILE) {
+  publishBridgeFastAuthority();
+  const authorityTimer=setInterval(publishBridgeFastAuthority,250);
+  authorityTimer.unref();
+}
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -3127,7 +3157,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           const { issueEntitlement, buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const now = Date.now();
           const pro = lic.proState(me, now);
-          const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
+          const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, keyId: verified.id, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
           const guide = buildAiGuide({ account: verified.account, deviceId: verified.deviceId, pro, now, base: '/license/api' });
           return sendJson(res, issued.ok === false && issued.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 200, {
             ok: issued.code !== 'ENTITLEMENT_UNAVAILABLE',

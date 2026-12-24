@@ -83,7 +83,8 @@ test('a valid Pro ticket can open fast, but snapshot transport and a missing hos
     });
     const frames = fast.open();
     assert.equal(frames.fast, true);
-    assert.equal(frames.video, true);
+    assert.equal(frames.video, false);
+    assert.equal(frames.continuousFrames,true);
     assert.equal(frames.code, 'pro');
     fast.setTransport('snapshot');
     const compat = createFastSession({

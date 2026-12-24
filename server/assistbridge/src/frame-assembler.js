@@ -74,7 +74,7 @@ function jpegSize(buf) {
 function tileRole(jpeg, screenW, screenH) {
     const size = jpegSize(jpeg);
     if (!size || !screenW || !screenH) return { role: 'legacy', size };
-    if (size.width >= screenW * 0.9 && size.height >= screenH * 0.9) return { role: 'keyframe', size };
+    if (size.width === screenW && size.height === screenH) return { role: 'keyframe', size };
     const strip = size.height <= 64 || size.height < screenH * 0.25 || size.width < screenW * 0.25;
     return { role: 'region', size, strip };
 }
@@ -118,6 +118,8 @@ function mapPointer({ x, y, space, clientW, clientH, screenW, screenH, display }
     }
     const ox = Number.isFinite(view.x) ? view.x : 0;
     const oy = Number.isFinite(view.y) ? view.y : 0;
+    if (!Number.isFinite(screenW) || !Number.isFinite(screenH) || screenW<=0 || screenH<=0 ||
+        ox<0 || oy<0 || ox+view.w>screenW || oy+view.h>screenH) return {ok:false,code:'display-outside-screen'};
     const sx = Math.round(ox + px);
     const sy = Math.round(oy + py);
     if (sx < ox || sy < oy || sx >= ox + view.w || sy >= oy + view.h) return { ok: false, code: 'pointer-outside' };
