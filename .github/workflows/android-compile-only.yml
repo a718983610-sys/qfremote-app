@@ -1,4 +1,4 @@
-name: Android compile-only check (CI branch, NOT a release)
+name: Android native build and isolated field test (NOT a release)
 # Compile verification for the native-login composition (hard-bone A2/A5).
 # Pre-build gate validates all 6 QFR_NATIVE_* variables (grammar, domain,
 # full SHA-256 against the pinned digest, 44-byte Ed25519 DER SPKI, anti-placeholder)
@@ -17,7 +17,7 @@ on:
         default: ''
         type: string
   push:
-    branches: [ci/android-compile-20261221, 'bot/**']
+    branches: [ci/android-compile-20261221, ci/qfr30-android-20261224, 'bot/**']
 permissions:
   contents: read
 jobs:
@@ -126,7 +126,11 @@ jobs:
             encoded="$(printf %s "$pair" | base64 -w0)"
             DEFINES="${DEFINES:+$DEFINES,}$encoded"
           done
-          ./gradlew -Pqfr-qfcore-identity-candidate=true \
+          FIELD=false
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/ci/qfr30-android-20261224 ]]; then
+            FIELD=true
+          fi
+          ./gradlew "-Pqfr-field-candidate=$FIELD" -Pqfr-qfcore-identity-candidate=true \
             -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" \
             --console=plain :app:assembleUnsigned
 
@@ -216,8 +220,23 @@ jobs:
           PY
           (cd "$GITHUB_WORKSPACE/dist-android" && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt && echo "--- BUILD_PROVENANCE.txt ---" && cat BUILD_PROVENANCE.txt)
 
+      - name: Verify and test-sign the isolated candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/qfr30-android-20261224'
+        run: |
+          python3 -B tools/qfr-cohort/test_android_field_candidate.py
+          python3 -B tools/qfr-cohort/android_field_candidate.py
+
+      - name: Upload verified test APK and receipts only
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/qfr30-android-20261224'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-android-field-${{ github.sha }}
+          path: field-android/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload unsigned Android APK and provenance (or provenance-only on prebuild failure)
-        if: always()
+        if: always() && github.ref != 'refs/heads/ci/qfr30-android-20261224'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: qfremote-android-unsigned-${{ github.sha }}

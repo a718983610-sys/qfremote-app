@@ -39,6 +39,13 @@ if (listOf("store.file", "store.password", "key.alias", "key.password",
 // release signing and distributable packaging policy unchanged.
 val qfrQfcoreLab = providers.gradleProperty("qfr-qfcore-lab").orNull == "true"
 
+// Test-signed CI output always uses an isolated application ID. Release and
+// ordinary unsigned builds retain their own IDs and signing policies.
+val qfrFieldCandidate = providers.gradleProperty("qfr-field-candidate").orNull == "true"
+if (qfrFieldCandidate && providers.gradleProperty("qfr-qfcore-identity-candidate").orNull != "true") {
+    throw GradleException("Field candidate requires isolated native assembly.")
+}
+
 android {
     namespace = "com.qfremote.android"
     compileSdk = flutter.compileSdkVersion
@@ -86,6 +93,10 @@ android {
         create("unsigned") {
             initWith(getByName("release"))
             signingConfig = null
+            if (qfrFieldCandidate) {
+                applicationIdSuffix = ".candidate"
+                versionNameSuffix = "-candidate"
+            }
             matchingFallbacks.clear()
             matchingFallbacks.add("release")
         }
