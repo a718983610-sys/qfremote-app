@@ -120,7 +120,7 @@ function createReadonlyProcessTransport(opts) {
 // a Web transport or a caller-provided generic open function.
 function createSoftwareReadonlyProcessTransport(opts) {
   const transport=openProcess({...opts,authorizeView:opts.authorizeSoftwareView},true);
-  const wrapper=Object.freeze({dispose(){
+  const wrapper=Object.freeze({signerSha256:opts.signerSha256,dispose(){
     if(softwareOnly.delete(wrapper))transport.dispose();
   }});
   softwareOnly.set(wrapper,transport);

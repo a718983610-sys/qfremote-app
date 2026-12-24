@@ -122,6 +122,8 @@ function createProductNativeGateway(cfg) {
     requireTrue(authority);
     const p=authority.ports, host=new URL(origin).host;
     const softwareOpen=bindSoftwareReadonlyProcessTransport(cfg.softwareView);
+    const {validateLiveBinding}=cfg;
+    if(softwareOpen&&mode==='production')requireTrue(typeof validateLiveBinding==='function');
     const viewing=new Set();
     // Local proof-of-concept only. The product configuration cannot enable it.
     const publish=mode==='isolated'&&cfg.isolatedWindowsSegments===true&&
@@ -189,6 +191,8 @@ function createProductNativeGateway(cfg) {
       return {revision:list.revision,ids:[...list.ids],nextAfter:list.hasMore?tail:null};
     }
     function permission(ctx,id,claims) {
+      if(validateLiveBinding!==undefined)
+        check(sync(validateLiveBinding(ctx.account_id,id))===true,'denied');
       let checkpoint;
       const source=createVerifiedAccountSource(authority.pins,{
         clock:p.clock,readVerifiedGrant:p.readVerifiedGrant,
@@ -227,8 +231,11 @@ function createProductNativeGateway(cfg) {
         check(m>=chain.mono&&m<chain.until&&w>=chain.wall&&w<chain.end,'noView');
         chain.mono=m;chain.wall=w;
       }
-      check(softwareOpen&&viewing.size<VIEWS_MAX&&!viewing.has(c.account_id),'noView');
-      viewing.add(c.account_id);
+      // One active worker per signed login. Binding quota is independent of
+      // the server's login admission and this instance's worker capacity.
+      const viewKey=c.session_hash;
+      check(softwareOpen&&viewing.size<VIEWS_MAX&&!viewing.has(viewKey),'noView');
+      viewing.add(viewKey);
       const controller=new AbortController();
       const signal=AbortSignal.any([parent,controller.signal]);
       let timer=null,resource=null,last=null,closing=null;
@@ -322,9 +329,9 @@ function createProductNativeGateway(cfg) {
         // On unconfirmed exit, fail closed for the remaining lifetime of
         // any possible 20s worker. Never overlap a late-closing subprocess.
         if(bounded&&resource&&!clean){
-          const unlock=setTimeout(()=>viewing.delete(c.account_id),VIEW_DEADLINE_MS);
+          const unlock=setTimeout(()=>viewing.delete(viewKey),VIEW_DEADLINE_MS);
           unlock.unref();
-        }else viewing.delete(c.account_id);
+        }else viewing.delete(viewKey);
       }
       if(!res.destroyed&&!res.writableEnded)res.end();
     }

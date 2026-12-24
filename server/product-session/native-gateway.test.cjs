@@ -501,3 +501,102 @@ test('valid native identity and a lookalike Software transport do not open pixel
   assert.equal(reply.bytes.includes('QFV1'),false);
   assert.equal(f.media.state.issued,0);
 });
+
+// This local subprocess only checks the Software token and emits one synthetic
+// QFS1 frame. It never contacts an agent or claims QFCore host interoperability.
+function testSoftwareConfig(f) {
+  const pair=generateKeyPairSync('ed25519');
+  const signingKeyFile=path.join(f.root,'view.pem');
+  const workerPath=path.join(f.root,'isolated-view-worker');
+  const caPolicyPath=path.join(f.root,'view-policy');
+  const publicDer=pair.publicKey.export({type:'spki',format:'der'});
+  fs.writeFileSync(signingKeyFile,pair.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
+  fs.writeFileSync(caPolicyPath,publicDer,{mode:0o600});
+  const program=`#!${process.execPath}
+const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const policy=process.argv[3];
+const read=size=>{
+  const data=Buffer.alloc(size);
+  for(let at=0;at<size;){
+    const got=fs.readSync(0,data,at,size-at);
+    assert(got);at+=got;
+  }
+  return data;
+};
+const head=read(8);
+assert.equal(head.toString('ascii',0,4),'QFSJ');
+const [account,device,login,generation,binding,license,revocation,budget,token]=
+  read(head.readUInt32BE(4)).toString('ascii').split('\\n');
+const raw=Buffer.from(token,'hex'),message=raw.subarray(0,-64);
+assert(crypto.verify(null,message,
+  {key:fs.readFileSync(policy),type:'spki',format:'der'},raw.subarray(-64)));
+let at=0;
+const take=n=>{const result=message.subarray(at,at+n);at+=n;return result;};
+const u32=()=>take(4).readUInt32BE(),str=()=>take(u32()).toString();
+const domain='QFCORE-SOFTWARE-VIEW-TOKEN-v1';
+assert.equal(take(domain.length).toString(),domain);
+assert.equal(str(),'view-1');assert(str().length>=32);
+assert.equal(str(),account);assert.equal(str(),login);
+const start=take(8).readBigUInt64BE(),end=take(8).readBigUInt64BE();
+assert(end>start && end-start<=20n);
+assert.equal(u32(),1);assert.equal(str(),device);assert.equal(u32(),1);
+assert.equal(take(2).readUInt16BE(),1);assert.equal(at,message.length);
+assert.equal(read(1).toString(),'N');
+fs.writeFileSync(policy+'.decoded','yes');
+const record=Buffer.alloc(52);
+record.write('QFS1');record[4]=1;record.writeBigUInt64BE(1n,20);record.writeBigUInt64BE(1n,28);
+record.writeUInt32BE(1,36);record.writeUInt32BE(1,40);record.writeUInt32BE(4,44);
+record.writeUInt32BE(0xaf1220ff,48);fs.writeSync(1,record);
+read(1);
+`;
+  fs.writeFileSync(workerPath,program,{mode:0o700});
+  return {signingKeyFile,signerSha256:sha(publicDer),keyId:'view-1',workerPath,workerSha256:sha(program),
+    serverAddress:'127.0.0.1:9',leafPin:nonce(),caPolicyPath,caPolicySha256:sha(publicDer)};
+}
+test('native first frame refuses a withdrawn LEA epoch without waiting for another login',async t=>{
+  const f=await fixture(t);
+  const s=f.user('epoch');f.bind(s);f.publish(s);
+  f.config.validateLiveBinding=()=>false;
+  f.mountForGuard(f.guard);
+  const result=await f.go(s,{action:'revalidate',deviceId:s.device});
+  assert.equal(result.status,403);
+});
+test('native Software rejects substituted policy, signer, worker, insecure key and reused login signer',async t=>{
+  const f=await fixture(t);
+  const cfg=testSoftwareConfig(f);
+  const {createProvisionedSoftwareView}=require('./native-software-view.cjs');
+  for(const bad of [{caPolicySha256:nonce()},{signerSha256:nonce()},{workerSha256:nonce()},
+    {keyId:'../bad'}, {leafPin:'0'.repeat(64)}]){
+    assert.throws(()=>createProvisionedSoftwareView({...cfg,...bad},f.keys.audience.publicKey));
+  }
+  const viewKey=require('node:crypto').createPublicKey(fs.readFileSync(cfg.signingKeyFile));
+  assert.throws(()=>createProvisionedSoftwareView(cfg,viewKey));
+  fs.chmodSync(cfg.signingKeyFile,0o644);
+  assert.throws(()=>createProvisionedSoftwareView(cfg,f.keys.audience.publicKey));
+});
+for(const withdraw of [false,true]){
+  test('native HTTPS + isolated subprocess: '+(withdraw?'withdraw before first write sends no pixels':'verified Software ticket yields exact QFV1 frame'),async t=>{
+    const f=await fixture(t);
+    const s=f.user('screen');f.bind(s);f.publish(s);
+    const cfg=testSoftwareConfig(f);
+    const {createProvisionedSoftwareView}=require('./native-software-view.cjs');
+    const handle=createProvisionedSoftwareView(cfg,f.keys.audience.publicKey);
+    t.after(()=>handle.dispose());
+    f.config.softwareView=handle;
+    f.config.validateLiveBinding=(account,device)=>account===s.m.account_id&&device===s.device&&
+      !(withdraw&&fs.existsSync(cfg.caPolicyPath+'.decoded'));
+    f.mountForGuard(f.guard);
+    const page=await f.go(s,{action:'directory'});
+    assert.equal(page.body.view_available,true);
+    const result=await f.raw(f.make(s,{action:'view',deviceId:s.device}));
+    assert.ok(fs.existsSync(cfg.caPolicyPath+'.decoded'),'worker must actually verify the ticket');
+    if(withdraw){
+      assert.equal(result.status,403);
+      assert.ok(!result.bytes.includes('QFV1'));
+    }else{
+      assert.equal(result.status,200);
+      assert.equal(result.type,'application/vnd.qfr.view-rgba.v1');
+      assert.equal(result.bytes.toString('hex'),'5146563100000000000000010000000100000001af1220ff');
+    }
+  });
+}
