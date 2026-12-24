@@ -45,7 +45,7 @@ function loadNativeProdConfig(configFile, keyFile) {
 }
 
 function createNativeProdAssembly({config, signingKey, verifyPassword,
-  evaluateAccount, resolveIdentity, now} = {}) {
+  evaluateAccount, resolveIdentity, readEntitlement, dropIdentity, now} = {}) {
   if (typeof resolveIdentity !== 'function') {
     throw new Error('native prod assembly requires resolveIdentity ' +
       '(signed-authority login binding); refusing unbound tickets');
@@ -54,7 +54,7 @@ function createNativeProdAssembly({config, signingKey, verifyPassword,
     gateway: config.gateway, issuer: config.issuer,
     deployment: config.deployment, origin: config.origin,
     webAssetSha256: config.webAssetSha256,
-    signingKey, verifyPassword, evaluateAccount, resolveIdentity, now,
+    signingKey, verifyPassword, evaluateAccount, resolveIdentity, readEntitlement, dropIdentity, now,
   });
   const publicKey = createPublicKey(signingKey);
 

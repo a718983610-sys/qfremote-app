@@ -129,6 +129,12 @@ function createNativeAuthorityAssembly(config, deps) {
   requireTrue(Number.isSafeInteger(sessionTtlMs) && sessionTtlMs >= 120000 &&
     sessionTtlMs <= 3600000, 'native authority: bad sessionTtlMs');
   const {priv, pub} = loadRoleKeys(config.keysDir);
+  if (deps.softwareView) {
+    const pin = deps.softwareView.signerSha256;
+    requireTrue(/^[a-f0-9]{64}$/.test(pin) && !Object.values(pub).some(key =>
+      sha(key.export({type:'spki',format:'der'})) === pin),
+      'native authority: independent software view signer required');
+  }
 
   // Registry: username -> authority mapping + device sync state + license
   // revision counter. 0600, atomic replace. Write-ahead for map: the
@@ -398,6 +404,15 @@ function createNativeAuthorityAssembly(config, deps) {
     }
   }
 
+  function validateLiveBinding(accountId, deviceId) {
+    const found = accountById(accountId);
+    const rec = found?.rec.devices[deviceId];
+    if (!rec || rec.active !== true) return false;
+    return (deps.listBoundDevices(found.username) || [])
+      .some((b) => b && b.state === 'ACTIVE' && b.deviceId === rec.lea_device_id &&
+        (b.epoch || 0) === rec.epoch);
+  }
+
   async function fetchSelected(login, access) {
     const found = accountById(login.account_id);
     requireTrue(found, 'native authority: unknown account in directory');
@@ -406,9 +421,7 @@ function createNativeAuthorityAssembly(config, deps) {
       'native authority: device not bound in registry');
     // Re-check the LEA ledger at read time: a binding removed since login
     // must not keep rendering as an owned device.
-    const still = (deps.listBoundDevices(found.username) || [])
-      .some((b) => b && b.state === 'ACTIVE' &&
-        b.deviceId === rec.lea_device_id && (b.epoch || 0) === rec.epoch);
+    const still = validateLiveBinding(login.account_id, access.device_id);
     requireTrue(still, 'native authority: LEA binding no longer active');
     const described = typeof deps.describeDevice === 'function'
       ? deps.describeDevice(rec.lea_device_id) || {} : {};
@@ -439,10 +452,13 @@ function createNativeAuthorityAssembly(config, deps) {
   function gatewayRest() {
     return {mode: config.mode || 'production',
       verifierConfig: authority.verifierConfig, replay, fetchSelected,
-      softwareView: undefined};
+      validateLiveBinding, softwareView: deps.softwareView};
   }
 
   return Object.freeze({resolveIdentity, fetchSelected, revokeIdentity,
+    // A removed HTTP session can never satisfy liveLogin(), including
+    // during a later re-publish. Other logins keep their signed projections.
+    dropIdentity: (hash) => sessions.delete(hash),
     gatewayRest, authority,
     publicFingerprints: Object.freeze(Object.fromEntries(ALL_ROLES.map(
       (r) => [r, sha(pub[r].export({type: 'spki', format: 'der'}))]))),

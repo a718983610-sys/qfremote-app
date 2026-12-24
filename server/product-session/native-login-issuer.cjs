@@ -45,7 +45,7 @@ function validProofKey(value) {
 function createNativeLoginIssuer(cfg) {
   const {
     issuer, deployment, origin, gateway, webAssetSha256,
-    signingKey, verifyPassword, evaluateAccount, resolveIdentity,
+    signingKey, verifyPassword, evaluateAccount, resolveIdentity, readEntitlement, dropIdentity,
     ttlSec = MAX_TTL_SEC, now = () => Math.floor(Date.now() / 1000),
   } = cfg || {};
   checkId(issuer); checkId(deployment); checkId(gateway);
@@ -68,14 +68,34 @@ function createNativeLoginIssuer(cfg) {
     gateway, authority: issuer, assetSha256: webAssetSha256,
   }));
   const sessions = new Map(); // session_hash -> live record
+  const ticketExpiry = new Map();
   const generations = new Map(); // account_id -> last login_generation
   const attempts = new Map(); // username -> {count, windowStart}
   const MAX_ATTEMPTS = 10, WINDOW_SEC = 300;
 
+  function drop(hash) {
+    if (!sessions.delete(hash)) return;
+    ticketExpiry.delete(hash);
+    if (dropIdentity) dropIdentity(hash);
+  }
+
+  // The insertion order is server-owned, including when concurrent logins
+  // land in the same second. A downgrade and an incoming login are distinct
+  // events. Never free an LEA slot or delete a device to fit a login.
+  function reconcile(subject, fallback) {
+    const state = readEntitlement ? readEntitlement(subject) : fallback;
+    const rows = [...sessions].filter(([,rec]) => rec.subject === subject);
+    const pro = state?.proActive === true && (state.permanent === true ||
+      (Number.isSafeInteger(state.proUntil) && state.proUntil > now()*1000));
+    const cap = state?.allow !== true ? 0 : pro ? Infinity : 2;
+    for (const [hash] of rows.slice(0, Math.max(0, rows.length - cap))) drop(hash);
+    return cap;
+  }
+
   function prune() {
     const t = now();
     for (const [hash, rec] of sessions) {
-      if (rec.expires_at_ms <= t * 1000) sessions.delete(hash);
+      if (rec.expires_at_ms <= t * 1000 || ticketExpiry.get(hash) <= t) drop(hash);
     }
   }
 
@@ -111,7 +131,8 @@ function createNativeLoginIssuer(cfg) {
     if (rateLimited(username)) fail();
     let ok = false;
     try { ok = await verifyPassword(username, password); } catch { ok = false; }
-    if (!ok) fail();
+    if (ok !== true) fail();
+    attempts.delete(username);
     let verdict = null;
     try { verdict = await evaluateAccount(username); } catch { verdict = null; }
     if (!verdict || verdict.allow !== true) fail();
@@ -159,6 +180,20 @@ function createNativeLoginIssuer(cfg) {
     const signature = sign(null,
       Buffer.concat([Buffer.from('qfr.native-session/1\n'), payload]), signingKey);
     const compactTicket = b64url(payload) + '.' + b64url(signature);
+    // Re-evaluate after the asynchronous identity lookup, immediately
+    // before admission. The trusted synchronous port is mandatory in ext.
+    if (sessions.has(claims.session_hash) ||
+        (bound && bound.http_expires_at_ms < expires * 1000)) fail();
+    const cap = reconcile(username, verdict);
+    if (!cap) {
+      if (bound && dropIdentity) dropIdentity(bound.session_hash);
+      fail();
+    }
+    if (cap !== Infinity) {
+      const rows = [...sessions].filter(([,rec]) => rec.subject === username);
+      if (rows.length >= cap) drop(rows[0][0]);
+    }
+    ticketExpiry.set(claims.session_hash, expires);
     sessions.set(claims.session_hash, {
       token_id: claims.token_id, subject: username, audience: AUDIENCE,
       application, channel: 'software',
@@ -176,6 +211,8 @@ function createNativeLoginIssuer(cfg) {
   // session is unknown, expired or revoked (gateway then fails closed).
   function readNativeSession(sessionHash) {
     prune();
+    const subject = sessions.get(sessionHash)?.subject;
+    if (subject && readEntitlement) reconcile(subject);
     const rec = sessions.get(sessionHash);
     return rec ? {...rec} : null;
   }
@@ -183,7 +220,7 @@ function createNativeLoginIssuer(cfg) {
   function revoke(loginId) {
     let removed = 0;
     for (const [hash, rec] of sessions) {
-      if (rec.login_id === loginId) { sessions.delete(hash); removed += 1; }
+      if (rec.login_id === loginId) { drop(hash); removed += 1; }
     }
     return removed;
   }
@@ -197,7 +234,7 @@ function createNativeLoginIssuer(cfg) {
       // Bound sessions carry the authority account_id, so match the
       // authenticated subject as well as the derived id.
       if (rec.account_id === accountId || rec.subject === subject) {
-        sessions.delete(hash); removed += 1;
+        drop(hash); removed += 1;
       }
     }
     return removed;

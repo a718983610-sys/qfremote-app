@@ -2407,6 +2407,10 @@ try {
       authorityConfig, {
         ledger: lic,
         issuerPublicKey: createPublicKey(signingKey),
+        softwareView: authorityConfig.softwareView
+          ? loadProductSession('native-software-view.cjs', __filename)
+            .createProvisionedSoftwareView(authorityConfig.softwareView, createPublicKey(signingKey))
+          : undefined,
         listBoundDevices: (username) =>
           leaCore.devicesForAccount(username).map((deviceId) => {
             const b = leaCore.getBinding(deviceId);
@@ -2423,6 +2427,12 @@ try {
       evaluateAccount: (u) => lic.evaluate(u, Date.now(),
         { channel: 'software' }),
       resolveIdentity: (u) => authorityAssembly.resolveIdentity(u),
+      dropIdentity: (hash) => authorityAssembly.dropIdentity(hash),
+      readEntitlement: (u) => {
+        const now = Date.now();
+        return { ...lic.proState(u, now), allow: !lic.activeBansFor(u, now).length &&
+          lic.activeKeys(u, now).some(k => k.lifecycle === 'activated') };
+      },
     });
     nativeGatewayConfig = nativeLoginAssembly.gatewayConfig(
       authorityAssembly.gatewayRest());
