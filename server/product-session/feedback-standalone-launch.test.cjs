@@ -27,6 +27,7 @@ function credential(t, mode = 0o600) {
         apiKey: 'local-unit-fixture',
         recipient: 'review@example.invalid',
     }), { mode });
+    fs.chmodSync(file, mode); // Keep the loose-file counterexample loose under umask 077.
     return file;
 }
 

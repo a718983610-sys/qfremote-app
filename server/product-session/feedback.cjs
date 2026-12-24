@@ -55,7 +55,8 @@ function createFeedback({origin, deliver, verifyPeer=null, inspectAttachment=nul
       signal.addEventListener('abort',onDeadline,{once:true});
     });
     const settled=Promise.resolve().then(()=>confirmInbox(id,signal)).then(proof=>{
-      entry.delivered=!signal.aborted&&proof?.id===id&&proof.inbox===true;
+      entry.delivered=!signal.aborted && proof?.ok===true && proof.id===id && proof.inbox===true &&
+        (!Object.hasOwn(proof,'reference') || proof.reference===id);
       return entry.delivered;
     }).catch(()=>false).finally(()=>{
       entry.checkingInbox=false;

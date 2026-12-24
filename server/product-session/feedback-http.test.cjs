@@ -127,7 +127,7 @@ test('credential-backed launcher can confirm an exact inbox receipt without send
     confirmInbox:async (reference,signal)=>{
       assert.equal(reference,id);
       assert.equal(signal.aborted,false);
-      return ++checked===1?null:{id,inbox:true};
+      return ++checked===1?null:{ok:true,id,inbox:true};
     }}});
   server.on('connection',socket=>peers.add(socket));
   server.listen(0,'127.0.0.1');await once(server,'listening');

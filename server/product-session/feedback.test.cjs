@@ -101,7 +101,7 @@ test('matched inbox confirmation is distinct from relay acceptance and retries d
     deliver:async()=>{sends++;return true;},
     confirmInbox:async id=>{
       checks++;
-      return checks===1?null:checks===2?{id:'different-fixture',inbox:true}:{id,inbox:true};
+      return checks===1?null:checks===2?{id:'different-fixture',inbox:true}:{ok:true,id,inbox:true};
     },
   });
   for(let i=0;i<3;i++){
@@ -129,7 +129,7 @@ test('an inbox check in flight reports the already accepted relay without resend
   const pending=await request(handler);
   a.equal(pending.status,202);
   a.deepEqual(pending.data,{ok:true,code:'RECEIVED',id:fixed.id});
-  release({id:fixed.id,inbox:true});
+  release({ok:true,id:fixed.id,inbox:true});
   a.equal(pending.headers['Retry-After'],'5');
   a.equal((await lookup).data.code,'DELIVERED');
   a.equal(sends,1);a.equal(checks,1);
@@ -162,7 +162,7 @@ test('accepted inbox lookups do not block another user from submitting feedback'
     a.deepEqual(newSubmission.data,{ok:true,code:'RECEIVED',id:submissions[4].id});
     a.equal(sends,5,'accepted receipt queries must not resend');
   } finally {
-    for(const {id,resolve} of lookups)resolve({id,inbox:true});
+    for(const {id,resolve} of lookups)resolve({ok:true,id,inbox:true});
     const checked=await Promise.all(waiting);
     for(const result of checked)a.equal(result.data.code,'DELIVERED');
   }
@@ -228,4 +228,26 @@ test('temporary relay saturation does not tell a new sender to wait ten minutes'
     await Promise.all(inFlight);
   }
   a.equal((await request(handler,body(1))).data.code,'RECEIVED');
+});
+
+test('inbox proof requires explicit ok, matching id, inbox true and no contradictory reference', async () => {
+  const id=fixed.id;
+  for(const proof of [{id,inbox:true},{id,ok:false,inbox:true},{id,ok:'true',inbox:true},
+    {id,ok:true,inbox:true,reference:'fake'},{id:'other',ok:true,inbox:true},{id,ok:true,inbox:1}]){
+    const handler=createFeedback({origin,deliver:async()=>true,confirmInbox:async()=>proof});
+    await request(handler);
+    a.equal((await request(handler)).data.code,'RECEIVED',JSON.stringify(proof));
+  }
+});
+
+test('Gmail transport rejects a fabricated reference and reuses the server-only marker',async()=>{
+  const {gmailTransport}=require('./feedback-gmail.cjs');
+  let sent;
+  const transport=gmailTransport(origin,async req=>{
+    if(req.op==='submit')sent=req.marker;
+    else a.equal(req.marker,sent);
+    return {ok:true,id:req.id,inbox:true,reference:'fake'};
+  });
+  a.equal(await transport.deliver(fixed),true);
+  a.equal(await transport.confirmInbox(fixed.id),false);
 });
