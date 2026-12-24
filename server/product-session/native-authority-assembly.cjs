@@ -186,20 +186,29 @@ function createNativeAuthorityAssembly(config, deps) {
         id: r.id, lifecycle: r.lifecycle, plan: r.plan, source: r.source,
         webEntitled: r.webEntitled === true,
         expiresBaseMs: r.expiresBaseMs || 0,
+        timing: r.timing || null, pauseStartMs: r.pauseStartMs || 0,
+        pausedAccumMs: r.pausedAccumMs || 0,
         activatedAt: r.activatedAt || 0})),
       bans: deps.ledger.activeBansFor(username, when).length,
       pro: deps.ledger.proState(username, when),
     }));
   }
-  function readMetadata(accountId) {
+  function readMetadata(accountId, sampleMs) {
     const found = accountById(accountId);
     requireTrue(found, 'native authority: unknown account for metadata');
     const {username, rec} = found;
     const fingerprint = licenseFingerprint(username);
     const cached = metaCache.get(accountId);
-    const t = Date.now();
+    // Use the server's whole-second sample for the *window* only. Every
+    // invocation still re-reads the live ledger and compares the fingerprint.
+    // A single read used to see two revisions of this time window at +4s.
+    const wall = Date.now();
+    const t = sampleMs ?? wall;
+    requireTrue(Number.isSafeInteger(t) && t <= wall && wall - t < 2000,
+      'native authority: stale clock sample');
     if (cached && cached.fingerprint === fingerprint &&
-        cached.validUntilMs - t >= 25000) return {...cached.meta};
+        cached.meta.observedAtMs <= t && cached.validUntilMs - t >= 25000)
+      return {...cached.meta};
     if (rec.license_fingerprint !== fingerprint) {
       rec.license_revision = (rec.license_revision || 0) + 1;
       rec.license_fingerprint = fingerprint;

@@ -80,8 +80,8 @@ function liveLogin(db,h,readSessionByHash,channel) {
   checkExistingSession(readSessionByHash,h,l.subject_hash,l.http_expires_at_ms,a.principal);
   return {a,l};
 }
-function readMeta(a,license,pins) {
-  const meta=fields(sync(license.readMetadata(a.account_id)),['kind','sourceId','revision','observedAtMs','validUntilMs']);
+function readMeta(a,license,pins,sampleMs) {
+  const meta=fields(sync(license.readMetadata(a.account_id,sampleMs)),['kind','sourceId','revision','observedAtMs','validUntilMs']);
   const when=now()*1000;
   positive(meta.revision);positive(meta.observedAtMs);positive(meta.validUntilMs);
   requireTrue(meta.kind==='isolated' && meta.sourceId===pins.license && meta.revision>=a.license_floor &&
@@ -89,10 +89,11 @@ function readMeta(a,license,pins) {
   return {...meta};
 }
 function entitled(db,a,license,wire) {
-  const m=readMeta(a,license,wire.pins);
-  const result=readLicenseSnapshot({ledger:license.ledger,readMetadata:()=>readMeta(a,license,wire.pins),
+  const nowMs=now()*1000;
+  const m=readMeta(a,license,wire.pins,nowMs);
+  const result=readLicenseSnapshot({ledger:license.ledger,readMetadata:()=>readMeta(a,license,wire.pins,nowMs),
     resolveVerifiedSubject:id=>id===a.account_id ? {accountId:id,ledgerSubject:a.ledger_subject,revision:m.revision}:null},
-    {kind:'isolated',sourceId:wire.pins.license,revision:m.revision,accountId:a.account_id,channel:wire.channel,nowMs:now()*1000});
+    {kind:'isolated',sourceId:wire.pins.license,revision:m.revision,accountId:a.account_id,channel:wire.channel,nowMs});
   requireTrue(result.ok);
   if(m.revision>a.license_floor) {
     one(db,'UPDATE accounts SET license_floor=? WHERE account_id=?',m.revision,a.account_id);

@@ -266,14 +266,15 @@ function createSignedAuthorityPorts(cfg) {
         return bounded(()=>{
           if(!okId(device)) refuse();
           const {acl:a,login:l}=using(handle,'device',device);
+          const nowMs=checkedNow()*1000;
           const result=readLicenseSnapshot({
             ledger:license.ledger,
-            readMetadata:()=>synchronous(license.readMetadata(a.account_id)),
+            readMetadata:()=>synchronous(license.readMetadata(a.account_id,nowMs)),
             resolveVerifiedSubject(id){
               if(id!==a.account_id) return null;
               return {accountId:id,ledgerSubject:l.ledger_subject,revision:a.license_revision};
             },
-          },{kind:pins.kind,sourceId:pins.license,revision:a.license_revision,accountId:a.account_id,channel,nowMs:checkedNow()*1000});
+          },{kind:pins.kind,sourceId:pins.license,revision:a.license_revision,accountId:a.account_id,channel,nowMs});
           if(!result.ok) refuse();
           const {acl:current}=using(handle,'device',device);
           if(!equiv(a,current,[...IDENT,...COMMITS,...MINTED,'device_id','binding_revision','grant','revoke_state','commit_serial'])) refuse();
