@@ -1125,7 +1125,7 @@ class KvmSession {
                 const sent = this.relay.sendText(text);
                 if (sent && typeof sent.catch === 'function') sent.catch(() => {});
             }
-            if (typeof this.relay.sendBinary === 'function') {
+            else if (typeof this.relay.sendBinary === 'function') {
                 const sent = this.relay.sendBinary(frame);
                 if (sent && typeof sent.catch === 'function') sent.catch(() => {});
             }
@@ -1232,6 +1232,7 @@ class KvmSession {
             if (x === 0 && y === 0) {
                 const role = tileRole(jpeg, this.screenW, this.screenH);
                 if (role.role === 'region') {
+                    if (changed) this._snapshotDeltaDirty = true;
                     this.lastRegion = {
                         w: role.size.width, h: role.size.height, strip: role.strip === true,
                         at: tWall, seq, x, y,
@@ -1243,7 +1244,7 @@ class KvmSession {
                     if (changed) this._notifyChange(x, y, this.lastTileAt);
                     return;
                 }
-                if (role.role === 'keyframe') this.lastRegion = null;
+                if (role.role === 'keyframe') {this.lastRegion = null;this._snapshotDeltaDirty=false;}
                 // P2 (BF-F02, ruling §4.2): the (0,0) tile is the agent's
                 // full-screen frame. Its ARRIVAL is recorded on EVERY
                 // receipt, whether or not the pixels changed — the old code
@@ -1265,6 +1266,7 @@ class KvmSession {
                 this._resolveRefreshWaiters(seq, tMono, tWall, h, changed);
                 if (this.onFullFrame) { try { this.onFullFrame({ seq, t: tWall, tMono, hash: h, changed }); } catch (e) {} }
             }
+            if ((x !== 0 || y !== 0) && changed) this._snapshotDeltaDirty=true;
             this.tileSeq++; this.tileMsgs++; this.tileBytes += jpeg.length; this.lastTileAt = tWall; this._lastTileMono = tMono;
             if (!this.firstTileAt) this.firstTileAt = this.lastTileAt;
             if (this.onTile) this.onTile({ x, y, jpeg, hash: h, seq, t: this.lastTileAt, changed });
@@ -1554,9 +1556,9 @@ class KvmSession {
         const f = this.fullFrame;
         const now = nowMonoMs();
         const quiet = this._lastTileMono != null ? (now - this._lastTileMono) : Infinity;
-        const frameComplete = !!(f && quiet >= quietMs);
+        const frameComplete = !!(f && !this._snapshotDeltaDirty && quiet >= quietMs);
         const frameAgeMs = this._lastFullFrameMono != null ? (now - this._lastFullFrameMono) : null;
-        const frameFresh = frameAgeMs != null && frameAgeMs <= P2_MAX_FRESH_MS;
+        const frameFresh = !this._snapshotDeltaDirty && frameAgeMs != null && frameAgeMs <= P2_MAX_FRESH_MS;
         const stale = !frameFresh;
         let desktopHealth;
         if (this.consecutiveRefreshFailures > 0) desktopHealth = 'DEGRADED';

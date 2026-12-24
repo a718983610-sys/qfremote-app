@@ -59,7 +59,7 @@ const { Outbox } = require('./notify');
 const { SessionReplay } = require('./replay');
 const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require('./kvm');
 const { zoneOf, snapshotResponse, ordinarySnapshotDecision, mapPointer } = require('./frame-assembler');
-const { handleAiSession } = require('./ai-fast-routes');
+const { handleAiSession, reviewFastAuthority } = require('./ai-fast-routes');
 const mcSession = require('./mc-session');
 const { ClipboardChannel, buildDragPlan, negotiateAudio, publicClipboardView } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
 const { decideOpenGrant } = require('./bridge-grant');
@@ -254,8 +254,8 @@ function parseHostReceipt(raw) {
     if (obj.qfHostReceipt !== true) return null;
     const opId = typeof obj.opId === 'string' ? obj.opId : '';
     const status = typeof obj.status === 'string' ? obj.status : '';
-    if (!opId || !HOST_RECEIPT_STATUSES.has(status)) return null;
-    const accepted = status === 'executed' && obj.accepted === true && obj.host !== false;
+    if (!opId || !HOST_RECEIPT_STATUSES.has(status) || obj.host !== true) return null;
+    const accepted = status === 'executed' && obj.accepted === true && obj.host === true;
     return { qfHostReceipt: true, opId, status, host: true, accepted };
 }
 
@@ -268,6 +268,7 @@ class Bridge {
         this.tokens = new TokenStore(cfg.tokensPath);
         this.audit = new AuditLog(cfg.auditDir);
         this.outbox = new Outbox(cfg.outboxPath, cfg.acksPath);
+        this.fastAuthority = deps.fastAuthority;
         this.kvmFactory = deps.kvmFactory || ((opts) => new KvmSession(opts));
         this.session = null;          // null | {id, nodeId, tokenId, state, kvm, replay, openedAt, lastActivityAt, counters, observeTokenId}
         this.coolingUntil = 0;
@@ -362,6 +363,7 @@ class Bridge {
             return;
         }
         if (sess.state !== 'live') return;
+        reviewFastAuthority(this,sess);
         // 1. 消费 P1/P2 健康信号：唯一适配层（GAP-B；合同 V2 §三）。
         // 适配层判定关闭（closeRequired）时立即关闭（§10.5），不等下个周期。
         const health = this._unifiedHealthAdapter(sess);
@@ -3060,18 +3062,28 @@ class Bridge {
             this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
             return { ok: false, status: 'rejected', reason: (gate && gate.reason) || 'no-input', transport: null };
         }
+        if (op.tier === 'fast') {
+            // Numbered command is the execution request, not a receipt
+            // query. Sending the legacy input first would inject twice.
+            if (typeof kvm.requestHostOp !== 'function') {
+                this._finishHostReceipt(opId,{qfHostReceipt:true,opId,status:'rejected',host:true,accepted:false});
+                return {ok:false,status:'rejected',reason:'host-transport-unavailable',transport:null};
+            }
+            this._markHostOpSent(opId);
+            try {
+                if (await kvm.requestHostOp(op) !== true) throw new Error('numbered-send-failed');
+            } catch {
+                this._finishHostReceipt(opId,{qfHostReceipt:true,opId,status:'rejected',host:true,accepted:false});
+                return {ok:false,status:'rejected',reason:'send-failed',transport:null};
+            }
+            return {ok:true,status:'SENT_UNCONFIRMED',transport:'SENT_UNCONFIRMED'};
+        }
         this._markHostOpSent(opId);
         try {
             await this._emitFastAction(kvm, op);
         } catch (e) {
             this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
             return { ok: false, status: 'rejected', reason: 'send-failed', transport: null };
-        }
-        if (typeof kvm.requestHostOp === 'function') {
-            try {
-                const asked = kvm.requestHostOp(op);
-                if (asked && typeof asked.then === 'function') asked.catch(() => {});
-            } catch (e) { /* asking the host is not a receipt */ }
         }
         if (!op || op.tier !== 'fast') {
             const waiter = this._hostReceipts.get(opId);
@@ -3124,6 +3136,8 @@ class Bridge {
         // 有会话即 409），新会话建全新 inputQueue/inputQueueState。
         sess.inputCancelled = true;
         this.settleHostReceipts('interrupted');
+        if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
+        if (sess.fastStreamEnd) sess.fastStreamEnd('SESSION_ENDED');
         if (sess.fastSession && typeof sess.fastSession.disconnect === 'function') {
             try { sess.fastSession.disconnect(); } catch (e) { /* key release must not block close */ }
         }

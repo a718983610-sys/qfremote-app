@@ -143,6 +143,11 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       persist();
       return { ok: true, revoked: true };
     },
+    activeBinding(user,id,deviceId) {
+      const account=typeof user==='string'?user.trim().toLowerCase():'';
+      const row=rows.get(account+'\n'+id);
+      return !!(row && !row.revoked && row.deviceId===deviceId);
+    },
     verify(user, id, secret) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
       const row = rows.get(account + '\n' + id);

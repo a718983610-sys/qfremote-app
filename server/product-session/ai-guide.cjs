@@ -34,11 +34,12 @@ function buildAiGuide({ account, deviceId, pro, now = Date.now(), base = '' } = 
         '当前权益：Pro。模式：' + decision.mode + '。',
         '权益由服务端核验。到期或撤销后，快速通道马上停下，按键松开，回到普通快照。重新开通后可以再建立。',
         '权益票由扩展服务签发。桥只核验签名。票里没有 API 秘密。',
-        'POST /session/:id/fast/open 打开快速通道。',
+        'POST /session/:id/fast/open 打开快速通道。服务器必须具备当前权益及绑定校验；缺失返回 ENTITLEMENT_UNAVAILABLE。',
+        'GET /session/:id/fast/stream 持续 NDJSON 瓦片合成流；每个 frame 记录包含按顺序绘制的完整画面矩形。背压跳过旧帧，断流或画面失效时不返回假完整帧。当前不是原生视频编码，video=false。',
         'GET /session/:id/frame/latest 最新完整帧。GET /session/:id/frame/region 指定区域。GET /session/:id/frame/seq/:n 按帧序号。',
         'POST /session/:id/frame/keyframe 请求关键帧。',
         'POST /session/:id/fast/input 和 POST /session/:id/fast/batch 走独立输入通道。batch 按顺序执行，可设前置画面、超时、取消，遇错停止。',
-        'POST /session/:id/fast/close 断开并松开按键。断线后不重放过期动作。',
+        'POST /session/:id/fast/pause 暂停远程操作。POST /session/:id/fast/close 断开并松开按键。断线后不重放过期动作。',
         '重连前核对设备归属和会话仍然有效，不重新握手，不重放旧动作。',
         '如果运行环境只能接收快照，打开时声明 transport=snapshot。响应 video 为 false，码是 SNAPSHOT_NOT_VIDEO。这是兼容模式，不是原生实时视频。',
         '错误码：FAST_LANE_PRO_REQUIRED、FAST_LANE_REVOKED、ENTITLEMENT_EXPIRED、STRIP_NOT_FULL、STALE_SEQ、RECEIPT_NOT_HOST、USER_TAKEOVER、USER_DISCONNECT、EXPIRED_ACTION、WRONG_DEVICE。',
@@ -58,6 +59,7 @@ function toolsFor(pro, now = Date.now()) {
         mode: decision.mode,
         tools: tools.concat([
             { name: 'fast_open', tier: 'pro' },
+            { name: 'fast_stream', tier: 'pro', continuousFrames: true, video: false },
             { name: 'fast_input', tier: 'pro', needsHostReceipt: true },
             { name: 'fast_batch', tier: 'pro', needsHostReceipt: true },
             { name: 'fast_close', tier: 'pro' },
@@ -65,8 +67,8 @@ function toolsFor(pro, now = Date.now()) {
     };
 }
 
-function issueEntitlement({ pro, now = Date.now(), account, deviceId, secret } = {}) {
-    const claim = claimFromProState(pro, now, { account, deviceId });
+function issueEntitlement({ pro, now = Date.now(), account, deviceId, keyId, secret } = {}) {
+    const claim = claimFromProState(pro, now, { account, deviceId, keyId });
     const decision = decideFastLane(claim, now);
     if (!decision.allow) return { ok: true, fast: false, fallback: 'snapshot', code: decision.code, ticket: null };
     try {
