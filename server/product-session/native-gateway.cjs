@@ -271,7 +271,7 @@ function createProductNativeGateway(cfg) {
           if(signal.aborted){await close(opened);fail('noView');}
           return opened;
         });
-        timer=setInterval(()=>{try{checked();}catch{controller.abort();}},CHECK_MS);
+        timer=setInterval(()=>{try{checked();}catch(error){controller.abort(error);}},CHECK_MS);
         timer.unref();
         resource=await waitFor(opening,signal);
         check(resource&&typeof resource.next==='function'&&typeof resource.close==='function','noView');
@@ -319,6 +319,9 @@ function createProductNativeGateway(cfg) {
           res.addTrailers({'QFR-Segment-Closed':receipt});
         }
       }catch(e){
+        // A timer may race the final frame pull. Preserve a real binding
+        // denial instead of recategorizing the abort as a worker outage.
+        if(!res.headersSent&&Object.values(faults).includes(signal.reason))throw signal.reason;
         if(!res.headersSent)throw Object.values(faults).includes(e)?e:faults.noView;
         // Do not send JSON or a terminal success in a revoked raster stream.
         res.destroy();
@@ -341,6 +344,17 @@ function createProductNativeGateway(cfg) {
       const response={ok:true,schema:SCHEMA,audience:AUDIENCE,channel:'software',request_nonce:requestNonce,
         login:leaseInfo(c,start),view_available:softwareOpen!==null};
       if(a.action==='identify') return send(200,response);
+      if(a.action==='plan'){
+        // A short-lived display hint only. It grants no operation or admission.
+        check(c.application==='android'&&typeof cfg.readNativePlan==='function','denied');
+        const state=sync(cfg.readNativePlan(c.account_id));
+        check(state&&typeof state.proActive==='boolean','unavailable');
+        const end=state.permanent===true?response.login.expires_at_ms:state.proUntil;
+        const pro_until_ms=state.proActive===true&&Number.isSafeInteger(end)&&end>Date.now()?
+          Math.min(response.login.expires_at_ms,end):null;
+        current(c,signal);
+        return send(200,{...response,pro_until_ms});
+      }
       if(a.action!=='directory'){
         const checkBefore=permission(start,a.deviceId,c);
         const version=page(start,null).revision;

@@ -600,3 +600,26 @@ for(const withdraw of [false,true]){
     }
   });
 }
+test('native plan display uses the current login only; expiry and downgrade never expose a stale Pro state',async t=>{
+  const f=await fixture(t);
+  const a=f.user('display');
+  f.bind(a);f.publish(a);
+  let plan={proActive:true,proUntil:Date.now()+600_000,permanent:false};
+  f.config.readNativePlan=id=>id===a.m.account_id?plan:null;
+  f.mountForGuard(f.guard);
+  const current=async()=>f.go(a,{action:'plan'});
+  const pro=await current();
+  assert.equal(pro.status,200);
+  assert.ok(pro.body.pro_until_ms>Date.now());
+  assert.ok(pro.body.pro_until_ms<=pro.body.login.expires_at_ms);
+  plan={...plan,proUntil:Date.now()-1};
+  assert.equal((await current()).body.pro_until_ms,null);
+  plan={...plan,permanent:true,proUntil:null};
+  const permanent=await current();
+  assert.equal(permanent.body.pro_until_ms,permanent.body.login.expires_at_ms);
+  plan={...plan,proActive:false};
+  assert.equal((await current()).body.pro_until_ms,null);
+  assert.equal((await f.go(a,{action:'plan',deviceId:a.device})).status,400);
+  f.logout(a);
+  assert.equal((await current()).status,401);
+});

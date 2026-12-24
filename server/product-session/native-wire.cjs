@@ -55,7 +55,7 @@ function verifyRequest(header,body,lease,cfg,now){
 function action(body){
   const a=parseCanonical(body);
   switch(a?.action){
-    case 'identify': fields(a,['action']);break;
+    case 'plan': case 'identify': fields(a,['action']);break;
     case 'directory':
       fields(a,Object.hasOwn(a,'after')?['action','after']:['action']);
       if(Object.hasOwn(a,'after'))checkId(a.after);
