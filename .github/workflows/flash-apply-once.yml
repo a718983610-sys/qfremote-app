@@ -20,7 +20,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! base64 -d _flash_apply/patch.gz.b64 | gzip -dc > "$RUNNER_TEMP/flash.patch"; then
+          if ! (cd _flash_apply && sha256sum -c SHA256SUMS); then
+            echo '::error title=FLASH_CHUNK_CHECK::payload chunks do not match SHA256SUMS'
+            exit 1
+          fi
+          if ! (cat _flash_apply/part-*.txt | tr -d '\r\n' | base64 -d | gzip -dc > "$RUNNER_TEMP/flash.patch"); then
             echo '::error title=FLASH_DECODE::could not decode compressed patch'
             exit 1
           fi
