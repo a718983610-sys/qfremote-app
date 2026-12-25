@@ -41,16 +41,14 @@ Got dependencies!
 37 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 00:00 +0: loading /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart
-lib/ui/product_native_page.dart:920:30: Error: The argument type 'int' can't be assigned to the parameter type 'ScrollCacheExtent?'.
- - 'ScrollCacheExtent' is from 'package:flutter/src/rendering/viewport.dart' ('/opt/hostedtoolcache/flutter/stable-3.47.8-x64/flutter/packages/flutter/lib/src/rendering/viewport.dart').
-          scrollCacheExtent: 20000,
-                             ^
+lib/ui/product_native_page.dart:920:36: Error: Couldn't find constructor 'ScrollCacheExtent.pixels'.
+          scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
+                                   ^^^^^^^^^^^^^^^^^
 00:00 +0 -1: loading /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart [E]
   Failed to load "/home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart":
-  Compilation failed for testPath=/home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: lib/ui/product_native_page.dart:920:30: Error: The argument type 'int' can't be assigned to the parameter type 'ScrollCacheExtent?'.
-   - 'ScrollCacheExtent' is from 'package:flutter/src/rendering/viewport.dart' ('/opt/hostedtoolcache/flutter/stable-3.47.8-x64/flutter/packages/flutter/lib/src/rendering/viewport.dart').
-            scrollCacheExtent: 20000,
-                               ^
+  Compilation failed for testPath=/home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: lib/ui/product_native_page.dart:920:36: Error: Couldn't find constructor 'ScrollCacheExtent.pixels'.
+            scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
+                                     ^^^^^^^^^^^^^^^^^
   .
   Error: The Dart compiler exited unexpectedly.
   package:flutter_tools/src/base/common.dart 34:3  throwToolExit

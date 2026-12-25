@@ -42,7 +42,7 @@ Got dependencies!
 Try `flutter pub outdated` for more information.
 Analyzing android-app...                                        
 
-  error • The argument type 'int' can't be assigned to the parameter type 'ScrollCacheExtent?'.  • lib/ui/product_native_page.dart:920:30 • argument_type_not_assignable
+  error • Undefined name 'ScrollCacheExtent'. Try correcting the name to one that is defined, or defining the name • lib/ui/product_native_page.dart:920:36 • undefined_identifier
 
-1 issue found. (ran in 12.3s)
+1 issue found. (ran in 14.9s)
 ANALYZE_EXIT=1
