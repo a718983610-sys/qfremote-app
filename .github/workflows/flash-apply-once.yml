@@ -20,8 +20,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! (cd _flash_apply && sha256sum -c SHA256SUMS); then
-            echo '::error title=FLASH_CHUNK_CHECK::payload chunks do not match SHA256SUMS'
+          if ! (cd _flash_apply && sha256sum -c SHA256SUMS > "$RUNNER_TEMP/sums.out" 2>&1); then
+            while IFS= read -r line; do echo "::error title=FLASH_CHUNK::$line"; done < "$RUNNER_TEMP/sums.out"
             exit 1
           fi
           if ! (cat _flash_apply/part-0[2-9].txt | tr -d '\r\n' | base64 -d | gzip -dc > "$RUNNER_TEMP/flash.patch"); then
