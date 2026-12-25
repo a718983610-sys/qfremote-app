@@ -700,4 +700,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('touchpad fast large slide keeps exact relative displacement before release', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final traces = <Map<String, Object?>>[];
+    await mount(tester, p, onPadTrace: traces.add);
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('qfr-native-first-frame')),
+    );
+    final gesture = await tester.startGesture(center);
+    for (var i = 0; i < 16; i++) {
+      await gesture.moveBy(const Offset(10, -8));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(traces, hasLength(1));
+    final trace = traces.single;
+    expect(trace['mode'], 'move');
+    expect(trace['events'], containsPair('pointermove', 16));
+    expect(trace['moveFails'], 0);
+    expect(trace['sentDx'], 160);
+    expect(trace['sentDy'], -128);
+    expect(trace['ackedDx'], 160);
+    expect(trace['ackedDy'], -128);
+    expect((trace['moveRequests'] as int) > 0, isTrue);
+    expect(trace['moveAcks'], trace['moveRequests']);
+    final moved = p.gestureCalls.where((x) => x.$1 == QfrTouchAction.move);
+    expect(moved.fold<int>(0, (a, x) => a + (x.$2['dx'] as int)), 160);
+    expect(moved.fold<int>(0, (a, x) => a + (x.$2['dy'] as int)), -128);
+    // ignore: avoid_print
+    print('ANDROID_TOUCHPAD_FAST_LARGE ${trace}');
+    await gesture.up();
+    await tester.pump();
+    expect(trace['pendingDx'], 0);
+    expect(trace['pendingDy'], 0);
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+  });
 }
