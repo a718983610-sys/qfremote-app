@@ -227,10 +227,12 @@ class _SettingsPageState extends State<SettingsPage> {
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
-            child: ListView(
+            child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(16, QfScale.listTopGap,
                   16, 20 + MediaQuery.of(context).padding.bottom),
-              children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 _section('远程连接与权限'),
                 _group([
                   Padding(
@@ -348,7 +350,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     last: true,
                   ),
                 ]),
-              ],
+                ],
+              ),
             ),
           ),
         ],
