@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { createApiKeyDesk } = require('../server/product-session/api-key-desk.cjs');
+const { createApiKeyDesk, manualFor } = require('../server/product-session/api-key-desk.cjs');
 const { createLicenseCore, sha } = require('../server/ext/license-core');
 
 function hashOf(token) {
@@ -72,6 +72,18 @@ test('a matching account, device, and token can generate once, and the manual an
   assert.match(manual.manual, /POST \/license\/api\/self-api-key\/generate/);
   assert.match(manual.manual, /GET \/license\/api\/self-api-key\/manual\?id=/);
   assert.match(manual.manual, /POST \/license\/api\/self-api-key\/revoke/);
+  assert.match(manual.manual, /POST \/license\/api\/self-api-key\/entitlement/);
+  assert.match(manual.manual, new RegExp('--data \'\\{"device_id":"' + made.deviceId + '"'));
+  assert.match(made.commands.generate, /curl -sS -X POST "\$QFR_BASE\/license\/api\/self-api-key\/generate"/);
+  assert.match(made.commands.generate, new RegExp('"device_id":"' + made.deviceId + '"'));
+  assert.match(made.commands.generate, /device_token/);
+  assert.match(made.commands.manual, new RegExp('manual\\?id=' + made.id));
+  assert.match(made.commands.entitlement, new RegExp('"id":"' + made.id + '"'));
+  assert.match(made.commands.entitlement, /QFR_API_KEY_SECRET/);
+  assert.match(made.commands.revoke, new RegExp('"id":"' + made.id + '"'));
+  assert.equal(JSON.stringify(made.commands).includes(made.secret), false);
+  assert.equal(JSON.stringify(made.commands).includes(token), false);
+  assert.deepEqual(manual.commands, made.commands);
   const raw = fs.readFileSync(path.join(dir, 'self-api-keys.json'), 'utf8');
   assert.equal(raw.includes(made.secret), false);
   assert.equal(raw.includes(token), false);
@@ -81,6 +93,27 @@ test('a matching account, device, and token can generate once, and the manual an
   assert.equal(desk.downloadManual('bob', made.id).code, 'NOT_FOUND');
   assert.equal(desk.revoke('alice', made.id).ok, true);
   assert.equal(desk.downloadManual('alice', made.id).code, 'NOT_FOUND');
+});
+
+test('device_id/device_token aliases match the documented commands without accepting ambiguous bodies', () => {
+  const desk = deskFor(owned);
+  assert.deepEqual(desk.parseDeviceRequest({ device_id: deviceId, device_token: token }),
+    { ok: true, deviceId, deviceToken: token });
+  assert.deepEqual(desk.parseDeviceRequest({ deviceId, deviceToken: token }),
+    { ok: true, deviceId, deviceToken: token });
+  assert.equal(desk.parseDeviceRequest({ device_id: deviceId, deviceId: 'another-id-long', device_token: token }).ok, false);
+  assert.equal(desk.parseDeviceRequest({ deviceId: 7, deviceToken: token }).ok, false);
+  assert.equal(desk.parseDeviceRequest(null).ok, false);
+  assert.equal(desk.parseDeviceRequest([]).ok, false);
+  const made = desk.generate('alice', deviceId, token);
+  assert.equal(made.ok, true);
+  const generateData = made.commands.generate.match(/--data '(.+)'$/m);
+  assert.ok(generateData);
+  const parsed = JSON.parse(generateData[1].replace(/'"\$QFR_DEVICE_TOKEN"'/g, token));
+  assert.deepEqual(parsed, { device_id: deviceId, device_token: token });
+  assert.equal(desk.generate('alice', 'wrong-device-id', token).code, 'TOKEN_MISMATCH');
+  assert.equal(desk.generate('alice', 'short', token).code, 'BAD_DEVICE');
+  assert.match(manualFor({ account: 'alice', id: made.id, deviceId }), /QFR_BASE='https:\/\/app\.qfremote\.top'/);
 });
 
 test('issuance refuses another account, an unbound device, a revoked device, and a desk that cannot prove ownership', () => {
@@ -221,6 +254,8 @@ test('the three routes are mounted with a device proof and do not log the secret
   assert.equal(server.includes('/license/api/self-api-key/generate'), true);
   assert.equal(server.includes('/license/api/self-api-key/manual'), true);
   assert.equal(server.includes('/license/api/self-api-key/revoke'), true);
+  assert.equal(server.includes('apiKeyDesk.parseDeviceRequest(body)'), true);
+  assert.equal(server.includes('commands: out.commands'), true);
   const at = server.indexOf('/license/api/self-api-key/');
   const block = server.slice(at, at + 1800);
   assert.equal(block.includes('console.log'), false);

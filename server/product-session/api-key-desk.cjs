@@ -10,6 +10,7 @@ const { createHash, randomBytes } = require('node:crypto');
 // manual names that account and device only. Disk stores the hash, never
 // the secret or the device token.
 const DEVICE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{7,96}$/;
+const DEFAULT_PUBLIC_BASE = 'https://app.qfremote.top';
 
 function hashSecret(secret) {
   return createHash('sha256').update(String(secret)).digest('hex');
@@ -40,7 +41,50 @@ function decideApiDeviceGrant({ account, deviceId, token, device } = {}) {
   return { ok: true, account: me, deviceId: presented };
 }
 
-function manualFor(row) {
+function shellValue(value, fallback) {
+  try {
+    const url = new URL(value || fallback);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+        (url.pathname !== '/' && url.pathname !== '')) return fallback;
+    return url.origin;
+  } catch (e) { return fallback; }
+}
+
+// Commands are generated beside the manual from this account/device row. They
+// contain only placeholders for secrets: the one-time API secret, device
+// token, and ext login cookie are never persisted or included in downloads.
+function commandsFor(row, baseUrl = process.env.QFR_PUBLIC_ORIGIN || DEFAULT_PUBLIC_BASE) {
+  const base = shellValue(baseUrl, DEFAULT_PUBLIC_BASE);
+  const id = String(row.id);
+  const deviceId = String(row.deviceId);
+  if (!/^[a-z0-9]+$/i.test(id) || !DEVICE_RE.test(deviceId)) throw new Error('bad-manual-row');
+  return {
+    shell: 'bash',
+    note: '先替换尖括号占位符。密钥和设备令牌只放本机环境变量，不写进说明书、日志或仓库。',
+    generate: [
+      "export QFR_BASE='" + base + "'",
+      "export QFR_EXT_COOKIE='<登录后浏览器里的 qfr_ext Cookie 值>'",
+      "export QFR_DEVICE_TOKEN='<这台设备的 deviceToken，不是 API 密钥>'",
+      'curl -sS -X POST "$QFR_BASE/license/api/self-api-key/generate" \\',
+      '  -H "Cookie: qfr_ext=$QFR_EXT_COOKIE" -H \'Content-Type: application/json\' \\',
+      '  --data \'{"device_id":"' + deviceId + '","device_token":"\'"$QFR_DEVICE_TOKEN"\'"}\'',
+    ].join('\n'),
+    manual: 'curl -fsS -H "Cookie: qfr_ext=$QFR_EXT_COOKIE" "$QFR_BASE/license/api/self-api-key/manual?id=' + id + '"',
+    entitlement: [
+      "export QFR_API_KEY_SECRET='<生成响应中只显示一次的 API 密钥>'",
+      'curl -sS -X POST "$QFR_BASE/license/api/self-api-key/entitlement" \\',
+      '  -H "Cookie: qfr_ext=$QFR_EXT_COOKIE" -H \'Content-Type: application/json\' \\',
+      '  --data \'{"id":"' + id + '","secret":"\'"$QFR_API_KEY_SECRET"\'"}\'',
+    ].join('\n'),
+    revoke:
+      'curl -sS -X POST "$QFR_BASE/license/api/self-api-key/revoke" ' +
+      '-H "Cookie: qfr_ext=$QFR_EXT_COOKIE" -H \'Content-Type: application/json\' ' +
+      '--data \'{"id":"' + id + '"}\'',
+  };
+}
+
+function manualFor(row, baseUrl) {
+  const commands = commandsFor(row, baseUrl);
   return [
     'QFRemote API 专属说明书',
     '账号：' + row.account,
@@ -52,10 +96,41 @@ function manualFor(row) {
     'POST /license/api/self-api-key/generate',
     'GET /license/api/self-api-key/manual?id=' + row.id,
     'POST /license/api/self-api-key/revoke',
+    'POST /license/api/self-api-key/entitlement',
+    '',
+    commands.note,
+    '',
+    '# 生成这款账号与设备专属的 API 密钥（完整命令）',
+    commands.generate,
+    '',
+    '# 下载说明书',
+    commands.manual,
+    '',
+    '# 为同一账号与设备签发当前权益票（实际快速通道仍须桥侧当前权威）',
+    commands.entitlement,
+    '',
+    '# 立即撤销这把 API 密钥',
+    commands.revoke,
   ].join('\n');
 }
 
-function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null } = {}) {
+function normalizeDeviceRequest(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, code: 'BAD_DEVICE' };
+  function pick(...names) {
+    const seen = names.filter((name) => Object.prototype.hasOwnProperty.call(body, name));
+    if (!seen.length) return { ok: true, value: undefined };
+    if (seen.some((name) => typeof body[name] !== 'string' || body[name] !== body[seen[0]])) {
+      return { ok: false, code: 'BAD_DEVICE' };
+    }
+    return { ok: true, value: body[seen[0]] };
+  }
+  const id = pick('deviceId', 'device_id');
+  const token = pick('deviceToken', 'device_token');
+  if (!id.ok || !token.ok) return { ok: false, code: 'BAD_DEVICE' };
+  return { ok: true, deviceId: id.value, deviceToken: token.value };
+}
+
+function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null, publicBase = null } = {}) {
   const file = dataDir ? path.join(dataDir, 'self-api-keys.json') : null;
   const rows = new Map();
   function load() {
@@ -116,7 +191,8 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       const row = { id, account: grant.account, deviceId: grant.deviceId, hash: hashSecret(secret), revoked: false, at: now() };
       rows.set(grant.account + '\n' + id, row);
       persist();
-      const manual = manualFor(row);
+      const manual = manualFor(row, publicBase || undefined);
+      const commands = commandsFor(row, publicBase || undefined);
       return {
         ok: true,
         id,
@@ -125,6 +201,7 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
         account: grant.account,
         shownOnce: true,
         manual,
+        commands,
         containsSecret: manual.includes(secret) || manual.includes(row.hash) || manual.includes(token),
       };
     },
@@ -132,8 +209,9 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
       const row = rows.get(account + '\n' + id);
       if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
-      const manual = manualFor(row);
-      return { ok: true, manual, deviceId: row.deviceId, containsSecret: manual.includes(row.hash) };
+      const manual = manualFor(row, publicBase || undefined);
+      const commands = commandsFor(row, publicBase || undefined);
+      return { ok: true, manual, commands, deviceId: row.deviceId, containsSecret: manual.includes(row.hash) };
     },
     revoke(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
@@ -157,7 +235,8 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       if (got.length !== want.length || !require('node:crypto').timingSafeEqual(got, want)) return { ok: false, code: 'NOT_FOUND' };
       return { ok: true, account: row.account, deviceId: row.deviceId, id: row.id };
     },
+    parseDeviceRequest: normalizeDeviceRequest,
   };
 }
 
-module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant };
+module.exports = { createApiKeyDesk, manualFor, commandsFor, normalizeDeviceRequest, DEVICE_RE, decideApiDeviceGrant };

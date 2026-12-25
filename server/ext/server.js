@@ -3121,7 +3121,9 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const me = String(auth.user).toLowerCase();
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
-          const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
+          const input = apiKeyDesk.parseDeviceRequest(body);
+          if (!input.ok) return sendJson(res, 400, { ok: false, code: input.code });
+          const out = apiKeyDesk.generate(me, input.deviceId, input.deviceToken);
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
@@ -3133,6 +3135,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             deviceId: out.deviceId,
             account: out.account,
             manual: out.manual,
+            commands: out.commands,
             guide: guide.guide,
             fast: guide.fast === true,
           });
@@ -3142,7 +3145,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const rowGuide = buildAiGuide({ account: me, deviceId: out.deviceId || '', pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
-          return sendJson(res, 200, { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
+          return sendJson(res, 200, { ok: true, manual: out.manual, commands: out.commands, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
           const body = await readJsonBody(req);

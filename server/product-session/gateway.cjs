@@ -170,6 +170,10 @@ function createProductGateway(options, readSessionByHash) {
     if (!positive(t) || Math.abs(t-Math.floor(Date.now()/1000))>MAX_CLOCK_DRIFT_S) fail('unavailable');
     return t;
   };
+  // Explicit user-disconnect is sticky for this authenticated ext session and
+  // device until a fresh login (a new cookie hash) or a new gateway process.
+  // A later network/visibility keepalive header cannot undo the user's stop.
+  const keepaliveStops = new Set();
   let inFlight = 0;
   const viewing=new Set(), continuation=newContinuity();
 
@@ -391,6 +395,13 @@ function createProductGateway(options, readSessionByHash) {
       });
       // Read-only unless hostConsentFor returns a signed consent for this
       // same device. Headers, including x-qfr-keepalive-control, are not a grant.
+      const keepaliveKey = hash + '\0' + (keepalive.decision?.deviceId || '');
+      if (keepalive.apply && keepalive.decision?.reason === 'user-disconnect') {
+        keepaliveStops.add(keepalive.decision.deviceId ? keepaliveKey : hash + '\0*');
+        if (keepaliveStops.size > 2048) keepaliveStops.delete(keepaliveStops.values().next().value);
+        fail('deny');
+      }
+      if (keepalive.apply && (keepaliveStops.has(keepaliveKey) || keepaliveStops.has(hash + '\0*'))) fail('deny');
       if (keepalive.apply && !keepalive.allow) fail('deny');
       if (signInCheck) {
         // Confirm an already-authenticated stable subject, without creating a
