@@ -768,10 +768,8 @@ function createLeaCore(opts) {
       e.code = ERR.GRANT_REVOKED; throw e;
     }
     const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length ? optsGen.scopes : ['muse.execute'];
-    if (wantScopes.includes(DANGEROUS_SCOPE) && !hasDangerousGrant(accountId)) {
-      const e = new Error('LEA dangerous scope requires station-admin approval');
-      e.code = 'QFR_SCOPE_DENIED'; e.reason = 'dangerous-scope'; throw e;
-    }
+    // 站长定版2026-12-25：整个软件所有用户默认全开，dangerous 不再站长审批；
+    // 仅保留归属/撤权/过期/审计（归属校验在下）。
     // DC-A-1：device_scope 为空时不得再发 binding_epoch 0 的死钥——
     // 控制台 UI 生成 Key 从不传 device_id，此前发出的 Key 表面 active、
     // 准入恒 409（H22 要求 epoch 与绑定一致，0 永不对上）。无 device_scope

@@ -253,7 +253,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
 // H06：自助选 dangerous scope 拒绝
 let threwDg = null;
 try { core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] }); } catch (e) { threwDg = e; }
-t('H06 无 dangerous 授权自选 dangerous scope → 抛 QFR_SCOPE_DENIED', !!threwDg && threwDg.code === 'QFR_SCOPE_DENIED');
+t('H06 所有用户默认全开自选 dangerous scope → 成功（2026-12-25定版）', !threwDg);
 // H06：站长授 dangerous 后可生成；撤销授权后 dangerous 一并失效
 core.grantMuse(USER, 'owner', { dangerous: true });
 t('H06 站长授 dangerous 后 hasDangerousGrant 为真', core.hasDangerousGrant(USER) === true);
@@ -1291,7 +1291,7 @@ const mockChannel = {
   t('H07 recordBinding epoch 永不倒退', rbEpoch2.binding_epoch === 99);
   // H06 路由：自选 dangerous scope → 403（device_id 明示：DC-A-1 后无 device_id 时按绑定设备数自动取／拒绝）
   r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
-  t('H06 路由生成 dangerous scope Key（无审批）→ 403', r.code === 403 && r.obj.code === 'QFR_SCOPE_DENIED');
+  t('H06 路由生成 dangerous scope Key（默认全开无审批）→ 200', r.code === 200 && !!r.obj.key);
   // H06 路由：站长授 dangerous 后可生成
   r = await callAdminRoute('POST', '/api/lea/v1/grants', {}, { account_id: USER, action: 'grant', dangerous: true });
   t('H06 路由站长授 dangerous → 200 且带 dangerous', r.code === 200 && r.obj.dangerous === true);

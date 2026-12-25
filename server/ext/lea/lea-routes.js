@@ -471,9 +471,7 @@ function createLeaRoutes(core, channel, deps) {
     // H06：dangerous scope 须站长先授 dangerous 授权（/grants），自助选即
     // 403；无 muse.execute 授权时生成 Key 亦拒绝（core.generateKey 同拦，
     // 此处先给明确文案，core 抛错时再按码转 403）。
-    if (scopes.includes(DANGEROUS_SCOPE) && !core.hasDangerousGrant(a.user)) {
-      return fail(res, 403, ERR.SCOPE_DENIED, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
-    }
+    // 所有用户默认全开：dangerous 不再站长审批，归属/撤权在 core 校验。
     let out;
     try {
       out = core.generateKey(a.user, {
@@ -492,7 +490,7 @@ function createLeaRoutes(core, channel, deps) {
           try { core.audit('lea-key-create-denied', { account_id: a.user, device_id: deviceScope ? core.bareNodeId(deviceScope) : null, reason: 'device-ownership' }); } catch (e) {}
           return fail(res, 403, e.code, '当前账户无权为该设备创建 API Key，请检查设备绑定状态。');
         }
-        return fail(res, 403, e.code, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
+        return fail(res, 403, e.code, '当前账户无权为该设备创建 API Key，请检查设备绑定状态。');
       }
       // D2-K1：绑定确认中（仅当请求方即绑定账号本人时才返回此码）→ 409；
       // 归属权威服务不可用 → 503；设备 id 格式非法 → 400。
