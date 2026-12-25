@@ -230,6 +230,7 @@ try {
   const _leaChannelMod = require('./lea/lea-channel');
   const _leaRoutesMod = require('./lea/lea-routes');
   const _leaMfaMod = require('./lea/mfa-core');
+  const _permSettingsMod = require('./permission-settings');
   leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
   const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
@@ -242,6 +243,7 @@ try {
     // verifyMfa，改走 requireRecoveryMfa 全员强制门。
     verifyMfa: null,
     mfa: leaMfa,
+    permissionStore: _permSettingsMod.createStore(process.env.QFR_PERMISSION_FILE || path.join(DATA_DIR, 'permissions.json')),
     resolveConsoleAuth: (req) => validateConsoleCookie(req.headers.cookie || '', clientIpFromReq(req)),
     isSiteAdmin: (a) => isAdmin(a),
     // D2：显式注入设备可见性查询（GPT D1–D4 裁决 §三；必注）。路由层
@@ -3121,7 +3123,9 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const me = String(auth.user).toLowerCase();
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
-          const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
+          const input = apiKeyDesk.parseDeviceRequest(body);
+          if (!input.ok) return sendJson(res, 400, { ok: false, code: input.code });
+          const out = apiKeyDesk.generate(me, input.deviceId, input.deviceToken);
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
@@ -3133,6 +3137,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             deviceId: out.deviceId,
             account: out.account,
             manual: out.manual,
+            commands: out.commands,
             guide: guide.guide,
             fast: guide.fast === true,
           });
@@ -3142,7 +3147,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const rowGuide = buildAiGuide({ account: me, deviceId: out.deviceId || '', pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
-          return sendJson(res, 200, { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
+          return sendJson(res, 200, { ok: true, manual: out.manual, commands: out.commands, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
           const body = await readJsonBody(req);

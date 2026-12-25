@@ -146,6 +146,16 @@ test('default ext entry reserves QFCore routes before legacy authentication',asy
   assert.deepEqual(await send(session,{deviceId:target}),unready);
   assert.deepEqual(await send('/health','',{},'GET'),[200,{ok:true}]);
 });
+test('explicit keepalive disconnect cannot be undone by a later recovery header',async t=>{
+  const {send}=await start(t);
+  const event=(name)=>({'x-qfr-keepalive-event':name,'x-qfr-keepalive-device':target});
+  const [okStatus,okBody]=await send(directory,{},event('network-recovery'));
+  assert.equal(okStatus,200);assert.equal(okBody.devices[0].id,target);
+  assert.deepEqual(await send(directory,{},event('user-disconnect')),denied);
+  assert.deepEqual(await send(directory,{},event('network-recovery')),denied);
+  assert.deepEqual(await send(directory,{},event('still-connected')),denied);
+  assert.deepEqual(await send(directory,{},event('user-disconnect')),denied);
+});
 test('POST directory resolves the real ext session hash, trims the reply and never claims a connection',async t=>{
   const {send,v}=await start(t);
   assert.deepEqual(await send(),[200,{ok:true,schema,devices:[okDevice],nextAfter:null}]);

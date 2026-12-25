@@ -1399,26 +1399,19 @@ function createLeaCore(opts) {
     return s.startsWith('node//') ? s.slice(6) : s;
   }
 
-  // ---------- 设备白名单（DESIGN §6.2 第 ② 项，H04） ----------
-  // 来源（按优先）：opts.whitelist（数组，单测／调用方注入）→
-  // whitelist.json（数据目录，{"devices": ["node//..."]}，每次 admit 重读，
-  // 改文件即生效，无须重启）。两者都未配置时 fail-closed：无设备在白名单，
-  // 全部准入拒绝。发版口径（DESIGN §14 #2 选 A）：白名单只开站长设备；
-  // 其他用户装接入口开放时把设备 id 追加进本文件。
-  const WHITELIST_FILE = path.join(dir, 'whitelist.json');
+  // 2026-12-25 站长定版：不再用设备白名单/黑名单拦截。任何合法设备 id
+  // 都先过后面的归属、Key、绑定代次、账号授权与撤权/到期校验。
+  // opts.whitelist 只为旧单测夹具保留的显式遗留输入；生产启动不传，且
+  // whitelist.json 不再读取、存在也不参与准入。
   function loadWhitelist() {
     if (Array.isArray(opts.whitelist)) return opts.whitelist.map(String);
-    try {
-      const v = JSON.parse(fs.readFileSync(WHITELIST_FILE, 'utf8'));
-      if (v && Array.isArray(v.devices)) return v.devices.map(String);
-    } catch (e) {}
-    return null; // 未配置
+    return null;
   }
   function isWhitelisted(deviceId) {
-    const wl = loadWhitelist();
-    if (!wl) return false;
     const want = bareNodeId(deviceId);
     if (!want) return false; // 空／退化 id（''／'node//'）永不命中，防空白名单条目误放行
+    const wl = loadWhitelist();
+    if (wl === null) return true; // 默认全开：仅保留后面真实的账号/设备归属校验
     return wl.some((w) => bareNodeId(w) === want);
   }
 
@@ -1514,19 +1507,17 @@ function createLeaCore(opts) {
   }
   function generateKey(accountId, optsGen) {
     optsGen = optsGen || {};
-    // H06：生成 Key 须已有 muse.execute 授权；dangerous scope 须站长另授
-    // dangerous 授权，不许自助选。抛带 code 的错，路由层转 403（core 层
-    // 也拦，防路由层漏检）。无授权账号生成 Key 一律拒绝，不留“先建 Key
-    // 后授权”的窗口。
-    if (!hasGrant(accountId)) {
-      const e = new Error('LEA key generation requires muse.execute grant');
-      e.code = 'QFR_MUSE_NOT_AUTHORIZED'; throw e;
+    // 2026-12-25 站长定版：普通用户绑自己设备后首次生成 API 自动授予
+    // muse.execute（含系统层级），不请站长或助手人工放行。若授权已被
+    // 显式撤销，撤权仍生效，不自动复活；用户重新经本人系统确认后再申请。
+    const existingGrant = getGrant(accountId);
+    if (existingGrant && existingGrant.revoked_at) {
+      const e = new Error('LEA authorization was revoked');
+      e.code = 'QFR_GRANT_REVOKED'; throw e;
     }
-    const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length ? optsGen.scopes : ['muse.execute'];
-    if (wantScopes.includes(DANGEROUS_SCOPE) && !hasDangerousGrant(accountId)) {
-      const e = new Error('LEA dangerous scope requires station-admin approval');
-      e.code = 'QFR_SCOPE_DENIED'; e.reason = 'dangerous-scope'; throw e;
-    }
+    if (!hasGrant(accountId)) grantMuse(accountId, 'self-service', { dangerous: true });
+    const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length
+      ? optsGen.scopes : ['muse.execute', DANGEROUS_SCOPE];
     // DC-A-1：device_scope 为空时不得再发 binding_epoch 0 的死钥——
     // 控制台 UI 生成 Key 从不传 device_id，此前发出的 Key 表面 active、
     // 准入恒 409（H22 要求 epoch 与绑定一致，0 永不对上）。无 device_scope
@@ -2881,12 +2872,8 @@ function createLeaCore(opts) {
     if (!k || keyStatus(k) !== 'active') {
       return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 已吊销或已过期。' };
     }
-    // ② 白名单（H04；DESIGN §6.2 第 ② 项）：设备须在白名单内。顺序上
-    // ⑤ 先于 ②是故意的——先验 Key 有效，避免用白名单有无给无效 Key
-    // 做存在性预言；② 仍在 ③④⑥ 之前。
-    if (!isWhitelisted(deviceId)) {
-      return { ok: false, status: 403, code: ERR.NOT_WHITELISTED, msg: '设备不在 Muse 操作白名单内。' };
-    }
+    // 设备白名单已按 2026-12-25 定版拆除；下面仍严格校验 Key、设备归属、
+    // 账号授权、绑定代次、撤权与到期，不把“默认全开”当成绕过归属。
     // ⑥ scope：device_id 必须与 Key 绑定一致，否则 403（归一后比对：
     // Key 的 device_scope 可能为全形——控制台生成时按原样存入）。
     if (k.device_scope && bareNodeId(k.device_scope) !== deviceId) {
@@ -3121,6 +3108,33 @@ function createLeaCore(opts) {
     Object.assign(j, patch, { updated_at: now() });
     saveJobs(st);
     return j;
+  }
+  // 用户关闭设置开关时，取消该账号已排队/在途的业务 job。已经送到宿主
+  // 的执行结果若无法独立确认，不谎称已物理停止，后续结果不回显。
+  function cancelRunningJobs(accountId, reason) {
+    const account = String(accountId);
+    let cancelled = 0, dirty = false;
+    const jobIds = [];
+    try {
+      const st = loadJobs();
+      for (const [id, j] of Object.entries(st.jobs)) {
+        if (!j || j.account_id !== account) continue;
+        if (j.status !== 'PENDING' && j.status !== 'RUNNING' && j.status !== 'UNKNOWN') continue;
+        j.status = 'CANCELLED'; j.error_code = reason || 'QFR_PERMISSION_OFF'; j.updated_at = now();
+        cancelled++; jobIds.push(id); dirty = true;
+        if (j.idempotency_key && j.api_key_id) {
+          const ns = j.batch_id ? IDEM_NS.BATCH : IDEM_NS.EXEC;
+          const prev = idemLookup(j.account_id, j.api_key_id, j.idempotency_key, ns);
+          if (prev && prev.status === 'RUNNING') {
+            idemRecord(j.account_id, j.api_key_id, j.idempotency_key,
+              Object.assign({}, prev, { status: 'UNKNOWN' }), ns);
+          }
+        }
+        audit('lea-job-cancelled-permission-off', { job_id: id, account_id: account, device_id: j.device_id || null, api_key_id: j.api_key_id || null });
+      }
+      if (dirty) saveJobs(st);
+    } catch (e) {}
+    return { cancelled, job_ids: jobIds };
   }
   function pruneJobs() {
     try {
@@ -3489,7 +3503,7 @@ function createLeaCore(opts) {
     buildEnvelope, dispatchEnvelope, parseClientOutput, leaClientCmd, leaInboxWriteCmd, leaInboxPath,
     // RC-02：吊销即踢在线会话
     KICK_TOTAL_BUDGET_MS, markInflightRevoked, cancelJobsForKeys, leaKeyRevokedCmd, kickRevokedSessions,
-    createJob, getJob, updateJob, sweepStaleJobs, sweepB1Jobs,
+    createJob, getJob, updateJob, cancelRunningJobs, sweepStaleJobs, sweepB1Jobs,
     // B1：供路由层／单测的健康与名额状态（不含任何 Key 明文）
     healthGet, healthNoteSuccess, healthNoteTimeout, inflightAcquire, inflightRelease,
     probeNodeHealth,

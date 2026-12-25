@@ -158,9 +158,9 @@ const OWNERSHIP_MSG = '当前账户无权为该设备创建 API Key，请检查�
   t('K6 全空白设备 ID → 400 VALIDATION', r.code === 400 && r.obj.code === 'VALIDATION');
   t('K6 非法设备 ID 拒绝后台账 Key 数量不增加', keyCount() === n0);
 
-  // ---------- K7：危险 scope 与归属拒绝同为 403 但文案须区分 ----------
-  r = await callRoute(mkRoutes(ALICE), 'POST', '/api/lea/v1/keys', {}, { password: 'x', device_id: DEV1, scopes: ['muse.execute', 'muse.execute.dangerous'] });
-  t('K7 无审批选 dangerous scope → 403 且为危险授权文案（非归属文案）', r.code === 403 && r.obj.code === 'QFR_SCOPE_DENIED' && /dangerous/.test(r.obj.msg || '') && r.obj.msg !== OWNERSHIP_MSG);
+  // ---------- K7（2026-12-25 定版）：self-service 用户可直接生成全范围 Key ----------
+  r = await callRoute(mkRoutes(ALICE), 'POST', '/api/lea/v1/keys', {}, { device_id: DEV1, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+  t('K7 新政策：无需站长审批可生成 dangerous scope Key → 200', r.code === 200 && r.obj.record.scopes.includes('muse.execute.dangerous'));
 
   // ---------- K8：归属拒绝记审计 ----------
   {
