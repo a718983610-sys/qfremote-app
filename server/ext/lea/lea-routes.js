@@ -168,6 +168,17 @@ function createLeaRoutes(core, channel, deps) {
       disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000 }) : { ok: false, error: new Error('no-channel') };
     } catch (e) { disp = { ok: false, error: e }; }
     const durationMs = Date.now() - t0;
+    const currentJob = core.getJob(job.job_id);
+    if (currentJob && currentJob.status === 'CANCELLED') {
+      // A server-side cancellation cannot prove that a dispatched action
+      // was never executed. Do not publish late data or invite a retry.
+      const result = { job_id: job.job_id, status: 'CANCELLED',
+        code: currentJob.error_code || 'QFR_JOB_CANCELLED', effect: 'UNKNOWN' };
+      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED',
+        job_id: job.job_id, dangerous: spec.dangerous, result }, core.IDEM_NS.EXEC);
+      auditCall(Object.assign({}, baseAudit, { result: 'cancelled-effect-unknown', job_id: job.job_id, duration_ms: durationMs }));
+      return sendJson(res, 409, { ok: false, request_id: requestId, ...result });
+    }
     if (disp.ok) {
       core.updateJob(job.job_id, { status: 'SUCCEEDED', result: disp.result });
       core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'SUCCEEDED', job_id: job.job_id, dangerous: spec.dangerous, result: { job_id: job.job_id, result: disp.result } }, core.IDEM_NS.EXEC);
