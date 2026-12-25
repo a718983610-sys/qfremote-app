@@ -55,4 +55,5 @@ warning • The value of the local variable 'listScroll' isn't used. Try removin
    info • Use 'isNotEmpty' instead of 'length' to test whether the collection is empty. Try rewriting the expression to use 'isNotEmpty' • test/qfr_native_touch_surface_scope_test.dart:424:12 • prefer_is_empty
    info • Unnecessary braces in a string interpolation. Try removing the braces • test/qfr_native_touch_surface_scope_test.dart:738:40 • unnecessary_brace_in_string_interps
 
-12 issues found. (ran in 14.8s)
+12 issues found. (ran in 14.4s)
+ANALYZE_EXIT=1
