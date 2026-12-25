@@ -91,5 +91,1407 @@ Try `flutter pub outdated` for more information.
 00:00 +5: 设计系统件 Golden（浅/深双主题） 状态点 / QfThemeMode.dark
 00:00 +6: 设计系统件 Golden（浅/深双主题） 空态＋错误态 / QfThemeMode.dark
 00:00 +7: 设计系统件 Golden（浅/深双主题） 离线横幅＋同步徽标 / QfThemeMode.dark
-00:00 +8: All tests passed!
+00:01 +8: All tests passed!
 GOLDEN_UPDATE_EXIT=0
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 111.0.0 (112.0.0 available)
+  analyzer 14.7.0 (14.8.0 available)
+  async 2.13.0 (2.13.1 available)
+  build_runner 2.17.1 (2.17.2 available)
+  built_collection 5.1.2 (6.0.0 available)
+  built_value 8.13.0 (8.13.1 available)
+  cli_util 0.6.0 (0.6.2 available)
+  clock 1.1.2 (1.1.3 available)
+  crypto 3.0.7 (3.0.8 available)
+  drift 2.35.4 (2.36.0 available)
+  drift_dev 2.35.3 (2.36.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  native_toolchain_c 0.19.6 (0.19.7 available)
+  path_provider 2.1.5 (2.1.7 available)
+  path_provider_android 2.2.19 (2.3.2 available)
+  path_provider_foundation 2.4.2 (2.6.1 available)
+  path_provider_linux 2.2.1 (2.2.3 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  platform 3.1.6 (3.2.0 available)
+  shared_preferences 2.5.3 (2.5.6 available)
+  shared_preferences_android 2.4.13 (2.5.5 available)
+  shared_preferences_foundation 2.5.4 (2.6.2 available)
+  shared_preferences_platform_interface 2.4.1 (2.4.2 available)
+  source_span 1.10.1 (1.10.2 available)
+  sqlite3 3.9.1 (3.9.4 available)
+  sqlite3_flutter_libs 0.5.30 (0.6.0+eol available)
+  sqlparser 0.45.1 (0.46.0 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.12 (0.7.16 available)
+  url_launcher_android 6.3.33 (6.3.35 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_math 2.4.3 (2.4.4 available)
+  vm_service 15.0.0 (15.4.0 available)
+  web 1.1.1 (1.1.2 available)
+Got dependencies!
+37 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart
+00:00 +0: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-04 启动三段 runBootStep：成功记耗时
+00:00 +1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-04 启动三段 runBootStep：抛错按失败记，不抛到调用方
+00:00 +2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-04 启动三段 runBootStep：超时按失败记（10 秒默认可覆盖）
+00:00 +3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-04 启动三段 BootReport.blockingOk 只看阻塞段
+00:00 +4: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-04 启动三段 FirstFrameTimer 门阈值 3000ms
+00:00 +5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-01 后台分级三档 tierFor：会话态优先，其次推送兜底，最后周期同步
+00:00 +6: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-01 后台分级三档 周期同步最短 15 分钟，不许更短
+00:00 +7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-01 后台分级三档 FakeBackgroundScheduler：注册去重＋唤醒信号只记种类
+00:00 +8: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-03 权限克制清单 每种权限都有去设置的文字路径
+00:00 +9: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-03 权限克制清单 特殊权限须去设置页，运行时权限不用
+00:00 +10: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/boot_background_permissions_test.dart: A-03 权限克制清单 FakePermissionService：申请被记下来
+00:00 +11: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: checkRelayGate 列表含会话地址 → allowed
+00:00 +12: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: checkRelayGate 空列表 → blocked（降级态）
+00:00 +13: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: checkRelayGate 列表无会话地址 → blocked（伪造提示）
+00:00 +14: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: checkRelayGate 取列表抛错 → unavailable（fail-open，不挡会话）
+00:00 +15: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: checkRelayGate 取列表 401 → unavailable（登录已死，不误判为降级）
+00:00 +16: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: beginSession IDR join 一次＋录像 start 一次，会话激活
+00:00 +17: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: beginSession POLICY_OFF 时不录制但会话照常激活
+00:00 +18: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: beginSession 重复 begin 返回同一会话，不重复 join
+00:00 +19: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: runProbeTick 样本不完整（无测量源）→ 不发探针，只记跳过
+00:00 +20: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: runProbeTick 完整样本＋降档决策 → 探针一次、档位切换发事件、ACK 一次
+00:00 +21: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: runProbeTick 切后台暂停录像上报、回前台恢复
+00:00 +22: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: endSession / requestUpgrade endSession 调录像 end 一次，重复调不再调
+00:00 +23: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: endSession / requestUpgrade requestUpgrade 透传决策
+00:00 +24: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: endSession / requestUpgrade 重配置与关键帧策略只记收到，不当成远端效果
+00:00 +25: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/session_coordinator_test.dart: endSession / requestUpgrade 无会话时 requestUpgrade 返回空，不抛错
+00:00 +26: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: QfBridgePermissionService（桥接映射） status/request 按原生字符串映射
+00:00 +27: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: QfBridgePermissionService（桥接映射） settings_required/unknown/null 一律按 denied（fail-open）
+00:00 +28: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: QfBridgePermissionService（桥接映射） settingsPathText/requiresSettingsPage 走唯一出处
+00:00 +29: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） 已授权：不弹任何框、不调 request、直接 granted
+00:00 +30: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） 首次申请：status 回永久拒绝口径时直接 request，不先弹解释
+00:00 +31: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） 被拒过一次：先弹解释，用户点“暂不开启”则不调 request
+00:00 +32: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） 被拒过一次：解释后点“去开启”，request 被拒则返回 denied
+00:00 +33: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） request 回永久拒绝：弹设置路径，点“去设置”则打开设置
+00:00 +34: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） request 回永久拒绝：点“知道了”则不打开设置
+00:00 +35: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/permissions/permission_wiring_test.dart: NotificationPermissionFlow（会话启动编排） 服务抛错：status/request 任一抛错都按 denied 返回，不抛到调用方
+00:01 +36: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: account paths are distinct, stable, not raw names and no unowned fallback
+00:01 +37: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: switch invalidates visible A immediately; late A refresh cannot write B
+00:01 +38: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: QfBackgroundScheduler（真实调度器，走 qfremote/bridge） schedule：发 background.schedulePeriodicSync，参数逐字一致
+00:01 +39: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: QfBackgroundScheduler（真实调度器，走 qfremote/bridge） schedule：发 background.schedulePeriodicSync，参数逐字一致
+00:01 +40: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +41: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +42: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +43: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +44: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +45: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +46: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: partial snapshot upserts good rows, does not prune; verified empty prunes only clean rows
+00:01 +47: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: QfBackgroundScheduler（真实调度器，走 qfremote/bridge） onWakeSignal：调回调＋记列表
+00:01 +48: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: keep-awake off does not stop visible notice; end stops it even if screen stayed off
+00:01 +49: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 初始 periodicSync；登录态下调度一次且去重
+00:01 +50: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: F-06: backgrounding keeps session notice, only end stops it; resume restores screen
+00:01 +51: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: F-06: backgrounding keeps session notice, only end stops it; resume restores screen
+00:01 +52: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 会话起停：activeSession→停服务降级回周期同步
+00:01 +53: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/owner14_android_test.dart: F-06: notice blocked by backgrounding is started on resume, not in background
+00:01 +54: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 唤醒信号：前台立即拉取，后台挂起、回前台拉取一次
+00:01 +55: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 唤醒信号：前台立即拉取，后台挂起、回前台拉取一次
+00:01 +56: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 切后台：无会话调度周期同步；有会话不重复调度
+00:01 +57: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 调度失败记 lastError 不抛，下次成功后清掉
+00:01 +58: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） 默认调度器是真实调度器；控制器接上其唤醒回调
+00:01 +59: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） F-06：切后台不停止进行中会话前台服务，回前台不重复起
+00:01 +60: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） F-06：前台服务没起成时回前台补起
+00:01 +61: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/background_tier_wiring_test.dart: BackgroundTierController（分级策略） cancelPeriodicSync：清掉调度记录（供退出登录调用）
+00:01 +62: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: buildServicesForBoot（#1） 构建成功时挂到 holder 并返回同一实例
+00:01 +63: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: buildServicesForBoot（#1） 构建抛错时返回 null、holder 保持 null、不抛错
+00:01 +64: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: buildServicesForBoot（#1） 构建挂起时超时返回 null（降级，不等挂起的构建）
+00:02 +65: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/device_list_wiring_test.dart: DeviceListViewModel.refresh 取数成功后写库，设备可见、error 清掉
+00:02 +66: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: rebuildNetwork（#10） 换基址时重建网络层、仓库实例不动、库内数据仍在
+00:02 +67: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: rebuildNetwork（#10） 换基址时重建网络层、仓库实例不动、库内数据仍在
+00:02 +68: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: rebuildNetwork（#10） 换基址时重建网络层、仓库实例不动、库内数据仍在
+00:02 +69: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/device_list_wiring_test.dart: DeviceListViewModel.refresh 刷新中 refreshing 为真，结束为假
+00:02 +70: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: clearAllData / 退出清库（#9） 清掉设备／发件箱／ID 映射三表，重复清不抛错
+00:02 +71: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/device_list_wiring_test.dart: DeviceListViewModel.refresh 改名走注入的串行器（_authChain 顺序由调用方保证）
+00:02 +72: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/device_list_wiring_test.dart: DeviceListViewModel.refresh 改名走注入的串行器（_authChain 顺序由调用方保证）
+00:02 +73: /home/runner/work/qfremote-app/qfremote-app/android-app/test/app/services_boot_test.dart: clearAllData / 退出清库（#9） clearServicesDataForLogout：清掉内存库全部数据、连接仍可用
+00:02 +74: loading /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_composition_test.dart
+00:02 +74: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_composition_test.dart: without provisioned defines the native composition stays closed
+00:02 +75: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 壳内内容页判定与藏框脚本（追加十：页面自带框与壳框架去重） 好友/聊天/论坛路径命中，控制台与杂路径不命中
+00:02 +76: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 壳内内容页判定与藏框脚本（追加十：页面自带框与壳框架去重） 脚本：藏 appbar/tabbar、顶栏预留归零、幂等标记
+00:02 +77: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 好友槽页内可退 → 页内后退
+00:02 +78: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 好友槽页内不可退 → 回设备槽
+00:02 +79: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 论坛槽同口径
+00:02 +80: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 我的页（原生、无页内历史）→ 回设备槽
+00:02 +81: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 设备槽可退 → 页内后退；不可退 → 退出 App
+00:02 +82: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 首页槽是根槽（2.3.1）：可退 → 页内后退；不可退 → 退出 App
+00:02 +83: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 返回键分级裁决 decideBackAction 文件槽：可退 → 页内后退；不可退 → 回设备槽
+00:02 +84: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 会话深链识别 isSessionDeepLink（收编 P1 地基） 正例：桌面/终端/手机设备页三形态全命中
+00:02 +85: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 会话深链识别 isSessionDeepLink（收编 P1 地基） 正例：带额外参数、node 含转义字符
+00:02 +86: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 会话深链识别 isSessionDeepLink（收编 P1 地基） 反例：SPA 常规导航不误伤（根路径无参/仅 node/模式外 viewmode）
+00:02 +87: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 会话深链识别 isSessionDeepLink（收编 P1 地基） 反例：外源同形、登出址、下载址、空值
+00:02 +88: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 槽位加载账本 SlotLoadTracker 初始全部需要加载；标记后不再需要
+00:02 +89: /home/runner/work/qfremote-app/qfremote-app/android-app/test/slot_nav_test.dart: 槽位加载账本 SlotLoadTracker 退出后全部作废（不残留上个账号页面）
+00:03 +90: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_device_quota_verified_test.dart: missing or malformed slots are not actual zero or unlimited
+00:03 +91: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_device_quota_verified_test.dart: explicit numeric limits and contract null display correctly
+00:03 +91 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_device_quota_verified_test.dart: explicit numeric limits and contract null display correctly [E]
+  Expected: '电脑 0 / 2 · 移动设备 2 / 2'
+    Actual: '电脑 0 / 2 · 手机 2 / 2'
+     Which: is different.
+            Expected: ... 脑 0 / 2 · 移动设备 2 / 2 ...
+              Actual: ... 脑 0 / 2 · 手机 2 / 2
+                                    ^
+             Differ at offset 11
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/license_device_quota_verified_test.dart 27:5   main.<fn>
+  
+00:03 +91 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_attempt_isolation_test.dart: 超时后的同目录重试不碰首份临时文件，解锁后同名发布隔离
+00:03 +92 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 论坛免登桥·纯解析 me 响应有 user 时取用户名
+00:03 +93 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 论坛免登桥·纯解析 me 响应 user=null（只带 xid 的实测形态）→ null
+00:03 +94 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 论坛免登桥·纯解析 me 响应异常 → null 不抛
+00:03 +95 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 论坛免登桥·纯解析 从 Set-Cookie 取 qfr_frm 的值（带属性）
+00:03 +96 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 论坛免登桥·纯解析 多个 cookie 混排时取对目标
+00:03 +97 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 论坛免登桥·纯解析 没有目标 cookie → null
+00:03 +98 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 聊天桥脚本（追加八：只剩登录兜底，解锁框相关全撤） 有凭据：只含登录回填与每页一次的闸，绝不碰解锁框元素
+00:03 +99 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 聊天桥脚本（追加八：只剩登录兜底，解锁框相关全撤） QF-04：默认不勾选 lgRemember；只有用户同意记住设备才勾选
+00:03 +100 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 聊天桥脚本（追加八：只剩登录兜底，解锁框相关全撤） 无凭据：不带密码、不做任何文案改写
+00:03 +101 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/sso_bridges_test.dart: 聊天桥脚本（追加八：只剩登录兜底，解锁框相关全撤） 空字符串凭据按没存处理
+00:03 +102 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: redeem sends trimmed code, mobile session cookie and client version
+00:03 +103 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: claim with explicit credentials sends no ambient cookie
+00:03 +104 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: missing session prevents an authenticated redeem network request
+00:03 +105 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: explicit 401 is distinguished from unavailable license service
+00:03 +106 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: bind request selects mobile slot and trims activation key
+00:03 +107 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: HTTP 非成功不采信成功文案，保留明确的业务错误
+00:03 +108 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/codex_license_http_test.dart: 待兑换列表畸形不作空列表，重复或冲突记录不可操作
+00:04 +109 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/logout_confirm_test.dart: 确认文案与站长拟稿逐字一致
+00:04 +110 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/logout_confirm_test.dart: 我的页：退出先确认、确认才走手动退出收口
+00:05 +111 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 关于弹窗：字体 1.3 档不溢出、长更新说明可读
+00:05 +112 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 关于弹窗：字体 1.3 档不溢出、长更新说明可读
+00:06 +113 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +114 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +115 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +116 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +117 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +118 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +119 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +120 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +121 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +122 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +123 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +124 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 1.3 档不溢出
+00:06 +125 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 1.3 档不溢出
+00:06 +126 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 1.3 档不溢出
+00:06 +127 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 1.3 档不溢出
+00:06 +128 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 1.3 档不溢出
+00:06 +129 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 1.3 档不溢出
+00:06 +130 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 1.3 档不溢出
+00:06 +131 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 断线浮层与开屏浮层：字体 1.3 档不溢出
+00:07 +132 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 关于弹窗：字体 2.0 档不溢出、长更新说明可读
+00:07 +133 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 设置页主题弹窗＋退出确认弹窗：字体 2.0 档不溢出
+00:07 +134 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 2.0 档不溢出
+00:07 +135 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 2.0 档不溢出
+00:07 +136 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 2.0 档不溢出
+00:07 +137 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 隐私锁关闭确认＋重设弹窗：字体 2.0 档不溢出
+00:07 +138 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 断线浮层与开屏浮层：字体 2.0 档不溢出
+00:07 +139 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 强制更新页：进度百分比实时、失败有提示有重试（不卡死）
+00:07 +140 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 强制更新页：下载失败显示具体原因并可重试
+00:07 +141 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 强制更新页 #43：失败态才有放行出口，点击触发回调
+00:08 +142 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: 关于弹窗：下载进度 50% 可见、失败原因可见
+00:08 +143 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/dialog_census_test.dart: SnackBar 长文案（安装失败带路径）：2.0 档不溢出
+00:11 +144 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/test_fixture_test.dart: debug fixture keeps exact emulator origin in WebView
+00:11 +145 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/test_fixture_test.dart: production and builds without fixture override reject it
+00:11 +146 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/test_fixture_test.dart: fixture exception cannot authorize another origin
+00:11 +147 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/test_fixture_test.dart: arbitrary configured test origin does not get trusted
+00:11 +148 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/about_update_check_test.dart: updateCheckText 四态文案 逐态对表
+00:11 +149 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/about_update_check_test.dart: 关于页检查更新（H-2） 失败态：显示失败文案、绝不显示「已经是最新版」
+00:12 +150 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/about_update_check_test.dart: 关于页检查更新（H-2） 失败态：显示失败文案、绝不显示「已经是最新版」
+00:12 +151 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/about_update_check_test.dart: 关于页检查更新（H-2） 失败态：显示失败文案、绝不显示「已经是最新版」
+00:12 +152 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/about_update_check_test.dart: 关于页检查更新（H-2） 清单不完整态：显示不完整文案、绝不显示「已经是最新版」
+00:12 +153 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: about detail pairs fit narrow large text
+00:13 +154 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: about detail pairs fit narrow large text
+00:13 +155 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: about detail pairs fit narrow large text
+00:13 +156 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: about detail pairs fit narrow large text
+00:13 +157 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: logout dialog stays reachable on short landscape at 2x text
+00:13 +158 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: logout dialog stays reachable on short landscape at 2x text
+00:13 +159 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: logout dialog stays reachable on short landscape at 2x text
+00:13 +160 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: logout dialog stays reachable on short landscape at 2x text
+00:13 +161 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: logout dialog stays reachable on short landscape at 2x text
+00:13 +162 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: short landscape splash retains reachable recovery cancel
+00:14 +163 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: R01/R02 page header grows at 2x text and right action cannot squeeze title
+00:14 +164 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: status pill wraps in a constrained large-text layout
+00:14 +165 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 小屏 360x640 / light
+00:14 +166 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 小屏 360x640 / dark
+00:14 +167 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 主流20:9 360x800 / light
+00:14 +168 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 主流20:9 360x800 / dark
+00:14 +169 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 主流20:9 360x800 / dark
+00:14 +170 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 主流20:9 360x800 / dark
+00:14 +171 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 主流20:9 360x800 / dark
+00:14 +172 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 主流20:9 360x800 / dark
+00:14 +173 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:14 +174 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:14 +175 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:15 +176 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:15 +177 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:15 +178 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:15 +179 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 short landscape keeps rail scrollable
+00:15 +180 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 横屏平板 1280x800 / light
+00:15 +181 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 large text grows the bottom bar without overflow
+00:15 +182 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 多视口×双主题：关键原生面无溢出、无异常 横屏平板 1280x800 / dark
+00:15 +183 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 compact 单栏：底部栏＋顶栏，内容占满余宽
+00:15 +184 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 关于面板：小屏＋深色下可打开、无溢出、关键行齐全
+00:15 +185 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 medium 双栏：左侧 rail（不展开）＋内容区，点 rail 切槽
+00:15 +186 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 medium 双栏：左侧 rail（不展开）＋内容区，点 rail 切槽
+00:15 +187 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: QfAdaptiveShell 三档切态 medium 双栏：左侧 rail（不展开）＋内容区，点 rail 切槽
+00:15 +188 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 键盘弹起：锁页内嵌表单输入框可滚动到可见、无溢出
+00:15 +189 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 键盘弹起：锁页内嵌表单输入框可滚动到可见、无溢出
+00:15 +190 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 键盘弹起：锁页内嵌表单输入框可滚动到可见、无溢出
+00:15 +191 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 键盘弹起：锁页内嵌表单输入框可滚动到可见、无溢出
+00:16 +192 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 键盘弹起：锁页内嵌表单输入框可滚动到可见、无溢出
+00:16 +193 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 键盘弹起：锁页内嵌表单输入框可滚动到可见、无溢出
+00:16 +194 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_shell_test.dart: 返回键历史模型 压栈（前进）不触发切槽
+00:16 +195 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+00:16 +196 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+00:16 +197 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+00:16 +198 -1: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "用户协议与隐私说明": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart:425:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart line 425
+The test description was:
+  框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:16 +198 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出 [E]
+  Test failed. See exception logs above.
+  The test description was: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+  
+00:16 +198 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 旋转：锁页竖→横状态不丢（设备列表还在）、布局不崩
+00:16 +199 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 主题裁决 resolveThemeMode 手动选过：永远听用户的（与系统深浅无关）
+00:16 +200 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 主题裁决 resolveThemeMode 旧存值 blue 读兼容为固定浅色（不丢用户偏好）
+00:16 +201 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 主题裁决 resolveThemeMode 没选过：跟随系统（深→深色、浅→浅色）
+00:16 +202 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 主题裁决 resolveThemeMode 显式 system 跟随系统亮度，不被当成固定浅色
+00:16 +203 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 积分模型不受适配影响（回归锚点）
+00:16 +204 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/frame_split_test.dart: 窄分屏按实际可用宽度让位：标题完整，三项热区及菜单均可用 dark=false
+00:18 +205 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/settings_page_detail_test.dart: settings follow external changes and wrap on narrow large-text layout
+00:18 +206 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/settings_page_detail_test.dart: settings follow external changes and wrap on narrow large-text layout
+00:18 +207 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/frame_split_test.dart: 窄分屏按实际可用宽度让位：标题完整，三项热区及菜单均可用 dark=true
+00:18 +208 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/frame_split_test.dart: 双行四槽撑高、不侵占手势区，完整点按和选中语义 dark=true
+00:18 +209 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/frame_split_test.dart: 升级徽标只是装饰，直接点圆点也只打开一次更新入口
+00:18 +210 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/frame_split_test.dart: 四槽不足 192dp 时可横滑，末项和首项都能完整触达
+00:18 +211 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/frame_split_test.dart: 宽度恢复后回到单行顶栏，保留 56/64 基准和上下安全区
+00:18 +212 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_cancel_touch_test.dart: 设置 → 主题 → 取消：读屏和边带可点击，不回写主题；大字=false
+settings: scale=1, visual=Size(54.0, 40.0) semantics=Size(54.0, 44.0)
+00:19 +213 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/about_diagnostics_receipt_test.dart: 退出关于后旧诊断不得写剪贴板，等待中重复点也不重读
+00:19 +213 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_cancel_touch_test.dart: 设置 → 主题 → 取消：读屏和边带可点击，不回写主题；大字=true
+settings: scale=2, visual=Size(76.0, 40.0) semantics=Size(76.0, 44.0)
+00:19 +214 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/about_diagnostics_receipt_test.dart: 退出关于后旧诊断不得写剪贴板，等待中重复点也不重读
+00:20 +215 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/about_diagnostics_receipt_test.dart: 系统复制失败给可重试的固定反馈，不把异常文字回显
+00:20 +216 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/about_diagnostics_receipt_test.dart: 空诊断不覆盖本地剪贴板，重试取得回执才提示成功
+00:20 +217 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 免拖动：六个落点使用安全区内的左右边与相对高度，复用设备偏好
+00:21 +218 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 免拖动：六个落点使用安全区内的左右边与相对高度，复用设备偏好
+00:21 +219 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 免拖动：六个落点使用安全区内的左右边与相对高度，复用设备偏好
+00:21 +220 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 免拖动：六个落点使用安全区内的左右边与相对高度，复用设备偏好
+00:21 +221 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 免拖动：六个落点使用安全区内的左右边与相对高度，复用设备偏好
+00:22 +222 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 我的 → 公开状态 → 说明再核验；无领用入口、不渲染服务端任意文案
+00:22 +223 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 我的 → 公开状态 → 说明再核验；无领用入口、不渲染服务端任意文案
+00:22 +224 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 我的 → 公开状态 → 说明再核验；无领用入口、不渲染服务端任意文案
+00:22 +225 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 系统返回、点遮罩及切换会话均放弃选位，旧控件不移动新球
+00:22 +226 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 二次核验关闭、未上线或不可用时不展开说明
+00:22 +227 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_dock_access_test.dart: 窄屏横屏与 200% 字号：能选末行，旋转后保留位置，不干预软键盘
+00:22 +228 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 隐藏、会话过期无预取；换号和离页丢弃过期回执
+00:23 +229 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 一分钟过期不轮询；刷新和前台恢复均重新核验
+00:23 +230 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 重查途中跨过北京时间截止，升级为结束，不再开放或刷新
+00:23 +231 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 320 宽、2 倍大字和横屏：说明与刷新按钮可达，无水平溢出
+00:23 +232 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 慢响应到 15 秒立即回收，旧结果不能影响下一次刷新
+00:23 +233 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/public_invite_activity_test.dart: 页面遮盖期间丢弃说明请求，返回重新读取，不能自动展开
+00:23 +234 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换成功后列表读取失败，撤旧条目，重试只读不重发
+00:23 +235 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换成功后列表读取失败，撤旧条目，重试只读不重发
+00:23 +236 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换成功后列表读取失败，撤旧条目，重试只读不重发
+00:23 +237 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换成功后列表读取失败，撤旧条目，重试只读不重发
+00:24 +238 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换成功后列表读取失败，撤旧条目，重试只读不重发
+00:24 +239 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换成功后列表读取失败，撤旧条目，重试只读不重发
+00:24 +240 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rail_visibility_test.dart: 短横屏 680.0：初入「我的」图标和大字标签均可见、可点
+00:25 +241 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rail_visibility_test.dart: 短横屏 680.0：初入「我的」图标和大字标签均可见、可点
+00:25 +242 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：登录过期撤下旧列表，恢复后不接收旧一键兑换回执
+00:25 +243 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rail_visibility_test.dart: 短横屏 680.0：系统返回和外部切槽只定位侧栏，不抢焦点或滚动正文
+00:26 +244 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：待兑换列表异常单独重试，窄屏双倍字号按钮可达
+00:26 +245 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rail_visibility_test.dart: 短横屏 960.0：初入「我的」图标和大字标签均可见、可点
+00:26 +246 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换与粘贴兑换不并发，异常释放按钮并可手动重试
+00:26 +247 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：一键兑换与粘贴兑换不并发，异常释放按钮并可手动重试
+00:26 +248 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rail_visibility_test.dart: 高度缩减、手机横转和全屏返回后重定位，无侧栏的槽位不冒选
+00:26 +249 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：粘贴兑换成功只清已提交的内容，不覆盖用户刚修改的草稿
+00:26 +250 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/license_refresh_test.dart: 我的：粘贴兑换成功只清已提交的内容，不覆盖用户刚修改的草稿
+00:27 +251 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/button_input_visual_height_test.dart: 改后实测：按钮与输入框视觉均为 40
+LEFTOVER-1 AFTER filled=40.0 outlined=40.0 text=40.0 override=40.0 field=40.0
+00:28 +252 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 仅主框错误替换网页；分资源、取消及业务限制页保留
+00:28 +252 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/button_input_visual_height_test.dart: 按钮命中区：容器 44、按钮视觉 40、条带点按 1 次、本体 1 次、禁用 0 次、全宽
+LEFTOVER-1 TAP-BUTTON wrap=Size(400.0, 44.0) btn=Size(400.0, 40.0)
+00:28 +253 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 仅主框错误替换网页；分资源、取消及业务限制页保留
+00:28 +253 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/button_input_visual_height_test.dart: 输入框命中区：容器 44、视觉 40、条带点按聚焦、全宽
+LEFTOVER-1 TAP-FIELD wrap=Size(400.0, 44.0) field=Size(400.0, 40.0)
+00:28 +254 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 仅主框错误替换网页；分资源、取消及业务限制页保留
+00:28 +255 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/button_input_visual_height_test.dart: 输入框命中区兜底：矮字段（fs14，视觉 37）容器仍 44
+LEFTOVER-1 TAP-FIELD-SHORT wrap=Size(800.0, 44.0) field=Size(800.0, 37.0)
+00:28 +256 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 404 替换错误正文；手动重开入口，不重放 POST，旧渲染器不能清掉或覆盖失败
+00:28 +257 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 复制只给固定错误和状态，不暴露查询参数或平台描述，复制失败不报成功
+00:28 +258 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 复制中防重，切换入口后旧复制和加载回执不串页
+00:28 +259 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 外链 false 有反馈；原站照常，非网页及旧实例不外跳
+00:28 +260 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 旧入口的外链回执晚到，不在新入口显示失败
+00:29 +261 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 窄屏大字 240×300 失败页操作可滚动可达，暗色=false
+00:29 +262 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/shell_web_receipt_test.dart: 窄屏大字 240×300 失败页操作可滚动可达，暗色=true
+00:29 +263 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/page_error_feedback_test.dart: 离线：倒计时、探活、停止分开；不承诺恢复，不编造错误码或重试数
+00:30 +264 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_screen_test.dart: 设备行渲染，点行回调 onOpenDevice 带 nodeId
+00:30 +265 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_screen_test.dart: 设备行渲染，点行回调 onOpenDevice 带 nodeId
+00:30 +266 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:30 +267 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:30 +268 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:31 +269 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:31 +270 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:31 +270 -2: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_screen_test.dart: 短屏大字：未更新提示、空态与同步按钮都能滚动到
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following StateError was thrown running a test:
+Bad state: No element
+
+When the exception was thrown, this was the stack:
+#0      Iterable.single (dart:core/iterable.dart:694:25)
+#1      WidgetController.element (package:flutter_test/src/controller.dart:888:30)
+#2      WidgetController.ensureVisible (package:flutter_test/src/controller.dart:2389:32)
+#3      main.<anonymous closure> (file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_screen_test.dart:150:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+The test description was:
+  短屏大字：未更新提示、空态与同步按钮都能滚动到
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:31 +270 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:31 +270 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_screen_test.dart: 短屏大字：未更新提示、空态与同步按钮都能滚动到 [E]
+  Test failed. See exception logs above.
+  The test description was: 短屏大字：未更新提示、空态与同步按钮都能滚动到
+  
+00:31 +271 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 frozen product page: controls and gate retained
+00:31 +272 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G1 contract: ordinary plans are not a single lifetime price
+00:31 +273 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G2 contract: date and shared mobile quota rendered
+00:31 +274 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: G2 purchase and support are real controls but not invoked
+00:31 +275 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:31 +276 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:31 +277 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +278 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +279 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +280 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +281 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +282 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +283 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +284 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +285 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +286 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +287 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +288 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +289 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +290 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +291 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +292 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +293 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +294 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +295 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +296 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +297 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +298 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +299 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +300 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +301 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +302 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +303 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +304 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +305 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +306 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +307 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +308 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_gate_recheck_test.dart: settings: real theme picker follows dark -> light -> system
+00:32 +309 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_tokens_test.dart: F1 回归：QfStatusPill 走 QfPalette＋小字中性墨色（B 组＋Q1-2(a)） QfStatusPill：文字中性墨色、圆点走 palette 状态色（浅／深）
+00:32 +310 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_tokens_test.dart: F1 回归：QfStatusPill 走 QfPalette＋小字中性墨色（B 组＋Q1-2(a)） QfErrorLine：文案中性墨色、红点走 danger（R-A6，Q1-2(a)）
+00:33 +311 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_status_semantics_test.dart: 设备同步错误单独读出，重试按钮不并入状态播报
+00:33 +312 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/stage_feedback_test.dart: 立即更新：未知、已知、完成分别朗读，等待核对不能提前读成已完成；减动=true
+00:33 +313 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/stage_feedback_test.dart: 立即更新：未知、已知、完成分别朗读，等待核对不能提前读成已完成；减动=true
+00:34 +314 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/stage_feedback_test.dart: 立即更新：未知、已知、完成分别朗读，等待核对不能提前读成已完成；减动=false
+00:34 +315 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/stage_feedback_test.dart: 超大字窄卡：长耗时和恢复操作能换行，失败有明确状态，按钮均可达
+00:34 +316 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/stage_feedback_test.dart: 超限百分比、非法耗时不应显示为真实进度，合法的 0% 要保留
+00:34 +317 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/design_system_golden_test.dart: 设计系统件 Golden（浅/深双主题） 主按钮 / QfThemeMode.light
+00:35 +318 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +319 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +320 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +321 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +322 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +323 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +324 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +325 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNKNOWN
+00:35 +326 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：LOCKING
+00:35 +327 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：UNLOCKING
+00:35 +328 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：RECOVERY_REQUIRED
+00:36 +329 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 不能以 false 冒充已确认未锁定：LOCKED
+00:36 +330 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 旧契约非布尔不能冒充未锁定
+00:36 +331 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_read_display_test.dart: 保留已确认的新状态和真布尔旧状态
+00:36 +332 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_identity_test.dart: 同名同状态的设备按 stats 原行标识归属，不按 resolve 先后猜配
+00:36 +333 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_identity_test.dart: 混合回包中冲突、坏标识、缺标识不得借用同名候选；不做全量删除
+00:36 +334 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_identity_test.dart: 旧版同名同在线状态不猜配，过期行和离线行不能打开
+00:36 +335 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_identity_test.dart: 窄屏大字同名行分辨、旧行与过期行不可点、整轮成功可恢复 dark=true
+00:37 +336 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 设置：主题写入拒绝保留本次显示、明确失败、原位重试
+00:37 +337 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 设置：主题写入拒绝保留本次显示、明确失败、原位重试
+00:37 +338 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 设置：主题写入拒绝保留本次显示、明确失败、原位重试
+00:38 +339 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 设置：深色模式写入异常保留本次显示、明确失败、原位重试
+00:38 +340 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更 15 秒超时重试：旧进度、旧结果(true)均不覆盖本轮
+00:38 +341 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更 15 秒超时重试：旧进度、旧结果(true)均不覆盖本轮
+00:39 +342 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更 15 秒超时重试：旧进度、旧结果(true)均不覆盖本轮
+00:39 +343 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 回到同一账号后重新跟踪待写；权益撤回后不可重试保存专属主题
+00:39 +344 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 回到同一账号后重新跟踪待写；权益撤回后不可重试保存专属主题
+00:39 +345 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更重试被下载服务互斥拒绝：迟到的前轮核对成功不能恢复安装按钮
+00:39 +346 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/appearance_receipt_test.dart: 无已确认账号时只预览深色模式，不落盘也不带到下一账号
+00:39 +347 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更重试中，前次迟到失败不得取消本轮计时或出现放行出口
+00:39 +348 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更换同版不同散列：旧成功与旧计时器不再生效
+00:39 +349 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 强更：重复回调和倒退字节数不延后无进展提示
+00:39 +350 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 failed：核对中收起旧包，只有同一产物可再次打开
+00:40 +351 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 new：核对中收起旧包，只有同一产物可再次打开
+00:40 +352 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 new：核对中收起旧包，只有同一产物可再次打开
+00:40 +353 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 new：核对中收起旧包，只有同一产物可再次打开
+00:40 +354 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 同账号到期回经典，续期恢复原选项，手动再选后不复活旧主题
+00:40 +355 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +356 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +357 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +358 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +359 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +360 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +361 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +362 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 关于复查 same：核对中收起旧包，只有同一产物可再次打开
+00:40 +363 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 同亮度目录切换、到期和换账号：Material 与未传入 palette 的组件同步
+00:40 +364 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 同亮度目录切换、到期和换账号：Material 与未传入 palette 的组件同步
+00:41 +365 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 同亮度目录切换、到期和换账号：Material 与未传入 palette 的组件同步
+00:41 +366 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/update_receipt_test.dart: 更新入口 force=true：收满字节不宣告完成，打开失败可重试且不解锁
+00:41 +367 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 320 宽大字：设置 → 主题 → 黑金；账号切换时旧弹层不可回写
+00:41 +368 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 320 宽大字：设置 → 主题 → 黑金；账号切换时旧弹层不可回写
+00:41 +369 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 320 宽大字：设置 → 主题 → 黑金；账号切换时旧弹层不可回写
+00:42 +370 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/theme_session_test.dart: 弹窗已打开时到期，锁与可选项即时反映当前权益
+00:42 +371 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +372 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +373 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +374 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +375 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +376 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +377 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=false
+00:43 +378 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A4 头像占位：浅色中性灰盘，深色不动 浅色盘 #E4E4E7
+00:43 +379 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 存储拒绝或异常不改变会话，可在原位重试；异常=true
+00:44 +380 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A1/A8 顶栏＋底部 tab（widget） 浅色顶栏白底、标题走 toolbarText、探针点有 1px 外环、更新点走 toolbarBadge
+00:44 +381 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 写入中关闭再进仍锁定，成功后仅应用一次，通知独立
+00:44 +382 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 写入中关闭再进仍锁定，成功后仅应用一次，通知独立
+00:44 +383 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A1/A8 顶栏＋底部 tab（widget） 子页顶栏：标题＋返回图标走 toolbar token
+00:44 +384 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 非会话中只存偏好，不点亮或发通知；下一次会话才使用
+00:44 +385 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 非会话中只存偏好，不点亮或发通知；下一次会话才使用
+00:44 +386 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A9 深色模式副文案按当前档动态化 跟随系统→“跟随系统深浅”
+00:44 +387 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A9 深色模式副文案按当前档动态化 跟随系统→“跟随系统深浅”
+00:44 +388 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 用户离开且会话已结束，迟到的保存成功不得亮屏或重启通知
+00:44 +389 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/screen_preference_test.dart: 用户离开且会话已结束，迟到的保存成功不得亮屏或重启通知
+00:44 +390 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A9 深色模式副文案按当前档动态化 深色→“黑底白字”
+00:44 +391 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/win_android_fix_test.dart: A9 深色模式副文案按当前档动态化 深色→“黑底白字”
+00:45 +392 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 遮罩隔离底层操作，取消收尾仍不放行，撤罩后恢复：读屏
+00:46 +393 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/logout_focus_test.dart: 回车默认取消，只有移到退出后才确认
+00:46 +394 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 遮罩隔离底层操作，取消收尾仍不放行，撤罩后恢复：键盘
+00:46 +395 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/logout_focus_test.dart: 同一入口同帧重复触发，取消一次后不再叠第二个确认框
+00:46 +396 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 已有弹窗时不抢焦点，关闭后可键盘取消且不穿透
+00:46 +397 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 已有弹窗时不抢焦点，关闭后可键盘取消且不穿透
+00:46 +398 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/logout_focus_test.dart: 弹窗正在退出时，延迟的第二次取消不能弹出原页面
+00:46 +399 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 新开弹窗时不抢焦点，关闭后可键盘取消且不穿透
+00:46 +400 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 窄屏 200% · light：取消等待立刻撤遮罩；按钮不穿透
+00:46 +401 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 窄屏 200% · dark：取消等待立刻撤遮罩；按钮不穿透
+00:46 +402 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 矮横屏 200%：取消在途时只显示收尾状态，不重复点、不透传、不挂住
+00:46 +403 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reconnect_overlay_test.dart: 网络五次耗尽后自动撤遮罩，手动入口重新可点
+00:47 +404 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +405 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +406 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +407 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +408 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +409 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +410 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +411 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +412 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +413 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +414 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +415 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:47 +416 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:48 +417 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:48 +418 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:48 +419 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 主壳我的页：一个品牌顶栏，设置可达，菜单选中后收起
+00:48 +420 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rework_android_test.dart: B §3.3 bottom sheet：圆角 20、handle 36×4、padding 20 showQfBottomSheet 出现把手与标题
+00:48 +421 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rework_android_test.dart: B §3.3 bottom sheet：圆角 20、handle 36×4、padding 20 showQfBottomSheet 出现把手与标题
+00:48 +422 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 我的：窄屏大字的使用时长、积分和更新按钮均保留
+00:48 +423 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 我的：窄屏大字的使用时长、积分和更新按钮均保留
+00:48 +424 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rework_android_test.dart: A §2.6 我的页去卡片化：只剩账户 hero 卡 我的页渲染扁平行，无双统计卡
+00:48 +425 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=false
+00:48 +426 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=false
+00:48 +427 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=false
+00:48 +428 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=false
+00:49 +429 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=false
+00:49 +430 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rework_android_test.dart: 返工 F-A4 spinner 900ms linear 正常态 RotationTransition 一圈 900ms；reduced 静态弧线
+00:49 +431 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=true
+00:49 +432 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=true
+00:49 +433 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=true
+00:49 +434 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 权益对比：标配抽屉，横竖屏动态限高，结尾可达，关闭不触发业务 dark=true
+00:49 +435 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rework_android_test.dart: 返工 F-A7 我的页版本号带构建号 不传 build 号时只显 version，不编构建号
+00:49 +436 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 试用提示大字：说明不被购买按钮挤成单字列
+00:49 +437 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/rework_android_test.dart: 返工 F-A8 许可拦截页拦截码 chip 传入 code 时显示 chip
+00:49 +438 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 许可区：长状态标记可换行，大字输入框和账单值可读
+00:49 +439 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 许可区：长状态标记可换行，大字输入框和账单值可读
+00:49 +440 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 许可区：长状态标记可换行，大字输入框和账单值可读
+00:49 +441 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 许可区：长状态标记可换行，大字输入框和账单值可读
+00:49 +442 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 许可拦截面：窄屏支持咨询与退出，互不挤压
+00:49 +443 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 设备页：短屏横向可滚至操作，不遮挡 empty=true
+00:49 +444 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 设备页：短屏横向可滚至操作，不遮挡 empty=false
+00:49 +445 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 退出确认：短屏大字可查阅正文，取消不退出
+00:49 +446 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/compact_layout_regression_test.dart: 底栏选中语义正确，四格完整可点击
+00:50 +447 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_viewmodel_test.dart: A-08 自适应三档断点＋状态机 layoutKindForWidth：三档边界
+00:50 +448 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_viewmodel_test.dart: A-08 自适应三档断点＋状态机 resolvePageForm：手机只允许单栏，会话态只允许全屏
+00:50 +449 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_viewmodel_test.dart: A-08 自适应三档断点＋状态机 NavHistoryController：Back 走历史，Up 走结构，两者不混淆
+00:50 +450 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_viewmodel_test.dart: A-08 自适应三档断点＋状态机 isDisplayDesktop / isDisplayFoldable 共用集中判断
+00:50 +451 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_device_snapshot_test.dart: 只有准确的 false/0 和可读清单能确认完整
+00:50 +452 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/adaptive_viewmodel_test.dart: A-05 DeviceListViewModel 构造时一次性读库：已有设备可见、loading 清掉
+00:50 +453 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_device_snapshot_test.dart: 部分清单为空时不显示真空态，重读完整后可以显示真空态
+00:50 +454 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_device_snapshot_test.dart: 部分清单为空时不显示真空态，重读完整后可以显示真空态
+00:50 +455 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_device_snapshot_test.dart: 部分清单为空时不显示真空态，重读完整后可以显示真空态
+00:51 +456 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_device_snapshot_test.dart: 部分清单为空时不显示真空态，重读完整后可以显示真空态
+00:51 +457 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/lock_device_snapshot_test.dart: 部分清单为空时不显示真空态，重读完整后可以显示真空态
+00:51 +458 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_display_test.dart: read on demand only; keyboard and canvas readiness do not assert remote success
+00:51 +459 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_display_test.dart: read on demand only; keyboard and canvas readiness do not assert remote success
+00:51 +460 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_display_test.dart: read on demand only; keyboard and canvas readiness do not assert remote success
+00:52 +461 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_display_test.dart: read on demand only; keyboard and canvas readiness do not assert remote success
+00:52 +462 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_display_test.dart: read on demand only; keyboard and canvas readiness do not assert remote success
+00:52 +463 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球切换采样档后，抽屉和诊断不沿用旧档的数值
+00:52 +464 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球切换采样档后，抽屉和诊断不沿用旧档的数值
+00:52 +465 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球切换采样档后，抽屉和诊断不沿用旧档的数值
+00:52 +466 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球切换采样档后，抽屉和诊断不沿用旧档的数值
+00:53 +467 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球切换采样档后，抽屉和诊断不沿用旧档的数值
+00:53 +468 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球切换采样档后，抽屉和诊断不沿用旧档的数值
+00:53 +469 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 抽屉超时撤回旧数，迟到回执丢弃，首拍重建基准，次拍再显示帧率
+00:53 +470 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 失效视图或换档不会把旧探针写回或释放新拍
+00:53 +471 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 拒绝畸形页面读数和异常；诊断不复制平台异常，真零帧有效
+00:53 +472 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 设备只保存工具球相对位置，跨实例恢复，坏值回落
+00:53 +473 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 工具球外透传鼠标和触摸；抽屉打开时点空白只收起，不误点后方
+00:53 +474 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 吸边、拖拽不触发点击、旋转保留相对位置；减弱动画=false
+00:53 +475 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 吸边、拖拽不触发点击、旋转保留相对位置；减弱动画=true
+00:53 +476 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 短横屏和 2 倍字号：可滚动至全部指令；只切采样，不谎报画质
+00:53 +477 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/session_tools_test.dart: 窄屏软键盘避让及返回分层：先抽屉、输入法、全屏，再确认退出；不改历史
+00:54 +478 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_check_touch_test.dart: 设备列表就绪前：文字按钮的两侧边带、中心各只回调一次；大字=false
+00:54 +479 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_check_touch_test.dart: 设备列表就绪前：文字按钮的两侧边带、中心各只回调一次；大字=false
+device fallback: scale=1, visual=Size(189.0, 40.0) semantics=Size(189.0, 44.0)
+00:54 +480 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/device_list_check_touch_test.dart: 设备列表就绪前：文字按钮的两侧边带、中心各只回调一次；大字=true
+device fallback: scale=2, visual=Size(220.0, 60.0) semantics=Size(220.0, 64.0)
+00:54 +481 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/me_page_state_test.dart: 积分和设备错误包不能被当作余额或空设备
+00:54 +482 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/me_page_state_test.dart: 加载、接口异常不伪装为零值，其他栏目仍可读取
+00:55 +483 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: G3: device count is not a hard-coded single mobile slot
+00:55 +484 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: G3: device count is not a hard-coded single mobile slot
+00:55 +485 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: G3: device count is not a hard-coded single mobile slot
+00:55 +486 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: G5: device count is not a hard-coded single mobile slot
+00:56 +487 -3: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: binding text is neutral; account maximum 1 is displayed unchanged
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "电脑 0 / 2 · 手机 0 / 1": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart:36:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart line 36
+The test description was:
+  binding text is neutral; account maximum 1 is displayed unchanged
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:56 +487 -4: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: BAN_PERM：窄屏与两倍字号仍有带边框的标题播报，入口不串类
+00:56 +487 -4: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: binding text is neutral; account maximum 1 is displayed unchanged [E]
+  Test failed. See exception logs above.
+  The test description was: binding text is neutral; account maximum 1 is displayed unchanged
+  
+00:57 +487 -4: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: binding text is neutral; account maximum 2 is displayed unchanged
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "电脑 0 / 2 · 手机 0 / 2": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart:36:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart line 36
+The test description was:
+  binding text is neutral; account maximum 2 is displayed unchanged
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:57 +487 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: BAN_PERM：窄屏与两倍字号仍有带边框的标题播报，入口不串类
+00:57 +487 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/membership_slot_copy_test.dart: binding text is neutral; account maximum 2 is displayed unchanged [E]
+  Test failed. See exception logs above.
+  The test description was: binding text is neutral; account maximum 2 is displayed unchanged
+  
+00:57 +488 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: BAN_UNTIL：窄屏与两倍字号仍有带边框的标题播报，入口不串类
+00:57 +489 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: DEVICE_BANNED：窄屏与两倍字号仍有带边框的标题播报，入口不串类
+00:57 +490 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: DEVICE_REVIEW：窄屏与两倍字号仍有带边框的标题播报，入口不串类
+00:57 +491 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 普通引导不冒充处罚，格式反馈修正后消失，正常领取仅复查一次
+00:58 +492 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/system_back_pending_test.dart: 前一次页内后退未完成时，不重复触发异步兜底
+00:58 +493 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 同账号重建不丢输入，等待时不重复提交；换账号后旧结果不能清除新输入或复查
+00:58 +494 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 同账号重建不丢输入，等待时不重复提交；换账号后旧结果不能清除新输入或复查
+00:58 +495 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 进入冻结再回到同一引导页，滚回状态标题，旧结果不跨页
+00:58 +496 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 移除领取入口再恢复，旧草稿和旧请求不能带回；重新登录不继承旧请求
+00:59 +497 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: QfMotion.resolve / isReducedMotion 开启时归零，关闭时原值
+00:59 +498 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: QfMotion.resolve / isReducedMotion 开启时归零，关闭时原值
+00:59 +499 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: QfMotion.resolve / isReducedMotion 开启时归零，关闭时原值
+00:59 +500 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: QfMotion.resolve / isReducedMotion 开启时归零，关闭时原值
+00:59 +501 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: timeout：无有效回执不显示成功，保留草稿，能手动复查且不自动重试
+00:59 +502 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: timeout：无有效回执不显示成功，保留草稿，能手动复查且不自动重试
+00:59 +503 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: timeout：无有效回执不显示成功，保留草稿，能手动复查且不自动重试
+00:59 +504 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: QfLoadingIndicator / QfLoadingBar（加载动画） 横条：不定条开启时静止空轨，已知进度原样透传
+00:59 +505 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 明确拒绝保留正式提示和输入，不触发复查
+00:59 +506 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/gate_status_feedback_test.dart: 明确拒绝保留正式提示和输入，不触发复查
+00:59 +507 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: 会员抽屉进退 D5/D3，减动时不滑入滑出
+01:00 +508 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: 重连行 22 是下限；窄屏大字允许换行，减动与隐藏不残留
+01:00 +509 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/reduced_motion_test.dart: showQfDialog（对话框） 开启时进出时长为 80ms，关闭时进入 D3=170ms、退出 130ms
+01:00 +510 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/header_probe_pending_test.dart: 探活等待中不可重复触发，完成后热区与读屏操作恢复 dark=false
+01:01 +511 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 主按钮：40 视觉、44 命中和语义，边带及中心单次触发
+01:01 +512 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 主按钮：40 视觉、44 命中和语义，边带及中心单次触发
+core light 主按钮 visual=Size(236.0, 40.0) touch=Size(236.0, 44.0)
+01:01 +513 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 主按钮：禁用无触发、不暴露读屏点击动作
+01:01 +514 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/version_test.dart: compareVersions 相等
+01:01 +515 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 次按钮：40 视觉、44 命中和语义，边带及中心单次触发
+01:01 +516 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 次按钮：40 视觉、44 命中和语义，边带及中心单次触发
+01:01 +517 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 次按钮：40 视觉、44 命中和语义，边带及中心单次触发
+core light 次按钮 visual=Size(236.0, 40.0) touch=Size(236.0, 44.0)
+01:01 +518 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 次按钮：禁用无触发、不暴露读屏点击动作
+01:01 +519 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 设备空态→失败重试：忙碌反馈与开关同步，边带不重复提交
+devices 立即同步 visual=Size(104.0, 40.0) touch=Size(104.0, 44.0)
+devices 重试 visual=Size(76.0, 40.0) touch=Size(76.0, 44.0)
+01:02 +520 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 离线主操作与启动次操作使用共享组件，保留目录色
+01:02 +521 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: light 离线主操作与启动次操作使用共享组件，保留目录色
+01:02 +522 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: dark 主按钮：40 视觉、44 命中和语义，边带及中心单次触发
+core dark 主按钮 visual=Size(236.0, 40.0) touch=Size(236.0, 44.0)
+01:02 +523 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: dark 主按钮：禁用无触发、不暴露读屏点击动作
+01:02 +524 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: dark 次按钮：40 视觉、44 命中和语义，边带及中心单次触发
+core dark 次按钮 visual=Size(236.0, 40.0) touch=Size(236.0, 44.0)
+01:02 +525 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: dark 次按钮：禁用无触发、不暴露读屏点击动作
+01:02 +526 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: dark 设备空态→失败重试：忙碌反馈与开关同步，边带不重复提交
+devices 立即同步 visual=Size(104.0, 40.0) touch=Size(104.0, 44.0)
+devices 重试 visual=Size(76.0, 40.0) touch=Size(76.0, 44.0)
+01:02 +527 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: dark 离线主操作与启动次操作使用共享组件，保留目录色
+01:02 +528 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: 紧凑密度与单字按钮仍有 44×44 命中区，短边不挤压相邻操作
+01:02 +529 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: 设备页 200%：触发同步后立即报忙，失败再试期间也不可重复按
+01:02 +530 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/ui/core_touch_contract_test.dart: 200% 短屏不锁死 40：允许增高换行、可滚动点完整文案
+01:02 +531 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/svc_urls_cache_filter_test.dart: H-1：缓存里的旧隧道地址被过滤、回落正式域名兜底
+01:03 +532 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lint/layering_test.dart: 分层 lint：数据层不引用 UI，UI 不直连数据库
+01:03 +533 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lint/layering_test.dart: 单一桥接：只有 qf_bridge.dart 可构造 MethodChannel
+01:03 +534 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lint/layering_test.dart: 新分层代码不写死设计 token 字面量（只扫 A-05 新增目录）
+01:03 +535 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lint/file_size_gate_test.dart: 单文件行数门：超 1000 行的文件必须在重构清单里
+01:03 +536 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/device_key_vault_test.dart: DeviceKeyVault 设备钥匙库 首次生成：32 字节 base64、落盘、再次取同一把
+01:03 +537 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/device_key_vault_test.dart: DeviceKeyVault 设备钥匙库 存量坏值（长度不对/非 base64）按没有处理并重建
+01:03 +538 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/device_key_vault_test.dart: DeviceKeyVault 设备钥匙库 清除后 has 为假、下次生成新钥匙（退出账号口径）
+01:03 +539 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/device_key_vault_test.dart: DeviceKeyVault 设备钥匙库 钥匙格式与 L 线定版一致：base64 原始 32 字节（secretbox 钥匙长）
+01:03 +540 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/device_key_vault_test.dart: DeviceKeyVault 设备钥匙库 H-7：并发首启只产一钥、返回值与落盘一致
+01:03 +541 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_perf_test.dart: SessionPerfTracker（A8 返修） 未采样时三项度量全写「未测量」，不编数字
+01:03 +542 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_perf_test.dart: SessionPerfTracker（A8 返修） 采样后 HUD 写实测渲染估算与页面探针耗时，回显仍为未测量
+01:03 +543 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_perf_test.dart: SessionPerfTracker（A8 返修） 画质档位：normal 1 秒一拍，low 2 秒一拍
+01:03 +544 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_perf_test.dart: SessionPerfTracker（A8 返修） reset 清掉采样值
+01:04 +545 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_part_test.dart: UpdateService .part 命名与过期（B17 返修） part 文件名带 sha256 前 8 位前缀，换版本即新名
+01:04 +546 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_part_test.dart: UpdateService .part 命名与过期（B17 返修） isPartExpired：24 小时内不过期，超 24 小时过期
+01:04 +547 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_part_test.dart: DC-C：旧版下载残留清理 pruneStaleDownloadFiles 删旧版 .part 与旧版 APK，留当前目标与无关文件
+01:04 +548 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lock_client_test.dart: validateLockPassword（4–64 位预检） 边界：3 位太短、4 位通过
+01:04 +549 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lock_client_test.dart: validateLockPassword（4–64 位预检） 边界：64 位通过、65 位太长
+01:04 +550 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lock_client_test.dart: MockLock 数据流（内存假数据真改状态） 种子数据：3 台，含一台已锁定与一台非机主
+01:04 +551 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lock_client_test.dart: MockLock 数据流（内存假数据真改状态） enable 后 locked=true，disable 后 locked=false
+01:04 +552 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lock_client_test.dart: MockLock 数据流（内存假数据真改状态） reset 后保持 locked（电脑保持锁定）
+01:04 +553 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/lock_client_test.dart: MockLock 数据流（内存假数据真改状态） enable 密码预检不通过抛 LockException 且不改状态
+01:04 +554 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_chain_test.dart: 更新全流程＋失败注入
+QFUPDATE download error: HttpException: Connection closed while receiving data, uri = http://127.0.0.1:18791/QFRemote-v9.9.9.apk (kept .part for resume)
+01:05 +555 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_chain_test.dart: 更新全流程＋失败注入
+QFUPDATE download error: TimeoutException after 0:00:00.600000: Future not completed (kept .part for resume)
+01:06 +556 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_chain_test.dart: 更新全流程＋失败注入
+QFUPDATE download error: TimeoutException after 0:00:00.600000: No stream event (kept .part for resume)
+01:07 +557 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/updater_chain_test.dart: 更新全流程＋失败注入
+QFUPDATE apk verify error: 仿真验签通道失败
+01:07 +558 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: local Android version copy is explicit and ignores a receipt from before reread
+01:07 +559 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: unavailable page offers help without opening on launch (browser=false)
+01:08 +560 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: unavailable page offers help without opening on launch (browser=true)
+01:08 +561 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/standard_a_bundle_receipt_test.dart: Flutter test asset manifest and bundle select exact Standard A
+01:08 +562 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: repeated help taps wait for the browser result and retry after failure
+01:08 +563 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual address and copy stay usable independently of browser receipts
+01:08 +564 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/sync_repository_test.dart: SyncRepository.drainOnce 成功即删条目，不留残
+01:08 +565 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:08 +566 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:08 +567 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:08 +568 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:08 +569 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:09 +570 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:09 +571 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:09 +572 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:09 +573 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=false
+01:09 +574 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: help address survives browser rejection, clipboard=true
+01:09 +575 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +576 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +577 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +578 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +579 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +580 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +581 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +582 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +583 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +584 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +585 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: narrow help recovery offers selectable text and announces a pending copy
+01:09 +586 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +587 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +588 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +589 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +590 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +591 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +592 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_qfcore_entry_test.dart: manual official help works after a browser launch receipt
+01:10 +593 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:11 +594 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:11 +595 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:11 +596 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +597 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +598 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +599 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +600 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +601 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +602 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +603 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +604 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +605 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +606 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:12 +607 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +608 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +609 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +610 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +611 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +612 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +613 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +614 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +615 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +616 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +617 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +618 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +619 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +620 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +621 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +622 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +623 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +624 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +625 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +626 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +627 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +628 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +629 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +630 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +631 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +632 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +633 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +634 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +635 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +636 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +637 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +638 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +639 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +640 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +641 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +642 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +643 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +644 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:13 +645 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +646 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +647 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +648 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +649 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +650 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +651 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +652 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +653 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +654 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +655 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +656 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +657 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +658 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +659 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +660 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +661 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +662 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +663 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +664 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +665 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +666 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +666 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession start 时申领网络失败：fail-open，不抛错，无票据
+QFRC04 issue failed device=test-device-1: Exception: no network
+01:14 +667 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +668 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:14 +669 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） F6：transport 抛非 ReconnectFailure 异常时转网络失败重试，不穿出
+01:15 +670 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +671 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +672 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +673 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +674 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +675 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +676 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +677 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +678 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +679 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +680 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:15 +681 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession 纯网络错误连败 5 次即停（固定 5 秒间隔，不指数退避）
+01:34 +682 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） §5.2：纯网络错误连败 5 次即停（固定 5 秒间隔不指数退避）
+01:34 +683 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） §5.2：纯网络错误连败 5 次即停（固定 5 秒间隔不指数退避）
+01:34 +684 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） §5.2：纯网络错误连败 5 次即停（固定 5 秒间隔不指数退避）
+01:34 +685 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/rc_android_test.dart: RC-04 断线重连（按 L1 规范 v1，§1/§2/§5） §5.2：纯网络错误连败 5 次即停（固定 5 秒间隔不指数退避）
+01:35 +686 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +687 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +688 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +689 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +690 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +691 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +692 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +693 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +694 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +695 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +696 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:35 +697 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +698 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +699 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +700 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +701 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +702 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +703 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +704 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +705 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +706 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +707 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +708 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +709 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:36 +710 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +711 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +712 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +713 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +714 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +715 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +716 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +717 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:37 +718 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +719 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +720 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +721 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +722 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +723 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +724 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +724 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/apk_verify_test.dart: isExpectedApkIdentity QF-10：附加自签证书仍拒绝（U-3 口径不变），白名单异常也拒绝
+期望签名指纹白名单异常（为空或不是 64 位 SHA-256 hex）。
+期望签名指纹白名单异常（为空或不是 64 位 SHA-256 hex）。
+01:38 +725 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +726 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +727 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +728 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +729 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +730 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +731 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +732 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +733 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +734 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +735 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +736 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +737 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +738 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +739 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +740 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +741 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +742 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +743 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +744 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +745 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +746 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +747 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +748 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +749 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +750 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +751 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:38 +752 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/data/session/reconnect_wiring_test.dart: RC-04 接线管理器 ReconnectSession onAttempt 推状态文案：第 1／2 次序号正确
+01:39 +753 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 浅色：查询密钥文字链有下划线、色取 linkUnderline、触控目标 ≥44
+01:39 +754 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 浅色：查询密钥文字链有下划线、色取 linkUnderline、触控目标 ≥44
+01:40 +755 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 浅色：查询密钥文字链有下划线、色取 linkUnderline、触控目标 ≥44
+01:40 +756 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 浅色：查询密钥文字链有下划线、色取 linkUnderline、触控目标 ≥44
+01:40 +757 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qf_native_touch5_test.dart: distinct clipboard permission and bounded text
+01:40 +758 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 浅色：查询密钥链是语义按钮（读屏可达）
+01:40 +759 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 浅色：200% 字号缩放不溢出、不抛错
+01:40 +760 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：查询密钥文字链有下划线、色取 linkUnderline、触控目标 ≥44
+01:40 +761 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：查询密钥链是语义按钮（读屏可达）
+01:40 +762 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: A 缺签名清单一律拒绝（r11③ 垫片已删） A1 无签名 2.4.4（线上现行形状）拒绝
+01:40 +763 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：200% 字号缩放不溢出、不抛错
+01:40 +764 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：200% 字号缩放不溢出、不抛错
+01:40 +765 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：200% 字号缩放不溢出、不抛错
+01:40 +766 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：200% 字号缩放不溢出、不抛错
+01:40 +767 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：200% 字号缩放不溢出、不抛错
+01:40 +768 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 深色：200% 字号缩放不溢出、不抛错
+01:40 +769 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: B 错误签名拒绝 B1 别人钥匙签的清单拒绝（密钥不错位）
+01:41 +770 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 键盘：Tab 按顺序移动焦点，不困在单个控件里（无 focus 陷阱）
+01:41 +771 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） 键盘：Tab 按顺序移动焦点，不困在单个控件里（无 focus 陷阱）
+01:41 +772 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: B 错误签名拒绝 B3 key_id 不对拒绝：release-2 / release-0 / 空 / 缺失
+01:41 +773 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） Escape：对话框按 Escape 关闭（不困住键盘用户）
+01:41 +774 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） Escape：对话框按 Escape 关闭（不困住键盘用户）
+01:41 +775 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/a11y_c2_test.dart: S-033：无障碍（深浅两主题） Escape：对话框按 Escape 关闭（不困住键盘用户）
+01:41 +776 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: C 篡改清单拒绝 C1 篡改已签名清单任一字段后解析拒绝
+01:41 +777 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: C 篡改清单拒绝 C2 篡改后用别人的钥匙重签，仍拒绝
+01:41 +778 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: C 篡改清单拒绝 C3 只改签名本身（sig 换成另一份合法签名）拒绝
+01:41 +779 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: C 篡改清单拒绝 C4 删掉 signature 后解析拒绝（签名剥离攻击）
+01:41 +780 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: D 旧版合法签名：正面控制 D1 带正确签名的 2.4.4 清单必须通过
+01:41 +781 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: D 旧版合法签名：正面控制 D2 带正确签名的 2.4.0 / 2.4.3 清单必须通过
+01:41 +782 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: D 旧版合法签名：正面控制 D3 同版本对照：带签名的 2.4.4 通过、无签名的 2.4.4 拒绝
+01:41 +783 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: D 旧版合法签名：正面控制 D4 带正确签名的 3.0.0 清单通过（新版正向路径未断）
+01:41 +784 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: E 降级攻击 E1 无签名 2.4.4 清单递给 3.0.0 客户端：解析即拒绝，压不住更新
+01:41 +785 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: E 降级攻击 E2 无签名低版清单即使 minUsable 写成 9.9.9 也拒绝
+01:41 +786 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: E 降级攻击 E3 带签名 2.4.4 清单递给 3.0.0 客户端：签名过，但版本策略不降级
+01:41 +787 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: E 降级攻击 E4 带签名 3.0.0 清单递给 2.4.4 客户端：正常提醒/强制，更新通道未断
+01:41 +788 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: E 降级攻击 E5 篡改版号冒充高版（3.0.0 改 9.9.9）不带重签：拒绝，不会误触发更新
+01:41 +789 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: F fetchManifest 负向（本机假服务器，真走取清单链路） F1 无签名 2.4.4 清单取回即拒绝
+01:41 +790 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: F fetchManifest 负向（本机假服务器，真走取清单链路） F2 签后篡改的清单取回即拒绝
+01:41 +791 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/signing_negative_test.dart: F fetchManifest 负向（本机假服务器，真走取清单链路） F3 带正确签名的 2.4.4 清单取回通过（正面控制）
+01:41 +792 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/jsbridge_guard_impersonation_test.dart: S-045：外站 iframe 冒名调用矩阵 凭据 handler（qfLoginSubmit）：外站 iframe 冒名提交一律拒
+01:41 +793 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/jsbridge_guard_impersonation_test.dart: S-045：外站 iframe 冒名调用矩阵 凭据 handler（qfLicenseNav）：外站 iframe 冒名导航一律拒
+01:41 +794 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/jsbridge_guard_impersonation_test.dart: S-045：外站 iframe 冒名调用矩阵 qfManualLogout：外站 iframe 冒名调“退出”清凭据一律拒
+01:41 +795 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/jsbridge_guard_impersonation_test.dart: S-045：外站 iframe 冒名调用矩阵 qfSessionStage：外站 iframe 冒名推进阶段 watcher 一律拒
+01:41 +796 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/jsbridge_guard_impersonation_test.dart: S-045：外站 iframe 冒名调用矩阵 凭据与普通事件分开注册：登录提交与阶段打点的允许集不重叠
+01:42 +797 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +798 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +799 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +800 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +801 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +802 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +803 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +804 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +805 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +806 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +807 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +808 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +809 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +810 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +811 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +812 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +813 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +814 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +815 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +816 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +817 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +818 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +819 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +820 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +821 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +822 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: landscape keeps remote image proportional with space for controls
+01:42 +823 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: clipboard-only view contracts the two scopes independently
+01:42 +824 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +825 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +826 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +827 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +828 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +829 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +830 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +831 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +832 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +833 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +834 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +835 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: input expiry retires gestures and the local input field
+01:43 +836 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: pending operation blocks local clipboard before platform API
+01:43 +837 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: withdrawn paste scope discards an outstanding clipboard read
+01:43 +838 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: closed surface discards an outstanding clipboard read
+01:43 +839 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: replacing the session cannot transfer previous clipboard read
+01:43 +840 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: two taps during a delayed allowed read result in one delivery attempt
+01:43 +841 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: raw pointer bridge follows slow small vertical slides before release
+01:43 +842 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: raw pointer bridge scrolls horizontally and sends axis x
+01:43 +843 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: long press still sends right and never starts a scroll action
+01:43 +844 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/design_tokens_test.dart: S-029：tokens.json 单一来源——Dart 常量与 QfPalette／QfScale 对齐 状态色（已对齐）与生成常量逐值相等，深浅两端
+01:43 +845 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: double tap survives the pointer bridge and does not scroll
+01:43 +846 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: double tap survives the pointer bridge and does not scroll
+01:43 +847 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: double tap survives the pointer bridge and does not scroll
+01:43 +848 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: double tap survives the pointer bridge and does not scroll
+01:43 +849 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode moves relatively with adjustable sensitivity
+01:44 +850 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad tap, double tap and long-press right stay distinct
+01:44 +851 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad two-finger scroll and two-finger tap right work
+01:44 +852 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad drag button holds and releases the left button
+01:44 +853 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +854 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +855 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +856 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +857 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +858 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +859 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +860 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +861 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +862 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +863 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +864 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +865 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +866 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +867 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +868 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +869 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +870 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +871 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +872 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +873 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +874 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +875 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +876 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +877 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +878 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +879 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +880 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad mode and sensitivity survive widget reconnect
+01:44 +881 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: TrialBar 与剩余时长（满 24 小时制折算，与网页正本同口径） formatRemainMs 折算
+01:44 +882 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +883 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +884 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +885 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +886 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +887 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +888 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +889 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +890 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +891 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +892 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +893 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +894 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +895 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +896 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +897 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +898 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +899 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +900 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +901 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+01:44 +902 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/qfr_native_touch_surface_scope_test.dart: touchpad fast large slide keeps exact relative displacement before release
+ANDROID_TOUCHPAD_FAST_LARGE {id: 1, mode: move, axis: null, events: {pointerdown: 1, pointermove: 16, pointerup: 0, pointercancel: 0, twoFingerDown: 0}, moveRequests: 16, moveAcks: 16, moveFails: 0, scrollRequests: 0, scrollAcks: 0, scrollFails: 0, sentDx: 160, sentDy: -128, ackedDx: 160, ackedDy: -128, sentScroll: 0, ackedScroll: 0, lostDx: 0, lostDy: 0, firstMoveEmitMs: 0.356, firstMoveReplyMs: 0.529, firstFrameAfterMoveMs: null, firstScrollEmitMs: null, actions: [], stages: {downToFirstMoveEmitMs: 0.356, firstMoveRoundTripMs: 0.173}, firstMoveDelta: [10, -8]}
+01:44 +903 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 拦截面 widget（G1） 四要素＋激活框＋购买主按钮；领取提交走回调
+01:45 +904 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 拦截面 widget（G1） 四要素＋激活框＋购买主按钮；领取提交走回调
+01:45 +905 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 拦截面 widget（G1） 四要素＋激活框＋购买主按钮；领取提交走回调
+01:45 +906 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：控制器缺席不露原网页，窄分屏大字仍可重试
+01:45 +907 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：控制器缺席不露原网页，窄分屏大字仍可重试
+01:45 +908 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：控制器缺席不露原网页，窄分屏大字仍可重试
+01:46 +908 -5: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget 同源展示 /me 数据＋购买黑底钮＋查询文字链
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "电脑 1 / 2 · 手机 0 / 2": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart:708:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart line 708
+The test description was:
+  同源展示 /me 数据＋购买黑底钮＋查询文字链
+════════════════════════════════════════════════════════════════════════════════════════════════════
+01:46 +908 -6: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：控制器缺席不露原网页，窄分屏大字仍可重试
+01:46 +908 -6: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget 同源展示 /me 数据＋购买黑底钮＋查询文字链 [E]
+  Test failed. See exception logs above.
+  The test description was: 同源展示 /me 数据＋购买黑底钮＋查询文字链
+  
+01:46 +909 -6: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：控制器缺席不露原网页，窄分屏大字仍可重试
+01:46 +910 -6: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget #49 permanent：隐藏激活卡与购买按钮，转赠领取与查询入口保留
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "电脑 1 / 2 · 手机 1 / 2": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart:763:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart line 763
+The test description was:
+  #49 permanent：隐藏激活卡与购买按钮，转赠领取与查询入口保留
+════════════════════════════════════════════════════════════════════════════════════════════════════
+01:46 +910 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：重载异常不撤卡，指令返回和异页回执不是本页成功
+01:46 +910 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget #49 permanent：隐藏激活卡与购买按钮，转赠领取与查询入口保留 [E]
+  Test failed. See exception logs above.
+  The test description was: #49 permanent：隐藏激活卡与购买按钮，转赠领取与查询入口保留
+  
+01:46 +910 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：重载异常不撤卡，指令返回和异页回执不是本页成功
+WARNING (drift): It looks like you've created the database class QfDatabase multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$QfDatabase (package:qfremote/data/db/app_database.g.dart:1457:35)
+#4      new QfDatabase (package:qfremote/data/db/app_database.dart)
+#5      QfDatabase.open (package:qfremote/data/db/app_database.dart:35:12)
+<asynchronous suspension>
+#6      Services.build (package:qfremote/app/services.dart:34:28)
+<asynchronous suspension>
+#7      Future.timeout.<anonymous closure> (dart:async/future_impl.dart:1061:7)
+<asynchronous suspension>
+#8      buildServicesForBoot (package:qfremote/app/services.dart:122:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+01:46 +911 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：重载异常不撤卡，指令返回和异页回执不是本页成功
+01:46 +912 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：重载异常不撤卡，指令返回和异页回执不是本页成功
+01:47 +913 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：重载异常不撤卡，指令返回和异页回执不是本页成功
+01:47 +914 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget A-003 兑换KEY：未接线时不显示兑换卡（旧构造兼容）
+01:47 +914 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：新一轮失败不继承旧重试，迟到异常不覆盖新卡
+WARNING (drift): It looks like you've created the database class QfDatabase multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$QfDatabase (package:qfremote/data/db/app_database.g.dart:1457:35)
+#4      new QfDatabase (package:qfremote/data/db/app_database.dart)
+#5      QfDatabase.open (package:qfremote/data/db/app_database.dart:35:12)
+<asynchronous suspension>
+#6      Services.build (package:qfremote/app/services.dart:34:28)
+<asynchronous suspension>
+#7      Future.timeout.<anonymous closure> (dart:async/future_impl.dart:1061:7)
+<asynchronous suspension>
+#8      buildServicesForBoot (package:qfremote/app/services.dart:122:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+01:47 +915 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：新一轮失败不继承旧重试，迟到异常不覆盖新卡
+01:47 +916 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：新一轮失败不继承旧重试，迟到异常不覆盖新卡
+01:47 +917 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 主框 404：新一轮失败不继承旧重试，迟到异常不覆盖新卡
+01:47 +918 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget B21：许可读取失败常驻「许可信息读取失败，点重试」＋重试按钮，点重试立即重拉
+01:47 +918 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 场景 A · 新装首启：无凭据无会话 → 前台设备槽、无标签栏
+WARNING (drift): It looks like you've created the database class QfDatabase multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$QfDatabase (package:qfremote/data/db/app_database.g.dart:1457:35)
+#4      new QfDatabase (package:qfremote/data/db/app_database.dart)
+#5      QfDatabase.open (package:qfremote/data/db/app_database.dart:35:12)
+<asynchronous suspension>
+#6      Services.build (package:qfremote/app/services.dart:34:28)
+<asynchronous suspension>
+#7      Future.timeout.<anonymous closure> (dart:async/future_impl.dart:1061:7)
+<asynchronous suspension>
+#8      buildServicesForBoot (package:qfremote/app/services.dart:122:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+01:47 +919 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 场景 A · 新装首启：无凭据无会话 → 前台设备槽、无标签栏
+01:47 +920 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 场景 B · 会话失效存量：有旧凭据＋快照 → 仍落设备槽、恢复盖子在根层
+WARNING (drift): It looks like you've created the database class QfDatabase multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$QfDatabase (package:qfremote/data/db/app_database.g.dart:1457:35)
+#4      new QfDatabase (package:qfremote/data/db/app_database.dart)
+#5      QfDatabase.open (package:qfremote/data/db/app_database.dart:35:12)
+<asynchronous suspension>
+#6      Services.build (package:qfremote/app/services.dart:34:28)
+<asynchronous suspension>
+#7      Future.timeout.<anonymous closure> (dart:async/future_impl.dart:1061:7)
+<asynchronous suspension>
+#8      buildServicesForBoot (package:qfremote/app/services.dart:122:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+01:47 +921 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/cold_start_slots_test.dart: 冷启动组合（通道 mock） 场景 B2 · 置闸存量自愈：拦截标记在册 → 开机清存档并停手
+WARNING (drift): It looks like you've created the database class QfDatabase multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$QfDatabase (package:qfremote/data/db/app_database.g.dart:1457:35)
+#4      new QfDatabase (package:qfremote/data/db/app_database.dart)
+#5      QfDatabase.open (package:qfremote/data/db/app_database.dart:35:12)
+<asynchronous suspension>
+#6      Services.build (package:qfremote/app/services.dart:34:28)
+<asynchronous suspension>
+#7      Future.timeout.<anonymous closure> (dart:async/future_impl.dart:1061:7)
+<asynchronous suspension>
+#8      buildServicesForBoot (package:qfremote/app/services.dart:122:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+01:48 +922 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/settings_test.dart: lastUsername 写后可读，clearAuthPrefs 后为空
+01:48 +923 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/settings_test.dart: setLastUsername(null) 与空串都清掉
+01:48 +924 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/chat_combined_probe_test.dart: parseChatCombined（B13 返修：一次求值取回状态＋能力） 合并回包一次解析出状态与能力
+01:48 +925 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/chat_combined_probe_test.dart: parseChatCombined（B13 返修：一次求值取回状态＋能力） state 为 null 时状态为空、能力照常解析
+01:48 +926 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/chat_combined_probe_test.dart: parseChatCombined（B13 返修：一次求值取回状态＋能力） 空串/坏 JSON 返回 null（本拍不动作）
+01:48 +927 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/chat_combined_probe_test.dart: parseChatCombined（B13 返修：一次求值取回状态＋能力） 合并脚本一次取 state 与 caps（单次求值）
+01:48 +928 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话阶段超时（A1/A3：与服务端 SESSION_STAGE_TIMEOUT 同值） 各阶段超时秒数
+01:48 +929 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话阶段超时（A1/A3：与服务端 SESSION_STAGE_TIMEOUT 同值） 超时错误码与网页侧逐字一致
+01:48 +930 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话阶段超时（A1/A3：与服务端 SESSION_STAGE_TIMEOUT 同值） 阶段日志名
+01:48 +931 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话路由解析 #session/ hash 路由
+01:48 +932 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话路由解析 ?node=&viewmode= 深链
+01:48 +933 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话路由解析 非会话路由返回 null
+01:48 +934 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 探针读数 → 阶段映射（A1 兜底口径） 无框 → attach；有框未 ready → load；ready 未 winReady → webapp-ready
+01:48 +935 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 探针读数 → 阶段映射（A1 兜底口径） deskstatus 正在建立 → peer-connecting；Connected+画布 → video-ready
+01:48 +936 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 探针读数 → 阶段映射（A1 兜底口径） 探针 JSON 解析与坏数据
+01:48 +937 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 预检分类（A5/A9：lastAgentPong 120 秒新鲜度） ONLINE 且 fresh → ok；STALE → offlineStale
+01:48 +938 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 预检分类（A5/A9：lastAgentPong 120 秒新鲜度） OFFLINE/NOT_FOUND → offlineConn；TIMEOUT/UNKNOWN/null → 超时
+01:48 +939 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 预检分类（A5/A9：lastAgentPong 120 秒新鲜度） QF-07：authExpired 有独立的「登录已过期」卡片文案
+01:48 +940 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 预检分类（A5/A9：lastAgentPong 120 秒新鲜度） 预检响应解析
+01:48 +941 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 预检分类（A5/A9：lastAgentPong 120 秒新鲜度） 失败卡片文案分级
+01:48 +942 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/session_stage_test.dart: 会话日志格式（A10） formatSessionLogLine 与文件格式一致
+01:49 +943 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/screenshot_blank_test.dart: isBlankSample（B20 返修：九宫格＋仅纯黑/纯白判空白） 9 点全纯黑判空白
+01:49 +944 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/screenshot_blank_test.dart: isBlankSample（B20 返修：九宫格＋仅纯黑/纯白判空白） 9 点全纯白判空白
+01:49 +945 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/screenshot_blank_test.dart: isBlankSample（B20 返修：九宫格＋仅纯黑/纯白判空白） 9 点全同色红（合法均匀画面）不判空白
+01:49 +946 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/screenshot_blank_test.dart: isBlankSample（B20 返修：九宫格＋仅纯黑/纯白判空白） 9 点全同色灰不判空白
+01:49 +947 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/screenshot_blank_test.dart: isBlankSample（B20 返修：九宫格＋仅纯黑/纯白判空白） 9 点中有一点不同不判空白
+01:49 +948 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/screenshot_blank_test.dart: isBlankSample（B20 返修：九宫格＋仅纯黑/纯白判空白） 空采样不判空白
+01:49 +949 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/svc_urls_resolve_test.dart: H-6/H-1：首拉失败走兜底，再次调用真重试并用上新值
+01:49 +950 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +951 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +952 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +953 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +954 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +955 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +956 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +957 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +958 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +959 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +960 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +961 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +962 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +963 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:49 +964 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +965 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +966 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +967 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +968 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +969 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +970 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +971 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +972 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unavailable, incorrect and valid gateway are handled separately
+01:50 +973 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: stop and background retire a pending gateway check
+01:50 +974 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_gateway_retry_test.dart: unconfigured product stays closed without sending even a probe
+01:51 +975 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: 底栏切到原生“我的”不需要 WebView 恢复，也不改变其他槽的恢复标记
+01:51 +976 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-02：每槽一个代次，过期回调一律丢弃 重建即递增代次；各槽代次独立
+01:51 +977 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-02：每槽一个代次，过期回调一律丢弃 同一代内重复回调只重建一次（幂等，R-08）
+01:51 +978 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-08：多槽同死各自重建，后台槽延迟 后台槽只记标记、不立即重建；切回时再建
+01:51 +979 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-08：多槽同死各自重建，后台槽延迟 多槽同死：各槽独立重建，不重建整个栈
+01:51 +980 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-05：失败上限与退避 每轮最多 3 次重建，退避立即／5 秒／15 秒；耗尽后停手
+01:51 +981 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-05：失败上限与退避 恢复成功记耗时；手动重试清掉本轮计数
+01:51 +982 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-10：内存压力分支 didCrash=false 记为系统杀进程（调用方据此先释后台槽）
+01:51 +983 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-09：诊断日志禁敏感信息 日志含 slot／generation／didCrash／attempt，不含 query 与密码
+01:51 +984 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/renderer_recovery_test.dart: S-027/R-04：恢复走既有快照链（本类只约束顺序，不另起一套） 重建后恢复顺序：快照→凭据→停手（次数上限与 AutoLoginController 一致）
+01:51 +985 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/page_download_part_test.dart: 候选名：第 0 个原名，之后 名 (n).ext／无扩展名 名 (n)
+01:51 +986 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/page_download_part_test.dart: 临时文件是同目录唯一 .part，不碰同名旧文件
+01:51 +987 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/page_download_part_test.dart: 成功落盘避重名：旧文件原样，新文件改成 名 (1).ext
+01:51 +988 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/page_download_part_test.dart: 无重名时按原名落盘
+01:51 +989 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/page_download_part_test.dart: 失败／取消只删 .part，同名旧文件不丢
+01:51 +990 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/page_download_part_test.dart: 并发同名落盘各得其名，不互相覆盖
+01:51 +991 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 解析顶层（Windows）+ android 段
+01:51 +992 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 强更线 minUsable：双端解析、非法值归 null（2026-11-07）
+01:51 +993 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse H-3：size 缺失/非法 → 整单判失败
+01:51 +994 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 文件名加固：异常尾段回落默认名，正常名保留
+01:51 +995 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 没有 android 段时 android 为 null
+01:51 +996 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 下载地址指向别的主机 → 拒绝
+01:51 +997 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse SHA256 不完整 → 拒绝
+01:51 +998 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 版本号格式不对 → 拒绝
+01:51 +999 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: ReleaseManifest.parse 相对 url 按清单地址解析且仍受可信校验
+01:51 +1000 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/manifest_test.dart: isTrustedUrl 只认可信 origin
+01:52 +1001 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1002 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1003 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1004 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1005 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1006 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1007 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1008 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1009 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1010 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1011 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:52 +1012 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A. 断开：两次确认后自动点一次；恢复后停手、不再乱点
+01:53 +1013 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A2. 一直断开：会持续重试但受冷却节流（不限次数）
+01:54 +1014 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A2. 一直断开：会持续重试但受冷却节流（不限次数）
+01:54 +1015 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A2. 一直断开：会持续重试但受冷却节流（不限次数）
+01:54 +1016 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A2. 一直断开：会持续重试但受冷却节流（不限次数）
+01:54 +1017 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A2. 一直断开：会持续重试但受冷却节流（不限次数）
+01:54 +1018 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） A2. 一直断开：会持续重试但受冷却节流（不限次数）
+01:54 +1019 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_directory_timeout_test.dart: directory work replaces an earlier view notice
+01:54 +1020 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） B. 登录页豁免：有密码框时绝不点、无状态事件
+01:55 +1021 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_directory_timeout_test.dart: view ending without any frame explains a manual retry
+01:55 +1022 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） C. partial（只有一个标记）：不动
+01:55 +1023 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） C. partial（只有一个标记）：不动
+01:55 +1024 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） C. partial（只有一个标记）：不动
+01:55 +1025 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） C. partial（只有一个标记）：不动
+01:55 +1026 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） C. partial（只有一个标记）：不动
+01:55 +1027 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_directory_timeout_test.dart: stopped Android empty recheck ignores late valid data and allows retry
+01:55 +1028 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:55 +1029 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:55 +1030 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:55 +1031 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:55 +1032 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:55 +1033 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1034 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1035 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1036 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1037 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1038 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1039 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1040 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1041 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） D. 一次断开紧接 ok（页面切换残影）：确认计数不够，不点
+01:56 +1042 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/product_directory_timeout_test.dart: an interrupted background page can be retried without accepting stale results
+01:56 +1043 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） E. connecting（正在建立会话…）：短时间内不点、不报 stuck
+01:56 +1044 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） E. connecting（正在建立会话…）：短时间内不点、不报 stuck
+01:56 +1045 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） E. connecting（正在建立会话…）：短时间内不点、不报 stuck
+01:56 +1046 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: WatchdogCore（与 Windows 版 watchdog-test 同口径） F. partial 持续 12 秒才升级（短时间不动，旧口径 C 仍成立）
+01:57 +1047 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kDetectJs（QF-06：状态子串匹配＋visible 祖先校验） 状态文本用子串匹配：“已断线，请重试”不再漏报
+01:57 +1048 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kDetectJs（QF-06：状态子串匹配＋visible 祖先校验） 按钮标签不用子串（“断开连接”含“连接”，子串会误认恢复按钮）
+01:57 +1049 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kDetectJs（QF-06：状态子串匹配＋visible 祖先校验） visible 沿祖先链查 display/visibility 与 overflow 裁剪
+01:57 +1050 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（QF-06：visible 与检测侧同口径） 点击侧 visible 同样沿祖先链查裁剪
+01:57 +1051 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kDetectJs（QF-05：检测与点击用同一恢复按钮集合） 检测认 data-act="retry" 与文本「重试」，与 kClickJs 闭环
+01:57 +1052 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: S-042/R-06：看护画布门——Connected 无画布不再报 ok kDetectJs：裸 Connected 分支已删，终端按“文本＋画布”二元判定
+01:57 +1053 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: S-042/R-06：看护画布门——Connected 无画布不再报 ok connected-wait-render：报 waitRender 不报 ok；宽限期到报一次 render-not-ready
+01:58 +1054 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: S-042/R-06：看护画布门——Connected 无画布不再报 ok connected-wait-render 后出画布（ok）：回 video-ready，不报 not-ready
+01:59 +1055 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: S-042/R-06：看护画布门——Connected 无画布不再报 ok 渲染进程死后 detect() 抛错：看护报 unknown、不动作、不乱点
+02:00 +1056 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（B10 返修：点掩码「重试」） 优先按 data-act="retry" 定位掩码重试按钮
+02:00 +1057 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（B10 返修：点掩码「重试」） 文本「重试」作后备；无重试按钮时回 no-retry-button，不静默
+02:00 +1058 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（B10 返修：点掩码「重试」） 不再找「连接／重新连接」——掩码里没有这两个按钮
+02:00 +1059 -7: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（B10 返修：点掩码「重试」） 保留祖先校验（#qfFrame 或 .qf-session-layer），不误点列表页
+02:00 +1060 -7: Some tests failed.
+
+Failing tests:
+  /home/runner/work/qfremote-app/qfremote-app/android-app/test/adaptive_ui_test.dart: 框架顶栏/标签栏＋我的页＋设置页：360x640 双主题无溢出
+  /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_device_quota_verified_test.dart: explicit numeric limits and contract null display correctly
+  /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget #49 permanent：隐藏激活卡与购买按钮，转赠领取与查询入口保留
+  /home/runner/work/qfremote-app/qfremote-app/android-app/test/license_test.dart: 付费与激活区 widget 同源展示 /me 数据＋购买黑底钮＋查询文字链
+  ... and 3 more
+TEST_EXIT=1
