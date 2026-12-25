@@ -28,7 +28,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Build, analyze and test Android dev candidate
+      - name: Prepare output
         shell: bash
         run: |
           set -euo pipefail
@@ -37,30 +37,76 @@ jobs:
           SHORT_SHA=${GITHUB_SHA:0:7}
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          out=/tmp/qfremote-android-candidate
+          mkdir -p "$out/logs"
+          echo "ARTIFACT_DIR=$out" >> "$GITHUB_ENV"
           cd android-app
           D=$(TZ=Asia/Shanghai date +%F)
           sed -i "s/const String kBuildDate = '.*';/const String kBuildDate = '$D';/" lib/build_info.dart
           grep kBuildDate lib/build_info.dart
-          flutter pub get
-          flutter analyze
-          flutter test
-          flutter test test/updater_chain_test.dart --dart-define=QF_CHAIN_TEST=true --dart-define=QF_RELEASE_URL=http://127.0.0.1:18791/release.json
-          flutter build apk --debug --target-platform android-arm64
-          APK=build/app/outputs/flutter-apk/app-debug.apk
+      - name: flutter pub get
+        id: pubget
+        working-directory: android-app
+        run: flutter pub get 2>&1 | tee "$ARTIFACT_DIR/logs/pubget.log"; exit ${PIPESTATUS[0]}
+      - name: flutter analyze
+        id: analyze
+        continue-on-error: true
+        working-directory: android-app
+        run: flutter analyze 2>&1 | tee "$ARTIFACT_DIR/logs/analyze.log"; exit ${PIPESTATUS[0]}
+      - name: flutter test
+        id: test
+        continue-on-error: true
+        working-directory: android-app
+        run: flutter test 2>&1 | tee "$ARTIFACT_DIR/logs/test.log"; exit ${PIPESTATUS[0]}
+      - name: updater chain test
+        id: updater
+        continue-on-error: true
+        working-directory: android-app
+        run: flutter test test/updater_chain_test.dart --dart-define=QF_CHAIN_TEST=true --dart-define=QF_RELEASE_URL=http://127.0.0.1:18791/release.json 2>&1 | tee "$ARTIFACT_DIR/logs/updater.log"; exit ${PIPESTATUS[0]}
+      - name: flutter build apk debug arm64
+        id: apk
+        continue-on-error: true
+        working-directory: android-app
+        run: |
+          set -o pipefail
+          flutter build apk --debug --target-platform android-arm64 2>&1 | tee "$ARTIFACT_DIR/logs/build.log"
+          status=${PIPESTATUS[0]}
+          echo "BUILD_EXIT=$status" >> "$GITHUB_ENV"
+          exit "$status"
+      - name: Package and verify APK
+        id: package
+        if: steps.apk.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android-app/build/app/outputs/flutter-apk/app-debug.apk
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           echo "build-tools: $BT"
-          "$ANDROID_HOME/build-tools/$BT/aapt" dump badging "$APK" | head -3
-          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK"
-          out=/tmp/qfremote-android-candidate
-          mkdir -p "$out"
-          cp "$APK" "$out/QFRemote-v$APP_VERSION-dev-$SHORT_SHA-debug-arm64.apk"
-          cat > "$out/build-channel.json" <<EOF
+          "$ANDROID_HOME/build-tools/$BT/aapt" dump badging "$APK" > "$ARTIFACT_DIR/logs/aapt-badging.txt" 2>&1
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK" > "$ARTIFACT_DIR/logs/apksigner.txt" 2>&1
+          head -3 "$ARTIFACT_DIR/logs/aapt-badging.txt"
+          cp "$APK" "$ARTIFACT_DIR/QFRemote-v$APP_VERSION-dev-$SHORT_SHA-debug-arm64.apk"
+          cat > "$ARTIFACT_DIR/build-channel.json" <<EOF
           {"version": "$APP_VERSION", "channel": "dev", "artifact": "QFRemote-v$APP_VERSION-dev-$SHORT_SHA-debug-arm64.apk", "commit": "$GITHUB_SHA", "built_at": "$(TZ=Asia/Shanghai date +%FT%T%z)", "run_id": "$GITHUB_RUN_ID", "run_url": "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID", "signing": "android-debug-key-not-for-release"}
           EOF
-          (cd "$out" && sha256sum * > SHA256SUMS.txt)
-          echo "ARTIFACT_DIR=$out" >> "$GITHUB_ENV"
-          ls -lh "$out"
-      - name: Publish APK evidence branch
+          (cd "$ARTIFACT_DIR" && sha256sum QFRemote-*.apk build-channel.json > APK-SHA256SUMS.txt)
+          ls -lh "$ARTIFACT_DIR"
+      - name: Write build status
+        if: always()
+        env:
+          OUTCOME_ANALYZE: ${{ steps.analyze.outcome }}
+          OUTCOME_TEST: ${{ steps.test.outcome }}
+          OUTCOME_UPDATER: ${{ steps.updater.outcome }}
+          OUTCOME_APK: ${{ steps.apk.outcome }}
+          OUTCOME_PACKAGE: ${{ steps.package.outcome }}
+        shell: bash
+        run: |
+          cat > "$ARTIFACT_DIR/build-status.json" <<EOF
+          {"commit":"$GITHUB_SHA","version":"$APP_VERSION","channel":"dev","flutter":"$FLUTTER_VERSION","analyze":"${OUTCOME_ANALYZE:-skipped}","test":"${OUTCOME_TEST:-skipped}","updater":"${OUTCOME_UPDATER:-skipped}","apk_build":"${OUTCOME_APK:-skipped}","package":"${OUTCOME_PACKAGE:-skipped}","run_id":"$GITHUB_RUN_ID","run_url":"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"}
+          EOF
+          cat "$ARTIFACT_DIR/build-status.json"
+      - name: Publish APK and logs evidence branch
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -68,20 +114,34 @@ jobs:
           git config user.email 'qfremote@local'
           git switch -c android-dev-candidate-20261225
           mkdir -p evidence/android-dev-candidate-20261225
-          cp "$ARTIFACT_DIR"/* evidence/android-dev-candidate-20261225/
+          cp -r "$ARTIFACT_DIR"/. evidence/android-dev-candidate-20261225/
           cat > evidence/android-dev-candidate-20261225/README.md <<EOF
           # Android dev candidate (not production)
 
-          Build run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          Source commit: $GITHUB_SHA
-          APK is a Flutter debug build, signed by the Android debug key, channel=dev. NOT a production-signed package and not an acceptance pass.
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Source workflow commit: $GITHUB_SHA
+          This is a Flutter debug build / debug signing / channel=dev. NOT a production-signed package and NOT an acceptance pass. build-status.json records analyze/test outcomes honestly.
           EOF
           git add evidence/android-dev-candidate-20261225
-          git commit -m "ci: Android dev candidate debug APK from $SHORT_SHA [android-candidate-done]"
+          git commit -m "ci: Android dev candidate and logs from $SHORT_SHA [android-candidate-done]"
           git push --force origin HEAD:refs/heads/android-dev-candidate-20261225
       - name: Restore feature branch to pre-workflow head
-        if: success()
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
           git push --force origin "${GITHUB_SHA}^:refs/heads/feat/qfr30-formal-eight-20261225"
+      - name: Fail gate if checks or APK failed
+        if: always()
+        shell: bash
+        env:
+          OUTCOME_ANALYZE: ${{ steps.analyze.outcome }}
+          OUTCOME_TEST: ${{ steps.test.outcome }}
+          OUTCOME_UPDATER: ${{ steps.updater.outcome }}
+          OUTCOME_APK: ${{ steps.apk.outcome }}
+        run: |
+          echo "analyze=$OUTCOME_ANALYZE test=$OUTCOME_TEST updater=$OUTCOME_UPDATER apk=$OUTCOME_APK"
+          if [ "$OUTCOME_ANALYZE" != success ] || [ "$OUTCOME_TEST" != success ] || [ "$OUTCOME_UPDATER" != success ] || [ "$OUTCOME_APK" != success ]; then
+            echo "::error title=ANDROID_DEV_CANDIDATE_INCOMPLETE::see android-dev-candidate-20261225 logs in evidence branch"
+            exit 1
+          fi
