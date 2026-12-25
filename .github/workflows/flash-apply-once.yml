@@ -14,14 +14,24 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           ref: fix/qfr30-flash-remaining-20261225
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: true
-      - name: Apply reviewed candidate patch once
+      - name: Materialize and check reviewed patch
         shell: bash
         run: |
           set -euo pipefail
-          base64 -d _flash_apply/patch.gz.b64 | gzip -dc > "$RUNNER_TEMP/flash.patch"
-          git apply --check "$RUNNER_TEMP/flash.patch"
+          if ! base64 -d _flash_apply/patch.gz.b64 | gzip -dc > "$RUNNER_TEMP/flash.patch"; then
+            echo '::error title=FLASH_DECODE::could not decode compressed patch'
+            exit 1
+          fi
+          if ! git apply --check "$RUNNER_TEMP/flash.patch" 2> "$RUNNER_TEMP/apply.err"; then
+            while IFS= read -r line; do echo "::error title=FLASH_PATCHCHECK::$line"; done < "$RUNNER_TEMP/apply.err"
+            exit 1
+          fi
+      - name: Apply candidate changes and remove carrier files
+        shell: bash
+        run: |
+          set -euo pipefail
           git apply "$RUNNER_TEMP/flash.patch"
           rm -rf _flash_apply
           rm -f .github/workflows/flash-apply-once.yml
@@ -29,4 +39,11 @@ jobs:
           git config user.email 'qfremote@local'
           git add -A
           git commit -m 'fix(qfr30): bind API manual commands to device and harden resume/deps [skip ci] [flash-applied]'
-          git push origin HEAD:fix/qfr30-flash-remaining-20261225
+      - name: Push candidate commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git push origin HEAD:fix/qfr30-flash-remaining-20261225; then
+            echo '::error title=FLASH_PUSH::git push failed; inspect step log for transport or permission detail'
+            exit 1
+          fi
