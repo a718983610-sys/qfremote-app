@@ -51,9 +51,26 @@ class DeviceListScreen extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               if (viewModel.incomplete)
-                const SliverToBoxAdapter(
-                  child: QfOfflineBanner(
-                    message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
+                SliverToBoxAdapter(
+                  // 横幅与重试入口放在同一个 box 内、并作为第一个 sliver：
+                  // 320×120、200% 字号时下方空态整块在视口外会被 onstage
+                  // 剪枝，find/ensureVisible 拿不到；按钮必须留在本屏这一块。
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const QfOfflineBanner(
+                        message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
+                      ),
+                      if (!viewModel.refreshing && devices.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                              top: QfSpacing.xs, bottom: QfSpacing.xs),
+                          child: QfOutlinedButton(
+                            label: '立即同步',
+                            onPressed: () => viewModel.refresh(),
+                          ),
+                        ),
+                    ],
                   ),
                 )
               else if (!viewModel.refreshing &&
@@ -70,8 +87,11 @@ class DeviceListScreen extends StatelessWidget {
                   child: QfLoadingBar(minHeight: 2),
                 ),
               if (devices.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
+                // 短屏大字（320×120、200%）时 hasScrollBody:false 的
+                // SliverFillRemaining 只给剩余高度，空态里的“立即同步”
+                // 会被压在视口外且拿不到自身高度；改成按内容高度布局的
+                // SliverToBoxAdapter，空态与按钮始终可滚动到。
+                SliverToBoxAdapter(
                   child: QfEmptyState(
                     title: viewModel.refreshing
                         ? '正在同步设备'
