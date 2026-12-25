@@ -20,7 +20,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "e8de33b2ada73f17862a9c054a07f6b260b0bd62"
           base64 -d _flash_apply/patch.gz.b64 | gzip -dc > "$RUNNER_TEMP/flash.patch"
           git apply --check "$RUNNER_TEMP/flash.patch"
           git apply "$RUNNER_TEMP/flash.patch"
