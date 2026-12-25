@@ -28,7 +28,8 @@ jobs:
           echo "b64_sha=$actual"
           [ "$actual" = "76deb6e1d1cc41862e1ccd0f8529fd6b5bc751e6ad7fa6fdcf62bf162e6c8443" ] || { echo '::error title=FIX3_CHUNK_FAILED'; exit 1; }
           base64 -d /tmp/f3.b64 | gzip -dc > /tmp/f3.patch
-          git reset --hard 284252b2
+          git log --oneline -3
+          git reset --hard HEAD~1
           git apply --check /tmp/f3.patch
           git apply /tmp/f3.patch
           git status --short
