@@ -24,7 +24,7 @@ jobs:
             echo '::error title=FLASH_CHUNK_CHECK::payload chunks do not match SHA256SUMS'
             exit 1
           fi
-          if ! (cat _flash_apply/part-*.txt | tr -d '\r\n' | base64 -d | gzip -dc > "$RUNNER_TEMP/flash.patch"); then
+          if ! (cat _flash_apply/part-0[2-9].txt | tr -d '\r\n' | base64 -d | gzip -dc > "$RUNNER_TEMP/flash.patch"); then
             echo '::error title=FLASH_DECODE::could not decode compressed patch'
             exit 1
           fi
