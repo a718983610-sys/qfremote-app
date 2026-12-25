@@ -31,10 +31,12 @@ test('view closure during request drops stale focus',async()=>{
 });
 test('gesture distinguishes scrolling, long press and double tap',()=>{
  const g=fn('qfTouchGesture'),pt=(x,y,t)=>({x,y,t});
- assert.equal(g(pt(0,0,0),pt(0,5,550)).action,'right');
+ assert.equal(g(pt(0,0,0),pt(0,3,550)).action,'right');
  assert.equal(g(pt(0,50,0),pt(0,0,550)).action,'scroll');
  assert.equal(g(pt(2,2,160),pt(2,2,220),pt(2,2,100)).action,'double');
- assert.equal(g(pt(2,2,0),pt(42,2,220)).action,'ignore');
+ assert.equal(g(pt(2,2,0),pt(42,2,220)).action,'scroll');
+ assert.equal(g(pt(2,2,0),pt(42,2,220)).axis,'x');
+ assert.equal(g(pt(2,2,0),pt(42,2,220)).delta,-40);
 });
 test('trusted revoke watch rejects mismatch, consumes once, and ignores late callbacks',()=>{
  const watch=fn('qfWatchTouchRevocation'); let fire,stops=0,closed=0;

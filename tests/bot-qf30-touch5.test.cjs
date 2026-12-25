@@ -18,7 +18,11 @@ test('the five web gestures match the viewer thresholds', () => {
   assert.equal(decideWebTouch(start, { x: 1, y: 1, t: 10 }, null).action, 'tap');
   assert.equal(decideWebTouch(start, { x: 1, y: 1, t: 10 }, null).opensKeyboard, false);
   assert.equal(decideWebTouch(start, { x: 30, y: 40, t: 20 }, null).action, 'scroll');
-  assert.equal(decideWebTouch(start, { x: 40, y: 5, t: 20 }, null).action, 'ignore');
+  assert.equal(decideWebTouch(start, { x: 30, y: 40, t: 20 }, null).axis, 'y');
+  const horizontal = decideWebTouch(start, { x: 40, y: 5, t: 20 }, null);
+  assert.equal(horizontal.action, 'scroll');
+  assert.equal(horizontal.axis, 'x');
+  assert.equal(horizontal.delta, -40);
   assert.equal(decideWebTouch(start, { x: 1, y: 1, t: LONG_PRESS_MS }, null).action, 'right');
   const first = { x: 0, y: 0, t: 0 };
   assert.equal(decideWebTouch(start, { x: 2, y: 2, t: 100 }, first).action, 'double');

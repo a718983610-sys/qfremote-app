@@ -25,9 +25,15 @@ function clean(a,p) {
       return {code:p.code,modifiers:Object.freeze([...p.modifiers])};
     return null;
   }
-  if(!['tap','double','right','scroll'].includes(a)||
-      !exact(p,a==='scroll'?['x','y','delta']:['x','y'])||!point(p.x)||!point(p.y))return null;
-  if(a==='scroll')return Number.isInteger(p.delta)&&p.delta!==0&&Math.abs(p.delta)<=1200?{x:p.x,y:p.y,delta:p.delta}:null;
+  if(!['tap','double','right','scroll'].includes(a)||!p||typeof p!=='object'||!point(p.x)||!point(p.y))return null;
+  if(a==='scroll'){
+    const hasAxis=Object.hasOwn(p,'axis');
+    if(!exact(p,hasAxis?['x','y','delta','axis']:['x','y','delta']))return null;
+    if(hasAxis&&p.axis!=='x'&&p.axis!=='y')return null;
+    return Number.isInteger(p.delta)&&p.delta!==0&&Math.abs(p.delta)<=1200
+      ?{x:p.x,y:p.y,delta:p.delta,...(hasAxis?{axis:p.axis}:{})}:null;
+  }
+  if(!exact(p,['x','y']))return null;
   return {x:p.x,y:p.y};
 }
 function snapshot(read,handle) {
@@ -71,6 +77,7 @@ function createTouchSessionBroker({authority,host}={}) {
         return id;
       },
       async finish(action,id,b,payload){
+        const serverReceivedAtMs=now();
         const op=pending;
         if(!op||op.action!==action||op.id!==id||!equal(b,publicBind,BIND))return no;
         pending=null;
@@ -103,7 +110,14 @@ function createTouchSessionBroker({authority,host}={}) {
           const out=decide(r,now());
           if(out.state!=='applied'||!current(s)||now()>=op.deadline||
               (action==='copy'&&!text(r.text)))return no;
-          return Object.freeze({...publicBind,id,action,...out,...(action==='copy'?{text:r.text}:{})});
+          const replyTiming=action==='scroll'&&raw.timing&&typeof raw.timing==='object'?raw.timing:null;
+          const timing=replyTiming?(()=>{
+            const fin=x=>Number.isFinite(x)?Math.round(x*1000)/1000:null;
+            const t={serverReceivedAtMs:fin(serverReceivedAtMs),serverReplyAtMs:fin(now())};
+            for(const k of ['hostReceivedAtMs','hostPerformStartAtMs','hostPerformEndAtMs','hostPerformMs'])t[k]=fin(replyTiming[k]);
+            return t;
+          })():null;
+          return Object.freeze({...publicBind,id,action,...out,...(action==='copy'?{text:r.text}:{}),...(timing?{timing}:{})});
         } catch {return no;}
         finally {
           clearTimeout(time);clearInterval(watch);

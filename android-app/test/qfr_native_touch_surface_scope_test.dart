@@ -16,6 +16,11 @@ final class ScopePort implements QfrTouchPort {
   int delivered = 0;
   Completer<String>? pending;
   QfrTouchGate? gate;
+  int _scrollSeq = 0;
+  final List<Map<String, Object>> scrollPayloads = [];
+  final List<QfrTouchAction> gestureActions = [];
+  Completer<void>? holdScrollAck;
+  bool allowGestures = false;
 
   @override
   bool permits(String permission, QfrTouchScope scope) =>
@@ -24,6 +29,11 @@ final class ScopePort implements QfrTouchPort {
   @override
   Future<String> begin(QfrTouchAction action, QfrTouchScope scope) async {
     delivered++;
+    if (action == QfrTouchAction.scroll || allowGestures) {
+      gestureActions.add(action);
+      _scrollSeq++;
+      return '00000000-0000-4000-8000-${_scrollSeq.toRadixString(16).padLeft(12, '0')}';
+    }
     if (pending case final waiter?) return waiter.future;
     throw StateError('No operation should be sent by this test');
   }
@@ -34,7 +44,24 @@ final class ScopePort implements QfrTouchPort {
     QfrTouchAction action,
     QfrTouchScope scope,
     Map<String, Object> payload,
-  ) async => throw StateError('Unexpected operation');
+  ) async {
+    if (action == QfrTouchAction.scroll || allowGestures) {
+      if (action == QfrTouchAction.scroll) {
+        scrollPayloads.add(Map<String, Object>.of(payload));
+      }
+      final hold = holdScrollAck;
+      if (hold != null) await hold.future;
+      return (
+        scope: scope,
+        id: id,
+        action: action,
+        applied: true,
+        editable: false,
+        text: null,
+      );
+    }
+    throw StateError('Unexpected operation');
+  }
 }
 
 void main() {
@@ -45,6 +72,7 @@ void main() {
     ThemeMode theme = ThemeMode.light,
     GlobalKey? capture,
     String? fontFamily,
+    void Function(Map<String, Object?> trace)? onTrace,
   }) async {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -109,6 +137,7 @@ void main() {
                   key: ObjectKey(gate),
                   image: image,
                   gate: gate,
+                  onTrace: onTrace,
                 ),
               ),
             ),
@@ -222,14 +251,19 @@ void main() {
         (w) => w is GestureDetector && w.child is RawImage,
       ),
     );
-    expect(gesture().onVerticalDragStart, isNotNull);
+    Listener scrollListener() => tester.widget<Listener>(
+      find.byKey(const ValueKey('qfr-native-scroll-listener')),
+    );
+    expect(scrollListener().onPointerDown, isNotNull);
+    expect(scrollListener().onPointerMove, isNotNull);
     await tester.enterText(find.byType(TextField), 'fixture-local');
     p.permissions.remove('input');
     await tester.pump(const Duration(milliseconds: 251));
     expect(gesture().onTapUp, isNull);
     expect(gesture().onDoubleTapDown, isNull);
     expect(gesture().onLongPressStart, isNull);
-    expect(gesture().onVerticalDragStart, isNull);
+    expect(scrollListener().onPointerDown, isNull);
+    expect(scrollListener().onPointerMove, isNull);
     expect(find.byType(TextField), findsNothing);
     expect(find.text('粘贴到电脑'), findsOneWidget);
     expect(p.delivered, 0);
@@ -334,4 +368,95 @@ void main() {
       }, expectedDeliveries: 1);
     },
   );
+
+  testWidgets('raw pointer bridge follows slow small vertical slides before release', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'});
+    final traces = <Map<String, Object?>>[];
+    await mount(tester, p, onTrace: traces.add);
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('qfr-native-first-frame')),
+    );
+    final gesture = await tester.startGesture(center);
+    for (var i = 0; i < 18; i++) {
+      await gesture.moveBy(const Offset(0, 1));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(traces, hasLength(1));
+    expect(traces.single['firstMoveEmitMs'], isNotNull);
+    expect(traces.single['axis'], 'y');
+    expect(traces.single['scrollFails'], 0);
+    final deltas = p.scrollPayloads
+        .map((x) => x['delta'] as int)
+        .toList();
+    expect(deltas.fold<int>(0, (a, b) => a + b), -18);
+    await gesture.up();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('raw pointer bridge scrolls horizontally and sends axis x', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'});
+    final traces = <Map<String, Object?>>[];
+    await mount(tester, p, onTrace: traces.add);
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('qfr-native-first-frame')),
+    );
+    final gesture = await tester.startGesture(center);
+    for (var i = 0; i < 12; i++) {
+      await gesture.moveBy(const Offset(-5, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(traces.single['axis'], 'x');
+    expect(p.scrollPayloads.length > 0, isTrue);
+    expect(p.scrollPayloads.every((x) => x['axis'] == 'x'), isTrue);
+    expect(
+      p.scrollPayloads.fold<int>(0, (a, b) => a + (b['delta'] as int)),
+      60,
+    );
+    await gesture.up();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('long press still sends right and never starts a scroll action', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    await mount(tester, p);
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('qfr-native-first-frame')),
+    );
+    final gesture = await tester.startGesture(center);
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.up();
+    await tester.pump();
+    expect(p.gestureActions, [QfrTouchAction.right]);
+    expect(p.scrollPayloads, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('double tap survives the pointer bridge and does not scroll', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    await mount(tester, p);
+    final target = find.byKey(const ValueKey('qfr-native-first-frame'));
+    await tester.tap(target);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(target);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(p.gestureActions, contains(QfrTouchAction.doubleTap));
+    expect(p.scrollPayloads, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

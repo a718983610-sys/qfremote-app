@@ -58,10 +58,15 @@ function createBoundTouchHost({binding,receiptPublicKey,signReceipt,isAllowed,pe
       if(!data)return null;
       inFlight=true;
       spent.add(op.id);
+      const hostReceivedAt=timestamp();
+      let timing=null;
       try{
         // Local native callback owns user consent/foreground enforcement at
         // the actual effect and must honor abort; completion is not assumed.
+        const hostPerformStartAtMs=timestamp();
         const res=await perform(op.action,Object.freeze(data),signal);
+        const hostPerformEndAtMs=timestamp();
+        timing={hostReceivedAtMs:hostReceivedAt,hostPerformStartAtMs,hostPerformEndAtMs,hostPerformMs:Math.max(0,hostPerformEndAtMs-hostPerformStartAtMs)};
         if(!allowed()||res?.applied!==true)return null;
         const r={...pinned,id:op.id,action:op.action,status:'applied',editable:op.action==='tap'&&res.focus==='editable'};
         if(op.action==='copy') {
@@ -70,7 +75,7 @@ function createBoundTouchHost({binding,receiptPublicKey,signReceipt,isAllowed,pe
         }
         const bytes=await signReceipt(receiptBytes(op,r,data));
         if(!allowed()||!Buffer.isBuffer(bytes)||bytes.length!==64)return null;
-        return Object.freeze({...r,signature:bytes.toString('base64url')});
+        return Object.freeze({...r,signature:bytes.toString('base64url'),...(op.action==='scroll'&&timing?{timing}:{})});
       } finally {inFlight=false;}
     }catch{return null;}
   };

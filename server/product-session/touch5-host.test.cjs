@@ -37,6 +37,18 @@ test('host checks own live authority after action and before any signed success'
  assert.equal((await go(f.port,'tap',point)).state,'unavailable');
  assert.equal(f.calls(),1);
 });
+
+test('scroll carries optional axis and diagnostic host timing without weakening the signed receipt',async()=>{
+ const f=make();
+ const r=await go(f.port,'scroll',{x:.2,y:.4,delta:-12,axis:'x'});
+ assert.equal(r.state,'applied');
+ assert.equal(typeof r.timing,'object');
+ assert.equal(Number.isFinite(r.timing.serverReceivedAtMs),true);
+ assert.equal(Number.isFinite(r.timing.serverReplyAtMs),true);
+ assert.equal(Number.isFinite(r.timing.hostPerformMs),true);
+ assert.equal(r.openKeyboard,false);
+ assert.equal((await go(f.port,'scroll',{x:.2,y:.4,delta:-12,axis:'z'})).state,'unavailable');
+});
 test('host refuses operation for another revision or stale operation before effect',async()=>{
  const f=make();
  const op={...binding,action:'tap',deadline:Date.now()-1,id:'a0c35540-6692-4680-b18a-2a7a98720faf'};

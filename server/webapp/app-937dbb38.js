@@ -242,15 +242,19 @@ function qfTouchClient(binding, port, alive) {
       if(!available(action)||performance.now()>=end||!reply||reply.id!==id||reply.action!==action||
          reply.state!=='applied'||!keys.every(k=>reply[k]===bound[k]))return null;
       return {state:'applied',openKeyboard:action==='tap'&&reply.openKeyboard===true,
-        ...(action==='copy'&&typeof reply.text==='string'&&reply.text.length<=65536?{text:reply.text}:{})};
+        ...(action==='copy'&&typeof reply.text==='string'&&reply.text.length<=65536?{text:reply.text}:{}),
+        ...(action==='scroll'&&reply.timing&&typeof reply.timing==='object'?{timing:reply.timing}:{})};
     } catch {return null;} finally {busy=false;}
   }};
 }
 
 function qfTouchGesture(start,end,last) {
   const dx=end.x-start.x,dy=end.y-start.y;
-  if(Math.max(Math.abs(dx),Math.abs(dy))>=12)
-    return Math.abs(dy)>Math.abs(dx)?{action:'scroll',delta:Math.max(-1200,Math.min(1200,Math.round(-dy)))}:{action:'ignore'};
+  if(Math.max(Math.abs(dx),Math.abs(dy))>=4){
+    const axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+    const delta=Math.max(-1200,Math.min(1200,Math.round(-(axis==='x'?dx:dy))));
+    return axis==='x'?{action:'scroll',delta,axis}:{action:'scroll',delta};
+  }
   if(end.t-start.t>=500)return {action:'right'};
   if(last&&start.t>=last.t&&end.t-last.t<=350&&Math.hypot(end.x-last.x,end.y-last.y)<=20)return {action:'double'};
   return {action:'tap'};
@@ -338,36 +342,218 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       }finally{pasteReading=false;if(!abort.signal.aborted)syncPermissions();}
     }catch{report(false);}
   },opts);
-  let start=null,last=null,timer=null;
-  const fire=async(action,e,delta)=>{
-    if(!touch.available(action))return;
+  let start=null,last=null,timer=null,pointerG=null,scrollG=null,sendingG=null,traceSeq=0;
+  const trace=canvas.__qfTouchTrace={version:1,gestures:[]};
+  const previousHook=canvas._qfTouchFrameHook;
+  const touchAction=canvas.style.touchAction,userSelect=canvas.style.userSelect;
+  if(touch.available('tap')||touch.available('scroll')){canvas.style.touchAction='none';canvas.style.userSelect='none';}
+  const pointInCanvas=(x,y)=>{
     const r=canvas.getBoundingClientRect();
-    if(!r.width||!r.height)return;
-    const x=Math.max(0,Math.min(1,(e.x-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.y-r.top)/r.height));
-    const reply=await touch.perform(action,delta===undefined?{x,y}:{x,y,delta});
+    if(!r.width||!r.height)return null;
+    return {x:Math.max(0,Math.min(1,(x-r.left)/r.width)),y:Math.max(0,Math.min(1,(y-r.top)/r.height))};
+  };
+  const fire=async(action,e,delta,axis)=>{
+    if(!touch.available(action))return;
+    const pt=pointInCanvas(e.x,e.y);if(!pt)return;
+    const payload={x:pt.x,y:pt.y};
+    if(delta!==undefined)payload.delta=delta;
+    if(axis==='x')payload.axis='x';
+    const reply=await touch.perform(action,payload);
     if(reply?.openKeyboard&&alive())keyboardOn();
     report(!!reply);
   };
-  const clear=()=>{clearTimeout(timer);timer=null;last=null;};
-  const touchAction=canvas.style.touchAction;
-  if(touch.available('tap'))canvas.style.touchAction='none';
+  const cancelTapTimer=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
+  const clear=()=>{cancelTapTimer();last=null;};
+  const stage=(rec,key,value)=>{if(Number.isFinite(value)&&rec.stages[key]===undefined)rec.stages[key]=Math.round(value*1000)/1000;};
+  const makeRec=(x,y,t)=>{
+    const rec={id:++traceSeq,downAt:t,downX:x,downY:y,mode:'pending',axis:null,
+      events:{pointerdown:1,pointermove:0,pointerup:0,pointercancel:0},
+      scrollRequests:0,scrollAcks:0,scrollFails:0,coalescedMoves:0,
+      sentUnits:0,ackedUnits:0,lostUnits:0,
+      firstMoveEmitAt:null,firstMoveReplyAt:null,firstFrameAfterMoveAt:null,firstMoveDelta:null,
+      stages:{},lastTiming:null};
+    trace.gestures.push(rec);if(trace.gestures.length>32)trace.gestures.shift();
+    return rec;
+  };
+  const frameHook=()=>{
+    const t=performance.now();
+    for(let i=trace.gestures.length-1;i>=0;i--){
+      const rec=trace.gestures[i];
+      if(rec.firstMoveEmitAt!==null&&rec.firstFrameAfterMoveAt===null){
+        rec.firstFrameAfterMoveAt=t;
+        stage(rec,'firstMoveToFirstFrameMs',t-rec.firstMoveEmitAt);
+        stage(rec,'downToFirstFrameMs',t-rec.downAt);
+        break;
+      }
+    }
+    if(typeof previousHook==='function'){try{previousHook();}catch{}}
+  };
+  canvas._qfTouchFrameHook=frameHook;
+  const finishRec=(g,reason)=>{
+    const rec=g.rec;if(rec.finishedAt!==undefined)return;
+    rec.finishedAt=performance.now();rec.endReason=reason;
+    rec.stages.downToFinishedMs=Math.round((rec.finishedAt-rec.downAt)*1000)/1000;
+    rec.pendingUnits=Math.round(g.desired)-g.emitted;
+  };
+  const cancelInertia=g=>{if(!g)return;g.inertiaActive=false;if(g.inertiaRaf){cancelAnimationFrame(g.inertiaRaf);g.inertiaRaf=0;}};
+  const stopScroll=(g,reason)=>{
+    if(!g)return;
+    g.cancelled=true;cancelInertia(g);
+    if(g.retryTimer){clearTimeout(g.retryTimer);g.retryTimer=null;}
+    if(scrollG===g)scrollG=null;
+    finishRec(g,reason);
+  };
+  const idleFinish=g=>{
+    if(g&&g.released&&!g.inertiaActive&&!g.inflight&&g.rec.finishedAt===undefined&&Math.round(g.desired)===g.emitted)finishRec(g,'settled');
+  };
+  const recordTiming=(rec,reply)=>{
+    const tm=reply&&reply.timing;
+    if(!tm||typeof tm!=='object')return;
+    rec.lastTiming=tm;rec.timingFromFirstMove=tm;
+    const sentEpoch=performance.timeOrigin+rec.firstMoveEmitAt,downEpoch=performance.timeOrigin+rec.downAt;
+    if(Number.isFinite(tm.serverReceivedAtMs)){
+      stage(rec,'serverReceiveAtDownMs',tm.serverReceivedAtMs-downEpoch);
+      stage(rec,'serverReceiveAtFirstMoveMs',tm.serverReceivedAtMs-sentEpoch);
+    }
+    if(Number.isFinite(tm.serverReceivedAtMs)&&Number.isFinite(tm.hostPerformStartAtMs))stage(rec,'serverReceiveToHostStartMs',tm.hostPerformStartAtMs-tm.serverReceivedAtMs);
+    if(Number.isFinite(tm.hostPerformMs))stage(rec,'hostPerformMs',tm.hostPerformMs);
+    if(Number.isFinite(tm.hostPerformEndAtMs)&&Number.isFinite(tm.serverReplyAtMs))stage(rec,'hostEndToServerReplyMs',tm.serverReplyAtMs-tm.hostPerformEndAtMs);
+    if(Number.isFinite(tm.serverReplyAtMs))stage(rec,'clientReplyAfterServerReplyMs',(performance.timeOrigin+performance.now())-tm.serverReplyAtMs);
+  };
+  const pump=g=>{
+    if(!g||g.cancelled||g.failed||g.mode!=='scroll'||sendingG)return;
+    const delta=Math.round(g.desired)-g.emitted;
+    if(delta===0){idleFinish(g);return;}
+    if(typeof touch.canStart==='function'&&!touch.canStart('scroll')){
+      if(!g.retryTimer)g.retryTimer=setTimeout(()=>{g.retryTimer=null;if(!g.cancelled)pump(g);},16);
+      return;
+    }
+    const step=Math.max(-1200,Math.min(1200,delta));
+    const pt=pointInCanvas(g.lastX,g.lastY);if(!pt){g.failed=true;return;}
+    const rec=g.rec,t=performance.now();
+    if(rec.firstMoveEmitAt===null){
+      rec.firstMoveEmitAt=t;rec.firstMoveDelta=step;rec.axis=g.axis;
+      stage(rec,'downToFirstMoveEmitMs',t-rec.downAt);
+      stage(rec,'thresholdToFirstMoveEmitMs',t-(rec.events.firstScrollCrossAt??t));
+    }
+    rec.scrollRequests++;rec.sentUnits+=Math.abs(step);
+    const payload=g.axis==='x'?{x:pt.x,y:pt.y,delta:step,axis:'x'}:{x:pt.x,y:pt.y,delta:step};
+    g.inflight=true;sendingG=g;
+    Promise.resolve().then(()=>touch.perform('scroll',payload)).then(reply=>{
+      g.inflight=false;if(sendingG===g)sendingG=null;
+      const rt=performance.now();
+      if(reply){
+        g.emitted+=step;rec.scrollAcks++;rec.ackedUnits+=Math.abs(step);
+        if(rec.firstMoveReplyAt===null){rec.firstMoveReplyAt=rt;stage(rec,'firstMoveRoundTripMs',rt-rec.firstMoveEmitAt);recordTiming(rec,reply);}
+      }else{
+        rec.scrollFails++;rec.lostUnits+=Math.abs(step);g.failed=true;report(false);finishRec(g,'scroll-failed');
+      }
+      if(scrollG&&scrollG!==g)pump(scrollG);else pump(g);
+      idleFinish(g);
+    },()=>{
+      g.inflight=false;if(sendingG===g)sendingG=null;
+      g.rec.scrollFails++;g.rec.lostUnits+=Math.abs(step);g.failed=true;report(false);finishRec(g,'scroll-failed');
+      if(scrollG&&scrollG!==g)pump(scrollG);
+    });
+  };
+  const beginScroll=(g,t)=>{
+    if(g.mode!=='undecided')return g.mode==='scroll';
+    if(!touch.available('scroll')){g.mode='ignored';last=null;return false;}
+    const dx=g.lastX-g.startX,dy=g.lastY-g.startY;
+    g.mode='scroll';g.axis=Math.abs(dx)>=Math.abs(dy)?'x':'y';
+    g.rec.mode='scroll';g.rec.axis=g.axis;
+    g.desired=-(g.axis==='x'?dx:dy);
+    g.rec.events.firstScrollCrossAt=t;
+    cancelTapTimer();last=null;
+    scrollG=g;pump(g);return true;
+  };
+  const startInertia=g=>{
+    if(g.failed||g.cancelled||g.mode!=='scroll')return;
+    const arr=g.samples;let v=0;
+    if(arr.length>=2){
+      const a=arr[0],b=arr[arr.length-1],dt=b.t-a.t;
+      if(dt>=4&&dt<=240)v=-(g.axis==='x'?b.x-a.x:b.y-a.y)/dt;
+    }
+    if(!Number.isFinite(v)||Math.abs(v)<0.035)return;
+    g.inertiaActive=true;g.inertiaVelocity=v;g.inertiaLastAt=g.releaseAt;
+    const frame=now=>{
+      if(!g.inertiaActive||g.cancelled||g.failed)return;
+      const dt=Math.min(40,Math.max(0,now-g.inertiaLastAt));g.inertiaLastAt=now;
+      g.desired+=g.inertiaVelocity*dt;g.inertiaVelocity*=Math.exp(-dt/200);
+      if(Math.abs(g.inertiaVelocity)<0.02||now-g.releaseAt>1000){g.inertiaActive=false;g.inertiaRaf=0;pump(g);idleFinish(g);return;}
+      pump(g);g.inertiaRaf=requestAnimationFrame(frame);
+    };
+    g.inertiaRaf=requestAnimationFrame(frame);
+  };
   canvas.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary){start=null;clear();return;}
-    if(e.button!==0||!touch.available('tap'))return;
-    start={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};
-    canvas.setPointerCapture(e.pointerId);
+    if(!e.isPrimary){
+      if(pointerG){pointerG.rec.events.pointercancel++;pointerG=null;}
+      start=null;if(scrollG)stopScroll(scrollG,'multi-touch');return;
+    }
+    if(e.button!==0||!(touch.available('tap')||touch.available('scroll')))return;
+    cancelTapTimer();
+    if(scrollG)stopScroll(scrollG,'superseded');
+    const t=performance.now();
+    const rec=makeRec(e.clientX,e.clientY,t);
+    pointerG={rec,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,startT:t,lastX:e.clientX,lastY:e.clientY,
+      mode:'undecided',axis:null,desired:0,emitted:0,samples:[{x:e.clientX,y:e.clientY,t}],
+      inflight:false,cancelled:false,failed:false,released:false,inertiaActive:false,inertiaRaf:0,retryTimer:null};
+    start={x:e.clientX,y:e.clientY,t,id:e.pointerId};
+    if(e.cancelable)e.preventDefault();
+    try{canvas.setPointerCapture(e.pointerId);}catch{}
   },opts);
+  canvas.addEventListener('pointermove',e=>{
+    const g=pointerG;if(!g||e.pointerId!==g.pointerId)return;
+    g.rec.events.pointermove++;g.lastX=e.clientX;g.lastY=e.clientY;
+    const t=performance.now();g.samples.push({x:e.clientX,y:e.clientY,t});
+    while(g.samples.length>1&&t-g.samples[0].t>120)g.samples.shift();
+    const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+    if(g.mode==='undecided'){
+      if(Math.max(Math.abs(dx),Math.abs(dy))>=4)beginScroll(g,t);
+    }else if(g.mode==='scroll'){
+      g.desired=-(g.axis==='x'?dx:dy);
+      if(g.inflight)g.rec.coalescedMoves++;
+      pump(g);
+    }
+    if(e.cancelable)e.preventDefault();
+  },{...opts,passive:false});
   canvas.addEventListener('pointerup',e=>{
-    if(!start||e.pointerId!==start.id)return;
-    const end={x:e.clientX,y:e.clientY,t:performance.now()};
-    const g=qfTouchGesture(start,end,last);start=null;clear();
-    if(g.action==='tap'){
-      last=end;timer=setTimeout(()=>{clear();void fire('tap',end);},350);
-    }else if(g.action!=='ignore')void fire(g.action,end,g.delta);
+    const g=pointerG;if(!g||e.pointerId!==g.pointerId)return;
+    g.rec.events.pointerup++;pointerG=null;start=null;
+    g.lastX=e.clientX;g.lastY=e.clientY;
+    const t=performance.now();g.releaseAt=t;g.released=true;
+    g.samples.push({x:e.clientX,y:e.clientY,t});
+    while(g.samples.length>1&&t-g.samples[0].t>120)g.samples.shift();
+    const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+    if(g.mode==='undecided'&&Math.max(Math.abs(dx),Math.abs(dy))>=4)beginScroll(g,t);
+    if(g.mode==='scroll'){
+      g.desired=-(g.axis==='x'?dx:dy);
+      g.rec.fingerTargetAtRelease=Math.round(g.desired);g.rec.ackedAtRelease=g.emitted;
+      startInertia(g);pump(g);idleFinish(g);return;
+    }
+    if(g.mode==='ignored'){finishRec(g,'ignored');return;}
+    const end={x:e.clientX,y:e.clientY,t};
+    const result=qfTouchGesture({x:g.startX,y:g.startY,t:g.startT},end,last);
+    g.rec.mode=result.action;
+    if(result.action==='tap'){
+      last=end;timer=setTimeout(()=>{timer=null;last=null;void fire('tap',end);},350);
+    }else if(result.action==='double'){last=null;void fire('double',end);}
+    else if(result.action==='right'){last=null;void fire('right',end);}
+    else if(result.action==='scroll'){last=null;void fire('scroll',end,result.delta,result.axis);}
+    finishRec(g,result.action);
   },opts);
-  canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
+  canvas.addEventListener('pointercancel',e=>{
+    if(pointerG&&e.pointerId===pointerG.pointerId){pointerG.rec.events.pointercancel++;pointerG=null;}
+    start=null;if(scrollG)stopScroll(scrollG,'pointercancel');clear();
+  },opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
-  return ()=>{clear();clearInterval(permissionWatch);abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
+  return ()=>{
+    clear();if(pointerG)pointerG=null;if(scrollG){stopScroll(scrollG,'disposed');scrollG=null;}
+    clearInterval(permissionWatch);abort.abort();
+    canvas.style.touchAction=touchAction;canvas.style.userSelect=userSelect;
+    if(canvas._qfTouchFrameHook===frameHook)canvas._qfTouchFrameHook=previousHook;
+    dropKey();controls.remove();
+  };
 }
 
 function renderProductDirectory(view, seq, resolveTouchPort = null) {
@@ -1197,6 +1383,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const ctx=canvas.getContext('2d');
       if(!ctx)return false;
       ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
+      if(typeof canvas._qfTouchFrameHook==='function'){try{canvas._qfTouchFrameHook();}catch{}}
       if(!op.frame){
         op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
         qfSpeedMark('firstFrame','rgba');
@@ -1212,7 +1399,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
             });
             if(!current()){watch?.();return false;}
             if(watch){stopTouchWatch=watch;
-              if(['tap','copy','paste'].some(touch.available))disposeTouch=qfAttachTouchControls(canvas,panel,touch,current,words);
+              if(['tap','scroll','copy','paste'].some(touch.available))disposeTouch=qfAttachTouchControls(canvas,panel,touch,current,words);
             }
           }
         }
