@@ -6608,6 +6608,17 @@ Views.apikeys = async function (view) {
       <button class="btn red" id="ak-revoke-all">吊销全部密钥</button>
       <div id="ak-all-out" style="margin-top:10px"></div>
     </div>`;
+  // 权限开关绑定：读取服务端设置回填，变更即写入；刷新保留，关闭立即停旧会话。
+  const permEls = box.querySelectorAll('[data-perm]');
+  const applyPerm = (st) => { permEls.forEach(el => { const k = el.getAttribute('data-perm'); el.checked = k === 'master' ? !!st.master : !!(st.items && st.items[k]); }); };
+  api('/api/lea/v1/permissions').then(rr => { if (rr.json && rr.json.ok) applyPerm(rr.json.settings); });
+  permEls.forEach(el => { el.onchange = async () => {
+    const k = el.getAttribute('data-perm');
+    const payload = k === 'master' ? { master: el.checked } : { items: { [k]: el.checked } };
+    const rr = await api('/api/lea/v1/permissions', { method: 'POST', json: payload });
+    if (rr.json && rr.json.ok) { applyPerm(rr.json.settings); toast(rr.json.msg || '权限已保存。', 'ok'); }
+    else { el.checked = !el.checked; toast(apiErrText(rr, '权限保存失败。'), 'err'); }
+  }; });
   const pwEl = $('#ak-pw', box);
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);

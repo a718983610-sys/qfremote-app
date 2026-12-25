@@ -1317,6 +1317,11 @@ function createLeaCore(opts) {
     saveJobs(st);
     return j;
   }
+  function cancelRunningJobs(accountId, reason) {
+    const st = loadJobs(); let n = 0;
+    for (const j of Object.values(st.jobs)) if (j && j.account_id === String(accountId) && (j.status === 'RUNNING' || j.status === 'UNKNOWN')) { j.status = 'CANCELLED'; j.error_code = reason || 'QFR_PERMISSION_OFF'; j.updated_at = now(); n++; }
+    if (n) saveJobs(st); return n;
+  }
   function pruneJobs() {
     try {
       const st = loadJobs();
@@ -1558,7 +1563,7 @@ function createLeaCore(opts) {
     recordBinding, getBinding,
     authenticate, admit, nonceCheck, idemLookup, idemRecord,
     buildEnvelope, dispatchEnvelope, parseClientOutput, leaClientCmd, leaInboxWriteCmd, leaInboxPath,
-    createJob, getJob, updateJob, sweepStaleJobs,
+    createJob, getJob, updateJob, cancelRunningJobs, sweepStaleJobs,
     getRevocations, syncRevocations, leaRevocationsWriteCmd,
     // 供路由层/单测的内部状态（不含任何 Key 明文）
     _test: { loadKeys, loadGrants, loadBindings, loadJobs, loadRevocations, nonceSeen, idemSeen, hashKey, maskKey, stableStringify, normalizeParams },

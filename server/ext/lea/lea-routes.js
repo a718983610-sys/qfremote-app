@@ -41,6 +41,7 @@
  */
 const crypto = require('crypto');
 const { bareNodeId, nodeMatchesId } = require('./lea-channel');
+const permMod = require('../permission-settings');
 
 const BODY_LIMIT = 1024 * 1024; // 执行请求体上限 1MB（信封 params 含文本时用）
 const MAX_BATCH_STEPS = 50;
@@ -54,6 +55,12 @@ function createLeaRoutes(core, channel, deps) {
   const readJsonBody = deps.readJsonBody;
   const log = typeof deps.log === 'function' ? deps.log : function () {};
   const ERR = core.ERR;
+  const permStore = deps.permissionStore || permMod.createStore(process.env.QFR_PERMISSION_FILE || '/opt/qfremote-ext/data/permissions.json');
+  function permGate(res, account, command) {
+    const r = permStore.check(account, command);
+    if (!r.ok) { fail(res, 403, 'QFR_PERMISSION_OFF', '该权限开关已关闭（' + r.item + '），已立即停止。'); return false; }
+    return true;
+  }
 
   function fail(res, status, code, msg) {
     return sendJson(res, status, { ok: false, code, msg: msg || code });
@@ -121,6 +128,7 @@ function createLeaRoutes(core, channel, deps) {
       auditCall(Object.assign({}, baseAudit, { result: 'denied', error_code: adm.code }));
       return fail(res, adm.status, adm.code, adm.msg);
     }
+    if (!permGate(res, key.account_id, command)) return;
     // ① 设备在线（通道 nodes 的 conn 位；通道不可达 → fail-closed 503）
     let online = null;
     try { online = channel ? await channel.nodeOnline(deviceId) : null; } catch (e) { online = null; }
@@ -242,6 +250,7 @@ function createLeaRoutes(core, channel, deps) {
     }
     // UNKNOWN 重试：只有 steps 指纹一致才复用已成功步的缓存。
     const reuseSteps = !prevBatch || !prevBatch.steps_fp || prevBatch.steps_fp === stepsFp;
+    for (const st of steps) { if (!permGate(res, key.account_id, String((st && st.command) || ''))) return; }
     // H12：批量接口查设备在线（handleExecute 查了，handleBatches 没查）。
     // 离线／通道不可达即拒，不建 job、不记幂等 RUNNING。
     let online = null;
@@ -453,6 +462,27 @@ function createLeaRoutes(core, channel, deps) {
       if (!mfaOk) { fail(res, 401, 'BAD_MFA', 'MFA 校验未通过。'); return null; }
     }
     return body;
+  }
+
+  // ---- 权限开关（API功能内，站长2026-12-25定版） ----
+  async function handleGetPermissions(req, res) {
+    const a = await consoleAuth(req, res); if (!a) return;
+    const r = permStore.get(a.user);
+    return sendJson(res, 200, { ok: true, settings: r.settings, generation: r.generation });
+  }
+  async function handleSetPermissions(req, res) {
+    const a = await consoleAuth(req, res); if (!a) return;
+    const body = await readJsonBody(req, BODY_LIMIT);
+    if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
+    const patch = {};
+    if (typeof body.master === 'boolean') patch.master = body.master;
+    if (body.items && typeof body.items === 'object') { patch.items = {}; for (const k of permMod.ITEMS) if (typeof body.items[k] === 'boolean') patch.items[k] = body.items[k]; }
+    if (!('master' in patch) && !patch.items) return fail(res, 400, ERR.VALIDATION, '缺少权限开关值。');
+    const r = permStore.set(a.user, patch);
+    let cancelled = 0;
+    if (r.turnedOff && typeof core.cancelRunningJobs === 'function') cancelled = core.cancelRunningJobs(a.user, 'QFR_PERMISSION_OFF');
+    try { core.audit('lea-permission-changed', { account_id: a.user, generation: r.generation, turned_off: r.turnedOff, cancelled_jobs: cancelled }); } catch (e) {}
+    return sendJson(res, 200, { ok: true, settings: r.settings, generation: r.generation, turned_off: r.turnedOff, cancelled_jobs: cancelled, msg: r.turnedOff ? '已关闭，旧会话立即停止。' : '已保存。' });
   }
 
   // ---- Key 管理 ----
@@ -728,6 +758,8 @@ function createLeaRoutes(core, channel, deps) {
       if (req.method === 'GET' && devM) { await handleDeviceStatus(req, res, decodeURIComponent(devM[1])); return true; }
       if (req.method === 'GET' && revocM) { await handleRevocations(req, res, decodeURIComponent(revocM[1])); return true; }
       if (req.method === 'POST' && rebindM) { await handleRebind(req, res, decodeURIComponent(rebindM[1])); return true; }
+      if (req.method === 'GET' && p === '/api/lea/v1/permissions') { await handleGetPermissions(req, res); return true; }
+      if (req.method === 'POST' && p === '/api/lea/v1/permissions') { await handleSetPermissions(req, res); return true; }
       if (req.method === 'POST' && p === '/api/lea/v1/keys') { await handleCreateKey(req, res); return true; }
       if (req.method === 'GET' && p === '/api/lea/v1/keys') { await handleListKeys(req, res); return true; }
       if (req.method === 'POST' && revokeM) { await handleRevokeKey(req, res, decodeURIComponent(revokeM[1])); return true; }

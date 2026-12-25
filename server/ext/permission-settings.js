@@ -27,4 +27,20 @@ function allows(settings, item, ctx = {}) {
   return { ok:true, approval:'none' };
 }
 const MANUAL_TEXT='权限开关在API功能里：全开+画面/键鼠/剪贴板/文件/音频/系统层级分项，所有用户默认全开，已授权直通不逐次审批，关掉立即停。';
-module.exports = { ITEMS, defaults, normalize, allows, MANUAL_TEXT };
+
+const fs=require('fs'), path=require('path');
+const COMMAND_ITEM={'ui.snapshot':'screen','ui.tree':'screen','ui.click':'input','ui.input':'input','app.open':'input','app.close':'input','file.read':'files','file.write':'files','script.run':'system','sys.info':'system'};
+function createStore(file){
+  function load(){ try{const v=JSON.parse(fs.readFileSync(file,'utf8')); return (v&&typeof v==='object')?v:{};}catch(e){return{};} }
+  function save(v){ fs.mkdirSync(path.dirname(file),{recursive:true}); const t=file+'.tmp'; fs.writeFileSync(t,JSON.stringify(v,null,2),{mode:0o600}); fs.renameSync(t,file); }
+  return {
+    get(account){ const r=load()[String(account)]; return {settings:normalize(r&&r.settings), generation:(r&&r.generation)||0}; },
+    set(account,patch){ const all=load(), cur=this.get(account), next=normalize(Object.assign({},cur.settings,patch,{items:Object.assign({},cur.settings.items,(patch&&patch.items)||{})}));
+      const turnedOff=(!next.master&&cur.settings.master)||ITEMS.some(k=>cur.settings.items[k]&&!next.items[k]);
+      const generation=cur.generation+1; all[String(account)]={settings:next,generation,updated_at:Date.now()}; save(all);
+      return {settings:next,generation,turnedOff}; },
+    check(account,command){ const {settings,generation}=this.get(account); const item=COMMAND_ITEM[command]||'system';
+      const r=allows(settings,item,{owner:true,credentialValid:true}); return {...r,item,generation,settings}; }
+  };
+}
+module.exports = { ITEMS, defaults, normalize, allows, MANUAL_TEXT, COMMAND_ITEM, createStore };
