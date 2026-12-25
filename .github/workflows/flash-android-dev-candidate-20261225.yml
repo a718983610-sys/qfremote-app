@@ -1,0 +1,87 @@
+name: flash-android-dev-candidate-20261225
+on:
+  push:
+    branches: [feat/qfr30-formal-eight-20261225]
+    paths: ['.github/workflows/flash-android-dev-candidate-20261225.yml']
+permissions:
+  contents: write
+  actions: read
+env:
+  FLUTTER_VERSION: '3.47.8'
+jobs:
+  build:
+    if: ${{ !contains(github.event.head_commit.message || '', '[android-candidate-done]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: true
+      - name: Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build, analyze and test Android dev candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/check-release-version.js
+          APP_VERSION=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")
+          SHORT_SHA=${GITHUB_SHA:0:7}
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          cd android-app
+          D=$(TZ=Asia/Shanghai date +%F)
+          sed -i "s/const String kBuildDate = '.*';/const String kBuildDate = '$D';/" lib/build_info.dart
+          grep kBuildDate lib/build_info.dart
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter test test/updater_chain_test.dart --dart-define=QF_CHAIN_TEST=true --dart-define=QF_RELEASE_URL=http://127.0.0.1:18791/release.json
+          flutter build apk --debug --target-platform android-arm64
+          APK=build/app/outputs/flutter-apk/app-debug.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          echo "build-tools: $BT"
+          "$ANDROID_HOME/build-tools/$BT/aapt" dump badging "$APK" | head -3
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK"
+          out=/tmp/qfremote-android-candidate
+          mkdir -p "$out"
+          cp "$APK" "$out/QFRemote-v$APP_VERSION-dev-$SHORT_SHA-debug-arm64.apk"
+          cat > "$out/build-channel.json" <<EOF
+          {"version": "$APP_VERSION", "channel": "dev", "artifact": "QFRemote-v$APP_VERSION-dev-$SHORT_SHA-debug-arm64.apk", "commit": "$GITHUB_SHA", "built_at": "$(TZ=Asia/Shanghai date +%FT%T%z)", "run_id": "$GITHUB_RUN_ID", "run_url": "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID", "signing": "android-debug-key-not-for-release"}
+          EOF
+          (cd "$out" && sha256sum * > SHA256SUMS.txt)
+          echo "ARTIFACT_DIR=$out" >> "$GITHUB_ENV"
+          ls -lh "$out"
+      - name: Publish APK evidence branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git switch -c android-dev-candidate-20261225
+          mkdir -p evidence/android-dev-candidate-20261225
+          cp "$ARTIFACT_DIR"/* evidence/android-dev-candidate-20261225/
+          cat > evidence/android-dev-candidate-20261225/README.md <<EOF
+          # Android dev candidate (not production)
+
+          Build run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Source commit: $GITHUB_SHA
+          APK is a Flutter debug build, signed by the Android debug key, channel=dev. NOT a production-signed package and not an acceptance pass.
+          EOF
+          git add evidence/android-dev-candidate-20261225
+          git commit -m "ci: Android dev candidate debug APK from $SHORT_SHA [android-candidate-done]"
+          git push --force origin HEAD:refs/heads/android-dev-candidate-20261225
+      - name: Restore feature branch to pre-workflow head
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push --force origin "${GITHUB_SHA}^:refs/heads/feat/qfr30-formal-eight-20261225"
