@@ -1,0 +1,77 @@
+name: flash-android-fix3-20261225
+on:
+  push:
+    branches: [feat/qfr30-formal-eight-20261225]
+    paths: ['.github/workflows/flash-android-fix3-20261225.yml']
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Apply third fix set
+        shell: bash
+        run: |
+          set -euo pipefail
+          tr -d '\r\n' < _fix3_apply/payload.b64 > /tmp/f3.b64
+          actual=$(sha256sum /tmp/f3.b64 | cut -d' ' -f1)
+          echo "b64_sha=$actual"
+          [ "$actual" = "76deb6e1d1cc41862e1ccd0f8529fd6b5bc751e6ad7fa6fdcf62bf162e6c8443" ] || { echo '::error title=FIX3_CHUNK_FAILED'; exit 1; }
+          base64 -d /tmp/f3.b64 | gzip -dc > /tmp/f3.patch
+          git reset --hard 284252b2
+          git apply --check /tmp/f3.patch
+          git apply /tmp/f3.patch
+          git status --short
+      - name: Commit and push
+        shell: bash
+        run: |
+          set -euxo pipefail
+          rm -rf _fix3_apply
+          rm -f .github/workflows/flash-android-fix3-20261225.yml
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git add -A
+          git commit -m 'fix(qfr30): settings build-all rows and short-viewport retry action [skip ci]'
+          git push --force origin HEAD:refs/heads/feat/qfr30-formal-eight-20261225
+      - name: Analyze plus full suite
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd android-app
+          flutter pub get > /tmp/f3.log 2>&1
+          set +e
+          flutter analyze --no-pub >> /tmp/f3.log 2>&1
+          A=$?
+          flutter test --reporter compact >> /tmp/f3.log 2>&1
+          T=$?
+          set -e
+          echo "ANALYZE_EXIT=$A TEST_EXIT=$T" >> /tmp/f3.log
+          tail -8 /tmp/f3.log
+          echo "ANALYZE_EXIT=$A" >> "$GITHUB_ENV"
+          echo "TEST_EXIT=$T" >> "$GITHUB_ENV"
+      - name: Publish
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git fetch origin android-dev-candidate-20261225
+          git switch -C android-dev-candidate-20261225 FETCH_HEAD
+          OUT=evidence/android-dev-candidate-20261225/fix3-20261225
+          mkdir -p "$OUT"
+          cp /tmp/f3.log "$OUT/full.log" 2>/dev/null || true
+          echo "analyze=${ANALYZE_EXIT:-unknown} test=${TEST_EXIT:-unknown}" > "$OUT/exit.txt"
+          git add -f "$OUT"
+          git commit -m "ci: Android fix round 3 logs [android-candidate-done]" || true
+          git push --force origin HEAD:refs/heads/android-dev-candidate-20261225
