@@ -226,6 +226,16 @@ jobs:
           python3 -B tools/qfr-cohort/test_android_field_candidate.py
           python3 -B tools/qfr-cohort/android_field_candidate.py
 
+      - name: Upload isolated field identity diagnostics only
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/ci/qfr30-android-20261224'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qfremote-android-field-diagnostic-${{ github.sha }}-${{ github.run_attempt }}
+          # Safe identity fields only; the failed APK is never uploaded.
+          path: field-android-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload verified test APK and receipts only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci/qfr30-android-20261224'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

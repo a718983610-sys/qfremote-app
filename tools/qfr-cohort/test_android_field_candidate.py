@@ -1,6 +1,7 @@
 """Negative checks for a separately identified, ephemeral Android APK."""
 import unittest
-from android_field_candidate import check_manifest, check_provenance, check_verification
+from android_field_candidate import (
+    check_manifest, check_provenance, check_verification, inspect_identity)
 
 COMMIT = "e" * 40
 APK = "a" * 64
@@ -36,6 +37,48 @@ class Candidate(unittest.TestCase):
                     MANIFEST + 'application-debuggable\n'):
             with self.assertRaises(ValueError):
                 check_manifest(bad)
+
+    def test_identity_mismatch_names_each_field_and_keeps_gate_closed(self):
+        cases = [
+            (MANIFEST.replace('.candidate', ''), 'packageName',
+             'com.qfremote.android.candidate', 'com.qfremote.android'),
+            (MANIFEST.replace('30000', '24400'), 'versionCode', '30000', '24400'),
+            (MANIFEST.replace('3.0.0-candidate', '3.0.0'), 'versionName',
+             '3.0.0-candidate', '3.0.0'),
+            (MANIFEST.replace('MainActivityStandard', 'Other'), 'launchableActivities',
+             ['com.qfremote.android.MainActivityStandard'],
+             ['com.qfremote.android.Other']),
+            (MANIFEST + 'application-debuggable\n', 'debuggable', False, True),
+        ]
+        for badging, field, expected, actual in cases:
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError) as caught:
+                    check_manifest(badging)
+                error = caught.exception
+                self.assertEqual(error.code, 'FIELD_CANDIDATE_IDENTITY_MISMATCH')
+                self.assertIn(field, [item['field'] for item in error.fields])
+                issue = next(item for item in error.fields if item['field'] == field)
+                self.assertEqual(issue['expected'], expected)
+                self.assertEqual(issue['actual'], actual)
+                self.assertIn(field, str(error))
+                self.assertNotIn('application-debuggable', error.diagnostic['actual']['launchableActivities'])
+
+    def test_identity_diagnostic_reports_missing_or_displaced_package_fields(self):
+        expected, actual, issues = inspect_identity(
+            "launchable-activity: name='com.qfremote.android.MainActivityStandard'\n")
+        self.assertEqual(expected['versionCode'], '30000')
+        self.assertIsNone(actual['packageName'])
+        self.assertIsNone(actual['versionCode'])
+        self.assertIsNone(actual['versionName'])
+        self.assertIn('badgingPrefix', [item['field'] for item in issues])
+        self.assertIn('packageName', [item['field'] for item in issues])
+        displaced = 'warning: ignored\n' + MANIFEST
+        expected, actual, issues = inspect_identity(displaced)
+        self.assertEqual(actual['versionName'], '3.0.0-candidate')
+        self.assertEqual([item['field'] for item in issues], ['badgingPrefix'])
+        with self.assertRaises(ValueError) as caught:
+            check_manifest(displaced)
+        self.assertEqual(caught.exception.code, 'FIELD_CANDIDATE_IDENTITY_MISMATCH')
 
     def test_missing_signature_and_swapped_certs_block_output(self):
         check_verification(VERIFY, CERT)

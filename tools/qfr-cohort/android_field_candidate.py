@@ -7,20 +7,82 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 BRANCH = 'refs/heads/ci/qfr30-android-20261224'
 PACKAGE = 'com.qfremote.android.candidate'
+LAUNCHER = 'com.qfremote.android.MainActivityStandard'
+IDENTITY_DIAGNOSTIC = ROOT / 'field-android-diagnostic.json'
+
+
+def inspect_identity(badging):
+    """Return expected/actual identity fields and every mismatch.
+
+    A failed identity check must identify the field that differs without
+    opening the gate or echoing the complete APK manifest into logs.
+    """
+    version = json.loads((ROOT / 'version.json').read_text(encoding='utf-8'))
+    expected = {
+        'packageName': PACKAGE,
+        'versionCode': str(version['build']),
+        'versionName': f"{version['version']}-candidate",
+        'launchableActivities': [LAUNCHER],
+        'debuggable': False,
+    }
+    package_line = re.compile(
+        r"^package: name='([^']*)' versionCode='([^']*)' versionName='([^']*)'", re.M)
+    anchored = package_line.match(badging)
+    located = anchored or package_line.search(badging)
+    package = located.groups() if located else (None, None, None)
+    actual = {
+        'packageName': package[0],
+        'versionCode': package[1],
+        'versionName': package[2],
+        'launchableActivities': re.findall(
+            r"^launchable-activity: name='([^']*)'", badging, re.M),
+        'debuggable': 'application-debuggable' in badging,
+    }
+    issues = []
+    if anchored is None:
+        issues.append({
+            'field': 'badgingPrefix',
+            'expected': 'package line at start of aapt badging output',
+            'actual': 'prefix missing or package line not first',
+        })
+    for field in ('packageName', 'versionCode', 'versionName', 'debuggable'):
+        if actual[field] != expected[field]:
+            issues.append({
+                'field': field,
+                'expected': expected[field],
+                'actual': actual[field],
+            })
+    if LAUNCHER not in actual['launchableActivities']:
+        issues.append({
+            'field': 'launchableActivities',
+            'expected': expected['launchableActivities'],
+            'actual': actual['launchableActivities'],
+        })
+    return expected, actual, issues
 
 
 def check_manifest(badging):
-    version = json.loads((ROOT / 'version.json').read_text())
-    expected = f"package: name='{PACKAGE}' versionCode='{version['build']}' versionName='{version['version']}-candidate'"
-    if not (badging.startswith(expected) and
-            "launchable-activity: name='com.qfremote.android.MainActivityStandard'" in badging
-            and "application-debuggable" not in badging):
-        raise ValueError('Unexpected package, version or launcher, or APK is debuggable')
+    expected, actual, issues = inspect_identity(badging)
+    if issues:
+        details = '; '.join(
+            f"{issue['field']}: expected {issue['expected']!r}, actual {issue['actual']!r}"
+            for issue in issues)
+        error = ValueError('APK identity mismatch (' + details + ')')
+        error.code = 'FIELD_CANDIDATE_IDENTITY_MISMATCH'
+        error.fields = issues
+        error.diagnostic = {
+            'code': error.code,
+            'expected': expected,
+            'actual': actual,
+            'fields': issues,
+        }
+        raise error
 
 
 def check_provenance(report, commit, unsigned_hash):
@@ -47,6 +109,8 @@ def sha(path):
 
 
 def main():
+    # A diagnostic from an earlier local run is never evidence for this run.
+    IDENTITY_DIAGNOSTIC.unlink(missing_ok=True)
     if (os.environ.get('GITHUB_REF') != BRANCH or os.environ.get('GITHUB_EVENT_NAME') != 'push'
             or os.environ.get('GITHUB_REPOSITORY') != 'a718983610-sys/qfremote-app'):
         raise ValueError('Field test signing is restricted to the dedicated CI branch')
@@ -63,7 +127,17 @@ def main():
                 key=lambda p: tuple(map(int, p.name.split('.'))))
     signer = tools / 'apksigner'
     def inspect(path):
-        check_manifest(subprocess.check_output([tools / 'aapt', 'dump', 'badging', path], text=True))
+        try:
+            check_manifest(subprocess.check_output([tools / 'aapt', 'dump', 'badging', path], text=True))
+        except ValueError as error:
+            if getattr(error, 'diagnostic', None):
+                IDENTITY_DIAGNOSTIC.write_text(
+                    json.dumps(error.diagnostic, ensure_ascii=False, indent=2) + '\n',
+                    encoding='utf-8')
+                print('FIELD_CANDIDATE_IDENTITY_DIAGNOSTIC=' +
+                      json.dumps(error.diagnostic, ensure_ascii=False, sort_keys=True),
+                      file=sys.stderr)
+            raise
         subprocess.run([tools / 'zipalign', '-c', '-P', '16', '4', path], check=True)
     inspect(apk)
     if subprocess.run([signer, 'verify', apk], capture_output=True).returncode == 0:
