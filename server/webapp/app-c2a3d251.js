@@ -338,7 +338,8 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       }finally{pasteReading=false;if(!abort.signal.aborted)syncPermissions();}
     }catch{report(false);}
   },opts);
-  let start=null,last=null,timer=null;
+  let start=null,last=null,timer=null,inertiaTimer=null,scrollBusy=false,moved=false;
+  let px=0,py=0,lastX=0,lastY=0,lastMoveT=0,velX=0,velY=0,scrollAt=null;
   const fire=async(action,e,delta)=>{
     if(!touch.available(action))return;
     const r=canvas.getBoundingClientRect();
@@ -349,25 +350,75 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     report(!!reply);
   };
   const clear=()=>{clearTimeout(timer);timer=null;last=null;};
+  const scrollPayload=()=>{
+    const dy=Math.round(-py),dx=Math.round(-px);
+    px=0;py=0;
+    if(dx===0&&dy===0)return null;
+    const r=canvas.getBoundingClientRect();
+    if(!r.width||!r.height||!scrollAt)return null;
+    const x=Math.max(0,Math.min(1,(scrollAt.x-r.left)/r.width)),y=Math.max(0,Math.min(1,(scrollAt.y-r.top)/r.height));
+    return dx===0?{x,y,delta:dy}:{x,y,delta:dy,dx};
+  };
+  // Single-flight latest-wins scroll pump: pointermove only accumulates;
+  // while one host receipt is pending the newest displacement is kept and
+  // sent immediately afterwards. Never call perform() on every move event.
+  const pumpScroll=async()=>{
+    if(scrollBusy||!alive())return;
+    scrollBusy=true;
+    try{
+      while(alive()&&(Math.round(px)!==0||Math.round(py)!==0)){
+        if(!touch.available('scroll')){px=0;py=0;break;}
+        if(!touch.canStart('scroll')){await new Promise(r=>setTimeout(r,8));continue;}
+        const payload=scrollPayload();if(!payload)break;
+        await touch.perform('scroll',payload);
+      }
+    }finally{scrollBusy=false;}
+  };
+  const startInertia=()=>{
+    let vx=velX,vy=velY;if(Math.hypot(vx,vy)<0.06)return;
+    if(inertiaTimer)clearInterval(inertiaTimer);
+    let lastT=performance.now();
+    inertiaTimer=setInterval(()=>{
+      if(!alive()||!touch.available('scroll')){clearInterval(inertiaTimer);inertiaTimer=null;return;}
+      const now=performance.now(),dt=Math.min(32,Math.max(1,now-lastT));lastT=now;
+      px+=vx*dt;py+=vy*dt;
+      vx*=Math.pow(0.9,dt/16);vy*=Math.pow(0.9,dt/16);
+      if(Math.hypot(vx,vy)<0.03){clearInterval(inertiaTimer);inertiaTimer=null;}
+      void pumpScroll();
+    },16);
+  };
   const touchAction=canvas.style.touchAction;
-  if(touch.available('tap'))canvas.style.touchAction='none';
+  if(touch.available('tap')||touch.available('scroll'))canvas.style.touchAction='none';
   canvas.addEventListener('pointerdown',e=>{
     if(!e.isPrimary){start=null;clear();return;}
-    if(e.button!==0||!touch.available('tap'))return;
+    if(e.button!==0||(!touch.available('tap')&&!touch.available('scroll')))return;
+    if(inertiaTimer){clearInterval(inertiaTimer);inertiaTimer=null;}
+    px=0;py=0;moved=false;velX=0;velY=0;scrollAt=null;
+    lastX=e.clientX;lastY=e.clientY;lastMoveT=performance.now();
     start={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};
     canvas.setPointerCapture(e.pointerId);
   },opts);
+  canvas.addEventListener('pointermove',e=>{
+    if(!start||e.pointerId!==start.id||!touch.available('scroll'))return;
+    const now=performance.now(),dt=Math.max(8,now-lastMoveT);
+    const dx=e.clientX-lastX,dy=e.clientY-lastY;
+    lastX=e.clientX;lastY=e.clientY;lastMoveT=now;
+    velX=dx/dt;velY=dy/dt;px+=dx;py+=dy;scrollAt={x:e.clientX,y:e.clientY};
+    if(!moved&&Math.hypot(px,py)<3)return;
+    moved=true;void pumpScroll();
+  },opts);
   canvas.addEventListener('pointerup',e=>{
     if(!start||e.pointerId!==start.id)return;
+    if(moved){start=null;clear();startInertia();return;}
     const end={x:e.clientX,y:e.clientY,t:performance.now()};
     const g=qfTouchGesture(start,end,last);start=null;clear();
     if(g.action==='tap'){
       last=end;timer=setTimeout(()=>{clear();void fire('tap',end);},350);
     }else if(g.action!=='ignore')void fire(g.action,end,g.delta);
   },opts);
-  canvas.addEventListener('pointercancel',()=>{start=null;clear();},opts);
+  canvas.addEventListener('pointercancel',()=>{start=null;clear();px=0;py=0;scrollAt=null;if(inertiaTimer){clearInterval(inertiaTimer);inertiaTimer=null;}},opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
-  return ()=>{clear();clearInterval(permissionWatch);abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
+  return ()=>{clear();if(inertiaTimer)clearInterval(inertiaTimer);clearInterval(permissionWatch);abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
 }
 
 function renderProductDirectory(view, seq, resolveTouchPort = null) {

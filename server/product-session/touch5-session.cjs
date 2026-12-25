@@ -25,9 +25,21 @@ function clean(a,p) {
       return {code:p.code,modifiers:Object.freeze([...p.modifiers])};
     return null;
   }
-  if(!['tap','double','right','scroll'].includes(a)||
-      !exact(p,a==='scroll'?['x','y','delta']:['x','y'])||!point(p.x)||!point(p.y))return null;
-  if(a==='scroll')return Number.isInteger(p.delta)&&p.delta!==0&&Math.abs(p.delta)<=1200?{x:p.x,y:p.y,delta:p.delta}:null;
+  if(a==='scroll'){
+    if(!p||typeof p!=='object'||Array.isArray(p))return null;
+    const keys=Object.keys(p);
+    if(!keys.includes('x')||!keys.includes('y')||!keys.includes('delta')||
+       keys.some(k=>!['x','y','delta','dx'].includes(k))||!point(p.x)||!point(p.y))return null;
+    const dx=Object.hasOwn(p,'dx')?p.dx:0;
+    if(!Number.isInteger(p.delta)||Math.abs(p.delta)>1200||
+       !Number.isInteger(dx)||Math.abs(dx)>1200||
+       (p.delta===0&&dx===0))return null;
+    // delta is the vertical wheel amount, optional dx is horizontal (same
+    // integer sign convention / clamp). Omit dx when zero so old payloads
+    // stay byte-for-byte identical for the host signature.
+    return dx===0?{x:p.x,y:p.y,delta:p.delta}:{x:p.x,y:p.y,delta:p.delta,dx};
+  }
+  if(!['tap','double','right'].includes(a)||!exact(p,['x','y'])||!point(p.x)||!point(p.y))return null;
   return {x:p.x,y:p.y};
 }
 function snapshot(read,handle) {

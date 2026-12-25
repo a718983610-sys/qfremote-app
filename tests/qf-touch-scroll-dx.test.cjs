@@ -1,0 +1,34 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeTouchPayload } = require('../server/product-session/touch5-session.cjs');
+
+test('scroll payload accepts optional horizontal dx and keeps old vertical payloads identical', () => {
+    assert.deepEqual(normalizeTouchPayload('scroll', { x: .5, y: .5, delta: 24 }), { x: .5, y: .5, delta: 24 });
+    assert.deepEqual(normalizeTouchPayload('scroll', { x: .5, y: .5, delta: 0, dx: 24 }), { x: .5, y: .5, delta: 0, dx: 24 });
+    assert.deepEqual(normalizeTouchPayload('scroll', { x: .5, y: .5, delta: -24, dx: -12 }), { x: .5, y: .5, delta: -24, dx: -12 });
+    for (const bad of [
+        { x: .5, y: .5, delta: 0 },
+        { x: .5, y: .5, delta: 0, dx: 0 },
+        { x: .5, y: .5, delta: 0, dx: 1201 },
+        { x: .5, y: .5, delta: 1201 },
+        { x: .5, y: .5, delta: 10, dx: .5 },
+        { x: .5, y: .5, delta: 10, foo: 1 },
+        { x: 2, y: .5, delta: 10 },
+        { x: .5, y: .5, delta: 10, dx: '24' },
+    ]) assert.equal(normalizeTouchPayload('scroll', bad), null);
+});
+
+test('web viewer has a live pointermove scroll pump, horizontal dx and inertial tail', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const assets = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server/webapp/ASSETS.json'), 'utf8'));
+    const text = fs.readFileSync(path.join(__dirname, '..', 'server/webapp', assets.files['app.js']), 'utf8');
+    assert.ok(text.includes("canvas.addEventListener('pointermove'"));
+    assert.ok(text.includes('void pumpScroll()'));
+    assert.ok(text.includes('startInertia()'));
+    assert.ok(text.includes('const dy=Math.round(-py),dx=Math.round(-px)'));
+    assert.ok(text.includes('await touch.perform(\'scroll\',payload)'));
+    assert.ok(text.includes('Math.hypot(px,py)<3'));
+    assert.equal(text.includes('if(touch.available(\'tap\'))canvas.style.touchAction=\'none\''), false);
+});
