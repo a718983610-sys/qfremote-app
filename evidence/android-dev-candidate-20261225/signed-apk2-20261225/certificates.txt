@@ -1,0 +1,9 @@
+== app-armeabi-v7a-release.apk
+2d4cc3ed4e00a8ad9fa40c6a1e419a331345bea4e1057de3771a26d4881d44b0  /tmp/ev/app-armeabi-v7a-release.apk
+Not a signed jar file
+== app-arm64-v8a-release.apk
+b97e00281f34414a5aa161b6694e7dac27064d277832b1f563bdaef825bb5bb8  /tmp/ev/app-arm64-v8a-release.apk
+Not a signed jar file
+== app-x86_64-release.apk
+c032486e562581350fe6653c3e315c87899945f3d87276b0b427de104ea24061  /tmp/ev/app-x86_64-release.apk
+Not a signed jar file
