@@ -83,11 +83,18 @@ function createLeaRoutes(core, channel, deps) {
 
   // A storage failure or an independently persisted off switch can occur
   // while a sent operation is awaiting its result. Never expose that result.
-  function checkReceiptPermissions(jobId, account, commands) {
+  function checkReceiptPermissions(jobId, key, deviceId, commands, requestId, req) {
     const job = core.getJob(jobId);
     if (!job || job.status !== 'RUNNING') return job;
     let allowed = false;
-    try { allowed = commands.every(command => permStore.check(account, command).ok); }
+    try {
+      const latest = core.findKeyById(key.key_id);
+      allowed = !!latest && latest.account_id === key.account_id &&
+        latest.binding_epoch === key.binding_epoch &&
+        commands.every(command =>
+          core.admit({key: latest, deviceId, command, requestId, ip: clientIp(req)}).ok &&
+          permStore.check(key.account_id, command).ok);
+    }
     catch (e) { allowed = false; }
     if (!allowed) return core.updateJob(jobId, {status:'CANCELLED', error_code:'QFR_PERMISSION_OFF'});
     return job;
@@ -208,7 +215,7 @@ function createLeaRoutes(core, channel, deps) {
       disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req) }) : { ok: false, error: new Error('no-channel') };
     } catch (e) { disp = { ok: false, error: e }; }
     const durationMs = Date.now() - t0;
-    const currentJob = checkReceiptPermissions(job.job_id, key.account_id, [command]);
+    const currentJob = checkReceiptPermissions(job.job_id, key, deviceId, [command], requestId, req);
     if (currentJob && currentJob.status === 'CANCELLED') {
       // A server-side cancellation cannot prove that a dispatched action
       // was never executed. Do not publish late data or invite a retry.
@@ -397,7 +404,7 @@ function createLeaRoutes(core, channel, deps) {
         let disp;
         try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req) }) : { ok: false, error: new Error('no-channel') }; }
         catch (e) { disp = { ok: false, error: e }; }
-        const afterDispatch = checkReceiptPermissions(job.job_id, key.account_id, steps.map(st => String((st && st.command) || '')));
+        const afterDispatch = checkReceiptPermissions(job.job_id, key, deviceId, steps.map(st => String((st && st.command) || '')), requestId, req);
         if (afterDispatch && afterDispatch.status === 'CANCELLED') {
           // Do not expose a late payload or retry an action whose physical effect is unknown.
           const result = recordCancelledBatch(afterDispatch, 'UNKNOWN');
