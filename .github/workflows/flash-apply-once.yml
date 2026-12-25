@@ -24,7 +24,7 @@ jobs:
             while IFS= read -r line; do echo "::error title=FLASH_CHUNK::$line"; done < "$RUNNER_TEMP/sums.out"
             exit 1
           fi
-          if ! (cat _flash_apply/p1-*.txt _flash_apply/part-0[4-9].txt | tr -d '\r\n' | base64 -d | gzip -dc > "$RUNNER_TEMP/flash.patch"); then
+          if ! (cat _flash_apply/p1-*.txt _flash_apply/part-0[3-9].txt | tr -d '\r\n' | base64 -d | gzip -dc > "$RUNNER_TEMP/flash.patch"); then
             echo '::error title=FLASH_DECODE::could not decode compressed patch'
             exit 1
           fi
