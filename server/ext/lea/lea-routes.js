@@ -150,6 +150,8 @@ function createLeaRoutes(core, channel, deps) {
       }
       timeoutMs = body.timeout_ms;
     }
+    // 权限在异步在线检查后必须重新确认。
+    if (!permGate(res, key.account_id, command)) return;
     const job = core.createJob({
       account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id,
       command, request_id: requestId, idempotency_key: idemKey, status: 'RUNNING',
@@ -263,6 +265,7 @@ function createLeaRoutes(core, channel, deps) {
       auditCall({ request_id: requestId, account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id, command: 'batches', idempotency_key: idemKey, result: 'denied', error_code: ERR.NOT_INSTALLED, ip: clientIp(req) });
       return fail(res, 503, ERR.NOT_INSTALLED, '下发通道暂时不可达，无法确认设备在线。');
     }
+    for (const st of steps) { if (!permGate(res, key.account_id, String((st && st.command) || ''))) return; }
     const batchId = 'batch_' + crypto.randomBytes(8).toString('hex');
     const job = core.createJob({
       account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id,
