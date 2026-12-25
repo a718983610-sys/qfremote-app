@@ -115,6 +115,15 @@ function createLeaRoutes(core, channel, deps) {
     };
     // 幂等：已完成返回缓存结果不重复执行；执行中返回 DUPLICATE_IN_PROGRESS。
     const prev = core.idemLookup(key.account_id, key.key_id, idemKey, core.IDEM_NS.EXEC);
+    if (prev) {
+      const priorJob = core.getJob(prev.job_id);
+      if (!priorJob || priorJob.account_id !== key.account_id || priorJob.api_key_id !== key.key_id ||
+          bareNodeId(priorJob.device_id) !== bareNodeId(deviceId) || priorJob.command !== command || priorJob.batch_id)
+        return fail(res, 409, 'QFR_IDEMPOTENCY_MISMATCH', '原任务与本次请求不一致，请勿复用幂等键。');
+      const current = core.admit({key, deviceId, command, requestId, ip: clientIp(req)});
+      if (!current.ok) return fail(res, current.status, current.code, current.msg);
+      if (!permGate(res, key.account_id, command)) return;
+    }
     if (prev && prev.status === 'RUNNING') return fail(res, 409, ERR.DUPLICATE, '同一幂等键的命令正在执行中。');
     if (prev && prev.status === 'SUCCEEDED') {
       return sendJson(res, 200, Object.assign({ ok: true, duplicate: true, request_id: requestId }, prev.result || {}));
@@ -254,6 +263,18 @@ function createLeaRoutes(core, channel, deps) {
     // 也不写入 idemSeen，重复提交重跑全部步骤）。UNKNOWN 不拦重放
     //（H14 推进器已把失联 RUNNING 转 UNKNOWN），继续执行并覆盖记录。
     const prevBatch = core.idemLookup(key.account_id, key.key_id, idemKey, core.IDEM_NS.BATCH);
+    if (prevBatch) {
+      const priorJob = core.getJob(prevBatch.job_id);
+      if (!priorJob || priorJob.account_id !== key.account_id || priorJob.api_key_id !== key.key_id ||
+          bareNodeId(priorJob.device_id) !== bareNodeId(deviceId) || !priorJob.batch_id || prevBatch.steps_fp !== stepsFp)
+        return fail(res, 409, 'QFR_IDEMPOTENCY_MISMATCH', '原批量任务与本次请求不一致，请勿复用幂等键。');
+      for (const st of steps) {
+        const command = String((st && st.command) || '');
+        const current = core.admit({key, deviceId, command, requestId, ip: clientIp(req)});
+        if (!current.ok) return fail(res, current.status, current.code, current.msg);
+        if (!permGate(res, key.account_id, command)) return;
+      }
+    }
     if (prevBatch && prevBatch.status === 'RUNNING') return fail(res, 409, ERR.DUPLICATE, '同一幂等键的批量任务正在执行中。');
     if (prevBatch && prevBatch.status === 'SUCCEEDED') {
       return sendJson(res, 200, Object.assign({ ok: true, duplicate: true, request_id: requestId }, prevBatch.result || {}));
