@@ -1313,6 +1313,7 @@ function createLeaCore(opts) {
     const st = loadJobs();
     const j = st.jobs[String(jobId)];
     if (!j) return null;
+    if (j.status === 'CANCELLED') return j;
     Object.assign(j, patch, { updated_at: now() });
     saveJobs(st);
     return j;

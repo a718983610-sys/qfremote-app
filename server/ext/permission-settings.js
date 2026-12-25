@@ -31,7 +31,18 @@ const MANUAL_TEXT='权限开关在API功能里：全开+画面/键鼠/剪贴板/
 const fs=require('fs'), path=require('path');
 const COMMAND_ITEM={'ui.snapshot':'screen','ui.tree':'screen','ui.click':'input','ui.input':'input','app.open':'input','app.close':'input','file.read':'files','file.write':'files','script.run':'system','sys.info':'system'};
 function createStore(file){
-  function load(){ try{const v=JSON.parse(fs.readFileSync(file,'utf8')); return (v&&typeof v==='object')?v:{};}catch(e){return{};} }
+  function load(){
+    let v;
+    try { v=JSON.parse(fs.readFileSync(file,'utf8')); }
+    catch(e) { if(e.code==='ENOENT')return Object.create(null); throw Error('permission-store-unavailable'); }
+    if(!v||typeof v!=='object'||Array.isArray(v))throw Error('permission-store-invalid');
+    for(const r of Object.values(v)){
+      if(!r||!Number.isSafeInteger(r.generation)||r.generation<1||
+        !r.settings||typeof r.settings.master!=='boolean'||!r.settings.items||
+        !ITEMS.every(k=>typeof r.settings.items[k]==='boolean'))throw Error('permission-record-invalid');
+    }
+    return Object.assign(Object.create(null),v);
+  }
   function save(v){ fs.mkdirSync(path.dirname(file),{recursive:true}); const t=file+'.tmp'; fs.writeFileSync(t,JSON.stringify(v,null,2),{mode:0o600}); fs.renameSync(t,file); }
   return {
     get(account){ const r=load()[String(account)]; return {settings:normalize(r&&r.settings), generation:(r&&r.generation)||0}; },
@@ -39,8 +50,13 @@ function createStore(file){
       const turnedOff=(!next.master&&cur.settings.master)||ITEMS.some(k=>cur.settings.items[k]&&!next.items[k]);
       const generation=cur.generation+1; all[String(account)]={settings:next,generation,updated_at:Date.now()}; save(all);
       return {settings:next,generation,turnedOff}; },
-    check(account,command){ const {settings,generation}=this.get(account); const item=COMMAND_ITEM[command]||'system';
-      const r=allows(settings,item,{owner:true,credentialValid:true}); return {...r,item,generation,settings}; }
+    check(account,command){
+      const item=Object.hasOwn(COMMAND_ITEM,command)?COMMAND_ITEM[command]:null;
+      if(!item)return {ok:false,reason:'unknown-command',item:'unknown'};
+      try { const {settings,generation}=this.get(account);
+        const r=allows(settings,item,{owner:true,credentialValid:true}); return {...r,item,generation,settings};
+      } catch(e){return {ok:false,reason:'permission-store-unavailable',item};}
+    }
   };
 }
 module.exports = { ITEMS, defaults, normalize, allows, MANUAL_TEXT, COMMAND_ITEM, createStore };
