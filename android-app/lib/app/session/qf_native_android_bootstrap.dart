@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
 
 import '../../core/constants.dart';
+import '../../services/qf_bridge.dart';
 import 'qf_native_product_contract.dart';
 import 'qf_native_software_port.dart';
 import 'qf_native_software_wire.dart';
@@ -71,7 +72,7 @@ abstract final class QfrNativeComposition {
 /// leaves the keystore; Dart only receives the public SPKI and DER
 /// signatures over canonical request bytes.
 final class QfrAndroidKeystoreKey implements QfrProtectedNativeP256Key {
-  static const _channel = MethodChannel('qfremote/bridge');
+  static const _channel = QfBridge.channel;
 
   @override
   Future<Uint8List> publicSpki() async {
@@ -108,7 +109,7 @@ final class QfrAndroidNativeBootstrap implements QfrSoftwareBootstrap {
   QfrAndroidNativeBootstrap({required this.issuerPublicKeySpki});
 
   final String issuerPublicKeySpki;
-  static const _channel = MethodChannel('qfremote/bridge');
+  static const _channel = QfBridge.channel;
   static const _markerPath = '/license/api/qfcore/native-marker/v1';
   static const _loginPath = '/license/api/qfcore/native-login/v1';
   final _key = QfrAndroidKeystoreKey();

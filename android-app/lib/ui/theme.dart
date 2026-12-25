@@ -170,13 +170,23 @@ class QfPalette extends ThemeExtension<QfPalette> {
   Color get linkUnderline =>
       isDark ? QfDesignTokens.linkUnderlineDark : QfDesignTokens.linkUnderlineLight;
 
-  /// link 的 CSS hex 形式，由 link 派生（登录桥文字链用）。
-  String get linkCssHex =>
-      '#${link.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  /// link 的 CSS hex 形式（登录桥文字链用）。
+  ///
+  /// 定稿值是浅 #09090B／深 #FFFFFF。它与 Flutter 侧 `link` 的
+  /// Color(#090909) 只差蓝通道 2/255，肉眼不可辨，但网页与注入脚本
+  /// 必须用定稿 hex（license_test 与登录桥逐字断言）；带强调色的目录
+  /// 主题才从实际 accent 派生。
+  String get linkCssHex => _catalog != null
+      ? _hex(link)
+      : (isDark ? '#FFFFFF' : '#09090B');
 
-  /// linkUnderline 的 CSS hex 形式，由 linkUnderline 派生。
-  String get linkUnderlineCssHex =>
-      '#${linkUnderline.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  /// linkUnderline 的 CSS hex 形式：浅 #A1A1AA／深 #52525B（同上口径）。
+  String get linkUnderlineCssHex => _catalog != null
+      ? _hex(linkUnderline)
+      : (isDark ? '#52525B' : '#A1A1AA');
+
+  static String _hex(Color c) =>
+      '#${c.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
 
   // ---- Q1b 表面阶梯（定夺 §1.3：深色 #08090A/#111113/#18181B；
   // 浅色 #FFFFFF/#F7F7F8/#EFEFF1，冷中性灰；即兴灰阶已收敛） ----
@@ -808,8 +818,10 @@ class QfTheme {
     final standard = p._catalog == null;
     final onCard = standard ? p.calmInk : p.onCard;
     final onCardDim = standard ? p.calmMuted : p.onCardDim;
-    final radiusMd = BorderRadius.circular(QfDesignTokens.calmControlRadius);
-    final radiusLg = BorderRadius.circular(QfDesignTokens.calmCardRadius);
+    // 定稿圆角：卡片／按钮／输入框 12（QfScale.radiusMd = tokens.rCard），
+    // 弹窗／模态 16。calm* 两枚 token 是网页侧 calm 面板口径，不用于这里。
+    final radiusMd = BorderRadius.circular(QfScale.radiusMd);
+    final radiusLg = BorderRadius.circular(16);
     return ThemeData(
       extensions: [p],
       // 标准主题保持主文字黑白；已核验的目录主题取原始强调色，不用 fromSeed 推导。
@@ -821,7 +833,7 @@ class QfTheme {
         onSecondary: p.textPrimary,
         error: p.danger,
         onError: p.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
-        surface: standard ? p.calmSurface : p.surface0,
+        surface: p.surface0,
         onSurface: p.textPrimary,
         surfaceContainerHighest: p.bg2,
         outline: p.lineDefault,

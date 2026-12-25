@@ -13,7 +13,7 @@ String slotSeatMaxText(LicenseMe? me) => me == null ? '4' : ((me.slotsPcMax == n
 String verifiedDeviceQuota(LicenseMe? me) {
   if (me?.slotsVerified != true || me == null) return '设备名额尚未核对';
   return '电脑 ${me.slotsPc} / ${slotMaxText(me, me.slotsPcMax)} · '
-      '移动设备 ${me.slotsMobile} / ${slotMaxText(me, me.slotsMobileMax)}';
+      '手机 ${me.slotsMobile} / ${slotMaxText(me, me.slotsMobileMax)}';
 }
 
 String verifiedDeviceQuotaTotal(LicenseMe? me) {
