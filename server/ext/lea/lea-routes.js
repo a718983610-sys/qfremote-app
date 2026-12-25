@@ -303,6 +303,7 @@ function createLeaRoutes(core, channel, deps) {
       account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id,
       batch_id: batchId, request_id: requestId, idempotency_key: idemKey,
       status: 'RUNNING', steps_total: steps.length, steps_done: 0, results: [],
+      commands: steps.map(st => String((st && st.command) || '')),
     });
     // H13：批量级幂等键写入 idemSeen（RUNNING）；任一步危险则按 30 天保留。
     const batchDangerous = steps.some((st) => {
@@ -444,13 +445,28 @@ function createLeaRoutes(core, channel, deps) {
 
   // ---- 查 job / 取消 job ----
   function jobOwnedBy(job, key) {
-    return job && job.account_id === key.account_id;
+    return job && job.account_id === key.account_id && job.api_key_id === key.key_id &&
+      !!job.device_id && (!key.device_scope || bareNodeId(key.device_scope) === bareNodeId(job.device_id));
   }
   async function handleGetJob(req, res, jobId) {
     const auth = bearerAuth(req);
     if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
     const job = core.getJob(jobId);
     if (!job || !jobOwnedBy(job, auth.key)) return fail(res, 404, 'NOT_FOUND', '任务不存在。');
+    // Never publish a cached payload merely because the job belongs to this account.
+    // The original key, device and command permissions must still be valid.
+    const commands = job.batch_id ? job.commands : [job.command];
+    if (!Array.isArray(commands) || commands.length === 0 ||
+        (job.batch_id && commands.length !== job.steps_total) ||
+        commands.some(command => typeof command !== 'string' || !Object.hasOwn(core.COMMANDS, command))) {
+      return fail(res, 403, 'QFR_JOB_AUTHORITY_UNAVAILABLE', '原任务授权范围无法确认，结果不可读取。');
+    }
+    for (const command of new Set(commands)) {
+      const current = core.admit({key: auth.key, deviceId: job.device_id, command,
+        requestId: requestIdOf(req), ip: clientIp(req)});
+      if (!current.ok) return fail(res, current.status, current.code, current.msg);
+      if (!permGate(res, auth.key.account_id, command)) return;
+    }
     return sendJson(res, 200, { ok: true, job });
   }
   async function handleCancelJob(req, res, jobId) {
