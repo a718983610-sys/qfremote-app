@@ -1,0 +1,2 @@
+build-tools=/usr/local/lib/android/sdk/build-tools/37.0.0
+VERIFY_DONE
