@@ -1,0 +1,74 @@
+build-tools=/usr/local/lib/android/sdk/build-tools/37.0.0
+== android-app/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+-rw-r--r-- 1 runner runner 21116769 Dec 25 14:17 android-app/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+2d4cc3ed4e00a8ad9fa40c6a1e419a331345bea4e1057de3771a26d4881d44b0  android-app/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+package: name='com.qfremote.android' versionCode='31000' versionName='3.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+native-code: 'armeabi-v7a'
+== android-app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+-rw-r--r-- 1 runner runner 23540037 Dec 25 14:17 android-app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+b97e00281f34414a5aa161b6694e7dac27064d277832b1f563bdaef825bb5bb8  android-app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+package: name='com.qfremote.android' versionCode='32000' versionName='3.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+native-code: 'arm64-v8a'
+== android-app/build/app/outputs/flutter-apk/app-x86_64-release.apk
+-rw-r--r-- 1 runner runner 25106053 Dec 25 14:17 android-app/build/app/outputs/flutter-apk/app-x86_64-release.apk
+c032486e562581350fe6653c3e315c87899945f3d87276b0b427de104ea24061  android-app/build/app/outputs/flutter-apk/app-x86_64-release.apk
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+package: name='com.qfremote.android' versionCode='34000' versionName='3.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+native-code: 'x86_64'
+== android-app/build/app/outputs/apk/release/app-armeabi-v7a-release.apk
+-rw-r--r-- 1 runner runner 21116769 Dec 25 14:17 android-app/build/app/outputs/apk/release/app-armeabi-v7a-release.apk
+2d4cc3ed4e00a8ad9fa40c6a1e419a331345bea4e1057de3771a26d4881d44b0  android-app/build/app/outputs/apk/release/app-armeabi-v7a-release.apk
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+package: name='com.qfremote.android' versionCode='31000' versionName='3.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+native-code: 'armeabi-v7a'
+== android-app/build/app/outputs/apk/release/app-arm64-v8a-release.apk
+-rw-r--r-- 1 runner runner 23540037 Dec 25 14:17 android-app/build/app/outputs/apk/release/app-arm64-v8a-release.apk
+b97e00281f34414a5aa161b6694e7dac27064d277832b1f563bdaef825bb5bb8  android-app/build/app/outputs/apk/release/app-arm64-v8a-release.apk
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+package: name='com.qfremote.android' versionCode='32000' versionName='3.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+native-code: 'arm64-v8a'
+== android-app/build/app/outputs/apk/release/app-x86_64-release.apk
+-rw-r--r-- 1 runner runner 25106053 Dec 25 14:17 android-app/build/app/outputs/apk/release/app-x86_64-release.apk
+c032486e562581350fe6653c3e315c87899945f3d87276b0b427de104ea24061  android-app/build/app/outputs/apk/release/app-x86_64-release.apk
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+package: name='com.qfremote.android' versionCode='34000' versionName='3.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+native-code: 'x86_64'
+VERIFY_DONE
