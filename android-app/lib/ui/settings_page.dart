@@ -227,10 +227,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            child: ListView(
               padding: EdgeInsets.fromLTRB(16, QfScale.listTopGap,
                   16, 20 + MediaQuery.of(context).padding.bottom),
               children: [
@@ -352,7 +349,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ]),
               ],
-              ),
             ),
           ),
         ],
