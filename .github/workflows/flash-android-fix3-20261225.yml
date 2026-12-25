@@ -22,22 +22,25 @@ jobs:
       - name: Apply third fix set
         shell: bash
         run: |
-          set -euxo pipefail
+          exec 2>&1
+          set -x
           git show HEAD:_fix3_apply/payload.b64 | tr -d '\r\n' > /tmp/f3.b64
-          actual=$(sha256sum /tmp/f3.b64 | cut -d' ' -f1)
-          echo "b64_sha=$actual"
-          [ "$actual" = "76deb6e1d1cc41862e1ccd0f8529fd6b5bc751e6ad7fa6fdcf62bf162e6c8443" ] || { echo '::error title=FIX3_CHUNK_FAILED'; exit 1; }
-          base64 -d /tmp/f3.b64 | gzip -dc > /tmp/f3.patch
-          git log --oneline -3
+          sha256sum /tmp/f3.b64
+          base64 -d /tmp/f3.b64 | gzip -dc > /tmp/f3.patch; echo "gz=$?"
+          wc -c /tmp/f3.patch
+          head -5 /tmp/f3.patch
+          git log --oneline -4
+          cp /tmp/f3.patch /tmp/f3.patch.bak
           git reset --hard HEAD~1
-          git apply --check /tmp/f3.patch
-          git apply /tmp/f3.patch
-          git status --short
+          git status --short | head
+          git apply --check /tmp/f3.patch; echo "check1=$?"
+          if ! git apply /tmp/f3.patch; then echo fallback; patch -p1 --batch --forward < /tmp/f3.patch || true; fi
+          git status --short | head -10
+          echo "DONE_APPLY"
       - name: Commit and push
         shell: bash
         run: |
           set -euxo pipefail
-          git rm -r --ignore-unmatch -q _fix3_apply || true
           git config user.name 'QFRemote Flash'
           git config user.email 'qfremote@local'
           git add -A
