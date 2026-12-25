@@ -693,3 +693,26 @@ test('an active or resumable fast stream is not reaped by idle/max-duration time
         if (bridge.session) { try { await bridge._closeSession('test-teardown', bridge.session); } catch (e) {} }
     }
 });
+
+test('fast input and batch results carry end-to-end elapsedMs timing without changing receipt semantics', async () => {
+    const claim = claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', keyId: 'key1' });
+    const hostReceipt = (q) => ({ qfHostReceipt: true, opId: q.opId, status: 'executed', host: true, accepted: true });
+    const session = createFastSession({
+        claim, deviceId: NODE, sessionId: 's_timing',
+        hostReceipt, sendInput: async () => {}, releaseInput: () => {},
+    });
+    assert.equal(session.open().ok, true);
+    const one = await session.runOp({ opId: 't1', kind: 'move', x: 1, y: 1, space: 'screen', screenW: 100, screenH: 100 });
+    assert.equal(one.ok, true);
+    assert.equal(one.hostReceipt, true);
+    assert.equal(typeof one.elapsedMs, 'number');
+    assert.ok(one.elapsedMs >= 0);
+    const many = await session.batch([
+        { opId: 't2', kind: 'move', x: 1, y: 1, space: 'screen', screenW: 100, screenH: 100 },
+        { opId: 't3', kind: 'key-down', code: 65 },
+    ]);
+    assert.equal(many.ok, true);
+    assert.equal(typeof many.elapsedMs, 'number');
+    assert.ok(many.elapsedMs >= 0);
+    assert.equal(many.actions.length, 2);
+});

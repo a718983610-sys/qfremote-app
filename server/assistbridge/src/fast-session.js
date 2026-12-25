@@ -186,8 +186,16 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     }
     async function runOp(op,auto) {
         if (inputBusy) return closed('INPUT_BUSY');
+        const started=require("node:perf_hooks").performance.now();
         inputBusy=true;
-        try {return await performOp(op,auto);}
+        try {
+            const result=await performOp(op,auto);
+            // End-to-end bridge-side fast input latency (queue + send +
+            // host receipt wait): measured for acceptance without changing
+            // any success/receipt semantics. `elapsedMs` is diagnostic only.
+            result.elapsedMs=require("node:perf_hooks").performance.now()-started;
+            return result;
+        }
         finally {inputBusy=false;}
     }
     async function executeBatch(actions, { timeoutMs = 1000, signal, auto = false } = {}) {
@@ -219,8 +227,13 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         if (inputBusy) return closed('INPUT_BUSY');
         if (!Array.isArray(actions) || !actions.length || actions.length>100 || actions.some(a=>!a||typeof a!=="object")) return closed('BAD_BATCH');
         if (options?.timeoutMs!==undefined && (!Number.isFinite(options.timeoutMs)||options.timeoutMs<=0||options.timeoutMs>30000)) return closed("BAD_TIMEOUT");
+        const started=require("node:perf_hooks").performance.now();
         inputBusy=true;
-        try {return await executeBatch(actions,options);}
+        try {
+            const result=await executeBatch(actions,options);
+            result.elapsedMs=require("node:perf_hooks").performance.now()-started;
+            return result;
+        }
         finally {inputBusy=false;}
     }
     function userTakeover() {
