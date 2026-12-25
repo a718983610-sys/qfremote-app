@@ -1453,13 +1453,13 @@ function createLeaCore(opts) {
         const b64 = Buffer.from(JSON.stringify(curEnv), 'utf8').toString('base64');
         let out;
         if (b64.length <= ENVELOPE_INLINE_LIMIT) {
-          out = await channel.runCommand(curEnv.device_id, leaClientCmd(b64), timeoutMs);
+          out = await channel.runCommand(curEnv.device_id, leaClientCmd(b64), timeoutMs, dispatchAllowed);
         } else {
           const fn = curEnv.request_id.replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
-          await channel.runCommand(curEnv.device_id, leaInboxWriteCmd(fn, b64), timeoutMs);
+          await channel.runCommand(curEnv.device_id, leaInboxWriteCmd(fn, b64), timeoutMs, dispatchAllowed);
           if (!dispatchAllowed()) return stopped(attempts);
           out = await channel.runCommand(curEnv.device_id,
-            LEA_CLIENT_EXE + ' apply "' + leaInboxPath(fn) + '"', timeoutMs);
+            LEA_CLIENT_EXE + ' apply "' + leaInboxPath(fn) + '"', timeoutMs, dispatchAllowed);
         }
         // 回传：stdout 应含客户端 JSON 行；解析失败（无 JSON 行）即视为
         // 回传失败（DS 复核：状态未知，不自动重试，见下）。
@@ -1477,6 +1477,7 @@ function createLeaCore(opts) {
         // 破坏幂等。故解析失败不自动重试，由调用方持新幂等键显式重试。
       } catch (e) {
         lastErr = e;
+        if (e && e.message === 'dispatch-authority-closed') return stopped(attempts);
         if (e && /timeout/i.test(String(e.message || ''))) {
           // 下发超时：不再重试，交由 job 异步（结果 UNKNOWN）。
           return { ok: false, timeout: true, error: e, attempts };

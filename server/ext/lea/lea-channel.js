@@ -189,9 +189,16 @@ function createLeaChannel(opts) {
       svc.waiters.push(cb);
     });
   }
-  async function svcCall(obj, timeoutMs) {
+  async function svcCall(obj, timeoutMs, beforeSend) {
     await svcEnsure(SVC_WAIT_MS);
     if (!svc.ws || !svc.ready) throw new Error('svc-down');
+    // The core check happened before readiness wait. Check once more immediately
+    // before creating the pending entry / sending. No async gap follows.
+    if (typeof beforeSend === 'function') {
+      let allowed = false;
+      try { allowed = beforeSend() === true; } catch (e) {}
+      if (!allowed) throw new Error('dispatch-authority-closed');
+    }
     const rid = 'lea-' + (++svc.seq) + '-' + crypto.randomBytes(3).toString('hex');
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { svc.pending.delete(rid); reject(new Error('svc-timeout')); }, timeoutMs || 15000);
@@ -202,9 +209,9 @@ function createLeaChannel(opts) {
   }
 
   // 下发单条命令（与 lock-bridge.runCommand 同款形态）。
-  async function runCommand(nodeId, cmd, timeoutMs) {
+  async function runCommand(nodeId, cmd, timeoutMs, beforeSend) {
     const r = await svcCall({ action: 'runcommands', nodeids: [nodeId], type: 0, cmds: cmd, reply: true, runAsUser: 0 },
-      timeoutMs || DEFAULT_RUN_TIMEOUT_MS);
+      timeoutMs || DEFAULT_RUN_TIMEOUT_MS, beforeSend);
     return (r && typeof r.result === 'string') ? r.result : '';
   }
   // 节点清单：供设备在线判定（conn 位）与 status 接口使用。
