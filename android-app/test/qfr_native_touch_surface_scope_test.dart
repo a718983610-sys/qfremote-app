@@ -517,6 +517,10 @@ void main() {
     expect(moved.fold<int>(0, (a, x) => a + (x.$2['dy'] as int)), 20);
     await second.up();
     await tester.pump();
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('qfr-touchpad-sensitivity')))
+        .onChanged!(1);
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
@@ -686,6 +690,10 @@ void main() {
         .where((x) => x.$1 == QfrTouchAction.move);
     expect(moved.fold<int>(0, (a, x) => a + (x.$2['dx'] as int)), 32);
     await gesture.up();
+    await tester.pump();
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('qfr-touchpad-sensitivity')))
+        .onChanged!(1);
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
     await tester.pump();
