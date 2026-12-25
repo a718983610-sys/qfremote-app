@@ -6589,6 +6589,10 @@ Views.apikeys = async function (view) {
   };
   const keys = Array.isArray(r.json.keys) ? r.json.keys : [];
   box.innerHTML = `
+    <div class="card"><h3>权限开关</h3>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">所有用户默认全开，含系统层级；已授权直通不逐次审批，关掉立即停。说明书与此同步。</p>
+      ${[['master','全开'],['screen','画面'],['input','键鼠'],['clipboard','剪贴板'],['files','文件'],['audio','音频'],['system','系统层级']].map(([k,label])=>`<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-perm="${k}" checked></label>`).join('')}
+    </div>
     <div class="card"><h3>生成 API 密钥</h3>
       <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">点“生成”即手动授权 Muse 使用你的设备。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

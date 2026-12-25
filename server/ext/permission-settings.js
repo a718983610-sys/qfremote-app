@@ -26,4 +26,5 @@ function allows(settings, item, ctx = {}) {
   if (!s.items[item]) return { ok:false, reason:'item-off' };
   return { ok:true, approval:'none' };
 }
-module.exports = { ITEMS, defaults, normalize, allows };
+const MANUAL_TEXT='权限开关在API功能里：全开+画面/键鼠/剪贴板/文件/音频/系统层级分项，所有用户默认全开，已授权直通不逐次审批，关掉立即停。';
+module.exports = { ITEMS, defaults, normalize, allows, MANUAL_TEXT };
