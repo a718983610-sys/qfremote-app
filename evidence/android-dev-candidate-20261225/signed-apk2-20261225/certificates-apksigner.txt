@@ -1,0 +1,61 @@
+build-tools=/usr/local/lib/android/sdk/build-tools/37.0.0
+===== app-armeabi-v7a-release.apk
+2d4cc3ed4e00a8ad9fa40c6a1e419a331345bea4e1057de3771a26d4881d44b0  /tmp/ev/app-armeabi-v7a-release.apk
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2 Signer: certificate DN: CN=QFRemote Candidate Release, OU=Candidate, O=QFRemote, C=CN
+V2 Signer: certificate SHA-256 digest: 287cb83e15b03885658a661ad4047898d2a7bc86994d85d060652ea239d6393a
+V2 Signer: certificate SHA-1 digest: 10128be153ae80fd51ff881e6a3db34510b5348a
+V2 Signer: certificate MD5 digest: 8480309c1ecd598471d1272a622fe0a7
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 4096
+V2 Signer: public key SHA-256 digest: 082204df0c16351331702e7f63fdd39eab3bafbbff4e30a644104510898058e1
+V2 Signer: public key SHA-1 digest: 0a19d6161ad9ea4bad2d6fac3c6546f33e9cd2bb
+V2 Signer: public key MD5 digest: b07d6cc8f36cb785f9e33ead1c1f38bd
+===== app-arm64-v8a-release.apk
+b97e00281f34414a5aa161b6694e7dac27064d277832b1f563bdaef825bb5bb8  /tmp/ev/app-arm64-v8a-release.apk
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2 Signer: certificate DN: CN=QFRemote Candidate Release, OU=Candidate, O=QFRemote, C=CN
+V2 Signer: certificate SHA-256 digest: 287cb83e15b03885658a661ad4047898d2a7bc86994d85d060652ea239d6393a
+V2 Signer: certificate SHA-1 digest: 10128be153ae80fd51ff881e6a3db34510b5348a
+V2 Signer: certificate MD5 digest: 8480309c1ecd598471d1272a622fe0a7
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 4096
+V2 Signer: public key SHA-256 digest: 082204df0c16351331702e7f63fdd39eab3bafbbff4e30a644104510898058e1
+V2 Signer: public key SHA-1 digest: 0a19d6161ad9ea4bad2d6fac3c6546f33e9cd2bb
+V2 Signer: public key MD5 digest: b07d6cc8f36cb785f9e33ead1c1f38bd
+===== app-x86_64-release.apk
+c032486e562581350fe6653c3e315c87899945f3d87276b0b427de104ea24061  /tmp/ev/app-x86_64-release.apk
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2 Signer: certificate DN: CN=QFRemote Candidate Release, OU=Candidate, O=QFRemote, C=CN
+V2 Signer: certificate SHA-256 digest: 287cb83e15b03885658a661ad4047898d2a7bc86994d85d060652ea239d6393a
+V2 Signer: certificate SHA-1 digest: 10128be153ae80fd51ff881e6a3db34510b5348a
+V2 Signer: certificate MD5 digest: 8480309c1ecd598471d1272a622fe0a7
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 4096
+V2 Signer: public key SHA-256 digest: 082204df0c16351331702e7f63fdd39eab3bafbbff4e30a644104510898058e1
+V2 Signer: public key SHA-1 digest: 0a19d6161ad9ea4bad2d6fac3c6546f33e9cd2bb
+V2 Signer: public key MD5 digest: b07d6cc8f36cb785f9e33ead1c1f38bd
