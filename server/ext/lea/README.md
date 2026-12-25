@@ -1,5 +1,7 @@
 # LEA 服务端 API ＋ 安装器集成（Stage 1 MVP）
 
+> **2026-12-25 站长定版覆盖以下旧门禁口径**：不再用设备白名单/黑名单拒正常用户；新账号绑本人设备后首次生成 API 自动获得默认全范围（`muse.execute` + `muse.execute.dangerous`），不须站长/助手人工审批，生成/吊销不须重复输入密码。账号归属、设备归属、Key 绑定代次、撤权/到期仍由 `admit`/`authenticate` 保留；系统本人的 UAC、扫码、验证码、付款、证件确认不变。账号级权限开关在 API 功能设置（`/api/lea/v1/permissions`），六项和总开关默认全开，关闭立即拒新操作并取消排队 job。下文提及白名单、dangerous 另授、二次密码的旧说明以本节为准。
+
 依据：`~/workspace/qfremote/local-agent/DESIGN.md`（§3/§4/§6/§7/§8/§9/§10/§11）。
 工作区：`~/workspace/qfremote/work-recovery241`，分支 `lea-local-agent`。
 不碰 main / v220 / recovery-241，不翻 release.json，不部署，不动生产。

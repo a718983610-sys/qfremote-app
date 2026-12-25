@@ -230,6 +230,7 @@ try {
   const _leaChannelMod = require('./lea/lea-channel');
   const _leaRoutesMod = require('./lea/lea-routes');
   const _leaMfaMod = require('./lea/mfa-core');
+  const _permSettingsMod = require('./permission-settings');
   leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
   const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
@@ -242,6 +243,7 @@ try {
     // verifyMfa，改走 requireRecoveryMfa 全员强制门。
     verifyMfa: null,
     mfa: leaMfa,
+    permissionStore: _permSettingsMod.createStore(process.env.QFR_PERMISSION_FILE || path.join(DATA_DIR, 'permissions.json')),
     resolveConsoleAuth: (req) => validateConsoleCookie(req.headers.cookie || '', clientIpFromReq(req)),
     isSiteAdmin: (a) => isAdmin(a),
     // D2：显式注入设备可见性查询（GPT D1–D4 裁决 §三；必注）。路由层

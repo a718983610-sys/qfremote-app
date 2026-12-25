@@ -90,6 +90,10 @@ test('preview guide downloads have local feedback on guest and API preview pages
     });
     await p.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
+      if(req.method()==='GET'&&u.origin===origin&&u.pathname==='/api/lea/v1/keys')
+        return route.fulfill({json:{ok:true,keys:[]}});
+      if(req.method()==='GET'&&u.origin===origin&&u.pathname==='/api/lea/v1/permissions')
+        return route.fulfill({json:{ok:true,generation:0,settings:{master:true,items:{screen:true,input:true,clipboard:true,files:true,audio:true,system:true}}}});
       if(u.origin!==origin||req.method()!=='GET'||/^\/api\/(lea|qfr)\//.test(u.pathname)){
         unexpected.push([req.method(),u.pathname]);return route.abort();
       }
@@ -110,7 +114,11 @@ test('preview guide downloads have local feedback on guest and API preview pages
       assert.equal(await result.count(),1,'preview guide needs a local, accessible result');
       assert.equal(await result.getAttribute('role'),'status');
       if(screen==='guest')await p.locator('#li-user').fill('fixture-account');
-      else assert.equal(await p.getByRole('button',{name:'生成 API 密钥',exact:true}).isDisabled(),true);
+      else {
+        assert.equal(await p.getByRole('button',{name:'生成 API 密钥',exact:true}).isDisabled(),false);
+        assert.equal(await p.locator('#ak-pw').count(),0);
+        assert.equal(await p.locator('#ak-perms').isVisible(),true);
+      }
       const download=mode==='download'?p.waitForEvent('download'):null;
       await guide.press('Enter');
       if(download){
@@ -125,7 +133,8 @@ test('preview guide downloads have local feedback on guest and API preview pages
         assert.equal(await p.locator('#li-user').inputValue(),'fixture-account');
         assert.equal(await p.locator('#li-status').textContent(),'');
       }else{
-        assert.match(await p.locator('#qfr-api-preview-status').innerText(),/尚未开放/);
+        assert.equal(await p.locator('#ak-gen').isEnabled(),true);
+        assert.equal(await p.locator('input[data-perm="system"]').isChecked(),true);
       }
       assert.deepEqual(unexpected,[]);
       assert.deepEqual(errors,[]);

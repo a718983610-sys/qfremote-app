@@ -18,6 +18,8 @@ test('verified empty directory reaches real local official help without offering
       const request=route.request(), u=new URL(request.url());
       if(u.origin===appOrigin){
         if(u.pathname==='/license/api/me')return route.fulfill({json:{ok:true,username:'fixture',hasKey:true,webEnabled:true,decision:{allow:true,code:'OK'}}});
+        if(request.method()==='GET'&&u.pathname==='/api/lea/v1/keys')return route.fulfill({json:{ok:true,keys:[]}});
+        if(request.method()==='GET'&&u.pathname==='/api/lea/v1/permissions')return route.fulfill({json:{ok:true,generation:0,settings:{master:true,items:{screen:true,input:true,clipboard:true,files:true,audio:true,system:true}}}});
         if(u.pathname==='/license/api/qfcore/directory'){
           calls.push(request.method());
           return route.fulfill({status:available?200:503,headers:{'cache-control':'no-store'},
@@ -98,10 +100,10 @@ test('verified empty directory reaches real local official help without offering
       assert.equal(await directory.count(),1,'the directory landmark must not be renamed by a failure');
       assert.deepEqual(calls,['POST','POST']);
       await p.goto(appOrigin+'/#apikeys');
-      const onboarding=p.locator('#qfr-api-preview-title').locator('..');
-      await onboarding.waitFor();
-      assert.match(await onboarding.innerText(),/开放后的接入步骤/);
-      assert.match(await onboarding.innerText(),/自动登记尚未接通.*不是等待人工审批/s);
+      await p.getByRole('heading',{name:'API 密钥',exact:true}).waitFor();
+      assert.equal(await p.locator('#ak-perms').isVisible(),true);
+      assert.equal(await p.locator('#ak-gen').isEnabled(),true);
+      assert.equal(await p.locator('#ak-pw').count(),0);
     }finally{await ctx.close();}
   });
 });

@@ -145,6 +145,9 @@ t('device_id 与 Key 绑定不一致 → 403 QFR_SCOPE_DENIED', adm.ok === false
 core.grantMuse('carol', 'owner');
 core.recordBinding(DEV, 'carol', 'test-login-carol'); // 换绑到 carol：alice 的旧 Key 应随之失效（见 §7.4，下组断言）
 const genNoGrant = core.generateKey('carol', { device_scope: DEV });
+const genNoDanger = core.generateKey('carol', { device_scope: DEV, scopes: ['muse.execute'] });
+adm = core.admit({ key: core.findKeyById(genNoDanger.record.key_id), deviceId: DEV, command: 'script.run' });
+t('新政策显式限缩 Key 不含 dangerous scope → 仍按 Key 范围拒绝', adm.ok === false && adm.code === 'QFR_SCOPE_DENIED');
 core.revokeGrant('carol', 'owner');
 adm = core.admit({ key: core.findKeyById(genNoGrant.record.key_id), deviceId: DEV, command: 'ui.click' });
 t('账号授权已撤销 → 403 QFR_GRANT_REVOKED', adm.ok === false && adm.code === 'QFR_GRANT_REVOKED');
@@ -158,9 +161,6 @@ const genNoScope = core.generateKey('carol', { device_scope: DEV });
 rewriteKeyRecord(genNoScope.record.key_id, { device_scope: 'node//never-bound' });
 adm = core.admit({ key: core.findKeyById(genNoScope.record.key_id), deviceId: 'node//never-bound', command: 'ui.click' });
 t('设备未绑定 → 403 QFR_LEA_NOT_BOUND', adm.ok === false && adm.code === 'QFR_LEA_NOT_BOUND');
-// 危险命令 scope
-adm = core.admit({ key: core.findKeyById(genNoGrant.record.key_id), deviceId: DEV, command: 'script.run' });
-t('危险命令无 dangerous scope → 403 QFR_SCOPE_DENIED', adm.ok === false && adm.code === 'QFR_SCOPE_DENIED');
 // 未知命令
 adm = core.admit({ key: core.findKeyById(genNoGrant.record.key_id), deviceId: DEV, command: 'rm -rf' });
 t('未知命令 → 400 VALIDATION', adm.ok === false && adm.status === 400);
@@ -203,77 +203,42 @@ adm = core.admit({ key: core.findKeyById(g5.record.key_id), deviceId: DEV, comma
 t('撤销授权后 → 403 QFR_GRANT_REVOKED', adm.ok === false && adm.code === 'QFR_GRANT_REVOKED');
 core.grantMuse(USER, 'owner'); // 恢复供路由测试
 
-// ---------- 6b) H04 白名单 + H06 Key 生成门 ----------
-adm = core.admit({ key: core.findKeyById(g5.record.key_id), deviceId: 'node//not-whitelisted', command: 'ui.click' });
-t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false && adm.status === 403 && adm.code === 'QFR_DEVICE_NOT_WHITELISTED');
+// ---------- 6b) 新政策（2026-12-25）：设备白名单拆除、API 首次自助授权 ----------
+// 旧 whitelist.json 即使存在且为空，也不阻断已绑定账号的正常设备。
 {
-  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-'));
-  fs.writeFileSync(path.join(dir2, 'whitelist.json'), JSON.stringify({ devices: [DEV] }));
-  const coreWl = createLeaCore({ signingKeyFile: testKeyFile, dir: dir2, enableSweeps: false });
-  coreWl.grantMuse(USER, 'owner');
-  coreWl.recordBinding(DEV, USER, 'test');
-  const gWl = coreWl.generateKey(USER, { device_scope: DEV });
-  const admWl = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: DEV, command: 'ui.click' });
-  t('H04 whitelist.json 内设备准入通过', admWl.ok === true);
-  const admWl2 = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: 'node//other', command: 'ui.click' });
-  t('H04 whitelist.json 外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', admWl2.ok === false && admWl2.code === 'QFR_DEVICE_NOT_WHITELISTED');
-  const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl2-'));
-  const coreNoWl = createLeaCore({ signingKeyFile: testKeyFile, dir: dir3, enableSweeps: false });
-  coreNoWl.grantMuse(USER, 'owner');
-  coreNoWl.recordBinding(DEV, USER, 'test');
-  const gNoWl = coreNoWl.generateKey(USER, { device_scope: DEV });
-  const admNoWl = coreNoWl.admit({ key: coreNoWl.findKeyById(gNoWl.record.key_id), deviceId: DEV, command: 'ui.click' });
-  t('H04 无白名单配置时 admit 拒绝（fail-closed）', admNoWl.ok === false && admNoWl.code === 'QFR_DEVICE_NOT_WHITELISTED');
-  // 归一化：白名单全形条目＋调用方裸形 id（P2-02 真跑 execute 时的形态）
-  {
-    const BARE = 'test-device-1'; // DEV 的裸形
-    // 正向：白名单文件存全形条目，裸形 deviceId＋全形 scope 的 Key 准入通过
-    const dirN = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-norm-'));
-    fs.writeFileSync(path.join(dirN, 'whitelist.json'), JSON.stringify({ devices: [DEV] }));
-    const coreN = createLeaCore({ signingKeyFile: testKeyFile, dir: dirN, enableSweeps: false });
-    coreN.grantMuse(USER, 'owner');
-    coreN.recordBinding(BARE, USER, 'test-norm');
-    const gN = coreN.generateKey(USER, { device_scope: DEV });
-    const admN = coreN.admit({ key: coreN.findKeyById(gN.record.key_id), deviceId: BARE, command: 'ui.click' });
-    t('归一化 白名单全形条目＋裸形 deviceId＋全形 scope → 准入通过', admN.ok === true);
-    // 反向：白名单文件存裸形条目，全形 deviceId＋裸形 scope 的 Key 准入通过
-    const dirN2 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-norm2-'));
-    fs.writeFileSync(path.join(dirN2, 'whitelist.json'), JSON.stringify({ devices: [BARE] }));
-    const coreN2 = createLeaCore({ signingKeyFile: testKeyFile, dir: dirN2, enableSweeps: false });
-    coreN2.grantMuse(USER, 'owner');
-    coreN2.recordBinding(BARE, USER, 'test-norm2');
-    const gN2 = coreN2.generateKey(USER, { device_scope: BARE });
-    const admN2 = coreN2.admit({ key: coreN2.findKeyById(gN2.record.key_id), deviceId: DEV, command: 'ui.click' });
-    t('归一化 白名单裸形条目＋全形 deviceId＋裸形 scope → 准入通过', admN2.ok === true);
-    // isWhitelisted 直接比对：双向命中＋空／退化 id 永不命中
-    t('归一化 isWhitelisted 裸形命中全形条目', coreN.isWhitelisted(BARE) === true);
-    t('归一化 isWhitelisted 全形命中裸形条目', coreN2.isWhitelisted(DEV) === true);
-    t('归一化 空 deviceId 永不在白名单', coreN.isWhitelisted('') === false);
-    t('归一化 裸形为空的 node// 永不在白名单', coreN.isWhitelisted('node//') === false);
-    const dirN3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-norm3-'));
-    fs.writeFileSync(path.join(dirN3, 'whitelist.json'), JSON.stringify({ devices: ['node//', ''] }));
-    const coreN3 = createLeaCore({ signingKeyFile: testKeyFile, dir: dirN3, enableSweeps: false });
-    t('归一化 退化白名单条目（node//／空串）不放行真设备', coreN3.isWhitelisted(DEV) === false && coreN3.isWhitelisted(BARE) === false);
-    // getBinding 双向命中：全形查到裸形入账的绑定
-    t('归一化 getBinding 全形查到裸形入账的绑定', coreN.getBinding(DEV) !== null && coreN.getBinding(DEV).account_id === USER);
-    t('归一化 getBinding 裸形查到裸形入账的绑定', coreN.getBinding(BARE) !== null && coreN.getBinding(BARE).account_id === USER);
-    // 换绑吊销横扫双向：全形 scope 旧 Key 在裸形 rebind 时被吊销，反向亦然
-    const gR = coreN.generateKey(USER, { device_scope: DEV });
-    coreN.recordBinding(BARE, OTHER, 'rebind-norm');
-    t('归一化 裸形 rebind 吊销全形 scope 的旧 Key', coreN.keyStatus(coreN.findKeyById(gR.record.key_id)) === 'revoked_by_rebind');
-    const gR2 = coreN2.generateKey(USER, { device_scope: BARE });
-    coreN2.recordBinding(DEV, OTHER, 'rebind-norm2');
-    t('归一化 全形 rebind 吊销裸形 scope 的旧 Key', coreN2.keyStatus(coreN2.findKeyById(gR2.record.key_id)) === 'revoked_by_rebind');
-  }
+  const dirWl = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-off-'));
+  fs.writeFileSync(path.join(dirWl, 'whitelist.json'), JSON.stringify({ devices: [] }));
+  const coreOpen = createLeaCore({ signingKeyFile: testKeyFile, dir: dirWl, enableSweeps: false });
+  coreOpen.recordBinding(DEV, USER, 'test-open');
+  const gOpen = coreOpen.generateKey(USER, { device_scope: DEV });
+  const admOpen = coreOpen.admit({ key: coreOpen.findKeyById(gOpen.record.key_id), deviceId: DEV, command: 'ui.click' });
+  t('无审批/无白名单：自绑设备首次生成 Key 并准入通过', admOpen.ok === true && coreOpen.hasGrant(USER));
+  const admOther = coreOpen.admit({ key: coreOpen.findKeyById(gOpen.record.key_id), deviceId: 'node//other-device', command: 'ui.click' });
+  t('白名单拆除后，设备域/归属仍拒绝越权设备', admOther.ok === false && admOther.code === 'QFR_SCOPE_DENIED');
+  t('退化设备 id 仍不被当成有效设备', coreOpen.isWhitelisted('') === false && coreOpen.isWhitelisted('node//') === false);
+  t('无白名单默认全开（合法设备 id 通过）', coreOpen.isWhitelisted('node//any-valid-device') === true);
+  const BARE = 'test-device-1';
+  coreOpen.recordBinding(BARE, USER, 'test-norm');
+  const gN = coreOpen.generateKey(USER, { device_scope: DEV });
+  t('归一化：全形 scope 匹配裸形 deviceId', coreOpen.admit({ key: coreOpen.findKeyById(gN.record.key_id), deviceId: BARE, command: 'ui.click' }).ok === true);
+  t('归一化：getBinding 全形查到裸形入账', coreOpen.getBinding(DEV) && coreOpen.getBinding(DEV).account_id === USER);
 }
-// H06：无授权账号生成 Key 拒绝
-let threwNoGrant = null;
-try { core.generateKey('nobody-no-grant', { device_scope: DEV }); } catch (e) { threwNoGrant = e; }
-t('H06 无 muse.execute 授权生成 Key → 抛 QFR_MUSE_NOT_AUTHORIZED', !!threwNoGrant && threwNoGrant.code === 'QFR_MUSE_NOT_AUTHORIZED');
-// H06：自助选 dangerous scope 拒绝
+// 新用户首次生成 API 自动获得 muse.execute 与默认全开 scope。
+{
+  const dirNew = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-newbie-'));
+  const fresh = createLeaCore({ signingKeyFile: testKeyFile, dir: dirNew, enableSweeps: false });
+  const newDev = 'node//newbie-device-1';
+  fresh.recordBinding(newDev, 'newbie', 'self-login');
+  const gNew = fresh.generateKey('newbie', { device_scope: newDev });
+  t('H06 新政策：首次自绑生成 Key 自动授权 muse.execute', fresh.hasGrant('newbie') === true);
+  t('H06 新政策：默认 Key 含 dangerous scope，无需站长审批', gNew.record.scopes.includes('muse.execute.dangerous'));
+  t('H06 新政策：默认 Key 可直接执行 system 类命令', fresh.admit({ key: fresh.findKeyById(gNew.record.key_id), deviceId: newDev, command: 'script.run' }).ok === true);
+}
+// 显式自选 dangerous scope 不再要站长另授。
 let threwDg = null;
 try { core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] }); } catch (e) { threwDg = e; }
-t('H06 无 dangerous 授权自选 dangerous scope → 抛 QFR_SCOPE_DENIED', !!threwDg && threwDg.code === 'QFR_SCOPE_DENIED');
+t('H06 新政策：自选 dangerous scope 不被站长门拦截', threwDg === null);
+// 人工授/收 dangerous 的兼容路径仍在，但不再是生成前置门。
 // H06：站长授 dangerous 后可生成；撤销授权后 dangerous 一并失效
 core.grantMuse(USER, 'owner', { dangerous: true });
 t('H06 站长授 dangerous 后 hasDangerousGrant 为真', core.hasDangerousGrant(USER) === true);
@@ -1220,11 +1185,11 @@ const mockChannel = {
   // 设备状态
   r = await callRoute('GET', '/api/lea/v1/devices/' + encodeURIComponent(DEV) + '/status', bearerHeaders(g6.key));
   t('路由设备状态 200 且 bound/online', r.code === 200 && r.obj.bound === true && r.obj.online === true);
-  // Key 生成：密码二次确认
+  // Key 生成：账号会话已确认归属，不再要求重复密码
   r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV });
   t('路由生成 Key 200 且返回明文一次', r.code === 200 && /^qfr_lea_/.test(r.obj.key || ''));
-  r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'wrong' });
-  t('路由生成 Key 密码错误 → 401', r.code === 401);
+  r = await callRoute('POST', '/api/lea/v1/keys', {}, { device_id: DEV });
+  t('新政策：路由生成 Key 不再要求二次密码 → 200', r.code === 200 && /^qfr_lea_/.test(r.obj.key || ''));
   r = await callRoute('GET', '/api/lea/v1/keys', {}, {});
   t('路由 Key 列表 200 且无明文字段', r.code === 200 && Array.isArray(r.obj.keys)
     && r.obj.keys.every((k) => !('key' in k) && !('hash' in k)));
@@ -1511,10 +1476,10 @@ const mockChannel = {
   t('H07 recordBinding 接受 LEA epoch（向前）', rbEpoch.binding_epoch === 99);
   const rbEpoch2 = core.recordBinding('node//epoch-dev', USER, 'test-h07-epoch2', { bindingEpoch: 5 });
   t('H07 recordBinding epoch 永不倒退', rbEpoch2.binding_epoch === 99);
-  // H06 路由：自选 dangerous scope → 403（device_id 明示：DC-A-1 后无 device_id 时按绑定设备数自动取／拒绝）
-  r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
-  t('H06 路由生成 dangerous scope Key（无审批）→ 403', r.code === 403 && r.obj.code === 'QFR_SCOPE_DENIED');
-  // H06 路由：站长授 dangerous 后可生成
+  // 新政策：自选 dangerous scope 直接可用，不再请站长审批。
+  r = await callRoute('POST', '/api/lea/v1/keys', {}, { device_id: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+  t('新政策：路由生成 dangerous scope Key（无需审批）→ 200', r.code === 200 && r.obj.record.scopes.includes('muse.execute.dangerous'));
+  // 旧站长授 dangerous 兼容接口仍在，但不是新账号生成 Key 的前置门。
   r = await callAdminRoute('POST', '/api/lea/v1/grants', {}, { account_id: USER, action: 'grant', dangerous: true });
   t('H06 路由站长授 dangerous → 200 且带 dangerous', r.code === 200 && r.obj.dangerous === true);
   r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
@@ -1547,15 +1512,11 @@ const mockChannel = {
     for (let i = 0; i < 20; i++) ids.add(core.generateKey(USER, { device_scope: DEV }).record.key_id);
     t('T10 连续生成 20 个 Key 的 key_id 全部唯一', ids.size === 20);
   }
-  // T30：单 Key 吊销须密码二次确认（与吊销全部同口径）。
+  // 新政策：单 Key 吊销只验当前登录账号归属，不再要求重复密码。
   {
     const t30 = core.generateKey(USER, { device_scope: DEV });
     r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, {});
-    t('T30 路由吊销单个 Key 无密码 → 400', r.code === 400);
-    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, { password: 'wrong' });
-    t('T30 路由吊销单个 Key 密码错误 → 401', r.code === 401);
-    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, { password: 'correct-password' });
-    t('T30 路由吊销单个 Key 密码正确 → 200', r.code === 200 && r.obj.record.status === 'revoked');
+    t('T30 新政策：登录会话即可吊销单个 Key（无重复密码）→ 200', r.code === 200 && r.obj.record.status === 'revoked');
   }
   // T21：调用方显式读 LEA_DEGRADED／报告。Windows 提权脚本在沙箱跑不了
   // 真机，此处作静态接线守卫（接线被删即失败）；真机行为见阿里冒烟。
@@ -2588,8 +2549,8 @@ const mockChannel = {
     // scope（与 D2 B7 同款手法；本 core 台账在 dirR）。
     const gNW = coreR.generateKey(USER, { device_scope: DEV });
     rewriteKeyRecord(gNW.record.key_id, { device_scope: 'node//test-device-3' }, dirR);
-    t('RC-04 未进白名单设备签发 → QFR_DEVICE_NOT_WHITELISTED',
-      codeOf(() => coreR.issueReconnectTicket({ accountId: USER, deviceId: 'node//test-device-3', keyId: gNW.record.key_id, sessionId: S2 })) === 'QFR_DEVICE_NOT_WHITELISTED');
+    t('RC-04 未绑定设备签发 → 仍按设备归属拒绝 QFR_LEA_NOT_BOUND',
+      codeOf(() => coreR.issueReconnectTicket({ accountId: USER, deviceId: 'node//test-device-3', keyId: gNW.record.key_id, sessionId: S2 })) === 'QFR_LEA_NOT_BOUND');
     // 正常核验 tk1b（消费掉，后面不再用）
     t('RC-04 未篡改票据核验成功', coreR.verifyReconnectTicket(tk1b).ok === true);
     // 时钟偏差：拨回 120 秒 → INVALID；拨回后过期检查不受影响

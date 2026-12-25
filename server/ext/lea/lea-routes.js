@@ -86,6 +86,7 @@
  */
 const crypto = require('crypto');
 const { bareNodeId, nodeMatchesId } = require('./lea-channel');
+const permissionSettings = require('../permission-settings');
 
 const BODY_LIMIT = 1024 * 1024; // 执行请求体上限 1MB（信封 params 含文本时用）
 // S-089：批量步数上限 50→20（单批 50 步串行下发最坏占设备 400 秒，
@@ -105,6 +106,19 @@ function createLeaRoutes(core, channel, deps) {
   const readJsonBody = deps.readJsonBody;
   const log = typeof deps.log === 'function' ? deps.log : function () {};
   const ERR = core.ERR;
+  const permissionStore = deps.permissionStore || permissionSettings.createStore(null);
+
+  // 账号级功能开关（默认全开）只决定是否允许发起该类操作；账号归属、
+  // 设备归属、Key 绑定代次、撤权/到期始终先由 core.admit 校验。
+  function permGate(res, account, command) {
+    const result = permissionStore.check(account, command);
+    if (result.reason === 'unknown-command') return true; // 交给 core 做 400 参数校验
+    if (!result.ok) {
+      fail(res, 403, 'QFR_PERMISSION_OFF', '该权限开关已关闭（' + result.item + '），已立即停止。');
+      return false;
+    }
+    return true;
+  }
 
   function fail(res, status, code, msg) {
     return sendJson(res, status, { ok: false, code, msg: msg || code });
@@ -370,6 +384,8 @@ function createLeaRoutes(core, channel, deps) {
       auditCall(Object.assign({}, baseAudit, { result: 'rate-limited', error_code: 'QFR_RATE_LIMITED' }));
       return rateLimited(res, execRl.retryAfter, 'LEA 执行过于频繁，请稍后再试。');
     }
+    // Setting off stops even an idempotent cache replay / newly submitted work.
+    if (!permGate(res, key.account_id, command)) return;
     // timeout_ms 显式存在但非法（null、非数字、非整数、<1、>上限）即 400，
     // 不得 clamp 成合法值再签名（规范 §2.2）；缺失时取命令默认值。
     // 显式存在判定用 !== undefined：null 是显式非法值，不是缺失。
@@ -406,6 +422,7 @@ function createLeaRoutes(core, channel, deps) {
       auditCall(Object.assign({}, baseAudit, { result: 'denied', error_code: adm.code }));
       return fail(res, adm.status, adm.code, adm.msg);
     }
+    if (!permGate(res, key.account_id, command)) return;
     // ① 设备在线（通道 nodes 的 conn 位；通道不可达 → fail-closed 503）
     let online = null;
     try { online = channel ? await channel.nodeOnline(deviceId) : null; } catch (e) { online = null; }
@@ -574,6 +591,9 @@ function createLeaRoutes(core, channel, deps) {
     if (!batchRl.ok) {
       return rateLimited(res, batchRl.retryAfter, 'LEA 批量执行过于频繁，请稍后再试。');
     }
+    for (const st of steps) {
+      if (!permGate(res, key.account_id, String((st && st.command) || ''))) return;
+    }
     // H13（DS 复查）：steps 指纹——UNKNOWN 重试时若 steps 内容变了，步级
     // 缓存按位置复用会误用旧结果。指纹随批量级幂等记录；重试时指纹不一致
     // 即不复用步级缓存，全部步重跑。
@@ -660,6 +680,11 @@ function createLeaRoutes(core, channel, deps) {
         if (!spec) { results.push({ seq: i + 1, command, ok: false, code: ERR.VALIDATION }); failed = true; break; }
         const adm = core.admit({ key, deviceId, command, requestId, ip: clientIp(req) });
         if (!adm.ok) { results.push({ seq: i + 1, command, ok: false, code: adm.code }); failed = true; break; }
+        const permission = permissionStore.check(key.account_id, command);
+        if (permission.reason !== 'unknown-command' && !permission.ok) {
+          results.push({ seq: i + 1, command, ok: false, code: 'QFR_PERMISSION_OFF' });
+          failed = true; break;
+        }
         // H13：步级幂等——已成功的步不再重跑，复用缓存结果（仅当 steps
         // 指纹一致；UNKNOWN 重试改了 steps 时不复用，见 reuseSteps）。
         // FIX1：步级复用另须步指纹一致（步级键已含步指纹前 12 位，此处再以
@@ -864,44 +889,77 @@ function createLeaRoutes(core, channel, deps) {
     return body;
   }
 
+  // ---- 权限开关（API 功能设置；普通账号自己选择，默认全开） ----
+  async function handleGetPermissions(req, res) {
+    const a = await consoleAuth(req, res);
+    if (!a) return;
+    const r = permissionStore.get(a.user);
+    return sendJson(res, 200, { ok: true, settings: r.settings, generation: r.generation, explain: permissionSettings.MANUAL_TEXT });
+  }
+  async function handleSetPermissions(req, res) {
+    const a = await consoleAuth(req, res);
+    if (!a) return;
+    const body = await readJsonBody(req, BODY_LIMIT);
+    if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
+    const patch = {};
+    if (typeof body.master === 'boolean') patch.master = body.master;
+    if (body.items && typeof body.items === 'object' && !Array.isArray(body.items)) {
+      patch.items = {};
+      for (const key of permissionSettings.ITEMS) if (typeof body.items[key] === 'boolean') patch.items[key] = body.items[key];
+    }
+    if (!Object.hasOwn(patch, 'master') && !patch.items) return fail(res, 400, ERR.VALIDATION, '缺少权限开关值。');
+    let r;
+    try { r = permissionStore.set(a.user, patch); }
+    catch (e) { return fail(res, 503, 'QFR_PERMISSION_STORE_UNAVAILABLE', '权限设置暂时无法保存。'); }
+    let cancelled = 0;
+    if (r.turnedOff) {
+      try {
+        if (typeof core.cancelRunningJobs === 'function') cancelled = core.cancelRunningJobs(a.user, 'QFR_PERMISSION_OFF').cancelled || 0;
+        const keyIds = core.listKeys(a.user).map((k) => k.key_id).filter(Boolean);
+        if (typeof core.markInflightRevoked === 'function') core.markInflightRevoked(keyIds);
+      } catch (e) {}
+    }
+    try { core.audit('lea-permission-changed', { account_id: a.user, generation: r.generation, turned_off: r.turnedOff, cancelled_jobs: cancelled }); } catch (e) {}
+    return sendJson(res, 200, {
+      ok: true, settings: r.settings, generation: r.generation, turned_off: r.turnedOff,
+      cancelled_jobs: cancelled, msg: r.turnedOff ? '已关闭，新操作立即停止，排队任务已取消。' : '已保存，默认全开。',
+    });
+  }
+
   // ---- Key 管理 ----
   async function handleCreateKey(req, res) {
     const a = await consoleAuth(req, res);
     if (!a) return;
-    const body = await passwordConfirm(req, res, a.user);
-    if (!body) return;
+    // 账号会话已经验明归属；不再要求重复输入密码/验证码作人工放行。
+    const body = await readJsonBody(req, BODY_LIMIT);
+    if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
     const deviceScope = body.device_id ? String(body.device_id) : null;
     // D2-K1：路由层参数校验——显式 device_id 格式非法时直接 400（Core 层
     // 同规则再拦一次，防直接调 generateKey 的旁路；真正的归属准入在 Core）。
     if (deviceScope && typeof core.isValidDeviceIdFormat === 'function' && !core.isValidDeviceIdFormat(deviceScope)) {
       return fail(res, 400, ERR.VALIDATION, 'device_id 格式非法。');
     }
-    const scopes = Array.isArray(body.scopes) ? body.scopes.filter((s) => s === 'muse.execute' || s === DANGEROUS_SCOPE) : ['muse.execute'];
-    // H06：dangerous scope 须站长先授 dangerous 授权（/grants），自助选即
-    // 403；无 muse.execute 授权时生成 Key 亦拒绝（core.generateKey 同拦，
-    // 此处先给明确文案，core 抛错时再按码转 403）。
-    if (scopes.includes(DANGEROUS_SCOPE) && !core.hasDangerousGrant(a.user)) {
-      return fail(res, 403, ERR.SCOPE_DENIED, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
-    }
+    const requestedScopes = Array.isArray(body.scopes)
+      ? body.scopes.filter((s) => s === 'muse.execute' || s === DANGEROUS_SCOPE) : [];
+    const scopes = requestedScopes.length ? [...new Set(requestedScopes)] : ['muse.execute', DANGEROUS_SCOPE];
     let out;
     try {
       out = core.generateKey(a.user, {
         device_scope: deviceScope, scopes,
         expires_in_days: Number.isFinite(Number(body.expires_in_days)) ? Number(body.expires_in_days) : undefined,
         ip: clientIp(req), userAgent: String((req.headers && req.headers['user-agent']) || ''),
-        confirmMethod: typeof deps.verifyMfa === 'function' ? 'password+mfa' : 'password',
+        confirmMethod: 'session',
       });
     } catch (e) {
-      if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '该账号未授权 Muse 操作，请先请站长授予 muse.execute。');
+      if (e && e.code === 'QFR_GRANT_REVOKED') return fail(res, 403, e.code, '该账号的操作授权已被撤销，请先按本人确认流程恢复授权。');
+      if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '授权状态未确认，请稍后重试。');
       if (e && e.code === 'QFR_SCOPE_DENIED') {
-        // D2-K1：同码两种拒绝须区分——归属拒绝用统一文案（不透露设备属于
-        // 谁、不区分“不存在”与“非本人设备”）；dangerous scope 拒绝保留原
-        // 有文案。归属拒绝记审计（只记请求账号与请求设备，不记设备实际归属）。
+        // 归属拒绝：统一文案，不透露设备属于谁；dangerous 审批门已拆除。
         if (e.reason === 'device-ownership') {
           try { core.audit('lea-key-create-denied', { account_id: a.user, device_id: deviceScope ? core.bareNodeId(deviceScope) : null, reason: 'device-ownership' }); } catch (e) {}
           return fail(res, 403, e.code, '当前账户无权为该设备创建 API Key，请检查设备绑定状态。');
         }
-        return fail(res, 403, e.code, 'muse.execute.dangerous 须站长审批授权后才能生成，请联系站长。');
+        return fail(res, 403, e.code, '该 Key 的设备/授权范围校验未通过。');
       }
       // D2-K1：绑定确认中（仅当请求方即绑定账号本人时才返回此码）→ 409；
       // 归属权威服务不可用 → 503；设备 id 格式非法 → 400。
@@ -928,11 +986,9 @@ function createLeaRoutes(core, channel, deps) {
   async function handleRevokeKey(req, res, keyId) {
     const a = await consoleAuth(req, res);
     if (!a) return;
-    // T30：单 Key 吊销与一键吊销全部同口径，须密码二次确认（此前只凭
-    // 控制台登录态；与 handleRevokeAllKeys 一致，走 passwordConfirm，
-    // 含 MFA 注入时的 MFA 校验）。
-    const body = await passwordConfirm(req, res, a.user);
-    if (!body) return;
+    // 已登录的账号归属即可撤销自己的 Key；不再要求重复密码/确认。
+    const body = await readJsonBody(req, BODY_LIMIT);
+    if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
     const rec = core.findKeyById(keyId);
     if (!rec || rec.account_id !== a.user) return fail(res, 404, 'NOT_FOUND', 'Key 不存在。');
     const out = core.revokeKey(keyId, a.user, 'user-revoke');
@@ -943,8 +999,8 @@ function createLeaRoutes(core, channel, deps) {
   async function handleRevokeAllKeys(req, res) {
     const a = await consoleAuth(req, res);
     if (!a) return;
-    const body = await passwordConfirm(req, res, a.user);
-    if (!body) return;
+    const body = await readJsonBody(req, BODY_LIMIT);
+    if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
     const out = core.revokeAllKeys(a.user, a.user, 'revoke-all');
     const kick = await kickAfterRevoke(out.revoked_key_ids || [], null, a.user, 'revoke-all');
     return sendJson(res, 200, { ok: true, revoked_count: out.revoked_count, kick, msg: '该账号全部 Key 已吊销，Muse 再调用将返回 401 QFR_API_KEY_REVOKED。' });
@@ -1688,6 +1744,8 @@ function createLeaRoutes(core, channel, deps) {
       if (req.method === 'GET' && revocM) { await handleRevocations(req, res, decodeURIComponent(revocM[1])); return true; }
       if (req.method === 'POST' && rebindM) { await handleRebind(req, res, decodeURIComponent(rebindM[1])); return true; }
       if (req.method === 'POST' && deregM) { await handleDeregister(req, res, decodeURIComponent(deregM[1])); return true; }
+      if (req.method === 'GET' && p === '/api/lea/v1/permissions') { await handleGetPermissions(req, res); return true; }
+      if (req.method === 'POST' && p === '/api/lea/v1/permissions') { await handleSetPermissions(req, res); return true; }
       if (req.method === 'POST' && p === '/api/lea/v1/keys') { await handleCreateKey(req, res); return true; }
       if (req.method === 'GET' && p === '/api/lea/v1/keys') { await handleListKeys(req, res); return true; }
       if (req.method === 'POST' && revokeM) { await handleRevokeKey(req, res, decodeURIComponent(revokeM[1])); return true; }

@@ -8359,7 +8359,7 @@ Views.points = async function (view) {
 
 /* ================= API 密钥（LEA 三端入口，站长 13:34/13:45 定） ================= *
  * 侧边栏入口（MENU34）一点即进本页；页内两个操作（站长 13:45 定）：
- *   生成：手动生成 API 密钥（显式授权，须账号密码二次确认；明文只显示一次）；
+ *   生成：登录账号后为自己已绑定设备生成 API 密钥（默认全开，无需再次输密码；明文只显示一次）；
  *   撤销：吊销单个或全部密钥，吊销后该密钥后续调用一律 401、立即失效。
  * 服务端接口：POST /api/lea/v1/keys、GET /api/lea/v1/keys、
  *   POST /api/lea/v1/keys/{key_id}/revoke、POST /api/lea/v1/keys/revoke-all。
@@ -8368,16 +8368,16 @@ Views.points = async function (view) {
 
 /* API 说明书下载（站长令 2026-11-18）：API 页+登录页入口，已提交的密钥订单确认完成后弹问。
    说明书供用户自己看或丢给可操作 AI 照着操作。 */
-const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（预览）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 正式开放后的使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。查看权限不等于控制权限。3.0 正式 AI 桥接尚未开放，当前没有可用的正式密钥，不使用旧接口或替代凭据。\n";
+const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（默认开放）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。权限开关在 API 密钥设置页，所有用户默认全开（含系统层级）；无需人工白名单、站长审批或重复输入密码。账号/设备归属、撤权/到期以及系统本人确认仍然保留。3.0 AI 桥接是否已部署以父线验真为准。\n";
 function genericApiManual() {
-  return API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。正式 API 桥接尚未开放。\n';
+  return API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。API 密钥及权限开关请在 API 密钥页由账号本人管理。\n';
 }
 function downloadApiManual(deviceId = null) {
   if (deviceId !== null && !qfProductId(deviceId)) return false;
   const preview = deviceId === null;
   const body = preview
     ? genericApiManual()
-    : '# QFRemote 3.0 · 设备目录核对说明\n\n设备 ID：`' + deviceId + '`\n\n仅在正文显示设备编号，供你核对当前目录选中的设备。文件名不含设备编号；正文不含密钥，也不含设备名称或账号标识。不要公开转发含设备编号的文件。\n\n本文件不是正式 API 设备专属说明书，也不证明设备在线、权限有效或可以连接。3.0 正式桥接尚未开放。打开文件不会连接设备。\n';
+    : '# QFRemote 3.0 · 设备目录核对说明\n\n设备 ID：`' + deviceId + '`\n\n仅在正文显示设备编号，供你核对当前目录选中的设备。文件名不含设备编号；正文不含密钥，也不含设备名称或账号标识。不要公开转发含设备编号的文件。\n\n本文件不是正式 API 设备专属说明书，也不证明设备在线、权限有效或可以连接。打开文件不会连接设备。\n';
   const a = document.createElement('a');
   let href = null;
   try {
@@ -8457,29 +8457,6 @@ Views.apikeys = async function (view) {
   const owner = S.user, generation = S.sessGen;
   const prior = $('#akBody', view);
   const returnFocus = prior?.contains(document.activeElement);
-  if (QF_VIEW_ON) {
-    view.innerHTML = `<h1 class="pt">API 密钥</h1>
-      <p class="psub">了解如何让可信的外部 AI 智能助手使用已授权的设备。</p>
-      <section class="card" aria-labelledby="qfr-api-preview-title">
-        <h2 class="subh" id="qfr-api-preview-title">开放后的接入步骤</h2>
-        <ol style="padding-inline-start:1.25em">
-          <li><strong>先接入自己的电脑</strong><p class="text-sub">计划在要查看的电脑上登录同一账号，客户端登记后再从「我的设备」核对。当前自动登记尚未接通，不是等待人工审批。这里不会登记设备。</p></li>
-          <li><strong>生成 API 密钥</strong><p class="text-sub">开放后选择已登记的设备和允许的操作，自行生成；不用时在本页撤销。</p></li>
-          <li><strong>把说明书交给可信的 AI</strong><p class="text-sub">说明书不含密钥。它帮助 AI 识别授权设备、连接范围和失败提示；密钥另填在可信工具的凭据设置，不发到对话里。</p></li>
-        </ol>
-        <p class="text-sub">正式开放后，需一并提供对应设备的专属说明书。现在可在<a href="#devices">我的设备</a>选择“下载设备说明”核对设备编号；它不是正式 API 说明书，也不包含密钥。</p>
-        <p id="qfr-api-preview-status" role="status"><strong>3.0 API 桥接尚未开放</strong>。这里下载的是通用预览，不含账号或设备编号，不能代替设备专属说明书。本版不能生成密钥。</p>
-        <p><a class="link task-action--outline" href="https://qfremote.top/help/#api-manual-preview" target="_blank" rel="noopener noreferrer">区分预览说明与设备专属说明书</a></p>
-        <div class="mt-10" id="qfr-api-preview-actions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-          <button type="button" class="btn" style="min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere;opacity:.55;cursor:not-allowed" disabled aria-describedby="qfr-api-preview-status">生成 API 密钥</button>
-          <button type="button" class="btn ghost task-action--outline" style="min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere" data-api-manual>下载 API 说明书（预览）</button>
-        </div>
-        ${API_MANUAL_RESULT}
-      </section>`;
-    bindApiManualLinks(view);
-    if (returnFocus) view.querySelector('[data-api-manual]').focus({preventScroll:true});
-    return;
-  }
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
     <p class="m-6-0-10">${API_MANUAL_LINK}</p>${API_MANUAL_RESULT}<div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="正在读取 API 密钥" tabindex="-1"></div></div></div>`;
   const box = $('#akBody', view);
@@ -8508,10 +8485,14 @@ Views.apikeys = async function (view) {
     return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${apiKeyTimestamp(k.created_at)} · ${k.last_used_at === null ? '未使用过' : '最后使用：' + apiKeyTimestamp(k.last_used_at)}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}${k.self_bind ? ' · 自助链接' : ''}${k.device_name ? ' · ' + esc(k.device_name) : ''}${k.platform ? '（' + esc(k.platform) + '）' : ''}${k.expires_at != null ? ' · 到期 ' + apiKeyTimestamp(k.expires_at) : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>撤销</button></span>` : ''}</div>`).join('');
   };
   box.innerHTML = `
+    <div class="card" id="ak-perms"><h3>权限设置</h3>
+      <p class="text-sub fs-13 m-6-0-10">所有用户默认全开（画面、键鼠、剪贴板、文件、音频、系统层级）。自己选择，不再请站长或助手人工放行，也不用重复输入密码。关掉后新操作立即停止；账号/设备归属、撤权/到期及系统本人的 UAC、扫码、验证码、付款、证件确认仍然保留。</p>
+      <div id="ak-perm-list" role="group" aria-label="权限开关">正在读取权限设置…</div>
+      <div class="mt-8" id="ak-perm-out"></div>
+    </div>
     <div class="card"><h3>生成 API 密钥</h3>
-      <p class="text-sub fs-13 m-6-0-10">点“生成”表示由你主动授权。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
+      <p class="text-sub fs-13 m-6-0-10">点“生成”即用当前登录账号为自己已绑定的设备生成 API 密钥。无需人工白名单、站长审批或重复输入密码；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
       <div class="flex-row">
-        <input class="mini-input2" id="ak-pw" type="password" placeholder="账号密码（二次确认）" autocomplete="current-password">
         <button class="btn" id="ak-gen">生成 API 密钥</button>
       </div>
       <div class="mt-12" id="ak-new"></div>
@@ -8520,14 +8501,43 @@ Views.apikeys = async function (view) {
     <div class="card"><h3 id="ak-list-heading" tabindex="-1">我的密钥</h3><div id="ak-list" aria-labelledby="ak-list-heading">${renderList(keys)}</div></div>
     <div class="card"><h3>吊销全部密钥</h3>
       <button class="btn danger" id="ak-revoke-all">吊销全部密钥</button>
-      <button class="btn sm ghost" id="ak-revoke-all-selfbind">只吊销自助链接的密钥（无需密码）</button>
+      <button class="btn sm ghost" id="ak-revoke-all-selfbind">只吊销自助链接的密钥</button>
       <div class="mt-10" id="ak-all-out"></div>
     </div>`;
   if (restore) $('#ak-list-heading', box).focus({preventScroll:true});
-  const pwEl = $('#ak-pw', box);
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);
   const genBtn = $('#ak-gen', box);
+  const permBox = $('#ak-perm-list', box);
+  const permOut = $('#ak-perm-out', box);
+  const permLabels = [['master','全部权限总开关'],['screen','画面/截图'],['input','键鼠/应用操作'],['clipboard','剪贴板'],['files','文件读写'],['audio','音频'],['system','系统层级（脚本/恢复等）']];
+  const renderPermissions = (settings) => {
+    if (!permBox) return;
+    permBox.innerHTML = permLabels.map(([key,label]) => {
+      const on = key === 'master' ? !!settings.master : !!(settings.items && settings.items[key]);
+      return `<label class="flex-row" style="gap:8px;align-items:center;padding:6px 0"><input type="checkbox" data-perm="${key}"${on ? ' checked' : ''}> ${label}</label>`;
+    }).join('');
+    permBox.querySelectorAll('input[data-perm]').forEach((el) => {
+      el.onchange = async () => {
+        const key = el.getAttribute('data-perm');
+        const payload = key === 'master' ? { master: el.checked } : { items: { [key]: el.checked } };
+        const rr = await api('/api/lea/v1/permissions', { method: 'POST', json: payload });
+        if (!current()) return;
+        if (rr?.json?.ok) {
+          renderPermissions(rr.json.settings);
+          if (permOut) permOut.innerHTML = `<div class="note ok m-0">${esc(rr.json.msg || '已保存。')}</div>`;
+        } else {
+          el.checked = !el.checked;
+          if (permOut) permOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '权限设置保存失败。'))}</div>`;
+        }
+      };
+    });
+  };
+  if (permBox) api('/api/lea/v1/permissions').then((rr) => {
+    if (!current()) return;
+    if (rr?.json?.ok) renderPermissions(rr.json.settings);
+    else permBox.textContent = apiErrText(rr, '权限设置暂时无法读取。');
+  });
   const bindRevoke = (scope) => {
     scope.querySelectorAll('[data-revoke]').forEach(b => {
       b.onclick = () => {
@@ -8537,16 +8547,11 @@ Views.apikeys = async function (view) {
         const gen0 = S.sessGen; // 扫表 S13：确认框等待期间换账号，旧账号的密钥吊销不得发到新账号头上
         confirmModal('撤销密钥', '确定吊销该密钥吗？吊销后它立即失效，可操作 AI 再用它调用会被拒绝。', '撤销', () => onceFlight('api-revoke:' + keyId, async () => {
           if (gen0 !== S.sessGen || !current()) return;
-          // C1：自助链接的 Key 走无密码吊销接口（控制台会话即够）；
-          // 控制台生成的 Key 仍须密码二次确认（T30 不动）。
           let rr;
           if (isSelfBind) {
             rr = await api('/api/lea/v1/self-bind/revoke/' + encodeURIComponent(keyId), { method: 'POST' });
           } else {
-            const pw = pwEl ? pwEl.value : '';
-            if (!pw) { toast('撤销密钥须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
-            pwEl.value = '';
-            rr = await api('/api/lea/v1/keys/' + encodeURIComponent(keyId) + '/revoke', { method: 'POST', json: { password: pw } });
+            rr = await api('/api/lea/v1/keys/' + encodeURIComponent(keyId) + '/revoke', { method: 'POST', json: {} });
           }
           if (gen0 !== S.sessGen || !current()) return;
           if (mutationConfirmed(rr)) {
@@ -8587,12 +8592,10 @@ Views.apikeys = async function (view) {
   };
   bindRevoke(box);
   if (genBtn) genBtn.onclick = async () => {
-    const pw = pwEl ? pwEl.value : '';
-    if (!pw) { toast('请先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
     genBtn.disabled = true; genBtn.textContent = '生成中…';
-    pwEl.value = '';
     newEl.replaceChildren();
-    const rr = await api('/api/lea/v1/keys', { method: 'POST', json: { password: pw } });
+    if (outEl) outEl.innerHTML = '';
+    const rr = await api('/api/lea/v1/keys', { method: 'POST', json: {} });
     if (!current()) return;
     genBtn.disabled = false; genBtn.textContent = '生成 API 密钥';
     const record = rr?.json?.record;
@@ -8617,7 +8620,7 @@ Views.apikeys = async function (view) {
       // 只刷新列表，不重建整页——明文只显示一次，不能被刷新冲掉。
       refreshList();
     } else if (outEl) {
-      outEl.innerHTML = `<div class="note err m-0">${esc('未能确认生成结果，请先核对密钥列表，不要重复提交。')}</div>`;
+      outEl.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '未能确认生成结果，请先核对密钥列表，不要重复提交。'))}</div>`;
     }
   };
   const allBtn = $('#ak-revoke-all', box);
@@ -8625,10 +8628,7 @@ Views.apikeys = async function (view) {
     const gen0 = S.sessGen; // 扫表 S13：同上，吊销全部是不可恢复操作，更不得错账号执行
     confirmModal('吊销全部密钥', '确定吊销该账号全部 API 密钥吗？全部密钥立即失效，可操作 AI 立即失权，不可恢复。', '吊销全部', () => onceFlight('api-revoke-all', async () => {
       if (gen0 !== S.sessGen || !current()) return;
-      const pw = pwEl ? pwEl.value : '';
-      if (!pw) { toast('吊销全部须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
-      pwEl.value = '';
-      const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: { password: pw } });
+      const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: {} });
       if (gen0 !== S.sessGen || !current()) return;
       const allOut = $('#ak-all-out', box);
       if (mutationConfirmed(rr)) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），可操作 AI 立即失权。', 'ok'); Views.apikeys(view); }
