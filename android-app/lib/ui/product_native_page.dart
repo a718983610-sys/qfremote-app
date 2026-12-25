@@ -917,7 +917,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           // plus status/help rows). Build it fully so large-text users and
           // screen readers can reach every row without lazy-build gaps
           // hiding off-screen devices, hints and recovery actions.
-          scrollCacheExtent: 20000,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
           padding: const EdgeInsets.all(24),
           children: [
             if (_checking)
