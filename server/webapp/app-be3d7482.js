@@ -294,7 +294,10 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const padBtn=make('触控板：关','Touchpad: off');padBtn.setAttribute('aria-pressed','false');
   const padDrag=make('拖拽：关','Drag: off');padDrag.setAttribute('aria-pressed','false');padDrag.hidden=true;
   const padSens=document.createElement('label');padSens.hidden=true;padSens.textContent=words('灵敏度 ','Sensitivity ');
-  const padSensInput=document.createElement('input');padSensInput.type='range';padSensInput.min='0.4';padSensInput.max='3';padSensInput.step='0.1';padSensInput.value='1';padSensInput.setAttribute('aria-label',words('触控板灵敏度','Touchpad sensitivity'));padSens.append(padSensInput);
+  let savedPadPref=null;try{savedPadPref=JSON.parse(sessionStorage.getItem('qfr.touchpadPref')||'null');}catch{}
+  let touchpadMode=savedPadPref?.on===true;
+  let padSensitivity=Number.isFinite(Number(savedPadPref?.sensitivity))&&Number(savedPadPref.sensitivity)>=0.4&&Number(savedPadPref.sensitivity)<=3?Number(savedPadPref.sensitivity):1;
+  const padSensInput=document.createElement('input');padSensInput.type='range';padSensInput.min='0.4';padSensInput.max='3';padSensInput.step='0.1';padSensInput.value=String(padSensitivity);padSensInput.setAttribute('aria-label',words('触控板灵敏度','Touchpad sensitivity'));padSens.append(padSensInput);
   const padHint=document.createElement('span');padHint.hidden=true;padHint.textContent=words('触控板已开启：单指移动 · 轻点左键 · 长按/双指轻点右键 · 双指滑动滚轮','Touchpad on: one-finger move · tap left · long-press/two-finger tap right · two-finger scroll');
   const feedback=document.createElement('span');feedback.setAttribute('role','status');
   const abort=new AbortController(), opts={signal:abort.signal};
@@ -565,7 +568,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     if(pointerG&&e.pointerId===pointerG.pointerId){pointerG.rec.events.pointercancel++;pointerG=null;}
     start=null;if(scrollG)stopScroll(scrollG,'pointercancel');clear();
   },opts);
-  let touchpadMode=false,padSensitivity=1,padPointers=new Map(),pad=null,padSeq=0,padSending=false,padDragStarting=false,padDragReady=false,padDragRelease=false,padDragRequested=false,padDragArmed=false,padPendingX=0,padPendingY=0,padScroll=0,padScrollAxis='y',padTapTimer=null,padLastTap=null;
+  let padPointers=new Map(),pad=null,padSeq=0,padSending=false,padDragStarting=false,padDragReady=false,padDragRelease=false,padDragRequested=false,padDragArmed=false,padPendingX=0,padPendingY=0,padScroll=0,padScrollAxis='y',padTapTimer=null,padLastTap=null;
   const padTrace=canvas.__qfTouchpadTrace={version:1,gestures:[]};
   const padStage=(rec,k,v)=>{if(Number.isFinite(v)&&rec.stages[k]===undefined)rec.stages[k]=Math.round(v*1000)/1000;};
   const padNewRec=(x,y,t)=>{const rec={id:++padSeq,downAt:t,downX:x,downY:y,mode:'pending',axis:null,events:{pointerdown:1,pointermove:0,pointerup:0,pointercancel:0,twoFingerDown:0},moveRequests:0,moveAcks:0,moveFails:0,scrollRequests:0,scrollAcks:0,scrollFails:0,sentDx:0,sentDy:0,ackedDx:0,ackedDy:0,sentScroll:0,ackedScroll:0,lostDx:0,lostDy:0,firstMoveEmitAt:null,firstMoveReplyAt:null,firstFrameAfterMoveAt:null,firstScrollEmitAt:null,actions:[],stages:{},lastTiming:null};padTrace.gestures.push(rec);if(padTrace.gestures.length>32)padTrace.gestures.shift();return rec;};
@@ -577,6 +580,8 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     padDrag.setAttribute('aria-pressed',String(padDragArmed||padDragStarting||padDragReady));
     padDrag.textContent=padDragStarting||padDragReady?words('拖拽：按住中','Drag: held'):padDragArmed?words('拖拽：待命','Drag: armed'):words('拖拽：关','Drag: off');
   };
+  padUpdateUI();
+  const savePadPref=()=>{try{sessionStorage.setItem('qfr.touchpadPref',JSON.stringify({on:touchpadMode,sensitivity:padSensitivity}));}catch{}};
   const padFinish=(g,reason)=>{
     const rec=g.rec;if(rec.finishedAt!==undefined)return;
     rec.finishedAt=performance.now();rec.endReason=reason;rec.pendingDx=Math.trunc(padPendingX);rec.pendingDy=Math.trunc(padPendingY);rec.pendingScroll=Math.trunc(padScroll);
@@ -648,7 +653,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       if(pointerG){pointerG.cancelled=true;pointerG=null;}if(scrollG)stopScroll(scrollG,'mode-change');clear();start=null;
       touchpadMode=true;padDragArmed=false;feedback.textContent=words('触控板模式：开启','Touchpad mode: on');
     }else{padCancel();touchpadMode=false;feedback.textContent=words('触控板模式：关闭','Touchpad mode: off');}
-    padUpdateUI();
+    padUpdateUI();savePadPref();
   };
   const padAvailable=()=>['move','click','doubleClick','rightClick','leftDown','leftUp','scroll'].every(a=>{try{return touch.available(a);}catch{return false;}});
   canvas.addEventListener('pointerdown',e=>{
@@ -720,7 +725,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   },opts);
   padBtn.addEventListener('click',()=>setTouchpadMode(!touchpadMode),opts);
   padDrag.addEventListener('click',()=>{if(!touchpadMode)return;padDragArmed=!padDragArmed;padUpdateUI();},opts);
-  padSensInput.addEventListener('input',()=>{const v=Number(padSensInput.value);if(Number.isFinite(v)&&v>=0.4&&v<=3)padSensitivity=v;},opts);
+  padSensInput.addEventListener('input',()=>{const v=Number(padSensInput.value);if(Number.isFinite(v)&&v>=0.4&&v<=3){padSensitivity=v;savePadPref();}},opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
   return ()=>{
     clear();if(pointerG)pointerG=null;if(scrollG){stopScroll(scrollG,'disposed');scrollG=null;}if(touchpadMode)padCancel();

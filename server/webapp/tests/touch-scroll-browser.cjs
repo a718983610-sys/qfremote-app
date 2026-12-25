@@ -29,7 +29,8 @@ async function pageWithTouch({ dpr = 1, ackDelayMs = 0 } = {}) {
     viewport: { width: 390, height: 844 }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true,
   });
   const page = await context.newPage();
-  await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff"><canvas id="view" width="320" height="240" style="display:block;width:320px;height:240px;background:#111"></canvas></body></html>');
+  await page.route('http://qfr.touchpad.test/', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff"><canvas id="view" width="320" height="240" style="display:block;width:320px;height:240px;background:#111"></canvas></body></html>' }));
+  await page.goto('http://qfr.touchpad.test/');
   await page.addScriptTag({ content: touchSource });
   await page.addScriptTag({ content: 'function qfSpeedMark(){};\n' + attachSource });
   await page.evaluate((ackDelayMs) => {
@@ -64,6 +65,11 @@ async function pageWithTouch({ dpr = 1, ackDelayMs = 0 } = {}) {
     window.__touch = qfTouchClient(window.__binding, window.__port, () => true);
     window.__canvas = document.querySelector('#view');
     window.__dispose = qfAttachTouchControls(window.__canvas, document.body, window.__touch, () => true, (zh, _en) => zh);
+    window.__reattach = () => {
+      window.__dispose?.();
+      window.__touch = qfTouchClient(window.__binding, window.__port, () => true);
+      window.__dispose = qfAttachTouchControls(window.__canvas, document.body, window.__touch, () => true, (zh, _en) => zh);
+    };
     window.__frameTimer = setInterval(() => {
       if (typeof window.__canvas._qfTouchFrameHook === 'function') window.__canvas._qfTouchFrameHook();
     }, 16);
@@ -361,5 +367,87 @@ test('touchpad drag button sends leftDown before moves and leftUp on release', a
     assert.equal(c[c.length - 1].action, 'leftUp');
     assert.equal(c.filter(x => x.action === 'move').reduce((a, x) => a + x.payload.dx, 0), 20);
     assert.equal(await s.page.evaluate(() => [...document.querySelectorAll('button')].find(x => x.textContent.includes('拖拽')).textContent.includes('关')), true);
+  } finally { await cleanup(s); }
+});
+
+test('touchpad slow small, fast large and sub-slop jitter preserve exact displacement', async () => {
+  const s = await pageWithTouch();
+  try {
+    await enableTouchpad(s.page);
+    // slow small: 8 moves of 1px, total 8px; should emit at threshold and preserve all pixels
+    await touch(s.cdp, 'touchStart', { x: 150, y: 140 });
+    for (let i = 1; i <= 8; i++) { await sleep(30); await touch(s.cdp, 'touchMove', { x: 150, y: 140 + i }); }
+    await touch(s.cdp, 'touchEnd', null); await sleep(80);
+    let pt = await s.page.evaluate(() => JSON.parse(JSON.stringify(window.__canvas.__qfTouchpadTrace.gestures[0])));
+    let c = await calls(s.page);
+    assert.equal(pt.mode, 'move'); assert.equal(pt.events.pointermove, 8);
+    assert.equal(pt.sentDy, 8); assert.equal(pt.ackedDy, 8); assert.equal(pt.pendingDy, 0);
+    assert.ok(pt.stages.firstMoveRoundTripMs >= 0);
+    assert.ok(pt.stages.firstMoveToFirstFrameMs >= 0 && pt.stages.firstMoveToFirstFrameMs < 40);
+    // fast large: 16 moves of (10,-8) every 8ms -> (160,-128), exact; no blocking
+    const before = c.length;
+    await touch(s.cdp, 'touchStart', { x: 150, y: 180 });
+    for (let i = 1; i <= 16; i++) { await sleep(8); await touch(s.cdp, 'touchMove', { x: 150 + i * 10, y: 180 - i * 8 }); }
+    await touch(s.cdp, 'touchEnd', null); await sleep(80);
+    pt = await s.page.evaluate(() => JSON.parse(JSON.stringify(window.__canvas.__qfTouchpadTrace.gestures[1])));
+    c = await calls(s.page);
+    const fastMoves = c.slice(before).filter(x => x.action === 'move');
+    assert.equal(pt.mode, 'move'); assert.equal(pt.events.pointermove, 16);
+    assert.equal(fastMoves.reduce((a, x) => a + x.payload.dx, 0), 160);
+    assert.equal(fastMoves.reduce((a, x) => a + x.payload.dy, 0), -128);
+    assert.equal(pt.pendingDx, 0); assert.equal(pt.pendingDy, 0); assert.equal(pt.moveFails, 0);
+    assert.ok(pt.moveRequests > 0 && pt.moveAcks === pt.moveRequests);
+    assert.ok(pt.stages.firstMoveRoundTripMs >= 0);
+    assert.ok(pt.stages.firstMoveToFirstFrameMs >= 0 && pt.stages.firstMoveToFirstFrameMs < 40);
+    // sub-slop jitter (2,1)px is still a tap, no pointer move
+    const beforeTap = c.length;
+    await touch(s.cdp, 'touchStart', { x: 100, y: 100 });
+    await touch(s.cdp, 'touchMove', { x: 102, y: 101 });
+    await touch(s.cdp, 'touchEnd', null);
+    await sleep(420);
+    c = await calls(s.page);
+    const tapCalls = c.slice(beforeTap);
+    assert.equal(tapCalls.some(x => x.action === 'move'), false);
+    assert.equal(tapCalls.filter(x => x.action === 'click').length, 1);
+    // switching the same page back off restores direct scroll mode without move leakage
+    await s.page.evaluate(() => { [...document.querySelectorAll('button')].find(x => x.textContent.includes('触控板')).click(); });
+    await sleep(30);
+    const beforeDirect = c.length;
+    await touch(s.cdp, 'touchStart', { x: 150, y: 200 });
+    for (let i = 1; i <= 8; i++) { await sleep(10); await touch(s.cdp, 'touchMove', { x: 150, y: 200 - i * 4 }); }
+    await touch(s.cdp, 'touchEnd', null); await sleep(120);
+    const direct = (await calls(s.page)).slice(beforeDirect);
+    assert.ok(direct.some(x => x.action === 'scroll'));
+    assert.equal(direct.some(x => x.action === 'move'), false);
+    console.log('GESTURE_TOUCHPAD_QUAD ' + JSON.stringify({ slowSmall: (await s.page.evaluate(() => window.__canvas.__qfTouchpadTrace.gestures[0])), fastLarge: pt, tapCalls: tapCalls.map(x => x.action) }));
+  } finally { await cleanup(s); }
+});
+
+test('touchpad state and sensitivity survive dispose/reattach reconnect and drag is disarmed', async () => {
+  const s = await pageWithTouch();
+  try {
+    await enableTouchpad(s.page);
+    await s.page.evaluate(() => { const i = document.querySelector('input[type=range]'); i.value = '2'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await s.page.evaluate(() => { [...document.querySelectorAll('button')].find(x => x.textContent.includes('拖拽')).click(); });
+    await sleep(30);
+    await s.page.evaluate(() => window.__reattach());
+    await sleep(30);
+    const ui = await s.page.evaluate(() => {
+      const buttons = [...document.querySelectorAll('button')];
+      const toggle = buttons.find(x => x.textContent.includes('触控板'));
+      const drag = buttons.find(x => x.textContent.includes('拖拽'));
+      const hint = [...document.querySelectorAll('span')].find(x => x.textContent.includes('触控板已开启'));
+      return { text: toggle.textContent, pressed: toggle.getAttribute('aria-pressed'), hintHidden: hint.hidden, sens: document.querySelector('input[type=range]').value, drag: drag.textContent };
+    });
+    assert.equal(ui.pressed, 'true'); assert.equal(ui.text.includes('开'), true); assert.equal(ui.hintHidden, false);
+    assert.equal(ui.sens, '2'); assert.equal(ui.drag.includes('关'), true, 'drag must not remain armed after reconnect');
+    const before = (await calls(s.page)).length;
+    await touch(s.cdp, 'touchStart', { x: 150, y: 120 });
+    for (let i = 1; i <= 6; i++) { await sleep(10); await touch(s.cdp, 'touchMove', { x: 150 + i * 2, y: 120 }); }
+    await touch(s.cdp, 'touchEnd', null); await sleep(80);
+    const c = (await calls(s.page)).slice(before).filter(x => x.action === 'move');
+    assert.ok(c.length > 0);
+    assert.equal(c.reduce((a, x) => a + x.payload.dx, 0), 24, 'sensitivity 2 must still apply after reattach');
+    assert.equal((await calls(s.page)).slice(before).some(x => ['leftDown', 'leftUp'].includes(x.action)), false);
   } finally { await cleanup(s); }
 });

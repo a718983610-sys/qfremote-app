@@ -1368,6 +1368,8 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   _TouchGesture? _sendingGesture;
   int _gestureSeq = 0;
   Size _touchSize = Size.zero;
+  static bool _rememberedTouchpadMode = false;
+  static double _rememberedPadSensitivity = 1;
   bool _suppressPointerActions = false;
   bool _touchpadMode = false;
   double _padSensitivity = 1;
@@ -1400,6 +1402,11 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     _visibleActions = QfrTouchAction.values
         .where(widget.gate.available)
         .toSet();
+    _touchpadMode =
+        _rememberedTouchpadMode &&
+        _visibleActions.contains(QfrTouchAction.move);
+    _padSensitivity = _rememberedPadSensitivity;
+    if (_touchpadMode) _suppressPointerActions = true;
     if (_visibleActions.isNotEmpty) {
       _scopeWatch = Timer.periodic(const Duration(milliseconds: 250), (_) {
         _syncPermissions();
@@ -2145,6 +2152,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _touchpadMode = false;
       _suppressPointerActions = false;
     }
+    _rememberedTouchpadMode = _touchpadMode;
     setState(() {});
   }
 
@@ -2318,6 +2326,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                       onChanged: (v) {
                         setState(() {
                           _padSensitivity = v;
+                          _rememberedPadSensitivity = v;
                         });
                       },
                     ),

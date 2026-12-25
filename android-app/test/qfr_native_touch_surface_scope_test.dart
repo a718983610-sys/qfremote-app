@@ -517,6 +517,8 @@ void main() {
     expect(moved.fold<int>(0, (a, x) => a + (x.$2['dy'] as int)), 20);
     await second.up();
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -551,6 +553,8 @@ void main() {
       p.gestureActions.where((x) => x == QfrTouchAction.rightClick).length,
       1,
     );
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -600,6 +604,8 @@ void main() {
           .length,
       1,
     );
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -634,6 +640,56 @@ void main() {
           .fold<int>(0, (a, x) => a + (x.$2['dx'] as int)),
       20,
     );
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('touchpad mode and sensitivity survive widget reconnect', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    await mount(tester, p);
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
+    final slider = tester.widget<Slider>(
+      find.byKey(const ValueKey('qfr-touchpad-sensitivity')),
+    );
+    slider.onChanged!(2);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester, p);
+    expect(find.text('触控板：开'), findsOneWidget);
+    expect(
+      tester
+          .widget<Slider>(
+            find.byKey(const ValueKey('qfr-touchpad-sensitivity')),
+          )
+          .value,
+      2,
+    );
+    expect(find.text('拖拽：关'), findsOneWidget);
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('qfr-native-first-frame')),
+    );
+    final before = p.gestureCalls.length;
+    final gesture = await tester.startGesture(center);
+    for (var i = 0; i < 8; i++) {
+      await gesture.moveBy(const Offset(2, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    final moved = p.gestureCalls
+        .skip(before)
+        .where((x) => x.$1 == QfrTouchAction.move);
+    expect(moved.fold<int>(0, (a, x) => a + (x.$2['dx'] as int)), 32);
+    await gesture.up();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const SizedBox());
   });
 }
