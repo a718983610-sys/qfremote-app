@@ -5,7 +5,8 @@ const {createReceiptMatcher}=require('./touch5-receipt.cjs');
 const BIND=['account','device','session','revision'];
 const AUTH=[...BIND,'hostKey'];
 const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],
-  ['scroll','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
+  ['scroll','input'],['move','input'],['down','input'],['up','input'],
+  ['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
 const now=()=>Math.floor(performance.timeOrigin+performance.now());
 const no=Object.freeze({state:'unavailable'});
 const equal=(a,b,k)=>!!a&&!!b&&k.every(x=>a[x]===b[x]);
@@ -17,6 +18,13 @@ const code=/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|F(?:[1-9]|1[0-2])|Arrow(?:Left|R
 const mods=new Set(['Control','Shift','Alt','Meta']);
 function clean(a,p) {
   if(a==='copy')return exact(p,[])?{}:null;
+  if(a==='down'||a==='up')return exact(p,[])?{}:null;
+  if(a==='move'){
+    if(!exact(p,['dx','dy']))return null;
+    if(!Number.isInteger(p.dx)||!Number.isInteger(p.dy)||
+       Math.abs(p.dx)>2000||Math.abs(p.dy)>2000||(p.dx===0&&p.dy===0))return null;
+    return {dx:p.dx,dy:p.dy};
+  }
   if(a==='paste'||a==='key'){
     if(exact(p,['text'])&&text(p.text))return {text:p.text};
     if(a==='key'&&exact(p,['code','modifiers'])&&typeof p.code==='string'&&code.test(p.code)&&

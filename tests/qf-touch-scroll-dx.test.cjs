@@ -31,4 +31,19 @@ test('web viewer has a live pointermove scroll pump, horizontal dx and inertial 
     assert.ok(text.includes('await touch.perform(\'scroll\',payload)'));
     assert.ok(text.includes('Math.hypot(px,py)<3'));
     assert.equal(text.includes('if(touch.available(\'tap\'))canvas.style.touchAction=\'none\''), false);
+    assert.ok(text.includes("['move','input']"));
+    assert.ok(text.includes("['down','input']"));
+    assert.ok(text.includes("['up','input']"));
+});
+
+test('touchpad protocol accepts relative move and left-button down/up only with valid payloads', () => {
+    const { normalizeTouchPayload } = require('../server/product-session/touch5-session.cjs');
+    assert.deepEqual(normalizeTouchPayload('move', { dx: 12, dy: -7 }), { dx: 12, dy: -7 });
+    assert.deepEqual(normalizeTouchPayload('down', {}), {});
+    assert.deepEqual(normalizeTouchPayload('up', {}), {});
+    for (const bad of [
+        { dx: 0, dy: 0 }, { dx: 1.5, dy: 0 }, { dx: 2001, dy: 0 }, { dx: 1 }, { dx: 1, dy: 0, x: 1 }, null,
+    ]) assert.equal(normalizeTouchPayload('move', bad), null);
+    assert.equal(normalizeTouchPayload('down', { button: 'left' }), null);
+    assert.equal(normalizeTouchPayload('up', { button: 'left' }), null);
 });

@@ -222,7 +222,7 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
 // TOUCH5 CLIENT BEGIN
 function qfTouchClient(binding, port, alive) {
   const keys=['account','device','session','revision'];
-  const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
+  const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['move','input'],['down','input'],['up','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
   const bound=binding&&Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
   const spent=new Set();
   let busy=false;
