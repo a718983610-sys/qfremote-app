@@ -240,6 +240,7 @@ async function setup(cfgOverrides = {}, hookOverrides = {}) {
         ackTimeoutMs: 5000, ackPollMs: 50,
         openHardTimeoutMs: 90000,
         controlEnabled: false, textEnabled: false,
+        requireOpenAck: true,
     }, cfgOverrides);
     if (REAL_DEPS) seedTokensFile(cfg.tokensPath);
     const bridge = new Bridge(cfg, {

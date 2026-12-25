@@ -936,7 +936,7 @@ class Bridge {
         if (this._isDisabled()) { this.audit.append('session-open-refused', { reason: 'disabled' }); return this._err(res, 503, 'bridge-disabled'); }
         if (this._isCooling()) { this.audit.append('session-open-refused', { reason: 'cooling', coolingUntil: this.coolingUntil }); return this._err(res, 503, 'cooling', { coolingUntil: this.coolingUntil }); }
         if (this.session) {
-            const q = nodeId && (this.cfg.whitelist || []).includes(nodeId)
+            const q = nodeId && isValidNodeId(nodeId)
                 ? this._openQueue.notice({ tokenId: a.rec.id, nodeId, now: monoMs() }) : null;
             this.audit.append('session-open-refused', { reason: 'session-exists', existing: this.session.id, ...(q && q.queued ? { queuePosition: q.position } : {}) });
             return this._err(res, 409, 'session-exists', {
@@ -959,7 +959,10 @@ class Bridge {
                 recovery: 'wait for the in-flight cleanup to settle, then retry; the bridge refuses conflicting control until the old resource is proven released or fenced',
             });
         }
-        if (!nodeId || !(this.cfg.whitelist || []).includes(nodeId)) {
+        // 2026-12-25 default-open policy: the whitelist is an optional user
+        // setting, not a default gate. Device ownership is still enforced by
+        // decideOpenGrant (token bound to this node) and the token record.
+        if (this.cfg.enforceWhitelist === true && !(this.cfg.whitelist || []).includes(nodeId)) {
             this.audit.append('session-open-refused', { reason: 'node-not-whitelisted' });
             return this._err(res, 403, 'node-not-whitelisted');
         }
@@ -1008,7 +1011,7 @@ class Bridge {
         }
         // P3：恢复退避门（裁决 §7.3）。安全拒绝不计入（见 _recordHealthFailure）。
         const gate = this._recoveryGate(nodeId);
-        if (gate) {
+        if (gate && this.cfg.enforceRecoveryGate === true) {
             this.audit.append('open-rejected-backoff', { nodeId, retryAfterMs: gate.retryAfterMs, attemptsRemaining: gate.attemptsRemaining, needsReview: gate.needsReview, lastReason: gate.lastReason });
             return this._err(res, 503, 'recovery-backoff', { retryAfterMs: gate.retryAfterMs, attemptsRemaining: gate.attemptsRemaining, lastReason: gate.lastReason, ...(gate.needsReview ? { needsReview: true } : {}) });
         }
@@ -1053,11 +1056,24 @@ class Bridge {
             inputEpoch: 1,
             inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 } };
         const sess = this.session; // P3：后续逐次重验用本会话引用。
-        // --- fail-closed notify gate (E1/E3): the owner must be told and ACK
-        // before ANY connection to the device is made. ---
+        // --- 2026-12-25 default-open: tell the owner (notification is kept
+        // for audit/observability) but do not wait for a manual ACK. An
+        // operator can restore the old opt-in approval wait with
+        // requireOpenAck:true in settings. ---
         const ev = this.outbox.write('session-request', { sessionId, nodeId, openedBy: a.rec.id });
         this.audit.append('session-request-notified', { sessionId, nodeId, eventId: ev.eventId });
-        const acked = await this.outbox.waitAck(ev.eventId, { timeoutMs: this.cfg.ackTimeoutMs, pollMs: this.cfg.ackPollMs });
+        let acked;
+        if (this.cfg.requireOpenAck === true) {
+            acked = await this.outbox.waitAck(ev.eventId, { timeoutMs: this.cfg.ackTimeoutMs, pollMs: this.cfg.ackPollMs });
+        } else {
+            // Auto-ACK: a normal user opening their own bound device does not
+            // need another person to approve it. The event stays as a notice
+            // record and is marked acknowledged by the default-open policy.
+            let autoAck = null;
+            try { autoAck = this.outbox.ack(ev.eventId, 'auto-open-policy'); } catch (e) {}
+            this.audit.append('session-request-auto-acked', { sessionId, nodeId, eventId: ev.eventId, by: 'auto-open-policy', recorded: !!autoAck });
+            acked = true;
+        }
         // P3：逐次重验——ACK 等待后 sess 仍是当前会话且未被取消。
         if (this.session !== sess || sess.cancelled || sess.state !== 'opening') {
             return this._err(res, 409, 'session-replaced', { sessionId });

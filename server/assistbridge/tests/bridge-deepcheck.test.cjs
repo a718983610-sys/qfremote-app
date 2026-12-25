@@ -54,6 +54,7 @@ function makeBridge(dir, extra = {}) {
         disabledPath: path.join(dir, 'DISABLED'),
         replayDir: path.join(dir, 'replay'),
         configPath: path.join(dir, 'bridge-config.json'),
+        requireOpenAck: true, enforceWhitelist: true, enforceRecoveryGate: true,
         ...extra,
     });
 }
@@ -443,4 +444,3 @@ test('issued-token migration stays bound after reload and a failed write does no
     assert.equal(decideOpenGrant(after, { nodeId: NODE }).allow, false);
     assert.equal(decideOpenGrant(after, { nodeId: NODE }).code, 'token-unbound');
 });
-

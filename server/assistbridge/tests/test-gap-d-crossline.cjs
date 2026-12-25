@@ -136,6 +136,7 @@ function baseCfg(tmp, extra = {}) {
         replayDir: path.join(tmp, 'replays'), secretStorePath: secretPath,
         disabledPath: path.join(tmp, 'DISABLED'), coolingPath: path.join(tmp, 'COOLING'),
         whitelist: [NODE], controlEnabled: true, ackTimeoutMs: 5000, ackPollMs: 50,
+        requireOpenAck: true, enforceRecoveryGate: true,
         ...extra,
     };
 }

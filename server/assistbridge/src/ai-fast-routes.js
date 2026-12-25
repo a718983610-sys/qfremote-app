@@ -112,6 +112,7 @@ function authorityState(bridge, sess, claim) {
         if (r.ok) return { state: 'allow', code: 'pro' };
         if (r.code === 'ENTITLEMENT_UNAVAILABLE') return { state: 'unavailable', code: r.code };
         if (r.code === 'FAST_AUTHORITY_STALE') return { state: 'stale', code: r.code, issuedAt: r.issuedAt, ageMs: r.ageMs };
+        if (r.code === 'FAST_AUTHORITY_BINDING_DRIFT') return { state: 'drift', code: r.code, sameDevice: true };
         if (r.code === 'FAST_AUTHORITY_SIGNATURE_INVALID' || r.code === 'FAST_AUTHORITY_NOT_BOUND') return { state: 'revoked', code: r.code };
         // Malformed/truncated content is in the transient class, still bounded by the grace window.
         return { state: 'unavailable', code: r.code || 'FAST_AUTHORITY_UNAVAILABLE' };
@@ -129,15 +130,43 @@ function auditAuthorityOnce(bridge, sess, state, code) {
 function authorityAllows(bridge, sess, claim) {
     const s = authorityState(bridge, sess, claim);
     const now = nowMono();
+    const strict = !!(bridge && bridge.cfg && bridge.cfg.fastAuthorityStrict === true);
     if (s.state === 'allow') {
         sess.fastAuthorityGoodMono = now;
         sess.fastAuthorityLastState = 'allow';
         return true;
     }
+    if (s.state === 'drift') {
+        if (strict) {
+            sess.fastAuthorityGoodMono = null;
+            auditAuthorityOnce(bridge, sess, 'revoked', s.code);
+            return false;
+        }
+        // Same account + deviceId + nodeId, only keyId/tokenId changed. Under
+        // the 2026-12-25 default-open policy this is a key/token reissue, not
+        // a device ownership or revocation failure.
+        sess.fastAuthorityGoodMono = now;
+        auditAuthorityOnce(bridge, sess, 'binding-drift', s.code);
+        return true;
+    }
     if (s.state === 'revoked') {
+        if (!strict && s.code === 'FAST_AUTHORITY_SIGNATURE_INVALID') {
+            // A broken signature/config is an authority-side problem, not a
+            // user revocation; default-open stays advisory and logs it.
+            auditAuthorityOnce(bridge, sess, 'advisory-signature', s.code);
+            return true;
+        }
         sess.fastAuthorityGoodMono = null;
         auditAuthorityOnce(bridge, sess, 'revoked', s.code);
         return false;
+    }
+    if (!strict) {
+        // 2026-12-25 default-open: a missing/stale/unreadable authority file
+        // or a signature/config problem is advisory, not a user revocation.
+        // The ticket signature/expiry/revoked claim and token/device binding
+        // were already checked; normal users are not blocked by this sidecar.
+        auditAuthorityOnce(bridge, sess, 'advisory-' + s.state, s.code);
+        return true;
     }
     // A stale writer or a transient read failure is NOT a revocation while the
     // last freshly-verified authority is still within the short grace window.
@@ -236,7 +265,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         });
     }
     if (!authorityAllows(bridge, sess, checked.claim)) {
-        return bridge._json(res, authorityAvailable(bridge) ? 403 : 503, {ok:false, code:authorityAvailable(bridge) ? "FAST_LANE_REVOKED" : "ENTITLEMENT_UNAVAILABLE", fallback:"snapshot", fast:false, video:false});
+        const why = authorityState(bridge, sess, checked.claim);
+        return bridge._json(res, authorityAvailable(bridge) ? 403 : 503, {
+            ok: false, code: authorityAvailable(bridge) ? 'FAST_LANE_REVOKED' : 'ENTITLEMENT_UNAVAILABLE',
+            why: why.code, authorityState: why.state, authorityStrict: bridge.cfg.fastAuthorityStrict === true,
+            fallback: 'snapshot', fast: false, video: false,
+        });
     }
     if (!pinTicket(sess, checked.claim)) {
         return bridge._json(res, 403, { ok: false, code: 'WRONG_DEVICE', fallback: 'snapshot', fast: false, video: false });
@@ -252,7 +286,8 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const opened = session.open();
         if (!opened.ok) {
             sess.fastOpened = false;
-            return bridge._json(res, 403, opened);
+            const why = opened.code === 'FAST_LANE_REVOKED' ? authorityState(bridge, sess, sess.fastClaim) : null;
+            return bridge._json(res, 403, why ? { ...opened, why: why.code, authorityState: why.state } : opened);
         }
         sess.fastOpened = true;
         sess.fastLaneResumable = false;
@@ -261,6 +296,15 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             sess.fastAuthorityTimer.unref();
         }
         return bridge._json(res, 200, opened);
+    }
+    // Returning from background: a fresh GET /fast/stream may arrive before
+    // the OS reports the old (half-open, backpressured) stream socket closed.
+    // There is only one controller for this session, so replace the stale
+    // stream now and let the normal resumable path open a new one. Without
+    // this, the new request got STREAM_ALREADY_OPEN forever and the frozen
+    // old picture stayed on screen.
+    if (req.method === 'GET' && path.endsWith('/fast/stream') && sess.fastStreamEnd) {
+        try { sess.fastStreamEnd('CLIENT_CLOSE'); } catch (e) {}
     }
     const session = fastOf(bridge, sess, checked.claim);
     if (!sess.fastOpened || !sess.fastSession) {
@@ -288,18 +332,27 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     if (req.method === 'GET' && path.endsWith('/fast/stream')) {
         if (session.transportMode() !== 'frames') return bridge._json(res,409,{ok:false,code:'SNAPSHOT_NOT_VIDEO',fallback:'snapshot',video:false});
         if (sess.fastStreamEnd) return bridge._json(res,409,{ok:false,code:'STREAM_ALREADY_OPEN'});
-        let ended=false, blocked=false, timer, unsubscribe;
+        let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
         let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0;
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
+            if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
             if (sess.fastStreamEnd===end) sess.fastStreamEnd=null;
             sess.fastStreamBlocked = false;
-            if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED') {
+            if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED' || code==='BACKPRESSURE_RESET') {
                 sess.fastOpened=false;
                 sess.fastLaneResumable=true;
                 if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
                 session.disconnect();
+            }
+            if (code==='BACKPRESSURE_RESET' || (blocked && code==='CLIENT_CLOSE' && typeof res.destroy==='function')) {
+                // Drop the queued old frames with the socket instead of
+                // flushing a backlog to a returning client. The client's next
+                // GET /fast/stream (same valid ticket) resumes from a fresh
+                // keyframe through the resumable lane above.
+                try { res.destroy(); } catch (e) {}
+                return;
             }
             try { if (!blocked) res.write(JSON.stringify({type:'end',code,complete:false})+'\n'); res.end(); } catch {}
         };
@@ -331,13 +384,22 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             // Each message carries an ordered, self-contained repaint recipe.
             // No polling or cached screenshot is emitted as video.
             const {jpeg,...rest}=frame;
-            try { blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n'); sess.fastStreamBlocked=blocked; sentSeq=frame.seq;sess.lastStreamState=null; } catch {end('WRITE_FAILED');}
+            try {
+                blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n');
+                sess.fastStreamBlocked=blocked; sentSeq=frame.seq; sess.lastStreamState=null;
+                if (blocked && !bpTimer) {
+                    const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
+                        ? bridge.cfg.fastBackpressureResetMs : 1500;
+                    bpTimer = setTimeout(() => { bpTimer=null; if (blocked) end('BACKPRESSURE_RESET'); }, bpMs);
+                    if (bpTimer.unref) bpTimer.unref();
+                }
+            } catch {end('WRITE_FAILED');}
         };
         res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no'});
         if (typeof res.flushHeaders==='function') res.flushHeaders();
         const subscription=session.subscribe(emit);
         unsubscribe=subscription.unsubscribe;
-        res.on('drain',()=>{blocked=false;sess.fastStreamBlocked=false;const latest=plane.latest();if(latest.ok)emit(latest.frame);});
+        res.on('drain',()=>{blocked=false;sess.fastStreamBlocked=false;if(bpTimer){clearTimeout(bpTimer);bpTimer=null;}const latest=plane.latest();if(latest.ok)emit(latest.frame);});
         res.on('close',()=>end('CLIENT_CLOSE'));
         req.on('aborted',()=>end('CLIENT_CLOSE'));
         req.on('close',()=>{ if (!req.complete) end('CLIENT_CLOSE'); });

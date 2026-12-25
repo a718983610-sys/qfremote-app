@@ -112,6 +112,7 @@ async function makeBridge() {
         replayDir: path.join(tmp, 'replays'), secretStorePath: secretPath,
         disabledPath: path.join(tmp, 'DISABLED'), coolingPath: path.join(tmp, 'COOLING'),
         whitelist: [NODE], controlEnabled: true, ackTimeoutMs: 5000, ackPollMs: 50,
+        requireOpenAck: true, enforceRecoveryGate: true,
         openHardTimeoutMs: 1200, // unified absolute deadline for _routeOpen (matches T27b)
     };
     // Mutable factory holder: sections switch the fake kvm between scenarios

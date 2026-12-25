@@ -44,10 +44,21 @@ const DEFAULTS = {
     coolingMs: 5 * 60 * 1000,       // after local-kill / owner-remote-kill
     ackTimeoutMs: 75000,            // notify-ACK wait at open (fail-closed)
     ackPollMs: 2000,
-    controlEnabled: false,          // P5 gate — DO NOT flip without 0d passing
+    // 2026-12-25 站长定版：default-open. These are user settings, not an
+    // operator approval gate; the old restrictive behaviour is still
+    // available only when an explicit setting (or explicit false) asks for it.
+    controlEnabled: true,           // mouse/key/batch/text default usable
     unicodeLE: false,               // KEYUNICODE byte order — DO NOT flip without fixture evidence
     snapshotRatePerSec: 2,          // per-session snapshot rate limit
-    textEnabled: false,             // /text stays disabled (DESIGN §5); P4: 候选值 false，与 _routeText() 恒 403 的行为一致。live 配置写 true 是误导性配置，纠正走部署流程，本轮不动 live。
+    textEnabled: true,              // default-open setting; explicit false keeps the old closed state
+    // Default-open policy settings (2026-12-25): no manual approval wait, no
+    // whitelist gate and no default recovery interception. All remain opt-in
+    // switches an operator can set back to the old strict values.
+    requireOpenAck: false,
+    enforceWhitelist: false,
+    enforceRecoveryGate: false,
+    fastAuthorityStrict: false,
+    fastBackpressureResetMs: 1500,
     replayRetentionDays: 7,
     replayMaxBytesPerSession: 500 * 1024 * 1024,
     // --- P3 新增（staging 初始值；裁决明言非生产最优，须真实回归确认） ---

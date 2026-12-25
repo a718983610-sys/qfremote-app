@@ -137,6 +137,7 @@ async function makeBridge({ keepTick = false } = {}) {
         replayDir: path.join(tmp, 'replays'), secretStorePath: secretPath,
         disabledPath: path.join(tmp, 'DISABLED'), coolingPath: path.join(tmp, 'COOLING'),
         whitelist: [NODE, NODE2], controlEnabled: true, ackTimeoutMs: 5000, ackPollMs: 50,
+        requireOpenAck: true, enforceRecoveryGate: true,
         openHardTimeoutMs: 1200, // unified absolute deadline for _routeOpen (matches T27b)
     };
     DefaultInputChannel = InputChannel; // all temp copies carry identical kvm.js

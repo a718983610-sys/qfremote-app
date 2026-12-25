@@ -98,8 +98,15 @@ function inspectFastAuthority(encoded,secret,wanted,now=Date.now()) {
         const parsed=JSON.parse(Buffer.from(body,'base64url').toString('utf8'));
         if (!parsed || parsed.version!==1 || !Number.isFinite(parsed.issuedAt) || !Array.isArray(parsed.rows) || now<parsed.issuedAt) return { ok:false, code:'FAST_AUTHORITY_INVALID' };
         const ageMs=now-parsed.issuedAt;
-        const matched=parsed.rows.some(row=>binding(row) && BIND_FIELDS.every(k=>row[k]===wanted[k]));
-        if (!matched) return { ok:false, code:'FAST_AUTHORITY_NOT_BOUND', issuedAt:parsed.issuedAt, ageMs, matched:false };
+        const rows=parsed.rows.filter(row=>binding(row));
+        const matched=rows.some(row=>BIND_FIELDS.every(k=>row[k]===wanted[k]));
+        if (!matched) {
+            // Account+device+node still match but keyId/tokenId drifted (API
+            // key/token reissue). That is a binding refresh, not a device
+            // revocation: callers may allow it in default-open mode.
+            const sameDevice=rows.some(row=>row.account===wanted.account && row.deviceId===wanted.deviceId && row.nodeId===wanted.nodeId);
+            return { ok:false, code:sameDevice?'FAST_AUTHORITY_BINDING_DRIFT':'FAST_AUTHORITY_NOT_BOUND', issuedAt:parsed.issuedAt, ageMs, matched:false, sameDevice };
+        }
         if (ageMs>=1000) return { ok:false, code:'FAST_AUTHORITY_STALE', issuedAt:parsed.issuedAt, ageMs, matched:true };
         return { ok:true, code:'pro', issuedAt:parsed.issuedAt, ageMs, matched:true };
     } catch {return { ok:false, code:'FAST_AUTHORITY_INVALID' };}

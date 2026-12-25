@@ -661,6 +661,7 @@ test('real signed authority file binds API key and exact bridge token, then revo
     bridge.fastAuthority=undefined;
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-auth-fixture-'));
     bridge.cfg.fastAuthorityFile=path.join(dir,'authority');
+    bridge.cfg.fastAuthorityStrict=true; // legacy strict exact-binding contract test
     const tokenId=bridge.session.tokenId;
     assert.equal(bridge.tokens.bindNode(tokenId,NODE).ok,true);
     const now=Date.now();

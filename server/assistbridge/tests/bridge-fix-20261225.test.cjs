@@ -17,6 +17,7 @@ const { createSessionQueue } = require('../src/session-queue');
 const { classifyOpenFailure, openingTimings } = require('../src/open-failure');
 const { encodeFastAuthority, claimFromProState, mintTicket } = require('../src/fast-lane-gate');
 const { authorityAllows, authorityState } = require('../src/ai-fast-routes');
+const { DEFAULTS } = require('../src/config');
 
 const NODE = 'node//TESTNODE12345678';
 const OTHER = 'node//OTHERNODE12345678';
@@ -159,7 +160,7 @@ test('opening failures are classified, bounded and leave no opening placeholder 
 
     {
         const dir = tmpDir();
-        const bridge = makeBridge(dir, { ackTimeoutMs: 20 });
+        const bridge = makeBridge(dir, { ackTimeoutMs: 20, requireOpenAck: true });
         const a = issue(bridge);
         bridge.outbox.waitAck = async () => false; // same outcome as ackTimeoutMs expiring
         bridge.kvmFactory = () => { throw new Error('must not connect before ACK'); };
@@ -244,7 +245,7 @@ test('orphan cleanup is allowed only by its own token/owner or after a server-si
 test('a stale or unreadable signed authority snapshot gets a short grace, but a fresh omission or bad signature is a real revocation', async () => {
     const dir = tmpDir();
     const file = path.join(dir, 'authority');
-    const bridge = { cfg: { fastAuthorityFile: file, entitlementSecret: SECRET, fastAuthorityGraceMs: 60 }, tokens: { findById: () => ({ boundNodeId: NODE, expiresAt: Date.now() + 60000 }) }, audit: { append() {} } };
+    const bridge = { cfg: { fastAuthorityFile: file, entitlementSecret: SECRET, fastAuthorityGraceMs: 60, fastAuthorityStrict: true }, tokens: { findById: () => ({ boundNodeId: NODE, expiresAt: Date.now() + 60000 }) }, audit: { append() {} } };
     const sess = { id: 's', generation: 1, tokenId: 'tok', nodeId: NODE };
     const claim = { account: 'acct', deviceId: 'devhash', keyId: 'key1' };
     const binding = { ...claim, nodeId: NODE, tokenId: 'tok' };
@@ -385,4 +386,169 @@ test('fast stream resumes after an app-switch socket loss and requests a fresh k
     kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
     assert.ok(second.records.some((x) => x.type === 'frame'), 'a fresh keyframe repaints the returning client');
     second.emit('close');
+});
+
+test('2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable', async () => {
+    assert.equal(DEFAULTS.controlEnabled, true);
+    assert.equal(DEFAULTS.textEnabled, true);
+    assert.equal(DEFAULTS.requireOpenAck, false);
+    assert.equal(DEFAULTS.enforceWhitelist, false);
+    assert.equal(DEFAULTS.enforceRecoveryGate, false);
+    assert.equal(DEFAULTS.fastAuthorityStrict, false);
+    const dir = tmpDir();
+    fs.writeFileSync(path.join(dir, 'secret.json'), JSON.stringify({ user: 'fixture', pass: 'fixture-pass' }));
+    // The helper whitelist is [NODE, OTHER]; pass only [NODE] so OTHER is
+    // outside it. Default-open must still allow the user's own bound device.
+    const bridge = makeBridge(dir, { whitelist: [NODE] });
+    const a = issue(bridge, 'assistant', OTHER);
+    let waitAckCalls = 0;
+    bridge.outbox.waitAck = async () => { waitAckCalls++; return false; };
+    bridge.kvmFactory = () => {
+        let bound = null;
+        return {
+            screenW: 100, screenH: 100, input: { beforeFlush: null },
+            setSessionGeneration(n) { bound = n; this.sessionGeneration = n; },
+            connect: async () => {},
+            settleInitialFrame: async () => {},
+            snapshot: () => ({ jpeg: null, hash: null, width: 100, height: 100, frameComplete: true, frameFresh: true, stale: false, sessionGeneration: bound, desktopHealth: 'HEALTHY', consecutiveRefreshFailures: 0 }),
+            screenState: () => 'desktop',
+            healthSnapshot: () => ({ rttMisses: 0, ctrlConnected: true, relayConnected: true, rttDeathEnabled: false, inputPausedByHealth: false, rttQualification: 'VERIFIED' }),
+            close: async () => {}, isTransportDestroyed: () => true,
+        };
+    };
+    const res = mockRes();
+    const t0 = Date.now();
+    await bridge._handle(mockReq('POST', '/session/open', { authorization: 'Bearer ' + a.token }, { nodeId: OTHER }), res);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(bridge.session.state, 'live');
+    assert.ok(Date.now() - t0 < 1000, 'default open must not wait for manual ACK');
+    assert.equal(waitAckCalls, 0, 'waitAck must not be awaited in default-open');
+    assert.equal(bridge.outbox.pending().some((ev) => ev.type === 'session-request'), false, 'request notice was auto-ACKed');
+    const auditText = fs.readdirSync(path.join(dir, 'audit')).map((f) => fs.readFileSync(path.join(dir, 'audit', f), 'utf8')).join('\n');
+    assert.match(auditText, /session-request-auto-acked/);
+    await bridge._closeSession('test-teardown', bridge.session);
+});
+
+test('2026-12-25 default-open authority is advisory for stale/unreadable/reissued keys, but a fresh omission is still revocation', () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'authority');
+    const bridge = { cfg: { fastAuthorityFile: file, entitlementSecret: SECRET }, tokens: { findById: () => ({ boundNodeId: NODE, expiresAt: Date.now() + 60000 }) }, audit: { append() {} } };
+    const sess = { id: 's', generation: 1, tokenId: 'tok', nodeId: NODE };
+    const claim = { account: 'acct', deviceId: 'devhash', keyId: 'key1' };
+    const binding = { ...claim, nodeId: NODE, tokenId: 'tok' };
+
+    fs.writeFileSync(file, encodeFastAuthority([{ ...binding, keyId: 'reissued-key' }], SECRET, Date.now()));
+    assert.equal(authorityState(bridge, sess, claim).state, 'drift');
+    assert.equal(authorityAllows(bridge, sess, claim), true, 'account+device+node ownership still matches after a key/token reissue');
+    fs.writeFileSync(file, encodeFastAuthority([binding], SECRET, Date.now() - 5000));
+    assert.equal(authorityState(bridge, sess, claim).state, 'stale');
+    assert.equal(authorityAllows(bridge, sess, claim), true, 'stale authority is advisory by default');
+    fs.unlinkSync(file);
+    assert.equal(authorityState(bridge, sess, claim).state, 'unavailable');
+    assert.equal(authorityAllows(bridge, sess, claim), true, 'missing authority file does not block a valid ticket');
+    fs.writeFileSync(file, encodeFastAuthority([], SECRET, Date.now()));
+    assert.equal(authorityState(bridge, sess, claim).state, 'revoked');
+    assert.equal(authorityAllows(bridge, sess, claim), false, 'fresh signed omission still revokes');
+
+    const strict = { ...bridge, cfg: { ...bridge.cfg, fastAuthorityStrict: true } };
+    fs.writeFileSync(file, encodeFastAuthority([{ ...binding, keyId: 'reissued-key' }], SECRET, Date.now()));
+    assert.equal(authorityAllows(strict, { ...sess }, claim), false, 'strict opt-in still requires exact key/token binding');
+});
+
+test('2026-12-25 default-open: a valid signed Pro ticket is not 403 when the authority sidecar is missing', async () => {
+    const dir = tmpDir();
+    const bridge = makeBridge(dir);
+    const a = issue(bridge);
+    const kvm = new KvmSession({ nodeid: NODE });
+    kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
+    const now = mono();
+    bridge.session = {
+        id: 'sess_fix_live', nodeId: NODE, tokenId: a.rec.id, state: 'live', kvm, generation: 1,
+        cancelled: false, inputCancelled: false, inputEpoch: 1,
+        openedAtMono: now, lastEffectiveActivityMono: now, openedAt: Date.now(), lastActivityAt: Date.now(),
+        transportHealth: 'UNKNOWN', desktopHealth: 'UNKNOWN',
+        counters: { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 },
+        inputQueue: Promise.resolve(), inputQueueJobs: [],
+        inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
+        lease: null, _timeline: { T01: now },
+    };
+    bridge.fastAuthority = undefined;
+    bridge.cfg.fastAuthorityFile = path.join(dir, 'missing-authority'); // no authority publisher sidecar
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
+    const opened = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    assert.equal(opened.body.fast, true);
+    const stream = new EventEmitter();
+    stream.status = 0;
+    stream.writeHead = (c) => { stream.status = c; };
+    stream.write = () => true;
+    stream.end = () => {};
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), stream);
+    assert.equal(stream.status, 200, 'fast/stream passes the same advisory authority gate');
+    await bridge._closeSession('test-teardown', bridge.session);
+});
+
+test('backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe', async () => {
+    const dir = tmpDir();
+    const bridge = makeBridge(dir, { fastBackpressureResetMs: 60 });
+    const a = issue(bridge);
+    const kvm = new KvmSession({ nodeid: NODE });
+    kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
+    const now = mono();
+    bridge.session = {
+        id: 'sess_fix_live', nodeId: NODE, tokenId: a.rec.id, state: 'live', kvm, generation: 1,
+        cancelled: false, inputCancelled: false, inputEpoch: 1,
+        openedAtMono: now, lastEffectiveActivityMono: now, openedAt: Date.now(), lastActivityAt: Date.now(),
+        transportHealth: 'UNKNOWN', desktopHealth: 'UNKNOWN',
+        counters: { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 },
+        inputQueue: Promise.resolve(), inputQueueJobs: [],
+        inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
+        lease: null, _timeline: { T01: now },
+    };
+    bridge.fastAuthority = ({ account, deviceId, nodeId }) => account === 'acct' && deviceId === 'devhash' && nodeId === NODE;
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
+    const mkStream = () => {
+        const r = new EventEmitter();
+        r.status = 0; r.records = []; r.dropWrites = false; r.destroyed = false; r.ended = false;
+        r.writeHead = (code, h) => { r.status = code; r.headers = h; };
+        r.write = (line) => { r.records.push(JSON.parse(line)); return !r.dropWrites; };
+        r.end = () => { r.ended = true; };
+        r.destroy = () => { r.destroyed = true; };
+        return r;
+    };
+    const opened = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    assert.equal(opened.status, 200);
+    const first = mkStream();
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), first);
+    assert.equal(first.status, 200);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.equal(first.records.filter((x) => x.type === 'frame').length, 1);
+
+    first.dropWrites = true;
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0)); // write returns false → backpressured
+    assert.equal(bridge.session.fastStreamBlocked, true);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0)); // skipped while blocked; plane keeps latest only
+    await sleep(120);
+    assert.equal(first.destroyed, true, 'stalled old stream is reset instead of flushing its backlog');
+    assert.equal(bridge.session.fastOpened, false);
+    assert.equal(bridge.session.fastLaneResumable, true);
+
+    const second = mkStream();
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), second);
+    assert.equal(second.status, 200);
+    assert.equal(bridge.session.framePlane.latest().awaitingKeyframe, true);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.ok(second.records.some((x) => x.type === 'frame'));
+
+    // Half-open old socket: a new GET replaces it instead of 409 forever.
+    const third = mkStream();
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), third);
+    assert.equal(third.status, 200);
+    assert.equal(second.ended, true, 'old stream is ended/replaced');
+    assert.equal(bridge.session.framePlane.latest().awaitingKeyframe, true);
+    await bridge._closeSession('test-teardown', bridge.session);
 });
