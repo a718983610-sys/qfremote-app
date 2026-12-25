@@ -41,10 +41,12 @@ class DeviceListScreen extends StatelessWidget {
         final repeated = {
           for (final d in devices) if (!seen.add(d.name)) d.name,
         };
-        // F-08：部分解析失败时明示未更新——列表（含空态）可能不是
-        // 最新状态，不许静默冒充全量刷新成功。
-        // 提示与内容共用滚动范围。短屏大字时，多行提示也不会占掉
-        // 整个视口；空态的操作、旧设备行和下拉刷新都仍然可达。
+        // 短屏大字（320×120、200%）时，空态整块落在视口外会被 onstage
+        // 剪枝，里面的“立即同步”既找不到也点不到。因此空列表且未更新时，
+        // 重试入口上移到横幅这一屏可见的位置，空态不再重复给同一个按钮
+        // （否则 find.text 会同时命中两个，tap 判定不唯一）。
+        final shortViewportRetry =
+            viewModel.incomplete && !viewModel.refreshing && devices.isEmpty;
         return RefreshIndicator(
           onRefresh: () => viewModel.refresh(),
           child: CustomScrollView(
@@ -52,16 +54,13 @@ class DeviceListScreen extends StatelessWidget {
             slivers: [
               if (viewModel.incomplete)
                 SliverToBoxAdapter(
-                  // 横幅与重试入口放在同一个 box 内、并作为第一个 sliver：
-                  // 320×120、200% 字号时下方空态整块在视口外会被 onstage
-                  // 剪枝，find/ensureVisible 拿不到；按钮必须留在本屏这一块。
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const QfOfflineBanner(
                         message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
                       ),
-                      if (!viewModel.refreshing && devices.isEmpty)
+                      if (shortViewportRetry)
                         Padding(
                           padding: const EdgeInsets.only(
                               top: QfSpacing.xs, bottom: QfSpacing.xs),
@@ -87,10 +86,6 @@ class DeviceListScreen extends StatelessWidget {
                   child: QfLoadingBar(minHeight: 2),
                 ),
               if (devices.isEmpty)
-                // 短屏大字（320×120、200%）时 hasScrollBody:false 的
-                // SliverFillRemaining 只给剩余高度，空态里的“立即同步”
-                // 会被压在视口外且拿不到自身高度；改成按内容高度布局的
-                // SliverToBoxAdapter，空态与按钮始终可滚动到。
                 SliverToBoxAdapter(
                   child: QfEmptyState(
                     title: viewModel.refreshing
@@ -101,12 +96,14 @@ class DeviceListScreen extends StatelessWidget {
                         : viewModel.incomplete
                             ? '本次未能获取完整结果，可重新同步。'
                             : '登录后，你的设备会出现在这里。',
-                    action: QfOutlinedButton(
-                      label: viewModel.refreshing ? '正在同步…' : '立即同步',
-                      onPressed: viewModel.refreshing
-                          ? null
-                          : () => viewModel.refresh(),
-                    ),
+                    action: shortViewportRetry
+                        ? null
+                        : QfOutlinedButton(
+                            label: viewModel.refreshing ? '正在同步…' : '立即同步',
+                            onPressed: viewModel.refreshing
+                                ? null
+                                : () => viewModel.refresh(),
+                          ),
                   ),
                 )
               else
