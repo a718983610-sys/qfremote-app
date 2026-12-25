@@ -1427,6 +1427,14 @@ function createLeaCore(opts) {
   }
   async function dispatchEnvelope(channel, env, optsD) {
     optsD = optsD || {};
+    function dispatchAllowed() {
+      if (typeof optsD.beforeTransport !== 'function') return true;
+      try { return optsD.beforeTransport() === true; } catch (e) { return false; }
+    }
+    function stopped(attempts) {
+      return { ok: false, error: new Error('dispatch-authority-closed'), attempts };
+    }
+    if (!dispatchAllowed()) return stopped(0);
     // H21：下发前先把本机吊销表推到最新全集（best-effort，不拦本次命令；
     // 同步失败只记日志，下次下发重试；admit 是第一层控制）。
     try { await syncRevocations(channel, env.device_id); } catch (e) { log({ ev: 'lea-revocation-sync-failed', device_id: env.device_id, err: String(e && e.message) }); }
@@ -1438,6 +1446,7 @@ function createLeaCore(opts) {
     let retryable = false; // 本轮失败是否可重试（见下）
     let curEnv = env;
     while (attempts < maxAttempts) {
+      if (!dispatchAllowed()) return stopped(attempts);
       attempts++;
       retryable = false;
       try {
@@ -1448,6 +1457,7 @@ function createLeaCore(opts) {
         } else {
           const fn = curEnv.request_id.replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
           await channel.runCommand(curEnv.device_id, leaInboxWriteCmd(fn, b64), timeoutMs);
+          if (!dispatchAllowed()) return stopped(attempts);
           out = await channel.runCommand(curEnv.device_id,
             LEA_CLIENT_EXE + ' apply "' + leaInboxPath(fn) + '"', timeoutMs);
         }

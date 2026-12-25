@@ -62,6 +62,25 @@ function createLeaRoutes(core, channel, deps) {
     return true;
   }
 
+  // Recheck right before each new business transport write, including a retry or
+  // the second leg after staging a large envelope. Do not revive a cancelled job.
+  function beforeTransport(job, key, deviceId, command, requestId, req) {
+    return () => {
+      const currentJob = core.getJob(job.job_id);
+      if (!currentJob || currentJob.status !== 'RUNNING') return false;
+      let allowed = false;
+      try {
+        const latest = core.findKeyById(key.key_id);
+        allowed = !!latest && latest.account_id === key.account_id &&
+          latest.binding_epoch === key.binding_epoch &&
+          core.admit({key: latest, deviceId, command, requestId, ip: clientIp(req)}).ok &&
+          permStore.check(key.account_id, command).ok;
+      } catch (e) { allowed = false; }
+      if (!allowed) core.updateJob(job.job_id, {status:'CANCELLED', error_code:'QFR_PERMISSION_OFF'});
+      return allowed;
+    };
+  }
+
   function fail(res, status, code, msg) {
     return sendJson(res, status, { ok: false, code, msg: msg || code });
   }
@@ -174,7 +193,7 @@ function createLeaRoutes(core, channel, deps) {
     const t0 = Date.now();
     let disp;
     try {
-      disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000 }) : { ok: false, error: new Error('no-channel') };
+      disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req) }) : { ok: false, error: new Error('no-channel') };
     } catch (e) { disp = { ok: false, error: e }; }
     const durationMs = Date.now() - t0;
     const currentJob = core.getJob(job.job_id);
@@ -364,7 +383,7 @@ function createLeaRoutes(core, channel, deps) {
           timeoutMs: st.timeout_ms !== undefined ? st.timeout_ms : spec.timeoutMs,
         });
         let disp;
-        try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000 }) : { ok: false, error: new Error('no-channel') }; }
+        try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req) }) : { ok: false, error: new Error('no-channel') }; }
         catch (e) { disp = { ok: false, error: e }; }
         const afterDispatch = core.getJob(job.job_id);
         if (afterDispatch && afterDispatch.status === 'CANCELLED') {
