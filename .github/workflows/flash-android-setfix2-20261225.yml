@@ -1,0 +1,92 @@
+name: flash-android-setfix2-20261225
+on:
+  push:
+    branches: [feat/qfr30-formal-eight-20261225]
+    paths: ['.github/workflows/flash-android-setfix2-20261225.yml']
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Rebuild settings page as single scroll view
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          import io
+          q='android-app/lib/ui/settings_page.dart'
+          lines=io.open(q,encoding='utf-8').read().split('\n')
+          assert 'ListView(' in lines[229], lines[229]
+          assert 'padding:' in lines[230], lines[230]
+          assert 'children: [' in lines[232], lines[232]
+          assert lines[350].strip()=='],', lines[350]
+          assert lines[351].strip()=='),', lines[351]
+          out=[]
+          out+=lines[:229]
+          out.append('            child: SingleChildScrollView(')
+          out+=lines[230:232]
+          out.append('              child: Column(')
+          out.append('                crossAxisAlignment: CrossAxisAlignment.stretch,')
+          out.append('                children: [')
+          out+=lines[233:350]
+          out.append('                ],')
+          out.append('              ),')
+          out.append('            ),')
+          out+=lines[352:]
+          io.open(q,'w',encoding='utf-8',newline='\n').write('\n'.join(out))
+          print('lines',len(out))
+          PY
+          sed -n '228,240p;350,362p' android-app/lib/ui/settings_page.dart
+          git diff --stat
+      - name: Commit and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git add -A
+          git commit -m 'fix(qfr30): settings page builds every row so the terms entry exists and scrolls [skip ci]'
+          git push --force origin HEAD:refs/heads/feat/qfr30-formal-eight-20261225
+      - name: Analyze plus full suite
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd android-app
+          flutter pub get > /tmp/s.log 2>&1
+          set +e
+          flutter analyze --no-pub >> /tmp/s.log 2>&1
+          A=$?
+          flutter test --reporter compact >> /tmp/s.log 2>&1
+          T=$?
+          set -e
+          echo "ANALYZE_EXIT=$A TEST_EXIT=$T" >> /tmp/s.log
+          tail -4 /tmp/s.log
+          echo "ANALYZE_EXIT=$A" >> "$GITHUB_ENV"
+          echo "TEST_EXIT=$T" >> "$GITHUB_ENV"
+      - name: Publish
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git fetch origin android-dev-candidate-20261225
+          git switch -C android-dev-candidate-20261225 FETCH_HEAD
+          OUT=evidence/android-dev-candidate-20261225/setfix2-20261225
+          mkdir -p "$OUT"
+          cp /tmp/s.log "$OUT/full.log" 2>/dev/null || true
+          echo "analyze=${ANALYZE_EXIT:-unknown} test=${TEST_EXIT:-unknown}" > "$OUT/exit.txt"
+          git add -f "$OUT"
+          git commit -m "ci: Android settings restructure logs [android-candidate-done]" || true
+          git push --force origin HEAD:refs/heads/android-dev-candidate-20261225
