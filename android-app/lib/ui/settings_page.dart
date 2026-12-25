@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../app/theme_session.dart';
 import '../services/settings.dart';
@@ -228,14 +227,16 @@ class _SettingsPageState extends State<SettingsPage> {
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
-            child: ListView(
-              // 设置页行数会随版本增长；一次性构建全部行，保证 360×640
-              // 与 200% 字号下“用户协议与隐私说明”等末段入口既存在
-              // 也能被滚动到（懒构建会让屏外的行在 finder 里根本不存在）。
-              scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
+            // 设置页行数会随版本增长（外观、常亮、检查更新都在“关于”之前）。
+            // 用 SingleChildScrollView + Column 一次性布局全部行：360×640
+            // 下“用户协议与隐私说明”在首屏之下仍然参与构建与语义树，
+            // 懒构建的 ListView 会把屏外行整段丢弃，finder 与读屏都拿不到。
+            child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(16, QfScale.listTopGap,
                   16, 20 + MediaQuery.of(context).padding.bottom),
-              children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 _section('远程连接与权限'),
                 _group([
                   Padding(
@@ -353,7 +354,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     last: true,
                   ),
                 ]),
-              ],
+                ],
+              ),
             ),
           ),
         ],

@@ -51,9 +51,17 @@ class DeviceListScreen extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               if (viewModel.incomplete)
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: QfOfflineBanner(
                     message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
+                    // 空列表时重试入口必须在本屏可见：320×120、200% 字号下
+                    // 空态整块在视口外，find/ensureVisible 拿不到。
+                    action: !viewModel.refreshing && devices.isEmpty
+                        ? QfOutlinedButton(
+                            label: '立即同步',
+                            onPressed: () => viewModel.refresh(),
+                          )
+                        : null,
                   ),
                 )
               else if (!viewModel.refreshing &&

@@ -253,9 +253,13 @@ class QfErrorView extends StatelessWidget {
 
 /// 离线横幅（通用件）。
 class QfOfflineBanner extends StatelessWidget {
-  const QfOfflineBanner({super.key, required this.message});
+  const QfOfflineBanner({super.key, required this.message, this.action});
 
   final String message;
+
+  /// 可选行内动作（短屏大字时列表空态在视口外，重试入口必须留在
+  /// 横幅这一屏能看到的位置，不再依赖把空态滚进来）。
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -268,9 +272,18 @@ class QfOfflineBanner extends StatelessWidget {
       child: Semantics(
         container: true,
         liveRegion: true,
-        child: Text(message,
-            style: const TextStyle(fontSize: QfTextSize.caption),
-            textAlign: TextAlign.center),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message,
+                style: const TextStyle(fontSize: QfTextSize.caption),
+                textAlign: TextAlign.center),
+            if (action != null) ...[
+              const SizedBox(height: QfSpacing.xs),
+              action!,
+            ],
+          ],
+        ),
       ),
     );
   }
