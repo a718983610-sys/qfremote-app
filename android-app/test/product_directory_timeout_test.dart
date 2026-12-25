@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show SemanticsAction, SemanticsFlag;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -234,10 +233,6 @@ void main() {
               widget.data == 'https://qfremote.top/help/#qfcore-guide',
           skipOffstage: false,
         );
-        final listScroll = find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ).first;
         await reveal(tester, guide, delta: -120);
         await tester.ensureVisible(guide);
         await tester.pumpAndSettle();
@@ -688,7 +683,7 @@ void main() {
       expect(find.text('同名工作电脑', skipOffstage: false), findsNWidgets(2));
       final heading = find.text('选择设备查看（只读）');
       expect(heading, findsOneWidget);
-      expect(tester.getSemantics(heading).hasFlag(SemanticsFlag.isHeader), isTrue);
+      expect(tester.getSemantics(heading).flagsCollection.isHeader, isTrue);
       final firstRow = find.byKey(const ValueKey('qfr-native-device-one'));
       expect(tester.getRect(heading).bottom, lessThanOrEqualTo(tester.getRect(firstRow).top));
       for (final id in ['one', 'two']) {
@@ -819,7 +814,7 @@ void main() {
     await tester.pumpAndSettle();
     await reveal(tester, hint);
     expect(hint, findsOneWidget);
-    expect(tester.getSemantics(hint).hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+    expect(tester.getSemantics(hint).flagsCollection.isLiveRegion, isTrue);
     for (final id in ['one','two']) {
       final row =
           find.byKey(ValueKey('qfr-native-device-$id'), skipOffstage: false);
