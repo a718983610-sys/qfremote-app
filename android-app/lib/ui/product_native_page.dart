@@ -1245,7 +1245,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   final _text = TextEditingController();
   Offset? _tap2;
   Offset _pendingScroll = Offset.zero;
-  Offset _scrollAt = Offset.zero;
+  Map<String, Object>? _scrollAt;
   Offset _lastPointerLocal = Offset.zero;
   Offset _scrollVelocity = Offset.zero;
   int? _scrollPointer;
@@ -1346,11 +1346,9 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         final dy = (-_pendingScroll.dy).round().clamp(-1200, 1200);
         _pendingScroll = Offset.zero;
         if (dx == 0 && dy == 0) break;
-        final payload = <String, Object>{
-          'x': _scrollAt.dx,
-          'y': _scrollAt.dy,
-          'delta': dy,
-        };
+        final at = _scrollAt;
+        if (at == null) break;
+        final payload = <String, Object>{...at, 'delta': dy};
         if (dx != 0) payload['dx'] = dx;
         await widget.gate.send(QfrTouchAction.scroll, payload);
       }
