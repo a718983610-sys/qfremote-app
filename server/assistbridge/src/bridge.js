@@ -1507,6 +1507,7 @@ class Bridge {
             openingStage: sess.openingStage ?? null,
             openTimings: sess._openTimings || (sess.state === 'opening' ? openingTimings(sess._timeline, monoMs()) : null),
             lastOpenFailure: this._lastOpenFailure,
+            fastStream: sess.fastStreamStats || null,
             lease: sess.lease ? { reason: sess.lease.reason, taskId: sess.lease.taskId, expiresAt: sess.lease.expiresAt, expiresInMs: Math.max(0, sess.lease.expiresAtMono - monoMs()) } : null,
             screen: kvm ? { width: kvm.screenW, height: kvm.screenH } : null,
             screenState: kvm ? kvm.screenState() : 'unknown',
