@@ -19,6 +19,7 @@ console.log('permission-settings: all pass');
 const fs=require('fs'),os=require('os'),path=require('path');
 const {createStore}=require('./permission-settings');
 const f=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'perm-')),'p.json');
+fs.writeFileSync(f,'{}',{flag:'wx',mode:0o600}); // isolated initialized fixture only
 let st=createStore(f);
 assert.strictEqual(st.check('u1','ui.click').ok,true);
 let r=st.set('u1',{items:{input:false}}); assert.strictEqual(r.turnedOff,true); assert.strictEqual(r.generation,1);

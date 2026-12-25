@@ -34,7 +34,7 @@ function createStore(file){
   function load(){
     let v;
     try { v=JSON.parse(fs.readFileSync(file,'utf8')); }
-    catch(e) { if(e.code==='ENOENT')return Object.create(null); throw Error('permission-store-unavailable'); }
+    catch(e) { throw Error('permission-store-unavailable'); }
     if(!v||typeof v!=='object'||Array.isArray(v))throw Error('permission-store-invalid');
     for(const r of Object.values(v)){
       if(!r||!Number.isSafeInteger(r.generation)||r.generation<1||
