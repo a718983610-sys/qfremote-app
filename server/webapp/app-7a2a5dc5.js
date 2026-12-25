@@ -222,7 +222,7 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
 // TOUCH5 CLIENT BEGIN
 function qfTouchClient(binding, port, alive) {
   const keys=['account','device','session','revision'];
-  const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
+  const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['move','input'],['click','input'],['doubleClick','input'],['rightClick','input'],['leftDown','input'],['leftUp','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
   const bound=binding&&Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
   const spent=new Set();
   let busy=false;
@@ -243,7 +243,7 @@ function qfTouchClient(binding, port, alive) {
          reply.state!=='applied'||!keys.every(k=>reply[k]===bound[k]))return null;
       return {state:'applied',openKeyboard:action==='tap'&&reply.openKeyboard===true,
         ...(action==='copy'&&typeof reply.text==='string'&&reply.text.length<=65536?{text:reply.text}:{}),
-        ...(action==='scroll'&&reply.timing&&typeof reply.timing==='object'?{timing:reply.timing}:{})};
+        ...(['scroll','move'].includes(action)&&reply.timing&&typeof reply.timing==='object'?{timing:reply.timing}:{})};
     } catch {return null;} finally {busy=false;}
   }};
 }
@@ -291,6 +291,11 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   controls.className='qf-product-touch-controls';
   const make=(zh,en)=>{const b=document.createElement('button');b.type='button';b.textContent=words(zh,en);return b;};
   const copy=make('复制电脑文本','Copy from computer'),paste=make('粘贴到电脑','Paste to computer');
+  const padBtn=make('触控板：关','Touchpad: off');padBtn.setAttribute('aria-pressed','false');
+  const padDrag=make('拖拽：关','Drag: off');padDrag.setAttribute('aria-pressed','false');padDrag.hidden=true;
+  const padSens=document.createElement('label');padSens.hidden=true;padSens.textContent=words('灵敏度 ','Sensitivity ');
+  const padSensInput=document.createElement('input');padSensInput.type='range';padSensInput.min='0.4';padSensInput.max='3';padSensInput.step='0.1';padSensInput.value='1';padSensInput.setAttribute('aria-label',words('触控板灵敏度','Touchpad sensitivity'));padSens.append(padSensInput);
+  const padHint=document.createElement('span');padHint.hidden=true;padHint.textContent=words('触控板已开启：单指移动 · 轻点左键 · 长按/双指轻点右键 · 双指滑动滚轮','Touchpad on: one-finger move · tap left · long-press/two-finger tap right · two-finger scroll');
   const feedback=document.createElement('span');feedback.setAttribute('role','status');
   const abort=new AbortController(), opts={signal:abort.signal};
   const report=(ok)=>{if(alive())feedback.textContent=ok?words('宿主已确认','Confirmed by host'):words('未确认操作','Operation not confirmed'); if(ok)qfSpeedMark('firstInputEcho','host-receipt');};
@@ -329,7 +334,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   syncPermissions();
   // Expiry can change each scope independently, even without a user gesture.
   const permissionWatch=setInterval(syncPermissions,250);
-  controls.append(copy,paste,feedback);canvas.after(controls);
+  controls.append(copy,paste,padBtn,padDrag,padSens,padHint,feedback);canvas.after(controls);
   copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(clipboardAllowed('copy'));}catch{report(false);}},opts);
   paste.addEventListener('click',async()=>{
     try{
@@ -383,6 +388,16 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
         rec.firstFrameAfterMoveAt=t;
         stage(rec,'firstMoveToFirstFrameMs',t-rec.firstMoveEmitAt);
         stage(rec,'downToFirstFrameMs',t-rec.downAt);
+        break;
+      }
+    }
+    const pt=canvas.__qfTouchpadTrace;
+    if(pt)for(let i=pt.gestures.length-1;i>=0;i--){
+      const r=pt.gestures[i];
+      if(r.firstMoveEmitAt!==null&&r.firstFrameAfterMoveAt===null){
+        r.firstFrameAfterMoveAt=t;
+        stage(r,'firstMoveToFirstFrameMs',t-r.firstMoveEmitAt);
+        stage(r,'downToFirstFrameMs',t-r.downAt);
         break;
       }
     }
@@ -486,6 +501,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     g.inertiaRaf=requestAnimationFrame(frame);
   };
   canvas.addEventListener('pointerdown',e=>{
+    if(touchpadMode)return;
     if(!e.isPrimary){
       if(pointerG){pointerG.rec.events.pointercancel++;pointerG=null;}
       start=null;if(scrollG)stopScroll(scrollG,'multi-touch');return;
@@ -503,6 +519,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     try{canvas.setPointerCapture(e.pointerId);}catch{}
   },opts);
   canvas.addEventListener('pointermove',e=>{
+    if(touchpadMode)return;
     const g=pointerG;if(!g||e.pointerId!==g.pointerId)return;
     g.rec.events.pointermove++;g.lastX=e.clientX;g.lastY=e.clientY;
     const t=performance.now();g.samples.push({x:e.clientX,y:e.clientY,t});
@@ -518,6 +535,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     if(e.cancelable)e.preventDefault();
   },{...opts,passive:false});
   canvas.addEventListener('pointerup',e=>{
+    if(touchpadMode)return;
     const g=pointerG;if(!g||e.pointerId!==g.pointerId)return;
     g.rec.events.pointerup++;pointerG=null;start=null;
     g.lastX=e.clientX;g.lastY=e.clientY;
@@ -543,12 +561,169 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     finishRec(g,result.action);
   },opts);
   canvas.addEventListener('pointercancel',e=>{
+    if(touchpadMode)return;
     if(pointerG&&e.pointerId===pointerG.pointerId){pointerG.rec.events.pointercancel++;pointerG=null;}
     start=null;if(scrollG)stopScroll(scrollG,'pointercancel');clear();
   },opts);
+  let touchpadMode=false,padSensitivity=1,padPointers=new Map(),pad=null,padSeq=0,padSending=false,padDragStarting=false,padDragReady=false,padDragRelease=false,padDragRequested=false,padDragArmed=false,padPendingX=0,padPendingY=0,padScroll=0,padScrollAxis='y',padTapTimer=null,padLastTap=null;
+  const padTrace=canvas.__qfTouchpadTrace={version:1,gestures:[]};
+  const padStage=(rec,k,v)=>{if(Number.isFinite(v)&&rec.stages[k]===undefined)rec.stages[k]=Math.round(v*1000)/1000;};
+  const padNewRec=(x,y,t)=>{const rec={id:++padSeq,downAt:t,downX:x,downY:y,mode:'pending',axis:null,events:{pointerdown:1,pointermove:0,pointerup:0,pointercancel:0,twoFingerDown:0},moveRequests:0,moveAcks:0,moveFails:0,scrollRequests:0,scrollAcks:0,scrollFails:0,sentDx:0,sentDy:0,ackedDx:0,ackedDy:0,sentScroll:0,ackedScroll:0,lostDx:0,lostDy:0,firstMoveEmitAt:null,firstMoveReplyAt:null,firstFrameAfterMoveAt:null,firstScrollEmitAt:null,actions:[],stages:{},lastTiming:null};padTrace.gestures.push(rec);if(padTrace.gestures.length>32)padTrace.gestures.shift();return rec;};
+  const padPoint=(x,y)=>{const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(x-r.left)/Math.max(1,r.width))),y:Math.max(0,Math.min(1,(y-r.top)/Math.max(1,r.height)))};};
+  const padCenter=()=>{const p=[...padPointers.values()];return {x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2};};
+  const padUpdateUI=()=>{
+    padBtn.setAttribute('aria-pressed',String(touchpadMode));padBtn.textContent=touchpadMode?words('触控板：开','Touchpad: on'):words('触控板：关','Touchpad: off');
+    padHint.hidden=!touchpadMode;padSens.hidden=!touchpadMode;padDrag.hidden=!touchpadMode;
+    padDrag.setAttribute('aria-pressed',String(padDragArmed||padDragStarting||padDragReady));
+    padDrag.textContent=padDragStarting||padDragReady?words('拖拽：按住中','Drag: held'):padDragArmed?words('拖拽：待命','Drag: armed'):words('拖拽：关','Drag: off');
+  };
+  const padFinish=(g,reason)=>{
+    const rec=g.rec;if(rec.finishedAt!==undefined)return;
+    rec.finishedAt=performance.now();rec.endReason=reason;rec.pendingDx=Math.trunc(padPendingX);rec.pendingDy=Math.trunc(padPendingY);rec.pendingScroll=Math.trunc(padScroll);
+    rec.stages.downToFinishedMs=Math.round((rec.finishedAt-rec.downAt)*1000)/1000;
+  };
+  const padFire=name=>{
+    if(!touch.available(name)||!touch.canStart(name))return;
+    const g=pad;if(g)g.rec.actions.push(name);
+    void Promise.resolve().then(()=>touch.perform(name,{})).then(r=>{if(g&&r){g.rec.actionsConfirmed=(g.rec.actionsConfirmed||0)+1;report(true);}else if(g&&!r)report(false);},()=>report(false));
+  };
+  const padPump=()=>{
+    if(!touchpadMode)return;
+    const g=pad;if(!g||padSending||padDragStarting)return;
+    const rec=g.rec;
+    if(Math.trunc(padPendingX)!==0||Math.trunc(padPendingY)!==0){
+      if(!touch.canStart('move'))return;
+      let dx=Math.max(-1200,Math.min(1200,Math.trunc(padPendingX))),dy=Math.max(-1200,Math.min(1200,Math.trunc(padPendingY)));
+      if(dx===0&&dy===0)return;
+      padPendingX-=dx;padPendingY-=dy;padSending=true;
+      const t=performance.now();
+      if(rec.firstMoveEmitAt===null){rec.firstMoveEmitAt=t;rec.firstMoveDelta=[dx,dy];padStage(rec,'downToFirstMoveEmitMs',t-rec.downAt);}
+      rec.moveRequests++;rec.sentDx+=dx;rec.sentDy+=dy;
+      Promise.resolve().then(()=>touch.perform('move',{dx,dy})).then(r=>{
+        padSending=false;
+        if(r){rec.moveAcks++;rec.ackedDx+=dx;rec.ackedDy+=dy;if(rec.firstMoveReplyAt===null){rec.firstMoveReplyAt=performance.now();padStage(rec,'firstMoveRoundTripMs',rec.firstMoveReplyAt-rec.firstMoveEmitAt);}if(r.timing&&typeof r.timing==='object'&&rec.lastTiming===null){rec.lastTiming=r.timing;if(Number.isFinite(r.timing.serverReceivedAtMs))padStage(rec,'serverReceiveAtFirstMoveMs',r.timing.serverReceivedAtMs-(performance.timeOrigin+rec.firstMoveEmitAt));if(Number.isFinite(r.timing.hostPerformMs))padStage(rec,'hostPerformMs',r.timing.hostPerformMs);}}
+        else{rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);}
+        padPump();
+      },()=>{padSending=false;rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padPump();});
+      return;
+    }
+    if(Math.trunc(padScroll)!==0){
+      if(!touch.canStart('scroll'))return;
+      const d=Math.max(-1200,Math.min(1200,Math.trunc(padScroll)));if(d===0)return;
+      padScroll-=d;padSending=true;
+      if(rec.firstScrollEmitAt===null){rec.firstScrollEmitAt=performance.now();rec.firstScrollDelta=d;padStage(rec,'downToFirstScrollEmitMs',rec.firstScrollEmitAt-rec.downAt);}
+      rec.scrollRequests++;rec.sentScroll+=Math.abs(d);
+      const payload=padScrollAxis==='x'?{x:.5,y:.5,delta:d,axis:'x'}:{x:.5,y:.5,delta:d};
+      Promise.resolve().then(()=>touch.perform('scroll',payload)).then(r=>{padSending=false;if(r){rec.scrollAcks++;rec.ackedScroll+=Math.abs(d);}else{rec.scrollFails++;report(false);}padPump();},()=>{padSending=false;rec.scrollFails++;report(false);padPump();});
+      return;
+    }
+    if(padDragRelease&&(padDragReady||padDragStarting)){
+      if(padDragStarting)return;
+      padDragRelease=false;padSending=true;
+      Promise.resolve().then(()=>touch.perform('leftUp',{})).then(()=>{padSending=false;padDragReady=false;padUpdateUI();padPump();},()=>{padSending=false;padDragReady=false;padUpdateUI();padPump();});
+      return;
+    }
+    if(g.released&&padPointers.size===0&&!padSending&&!padDragStarting)padFinish(g,'settled');
+  };
+  const beginPadDrag=()=>{
+    if(!padDragRequested||!pad||!touchpadMode)return;
+    if(!touch.canStart('leftDown')){setTimeout(beginPadDrag,16);return;}
+    padDragStarting=true;padUpdateUI();
+    Promise.resolve().then(()=>touch.perform('leftDown',{})).then(r=>{
+      padDragStarting=false;padDragRequested=false;padDragReady=!!r;
+      if(!r){padDragArmed=false;padDragRelease=false;report(false);}
+      padUpdateUI();padPump();
+    },()=>{padDragStarting=false;padDragRequested=false;padDragReady=false;padDragArmed=false;padDragRelease=false;report(false);padUpdateUI();padPump();});
+  };
+  const padCancel=()=>{
+    if(pad){if(pad.holdTimer){clearTimeout(pad.holdTimer);pad.holdTimer=null;}if(pad.rec.finishedAt===undefined)padFinish(pad,'cancelled');}
+    if(padDragReady||padDragRequested||padDragStarting){if(touch.canStart('leftUp'))void Promise.resolve().then(()=>touch.perform('leftUp',{})).then(()=>{padDragReady=false;padDragStarting=false;padDragRequested=false;padDragRelease=false;padUpdateUI();});}
+    for(const p of padPointers.values()){try{canvas.releasePointerCapture(p.id);}catch{}}
+    padPointers.clear();pad=null;padPendingX=0;padPendingY=0;padScroll=0;padSending=false;padDragRelease=false;padDragReady=false;padDragStarting=false;padDragRequested=false;
+    if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
+  };
+  const setTouchpadMode=next=>{
+    if(touchpadMode===next)return;
+    if(next){
+      if(pointerG){pointerG.cancelled=true;pointerG=null;}if(scrollG)stopScroll(scrollG,'mode-change');clear();start=null;
+      touchpadMode=true;padDragArmed=false;feedback.textContent=words('触控板模式：开启','Touchpad mode: on');
+    }else{padCancel();touchpadMode=false;feedback.textContent=words('触控板模式：关闭','Touchpad mode: off');}
+    padUpdateUI();
+  };
+  const padAvailable=()=>['move','click','doubleClick','rightClick','leftDown','leftUp','scroll'].every(a=>{try{return touch.available(a);}catch{return false;}});
+  canvas.addEventListener('pointerdown',e=>{
+    if(!touchpadMode||!padAvailable()||e.button!==0||padPointers.size>=2)return;
+    padPointers.set(e.pointerId,{id:e.pointerId,x:e.clientX,y:e.clientY});
+    if(e.cancelable)e.preventDefault();try{canvas.setPointerCapture(e.pointerId);}catch{}
+    if(padPointers.size===1){
+      if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}
+      const t=performance.now(),rec=padNewRec(e.clientX,e.clientY,t);
+      pad={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY,startT:t,mode:'pending',rec,moved:false,long:false,released:false,sens:padSensitivity,dragGesture:padDragArmed,holdTimer:null};
+      if(pad.dragGesture){padDragArmed=false;padDragRequested=true;padDragRelease=false;beginPadDrag();}
+      const g=pad;
+      g.holdTimer=setTimeout(()=>{if(pad!==g||g.released||g.mode!=='pending'||padPointers.size!==1)return;g.long=true;g.mode='right';g.rec.mode='right';padFire('rightClick');},500);
+    }else if(padPointers.size===2){
+      const g=pad;if(!g||g.long)return;
+      if(g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}
+      g.mode='two';g.twoStartAt=performance.now();g.twoMoved=false;g.twoStartCenter=padCenter();g.lastCenter=g.twoStartCenter;
+      g.rec.mode='two';g.rec.events.twoFingerDown++;
+    }
+  },opts);
+  canvas.addEventListener('pointermove',e=>{
+    if(!touchpadMode)return;
+    const p=padPointers.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;
+    const g=pad;if(!g||g.released)return;
+    g.rec.events.pointermove++;
+    if(padPointers.size===1&&g.mode!=='two'&&g.mode!=='twoScroll'&&g.mode!=='right'){
+      const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+      if(g.mode==='pending'){
+        if(Math.max(Math.abs(dx),Math.abs(dy))>=3){g.mode='move';g.moved=true;g.rec.mode='move';if(g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}padPendingX+=dx*g.sens;padPendingY+=dy*g.sens;}
+      }else if(g.mode==='move'){padPendingX+=(e.clientX-g.lastX)*g.sens;padPendingY+=(e.clientY-g.lastY)*g.sens;}
+      g.lastX=e.clientX;g.lastY=e.clientY;if(g.mode==='move')padPump();
+    }else if(padPointers.size===2&&(g.mode==='two'||g.mode==='twoScroll')){
+      const c=padCenter();
+      if(g.mode==='two'){
+        const dx=c.x-g.twoStartCenter.x,dy=c.y-g.twoStartCenter.y;
+        if(Math.max(Math.abs(dx),Math.abs(dy))>=3){g.mode='twoScroll';g.twoMoved=true;g.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';g.rec.mode='twoScroll';g.rec.axis=g.axis;g.lastCenter=g.twoStartCenter;padScrollAxis=g.axis;padScroll+=-(g.axis==='x'?dx:dy)*g.sens;}
+      }else{
+        const dx=c.x-g.lastCenter.x,dy=c.y-g.lastCenter.y;padScroll+=-(g.axis==='x'?dx:dy)*g.sens;
+      }
+      g.lastCenter=c;if(g.mode==='twoScroll'){padScrollAxis=g.axis;padPump();}
+    }
+    if(e.cancelable)e.preventDefault();
+  },{...opts,passive:false});
+  canvas.addEventListener('pointerup',e=>{
+    if(!touchpadMode)return;
+    const p=padPointers.get(e.pointerId);if(!p)return;padPointers.delete(e.pointerId);try{canvas.releasePointerCapture(e.pointerId);}catch{}
+    const g=pad;if(!g)return;
+    g.rec.events.pointerup++;
+    if(g.mode==='two'||g.mode==='twoScroll'){
+      if(padPointers.size>0)return;
+      if(g.mode==='two'&&!g.twoMoved&&!g.cancelled){g.rec.mode='right';g.rec.action='rightClick';padFire('rightClick');g.released=true;padPump();}
+      else{g.released=true;padPump();}
+      return;
+    }
+    if(padPointers.size>0)return;
+    if(g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}
+    if(g.mode==='pending'&&!g.long&&!g.dragGesture){
+      const t=performance.now(),lastTap=padLastTap;
+      if(lastTap&&t-lastTap.t<=350&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=20){padLastTap=null;g.rec.action='doubleClick';g.rec.mode='doubleClick';padFire('doubleClick');}
+      else{padLastTap={x:e.clientX,y:e.clientY,t};g.rec.action='click-scheduled';padTapTimer=setTimeout(()=>{padTapTimer=null;padLastTap=null;padFire('click');},350);}
+    }
+    if(g.dragGesture)padDragRelease=true;
+    g.released=true;padPump();
+  },opts);
+  canvas.addEventListener('pointercancel',e=>{
+    if(!touchpadMode)return;
+    if(!padPointers.has(e.pointerId))return;padPointers.delete(e.pointerId);const g=pad;if(!g)return;g.rec.events.pointercancel++;g.cancelled=true;
+    if(padPointers.size===0){if(g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}if(g.dragGesture)padDragRelease=true;g.released=true;padPump();}
+  },opts);
+  padBtn.addEventListener('click',()=>setTouchpadMode(!touchpadMode),opts);
+  padDrag.addEventListener('click',()=>{if(!touchpadMode)return;padDragArmed=!padDragArmed;padUpdateUI();},opts);
+  padSensInput.addEventListener('input',()=>{const v=Number(padSensInput.value);if(Number.isFinite(v)&&v>=0.4&&v<=3)padSensitivity=v;},opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
   return ()=>{
-    clear();if(pointerG)pointerG=null;if(scrollG){stopScroll(scrollG,'disposed');scrollG=null;}
+    clear();if(pointerG)pointerG=null;if(scrollG){stopScroll(scrollG,'disposed');scrollG=null;}if(touchpadMode)padCancel();
     clearInterval(permissionWatch);abort.abort();
     canvas.style.touchAction=touchAction;canvas.style.userSelect=userSelect;
     if(canvas._qfTouchFrameHook===frameHook)canvas._qfTouchFrameHook=previousHook;

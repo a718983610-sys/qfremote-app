@@ -4,6 +4,7 @@
 const BINDINGS=Object.freeze(['account','device','session','revision','id','action']);
 const SCOPES=Object.freeze(Object.assign(Object.create(null),{
  tap:'input',key:'input',double:'input',right:'input',scroll:'input',
+ move:'input',click:'input',doubleClick:'input',rightClick:'input',leftDown:'input',leftUp:'input',
  copy:'clipboard:read-host',paste:'clipboard:write-host',
 }));
 function createReceiptMatcher(intent,policy={}) {

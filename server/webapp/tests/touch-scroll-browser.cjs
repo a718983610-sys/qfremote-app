@@ -63,7 +63,7 @@ async function pageWithTouch({ dpr = 1, ackDelayMs = 0 } = {}) {
     };
     window.__touch = qfTouchClient(window.__binding, window.__port, () => true);
     window.__canvas = document.querySelector('#view');
-    window.__dispose = qfAttachTouchControls(window.__canvas, document.body, window.__touch, () => true, (_zh, en) => en || _zh);
+    window.__dispose = qfAttachTouchControls(window.__canvas, document.body, window.__touch, () => true, (zh, _en) => zh);
     window.__frameTimer = setInterval(() => {
       if (typeof window.__canvas._qfTouchFrameHook === 'function') window.__canvas._qfTouchFrameHook();
     }, 16);
@@ -81,6 +81,21 @@ async function touch(cdp, type, point) {
     touchPoints: point ? [{ x: point.x, y: point.y, id: 1, radiusX: 1, radiusY: 1, force: 1 }] : [],
   });
 }
+async function touchMany(cdp, type, points) {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id, radiusX: 1, radiusY: 1, force: 1 })),
+  });
+}
+async function enableTouchpad(page) {
+  await page.evaluate(() => {
+    const b = [...document.querySelectorAll('button')].find(x => x.textContent.includes('触控板'));
+    if (!b) throw new Error('touchpad toggle missing');
+    b.click();
+  });
+  await page.waitForTimeout(30);
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 async function trace(page) {
   return page.evaluate(() => JSON.parse(JSON.stringify(window.__canvas.__qfTouchTrace)));
 }
@@ -245,4 +260,106 @@ test('DPR 1 and DPR 3 send identical normalized coordinates for identical CSS-pi
   assert.ok(Math.abs(results[0].x - results[1].x) < 1e-9);
   assert.ok(Math.abs(results[0].y - results[1].y) < 1e-9);
   console.log('GESTURE_DPR ' + JSON.stringify(results));
+});
+
+test('touchpad toggle, relative 1:1 move, adjustable sensitivity and frame trace', async () => {
+  const s = await pageWithTouch();
+  try {
+    await enableTouchpad(s.page);
+    const ui = await s.page.evaluate(() => {
+      const b = [...document.querySelectorAll('button')].find(x => x.textContent.includes('触控板'));
+      return { pressed: b.getAttribute('aria-pressed'), text: b.textContent, hintHidden: [...document.querySelectorAll('span')].find(x => x.textContent.includes('触控板已开启')).hidden };
+    });
+    assert.equal(ui.pressed, 'true'); assert.equal(ui.text.includes('开'), true); assert.equal(ui.hintHidden, false);
+    await touch(s.cdp, 'touchStart', { x: 150, y: 120 });
+    for (let i = 1; i <= 20; i++) { await sleep(8); await touch(s.cdp, 'touchMove', { x: 150 + i * 2, y: 120 }); }
+    await touch(s.cdp, 'touchEnd', null);
+    await sleep(80);
+    let c = await calls(s.page); let moves = c.filter(x => x.action === 'move');
+    assert.ok(moves.length > 0); assert.equal(moves.every(x => x.payload.dy === 0), true);
+    assert.equal(moves.reduce((a, x) => a + x.payload.dx, 0), 40, '1px finger should move pointer 1px at sensitivity 1');
+    const pt = await s.page.evaluate(() => JSON.parse(JSON.stringify(window.__canvas.__qfTouchpadTrace)));
+    assert.equal(pt.gestures.length, 1); assert.equal(pt.gestures[0].mode, 'move');
+    assert.ok(pt.gestures[0].firstMoveEmitAt !== null);
+    assert.ok(pt.gestures[0].firstFrameAfterMoveAt !== null);
+    assert.equal(pt.gestures[0].pendingDx, 0);
+    const movesBefore = c.length;
+    await s.page.evaluate(() => { const i = document.querySelector('input[type=range]'); i.value = '2'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await touch(s.cdp, 'touchStart', { x: 150, y: 120 });
+    for (let i = 1; i <= 10; i++) { await sleep(8); await touch(s.cdp, 'touchMove', { x: 150 + i * 2, y: 120 + i * 1 }); }
+    await touch(s.cdp, 'touchEnd', null);
+    await sleep(80);
+    c = await calls(s.page); moves = c.slice(movesBefore).filter(x => x.action === 'move');
+    assert.equal(moves.reduce((a, x) => a + x.payload.dx, 0), 40);
+    assert.equal(moves.reduce((a, x) => a + x.payload.dy, 0), 20);
+    const lastTrace = await s.page.evaluate(() => JSON.parse(JSON.stringify(window.__canvas.__qfTouchpadTrace.gestures[1])));
+    console.log('GESTURE_TOUCHPAD ' + JSON.stringify({ first: pt.gestures[0], second: lastTrace, calls: c.length }));
+  } finally { await cleanup(s); }
+});
+
+test('touchpad tap, double tap, long-press right click and sensitivity slider stay distinct', async () => {
+  const s = await pageWithTouch();
+  try {
+    await enableTouchpad(s.page);
+    await touch(s.cdp, 'touchStart', { x: 100, y: 100 }); await touch(s.cdp, 'touchEnd', null); await sleep(420);
+    let c = await calls(s.page); assert.deepEqual(c.map(x => x.action), ['click']);
+    await touch(s.cdp, 'touchStart', { x: 100, y: 100 }); await touch(s.cdp, 'touchEnd', null); await sleep(70);
+    await touch(s.cdp, 'touchStart', { x: 101, y: 101 }); await touch(s.cdp, 'touchEnd', null); await sleep(70);
+    c = await calls(s.page); assert.equal(c.filter(x => x.action === 'doubleClick').length, 1);
+    await touch(s.cdp, 'touchStart', { x: 100, y: 100 }); await sleep(540); await touch(s.cdp, 'touchEnd', null); await sleep(400);
+    c = await calls(s.page); assert.equal(c.filter(x => x.action === 'rightClick').length, 1);
+    assert.equal(c.filter(x => x.action === 'click').length, 1);
+  } finally { await cleanup(s); }
+});
+
+test('touchpad two-finger scroll supports vertical/horizontal and two-finger tap is right click', async () => {
+  const s = await pageWithTouch();
+  try {
+    await enableTouchpad(s.page);
+    await touchMany(s.cdp, 'touchStart', [{ id: 1, x: 120, y: 130 }, { id: 2, x: 190, y: 130 }]);
+    for (let i = 1; i <= 12; i++) { await sleep(10); await touchMany(s.cdp, 'touchMove', [{ id: 1, x: 120, y: 130 - i * 2 }, { id: 2, x: 190, y: 130 - i * 2 }]); }
+    await touchMany(s.cdp, 'touchEnd', []);
+    await sleep(60);
+    let c = await calls(s.page); let sc = c.filter(x => x.action === 'scroll');
+    assert.ok(sc.length > 0); assert.equal(sc.every(x => !x.payload.axis || x.payload.axis === 'y'), true);
+    assert.equal(sc.every(x => !x.payload.axis || x.payload.axis === 'y'), true);
+    assert.equal(c.filter(x => x.action === 'move').length, 0);
+    let pt = await s.page.evaluate(() => JSON.parse(JSON.stringify(window.__canvas.__qfTouchpadTrace)));
+    assert.equal(pt.gestures[0].mode, 'twoScroll');
+    // two-finger tap after enough gap for prior tap state to clear
+    await sleep(400);
+    await touchMany(s.cdp, 'touchStart', [{ id: 1, x: 130, y: 100 }, { id: 2, x: 190, y: 100 }]);
+    await sleep(70); await touchMany(s.cdp, 'touchEnd', []);
+    await sleep(80);
+    c = await calls(s.page); assert.equal(c.filter(x => x.action === 'rightClick').length, 1);
+    await sleep(80);
+    const beforeHorizontal = c.length;
+    await touchMany(s.cdp, 'touchStart', [{ id: 1, x: 150, y: 130 }, { id: 2, x: 150, y: 190 }]);
+    for (let i = 1; i <= 12; i++) { await sleep(10); await touchMany(s.cdp, 'touchMove', [{ id: 1, x: 150 + i * 2, y: 130 }, { id: 2, x: 150 + i * 2, y: 190 }]); }
+    await touchMany(s.cdp, 'touchEnd', []);
+    await sleep(70);
+    c = await calls(s.page);
+    const hx = c.slice(beforeHorizontal).filter(x => x.action === 'scroll');
+    assert.ok(hx.length > 0);
+    assert.equal(hx.every(x => x.payload.axis === 'x'), true);
+    console.log('GESTURE_TOUCHPAD_SCROLL ' + JSON.stringify({ scrollCalls: c.filter(x => x.action === 'scroll').length, trace: pt.gestures[0] }));
+  } finally { await cleanup(s); }
+});
+
+test('touchpad drag button sends leftDown before moves and leftUp on release', async () => {
+  const s = await pageWithTouch();
+  try {
+    await enableTouchpad(s.page);
+    await s.page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.includes('拖拽')); b.click(); });
+    assert.equal(await s.page.evaluate(() => [...document.querySelectorAll('button')].find(x => x.textContent.includes('拖拽')).textContent.includes('待命')), true);
+    await touch(s.cdp, 'touchStart', { x: 150, y: 150 });
+    await sleep(40);
+    for (let i = 1; i <= 10; i++) { await sleep(10); await touch(s.cdp, 'touchMove', { x: 150 + i * 2, y: 150 }); }
+    await touch(s.cdp, 'touchEnd', null); await sleep(120);
+    const c = await calls(s.page);
+    assert.equal(c[0].action, 'leftDown');
+    assert.equal(c[c.length - 1].action, 'leftUp');
+    assert.equal(c.filter(x => x.action === 'move').reduce((a, x) => a + x.payload.dx, 0), 20);
+    assert.equal(await s.page.evaluate(() => [...document.querySelectorAll('button')].find(x => x.textContent.includes('拖拽')).textContent.includes('关')), true);
+  } finally { await cleanup(s); }
 });

@@ -5,6 +5,7 @@ const {createReceiptMatcher}=require('./touch5-receipt.cjs');
 const BIND=['account','device','session','revision'];
 const AUTH=[...BIND,'hostKey'];
 const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],
+  ['move','input'],['click','input'],['doubleClick','input'],['rightClick','input'],['leftDown','input'],['leftUp','input'],
   ['scroll','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
 const now=()=>Math.floor(performance.timeOrigin+performance.now());
 const no=Object.freeze({state:'unavailable'});
@@ -25,7 +26,16 @@ function clean(a,p) {
       return {code:p.code,modifiers:Object.freeze([...p.modifiers])};
     return null;
   }
-  if(!['tap','double','right','scroll'].includes(a)||!p||typeof p!=='object'||!point(p.x)||!point(p.y))return null;
+  if(!['tap','double','right','scroll','move','click','doubleClick','rightClick','leftDown','leftUp'].includes(a)||!p||typeof p!=='object')return null;
+  if(a==='move'){
+    if(!exact(p,['dx','dy'])||!Number.isInteger(p.dx)||!Number.isInteger(p.dy)||
+        Math.abs(p.dx)>1200||Math.abs(p.dy)>1200||(p.dx===0&&p.dy===0))return null;
+    return {dx:p.dx,dy:p.dy};
+  }
+  if(['click','doubleClick','rightClick','leftDown','leftUp'].includes(a)){
+    return exact(p,[])?{}:null;
+  }
+  if(!point(p.x)||!point(p.y))return null;
   if(a==='scroll'){
     const hasAxis=Object.hasOwn(p,'axis');
     if(!exact(p,hasAxis?['x','y','delta','axis']:['x','y','delta']))return null;
@@ -110,7 +120,7 @@ function createTouchSessionBroker({authority,host}={}) {
           const out=decide(r,now());
           if(out.state!=='applied'||!current(s)||now()>=op.deadline||
               (action==='copy'&&!text(r.text)))return no;
-          const replyTiming=action==='scroll'&&raw.timing&&typeof raw.timing==='object'?raw.timing:null;
+          const replyTiming=['scroll','move'].includes(action)&&raw.timing&&typeof raw.timing==='object'?raw.timing:null;
           const timing=replyTiming?(()=>{
             const fin=x=>Number.isFinite(x)?Math.round(x*1000)/1000:null;
             const t={serverReceivedAtMs:fin(serverReceivedAtMs),serverReplyAtMs:fin(now())};

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-enum QfrTouchAction { tap, key, copy, paste, doubleTap, right, scroll }
+enum QfrTouchAction { tap, key, copy, paste, doubleTap, right, scroll, move, click, doubleClick, rightClick, leftDown, leftUp }
 
 typedef QfrTouchScope = ({
   Object account,

@@ -49,6 +49,19 @@ test('scroll carries optional axis and diagnostic host timing without weakening 
  assert.equal(r.openKeyboard,false);
  assert.equal((await go(f.port,'scroll',{x:.2,y:.4,delta:-12,axis:'z'})).state,'unavailable');
 });
+
+test('touchpad relative move and button actions pass strict input normalization',async()=>{
+ const f=make();
+ const m=await go(f.port,'move',{dx:4,dy:-3});
+ assert.equal(m.state,'applied');
+ assert.equal(typeof m.timing,'object');
+ assert.equal((await go(f.port,'move',{dx:0,dy:0})).state,'unavailable');
+ assert.equal((await go(f.port,'move',{dx:1.5,dy:0})).state,'unavailable');
+ for(const a of ['click','doubleClick','rightClick','leftDown','leftUp']){
+  assert.equal((await go(f.port,a,{})).state,'applied',a);
+  assert.equal((await go(f.port,a,{extra:1})).state,'unavailable',a+' extra');
+ }
+});
 test('host refuses operation for another revision or stale operation before effect',async()=>{
  const f=make();
  const op={...binding,action:'tap',deadline:Date.now()-1,id:'a0c35540-6692-4680-b18a-2a7a98720faf'};

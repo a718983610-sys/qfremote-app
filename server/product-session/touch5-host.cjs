@@ -75,7 +75,7 @@ function createBoundTouchHost({binding,receiptPublicKey,signReceipt,isAllowed,pe
         }
         const bytes=await signReceipt(receiptBytes(op,r,data));
         if(!allowed()||!Buffer.isBuffer(bytes)||bytes.length!==64)return null;
-        return Object.freeze({...r,signature:bytes.toString('base64url'),...(op.action==='scroll'&&timing?{timing}:{})});
+        return Object.freeze({...r,signature:bytes.toString('base64url'),...(['scroll','move'].includes(op.action)&&timing?{timing}:{})});
       } finally {inFlight=false;}
     }catch{return null;}
   };
