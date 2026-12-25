@@ -300,13 +300,24 @@ function createLeaRoutes(core, channel, deps) {
       if (cur && cur.status === 'CANCELLED') return;
       core.updateJob(jobId, patch);
     }
+    function cancelledBatch(cur, effect) {
+      return { job_id: job.job_id, batch_id: batchId, status: 'CANCELLED',
+        code: cur.error_code || 'QFR_JOB_CANCELLED', effect };
+    }
+    function recordCancelledBatch(cur, effect) {
+      const result = cancelledBatch(cur, effect);
+      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED',
+        job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous,
+        steps_fp: stepsFp, result }, core.IDEM_NS.BATCH);
+      return result;
+    }
     const run = (async () => {
       const results = [];
       let failed = false;
       const stepKey = (i) => idemKey + '-' + (i + 1);
       for (let i = 0; i < steps.length; i++) {
         const cur = core.getJob(job.job_id);
-        if (cur && cur.status === 'CANCELLED') { results.push({ seq: i + 1, cancelled: true }); break; }
+        if (cur && cur.status === 'CANCELLED') { recordCancelledBatch(cur, 'UNKNOWN'); return; }
         const st = steps[i] || {};
         const command = String(st.command || '');
         const spec = core.COMMANDS[command];
@@ -333,6 +344,15 @@ function createLeaRoutes(core, channel, deps) {
         let disp;
         try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: 5000 }) : { ok: false, error: new Error('no-channel') }; }
         catch (e) { disp = { ok: false, error: e }; }
+        const afterDispatch = core.getJob(job.job_id);
+        if (afterDispatch && afterDispatch.status === 'CANCELLED') {
+          // Do not expose a late payload or retry an action whose physical effect is unknown.
+          const result = recordCancelledBatch(afterDispatch, 'UNKNOWN');
+          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'FAILED',
+            job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous,
+            result }, core.IDEM_NS.STEP);
+          return;
+        }
         if (disp.timeout) {
           results.push({ seq: i + 1, command, ok: false, code: ERR.UNKNOWN });
           setJobTerminalUnlessCancelled(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN, results, steps_done: i + 1 });
@@ -375,6 +395,9 @@ function createLeaRoutes(core, channel, deps) {
       new Promise((r) => setTimeout(() => r(false), 5000)),
     ]);
     const cur = core.getJob(job.job_id);
+    if (cur && cur.status === 'CANCELLED') {
+      return sendJson(res, 409, { ok: false, request_id: requestId, ...recordCancelledBatch(cur, 'UNKNOWN') });
+    }
     if (done && cur) {
       return sendJson(res, 200, { ok: true, request_id: requestId, job_id: job.job_id, batch_id: batchId, status: cur.status, results: cur.results || [], steps_done: cur.steps_done || 0 });
     }
