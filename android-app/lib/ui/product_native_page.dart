@@ -64,7 +64,7 @@ final class _ProductOverlayState extends State<_ProductOverlay> {
 }
 
 final class _ProductSurface extends StatefulWidget {
-  const _ProductSurface({super.key, required this.binding});
+  const _ProductSurface({required this.binding});
   final QfrNativeProductBinding binding;
 
   @override
@@ -386,7 +386,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   Future<void> _recheckEmptyDirectory() async {
     final login = _login;
     if (!_live || !_front || login == null || _devices.isNotEmpty ||
-        _loadingPage || _checkingEmptyDirectory || _view != null || _park != null) return;
+        _loadingPage || _checkingEmptyDirectory || _view != null || _park != null) {
+      return;
+    }
     if (!_binding.sameLiveLogin(login)) {
       _expireDirectoryLogin();
       return;
@@ -915,7 +917,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           // plus status/help rows). Build it fully so large-text users and
           // screen readers can reach every row without lazy-build gaps
           // hiding off-screen devices, hints and recovery actions.
-          cacheExtent: 20000,
+          scrollCacheExtent: 20000,
           padding: const EdgeInsets.all(24),
           children: [
             if (_checking)
@@ -1581,12 +1583,10 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     }
     if (!_has(QfrTouchAction.scroll) ||
         !widget.gate.canStart(QfrTouchAction.scroll)) {
-      if (g.retryTimer == null) {
-        g.retryTimer = Timer(const Duration(milliseconds: 16), () {
+      g.retryTimer ??= Timer(const Duration(milliseconds: 16), () {
           g.retryTimer = null;
           if (!g.cancelled) unawaited(_pumpScroll(g));
         });
-      }
       return;
     }
     final step = delta > 1200 ? 1200 : (delta < -1200 ? -1200 : delta);

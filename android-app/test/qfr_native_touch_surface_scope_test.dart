@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -183,13 +182,14 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final fontPath = Platform.environment['QFR_ANDROID_FONT'];
-        if (fontPath != null)
+        if (fontPath != null) {
           await tester.runAsync(() async {
             final bytes = await File(fontPath).readAsBytes();
             final loader = FontLoader('QfrFixtureCjk')
               ..addFont(Future.value(ByteData.sublistView(bytes)));
             await loader.load();
           });
+        }
         final boundary = GlobalKey();
         final p = ScopePort({
           'input',
@@ -421,7 +421,7 @@ void main() {
       await tester.pump();
     }
     expect(traces.single['axis'], 'x');
-    expect(p.scrollPayloads.length > 0, isTrue);
+    expect(p.scrollPayloads.isNotEmpty, isTrue);
     expect(p.scrollPayloads.every((x) => x['axis'] == 'x'), isTrue);
     expect(
       p.scrollPayloads.fold<int>(0, (a, b) => a + (b['delta'] as int)),
@@ -735,7 +735,7 @@ void main() {
     expect(moved.fold<int>(0, (a, x) => a + (x.$2['dx'] as int)), 160);
     expect(moved.fold<int>(0, (a, x) => a + (x.$2['dy'] as int)), -128);
     // ignore: avoid_print
-    print('ANDROID_TOUCHPAD_FAST_LARGE ${trace}');
+    print('ANDROID_TOUCHPAD_FAST_LARGE $trace');
     await gesture.up();
     await tester.pump();
     expect(trace['pendingDx'], 0);
