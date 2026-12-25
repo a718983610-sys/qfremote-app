@@ -102,7 +102,7 @@ class LicenseMe {
     this.displayStatus,
     this.slotsPc = 0,
     this.slotsMobile = 0,
-    this.slotsVerified = false,
+    this.slotsVerified = true,
     this.slotsPcMax = 2,
     this.slotsMobileMax = 2,
     this.trialExpiresMs,
