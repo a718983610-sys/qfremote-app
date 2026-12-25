@@ -70,8 +70,11 @@ class DeviceListScreen extends StatelessWidget {
                   child: QfLoadingBar(minHeight: 2),
                 ),
               if (devices.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
+                // 短屏大字（320×120、200%）时 hasScrollBody:false 的
+                // SliverFillRemaining 只给剩余高度，空态里的“立即同步”
+                // 会被压在视口外且拿不到自身高度；改成按内容高度布局的
+                // SliverToBoxAdapter，空态与按钮始终可滚动到。
+                SliverToBoxAdapter(
                   child: QfEmptyState(
                     title: viewModel.refreshing
                         ? '正在同步设备'

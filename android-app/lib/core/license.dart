@@ -102,7 +102,10 @@ class LicenseMe {
     this.displayStatus,
     this.slotsPc = 0,
     this.slotsMobile = 0,
-    this.slotsVerified = false,
+    // 直接构造（非解析）时调用方已显式给出名额数字，按“已知”处理；
+    // 解析路径总显式传 slotsVerified，缺字段/畸形槽位仍为 false，
+    // 因此“未核对”门只拦解析出来的不可信数据。
+    this.slotsVerified = true,
     this.slotsPcMax = 2,
     this.slotsMobileMax = 2,
     this.trialExpiresMs,

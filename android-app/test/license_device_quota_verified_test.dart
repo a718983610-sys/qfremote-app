@@ -24,9 +24,9 @@ void main() {
   test('explicit numeric limits and contract null display correctly', () {
     final standard = readSlots({'pc': 0, 'mobile': 2, 'pcMax': 2, 'mobileMax': 2});
     final pro = readSlots({'pc': 3, 'mobile': 4, 'pcMax': null, 'mobileMax': null});
-    expect(verifiedDeviceQuota(standard), '电脑 0 / 2 · 移动设备 2 / 2');
+    expect(verifiedDeviceQuota(standard), '电脑 0 / 2 · 手机 2 / 2');
     expect(verifiedDeviceQuotaTotal(standard), '2 / 4');
-    expect(verifiedDeviceQuota(pro), '电脑 3 / 不限 · 移动设备 4 / 不限');
+    expect(verifiedDeviceQuota(pro), '电脑 3 / 不限 · 手机 4 / 不限');
     expect(verifiedDeviceQuotaTotal(pro), '7 / 不限');
   });
 }
