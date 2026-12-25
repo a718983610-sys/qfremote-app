@@ -63,6 +63,25 @@
   fake 计时，不可冒充。现有 `openTimings`/`open-failure` 仍可用于 open 阶段。
 - 输入回显仍以既有 `hostAck/effectVerified` 分类为准；不计假的 host executed。
 
+### 1.3.1 本地合成打点实测（仅仪表/本地回路，不是真机或东京成绩）
+
+新增 `tools/qfr-cohort/bridge-longstream-bench-20261225.cjs`，本机 fake bridge + 100x100
+合成瓦片、每 16 ms 喂一帧，共 180 帧（证据 `_eight/evidence/longstream-bench-local.json`）：
+本机 fast/open 6 ms；stream 打开 6 ms；首帧 7 ms；**180/180 帧到达**，
+到达第 180 帧用时 3459 ms（合到平均 51.85 fps，受 16 ms 定时器/调度影响，不是设备上限），
+最大帧间隔 31 ms、mean absolute successive interval delta 3.44 ms（178 样本）。
+随后模拟客户端关闭并等 120 ms 再同票 GET：恢复 200，`lastReconnectMs=125`，关键帧首帧已出；
+背压后等 170 ms：`BACKPRESSURE_RESET`、旧 socket destroyed、`resumable=true`、下一次 GET
+200（`lastReconnectMs=42`，关键帧出 frame），stats.backpressureResetCount=1。
+（这是同一台机器上的本地 fake，**不能报成东京实测**，也没有真实输入/宿主回执。）
+
+既有 `frame-plane.test.cjs` 的 in-process 计时也打印本地值（全部 fake hostReceipt、
+非真机）：latestCompleteMs median 0.080 / p95 0.135 ms（n=31）；receiptMs median 0.019 /
+p95 0.075 ms；batch8Ms median 0.146 / p95 0.556 ms（n=11）；recoverMs median 0.0005 /
+p95 0.0049 ms（n=31）；还有一个 fixture 普通反馈 35.29ms vs Pro 1.58ms、普通首帧 38.12ms vs
+Pro 5.05ms、inputReceipt 5.46 vs 3.04ms、authorityRecovery 2.51ms、continuous 2002.51ms/20 帧，
+`actualHost:false`。这些只证明本地仪表能报数；**不是真机速度，不构成正式验收**。
+
 ### 1.4 既有隔离/背压规则保持
 
 - 普通会员不能 fast（`fast/open`/`fast/stream` 仍以 claim/ticket、authority、pin 等门检）；
