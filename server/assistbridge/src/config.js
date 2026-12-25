@@ -73,9 +73,12 @@ const DEFAULTS = {
     recoveryMaxAttempts: 3,         // 同一目标 10 分钟内自动化恢复申请上限（裁决 §7.3）
     recoveryStableMs: 60 * 1000,    // 新会话清除连续故障计数的稳定期（裁决 §7.3）
     // A stale/unreadable signed authority snapshot is tolerated only this
-    // long after the last fresh success. A fresh snapshot that omits the
-    // binding/signature is a real refusal with no grace (ai-fast-routes).
-    fastAuthorityGraceMs: 1500,
+    // long after the last fresh success (or up to this age for a matched
+    // signed-stale snapshot). A fresh snapshot that omits the binding, a bad
+    // signature, a mismatched token or an expired ticket is a real refusal
+    // with no grace (ai-fast-routes). 10s covers a short publisher restart,
+    // startup race and the measured 174-frame good lane without fail-open.
+    fastAuthorityGraceMs: 10 * 1000,
     configVersion: 1,               // 配置版本；兼容关系见 loadConfig()
 };
 

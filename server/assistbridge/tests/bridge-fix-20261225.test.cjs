@@ -352,7 +352,7 @@ test('fast stream resumes after an app-switch socket loss and requests a fresh k
         lease: null, _timeline: { T01: now },
     };
     bridge.fastAuthority = ({ account, deviceId, nodeId }) => account === 'acct' && deviceId === 'devhash' && nodeId === NODE;
-    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
     const mockStream = () => {
         const r = new EventEmitter();
@@ -455,9 +455,9 @@ test('2026-12-25 default-open authority is advisory for stale/unreadable/reissue
     assert.equal(authorityAllows(strict, { ...sess }, claim), false, 'strict opt-in still requires exact key/token binding');
 });
 
-test('2026-12-25 default-open: a valid signed Pro ticket is not 403 when the authority sidecar is missing', async () => {
+test('missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever', async () => {
     const dir = tmpDir();
-    const bridge = makeBridge(dir);
+    const bridge = makeBridge(dir, { fastAuthorityGraceMs: 300 });
     const a = issue(bridge);
     const kvm = new KvmSession({ nodeid: NODE });
     kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
@@ -473,20 +473,38 @@ test('2026-12-25 default-open: a valid signed Pro ticket is not 403 when the aut
         lease: null, _timeline: { T01: now },
     };
     bridge.fastAuthority = undefined;
-    bridge.cfg.fastAuthorityFile = path.join(dir, 'missing-authority'); // no authority publisher sidecar
-    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const authorityFile = path.join(dir, 'authority');
+    bridge.cfg.fastAuthorityFile = authorityFile;
+    const binding = { account: 'acct', deviceId: 'devhash', keyId: 'key1', nodeId: NODE, tokenId: a.rec.id };
+    fs.writeFileSync(authorityFile, encodeFastAuthority([binding], SECRET, Date.now()));
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
     const opened = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
     assert.equal(opened.status, 200, JSON.stringify(opened.body));
     assert.equal(opened.body.fast, true);
     const stream = new EventEmitter();
-    stream.status = 0;
+    stream.status = 0; stream.records = [];
     stream.writeHead = (c) => { stream.status = c; };
-    stream.write = () => true;
-    stream.end = () => {};
+    stream.write = (line) => { stream.records.push(JSON.parse(line)); return true; };
+    stream.end = () => { stream.ended = true; };
+    stream.destroy = () => { stream.destroyed = true; };
     await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), stream);
-    assert.equal(stream.status, 200, 'fast/stream passes the same advisory authority gate');
+    assert.equal(stream.status, 200, 'a freshly verified Pro lane is not blocked by sidecar loss');
+    for (let i = 0; i < 174; i++) kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.equal(stream.records.filter((x) => x.type === 'frame').length, 174, '174-frame good lane is preserved');
+    fs.unlinkSync(authorityFile);
+    for (let i = 0; i < 4; i++) kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.ok(stream.records.filter((x) => x.type === 'frame').length > 174, 'short publisher outage stays within bounded grace');
+    await sleep(900);
+    assert.equal(stream.ended, true, 'after grace an unverified source fails closed and ends the stream');
+    assert.equal(stream.records.filter((x) => x.type === 'end').at(-1).code, 'ENTITLEMENT_UNAVAILABLE', 'source outage is not falsely reported as a revocation');
+    assert.equal(bridge.session.fastOpened, false);
+    const reopened = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), reopened);
+    assert.equal(reopened.status, 503, 'a missing authority source cannot grant a new Pro lane');
+    assert.equal(reopened.body.code, 'ENTITLEMENT_UNAVAILABLE');
+    assert.equal(reopened.body.fallback, 'snapshot');
     await bridge._closeSession('test-teardown', bridge.session);
 });
 
@@ -508,7 +526,7 @@ test('backpressure drops old frames, resets a stalled stream and a returning/new
         lease: null, _timeline: { T01: now },
     };
     bridge.fastAuthority = ({ account, deviceId, nodeId }) => account === 'acct' && deviceId === 'devhash' && nodeId === NODE;
-    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
     const mkStream = () => {
         const r = new EventEmitter();

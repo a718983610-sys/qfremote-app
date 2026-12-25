@@ -33,9 +33,12 @@ function ensurePlane(sess, bridge) {
                     if (cur.w !== kvm.screenW || cur.h !== kvm.screenH) plane.setScreen(kvm.screenW, kvm.screenH);
                 }
                 const result = plane.ingest({ ...tile, sourceSeq: tile.seq });
-                if (result.ok && sess.fastSession && sess.fastStreamBlocked !== true) {
-                    const delivered=sess.fastSession.pushFrame(result.frame);
-                    if (!delivered.ok) bridge && reviewFastAuthority(bridge,sess);
+                if (result.ok && sess.fastSession) {
+                    if (sess.fastStreamBlocked === true) fastMetrics(sess).droppedOldFrames++;
+                    else {
+                        const delivered=sess.fastSession.pushFrame(result.frame);
+                        if (!delivered.ok) bridge && reviewFastAuthority(bridge,sess);
+                    }
                 }
             } catch (e) { /* tile stays on the kvm path */ }
             if (typeof prev === 'function') prev(tile);
@@ -81,6 +84,94 @@ function authorityAvailable(bridge) {
 
 function nowMono() { return Number(process.hrtime.bigint() / 1000000n); }
 
+const FAST_METRIC_SAMPLE_CAP = 2048;
+function fastMetrics(sess) {
+    if (!sess.fastMetrics || typeof sess.fastMetrics !== 'object') {
+        sess.fastMetrics = {
+            openCount: 0, openMs: null, openFailures: 0,
+            streamStarts: 0, streamResumes: 0,
+            firstFrameMs: [], lastFirstFrameMs: null,
+            frameCount: 0, frameIntervalsMs: [], lastFrameSeq: null,
+            droppedOldFrames: 0, backpressureResets: 0,
+            streamEnds: {}, lastStreamEndMono: null, lastStreamEndCode: null,
+            recoveryMs: [], lastRecoveryMs: null,
+            inputOps: 0, inputOk: 0, inputFrameChanged: 0, inputReceiptMs: [],
+            authorityDrops: 0, lastAuthorityDrop: null,
+        };
+    }
+    return sess.fastMetrics;
+}
+
+function pushMetricSample(list, value) {
+    if (!Array.isArray(list) || !Number.isFinite(value) || value < 0) return;
+    list.push(Math.round(value * 1000) / 1000);
+    if (list.length > FAST_METRIC_SAMPLE_CAP) list.splice(0, list.length - FAST_METRIC_SAMPLE_CAP);
+}
+
+function meanOf(values) {
+    if (!Array.isArray(values) || !values.length) return null;
+    return Math.round(values.reduce((a, b) => a + b, 0) / values.length * 1000) / 1000;
+}
+
+function pctOf(values, p) {
+    if (!Array.isArray(values) || !values.length) return null;
+    const sorted = values.slice().sort((a, b) => a - b);
+    const at = (sorted.length - 1) * p;
+    const lo = Math.floor(at), hi = Math.ceil(at);
+    return Math.round((sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo)) * 1000) / 1000;
+}
+
+function jitterOf(values) {
+    if (!Array.isArray(values) || values.length < 2) return null;
+    let sum = 0;
+    for (let i = 1; i < values.length; i++) sum += Math.abs(values[i] - values[i - 1]);
+    return Math.round(sum / (values.length - 1) * 1000) / 1000;
+}
+
+function fastMetricsView(sess) {
+    const m = fastMetrics(sess);
+    const intervals = m.frameIntervalsMs;
+    const ends = { ...m.streamEnds };
+    const unexpectedEnds = (ends.CLIENT_CLOSE || 0) + (ends.WRITE_FAILED || 0) + (ends.BACKPRESSURE_RESET || 0) + (ends.ENTITLEMENT_UNAVAILABLE || 0) + (ends.FAST_LANE_REVOKED || 0);
+    return {
+        ok: true,
+        open: { count: m.openCount, lastMs: m.openMs, failures: m.openFailures },
+        stream: {
+            starts: m.streamStarts, resumes: m.streamResumes,
+            active: typeof sess.fastStreamEnd === 'function',
+            firstFrameMs: {
+                samples: m.firstFrameMs.length, meanMs: meanOf(m.firstFrameMs),
+                p95Ms: pctOf(m.firstFrameMs, 0.95), maxMs: m.firstFrameMs.length ? Math.max(...m.firstFrameMs) : null,
+                lastMs: m.lastFirstFrameMs,
+            },
+            frameCount: m.frameCount,
+            intervalMs: {
+                samples: intervals.length, meanMs: meanOf(intervals),
+                p50Ms: pctOf(intervals, 0.50), p95Ms: pctOf(intervals, 0.95),
+                p99Ms: pctOf(intervals, 0.99), maxMs: intervals.length ? Math.max(...intervals) : null,
+                jitterMs: jitterOf(intervals),
+            },
+            droppedOldFrames: m.droppedOldFrames,
+            backpressureResets: m.backpressureResets,
+            ends,
+            unexpectedEnds,
+            lastEndCode: m.lastStreamEndCode,
+        },
+        recovery: { count: m.recoveryMs.length, lastMs: m.lastRecoveryMs, meanMs: meanOf(m.recoveryMs), maxMs: m.recoveryMs.length ? Math.max(...m.recoveryMs) : null },
+        input: {
+            ops: m.inputOps, ok: m.inputOk, frameChanged: m.inputFrameChanged,
+            receiptMs: { samples: m.inputReceiptMs.length, meanMs: meanOf(m.inputReceiptMs), p95Ms: pctOf(m.inputReceiptMs, 0.95), maxMs: m.inputReceiptMs.length ? Math.max(...m.inputReceiptMs) : null },
+        },
+        authority: { drops: m.authorityDrops, lastDrop: m.lastAuthorityDrop },
+    };
+}
+
+function noteAuthorityDrop(sess, why) {
+    const m = fastMetrics(sess);
+    m.authorityDrops++;
+    m.lastAuthorityDrop = why ? (why.code || why.state || 'unknown') : 'unknown';
+}
+
 // Returns one of four states instead of a bare boolean:
 //   allow       - fresh signed authority snapshot binds this exact identity;
 //   stale       - signature+binding are valid, only the publisher timestamp
@@ -90,15 +181,22 @@ function nowMono() { return Number(process.hrtime.bigint() / 1000000n); }
 //                 invalid: this is a real refusal and gets no grace period.
 function authorityState(bridge, sess, claim) {
     if (!claim) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
+    // A Pro ticket is only usable inside the account/device/API-key identity
+    // that the issuer signed. Empty fields cannot be used as wildcards.
+    if (![claim.account, claim.deviceId, claim.keyId].every((v) => typeof v === 'string' && v.length > 0 && v.length <= 256)) {
+        return { state: 'revoked', code: 'FAST_AUTHORITY_IDENTITY_MISSING' };
+    }
     if (!authorityAvailable(bridge)) return { state: 'unavailable', code: 'ENTITLEMENT_UNAVAILABLE' };
     try {
         const token = bridge.tokens.findById(sess.tokenId);
         if (!token || (Number.isFinite(token.expiresAt) && Date.now() >= token.expiresAt)) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
+        // This check applies to both file-backed and function-backed authority.
+        // A token rebound to another node must not keep or borrow fast access.
+        if (token.boundNodeId !== sess.nodeId) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
         const wanted = { account: claim.account, deviceId: claim.deviceId, keyId: claim.keyId, nodeId: sess.nodeId, tokenId: sess.tokenId };
         if (typeof bridge.fastAuthority === 'function') {
             return bridge.fastAuthority(wanted) === true ? { state: 'allow', code: 'pro' } : { state: 'revoked', code: 'FAST_LANE_REVOKED' };
         }
-        if (token.boundNodeId !== sess.nodeId) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
         const file = bridge.cfg.fastAuthorityFile;
         let st;
         try { st = fs.statSync(file); }
@@ -111,8 +209,8 @@ function authorityState(bridge, sess, claim) {
         const r = inspectFastAuthority(encoded, secretOf(bridge), wanted);
         if (r.ok) return { state: 'allow', code: 'pro' };
         if (r.code === 'ENTITLEMENT_UNAVAILABLE') return { state: 'unavailable', code: r.code };
-        if (r.code === 'FAST_AUTHORITY_STALE') return { state: 'stale', code: r.code, issuedAt: r.issuedAt, ageMs: r.ageMs };
-        if (r.code === 'FAST_AUTHORITY_BINDING_DRIFT') return { state: 'drift', code: r.code, sameDevice: true };
+        if (r.code === 'FAST_AUTHORITY_STALE') return { state: 'stale', code: r.code, issuedAt: r.issuedAt, ageMs: r.ageMs, matched: true };
+        if (r.code === 'FAST_AUTHORITY_BINDING_DRIFT') return { state: 'drift', code: r.code, sameDevice: true, sameToken: r.sameToken === true };
         if (r.code === 'FAST_AUTHORITY_SIGNATURE_INVALID' || r.code === 'FAST_AUTHORITY_NOT_BOUND') return { state: 'revoked', code: r.code };
         // Malformed/truncated content is in the transient class, still bounded by the grace window.
         return { state: 'unavailable', code: r.code || 'FAST_AUTHORITY_UNAVAILABLE' };
@@ -131,54 +229,56 @@ function authorityAllows(bridge, sess, claim) {
     const s = authorityState(bridge, sess, claim);
     const now = nowMono();
     const strict = !!(bridge && bridge.cfg && bridge.cfg.fastAuthorityStrict === true);
+    const grace = Number.isFinite(bridge && bridge.cfg && bridge.cfg.fastAuthorityGraceMs) ? bridge.cfg.fastAuthorityGraceMs : 10000;
     if (s.state === 'allow') {
         sess.fastAuthorityGoodMono = now;
         sess.fastAuthorityLastState = 'allow';
         return true;
     }
     if (s.state === 'drift') {
-        if (strict) {
+        // Only a refreshed API-key id for the same account+device+node+session
+        // token is a safe drift. A different token is not drift and must not
+        // borrow a Pro ticket. Strict mode can still require the exact key id.
+        if (strict || s.sameToken !== true) {
             sess.fastAuthorityGoodMono = null;
             auditAuthorityOnce(bridge, sess, 'revoked', s.code);
             return false;
         }
-        // Same account + deviceId + nodeId, only keyId/tokenId changed. Under
-        // the 2026-12-25 default-open policy this is a key/token reissue, not
-        // a device ownership or revocation failure.
         sess.fastAuthorityGoodMono = now;
         auditAuthorityOnce(bridge, sess, 'binding-drift', s.code);
         return true;
     }
     if (s.state === 'revoked') {
-        if (!strict && s.code === 'FAST_AUTHORITY_SIGNATURE_INVALID') {
-            // A broken signature/config is an authority-side problem, not a
-            // user revocation; default-open stays advisory and logs it.
-            auditAuthorityOnce(bridge, sess, 'advisory-signature', s.code);
-            return true;
-        }
         sess.fastAuthorityGoodMono = null;
         auditAuthorityOnce(bridge, sess, 'revoked', s.code);
         return false;
     }
-    if (!strict) {
-        // 2026-12-25 default-open: a missing/stale/unreadable authority file
-        // or a signature/config problem is advisory, not a user revocation.
-        // The ticket signature/expiry/revoked claim and token/device binding
-        // were already checked; normal users are not blocked by this sidecar.
-        auditAuthorityOnce(bridge, sess, 'advisory-' + s.state, s.code);
+    // A signed, matched snapshot that is merely late proves the binding up to
+    // its issuedAt; grant only the bounded authority grace window. Missing or
+    // malformed authority is allowed only while a previous fresh allow is
+    // still inside that same window. This keeps already-verified Pro lanes
+    // alive through a short publisher/restart glitch without becoming an
+    // unlimited fail-open. A fresh signed omission or bad signature is in
+    // state=revoked above and never gets grace.
+    if (s.state === 'stale' && s.matched === true && Number.isFinite(s.ageMs) && s.ageMs <= grace) {
+        auditAuthorityOnce(bridge, sess, 'stale-grace', s.code);
         return true;
     }
-    // A stale writer or a transient read failure is NOT a revocation while the
-    // last freshly-verified authority is still within the short grace window.
-    // It is bounded; after the grace it fails closed exactly like a revoke.
-    const grace = Number.isFinite(bridge.cfg.fastAuthorityGraceMs) ? bridge.cfg.fastAuthorityGraceMs : 1500;
     const good = sess.fastAuthorityGoodMono;
     if (Number.isFinite(good) && now - good <= grace) {
-        auditAuthorityOnce(bridge, sess, s.state, s.code);
+        auditAuthorityOnce(bridge, sess, s.state + '-grace', s.code);
         return true;
     }
     auditAuthorityOnce(bridge, sess, s.state + '-expired', s.code);
     return false;
+}
+
+function authorityRefusal(why, bridge) {
+    const strict = !!(bridge && bridge.cfg && bridge.cfg.fastAuthorityStrict === true);
+    const revoked = why && (why.state === 'revoked' || (why.state === 'drift' && (strict || why.sameToken !== true)));
+    return revoked
+        ? { status: 403, code: 'FAST_LANE_REVOKED' }
+        : { status: 503, code: 'ENTITLEMENT_UNAVAILABLE' };
 }
 function pinTicket(sess, claim) {
     const account = claim && typeof claim.account === 'string' ? claim.account : '';
@@ -190,7 +290,11 @@ function pinTicket(sess, claim) {
     return sess.fastPin.account === account && sess.fastPin.deviceId === deviceId;
 }
 
-function dropFast(sess) {
+function sameFastIdentity(a, b) {
+    return !!(a && b && a.account === b.account && a.deviceId === b.deviceId && a.keyId === b.keyId);
+}
+
+function dropFast(sess, endCode) {
     let releasedKeys = [];
     if (sess.fastSession && typeof sess.fastSession.review === 'function') {
         const dropped = sess.fastSession.review(null);
@@ -199,12 +303,13 @@ function dropFast(sess) {
     sess.fastOpened = false;
     sess.fastLaneResumable = false;
     if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
-    if (sess.fastStreamEnd) sess.fastStreamEnd("FAST_LANE_REVOKED");
+    if (sess.fastStreamEnd) sess.fastStreamEnd(endCode || "FAST_LANE_REVOKED");
     return releasedKeys;
 }
 // Fast open/input/batch require a license ticket. The client cannot pass
 // the receipt or the claim in the body.
 async function handleAiSession(bridge, req, res, sessionId, url) {
+    const requestStartedMono = nowMono();
     const auth = bridge._auth(req, ['assistant']);
     if (!auth.ok) return bridge._err(res, auth.code, auth.error);
     const sess = bridge._getSession(sessionId);
@@ -258,7 +363,10 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     const ticket = req.headers && (req.headers['x-qfr-entitlement'] || '');
     const checked = verifyTicket(ticket, secretOf(bridge), Date.now());
     if (!checked.ok) {
-        const releasedKeys = dropFast(sess);
+        // A foreign/invalid ticket must only be refused for this request. It
+        // must not knock out another account's already-authorized fast lane.
+        const affectsCurrent = sameFastIdentity(checked.claim, sess.fastClaim);
+        const releasedKeys = affectsCurrent ? dropFast(sess) : [];
         const status = checked.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 403;
         return bridge._json(res, status, {
             ok: false, code: checked.code, fallback: 'snapshot', fast: false, video: false, releasedKeys,
@@ -266,8 +374,15 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     }
     if (!authorityAllows(bridge, sess, checked.claim)) {
         const why = authorityState(bridge, sess, checked.claim);
-        return bridge._json(res, authorityAvailable(bridge) ? 403 : 503, {
-            ok: false, code: authorityAvailable(bridge) ? 'FAST_LANE_REVOKED' : 'ENTITLEMENT_UNAVAILABLE',
+        const refused = authorityRefusal(why, bridge);
+        // As above: only the currently pinned identity can end its own lane.
+        // Wrong-device/wrong-account tickets are rejected without a cross-kick.
+        if (sameFastIdentity(checked.claim, sess.fastClaim)) {
+            noteAuthorityDrop(sess, why);
+            dropFast(sess, refused.code);
+        }
+        return bridge._json(res, refused.status, {
+            ok: false, code: refused.code,
             why: why.code, authorityState: why.state, authorityStrict: bridge.cfg.fastAuthorityStrict === true,
             fallback: 'snapshot', fast: false, video: false,
         });
@@ -276,7 +391,11 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         return bridge._json(res, 403, { ok: false, code: 'WRONG_DEVICE', fallback: 'snapshot', fast: false, video: false });
     }
     sess.fastClaim = checked.claim;
+    if (req.method === 'GET' && path.endsWith('/fast/metrics')) {
+        return bridge._json(res, 200, fastMetricsView(sess));
+    }
     if (req.method === 'POST' && path.endsWith('/fast/open')) {
+        const m = fastMetrics(sess);
         let openBody = {};
         try { openBody = await bridge._readBody(req); } catch (e) { return bridge._err(res, 400, e.message); }
         const session = fastOf(bridge, sess, checked.claim);
@@ -285,12 +404,15 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         }
         const opened = session.open();
         if (!opened.ok) {
+            m.openFailures++;
             sess.fastOpened = false;
             const why = opened.code === 'FAST_LANE_REVOKED' ? authorityState(bridge, sess, sess.fastClaim) : null;
             return bridge._json(res, 403, why ? { ...opened, why: why.code, authorityState: why.state } : opened);
         }
         sess.fastOpened = true;
         sess.fastLaneResumable = false;
+        m.openCount++;
+        m.openMs = Math.round((nowMono() - requestStartedMono) * 1000) / 1000;
         if (!sess.fastAuthorityTimer) {
             sess.fastAuthorityTimer=setInterval(()=>reviewFastAuthority(bridge,sess),250);
             sess.fastAuthorityTimer.unref();
@@ -332,12 +454,20 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     if (req.method === 'GET' && path.endsWith('/fast/stream')) {
         if (session.transportMode() !== 'frames') return bridge._json(res,409,{ok:false,code:'SNAPSHOT_NOT_VIDEO',fallback:'snapshot',video:false});
         if (sess.fastStreamEnd) return bridge._json(res,409,{ok:false,code:'STREAM_ALREADY_OPEN'});
+        const m = fastMetrics(sess);
+        m.streamStarts++;
+        if (m.streamStarts > 1) m.streamResumes++;
+        const streamStartedMono = nowMono();
         let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
-        let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0;
+        let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0,firstFrameAtMono=null,lastDeliveredMono=null;
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
             if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
+            m.streamEnds[code] = (m.streamEnds[code] || 0) + 1;
+            if (code === 'BACKPRESSURE_RESET') m.backpressureResets++;
+            m.lastStreamEndCode = code;
+            m.lastStreamEndMono = nowMono();
             if (sess.fastStreamEnd===end) sess.fastStreamEnd=null;
             sess.fastStreamBlocked = false;
             if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED' || code==='BACKPRESSURE_RESET') {
@@ -369,8 +499,13 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             // rate cannot spend the event loop on fs reads.
             if (typeof bridge.fastAuthority === 'function' || nowWall - lastAuthCheck >= 250) {
                 lastAuthCheck=nowWall;
-                if (!authorityAllows(bridge,sess,sess.fastClaim) ||
-                    !verifyTicket(ticket,secretOf(bridge),nowWall).ok) {
+                if (!authorityAllows(bridge,sess,sess.fastClaim)) {
+                    const why = authorityState(bridge, sess, sess.fastClaim);
+                    const refused = authorityRefusal(why, bridge);
+                    noteAuthorityDrop(sess, why);
+                    dropFast(sess, refused.code); end(refused.code); return false;
+                }
+                if (!verifyTicket(ticket,secretOf(bridge),nowWall).ok) {
                     dropFast(sess); end('FAST_LANE_REVOKED'); return false;
                 }
             }
@@ -387,6 +522,22 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             try {
                 blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n');
                 sess.fastStreamBlocked=blocked; sentSeq=frame.seq; sess.lastStreamState=null;
+                const deliveredAtMono=nowMono();
+                if (firstFrameAtMono === null) {
+                    firstFrameAtMono=deliveredAtMono;
+                    const firstMs=deliveredAtMono-streamStartedMono;
+                    m.lastFirstFrameMs=firstMs;
+                    pushMetricSample(m.firstFrameMs, firstMs);
+                    if (m.lastStreamEndMono != null) {
+                        const recoveryMs=Math.max(0, deliveredAtMono-m.lastStreamEndMono);
+                        m.lastRecoveryMs=recoveryMs;
+                        pushMetricSample(m.recoveryMs, recoveryMs);
+                    }
+                }
+                if (lastDeliveredMono !== null) pushMetricSample(m.frameIntervalsMs, deliveredAtMono-lastDeliveredMono);
+                lastDeliveredMono=deliveredAtMono;
+                m.frameCount++;
+                m.lastFrameSeq=frame.seq;
                 if (blocked && !bpTimer) {
                     const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
                         ? bridge.cfg.fastBackpressureResetMs : 1500;
@@ -453,6 +604,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     let body = {};
     try { body = await bridge._readBody(req); } catch (e) { return bridge._err(res, 400, e.message); }
     if (req.method === 'POST' && path.endsWith('/fast/input')) {
+        const inputStartedMono = nowMono();
         const result = await session.runOp({
             opId: body && body.opId, kind: body && body.kind, code: body && body.code,
             x: body && body.x, y: body && body.y, space: body && body.space,
@@ -460,6 +612,11 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH,
             display: body && body.display, expired: body && body.expired === true, auto: body && body.auto === true,
         }, body && body.auto === true);
+        const m = fastMetrics(sess);
+        m.inputOps++;
+        if (result && result.ok) m.inputOk++;
+        if (result && result.frameChanged === true) m.inputFrameChanged++;
+        pushMetricSample(m.inputReceiptMs, nowMono() - inputStartedMono);
         return bridge._json(res, result.ok ? 200 : 409, result);
     }
     if (req.method === 'POST' && path.endsWith('/fast/batch')) {
@@ -489,7 +646,9 @@ function reviewFastAuthority(bridge,sess) {
     if (!sess.fastOpened) return;
     if (!authorityAllows(bridge,sess,sess.fastClaim)) {
         try { bridge.audit.append('fast-authority-dropped', { sessionId: sess.id, generation: sess.generation, why: sess.fastAuthorityLastState || 'unknown' }); } catch (e) {}
-        dropFast(sess);
+        const refused = authorityRefusal(authorityState(bridge, sess, sess.fastClaim), bridge);
+        noteAuthorityDrop(sess, authorityState(bridge, sess, sess.fastClaim));
+        dropFast(sess, refused.code);
     } else if (sess.fastSession && !sess.fastSession.recheck().ok) dropFast(sess);
 }
 module.exports = { handleAiSession, ensurePlane, reviewFastAuthority, authorityState, authorityAllows };

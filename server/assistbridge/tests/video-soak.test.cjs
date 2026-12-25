@@ -23,7 +23,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeout:80000}, async()=>{
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-video-soak-'));
     const bridge=new Bridge({tokensPath:path.join(dir,'tokens.json'),auditDir:path.join(dir,'audit'),outboxPath:path.join(dir,'out'),acksPath:path.join(dir,'acks'),coolingPath:path.join(dir,'cooling'),entitlementSecret:SECRET});
-    const issued=TokenStore.generate('assistant');bridge.tokens.add(issued.record);
+    const issued=TokenStore.generate('assistant',{boundNodeId:NODE,expiresAt:Date.now()+3600000});bridge.tokens.add(issued.record);
     const kvm=new KvmSession({nodeid:NODE}); kvm.screenW=100;kvm.screenH=100;
     bridge.session={id:'s',tokenId:issued.record.id,nodeId:NODE,state:'live',kvm};
     let valid=true;
@@ -35,7 +35,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
     await new Promise(r=>srv.listen(0,'127.0.0.1',r));
     const base='http://127.0.0.1:'+srv.address().port+'/session/s';
     const ordinary={authorization:'Bearer '+issued.plaintext};
-    const pro={...ordinary,'x-qfr-entitlement':mintTicket(claimFromProState({permanent:true},Date.now(),{account:'acct',deviceId:'dev',ttlMs:120000}),SECRET)};
+    const pro={...ordinary,'x-qfr-entitlement':mintTicket(claimFromProState({permanent:true},Date.now(),{account:'acct',deviceId:'dev',keyId:'key1',ttlMs:120000}),SECRET)};
     const request=(suffix,headers,body)=>fetch(base+suffix,{headers:{...headers,...(body?{'content-type':'application/json'}:{})},method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
     let producer;
     try {
@@ -76,6 +76,15 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         await sleep(duration);
         clearInterval(producer);producer=null;
         const actual=performance.now()-runStart;
+        const metricsRes=await request('/fast/metrics',pro);assert.equal(metricsRes.status,200);
+        const metrics=await metricsRes.json();
+        assert.equal(terminal,false,'stream must stay connected for the whole local soak');
+        assert.equal(metrics.stream.unexpectedEnds,0,'healthy soak must have zero unexpected ends');
+        assert.equal(metrics.authority.drops,0,'healthy soak must have zero authority drops');
+        assert.equal(metrics.stream.ends.FAST_LANE_REVOKED||0,0);
+        assert.ok(metrics.stream.firstFrameMs.samples>=1);
+        assert.ok(metrics.stream.intervalMs.samples>=1);
+        assert.ok(metrics.stream.intervalMs.meanMs>=0 && metrics.stream.intervalMs.jitterMs>=0);
         valid=false;
         feed(kvm,100,100);
         await read;
@@ -86,7 +95,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         assert.equal((await request('/fast/open',pro,{})).status,200);
         assert.equal((await request('/fast/close',pro,{})).status,200);
         const recovery=performance.now()-recoveryStart;
-        console.log(JSON.stringify({fixture:true,ordinary:{feedbackMs:normalFeedback,firstFrameMs:normalFirst,inputReceiptMs:normalAck},pro:{feedbackMs:proFeedback,firstFrameMs:first,inputReceiptMs:proAck,authorityRecoveryMs:recovery,continuousMs:actual,frames:count},expiredOrRevoked:'403, stream ended',actualHost:false,nativeVideo:false}));
+        console.log(JSON.stringify({fixture:true,ordinary:{feedbackMs:normalFeedback,firstFrameMs:normalFirst,inputReceiptMs:normalAck},pro:{feedbackMs:proFeedback,firstFrameMs:first,inputReceiptMs:proAck,authorityRecoveryMs:recovery,continuousMs:actual,frames:count,metrics},expiredOrRevoked:'403, stream ended',actualHost:false,nativeVideo:false}));
     } finally {
         if(producer)clearInterval(producer);
         if(bridge.session.fastAuthorityTimer)clearInterval(bridge.session.fastAuthorityTimer);

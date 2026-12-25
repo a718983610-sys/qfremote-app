@@ -60,7 +60,9 @@ function verifyTicket(ticket, secret, now = Date.now()) {
     let claim;
     try { claim = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); }
     catch (e) { return { ok: false, code: 'FAST_LANE_PRO_REQUIRED', fallback: 'snapshot' }; }
-    if (Number.isFinite(claim.exp) && now >= claim.exp) {
+    // A ticket without a finite expiry (or with an absurdly long lifetime)
+    // must never become an indefinitely replayable Pro credential.
+    if (!Number.isFinite(claim.exp) || now >= claim.exp || claim.exp - now > 5 * 60 * 1000) {
         return { ok: false, code: 'ENTITLEMENT_EXPIRED', fallback: 'snapshot', fast: false };
     }
     const decision = decideFastLane(claim, now);
@@ -101,11 +103,13 @@ function inspectFastAuthority(encoded,secret,wanted,now=Date.now()) {
         const rows=parsed.rows.filter(row=>binding(row));
         const matched=rows.some(row=>BIND_FIELDS.every(k=>row[k]===wanted[k]));
         if (!matched) {
-            // Account+device+node still match but keyId/tokenId drifted (API
-            // key/token reissue). That is a binding refresh, not a device
-            // revocation: callers may allow it in default-open mode.
+            // A fresh signed snapshot can refresh the API-key id for the SAME
+            // account+device+node+session-token (key rotation). A token mismatch
+            // is NOT drift: a token that is not the bound session token must
+            // never borrow another account's Pro ticket.
+            const sameToken=rows.some(row=>row.account===wanted.account && row.deviceId===wanted.deviceId && row.nodeId===wanted.nodeId && row.tokenId===wanted.tokenId);
             const sameDevice=rows.some(row=>row.account===wanted.account && row.deviceId===wanted.deviceId && row.nodeId===wanted.nodeId);
-            return { ok:false, code:sameDevice?'FAST_AUTHORITY_BINDING_DRIFT':'FAST_AUTHORITY_NOT_BOUND', issuedAt:parsed.issuedAt, ageMs, matched:false, sameDevice };
+            return { ok:false, code:sameToken?'FAST_AUTHORITY_BINDING_DRIFT':'FAST_AUTHORITY_NOT_BOUND', issuedAt:parsed.issuedAt, ageMs, matched:false, sameDevice, sameToken };
         }
         if (ageMs>=1000) return { ok:false, code:'FAST_AUTHORITY_STALE', issuedAt:parsed.issuedAt, ageMs, matched:true };
         return { ok:true, code:'pro', issuedAt:parsed.issuedAt, ageMs, matched:true };

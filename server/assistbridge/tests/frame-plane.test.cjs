@@ -311,7 +311,7 @@ function bootBridge() {
         configPath: path.join(dir, 'bridge-config.json'),
         entitlementSecret: SECRET,
     });
-    const issued = TokenStore.generate('assistant', { idPrefix: 'ai' });
+    const issued = TokenStore.generate('assistant', { idPrefix: 'ai', boundNodeId: NODE, expiresAt: Date.now() + 3600000 });
     bridge.tokens.add(issued.record);
     const kvm = new KvmSession({ nodeid: NODE });
     kvm.screenW = 1920;
@@ -382,7 +382,7 @@ test('a valid pro ticket opens the fast lane and expiry releases keys', async ()
     const { bridge, token } = bootBridge();
     const auth = { authorization: 'Bearer ' + token };
     const now = Date.now();
-    const ticket = mintTicket(claimFromProState({ proUntil: now + 60000 }, now, { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const ticket = mintTicket(claimFromProState({ proUntil: now + 60000 }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const opened = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': ticket }, {}), opened);
     assert.equal(opened.status, 200);
@@ -407,13 +407,13 @@ test('a valid pro ticket opens the fast lane and expiry releases keys', async ()
     assert.equal(down.body.fast, true);
     assert.equal(down.body.hostReceipt, true);
     assert.equal(bridge.session.fastSession.held.size(), 1);
-    const other = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'other-dev' }), SECRET);
+    const other = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'other-dev', keyId: 'key1' }), SECRET);
     const wrong = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/input', { ...auth, 'x-qfr-entitlement': other }, { opId: 'k2', kind: 'click', x: 1, y: 1, space: 'screen' }), wrong);
     assert.equal(wrong.status, 403);
     assert.equal(wrong.body.code, 'FAST_LANE_REVOKED');
     assert.equal(bridge.session.fastSession.held.size(), 1);
-    const expired = mintTicket(claimFromProState({ proUntil: now - 1 }, now, { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const expired = mintTicket(claimFromProState({ proUntil: now - 1 }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const gone = mockRes();
     await bridge._handle(mockReq('GET', '/session/sess_ai/fast/status', { ...auth, 'x-qfr-entitlement': expired }), gone);
     assert.equal(gone.status, 403);
@@ -421,7 +421,7 @@ test('a valid pro ticket opens the fast lane and expiry releases keys', async ()
     assert.equal(gone.body.fast, false);
     assert.deepEqual(gone.body.releasedKeys, ['KeyA']);
     assert.equal(bridge.session.fastSession.held.size(), 0);
-    const restored = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const restored = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const again = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': restored }, {}), again);
     assert.equal(again.status, 200);
@@ -509,7 +509,7 @@ test('production host receipt is not a transport accept', async () => {
     assert.equal(ordinary.body.receiptStatus, 'rejected');
     assert.equal(ordinary.body.code, 'HOST_REJECTED');
     const now = Date.now();
-    const ticket = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'devhash' }), SECRET);
+    const ticket = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const opened = mockRes();
     await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': ticket }, {}), opened);
     assert.equal(opened.status, 200);
@@ -605,8 +605,8 @@ test('fast stream subscribes to actual tile events, not a snapshot timer; denies
     await bridge._handle(mockReq('GET','/session/sess_ai/fast/stream',auth),denied);
     assert.equal(denied.status,403);
     const now=Date.now();
-    const ticket=mintTicket(claimFromProState({proUntil:now+60000},now,{account:'acct',deviceId:'devhash'}),SECRET);
-    const wrong=mintTicket(claimFromProState({permanent:true},now,{account:'acct',deviceId:'other'}),SECRET);
+    const ticket=mintTicket(claimFromProState({proUntil:now+60000},now,{account:'acct',deviceId:'devhash',keyId:'key1'}),SECRET);
+    const wrong=mintTicket(claimFromProState({permanent:true},now,{account:'acct',deviceId:'other',keyId:'key1'}),SECRET);
     const wrongRes=mockRes();
     await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',{...auth,'x-qfr-entitlement':wrong},{}),wrongRes);
     assert.equal(wrongRes.status,403);
@@ -638,7 +638,7 @@ test('stream socket loss releases held keys and requires explicit reopen', async
     const {EventEmitter}=require('node:events');
     const {bridge,token}=bootBridge();
     const now=Date.now();
-    const ticket=mintTicket(claimFromProState({proUntil:now+60000},now,{account:'acct',deviceId:'devhash'}),SECRET);
+    const ticket=mintTicket(claimFromProState({proUntil:now+60000},now,{account:'acct',deviceId:'devhash',keyId:'key1'}),SECRET);
     const headers={authorization:'Bearer '+token,'x-qfr-entitlement':ticket};
     const open=mockRes();
     await bridge._handle(mockReq('POST','/session/sess_ai/fast/open',headers,{}),open);
