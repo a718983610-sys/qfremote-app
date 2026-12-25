@@ -231,7 +231,9 @@ async function setup(cfgOverrides = {}, hookOverrides = {}) {
         replayDir: path.join(tmp, 'replays'),
         disabledPath: path.join(tmp, 'DISABLED'),
         coolingPath: path.join(tmp, 'cooling.json'),
-        sockPath: path.join(tmp, 'bridge.sock'),
+        sockPath: process.platform === 'win32'
+            ? '\\\\.\\pipe\\qfr-wiring-' + process.pid + '-' + Math.random().toString(36).slice(2)
+            : path.join(tmp, 'bridge.sock'),
         tcpPort: 18281,
         whitelist: [NODEID],
         secretStorePath: secretsPath,

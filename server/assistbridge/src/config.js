@@ -61,6 +61,10 @@ const DEFAULTS = {
     recoveryWindowMs: 10 * 60 * 1000, // 同一目标自动化恢复申请窗口（裁决 §7.3）
     recoveryMaxAttempts: 3,         // 同一目标 10 分钟内自动化恢复申请上限（裁决 §7.3）
     recoveryStableMs: 60 * 1000,    // 新会话清除连续故障计数的稳定期（裁决 §7.3）
+    // A stale/unreadable signed authority snapshot is tolerated only this
+    // long after the last fresh success. A fresh snapshot that omits the
+    // binding/signature is a real refusal with no grace (ai-fast-routes).
+    fastAuthorityGraceMs: 1500,
     configVersion: 1,               // 配置版本；兼容关系见 loadConfig()
 };
 
@@ -102,6 +106,7 @@ const _NUM_RULES = [
     ['recoveryWindowMs', 60 * 1000, 60 * 60 * 1000],
     ['recoveryStableMs', 10 * 1000, 10 * 60 * 1000],
     ['recoveryMaxAttempts', 1, 10],
+    ['fastAuthorityGraceMs', 0, 60 * 1000],
     ['snapshotRatePerSec', 1, 30],
     ['replayRetentionDays', 1, 365],
     ['replayMaxBytesPerSession', 1024, 10 * 1024 * 1024 * 1024],

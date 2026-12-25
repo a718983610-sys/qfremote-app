@@ -26,7 +26,9 @@ test('program carries the token on line 1 and parses as Python', () => {
     assert(lines[1].startsWith('import socket'));
     assert(program.includes('Authorization: Bearer \' + TOKEN'));
     // Syntax check only — never executed (it would dial the bridge).
-    execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: program, encoding: 'utf8' });
+    // Windows dev boxes may expose the interpreter as `python`; a test runner
+    // can point QFR_TEST_PYTHON at its absolute path. The default stays python3.
+    execFileSync(process.env.QFR_TEST_PYTHON || 'python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: program, encoding: 'utf8' });
 });
 
 test('empty token yields an empty TOKEN assignment', () => {

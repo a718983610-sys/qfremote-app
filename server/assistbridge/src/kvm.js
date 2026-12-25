@@ -861,7 +861,7 @@ class KvmSession {
                 if (getter()) return;
                 throwIfAborted();
                 if (nowMonoMs() >= dl) throw stageTimeoutError(timeoutMsg);
-                await sleep(Math.min(50, Math.max(1, dl - nowMonoMs())));
+                await sleep(Math.min(10, Math.max(1, dl - nowMonoMs())));
             }
         };
         // 可取消的 ctrl 等待器（nodes）：abort／超时即清除定时器并拒绝。
@@ -914,16 +914,22 @@ class KvmSession {
             this.ctrl.onclose = () => { this.ctrlClosed = true; this._notePeerError('control-closed'); this._log('control-closed'); };
             this.ctrlPing = setInterval(() => { try { this.ctrl.sendText(JSON.stringify({ action: 'ping' })); } catch (e) {} }, 29000); // control channel 29 s (0b)
             this.ctrl.sendText(JSON.stringify({ action: 'authcookie' }));
+            // Pipeline the read-only nodes query on the same control socket.
+            // The control channel is already authenticated; authcookie is only
+            // the relay credential. Waiting for authcookie before even asking
+            // for nodes added one avoidable RTT to every opening.
+            this.ctrl.sendText(JSON.stringify({ action: 'nodes' }));
             // 步骤 3：authcookie 等待（原 100ms 轮询 8s；改为可取消等待，
             // 上限 min(8000, 剩余预算)）。
-            await waitForFlag(() => !!this.authCookie, 8000, 'CONTROL_FAIL: no authcookie');
-            if (!this.authCookie) throw new Error('CONTROL_FAIL: no authcookie');
-            throwIfAborted();
             // Nodes list, read-only: confirm the target is in the visible set
             // (the bridge-side double-check; the account itself only sees its
             // own devices, so an empty/invisible target here is a hard stop).
-            this.ctrl.sendText(JSON.stringify({ action: 'nodes' }));
-            const nodesMsg = await waitCtrl((m) => m.action === 'nodes', 8000, 'CONTROL_FAIL: no nodes reply');
+            const [, nodesMsg] = await Promise.all([
+                waitForFlag(() => !!this.authCookie, 8000, 'CONTROL_FAIL: no authcookie'),
+                waitCtrl((m) => m.action === 'nodes', 8000, 'CONTROL_FAIL: no nodes reply'),
+            ]);
+            if (!this.authCookie) throw new Error('CONTROL_FAIL: no authcookie');
+            throwIfAborted();
             this.nodesSeen = parseVisibleNodes(nodesMsg);
             if (!this.nodesSeen.includes(this.nodeid)) throw new Error('NODE_NOT_VISIBLE: target nodeid not in control-channel visible set');
             throwIfAborted();
@@ -944,7 +950,10 @@ class KvmSession {
                 if (this.paired && this.screenW) break;
                 throwIfAborted();
                 if (nowMonoMs() >= pairDl) break;
-                await sleep(Math.min(100, Math.max(1, pairDl - nowMonoMs())));
+                // Poll the pair flag at 20 ms instead of 100 ms: the await is
+                // cheap and this removes up to 80 ms of dead time before the
+                // actual first-frame exchange can start.
+                await sleep(Math.min(20, Math.max(1, pairDl - nowMonoMs())));
             }
             if (!this.paired) throw stageTimeoutError('RELAY_TIMEOUT: agent never paired (device offline?)');
             if (!this.screenW) throw stageTimeoutError('RELAY_TIMEOUT: no screen size');
@@ -1105,7 +1114,7 @@ class KvmSession {
     // Ask the host module to execute and answer. The send itself is not a
     // receipt. Stock MeshAgent does not answer until qf-host-receipt.js is
     // loaded on that computer and its injector returns executed:true.
-    requestHostOp(op) {
+    async requestHostOp(op) {
         if (!op || !op.opId || !this.relay) return false;
         const text = JSON.stringify({
             type: 'qfHostOp',
@@ -1121,16 +1130,21 @@ class KvmSession {
         frame.writeUInt16BE(frame.length, 2);
         body.copy(frame, 4);
         try {
-            if (typeof this.relay.sendText === 'function') {
-                const sent = this.relay.sendText(text);
-                if (sent && typeof sent.catch === 'function') sent.catch(() => {});
+            let sent;
+            if (typeof this.relay.sendText === 'function') sent = this.relay.sendText(text);
+            else if (typeof this.relay.sendBinary === 'function') sent = this.relay.sendBinary(frame);
+            else return false;
+            // ws-client resolves SendResult. Only SENT_ACCEPTED means the
+            // numbered host op left this process; NOT_SENT/UNKNOWN/backpressure
+            // must not be reported as "sent, awaiting timeout".
+            if (sent && typeof sent.then === 'function') {
+                const result = await sent;
+                if (result && typeof result === 'object' && 'status' in result) return result.status === 'SENT_ACCEPTED';
+                return result !== false;
             }
-            else if (typeof this.relay.sendBinary === 'function') {
-                const sent = this.relay.sendBinary(frame);
-                if (sent && typeof sent.catch === 'function') sent.catch(() => {});
-            }
+            if (sent && typeof sent === 'object' && 'status' in sent) return sent.status === 'SENT_ACCEPTED';
+            return sent !== false;
         } catch (e) { return false; }
-        return true;
     }
 
     _onRelay(data, isBinary) {
@@ -1364,7 +1378,7 @@ class KvmSession {
     // verifyTimeoutMs defaults to the ruling value (12 s); callers MUST NOT
     // pass a shorter value in production paths — the override exists only
     // for isolation tests.
-    refresh({ verifyTimeoutMs = P2_REFRESH_VERIFY_MS, signal = null } = {}) {
+    refresh({ verifyTimeoutMs = P2_REFRESH_VERIFY_MS, signal = null, settleQuietMs = 1500 } = {}) {
         if (!this.relay) return Promise.reject(new Error('not connected'));
         if (this._refreshInFlight) return this._refreshInFlight;
         const inner = (async () => {
@@ -1478,7 +1492,11 @@ class KvmSession {
             const elapsed = nowMonoMs() - requestedMono;
             const settleBudget = Math.max(0, Math.min(2000, verifyTimeoutMs - elapsed));
             if (settleBudget > 0) {
-                try { await this.settle(1500, settleBudget, signal); }
+                // Opening may pass a shorter quiet window (the frame was
+                // already verified by a post-request full frame); the public
+                // default stays 1500 ms for existing callers.
+                const quiet = Number.isFinite(settleQuietMs) && settleQuietMs >= 0 ? settleQuietMs : 1500;
+                try { await this.settle(quiet, settleBudget, signal); }
                 catch (e) {
                     if (e && e.code === 'ABORT_ERR') {
                         e.refreshRequestedAt = requestedWall;
@@ -1517,7 +1535,7 @@ class KvmSession {
     // if no (0,0) frame arrives in that window the promise REJECTS with
     // code 'NO_FRESH_FRAME' instead of silently returning a stale/absent
     // frame. timeoutMs override exists only for isolation tests.
-    async settleInitialFrame({ timeoutMs = P2_INITIAL_FRAME_MS, signal = null } = {}) {
+    async settleInitialFrame({ timeoutMs = P2_INITIAL_FRAME_MS, signal = null, initialQuietMs = 2500, settleQuietMs = 1500 } = {}) {
         // E01 (MG-09 rework 2, REV.2 supplement, P0): accept the
         // opening's AbortSignal so a cancelled opening aborts this wait
         // promptly instead of waiting out the verification window; the
@@ -1531,10 +1549,11 @@ class KvmSession {
         };
         throwIfAborted();
         const dl = nowMonoMs() + timeoutMs;
-        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= 2500) break; throwIfAborted(); await waitOpeningSignal(sleep(150), signal); }
+        const quiet = Number.isFinite(initialQuietMs) && initialQuietMs >= 0 ? initialQuietMs : 2500;
+        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= quiet) break; throwIfAborted(); await waitOpeningSignal(sleep(150), signal); }
         throwIfAborted();
         if (!this.tiles.has('0,0')) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
-        await waitOpeningSignal(this.refresh({ signal }), signal);
+        await waitOpeningSignal(this.refresh({ signal, settleQuietMs }), signal);
         throwIfAborted();
     }
 

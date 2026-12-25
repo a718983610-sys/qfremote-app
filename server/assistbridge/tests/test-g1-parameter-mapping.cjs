@@ -102,7 +102,9 @@ function eq(actual, expected, label) {
     // ---------- §4 _tick 真实节拍 ----------
     console.log('== §4 _tick 后台节拍实测（约 22 秒） ==');
     const bridgeCfg = {
-        sockPath: path.join(tmp, 'bridge.sock'),
+        sockPath: process.platform === 'win32'
+            ? '\\\\.\\pipe\\qfr-g1-' + process.pid + '-' + Math.random().toString(36).slice(2)
+            : path.join(tmp, 'bridge.sock'),
         tcpPort: 0,
         tokensPath: path.join(tmp, 'bridge-tokens.json'),
         auditDir: path.join(tmp, 'audit'),

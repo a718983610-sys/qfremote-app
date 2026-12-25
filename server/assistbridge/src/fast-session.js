@@ -14,15 +14,19 @@ function receiptCode(status) {
 function judgeReceipt(receipt, opId) {
     const allowed = ['executed', 'rejected', 'timeout', 'takeover', 'interrupted'];
     if (!receipt || typeof receipt !== 'object' || !allowed.includes(receipt.status)) {
-        return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid' };
+        return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid', hostAck: false, effectVerified: false };
     }
     if (receipt.status !== 'executed') {
-        return { ok: false, code: receiptCode(receipt.status), receiptStatus: receipt.status };
+        return {
+            ok: false, code: receiptCode(receipt.status), receiptStatus: receipt.status,
+            hostAck: receipt.status === 'rejected', effectVerified: false,
+            transport: 'SENT_UNCONFIRMED', retryable: false,
+        };
     }
     if (receipt.host !== true || receipt.accepted !== true || receipt.opId !== opId) {
-        return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid' };
+        return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid', hostAck: false, effectVerified: false };
     }
-    return { ok: true, code: 'executed', receiptStatus: 'executed' };
+    return { ok: true, code: 'executed', receiptStatus: 'executed', hostAck: true, effectVerified: true };
 }
 
 function createHeldKeys() {
@@ -54,7 +58,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         return decideFastLane(current, now());
     }
     function closed(code, extra) {
-        return { ok: false, code, fast: false, fallback: 'snapshot', hostReceipt: false, video: false, ...extra };
+        return { ok: false, code, fast: false, fallback: 'snapshot', hostReceipt: false, video: false, effectVerified: false, ...extra };
     }
     function lift(keys) {
         const release = typeof releaseInput === 'function' ? releaseInput : sendInput;
@@ -142,7 +146,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                 if (!judgedSend.ok && judgedSend.receiptStatus !== 'invalid') {
                     if (op.kind === 'key-down') lift([op.code]);
                     if (op.kind === 'down') liftPointer(sentOp);
-                    return closed(judgedSend.code, { opId, receiptStatus: judgedSend.receiptStatus });
+                    return closed(judgedSend.code, { opId, receiptStatus: judgedSend.receiptStatus, hostAck: judgedSend.hostAck === true, transport: 'SENT_UNCONFIRMED' });
                 }
                 return closed('RECEIPT_NOT_HOST', { opId, detail: 'send-failed', receiptStatus: 'invalid' });
             }
@@ -152,7 +156,10 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         if (!judged.ok) {
             if (op.kind === 'key-down') lift([op.code]);
             if (op.kind === 'down') liftPointer(sentOp);
-            return closed(judged.code, { opId, receiptStatus: judged.receiptStatus });
+            return closed(judged.code, {
+                opId, receiptStatus: judged.receiptStatus, hostAck: judged.hostAck === true,
+                ...(judged.receiptStatus === 'invalid' ? {} : { transport: 'SENT_UNCONFIRMED' }),
+            });
         }
         if (!gate().allow || stopped || paused || !opened) {
             if (op.kind === "key-down") lift([op.code]);
@@ -250,4 +257,4 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     return { open, subscribe, pushFrame, recheck, runOp, batch, userTakeover, disconnect, review, reconnect, held, setTransport, transportMode };
 }
 
-module.exports = { createFastSession, createHeldKeys };
+module.exports = { createFastSession, createHeldKeys, judgeReceipt, receiptCode };

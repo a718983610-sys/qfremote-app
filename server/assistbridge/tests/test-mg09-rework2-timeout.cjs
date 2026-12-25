@@ -71,7 +71,7 @@ if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); proc
 // Real dependency modules (same list as the GAP-D cross-line suite).
 // session-channels.js: bridge.js requires ./session-channels (补改线3);
 // omitting it made every copied carrier fail to load (X2-R7 §3.1).
-const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js', 'stream-bridge.js'];
+const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js', 'stream-bridge.js', 'direct-lane.js', 'ai-fast-routes.js', 'fast-lane-gate.js', 'fast-session.js', 'frame-plane.js', 'open-failure.js', 'session-queue.js'];
 const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 // ---------------------------------------------------------------------------
@@ -104,7 +104,9 @@ async function makeBridge() {
     const secretPath = path.join(tmp, 'secret.json');
     fs.writeFileSync(secretPath, JSON.stringify({ user: 'testsvc', pass: 'testpass-not-a-real-secret' }), { mode: 0o600 });
     const cfg = {
-        sockPath: path.join(tmp, 'bridge.sock'), tcpPort: 0,
+        sockPath: process.platform === 'win32'
+            ? '\\\\.\\pipe\\qfr-mg09r2-' + process.pid + '-' + Math.random().toString(36).slice(2)
+            : path.join(tmp, 'bridge.sock'), tcpPort: 0,
         tokensPath: path.join(tmp, 'tokens.json'), auditDir: path.join(tmp, 'audit'),
         outboxPath: path.join(tmp, 'outbox.jsonl'), acksPath: path.join(tmp, 'acks.jsonl'),
         replayDir: path.join(tmp, 'replays'), secretStorePath: secretPath,

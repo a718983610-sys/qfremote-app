@@ -1,7 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { verifyTicket, checkFastAuthority } = require('./fast-lane-gate');
+const path = require('node:path');
+const { verifyTicket, inspectFastAuthority } = require('./fast-lane-gate');
 const fs=require('node:fs');
 const { createFramePlane } = require('./frame-plane');
 const { createFastSession } = require('./fast-session');
@@ -32,7 +33,7 @@ function ensurePlane(sess, bridge) {
                     if (cur.w !== kvm.screenW || cur.h !== kvm.screenH) plane.setScreen(kvm.screenW, kvm.screenH);
                 }
                 const result = plane.ingest({ ...tile, sourceSeq: tile.seq });
-                if (result.ok && sess.fastSession) {
+                if (result.ok && sess.fastSession && sess.fastStreamBlocked !== true) {
                     const delivered=sess.fastSession.pushFrame(result.frame);
                     if (!delivered.ok) bridge && reviewFastAuthority(bridge,sess);
                 }
@@ -72,22 +73,83 @@ function fastOf(bridge, sess, claim) {
 }
 
 // Account/device/bridge-token binding must be supplied by the license authority.
- // A signed ticket alone is not proof that the current entitlement or device is valid.
+// A signed ticket alone is not proof that the current entitlement or device is valid.
 function authorityAvailable(bridge) {
-    return typeof bridge.fastAuthority==='function' || (typeof bridge.cfg.fastAuthorityFile==='string' && bridge.cfg.fastAuthorityFile.startsWith('/'));
+    const file = bridge && bridge.cfg && bridge.cfg.fastAuthorityFile;
+    return typeof bridge.fastAuthority === 'function' || (typeof file === 'string' && path.isAbsolute(file));
 }
-function authorityAllows(bridge, sess, claim) {
-    if (!claim || !authorityAvailable(bridge)) return false;
+
+function nowMono() { return Number(process.hrtime.bigint() / 1000000n); }
+
+// Returns one of four states instead of a bare boolean:
+//   allow       - fresh signed authority snapshot binds this exact identity;
+//   stale       - signature+binding are valid, only the publisher timestamp
+//                 went past the 1s freshness window (may be a stalled writer);
+//   unavailable - file unreadable/truncated/not configured (transient class);
+//   revoked     - current snapshot omits the binding or the signature/token is
+//                 invalid: this is a real refusal and gets no grace period.
+function authorityState(bridge, sess, claim) {
+    if (!claim) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
+    if (!authorityAvailable(bridge)) return { state: 'unavailable', code: 'ENTITLEMENT_UNAVAILABLE' };
     try {
         const token = bridge.tokens.findById(sess.tokenId);
-        if (!token || (Number.isFinite(token.expiresAt) && Date.now() >= token.expiresAt)) return false;
-        const wanted={account:claim.account,deviceId:claim.deviceId,keyId:claim.keyId,nodeId:sess.nodeId,tokenId:sess.tokenId,sessionId:sess.id};
-        if (typeof bridge.fastAuthority==='function') return bridge.fastAuthority(wanted)===true;
-        if (token.boundNodeId!==sess.nodeId) return false;
-        const file=bridge.cfg.fastAuthorityFile;
-        if (fs.statSync(file).size>1024*1024) return false;
-        return checkFastAuthority(fs.readFileSync(file,'utf8'),secretOf(bridge),wanted);
-    } catch { return false; }
+        if (!token || (Number.isFinite(token.expiresAt) && Date.now() >= token.expiresAt)) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
+        const wanted = { account: claim.account, deviceId: claim.deviceId, keyId: claim.keyId, nodeId: sess.nodeId, tokenId: sess.tokenId };
+        if (typeof bridge.fastAuthority === 'function') {
+            return bridge.fastAuthority(wanted) === true ? { state: 'allow', code: 'pro' } : { state: 'revoked', code: 'FAST_LANE_REVOKED' };
+        }
+        if (token.boundNodeId !== sess.nodeId) return { state: 'revoked', code: 'FAST_LANE_REVOKED' };
+        const file = bridge.cfg.fastAuthorityFile;
+        let st;
+        try { st = fs.statSync(file); }
+        catch (e) { return { state: 'unavailable', code: e && e.code === 'ENOENT' ? 'FAST_AUTHORITY_MISSING' : 'FAST_AUTHORITY_UNREADABLE' }; }
+        if (!st.isFile() || st.size === 0) return { state: 'unavailable', code: 'FAST_AUTHORITY_EMPTY_OR_NOT_FILE' };
+        if (st.size > 1024 * 1024) return { state: 'unavailable', code: 'FAST_AUTHORITY_TOO_LARGE' };
+        let encoded;
+        try { encoded = fs.readFileSync(file, 'utf8'); }
+        catch (e) { return { state: 'unavailable', code: 'FAST_AUTHORITY_UNREADABLE' }; }
+        const r = inspectFastAuthority(encoded, secretOf(bridge), wanted);
+        if (r.ok) return { state: 'allow', code: 'pro' };
+        if (r.code === 'ENTITLEMENT_UNAVAILABLE') return { state: 'unavailable', code: r.code };
+        if (r.code === 'FAST_AUTHORITY_STALE') return { state: 'stale', code: r.code, issuedAt: r.issuedAt, ageMs: r.ageMs };
+        if (r.code === 'FAST_AUTHORITY_SIGNATURE_INVALID' || r.code === 'FAST_AUTHORITY_NOT_BOUND') return { state: 'revoked', code: r.code };
+        // Malformed/truncated content is in the transient class, still bounded by the grace window.
+        return { state: 'unavailable', code: r.code || 'FAST_AUTHORITY_UNAVAILABLE' };
+    } catch { return { state: 'unavailable', code: 'FAST_AUTHORITY_UNAVAILABLE' }; }
+}
+
+function auditAuthorityOnce(bridge, sess, state, code) {
+    const tag = state + ':' + (code || '');
+    if (sess.fastAuthorityLastState === tag) return;
+    sess.fastAuthorityLastState = tag;
+    try { bridge.audit.append('fast-authority-' + state, { sessionId: sess.id, generation: sess.generation, code: code || null }); }
+    catch (e) { /* audit must not change the gate result */ }
+}
+
+function authorityAllows(bridge, sess, claim) {
+    const s = authorityState(bridge, sess, claim);
+    const now = nowMono();
+    if (s.state === 'allow') {
+        sess.fastAuthorityGoodMono = now;
+        sess.fastAuthorityLastState = 'allow';
+        return true;
+    }
+    if (s.state === 'revoked') {
+        sess.fastAuthorityGoodMono = null;
+        auditAuthorityOnce(bridge, sess, 'revoked', s.code);
+        return false;
+    }
+    // A stale writer or a transient read failure is NOT a revocation while the
+    // last freshly-verified authority is still within the short grace window.
+    // It is bounded; after the grace it fails closed exactly like a revoke.
+    const grace = Number.isFinite(bridge.cfg.fastAuthorityGraceMs) ? bridge.cfg.fastAuthorityGraceMs : 1500;
+    const good = sess.fastAuthorityGoodMono;
+    if (Number.isFinite(good) && now - good <= grace) {
+        auditAuthorityOnce(bridge, sess, s.state, s.code);
+        return true;
+    }
+    auditAuthorityOnce(bridge, sess, s.state + '-expired', s.code);
+    return false;
 }
 function pinTicket(sess, claim) {
     const account = claim && typeof claim.account === 'string' ? claim.account : '';
@@ -106,6 +168,7 @@ function dropFast(sess) {
         releasedKeys = dropped && dropped.releasedKeys || [];
     }
     sess.fastOpened = false;
+    sess.fastLaneResumable = false;
     if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
     if (sess.fastStreamEnd) sess.fastStreamEnd("FAST_LANE_REVOKED");
     return releasedKeys;
@@ -192,52 +255,89 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             return bridge._json(res, 403, opened);
         }
         sess.fastOpened = true;
+        sess.fastLaneResumable = false;
         if (!sess.fastAuthorityTimer) {
             sess.fastAuthorityTimer=setInterval(()=>reviewFastAuthority(bridge,sess),250);
             sess.fastAuthorityTimer.unref();
         }
         return bridge._json(res, 200, opened);
     }
-    if (!sess.fastOpened || !sess.fastSession)
-        return bridge._json(res,409,{ok:false,code:'FAST_CLOSED',fallback:'snapshot',fast:false});
     const session = fastOf(bridge, sess, checked.claim);
+    if (!sess.fastOpened || !sess.fastSession) {
+        // Returning from an app switch: the old stream socket closed
+        // (CLIENT_CLOSE/WRITE_FAILED) and left a resumable lane. A GET stream
+        // with the still-valid pinned ticket may re-subscribe; it is not a
+        // new authority grant, and the ticket/authority checks above already
+        // ran. Force a fresh keyframe so the returning canvas never paints a
+        // pre-switch recipe as current.
+        const canResume = req.method === 'GET' && path.endsWith('/fast/stream') &&
+            sess.fastLaneResumable === true && sess.fastSession;
+        if (!canResume) return bridge._json(res,409,{ok:false,code:'FAST_CLOSED',fallback:'snapshot',fast:false});
+        const resumed = session.open();
+        if (!resumed.ok) return bridge._json(res, 403, { ...resumed, fallback: 'snapshot' });
+        sess.fastOpened = true; sess.fastLaneResumable = false;
+        if (!sess.fastAuthorityTimer) {
+            sess.fastAuthorityTimer = setInterval(()=>reviewFastAuthority(bridge,sess),250);
+            sess.fastAuthorityTimer.unref();
+        }
+        try { if (plane && typeof plane.requestKeyframe === 'function') plane.requestKeyframe(); } catch (e) {}
+        if (typeof bridge._requestSharedRefresh === 'function') {
+            Promise.resolve(bridge._requestSharedRefresh(sess, 'fast-stream-resume')).catch(()=>{});
+        }
+    }
     if (req.method === 'GET' && path.endsWith('/fast/stream')) {
         if (session.transportMode() !== 'frames') return bridge._json(res,409,{ok:false,code:'SNAPSHOT_NOT_VIDEO',fallback:'snapshot',video:false});
         if (sess.fastStreamEnd) return bridge._json(res,409,{ok:false,code:'STREAM_ALREADY_OPEN'});
         let ended=false, blocked=false, timer, unsubscribe;
-        let sentSeq=null,lastRefreshAt=0;
+        let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0;
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
             if (sess.fastStreamEnd===end) sess.fastStreamEnd=null;
+            sess.fastStreamBlocked = false;
             if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED') {
                 sess.fastOpened=false;
+                sess.fastLaneResumable=true;
                 if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
                 session.disconnect();
             }
             try { if (!blocked) res.write(JSON.stringify({type:'end',code,complete:false})+'\n'); res.end(); } catch {}
         };
         sess.fastStreamEnd=end;
+        sess.fastStreamBlocked=false;
         const valid=()=> {
-            if (bridge.session!==sess || sess.state!=='live' || !sess.fastOpened ||
-                !authorityAllows(bridge,sess,sess.fastClaim) ||
-                !verifyTicket(ticket,secretOf(bridge),Date.now()).ok) {
+            if (bridge.session!==sess || sess.state!=='live' || !sess.fastOpened) {
                 dropFast(sess); end('FAST_LANE_REVOKED'); return false;
+            }
+            const nowWall=Date.now();
+            // The 250 ms review timer owns revocation. Re-check the cheap
+            // injected authority function on each frame, but cap the
+            // file-backed signed-authority read + HMAC at 4/s so a high tile
+            // rate cannot spend the event loop on fs reads.
+            if (typeof bridge.fastAuthority === 'function' || nowWall - lastAuthCheck >= 250) {
+                lastAuthCheck=nowWall;
+                if (!authorityAllows(bridge,sess,sess.fastClaim) ||
+                    !verifyTicket(ticket,secretOf(bridge),nowWall).ok) {
+                    dropFast(sess); end('FAST_LANE_REVOKED'); return false;
+                }
             }
             return true;
         };
         const emit=(frame)=>{
-            if (!valid() || blocked || !frame || frame.seq===sentSeq) return;
+            // While the client is backpressured, keep only the latest frame
+            // in the plane and skip JSON.stringify/base64 work per tile.
+            if (blocked || !frame || frame.seq===sentSeq) return;
+            if (!valid()) return;
             // Each message carries an ordered, self-contained repaint recipe.
             // No polling or cached screenshot is emitted as video.
             const {jpeg,...rest}=frame;
-            try { blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n'); sentSeq=frame.seq;sess.lastStreamState=null; } catch {end('WRITE_FAILED');}
+            try { blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n'); sess.fastStreamBlocked=blocked; sentSeq=frame.seq;sess.lastStreamState=null; } catch {end('WRITE_FAILED');}
         };
         res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no'});
         if (typeof res.flushHeaders==='function') res.flushHeaders();
         const subscription=session.subscribe(emit);
         unsubscribe=subscription.unsubscribe;
-        res.on('drain',()=>{blocked=false;const latest=plane.latest();if(latest.ok)emit(latest.frame);});
+        res.on('drain',()=>{blocked=false;sess.fastStreamBlocked=false;const latest=plane.latest();if(latest.ok)emit(latest.frame);});
         res.on('close',()=>end('CLIENT_CLOSE'));
         req.on('aborted',()=>end('CLIENT_CLOSE'));
         req.on('close',()=>{ if (!req.complete) end('CLIENT_CLOSE'); });
@@ -263,8 +363,20 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     if (req.method === 'POST' && path.endsWith('/fast/close')) {
         if (sess.fastStreamEnd) sess.fastStreamEnd('USER_DISCONNECT');
         sess.fastOpened = false;
+        sess.fastLaneResumable = false;
         if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
-        return bridge._json(res, 200, session.disconnect());
+        const out = session.disconnect();
+        // fast/close alone only leaves the fast lane (snapshot control may stay).
+        // A caller that means "stop" must not leave a live session occupying
+        // the single-session slot: pass endSession:true (or call
+        // POST /session/:id/close, POST /session/:id/stop, DELETE /session/:id).
+        let closeBody = {};
+        try { closeBody = await bridge._readBody(req); } catch (e) { closeBody = {}; }
+        if (closeBody && (closeBody.endSession === true || closeBody.closeSession === true || closeBody.stop === true || closeBody.scope === 'session')) {
+            const closed = await bridge._closeSession('assistant-close', sess);
+            return bridge._json(res, 200, { ...out, sessionClosed: true, close: closed });
+        }
+        return bridge._json(res, 200, out);
     }
     if (req.method === 'GET' && path.endsWith('/fast/status')) {
         const d = session.review(checked.claim);
@@ -313,7 +425,9 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
 
 function reviewFastAuthority(bridge,sess) {
     if (!sess.fastOpened) return;
-    if (!authorityAllows(bridge,sess,sess.fastClaim)) dropFast(sess);
-    else if (sess.fastSession && !sess.fastSession.recheck().ok) dropFast(sess);
+    if (!authorityAllows(bridge,sess,sess.fastClaim)) {
+        try { bridge.audit.append('fast-authority-dropped', { sessionId: sess.id, generation: sess.generation, why: sess.fastAuthorityLastState || 'unknown' }); } catch (e) {}
+        dropFast(sess);
+    } else if (sess.fastSession && !sess.fastSession.recheck().ok) dropFast(sess);
 }
-module.exports = { handleAiSession, ensurePlane, reviewFastAuthority };
+module.exports = { handleAiSession, ensurePlane, reviewFastAuthority, authorityState, authorityAllows };

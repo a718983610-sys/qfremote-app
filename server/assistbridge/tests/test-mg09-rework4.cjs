@@ -18,7 +18,7 @@ function healthCount(b,node){return b.bridge._recovery.get(node)?.failures.lengt
 test('F01-I01-I02-F02-V01-V04-V05-other-device-does-not-release-A',()=>withBridge(async b=>{
  let calls=0;const a=session(b,'a',H.NODE,{close(){calls++;return new Promise(()=>{});}});await close(b,a);
  const ref=lookup(b,a);assert.equal(ref.state,'UNKNOWN');const before=ref.proof;
- b.holder.factory=()=>H.makeKvm();const opened=await H.openAcked(b,{nodeId:H.NODE2});assert.equal(opened.status,200);const bs=b.bridge.session;
+ b.holder.factory=()=>H.makeKvm();const opened=await H.openAcked(b,{nodeId:H.NODE2,token:b.tokenNode2});assert.equal(opened.status,200);const bs=b.bridge.session;
  await b.bridge._closeSession('manual-close',bs);assert.equal(lookup(b,bs).state,'RELEASED');
  assert.equal(lookup(b,a),ref,'A responsibility must survive B open and successful close');assert.equal(ref.proof,before);assert.equal(ref.state,'UNKNOWN');
  const refused=await H.openAcked(b,{nodeId:H.NODE});assert.equal(refused.status,409);assert.equal(refused.json.error,'resource-isolation-unproven');assert.equal(calls,1);
@@ -28,7 +28,7 @@ test('F01-I05-F02-V02-V03-two-unresolved-allow-unrelated-C',()=>withBridge(async
  const a=session(b,'a',H.NODE,{close:()=>Promise.reject(Error('synthetic reject'))});await close(b,a,'open-failed');assert.equal(lookup(b,a).state,'CLEANUP_FAILED');assert.equal(healthCount(b,H.NODE),1);
  const bb=session(b,'b',H.NODE2,{close(){throw Error('synthetic synchronous close failure');}});await close(b,bb,'open-failed');
  assert.equal(lookup(b,a).state,'CLEANUP_FAILED');assert.equal(lookup(b,bb).state,'CLEANUP_FAILED','sync throw must preserve resource responsibility');assert.equal(healthCount(b,H.NODE2),1);
- const c='node//UNRELATED123456';b.bridge.cfg.whitelist.push(c);b.holder.factory=()=>H.makeKvm();assert.equal((await H.openAcked(b,{nodeId:c})).status,200);
+  const c='node//UNRELATED123456';b.bridge.cfg.whitelist.push(c);const made=b.bridge.tokens.constructor.generate('assistant',{boundNodeId:c,expiresAt:Date.now()+3600000});b.bridge.tokens.add(made.record);b.holder.factory=()=>H.makeKvm();assert.equal((await H.openAcked(b,{nodeId:c,token:made.plaintext})).status,200);
  evidence('F02-sync-async',{A:lookup(b,a).state,B:lookup(b,bb).state,countA:healthCount(b,H.NODE),countB:healthCount(b,H.NODE2),C:b.bridge.session.nodeId});
 }));
 test('F01-I03-I04-I06-F02-V06-V07-old-settlement-scoped-and-monotone',()=>withBridge(async b=>{
@@ -108,7 +108,7 @@ for(const branch of ['generation-bind-failed','input-channel-missing','before-fl
 test('F06-V04-old-tick-refresh-result-cannot-touch-new-live-session',()=>withBridge(async b=>{
  const d=pending(),a=session(b,'old-tick',H.NODE,H.makeKvm({refresh:()=>d.promise}));b.bridge.session=a;
  const job=b.bridge._requestSharedRefresh(a,'tick-background');await close(b,a);
- b.holder.factory=()=>H.makeKvm();assert.equal((await H.openAcked(b,{nodeId:H.NODE2})).status,200);const live=b.bridge.session;
+ b.holder.factory=()=>H.makeKvm();assert.equal((await H.openAcked(b,{nodeId:H.NODE2,token:b.tokenNode2})).status,200);const live=b.bridge.session;
  d.reject(Error('controlled old tick error'));await job;assert.equal(b.bridge.session,live);assert.equal(live.state,'live');assert.equal(healthCount(b,H.NODE2),0);
 }));
 for(const point of ['refresh-send','post-settle'])test('F03-full-real-MC-to-refresh-'+point,()=>withBridge(async b=>{
@@ -145,7 +145,7 @@ for(const kind of ['A-success','B-reject','C-callbacks'])test('F05-controlled-LA
  try{
   b.holder.factory=opts=>{oldOpts=opts;return H.makeKvm({connect:()=>d.promise});};
   const first=await H.openAcked(b);assert.equal(first.status,504);const oldId=b.bridge._lastTimeline.sessionId;
-  b.holder.factory=()=>H.makeKvm();let second=await H.openAcked(b,{nodeId:H.NODE2});assert.equal(second.status,200);
+  b.holder.factory=()=>H.makeKvm();let second=await H.openAcked(b,{nodeId:H.NODE2,token:b.tokenNode2});assert.equal(second.status,200);
   const live=b.bridge.session;const liveAt=H.monoMs();let frames=0,actions=0;
   const frame=live.replay.recordFrame.bind(live.replay),action=live.replay.recordAction.bind(live.replay);
   live.replay.recordFrame=(...a)=>{frames++;return frame(...a);};live.replay.recordAction=(...a)=>{actions++;return action(...a);};

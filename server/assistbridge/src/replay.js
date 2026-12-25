@@ -39,7 +39,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
-const SENSITIVE_KEY_RE = /token|password|passwd|pwd|secret|cookie|authorization|plaintext|credential|pass\b/i;
+const SENSITIVE_KEY_RE = /token|password|passwd|pwd|secret|cookie|authorization|plaintext|credential|ticket|entitlement|pass\b/i;
 
 function sha256Hex(s) {
     return crypto.createHash('sha256').update(String(s)).digest('hex');

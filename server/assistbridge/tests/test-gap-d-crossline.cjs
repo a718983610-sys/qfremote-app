@@ -69,6 +69,9 @@ function buildRun(srcDir, supportDir) { // A2: support defaults to srcDir
         fs.copyFileSync(path.join(srcDir, 'session-channels.js'), path.join(run, 'session-channels.js'));
         fs.copyFileSync(path.join(srcDir, 'bridge-grant.js'), path.join(run, 'bridge-grant.js'));
         fs.copyFileSync(path.join(srcDir, 'stream-bridge.js'), path.join(run, 'stream-bridge.js'));
+        for (const f of ['direct-lane.js', 'ai-fast-routes.js', 'fast-lane-gate.js', 'fast-session.js', 'frame-plane.js', 'open-failure.js', 'session-queue.js']) {
+            fs.copyFileSync(path.join(srcDir, f), path.join(run, f));
+        }
     }
     for (const f of CAND_FILES) fs.copyFileSync(path.join(srcDir, f), path.join(run, f));
     for (const f of SUPPORT) {
@@ -125,7 +128,9 @@ function baseCfg(tmp, extra = {}) {
     const secretPath = path.join(tmp, 'secret.json');
     fs.writeFileSync(secretPath, JSON.stringify({ user: 'testsvc', pass: 'testpass-not-a-real-secret' }), { mode: 0o600 });
     return {
-        sockPath: path.join(tmp, 'bridge.sock'), tcpPort: 0,
+        sockPath: process.platform === 'win32'
+            ? '\\\\.\\pipe\\qfr-gapd-' + process.pid + '-' + Math.random().toString(36).slice(2)
+            : path.join(tmp, 'bridge.sock'), tcpPort: 0,
         tokensPath: path.join(tmp, 'tokens.json'), auditDir: path.join(tmp, 'audit'),
         outboxPath: path.join(tmp, 'outbox.jsonl'), acksPath: path.join(tmp, 'acks.jsonl'),
         replayDir: path.join(tmp, 'replays'), secretStorePath: secretPath,

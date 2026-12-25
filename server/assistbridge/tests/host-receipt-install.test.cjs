@@ -55,7 +55,13 @@ test('host install refuses a missing, relative, bridge, or ext directory and doe
 
     const linkParent = tmp();
     const link = path.join(linkParent, 'via-link');
-    fs.symlinkSync(bridge, link);
+    try { fs.symlinkSync(bridge, link); }
+    catch (e) {
+        // Windows without SeCreateSymbolicLinkPrivilege: a directory junction
+        // is the same containment test (realpath escapes bridgeSrc).
+        if (process.platform !== 'win32' || e.code !== 'EPERM') throw e;
+        fs.symlinkSync(bridge, link, 'junction');
+    }
     const viaLink = installHostReceipt({ src: srcFile, destDir: link, bridgeSrc: bridge });
     assert.equal(viaLink.code, 'HOST_DEST_FORBIDDEN');
     assert.equal(fs.existsSync(path.join(bridge, MODULE_NAME)), false);

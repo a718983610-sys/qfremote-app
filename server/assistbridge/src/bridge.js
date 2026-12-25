@@ -64,6 +64,8 @@ const mcSession = require('./mc-session');
 const { ClipboardChannel, buildDragPlan, negotiateAudio, publicClipboardView } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
 const { decideOpenGrant } = require('./bridge-grant');
 const { acceptChunk, observeFrame, observePermission } = require('./stream-bridge');
+const { classifyOpenFailure, publicOpenFailure, openingTimings } = require('./open-failure');
+const { createSessionQueue } = require('./session-queue');
 
 const VERSION = '1.1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -275,6 +277,7 @@ class Bridge {
         this._restoreCooling(); // a restart must not dodge the cooling window
         this.startedAt = Date.now();
         this.snapshotChain = Promise.resolve(); // serialize snapshots (global concurrency 1)
+        this._snapshotPending = 0; // bounded queue: never let refresh waiters pile up forever
         this._wlQueue = Promise.resolve(); // QF-24（DS round 1）：串行化加白读-改-写
         this.lastSnapshotAt = 0;
         this._timer = null;
@@ -307,6 +310,10 @@ class Bridge {
         this._recovery = new Map();
         // P3：最近一次关闭记录（含重连建议，供 /status 回显，BF-T05）。
         this._lastClosed = null;
+        // Fair single-session queue: notice only; authentication, ACK and all
+        // gates still run for a promoted waiter. See session-queue.js.
+        this._openQueue = createSessionQueue({ ttlMs: 15000 });
+        this._lastOpenFailure = null;
         this._hostReceipts = new Map();
         this._earlyReceipts = new Map();
         this._hostSent = new Set();
@@ -600,11 +607,32 @@ class Bridge {
         const startedMono = nowMono;
         const p = (async () => {
             let result;
+            let timer = null;
             try {
-                const r = await kvm.refresh();
-                result = { ok: true, verified: r && r.verified === true, seq: r ? r.seq : null, attemptSeq: r ? r.attemptSeq : null, requestMono: startedMono };
+                // kvm.refresh has its own verification timer, but a wedged
+                // shared refresh must not hold the global snapshot chain for
+                // minutes. Bound the bridge-side wait independently.
+                const deadlineMs = Number.isFinite(this.cfg.refreshDeadlineMs) && this.cfg.refreshDeadlineMs >= 20
+                    ? this.cfg.refreshDeadlineMs
+                    : Math.max(1000, Math.min(this.cfg.refreshVerifyMs + 3000, 20000));
+                const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve('__deadline__'), deadlineMs); if (timer.unref) timer.unref(); });
+                const raced = await Promise.race([
+                    kvm.refresh().then((r) => ({ ok: true, r }), (e) => ({ ok: false, e })),
+                    deadline,
+                ]);
+                if (raced === '__deadline__') {
+                    result = { ok: false, cause: 'REFRESH_DEADLINE', attemptSeq: null, requestMono: startedMono, error: 'shared refresh exceeded bridge-side deadline' };
+                } else if (raced.ok) {
+                    const r = raced.r;
+                    result = { ok: true, verified: r && r.verified === true, seq: r ? r.seq : null, attemptSeq: r ? r.attemptSeq : null, requestMono: startedMono };
+                } else {
+                    const e = raced.e;
+                    result = { ok: false, cause: (e && e.code) || 'REFRESH_TRANSPORT_UNKNOWN', attemptSeq: e && e.refreshAttempt ? e.refreshAttempt.attemptSeq : null, requestMono: startedMono, error: String((e && e.message) || e) };
+                }
             } catch (e) {
-                result = { ok: false, cause: (e && e.code) || 'REFRESH_TRANSPORT_UNKNOWN', attemptSeq: e && e.refreshAttempt ? e.refreshAttempt.attemptSeq : null, requestMono: startedMono, error: String((e && e.message) || e) };
+                result = { ok: false, cause: (e && e.code) || 'REFRESH_TRANSPORT_UNKNOWN', attemptSeq: null, requestMono: startedMono, error: String((e && e.message) || e) };
+            } finally {
+                if (timer) clearTimeout(timer);
             }
             sess._lastRefreshAttempt = { attemptSeq: result.attemptSeq != null ? result.attemptSeq : null, startedMono, settledMono: monoMs(), outcome: result.ok ? 'verified' : 'failed', cause: result.cause || null, reason };
             if (sess._sharedRefresh === p) sess._sharedRefresh = null;
@@ -675,7 +703,7 @@ class Bridge {
 
     // P3：重连建议（BF-T05），供 session-closed 审计与 /status 回显。
     _reconnectAdvice(nodeId, reason) {
-        const explicit = new Set(['assistant-close', 'user-disconnect', 'local-kill', 'owner-remote-kill', 'authorization-revoked', 'bridge-stop']);
+        const explicit = new Set(['assistant-close', 'user-disconnect', 'local-kill', 'owner-remote-kill', 'owner-close', 'owner-cleanup', 'orphan-cleanup', 'notify-ack-timeout', 'authorization-revoked', 'bridge-stop']);
         const gate = this._recoveryGate(nodeId);
         if (explicit.has(reason)) {
             return {
@@ -775,7 +803,10 @@ class Bridge {
             const lm = p.match(/^\/session\/([^/]+)\/lease$/);
             if (lm && req.method === 'POST') return this._routeLeaseCreate(req, res, decodeURIComponent(lm[1]));
             if (lm && req.method === 'GET') return this._routeLeaseGet(req, res, decodeURIComponent(lm[1]));
-            const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|status|input-queue|drag|clipboard|file)$/);
+            // RESTful close of one session: same ownership/gates as POST /close.
+            const dm = p.match(/^\/session\/([^/]+)$/);
+            if (dm && req.method === 'DELETE') return this._routeClose(req, res, decodeURIComponent(dm[1]));
+            const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|stop|cleanup|release|status|input-queue|drag|clipboard|file)$/);
             if (m) {
                 const id = decodeURIComponent(m[1]);
                 const action = m[2];
@@ -786,6 +817,8 @@ class Bridge {
                 if (action === 'text' && req.method === 'POST') return this._routeText(req, res, id);
                 if (action === 'file' && req.method === 'POST') return this._routeFile(req, res, id);
                 if (action === 'close' && req.method === 'POST') return this._routeClose(req, res, id);
+                if (action === 'stop' && req.method === 'POST') return this._routeClose(req, res, id);
+                if ((action === 'cleanup' || action === 'release') && req.method === 'POST') return this._routeCleanup(req, res, id);
                 if (action === 'status' && req.method === 'GET') return this._routeSessionStatus(req, res, id);
                 if (action === 'input-queue' && req.method === 'GET') return this._routeInputQueue(req, res, id);
                 if (action === 'drag' && req.method === 'POST') return this._routeDrag(req, res, id);
@@ -875,6 +908,12 @@ class Bridge {
                 inputAvailable: this.session.inputAvailable ?? false,
             } : null,
             lastClosed: this._lastClosed,
+            openingStage: this.session ? (this.session.openingStage || null) : null,
+            openTimings: this.session
+                ? (this.session._openTimings || (this.session.state === 'opening' ? openingTimings(this.session._timeline, monoMs()) : null))
+                : null,
+            lastOpenFailure: this._lastOpenFailure,
+            queue: this._openQueue.summary(monoMs()),
         });
     }
 
@@ -896,7 +935,16 @@ class Bridge {
         // --- synchronous check-and-set BEFORE the first await (single-session) ---
         if (this._isDisabled()) { this.audit.append('session-open-refused', { reason: 'disabled' }); return this._err(res, 503, 'bridge-disabled'); }
         if (this._isCooling()) { this.audit.append('session-open-refused', { reason: 'cooling', coolingUntil: this.coolingUntil }); return this._err(res, 503, 'cooling', { coolingUntil: this.coolingUntil }); }
-        if (this.session) { this.audit.append('session-open-refused', { reason: 'session-exists', existing: this.session.id }); return this._err(res, 409, 'session-exists', { sessionId: this.session.id }); }
+        if (this.session) {
+            const q = nodeId && (this.cfg.whitelist || []).includes(nodeId)
+                ? this._openQueue.notice({ tokenId: a.rec.id, nodeId, now: monoMs() }) : null;
+            this.audit.append('session-open-refused', { reason: 'session-exists', existing: this.session.id, ...(q && q.queued ? { queuePosition: q.position } : {}) });
+            return this._err(res, 409, 'session-exists', {
+                sessionId: this.session.id,
+                holder: { sessionId: this.session.id, state: this.session.state, generation: this.session.generation ?? null, nodeId: this.session.nodeId ?? null, openedAt: this.session.openedAt ?? null },
+                ...(q ? { queue: q, ...(q.queued ? { retryAfterMs: q.retryAfterMs } : {}) } : {}),
+            });
+        }
         // P3：关闭进行中时新开会话不得取得执行资格（BF-F04）。
         // MG-09 rework 3 (R3-02): the refusal now carries the closing
         // opening's identity and the fence facts, so a caller can tell WHY
@@ -914,6 +962,15 @@ class Bridge {
         if (!nodeId || !(this.cfg.whitelist || []).includes(nodeId)) {
             this.audit.append('session-open-refused', { reason: 'node-not-whitelisted' });
             return this._err(res, 403, 'node-not-whitelisted');
+        }
+        // A waiter that was promoted when the previous session closed gets
+        // the first retry right. The reservation never bypasses auth,
+        // whitelist, recovery fences, owner ACK or the entitlement gates.
+        const admission = this._openQueue.admit({ tokenId: a.rec.id, nodeId, now: monoMs() });
+        if (admission && !admission.own) {
+            const queued = this._openQueue.notice({ tokenId: a.rec.id, nodeId, now: monoMs() });
+            this.audit.append('session-open-refused', { reason: 'session-reserved', nodeId, retryAfterMs: admission.retryAfterMs });
+            return this._err(res, 409, 'session-reserved', { retryAfterMs: admission.retryAfterMs, reason: 'another waiter holds the release grant', ...(queued ? { queue: queued } : {}) });
         }
         // MG-09 rework 3 (R3-02): fence gate — a settled cleanup that could
         // not prove the old resource released or fenced blocks a new opening
@@ -964,6 +1021,7 @@ class Bridge {
             // MG-09 rework 3 (R3-08): event timeline T01..T14 (bridge-side
             // T01..T11; T08/T12..T14 are test-side). T01 = request arrival.
             _timeline: { T01: openStartedMono },
+            openingStage: 'notify-ack',
             // P3 生命周期字段：
             generation, cancelled: false,
             openStartedMono, openedAtMono: openStartedMono, openedAt: Date.now(), lastActivityAt: Date.now(),
@@ -1006,8 +1064,15 @@ class Bridge {
         }
         if (!acked) {
             this.audit.append('session-open-refused', { sessionId, nodeId, reason: 'notify-ack-timeout', eventId: ev.eventId });
-            this.session = null; // a late ACK never retroactively allows this open
-            return this._err(res, 503, 'notify-ack-required', { eventId: ev.eventId });
+            // Do not just drop this.session: that skipped the single close
+            // accounting/fence path and could leave callers looking at an
+            // opening object with no owner. Close through the normal path.
+            const failure = { ok: false, code: 'notify-ack-timeout', stage: 'notify-ack', retryable: false, errorCode: 'ACK_TIMEOUT', detail: 'owner ACK was not received within ackTimeoutMs' };
+            sess._openFailure = failure;
+            this._lastOpenFailure = { ...publicOpenFailure(failure), sessionId, generation, nodeId, at: Date.now() };
+            sess._timeline.T05 = monoMs();
+            await this._closeSession('notify-ack-timeout', sess, { countRecovery: false });
+            return this._err(res, 503, 'notify-ack-required', { eventId: ev.eventId, stage: 'notify-ack', retryable: false, retryAfterMs: 0 });
         }
         // --- connect to the device (control-channel double-check inside) ---
         try {
@@ -1017,6 +1082,7 @@ class Bridge {
             // 起算，ACK 耗时会错误吃掉连接预算，此处删除该检查。
             const ackCompletedMono = monoMs();
             const connectDeadlineMono = ackCompletedMono + this.cfg.openHardTimeoutMs;
+            sess.openingStage = 'connect';
             sess.ackCompletedMono = ackCompletedMono;
             sess.connectDeadlineMono = connectDeadlineMono;
             // MG-09 rework 3 (R3-08): T02 = ACK completed, T03 = the single
@@ -1158,6 +1224,8 @@ class Bridge {
                     throw e;
                 }
                 if (connectOutcome === 'error') throw connectError;
+                sess._timeline.T15 = monoMs();
+                sess.openingStage = 'first-frame';
                 const remainingAfterConnect = connectDeadlineMono - monoMs();
                 if (remainingAfterConnect <= 0) {
                     const e = new Error('OPEN_TIMEOUT: connect did not complete within the unified deadline');
@@ -1169,7 +1237,7 @@ class Bridge {
                 // signal, so a cancelled opening aborts promptly instead
                 // of waiting out its internal timeout.
                 const frameOutcome = await Promise.race([
-                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect) })
+                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect), initialQuietMs: 500, settleQuietMs: 250 })
                         // MG-09 rework 3 (R3-08): same late-result stamping
                         // for the first-frame wait.
                         .then(() => { this._noteLateFrameResult(sess, 'settled'); return 'settled'; },
@@ -1193,6 +1261,8 @@ class Bridge {
                     e.code = 'OPEN_TIMEOUT'; e.name = 'AbortError';
                     throw e;
                 }
+                sess._timeline.T16 = monoMs();
+                sess.openingStage = 'ready';
             } catch (e) { connectError = e; }
             finally {
                 clearTimeout(openDeadlineTimer);
@@ -1229,6 +1299,9 @@ class Bridge {
                     && (connectError.code === 'NO_FRESH_FRAME' || connectError.code === 'STEP_TIMEOUT'
                         || /^(RELAY_TIMEOUT|CONTROL_FAIL|HTTP_TIMEOUT|WS_CONNECT_TIMEOUT):/.test(String(connectError.message || '')));
                 if (connectError.code === 'OPEN_TIMEOUT' || connectError.name === 'AbortError' || deadlineStageTimeout) {
+                    const timeoutFailure = { ok: false, code: 'open-timeout', stage: sess.openingStage || 'connect', retryable: true, errorCode: connectError.code || null, detail: String(connectError.message || '').slice(0, 200) };
+                    sess._openFailure = timeoutFailure;
+                    this._lastOpenFailure = { ...publicOpenFailure(timeoutFailure), sessionId, generation, nodeId, at: Date.now() };
                     this.audit.append('session-open-failed', { sessionId, nodeId, reason: 'open-timeout', openMs: monoMs() - ackCompletedMono });
                     // MG-09 rework 3 (R3-01 + R3-08): the HTTP 504 is
                     // settled HERE, independently of the cleanup. The old
@@ -1247,7 +1320,10 @@ class Bridge {
                     // arrives (before the cleanup settles).
                     sess._timeline.T07 = monoMs();
                     this._snapshotTimeline(sess);
-                    return this._err(res, 504, 'open-timeout', { reason: 'open-timeout' });
+                    return this._err(res, 504, 'open-timeout', {
+                        reason: 'open-timeout', stage: timeoutFailure.stage, retryable: true,
+                        retryAfterMs: (this.cfg.recoveryBackoffMs && this.cfg.recoveryBackoffMs[0]) || 3000,
+                    });
                 }
                 throw connectError;
             }
@@ -1305,6 +1381,12 @@ class Bridge {
                 return this._err(res, 403, 'authorization-revoked', { sessionId, tokenId: a.rec.id });
             }
             this.session.state = 'live';
+            this.session.openingStage = 'live';
+            this.session._timeline.T17 = monoMs();
+            this.session._openTimings = openingTimings(this.session._timeline, monoMs());
+            this._lastOpenFailure = null;
+            this._openQueue.served({ tokenId: a.rec.id, nodeId });
+            this._snapshotTimeline(this.session);
             // P3：live 起点健康信号初始 UNKNOWN（须 P1/P2 信号确认后才可
             // 报告正常）；inputAvailable 只在健康验证后置 true。
             // GAP-B（合同 §十二 12.1）：会话首次打开成功前跑一次唯一适配层，
@@ -1325,14 +1407,28 @@ class Bridge {
                 generation, transportHealth: sess.transportHealth, desktopHealth: sess.desktopHealth, inputAvailable: sess.inputAvailable,
                 screen: { width: kvm.screenW, height: kvm.screenH },
                 screenState: kvm.screenState(), frameComplete: snap.frameComplete,
+                openTimings: sess._openTimings,
             });
         } catch (e) {
-            this.audit.append('session-open-failed', { sessionId, nodeId, error: e.message.slice(0, 200) });
+            const failure = sess._openFailure || classifyOpenFailure(e, sess.openingStage || 'connect');
+            sess._openFailure = failure;
+            this._lastOpenFailure = { ...publicOpenFailure(failure), sessionId, generation, nodeId, at: Date.now() };
+            this.audit.append('session-open-failed', {
+                sessionId, nodeId, reason: failure.code, stage: failure.stage,
+                errorCode: failure.errorCode, retryable: failure.retryable === true,
+                detail: failure.detail,
+            });
             // P3：仅当 kvm 已创建（即已进入连接阶段）才计入恢复退避；
             // 凭据／回放创建失败不是传输健康失败，不计入。
             // 记账走 _closeSession（单一记账点），此处不得另行再记。
             await this._closeSession('open-failed', sess, { countRecovery: !!sess.kvm });
-            return this._err(res, 502, 'kvm-connect-failed', { detail: e.message.slice(0, 200) });
+            const gate = this._recoveryGate(nodeId);
+            return this._err(res, 502, 'kvm-connect-failed', {
+                detail: String(e.message || e).slice(0, 200),
+                reason: failure.code, stage: failure.stage, retryable: failure.retryable === true,
+                retryAfterMs: gate ? gate.retryAfterMs : (failure.retryable ? ((this.cfg.recoveryBackoffMs && this.cfg.recoveryBackoffMs[0]) || 0) : 0),
+                ...(gate && gate.needsReview ? { needsReview: true } : {}),
+            });
         }
     }
 
@@ -1375,6 +1471,9 @@ class Bridge {
             transportHealth: sess.transportHealth ?? 'UNKNOWN',
             desktopHealth: sess.desktopHealth ?? 'UNKNOWN',
             inputAvailable: sess.inputAvailable ?? false,
+            openingStage: sess.openingStage ?? null,
+            openTimings: sess._openTimings || (sess.state === 'opening' ? openingTimings(sess._timeline, monoMs()) : null),
+            lastOpenFailure: this._lastOpenFailure,
             lease: sess.lease ? { reason: sess.lease.reason, taskId: sess.lease.taskId, expiresAt: sess.lease.expiresAt, expiresInMs: Math.max(0, sess.lease.expiresAtMono - monoMs()) } : null,
             screen: kvm ? { width: kvm.screenW, height: kvm.screenH } : null,
             screenState: kvm ? kvm.screenState() : 'unknown',
@@ -1481,6 +1580,13 @@ class Bridge {
         // Force a refresh with ?refresh=1; ask for a 304 with ?hash=<sha256>.
         const forceRefresh = u.searchParams.get('refresh') === '1';
         const wantHash = u.searchParams.get('hash') || null;
+        // Do not let callers enqueue an unbounded line behind a slow refresh.
+        // Two in flight (one running + one queued) is enough for the single
+        // caller contract; everyone else gets an immediate retry hint.
+        if (this._snapshotPending >= 2) {
+            return this._err(res, 429, 'snapshot-busy', { retryAfterMs: 500, pending: this._snapshotPending });
+        }
+        this._snapshotPending++;
         const run = this.snapshotChain.then(async () => {
             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
             const kvm = sess.kvm;
@@ -1541,9 +1647,10 @@ class Bridge {
             resp.freshness = freshness;
             return resp;
         });
-        this.snapshotChain = run.catch(() => {});
+        const counted = run.finally(() => { this._snapshotPending = Math.max(0, this._snapshotPending - 1); });
+        this.snapshotChain = counted.catch(() => {});
         let resp;
-        try { resp = await run; } catch (e) { return this._err(res, 502, 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
+        try { resp = await counted; } catch (e) { return this._err(res, 502, 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
         // P3：等待期间会话被替代／关闭（见上代次守卫）。
         if (resp.stripRefused) {
             const early = resp.stripRefused;
@@ -2696,18 +2803,69 @@ class Bridge {
     }
 
     async _routeClose(req, res, id) {
-        const a = this._auth(req, ['assistant']);
+        const a = this._auth(req, ['assistant', 'owner']);
         if (!a.ok) return this._err(res, a.code, a.error);
         const sess = this._getSession(id);
         if (!sess) return this._json(res, 200, { ok: true, closed: true, already: true }); // idempotent
-        if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
-        const rec = await this._closeSession('assistant-close');
+        const owner = a.rec.role === 'owner';
+        if (!owner && sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
+        const rec = await this._closeSession(owner ? 'owner-close' : 'assistant-close', sess);
+        if (owner) this.audit.append('owner-session-close', { sessionId: id, by: a.rec.id });
         return this._json(res, 200, { ok: true, closed: true, close: rec });
+    }
+
+    // True only when the server's own deadline rules already make this
+    // session reclaimable. A live, in-budget, non-leased session is never
+    // an orphan and another assistant must not close it.
+    _isOrphanSession(sess, nowMono) {
+        if (!sess) return false;
+        if (sess.state === 'opening') {
+            const dl = sess.connectDeadlineMono || (sess.openStartedMono + this.cfg.openHardTimeoutMs);
+            return nowMono > dl;
+        }
+        if (sess.state === 'live') {
+            if (nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return true;
+            if (nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return true;
+            if (sess.lease && nowMono > sess.lease.expiresAtMono) return true;
+        }
+        return false;
+    }
+
+    // Another assistant may clean only a session whose own deadline already
+    // expired (orphan). The owner token may always close; the holding token
+    // may close its own. A healthy active session is protected from takeover.
+    async _routeCleanup(req, res, id) {
+        const a = this._auth(req, ['assistant', 'owner']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        const sess = this._getSession(id);
+        if (!sess) return this._json(res, 200, { ok: true, closed: true, already: true });
+        let reason;
+        if (a.rec.role === 'owner') reason = 'owner-cleanup';
+        else if (sess.tokenId === a.rec.id) reason = 'assistant-close';
+        else if (this._isOrphanSession(sess, monoMs())) reason = 'orphan-cleanup';
+        else {
+            return this._err(res, 409, 'session-active', {
+                sessionId: id, state: sess.state, generation: sess.generation ?? null,
+                holder: { state: sess.state, generation: sess.generation ?? null, nodeId: sess.nodeId ?? null, openedAt: sess.openedAt ?? null },
+                reason: 'active-session-not-orphan', retryAfterMs: 1000,
+            });
+        }
+        const rec = await this._closeSession(reason, sess);
+        if (reason === 'orphan-cleanup') this.audit.append('orphan-session-reclaimed', { sessionId: id, by: a.rec.id, reason });
+        return this._json(res, 200, { ok: true, closed: true, reclaimed: reason === 'orphan-cleanup', reason, close: rec });
     }
 
     async _routeKill(req, res) {
         const a = this._auth(req, ['assistant']);
         if (!a.ok) return this._err(res, a.code, a.error);
+        // `/kill` disables the whole bridge. Any assistant could previously
+        // use it to kick another token's live session and then take the slot.
+        // It is now limited to the holding token when a session is active;
+        // the owner-only /observe/kill remains the deliberate override.
+        if (this.session && this.session.tokenId !== a.rec.id) {
+            this.audit.append('bridge-kill-refused', { reason: 'session-owned-by-other-token', by: a.rec.id, sessionId: this.session.id });
+            return this._err(res, 403, 'session-owned-by-other-token');
+        }
         const rec = await this._closeSession('local-kill');
         // Persistent DISABLED flag: clearing it requires a human deleting the
         // file on the server. Also starts the 5-minute cooling window.
@@ -3250,6 +3408,10 @@ class Bridge {
                 // ⑦ 清除关闭在途守卫。
                 if (this._closeInFlight === p) this._closeInFlight = null;
                 if (this._closingSess === sess) this._closingSess = null;
+                // The slot is free only after cleanup settles. Promote the
+                // oldest queued waiter for this node as a retry hint (never a
+                // permission): all gates run again on its next open.
+                try { this._openQueue.release(sess.nodeId, monoMs()); } catch (e) {}
             }
         })();
         sess._closePromise = p;

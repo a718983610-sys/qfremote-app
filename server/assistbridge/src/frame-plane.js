@@ -43,9 +43,14 @@ function unionCovers(screenW, screenH, rects) {
 }
 
 function rectView(r) {
+    // A rect is immutable after ingest. Base64 is expensive for a full
+    // 1080p tile; compute it once and reuse for every repaint recipe instead
+    // of re-encoding all rects on every subsequent tile (the 2026-12-25
+    // stream/snapshot timeout hot path).
+    if (r.jpeg && r._jpegBase64 == null) r._jpegBase64 = r.jpeg.toString('base64');
     return {
         x: r.x, y: r.y, w: r.w, h: r.h, sha256: r.sha256, strip: r.strip === true,
-        jpegBase64: r.jpeg ? r.jpeg.toString('base64') : null,
+        jpegBase64: r.jpeg ? r._jpegBase64 : null,
     };
 }
 

@@ -32,7 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SENSITIVE_KEY_RE = /token|password|passwd|pwd|secret|cookie|authorization|plaintext|credential|pass\b/i;
+const SENSITIVE_KEY_RE = /token|password|passwd|pwd|secret|cookie|authorization|plaintext|credential|ticket|entitlement|pass\b/i;
 const MAX_MEMORY_LINES = 1000;
 const DEFAULT_RETENTION_DAYS = 30;
 

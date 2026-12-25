@@ -205,6 +205,8 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/assistbridge/src/fast-lane-gate.js | `$BRIDGE_SRC/fast-lane-gate.js` | 新增 |
 | server/assistbridge/src/fast-session.js | `$BRIDGE_SRC/fast-session.js` | 新增 |
 | server/assistbridge/src/frame-plane.js | `$BRIDGE_SRC/frame-plane.js` | 新增 |
+| server/assistbridge/src/open-failure.js | `$BRIDGE_SRC/open-failure.js` | 新增（2026-12-25 bridge-fix）：opening 失败原因分类纯函数 |
+| server/assistbridge/src/session-queue.js | `$BRIDGE_SRC/session-queue.js` | 新增（2026-12-25 bridge-fix）：单会话等待提示/公平释放纯函数 |
 
 新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。
 

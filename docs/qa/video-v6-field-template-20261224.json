@@ -1,0 +1,23 @@
+{
+  "note": "BLANK_TEMPLATE_NOT_EVIDENCE",
+  "schema": "video-v6-field-1",
+  "manifest": {
+    "revision": null,
+    "deployment": null,
+    "samples": {}
+  },
+  "rows": [],
+  "required_groups": [
+    "ordinary",
+    "pro",
+    "pro_expired"
+  ],
+  "required_metrics": [
+    "first_feedback",
+    "first_frame",
+    "first_input_echo",
+    "reconnect",
+    "continuous_60s"
+  ],
+  "hint": "Fill only from authorized physical evidence; secrets never belong here."
+}
