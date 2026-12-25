@@ -61,7 +61,11 @@ function verifyTicket(ticket, secret, now = Date.now()) {
     try { claim = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); }
     catch (e) { return { ok: false, code: 'FAST_LANE_PRO_REQUIRED', fallback: 'snapshot' }; }
     if (Number.isFinite(claim.exp) && now >= claim.exp) {
-        return { ok: false, code: 'ENTITLEMENT_EXPIRED', fallback: 'snapshot', fast: false };
+        // Keep the signed claim visible so an already-admitted fast lane can
+        // ask the current signed authority whether the account is still Pro.
+        // This never turns verifyTicket itself into an allow for expired
+        // tickets; ordinary admission still treats ok:false as a refusal.
+        return { ok: false, code: 'ENTITLEMENT_EXPIRED', claim, fallback: 'snapshot', fast: false };
     }
     const decision = decideFastLane(claim, now);
     return { ok: decision.allow, code: decision.allow ? 'pro' : decision.code, claim, decision, fallback: decision.fallback };

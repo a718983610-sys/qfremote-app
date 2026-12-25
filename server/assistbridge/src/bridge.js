@@ -380,11 +380,16 @@ class Bridge {
             return;
         }
         // 2. 绝对会话上限（与空闲／租约独立计时，裁决 §九–§十）。
-        if (nowMono - sess.openedAtMono > this.cfg.maxSessionMs) { this._closeSession('max-duration', sess).catch(() => {}); return; }
+        // A live fast stream (or a resumable lane waiting for the same
+        // client to return from background) is an explicit user session,
+        // not idle time. 2026-12-25 order: never hang up a stream the user
+        // did not explicitly close.
+        const fastStreaming = this._fastStreamKeepsAlive(sess);
+        if (!fastStreaming && nowMono - sess.openedAtMono > this.cfg.maxSessionMs) { this._closeSession('max-duration', sess).catch(() => {}); return; }
         // 3. 租约到期即回收（截图调用不得续命，BF-T09）。
         if (sess.lease && nowMono > sess.lease.expiresAtMono) { this._closeSession('lease-expired', sess).catch(() => {}); return; }
         // 4. 空闲回收：只计有效活动（可信新鲜画面／有效输入／租约续期）。
-        if (nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) { this._closeSession('idle-timeout', sess).catch(() => {}); return; }
+        if (!fastStreaming && nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) { this._closeSession('idle-timeout', sess).catch(() => {}); return; }
         // 4.5 后台共享刷新验证（GAP-B；合同 §七 7.2、§十 10.2）：桌面 STALE/
         // DEGRADED 且无在途刷新且退避已过时，启动后台共享刷新（fire-and-forget，
         // 不续命、不阻塞 _tick；结算后重跑适配层，第二次有效失败即关闭）。
@@ -552,8 +557,9 @@ class Bridge {
         try { screenState = (typeof kvm.screenState === 'function') ? kvm.screenState() : 'unknown'; } catch (e) { screenState = 'unknown'; }
         const inputLocked = kvm.inputLocked === true;
         const leaseValid = !!(sess.lease && nowMono <= sess.lease.expiresAtMono);
-        const idleOk = (nowMono - sess.lastEffectiveActivityMono < this.cfg.idleTimeoutMs) || leaseValid;
-        const absOk = (nowMono - sess.openedAtMono) < this.cfg.maxSessionMs;
+        const fastStreaming = this._fastStreamKeepsAlive(sess);
+        const idleOk = fastStreaming || (nowMono - sess.lastEffectiveActivityMono < this.cfg.idleTimeoutMs) || leaseValid;
+        const absOk = fastStreaming || (nowMono - sess.openedAtMono) < this.cfg.maxSessionMs;
         out.inputAvailable =
             typeof sess.id === 'string' && sess.id.length > 0 &&           // ① 会话身份
             Number.isInteger(sess.generation) && sess.generation > 0 &&    // ① 会话代次
@@ -914,6 +920,7 @@ class Bridge {
                 : null,
             lastOpenFailure: this._lastOpenFailure,
             queue: this._openQueue.summary(monoMs()),
+            fastStream: this.session ? (this.session.fastStreamStats || null) : null,
         });
     }
 
@@ -1470,6 +1477,16 @@ class Bridge {
         }
     }
 
+    // A fast stream being consumed, or a fast lane left resumable after a
+    // background socket loss/backpressure reset, is an active user session.
+    // It must not be reaped by idle/max-duration timers: the user did not
+    // press disconnect. Explicit fast/close (or a revocation by the fresh
+    // signed authority) clears these flags and normal deadlines resume.
+    _fastStreamKeepsAlive(sess) {
+        if (!sess || this.cfg.fastStreamKeepsAlive === false) return false;
+        return sess.state === 'live' && (!!sess.fastStreamEnd || sess.fastLaneResumable === true);
+    }
+
     _routeSessionStatus(req, res, id) {
         const a = this._auth(req);
         if (!a.ok) return this._err(res, a.code, a.error);
@@ -1536,9 +1553,10 @@ class Bridge {
             return this._err(res, 503, 'lease-health-unqualified', { transportHealth: health.transportHealth, desktopHealth: health.desktopHealth });
         }
         durationMs = Math.min(durationMs, this.cfg.leaseMaxMs);
+        const fastStreaming = this._fastStreamKeepsAlive(sess);
         const absoluteRemainingMs = this.cfg.maxSessionMs - (monoMs() - sess.openedAtMono);
-        if (absoluteRemainingMs <= 0) return this._err(res, 409, 'session-ending', { reason: 'max-duration-reached' });
-        durationMs = Math.min(durationMs, absoluteRemainingMs);
+        if (absoluteRemainingMs <= 0 && !fastStreaming) return this._err(res, 409, 'session-ending', { reason: 'max-duration-reached' });
+        if (!fastStreaming) durationMs = Math.min(durationMs, absoluteRemainingMs);
         const nowMono = monoMs();
         const isRenewal = !!sess.lease;
         sess.lease = { reason, taskId, createdAtMono: isRenewal ? sess.lease.createdAtMono : nowMono, renewedAtMono: nowMono, expiresAtMono: nowMono + durationMs, durationMs };
@@ -2251,9 +2269,10 @@ class Bridge {
         // 4. session_deadline（与 _tick 同款，单调时钟）
         const nowMono = monoMs();
         if (!Number.isFinite(sess.openedAtMono) || !Number.isFinite(sess.lastEffectiveActivityMono)) return { ok: false, reason: 'session-deadline-exceeded' };
-        if (Number.isFinite(this.cfg.maxSessionMs) && nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return { ok: false, reason: 'session-deadline-exceeded' };
+        const fastStreaming = this._fastStreamKeepsAlive(sess);
+        if (!fastStreaming && Number.isFinite(this.cfg.maxSessionMs) && nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return { ok: false, reason: 'session-deadline-exceeded' };
         if (sess.lease && Number.isFinite(sess.lease.expiresAtMono) && nowMono > sess.lease.expiresAtMono) return { ok: false, reason: 'session-deadline-exceeded' };
-        if (Number.isFinite(this.cfg.idleTimeoutMs) && nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return { ok: false, reason: 'session-deadline-exceeded' };
+        if (!fastStreaming && Number.isFinite(this.cfg.idleTimeoutMs) && nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return { ok: false, reason: 'session-deadline-exceeded' };
         // 5. transport_health（§3.2 归约结果；GAP-B 生产者负责）
         if (kvm && (kvm.closed || (kvm.relay && kvm.relay.closed))) return { ok: false, reason: 'transport-unhealthy' };
         if (sess.transportHealth !== 'HEALTHY') return { ok: false, reason: 'transport-unhealthy' };
@@ -2840,8 +2859,10 @@ class Bridge {
             return nowMono > dl;
         }
         if (sess.state === 'live') {
-            if (nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return true;
-            if (nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return true;
+            if (!this._fastStreamKeepsAlive(sess)) {
+                if (nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return true;
+                if (nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return true;
+            }
             if (sess.lease && nowMono > sess.lease.expiresAtMono) return true;
         }
         return false;

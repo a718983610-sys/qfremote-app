@@ -39,7 +39,7 @@ function createHeldKeys() {
     };
 }
 
-function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId, hostReceipt, sendInput, releaseInput, liveAuthority, operationId, plane, transport, tier = 'fast' } = {}) {
+function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId, hostReceipt, sendInput, releaseInput, liveAuthority, authorityFresh, operationId, plane, transport, tier = 'fast' } = {}) {
     const held = createHeldKeys();
     const listeners = [];
     let opened = false;
@@ -54,7 +54,15 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         if (tier === 'fast' && typeof liveAuthority === 'function' && liveAuthority() !== true)
             return {allow:false,code:'FAST_LANE_REVOKED',fast:false,fallback:'snapshot'};
         if (tier !== 'fast') return { allow: true, code: 'snapshot', mode: 'snapshot', fast: false, fallback: 'snapshot' };
-        if (current && Number.isFinite(current.exp) && now() >= current.exp) return {allow:false,code:"ENTITLEMENT_EXPIRED",fast:false,fallback:"snapshot"};
+        // A short-lived admission ticket may expire while the signed, fresh
+        // authority snapshot still proves this exact account/device/node is
+        // Pro. In that case the stream keeps its entitlement from the fresh
+        // authority; if the authority is stale/missing, fall back to the
+        // ticket expiry exactly as before (bounded safe degrade).
+        if (current && Number.isFinite(current.exp) && now() >= current.exp &&
+            !(typeof authorityFresh === 'function' && authorityFresh() === true)) {
+            return {allow:false,code:"ENTITLEMENT_EXPIRED",fast:false,fallback:"snapshot"};
+        }
         return decideFastLane(current, now());
     }
     function closed(code, extra) {

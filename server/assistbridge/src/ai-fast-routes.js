@@ -58,6 +58,7 @@ function fastOf(bridge, sess, claim) {
         transport: 'frames',
         operationId: () => crypto.randomUUID(),
         liveAuthority: () => bridge.session === sess && sess.state === 'live' && authorityAllows(bridge,sess,sess.fastClaim),
+        authorityFresh: () => sess.fastAuthorityFresh === true,
         releaseInput: (op) => {
             // Only release keys previously recorded on this exact transport.
             if (op.kind==="up" && sess.kvm?.input && Number.isFinite(op.x) && Number.isFinite(op.y)) return sess.kvm.input.up(0x04,op.x,op.y);
@@ -131,9 +132,11 @@ function authorityAllows(bridge, sess, claim) {
     const s = authorityState(bridge, sess, claim);
     const now = nowMono();
     const strict = !!(bridge && bridge.cfg && bridge.cfg.fastAuthorityStrict === true);
+    sess.fastAuthorityFresh = false;
     if (s.state === 'allow') {
         sess.fastAuthorityGoodMono = now;
         sess.fastAuthorityLastState = 'allow';
+        sess.fastAuthorityFresh = true;
         return true;
     }
     if (s.state === 'drift') {
@@ -146,6 +149,7 @@ function authorityAllows(bridge, sess, claim) {
         // the 2026-12-25 default-open policy this is a key/token reissue, not
         // a device ownership or revocation failure.
         sess.fastAuthorityGoodMono = now;
+        sess.fastAuthorityFresh = true;
         auditAuthorityOnce(bridge, sess, 'binding-drift', s.code);
         return true;
     }
@@ -198,6 +202,7 @@ function dropFast(sess) {
     }
     sess.fastOpened = false;
     sess.fastLaneResumable = false;
+    sess.fastAuthorityFresh = false;
     if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
     if (sess.fastStreamEnd) sess.fastStreamEnd("FAST_LANE_REVOKED");
     return releasedKeys;
@@ -256,7 +261,23 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         return bridge._json(res, result.ok ? 200 : 409, { ...result, fast: false, mode: 'snapshot', video: false });
     }
     const ticket = req.headers && (req.headers['x-qfr-entitlement'] || '');
-    const checked = verifyTicket(ticket, secretOf(bridge), Date.now());
+    let checked = verifyTicket(ticket, secretOf(bridge), Date.now());
+    // Long streams outlive the 120s admission ticket. If a fast lane is
+    // already live/resumable and a *fresh signed authority snapshot* still
+    // binds this exact account/device/key to the node+token, the expired
+    // ticket may continue that lane. With authority stale/missing/broken we
+    // do NOT take this path; the ticket expiry stays the hard fallback bound.
+    if (!checked.ok && checked.code === 'ENTITLEMENT_EXPIRED' && checked.claim &&
+        sess.fastClaim && sess.fastSession && (sess.fastOpened === true || sess.fastLaneResumable === true)) {
+        const fresh = authorityState(bridge, sess, checked.claim);
+        if (fresh.state === 'allow' || (fresh.state === 'drift' && bridge.cfg.fastAuthorityStrict !== true)) {
+            checked = {
+                ...checked, ok: true, code: 'pro', fallback: null,
+                decision: { allow: true, code: 'pro', fast: true, fallback: null },
+            };
+            try { bridge.audit.append('fast-ticket-renewed-by-authority', { sessionId: sess.id, generation: sess.generation, state: fresh.state, code: fresh.code || null }); } catch (e) {}
+        }
+    }
     if (!checked.ok) {
         const releasedKeys = dropFast(sess);
         const status = checked.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 403;
@@ -332,6 +353,34 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     if (req.method === 'GET' && path.endsWith('/fast/stream')) {
         if (session.transportMode() !== 'frames') return bridge._json(res,409,{ok:false,code:'SNAPSHOT_NOT_VIDEO',fallback:'snapshot',video:false});
         if (sess.fastStreamEnd) return bridge._json(res,409,{ok:false,code:'STREAM_ALREADY_OPEN'});
+        // In-process measurements for acceptance: open latency, first-frame
+        // latency, frame intervals/jitter and reconnect recovery. There is
+        // no PII or ticket here and /status is authenticated.
+        const nowWall = Date.now();
+        if (!sess.fastStreamStats) {
+            sess.fastStreamStats = {
+                version: 1, streamOpenCount: 0, framesTotal: 0, streamEndCount: 0,
+                backpressureResetCount: 0, endedByCode: {}, lastEndCode: null,
+                lastStreamCloseAt: null, lastReconnectMs: null,
+            };
+        }
+        const fastStats = sess.fastStreamStats;
+        fastStats.streamOpenCount += 1;
+        fastStats.active = true;
+        fastStats.streamStartedAt = nowWall;
+        fastStats.framesThisStream = 0;
+        fastStats.firstFrameAt = null;
+        fastStats.lastFrameAt = null;
+        fastStats.firstFrameLatencyMs = null;
+        fastStats.lastIntervalMs = null;
+        fastStats.maxIntervalMs = 0;
+        fastStats.meanAbsIntervalDeltaMs = null;
+        fastStats.intervalSamples = 0;
+        fastStats.jitterSum = 0;
+        fastStats.previousIntervalMs = null;
+        if (fastStats.streamOpenCount > 1 && Number.isFinite(fastStats.lastStreamCloseAt)) {
+            fastStats.lastReconnectMs = nowWall - fastStats.lastStreamCloseAt;
+        }
         let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
         let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0;
         const end=(code)=>{
@@ -340,6 +389,17 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
             if (sess.fastStreamEnd===end) sess.fastStreamEnd=null;
             sess.fastStreamBlocked = false;
+            try {
+                const st = sess.fastStreamStats;
+                if (st) {
+                    st.active = false;
+                    st.lastStreamCloseAt = Date.now();
+                    st.lastEndCode = code;
+                    st.streamEndCount = (st.streamEndCount || 0) + 1;
+                    st.endedByCode[code] = (st.endedByCode[code] || 0) + 1;
+                    if (code === 'BACKPRESSURE_RESET') st.backpressureResetCount = (st.backpressureResetCount || 0) + 1;
+                }
+            } catch (e) {}
             if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED' || code==='BACKPRESSURE_RESET') {
                 sess.fastOpened=false;
                 sess.fastLaneResumable=true;
@@ -370,7 +430,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             if (typeof bridge.fastAuthority === 'function' || nowWall - lastAuthCheck >= 250) {
                 lastAuthCheck=nowWall;
                 if (!authorityAllows(bridge,sess,sess.fastClaim) ||
-                    !verifyTicket(ticket,secretOf(bridge),nowWall).ok) {
+                    (!sess.fastAuthorityFresh && !verifyTicket(ticket,secretOf(bridge),nowWall).ok)) {
                     dropFast(sess); end('FAST_LANE_REVOKED'); return false;
                 }
             }
@@ -387,6 +447,29 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             try {
                 blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n');
                 sess.fastStreamBlocked=blocked; sentSeq=frame.seq; sess.lastStreamState=null;
+                const w = Date.now();
+                const st = sess.fastStreamStats;
+                if (st) {
+                    st.framesThisStream = (st.framesThisStream || 0) + 1;
+                    st.framesTotal = (st.framesTotal || 0) + 1;
+                    if (!st.firstFrameAt) {
+                        st.firstFrameAt = w;
+                        st.firstFrameLatencyMs = w - st.streamStartedAt;
+                    } else {
+                        const gap = w - st.lastFrameAt;
+                        if (Number.isFinite(gap) && gap >= 0) {
+                            st.lastIntervalMs = gap;
+                            st.maxIntervalMs = Math.max(st.maxIntervalMs || 0, gap);
+                            if (Number.isFinite(st.previousIntervalMs)) {
+                                st.jitterSum = (st.jitterSum || 0) + Math.abs(gap - st.previousIntervalMs);
+                                st.intervalSamples = (st.intervalSamples || 0) + 1;
+                                st.meanAbsIntervalDeltaMs = st.jitterSum / st.intervalSamples;
+                            }
+                            st.previousIntervalMs = gap;
+                        }
+                    }
+                    st.lastFrameAt = w;
+                }
                 if (blocked && !bpTimer) {
                     const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
                         ? bridge.cfg.fastBackpressureResetMs : 1500;

@@ -59,6 +59,7 @@ const DEFAULTS = {
     enforceRecoveryGate: false,
     fastAuthorityStrict: false,
     fastBackpressureResetMs: 1500,
+    fastStreamKeepsAlive: true,
     replayRetentionDays: 7,
     replayMaxBytesPerSession: 500 * 1024 * 1024,
     // --- P3 新增（staging 初始值；裁决明言非生产最优，须真实回归确认） ---

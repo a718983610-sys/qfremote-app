@@ -15,7 +15,7 @@ const { KvmSession } = require('../src/kvm');
 const { createFastSession, judgeReceipt } = require('../src/fast-session');
 const { createSessionQueue } = require('../src/session-queue');
 const { classifyOpenFailure, openingTimings } = require('../src/open-failure');
-const { encodeFastAuthority, claimFromProState, mintTicket } = require('../src/fast-lane-gate');
+const { encodeFastAuthority, claimFromProState, mintTicket, verifyTicket } = require('../src/fast-lane-gate');
 const { authorityAllows, authorityState } = require('../src/ai-fast-routes');
 const { DEFAULTS } = require('../src/config');
 
@@ -551,4 +551,145 @@ test('backpressure drops old frames, resets a stalled stream and a returning/new
     assert.equal(second.ended, true, 'old stream is ended/replaced');
     assert.equal(bridge.session.framePlane.latest().awaitingKeyframe, true);
     await bridge._closeSession('test-teardown', bridge.session);
+});
+
+test('long stream: fresh signed authority keeps an existing lane past ticket expiry and resumes with the expired ticket', async () => {
+    const dir = tmpDir();
+    const bridge = makeBridge(dir, { fastBackpressureResetMs: 1500 });
+    const a = issue(bridge);
+    const kvm = new KvmSession({ nodeid: NODE });
+    kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
+    const now = mono();
+    bridge.session = {
+        id: 'sess_fix_live', nodeId: NODE, tokenId: a.rec.id, state: 'live', kvm, generation: 1,
+        cancelled: false, inputCancelled: false, inputEpoch: 1,
+        openedAtMono: now, lastEffectiveActivityMono: now, openedAt: Date.now(), lastActivityAt: Date.now(),
+        transportHealth: 'UNKNOWN', desktopHealth: 'UNKNOWN',
+        counters: { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 },
+        inputQueue: Promise.resolve(), inputQueueJobs: [],
+        inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
+        lease: null, _timeline: { T01: now },
+    };
+    let allow = true;
+    bridge.fastAuthority = ({ account, deviceId, nodeId }) => allow && account === 'acct' && deviceId === 'devhash' && nodeId === NODE;
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', ttlMs: 90 }), SECRET);
+    const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
+    const mkStream = () => {
+        const r = new EventEmitter();
+        r.status = 0; r.records = [];
+        r.writeHead = (code) => { r.status = code; };
+        r.write = (line) => { r.records.push(JSON.parse(line)); return true; };
+        r.end = () => {};
+        return r;
+    };
+    const opened = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    const first = mkStream();
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), first);
+    assert.equal(first.status, 200);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.equal(first.records.filter((x) => x.type === 'frame').length, 1);
+    await sleep(140);
+    assert.equal(verifyTicket(ticket, SECRET, Date.now()).ok, false, 'the admission ticket is expired');
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.equal(first.records.filter((x) => x.type === 'frame').length, 2, 'fresh signed authority keeps the live lane (no false revoke)');
+
+    // return from background after the ticket expired: the same lane resumes
+    // only because the fresh signed authority still binds it.
+    first.emit('close');
+    assert.equal(bridge.session.fastLaneResumable, true);
+    const second = mkStream();
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), second);
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(bridge.session.framePlane.latest().awaitingKeyframe, true);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.ok(second.records.some((x) => x.type === 'frame'));
+
+    allow = false; // real authority revocation: stop fast only, session/snapshot stays live
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.ok(second.records.some((x) => x.type === 'end' && x.code === 'FAST_LANE_REVOKED'));
+    assert.equal(bridge.session.fastOpened, false);
+    assert.equal(bridge.session.state, 'live', 'revocation must not kill the ordinary session');
+    await bridge._closeSession('test-teardown', bridge.session);
+});
+
+test('long stream: with authority missing/stale the ticket expiry still bounds the lane (safe degrade, not allow-all)', async () => {
+    const dir = tmpDir();
+    const bridge = makeBridge(dir);
+    const a = issue(bridge);
+    const kvm = new KvmSession({ nodeid: NODE });
+    kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
+    const now = mono();
+    bridge.session = {
+        id: 'sess_fix_live', nodeId: NODE, tokenId: a.rec.id, state: 'live', kvm, generation: 1,
+        cancelled: false, inputCancelled: false, inputEpoch: 1,
+        openedAtMono: now, lastEffectiveActivityMono: now, openedAt: Date.now(), lastActivityAt: Date.now(),
+        transportHealth: 'UNKNOWN', desktopHealth: 'UNKNOWN',
+        counters: { mouse: 0, key: 0, text: 0, snapshot: 0, drag: 0, clipboard: 0 },
+        inputQueue: Promise.resolve(), inputQueueJobs: [],
+        inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 },
+        lease: null, _timeline: { T01: now },
+    };
+    bridge.fastAuthority = undefined;
+    bridge.cfg.fastAuthorityFile = path.join(dir, 'missing-authority');
+    const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', ttlMs: 70 }), SECRET);
+    const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
+    const stream = new EventEmitter();
+    stream.status = 0; stream.records = [];
+    stream.writeHead = (code) => { stream.status = code; };
+    stream.write = (line) => { stream.records.push(JSON.parse(line)); return true; };
+    stream.end = () => {};
+    const opened = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), stream);
+    assert.equal(stream.status, 200);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.equal(stream.records.filter((x) => x.type === 'frame').length, 1);
+    await sleep(120);
+    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    assert.ok(stream.records.some((x) => x.type === 'end' && x.code === 'FAST_LANE_REVOKED'));
+    assert.equal(bridge.session.fastOpened, false);
+    assert.equal(bridge.session.fastLaneResumable, false);
+    const retry = new EventEmitter();
+    retry.status = 0; retry.writeHead = (c) => { retry.status = c; }; retry.write = () => true; retry.end = () => {};
+    await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), retry);
+    assert.equal(retry.status, 403, 'expired ticket cannot resume when authority is unavailable');
+    await bridge._closeSession('test-teardown', bridge.session);
+});
+
+test('an active or resumable fast stream is not reaped by idle/max-duration timers; clearing it restores normal deadlines', async () => {
+    const dir = tmpDir();
+    const bridge = makeBridge(dir);
+    const a = issue(bridge);
+    plantLive(bridge, a.rec);
+    const sess = bridge.session;
+    const calls = [];
+    const realClose = bridge._closeSession.bind(bridge);
+    bridge._closeSession = async (reason, ...rest) => { calls.push(reason); return {}; };
+    try {
+        const now = mono();
+        sess.openedAtMono = now - bridge.cfg.maxSessionMs - 1000;
+        sess.lastEffectiveActivityMono = now;
+        sess.fastStreamEnd = () => {};
+        bridge._tick();
+        assert.deepEqual(calls, [], 'active stream outlives the absolute deadline');
+        sess.fastStreamEnd = null;
+        bridge._tick();
+        assert.deepEqual(calls, ['max-duration'], 'after the stream is gone the normal deadline applies');
+
+        calls.length = 0;
+        sess.openedAtMono = mono();
+        sess.lastEffectiveActivityMono = mono() - bridge.cfg.idleTimeoutMs - 1000;
+        sess.fastLaneResumable = true;
+        bridge._tick();
+        assert.deepEqual(calls, [], 'resumable lane survives app background/waiting for the same client');
+        sess.fastLaneResumable = false;
+        bridge._tick();
+        assert.deepEqual(calls, ['idle-timeout'], 'explicit close clears the lane and idle timer resumes');
+    } finally {
+        bridge._closeSession = realClose;
+        if (bridge.session) { try { await bridge._closeSession('test-teardown', bridge.session); } catch (e) {} }
+    }
 });
