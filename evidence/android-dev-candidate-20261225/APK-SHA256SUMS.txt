@@ -1,0 +1,2 @@
+7548eab6ed92d159a2714c41a472027be8fa776eaab19f6ce307c212c526d4b0  QFRemote-v3.0.0-dev-57bc6ec-debug-arm64.apk
+071ef20e8e5b677cba46b63b205ec8b58662c0e546fb0cbd283d7446ad0dc8fa  build-channel.json
