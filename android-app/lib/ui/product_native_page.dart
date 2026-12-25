@@ -1244,8 +1244,16 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   final _focus = FocusNode();
   final _text = TextEditingController();
   Offset? _tap2;
-  Offset? _scrollFrom;
-  double _scroll = 0;
+  Offset _pendingScroll = Offset.zero;
+  Offset _scrollAt = Offset.zero;
+  Offset _lastPointerLocal = Offset.zero;
+  Offset _scrollVelocity = Offset.zero;
+  int? _scrollPointer;
+  int _lastMoveUs = 0;
+  bool _scrollDragging = false;
+  bool _longPressConsumed = false;
+  bool _scrollSending = false;
+  Timer? _inertiaTimer;
   String? _feedback;
   Timer? _scopeWatch;
   late Set<QfrTouchAction> _visibleActions;
@@ -1276,8 +1284,11 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     }
     if (!retained.contains(QfrTouchAction.doubleTap)) _tap2 = null;
     if (!retained.contains(QfrTouchAction.scroll)) {
-      _scroll = 0;
-      _scrollFrom = null;
+      _pendingScroll = Offset.zero;
+      _scrollPointer = null;
+      _scrollDragging = false;
+      _inertiaTimer?.cancel();
+      _inertiaTimer = null;
     }
     if (retained.isEmpty) {
       _scopeWatch?.cancel();
@@ -1297,6 +1308,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
 
   @override
   void dispose() {
+    _inertiaTimer?.cancel();
     _scopeWatch?.cancel();
     _focus.dispose();
     _text.dispose();
@@ -1317,6 +1329,54 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         _checkInput()) {
       _focus.requestFocus();
     }
+  }
+
+  Future<void> _pumpScroll() async {
+    if (_scrollSending || !mounted || !_has(QfrTouchAction.scroll)) return;
+    _scrollSending = true;
+    try {
+      while (mounted &&
+          _has(QfrTouchAction.scroll) &&
+          _pendingScroll.distance >= 0.5) {
+        if (widget.gate.canStart(QfrTouchAction.scroll) != true) {
+          await Future<void>.delayed(const Duration(milliseconds: 8));
+          continue;
+        }
+        final dx = (-_pendingScroll.dx).round().clamp(-1200, 1200);
+        final dy = (-_pendingScroll.dy).round().clamp(-1200, 1200);
+        _pendingScroll = Offset.zero;
+        if (dx == 0 && dy == 0) break;
+        final payload = <String, Object>{
+          'x': _scrollAt.dx,
+          'y': _scrollAt.dy,
+          'delta': dy,
+        };
+        if (dx != 0) payload['dx'] = dx;
+        await widget.gate.send(QfrTouchAction.scroll, payload);
+      }
+    } finally {
+      _scrollSending = false;
+    }
+  }
+
+  void _startScrollInertia() {
+    _inertiaTimer?.cancel();
+    var velocity = _scrollVelocity;
+    if (velocity.distance < 0.06) return;
+    _inertiaTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      if (!mounted || !_has(QfrTouchAction.scroll)) {
+        timer.cancel();
+        _inertiaTimer = null;
+        return;
+      }
+      _pendingScroll += velocity * 16.0;
+      velocity = velocity * 0.9;
+      if (velocity.distance < 0.03) {
+        timer.cancel();
+        _inertiaTimer = null;
+      }
+      unawaited(_pumpScroll());
+    });
   }
 
   Future<void> _clipboard(QfrTouchAction action) async {
@@ -1368,22 +1428,76 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                   'x': (offset.dx / bounds.maxWidth).clamp(0.0, 1.0),
                   'y': (offset.dy / bounds.maxHeight).clamp(0.0, 1.0),
                 };
-                return GestureDetector(
+                final canScroll = _has(QfrTouchAction.scroll);
+                return Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: !canScroll ? null : (e) {
+                    if (_scrollPointer != null) {
+                      return;
+                    }
+                    _scrollPointer = e.pointer;
+                    _pendingScroll = Offset.zero;
+                    _scrollDragging = false;
+                    _longPressConsumed = false;
+                    _scrollVelocity = Offset.zero;
+                    _lastPointerLocal = e.localPosition;
+                    _lastMoveUs = e.timeStamp.inMicroseconds;
+                    _scrollAt = position(e.localPosition);
+                  },
+                  onPointerMove: !canScroll ? null : (e) {
+                    if (e.pointer != _scrollPointer || _longPressConsumed) {
+                      return;
+                    }
+                    final delta = e.localPosition - _lastPointerLocal;
+                    _lastPointerLocal = e.localPosition;
+                    final nowUs = e.timeStamp.inMicroseconds;
+                    final dtMs = (nowUs - _lastMoveUs) / 1000;
+                    _lastMoveUs = nowUs;
+                    if (dtMs > 0) _scrollVelocity = delta / dtMs;
+                    _pendingScroll += delta;
+                    if (!_scrollDragging && _pendingScroll.distance < 3) {
+                      return;
+                    }
+                    _scrollDragging = true;
+                    _scrollAt = position(e.localPosition);
+                    unawaited(_pumpScroll());
+                  },
+                  onPointerUp: !canScroll ? null : (e) {
+                    if (e.pointer != _scrollPointer) return;
+                    _scrollPointer = null;
+                    if (_scrollDragging) {
+                      _scrollDragging = false;
+                      _startScrollInertia();
+                    }
+                  },
+                  onPointerCancel: !canScroll ? null : (e) {
+                    if (e.pointer != _scrollPointer) return;
+                    _scrollPointer = null;
+                    _scrollDragging = false;
+                    _pendingScroll = Offset.zero;
+                    _inertiaTimer?.cancel();
+                    _inertiaTimer = null;
+                  },
+                  child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: !_has(QfrTouchAction.tap)
                       ? null
-                      : (d) => unawaited(
-                          _action(
-                            QfrTouchAction.tap,
-                            position(d.localPosition),
-                          ),
-                        ),
+                      : (d) {
+                          if (_scrollDragging) return;
+                          unawaited(
+                            _action(
+                              QfrTouchAction.tap,
+                              position(d.localPosition),
+                            ),
+                          );
+                        },
                   onDoubleTapDown: !_has(QfrTouchAction.doubleTap)
                       ? null
                       : (d) => _tap2 = d.localPosition,
                   onDoubleTap: !_has(QfrTouchAction.doubleTap)
                       ? null
                       : () {
+                          if (_scrollDragging) return;
                           final tap = _tap2;
                           _tap2 = null;
                           if (tap != null) {
@@ -1397,47 +1511,20 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                       : () => _tap2 = null,
                   onLongPressStart: !_has(QfrTouchAction.right)
                       ? null
-                      : (d) => unawaited(
-                          _action(
-                            QfrTouchAction.right,
-                            position(d.localPosition),
-                          ),
-                        ),
-                  onVerticalDragStart: !_has(QfrTouchAction.scroll)
-                      ? null
                       : (d) {
-                          _scroll = 0;
-                          _scrollFrom = d.localPosition;
-                        },
-                  onVerticalDragUpdate: !_has(QfrTouchAction.scroll)
-                      ? null
-                      : (d) => _scroll += d.delta.dy,
-                  onVerticalDragCancel: !_has(QfrTouchAction.scroll)
-                      ? null
-                      : () {
-                          _scroll = 0;
-                          _scrollFrom = null;
-                        },
-                  onVerticalDragEnd: !_has(QfrTouchAction.scroll)
-                      ? null
-                      : (_) {
-                          final from = _scrollFrom;
-                          final delta = (-_scroll).round().clamp(-1200, 1200);
-                          _scroll = 0;
-                          _scrollFrom = null;
-                          if (from != null && delta != 0) {
-                            unawaited(
-                              _action(QfrTouchAction.scroll, {
-                                ...position(from),
-                                'delta': delta,
-                              }),
-                            );
-                          }
+                          _longPressConsumed = true;
+                          unawaited(
+                            _action(
+                              QfrTouchAction.right,
+                              position(d.localPosition),
+                            ),
+                          );
                         },
                   child: RawImage(
                     key: const ValueKey('qfr-native-first-frame'),
                     image: widget.image,
                     fit: BoxFit.fill,
+                  ),
                   ),
                 );
               },

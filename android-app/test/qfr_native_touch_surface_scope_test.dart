@@ -222,14 +222,20 @@ void main() {
         (w) => w is GestureDetector && w.child is RawImage,
       ),
     );
-    expect(gesture().onVerticalDragStart, isNotNull);
+    Listener scrollSurface() => tester.widget<Listener>(
+      find.byWidgetPredicate(
+        (w) => w is Listener && w.child is GestureDetector,
+      ),
+    );
+    expect(scrollSurface().onPointerMove, isNotNull);
     await tester.enterText(find.byType(TextField), 'fixture-local');
     p.permissions.remove('input');
     await tester.pump(const Duration(milliseconds: 251));
     expect(gesture().onTapUp, isNull);
     expect(gesture().onDoubleTapDown, isNull);
     expect(gesture().onLongPressStart, isNull);
-    expect(gesture().onVerticalDragStart, isNull);
+    expect(scrollSurface().onPointerDown, isNull);
+    expect(scrollSurface().onPointerMove, isNull);
     expect(find.byType(TextField), findsNothing);
     expect(find.text('粘贴到电脑'), findsOneWidget);
     expect(p.delivered, 0);
