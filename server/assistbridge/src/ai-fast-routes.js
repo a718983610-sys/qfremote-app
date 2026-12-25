@@ -34,6 +34,9 @@ function ensurePlane(sess, bridge) {
                 }
                 const result = plane.ingest({ ...tile, sourceSeq: tile.seq });
                 if (result.ok && sess.fastSession) {
+                    // Keep a monotonic ingress stamp for the server-side
+                    // delivery phase; it is stripped before the NDJSON write.
+                    result.frame._ingressMono=nowMono();
                     if (sess.fastStreamBlocked === true) fastMetrics(sess).droppedOldFrames++;
                     else {
                         const delivered=sess.fastSession.pushFrame(result.frame);
@@ -68,8 +71,19 @@ function fastOf(bridge, sess, claim) {
             if (Number.isInteger(code) && code >= 1 && code <= 255 && sess.kvm && sess.kvm.input)
                 return sess.kvm.input.key(code===91||code===92?3:1,code);
         },
-        hostReceipt: (op) => (typeof bridge.hostReceiptFor === 'function' ? bridge.hostReceiptFor(op) : null),
-        sendInput: (op) => bridge.fastSendInput(op),
+        hostReceipt: (op) => {
+            if (typeof bridge.hostReceiptFor !== 'function') return null;
+            const started=nowMono();
+            return Promise.resolve(bridge.hostReceiptFor(op)).then((receipt) => {
+                sess._lastFastHostReceiptMs=nowMono()-started;
+                return receipt;
+            }, (e) => { sess._lastFastHostReceiptMs=nowMono()-started; throw e; });
+        },
+        sendInput: async (op) => {
+            const started=nowMono();
+            try { return await bridge.fastSendInput(op); }
+            finally { sess._lastFastSendMs=nowMono()-started; }
+        },
     });
     sess.fastSession = session;
     return session;
@@ -82,7 +96,7 @@ function authorityAvailable(bridge) {
     return typeof bridge.fastAuthority === 'function' || (typeof file === 'string' && path.isAbsolute(file));
 }
 
-function nowMono() { return Number(process.hrtime.bigint() / 1000000n); }
+function nowMono() { return Number(process.hrtime.bigint()) / 1e6; }
 
 const FAST_METRIC_SAMPLE_CAP = 2048;
 function fastMetrics(sess) {
@@ -92,10 +106,18 @@ function fastMetrics(sess) {
             streamStarts: 0, streamResumes: 0,
             firstFrameMs: [], lastFirstFrameMs: null,
             frameCount: 0, frameIntervalsMs: [], lastFrameSeq: null,
+            frameEncodeMs: [],
+            deliveryFromIngestMs: [],
             droppedOldFrames: 0, backpressureResets: 0,
             streamEnds: {}, lastStreamEndMono: null, lastStreamEndCode: null,
             recoveryMs: [], lastRecoveryMs: null,
             inputOps: 0, inputOk: 0, inputFrameChanged: 0, inputReceiptMs: [],
+            inputSendMs: [], inputHostReceiptWaitMs: [], inputTotalMs: [],
+            lastInputPhases: null,
+            gateCount: 0, gateMs: [], lastGateMs: null,
+            openBodyMs: [], openExecMs: [], openTotalMs: [], lastOpenPhases: null,
+            batchCount: 0, batchOk: 0, batchActions: 0, lastBatchCode: null,
+            batchTotalMs: [], batchRunMs: [], lastBatchPhases: null,
             authorityDrops: 0, lastAuthorityDrop: null,
         };
     }
@@ -128,6 +150,15 @@ function jitterOf(values) {
     return Math.round(sum / (values.length - 1) * 1000) / 1000;
 }
 
+function statOf(values) {
+    const list = Array.isArray(values) ? values : [];
+    return {
+        samples: list.length, meanMs: meanOf(list), p95Ms: pctOf(list, 0.95),
+        maxMs: list.length ? Math.max(...list) : null,
+        lastMs: list.length ? list[list.length - 1] : null,
+    };
+}
+
 function fastMetricsView(sess) {
     const m = fastMetrics(sess);
     const intervals = m.frameIntervalsMs;
@@ -135,7 +166,12 @@ function fastMetricsView(sess) {
     const unexpectedEnds = (ends.CLIENT_CLOSE || 0) + (ends.WRITE_FAILED || 0) + (ends.BACKPRESSURE_RESET || 0) + (ends.ENTITLEMENT_UNAVAILABLE || 0) + (ends.FAST_LANE_REVOKED || 0);
     return {
         ok: true,
-        open: { count: m.openCount, lastMs: m.openMs, failures: m.openFailures },
+        gate: { requests: m.gateCount, ms: statOf(m.gateMs), lastMs: m.lastGateMs },
+        open: {
+            count: m.openCount, lastMs: m.openMs, failures: m.openFailures,
+            phasesMs: { body: statOf(m.openBodyMs), exec: statOf(m.openExecMs), total: statOf(m.openTotalMs) },
+            lastPhases: m.lastOpenPhases,
+        },
         stream: {
             starts: m.streamStarts, resumes: m.streamResumes,
             active: typeof sess.fastStreamEnd === 'function',
@@ -145,6 +181,8 @@ function fastMetricsView(sess) {
                 lastMs: m.lastFirstFrameMs,
             },
             frameCount: m.frameCount,
+            encodeMs: statOf(m.frameEncodeMs),
+            serverDeliveryMs: statOf(m.deliveryFromIngestMs),
             intervalMs: {
                 samples: intervals.length, meanMs: meanOf(intervals),
                 p50Ms: pctOf(intervals, 0.50), p95Ms: pctOf(intervals, 0.95),
@@ -161,7 +199,18 @@ function fastMetricsView(sess) {
         input: {
             ops: m.inputOps, ok: m.inputOk, frameChanged: m.inputFrameChanged,
             receiptMs: { samples: m.inputReceiptMs.length, meanMs: meanOf(m.inputReceiptMs), p95Ms: pctOf(m.inputReceiptMs, 0.95), maxMs: m.inputReceiptMs.length ? Math.max(...m.inputReceiptMs) : null },
+            sendMs: statOf(m.inputSendMs), hostReceiptWaitMs: statOf(m.inputHostReceiptWaitMs),
+            totalMs: statOf(m.inputTotalMs), lastPhases: m.lastInputPhases,
         },
+        batch: {
+            count: m.batchCount, ok: m.batchOk, actions: m.batchActions, lastCode: m.lastBatchCode,
+            totalMs: statOf(m.batchTotalMs), runMs: statOf(m.batchRunMs), lastPhases: m.lastBatchPhases,
+        },
+        text: sess.textMetrics ? {
+            ops: sess.textMetrics.ops, changed: sess.textMetrics.changed,
+            totalMs: statOf(sess.textMetrics.totalMs), queueMs: statOf(sess.textMetrics.queueMs),
+            echoWaitMs: statOf(sess.textMetrics.echoMs), last: sess.textMetrics.last || null,
+        } : null,
         authority: { drops: m.authorityDrops, lastDrop: m.lastAuthorityDrop },
     };
 }
@@ -310,6 +359,7 @@ function dropFast(sess, endCode) {
 // the receipt or the claim in the body.
 async function handleAiSession(bridge, req, res, sessionId, url) {
     const requestStartedMono = nowMono();
+    let gateDoneMono = requestStartedMono;
     const auth = bridge._auth(req, ['assistant']);
     if (!auth.ok) return bridge._err(res, auth.code, auth.error);
     const sess = bridge._getSession(sessionId);
@@ -391,6 +441,13 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         return bridge._json(res, 403, { ok: false, code: 'WRONG_DEVICE', fallback: 'snapshot', fast: false, video: false });
     }
     sess.fastClaim = checked.claim;
+    gateDoneMono=nowMono();
+    {
+        const gm=fastMetrics(sess);
+        gm.gateCount++;
+        gm.lastGateMs=gateDoneMono-requestStartedMono;
+        pushMetricSample(gm.gateMs, gm.lastGateMs);
+    }
     if (req.method === 'GET' && path.endsWith('/fast/metrics')) {
         return bridge._json(res, 200, fastMetricsView(sess));
     }
@@ -398,6 +455,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const m = fastMetrics(sess);
         let openBody = {};
         try { openBody = await bridge._readBody(req); } catch (e) { return bridge._err(res, 400, e.message); }
+        const bodyDoneMono=nowMono();
         const session = fastOf(bridge, sess, checked.claim);
         if (openBody && (openBody.transport === 'snapshot' || openBody.transport === 'frames')) {
             session.setTransport(openBody.transport);
@@ -411,8 +469,18 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         }
         sess.fastOpened = true;
         sess.fastLaneResumable = false;
+        const execDoneMono=nowMono();
         m.openCount++;
-        m.openMs = Math.round((nowMono() - requestStartedMono) * 1000) / 1000;
+        m.openMs = Math.round((execDoneMono - requestStartedMono) * 1000) / 1000;
+        pushMetricSample(m.openBodyMs, bodyDoneMono-gateDoneMono);
+        pushMetricSample(m.openExecMs, execDoneMono-bodyDoneMono);
+        pushMetricSample(m.openTotalMs, execDoneMono-requestStartedMono);
+        m.lastOpenPhases={
+            gateMs:Math.round((gateDoneMono-requestStartedMono)*1000)/1000,
+            bodyMs:Math.round((bodyDoneMono-gateDoneMono)*1000)/1000,
+            execMs:Math.round((execDoneMono-bodyDoneMono)*1000)/1000,
+            totalMs:Math.round((execDoneMono-requestStartedMono)*1000)/1000,
+        };
         if (!sess.fastAuthorityTimer) {
             sess.fastAuthorityTimer=setInterval(()=>reviewFastAuthority(bridge,sess),250);
             sess.fastAuthorityTimer.unref();
@@ -518,9 +586,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             if (!valid()) return;
             // Each message carries an ordered, self-contained repaint recipe.
             // No polling or cached screenshot is emitted as video.
-            const {jpeg,...rest}=frame;
+            const encodeStartedMono=nowMono();
+            const {jpeg,_ingressMono,...rest}=frame;
+            const line=JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n';
+            pushMetricSample(m.frameEncodeMs,nowMono()-encodeStartedMono);
             try {
-                blocked=!res.write(JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n');
+                blocked=!res.write(line);
                 sess.fastStreamBlocked=blocked; sentSeq=frame.seq; sess.lastStreamState=null;
                 const deliveredAtMono=nowMono();
                 if (firstFrameAtMono === null) {
@@ -536,6 +607,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 }
                 if (lastDeliveredMono !== null) pushMetricSample(m.frameIntervalsMs, deliveredAtMono-lastDeliveredMono);
                 lastDeliveredMono=deliveredAtMono;
+                if(Number.isFinite(frame._ingressMono)) pushMetricSample(m.deliveryFromIngestMs,deliveredAtMono-frame._ingressMono);
                 m.frameCount++;
                 m.lastFrameSeq=frame.seq;
                 if (blocked && !bpTimer) {
@@ -603,8 +675,11 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     }
     let body = {};
     try { body = await bridge._readBody(req); } catch (e) { return bridge._err(res, 400, e.message); }
+    const bodyDoneMono=nowMono();
     if (req.method === 'POST' && path.endsWith('/fast/input')) {
         const inputStartedMono = nowMono();
+        sess._lastFastSendMs=null;
+        sess._lastFastHostReceiptMs=null;
         const result = await session.runOp({
             opId: body && body.opId, kind: body && body.kind, code: body && body.code,
             x: body && body.x, y: body && body.y, space: body && body.space,
@@ -612,14 +687,28 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH,
             display: body && body.display, expired: body && body.expired === true, auto: body && body.auto === true,
         }, body && body.auto === true);
+        const runDoneMono=nowMono();
         const m = fastMetrics(sess);
         m.inputOps++;
         if (result && result.ok) m.inputOk++;
         if (result && result.frameChanged === true) m.inputFrameChanged++;
-        pushMetricSample(m.inputReceiptMs, nowMono() - inputStartedMono);
+        pushMetricSample(m.inputReceiptMs, runDoneMono - inputStartedMono);
+        if (Number.isFinite(sess._lastFastSendMs)) pushMetricSample(m.inputSendMs, sess._lastFastSendMs);
+        if (Number.isFinite(sess._lastFastHostReceiptMs)) pushMetricSample(m.inputHostReceiptWaitMs, sess._lastFastHostReceiptMs);
+        const inputDoneMono=nowMono();
+        pushMetricSample(m.inputTotalMs, inputDoneMono-requestStartedMono);
+        m.lastInputPhases={
+            gateMs:Math.round((gateDoneMono-requestStartedMono)*1000)/1000,
+            bodyMs:Math.round((bodyDoneMono-gateDoneMono)*1000)/1000,
+            runMs:Math.round((runDoneMono-inputStartedMono)*1000)/1000,
+            sendMs:Number.isFinite(sess._lastFastSendMs)?Math.round(sess._lastFastSendMs*1000)/1000:null,
+            hostReceiptWaitMs:Number.isFinite(sess._lastFastHostReceiptMs)?Math.round(sess._lastFastHostReceiptMs*1000)/1000:null,
+            totalMs:Math.round((inputDoneMono-requestStartedMono)*1000)/1000,
+        };
         return bridge._json(res, result.ok ? 200 : 409, result);
     }
     if (req.method === 'POST' && path.endsWith('/fast/batch')) {
+        const batchStartedMono=nowMono();
         const raw = Array.isArray(body && body.actions) ? body.actions : [];
         const actions = raw.map((action) => ({
             ...action,
@@ -637,6 +726,21 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             req.removeListener('aborted',cancel);
             if (typeof res.removeListener==='function')res.removeListener('close',cancel);
         }
+        const batchDoneMono=nowMono();
+        const m=fastMetrics(sess);
+        m.batchCount++;
+        if (result && result.ok) m.batchOk++;
+        m.batchActions += raw.length;
+        m.lastBatchCode=(result && result.ok)?'ok':((result && result.code)||'closed');
+        pushMetricSample(m.batchRunMs,batchDoneMono-batchStartedMono);
+        pushMetricSample(m.batchTotalMs,batchDoneMono-requestStartedMono);
+        m.lastBatchPhases={
+            gateMs:Math.round((gateDoneMono-requestStartedMono)*1000)/1000,
+            bodyMs:Math.round((bodyDoneMono-gateDoneMono)*1000)/1000,
+            runMs:Math.round((batchDoneMono-batchStartedMono)*1000)/1000,
+            totalMs:Math.round((batchDoneMono-requestStartedMono)*1000)/1000,
+            actions:raw.length,
+        };
         return bridge._json(res, result.ok ? 200 : 409, result);
     }
     return bridge._err(res, 404, 'not-found');

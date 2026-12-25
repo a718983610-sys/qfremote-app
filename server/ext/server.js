@@ -147,10 +147,33 @@ function publishBridgeFastAuthority() {
     if (!Array.isArray(doc.rows) || doc.rows.length>1000) return;
     const now=Date.now();
     const gate=loadProductSession('fast-lane-gate.js',__filename);
+    // 2026-12-25 16:10 quota hot path: rows are grouped by account, so
+    // computing slot ownership and current Pro allowance once per account
+    // per tick is equivalent to the previous per-row scans (up to 1000 rows)
+    // without spending O(rows * activeKeys) on the ext event loop every
+    // 250 ms. The returned Sets already exclude account/device bans.
+    const slotSets=new Map();
+    const proAllows=new Map();
+    const fastSlots=(account)=>{
+      if (!slotSets.has(account)) {
+        slotSets.set(account, typeof lic.fastDeviceHashSet==='function'
+          ? lic.fastDeviceHashSet(account,now)
+          : ((account&&typeof account==='string')?new Set():new Set()));
+      }
+      return slotSets.get(account);
+    };
+    const proAllowed=(account)=>{
+      if (!proAllows.has(account)) {
+        proAllows.set(account,gate.decideFastLane(gate.claimFromProState(lic.proState(account,now),now),now).allow);
+      }
+      return proAllows.get(account);
+    };
     const rows=doc.rows.filter(row=>{
       if (!row || !apiKeyDesk || !apiKeyDesk.activeBinding(row.account,row.keyId,row.deviceId)) return false;
-      if (!lic.ownsFastDeviceHash(row.account,row.deviceId,now)) return false;
-      return gate.decideFastLane(gate.claimFromProState(lic.proState(row.account,now),now),now).allow;
+      if (typeof lic.fastDeviceHashSet==='function') {
+        if (!fastSlots(row.account).has(row.deviceId)) return false;
+      } else if (!lic.ownsFastDeviceHash(row.account,row.deviceId,now)) return false;
+      return proAllowed(row.account);
     });
     const data=gate.encodeFastAuthority(rows,secret,now);
     const temp=destination+'.tmp-'+process.pid;
@@ -3118,7 +3141,9 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
       if (p.startsWith('/license/api/self-api-key/')) {
         if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
+        const apiKeyStartedAt=process.hrtime.bigint();
         const auth = await resolveAuth(req).catch(() => null);
+        const apiKeyAuthAt=process.hrtime.bigint();
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
@@ -3156,14 +3181,25 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           return sendJson(res, 200, { ok: true, revoked: true });
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/entitlement') {
+          const timingRead0=process.hrtime.bigint();
           const body = await readJsonBody(req);
+          const timingRead1=process.hrtime.bigint();
+          const timingVerify0=process.hrtime.bigint();
           const verified = apiKeyDesk.verify(me, body && body.id, body && body.secret);
+          const timingVerify1=process.hrtime.bigint();
           if (!verified.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
           const { issueEntitlement, buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const now = Date.now();
+          const timingPro0=process.hrtime.bigint();
           const pro = lic.proState(me, now);
+          const timingPro1=process.hrtime.bigint();
+          const timingIssue0=process.hrtime.bigint();
           const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, keyId: verified.id, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
+          const timingIssue1=process.hrtime.bigint();
+          const timingGuide0=process.hrtime.bigint();
           const guide = buildAiGuide({ account: verified.account, deviceId: verified.deviceId, pro, now, base: '/license/api' });
+          const timingGuide1=process.hrtime.bigint();
+          const timingMs=(a,b)=>Math.round(Number(b-a)/10000)/100;
           return sendJson(res, issued.ok === false && issued.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 200, {
             ok: issued.code !== 'ENTITLEMENT_UNAVAILABLE',
             fast: issued.fast === true,
@@ -3171,6 +3207,15 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             code: issued.code,
             ticket: issued.ticket || null,
             guide: guide.guide,
+            timingMs: {
+              authMs: timingMs(apiKeyStartedAt,apiKeyAuthAt),
+              bodyMs: timingMs(timingRead0,timingRead1),
+              verifyMs: timingMs(timingVerify0,timingVerify1),
+              proStateMs: timingMs(timingPro0,timingPro1),
+              issueMs: timingMs(timingIssue0,timingIssue1),
+              guideMs: timingMs(timingGuide0,timingGuide1),
+              totalMs: timingMs(apiKeyStartedAt,timingGuide1),
+            },
           });
         }
         return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });

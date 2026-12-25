@@ -2718,6 +2718,7 @@ class Bridge {
     }
 
     async _routeText(req, res, id) {
+        const textStartedFine=Number(process.hrtime.bigint())/1e6;
         const a = this._auth(req, ['assistant']);
         if (!a.ok) return this._err(res, a.code, a.error);
         const sess = this._getSession(id);
@@ -2766,12 +2767,36 @@ class Bridge {
             state = accepted.state;
             plan.push({ kind: 'unicode', char: scalar, counter: 'key' });
         }
+        // Register the change waiter before enqueue. A fast renderer can
+        // produce the echo while _enqueueInput is still resolving; the old
+        // ordering registered after it and then always waited the full 800 ms
+        // fallback even though `changed` was already visible in the frame.
+        const changeP = kvm.waitChange(null, 3000);
+        const queueStartedFine=Number(process.hrtime.bigint())/1e6;
         const result = await this._enqueueInput(sess, plan, kvm);
+        const queuedFine=Number(process.hrtime.bigint())/1e6;
         if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
         if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
         sess.textStream = state;
-        const changeP = kvm.waitChange(null, 3000);
         const changed = await Promise.race([changeP, sleep(800)]);
+        const textDoneFine=Number(process.hrtime.bigint())/1e6;
+        const tm=sess.textMetrics||(sess.textMetrics={ops:0,changed:0,totalMs:[],queueMs:[],echoMs:[],last:null});
+        tm.ops++;
+        if(changed)tm.changed++;
+        const pushTextMetric=(arr,value)=>{
+            if(!Number.isFinite(value)||value<0)return;
+            arr.push(Math.round(value*1000)/1000);
+            if(arr.length>2048)arr.shift();
+        };
+        pushTextMetric(tm.totalMs,textDoneFine-textStartedFine);
+        pushTextMetric(tm.queueMs,queuedFine-queueStartedFine);
+        if(changed)pushTextMetric(tm.echoMs,Math.max(0,textDoneFine-queuedFine));
+        tm.last={
+            totalMs:Math.round((textDoneFine-textStartedFine)*1000)/1000,
+            queueMs:Math.round((queuedFine-queueStartedFine)*1000)/1000,
+            echoWaitMs:changed?Math.round(Math.max(0,textDoneFine-queuedFine)*1000)/1000:null,
+            changed:!!changed,scalars:scalars.length,
+        };
         this._touch(sess);
         sess.counters.text += scalars.length;
         this.audit.append('text', { sessionId: id, ...textDetail(text) });

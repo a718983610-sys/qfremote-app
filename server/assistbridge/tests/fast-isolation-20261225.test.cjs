@@ -9,11 +9,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const { Bridge } = require('../src/bridge');
 const { TokenStore } = require('../src/tokens');
-const { KvmSession } = require('../src/kvm');
+const { KvmSession, InputChannel } = require('../src/kvm');
 const { claimFromProState, mintTicket, verifyTicket, encodeFastAuthority, decideFastLane } = require('../src/fast-lane-gate');
 const { authorityState, authorityAllows } = require('../src/ai-fast-routes');
 const { issueEntitlement } = require('../../product-session/ai-guide.cjs');
@@ -294,12 +295,22 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         assert.ok(mid.body.stream.intervalMs.samples >= 1);
         assert.ok(mid.body.stream.intervalMs.p95Ms >= 0);
         assert.ok(mid.body.stream.intervalMs.jitterMs >= 0);
+        assert.ok(mid.body.stream.encodeMs.samples >= 1 && mid.body.stream.encodeMs.meanMs >= 0);
+        assert.ok(mid.body.stream.serverDeliveryMs.samples >= 1 && mid.body.stream.serverDeliveryMs.meanMs >= 0);
         assert.equal(mid.body.stream.unexpectedEnds, 0);
         assert.equal(mid.body.authority.drops, 0);
         assert.ok(mid.body.input.ops >= 1);
         assert.ok(mid.body.input.ok >= 1);
         assert.ok(mid.body.input.frameChanged >= 1, 'input receipt includes an observed frame echo');
         assert.ok(mid.body.input.receiptMs.samples >= 1);
+        assert.ok(mid.body.gate.requests >= 4);
+        assert.ok(mid.body.gate.ms.samples >= 4 && mid.body.gate.ms.meanMs >= 0);
+        assert.ok(mid.body.open.lastPhases && mid.body.open.lastPhases.gateMs >= 0);
+        assert.ok(mid.body.open.lastPhases.bodyMs >= 0 && mid.body.open.lastPhases.execMs >= 0 && mid.body.open.lastPhases.totalMs >= 0);
+        assert.ok(mid.body.input.sendMs.samples >= 1 && mid.body.input.hostReceiptWaitMs.samples >= 1);
+        assert.ok(mid.body.input.totalMs.samples >= 1);
+        assert.ok(mid.body.input.lastPhases && mid.body.input.lastPhases.runMs >= 0);
+        assert.ok(mid.body.input.lastPhases.totalMs >= mid.body.input.lastPhases.runMs);
 
         first.emit('close'); // app switch / network socket loss: resumable, not explicit disconnect
         assert.equal(a.sess.fastLaneResumable, true);
@@ -319,6 +330,28 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         assert.ok(afterResume.body.recovery.lastMs >= 0);
         assert.equal(afterResume.body.authority.drops, 0, 'network/app-switch loss is not an authority revocation false positive');
         console.log('FAST_ISOLATION_METRICS ' + JSON.stringify({ beforeAppSwitch: mid.body, afterAppSwitchResume: afterResume.body }));
+
+        const batch = mockRes();
+        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/batch', a.auth, {
+            timeoutMs: 500,
+            actions: [
+                { opId: 'batch-click', kind: 'click', x: 2, y: 2, space: 'screen' },
+                { opId: 'batch-key-down', kind: 'key-down', code: 'KeyC' },
+            ],
+        }), batch);
+        assert.equal(batch.status, 200, JSON.stringify(batch.body));
+        assert.equal(batch.body.ok, true);
+        assert.equal(batch.body.actions.length, 2);
+        const batchMetrics = mockRes();
+        await bridge._handle(mockReq('GET', '/session/' + id + '/fast/metrics', a.auth), batchMetrics);
+        assert.equal(batchMetrics.body.batch.count, 1);
+        assert.equal(batchMetrics.body.batch.ok, 1);
+        assert.equal(batchMetrics.body.batch.actions, 2);
+        assert.equal(batchMetrics.body.batch.lastCode, 'ok');
+        assert.ok(batchMetrics.body.batch.runMs.samples >= 1 && batchMetrics.body.batch.runMs.meanMs >= 0);
+        assert.ok(batchMetrics.body.batch.totalMs.samples >= 1 && batchMetrics.body.batch.lastPhases.totalMs >= batchMetrics.body.batch.lastPhases.runMs);
+        assert.ok(batchMetrics.body.batch.lastPhases.bodyMs >= 0 && batchMetrics.body.batch.lastPhases.gateMs >= 0);
+        console.log('FAST_BATCH_METRICS ' + JSON.stringify(batchMetrics.body.batch));
 
         second.dropWrites = true;
         feed(a.kvm);
@@ -344,6 +377,62 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         const closedMetrics = mockRes();
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/metrics', a.auth), closedMetrics);
         assert.ok(closedMetrics.body.stream.ends.USER_DISCONNECT >= 1);
+    } finally {
+        if (bridge.session && bridge.session.fastAuthorityTimer) clearInterval(bridge.session.fastAuthorityTimer);
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-text-timing-'));
+    const bridge = makeBridge(dir);
+    const a = addProIdentity(bridge);
+    try {
+        a.sess.transportHealth = 'HEALTHY';
+        a.sess.desktopHealth = 'HEALTHY';
+        a.kvm.inputLocked = false;
+        a.kvm.screenState = () => 'desktop';
+        a.kvm.snapshot = () => ({
+            desktopHealth: 'HEALTHY', frameComplete: true, frameFresh: true, stale: false,
+            width: 100, height: 100,
+        });
+        a.kvm.input = new InputChannel(() => ({ sendResult: 'SENT_ACCEPTED' }), {
+            throttleMs: 0, screenW: 100, screenH: 100,
+        });
+        let resolveChange;
+        a.kvm.waitChange = (_region, timeoutMs) => new Promise((resolve) => {
+            resolveChange = resolve;
+            const timer = setTimeout(() => resolve(null), timeoutMs);
+            if (timer.unref) timer.unref();
+        });
+        // Simulate the real frame-change notification arriving while the
+        // queued text is still being delivered (the common fast path).
+        a.kvm.input.keyUnicodeChar = async () => {
+            await sleep(4);
+            if (resolveChange) resolveChange({ t: Date.now(), x: 1, y: 1 });
+        };
+        const text = 'hi';
+        const hash = crypto.createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
+        const started = mono();
+        const textRes = mockRes();
+        await bridge._handle(mockReq('POST', '/session/' + a.sess.id + '/text', a.auth, { text, sha256: hash }), textRes);
+        const elapsed = mono() - started;
+        assert.equal(textRes.status, 200, JSON.stringify(textRes.body));
+        assert.equal(textRes.body.ok, true);
+        assert.equal(textRes.body.changed, true);
+        assert.equal(textRes.body.scalars, 2);
+        assert.ok(elapsed < 300, 'echo registered during enqueue must not wait the full 800ms fallback: ' + elapsed);
+        const metrics = mockRes();
+        await bridge._handle(mockReq('GET', '/session/' + a.sess.id + '/fast/metrics', a.auth), metrics);
+        assert.equal(metrics.status, 200);
+        assert.equal(metrics.body.text.ops, 1);
+        assert.equal(metrics.body.text.changed, 1);
+        assert.equal(metrics.body.text.last.changed, true);
+        assert.ok(metrics.body.text.last.totalMs < 300);
+        assert.ok(metrics.body.text.last.echoWaitMs >= 0 && metrics.body.text.last.echoWaitMs < 300);
+        assert.ok(metrics.body.text.totalMs.samples >= 1 && metrics.body.text.queueMs.samples >= 1);
+        assert.ok(metrics.body.text.echoWaitMs.samples >= 1);
+        console.log('FAST_TEXT_METRICS ' + JSON.stringify(metrics.body.text));
     } finally {
         if (bridge.session && bridge.session.fastAuthorityTimer) clearInterval(bridge.session.fastAuthorityTimer);
         fs.rmSync(dir, { recursive: true, force: true });

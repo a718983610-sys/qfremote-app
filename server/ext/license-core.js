@@ -2216,11 +2216,25 @@ function createLicenseCore(opts) {
     };
   }
 
+  // 2026-12-25 16:10 quota hot path: the authority publisher asks for the
+  // same account many times in one tick (up to 1000 bindings). Recomputing
+  // activeKeys/slot unions for every row is O(rows * keys). Return the same
+  // authorized slot set once per account so the publisher can memoize it.
+  // This is a read-only derived view; it performs no write and grants no
+  // entitlement by itself.
+  function fastDeviceHashSet(account, now=Date.now()) {
+    const set = new Set();
+    if (typeof account!=='string' || !state.accounts[account] || activeBansFor(account,now).length) return set;
+    for (const h of accountSlotHashes(account,'pc',now)) set.add(h);
+    for (const h of accountSlotHashes(account,'mobile',now)) set.add(h);
+    for (const hash of [...set]) {
+      if (activeDeviceBan(hash,now) || (state.deviceAccounts[hash] && state.deviceAccounts[hash].banned===true)) set.delete(hash);
+    }
+    return set;
+  }
   function ownsFastDeviceHash(account, hash, now=Date.now()) {
     if (typeof account!=='string'||typeof hash!=='string'||!/^([0-9a-f]{64})$/.test(hash)) return false;
-    if (!state.accounts[account] || activeBansFor(account,now).length || activeDeviceBan(hash,now) ||
-        (state.deviceAccounts[hash] && state.deviceAccounts[hash].banned===true)) return false;
-    return accountSlotHashes(account,'pc',now).has(hash) || accountSlotHashes(account,'mobile',now).has(hash);
+    return fastDeviceHashSet(account,now).has(hash);
   }
   function proveApiDevice(account, deviceId, token, now) {
     const nowMs = Number.isFinite(now) ? now : Date.now();
@@ -2253,7 +2267,7 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, ownsFastDeviceHash, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, ownsFastDeviceHash, fastDeviceHashSet, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,

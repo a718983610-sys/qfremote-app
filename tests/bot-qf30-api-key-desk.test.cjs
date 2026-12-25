@@ -246,6 +246,26 @@ test('license proof follows the hashed device code in the current account slots'
   assert.equal(desk.generate('bob', deviceId, token).code, 'DEVICE_REVOKED');
 });
 
+test('quota hot path: one account slot set equals ownsFastDeviceHash, rejects foreign slots and device bans', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-api-fastslots-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ shadow: false }));
+  const lic = createLicenseCore({ dir, mirrorFile: path.join(dir, 'mirror.json'), allowEmptyState: true });
+  const T = Date.parse('2027-06-01T10:00:00+08:00');
+  lic.ensureAccount('alice', T, {});
+  lic.ensureAccount('bob', T, {});
+  const bought = lic.grantPurchase('alice', 'd1', 'paid', T, { orderId: 'ord-api-fastslots' });
+  assert.equal(lic.bindKey('alice', bought.key.str, token, 'pc', T).ok, true);
+  const set = lic.fastDeviceHashSet('alice', T);
+  assert.equal(set.has(deviceId), true);
+  assert.equal(lic.ownsFastDeviceHash('alice', deviceId, T), true);
+  assert.equal(set.has(sha('not-bound-token')), false);
+  assert.equal(lic.ownsFastDeviceHash('bob', deviceId, T), false);
+  assert.equal(lic.fastDeviceHashSet('bob', T).has(deviceId), false);
+  lic.applyBan({ targetType: 'device', target: deviceId, code: 'B6', permanent: true, actor: 'test', evidence: 'fast-slot-ban' }, T);
+  assert.equal(lic.fastDeviceHashSet('alice', T).has(deviceId), false);
+  assert.equal(lic.ownsFastDeviceHash('alice', deviceId, T), false);
+});
+
 test('the three routes are mounted with a device proof and do not log the secret', () => {
   const server = fs.readFileSync(path.join(__dirname, '../server/ext/server.js'), 'utf8');
   assert.equal(server.includes('api-key-desk'), true);
