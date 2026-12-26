@@ -65,6 +65,10 @@
     {"file": "design-tokens/consumption.test.mjs", "pass": 10, "fail": 0},
     {"file": "server/assistbridge/tests/host-receipt-install.test.cjs", "pass": 4, "fail": 0},
     {"file": "windows/test installer+update+rollback+reconnect+license 15 files", "pass": 15, "fail": 0},
+    {"file": "server/ext/test-account-selfservice.js", "pass": 120, "fail": 0},
+    {"file": "server/ext/test-pro-chain.js", "pass": 16, "fail": 0},
+    {"file": "server/ext/test-theme-entitlement-matrix.js", "pass": 48, "fail": 0},
+    {"file": "server/ext/test-permission-settings.js", "result": "all pass"},
     {"file": "scripts/gates/run-all-gates.mjs", "result": "ALL 5 GATES PASSED (MC gate ledger note remains, not MC zero)"}
   ],
   "win32HostProbe": {

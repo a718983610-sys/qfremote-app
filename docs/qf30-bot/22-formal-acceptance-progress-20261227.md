@@ -55,6 +55,10 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 | `design-tokens/consumption.test.mjs`（修 Windows `new URL().pathname` 拼出 `F:\F:\...` 的测试路径错误后） | **10/10 pass**：令牌生成确定、Web/Windows 角色一致、Android/Apple 生成值消费 |
 | `server/assistbridge/tests/host-receipt-install.test.cjs` | **4/4 pass**（本轮完整环境可起子进程，不再 EPERM 被拦） |
 | `windows/test/` 安装/更新/回滚/重连/许可证/主题/权限 15 个旧套件 | **15/15 PASS**：installer 4 件、update 6 件（含签名负例与 200/201/244 链）、rc04 reconnect、license、lea-firstinstall、theme-catalog、permission-policy |
+| `server/ext/test-account-selfservice.js` | **PASS 120/120**：改密、找回、撤权、注销/取消等账户自助逻辑 |
+| `server/ext/test-pro-chain.js` | **16 PASS**：Pro 绑定、到期降级、续期恢复、移动/PC 名额与不限名额 |
+| `server/ext/test-theme-entitlement-matrix.js` | **PASS 48/48**：普通/Pro/到期/重启/换号主题权益矩阵 |
+| `server/ext/test-permission-settings.js` | **all pass**：默认开放权限设置 |
 | `scripts/gates/run-all-gates.mjs`（5 门禁） | **ALL 5 GATES PASSED**：secrets/email violations 0、blue violations 0、placeholder/link violations 0、broken links 0；MC 门禁仍只是台账 PASS，不等于 MC 清零 |
 | `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
 | `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |
