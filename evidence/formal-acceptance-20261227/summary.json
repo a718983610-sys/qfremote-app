@@ -54,8 +54,18 @@
     {"file": "server/product-session/channel-open.test.cjs", "pass": 8, "fail": 0},
     {"file": "tests/bot-qf30-site-honesty.test.cjs", "pass": 2, "fail": 0},
     {"file": "website/official/tests/shot-placeholder-browser.test.cjs", "pass": 1, "fail": 0},
-    {"file": "server/assistbridge/tests/*.test.cjs", "pass": 192, "fail": 0}
+    {"file": "server/assistbridge/tests/*.test.cjs", "pass": 192, "fail": 0},
+    {"file": "server/product-session/touch5-{session,host,receipt,win32-host}.test.cjs + web-touch-gestures.test.cjs", "pass": 24, "fail": 0}
   ],
+  "win32HostProbe": {
+    "moveRoundTripMs": 772,
+    "moveApplied": true,
+    "receiptActions": ["tap", "down", "up", "leftDown", "leftUp", "dclick", "doubleClick", "rclick", "rightClick", "wheel"],
+    "receiptsAppliedAndVerified": 10,
+    "signatureBytesEach": 64,
+    "testOnlyKey": true,
+    "observedWindowEvents": {"leftDownUpPairs": 7, "rightDownUpPairs": 2, "wheelDelta": -120}
+  },
   "site": {
     "publicShotSlots": 0,
     "cancelledShotSlots": 17,
@@ -66,7 +76,7 @@
     "Android physical-device matrix and signed old-version overwrite upgrade",
     "Windows trusted code-signing certificate and retired companion rebuild approval",
     "Real four-platform stranger journey with production accounts",
-    "Real independent host receipts incl. keyboard/mouse/lock/mute",
+    "Real independent host receipts for keyboard, privacy lock and mute; mouse Win32 receipt probe is only local test-key evidence",
     "Real feedback Gmail Inbox delivery with same ticket",
     "Real 15-day deletion timer and login cancellation",
     "Tokyo live drift read-only reconciliation and approval",

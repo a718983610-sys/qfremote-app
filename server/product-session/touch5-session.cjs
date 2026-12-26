@@ -6,6 +6,7 @@ const BIND=['account','device','session','revision'];
 const AUTH=[...BIND,'hostKey'];
 const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],
   ['move','input'],['click','input'],['doubleClick','input'],['rightClick','input'],['leftDown','input'],['leftUp','input'],
+  ['down','input'],['up','input'],['dclick','input'],['rclick','input'],['wheel','input'],
   ['scroll','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
 const now=()=>Math.floor(performance.timeOrigin+performance.now());
 const no=Object.freeze({state:'unavailable'});
@@ -18,6 +19,12 @@ const code=/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|F(?:[1-9]|1[0-2])|Arrow(?:Left|R
 const mods=new Set(['Control','Shift','Alt','Meta']);
 function clean(a,p) {
   if(a==='copy')return exact(p,[])?{}:null;
+  if(a==='down'||a==='up'||a==='click'||a==='dclick'||a==='rclick')return exact(p,[])?{}:null;
+  if(a==='wheel'){
+    if(!exact(p,['delta','dx'])||!Number.isInteger(p.delta)||!Number.isInteger(p.dx)||
+       Math.abs(p.delta)>1200||Math.abs(p.dx)>1200||(p.delta===0&&p.dx===0))return null;
+    return {delta:p.delta,dx:p.dx};
+  }
   if(a==='paste'||a==='key'){
     if(exact(p,['text'])&&text(p.text))return {text:p.text};
     if(a==='key'&&exact(p,['code','modifiers'])&&typeof p.code==='string'&&code.test(p.code)&&
@@ -29,7 +36,7 @@ function clean(a,p) {
   if(!['tap','double','right','scroll','move','click','doubleClick','rightClick','leftDown','leftUp'].includes(a)||!p||typeof p!=='object')return null;
   if(a==='move'){
     if(!exact(p,['dx','dy'])||!Number.isInteger(p.dx)||!Number.isInteger(p.dy)||
-        Math.abs(p.dx)>1200||Math.abs(p.dy)>1200||(p.dx===0&&p.dy===0))return null;
+        Math.abs(p.dx)>2000||Math.abs(p.dy)>2000||(p.dx===0&&p.dy===0))return null;
     return {dx:p.dx,dy:p.dy};
   }
   if(['click','doubleClick','rightClick','leftDown','leftUp'].includes(a)){
@@ -38,6 +45,10 @@ function clean(a,p) {
   if(!point(p.x)||!point(p.y))return null;
   if(a==='scroll'){
     const hasAxis=Object.hasOwn(p,'axis');
+    if(exact(p,['x','y','delta','dx'])){
+      return Number.isInteger(p.delta)&&Number.isInteger(p.dx)&&Math.abs(p.delta)<=1200&&
+        Math.abs(p.dx)<=1200&&(p.delta!==0||p.dx!==0)?{x:p.x,y:p.y,delta:p.delta,dx:p.dx}:null;
+    }
     if(!exact(p,hasAxis?['x','y','delta','axis']:['x','y','delta']))return null;
     if(hasAxis&&p.axis!=='x'&&p.axis!=='y')return null;
     return Number.isInteger(p.delta)&&p.delta!==0&&Math.abs(p.delta)<=1200

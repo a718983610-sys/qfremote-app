@@ -12,6 +12,8 @@
 4. `4438c38d`（API SHA）：按站长口径取消原 17 个官网图位；四个公开页面移除全部 `figure[data-slot]` 占位，不填旧图/示例图；相关静态门禁/测试改为必须 0 个公开图位。
 5. `40e85268`（API SHA）：修复正式签名 Android release 构建只输出“Gradle build failed to produce an .apk”：`SessionEnginePolicy` 要求成对声明 `QFR_SESSION_ENGINE`，给 release 步骤显式加 `--dart-define=QFR_SESSION_ENGINE=qfr.legacy.mesh.v1`。这是现有签名策略允许的 3.0 Mesh 候选；native product-session 仍是独立 unsigned 候选。
 
+后续仅测试/证据提交（不改 Android 出包代码）把触控宿主真实执行器并入主分支：`tools/qfr-host-touch/QfHostTouch.ps1`、`server/product-session/touch5-win32-host.cjs` 及其测试。为兼容当前网页/安卓已发的 `leftDown/leftUp/doubleClick/rightClick` 与较新的 `down/up/dclick/rclick/wheel`，`touch5-session.cjs` 与回执作用域同时接受两套动作名；旧 `scroll axis=x` 也会映射为真实横向滚轮。另新增 `real-win32-probe.cjs`（移动 2px 后移回）与 `real-win32-receipt-probe.cjs`（真实点击/滚轮并用临时测试 P-256 密钥签回执）。
+
 ## 二、真实 CI 结果（不是本地模拟）
 
 - **Android compile-only**：run [51974307638](https://github.com/a718983610-sys/qfremote-app/actions/runs/51974307638)，head `7b21fc254b65fff611dd6bb8051b26b2652af108`，**completed success**。此前失败的步骤 7（staging 后 analyze/test）已绿；unsigned APK 与 provenance 已上传。
@@ -37,8 +39,16 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 | `tests/bot-qf30-site-honesty.test.cjs` | 2/2 pass |
 | `website/official/tests/shot-placeholder-browser.test.cjs`（取消 17 图后的静态检查） | 1/1 pass |
 | `server/assistbridge/tests/*.test.cjs` 全套（Node 24、补齐 jpeg-js、Windows 设 `HOME` 供 poller 路径） | **192/192 pass，0 fail** |
+| `touch5-session/host/receipt/web-touch-gestures/touch5-win32-host` 五文件 | **24/24 pass，0 fail** |
 | `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
 | `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |
+
+### 宿主真实 Win32 执行与独立回执（非 fake performer）
+
+- `tools/qfr-host-touch/real-win32-probe.cjs` 实际启动 `powershell.exe` + `QfHostTouch.ps1`，`move {dx:2,dy:0}` 与 `move {dx:-2,dy:0}` 均 `applied:true`，往返 772ms，光标复原（`real-win32-move-probe.log`）。
+- `real-win32-receipt-probe.cjs` 用一个临时、非生产的 P-256 测试密钥，对真实 Win32 `tap/down/up/leftDown/leftUp/dclick/doubleClick/rclick/rightClick/wheel` 逐个执行并验签：10 项均 `status:"applied"`、`verified:true`、签名字节 64；其中旧名 `leftDown/leftUp/doubleClick/rightClick` 确实经别名映射成同一套 Win32 动作。
+- 同时用一次性 WinForms 观察窗口记录系统投递的真实鼠标事件（`real-win32-window-events.jsonl`）：Left down/up 7 对（tap 1 + down/up 1 + leftDown/up 1 + dclick 2 + doubleClick 2）、Right down/up 2 对（rclick 1 + rightClick 1）、wheel delta=-120。证明不是“只回了 applied”的空适配器。
+- 仍未做到的：真实键盘注入、隐私锁/静音物理回读、生产密钥与生产宿主回执。以上测试只用临时测试密钥和本地测试窗口。
 
 双通道最终行为：有效 Pro 未选通道 → 409 `CHANNEL_CHOICE_REQUIRED` + `ask=true`；带 `{channel:"video"}` 才开快速通道；带 `{channel:"snapshot"}` 返回快照且 `fastOpened` 不得为真；普通 / Pro 过期 / 已撤销均从已验签 claim 直接快照并带 `NOT_PRO` / `PRO_EXPIRED` / `PRO_REVOKED`，不询问、不默认开视频；请求头/正文 `proActive` 不参与裁决。旧 `transport:"frames"/"snapshot"` 作为显式选择保留兼容。
 
@@ -46,7 +56,7 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 
 - 没有连接 Android 真机（`adb devices` 为空），因此“同版包真机矩阵、旧包覆盖升级”没有真机实测；本轮只完成 **同提交正式固定签名 APK 出包并验签**。
 - Windows 正式签名安装器仍需可信出包证书；Windows unsigned CI 当前仍被 prebuild 的旧伴随件退役标记扫描拒绝（需要获批的重建件/公钥与替换流程，不能靠改门禁或伪造哈希清零）。本轮没有削弱这些门禁，也没有改 44 项防护/许可冻结内容。
-- 陌生人四端全链路、真实宿主键鼠锁静音回执、反馈真实 Gmail/Inbox 收件、注销 15 天真实时钟与登录取消、Beta/东京现网漂移只读对账与批准，缺真实账号/生产只读运维权限/受控时间窗口，未冒报通过。
+- 陌生人四端全链路、真实宿主键盘/锁/静音回执（鼠标 Win32 已另有上节真实探针）、反馈真实 Gmail/Inbox 收件、注销 15 天真实时钟与登录取消、Beta/东京现网漂移只读对账与批准，缺真实账号/生产只读运维权限/受控时间窗口，未冒报通过。
 - 483 条逐条接线判定与“MC 全面清零”仍未完成；本轮没有把旧测试/静态 grep 当作真机验收。
 - 502/503 现场其它来源（真实 Tokyo 日志）未取得；本轮修掉的是已复现的屏幕几何变化导致旧图重标/底部 96px 缺失及由此引发的 stale 路径，没有放宽 stale/窄条校验。
 
