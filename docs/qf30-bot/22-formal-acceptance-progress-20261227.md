@@ -4,7 +4,7 @@
 
 ## 一、本轮已推送的代码与提交
 
-远端分支：`feat/qfr30-formal-eight-20261225` 与 `3.0` 均指向 `40e852687e6a1073cf52eef2900db69527db8299`（GitHub API 发布；本地等价提交 `6ad7b6a4`）。
+代码/出包提交为 `40e852687e6a1073cf52eef2900db69527db8299`（GitHub API 发布；本地等价提交 `6ad7b6a4`）。本报告与 `evidence/formal-acceptance-20261227/summary.json` 追加后再推一个证据提交；`feat/qfr30-formal-eight-20261225` 与 `3.0` 两个远端分支头随后指向该证据提交（只增文档，不再改出包代码）。
 
 1. `7b21fc25`：把双通道裁决真正接进 `/fast/open`；补上 Android compile-only staging 漏掉既有 `lib/services/qf_bridge.dart` 的问题。
 2. `132bb1c7`：修复快照底部 96 像素缺失根因：屏幕几何从 1920×984 变到 1920×1080 时，旧尺寸 JPEG 被新高度继续当完整快照返回。现在 cmd7 变尺寸即清空旧基线/刷新时钟并更新输入尺寸；`kvm.snapshot()` 校验记录尺寸；`snapshotResponse` 核对 JPEG SOF，不符返回 `dimension-mismatch` 且绝不返回旧像素，桥路由给出 503 `snapshot-dimension-mismatch`，下一次请求重新取关键帧。
