@@ -23,7 +23,7 @@ test('a visitor can distinguish release, preview, and current four-platform entr
       catch{return route.fulfill({status:404,body:''});}
     });
     try{
-      for(const [route,count] of [['/',5],['/features/',3],['/download/',1],['/3.0/',8]]){
+      for(const [route,count] of [['/',0],['/features/',0],['/download/',0],['/3.0/',0]]){
         await p.goto(origin+route);
         const placeholders=p.locator('figure[data-slot]');
         assert.equal(await placeholders.count(),count);

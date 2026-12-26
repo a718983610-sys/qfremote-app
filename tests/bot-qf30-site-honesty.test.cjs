@@ -10,7 +10,7 @@ function read(rel) {
   return fs.readFileSync(path.join(site, rel), 'utf8');
 }
 
-test('seventeen shot slots have no example image and no video', () => {
+test('the cancelled shot slots are gone from every public page', () => {
   const files = [];
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir)) {
@@ -27,10 +27,10 @@ test('seventeen shot slots have no example image and no video', () => {
     let match;
     while ((match = re.exec(html))) slots.push(match[0]);
   }
-  assert.equal(slots.length, 17);
-  for (const slot of slots) {
-    assert.equal(/<img\b|<video\b|<canvas\b|<picture\b/.test(slot), false);
-    assert.match(slot, /待新版实拍/);
+  assert.equal(slots.length, 0, 'cancelled placeholders must not remain on the public site');
+  for (const file of files) {
+    const html = fs.readFileSync(file, 'utf8');
+    assert.equal(/新版实拍待验收|待新版实拍/.test(html), false, file);
   }
 });
 

@@ -105,7 +105,7 @@ def check(root=ROOT):
         if (len(descriptions) != 1 or not all(word in descriptions[0] for word in required)
                 or re.search(r"3\.0\s*(?:已正式发布|现已发布|已开放下载|正式发布(?![前后时]))", descriptions[0])):
             raise ValueError(f"{route}: release description must distinguish current downloads from preview")
-    allowed = {APP, APP + "/forum", "https://qfremote.top"}
+    allowed = {APP, APP + "/", APP + "/forum", "https://qfremote.top"}
     policies = {APP + "/terms", APP + "/privacy"}
     seen, links = set(), []
     for route, page in pages.items():
@@ -134,7 +134,18 @@ def check(root=ROOT):
             if u.scheme or u.netloc:
                 if raw not in allowed | policies:
                     links.append((route, raw))
-            elif not raw or u.path not in pages or (u.fragment and unquote(u.fragment) not in pages[u.path].ids):
+            elif not raw:
+                raise ValueError(f"{route}: broken internal link {raw}")
+            elif u.path not in pages:
+                # Extra local pages (for example /invite/ campaigns) are valid
+                # relative to the same candidate site even though they are not
+                # one of the seven main routes checked for copy above.
+                target = base / unquote(u.path).lstrip("/")
+                if u.path.endswith("/"):
+                    target = target / "index.html"
+                if u.fragment or not target.is_file():
+                    raise ValueError(f"{route}: broken internal link {raw}")
+            elif u.fragment and unquote(u.fragment) not in pages[u.path].ids:
                 raise ValueError(f"{route}: broken internal link {raw}")
     if not seen:
         raise ValueError("no local images verified")
@@ -160,6 +171,7 @@ def check(root=ROOT):
         "#apple", "/help/#apple-install-answer", "#upgrade-apple", "#download-platform-apple",
         "/changelog/#v3-0-0",
         "/3.0/#preview-release-apple", "#web-access",
+        APP + "/",
     )
     if (apple["copy"] or sorted(apple["links"]) != sorted(apple_help_links)
             or re.search(r"[0-9a-fA-F]{64}|\d+\s*(?:MiB|MB|字节)", "".join(apple["text"]))):
@@ -184,7 +196,7 @@ def check(root=ROOT):
     required = {
         "/": ("当前下载版本 2.4.4",),
         "/download/": ("正式版发布记录v2.4.4", "苹果端尚未开放下载，发布时间待确认", "免费签名有效期约 7 天", "检查新的到期日"),
-        "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "官网 17 个图位目前仅显示文字，0 张正式实拍通过验收"),
+        "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "不会。站长已取消原 17 个官网图位，不再放文字占位，也不用旧图、示例图、拼图或模拟器画面凑数。页面只保留经核对的功能说明与发布状态。"),
         "/changelog/": ("3.0 尚未正式发布", "最新发布记录v2.4.4"),
         "/help/": ("官网反馈表单暂未开放。", "当前没有提交或查询入口"),
         "/pricing/": ("普通四档价格不变：1 天 ¥2、7 天 ¥6、30 天 ¥9.9、永久 ¥18",

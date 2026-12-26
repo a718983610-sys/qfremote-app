@@ -1,11 +1,9 @@
-"""Shared offline check for the still-unfilled public 3.0 photo slots."""
+"""Shared offline check: the 17 public photo slots were cancelled and removed."""
 from collections import Counter
 from html.parser import HTMLParser
 
-PAGES = {"D": "download/index.html", "F": "features/index.html",
-         "H": "index.html", "T": "3.0/index.html"}
-EXPECTED = {f"{prefix}-{index:02d}" for prefix, count in (("D",1),("F",3),("H",5),("T",8))
-            for index in range(1,count+1)}
+PAGES = {}
+EXPECTED = set()
 
 
 class ShotSlots(HTMLParser):
@@ -83,7 +81,7 @@ class ShotSlots(HTMLParser):
 
 
 def check_public_slots(site):
-    if (site / "assets" / "shots").exists() or "0 张正式实拍" not in (site / "SHOTS.md").read_text(encoding="utf-8"):
+    if (site / "assets" / "shots").exists() or "已取消原 17 个官网图位" not in (site / "SHOTS.md").read_text(encoding="utf-8"):
         raise ValueError("shot slot artwork is public or the public register is inaccurate")
     slots = Counter()
     for file in site.rglob("*"):
@@ -103,4 +101,4 @@ def check_public_slots(site):
                 raise ValueError(f"{parser.page}: incorrect shot slot order")
             slots.update(parser.slots)
     if slots != Counter(EXPECTED):
-        raise ValueError("missing or duplicate public text-only slots")
+        raise ValueError("cancelled public placeholders reappeared")
