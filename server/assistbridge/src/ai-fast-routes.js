@@ -406,12 +406,31 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             x: body && body.x, y: body && body.y, space: body && body.space,
             clientW: body && body.clientW, clientH: body && body.clientH,
             screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH,
+            deltaY: body && body.deltaY, dy: body && body.dy, delta: body && body.delta,
+            notches: body && body.notches, amount: body && body.amount, wheel: body && body.wheel,
+            deltaX: body && body.deltaX, dx: body && body.dx, scrollY: body && body.scrollY,
             display: body && body.display, expired: body && body.expired === true,
         }, body && body.auto === true);
         return bridge._json(res, result.ok ? 200 : 409, { ...result, fast: false, mode: 'snapshot', video: false });
     }
     const ticket = req.headers && (req.headers['x-qfr-entitlement'] || '');
-    const checked = verifyTicket(ticket, secretOf(bridge), Date.now());
+    let checked = verifyTicket(ticket, secretOf(bridge), Date.now());
+    let expiredTicketGrace = false;
+    if (!checked.ok) {
+        // 2026-12-26 field fix (continuous stream ended after ~120 s and every
+        // follow-up returned 409 FAST_CLOSED): the signed bearer ticket is
+        // short-lived, but the fast lane is bound to an exact pinned identity
+        // and the live authority snapshot is refreshed every 250 ms. When the
+        // signature is valid and only exp passed, keep the SAME pinned lane
+        // alive while current signed authority still allows that identity.
+        // A different identity, bad signature or authority refusal below is
+        // still refused exactly as before.
+        if (checked.code === 'ENTITLEMENT_EXPIRED' && checked.claim && sess.fastClaim &&
+            sameFastIdentity(checked.claim, sess.fastClaim) && authorityAllows(bridge, sess, sess.fastClaim)) {
+            checked = { ok: true, code: 'pro', claim: sess.fastClaim, expiredTicket: true };
+            expiredTicketGrace = true;
+        }
+    }
     if (!checked.ok) {
         // A foreign/invalid ticket must only be refused for this request. It
         // must not knock out another account's already-authorized fast lane.
@@ -504,8 +523,15 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // new authority grant, and the ticket/authority checks above already
         // ran. Force a fresh keyframe so the returning canvas never paints a
         // pre-switch recipe as current.
-        const canResume = req.method === 'GET' && path.endsWith('/fast/stream') &&
-            sess.fastLaneResumable === true && sess.fastSession;
+        // 2026-12-26 field fix: a transient stream socket loss left fastOpened
+        // false, so the next /fast/input answered 409 FAST_CLOSED until the
+        // client re-issued GET /fast/stream. A still-valid pinned ticket +
+        // live authority may now re-open the same resumable lane directly;
+        // explicit /fast/close, revocation and expiry still clear
+        // fastLaneResumable and remain non-resumable.
+        const wantsResume = (req.method === 'GET' && path.endsWith('/fast/stream')) ||
+            (req.method === 'POST' && (path.endsWith('/fast/input') || path.endsWith('/fast/batch')));
+        const canResume = wantsResume && sess.fastLaneResumable === true && sess.fastSession;
         if (!canResume) return bridge._json(res,409,{ok:false,code:'FAST_CLOSED',fallback:'snapshot',fast:false});
         const resumed = session.open();
         if (!resumed.ok) return bridge._json(res, 403, { ...resumed, fallback: 'snapshot' });
@@ -573,8 +599,10 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                     noteAuthorityDrop(sess, why);
                     dropFast(sess, refused.code); end(refused.code); return false;
                 }
-                if (!verifyTicket(ticket,secretOf(bridge),nowWall).ok) {
-                    dropFast(sess); end('FAST_LANE_REVOKED'); return false;
+                const tv=verifyTicket(ticket,secretOf(bridge),nowWall);
+                if (!tv.ok) {
+                    const graceClaim=tv.code==='ENTITLEMENT_EXPIRED' && tv.claim && sess.fastClaim && sameFastIdentity(tv.claim,sess.fastClaim);
+                    if (!graceClaim || !authorityAllows(bridge,sess,sess.fastClaim)) { dropFast(sess); end('FAST_LANE_REVOKED'); return false; }
                 }
             }
             return true;
@@ -628,10 +656,22 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         req.on('close',()=>{ if (!req.complete) end('CLIENT_CLOSE'); });
         const current=plane.latest();
         if (current.ok) emit(current.frame);
-        else if (typeof bridge._requestSharedRefresh==='function') Promise.resolve(bridge._requestSharedRefresh(sess,'fast-stream-open')).catch(()=>{});
+        else if (typeof bridge._requestSharedRefresh==='function') {
+            lastRefreshAt=Date.now();
+            Promise.resolve(bridge._requestSharedRefresh(sess,'fast-stream-open')).catch(()=>{});
+        }
         if (ended) return;
         timer=setInterval(()=>{
             if (!valid()) return;
+            // First-frame deadline (target <= 1 s): a fresh stream may have no
+            // complete plane picture and the 5 s watchdog would not fire yet.
+            // Ask for a keyframe/refresh again every 500 ms until the first
+            // frame is delivered instead of sitting silent for seconds.
+            if (firstFrameAtMono === null && typeof bridge._requestSharedRefresh==='function' && Date.now()-lastRefreshAt>=500) {
+                lastRefreshAt=Date.now();
+                try { if (plane && typeof plane.requestKeyframe==='function') plane.requestKeyframe(); } catch (e) {}
+                Promise.resolve(bridge._requestSharedRefresh(sess,'fast-first-frame')).catch(()=>{});
+            }
             const watched=plane.watchdog();
             if (watched) {
                 if (!blocked && sess.lastStreamState!==watched) {try {blocked=!res.write(JSON.stringify({type:'state',code:watched,complete:false})+'\n'); sess.lastStreamState=watched;} catch {end('WRITE_FAILED');}}
@@ -685,6 +725,9 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             x: body && body.x, y: body && body.y, space: body && body.space,
             clientW: body && body.clientW, clientH: body && body.clientH,
             screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH,
+            deltaY: body && body.deltaY, dy: body && body.dy, delta: body && body.delta,
+            notches: body && body.notches, amount: body && body.amount, wheel: body && body.wheel,
+            deltaX: body && body.deltaX, dx: body && body.dx, scrollY: body && body.scrollY,
             display: body && body.display, expired: body && body.expired === true, auto: body && body.auto === true,
         }, body && body.auto === true);
         const runDoneMono=nowMono();

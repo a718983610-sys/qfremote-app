@@ -59,6 +59,8 @@ const DEFAULTS = {
     enforceRecoveryGate: false,
     fastAuthorityStrict: false,
     fastBackpressureResetMs: 1500,
+    // 2026-12-26: real host receipt round trip; 200 ms default caused 409 TIMEOUT on live paths.
+    hostReceiptDeadlineMs: 1200,
     replayRetentionDays: 7,
     replayMaxBytesPerSession: 500 * 1024 * 1024,
     // --- P3 新增（staging 初始值；裁决明言非生产最优，须真实回归确认） ---
@@ -121,6 +123,7 @@ const _NUM_RULES = [
     ['recoveryStableMs', 10 * 1000, 10 * 60 * 1000],
     ['recoveryMaxAttempts', 1, 10],
     ['fastAuthorityGraceMs', 0, 60 * 1000],
+    ['hostReceiptDeadlineMs', 50, 10 * 1000],
     ['snapshotRatePerSec', 1, 30],
     ['replayRetentionDays', 1, 365],
     ['replayMaxBytesPerSession', 1024, 10 * 1024 * 1024 * 1024],

@@ -19,6 +19,8 @@ function buildAiGuide({ account, deviceId, pro, now = Date.now(), base = '' } = 
         '画面接口和快照不是一回事。连续截屏不是视频流。',
         '窄条不能当成全屏。旧帧不能当成新帧。没有宿主回执就不能当成功。',
         '断线松开全部按键。过期动作不重放。用户正在操作时自动指令暂停。',
+        '输入字段：kind=click/move/down/up 带 x,y（像素，按屏幕坐标）；kind=wheel 带 x,y 和 deltaY（正数向下滚、负数向上滚，1=一格，±120 也折算为一格）；key-down/key-up 带 code（1–255）。',
+        '组合键：/session/:id/key 用 kind=combo、modifiers:[17]、vk:84 表示 Ctrl+T（17=Ctrl，84=T）；也可在快速输入里按 key-down/key-up 顺序发同一组按键。',
     ];
     if (!decision.allow) {
         lines.push(
@@ -39,6 +41,8 @@ function buildAiGuide({ account, deviceId, pro, now = Date.now(), base = '' } = 
         'GET /session/:id/frame/latest 最新完整帧。GET /session/:id/frame/region 指定区域。GET /session/:id/frame/seq/:n 按帧序号。',
         'POST /session/:id/frame/keyframe 请求关键帧。',
         'POST /session/:id/fast/input 和 POST /session/:id/fast/batch 走独立输入通道。batch 按顺序执行，可设前置画面、超时、取消，遇错停止。',
+        '快速输入支持 kind=click/move/down/up/key-down/key-up/key/wheel；同一会话的输入自动排队串行，不再因上一条等待宿主回执直接 409 INPUT_BUSY。',
+        '权益票是短时凭证；已绑定同一账号/设备/密钥且联网核验仍为 Pro 的快速通道不会因票到期被踢；新请求仍需扩展服务签发的有效票，撤销或到期后立即停止。',
         'POST /session/:id/fast/pause 暂停远程操作。POST /session/:id/fast/close 断开并松开按键。断线后不重放过期动作。',
         '重连前核对设备归属和会话仍然有效，不重新握手，不重放旧动作。',
         '如果运行环境只能接收快照，打开时声明 transport=snapshot。响应 video 为 false，码是 SNAPSHOT_NOT_VIDEO。这是兼容模式，不是原生实时视频。',

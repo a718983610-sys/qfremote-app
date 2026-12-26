@@ -59,6 +59,7 @@ const { Outbox } = require('./notify');
 const { SessionReplay } = require('./replay');
 const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require('./kvm');
 const { zoneOf, snapshotResponse, ordinarySnapshotDecision, mapPointer } = require('./frame-assembler');
+const { normalizeWheel } = require('./input-wheel');
 const { handleAiSession, reviewFastAuthority } = require('./ai-fast-routes');
 const mcSession = require('./mc-session');
 const { ClipboardChannel, buildDragPlan, negotiateAudio, publicClipboardView } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
@@ -196,10 +197,13 @@ function isValidCombo(modifiers, vk) {
 // 的交叉（放行 1,890 种），本清单把放行收紧为精确配对；清单放
 // 代码常量，不放配置文件，不热加载。只批准 LWin（91），RWin（92）
 // 组合一律拒绝；vk:76 是 L（不是 V，V 是 86）。
-const COMBO_POLICY_VERSION = 'allowlist-v1-14';
+const COMBO_POLICY_VERSION = 'allowlist-v1-15';
 const APPROVED_COMBOS = new Set([
     '17:65', '17:67', '17:86', '17:88', '17:90', '17:89', '17:83', '17:70',
     '17,16:90', '91:82', '18:115', '17,16:27', '91:66', '17:76',
+    // 2026-12-26 field fix: Ctrl+T (new tab / reopen closed tab) was
+    // rejected as bad-key-params even though T is in ALLOWED_COMBO_VK.
+    '17:84',
 ]);
 
 // 修饰键归一化：先过 validModifiers，再按固定优先级排序
@@ -317,7 +321,13 @@ class Bridge {
         this._hostReceipts = new Map();
         this._earlyReceipts = new Map();
         this._hostSent = new Set();
-        this._hostReceiptDeadlineMs = 200;
+        // 2026-12-26 field fix: a real host round trip (relay + injectInput)
+        // regularly exceeds 200 ms, so every fast op ended as a 409 TIMEOUT.
+        // The caller may override through bridge cfg. A late receipt is still
+        // never counted as success after the deadline (waiter already resolved).
+        const configuredDeadline = this.cfg && Number.isFinite(Number(this.cfg.hostReceiptDeadlineMs))
+            ? Number(this.cfg.hostReceiptDeadlineMs) : 1200;
+        this._hostReceiptDeadlineMs = Math.max(50, Math.min(10000, configuredDeadline));
     }
 
     // ---------- lifecycle ----------
@@ -1718,6 +1728,14 @@ class Bridge {
         const xIn = Number(body.x), yIn = Number(body.y);
         const action = String(body.action || 'click');
         const button = String(body.button || 'left');
+        let wheel = null;
+        if (action === 'wheel') {
+            wheel = normalizeWheel(body);
+            if (!wheel.ok) {
+                this.audit.append('mouse-refused', { sessionId: id, reason: wheel.code, action });
+                return this._err(res, 400, 'bad-mouse-params', { reason: wheel.code });
+            }
+        }
         let x = xIn, y = yIn;
         if (body && (body.space || body.display)) {
             const mapped = mapPointer({
@@ -1730,7 +1748,7 @@ class Bridge {
             }
             x = mapped.x; y = mapped.y;
         }
-        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || !['click', 'move', 'down', 'up'].includes(action)) {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || !['click', 'move', 'down', 'up', 'wheel'].includes(action)) {
             // MISC-3-R1：参数拒绝记 mouse-refused（拒绝态），不产生任何鼠标事件。
             this.audit.append('mouse-refused', { sessionId: id, reason: 'bad-mouse-params', action });
             return this._err(res, 400, 'bad-mouse-params');
@@ -1748,7 +1766,9 @@ class Bridge {
         // /batch 按序串行执行。一个 combo 的 dwell 等待期间，鼠标动作
         // 不得插入其中；反之鼠标动作执行期间 combo 也不得插入。
         // v2 的 _routeMouse 是直发（绕过队列），本版改为入队执行。
-        const step = { kind: action, x, y, button, counter: 'mouse' };
+        const step = action === 'wheel'
+            ? { kind: 'wheel', x, y, delta: wheel.delta, counter: 'mouse' }
+            : { kind: action, x, y, button, counter: 'mouse' };
         const result = await this._enqueueInput(sess, [step], kvm);
         if (result.outcome === 'CANCELLED') {
             // P4: report the actually-emitted count (a cancelled combo may
@@ -2161,6 +2181,12 @@ class Bridge {
     _validateBatchAction(act) {
         if (!act || typeof act !== 'object') return null;
         const kind = String(act.kind || '');
+        if (kind === 'wheel') {
+            const x = Number(act.x), y = Number(act.y);
+            const wheel = normalizeWheel(act);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || !wheel.ok) return null;
+            return { kind: 'wheel', x, y, delta: wheel.delta, counter: 'mouse' };
+        }
         if (kind === 'move' || kind === 'down' || kind === 'up' || kind === 'click') {
             const x = Number(act.x), y = Number(act.y);
             const button = String(act.button || 'left');
@@ -2320,6 +2346,7 @@ class Bridge {
         if (p.kind === 'down') { await input.down(btnDown, p.x, p.y); return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, sendStats: sendStats() }; }
         if (p.kind === 'up') { await input.up(btnUp, p.x, p.y); return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, sendStats: sendStats() }; }
         if (p.kind === 'click') { await input.click(p.x, p.y, btnDown, btnUp); return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, sendStats: sendStats() }; }
+        if (p.kind === 'wheel') { await input.wheel(p.x, p.y, p.delta); return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, sendStats: sendStats() }; }
         if (p.kind === 'tap') { await input.keyTap(p.vk, { extended: p.extended }); return { outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, sendStats: sendStats() }; }
         if (p.kind === 'combo') {
             // P4: the combo re-checks the bridge gate after every dwell
@@ -3296,6 +3323,12 @@ class Bridge {
         const x = Number.isFinite(Number(op.x)) ? Number(op.x) : 0;
         const y = Number.isFinite(Number(op.y)) ? Number(op.y) : 0;
         if (op.kind === 'click') return input.click(x, y);
+        if (op.kind === 'wheel') {
+            const wheel = normalizeWheel(op);
+            if (!wheel.ok) throw new Error(wheel.code);
+            if (typeof input.wheel !== 'function') throw new Error('wheel-unsupported');
+            return input.wheel(x, y, wheel.delta);
+        }
         if (op.kind === 'down') return input.down(0x02, x, y);
         if (op.kind === 'up') return input.up(0x04, x, y);
         if (op.kind === 'move') return input.move(x, y);
@@ -3471,4 +3504,4 @@ if (require.main === module) {
     process.on('SIGINT', shutdown);
 }
 
-module.exports = { Bridge, VERSION };
+module.exports = { Bridge, VERSION, isApprovedCombo, APPROVED_COMBOS, COMBO_POLICY_VERSION };

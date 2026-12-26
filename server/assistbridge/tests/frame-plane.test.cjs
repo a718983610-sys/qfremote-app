@@ -634,7 +634,7 @@ test('fast stream subscribes to actual tile events, not a snapshot timer; denies
     req.emit('close');
 });
 
-test('stream socket loss releases held keys and requires explicit reopen', async () => {
+test('stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not', async () => {
     const {EventEmitter}=require('node:events');
     const {bridge,token}=bootBridge();
     const now=Date.now();
@@ -652,7 +652,15 @@ test('stream socket loss releases held keys and requires explicit reopen', async
     assert.equal(bridge.session.fastSession.held.size(),0);
     const again=mockRes();
     await bridge._handle(mockReq('POST','/session/sess_ai/fast/input',headers,{opId:'new',kind:'click',x:2,y:2}),again);
-    assert.equal(again.body.code,'FAST_CLOSED');
+    // 2026-12-26 field fix: transient stream loss is resumable for the same
+    // pinned identity with a valid ticket, so the next input does not 409.
+    assert.equal(again.status,200);
+    assert.equal(again.body.hostReceipt,true);
+    // Explicit close remains a hard stop: nothing auto-resumes after it.
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/close',headers,{}),mockRes());
+    const closed=mockRes();
+    await bridge._handle(mockReq('POST','/session/sess_ai/fast/input',headers,{opId:'after-close',kind:'click',x:1,y:1}),closed);
+    assert.equal(closed.body.code,'FAST_CLOSED');
 });
 
 test('real signed authority file binds API key and exact bridge token, then revoke stops lane', async () => {

@@ -47,7 +47,20 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     let stopped = false;
     let current = claim || null;
     const seenOps = new Set();
-    let inputBusy=false;
+    // 2026-12-26 field fix: rapid AI calls used to get 409 INPUT_BUSY whenever
+    // the previous op was still waiting for its host receipt. Serialize the
+    // work per session instead: the caller waits briefly and every op keeps
+    // its one-at-a-time host ordering. A large backlog is still refused.
+    let queueTail=Promise.resolve();
+    let pendingWork=0;
+    const MAX_PENDING_WORK=128;
+    function enqueueWork(work){
+        if (pendingWork>=MAX_PENDING_WORK) return Promise.resolve(closed('INPUT_BUSY'));
+        pendingWork++;
+        const run=queueTail.then(work,work);
+        queueTail=run.then(()=>{},()=>{});
+        return run.finally(()=>{ pendingWork--; });
+    }
     let heldPointer=null;
     let lane = transport === 'snapshot' ? 'snapshot' : 'frames';
     function gate() {
@@ -177,10 +190,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         return { ok: true, opId, hostReceipt: true, receiptStatus: 'executed', frameChanged, frame: after && after.ok ? after.frame : null, fast: tier === 'fast' };
     }
     async function runOp(op,auto) {
-        if (inputBusy) return closed('INPUT_BUSY');
-        inputBusy=true;
-        try {return await performOp(op,auto);}
-        finally {inputBusy=false;}
+        return enqueueWork(()=>performOp(op,auto));
     }
     async function executeBatch(actions, { timeoutMs = 1000, signal, auto = false } = {}) {
         if (tier !== 'fast') return { ok: false, code: 'FAST_LANE_PRO_REQUIRED', fallback: 'snapshot', fast: false, hostReceipt: false };
@@ -208,12 +218,9 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         return { ok: true, actions: done, frame: frame && frame.ok ? frame.frame : null, hostReceipt: true, fast: true };
     }
     async function batch(actions,options) {
-        if (inputBusy) return closed('INPUT_BUSY');
         if (!Array.isArray(actions) || !actions.length || actions.length>100 || actions.some(a=>!a||typeof a!=="object")) return closed('BAD_BATCH');
         if (options?.timeoutMs!==undefined && (!Number.isFinite(options.timeoutMs)||options.timeoutMs<=0||options.timeoutMs>30000)) return closed("BAD_TIMEOUT");
-        inputBusy=true;
-        try {return await executeBatch(actions,options);}
-        finally {inputBusy=false;}
+        return enqueueWork(()=>executeBatch(actions,options));
     }
     function userTakeover() {
         paused = true;

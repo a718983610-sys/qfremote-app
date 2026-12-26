@@ -71,6 +71,7 @@ function waitOpeningSignal(value, signal) {
 }
 const crypto = require('crypto');
 const { tileRole } = require('./frame-assembler');
+const { encodeMouseWheel, normalizeWheel } = require('./input-wheel');
 const { acceptChunk } = require('./stream-bridge');
 const { ConnectSession } = require('./connect-session');
 const mc = require('./mc-session');
@@ -136,6 +137,8 @@ function makeEnc(unicodeLE) {
             return Buffer.concat([B(0x00, 85, 0x00, 0x07, action), cu]);
         },
         mouse: (btn, x, y) => Buffer.concat([B(0x00, 0x02, 0x00, 0x0A, 0x00, btn), shortBE(x), shortBE(y)]),
+        // MeshCentral wheel packet: command 2, size 0x0C, button 0, x, y, i16 delta.
+        mouseWheel: (x, y, delta) => encodeMouseWheel(x, y, delta),
     };
 }
 const VK = { SHIFT: 16, CTRL: 17, ALT: 18, LWIN: 91, RWIN: 92, ENTER: 13, ESC: 27, TAB: 9, SPACE: 32, BACKSPACE: 8, F12: 123 };
@@ -412,10 +415,19 @@ class InputChannel {
     // so the caller can record PARTIAL instead of pretending zero sent.
     async down(btn, x, y) { await this._flushOrThrow(); await this._emitOrThrow('down', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
     async up(btn, x, y) { await this._flushOrThrow(); await this._emitOrThrow('up', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
-    async click(x, y, btn = 0x02, upBtn = 0x04) { // click = move(flush)+down+up serial
-        try { await this.down(btn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'down' }); }
-        try { await this.up(upBtn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'up' }); }
+    async click(x, y, btn = 0x02, upBtn = 0x04) { // click = move + down + up serial
+        // Field bug 2026-12-26: a click only moved the cursor because the
+        // pointer-move packet was never emitted; MeshAgent applies a button
+        // event to the current cursor position on some builds. Always place
+        // the pointer first, then press and release at the same coordinates.
+        try {
+            await this._flushOrThrow();
+            await this._emitOrThrow('click-move', this.enc.mouse(0x00, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1)));
+        } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'move' }); }
+        try { await this.down(btn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'down' }); }
+        try { await this.up(upBtn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 2, framesAttempted: 3, failedFrame: 'up' }); }
     }
+    async wheel(x, y, delta) { await this._flushOrThrow(); await this._emitOrThrow('wheel', this.enc.mouseWheel(clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1), delta)); }
     async key(up, kc) { await this._flushOrThrow(); await this._emitOrThrow('key', this.enc.key(up, kc)); }
     async keyTap(kc, { extended = false } = {}) {
         try { await this.key(extended ? 4 : 0, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'key-down' }); }
@@ -1116,14 +1128,21 @@ class KvmSession {
     // loaded on that computer and its injector returns executed:true.
     async requestHostOp(op) {
         if (!op || !op.opId || !this.relay) return false;
-        const text = JSON.stringify({
+        const payload = {
             type: 'qfHostOp',
             opId: String(op.opId),
             kind: op.kind || '',
             x: Number.isFinite(Number(op.x)) ? Number(op.x) : 0,
             y: Number.isFinite(Number(op.y)) ? Number(op.y) : 0,
             code: op.code == null ? null : op.code,
-        });
+        };
+        // Wheel needs its signed step on the host operation; without it the
+        // host injector can only move the pointer (field bug 2026-12-26).
+        if (op.kind === 'wheel') {
+            const w = normalizeWheel(op);
+            if (w.ok) { payload.deltaY = op.deltaY; payload.steps = w.steps; payload.delta = w.delta; }
+        }
+        const text = JSON.stringify(payload);
         const body = Buffer.from(text, 'utf8');
         const frame = Buffer.alloc(4 + body.length);
         frame.writeUInt16BE(17, 0);

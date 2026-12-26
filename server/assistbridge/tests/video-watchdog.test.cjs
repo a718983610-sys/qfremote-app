@@ -136,11 +136,16 @@ test('a batch must not interleave with another request while waiting for host re
         hostReceipt:o=>o.opId==='a'?new Promise(r=>{finish=r}):{host:true,accepted:true,opId:o.opId,status:'executed'}});
     p.open();
     const batch=p.batch([{opId:'a',kind:'click'},{opId:'b',kind:'click'}]);
-    const concurrent=await p.runOp({opId:'outside',kind:'click'});
-    assert.equal(concurrent.ok,false);
+    // 2026-12-26: a concurrent request is queued instead of answered with
+    // 409 INPUT_BUSY; it must still never interleave inside the running batch.
+    const concurrent=p.runOp({opId:'outside',kind:'click'});
+    await new Promise((resolve)=>setImmediate(resolve));
+    assert.deepEqual(sent,['a']);
     finish({host:true,accepted:true,opId:'a',status:'executed'});
     assert.equal((await batch).ok,true);
-    assert.deepEqual(sent,['a','b']);
+    const queued=await concurrent;
+    assert.equal(queued.ok,true);
+    assert.deepEqual(sent,['a','b','outside']);
 });
 
 test('a numbered host receipt must explicitly identify the host', () => {

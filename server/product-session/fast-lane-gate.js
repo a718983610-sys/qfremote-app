@@ -63,7 +63,11 @@ function verifyTicket(ticket, secret, now = Date.now()) {
     // A ticket without a finite expiry (or with an absurdly long lifetime)
     // must never become an indefinitely replayable Pro credential.
     if (!Number.isFinite(claim.exp) || now >= claim.exp || claim.exp - now > 5 * 60 * 1000) {
-        return { ok: false, code: 'ENTITLEMENT_EXPIRED', fallback: 'snapshot', fast: false };
+        // Return the verified claim as well: an already pinned long-lived fast
+        // lane may continue while the live signed authority still allows the
+        // same identity (ai-fast-routes decides; new/unpinned requests remain
+        // refused because they have no pinned fastClaim to match).
+        return { ok: false, code: 'ENTITLEMENT_EXPIRED', fallback: 'snapshot', fast: false, claim };
     }
     const decision = decideFastLane(claim, now);
     return { ok: decision.allow, code: decision.allow ? 'pro' : decision.code, claim, decision, fallback: decision.fallback };
