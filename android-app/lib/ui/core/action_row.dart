@@ -39,9 +39,12 @@ class QfActionRow extends StatelessWidget {
             ),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: !stacked && wrapValue
-                    ? constraints.maxWidth / 2
-                    : double.infinity,
+                // A non-flex child in a horizontal Flex otherwise receives
+                // unbounded width. Long action labels must not consume the
+                // entire row or squeeze the content into a zero-width field.
+                maxWidth: stacked || !constraints.hasBoundedWidth
+                    ? double.infinity
+                    : constraints.maxWidth * (wrapValue ? 0.5 : 0.6),
               ),
               child: Align(
                 widthFactor: 1,
