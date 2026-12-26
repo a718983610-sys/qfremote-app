@@ -5,10 +5,8 @@
   "remote": {
     "repository": "https://github.com/a718983610-sys/qfremote-app",
     "codeCommit": "40e852687e6a1073cf52eef2900db69527db8299",
-    "branches": {
-      "feat/qfr30-formal-eight-20261225": "e25f5703688e5d2b61ba413ce37e239a85b4b01a",
-      "3.0": "e25f5703688e5d2b61ba413ce37e239a85b4b01a"
-    }
+    "evidenceBaseCommit": "e25f5703688e5d2b61ba413ce37e239a85b4b01a",
+    "branchNote": "feat/qfr30-formal-eight-20261225 and 3.0 contain this code plus later evidence-only documentation commits"
   },
   "android": {
     "compileOnly": {
@@ -55,7 +53,8 @@
     {"file": "server/product-session/channel-choice.test.cjs", "pass": 9, "fail": 0},
     {"file": "server/product-session/channel-open.test.cjs", "pass": 8, "fail": 0},
     {"file": "tests/bot-qf30-site-honesty.test.cjs", "pass": 2, "fail": 0},
-    {"file": "website/official/tests/shot-placeholder-browser.test.cjs", "pass": 1, "fail": 0}
+    {"file": "website/official/tests/shot-placeholder-browser.test.cjs", "pass": 1, "fail": 0},
+    {"file": "server/assistbridge/tests/*.test.cjs", "pass": 192, "fail": 0}
   ],
   "site": {
     "publicShotSlots": 0,

@@ -36,6 +36,7 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 | `server/product-session/channel-open.test.cjs` | 8/8 pass |
 | `tests/bot-qf30-site-honesty.test.cjs` | 2/2 pass |
 | `website/official/tests/shot-placeholder-browser.test.cjs`（取消 17 图后的静态检查） | 1/1 pass |
+| `server/assistbridge/tests/*.test.cjs` 全套（Node 24、补齐 jpeg-js、Windows 设 `HOME` 供 poller 路径） | **192/192 pass，0 fail** |
 | `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
 | `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |
 
