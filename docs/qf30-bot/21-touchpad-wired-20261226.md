@@ -90,6 +90,10 @@ Web `qfTouchClient` scopes、Dart `QfrTouchAction`（click/dclick/rclick/wheel/m
   87,053,569 bytes 构建上传成功。
 - **不要**把 dev APK、debug 签名、CI 绿当正式 0/8 通过。
 
+- 最终 run `51943157512`（head `476ef1be`，触控板偏好持久化）：完整成功，analyze
+  `No issues found!`，**`🎉 1058 tests passed.`**，debug APK `QFRemote-v3.0.0-dev-476ef1b-apk`
+  87,053,434 bytes 上传成功。
+
 ## 4. 本地测试（Node）
 
 - `tests/qf-touch-scroll-dx.test.cjs`、`tests/qf-touchpad-settings.test.cjs`、
