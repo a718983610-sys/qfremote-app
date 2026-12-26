@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app/session/qf_native_product_contract.dart';
 import '../app/session/qf_native_touch5.dart';
@@ -1296,6 +1297,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         _syncPermissions();
       });
     }
+    unawaited(_loadPadPrefs());
   }
 
   void _syncPermissions() {
@@ -1550,6 +1552,36 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _touchpadMode = next;
       if (!_touchpadMode) _padDragArmed = false;
     });
+    unawaited(_savePadPrefs());
+  }
+
+  Future<void> _loadPadPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final mode = prefs.getBool('qf.touchpad.mode');
+      final sensitivity = prefs.getDouble('qf.touchpad.sensitivity');
+      if (mode == null && sensitivity == null) return;
+      setState(() {
+        if (mode != null) _touchpadMode = mode && _padAllowed();
+        if (sensitivity != null) {
+          _padSensitivity = sensitivity.clamp(0.25, 3.0).toDouble();
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _savePadPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('qf.touchpad.mode', _touchpadMode);
+      await prefs.setDouble('qf.touchpad.sensitivity', _padSensitivity);
+    } catch (_) {}
+  }
+
+  void _setPadSensitivity(double value) {
+    setState(() => _padSensitivity = value.clamp(0.25, 3.0).toDouble());
+    unawaited(_savePadPrefs());
   }
 
   void _padDown(PointerDownEvent e) {
@@ -1927,7 +1959,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                   min: 0.25,
                   max: 3,
                   divisions: 11,
-                  onChanged: (v) => setState(() => _padSensitivity = v),
+                  onChanged: _setPadSensitivity,
                 ),
               ),
               TextButton(
