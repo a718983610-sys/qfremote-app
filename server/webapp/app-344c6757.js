@@ -486,15 +486,16 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     try{canvas.setPointerCapture(e.pointerId);}catch{}
     if(padPointers.size===1){
       padAvgStart={x:e.clientX,y:e.clientY};padAvgLast={...padAvgStart};padLastSingle={...padAvgStart};
+      if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}
       if(padDragArmed){
-        padDragPressed=true;padDownOutstanding=false;padPendingX=0;padPendingY=0;
+        padDragPressed=true;padDownOutstanding=false;padPendingX=0;padPendingY=0;padLastTap=null;
         padQueue.push({action:'down',payload:{}});void padPump();return;
       }
       if(padLongTimer)clearTimeout(padLongTimer);
       padLongTimer=setTimeout(()=>{
         padLongTimer=null;
         if(alive()&&padMode&&padPointers.size===1&&!padMoved&&!padTwo){
-          padLong=true;padQueue.push({action:'rclick',payload:{}});void padPump();
+          padLong=true;padLastTap=null;padQueue.push({action:'rclick',payload:{}});void padPump();
         }
       },450);
     }else if(padPointers.size===2){
@@ -519,6 +520,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     if(padPointers.size!==1||padLong)return;
     const p=padPointers.get(e.pointerId);
     if(padDragPressed){
+      padLastTap=null;
       const dx=(p.x-padLastSingle.x)*padSensitivity,dy=(p.y-padLastSingle.y)*padSensitivity;
       padLastSingle={x:p.x,y:p.y};
       if(dx||dy){padPendingX+=dx;padPendingY+=dy;void padPump();}
@@ -526,6 +528,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     }
     if(!padMoved&&Math.hypot(p.x-padAvgStart.x,p.y-padAvgStart.y)<3)return;
     padMoved=true;
+    padLastTap=null;
     if(padLongTimer){clearTimeout(padLongTimer);padLongTimer=null;}
     const dx=(p.x-padLastSingle.x)*padSensitivity,dy=(p.y-padLastSingle.y)*padSensitivity;
     padLastSingle={x:p.x,y:p.y};

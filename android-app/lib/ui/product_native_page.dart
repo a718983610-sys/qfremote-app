@@ -1561,11 +1561,14 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _padAvgStart = e.localPosition;
       _padAvgLast = e.localPosition;
       _padLastSingle = e.localPosition;
+      _padTapTimer?.cancel();
+      _padTapTimer = null;
       _padMoved = false;
       _padLong = false;
       _padTwo = false;
       _padTwoMoved = false;
       if (_padDragArmed) {
+        _padLastTapUs = -100000000;
         _padDragPressed = true;
         _padDownOutstanding = false;
         _padPendingX = 0;
@@ -1585,6 +1588,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
             !_padMoved &&
             !_padTwo) {
           _padLong = true;
+          _padLastTapUs = -100000000;
           _padQueue.add(<String, Object>{
             'action': QfrTouchAction.rclick,
             'payload': const <String, Object>{},
@@ -1631,6 +1635,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     if (_padPointers.length != 1 || _padLong) return;
     final p = _padPointers[e.pointer]!;
     if (_padDragPressed) {
+      _padLastTapUs = -100000000;
       final dx = (p.dx - _padLastSingle.dx) * _padSensitivity;
       final dy = (p.dy - _padLastSingle.dy) * _padSensitivity;
       _padLastSingle = p;
@@ -1643,6 +1648,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     }
     if (!_padMoved && (p - _padAvgStart).distance < 3) return;
     _padMoved = true;
+    _padLastTapUs = -100000000;
     _padLongTimer?.cancel();
     _padLongTimer = null;
     final dx = (p.dx - _padLastSingle.dx) * _padSensitivity;

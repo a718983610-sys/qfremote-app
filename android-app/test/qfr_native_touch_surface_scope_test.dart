@@ -36,10 +36,43 @@ final class ScopePort implements QfrTouchPort {
   ) async => throw StateError('Unexpected operation');
 }
 
+final class RecordingTouchPort implements QfrTouchPort {
+  RecordingTouchPort(this.permissions);
+  final Set<String> permissions;
+  final List<(QfrTouchAction, Map<String, Object>)> events = [];
+  int _seq = 0;
+
+  @override
+  bool permits(String permission, QfrTouchScope scope) =>
+      permissions.contains(permission);
+
+  @override
+  Future<String> begin(QfrTouchAction action, QfrTouchScope scope) async =>
+      '00000000-0000-4000-8000-${(_seq++).toRadixString(16).padLeft(12, '0')}';
+
+  @override
+  Future<QfrTouchReceipt> finish(
+    String id,
+    QfrTouchAction action,
+    QfrTouchScope scope,
+    Map<String, Object> payload,
+  ) async {
+    events.add((action, Map<String, Object>.of(payload)));
+    return (
+      scope: scope,
+      id: id,
+      action: action,
+      applied: true,
+      editable: false,
+      text: null,
+    );
+  }
+}
+
 void main() {
   Future<void> mount(
     WidgetTester tester,
-    ScopePort port, {
+    QfrTouchPort port, {
     double width = 240,
     ThemeMode theme = ThemeMode.light,
     GlobalKey? capture,
@@ -89,7 +122,7 @@ void main() {
       port,
       () => true,
     );
-    port.gate = gate;
+    if (port is ScopePort) port.gate = gate;
     await tester.pumpWidget(
       MaterialApp(
         themeMode: theme,
@@ -340,4 +373,42 @@ void main() {
       }, expectedDeliveries: 1);
     },
   );
+
+  testWidgets('touchpad mode sends relative move and delayed click to the gate', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final port = RecordingTouchPort({'input'});
+    await mount(tester, port, width: 240);
+    await tester.tap(find.text('触控板：关'));
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(find.text('触控板：开'), findsOneWidget);
+    final surface = find.byWidgetPredicate(
+      (w) => w is Listener && w.child is GestureDetector,
+    );
+    final center = tester.getCenter(surface);
+    final gesture = await tester.startGesture(center);
+    await tester.pump();
+    await gesture.moveBy(const Offset(20, 0));
+    await tester.pump(const Duration(milliseconds: 30));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      port.events.any(
+        (e) => e.$1 == QfrTouchAction.move && (e.$2['dx'] as num).round() == 20,
+      ),
+      isTrue,
+      reason: 'expected relative move dx=20, got ${port.events}',
+    );
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 360));
+    expect(
+      port.events.any((e) => e.$1 == QfrTouchAction.click),
+      isTrue,
+      reason: 'single tap in touchpad mode must send click after double window',
+    );
+  });
 }
