@@ -1,0 +1,64 @@
+name: flash-android-truth2-20261226
+on:
+  push:
+    branches: [feat/qfr30-formal-eight-20261225]
+    paths: ['.github/workflows/flash-android-truth2-20261226.yml']
+permissions:
+  contents: write
+jobs:
+  truth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Analyze and full suite with explicit pass/fail verdict
+        shell: bash
+        run: |
+          set -u
+          cd android-app
+          flutter pub get > /tmp/t.log 2>&1
+          flutter analyze --no-pub > /tmp/analyze.log 2>&1
+          A=$?
+          flutter test --reporter expanded > /tmp/tests.log 2>&1
+          T=$?
+          PASSED=no
+          grep -q 'All tests passed!' /tmp/tests.log && PASSED=yes
+          COUNT=$(grep -oE '\+[0-9]+( -[0-9]+)?' /tmp/tests.log | tail -1)
+          {
+            echo "ANALYZE_EXIT=$A"
+            echo "TEST_EXIT=$T"
+            echo "COUNTER=$COUNT"
+            echo "ALL_PASSED_MARKER=$PASSED"
+            echo "ANALYZE_TAIL=$(tail -1 /tmp/analyze.log)"
+            tail -3 /tmp/tests.log
+          } > /tmp/summary.txt
+          cat /tmp/summary.txt
+          if [ "$A" != 0 ] || [ "$T" != 0 ] || [ "$PASSED" != yes ]; then
+            echo "::error title=ANDROID_RED::analyze=$A test=$T passed_marker=$PASSED"
+            exit 1
+          fi
+      - name: Publish
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git fetch origin android-dev-candidate-20261225
+          git switch -C android-dev-candidate-20261225 FETCH_HEAD
+          OUT=evidence/android-dev-candidate-20261225/truth2-20261226
+          mkdir -p "$OUT"
+          cp /tmp/summary.txt "$OUT/summary.txt" 2>/dev/null || true
+          cp /tmp/analyze.log "$OUT/analyze.log" 2>/dev/null || true
+          tail -c 200000 /tmp/tests.log > "$OUT/tests-tail.log" 2>/dev/null || true
+          git add -f "$OUT"
+          git commit -m "ci: android truth2 (explicit verdict) [android-candidate-done]" || true
+          git push --force origin HEAD:refs/heads/android-dev-candidate-20261225

@@ -1,0 +1,45 @@
+name: flash-node-tests-20261226
+on:
+  push:
+    branches: [feat/qfr30-formal-eight-20261225]
+    paths: ['.github/workflows/flash-node-tests-20261226.yml']
+permissions:
+  contents: write
+jobs:
+  node-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24'
+      - name: Run channel-choice unit tests
+        shell: bash
+        run: |
+          set -uo pipefail
+          node --test server/product-session/channel-choice.test.cjs > /tmp/cc.log 2>&1
+          RC=$?
+          tail -12 /tmp/cc.log
+          echo "CHANNEL_CHOICE_EXIT=$RC" >> /tmp/cc.log
+          echo "CHANNEL_CHOICE_EXIT=$RC" >> "$GITHUB_ENV"
+          [ "$RC" = 0 ] || { echo "::error title=CHANNEL_CHOICE_RED"; exit 1; }
+      - name: Publish
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'QFRemote Flash'
+          git config user.email 'qfremote@local'
+          git fetch origin android-dev-candidate-20261225
+          git switch -C android-dev-candidate-20261225 FETCH_HEAD
+          OUT=evidence/android-dev-candidate-20261225/node-tests-20261226
+          mkdir -p "$OUT"
+          cp /tmp/cc.log "$OUT/channel-choice.log"
+          echo "exit=${CHANNEL_CHOICE_EXIT:-unknown}" > "$OUT/exit.txt"
+          git add -f "$OUT"
+          git commit -m "ci: node channel-choice tests [android-candidate-done]" || true
+          git push --force origin HEAD:refs/heads/android-dev-candidate-20261225
