@@ -60,7 +60,9 @@
     {"file": "server/product-session/feedback-http.test.cjs", "pass": 4, "fail": 0},
     {"file": "tools/release/test_check_website.py", "pass": 8, "fail": 0},
     {"file": "tools/release/test_website_shot_slots.py", "pass": 1, "fail": 0},
-    {"file": "website/official/tests/release-entry-boundary-browser.test.cjs", "pass": 4, "fail": 0}
+    {"file": "website/official/tests/release-entry-boundary-browser.test.cjs", "pass": 4, "fail": 0},
+    {"file": "design-tokens/monochrome.test.mjs", "pass": 3, "fail": 0},
+    {"file": "scripts/gates/run-all-gates.mjs", "result": "ALL 5 GATES PASSED (MC gate ledger note remains, not MC zero)"}
   ],
   "win32HostProbe": {
     "moveRoundTripMs": 772,
