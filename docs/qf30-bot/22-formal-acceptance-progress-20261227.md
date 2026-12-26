@@ -14,6 +14,10 @@
 
 后续仅测试/证据提交（不改 Android 出包代码）把触控宿主真实执行器并入主分支：`tools/qfr-host-touch/QfHostTouch.ps1`、`server/product-session/touch5-win32-host.cjs` 及其测试。为兼容当前网页/安卓已发的 `leftDown/leftUp/doubleClick/rightClick` 与较新的 `down/up/dclick/rclick/wheel`，`touch5-session.cjs` 与回执作用域同时接受两套动作名；旧 `scroll axis=x` 也会映射为真实横向滚轮。另新增 `real-win32-probe.cjs`（移动 2px 后移回）与 `real-win32-receipt-probe.cjs`（真实点击/滚轮并用临时测试 P-256 密钥签回执）。
 
+再后修复 Windows 本地反馈凭据加载：POSIX mode bits 在 Windows 不存在，原实现必抛 `FEEDBACK_CREDENTIAL_REFUSED`。现在 Windows 分支用真实 NTFS ACL（PowerShell `Get-Acl`）核对：只允许当前用户、SYSTEM、Administrators，所有者须为当前用户，并检查 lstat/fstat inode 防符号链接替换；ACL 放宽给 Everyone 的文件会被拒绝。凭据仍只从受信任启动器给出的绝对路径读取、大小 ≤4096B、字段白名单严格。测试在 Windows 用 `icacls` 真正放宽/恢复 ACL，不靠放宽模式位。
+
+官网入口与发布闸门也已同步到当前实况：Apple 计划 3.0.1 与已取消 17 图后，更新了 `check_website.py`、`test_check_website.py` 中过期的永久档/Apple 文案断言及本地 `/invite/`、尾部斜杠站点链接校验。离线闸门现通过 7 个页面、1 个本地图、2.4.4 两包记录和预览边界；真实 Edge 下 390/1280 宽度、JS 开/关共 4 组发布边界浏览器测试通过。
+
 ## 二、真实 CI 结果（不是本地模拟）
 
 - **Android compile-only**：run [51974307638](https://github.com/a718983610-sys/qfremote-app/actions/runs/51974307638)，head `7b21fc254b65fff611dd6bb8051b26b2652af108`，**completed success**。此前失败的步骤 7（staging 后 analyze/test）已绿；unsigned APK 与 provenance 已上传。
@@ -40,6 +44,11 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 | `website/official/tests/shot-placeholder-browser.test.cjs`（取消 17 图后的静态检查） | 1/1 pass |
 | `server/assistbridge/tests/*.test.cjs` 全套（Node 24、补齐 jpeg-js、Windows 设 `HOME` 供 poller 路径） | **192/192 pass，0 fail** |
 | `touch5-session/host/receipt/web-touch-gestures/touch5-win32-host` 五文件 | **24/24 pass，0 fail** |
+| `server/product-session/feedback.test.cjs`（Windows NTFS ACL 真放宽负例） | **16/16 pass** |
+| `server/product-session/feedback-http.test.cjs`（凭据启动器同编号 Inbox 确认） | **4/4 pass** |
+| `tools/release/check_website.py` | **PASS**：7 页面/1 图/链接/策略/两包记录/预览边界 |
+| `tools/release/test_check_website.py` / `test_website_shot_slots.py` | **8/8 OK / 1/1 OK** |
+| `website/official/tests/release-entry-boundary-browser.test.cjs`（Edge/Playwright 实际渲染） | **4/4 pass**（390 JS=true、1280 JS=true、390 JS=false 及父测试） |
 | `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
 | `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |
 

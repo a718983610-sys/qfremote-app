@@ -85,12 +85,25 @@ test('trusted composition reads a restricted credential but does not open networ
   const feedback=loadFeedbackCredential(file);
   a.equal(feedback.origin,origin);a.equal(typeof feedback.deliver,'function');
   a.equal(JSON.stringify(feedback).includes('@'),false);
-  fs.chmodSync(file,0o644);
+  if(process.platform==='win32'){
+    // NTFS has no POSIX mode bits: broaden the real ACL to Everyone read.
+    const {spawnSync}=require('node:child_process');
+    const broad=spawnSync('icacls.exe',[file,'/inheritance:r','/grant:r','*S-1-1-0:(R)'],{encoding:'utf8',windowsHide:true});
+    a.equal(broad.status,0,'could not broaden test credential ACL');
+  }else fs.chmodSync(file,0o644);
   a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
-  const sym=path.join(root,'link');fs.symlinkSync(file,sym);
-  a.throws(()=>loadFeedbackCredential(sym),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
+  const sym=path.join(root,'link');
+  let symlinkMade=false;
+  try{fs.symlinkSync(file,sym);symlinkMade=true;}catch(e){
+    if(!(process.platform==='win32'&&['EPERM','EACCES'].includes(e.code)))throw e;
+  }
+  if(symlinkMade)a.throws(()=>loadFeedbackCredential(sym),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
   a.throws(()=>loadFeedbackCredential(path.join(root,'absent')),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
-  fs.chmodSync(file,0o600);fs.writeFileSync(file,JSON.stringify({...value,unexpected:true}));
+  if(process.platform==='win32'){
+    if(symlinkMade)fs.unlinkSync(sym);fs.unlinkSync(file);fs.writeFileSync(file,JSON.stringify({...value,unexpected:true}),{mode:0o600});
+  }else{
+    fs.chmodSync(file,0o600);fs.writeFileSync(file,JSON.stringify({...value,unexpected:true}));
+  }
   a.throws(()=>loadFeedbackCredential(file),{message:'FEEDBACK_CREDENTIAL_REFUSED'});
 });
 

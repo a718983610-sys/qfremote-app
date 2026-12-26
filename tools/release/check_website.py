@@ -189,13 +189,15 @@ def check(root=ROOT):
     if any(actions.count(pair) != 1 or sum(text == pair[1] for _, text in actions) != 1 for pair in expected):
         raise ValueError("download action or preview label differs from the intended destination")
 
-    expected_plans = [("1 天", "2"), ("7 天", "6"), ("30 天", "9.9"), ("永久", "18")]
+    # The ¥18 permanent plan is shown as retired (existing keys stay valid);
+    # the four displayed durations/prices must match the published pricing page.
+    expected_plans = [("1 天", "2"), ("7 天", "6"), ("30 天", "9.9"), ("已下架", "18")]
     prices = pages["/pricing/"].text
     if [(prices[i-1], prices[i+1]) for i, word in enumerate(prices) if word == "¥"] != expected_plans:
         raise ValueError("displayed plan durations and prices differ")
     required = {
         "/": ("当前下载版本 2.4.4",),
-        "/download/": ("正式版发布记录v2.4.4", "苹果端尚未开放下载，发布时间待确认", "免费签名有效期约 7 天", "检查新的到期日"),
+        "/download/": ("正式版发布记录v2.4.4", "苹果端放在 3.0.1", "免费签名有效期约 7 天", "检查新的到期日"),
         "/3.0/": ("3.0 尚未正式发布", "正式下载尚未开放", "不会。站长已取消原 17 个官网图位，不再放文字占位，也不用旧图、示例图、拼图或模拟器画面凑数。页面只保留经核对的功能说明与发布状态。"),
         "/changelog/": ("3.0 尚未正式发布", "最新发布记录v2.4.4"),
         "/help/": ("官网反馈表单暂未开放。", "当前没有提交或查询入口"),

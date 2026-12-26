@@ -100,7 +100,7 @@ class OfficialDownloadGate(unittest.TestCase):
             for path, old, new in (
                 ("3.0/index.html", "3.0 尚未正式发布，本页不提供预览安装包。",
                  "3.0 已正式发布，欢迎下载。"),
-                ("download/index.html", "3.0 未发布。", "3.0 已开放下载。"),
+                ("download/index.html", "3.0 未发布，请先用网页版。", "3.0 已开放下载。"),
                 ("download/index.html", 'name="description"/>',
                  'name="description"/><meta name="description" content="第二份摘要"/>'),
             ):

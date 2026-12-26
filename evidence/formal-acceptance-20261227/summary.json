@@ -55,7 +55,12 @@
     {"file": "tests/bot-qf30-site-honesty.test.cjs", "pass": 2, "fail": 0},
     {"file": "website/official/tests/shot-placeholder-browser.test.cjs", "pass": 1, "fail": 0},
     {"file": "server/assistbridge/tests/*.test.cjs", "pass": 192, "fail": 0},
-    {"file": "server/product-session/touch5-{session,host,receipt,win32-host}.test.cjs + web-touch-gestures.test.cjs", "pass": 24, "fail": 0}
+    {"file": "server/product-session/touch5-{session,host,receipt,win32-host}.test.cjs + web-touch-gestures.test.cjs", "pass": 24, "fail": 0},
+    {"file": "server/product-session/feedback.test.cjs", "pass": 16, "fail": 0},
+    {"file": "server/product-session/feedback-http.test.cjs", "pass": 4, "fail": 0},
+    {"file": "tools/release/test_check_website.py", "pass": 8, "fail": 0},
+    {"file": "tools/release/test_website_shot_slots.py", "pass": 1, "fail": 0},
+    {"file": "website/official/tests/release-entry-boundary-browser.test.cjs", "pass": 4, "fail": 0}
   ],
   "win32HostProbe": {
     "moveRoundTripMs": 772,
@@ -70,7 +75,13 @@
     "publicShotSlots": 0,
     "cancelledShotSlots": 17,
     "applePlannedVersion": "3.0.1",
-    "otherPlatformsPlanVersion": "3.0"
+    "otherPlatformsPlanVersion": "3.0",
+    "offlineReleaseCheck": "PASS: 7 pages, 1 local image, internal links, policies, two 2.4.4 records, preview boundaries",
+    "browserReleaseBoundary": "PASS: Edge/Playwright 4/4 across 390/1280 and JS on/off"
+  },
+  "feedbackCredential": {
+    "windowsProtection": "real NTFS ACL: current user + SYSTEM + Administrators only; owner current user; inode/symlink checks",
+    "tests": "feedback 16/16 and feedback-http 4/4 on Windows"
   },
   "remainingBlocked": [
     "Android physical-device matrix and signed old-version overwrite upgrade",

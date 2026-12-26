@@ -177,15 +177,57 @@ function configuredRelay({url,apiKey,to}) {
   };
 }
 // Only a trusted launcher supplies this absolute path. The default CLI never reads it.
+function windowsCredentialAclRestricted(file) {
+  // POSIX mode bits do not exist on Windows. Require the actual NTFS ACL to
+  // grant access only to this user, SYSTEM, and Administrators (the same
+  // three trustees a fresh user-owned temp file inherits). Any other trustee,
+  // explicit Deny, or an owner outside that set is refused.
+  const {spawnSync}=require('node:child_process');
+  const script=[
+    "$ErrorActionPreference='Stop'",
+    "function ToSid([string]$id){ if($id -match '^S-\\d'){ return ([System.Security.Principal.SecurityIdentifier]::new($id)).Value }; return ([System.Security.Principal.NTAccount]::new($id)).Translate([System.Security.Principal.SecurityIdentifier]).Value }",
+    "$acl=Get-Acl -LiteralPath $env:QFR_FEEDBACK_ACL_TARGET",
+    "$rules=@($acl.Access | ForEach-Object { [pscustomobject]@{ sid=(ToSid $_.IdentityReference.Value); type=$_.AccessControlType.ToString() } })",
+    "[pscustomobject]@{ current=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; owner=(ToSid $acl.Owner); rules=$rules } | ConvertTo-Json -Compress -Depth 4",
+  ].join('; ');
+  let result;
+  try {
+    result=spawnSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-Command',script],{
+      env:{...process.env,QFR_FEEDBACK_ACL_TARGET:file},encoding:'utf8',timeout:8000,windowsHide:true,maxBuffer:65536,
+    });
+  } catch { return false; }
+  if(result.error||result.status!==0)return false;
+  let acl;
+  try { acl=JSON.parse(String(result.stdout).trim()); } catch { return false; }
+  if(!acl||typeof acl.current!=='string'||!Array.isArray(acl.rules))return false;
+  const allowed=new Set([acl.current,'S-1-5-18','S-1-5-32-544']);
+  if(acl.owner!==acl.current)return false;
+  let currentGranted=false;
+  for(const rule of acl.rules){
+    if(!rule||rule.type!=='Allow'||!allowed.has(rule.sid))return false;
+    if(rule.sid===acl.current)currentGranted=true;
+  }
+  return currentGranted;
+}
 function loadFeedbackCredential(file, {verifyPeer=null, inspectAttachment=null, confirmInbox=null}={}) {
   const fs=require('node:fs'), path=require('node:path');
   let fd;
   try {
-    if(typeof file!=='string'||!path.isAbsolute(file)||!fs.constants.O_NOFOLLOW||
+    const windows=process.platform==='win32';
+    if(typeof file!=='string'||!path.isAbsolute(file)||(!windows&&!fs.constants.O_NOFOLLOW)||
        (confirmInbox!==null&&typeof confirmInbox!=='function'))throw Error();
-    fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
-    const stat=fs.fstatSync(fd),uid=process.getuid();
-    if(!stat.isFile()||(stat.uid!==uid&&stat.uid!==0)||(stat.mode&0o077)!==0||stat.size>4096)throw Error();
+    if(windows&&fs.lstatSync(file).isSymbolicLink())throw Error();
+    const flags=windows?fs.constants.O_RDONLY:(fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    fd=fs.openSync(file,flags);
+    const stat=fs.fstatSync(fd);
+    if(!stat.isFile()||stat.size>4096)throw Error();
+    if(windows){
+      const linked=fs.lstatSync(file);
+      if(linked.isSymbolicLink()||linked.ino!==stat.ino||linked.dev!==stat.dev||!windowsCredentialAclRestricted(file))throw Error();
+    }else{
+      const uid=process.getuid();
+      if((stat.uid!==uid&&stat.uid!==0)||(stat.mode&0o077)!==0)throw Error();
+    }
     const buf=Buffer.alloc(4097);
     let used=0,n;
     while(used<buf.length&&(n=fs.readSync(fd,buf,used,buf.length-used,null))>0)used+=n;
