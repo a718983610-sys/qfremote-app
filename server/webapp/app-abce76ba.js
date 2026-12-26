@@ -314,6 +314,21 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       if(r&&field.value===text)field.value='';report(!!r);
     },opts);
   }
+  // ---- Touchpad mode (opt-in): whole canvas is a relative trackpad ----
+  let padMode=false,padSensitivity=1,padDragArmed=false,padReady=false;
+  let padToggle=null,padDrag=null,padSens=null,padStatus=null;
+  try{const saved=JSON.parse(localStorage.getItem('qfTouchpadPrefs.v1')||'{}');
+    if(saved&&saved.mode==='touchpad')padMode=true;
+    if(saved&&Number.isFinite(saved.sensitivity))padSensitivity=Math.max(0.25,Math.min(3,saved.sensitivity));
+  }catch{}
+  const savePadPrefs=()=>{try{localStorage.setItem('qfTouchpadPrefs.v1',JSON.stringify({mode:padMode?'touchpad':'touch',sensitivity:padSensitivity}));}catch{}};
+  const padAllowed=()=>{try{return alive()&&touch.available('move')&&touch.available('down')&&touch.available('up');}catch{return false;}};
+  const padPointers=new Map();
+  let padStarted=0,padMoved=false,padLong=false,padTwo=false,padTwoMoved=false;
+  let padAvgStart=null,padAvgLast=null,padLastSingle=null;
+  let padLongTimer=null,padTapTimer=null,padLastTap=null;
+  let padDragPressed=false,padDownOutstanding=false;
+  let padQueue=[],padPendingX=0,padPendingY=0,padBusy=false;
   const clipboardAllowed=action=>{try{return alive()&&touch.available(action);}catch{return false;}};
   let pasteReading=false;
   const pasteReady=()=>!abort.signal.aborted&&!pasteReading&&clipboardAllowed('paste')&&touch.canStart('paste');
@@ -321,11 +336,23 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     if(field)checkKey();
     copy.disabled=!clipboardAllowed('copy');
     paste.disabled=!pasteReady();
+    if(padReady&&padMode&&!padAllowed()){padMode=false;savePadPrefs();try{padReleaseHeld();}catch{}padClearInteraction();}
+    if(padToggle)padSyncUi();
   };
   syncPermissions();
   // Expiry can change each scope independently, even without a user gesture.
   const permissionWatch=setInterval(syncPermissions,250);
   controls.append(copy,paste,feedback);canvas.after(controls);
+  padToggle=make('触控板：关','Touchpad: off');padToggle.setAttribute('aria-pressed','false');
+  padDrag=make('拖拽：关','Drag: off');padSens=document.createElement('input');
+  padSens.type='range';padSens.min='0.25';padSens.max='3';padSens.step='0.05';padSens.value=String(padSensitivity);
+  padSens.setAttribute('aria-label',words('触控板灵敏度','Touchpad sensitivity'));
+  const padSensLabel=document.createElement('label');padSensLabel.textContent=words('灵敏度','Sensitivity');padSensLabel.append(padSens);
+  padStatus=document.createElement('span');padStatus.setAttribute('role','status');padStatus.setAttribute('aria-live','polite');
+  controls.append(padToggle,padStatus,padSensLabel,padDrag);
+  padToggle.addEventListener('click',()=>setPadMode(!padMode),opts);
+  padDrag.addEventListener('click',()=>{if(!padMode||!padAllowed())return;padDragArmed=!padDragArmed;padSyncUi();},opts);
+  padSens.addEventListener('input',()=>{padSensitivity=Math.max(0.25,Math.min(3,Number(padSens.value)||1));savePadPrefs();padSyncUi();},opts);
   copy.addEventListener('click',async()=>{try{if(!touch.available('copy'))return;const r=await touch.perform('copy',{});if(!touch.available('copy')||typeof r?.text!=='string')return report(false);await navigator.clipboard.writeText(r.text);report(clipboardAllowed('copy'));}catch{report(false);}},opts);
   paste.addEventListener('click',async()=>{
     try{
@@ -387,9 +414,168 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       void pumpScroll();
     },16);
   };
+  const padAvg=()=>{let ax=0,ay=0;for(const p of padPointers.values()){ax+=p.x;ay+=p.y;}return{x:ax/padPointers.size,y:ay/padPointers.size};};
+  function padClearInteraction(){
+    if(padLongTimer){clearTimeout(padLongTimer);padLongTimer=null;}
+    padPointers.clear();padMoved=false;padLong=false;padTwo=false;padTwoMoved=false;
+    padAvgStart=null;padAvgLast=null;padLastSingle=null;padDragPressed=false;padDownOutstanding=false;
+    padPendingX=0;padPendingY=0;
+  }
+  function padReleaseHeld(){
+    if(padDragPressed||padDownOutstanding){
+      padPendingX=0;padPendingY=0;padQueue.push({action:'up',payload:{}});padDragPressed=false;padDragArmed=false;void padPump();
+    }
+  }
+  function padSyncUi(){
+    if(!padToggle)return;
+    const can=padAllowed();
+    padToggle.disabled=!can;
+    padToggle.textContent=padMode?words('触控板：开','Touchpad: on'):words('触控板：关','Touchpad: off');
+    padToggle.setAttribute('aria-pressed',String(padMode));
+    padDrag.disabled=!padMode||!can;
+    padDrag.textContent=padDragArmed?words('拖拽：待按住','Drag: armed'):words('拖拽：关','Drag: off');
+    padSens.disabled=!padMode;
+    padStatus.textContent=padMode
+      ?words('触控板模式：单指移指针，轻点单击，长按右键，双指滚动','Touchpad: one finger moves, tap clicks, hold right-clicks, two fingers scroll')
+      :words('直接触控模式：轻点/滚动页面','Direct touch: tap / scroll page');
+    try{canvas.dataset.qfTouchMode=padMode?'touchpad':'touch';}catch{}
+  }
+  function setPadMode(next){
+    if(next&&!padAllowed())next=false;
+    if(next===padMode){padSyncUi();return;}
+    start=null;clear();px=0;py=0;if(inertiaTimer){clearInterval(inertiaTimer);inertiaTimer=null;}
+    padReleaseHeld();
+    if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
+    padClearInteraction();padMode=next;if(!padMode)padDragArmed=false;
+    savePadPrefs();padSyncUi();
+  }
+  async function padPump(){
+    if(padBusy)return;padBusy=true;
+    try{
+      while(alive()&&padReady){
+        let action=null,payload=null;
+        if(padQueue.length){
+          const item=padQueue[0];
+          if(!touch.available(item.action)){padQueue.shift();if(item.action==='up')padDownOutstanding=false;continue;}
+          if(!touch.canStart(item.action)){await new Promise(r=>setTimeout(r,8));continue;}
+          padQueue.shift();action=item.action;payload=item.payload;
+        }else if(Math.abs(padPendingX)>=0.5||Math.abs(padPendingY)>=0.5){
+          if(!touch.available('move')){padPendingX=0;padPendingY=0;break;}
+          let dx=Math.round(padPendingX),dy=Math.round(padPendingY);
+          if(dx===0&&dy===0)break;
+          padPendingX-=dx;padPendingY-=dy;
+          dx=Math.max(-2000,Math.min(2000,dx));dy=Math.max(-2000,Math.min(2000,dy));
+          if(dx===0&&dy===0)continue;
+          if(!touch.canStart('move')){padPendingX+=dx;padPendingY+=dy;await new Promise(r=>setTimeout(r,8));continue;}
+          action='move';payload={dx,dy};
+        }else break;
+        let reply=null;
+        try{reply=await touch.perform(action,payload);}catch{}
+        if(action==='move'){if(reply)qfSpeedMark('firstMoveEcho','move-receipt');}
+        else report(!!reply);
+        if(action==='down'&&reply)padDownOutstanding=true;
+        if(action==='up')padDownOutstanding=false;
+      }
+    }finally{padBusy=false;if(alive()&&(padQueue.length||Math.abs(padPendingX)>=0.5||Math.abs(padPendingY)>=0.5))setTimeout(()=>{void padPump();},8);}
+  }
+  function padPointerDown(e){
+    if(!padAllowed()||padPointers.size>=2)return;
+    const now=performance.now();
+    if(padPointers.size===0){padStarted=now;padMoved=false;padLong=false;padTwo=false;padTwoMoved=false;}
+    padPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    try{canvas.setPointerCapture(e.pointerId);}catch{}
+    if(padPointers.size===1){
+      padAvgStart={x:e.clientX,y:e.clientY};padAvgLast={...padAvgStart};padLastSingle={...padAvgStart};
+      if(padDragArmed){
+        padDragPressed=true;padDownOutstanding=false;padPendingX=0;padPendingY=0;
+        padQueue.push({action:'down',payload:{}});void padPump();return;
+      }
+      if(padLongTimer)clearTimeout(padLongTimer);
+      padLongTimer=setTimeout(()=>{
+        padLongTimer=null;
+        if(alive()&&padMode&&padPointers.size===1&&!padMoved&&!padTwo){
+          padLong=true;padQueue.push({action:'right',payload:{}});void padPump();
+        }
+      },450);
+    }else if(padPointers.size===2){
+      if(padLongTimer){clearTimeout(padLongTimer);padLongTimer=null;}
+      if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;padLastTap=null;}
+      padTwo=true;padTwoMoved=false;padAvgStart=padAvg();padAvgLast={...padAvgStart};
+    }
+  }
+  function padPointerMove(e){
+    if(!padPointers.has(e.pointerId)||!padAllowed())return;
+    padPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(padTwo){
+      if(padPointers.size!==2)return;
+      const cur=padAvg();
+      if(!padTwoMoved&&Math.hypot(cur.x-padAvgStart.x,cur.y-padAvgStart.y)<3)return;
+      padTwoMoved=true;
+      const dx=-(cur.x-padAvgLast.x),dy=-(cur.y-padAvgLast.y);padAvgLast=cur;
+      const ax=Math.max(-1200,Math.min(1200,Math.round(dx))),ay=Math.max(-1200,Math.min(1200,Math.round(dy)));
+      if(ax||ay){padQueue.push({action:'scroll',payload:ax===0?{x:.5,y:.5,delta:ay}:{x:.5,y:.5,delta:ay,dx:ax}});void padPump();}
+      return;
+    }
+    if(padPointers.size!==1||padLong)return;
+    const p=padPointers.get(e.pointerId);
+    if(padDragPressed){
+      const dx=(p.x-padLastSingle.x)*padSensitivity,dy=(p.y-padLastSingle.y)*padSensitivity;
+      padLastSingle={x:p.x,y:p.y};
+      if(dx||dy){padPendingX+=dx;padPendingY+=dy;void padPump();}
+      return;
+    }
+    if(!padMoved&&Math.hypot(p.x-padAvgStart.x,p.y-padAvgStart.y)<3)return;
+    padMoved=true;
+    if(padLongTimer){clearTimeout(padLongTimer);padLongTimer=null;}
+    const dx=(p.x-padLastSingle.x)*padSensitivity,dy=(p.y-padLastSingle.y)*padSensitivity;
+    padLastSingle={x:p.x,y:p.y};
+    if(dx||dy){padPendingX+=dx;padPendingY+=dy;void padPump();}
+  }
+  function padPointerUp(e){
+    if(!padPointers.has(e.pointerId))return;
+    const p=padPointers.get(e.pointerId);padPointers.delete(e.pointerId);const now=performance.now();
+    if(padTwo){
+      if(padPointers.size===0){
+        if(!padTwoMoved&&now-padStarted<=300){padQueue.push({action:'right',payload:{}});void padPump();}
+        padClearInteraction();
+      }
+      return;
+    }
+    if(padPointers.size!==0)return;
+    if(padLongTimer){clearTimeout(padLongTimer);padLongTimer=null;}
+    if(padDragPressed){
+      padPendingX=0;padPendingY=0;padQueue.push({action:'up',payload:{}});padDragPressed=false;padDragArmed=false;
+      padClearInteraction();padSyncUi();void padPump();return;
+    }
+    if(padMoved||padLong){padClearInteraction();return;}
+    const pt={x:p.x,y:p.y,t:now};
+    if(padLastTap&&now-padLastTap.t<=320&&Math.hypot(pt.x-padLastTap.x,pt.y-padLastTap.y)<=24){
+      if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
+      padPointers.clear();padMoved=false;padLong=false;padTwo=false;padTwoMoved=false;
+      padQueue.push({action:'double',payload:{}});void padPump();return;
+    }
+    if(padTapTimer)clearTimeout(padTapTimer);
+    padLastTap=pt;
+    padTapTimer=setTimeout(()=>{
+      padTapTimer=null;
+      if(padLastTap===pt){padLastTap=null;padQueue.push({action:'tap',payload:{}});void padPump();}
+    },320);
+    padPointers.clear();padMoved=false;padLong=false;padTwo=false;padTwoMoved=false;
+    padAvgStart=null;padAvgLast=null;padLastSingle=null;padDragPressed=false;
+  }
+  function padPointerCancel(e){
+    padReleaseHeld();
+    if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
+    padClearInteraction();padSyncUi();
+  }
+  padReady=true;
+  if(!padAllowed()){padMode=false;}
+  padSyncUi();
+  if(padMode)start=null;
   const touchAction=canvas.style.touchAction;
-  if(touch.available('tap')||touch.available('scroll'))canvas.style.touchAction='none';
+  if(touch.available('tap')||touch.available('scroll')||padAllowed())canvas.style.touchAction='none';
   canvas.addEventListener('pointerdown',e=>{
+    if(padMode){padPointerDown(e);return;}
     if(!e.isPrimary){start=null;clear();return;}
     if(e.button!==0||(!touch.available('tap')&&!touch.available('scroll')))return;
     if(inertiaTimer){clearInterval(inertiaTimer);inertiaTimer=null;}
@@ -399,6 +585,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     canvas.setPointerCapture(e.pointerId);
   },opts);
   canvas.addEventListener('pointermove',e=>{
+    if(padMode){padPointerMove(e);return;}
     if(!start||e.pointerId!==start.id||!touch.available('scroll'))return;
     const now=performance.now(),dt=Math.max(8,now-lastMoveT);
     const dx=e.clientX-lastX,dy=e.clientY-lastY;
@@ -408,6 +595,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     moved=true;void pumpScroll();
   },opts);
   canvas.addEventListener('pointerup',e=>{
+    if(padMode){padPointerUp(e);return;}
     if(!start||e.pointerId!==start.id)return;
     if(moved){start=null;clear();startInertia();return;}
     const end={x:e.clientX,y:e.clientY,t:performance.now()};
@@ -416,9 +604,18 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       last=end;timer=setTimeout(()=>{clear();void fire('tap',end);},350);
     }else if(g.action!=='ignore')void fire(g.action,end,g.delta);
   },opts);
-  canvas.addEventListener('pointercancel',()=>{start=null;clear();px=0;py=0;scrollAt=null;if(inertiaTimer){clearInterval(inertiaTimer);inertiaTimer=null;}},opts);
+  canvas.addEventListener('pointercancel',e=>{
+    if(padMode){padPointerCancel(e);return;}
+    start=null;clear();px=0;py=0;scrollAt=null;if(inertiaTimer){clearInterval(inertiaTimer);inertiaTimer=null;}
+  },opts);
   canvas.addEventListener('contextmenu',e=>{if(touch.available('right'))e.preventDefault();},opts);
-  return ()=>{clear();if(inertiaTimer)clearInterval(inertiaTimer);clearInterval(permissionWatch);abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();};
+  return ()=>{
+    padReleaseHeld();
+    if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}
+    if(padLongTimer){clearTimeout(padLongTimer);padLongTimer=null;}
+    padClearInteraction();padReady=false;
+    clear();if(inertiaTimer)clearInterval(inertiaTimer);clearInterval(permissionWatch);abort.abort();canvas.style.touchAction=touchAction;dropKey();controls.remove();
+  };
 }
 
 function renderProductDirectory(view, seq, resolveTouchPort = null) {

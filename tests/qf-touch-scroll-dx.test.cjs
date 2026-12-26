@@ -34,6 +34,16 @@ test('web viewer has a live pointermove scroll pump, horizontal dx and inertial 
     assert.ok(text.includes("['move','input']"));
     assert.ok(text.includes("['down','input']"));
     assert.ok(text.includes("['up','input']"));
+    assert.ok(text.includes('padToggle=make('));
+    assert.ok(text.includes('padPointerDown'));
+    assert.ok(text.includes('padPointerMove'));
+    assert.ok(text.includes('padPointerUp'));
+    assert.ok(text.includes('padTapTimer=setTimeout'));
+    assert.ok(text.includes('padLongTimer=setTimeout'));
+    assert.ok(text.includes("padTwo=true"));
+    assert.ok(text.includes('qfTouchpadPrefs.v1'));
+    assert.ok(text.includes('padDragArmed'));
+    assert.ok(text.includes('padSensitivity'));
 });
 
 test('touchpad protocol accepts relative move and left-button down/up only with valid payloads', () => {

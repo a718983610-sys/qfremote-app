@@ -4,6 +4,7 @@ import 'dart:io' show SocketException;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
@@ -1254,6 +1255,29 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   bool _longPressConsumed = false;
   bool _scrollSending = false;
   Timer? _inertiaTimer;
+  // ---- Opt-in touchpad mode (relative pointer, clicks, two-finger wheel, drag) ----
+  bool _touchpadMode = false;
+  double _padSensitivity = 1.0;
+  bool _padDragArmed = false;
+  final Map<int, Offset> _padPointers = <int, Offset>{};
+  int _padStartedUs = 0;
+  bool _padMoved = false;
+  bool _padLong = false;
+  bool _padTwo = false;
+  bool _padTwoMoved = false;
+  Offset _padAvgStart = Offset.zero;
+  Offset _padAvgLast = Offset.zero;
+  Offset _padLastSingle = Offset.zero;
+  Timer? _padLongTimer;
+  Timer? _padTapTimer;
+  int _padLastTapUs = -100000000;
+  Offset _padLastTapPos = Offset.zero;
+  bool _padDragPressed = false;
+  bool _padDownOutstanding = false;
+  final List<Map<String, Object>> _padQueue = <Map<String, Object>>[];
+  double _padPendingX = 0;
+  double _padPendingY = 0;
+  bool _padSending = false;
   String? _feedback;
   Timer? _scopeWatch;
   late Set<QfrTouchAction> _visibleActions;
@@ -1290,6 +1314,18 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _inertiaTimer?.cancel();
       _inertiaTimer = null;
     }
+    if (_touchpadMode &&
+        (!retained.contains(QfrTouchAction.move) ||
+            !retained.contains(QfrTouchAction.down) ||
+            !retained.contains(QfrTouchAction.up))) {
+      _padForceRelease();
+      _padTapTimer?.cancel();
+      _padTapTimer = null;
+      _padLastTapUs = -100000000;
+      _padClearInteraction();
+      _touchpadMode = false;
+      _padDragArmed = false;
+    }
     if (retained.isEmpty) {
       _scopeWatch?.cancel();
       _scopeWatch = null;
@@ -1308,6 +1344,13 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
 
   @override
   void dispose() {
+    final held = _padDragPressed || _padDownOutstanding;
+    _padTapTimer?.cancel();
+    _padForceRelease();
+    _padLongTimer?.cancel();
+    if (held) {
+      unawaited(widget.gate.send(QfrTouchAction.up, const <String, Object>{}).then((_) {}).catchError((Object _) {}));
+    }
     _inertiaTimer?.cancel();
     _scopeWatch?.cancel();
     _focus.dispose();
@@ -1377,6 +1420,335 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     });
   }
 
+  // ---- Touchpad mode: relative pointer, click/double/right, two-finger wheel, drag ----
+  bool _padAllowed() =>
+      _has(QfrTouchAction.move) &&
+      _has(QfrTouchAction.down) &&
+      _has(QfrTouchAction.up);
+
+  Offset _padAverage() {
+    var x = 0.0, y = 0.0;
+    for (final p in _padPointers.values) {
+      x += p.dx;
+      y += p.dy;
+    }
+    return Offset(x / _padPointers.length, y / _padPointers.length);
+  }
+
+  void _padClearInteraction() {
+    _padLongTimer?.cancel();
+    _padLongTimer = null;
+    _padPointers.clear();
+    _padMoved = false;
+    _padLong = false;
+    _padTwo = false;
+    _padTwoMoved = false;
+    _padAvgStart = Offset.zero;
+    _padAvgLast = Offset.zero;
+    _padLastSingle = Offset.zero;
+    _padDragPressed = false;
+    _padDownOutstanding = false;
+    _padPendingX = 0;
+    _padPendingY = 0;
+  }
+
+  void _padForceRelease() {
+    if (_padDragPressed || _padDownOutstanding) {
+      _padPendingX = 0;
+      _padPendingY = 0;
+      _padQueue.add(<String, Object>{
+        'action': QfrTouchAction.up,
+        'payload': const <String, Object>{},
+      });
+      _padDragPressed = false;
+      _padDragArmed = false;
+      unawaited(_padPump());
+    }
+  }
+
+  Future<void> _padPump() async {
+    if (_padSending) return;
+    _padSending = true;
+    try {
+      while (mounted) {
+        QfrTouchAction? action;
+        var payload = const <String, Object>{};
+        if (_padQueue.isNotEmpty) {
+          final item = _padQueue.first;
+          final a = item['action']! as QfrTouchAction;
+          if (!_has(a)) {
+            _padQueue.removeAt(0);
+            if (a == QfrTouchAction.up) _padDownOutstanding = false;
+            continue;
+          }
+          if (widget.gate.canStart(a) != true) {
+            await Future<void>.delayed(const Duration(milliseconds: 8));
+            continue;
+          }
+          _padQueue.removeAt(0);
+          action = a;
+          payload = item['payload']! as Map<String, Object>;
+        } else if (_padPendingX.abs() >= 0.5 || _padPendingY.abs() >= 0.5) {
+          if (!_has(QfrTouchAction.move)) {
+            _padPendingX = 0;
+            _padPendingY = 0;
+            break;
+          }
+          var dx = _padPendingX.round();
+          var dy = _padPendingY.round();
+          if (dx == 0 && dy == 0) break;
+          _padPendingX -= dx;
+          _padPendingY -= dy;
+          dx = dx.clamp(-2000, 2000).toInt();
+          dy = dy.clamp(-2000, 2000).toInt();
+          if (dx == 0 && dy == 0) continue;
+          if (widget.gate.canStart(QfrTouchAction.move) != true) {
+            _padPendingX += dx;
+            _padPendingY += dy;
+            await Future<void>.delayed(const Duration(milliseconds: 8));
+            continue;
+          }
+          action = QfrTouchAction.move;
+          payload = <String, Object>{'dx': dx, 'dy': dy};
+        } else {
+          break;
+        }
+        if (action == null) break;
+        final chosen = action;
+        QfrTouchReceipt? reply;
+        try {
+          reply = await widget.gate.send(chosen, Map<String, Object>.unmodifiable(payload));
+        } catch (_) {}
+        if (chosen != QfrTouchAction.move && mounted) {
+          setState(() => _feedback = reply == null ? '宿主未确认' : '宿主已确认');
+        }
+        if (chosen == QfrTouchAction.down && reply != null) {
+          _padDownOutstanding = true;
+        }
+        if (chosen == QfrTouchAction.up) _padDownOutstanding = false;
+      }
+    } finally {
+      _padSending = false;
+      if (mounted &&
+          (_padQueue.isNotEmpty ||
+              _padPendingX.abs() >= 0.5 ||
+              _padPendingY.abs() >= 0.5)) {
+        Timer.run(() {
+          unawaited(_padPump());
+        });
+      }
+    }
+  }
+
+  void _setTouchpadMode(bool next) {
+    if (next && !_padAllowed()) next = false;
+    if (next == _touchpadMode) return;
+    _padForceRelease();
+    _padTapTimer?.cancel();
+    _padTapTimer = null;
+    _padLastTapUs = -100000000;
+    _padClearInteraction();
+    setState(() {
+      _touchpadMode = next;
+      if (!_touchpadMode) _padDragArmed = false;
+    });
+  }
+
+  void _padDown(PointerDownEvent e) {
+    if (!_padAllowed() || _padPointers.length >= 2) return;
+    final nowUs = e.timeStamp.inMicroseconds;
+    if (_padPointers.isEmpty) _padStartedUs = nowUs;
+    _padPointers[e.pointer] = e.localPosition;
+    if (_padPointers.length == 1) {
+      _padAvgStart = e.localPosition;
+      _padAvgLast = e.localPosition;
+      _padLastSingle = e.localPosition;
+      _padMoved = false;
+      _padLong = false;
+      _padTwo = false;
+      _padTwoMoved = false;
+      if (_padDragArmed) {
+        _padDragPressed = true;
+        _padDownOutstanding = false;
+        _padPendingX = 0;
+        _padPendingY = 0;
+        _padQueue.add(<String, Object>{
+          'action': QfrTouchAction.down,
+          'payload': const <String, Object>{},
+        });
+        unawaited(_padPump());
+        return;
+      }
+      _padLongTimer?.cancel();
+      _padLongTimer = Timer(const Duration(milliseconds: 450), () {
+        if (mounted &&
+            _touchpadMode &&
+            _padPointers.length == 1 &&
+            !_padMoved &&
+            !_padTwo) {
+          _padLong = true;
+          _padQueue.add(<String, Object>{
+            'action': QfrTouchAction.right,
+            'payload': const <String, Object>{},
+          });
+          unawaited(_padPump());
+        }
+      });
+    } else if (_padPointers.length == 2) {
+      _padLongTimer?.cancel();
+      _padLongTimer = null;
+      _padTapTimer?.cancel();
+      _padTapTimer = null;
+      _padLastTapUs = -100000000;
+      _padTwo = true;
+      _padTwoMoved = false;
+      _padAvgStart = _padAverage();
+      _padAvgLast = _padAvgStart;
+    }
+  }
+
+  void _padMove(PointerMoveEvent e) {
+    if (!_padPointers.containsKey(e.pointer) || !_padAllowed()) return;
+    _padPointers[e.pointer] = e.localPosition;
+    if (_padTwo) {
+      if (_padPointers.length != 2) return;
+      final cur = _padAverage();
+      if (!_padTwoMoved && (cur - _padAvgStart).distance < 3) return;
+      _padTwoMoved = true;
+      final dx = -(cur.dx - _padAvgLast.dx);
+      final dy = -(cur.dy - _padAvgLast.dy);
+      _padAvgLast = cur;
+      final ax = dx.round().clamp(-1200, 1200).toInt();
+      final ay = dy.round().clamp(-1200, 1200).toInt();
+      if (ax != 0 || ay != 0) {
+        final payload = <String, Object>{
+          'x': 0.5,
+          'y': 0.5,
+          'delta': ay,
+        };
+        if (ax != 0) payload['dx'] = ax;
+        _padQueue.add(<String, Object>{
+          'action': QfrTouchAction.scroll,
+          'payload': payload,
+        });
+        unawaited(_padPump());
+      }
+      return;
+    }
+    if (_padPointers.length != 1 || _padLong) return;
+    final p = _padPointers[e.pointer]!;
+    if (_padDragPressed) {
+      final dx = (p.dx - _padLastSingle.dx) * _padSensitivity;
+      final dy = (p.dy - _padLastSingle.dy) * _padSensitivity;
+      _padLastSingle = p;
+      if (dx != 0 || dy != 0) {
+        _padPendingX += dx;
+        _padPendingY += dy;
+        unawaited(_padPump());
+      }
+      return;
+    }
+    if (!_padMoved && (p - _padAvgStart).distance < 3) return;
+    _padMoved = true;
+    _padLongTimer?.cancel();
+    _padLongTimer = null;
+    final dx = (p.dx - _padLastSingle.dx) * _padSensitivity;
+    final dy = (p.dy - _padLastSingle.dy) * _padSensitivity;
+    _padLastSingle = p;
+    if (dx != 0 || dy != 0) {
+      _padPendingX += dx;
+      _padPendingY += dy;
+      unawaited(_padPump());
+    }
+  }
+
+  void _padUp(PointerUpEvent e) {
+    final p = _padPointers[e.pointer];
+    if (p == null) return;
+    _padPointers.remove(e.pointer);
+    final nowUs = e.timeStamp.inMicroseconds;
+    if (_padTwo) {
+      if (_padPointers.isEmpty) {
+        if (!_padTwoMoved && nowUs - _padStartedUs <= 300000) {
+          _padQueue.add(<String, Object>{
+            'action': QfrTouchAction.right,
+            'payload': const <String, Object>{},
+          });
+          unawaited(_padPump());
+        }
+        _padClearInteraction();
+      }
+      return;
+    }
+    if (_padPointers.isNotEmpty) return;
+    _padLongTimer?.cancel();
+    _padLongTimer = null;
+    if (_padDragPressed) {
+      _padPendingX = 0;
+      _padPendingY = 0;
+      _padQueue.add(<String, Object>{
+        'action': QfrTouchAction.up,
+        'payload': const <String, Object>{},
+      });
+      _padDragPressed = false;
+      _padDragArmed = false;
+      _padClearInteraction();
+      if (mounted) setState(() {});
+      unawaited(_padPump());
+      return;
+    }
+    if (_padMoved || _padLong) {
+      _padClearInteraction();
+      return;
+    }
+    if (nowUs - _padLastTapUs <= 320000 &&
+        (p - _padLastTapPos).distance <= 24) {
+      _padTapTimer?.cancel();
+      _padTapTimer = null;
+      _padLastTapUs = -100000000;
+      _padPointers.clear();
+      _padMoved = false;
+      _padLong = false;
+      _padTwo = false;
+      _padTwoMoved = false;
+      _padQueue.add(<String, Object>{
+        'action': QfrTouchAction.doubleTap,
+        'payload': const <String, Object>{},
+      });
+      unawaited(_padPump());
+      return;
+    }
+    _padLastTapUs = nowUs;
+    _padLastTapPos = p;
+    _padTapTimer?.cancel();
+    _padTapTimer = Timer(const Duration(milliseconds: 320), () {
+      _padTapTimer = null;
+      _padLastTapUs = -100000000;
+      if (mounted) {
+        _padQueue.add(<String, Object>{
+          'action': QfrTouchAction.tap,
+          'payload': const <String, Object>{},
+        });
+        unawaited(_padPump());
+      }
+    });
+    _padPointers.clear();
+    _padMoved = false;
+    _padLong = false;
+    _padTwo = false;
+    _padTwoMoved = false;
+    _padDragPressed = false;
+  }
+
+  void _padCancel(PointerCancelEvent e) {
+    if (!_padPointers.containsKey(e.pointer)) return;
+    _padForceRelease();
+    _padTapTimer?.cancel();
+    _padTapTimer = null;
+    _padLastTapUs = -100000000;
+    _padClearInteraction();
+  }
+
   Future<void> _clipboard(QfrTouchAction action) async {
     if (!_has(action)) return;
     try {
@@ -1413,6 +1785,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   @override
   Widget build(BuildContext context) {
     final canInput = _has(QfrTouchAction.key);
+    final canPad = _padAllowed();
     final previewMaxHeight = MediaQuery.sizeOf(context).height * 0.6;
     return Column(
       children: [
@@ -1426,10 +1799,11 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                   'x': (offset.dx / bounds.maxWidth).clamp(0.0, 1.0),
                   'y': (offset.dy / bounds.maxHeight).clamp(0.0, 1.0),
                 };
-                final canScroll = _has(QfrTouchAction.scroll);
+                final canScroll = _has(QfrTouchAction.scroll) && !_touchpadMode;
+                final padModeNow = _touchpadMode && canPad;
                 return Listener(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: !canScroll ? null : (e) {
+                  onPointerDown: padModeNow ? _padDown : (!canScroll ? null : (e) {
                     if (_scrollPointer != null) {
                       return;
                     }
@@ -1441,8 +1815,8 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                     _lastPointerLocal = e.localPosition;
                     _lastMoveUs = e.timeStamp.inMicroseconds;
                     _scrollAt = position(e.localPosition);
-                  },
-                  onPointerMove: !canScroll ? null : (e) {
+                  }),
+                  onPointerMove: padModeNow ? _padMove : (!canScroll ? null : (e) {
                     if (e.pointer != _scrollPointer || _longPressConsumed) {
                       return;
                     }
@@ -1459,26 +1833,26 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                     _scrollDragging = true;
                     _scrollAt = position(e.localPosition);
                     unawaited(_pumpScroll());
-                  },
-                  onPointerUp: !canScroll ? null : (e) {
+                  }),
+                  onPointerUp: padModeNow ? _padUp : (!canScroll ? null : (e) {
                     if (e.pointer != _scrollPointer) return;
                     _scrollPointer = null;
                     if (_scrollDragging) {
                       _scrollDragging = false;
                       _startScrollInertia();
                     }
-                  },
-                  onPointerCancel: !canScroll ? null : (e) {
+                  }),
+                  onPointerCancel: padModeNow ? _padCancel : (!canScroll ? null : (e) {
                     if (e.pointer != _scrollPointer) return;
                     _scrollPointer = null;
                     _scrollDragging = false;
                     _pendingScroll = Offset.zero;
                     _inertiaTimer?.cancel();
                     _inertiaTimer = null;
-                  },
+                  }),
                   child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: !_has(QfrTouchAction.tap)
+                  onTapUp: (!_has(QfrTouchAction.tap) || _touchpadMode)
                       ? null
                       : (d) {
                           if (_scrollDragging) return;
@@ -1489,10 +1863,10 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                             ),
                           );
                         },
-                  onDoubleTapDown: !_has(QfrTouchAction.doubleTap)
+                  onDoubleTapDown: (!_has(QfrTouchAction.doubleTap) || _touchpadMode)
                       ? null
                       : (d) => _tap2 = d.localPosition,
-                  onDoubleTap: !_has(QfrTouchAction.doubleTap)
+                  onDoubleTap: (!_has(QfrTouchAction.doubleTap) || _touchpadMode)
                       ? null
                       : () {
                           if (_scrollDragging) return;
@@ -1504,10 +1878,10 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                             );
                           }
                         },
-                  onDoubleTapCancel: !_has(QfrTouchAction.doubleTap)
+                  onDoubleTapCancel: (!_has(QfrTouchAction.doubleTap) || _touchpadMode)
                       ? null
                       : () => _tap2 = null,
-                  onLongPressStart: !_has(QfrTouchAction.right)
+                  onLongPressStart: (!_has(QfrTouchAction.right) || _touchpadMode)
                       ? null
                       : (d) {
                           _longPressConsumed = true;
@@ -1540,6 +1914,30 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
           ),
         Wrap(
           children: [
+            if (canPad)
+              TextButton(
+                onPressed: () => _setTouchpadMode(!_touchpadMode),
+                child: Text(_touchpadMode ? '触控板：开' : '触控板：关'),
+              ),
+            if (canPad && _touchpadMode) ...[
+              Text('灵敏度 ${_padSensitivity.toStringAsFixed(2)}'),
+              SizedBox(
+                width: 140,
+                child: Slider(
+                  value: _padSensitivity,
+                  min: 0.25,
+                  max: 3,
+                  divisions: 11,
+                  onChanged: (v) => setState(() => _padSensitivity = v),
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _padDragArmed = !_padDragArmed),
+                child: Text(_padDragArmed ? '拖拽：开' : '拖拽：关'),
+              ),
+            ],
+            if (canPad)
+              Text(_touchpadMode ? '触控板模式：单指移指针，双指滚动' : '直接触控模式'),
             if (canInput)
               TextButton(
                 onPressed: () {
