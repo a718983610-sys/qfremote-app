@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { createSpeedLog } = require('../server/product-session/speed-marks.cjs');
 const { createLightHost } = require('../server/product-session/light-host.cjs');
 const { inviteView, INVITE_END_MS } = require('../server/product-session/invite-campaign.cjs');
@@ -62,4 +63,52 @@ test('the site entry matches the campaign and does not offer a host download', (
   assert.equal(viewer.includes("qfSpeedMark('firstFrame','rgba')"), true);
   assert.equal(viewer.includes("qfSpeedMark('firstInputEcho','host-receipt')"), true);
   assert.equal(viewer.includes("qfSpeedMark('reconnectRecovery','same-device')"), true);
+});
+
+test('the homepage invite entry carries the deadline and site.js removes it after the campaign', () => {
+  const home = fs.readFileSync(path.join(root, 'website/official/index.html'), 'utf8');
+  const site = fs.readFileSync(path.join(root, 'website/official/assets/site.js'), 'utf8');
+  const entry = home.match(/<a\b[^>]*data-invite-entry[^>]*>/);
+  assert.ok(entry, 'homepage must expose a dedicated invite campaign entry');
+  assert.match(entry[0], /data-invite-end="2030-01-01T00:00:00\+08:00"/);
+  assert.match(entry[0], /href="\/invite\/"/);
+  assert.match(site, /\[data-invite-entry\]/);
+  assert.match(site, /if\(Date\.now\(\)<end\)return;\s*entry\.remove\(\)/);
+  assert.match(site, /addEventListener\('pageshow',close\)/);
+});
+
+test('the invite entry code keeps the link open before the deadline and removes it at and after the deadline', () => {
+  const site = fs.readFileSync(path.join(root, 'website/official/assets/site.js'), 'utf8');
+  const marker = site.lastIndexOf('// 邀请活动入口按同一截止时刻');
+  assert.ok(marker > 0);
+  const start = site.indexOf('(()=>{', marker);
+  const close = site.indexOf('\n})();', start);
+  assert.ok(start > 0 && close > start);
+  const source = site.slice(start, close + '\n})();'.length);
+  const end = Date.parse('2030-01-01T00:00:00+08:00');
+  function load(now) {
+    let removed = false;
+    const entry = { getAttribute: () => '2030-01-01T00:00:00+08:00', remove: () => { removed = true; } };
+    let pageshow = null;
+    let tick = null;
+    vm.runInNewContext(source, {
+      document: { querySelector: (sel) => sel === '[data-invite-entry]' ? entry : null },
+      window: { addEventListener: (name, fn) => { if (name === 'pageshow') pageshow = fn; } },
+      Date: class extends Date { static now() { return now; } },
+      setInterval: (fn) => { tick = fn; return 1; },
+      Number,
+    });
+    return { removed: () => removed, setNow: (t) => { now = t; }, pageshow: () => pageshow(), tick: () => tick() };
+  }
+  const before = load(end - 1);
+  assert.equal(before.removed(), false);
+  before.setNow(end);
+  before.tick();
+  assert.equal(before.removed(), true);
+  const bfcache = load(end - 1);
+  bfcache.setNow(end + 60000);
+  bfcache.pageshow();
+  assert.equal(bfcache.removed(), true);
+  const after = load(end);
+  assert.equal(after.removed(), true);
 });

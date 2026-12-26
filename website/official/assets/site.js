@@ -474,4 +474,19 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
     });
   });
 })();
+// 邀请活动入口按同一截止时刻自动关闭；页面从往返缓存恢复时也再判一次。
+// 直达邀请页仍由该页自己的截止判定兜底，本段只负责首页/专题页入口。
+(()=>{
+  const entry=document.querySelector('[data-invite-entry]');
+  if(!entry)return;
+  const end=Date.parse(entry.getAttribute('data-invite-end')||'');
+  if(!Number.isFinite(end))return;
+  const close=()=>{
+    if(Date.now()<end)return;
+    entry.remove();
+  };
+  close();
+  window.addEventListener('pageshow',close);
+  if(Date.now()<end)setInterval(close,60000);
+})();
 })();
