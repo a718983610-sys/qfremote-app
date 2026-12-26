@@ -1,0 +1,8 @@
+ANALYZE_EXIT=0
+TEST_EXIT=0
+COUNTER=+1067
+ALL_PASSED_MARKER=yes
+ANALYZE_TAIL=No issues found! (ran in 11.9s)
+01:57 +1065: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（B10 返修：点掩码「重试」） 不再找「连接／重新连接」——掩码里没有这两个按钮
+01:57 +1066: /home/runner/work/qfremote-app/qfremote-app/android-app/test/watchdog_core_test.dart: kClickJs（B10 返修：点掩码「重试」） 保留祖先校验（#qfFrame 或 .qf-session-layer），不误点列表页
+01:57 +1067: All tests passed!
