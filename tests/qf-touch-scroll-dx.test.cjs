@@ -34,6 +34,10 @@ test('web viewer has a live pointermove scroll pump, horizontal dx and inertial 
     assert.ok(text.includes("['move','input']"));
     assert.ok(text.includes("['down','input']"));
     assert.ok(text.includes("['up','input']"));
+    assert.ok(text.includes("['click','input']"));
+    assert.ok(text.includes("['dclick','input']"));
+    assert.ok(text.includes("['rclick','input']"));
+    assert.ok(text.includes("['wheel','input']"));
     assert.ok(text.includes('padToggle=make('));
     assert.ok(text.includes('padPointerDown'));
     assert.ok(text.includes('padPointerMove'));
@@ -44,6 +48,12 @@ test('web viewer has a live pointermove scroll pump, horizontal dx and inertial 
     assert.ok(text.includes('qfTouchpadPrefs.v1'));
     assert.ok(text.includes('padDragArmed'));
     assert.ok(text.includes('padSensitivity'));
+    assert.ok(text.includes("padQueue.push({action:'rclick'"));
+    assert.ok(text.includes("padQueue.push({action:'dclick'"));
+    assert.ok(text.includes("padQueue.push({action:'click'"));
+    assert.ok(text.includes("padQueue.push({action:'wheel'"));
+    assert.ok(text.includes("padQueue.push({action:'down'"));
+    assert.ok(text.includes("padQueue.push({action:'up'"));
 });
 
 test('touchpad protocol accepts relative move and left-button down/up only with valid payloads', () => {
@@ -51,9 +61,17 @@ test('touchpad protocol accepts relative move and left-button down/up only with 
     assert.deepEqual(normalizeTouchPayload('move', { dx: 12, dy: -7 }), { dx: 12, dy: -7 });
     assert.deepEqual(normalizeTouchPayload('down', {}), {});
     assert.deepEqual(normalizeTouchPayload('up', {}), {});
+    assert.deepEqual(normalizeTouchPayload('click', {}), {});
+    assert.deepEqual(normalizeTouchPayload('dclick', {}), {});
+    assert.deepEqual(normalizeTouchPayload('rclick', {}), {});
+    assert.deepEqual(normalizeTouchPayload('wheel', { delta: -24, dx: 12 }), { delta: -24, dx: 12 });
     for (const bad of [
         { dx: 0, dy: 0 }, { dx: 1.5, dy: 0 }, { dx: 2001, dy: 0 }, { dx: 1 }, { dx: 1, dy: 0, x: 1 }, null,
     ]) assert.equal(normalizeTouchPayload('move', bad), null);
     assert.equal(normalizeTouchPayload('down', { button: 'left' }), null);
     assert.equal(normalizeTouchPayload('up', { button: 'left' }), null);
+    assert.equal(normalizeTouchPayload('wheel', { delta: 0, dx: 0 }), null);
+    assert.equal(normalizeTouchPayload('wheel', { delta: 1 }), null);
+    assert.equal(normalizeTouchPayload('wheel', { delta: 1, dx: 0, x: .5 }), null);
+    assert.equal(normalizeTouchPayload('click', { x: .5, y: .5 }), null);
 });

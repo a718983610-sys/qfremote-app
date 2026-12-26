@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-26T06:00:20.665Z",
+  "generatedAt": "2026-12-26T06:24:43.912Z",
   "files": {
     "qf-schema.js": "qf-schema-61f530fa.js",
     "qf-runtime.js": "qf-runtime-52b7b9fc.js",
     "qf-ui.js": "qf-ui-1139f277.js",
-    "app.js": "app-abce76ba.js",
+    "app.js": "app-b1189032.js",
     "qf-tokens.css": "qf-tokens-35a1c644.css",
     "app.css": "app-3de19684.css",
     "session.css": "session-9fadd6f8.css",

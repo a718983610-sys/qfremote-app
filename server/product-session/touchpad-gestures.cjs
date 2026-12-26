@@ -27,7 +27,7 @@ function createTouchpadRecognizer({ onAction, sensitivity = 1, moveThreshold = 3
             active = 1; startedAt = t; moved = false; moved2 = false; twoTap = false;
             startAvg = { x, y }; lastAvg = { x, y };
             clearLong();
-            longTimer = setTimeout(() => { if (active === 1 && pointers.size === 1 && !moved) { tapHold = true; emit({ action: 'right' }); } }, longMs);
+            longTimer = setTimeout(() => { if (active === 1 && pointers.size === 1 && !moved) { tapHold = true; emit({ action: 'rclick' }); } }, longMs);
             if (longTimer.unref) longTimer.unref();
         } else if (pointers.size === 2) {
             active = 2; clearLong(); if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; } pendingTap = null;
@@ -51,7 +51,7 @@ function createTouchpadRecognizer({ onAction, sensitivity = 1, moveThreshold = 3
             if (!moved2) return;
             const dx = Math.round(-(cur.x - lastAvg.x)), dy = Math.round(-(cur.y - lastAvg.y));
             lastAvg = cur;
-            if (dx || dy) emit({ action: 'scroll', ...(dy ? { delta: Math.max(-1200, Math.min(1200, dy)) } : { delta: 0 }), ...(dx ? { dx: Math.max(-1200, Math.min(1200, dx)) } : {}) });
+            if (dx || dy) emit({ action: 'wheel', delta: Math.max(-1200, Math.min(1200, dy)), dx: Math.max(-1200, Math.min(1200, dx)) });
         }
     }
     function up(id, x, y, t) {
@@ -61,7 +61,7 @@ function createTouchpadRecognizer({ onAction, sensitivity = 1, moveThreshold = 3
             if (pointers.size === 2) { /* first finger lifts; average not valid until all up */ }
             pointers.delete(id);
             if (pointers.size === 0) {
-                if (!moved2 && Math.max(0, t - startedAt) <= twoFingerTapMs) { emit({ action: 'right' }); reset(); }
+                if (!moved2 && Math.max(0, t - startedAt) <= twoFingerTapMs) { emit({ action: 'rclick' }); reset(); }
                 else reset();
             }
             return;
@@ -74,10 +74,10 @@ function createTouchpadRecognizer({ onAction, sensitivity = 1, moveThreshold = 3
         if (pendingTap && tapHold === false) {
             // second tap within window
             if (tapTimer) clearTimeout(tapTimer); tapTimer = null; pendingTap = null;
-            emit({ action: 'double' }); reset(); return;
+            emit({ action: 'dclick' }); reset(); return;
         }
         pendingTap = { id };
-        tapTimer = setTimeout(() => { emit({ action: 'tap' }); pendingTap = null; tapTimer = null; reset(); }, tapMs);
+        tapTimer = setTimeout(() => { emit({ action: 'click' }); pendingTap = null; tapTimer = null; reset(); }, tapMs);
         if (tapTimer.unref) tapTimer.unref();
         // Keep pendingTap across the up until timer/double. Pointers empty.
         pointers.clear();

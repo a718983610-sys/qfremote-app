@@ -222,7 +222,7 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
 // TOUCH5 CLIENT BEGIN
 function qfTouchClient(binding, port, alive) {
   const keys=['account','device','session','revision'];
-  const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['move','input'],['down','input'],['up','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
+  const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['move','input'],['down','input'],['up','input'],['click','input'],['dclick','input'],['rclick','input'],['wheel','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
   const bound=binding&&Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
   const spent=new Set();
   let busy=false;
@@ -494,7 +494,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       padLongTimer=setTimeout(()=>{
         padLongTimer=null;
         if(alive()&&padMode&&padPointers.size===1&&!padMoved&&!padTwo){
-          padLong=true;padQueue.push({action:'right',payload:{}});void padPump();
+          padLong=true;padQueue.push({action:'rclick',payload:{}});void padPump();
         }
       },450);
     }else if(padPointers.size===2){
@@ -513,7 +513,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       padTwoMoved=true;
       const dx=-(cur.x-padAvgLast.x),dy=-(cur.y-padAvgLast.y);padAvgLast=cur;
       const ax=Math.max(-1200,Math.min(1200,Math.round(dx))),ay=Math.max(-1200,Math.min(1200,Math.round(dy)));
-      if(ax||ay){padQueue.push({action:'scroll',payload:ax===0?{x:.5,y:.5,delta:ay}:{x:.5,y:.5,delta:ay,dx:ax}});void padPump();}
+      if(ax||ay){padQueue.push({action:'wheel',payload:{delta:ay,dx:ax}});void padPump();}
       return;
     }
     if(padPointers.size!==1||padLong)return;
@@ -536,7 +536,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const p=padPointers.get(e.pointerId);padPointers.delete(e.pointerId);const now=performance.now();
     if(padTwo){
       if(padPointers.size===0){
-        if(!padTwoMoved&&now-padStarted<=300){padQueue.push({action:'right',payload:{}});void padPump();}
+        if(!padTwoMoved&&now-padStarted<=300){padQueue.push({action:'rclick',payload:{}});void padPump();}
         padClearInteraction();
       }
       return;
@@ -552,13 +552,13 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     if(padLastTap&&now-padLastTap.t<=320&&Math.hypot(pt.x-padLastTap.x,pt.y-padLastTap.y)<=24){
       if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
       padPointers.clear();padMoved=false;padLong=false;padTwo=false;padTwoMoved=false;
-      padQueue.push({action:'double',payload:{}});void padPump();return;
+      padQueue.push({action:'dclick',payload:{}});void padPump();return;
     }
     if(padTapTimer)clearTimeout(padTapTimer);
     padLastTap=pt;
     padTapTimer=setTimeout(()=>{
       padTapTimer=null;
-      if(padLastTap===pt){padLastTap=null;padQueue.push({action:'tap',payload:{}});void padPump();}
+      if(padLastTap===pt){padLastTap=null;padQueue.push({action:'click',payload:{}});void padPump();}
     },320);
     padPointers.clear();padMoved=false;padLong=false;padTwo=false;padTwoMoved=false;
     padAvgStart=null;padAvgLast=null;padLastSingle=null;padDragPressed=false;

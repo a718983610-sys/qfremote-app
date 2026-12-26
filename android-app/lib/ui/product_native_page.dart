@@ -4,7 +4,6 @@ import 'dart:io' show SocketException;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
@@ -1471,7 +1470,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     _padSending = true;
     try {
       while (mounted) {
-        QfrTouchAction? action;
+        late QfrTouchAction action;
         var payload = const <String, Object>{};
         if (_padQueue.isNotEmpty) {
           final item = _padQueue.first;
@@ -1513,7 +1512,6 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         } else {
           break;
         }
-        if (action == null) break;
         final chosen = action;
         QfrTouchReceipt? reply;
         try {
@@ -1588,7 +1586,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
             !_padTwo) {
           _padLong = true;
           _padQueue.add(<String, Object>{
-            'action': QfrTouchAction.right,
+            'action': QfrTouchAction.rclick,
             'payload': const <String, Object>{},
           });
           unawaited(_padPump());
@@ -1621,14 +1619,9 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       final ax = dx.round().clamp(-1200, 1200).toInt();
       final ay = dy.round().clamp(-1200, 1200).toInt();
       if (ax != 0 || ay != 0) {
-        final payload = <String, Object>{
-          'x': 0.5,
-          'y': 0.5,
-          'delta': ay,
-        };
-        if (ax != 0) payload['dx'] = ax;
+        final payload = <String, Object>{'delta': ay, 'dx': ax};
         _padQueue.add(<String, Object>{
-          'action': QfrTouchAction.scroll,
+          'action': QfrTouchAction.wheel,
           'payload': payload,
         });
         unawaited(_padPump());
@@ -1671,7 +1664,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       if (_padPointers.isEmpty) {
         if (!_padTwoMoved && nowUs - _padStartedUs <= 300000) {
           _padQueue.add(<String, Object>{
-            'action': QfrTouchAction.right,
+            'action': QfrTouchAction.rclick,
             'payload': const <String, Object>{},
           });
           unawaited(_padPump());
@@ -1712,7 +1705,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _padTwo = false;
       _padTwoMoved = false;
       _padQueue.add(<String, Object>{
-        'action': QfrTouchAction.doubleTap,
+        'action': QfrTouchAction.dclick,
         'payload': const <String, Object>{},
       });
       unawaited(_padPump());
@@ -1726,7 +1719,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _padLastTapUs = -100000000;
       if (mounted) {
         _padQueue.add(<String, Object>{
-          'action': QfrTouchAction.tap,
+          'action': QfrTouchAction.click,
           'payload': const <String, Object>{},
         });
         unawaited(_padPump());

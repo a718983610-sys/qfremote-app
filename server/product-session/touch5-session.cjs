@@ -6,6 +6,7 @@ const BIND=['account','device','session','revision'];
 const AUTH=[...BIND,'hostKey'];
 const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],
   ['scroll','input'],['move','input'],['down','input'],['up','input'],
+  ['click','input'],['dclick','input'],['rclick','input'],['wheel','input'],
   ['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
 const now=()=>Math.floor(performance.timeOrigin+performance.now());
 const no=Object.freeze({state:'unavailable'});
@@ -18,7 +19,13 @@ const code=/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|F(?:[1-9]|1[0-2])|Arrow(?:Left|R
 const mods=new Set(['Control','Shift','Alt','Meta']);
 function clean(a,p) {
   if(a==='copy')return exact(p,[])?{}:null;
-  if(a==='down'||a==='up')return exact(p,[])?{}:null;
+  if(a==='down'||a==='up'||a==='click'||a==='dclick'||a==='rclick')return exact(p,[])?{}:null;
+  if(a==='wheel'){
+    if(!exact(p,['delta','dx']))return null;
+    if(!Number.isInteger(p.delta)||!Number.isInteger(p.dx)||
+       Math.abs(p.delta)>1200||Math.abs(p.dx)>1200||(p.delta===0&&p.dx===0))return null;
+    return {delta:p.delta,dx:p.dx};
+  }
   if(a==='move'){
     if(!exact(p,['dx','dy']))return null;
     if(!Number.isInteger(p.dx)||!Number.isInteger(p.dy)||
