@@ -50,6 +50,8 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 | `tools/release/test_check_website.py` / `test_website_shot_slots.py` | **8/8 OK / 1/1 OK** |
 | `website/official/tests/release-entry-boundary-browser.test.cjs`（Edge/Playwright 实际渲染） | **4/4 pass**（390 JS=true、1280 JS=true、390 JS=false 及父测试） |
 | `design-tokens/monochrome.test.mjs` | **3/3 pass**：普通黑白灰精确角色、Pro 仅暖金、旧彩色/蓝色不能回灌 Web、系统控件显式主题 |
+| `design-tokens/consumption.test.mjs`（修 Windows `new URL().pathname` 拼出 `F:\F:\...` 的测试路径错误后） | **10/10 pass**：令牌生成确定、Web/Windows 角色一致、Android/Apple 生成值消费 |
+| `server/assistbridge/tests/host-receipt-install.test.cjs` | **4/4 pass**（本轮完整环境可起子进程，不再 EPERM 被拦） |
 | `scripts/gates/run-all-gates.mjs`（5 门禁） | **ALL 5 GATES PASSED**：secrets/email violations 0、blue violations 0、placeholder/link violations 0、broken links 0；MC 门禁仍只是台账 PASS，不等于 MC 清零 |
 | `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
 | `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |

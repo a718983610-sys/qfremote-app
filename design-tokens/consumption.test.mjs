@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const load = path => readFileSync(new URL(path, root), 'utf8');
@@ -18,7 +19,7 @@ const cssValue = (css, selector, key) => {
 };
 
 test('generation is deterministic, checks actual shipped outputs, removes the orphan CSS', () => {
-  const run = spawnSync(process.execPath, [new URL('generate.mjs', import.meta.url).pathname, '--check'],{ encoding:'utf8' });
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('generate.mjs', import.meta.url)), '--check'],{ encoding:'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(webName, 'qf-tokens-' + createHash('sha256').update(web).digest('hex').slice(0,8) + '.css');
   assert.ok(index.includes('href="' + webName + '"'));

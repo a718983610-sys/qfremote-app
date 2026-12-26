@@ -62,6 +62,8 @@
     {"file": "tools/release/test_website_shot_slots.py", "pass": 1, "fail": 0},
     {"file": "website/official/tests/release-entry-boundary-browser.test.cjs", "pass": 4, "fail": 0},
     {"file": "design-tokens/monochrome.test.mjs", "pass": 3, "fail": 0},
+    {"file": "design-tokens/consumption.test.mjs", "pass": 10, "fail": 0},
+    {"file": "server/assistbridge/tests/host-receipt-install.test.cjs", "pass": 4, "fail": 0},
     {"file": "scripts/gates/run-all-gates.mjs", "result": "ALL 5 GATES PASSED (MC gate ledger note remains, not MC zero)"}
   ],
   "win32HostProbe": {
