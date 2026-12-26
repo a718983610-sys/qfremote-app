@@ -62,7 +62,7 @@ test('missing both layouts names the ext directory first', () => {
     () => resolveProductSessionFile('api-key-desk.cjs', from),
     (err) => err && err.code === 'PRODUCT_SESSION_MISSING'
       && Array.isArray(err.tried)
-      && err.tried[0].endsWith('/qfremote-ext/product-session/api-key-desk.cjs'),
+      && err.tried[0] === path.join(base, 'qfremote-ext', 'product-session', 'api-key-desk.cjs'),
   );
 });
 
