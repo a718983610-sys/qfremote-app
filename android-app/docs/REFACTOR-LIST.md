@@ -17,6 +17,7 @@
 |---|---|---|---|---|---|---|
 | lib/main.dart | 5630 | 按槽位拆：HomePage 状态机 → `lib/ui/home/`；会话看护/探针 → `lib/data/session/`；许可门 → `lib/ui/features/license/`；启动链已抽 `lib/app/boot.dart`（A-04）；新建 `design_system/`（`color_tokens.dart`、`typography.dart`、`dimensions.dart`、`qf_theme.dart`、`components/`、`shell/`），不要一刀切重写，先新建 design_system 和等价适配，只替换已验收的视图，等全端 E2E 稳定后再拆 | 3.1 三端 UI 重构线，事项 3.1-02（43 页 UI 报告 UI-009，WP-07/WP-08） | 3.1 | 拆分后文件 ≤ 1000 行；本清单对应行销账；全量回归绿；`file_size_gate_test` 通过 | 待拆（3.0.0 不拆，只登记；拆分须另立回归线） |
 | lib/ui/theme.dart | 1273 | 主题 token 已部分收敛到 `lib/app/design_tokens.dart`（A-07 非颜色 token）；剩余 QfPalette/QfTheme 按组件拆 `lib/ui/theme/`；与 3.1-02 的 design_system 落地同批 | 3.1 三端 UI 重构线，主题／design_system 收口（随 3.1-02 同批） | 3.1 | 拆分后文件 ≤ 1000 行；本清单对应行销账；全量回归绿；`file_size_gate_test` 通过 | 待拆（3.0.0 不拆，只登记） |
+| lib/ui/product_native_page.dart | 1969（2026-12-26 实测，含触控板模式） | 抽出 QfrNativeTouchSurface/_TouchSurfaceState 到独立文件；再拆目录/设备/会话 widget；新增触控板手势已集中在 TouchSurface State，后续继续拆出 | 3.0 Android 产品页/触控板线 | 3.1 | 拆分后 ≤1000 行；触控板/手势/权限测试保持全过 | 新增登记（2026-12-26），待拆 |
 
 ## 接近门限的关注文件
 

@@ -146,7 +146,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.textContaining('部分设备信息未更新'), findsOneWidget);
-    final action = find.text('立即同步');
+    final action = find.text('立即同步', skipOffstage: false);
     await tester.ensureVisible(action);
     await tester.pumpAndSettle();
     expect(action.hitTestable(), findsOneWidget);

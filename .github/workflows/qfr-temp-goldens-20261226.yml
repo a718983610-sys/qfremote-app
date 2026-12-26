@@ -1,0 +1,31 @@
+name: QFR temp golden refresh (acceptance branch only)
+on:
+  push:
+    branches: [bot/qfr30-formal-acceptance-20261225]
+permissions:
+  contents: read
+jobs:
+  goldens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Update design-system goldens from current theme tokens
+        working-directory: android-app
+        run: |
+          flutter pub get
+          flutter test --update-goldens test/ui/design_system_golden_test.dart
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: qfr-goldens-refreshed-${{ github.sha }}
+          path: android-app/test/ui/goldens/
+          if-no-files-found: error

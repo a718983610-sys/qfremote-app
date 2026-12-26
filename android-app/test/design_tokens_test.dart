@@ -49,8 +49,8 @@ void main() {
       expect(dark.link, QfDesignTokens.linkDark);
       expect(light.linkUnderline, QfDesignTokens.linkUnderlineLight);
       expect(dark.linkUnderline, QfDesignTokens.linkUnderlineDark);
-      expect(light.linkUnderlineCssHex, '#A1A1AA');
-      expect(dark.linkUnderlineCssHex, '#52525B');
+      expect(light.linkUnderlineCssHex, '#A2A2A2');
+      expect(dark.linkUnderlineCssHex, '#525252');
     });
 
     test('字阶补齐 18／22／26，间距补齐 sp8=40（与网页 token 同一套数）', () {

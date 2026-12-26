@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/qf_bridge.dart';
 import 'theme.dart';
 
 /// Native, local-only state. Never mount the legacy shell underneath this
@@ -177,7 +178,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     });
     _openWaitTimer = timer;
     try {
-      opened = await const MethodChannel('qfremote/bridge')
+      opened = await QfBridge.channel
           .invokeMethod<bool>('support.openFeedback') ?? false;
     } on PlatformException {
       opened = false;
@@ -229,7 +230,7 @@ class _ProductSessionUnavailableState extends State<ProductSessionUnavailable> {
     var timedOut = false;
     var bridgeMissing = false;
     try {
-      final reply = await const MethodChannel('qfremote/bridge')
+      final reply = await QfBridge.channel
           .invokeMethod<Object?>('app.readInstalledVersion')
           .timeout(_helpReceiptTimeout);
       final info = reply is Map<Object?, Object?> ? reply : null;

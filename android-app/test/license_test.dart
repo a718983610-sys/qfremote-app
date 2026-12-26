@@ -507,7 +507,7 @@ void main() {
       expect(js, contains('购买密钥'));
       expect(js, contains('查询密钥'));
       expect(js, contains('#000000')); // 购买钮黑底（定夺：浅色纯黑）
-      expect(js, contains('#09090B')); // 查询链主文字色（定夺：不用蓝）
+      expect(js, contains('#090909')); // 查询链主文字色（定夺：不用蓝）
       expect(js, contains('text-decoration:underline')); // 查询链始终下划线
       expect(js, contains('2px solid #000000')); // A4 剩余-3：购买钮主色 2px 边框
       expect(js, contains('#qfBuyKeyRowShell:focus-visible')); // A4 剩余-3：焦点白描边
@@ -705,7 +705,7 @@ void main() {
       await tester.pump();
       expect(find.text('免费试用中 · 剩余 1 天 2 小时'), findsOneWidget);
       expect(find.text('QFRemote 试用套餐'), findsOneWidget);
-      expect(find.text('电脑 1 / 2 · 手机 0 / 2'), findsOneWidget);
+      expect(find.text('电脑 1 / 2 · 移动设备 0 / 2'), findsOneWidget);
       // 「购买密钥」两处：试用条内钮＋付费区黑底钮（与网页正本同构）
       expect(find.text('购买密钥'), findsNWidgets(2));
       expect(find.text('查询密钥'), findsOneWidget);
@@ -760,7 +760,7 @@ void main() {
       ));
       await tester.pump();
       await tester.pump();
-      expect(find.text('电脑 1 / 2 · 手机 1 / 2'), findsOneWidget);
+      expect(find.text('电脑 1 / 2 · 移动设备 1 / 2'), findsOneWidget);
       expect(find.text('输入密钥激活'), findsNothing);
       expect(find.text('绑定本机'), findsNothing);
       expect(find.text('购买密钥'), findsNothing);

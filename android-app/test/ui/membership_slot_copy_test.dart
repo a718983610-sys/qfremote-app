@@ -33,7 +33,7 @@ void main() {
         onBind:(_)async=>throw StateError('no bind'),onClaim:(_)async=>throw StateError('no claim'),
         onPurchase:deny,onStatusQuery:deny)))));
       await t.pumpAndSettle();
-      expect(find.text('电脑 0 / 2 · 手机 0 / $limit'),findsOneWidget);
+      expect(find.text('电脑 0 / 2 · 移动设备 0 / $limit'),findsOneWidget);
       final help=t.widget<Text>(find.textContaining('把密钥粘贴到这里')).data!;
       expect(help,isNot(contains('一部手机')));
       expect(help,contains('具体可用名额以账号显示为准'));

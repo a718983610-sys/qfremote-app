@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
 
 import '../../core/constants.dart';
+import '../../services/qf_bridge.dart';
 import 'qf_native_product_contract.dart';
 import 'qf_native_software_port.dart';
 import 'qf_native_software_wire.dart';
@@ -71,11 +71,9 @@ abstract final class QfrNativeComposition {
 /// leaves the keystore; Dart only receives the public SPKI and DER
 /// signatures over canonical request bytes.
 final class QfrAndroidKeystoreKey implements QfrProtectedNativeP256Key {
-  static const _channel = MethodChannel('qfremote/bridge');
-
   @override
   Future<Uint8List> publicSpki() async {
-    final encoded = await _channel.invokeMethod<String>(
+    final encoded = await QfBridge.channel.invokeMethod<String>(
       'nativeKey.publicSpki',
     );
     if (encoded == null) throw const FormatException('Native key unavailable');
@@ -88,7 +86,7 @@ final class QfrAndroidKeystoreKey implements QfrProtectedNativeP256Key {
 
   @override
   Future<Uint8List> signSha256EcdsaDer(Uint8List bytes) async {
-    final encoded = await _channel.invokeMethod<String>('nativeKey.sign', {
+    final encoded = await QfBridge.channel.invokeMethod<String>('nativeKey.sign', {
       'message': base64Encode(bytes),
     });
     if (encoded == null) throw const FormatException('Native sign failed');
@@ -108,7 +106,6 @@ final class QfrAndroidNativeBootstrap implements QfrSoftwareBootstrap {
   QfrAndroidNativeBootstrap({required this.issuerPublicKeySpki});
 
   final String issuerPublicKeySpki;
-  static const _channel = MethodChannel('qfremote/bridge');
   static const _markerPath = '/license/api/qfcore/native-marker/v1';
   static const _loginPath = '/license/api/qfcore/native-login/v1';
   final _key = QfrAndroidKeystoreKey();
@@ -157,7 +154,7 @@ final class QfrAndroidNativeBootstrap implements QfrSoftwareBootstrap {
   Future<QfrSoftwareFreshIdentity> freshLogin(
     QfrNativeChallenge challenge,
   ) async {
-    final credentials = await _channel.invokeMapMethod<String, String>(
+    final credentials = await QfBridge.channel.invokeMapMethod<String, String>(
       'nativeLogin.promptCredentials',
     );
     final username = credentials?['username']?.trim() ?? '';
@@ -217,7 +214,7 @@ final class QfrAndroidNativeBootstrap implements QfrSoftwareBootstrap {
     Uint8List message,
     Uint8List signature,
   ) async {
-    final result = await _channel.invokeMethod<bool>(
+    final result = await QfBridge.channel.invokeMethod<bool>(
       'nativeKey.verifyEd25519',
       {
         'publicKeySpki': base64Encode(

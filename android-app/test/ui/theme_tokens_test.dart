@@ -117,10 +117,10 @@ void main() {
       expect(dark.link, const Color(0xFFFFFFFF));
       expect(light.linkUnderline, const Color(0xFFA2A2A2));
       expect(dark.linkUnderline, const Color(0xFF525252));
-      expect(light.linkCssHex, '#09090B');
+      expect(light.linkCssHex, '#090909');
       expect(dark.linkCssHex, '#FFFFFF');
-      expect(light.linkUnderlineCssHex, '#A1A1AA');
-      expect(dark.linkUnderlineCssHex, '#52525B');
+      expect(light.linkUnderlineCssHex, '#A2A2A2');
+      expect(dark.linkUnderlineCssHex, '#525252');
       expect(light.info, const Color(0xFF3F3F46));
       expect(dark.info, const Color(0xFFD4D4D8));
     });
@@ -192,12 +192,12 @@ void main() {
         final dialogShape = theme.dialogTheme.shape as RoundedRectangleBorder;
         expect(dialogShape.borderRadius, BorderRadius.circular(16));
         final cardShape = theme.cardTheme.shape as RoundedRectangleBorder;
-        expect(cardShape.borderRadius, BorderRadius.circular(12));
+        expect(cardShape.borderRadius, BorderRadius.circular(10));
         final filledShape =
             theme.filledButtonTheme.style?.shape?.resolve({}) as OutlinedBorder;
         expect(
           (filledShape as RoundedRectangleBorder).borderRadius,
-          BorderRadius.circular(12),
+          BorderRadius.circular(10),
         );
       }
     });

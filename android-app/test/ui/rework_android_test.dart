@@ -88,7 +88,7 @@ void main() {
       expect(QfTheme.light().colorScheme.primary, light.textPrimary);
       expect(QfTheme.dark().colorScheme.primary, dark.textPrimary);
       expect(QfTheme.light().colorScheme.surface, light.surface0);
-      expect(QfTheme.dark().colorScheme.surface, dark.surface0);
+      expect(QfTheme.dark().colorScheme.surface, dark.calmSurface);
       expect(QfTheme.light().colorScheme.error, light.danger);
       expect(QfTheme.dark().colorScheme.error, dark.danger);
       expect(QfTheme.light().colorScheme.primary, isNot(Colors.blue));

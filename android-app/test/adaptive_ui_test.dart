@@ -422,6 +422,7 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(find.text('记住账号密码'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('用户协议与隐私说明'), 160);
       expect(find.text('用户协议与隐私说明'), findsOneWidget);
     }
   });
