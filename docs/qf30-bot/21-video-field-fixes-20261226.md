@@ -46,6 +46,8 @@
 - 过期票在已 pin 身份 + 在线 authority 允许下流/输入继续；换 keyId 403；authority 撤销 403；
 - 宿主回执默认 1200 ms。
 
+后续补充（同日）：真实 `/fast/open` 已接入双通道裁决并新增 1 条 HTTP 集成用例（该文件现 8/8）：有效 Pro 无选择必须 409 询问；`channel=video` 才开快速通道；`channel=snapshot` 返回快照且不得置 `fastOpened`；普通、Pro 过期、Pro 撤销均由签名 claim 直接返回快照与 `NOT_PRO`/`PRO_EXPIRED`/`PRO_REVOKED`，不询问、不默认视频。桥部署集合同步补上既有 `input-wheel.js` 与本轮 `product-session/channel-choice.cjs`、`channel-open.cjs`（`bridge-deploy-set` 1/1）。
+
 改既有测试（语义更新，不是放松断言）：
 - `frame-plane.test.cjs` “stream socket loss…”：瞬态断流后同一 pin 的有效票输入现在 200 成功；显式 `/fast/close` 后仍 `FAST_CLOSED`。
 - `video-watchdog.test.cjs` “a batch must not interleave…”：并发输入改为排队（不再立刻 INPUT_BUSY），仍断言 batch 执行期间无穿插。

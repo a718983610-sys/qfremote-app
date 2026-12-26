@@ -49,7 +49,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         const normalInput=await request('/ai/op',ordinary,{opId:'ordinary',kind:'click',x:2,y:2});assert.equal(normalInput.status,200);
         const normalAck=performance.now()-normalInputStart;
         const proStart=performance.now();
-        const opened=await request('/fast/open',pro,{});assert.equal(opened.status,200);
+        const opened=await request('/fast/open',pro,{channel:'video'});assert.equal(opened.status,200);
         const proFeedback=performance.now()-proStart;
         const stream=await request('/fast/stream',pro);
         assert.equal(stream.status,200);
@@ -89,10 +89,10 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         feed(kvm,100,100);
         await read;
         assert.ok(terminal);assert.ok(count>=Math.floor(duration/100)*0.8);
-        assert.equal((await request('/fast/open',pro,{})).status,403);
+        assert.equal((await request('/fast/open',pro,{channel:'video'})).status,403);
         const recoveryStart=performance.now();
         valid=true;
-        assert.equal((await request('/fast/open',pro,{})).status,200);
+        assert.equal((await request('/fast/open',pro,{channel:'video'})).status,200);
         assert.equal((await request('/fast/close',pro,{})).status,200);
         const recovery=performance.now()-recoveryStart;
         console.log(JSON.stringify({fixture:true,ordinary:{feedbackMs:normalFeedback,firstFrameMs:normalFirst,inputReceiptMs:normalAck},pro:{feedbackMs:proFeedback,firstFrameMs:first,inputReceiptMs:proAck,authorityRecoveryMs:recovery,continuousMs:actual,frames:count,metrics},expiredOrRevoked:'403, stream ended',actualHost:false,nativeVideo:false}));

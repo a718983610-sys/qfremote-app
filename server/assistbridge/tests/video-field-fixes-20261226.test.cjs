@@ -162,7 +162,7 @@ test('expired ticket keeps an already pinned fast lane alive while live signed a
     const ticket = mintTicket(claim, SECRET);
     const headers = { authorization: 'Bearer ' + token, 'x-qfr-entitlement': ticket };
     const open = mockRes();
-    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', headers, {}), open);
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', headers, { channel: 'video' }), open);
     assert.equal(open.status, 200);
     assert.equal(verifyTicket(ticket, SECRET, now).ok, true);
     const expiredClaim = { ...claim, exp: now - 1000 };
@@ -204,4 +204,76 @@ test('expired ticket keeps an already pinned fast lane alive while live signed a
 test('host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable', () => {
     const { bridge } = bootBridge();
     assert.equal(bridge._hostReceiptDeadlineMs, 1200);
+});
+
+test('real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly', async () => {
+    const { bridge, token } = bootBridge();
+    const now = Date.now();
+    const auth = { authorization: 'Bearer ' + token };
+    const pro = claimFromProState({ proUntil: now + 60000 }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' });
+    const proTicket = mintTicket(pro, SECRET);
+    const headers = { ...auth, 'x-qfr-entitlement': proTicket };
+
+    // Valid Pro, no explicit choice: must ask, never silently open video or snapshot.
+    const ask = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', headers, {}), ask);
+    assert.equal(ask.status, 409);
+    assert.equal(ask.body.code, 'CHANNEL_CHOICE_REQUIRED');
+    assert.equal(ask.body.ask, true);
+    assert.deepEqual(ask.body.choices, ['video', 'snapshot']);
+    assert.equal(ask.body.fast, false);
+    assert.equal(bridge.session.fastOpened, undefined);
+
+    const bad = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', headers, { channel: 'tv' }), bad);
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, 'BAD_CHANNEL');
+
+    const snap = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', headers, { channel: 'snapshot' }), snap);
+    assert.equal(snap.status, 200);
+    assert.equal(snap.body.ok, true);
+    assert.equal(snap.body.channel, 'snapshot');
+    assert.equal(snap.body.mode, 'snapshot');
+    assert.equal(snap.body.ask, false);
+    assert.equal(snap.body.fast, false);
+    assert.equal(snap.body.video, false);
+    assert.equal(snap.body.reason, 'PRO_ACTIVE');
+    assert.equal(bridge.session.fastOpened, undefined, 'choosing snapshot must not open the fast video lane');
+
+    const video = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', headers, { channel: 'video' }), video);
+    assert.equal(video.status, 200);
+    assert.equal(video.body.fast, true);
+    assert.equal(video.body.channel, 'video');
+    assert.equal(bridge.session.fastOpened, true);
+
+    // Ordinary account: same server, no prompt, snapshot channel, explicit reason.
+    const ordinary = claimFromProState({ permanent: false }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' });
+    const ordinaryRes = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': mintTicket(ordinary, SECRET) }, { channel: 'video' }), ordinaryRes);
+    assert.equal(ordinaryRes.status, 200);
+    assert.equal(ordinaryRes.body.channel, 'snapshot');
+    assert.equal(ordinaryRes.body.mode, 'snapshot');
+    assert.equal(ordinaryRes.body.ask, false);
+    assert.equal(ordinaryRes.body.fast, false);
+    assert.equal(ordinaryRes.body.reason, 'NOT_PRO');
+
+    // Pro expired in the account system: same signed ticket, ordinary snapshot with reason.
+    const expired = claimFromProState({ proUntil: now - 1000 }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' });
+    const expiredRes = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': mintTicket(expired, SECRET) }, { channel: 'video' }), expiredRes);
+    assert.equal(expiredRes.status, 200);
+    assert.equal(expiredRes.body.channel, 'snapshot');
+    assert.equal(expiredRes.body.ask, false);
+    assert.equal(expiredRes.body.reason, 'PRO_EXPIRED');
+
+    // Revoked Pro: direct snapshot with its own reason, never video.
+    const revoked = claimFromProState({ permanent: true, revoked: true }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' });
+    const revokedRes = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', { ...auth, 'x-qfr-entitlement': mintTicket(revoked, SECRET) }, { channel: 'video' }), revokedRes);
+    assert.equal(revokedRes.status, 200);
+    assert.equal(revokedRes.body.channel, 'snapshot');
+    assert.equal(revokedRes.body.ask, false);
+    assert.equal(revokedRes.body.reason, 'PRO_REVOKED');
 });

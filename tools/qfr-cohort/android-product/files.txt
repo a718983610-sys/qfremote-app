@@ -48,6 +48,7 @@ lib/app/session/qf_native_software_wire.dart
 lib/app/session/qf_native_touch5.dart
 lib/app/session/qfr_session_admission.dart
 lib/core/constants.dart
+lib/services/qf_bridge.dart
 lib/ui/generated_tokens.dart
 lib/ui/product_native_page.dart
 lib/ui/product_session_unavailable.dart

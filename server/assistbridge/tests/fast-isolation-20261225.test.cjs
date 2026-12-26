@@ -138,7 +138,7 @@ test('ordinary members keep snapshot and basic input; local flags, headers or bo
         }
         assert.equal(bridge.session.fastOpened === true, false, 'no client body/header may open the fast lane');
         const opened = mockRes();
-        await bridge._handle(mockReq('POST', '/session/' + a.sess.id + '/fast/open', a.auth, {}), opened);
+        await bridge._handle(mockReq('POST', '/session/' + a.sess.id + '/fast/open', a.auth, { channel: 'video' }), opened);
         assert.equal(opened.status, 200);
         assert.equal(opened.body.fast, true);
     } finally {
@@ -229,7 +229,7 @@ test('cross-account/device tickets are refused without kicking an active Pro lan
     const id = a.sess.id;
     try {
         const open = mockRes();
-        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', a.auth, {}), open);
+        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', a.auth, { channel: 'video' }), open);
         assert.equal(open.status, 200);
         const stream = mockStream();
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/stream', a.auth), stream);
@@ -250,7 +250,7 @@ test('cross-account/device tickets are refused without kicking an active Pro lan
         assert.ok(stream.records.some((x) => x.type === 'frame'));
         const wrongDevice = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acctA', deviceId: 'devB', keyId: 'keyA' }), SECRET);
         const wrongDeviceRes = mockRes();
-        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', { ...a.auth, 'x-qfr-entitlement': wrongDevice }, {}), wrongDeviceRes);
+        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', { ...a.auth, 'x-qfr-entitlement': wrongDevice }, { channel: 'video' }), wrongDeviceRes);
         assert.equal(wrongDeviceRes.status, 403);
         assert.equal(a.sess.fastOpened, true, 'a wrong-device ticket must not kick the valid owner');
         const expiredOwn = mintTicket({ ...claimFromProState({ proUntil: Date.now() - 1 }, Date.now(), { account: 'acctA', deviceId: 'devA', keyId: 'keyA' }), exp: Date.now() + 1000 }, SECRET);
@@ -271,7 +271,7 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
     const id = a.sess.id;
     try {
         const open = mockRes();
-        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', a.auth, {}), open);
+        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', a.auth, { channel: 'video' }), open);
         assert.equal(open.status, 200);
         const first = mockStream();
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/stream', a.auth), first);
@@ -449,7 +449,7 @@ test('two independent Pro accounts/devices stream concurrently without cross fra
         b.kvm.screenW = 200; b.kvm.screenH = 200;
         for (const [bridge, id, auth] of [[bridgeA, a.sess.id, a.auth], [bridgeB, b.sess.id, b.auth]]) {
             const opened = mockRes();
-            await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', auth, {}), opened);
+        await bridge._handle(mockReq('POST', '/session/' + id + '/fast/open', auth, { channel: 'video' }), opened);
             assert.equal(opened.status, 200);
         }
         const streamA = mockStream(); const streamB = mockStream();

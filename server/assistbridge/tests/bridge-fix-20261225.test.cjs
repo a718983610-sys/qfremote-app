@@ -363,7 +363,7 @@ test('fast stream resumes after an app-switch socket loss and requests a fresh k
         return r;
     };
     const opened = mockRes();
-    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, { channel: 'video' }), opened);
     assert.equal(opened.status, 200);
 
     const first = mockStream();
@@ -480,7 +480,7 @@ test('missing authority keeps a recently verified Pro lane through bounded grace
     const ticket = mintTicket(claimFromProState({ permanent: true }, Date.now(), { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const headers = { authorization: 'Bearer ' + a.token, 'x-qfr-entitlement': ticket };
     const opened = mockRes();
-    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, { channel: 'video' }), opened);
     assert.equal(opened.status, 200, JSON.stringify(opened.body));
     assert.equal(opened.body.fast, true);
     const stream = new EventEmitter();
@@ -501,7 +501,7 @@ test('missing authority keeps a recently verified Pro lane through bounded grace
     assert.equal(stream.records.filter((x) => x.type === 'end').at(-1).code, 'ENTITLEMENT_UNAVAILABLE', 'source outage is not falsely reported as a revocation');
     assert.equal(bridge.session.fastOpened, false);
     const reopened = mockRes();
-    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), reopened);
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, { channel: 'video' }), reopened);
     assert.equal(reopened.status, 503, 'a missing authority source cannot grant a new Pro lane');
     assert.equal(reopened.body.code, 'ENTITLEMENT_UNAVAILABLE');
     assert.equal(reopened.body.fallback, 'snapshot');
@@ -538,7 +538,7 @@ test('backpressure drops old frames, resets a stalled stream and a returning/new
         return r;
     };
     const opened = mockRes();
-    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, {}), opened);
+    await bridge._handle(mockReq('POST', '/session/sess_fix_live/fast/open', headers, { channel: 'video' }), opened);
     assert.equal(opened.status, 200);
     const first = mkStream();
     await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), first);

@@ -205,6 +205,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/assistbridge/src/fast-lane-gate.js | `$BRIDGE_SRC/fast-lane-gate.js` | 新增 |
 | server/assistbridge/src/fast-session.js | `$BRIDGE_SRC/fast-session.js` | 新增 |
 | server/assistbridge/src/frame-plane.js | `$BRIDGE_SRC/frame-plane.js` | 新增 |
+| server/assistbridge/src/input-wheel.js | `$BRIDGE_SRC/input-wheel.js` | 新增（2026-12-26 field fix）：滚轮归一化与 12 字节编码，`kvm.js`/`bridge.js`/`ai-fast-routes.js` 同轮必需 |
 | server/assistbridge/src/open-failure.js | `$BRIDGE_SRC/open-failure.js` | 新增（2026-12-25 bridge-fix）：opening 失败原因分类纯函数 |
 | server/assistbridge/src/session-queue.js | `$BRIDGE_SRC/session-queue.js` | 新增（2026-12-25 bridge-fix）：单会话等待提示/公平释放纯函数 |
 
@@ -255,6 +256,8 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/product-session/session-admission.cjs | `/opt/qfremote-ext/product-session/session-admission.cjs` | 覆盖。目录或文件不存在则新增 |
 | server/product-session/ai-guide.cjs | `/opt/qfremote-ext/product-session/ai-guide.cjs` | 新增 |
 | server/product-session/fast-lane-gate.js | `/opt/qfremote-ext/product-session/fast-lane-gate.js` | 新增 |
+| server/product-session/channel-choice.cjs | `/opt/qfremote-ext/product-session/channel-choice.cjs` | 新增（2026-12-26 双通道裁决）；`ai-fast-routes.js` 运行时硬依赖 |
+| server/product-session/channel-open.cjs | `/opt/qfremote-ext/product-session/channel-open.cjs` | 新增（2026-12-26 双通道 HTTP 结果）；`ai-fast-routes.js` 运行时硬依赖 |
 
 `ai-guide.cjs` 在同目录 `require('./fast-lane-gate.js')`。`loadProductSession` 的文件名只允许 `.cjs`，不要改 `server.js` 去用它加载这个 `.js`。两份 `fast-lane-gate.js`（桥目录和产品会话目录）必须是同一份字节。漏了 `.js`，扩展服务发指南或权益票时会崩。
 

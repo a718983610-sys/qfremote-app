@@ -1,6 +1,6 @@
 # 远程双通道与权益口径（2026-12-26 三次订正，最终版）
 
-状态：口径已定，**实现与验收未完成**。本文只固定规则与判据，不作通过声明。
+状态：口径已定。**2026-12-26 已接入真实 `/fast/open` 路由**（`server/assistbridge/src/ai-fast-routes.js` → `server/product-session/channel-open.cjs`）并有本地 HTTP 实跑：有效 Pro 未选通道返回 409 `CHANNEL_CHOICE_REQUIRED`；选择 video 才开快速通道；选择 snapshot 返回快照通道且不开快速会话；普通/过期/撤销从已验签 claim 直接返回快照及原因码。请求头/正文 `proActive` 不参与裁决。真机与现网部署验收仍未完成，本文不作通过声明。
 
 ## 1. 权益模型：同一把密钥 + 联网查账号 Pro（关键）
 

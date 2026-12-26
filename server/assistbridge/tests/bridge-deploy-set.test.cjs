@@ -25,7 +25,7 @@ function localClosure(file, seen = new Set()) {
     return out;
 }
 
-test('bridge.js closure is the nineteen files and the deploy doc names each one', () => {
+test('bridge.js closure is complete and the deploy doc names each one', () => {
     const names = localClosure(path.join(srcDir, 'bridge.js')).sort();
     const expected = [
         'ai-fast-routes.js',
@@ -39,6 +39,7 @@ test('bridge.js closure is the nineteen files and the deploy doc names each one'
         'fast-session.js',
         'frame-assembler.js',
         'frame-plane.js',
+        'input-wheel.js',
         'kvm.js',
         'mc-session.js',
         'notify.js',
@@ -56,6 +57,15 @@ test('bridge.js closure is the nineteen files and the deploy doc names each one'
     const doc = fs.readFileSync(docPath, 'utf8');
     for (const name of expected) {
         const marker = 'server/assistbridge/src/' + name;
+        const idx = doc.indexOf(marker);
+        assert.ok(idx >= 0, marker);
+        assert.match(doc.slice(idx, idx + 220), /覆盖|新增/, name);
+    }
+    // ai-fast-routes requires the product-session channel policy at runtime.
+    // These two files live one directory above the bridge source and must be
+    // part of the same deploy set.
+    for (const name of ['channel-choice.cjs', 'channel-open.cjs']) {
+        const marker = 'server/product-session/' + name;
         const idx = doc.indexOf(marker);
         assert.ok(idx >= 0, marker);
         assert.match(doc.slice(idx, idx + 220), /覆盖|新增/, name);

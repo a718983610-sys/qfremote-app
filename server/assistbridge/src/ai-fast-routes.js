@@ -6,6 +6,27 @@ const { verifyTicket, inspectFastAuthority } = require('./fast-lane-gate');
 const fs=require('node:fs');
 const { createFramePlane } = require('./frame-plane');
 const { createFastSession } = require('./fast-session');
+const { decideFastOpen } = require('../../product-session/channel-open.cjs');
+
+// The dual-channel policy is deliberately decided on the server from the
+// verified entitlement claim. Request headers/body flags such as proActive
+// are never consulted. `channel` is the new explicit user choice; legacy
+// callers that already declare `transport` keep their explicit choice.
+function requestedChannel(openBody) {
+    if (!openBody || typeof openBody !== 'object') return { valid: true, chosen: null, legacyTransport: false };
+    const raw = openBody.channel !== undefined ? openBody.channel
+        : (openBody.chosen !== undefined ? openBody.chosen : null);
+    if (raw !== null && raw !== undefined) {
+        const value = String(raw).toLowerCase();
+        if (value === 'video' || value === 'frames' || value === 'stream' || value === 'fast') return { valid: true, chosen: 'video', legacyTransport: false };
+        if (value === 'snapshot' || value === 'snapshots') return { valid: true, chosen: 'snapshot', legacyTransport: false };
+        return { valid: false };
+    }
+    if (openBody.transport === 'snapshot' || openBody.transport === 'frames') {
+        return { valid: true, chosen: openBody.transport === 'frames' ? 'video' : 'snapshot', legacyTransport: true };
+    }
+    return { valid: true, chosen: null, legacyTransport: false };
+}
 
 function secretOf(bridge) {
     const cfg = bridge && bridge.cfg;
@@ -432,6 +453,24 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         }
     }
     if (!checked.ok) {
+        // A signed ticket whose account is ordinary, expired or revoked is
+        // not a fast-lane credential, but opening the snapshot channel is
+        // strictly lower privilege and is exactly what the dual-channel
+        // policy requires. Decide this only from the verified claim; never
+        // from a header/body flag and never pin/open a fast session here.
+        if (checked.claim && req.method === 'POST' && path.endsWith('/fast/open') &&
+            (checked.code === 'FAST_LANE_PRO_REQUIRED' || checked.code === 'FAST_LANE_REVOKED')) {
+            let snapshotBody = {};
+            try { snapshotBody = await bridge._readBody(req); } catch (e) { return bridge._err(res, 400, e.message); }
+            const snapshotChoice = requestedChannel(snapshotBody);
+            if (!snapshotChoice.valid) {
+                return bridge._json(res, 400, { ok: false, code: 'BAD_CHANNEL', ask: false, fast: false, video: false, fallback: 'snapshot' });
+            }
+            const snapshotOpen = decideFastOpen({ claim: checked.claim, now: Date.now(), chosen: snapshotChoice.chosen });
+            if (!snapshotOpen.proceed && snapshotOpen.body.channel === 'snapshot') {
+                return bridge._json(res, snapshotOpen.status, snapshotOpen.body);
+            }
+        }
         // A foreign/invalid ticket must only be refused for this request. It
         // must not knock out another account's already-authorized fast lane.
         const affectsCurrent = sameFastIdentity(checked.claim, sess.fastClaim);
@@ -475,6 +514,21 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         let openBody = {};
         try { openBody = await bridge._readBody(req); } catch (e) { return bridge._err(res, 400, e.message); }
         const bodyDoneMono=nowMono();
+        const choice = requestedChannel(openBody);
+        if (!choice.valid) {
+            return bridge._json(res, 400, { ok: false, code: 'BAD_CHANNEL', ask: false, fast: false, video: false, fallback: 'snapshot' });
+        }
+        // A Pro entitlement without a user choice must ask; ordinary, expired
+        // and revoked entitlements open the snapshot channel directly. A
+        // declared legacy transport is an explicit choice and keeps its old
+        // compatibility behaviour below.
+        if (!choice.legacyTransport) {
+            const channel = decideFastOpen({ claim: checked.claim, now: Date.now(), chosen: choice.chosen });
+            if (!channel.proceed) {
+                if (channel.body.code === 'CHANNEL_CHOICE_REQUIRED') m.openFailures++;
+                return bridge._json(res, channel.status, channel.body);
+            }
+        }
         const session = fastOf(bridge, sess, checked.claim);
         if (openBody && (openBody.transport === 'snapshot' || openBody.transport === 'frames')) {
             session.setTransport(openBody.transport);
@@ -485,6 +539,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             sess.fastOpened = false;
             const why = opened.code === 'FAST_LANE_REVOKED' ? authorityState(bridge, sess, sess.fastClaim) : null;
             return bridge._json(res, 403, why ? { ...opened, why: why.code, authorityState: why.state } : opened);
+        }
+        if (choice.chosen === 'snapshot') opened.channel = 'snapshot';
+        else if (opened.fast === true) opened.channel = 'video';
+        if (choice.chosen === 'snapshot' || opened.fast !== true) {
+            opened.ask = false;
+            opened.reason = opened.fast === true ? 'PRO_ACTIVE' : (opened.fallbackReason || 'SNAPSHOT_ONLY');
         }
         sess.fastOpened = true;
         sess.fastLaneResumable = false;
