@@ -1,0 +1,75 @@
+{
+  "schema": "qfremote.formal-acceptance-progress.v1",
+  "date": "2026-12-27",
+  "verdict": "NOT_8_OF_8",
+  "remote": {
+    "repository": "https://github.com/a718983610-sys/qfremote-app",
+    "branches": {
+      "feat/qfr30-formal-eight-20261225": "40e852687e6a1073cf52eef2900db69527db8299",
+      "3.0": "40e852687e6a1073cf52eef2900db69527db8299"
+    }
+  },
+  "android": {
+    "compileOnly": {
+      "runId": 51974307638,
+      "url": "https://github.com/a718983610-sys/qfremote-app/actions/runs/51974307638",
+      "headSha": "7b21fc254b65fff611dd6bb8051b26b2652af108",
+      "conclusion": "success",
+      "artifact": {
+        "name": "qfremote-android-unsigned-7b21fc254b65fff611dd6bb8051b26b2652af108",
+        "id": 17922149154,
+        "sizeInBytes": 23867930
+      }
+    },
+    "signedCandidate": {
+      "runId": 51981104904,
+      "url": "https://github.com/a718983610-sys/qfremote-app/actions/runs/51981104904",
+      "branch": "3.0",
+      "headSha": "40e852687e6a1073cf52eef2900db69527db8299",
+      "conclusion": "success",
+      "artifact": {
+        "name": "QFRemote-v3.0.0-apk",
+        "id": 17925776958,
+        "zipBytes": 30909248,
+        "zipSha256": "10f7b12ddb7cf21b8cfdd9304590cf73d5ddde1c340ebf6dc6a0124da81ca63e"
+      },
+      "apk": {
+        "name": "QFRemote-v3.0.0.apk",
+        "bytes": 64325871,
+        "sha256": "7cb5fae1518402e7930143cd94209b684dc8cae2fac4c55bf98fd8515e963e86",
+        "versionName": "3.0.0",
+        "versionCode": 30000,
+        "channel": "production",
+        "signerSha256": "a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f",
+        "signatureGate": "OK 签名复核通过：全部签名者均为正式签名证书",
+        "builtAt": "2026-12-27T01:30:15+0800"
+      }
+    }
+  },
+  "localTests": [
+    {"file": "server/assistbridge/tests/video-field-fixes-20261226.test.cjs", "pass": 9, "fail": 0},
+    {"file": "server/assistbridge/tests/frame-plane.test.cjs", "pass": 15, "fail": 0},
+    {"file": "server/assistbridge/tests/bridge-deploy-set.test.cjs", "pass": 1, "fail": 0},
+    {"file": "server/assistbridge/tests/video-watchdog.test.cjs", "pass": 19, "fail": 0},
+    {"file": "server/product-session/channel-choice.test.cjs", "pass": 9, "fail": 0},
+    {"file": "server/product-session/channel-open.test.cjs", "pass": 8, "fail": 0},
+    {"file": "tests/bot-qf30-site-honesty.test.cjs", "pass": 2, "fail": 0},
+    {"file": "website/official/tests/shot-placeholder-browser.test.cjs", "pass": 1, "fail": 0}
+  ],
+  "site": {
+    "publicShotSlots": 0,
+    "cancelledShotSlots": 17,
+    "applePlannedVersion": "3.0.1",
+    "otherPlatformsPlanVersion": "3.0"
+  },
+  "remainingBlocked": [
+    "Android physical-device matrix and signed old-version overwrite upgrade",
+    "Windows trusted code-signing certificate and retired companion rebuild approval",
+    "Real four-platform stranger journey with production accounts",
+    "Real independent host receipts incl. keyboard/mouse/lock/mute",
+    "Real feedback Gmail Inbox delivery with same ticket",
+    "Real 15-day deletion timer and login cancellation",
+    "Tokyo live drift read-only reconciliation and approval",
+    "483-item channel-wiring adjudication and full MC zero"
+  ]
+}

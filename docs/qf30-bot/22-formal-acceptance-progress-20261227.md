@@ -1,0 +1,52 @@
+# QFRemote 3.0 正式验收推进记录（2026-12-27 01:46 +08）
+
+结论：本轮不是“只写计划”，已把可在本机/CI真实跑通的缺陷修掉并推远端。仍不能把正式验收写成 8/8：真机、受控生产账号、Windows 受信证书/旧伴随件清零与现网运维回执没有在本环境取得。
+
+## 一、本轮已推送的代码与提交
+
+远端分支：`feat/qfr30-formal-eight-20261225` 与 `3.0` 均指向 `40e852687e6a1073cf52eef2900db69527db8299`（GitHub API 发布；本地等价提交 `6ad7b6a4`）。
+
+1. `7b21fc25`：把双通道裁决真正接进 `/fast/open`；补上 Android compile-only staging 漏掉既有 `lib/services/qf_bridge.dart` 的问题。
+2. `132bb1c7`：修复快照底部 96 像素缺失根因：屏幕几何从 1920×984 变到 1920×1080 时，旧尺寸 JPEG 被新高度继续当完整快照返回。现在 cmd7 变尺寸即清空旧基线/刷新时钟并更新输入尺寸；`kvm.snapshot()` 校验记录尺寸；`snapshotResponse` 核对 JPEG SOF，不符返回 `dimension-mismatch` 且绝不返回旧像素，桥路由给出 503 `snapshot-dimension-mismatch`，下一次请求重新取关键帧。
+3. `050116f3`（API SHA）：官网 Apple 计划版本改为 3.0.1（Windows/Android/网页仍按 3.0 推进，无伪造 IPA）；`android.yml` 允许受保护的 `3.0` 分支运行同一签名 release job。
+4. `4438c38d`（API SHA）：按站长口径取消原 17 个官网图位；四个公开页面移除全部 `figure[data-slot]` 占位，不填旧图/示例图；相关静态门禁/测试改为必须 0 个公开图位。
+5. `40e85268`（API SHA）：修复正式签名 Android release 构建只输出“Gradle build failed to produce an .apk”：`SessionEnginePolicy` 要求成对声明 `QFR_SESSION_ENGINE`，给 release 步骤显式加 `--dart-define=QFR_SESSION_ENGINE=qfr.legacy.mesh.v1`。这是现有签名策略允许的 3.0 Mesh 候选；native product-session 仍是独立 unsigned 候选。
+
+## 二、真实 CI 结果（不是本地模拟）
+
+- **Android compile-only**：run [51974307638](https://github.com/a718983610-sys/qfremote-app/actions/runs/51974307638)，head `7b21fc254b65fff611dd6bb8051b26b2652af108`，**completed success**。此前失败的步骤 7（staging 后 analyze/test）已绿；unsigned APK 与 provenance 已上传。
+- **Android 正式签名出包**：run [51981104904](https://github.com/a718983610-sys/qfremote-app/actions/runs/51981104904)，`3.0` 分支，head `40e852687e6a1073cf52eef2900db69527db8299`，**completed success**。build 与 release 两个 job 均 success。
+  - 正式产物 artifact `QFRemote-v3.0.0-apk`，artifact ID `17925776958`，压缩包 30,909,248 B。
+  - 解包 `QFRemote-v3.0.0.apk` 64,325,871 B；`build-channel.json`：version 3.0.0、channel production、commit 40e852687e6a1073cf52eef2900db69527db8299、built_at 2026-12-27T01:30:15+0800。
+  - APK SHA-256：`7cb5fae1518402e7930143cd94209b684dc8cae2fac4c55bf98fd8515e963e86`。
+  - apksigner V2 正式证书 SHA-256：`a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f`；工作流输出 `OK 签名复核通过：全部签名者均为正式签名证书`，不是 Android Debug 证书。
+  - 原始日志与下载件保存在工作区 `交付证据-20261227-正式验收推进/`（不把大二进制塞进 git）。
+
+## 三、本轮本地实跑回归
+
+Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`：
+
+| 测试 | 结果 |
+|---|---|
+| `server/assistbridge/tests/video-field-fixes-20261226.test.cjs`（含双通道真实 `/fast/open`、96px geometry） | 9/9 pass |
+| `server/assistbridge/tests/frame-plane.test.cjs` | 15/15 pass |
+| `server/assistbridge/tests/bridge-deploy-set.test.cjs`（补 `input-wheel.js` 与双通道两文件部署项） | 1/1 pass |
+| `server/assistbridge/tests/video-watchdog.test.cjs` | 19/19 pass |
+| `server/product-session/channel-choice.test.cjs` | 9/9 pass |
+| `server/product-session/channel-open.test.cjs` | 8/8 pass |
+| `tests/bot-qf30-site-honesty.test.cjs` | 2/2 pass |
+| `website/official/tests/shot-placeholder-browser.test.cjs`（取消 17 图后的静态检查） | 1/1 pass |
+| `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
+| `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |
+
+双通道最终行为：有效 Pro 未选通道 → 409 `CHANNEL_CHOICE_REQUIRED` + `ask=true`；带 `{channel:"video"}` 才开快速通道；带 `{channel:"snapshot"}` 返回快照且 `fastOpened` 不得为真；普通 / Pro 过期 / 已撤销均从已验签 claim 直接快照并带 `NOT_PRO` / `PRO_EXPIRED` / `PRO_REVOKED`，不询问、不默认开视频；请求头/正文 `proActive` 不参与裁决。旧 `transport:"frames"/"snapshot"` 作为显式选择保留兼容。
+
+## 四、诚实的未完成项（不能写 8/8）
+
+- 没有连接 Android 真机（`adb devices` 为空），因此“同版包真机矩阵、旧包覆盖升级”没有真机实测；本轮只完成 **同提交正式固定签名 APK 出包并验签**。
+- Windows 正式签名安装器仍需可信出包证书；Windows unsigned CI 当前仍被 prebuild 的旧伴随件退役标记扫描拒绝（需要获批的重建件/公钥与替换流程，不能靠改门禁或伪造哈希清零）。本轮没有削弱这些门禁，也没有改 44 项防护/许可冻结内容。
+- 陌生人四端全链路、真实宿主键鼠锁静音回执、反馈真实 Gmail/Inbox 收件、注销 15 天真实时钟与登录取消、Beta/东京现网漂移只读对账与批准，缺真实账号/生产只读运维权限/受控时间窗口，未冒报通过。
+- 483 条逐条接线判定与“MC 全面清零”仍未完成；本轮没有把旧测试/静态 grep 当作真机验收。
+- 502/503 现场其它来源（真实 Tokyo 日志）未取得；本轮修掉的是已复现的屏幕几何变化导致旧图重标/底部 96px 缺失及由此引发的 stale 路径，没有放宽 stale/窄条校验。
+
+下一步必须由有权限的一方提供：真机与旧版签名安装包、Windows 可信签名与获批重建伴随件、生产只读对账/部署授权、受控真实账号与邮件到达核验。未取得这些原件前，3.0 不能签成正式 8/8。
