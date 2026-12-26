@@ -29,7 +29,7 @@ void main() {
     testWidgets('binding text is neutral; account maximum $limit is displayed unchanged', (t) async {
       await t.pumpWidget(MaterialApp(home:Scaffold(body:SingleChildScrollView(child:LicenseSection(
         palette:palette,
-        fetchLicense:() async=>LicenseMe(slotsPc:0,slotsPcMax:2,slotsMobile:0,slotsMobileMax:limit),
+        fetchLicense:() async=>LicenseMe(slotsVerified:true,slotsPc:0,slotsPcMax:2,slotsMobile:0,slotsMobileMax:limit),
         onBind:(_)async=>throw StateError('no bind'),onClaim:(_)async=>throw StateError('no claim'),
         onPurchase:deny,onStatusQuery:deny)))));
       await t.pumpAndSettle();
