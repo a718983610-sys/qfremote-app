@@ -191,7 +191,11 @@ jobs:
 
       - name: 构建 release APK（专属签名）
         working-directory: android-app
-        run: flutter build apk --release
+        # SessionEnginePolicy refuses to create the release variant unless the
+        # paired engine is explicitly declared. The signed 3.0 candidate uses
+        # the legacy Mesh transport here; the native product-session candidate
+        # is built separately as unsigned until its own signed policy exists.
+        run: flutter build apk --release --dart-define=QFR_SESSION_ENGINE=qfr.legacy.mesh.v1
 
       - name: 验包（包名/版本/签名指纹）并写 channel sidecar
         working-directory: android-app
