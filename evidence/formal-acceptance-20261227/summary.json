@@ -64,6 +64,7 @@
     {"file": "design-tokens/monochrome.test.mjs", "pass": 3, "fail": 0},
     {"file": "design-tokens/consumption.test.mjs", "pass": 10, "fail": 0},
     {"file": "server/assistbridge/tests/host-receipt-install.test.cjs", "pass": 4, "fail": 0},
+    {"file": "windows/test installer+update+rollback+reconnect+license 15 files", "pass": 15, "fail": 0},
     {"file": "scripts/gates/run-all-gates.mjs", "result": "ALL 5 GATES PASSED (MC gate ledger note remains, not MC zero)"}
   ],
   "win32HostProbe": {
@@ -86,6 +87,12 @@
   "feedbackCredential": {
     "windowsProtection": "real NTFS ACL: current user + SYSTEM + Administrators only; owner current user; inode/symlink checks",
     "tests": "feedback 16/16 and feedback-http 4/4 on Windows"
+  },
+  "windowsLogicTests": {
+    "filesPassed": 15,
+    "filesFailed": 0,
+    "covers": ["installer-fresh-dir", "installer-abort-jump", "installer-launch", "installer-outcome", "update-test", "update-override", "update-signing-negative", "update-chain-200", "update-chain-201", "update-chain-244", "rc04-reconnect", "license-test", "lea-firstinstall-a1", "theme-catalog", "permission-policy"],
+    "scope": "logic/fixtures only; not a real NSIS install/uninstall residual sample or trusted signed Windows installer"
   },
   "remainingBlocked": [
     "Android physical-device matrix and signed old-version overwrite upgrade",

@@ -18,6 +18,8 @@
 
 官网入口与发布闸门也已同步到当前实况：Apple 计划 3.0.1 与已取消 17 图后，更新了 `check_website.py`、`test_check_website.py` 中过期的永久档/Apple 文案断言及本地 `/invite/`、尾部斜杠站点链接校验。离线闸门现通过 7 个页面、1 个本地图、2.4.4 两包记录和预览边界；真实 Edge 下 390/1280 宽度、JS 开/关共 4 组发布边界浏览器测试通过。
 
+Windows 安装/升级/负向回执逻辑测试从之前被沙箱拒绝写 `F:\tmp` 的 6 PASS / 9 FAIL，完整权限下重跑变为 **15/15 PASS**。其中 `lea-firstinstall-a1-test.js` 曾因 Windows 没有 `python3` 命令失败，测试已改为 `PYTHON` 环境变量或平台默认解释器；用内置 Python 3 跑通清单生成/校验/篡改/缺失负例。**这组是安装器/更新器逻辑与夹具证据，不是 NSIS 真机安装/卸载残留采样，也没有替代受信 Windows 证书出包。**
+
 ## 二、真实 CI 结果（不是本地模拟）
 
 - **Android compile-only**：run [51974307638](https://github.com/a718983610-sys/qfremote-app/actions/runs/51974307638)，head `7b21fc254b65fff611dd6bb8051b26b2652af108`，**completed success**。此前失败的步骤 7（staging 后 analyze/test）已绿；unsigned APK 与 provenance 已上传。
@@ -52,6 +54,7 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 | `design-tokens/monochrome.test.mjs` | **3/3 pass**：普通黑白灰精确角色、Pro 仅暖金、旧彩色/蓝色不能回灌 Web、系统控件显式主题 |
 | `design-tokens/consumption.test.mjs`（修 Windows `new URL().pathname` 拼出 `F:\F:\...` 的测试路径错误后） | **10/10 pass**：令牌生成确定、Web/Windows 角色一致、Android/Apple 生成值消费 |
 | `server/assistbridge/tests/host-receipt-install.test.cjs` | **4/4 pass**（本轮完整环境可起子进程，不再 EPERM 被拦） |
+| `windows/test/` 安装/更新/回滚/重连/许可证/主题/权限 15 个旧套件 | **15/15 PASS**：installer 4 件、update 6 件（含签名负例与 200/201/244 链）、rc04 reconnect、license、lea-firstinstall、theme-catalog、permission-policy |
 | `scripts/gates/run-all-gates.mjs`（5 门禁） | **ALL 5 GATES PASSED**：secrets/email violations 0、blue violations 0、placeholder/link violations 0、broken links 0；MC 门禁仍只是台账 PASS，不等于 MC 清零 |
 | `tools/release/site_shot_slots.py` `check_public_slots` | 0 个公开 data-slot，PASS |
 | `tools/release/test_website_shot_slots.py`（人为塞回图位应拒绝） | OK |

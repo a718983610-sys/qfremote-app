@@ -491,19 +491,20 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
       fs.mkdirSync(path.join(payloadDir, 'sub'));
       fs.writeFileSync(path.join(payloadDir, 'sub', 'b.bin'), Buffer.from([0, 1, 2, 3]));
       const genTool = path.join(__dirname, '..', 'tools', 'gen_file_manifest.py');
-      execFileSync('python3', [genTool, '--payload', payloadDir], { encoding: 'utf8' });
+      const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+      execFileSync(python, [genTool, '--payload', payloadDir], { encoding: 'utf8' });
       const manifest = fs.readFileSync(path.join(payloadDir, 'file-manifest.txt'), 'utf8');
       ok('S6a_manifest_2_files', manifest.trim().split('\n').length === 2 && manifest.includes('a.txt') && manifest.includes('sub/b.bin'));
       ok('S6b_manifest_hash', manifest.split('\n')[0].startsWith(sha256(Buffer.from('hello'))));
-      execFileSync('python3', [genTool, '--payload', payloadDir, '--check'], { encoding: 'utf8' });
+      execFileSync(python, [genTool, '--payload', payloadDir, '--check'], { encoding: 'utf8' });
       ok('S6c_check_ok', true);
       fs.writeFileSync(path.join(payloadDir, 'a.txt'), 'tampered');
       let checkFailed = false;
-      try { execFileSync('python3', [genTool, '--payload', payloadDir, '--check'], { encoding: 'utf8' }); } catch (e) { checkFailed = true; }
+      try { execFileSync(python, [genTool, '--payload', payloadDir, '--check'], { encoding: 'utf8' }); } catch (e) { checkFailed = true; }
       ok('S6d_check_fails_on_tamper', checkFailed);
       fs.unlinkSync(path.join(payloadDir, 'file-manifest.txt'));
       let checkFailed2 = false;
-      try { execFileSync('python3', [genTool, '--payload', payloadDir, '--check'], { encoding: 'utf8' }); } catch (e) { checkFailed2 = true; }
+      try { execFileSync(python, [genTool, '--payload', payloadDir, '--check'], { encoding: 'utf8' }); } catch (e) { checkFailed2 = true; }
       ok('S6e_check_fails_when_missing', checkFailed2);
       // S7：main.js 接线。
       ok('S7a_login_calls_health', MAIN_SRC.includes('maybeCheckLeaHealth().catch(() => {});'));
