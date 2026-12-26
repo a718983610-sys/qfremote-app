@@ -32,7 +32,7 @@ function committedWindowsInputs(worktree, expectedRevision) {
     const entry=git('ls-tree','--full-tree','-z',head,'--',rel).toString();
     const [meta,member]=entry.slice(0,-1).split('\t');
     if(!entry.endsWith('\0')||member!==rel||!/^100(?:644|755) blob [0-9a-f]{40}$/.test(meta)||
-       !fs.lstatSync(source).isFile()||fs.realpathSync(source)!==source)throw Error('unexpected Windows input: '+file);
+       !fs.lstatSync(source).isFile()||(fs.realpathSync.native||fs.realpathSync)(source)!==source)throw Error('unexpected Windows input: '+file);
     const bytes=git('cat-file','blob',meta.split(' ')[2]);
     if(!bytes.equals(fs.readFileSync(source)))throw Error('differs from committed Windows input: '+file);
     return bytes;

@@ -89,7 +89,9 @@ function validateTestEnvironment(execPath, fns) {
   const failures = [];
   const f = fns || {};
   const existsSync = f.existsSync || fs.existsSync;
-  const realpathSync = f.realpathSync || fs.realpathSync;
+  // Windows 的目录联接（junction）在 JS realpath 下仍返回字面路径；必须用
+  // native 才能看出它指向别处。单测显式注入的 f.realpathSync 保持优先。
+  const realpathSync = f.realpathSync || fs.realpathSync.native || fs.realpathSync;
   const sha = f.sha256File || sha256File;
   // expectedClientSha 可覆盖（单测用；生产调用方不传，用构建期注入值）。
   const expectedSha = (typeof f.expectedClientSha === 'string')

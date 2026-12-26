@@ -40,12 +40,20 @@ function forbiddenRoots(extra) {
     return roots;
 }
 
+// Node's JS realpath on Windows leaves a directory junction path unresolved;
+// the native implementation returns the real target. Containment must use the
+// target, otherwise a junction outside the bridge can silently write inside it.
+function realPath(file) {
+    const realpath = fs.realpathSync.native || fs.realpathSync;
+    return realpath(file);
+}
+
 function isForbidden(abs, extra) {
     for (const root of forbiddenRoots(extra)) {
         if (contained(abs, root)) return true;
         try {
             if (fs.existsSync(root)) {
-                const real = fs.realpathSync(root);
+                const real = realPath(root);
                 if (contained(abs, real)) return true;
             }
         } catch (e) { /* missing root is still matched by the literal prefix */ }
@@ -55,7 +63,7 @@ function isForbidden(abs, extra) {
 
 function resolveDest(destDir) {
     const st = fs.lstatSync(destDir);
-    if (st.isSymbolicLink() || st.isDirectory()) return fs.realpathSync(destDir);
+    if (st.isSymbolicLink() || st.isDirectory()) return realPath(destDir);
     return null;
 }
 
