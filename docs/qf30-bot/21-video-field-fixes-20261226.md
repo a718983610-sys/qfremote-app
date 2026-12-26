@@ -48,6 +48,14 @@
 
 后续补充（同日）：真实 `/fast/open` 已接入双通道裁决并新增 1 条 HTTP 集成用例（该文件现 8/8）：有效 Pro 无选择必须 409 询问；`channel=video` 才开快速通道；`channel=snapshot` 返回快照且不得置 `fastOpened`；普通、Pro 过期、Pro 撤销均由签名 claim 直接返回快照与 `NOT_PRO`/`PRO_EXPIRED`/`PRO_REVOKED`，不询问、不默认视频。桥部署集合同步补上既有 `input-wheel.js` 与本轮 `product-session/channel-choice.cjs`、`channel-open.cjs`（`bridge-deploy-set` 1/1）。
 
+### 1.6 快照底部 96 像素缺失（根因已复现并修复）
+
+根因：Windows 任务栏隐藏/显示会让工作区尺寸在 1920×984 与 1920×1080 之间切换。`kvm.js` 收到 cmd7 新尺寸时只改了 `screenW/screenH`，没有丢弃旧尺寸的 `fullFrame`。于是旧的 1920×984 JPEG 被新的 `height=1080` 标注继续当作完整快照返回；客户端按 1080 拉伸，底部正好缺 96 像素；`_snapshotDeltaDirty`/健康字段随后也会落到 stale/503。另 `snapshotResponse` 只信 `snap.width/height`，没有核对 JPEG SOF。
+
+修复：① cmd7 尺寸变化时清空旧 `fullFrame`/`lastRegion`/刷新时钟，置 delta 失效，等待真实新尺寸关键帧；同时更新 InputChannel 的坐标尺寸。② `kvm.snapshot()` 校验缓存帧记录尺寸必须等于当前屏幕尺寸，否则不作为帧返回。③ `snapshotResponse` 解析 JPEG SOF，编码尺寸与报告尺寸不符时返回 `dimension-mismatch` 且绝不返回旧像素；桥路由映射为 503 `snapshot-dimension-mismatch`（下次请求重新取关键帧），不再谎报完整/新鲜。
+
+回归：`video-field-fixes-20261226.test.cjs` 新增「1920×984 → 1920×1080，旧图不得重标为完整快照，真 1080 关键帧恢复」；该文件 **8/8**，`frame-plane.test.cjs` **15/15**，`bridge-deploy-set.test.cjs` **1/1**。502/503 的真实 Tokyo 现场日志仍缺，本轮只对已复现的 geometry-mismatch 根因作修复，不把失败码用放宽校验的方式清零。
+
 改既有测试（语义更新，不是放松断言）：
 - `frame-plane.test.cjs` “stream socket loss…”：瞬态断流后同一 pin 的有效票输入现在 200 成功；显式 `/fast/close` 后仍 `FAST_CLOSED`。
 - `video-watchdog.test.cjs` “a batch must not interleave…”：并发输入改为排队（不再立刻 INPUT_BUSY），仍断言 batch 执行期间无穿插。

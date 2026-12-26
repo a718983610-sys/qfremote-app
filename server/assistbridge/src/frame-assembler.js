@@ -228,6 +228,15 @@ function snapshotResponse(snap, { maxw, q } = {}) {
     if (maxw != null) headers['X-Bridge-Requested-Maxw'] = String(maxw);
     if (q != null) headers['X-Bridge-Requested-Q'] = String(q);
     if (!snap.jpeg) return { status: 'no-frame', headers, jpeg: null };
+    const encoded = jpegSize(snap.jpeg);
+    if (encoded && (encoded.width !== snap.width || encoded.height !== snap.height)) {
+        // Markers/headers alone are not enough: never return a picture with a
+        // different encoded geometry under the current screen dimensions.
+        headers['X-Bridge-Frame-Dimension-Mismatch'] = 'true';
+        headers['X-Bridge-Frame-Encoded-Width'] = String(encoded.width);
+        headers['X-Bridge-Frame-Encoded-Height'] = String(encoded.height);
+        return { status: 'dimension-mismatch', headers, jpeg: null };
+    }
     if (snap.stale) return { status: 'stale', headers, jpeg: snap.jpeg };
     return { status: snap.frameComplete ? 'complete' : 'partial', headers, jpeg: snap.jpeg };
 }

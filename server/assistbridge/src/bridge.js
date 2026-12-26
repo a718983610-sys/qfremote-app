@@ -1695,6 +1695,10 @@ class Bridge {
         if (resp.refreshFailed === true) return this._err(res, 502, 'snapshot-failed', { detail: 'refresh-failed: ' + resp.cause });
         // P3：过时帧不得冒充完整画面返回（E5 修复的消费侧）。
         if (resp.stale === true) return this._err(res, 503, 'desktop-degraded', { reason: 'stale-frame', ...(resp.refreshBackoffMs != null ? { retryAfterMs: resp.refreshBackoffMs } : {}) });
+        if (resp.status === 'dimension-mismatch') {
+            this.audit.append('snapshot-dimension-mismatch', { sessionId: id, encodedWidth: resp.headers['X-Bridge-Frame-Encoded-Width'], encodedHeight: resp.headers['X-Bridge-Frame-Encoded-Height'], screenWidth: resp.headers['X-Bridge-Frame-Width'], screenHeight: resp.headers['X-Bridge-Frame-Height'] });
+            return this._err(res, 503, 'snapshot-dimension-mismatch', { refreshed: resp.refreshed === true });
+        }
         if (!resp.jpeg) return this._err(res, 503, 'no-frame-yet');
         resp.headers['X-Bridge-Refresh'] = resp.refreshed ? 'refreshed' : 'cached';
         // P3：新鲜度回显（供调用方与 staging 核对）。

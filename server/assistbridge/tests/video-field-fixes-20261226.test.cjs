@@ -14,6 +14,7 @@ const { KvmSession, InputChannel } = require('../src/kvm');
 const { normalizeWheel, encodeMouseWheel } = require('../src/input-wheel');
 const { createFastSession } = require('../src/fast-session');
 const { claimFromProState, mintTicket, verifyTicket } = require('../src/fast-lane-gate');
+const { snapshotResponse, jpegSize } = require('../src/frame-assembler');
 
 const NODE = 'node//TESTNODE12345678';
 const SECRET = 'test-secret-not-production';
@@ -32,6 +33,11 @@ function cmd3(body, x, y) {
     const frame = Buffer.alloc(size);
     frame.writeUInt16BE(3, 0); frame.writeUInt16BE(size, 2); frame.writeUInt16BE(x, 4); frame.writeUInt16BE(y, 6);
     body.copy(frame, 8);
+    return frame;
+}
+function cmd7(w, h) {
+    const frame = Buffer.alloc(8);
+    frame.writeUInt16BE(7, 0); frame.writeUInt16BE(8, 2); frame.writeUInt16BE(w, 4); frame.writeUInt16BE(h, 6);
     return frame;
 }
 function mockRes() {
@@ -276,4 +282,43 @@ test('real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/vi
     assert.equal(revokedRes.body.channel, 'snapshot');
     assert.equal(revokedRes.body.ask, false);
     assert.equal(revokedRes.body.reason, 'PRO_REVOKED');
+});
+
+test('screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot', () => {
+    const kvm = new KvmSession({ nodeid: NODE });
+    kvm.setSessionGeneration(1);
+    kvm.initSent = true;
+    kvm._feedBinary(cmd7(1920, 984));
+    kvm._feedBinary(cmd3(jpeg(1920, 984, 5000), 0, 0));
+    let s = kvm.snapshot();
+    assert.deepEqual(jpegSize(s.jpeg), { width: 1920, height: 984 });
+    assert.equal(s.frameFresh, true);
+    assert.equal(s.desktopHealth, 'HEALTHY');
+
+    // Windows taskbar hides: work area expands from 984 to the full 1080 px.
+    kvm._feedBinary(cmd7(1920, 1080));
+    s = kvm.snapshot();
+    assert.equal(s.width, 1920);
+    assert.equal(s.height, 1080);
+    assert.equal(s.jpeg, null, 'the 984-pixel JPEG must not be served under 1080 geometry');
+    assert.equal(s.frameFresh, false);
+    assert.equal(s.desktopHealth, 'UNKNOWN');
+    assert.equal(kvm._screenGeometryEpoch, 1);
+
+    // Even a separately supplied mismatched snapshot is refused, never cropped/labeled.
+    const wrong = snapshotResponse({
+        jpeg: jpeg(1920, 984, 5000), width: 1920, height: 1080, frameComplete: true,
+        frameFresh: true, stale: false, desktopHealth: 'HEALTHY', sessionGeneration: 1,
+    });
+    assert.equal(wrong.status, 'dimension-mismatch');
+    assert.equal(wrong.jpeg, null);
+    assert.equal(wrong.headers['X-Bridge-Frame-Encoded-Height'], '984');
+    assert.equal(wrong.headers['X-Bridge-Frame-Dimension-Mismatch'], 'true');
+
+    // A real full 1080 frame restores a fresh, correctly encoded snapshot.
+    kvm._feedBinary(cmd3(jpeg(1920, 1080, 5000), 0, 0));
+    s = kvm.snapshot();
+    assert.deepEqual(jpegSize(s.jpeg), { width: 1920, height: 1080 });
+    assert.equal(s.frameFresh, true);
+    assert.equal(s.desktopHealth, 'HEALTHY');
 });

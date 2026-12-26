@@ -1309,7 +1309,30 @@ class KvmSession {
         if (cmd === 7) { // screen size -> init sequence (viewer parity)
             // MG-09 接线：迟到屏幕尺寸不得建立旧会话（见 _onRelay 守卫）。
             if (this._connectDead) return;
-            this.screenW = (view[4] << 8) + view[5]; this.screenH = (view[6] << 8) + view[7];
+            const nextW = (view[4] << 8) + view[5], nextH = (view[6] << 8) + view[7];
+            if (nextW !== this.screenW || nextH !== this.screenH) {
+                // A resolution change must not relabel the previous JPEG as the
+                // new geometry. On Windows the work area can grow by 96 px
+                // when the taskbar hides (1920x984 -> 1920x1080): keeping the
+                // old frame while reporting the new height returned that old
+                // image as a complete snapshot and its bottom 96 px were
+                // missing. Drop the old baseline, mark delta tiles as stale and
+                // wait for a real keyframe of the new size.
+                const hadFrame = !!(this.fullFrame || this._lastFullFrameMono != null || this._snapshotDeltaDirty || this.lastRegion);
+                this.screenW = nextW; this.screenH = nextH;
+                if (this.input) { this.input.screenW = nextW; this.input.screenH = nextH; }
+                if (hadFrame) {
+                    this.fullFrame = null;
+                    this.lastRegion = null;
+                    this._snapshotDeltaDirty = true;
+                    this._lastFullFrameMono = null;
+                    this._lastFullFrameWall = null;
+                    this._lastTileMono = null;
+                    this.contentChangedAt = null;
+                    this._screenGeometryEpoch = (this._screenGeometryEpoch || 0) + 1;
+                    this._log('screen-size-changed', { w: nextW, h: nextH, geometryEpoch: this._screenGeometryEpoch });
+                }
+            }
             if (!this.initSent) {
                 this.initSent = true;
                 const rk = this.relay;
@@ -1591,7 +1614,13 @@ class KvmSession {
     // freshness window; HEALTHY = fresh. Precedence: DEGRADED > STALE >
     // HEALTHY; UNKNOWN only before any frame or any failed refresh.
     snapshot({ quietMs = 1500 } = {}) {
-        const f = this.fullFrame;
+        // Never hand out a JPEG whose geometry no longer matches the current
+        // display (for example a 1920x984 frame after a size command reported
+        // 1920x1080). A stale baseline is no frame at all; the route will ask
+        // for a fresh keyframe instead of silently cropping the bottom.
+        const rawFrame = this.fullFrame;
+        const f = rawFrame && rawFrame.w === this.screenW && rawFrame.h === this.screenH ? rawFrame : null;
+        if (rawFrame && !f) this._snapshotDeltaDirty = true;
         const now = nowMonoMs();
         const quiet = this._lastTileMono != null ? (now - this._lastTileMono) : Infinity;
         const frameComplete = !!(f && !this._snapshotDeltaDirty && quiet >= quietMs);
