@@ -147,6 +147,9 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('部分设备信息未更新'), findsOneWidget);
     final action = find.text('立即同步');
+    // 横幅内上移后的入口和空态不能各渲染一个同名按钮；否则短屏大字下
+    // ensureVisible/tap 会因 finder 命中两个控件而直接失败。
+    expect(action, findsOneWidget);
     await tester.ensureVisible(action);
     await tester.pumpAndSettle();
     expect(action.hitTestable(), findsOneWidget);

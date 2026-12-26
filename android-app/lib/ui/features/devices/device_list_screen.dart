@@ -45,6 +45,10 @@ class DeviceListScreen extends StatelessWidget {
         // 最新状态，不许静默冒充全量刷新成功。
         // 提示与内容共用滚动范围。短屏大字时，多行提示也不会占掉
         // 整个视口；空态的操作、旧设备行和下拉刷新都仍然可达。
+        // 空列表且结果不完整时，把唯一的“立即同步”放在横幅这一屏内；
+        // 空态不再重复渲染同一个按钮，避免 find.text 命中两个控件、点不准。
+        final shortViewportRetry =
+            viewModel.incomplete && !viewModel.refreshing && devices.isEmpty;
         return RefreshIndicator(
           onRefresh: () => viewModel.refresh(),
           child: CustomScrollView(
@@ -52,16 +56,25 @@ class DeviceListScreen extends StatelessWidget {
             slivers: [
               if (viewModel.incomplete)
                 SliverToBoxAdapter(
-                  child: QfOfflineBanner(
-                    message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
-                    // 空列表时重试入口必须在本屏可见：320×120、200% 字号下
-                    // 空态整块在视口外，find/ensureVisible 拿不到。
-                    action: !viewModel.refreshing && devices.isEmpty
-                        ? QfOutlinedButton(
+                  // 横幅与重试入口放在同一个 box 内、并作为第一个 sliver：
+                  // 320×120、200% 字号时下方空态整块在视口外会被 onstage
+                  // 剪枝，find/ensureVisible 拿不到；按钮必须留在本屏这一块。
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const QfOfflineBanner(
+                        message: '部分设备信息未更新，显示的可能不是最新状态，请下拉刷新重试',
+                      ),
+                      if (shortViewportRetry)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                              top: QfSpacing.xs, bottom: QfSpacing.xs),
+                          child: QfOutlinedButton(
                             label: '立即同步',
                             onPressed: () => viewModel.refresh(),
-                          )
-                        : null,
+                          ),
+                        ),
+                    ],
                   ),
                 )
               else if (!viewModel.refreshing &&
@@ -92,12 +105,14 @@ class DeviceListScreen extends StatelessWidget {
                         : viewModel.incomplete
                             ? '本次未能获取完整结果，可重新同步。'
                             : '登录后，你的设备会出现在这里。',
-                    action: QfOutlinedButton(
-                      label: viewModel.refreshing ? '正在同步…' : '立即同步',
-                      onPressed: viewModel.refreshing
-                          ? null
-                          : () => viewModel.refresh(),
-                    ),
+                    action: shortViewportRetry
+                        ? null
+                        : QfOutlinedButton(
+                            label: viewModel.refreshing ? '正在同步…' : '立即同步',
+                            onPressed: viewModel.refreshing
+                                ? null
+                                : () => viewModel.refresh(),
+                          ),
                   ),
                 )
               else
