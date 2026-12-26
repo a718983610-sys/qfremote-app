@@ -1,0 +1,80 @@
+{
+  "checkedAt": "2026-12-26T18:59:15.698Z",
+  "scope": "public HTTPS read-only only; no SSH/host filesystem access",
+  "pages": [
+    {
+      "surface": "https://qfremote.top/",
+      "repo": "website/official/index.html",
+      "liveSha256": "3e2cd80c292735c260abda9a1846db4614e6412478beb15fc3023f2db3405707",
+      "repoSha256": "935b48e5612780610463730ef361d62049518cd8aebe550af40fb8ce339c51ea",
+      "liveBytes": 37467,
+      "repoBytes": 22080,
+      "equal": false
+    },
+    {
+      "surface": "https://qfremote.top/download/",
+      "repo": "website/official/download/index.html",
+      "liveSha256": "c14dc43ffebfa77a0cc54b8e103977d23d58f8378ed05d63f0ace6e1601feeed",
+      "repoSha256": "ef73fcaa498c6cc1521a5a255c21299322659300137c4e0d9dd4c9e4d7796271",
+      "liveBytes": 16433,
+      "repoBytes": 39435,
+      "equal": false
+    },
+    {
+      "surface": "https://qfremote.top/features/",
+      "repo": "website/official/features/index.html",
+      "liveSha256": "76c700c511105149637b6753e3cb4b3714168bb74b4399d61ef526e261d56f80",
+      "repoSha256": "611a24ce37fa8455d61c5eb863d19fce30627c5858f4e82a264f94cc7869cd9a",
+      "liveBytes": 12990,
+      "repoBytes": 14794,
+      "equal": false
+    },
+    {
+      "surface": "https://qfremote.top/pricing/",
+      "repo": "website/official/pricing/index.html",
+      "liveSha256": "3f46fe22101d2b56e5e55a408c3781c1e8497dbdf2966b3d90e94212530545f5",
+      "repoSha256": "cef1fda9d69c030310ea5d35afacf04b39c801f770f358143fde8f40efeab0de",
+      "liveBytes": 17361,
+      "repoBytes": 16529,
+      "equal": false
+    },
+    {
+      "surface": "https://qfremote.top/changelog/",
+      "repo": "website/official/changelog/index.html",
+      "liveSha256": "5cb896f97df51b512762a647ff5ead8d5c8469051dcdfcabb6a083d4da5ead56",
+      "repoSha256": "0ba0e78bcaea631f7aa29b45aaa0f2999e2a303ef753f4c6a9b008a541790cae",
+      "liveBytes": 14235,
+      "repoBytes": 14590,
+      "equal": false
+    },
+    {
+      "surface": "https://qfremote.top/help/",
+      "repo": "website/official/help/index.html",
+      "liveSha256": "6ccf233dcf23a4e70201668ab8a18ebdb56bcbea96db4432894c55f1136e0b55",
+      "repoSha256": "242f9e1107d4adf3130185e644aa1b2e3444525b8e31a4951d7aba0687701981",
+      "liveBytes": 14357,
+      "repoBytes": 46766,
+      "equal": false
+    },
+    {
+      "surface": "https://qfremote.top/3.0/",
+      "repo": "website/official/3.0/index.html",
+      "liveSha256": "c7afa1b78d40f6a7b5898d6ecd25c926acf05b87afa60ea2ad564383098a7f82",
+      "repoSha256": "d08dbba354ff876ad7368ff91aad7181e752969a708d73dfa1ea1ac2fbf91a7a",
+      "liveBytes": 19411,
+      "repoBytes": 19243,
+      "equal": false
+    }
+  ],
+  "release": {
+    "liveVersion": "2.4.4",
+    "liveExeSha256": "e1a55075e50edcd8a3dda38fe409c15f0390527fe5a8989ea667907378cb1229",
+    "liveApkSha256": "6fe31de2109eeb166347108a70b5306df0a0a409a28e7cb52a381906cd31f651",
+    "repoVersion": "2.4.4",
+    "repoExeSha256": "e1a55075e50edcd8a3dda38fe409c15f0390527fe5a8989ea667907378cb1229",
+    "repoApkSha256": "6fe31de2109eeb166347108a70b5306df0a0a409a28e7cb52a381906cd31f651",
+    "windowsFieldsEqual": true,
+    "androidFieldsEqual": true
+  },
+  "publicPagesEqual": "0/7"
+}

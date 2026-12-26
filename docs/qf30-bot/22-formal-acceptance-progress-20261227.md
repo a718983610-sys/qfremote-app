@@ -70,13 +70,20 @@ Node v24.22.3；测试原文在 `交付证据-20261227-正式验收推进/*.log`
 - 同时用一次性 WinForms 观察窗口记录系统投递的真实鼠标事件（`real-win32-window-events.jsonl`）：Left down/up 7 对（tap 1 + down/up 1 + leftDown/up 1 + dclick 2 + doubleClick 2）、Right down/up 2 对（rclick 1 + rightClick 1）、wheel delta=-120。证明不是“只回了 applied”的空适配器。
 - 仍未做到的：真实键盘注入、隐私锁/静音物理回读、生产密钥与生产宿主回执。以上测试只用临时测试密钥和本地测试窗口。
 
+### 现网公开面只读漂移采样（不是部署/批准完成）
+
+- 从 `https://qfremote.top/` 实际 HTTPS GET 了 7 个公开页面与 `https://app.qfremote.top/release.json`，只读、不登录、不写生产。采样结果在 `evidence/formal-acceptance-20261227/public-production-drift-check.json`。
+- 发布清单仍为 **2.4.4**；线上 exe SHA-256 `e1a55075…1229`、apk SHA-256 `6fe31de2…f651`、大小/URL 与仓库 `server/meshcentral/public/release.json` **全部一致**。
+- 公开页面 7/7 与当前仓库候选不同：线上仍是旧版公开页面（含旧版 17 图位/旧 Apple 口径），仓库已按站长新口径改但**尚未部署**。因此不能写“现网已对齐”；现行线上仍 2.4.4，3.0 候选未上线。
+- 本机没有 `~/workspace/qfremote/tokyo-ssh.sh`，无东京主机只读 SSH 通道，无法取 `/opt`、`/etc` 私有文件的 33/295 指纹或做生产部署/批准；只完成了上述公开面证据。
+
 双通道最终行为：有效 Pro 未选通道 → 409 `CHANNEL_CHOICE_REQUIRED` + `ask=true`；带 `{channel:"video"}` 才开快速通道；带 `{channel:"snapshot"}` 返回快照且 `fastOpened` 不得为真；普通 / Pro 过期 / 已撤销均从已验签 claim 直接快照并带 `NOT_PRO` / `PRO_EXPIRED` / `PRO_REVOKED`，不询问、不默认开视频；请求头/正文 `proActive` 不参与裁决。旧 `transport:"frames"/"snapshot"` 作为显式选择保留兼容。
 
 ## 四、诚实的未完成项（不能写 8/8）
 
 - 没有连接 Android 真机（`adb devices` 为空），因此“同版包真机矩阵、旧包覆盖升级”没有真机实测；本轮只完成 **同提交正式固定签名 APK 出包并验签**。
 - Windows 正式签名安装器仍需可信出包证书；Windows unsigned CI 当前仍被 prebuild 的旧伴随件退役标记扫描拒绝（需要获批的重建件/公钥与替换流程，不能靠改门禁或伪造哈希清零）。本轮没有削弱这些门禁，也没有改 44 项防护/许可冻结内容。
-- 陌生人四端全链路、真实宿主键盘/锁/静音回执（鼠标 Win32 已另有上节真实探针）、反馈真实 Gmail/Inbox 收件、注销 15 天真实时钟与登录取消、Beta/东京现网漂移只读对账与批准，缺真实账号/生产只读运维权限/受控时间窗口，未冒报通过。
+- 陌生人四端全链路、真实宿主键盘/锁/静音回执（鼠标 Win32 已另有上节真实探针）、反馈真实 Gmail/Inbox 收件、注销 15 天真实时钟与登录取消、东京私有面漂移对账/部署批准（公开面只读采样见上节，7/7 公开页不一致），缺真实账号/生产只读运维权限/受控时间窗口，未冒报通过。
 - 483 条逐条接线判定与“MC 全面清零”仍未完成；本轮没有把旧测试/静态 grep 当作真机验收。
 - 502/503 现场其它来源（真实 Tokyo 日志）未取得；本轮修掉的是已复现的屏幕几何变化导致旧图重标/底部 96px 缺失及由此引发的 stale 路径，没有放宽 stale/窄条校验。
 

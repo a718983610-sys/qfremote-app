@@ -98,6 +98,14 @@
     "covers": ["installer-fresh-dir", "installer-abort-jump", "installer-launch", "installer-outcome", "update-test", "update-override", "update-signing-negative", "update-chain-200", "update-chain-201", "update-chain-244", "rc04-reconnect", "license-test", "lea-firstinstall-a1", "theme-catalog", "permission-policy"],
     "scope": "logic/fixtures only; not a real NSIS install/uninstall residual sample or trusted signed Windows installer"
   },
+  "publicProductionDrift": {
+    "checkedAt": "2026-12-26T18:59:15.698Z",
+    "scope": "public HTTPS GET only; no SSH, no production write",
+    "releaseManifest": "2.4.4 version/URL/size/SHA-256 for Windows+Android match repo",
+    "publicPagesCompared": 7,
+    "publicPagesEqual": 0,
+    "privateHostDrift": "NOT_RUN: no tokyo-ssh.sh available locally"
+  },
   "remainingBlocked": [
     "Android physical-device matrix and signed old-version overwrite upgrade",
     "Windows trusted code-signing certificate and retired companion rebuild approval",
@@ -105,7 +113,7 @@
     "Real independent host receipts for keyboard, privacy lock and mute; mouse Win32 receipt probe is only local test-key evidence",
     "Real feedback Gmail Inbox delivery with same ticket",
     "Real 15-day deletion timer and login cancellation",
-    "Tokyo live drift read-only reconciliation and approval",
+    "Tokyo private-host drift reconciliation/deploy approval (public read-only sample: release.json matches, 7/7 public pages differ from candidate)",
     "483-item channel-wiring adjudication and full MC zero"
   ]
 }
