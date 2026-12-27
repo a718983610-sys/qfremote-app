@@ -6285,7 +6285,7 @@ Views.purchase = async function (view, param, _s, opts) {
         else { dr.querySelectorAll('[data-method]').forEach(t => { t.disabled = false; }); toast(apiErrText(r, '切换支付方式失败，请稍后再试。'), 'err'); }
       };
     });
-    dr.querySelectorAll('[data-act]').forEach(el => {
+    dr.querySelectorAll('[data-act=orders], [data-act=leave], [data-act=paid], [data-act=submit]').forEach(el => {
       el.onclick = async () => {
         const act = el.getAttribute('data-act');
         const out = dr.querySelector('[data-out]');
