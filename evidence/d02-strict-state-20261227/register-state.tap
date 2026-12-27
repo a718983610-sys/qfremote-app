@@ -1,0 +1,25 @@
+TAP version 13
+# Subtest: D02b fresh registration state can initialize only once and keeps identifiers
+ok 1 - D02b fresh registration state can initialize only once and keeps identifiers
+  ---
+  duration_ms: 9.1513
+  ...
+# Subtest: D02b bad registration rows are rejected without replacing original bytes
+ok 2 - D02b bad registration rows are rejected without replacing original bytes
+  ---
+  duration_ms: 13.358
+  ...
+# Subtest: D02b read-only, disappearance and external corruption stop register writes
+ok 3 - D02b read-only, disappearance and external corruption stop register writes
+  ---
+  duration_ms: 3.2734
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 113.2607

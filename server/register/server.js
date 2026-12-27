@@ -42,6 +42,7 @@ const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
 const {edgeRegistrationIP,registrationExclusions}=require('../registration-ip.cjs');
+const { createStrictStateStore } = require('../shared/strict-state.js');
 
 /* ===== 许可注册门（阶段 C-2）：经内网接口问扩展服务（唯一写者），本服务不直写许可状态 ===== */
 const LIC_SECRET_FILE = process.env.QFLIC_SECRET_FILE || '/opt/qfremote-license/internal.secret';
@@ -140,6 +141,17 @@ function validatePasswordInput(pw, pw2, username) {
   return { ok: true };
 }
 
+function emptyRegistrationState() { return { devices: {}, ipWindows: {}, provisioningPending: {} }; }
+function normalizeRegistrationState(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('registration state must be an object');
+  const next = Object.assign({}, value);
+  for (const key of ['devices', 'ipWindows', 'provisioningPending']) {
+    if (next[key] === undefined) next[key] = {};
+    else if (!next[key] || typeof next[key] !== 'object' || Array.isArray(next[key])) throw new Error('invalid field ' + key);
+  }
+  return next;
+}
+
 // ---------- F-12 试用开通 pending（provisioning） ----------
 // 账号已建、register-success 未确认（许可服务不可达/回执异常）时落一条
 // pending 记录（按 username 幂等 upsert，不重置 createdAt），供内网重试
@@ -199,14 +211,23 @@ function main() {
   const excludedIPs=registrationExclusions(process.env.QFR_REGISTRATION_EXCLUDED_IPS);
   const stateFile = cfg.stateFile, logFile = cfg.logFile, accountsFile = cfg.accountsFile;
 
-  let state = { devices: {}, ipWindows: {} };
-  try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { /* 首次运行 */ }
-  if (!state.devices) state.devices = {};
-  if (!state.ipWindows) state.ipWindows = {};
-  if (!state.provisioningPending) state.provisioningPending = {};
+  const stateStore = createStrictStateStore({ file: stateFile, service: 'register', empty: emptyRegistrationState, normalize: normalizeRegistrationState });
+  let state = stateStore.load();
   function saveState() {
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
-    fs.renameSync(stateFile + '.tmp', stateFile);
+    try { stateStore.save(state); }
+    catch (e) {
+      try { state = stateStore.restore(); } catch (_) {}
+      log({ ev: 'state-save-failed', code: e.code || null });
+      throw e;
+    }
+  }
+  function requestFailure(res, error) {
+    try {
+      if (error && error.code === 'STATE_UNAVAILABLE') {
+        return sendJson(res, 503, { ok: false, code: 'STATE_UNAVAILABLE', msg: '注册记录暂不可用，当前不保存更改；请恢复有效备份后再试。' });
+      }
+      return sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' });
+    } catch (_) {}
   }
   function log(obj) {
     const line = JSON.stringify(Object.assign({ at: new Date().toISOString() }, obj)) + '\n';
@@ -448,9 +469,9 @@ function main() {
       return;
     }
     if (req.method === 'GET' && u.pathname === '/health') return sendJson(res, 200, { ok: true });
-    if (req.method === 'POST' && u.pathname === '/api/register') { handleRegister(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
-    if (req.method === 'POST' && u.pathname === '/internal/admin-create') { handleAdminCreate(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
-    if (req.method === 'POST' && u.pathname === '/internal/provisioning/retry') { handleProvisioningRetry(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
+    if (req.method === 'POST' && u.pathname === '/api/register') { handleRegister(req, res).catch((e) => requestFailure(res, e)); return; }
+    if (req.method === 'POST' && u.pathname === '/internal/admin-create') { handleAdminCreate(req, res).catch((e) => requestFailure(res, e)); return; }
+    if (req.method === 'POST' && u.pathname === '/internal/provisioning/retry') { handleProvisioningRetry(req, res).catch((e) => requestFailure(res, e)); return; }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('not found');
   });
@@ -460,4 +481,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { shanghaiDayKey, nextShanghaiMidnightMs, rollDay, checkBan, applyFailure, registerRateDecision, REGISTER_WINDOW_MS, REGISTER_WINDOW_MAX, REGISTER_BURST_MS, REGISTER_BURST_MAX, validateUsernameInput, validatePasswordInput, upsertProvisioningPending, clearProvisioningPending, retryProvisioningPending };
+module.exports = { shanghaiDayKey, nextShanghaiMidnightMs, rollDay, checkBan, applyFailure, registerRateDecision, REGISTER_WINDOW_MS, REGISTER_WINDOW_MAX, REGISTER_BURST_MS, REGISTER_BURST_MAX, validateUsernameInput, validatePasswordInput, normalizeRegistrationState, upsertProvisioningPending, clearProvisioningPending, retryProvisioningPending };

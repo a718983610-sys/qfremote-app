@@ -1,0 +1,16 @@
+{
+    "item":  "D02b",
+    "parent":  "D02",
+    "scope":  "server/register/server.js stateFile only",
+    "status":  "implemented, D02 remains open",
+    "tests":  {
+                  "fail":  0,
+                  "node":  "v22.14.0",
+                  "tests":  3,
+                  "pass":  3
+              },
+    "gaps":  [
+                 "D02 points/appeals/main-ext stores remain pending",
+                 "isolated temp files only; no production state touched"
+             ]
+}
