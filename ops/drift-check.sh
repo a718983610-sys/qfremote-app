@@ -28,6 +28,8 @@ DRIFT=0
 cd "$REPO_DIR"
 git fetch --quiet origin main 2>/dev/null || { echo "DRIFT-CHECK-ERROR: git fetch 失败"; exit 1; }
 
+BASE_SHA=$(git rev-parse --verify 'origin/main^{commit}' 2>/dev/null) || { echo "DRIFT-CHECK-ERROR: 无法固定比较版本"; exit 1; }
+[[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "DRIFT-CHECK-ERROR: 比较版本无效"; exit 1; }
 # 本地有未推送提交时先警告（仓库正本以远端 main 为准）
 AHEAD=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)
 [ "$AHEAD" != "0" ] && echo "WARN: 本地 HEAD 领先 origin/main $AHEAD 个提交（未推送，线上比对仍以 origin/main 为准）"
@@ -35,8 +37,8 @@ AHEAD=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)
 # 生成映射清单：repo_path <TAB> live_path
 # 豁免（2026-10-27 漂移对账裁定第 1 项）：server/ext/config-structure.md 是仓库专用
 # 配置结构说明文档、本就不部署到服务器，线上缺失为预期状态，不计漂移。
-MAP=$(mktemp)
-git ls-tree -r --name-only origin/main -- server windows ops | while IFS= read -r p; do
+MAP=$(mktemp) || { echo "DRIFT-CHECK-ERROR: 临时文件创建失败"; exit 1; }
+if ! git ls-tree -r --name-only "$BASE_SHA" -- server windows ops | while IFS= read -r p; do
   case "$p" in
     server/ext/config-structure.md) continue ;;
     # 退役豁免（2026-11-02 回收裁定）：ops/assistant-api/watcher.py 哨兵工具已按站长
@@ -60,12 +62,21 @@ git ls-tree -r --name-only origin/main -- server windows ops | while IFS= read -
     *) continue ;;
   esac
   printf '%s\t%s\n' "$p" "$live"
-done > "$MAP"
-
+done > "$MAP"; then
+  rm -f "$MAP"
+  echo "DRIFT-CHECK-ERROR: 文件清单生成失败"
+  exit 1
+fi
+if [ ! -s "$MAP" ]; then
+  rm -f "$MAP"
+  echo "DRIFT-CHECK-ERROR: 受控文件清单为空"
+  exit 1
+fi
+echo "BASE $BASE_SHA"
 TOTAL=$(wc -l < "$MAP")
 # 线上批量取指纹（服务器路径 /opt、/etc 走 ssh+sudo；本地 $HOME 路径直接 sha256sum）
 SRV_PATHS=$(awk -F'\t' '$2 ~ /^\/(opt|etc)\//'"{print \$2}" "$MAP")
-LIVE_TMP=$(mktemp)
+LIVE_TMP=$(mktemp) || { rm -f "$MAP"; echo "DRIFT-CHECK-ERROR: 临时文件创建失败"; exit 1; }
 if [ -n "$SRV_PATHS" ]; then
   SRV_COUNT=$(printf '%s\n' "$SRV_PATHS" | wc -l)
   echo "$SRV_PATHS" | $SSH 'sudo -n sha256sum $(cat) 2>/dev/null' >> "$LIVE_TMP"
@@ -98,9 +109,14 @@ if [ "$ERR" != "0" ]; then
 fi
 
 while IFS=$'\t' read -r repo live; do
-  blob_tmp=$(mktemp)
-  if git show "origin/main:$repo" > "$blob_tmp" 2>/dev/null; then
-    blob_sha256=$(sha256sum "$blob_tmp" | awk '{print $1}')
+  blob_tmp=$(mktemp) || { ERR=1; break; }
+  if git show "$BASE_SHA:$repo" > "$blob_tmp" 2>/dev/null; then
+    if ! blob_sha256=$(sha256sum "$blob_tmp" | awk '{print $1}') || [[ ! "$blob_sha256" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "DRIFT-CHECK-ERROR: 仓库指纹计算失败 ($repo)"
+      ERR=1
+      rm -f "$blob_tmp"
+      continue
+    fi
   else
     echo "DRIFT-CHECK-ERROR: 仓库 blob 取指纹失败 ($repo)"
     ERR=1
