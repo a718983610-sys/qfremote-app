@@ -124,9 +124,23 @@ const shortBE = (x) => B((x >> 8) & 0xFF, x & 0xFF);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
 // ---------------- protocol encoders (pure; offline-tested) ----------------
-function makeEnc(unicodeLE) {
+// JPEG stream request sent to the agent: type 1 (JPEG), quality, max
+// dimension (scale), frame timer. The agent honours `scale` as a maximum
+// width/height, so lowering it is the only lever that reduces the bytes on the
+// wire (a 1920-wide desktop at q50 costs ~400 KB per frame; at 1280 it is
+// roughly 44% of the pixels). Both are configurable and echoed for audit.
+const DEFAULT_JPEG_QUALITY = 50;
+const DEFAULT_JPEG_SCALE = 1024;
+function makeEnc(unicodeLE, jpeg = {}) {
+    const quality = Number.isInteger(jpeg.quality) && jpeg.quality >= 30 && jpeg.quality <= 95
+        ? jpeg.quality : DEFAULT_JPEG_QUALITY;
+    const scale = Number.isInteger(jpeg.scale) && jpeg.scale >= 480 && jpeg.scale <= 2560
+        ? jpeg.scale : DEFAULT_JPEG_SCALE;
+    const frameMs = Number.isInteger(jpeg.frameMs) && jpeg.frameMs >= 50 && jpeg.frameMs <= 1000
+        ? jpeg.frameMs : 100;
     return {
-        compression: () => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, 50), shortBE(1024), shortBE(100)]), // JPEG q50 / scale 1024 / frame timer 100ms
+        compression: () => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, quality), shortBE(scale), shortBE(frameMs)]),
+        streamProfile: Object.freeze({ type: 1, quality, scale, frameMs }),
         unpause: () => B(0x00, 0x08, 0x00, 0x05, 0x00),
         inputLockQuery: () => B(0x00, 87, 0x00, 0x05, 0x02),
         getDisplays: () => B(0x00, 0x0E, 0x00, 0x04),
@@ -687,7 +701,8 @@ class KvmSession {
         onAgentText = null,
         rttIntervalMs = 10000, rttResponseTimeoutMs = 8000,
         rttMissToDegraded = 1, rttMissToSuspect = 2, rttMissToClose = 3,
-        rttDeathEnabled = false, getInputEpoch = null, base = null } = {}) {
+        rttDeathEnabled = false, getInputEpoch = null, base = null,
+        jpegQuality = null, jpegScale = null, frameTimerMs = null } = {}) {
         if (!nodeid || !/^node\/\//.test(nodeid)) throw new Error('nodeid must be a full node// id');
         this.nodeid = nodeid;
         this.creds = creds;
@@ -701,6 +716,13 @@ class KvmSession {
         this.onAgentText = onAgentText; // (text) => void; cmd 17 or a console frame, never a transport accept
         // GAP-A: epoch provider for delayed-move capture (see above).
         this._getInputEpoch = typeof getInputEpoch === 'function' ? getInputEpoch : null;
+        // Stream profile requested from the agent (bandwidth is decided here,
+        // not on the browser side). Defaults keep the historical q50/1024/100ms.
+        this.jpegProfile = Object.freeze({
+            quality: Number.isInteger(jpegQuality) ? jpegQuality : DEFAULT_JPEG_QUALITY,
+            scale: Number.isInteger(jpegScale) ? jpegScale : DEFAULT_JPEG_SCALE,
+            frameMs: Number.isInteger(frameTimerMs) ? frameTimerMs : 100,
+        });
         this.rttIntervalMs = rttIntervalMs;
         this.rttResponseTimeoutMs = rttResponseTimeoutMs;
         this.rttMissToDegraded = rttMissToDegraded;
@@ -730,7 +752,7 @@ class KvmSession {
         // whether or not the pixels changed; frame = {seq, t, tMono, hash,
         // changed}. Exposed for P3/P4 (refresh verification consumers).
         this.onFullFrame = onFullFrame;
-        this.enc = makeEnc(unicodeLE);
+        this.enc = makeEnc(unicodeLE, this.jpegProfile);
         this.tiles = new Map(); // "x,y" -> {x, y, hash, seq, jpegLen}
         this.fullFrame = null;  // {jpeg: Buffer, hash, w, h, t} — a real full-screen tile, not a strip
         this.lastRegion = null; // last (0,0) tile that was not a full screen
@@ -1590,12 +1612,29 @@ class KvmSession {
             }
         };
         throwIfAborted();
-        const dl = nowMonoMs() + timeoutMs;
+        // Phase attribution for the opening timeline: the quiet wait and the
+        // refresh verification are separate segments so a slow open names the
+        // segment that actually costs the time.
+        const phaseStart = nowMonoMs();
+        const dl = phaseStart + timeoutMs;
         const quiet = Number.isFinite(initialQuietMs) && initialQuietMs >= 0 ? initialQuietMs : 2500;
-        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= quiet) break; throwIfAborted(); await waitOpeningSignal(sleep(150), signal); }
+        while (nowMonoMs() < dl) {
+            if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= quiet) break;
+            throwIfAborted();
+            // Poll at the quiet window's own granularity instead of a fixed
+            // 150 ms: the old sleep could overshoot the quiet requirement by
+            // up to a poll interval and the overshoot landed inside every open.
+            const waited = nowMonoMs() - (this._lastTileMono != null ? Math.min(nowMonoMs(), this._lastTileMono) : nowMonoMs());
+            const remaining = this.tiles.has('0,0') && this._lastTileMono != null
+                ? Math.max(0, quiet - waited) : 25;
+            await waitOpeningSignal(sleep(Math.max(10, Math.min(150, this._lastTileMono != null ? remaining : 25))), signal);
+        }
+        this.lastInitialQuietMs = Math.round(nowMonoMs() - phaseStart);
         throwIfAborted();
         if (!this.tiles.has('0,0')) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
+        const refreshStart = nowMonoMs();
         await waitOpeningSignal(this.refresh({ signal, settleQuietMs }), signal);
+        this.lastInitialRefreshMs = Math.round(nowMonoMs() - refreshStart);
         throwIfAborted();
     }
 

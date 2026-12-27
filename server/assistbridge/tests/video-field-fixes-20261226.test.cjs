@@ -10,7 +10,7 @@ const { Readable } = require('node:stream');
 const { EventEmitter } = require('node:events');
 const { Bridge, isApprovedCombo, APPROVED_COMBOS, COMBO_POLICY_VERSION } = require('../src/bridge');
 const { TokenStore } = require('../src/tokens');
-const { KvmSession, InputChannel } = require('../src/kvm');
+const { KvmSession, InputChannel, makeEnc } = require('../src/kvm');
 const { normalizeWheel, encodeMouseWheel } = require('../src/input-wheel');
 const { createFastSession } = require('../src/fast-session');
 const { claimFromProState, mintTicket, verifyTicket } = require('../src/fast-lane-gate');
@@ -350,4 +350,17 @@ test('1920x1088 MCU-padded full frame is accepted and ten consecutive real snaps
         assert.equal(res.headers['X-Bridge-Frame-Encoded-Height'], '1088');
         assert.equal(res.headers['X-Bridge-Stale'], 'false');
     }
+});
+
+test('stream profile sent to the agent is config-bound and never client-chosen', () => {
+    const enc = makeEnc(false, { quality: 42, scale: 1280, frameMs: 120 });
+    const packet = enc.compression();
+    assert.deepEqual([...packet], [0x00, 0x05, 0x00, 0x0A, 1, 42, 0x05, 0x00, 0x00, 0x78]);
+    assert.deepEqual(enc.streamProfile, { type: 1, quality: 42, scale: 1280, frameMs: 120 });
+    // Out-of-range values fall back to the historical profile instead of
+    // silently requesting something the agent cannot encode.
+    const fallback = makeEnc(false, { quality: 5, scale: 99, frameMs: 5 });
+    assert.deepEqual(fallback.streamProfile, { type: 1, quality: 50, scale: 1024, frameMs: 100 });
+    const dflt = makeEnc(false);
+    assert.deepEqual([...dflt.compression()], [0x00, 0x05, 0x00, 0x0A, 1, 50, 0x04, 0x00, 0x00, 0x64]);
 });

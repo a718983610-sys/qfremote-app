@@ -1153,6 +1153,14 @@ class Bridge {
             const headerHash = replay.writeMeta({ sessionId, nodeId, openedBy: a.rec.id, credFingerprint: creds.fingerprint });
             const kvm = this.kvmFactory({
                 nodeid: nodeId, creds, unicodeLE: !!this.cfg.unicodeLE,
+                // Wire-size levers for the picture stream. Changing these is
+                // the only way to reduce bytes per frame (the browser cannot
+                // re-encode): the agent scales to `remoteJpegScale` and encodes
+                // at `remoteJpegQuality`. Defaults keep the historical
+                // q50 / 1024 px / 100 ms profile.
+                jpegQuality: this.cfg.remoteJpegQuality,
+                jpegScale: this.cfg.remoteJpegScale,
+                frameTimerMs: this.cfg.remoteFrameTimerMs,
                 // GAP-A: epoch provider for delayed-move capture (contract
                 // §1.4 capture-value rule). The KVM forwards it to the
                 // InputChannel so each move records its creation-time
@@ -1263,7 +1271,15 @@ class Bridge {
                 // signal, so a cancelled opening aborts promptly instead
                 // of waiting out its internal timeout.
                 const frameOutcome = await Promise.race([
-                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect), initialQuietMs: 500, settleQuietMs: 250 })
+                    kvm.settleInitialFrame({
+                        signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect),
+                        // A real full frame has already arrived before this wait
+                        // (MeshCentral's (0,0) tile). 500+250 ms of deliberate
+                        // idle was pure latency inside every open; 250+150 keeps
+                        // a quiet window while cutting ~350 ms per open.
+                        initialQuietMs: Number.isFinite(this.cfg.openInitialQuietMs) ? this.cfg.openInitialQuietMs : 250,
+                        settleQuietMs: Number.isFinite(this.cfg.openSettleQuietMs) ? this.cfg.openSettleQuietMs : 150,
+                    })
                         // MG-09 rework 3 (R3-08): same late-result stamping
                         // for the first-frame wait.
                         .then(() => { this._noteLateFrameResult(sess, 'settled'); return 'settled'; },
@@ -1410,6 +1426,12 @@ class Bridge {
             this.session.openingStage = 'live';
             this.session._timeline.T17 = monoMs();
             this.session._openTimings = openingTimings(this.session._timeline, monoMs());
+            // First-frame wait split into its two real segments so a slow open
+            // names the costly one instead of reporting a single opaque number.
+            if (this.session._openTimings) {
+                this.session._openTimings.firstFrameQuietMs = Number.isFinite(kvm.lastInitialQuietMs) ? kvm.lastInitialQuietMs : null;
+                this.session._openTimings.firstFrameRefreshMs = Number.isFinite(kvm.lastInitialRefreshMs) ? kvm.lastInitialRefreshMs : null;
+            }
             this._lastOpenFailure = null;
             this._openQueue.served({ tokenId: a.rec.id, nodeId });
             this._snapshotTimeline(this.session);

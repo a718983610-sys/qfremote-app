@@ -118,12 +118,22 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.lastSourceSeq = sourceSeq;
         const role = tileRole(tile.jpeg, state.screenW, state.screenH);
         const size = role.size;
+        // JPEG encoders pad the bottom/right by up to one MCU row (16 px) or a
+        // 8-row block, so a real 1920x1088 full frame legitimately covers a
+        // 1920x1080 display. Refuse only frames that fall SHORT of the screen
+        // or overflow it by more than that fixed padding allowance — the old
+        // strict check marked every padded full frame unreadable, which is why
+        // the plane never published a first frame and the stream stalled.
+        const PAD = 32;
+        const overW = (x + size.width) - state.screenW;
+        const overH = (y + size.height) - state.screenH;
         if (!size || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
-            x < 0 || y < 0 || x + size.width > state.screenW || y + size.height > state.screenH) {
+            x < 0 || y < 0 || overW > PAD || overH > PAD) {
             invalidate('FRAME_UNREADABLE');
             return fail('FRAME_UNREADABLE');
         }
-        const keyframe = x === 0 && y === 0 && size.width === state.screenW && size.height === state.screenH;
+        const keyframe = x === 0 && y === 0 && size.width === state.screenW &&
+            overH >= 0 && overH <= PAD;
         if (state.awaitingKeyframe && !keyframe) return fail(state.reason || 'KEYFRAME_REQUIRED');
         const strip = !keyframe && (size.height <= 64 || role.strip === true);
         const digest = sha256(tile.jpeg);

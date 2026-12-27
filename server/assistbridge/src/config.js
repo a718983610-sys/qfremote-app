@@ -59,6 +59,17 @@ const DEFAULTS = {
     enforceRecoveryGate: false,
     fastAuthorityStrict: false,
     fastBackpressureResetMs: 1500,
+    // Maximum frames written per second on one fast stream. The newest frame
+    // wins; intermediate frames are skipped, never queued. 20 fps is above the
+    // 7.2 fps the field device actually produced, so it only guards bursts.
+    fastStreamMaxFps: 20,
+    // 向被控端请求的画面档位（唯一能真正减少单帧字节的杠杆）：JPEG 质量、
+    // 最大边长（像素）、帧间隔（毫秒）。默认与历史一致 q50／1024／100ms。
+    // 带宽受限时把 remoteJpegScale 降到 1280/960 或质量降到 40，单帧字节会
+    // 按像素面积与质量同步下降；不改变任何鉴权/回执语义。
+    remoteJpegQuality: 50,
+    remoteJpegScale: 1024,
+    remoteFrameTimerMs: 100,
     // 2026-12-26: real host receipt round trip; 200 ms default caused 409 TIMEOUT on live paths.
     hostReceiptDeadlineMs: 1200,
     replayRetentionDays: 7,
@@ -67,6 +78,10 @@ const DEFAULTS = {
     leaseMaxMs: 10 * 60 * 1000,     // 任务等待租约单次最长（裁决 §十）
     leaseRenewIntervalMs: 60 * 1000, // 租约建议续期频率（裁决 §十）
     openHardTimeoutMs: 90 * 1000,   // ACK 完成后的全部连接阶段硬上限（裁决 §8.1）
+    // 开会话首帧的两段静默窗口（毫秒）。真实全帧已到达后的纯等待，
+    // 从 500/250 收到 250/150，单次开会话少约 350ms；可用配置覆盖。
+    openInitialQuietMs: 250,
+    openSettleQuietMs: 150,
     closeTimeoutMs: 5 * 1000,       // 关闭清理等待上限（裁决 §8.1／共享合同 §三 3.5）
     frameFreshnessMs: 30 * 1000,    // 正常缓存画面最大新鲜度（裁决 §十二；P2 实现，P3 消费）
     refreshVerifyMs: 12 * 1000,     // 主动刷新验证期限（裁决 §十二；同上）
@@ -119,6 +134,12 @@ const _NUM_RULES = [
     ['closeTimeoutMs', 1000, 30 * 1000],
     ['frameFreshnessMs', 1000, 10 * 60 * 1000],
     ['refreshVerifyMs', 1000, 10 * 60 * 1000],
+    ['openInitialQuietMs', 0, 5000],
+    ['openSettleQuietMs', 0, 5000],
+    ['remoteJpegQuality', 30, 95],
+    ['remoteJpegScale', 480, 2560],
+    ['remoteFrameTimerMs', 50, 1000],
+    ['fastStreamMaxFps', 1, 60],
     ['recoveryWindowMs', 60 * 1000, 60 * 60 * 1000],
     ['recoveryStableMs', 10 * 1000, 10 * 60 * 1000],
     ['recoveryMaxAttempts', 1, 10],

@@ -130,6 +130,8 @@ function fastMetrics(sess) {
             frameEncodeMs: [],
             deliveryFromIngestMs: [],
             droppedOldFrames: 0, backpressureResets: 0,
+            pacedSkips: 0, streamBytes: 0,
+            frameBytes: [],
             streamEnds: {}, lastStreamEndMono: null, lastStreamEndCode: null,
             recoveryMs: [], lastRecoveryMs: null,
             inputOps: 0, inputOk: 0, inputFrameChanged: 0, inputReceiptMs: [],
@@ -212,6 +214,17 @@ function fastMetricsView(sess) {
             },
             droppedOldFrames: m.droppedOldFrames,
             backpressureResets: m.backpressureResets,
+            // Effective delivery rate and wire size: the honest numbers behind
+            // "smooth", computed from what was actually written, not assumed.
+            pacedSkips: m.pacedSkips,
+            bytes: m.streamBytes,
+            // Frames actually delivered per second across the live stream span.
+            deliveredFps: (Number.isFinite(m.streamFirstMono) && Number.isFinite(m.streamLastMono) &&
+                m.streamLastMono > m.streamFirstMono && m.frameCount > 0)
+                ? Math.round((m.frameCount - 1) / ((m.streamLastMono - m.streamFirstMono) / 1000) * 100) / 100 : null,
+            avgFrameBytes: statOf(m.frameBytes).meanMs,
+            p95FrameBytes: statOf(m.frameBytes).p95Ms,
+            maxFrameBytes: statOf(m.frameBytes).maxMs,
             ends,
             unexpectedEnds,
             lastEndCode: m.lastStreamEndCode,
@@ -672,12 +685,26 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             // in the plane and skip JSON.stringify/base64 work per tile.
             if (blocked || !frame || frame.seq===sentSeq) return;
             if (!valid()) return;
+            // Explicit pacing: a device that bursts deltas (or a resumed lane
+            // replaying a backlog) must not turn into a flood of JSON lines.
+            // Skip the intermediate frame instead of queueing it; the newest
+            // self-contained recipe always wins, so the picture never lags.
+            const maxFps = Number.isFinite(bridge.cfg.fastStreamMaxFps) && bridge.cfg.fastStreamMaxFps >= 1
+                ? Math.min(60, bridge.cfg.fastStreamMaxFps) : 20;
+            const sinceLast = lastDeliveredMono === null ? Infinity : nowMono() - lastDeliveredMono;
+            if (sinceLast < (1000 / maxFps) - 0.5 && frame.seq !== sentSeq + 1) {
+                m.pacedSkips++;
+                return;
+            }
             // Each message carries an ordered, self-contained repaint recipe.
             // No polling or cached screenshot is emitted as video.
             const encodeStartedMono=nowMono();
             const {jpeg,_ingressMono,...rest}=frame;
             const line=JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n';
             pushMetricSample(m.frameEncodeMs,nowMono()-encodeStartedMono);
+            const lineBytes=Buffer.byteLength(line);
+            m.streamBytes=(m.streamBytes||0)+lineBytes;
+            pushMetricSample(m.frameBytes,lineBytes);
             try {
                 blocked=!res.write(line);
                 sess.fastStreamBlocked=blocked; sentSeq=frame.seq; sess.lastStreamState=null;
@@ -698,6 +725,8 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 if(Number.isFinite(frame._ingressMono)) pushMetricSample(m.deliveryFromIngestMs,deliveredAtMono-frame._ingressMono);
                 m.frameCount++;
                 m.lastFrameSeq=frame.seq;
+                m.streamFirstMono=firstFrameAtMono;
+                m.streamLastMono=deliveredAtMono;
                 if (blocked && !bpTimer) {
                     const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
                         ? bridge.cfg.fastBackpressureResetMs : 1500;
