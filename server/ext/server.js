@@ -2887,7 +2887,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
         const registrationIP = lic.registrationLedgerIP(body.ip);
-        lic.registerSuccess(username, String(body.deviceHash || ''), registrationIP, now);
+        const { originalRegistrationTime } = require('./retry-registration-time.cjs');
+        lic.registerSuccess(username, String(body.deviceHash || ''), registrationIP, originalRegistrationTime(body.registeredAt, now));
         // 注册时填邀请码：绑定失败不影响注册成功（补填窗内可再绑）
         let invite = null;
         if (growthLedger && body.inviteCode) {

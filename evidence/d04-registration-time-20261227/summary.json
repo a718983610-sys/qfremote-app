@@ -1,0 +1,16 @@
+{
+    "scope":  "provisioning retry payload + authenticated register-success uses original registration time",
+    "status":  "code and focused local tests done; full service timeout/restart integration not run",
+    "tests":  {
+                  "fail":  0,
+                  "newTests":  2,
+                  "node":  "v22.14.0",
+                  "pass":  2,
+                  "existingRegisterLogic":  "exit 0"
+              },
+    "item":  "D04",
+    "gaps":  [
+                 "not full fault-injection cross-process HTTP acceptance",
+                 "no production/accounts touched"
+             ]
+}

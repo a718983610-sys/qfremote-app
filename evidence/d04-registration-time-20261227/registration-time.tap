@@ -1,0 +1,28 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-failed","err":"ENOENT: no such file or directory, open 'F:\\\\etc\\\\passwd'"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-failed","err":"ENOENT: no such file or directory, open 'F:\\\\etc\\\\passwd'"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-failed","err":"ENOENT: no such file or directory, open 'F:\\\\etc\\\\passwd'"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-failed","err":"ENOENT: no such file or directory, open 'F:\\\\etc\\\\passwd'"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# Subtest: D04 pending retry sends the original registration timestamp
+ok 1 - D04 pending retry sends the original registration timestamp
+  ---
+  duration_ms: 1.1307
+  ...
+# Subtest: D04 delayed retry uses original time and repeated success does not reissue/extend
+ok 2 - D04 delayed retry uses original time and repeated success does not reissue/extend
+  ---
+  duration_ms: 36.4869
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 127.2424

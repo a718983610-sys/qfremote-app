@@ -189,7 +189,7 @@ async function retryProvisioningPending(state, sendFn, now, username) {
   for (const name of names) {
     const entry = state.provisioningPending[name];
     if (!entry) { results.push({ username: name, ok: false, code: 'NOT_PENDING' }); continue; }
-    const receipt = await sendFn({ username: entry.username, deviceHash: entry.deviceHash || '', ip: entry.ip || '' });
+    const receipt = await sendFn({ username: entry.username, deviceHash: entry.deviceHash || '', ip: entry.ip || '', registeredAt: entry.createdAt });
     if (receipt && receipt.ok === true) {
       delete state.provisioningPending[name];
       results.push({ username: name, ok: true, status: 'confirmed' });
