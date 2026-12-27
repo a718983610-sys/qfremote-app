@@ -122,7 +122,28 @@ function createLicenseCore(opts) {
   const mailQueue = path.join(dir, 'mail-queue.jsonl');
   const mirrorFile = (opts && opts.mirrorFile) || '/opt/qfremote-friends/data/provider-mirror/license/status.json';
   let state = defaultState();
-  try { const v = JSON.parse(fs.readFileSync(stateFile, 'utf8')); if (v && v.version === 1) state = Object.assign(defaultState(), v); } catch (e) {}
+  // D01: unreadable/unsupported state must never become a writable empty ledger.
+  const initializedFile = path.join(dir, 'state.initialized');
+  let persisted = false;
+  try {
+    const v = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+    if (!record(v) || v.version !== 1 || !record(v.accounts) || !record(v.keys)) throw new Error('invalid schema');
+    for (const [key, fallback] of Object.entries(defaultState())) {
+      if (key === 'version' || v[key] === undefined) continue;
+      if (Array.isArray(fallback) ? !Array.isArray(v[key]) : !record(v[key])) throw new Error('invalid field');
+    }
+    if (Object.values(v.keys).some(k => !record(k))) throw new Error('invalid key record');
+    state = Object.assign(defaultState(), v);
+    persisted = true;
+    fs.writeFileSync(initializedFile, '1\n', { mode: 0o600 });
+  } catch (e) {
+    if (e.code !== 'ENOENT' || persisted || fs.existsSync(initializedFile)) {
+      const error = new Error('License state unavailable. Restore a validated backup before restarting.');
+      error.code = 'LICENSE_STATE_UNAVAILABLE';
+      throw error;
+    }
+  }
   // #26 存量迁移：旧 state.json 里 slots.pc 为单值字符串/null 的记录，
   // 加载时无损迁为数组（已绑设备一个不丢），下次 save() 即以新形状落盘。
   for (const k of Object.values(state.keys)) migrateSlots(k);
@@ -132,10 +153,17 @@ function createLicenseCore(opts) {
     try { return Object.assign(dflt, JSON.parse(fs.readFileSync(configFile, 'utf8'))); } catch (e) { return dflt; }
   }
   function save() {
+    if (persisted && !fs.existsSync(stateFile)) {
+      const error = new Error('License state disappeared. Restore before restarting.');
+      error.code = 'LICENSE_STATE_UNAVAILABLE';
+      throw error;
+    }
     fs.mkdirSync(dir, { recursive: true });
     const tmp = stateFile + '.tmp-' + process.pid;
     fs.writeFileSync(tmp, JSON.stringify(state, null, 1), { mode: 0o600 });
     fs.renameSync(tmp, stateFile);
+    persisted = true;
+    fs.writeFileSync(initializedFile, '1\n', { mode: 0o600 });
     writeMirror();
   }
   function appendLine(file, obj) { try { fs.appendFileSync(file, JSON.stringify(obj) + '\n', { mode: 0o600 }); } catch (e) {} }
