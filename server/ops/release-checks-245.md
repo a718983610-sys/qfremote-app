@@ -97,7 +97,7 @@ curl -s -o /dev/null -w '%{http_code} %{url_effective}\n' $BASE/lock/
       http://127.0.0.1:18081/status` 回 401（桥在监听且鉴权门活着；
       回 000/404/500 即不过——桥挂了或鉴权门坏了）
 - [ ] `/release.json` 实取内容与生成器输出一致：
-      `node server/ext/make-release-json.js --check <线上取回的 release.json> <exe> <apk>`
+      `node server/ext/make-release-json.js --check <线上取回的 release.json> <exe> <apk> --require-signature`
       （见 `server/ext/make-release-json.js` 的 `--check` 模式）
 
 ## 5. release.json 翻牌（W-15，翻牌由协调人做）
@@ -108,13 +108,25 @@ node server/ext/make-release-json.js \
   --apk  QFRemote-v2.4.5.apk \
   --version 2.4.5 \
   --min-usable 2.4.5 \
+  --sign-key "$QF_RELEASE_SIGN_KEY_FILE" \
   --out server/meshcentral/public/release.json
 ```
 
 > QF-17：`--min-usable` 必传（生成器不再默认等于 version）。不抬强更线
 > 时传旧版本号（如 `--min-usable 2.4.4`），与 §5.3 条件口径一致。
 
-- [ ] 生成后自校验通过（size/sha256 实测实算）
+`QF_RELEASE_SIGN_KEY_FILE` 由发版负责人指向安全保管的已批准签名私钥文件。私钥留在签名环境。
+
+```bash
+node server/ext/make-release-json.js --check \
+  server/meshcentral/public/release.json \
+  QFRemote-Setup-v2.4.5.exe QFRemote-v2.4.5.apk --require-signature
+```
+
+正式发布使用工具内置的客户端信任公钥验签。`--verify-key` 仅供隔离测试与明确批准的密钥轮换使用。
+若保持较低的强更线，校验另加 `--allow-min-usable`。`--require-signature` 仍须保留。
+
+- [ ] 生成后自校验通过，发布前严格验签通过（size、sha256 和已批准签发身份）
 - [ ] `minUsable` 抬到 `2.4.5` 的条件已满足：App 线 A-1～A-4 通过
       （见深查报告 §5.3；条件不满足时 minUsable 不抬，仍发 2.4.5 包）
 - [ ] 官网下载包同步换成新版并真点下载验收：
