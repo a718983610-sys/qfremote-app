@@ -172,3 +172,25 @@ test('continuous sequential frames are paced at the configured maximum FPS', asy
     req.emit('close');
     clearInterval(bridge.session.fastAuthorityTimer);
 });
+
+test('a stream with no first frame fails closed at the one-second deadline', async () => {
+    const { bridge, auth } = boot();
+    bridge._requestSharedRefresh = async () => ({ ok: false });
+    const open = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', auth, { channel: 'video' }), open);
+    // A late GET must not restart the clock: the target is one second from
+    // /fast/open, otherwise a failed lane stays open longer than advertised.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const stream = streamRes();
+    const req = mockReq('GET', '/session/sess_ai/fast/stream', auth);
+    await bridge._handle(req, stream);
+    const lateStartedAt = Date.now();
+    while (!stream.ended && Date.now() - lateStartedAt < 1000) await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.ok(Date.now() - lateStartedAt < 800, 'deadline is anchored to /fast/open, not to the later stream GET');
+    assert.equal(stream.ended, true);
+    assert.equal(stream.records.at(-1).code, 'FIRST_FRAME_TIMEOUT');
+    assert.equal(bridge.session.fastStreamEnd, null);
+    assert.equal(bridge.session.fastMetrics.streamEnds.FIRST_FRAME_TIMEOUT, 1);
+    assert.equal(bridge.session.fastLaneResumable, true);
+    clearInterval(bridge.session.fastAuthorityTimer);
+});

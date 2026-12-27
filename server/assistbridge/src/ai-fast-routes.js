@@ -187,7 +187,7 @@ function fastMetricsView(sess) {
     const m = fastMetrics(sess);
     const intervals = m.frameIntervalsMs;
     const ends = { ...m.streamEnds };
-    const unexpectedEnds = (ends.CLIENT_CLOSE || 0) + (ends.WRITE_FAILED || 0) + (ends.BACKPRESSURE_RESET || 0) + (ends.ENTITLEMENT_UNAVAILABLE || 0) + (ends.FAST_LANE_REVOKED || 0);
+    const unexpectedEnds = (ends.CLIENT_CLOSE || 0) + (ends.WRITE_FAILED || 0) + (ends.BACKPRESSURE_RESET || 0) + (ends.ENTITLEMENT_UNAVAILABLE || 0) + (ends.FAST_LANE_REVOKED || 0) + (ends.FIRST_FRAME_TIMEOUT || 0);
     return {
         ok: true,
         gate: { requests: m.gateCount, ms: statOf(m.gateMs), lastMs: m.lastGateMs },
@@ -562,6 +562,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             opened.reason = opened.fast === true ? 'PRO_ACTIVE' : (opened.fallbackReason || 'SNAPSHOT_ONLY');
         }
         sess.fastOpened = true;
+        sess.fastOpenedAtMono = nowMono();
         sess.fastLaneResumable = false;
         const execDoneMono=nowMono();
         m.openCount++;
@@ -610,7 +611,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         if (!canResume) return bridge._json(res,409,{ok:false,code:'FAST_CLOSED',fallback:'snapshot',fast:false});
         const resumed = session.open();
         if (!resumed.ok) return bridge._json(res, 403, { ...resumed, fallback: 'snapshot' });
-        sess.fastOpened = true; sess.fastLaneResumable = false;
+        sess.fastOpened = true; sess.fastOpenedAtMono = nowMono(); sess.fastLaneResumable = false;
         if (!sess.fastAuthorityTimer) {
             sess.fastAuthorityTimer = setInterval(()=>reviewFastAuthority(bridge,sess),250);
             sess.fastAuthorityTimer.unref();
@@ -628,12 +629,13 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         if (m.streamStarts > 1) m.streamResumes++;
         m.streamDeliveredFrames = 0;
         const streamStartedMono = nowMono();
-        let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
+        let ended=false, blocked=false, timer, firstFrameTimer=null, unsubscribe, bpTimer=null;
         let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0,firstFrameAtMono=null,lastDeliveredMono=null;
         let streamDeliveredFrames=0;
+        const firstFrameDeadlineMono=(Number.isFinite(sess.fastOpenedAtMono) ? sess.fastOpenedAtMono : streamStartedMono)+1000;
         const end=(code)=>{
             if (ended) return;
-            ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
+            ended=true; clearInterval(timer); if (firstFrameTimer) {clearTimeout(firstFrameTimer);firstFrameTimer=null;} if (unsubscribe) unsubscribe();
             if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
             m.streamEnds[code] = (m.streamEnds[code] || 0) + 1;
             if (code === 'BACKPRESSURE_RESET') m.backpressureResets++;
@@ -641,7 +643,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             m.lastStreamEndMono = nowMono();
             if (sess.fastStreamEnd===end) sess.fastStreamEnd=null;
             sess.fastStreamBlocked = false;
-            if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED' || code==='BACKPRESSURE_RESET') {
+            if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED' || code==='BACKPRESSURE_RESET' || code==='FIRST_FRAME_TIMEOUT') {
                 sess.fastOpened=false;
                 sess.fastLaneResumable=true;
                 if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
@@ -689,6 +691,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             // in the plane and skip JSON.stringify/base64 work per tile.
             if (blocked || !frame || frame.seq===sentSeq) return;
             if (!valid()) return;
+            if (firstFrameAtMono === null && nowMono() >= firstFrameDeadlineMono) { end('FIRST_FRAME_TIMEOUT'); return; }
             // Explicit pacing: a device that bursts deltas (or a resumed lane
             // replaying a backlog) must not turn into a flood of JSON lines.
             // Skip the intermediate frame instead of queueing it; the newest
@@ -716,6 +719,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 if (firstFrameAtMono === null) {
                     firstFrameAtMono=deliveredAtMono;
                     streamDeliveredFrames=1;
+                    if (firstFrameTimer) {clearTimeout(firstFrameTimer);firstFrameTimer=null;}
                     const firstMs=deliveredAtMono-streamStartedMono;
                     m.lastFirstFrameMs=firstMs;
                     pushMetricSample(m.firstFrameMs, firstMs);
@@ -761,6 +765,10 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         res.on('close',()=>end('CLIENT_CLOSE'));
         req.on('aborted',()=>end('CLIENT_CLOSE'));
         req.on('close',()=>{ if (!req.complete) end('CLIENT_CLOSE'); });
+        if (firstFrameAtMono === null) {
+            firstFrameTimer=setTimeout(()=>end('FIRST_FRAME_TIMEOUT'),Math.max(0,firstFrameDeadlineMono-nowMono()));
+            if (firstFrameTimer.unref) firstFrameTimer.unref();
+        }
         const current=plane.latest();
         if (current.ok) emit(current.frame);
         else if (typeof bridge._requestSharedRefresh==='function') {
