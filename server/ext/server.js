@@ -1202,26 +1202,35 @@ function isAdmin(auth) {
 
 // ---------- 积分数据（data/points.json，原子写） ----------
 let pointsData = { users: {} };
-let pointsStorageAvailable = true;
+let pointsStorageAvailable = false;
+let pointsStore = null;
 try {
-  const v = JSON.parse(fs.readFileSync(POINTS_FILE, 'utf8'));
-  if (!v || typeof v.users !== 'object' || v.users === null || Array.isArray(v.users)) throw new Error('bad-points-ledger');
-  pointsData = v;
+  const { createStrictStateStore } = require('../shared/strict-state.js');
+  const { emptyPointsState, normalizePointsState } = require('./points-state.cjs');
+  // Preserve the old crash-recovery refusal: a leftover fixed temp could hold
+  // an in-flight redemption that never reached points.json.
+  if (!fs.existsSync(POINTS_FILE)) {
+    try { fs.lstatSync(POINTS_FILE + '.tmp'); throw new Error('points-ledger-leftover-temp'); }
+    catch (probe) { if (probe.code !== 'ENOENT') throw probe; }
+  }
+  pointsStore = createStrictStateStore({ file: POINTS_FILE, service: 'points', empty: emptyPointsState, normalize: normalizePointsState });
+  pointsData = pointsStore.load();
+  pointsStorageAvailable = true;
 } catch (e) {
   // An unreadable existing ledger can contain an outstanding redemption.
   // Never replace it with a blank map or accept a new redemption.
-  if (e.code !== 'ENOENT') pointsStorageAvailable = false;
-  else {
-    try {
-      if (fs.lstatSync(POINTS_FILE + '.tmp')) pointsStorageAvailable = false;
-    } catch (probe) { if (probe.code !== 'ENOENT') pointsStorageAvailable = false; }
-  }
+  pointsStorageAvailable = false;
 }
 function savePoints() {
-  if (!pointsStorageAvailable) throw new Error('points-ledger-unavailable');
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(POINTS_FILE + '.tmp', JSON.stringify(pointsData, null, 1), { mode: 0o600 });
-  fs.renameSync(POINTS_FILE + '.tmp', POINTS_FILE);
+  if (!pointsStorageAvailable || !pointsStore) {
+    const error = new Error('points-ledger-unavailable'); error.code = 'POINTS_UNAVAILABLE'; throw error;
+  }
+  try { pointsStore.save(pointsData); }
+  catch (e) {
+    pointsStorageAvailable = false;
+    try { pointsData = pointsStore.restore(); } catch (_) {}
+    throw e;
+  }
 }
 // 仅积分查询、福利页及签到使用。保留原心跳和兑换结算链；不要让
 // ensureEarn 的旧版迁移逻辑把损坏的余额/流水修成看似可信的零值。

@@ -1,0 +1,16 @@
+{
+    "item":  "D02d",
+    "parent":  "D02",
+    "scope":  "server/ext/points.json only",
+    "status":  "implemented; D02 remains open for remaining ext stores",
+    "tests":  {
+                  "fail":  0,
+                  "node":  "v22.14.0",
+                  "tests":  3,
+                  "pass":  3
+              },
+    "gaps":  [
+                 "other main-ext stores remain pending",
+                 "store fixture verified; full ext HTTP server not started"
+             ]
+}
