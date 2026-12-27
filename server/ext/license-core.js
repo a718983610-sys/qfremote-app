@@ -130,7 +130,8 @@ function createLicenseCore(opts) {
     const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
     if (!record(v) || v.version !== 1 || !record(v.accounts) || !record(v.keys)) throw new Error('invalid schema');
     for (const [key, fallback] of Object.entries(defaultState())) {
-      if (key === 'version' || v[key] === undefined) continue;
+      if (key === 'version') continue;
+      if (v[key] === undefined) throw new Error('missing ledger field');
       if (Array.isArray(fallback) ? !Array.isArray(v[key]) : !record(v[key])) throw new Error('invalid field');
     }
     if (Object.values(v.keys).some(k => !record(k))) throw new Error('invalid key record');

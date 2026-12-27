@@ -32,10 +32,25 @@ test('D01 initializes once, preserves accounts and refuses missing ledger on sav
 });
 test('D01 accepts legacy slot values without dropping records', t => {
   const opts=fixture(t), file=path.join(opts.dir,'state.json');
-  fs.writeFileSync(file,JSON.stringify({version:1,accounts:{old:{username:'old'}},keys:{k:{slots:{pc:'pc1',mobile:null}}}}));
+  createLicenseCore(opts).setContact('old','old@example.invalid',Date.now());
+  const legacy=JSON.parse(fs.readFileSync(file));
+  legacy.keys={k:{slots:{pc:'pc1',mobile:null}}};
+  fs.writeFileSync(file,JSON.stringify(legacy));
   const core=createLicenseCore(opts);
   core.setContact('new','new@example.invalid',Date.now());
   const state=JSON.parse(fs.readFileSync(file));
   assert.equal(state.accounts.old.username,'old');
   assert.deepEqual(state.keys.k.slots.pc,['pc1']);
+});
+
+test('D01 missing entitlement tables are not silently reconstructed', t => {
+  const opts=fixture(t), file=path.join(opts.dir,'state.json');
+  createLicenseCore(opts).setContact('old','old@example.invalid',Date.now());
+  const valid=JSON.parse(fs.readFileSync(file));
+  for (const field of ['keys','accounts','grantsByOrder','bans','regLedger']) {
+    const incomplete={...valid}; delete incomplete[field];
+    const original=JSON.stringify(incomplete); fs.writeFileSync(file,original);
+    assert.throws(()=>createLicenseCore(opts),{code:'LICENSE_STATE_UNAVAILABLE'});
+    assert.equal(fs.readFileSync(file,'utf8'),original);
+  }
 });
