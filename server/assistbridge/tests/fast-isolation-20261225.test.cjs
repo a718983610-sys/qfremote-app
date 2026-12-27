@@ -267,6 +267,7 @@ test('cross-account/device tickets are refused without kicking an active Pro lan
 test('local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-fast-metrics-'));
     const bridge = makeBridge(dir);
+    bridge.cfg.fastStreamMaxFps = 60;
     const a = addProIdentity(bridge);
     const id = a.sess.id;
     try {
@@ -276,7 +277,7 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         const first = mockStream();
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/stream', a.auth), first);
         assert.equal(first.status, 200);
-        feed(a.kvm); await sleep(6); feed(a.kvm); await sleep(6);
+        feed(a.kvm); await sleep(20); feed(a.kvm); await sleep(20);
         // Make one input cause an observable frame echo before its receipt returns.
         bridge.hostReceiptFor = (op) => { feed(a.kvm); return { status: 'executed', host: true, accepted: true, opId: op.opId }; };
         const input = mockRes();
@@ -325,6 +326,7 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/metrics', a.auth), afterResume);
         assert.ok(afterResume.body.stream.resumes >= 1);
         assert.ok(afterResume.body.stream.starts >= 2);
+        assert.equal(afterResume.body.stream.deliveredFps, null, 'one frame after resume must not be multiplied by prior-stream frameCount');
         assert.ok(afterResume.body.stream.ends.CLIENT_CLOSE >= 1);
         assert.ok(afterResume.body.recovery.count >= 1);
         assert.ok(afterResume.body.recovery.lastMs >= 0);
@@ -354,6 +356,7 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         console.log('FAST_BATCH_METRICS ' + JSON.stringify(batchMetrics.body.batch));
 
         second.dropWrites = true;
+        await sleep(20);
         feed(a.kvm);
         feed(a.kvm);
         const backpressureMetrics = mockRes();

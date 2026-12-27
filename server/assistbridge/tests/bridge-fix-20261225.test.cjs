@@ -458,6 +458,7 @@ test('2026-12-25 default-open authority is advisory for stale/unreadable/reissue
 test('missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever', async () => {
     const dir = tmpDir();
     const bridge = makeBridge(dir, { fastAuthorityGraceMs: 300 });
+    bridge.cfg.fastStreamMaxFps = 60;
     const a = issue(bridge);
     const kvm = new KvmSession({ nodeid: NODE });
     kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
@@ -491,10 +492,20 @@ test('missing authority keeps a recently verified Pro lane through bounded grace
     stream.destroy = () => { stream.destroyed = true; };
     await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), stream);
     assert.equal(stream.status, 200, 'a freshly verified Pro lane is not blocked by sidecar loss');
-    for (let i = 0; i < 174; i++) kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    for (let i = 0; i < 174; i++) {
+        // The real publisher refreshes the signed sidecar while the lane is
+        // healthy. A paced lane takes longer than its 1 s freshness window;
+        // refresh the fixture rather than elapsing the outage grace.
+        if (i % 17 === 0) fs.writeFileSync(authorityFile, encodeFastAuthority([binding], SECRET, Date.now()));
+        kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+        await sleep(17);
+    }
     assert.equal(stream.records.filter((x) => x.type === 'frame').length, 174, '174-frame good lane is preserved');
     fs.unlinkSync(authorityFile);
-    for (let i = 0; i < 4; i++) kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    for (let i = 0; i < 4; i++) {
+        kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+        await sleep(17);
+    }
     assert.ok(stream.records.filter((x) => x.type === 'frame').length > 174, 'short publisher outage stays within bounded grace');
     await sleep(900);
     assert.equal(stream.ended, true, 'after grace an unverified source fails closed and ends the stream');
@@ -511,6 +522,7 @@ test('missing authority keeps a recently verified Pro lane through bounded grace
 test('backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe', async () => {
     const dir = tmpDir();
     const bridge = makeBridge(dir, { fastBackpressureResetMs: 60 });
+    bridge.cfg.fastStreamMaxFps = 60;
     const a = issue(bridge);
     const kvm = new KvmSession({ nodeid: NODE });
     kvm.screenW = 100; kvm.screenH = 100; kvm.setSessionGeneration(1);
@@ -547,6 +559,7 @@ test('backpressure drops old frames, resets a stalled stream and a returning/new
     assert.equal(first.records.filter((x) => x.type === 'frame').length, 1);
 
     first.dropWrites = true;
+    await sleep(20);
     kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0)); // write returns false → backpressured
     assert.equal(bridge.session.fastStreamBlocked, true);
     kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0)); // skipped while blocked; plane keeps latest only

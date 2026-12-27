@@ -222,8 +222,8 @@ function fastMetricsView(sess) {
             bytes: m.streamBytes,
             // Frames actually delivered per second across the live stream span.
             deliveredFps: (Number.isFinite(m.streamFirstMono) && Number.isFinite(m.streamLastMono) &&
-                m.streamLastMono > m.streamFirstMono && m.frameCount > 0)
-                ? Math.round((m.frameCount - 1) / ((m.streamLastMono - m.streamFirstMono) / 1000) * 100) / 100 : null,
+                m.streamLastMono > m.streamFirstMono && Number.isInteger(m.streamDeliveredFrames) && m.streamDeliveredFrames > 1)
+                ? Math.round((m.streamDeliveredFrames - 1) / ((m.streamLastMono - m.streamFirstMono) / 1000) * 100) / 100 : null,
             avgFrameBytes: statOf(m.frameBytes).meanMs,
             p95FrameBytes: statOf(m.frameBytes).p95Ms,
             maxFrameBytes: statOf(m.frameBytes).maxMs,
@@ -626,9 +626,11 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const m = fastMetrics(sess);
         m.streamStarts++;
         if (m.streamStarts > 1) m.streamResumes++;
+        m.streamDeliveredFrames = 0;
         const streamStartedMono = nowMono();
         let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
         let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0,firstFrameAtMono=null,lastDeliveredMono=null;
+        let streamDeliveredFrames=0;
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
@@ -694,7 +696,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             const maxFps = Number.isFinite(bridge.cfg.fastStreamMaxFps) && bridge.cfg.fastStreamMaxFps >= 1
                 ? Math.min(60, bridge.cfg.fastStreamMaxFps) : 20;
             const sinceLast = lastDeliveredMono === null ? Infinity : nowMono() - lastDeliveredMono;
-            if (sinceLast < (1000 / maxFps) - 0.5 && frame.seq !== sentSeq + 1) {
+            if (sinceLast < (1000 / maxFps) - 0.5) {
                 m.pacedSkips++;
                 return;
             }
@@ -713,6 +715,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 const deliveredAtMono=nowMono();
                 if (firstFrameAtMono === null) {
                     firstFrameAtMono=deliveredAtMono;
+                    streamDeliveredFrames=1;
                     const firstMs=deliveredAtMono-streamStartedMono;
                     m.lastFirstFrameMs=firstMs;
                     pushMetricSample(m.firstFrameMs, firstMs);
@@ -721,7 +724,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                         m.lastRecoveryMs=recoveryMs;
                         pushMetricSample(m.recoveryMs, recoveryMs);
                     }
-                }
+                } else streamDeliveredFrames++;
                 if (lastDeliveredMono !== null) pushMetricSample(m.frameIntervalsMs, deliveredAtMono-lastDeliveredMono);
                 lastDeliveredMono=deliveredAtMono;
                 if(Number.isFinite(frame._ingressMono)) pushMetricSample(m.deliveryFromIngestMs,deliveredAtMono-frame._ingressMono);
@@ -729,6 +732,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 m.lastFrameSeq=frame.seq;
                 m.streamFirstMono=firstFrameAtMono;
                 m.streamLastMono=deliveredAtMono;
+                m.streamDeliveredFrames=streamDeliveredFrames;
                 // A live viewer receiving complete frames IS activity. Without
                 // this, a session watched without touching the mouse was
                 // reaped by idle-timeout at 120 s and the stream ended — the

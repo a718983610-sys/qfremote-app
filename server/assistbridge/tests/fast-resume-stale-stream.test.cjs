@@ -142,3 +142,33 @@ test('a replaced stream cannot resurrect an ended one (no duplicate frames, no s
     assert.equal(a.records.filter((r) => r.type === 'frame').length, aCount, 'old stream must not receive more frames');
     bReq.emit('close');
 });
+
+test('continuous sequential frames are paced at the configured maximum FPS', async () => {
+    const { bridge, kvm, auth } = boot();
+    bridge.cfg.fastStreamMaxFps = 20;
+    const open = mockRes();
+    await bridge._handle(mockReq('POST', '/session/sess_ai/fast/open', auth, { channel: 'video' }), open);
+    const stream = streamRes();
+    const req = mockReq('GET', '/session/sess_ai/fast/stream', auth);
+    await bridge._handle(req, stream);
+    kvm._feedBinary(cmd3(jpeg(1920, 1088), 0, 0));
+    assert.equal(stream.records.filter((r) => r.type === 'frame').length, 1);
+    const skipsBefore = bridge.session.fastMetrics.pacedSkips;
+    // Deliberately burst consecutive seqs in one tick. Every one is a valid
+    // newer complete keyframe; the old seq === sentSeq + 1 exemption let all
+    // of these bypass fastStreamMaxFps (measured over 6000 fps).
+    for (let i = 0; i < 199; i++) kvm._feedBinary(cmd3(jpeg(1920, 1088), 0, 0));
+    const frames = stream.records.filter((r) => r.type === 'frame');
+    assert.equal(frames.length, 1, 'burst frames inside one pacing window must be skipped, never queued');
+    assert.equal(bridge.session.fastMetrics.pacedSkips - skipsBefore, 199);
+    await new Promise((resolve) => setTimeout(resolve, 65));
+    kvm._feedBinary(cmd3(jpeg(1920, 1088), 0, 0));
+    assert.equal(stream.records.filter((r) => r.type === 'frame').length, 2, 'the newest frame is delivered after the pacing window');
+    const metrics = mockRes();
+    await bridge._handle(mockReq('GET', '/session/sess_ai/fast/metrics', auth), metrics);
+    assert.equal(metrics.status, 200);
+    const fps = JSON.parse(metrics.raw).stream.deliveredFps;
+    assert.ok(fps > 0 && fps <= 20, 'reported FPS is actually bounded by the configured pace: ' + fps);
+    req.emit('close');
+    clearInterval(bridge.session.fastAuthorityTimer);
+});
