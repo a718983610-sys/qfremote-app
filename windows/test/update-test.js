@@ -104,6 +104,14 @@ const server = http.createServer((req, res) => {
       pass: landed && landedSha === payloadSha && b.size === payload.length && progresses.length > 1
     };
 
+    const concurrent = await Promise.all([
+      updater.downloadUpdate(a.manifest, destDir, () => {}),
+      updater.downloadUpdate(a.manifest, destDir, () => {})
+    ]);
+    const paths = [b.file, ...concurrent.map(item => item.file)];
+    const allValid = (await Promise.all(paths.map(file => updater.sha256File(file)))).every(hash => hash === payloadSha);
+    result.cases.B2_concurrent = { pass: new Set(paths).size === 3 && allValid };
+
     // C
     manifest = Object.assign({}, manifest, { sha256: '0'.repeat(64) });
     let cErr = null;
