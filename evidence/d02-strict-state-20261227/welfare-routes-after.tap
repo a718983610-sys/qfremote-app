@@ -1,0 +1,55 @@
+TAP version 13
+# Subtest: corrupt JSON and incomplete replacement do not become zero, empty history or +1 on either boot
+ok 1 - corrupt JSON and incomplete replacement do not become zero, empty history or +1 on either boot
+  ---
+  duration_ms: 25.1335
+  ...
+# Subtest: failed first save is not cached as a valid account; retry after repair shows real zero
+ok 2 - failed first save is not cached as a valid account; retry after repair shows real zero
+  ---
+  duration_ms: 38.988
+  ...
+# Subtest: check-in disk fault rolls back the account, ledger and shared device cap; exactly one subsequent grant survives restart
+ok 3 - check-in disk fault rolls back the account, ledger and shared device cap; exactly one subsequent grant survives restart
+  ---
+  duration_ms: 15.8935
+  ...
+# Subtest: legacy usage migrates, shared-device cap is still binding and unrelated buckets are retained
+ok 4 - legacy usage migrates, shared-device cap is still binding and unrelated buckets are retained
+  ---
+  duration_ms: 9.2823
+  ...
+# Subtest: malformed existing balances and histories are not repaired into authoritative empty snapshots
+ok 5 - malformed existing balances and histories are not repaired into authoritative empty snapshots
+  ---
+  duration_ms: 26.2169
+  ...
+# Subtest: read-only spend facts require matching pending or later equal return; old or ambiguous entries never imply fulfillment
+ok 6 - read-only spend facts require matching pending or later equal return; old or ambiguous entries never imply fulfillment
+  ---
+  duration_ms: 61.6326
+  ...
+# Subtest: welfare history remains newest 20 spends; no inference from clipped history
+ok 7 - welfare history remains newest 20 spends; no inference from clipped history
+  ---
+  duration_ms: 4.8877
+  ...
+# Subtest: default empty check-in day, fractional usage and old day buckets without a high-water key remain readable
+ok 8 - default empty check-in day, fractional usage and old day buckets without a high-water key remain readable
+  ---
+  duration_ms: 5.3513
+  ...
+# Subtest: PT-D1: a successful read advances the in-memory high water even if the clock subsequently rolls back
+ok 9 - PT-D1: a successful read advances the in-memory high water even if the clock subsequently rolls back
+  ---
+  duration_ms: 13.3604
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 212.8681

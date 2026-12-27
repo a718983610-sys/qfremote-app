@@ -1227,7 +1227,6 @@ function savePoints() {
   }
   try { pointsStore.save(pointsData); }
   catch (e) {
-    pointsStorageAvailable = false;
     try { pointsData = pointsStore.restore(); } catch (_) {}
     throw e;
   }

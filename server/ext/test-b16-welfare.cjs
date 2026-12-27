@@ -21,15 +21,22 @@ function fixture(t, initial) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'qf-b16-points-')), file = path.join(dir,'points.json');
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   if (initial !== undefined) fs.writeFileSync(file, typeof initial === 'string' ? initial : JSON.stringify(initial));
-  let clock = now;
+  let clock = now, failWrites = false;
+  // D02d: production now uses the shared strict store with a PID/random temp
+  // name, so a fixed points.json.tmp directory no longer injects a disk fault.
+  // Refuse writes on the actual fs object (also seen by the required shared
+  // store) and restore the original method afterwards.
+  const originalWrite = fs.writeFileSync;
+  t.after(()=>{ fs.writeFileSync = originalWrite; });
   return {file, setNow(ms){clock=ms;}, boot(){
     const ctx = {
       pointsCore, fs, DATA_DIR:dir, POINTS_FILE:file, structuredClone, Date:class extends Date {static now(){return clock;}},
+      require:(id)=>require(id.startsWith('.') ? path.resolve(__dirname,id) : id),
       resolveAuth:async req => req.signedOut ? null : {user}, denyIfBanned:()=>false, log(){},
       sendJson:(_,status,json)=>structuredClone({status,json})
     };
     return vm.runInNewContext(storage+'\n(async (p, signedOut=false) => {const req={method:p.endsWith("/checkin")?"POST":"GET",signedOut},res={};\n'+routes+'\n})',ctx);
-  }};
+  }, setFailWrites(v){failWrites=v; fs.writeFileSync = v ? function(){ throw Object.assign(new Error('fixture write refused'), { code: 'EIO' }); } : originalWrite;}};
 }
 function sample() {
   const rec = pointsCore.newRecord(now);
@@ -62,10 +69,10 @@ test('corrupt JSON and incomplete replacement do not become zero, empty history 
 });
 test('failed first save is not cached as a valid account; retry after repair shows real zero',async t=>{
   const f=fixture(t), run=f.boot();
-  fs.mkdirSync(f.file+'.tmp');
+  f.setFailWrites(true);
   for(const p of [me,welfare,checkin]) unavailable(await run(p));
   assert.equal(fs.existsSync(f.file),false);
-  fs.rmdirSync(f.file+'.tmp');
+  f.setFailWrites(false);
   const first=await run(me);
   assert.equal(first.json.daysUsed,1);
   assert.equal(first.json.earn.balance,0);
@@ -79,7 +86,7 @@ test('failed first save is not cached as a valid account; retry after repair sho
 test('check-in disk fault rolls back the account, ledger and shared device cap; exactly one subsequent grant survives restart',async t=>{
   const f=fixture(t,sample()), run=f.boot();
   const original=fs.readFileSync(f.file);
-  fs.mkdirSync(f.file+'.tmp');
+  f.setFailWrites(true);
   unavailable(await run(checkin));
   assert.deepEqual(fs.readFileSync(f.file),original);
   const view=(await run(me)).json.earn;
@@ -87,7 +94,7 @@ test('check-in disk fault rolls back the account, ledger and shared device cap; 
   assert.equal(view.checkinDone,false);
   assert.equal(view.balance,600);
   assert.deepEqual(view.ledger,[]);
-  fs.rmdirSync(f.file+'.tmp');
+  f.setFailWrites(false);
   const result=(await run(checkin)).json;
   assert.equal(result.ok,true);
   assert.equal(result.balance,601);
