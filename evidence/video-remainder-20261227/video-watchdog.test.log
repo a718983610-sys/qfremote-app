@@ -1,0 +1,105 @@
+TAP version 13
+# Subtest: watchdog invalidates a formerly complete image after stalled source and refuses deltas until recovery
+ok 1 - watchdog invalidates a formerly complete image after stalled source and refuses deltas until recovery
+  ---
+  duration_ms: 2.872
+  ...
+# Subtest: duplicate and missing tile sequence cannot promote an old composite
+ok 2 - duplicate and missing tile sequence cannot promote an old composite
+  ---
+  duration_ms: 0.4802
+  ...
+# Subtest: undersized and out-of-bounds tiles cannot be full frames
+ok 3 - undersized and out-of-bounds tiles cannot be full frames
+  ---
+  duration_ms: 0.7551
+  ...
+# Subtest: resolution change invalidates old sequence history
+ok 4 - resolution change invalidates old sequence history
+  ---
+  duration_ms: 0.3779
+  ...
+# Subtest: keyframe request does not let a delta refresh an old base
+ok 5 - keyframe request does not let a delta refresh an old base
+  ---
+  duration_ms: 0.3773
+  ...
+# Subtest: expiring entitlement releases held input on next frame without another client request
+ok 6 - expiring entitlement releases held input on next frame without another client request
+  ---
+  duration_ms: 1.739
+  ...
+# Subtest: user takeover blocks all remote input and releases held keys
+ok 7 - user takeover blocks all remote input and releases held keys
+  ---
+  duration_ms: 0.4315
+  ...
+# Subtest: operation ID cannot execute twice
+ok 8 - operation ID cannot execute twice
+  ---
+  duration_ms: 0.9841
+  ...
+# Subtest: host operation is sent on exactly one transport
+ok 9 - host operation is sent on exactly one transport
+  ---
+  duration_ms: 0.9019
+  ...
+# Subtest: bridge rejects fast input when numbered host transport is unavailable, without legacy injection
+ok 10 - bridge rejects fast input when numbered host transport is unavailable, without legacy injection
+  ---
+  duration_ms: 15.3143
+  ...
+# Subtest: bridge sends only the numbered host operation, not a second legacy click
+ok 11 - bridge sends only the numbered host operation, not a second legacy click
+  ---
+  duration_ms: 0.302
+  ...
+# Subtest: ordinary snapshot never labels a cached full JPEG current after a changed delta
+ok 12 - ordinary snapshot never labels a cached full JPEG current after a changed delta
+  ---
+  duration_ms: 1.1228
+  ...
+# Subtest: a batch must not interleave with another request while waiting for host receipt
+ok 13 - a batch must not interleave with another request while waiting for host receipt
+  ---
+  duration_ms: 7.0141
+  ...
+# Subtest: a numbered host receipt must explicitly identify the host
+ok 14 - a numbered host receipt must explicitly identify the host
+  ---
+  duration_ms: 0.2422
+  ...
+# Subtest: watchdog detects missing initial frame and requests keyframe recovery
+ok 15 - watchdog detects missing initial frame and requests keyframe recovery
+  ---
+  duration_ms: 0.2307
+  ...
+# Subtest: signed current authority snapshot rejects wrong tuple, stale data and tampered content
+ok 16 - signed current authority snapshot rejects wrong tuple, stale data and tampered content
+  ---
+  duration_ms: 1.6987
+  ...
+# Subtest: batch timeout after first receipt does not report success or execute second action
+ok 17 - batch timeout after first receipt does not report success or execute second action
+  ---
+  duration_ms: 34.805
+  ...
+# Subtest: disconnect releases a held pointer button as well as keys
+ok 18 - disconnect releases a held pointer button as well as keys
+  ---
+  duration_ms: 0.5974
+  ...
+# Subtest: client supplied display cannot expand trusted screen bounds
+ok 19 - client supplied display cannot expand trusted screen bounds
+  ---
+  duration_ms: 0.4099
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 77.9711

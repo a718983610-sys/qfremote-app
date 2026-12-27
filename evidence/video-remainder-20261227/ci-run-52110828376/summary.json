@@ -1,0 +1,44 @@
+{
+    "schema":  "qfremote.video-remainder.ci.v1",
+    "runId":  52110828376,
+    "url":  "https://github.com/a718983610-sys/qfremote-app/actions/runs/52110828376",
+    "headSha":  "49c8bbaee1ae063115c831105403eaabea238b72",
+    "event":  "workflow_dispatch",
+    "status":  "completed",
+    "conclusion":  "success",
+    "startedAt":  "2026-12-27T12:47:58Z",
+    "completedAt":  "2026-12-27T12:58:19Z",
+    "artifact":  {
+                     "id":  17976909061,
+                     "name":  "qfr30-node-tests-49c8bbaee1ae063115c831105403eaabea238b72",
+                     "downloadedBytes":  13661
+                 },
+    "nodeTests":  {
+                      "tests":  240,
+                      "pass":  240,
+                      "fail":  0,
+                      "skipped":  0
+                  },
+    "fieldFixes":  {
+                       "tests":  16,
+                       "pass":  16,
+                       "fail":  0
+                   },
+    "soak":  {
+                 "fixture":  true,
+                 "actualHost":  false,
+                 "nativeVideo":  false,
+                 "continuousMs":  600000.8737809999,
+                 "frames":  4304,
+                 "deliveredFps":  7.17,
+                 "unexpectedEnds":  0,
+                 "authorityDrops":  0,
+                 "pacedSkips":  0,
+                 "avgFrameBytes":  400435,
+                 "intervalMeanMs":  139.371,
+                 "intervalP95Ms":  140.757,
+                 "intervalMaxMs":  149.108,
+                 "jitterMs":  1.863
+             },
+    "note":  "CI proves local Node24 loopback logic only; no Tokyo/device/hard acceptance claim"
+}

@@ -1,0 +1,44 @@
+[
+    {
+        "test":  "server\\assistbridge\\tests\\fast-resume-stale-stream.test.cjs",
+        "tests":  4,
+        "pass":  4,
+        "fail":  0,
+        "node":  "v22.14.0"
+    },
+    {
+        "test":  "server\\assistbridge\\tests\\frame-plane.test.cjs",
+        "tests":  16,
+        "pass":  16,
+        "fail":  0,
+        "node":  "v22.14.0"
+    },
+    {
+        "test":  "server\\assistbridge\\tests\\bridge-fix-20261225.test.cjs",
+        "tests":  10,
+        "pass":  10,
+        "fail":  0,
+        "node":  "v22.14.0"
+    },
+    {
+        "test":  "server\\assistbridge\\tests\\fast-isolation-20261225.test.cjs",
+        "tests":  6,
+        "pass":  6,
+        "fail":  0,
+        "node":  "v22.14.0"
+    },
+    {
+        "test":  "server\\assistbridge\\tests\\video-field-fixes-20261226.test.cjs",
+        "tests":  12,
+        "pass":  12,
+        "fail":  0,
+        "node":  "v22.14.0"
+    },
+    {
+        "test":  "server\\assistbridge\\tests\\video-watchdog.test.cjs",
+        "tests":  19,
+        "pass":  19,
+        "fail":  0,
+        "node":  "v22.14.0"
+    }
+]

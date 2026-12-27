@@ -1,0 +1,30 @@
+TAP version 13
+# Subtest: a stream re-subscribed after the old one ended still delivers a fresh complete frame
+ok 1 - a stream re-subscribed after the old one ended still delivers a fresh complete frame
+  ---
+  duration_ms: 19.941
+  ...
+# Subtest: a replaced stream cannot resurrect an ended one (no duplicate frames, no stale end)
+ok 2 - a replaced stream cannot resurrect an ended one (no duplicate frames, no stale end)
+  ---
+  duration_ms: 6.2683
+  ...
+# Subtest: continuous sequential frames are paced at the configured maximum FPS
+ok 3 - continuous sequential frames are paced at the configured maximum FPS
+  ---
+  duration_ms: 91.1159
+  ...
+# Subtest: a stream with no first frame fails closed at the one-second deadline
+ok 4 - a stream with no first frame fails closed at the one-second deadline
+  ---
+  duration_ms: 1023.9231
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1147.2209

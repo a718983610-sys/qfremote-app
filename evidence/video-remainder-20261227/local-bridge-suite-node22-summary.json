@@ -1,0 +1,210 @@
+[
+    {
+        "name":  "batch-runtime.test.cjs",
+        "exit":  0,
+        "tests":  "12",
+        "pass":  "12",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "bridge-deepcheck.test.cjs",
+        "exit":  0,
+        "tests":  "10",
+        "pass":  "10",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "bridge-deploy-set.test.cjs",
+        "exit":  0,
+        "tests":  "1",
+        "pass":  "1",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "bridge-fix-20261225.test.cjs",
+        "exit":  0,
+        "tests":  "10",
+        "pass":  "10",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "device-fast-negative.test.cjs",
+        "exit":  0,
+        "tests":  "3",
+        "pass":  "3",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "fast-isolation-20261225.test.cjs",
+        "exit":  0,
+        "tests":  "6",
+        "pass":  "6",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "fast-resume-stale-stream.test.cjs",
+        "exit":  0,
+        "tests":  "4",
+        "pass":  "4",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "frame-parameters.test.cjs",
+        "exit":  0,
+        "tests":  "5",
+        "pass":  "5",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "frame-plane.test.cjs",
+        "exit":  0,
+        "tests":  "16",
+        "pass":  "16",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "frame-stream.test.cjs",
+        "exit":  1,
+        "tests":  "9",
+        "pass":  "4",
+        "fail":  "0",
+        "firstError":  "error: \u0027Promise resolution is still pending but the event loop has already resolved\u0027"
+    },
+    {
+        "name":  "frame-watchdog.test.cjs",
+        "exit":  0,
+        "tests":  "4",
+        "pass":  "4",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "host-receipt.test.cjs",
+        "exit":  0,
+        "tests":  "12",
+        "pass":  "12",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "host-receipt-install.test.cjs",
+        "exit":  1,
+        "tests":  "4",
+        "pass":  "3",
+        "fail":  "1",
+        "firstError":  "error: |-"
+    },
+    {
+        "name":  "host-receipt-send.test.cjs",
+        "exit":  0,
+        "tests":  "2",
+        "pass":  "2",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "speed-lane.test.cjs",
+        "exit":  0,
+        "tests":  "3",
+        "pass":  "3",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "token-migrate-three.test.cjs",
+        "exit":  1,
+        "tests":  "16",
+        "pass":  "14",
+        "fail":  "2",
+        "firstError":  "error: |-"
+    },
+    {
+        "name":  "video-compositor.test.cjs",
+        "exit":  0,
+        "tests":  "10",
+        "pass":  "10",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-encoder-exit.test.cjs",
+        "exit":  0,
+        "tests":  "6",
+        "pass":  "6",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-experience.test.cjs",
+        "exit":  0,
+        "tests":  "10",
+        "pass":  "10",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-field-fixes-20261226.test.cjs",
+        "exit":  0,
+        "tests":  "12",
+        "pass":  "12",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-http.test.cjs",
+        "exit":  0,
+        "tests":  "1",
+        "pass":  "1",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-loopback.test.cjs",
+        "exit":  0,
+        "tests":  "1",
+        "pass":  "1",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-negative.test.cjs",
+        "exit":  1,
+        "tests":  "8",
+        "pass":  "3",
+        "fail":  "0",
+        "firstError":  "error: \u0027Promise resolution is still pending but the event loop has already resolved\u0027"
+    },
+    {
+        "name":  "video-service.test.cjs",
+        "exit":  1,
+        "tests":  "11",
+        "pass":  "4",
+        "fail":  "0",
+        "firstError":  "error: \u0027Promise resolution is still pending but the event loop has already resolved\u0027"
+    },
+    {
+        "name":  "video-tile-validate.test.cjs",
+        "exit":  0,
+        "tests":  "4",
+        "pass":  "4",
+        "fail":  "0",
+        "firstError":  ""
+    },
+    {
+        "name":  "video-watchdog.test.cjs",
+        "exit":  0,
+        "tests":  "19",
+        "pass":  "19",
+        "fail":  "0",
+        "firstError":  ""
+    }
+]

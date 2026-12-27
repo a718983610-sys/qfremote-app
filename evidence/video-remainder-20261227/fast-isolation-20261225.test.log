@@ -1,0 +1,43 @@
+TAP version 13
+# Subtest: ordinary members keep snapshot and basic input; local flags, headers or body claims never open fast
+ok 1 - ordinary members keep snapshot and basic input; local flags, headers or body claims never open fast
+  ---
+  duration_ms: 18.4626
+  ...
+# Subtest: authority matrix: token/device/account mismatch, revocation, bad signature and expiry refuse; bounded source outage only
+ok 2 - authority matrix: token/device/account mismatch, revocation, bad signature and expiry refuse; bounded source outage only
+  ---
+  duration_ms: 11.308
+  ...
+# Subtest: cross-account/device tickets are refused without kicking an active Pro lane; expiry of its own ticket stops and releases keys
+ok 3 - cross-account/device tickets are refused without kicking an active Pro lane; expiry of its own ticket stops and releases keys
+  ---
+  duration_ms: 12.5673
+  ...
+FAST_ISOLATION_METRICS {"beforeAppSwitch":{"ok":true,"gate":{"requests":4,"ms":{"samples":4,"meanMs":0.079,"p95Ms":0.115,"maxMs":0.119,"lastMs":0.05},"lastMs":0.050300002098083496},"open":{"count":1,"lastMs":0.422,"failures":0,"phasesMs":{"body":{"samples":1,"meanMs":0.282,"p95Ms":0.282,"maxMs":0.282,"lastMs":0.282},"exec":{"samples":1,"meanMs":0.049,"p95Ms":0.049,"maxMs":0.049,"lastMs":0.049},"total":{"samples":1,"meanMs":0.422,"p95Ms":0.422,"maxMs":0.422,"lastMs":0.422}},"lastPhases":{"gateMs":0.091,"bodyMs":0.282,"execMs":0.049,"totalMs":0.422}},"stream":{"starts":1,"resumes":0,"active":true,"firstFrameMs":{"samples":1,"meanMs":0.882,"p95Ms":0.882,"maxMs":0.882,"lastMs":0.8823999986052513},"frameCount":3,"encodeMs":{"samples":3,"meanMs":0.012,"p95Ms":0.015,"maxMs":0.015,"lastMs":0.012},"serverDeliveryMs":{"samples":3,"meanMs":0.087,"p95Ms":0.112,"maxMs":0.116,"lastMs":0.069},"intervalMs":{"samples":2,"meanMs":28.524,"p50Ms":28.524,"p95Ms":31.301,"p99Ms":31.547,"maxMs":31.609,"jitterMs":6.17},"droppedOldFrames":0,"backpressureResets":0,"pacedSkips":0,"viewerTouches":1,"bytes":1281,"deliveredFps":35.06,"avgFrameBytes":427,"p95FrameBytes":427,"maxFrameBytes":427,"ends":{},"unexpectedEnds":0,"lastEndCode":null},"recovery":{"count":0,"lastMs":null,"meanMs":null,"maxMs":null},"input":{"ops":1,"ok":1,"frameChanged":1,"receiptMs":{"samples":1,"meanMs":0.384,"p95Ms":0.384,"maxMs":0.384},"sendMs":{"samples":1,"meanMs":0.012,"p95Ms":0.012,"maxMs":0.012,"lastMs":0.012},"hostReceiptWaitMs":{"samples":1,"meanMs":0.28,"p95Ms":0.28,"maxMs":0.28,"lastMs":0.28},"totalMs":{"samples":1,"meanMs":0.785,"p95Ms":0.785,"maxMs":0.785,"lastMs":0.785},"lastPhases":{"gateMs":0.119,"bodyMs":0.27,"runMs":0.384,"sendMs":0.012,"hostReceiptWaitMs":0.28,"totalMs":0.785}},"batch":{"count":0,"ok":0,"actions":0,"lastCode":null,"totalMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"runMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"lastPhases":null},"text":null,"authority":{"drops":0,"lastDrop":null}},"afterAppSwitchResume":{"ok":true,"gate":{"requests":6,"ms":{"samples":6,"meanMs":0.073,"p95Ms":0.112,"maxMs":0.119,"lastMs":0.051},"lastMs":0.05090000480413437},"open":{"count":1,"lastMs":0.422,"failures":0,"phasesMs":{"body":{"samples":1,"meanMs":0.282,"p95Ms":0.282,"maxMs":0.282,"lastMs":0.282},"exec":{"samples":1,"meanMs":0.049,"p95Ms":0.049,"maxMs":0.049,"lastMs":0.049},"total":{"samples":1,"meanMs":0.422,"p95Ms":0.422,"maxMs":0.422,"lastMs":0.422}},"lastPhases":{"gateMs":0.091,"bodyMs":0.282,"execMs":0.049,"totalMs":0.422}},"stream":{"starts":2,"resumes":1,"active":true,"firstFrameMs":{"samples":2,"meanMs":0.583,"p95Ms":0.852,"maxMs":0.882,"lastMs":0.2842999994754791},"frameCount":4,"encodeMs":{"samples":4,"meanMs":0.012,"p95Ms":0.015,"maxMs":0.015,"lastMs":0.009},"serverDeliveryMs":{"samples":4,"meanMs":0.081,"p95Ms":0.11,"maxMs":0.116,"lastMs":0.064},"intervalMs":{"samples":2,"meanMs":28.524,"p50Ms":28.524,"p95Ms":31.301,"p99Ms":31.547,"maxMs":31.609,"jitterMs":6.17},"droppedOldFrames":0,"backpressureResets":0,"pacedSkips":0,"viewerTouches":1,"bytes":1708,"deliveredFps":null,"avgFrameBytes":427,"p95FrameBytes":427,"maxFrameBytes":427,"ends":{"CLIENT_CLOSE":1},"unexpectedEnds":1,"lastEndCode":"CLIENT_CLOSE"},"recovery":{"count":1,"lastMs":0.5425000041723251,"meanMs":0.543,"maxMs":0.543},"input":{"ops":1,"ok":1,"frameChanged":1,"receiptMs":{"samples":1,"meanMs":0.384,"p95Ms":0.384,"maxMs":0.384},"sendMs":{"samples":1,"meanMs":0.012,"p95Ms":0.012,"maxMs":0.012,"lastMs":0.012},"hostReceiptWaitMs":{"samples":1,"meanMs":0.28,"p95Ms":0.28,"maxMs":0.28,"lastMs":0.28},"totalMs":{"samples":1,"meanMs":0.785,"p95Ms":0.785,"maxMs":0.785,"lastMs":0.785},"lastPhases":{"gateMs":0.119,"bodyMs":0.27,"runMs":0.384,"sendMs":0.012,"hostReceiptWaitMs":0.28,"totalMs":0.785}},"batch":{"count":0,"ok":0,"actions":0,"lastCode":null,"totalMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"runMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"lastPhases":null},"text":null,"authority":{"drops":0,"lastDrop":null}}}
+FAST_BATCH_METRICS {"count":1,"ok":1,"actions":2,"lastCode":"ok","totalMs":{"samples":1,"meanMs":1.336,"p95Ms":1.336,"maxMs":1.336,"lastMs":1.336},"runMs":{"samples":1,"meanMs":1.11,"p95Ms":1.11,"maxMs":1.11,"lastMs":1.11},"lastPhases":{"gateMs":0.054,"bodyMs":0.17,"runMs":1.11,"totalMs":1.336,"actions":2}}
+# Subtest: local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction
+ok 4 - local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction
+  ---
+  duration_ms: 404.8372
+  ...
+FAST_TEXT_METRICS {"ops":1,"changed":1,"totalMs":{"samples":1,"meanMs":27.359,"p95Ms":27.359,"maxMs":27.359,"lastMs":27.359},"queueMs":{"samples":1,"meanMs":26.051,"p95Ms":26.051,"maxMs":26.051,"lastMs":26.051},"echoWaitMs":{"samples":1,"meanMs":0.068,"p95Ms":0.068,"maxMs":0.068,"lastMs":0.068},"last":{"totalMs":27.359,"queueMs":26.051,"echoWaitMs":0.068,"changed":true,"scalars":2}}
+# Subtest: text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback
+ok 5 - text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback
+  ---
+  duration_ms: 33.411
+  ...
+# Subtest: two independent Pro accounts/devices stream concurrently without cross frames or cross tickets
+ok 6 - two independent Pro accounts/devices stream concurrently without cross frames or cross tickets
+  ---
+  duration_ms: 11.9696
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1288.5036

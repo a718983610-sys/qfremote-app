@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet
+ok 1 - wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet
+  ---
+  duration_ms: 2.1742
+  ...
+# Subtest: InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases
+ok 2 - InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases
+  ---
+  duration_ms: 1.2694
+  ...
+# Subtest: Ctrl+T is an approved combo; unapproved combos stay refused
+ok 3 - Ctrl+T is an approved combo; unapproved combos stay refused
+  ---
+  duration_ms: 0.2549
+  ...
+# Subtest: wheel is accepted by batch validation and by the snapshot /ai/op emitter
+ok 4 - wheel is accepted by batch validation and by the snapshot /ai/op emitter
+  ---
+  duration_ms: 0.9446
+  ...
+# Subtest: rapid fast inputs serialize instead of answering 409 INPUT_BUSY
+ok 5 - rapid fast inputs serialize instead of answering 409 INPUT_BUSY
+  ---
+  duration_ms: 5.648
+  ...
+# Subtest: expired ticket keeps an already pinned fast lane alive while live signed authority allows; new identity/revocation still refuse
+ok 6 - expired ticket keeps an already pinned fast lane alive while live signed authority allows; new identity/revocation still refuse
+  ---
+  duration_ms: 18.5971
+  ...
+# Subtest: host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable
+ok 7 - host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable
+  ---
+  duration_ms: 2.3769
+  ...
+# Subtest: real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly
+ok 8 - real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly
+  ---
+  duration_ms: 5.916
+  ...
+# Subtest: screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot
+ok 9 - screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot
+  ---
+  duration_ms: 1.7711
+  ...
+# Subtest: 1920x1088 MCU-padded full frame is accepted and ten consecutive real snapshot requests succeed
+ok 10 - 1920x1088 MCU-padded full frame is accepted and ten consecutive real snapshot requests succeed
+  ---
+  duration_ms: 314.8108
+  ...
+# Subtest: stream profile sent to the agent is config-bound and never client-chosen
+ok 11 - stream profile sent to the agent is config-bound and never client-chosen
+  ---
+  duration_ms: 0.4927
+  ...
+# Subtest: after a geometry change the snapshot route refetches a full new frame instead of refusing forever
+ok 12 - after a geometry change the snapshot route refetches a full new frame instead of refusing forever
+  ---
+  duration_ms: 62.6931
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 429.7705

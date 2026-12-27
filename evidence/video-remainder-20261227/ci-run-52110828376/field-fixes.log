@@ -1,0 +1,24 @@
+✔ a stream re-subscribed after the old one ended still delivers a fresh complete frame (17.180588ms)
+✔ a replaced stream cannot resurrect an ended one (no duplicate frames, no stale end) (5.374208ms)
+✔ continuous sequential frames are paced at the configured maximum FPS (99.19744ms)
+✔ a stream with no first frame fails closed at the one-second deadline (1011.253028ms)
+✔ wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet (2.267581ms)
+✔ InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases (1.294876ms)
+✔ Ctrl+T is an approved combo; unapproved combos stay refused (0.344784ms)
+✔ wheel is accepted by batch validation and by the snapshot /ai/op emitter (0.949421ms)
+✔ rapid fast inputs serialize instead of answering 409 INPUT_BUSY (8.163364ms)
+✔ expired ticket keeps an already pinned fast lane alive while live signed authority allows; new identity/revocation still refuse (24.073951ms)
+✔ host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable (2.344736ms)
+✔ real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly (5.559131ms)
+✔ screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot (2.322995ms)
+✔ 1920x1088 MCU-padded full frame is accepted and ten consecutive real snapshot requests succeed (203.935879ms)
+✔ stream profile sent to the agent is config-bound and never client-chosen (0.68586ms)
+✔ after a geometry change the snapshot route refetches a full new frame instead of refusing forever (41.263867ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1230.850777

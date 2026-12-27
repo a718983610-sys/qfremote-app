@@ -1,0 +1,91 @@
+TAP version 13
+{"latestCompleteMs":{"median":0.044399999999996,"p95":0.07129999999997949,"n":31,"fail":0},"receiptMs":{"median":0.06400000000002137,"p95":0.14879999999999427,"n":31,"fail":0},"batch8Ms":{"median":0.16460000000000719,"p95":0.24309999999999832,"n":11,"fail":0},"recoverMs":{"median":0.0006000000000199179,"p95":0.00570000000001869,"n":31,"fail":0}}
+# Subtest: a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe
+ok 1 - a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe
+  ---
+  duration_ms: 3.9219
+  ...
+# Subtest: rectangles compose by coordinate and a narrow strip never becomes the picture
+ok 2 - rectangles compose by coordinate and a narrow strip never becomes the picture
+  ---
+  duration_ms: 3.1208
+  ...
+# Subtest: malformed JPEG invalidates the old image and returns FRAME_UNREADABLE
+ok 3 - malformed JPEG invalidates the old image and returns FRAME_UNREADABLE
+  ---
+  duration_ms: 0.4076
+  ...
+# Subtest: pointer mapping respects client scale and a second display
+ok 4 - pointer mapping respects client scale and a second display
+  ---
+  duration_ms: 0.9234
+  ...
+# Subtest: ordinary control stays on the snapshot path and cannot open the fast lane
+ok 5 - ordinary control stays on the snapshot path and cannot open the fast lane
+  ---
+  duration_ms: 2.3221
+  ...
+# Subtest: a tile without a readable SOF stays on the legacy full-frame path
+ok 6 - a tile without a readable SOF stays on the legacy full-frame path
+  ---
+  duration_ms: 0.4195
+  ...
+# Subtest: a forged receipt is not success, and disconnect releases keys without replay
+ok 7 - a forged receipt is not success, and disconnect releases keys without replay
+  ---
+  duration_ms: 1.1224
+  ...
+# Subtest: pro fast lane gives a receipt, then expiry drops it and releases keys
+ok 8 - pro fast lane gives a receipt, then expiry drops it and releases keys
+  ---
+  duration_ms: 1.4934
+  ...
+# Subtest: guides follow the live entitlement and the two gate files stay identical
+ok 9 - guides follow the live entitlement and the two gate files stay identical
+  ---
+  duration_ms: 1.7194
+  ...
+# Subtest: ordinary routes refuse a strip immediately and cannot open the fast lane
+ok 10 - ordinary routes refuse a strip immediately and cannot open the fast lane
+  ---
+  duration_ms: 14.0519
+  ...
+# Subtest: a valid pro ticket opens the fast lane and expiry releases keys
+ok 11 - a valid pro ticket opens the fast lane and expiry releases keys
+  ---
+  duration_ms: 8.6451
+  ...
+# Subtest: fast lane timings are measured locally and do not invent a device speedup
+ok 12 - fast lane timings are measured locally and do not invent a device speedup
+  ---
+  duration_ms: 7.1304
+  ...
+# Subtest: production host receipt is not a transport accept
+ok 13 - production host receipt is not a transport accept
+  ---
+  duration_ms: 266.0359
+  ...
+# Subtest: fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device
+ok 14 - fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device
+  ---
+  duration_ms: 64.4054
+  ...
+# Subtest: stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not
+ok 15 - stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not
+  ---
+  duration_ms: 5.2848
+  ...
+# Subtest: real signed authority file binds API key and exact bridge token, then revoke stops lane
+ok 16 - real signed authority file binds API key and exact bridge token, then revoke stops lane
+  ---
+  duration_ms: 320.0748
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 707.9012

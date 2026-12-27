@@ -1,0 +1,60 @@
+TAP version 13
+# Subtest: opening failures are classified, bounded and leave no opening placeholder behind
+ok 1 - opening failures are classified, bounded and leave no opening placeholder behind
+  ---
+  duration_ms: 120.0244
+  ...
+# Subtest: orphan cleanup is allowed only by its own token/owner or after a server-side expiry; active sessions cannot be taken over
+ok 2 - orphan cleanup is allowed only by its own token/owner or after a server-side expiry; active sessions cannot be taken over
+  ---
+  duration_ms: 10.3267
+  ...
+# Subtest: a stale or unreadable signed authority snapshot gets a short grace, but a fresh omission or bad signature is a real revocation
+ok 3 - a stale or unreadable signed authority snapshot gets a short grace, but a fresh omission or bad signature is a real revocation
+  ---
+  duration_ms: 92.6663
+  ...
+# Subtest: receipt classification stays distinct: executed is the only success, timeouts are not host ACKs
+ok 4 - receipt classification stays distinct: executed is the only success, timeouts are not host ACKs
+  ---
+  duration_ms: 16.1988
+  ...
+# Subtest: a busy snapshot queue answers fast, and a wedged shared refresh has its own deadline
+ok 5 - a busy snapshot queue answers fast, and a wedged shared refresh has its own deadline
+  ---
+  duration_ms: 61.0867
+  ...
+# Subtest: fast stream resumes after an app-switch socket loss and requests a fresh keyframe
+ok 6 - fast stream resumes after an app-switch socket loss and requests a fresh keyframe
+  ---
+  duration_ms: 10.531
+  ...
+# Subtest: 2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable
+ok 7 - 2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable
+  ---
+  duration_ms: 13.5886
+  ...
+# Subtest: 2026-12-25 default-open authority is advisory for stale/unreadable/reissued keys, but a fresh omission is still revocation
+ok 8 - 2026-12-25 default-open authority is advisory for stale/unreadable/reissued keys, but a fresh omission is still revocation
+  ---
+  duration_ms: 3.9979
+  ...
+# Subtest: missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever
+ok 9 - missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever
+  ---
+  duration_ms: 6635.2525
+  ...
+# Subtest: backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe
+ok 10 - backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe
+  ---
+  duration_ms: 359.0494
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12126.0618
