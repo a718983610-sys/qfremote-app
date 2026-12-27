@@ -260,8 +260,10 @@ function filterFaq(){
   const topicsEarly=document.getElementById('faq-topic-results');
   const guided=!!query&&!!topicsEarly&&[...topicsEarly.querySelectorAll('[data-faq-terms]')]
     .some(link=>terms.every(term=>faqText(link.dataset.faqTerms).includes(term)));
- document.querySelectorAll('#faq-list details').forEach(item=>{
-    const summary=item.querySelector(':scope > summary');
+  document.querySelectorAll('#faq-list details').forEach(item=>{
+    // Minimal/DOM-less shells and older browsers may not expose querySelector
+    // on the element: fall back to the whole section instead of throwing.
+    const summary=typeof item.querySelector==='function'?item.querySelector(':scope > summary'):null;
     const haystack=faqText(guided?(summary?summary.textContent:item.textContent):item.textContent);
     item.hidden=!terms.every(term=>haystack.includes(term));
     if(!item.hidden)visible++;
