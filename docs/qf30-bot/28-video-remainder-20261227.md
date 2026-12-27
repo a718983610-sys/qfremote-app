@@ -6,7 +6,7 @@
 
 - 远端新分支：`fix/qfr-video-remainder-20261227`，只向 `qfremote-app` 提交。
 - 基点：`feat/qfr30-formal-eight-20261225` 的 `c0dcb56297331b1d41fb9d1654ee4a41145db2ec`（树 `a93e4cef41697c85a387b46c022683ed02c67142`）。
-- 推送后远端头：`49c8bbaee1ae063115c831105403eaabea238b72`。Git Data API 发布的三个 commit SHA 与本机一致。
+- 推送代码三提交后的远端头：`49c8bbaee1ae063115c831105403eaabea238b72`（其后另有一个只追加本报告、台账、证据的文档提交；最终分支头以 GitHub ref 读回为准）。Git Data API 发布的三个代码 commit SHA 与本机一致。
 - V01–V03 是**任务三新发现的视频/快照流问题编号**，不是原 132 项中的编号，也不计作任何原清单项已结案。
 
 | 提交 | 树 | 内容 |
