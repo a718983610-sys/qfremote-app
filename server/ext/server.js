@@ -1122,22 +1122,43 @@ async function runMcdbOp(action, target, opts) {
   // （licLockAccount 等）与保留期清除一律不传，口径不变。
   const probeBefore = await probe8443();
   let started = false;
+  let operationApplied = false;
+  const wasActive = async (unit) => {
+    const r = await runCmd('systemctl', ['is-active', unit], 20000);
+    if (r.code === 0 && r.stdout.trim() === 'active') return true;
+    if (r.code === 3 && /^(inactive|failed)$/.test(r.stdout.trim())) return false;
+    throw new Error('Unable to determine service state');
+  };
+  const meshWasActive = await wasActive('meshcentral');
+  const timerWasActive = await wasActive('qfremote-healthcheck.timer');
+  const restore = async () => {
+    const mesh = meshWasActive ? await runCmd('systemctl', ['start', 'meshcentral'], 60000) : {code: 0};
+    const timer = timerWasActive ? await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000) : {code: 0};
+    const probeAfter = meshWasActive ? await waitRecovered() : await probe8443();
+    return { ok: mesh.code === 0 && timer.code === 0 && (!meshWasActive || probeAfter === 200), probeAfter };
+  };
   try {
-    await runCmd('systemctl', ['stop', 'qfremote-healthcheck.timer'], 20000);
-    await runCmd('systemctl', ['stop', 'meshcentral'], 60000);
+    for (const unit of ['qfremote-healthcheck.timer', 'meshcentral']) {
+      const stopped = await runCmd('systemctl', ['stop', unit], 60000);
+      if (stopped.code !== 0 || await wasActive(unit)) throw new Error('Service stop not confirmed');
+    }
     const mcdbArgs = [action, target];
     if (opts && opts.adminOverride) mcdbArgs.push('--admin-override');
     const r = await runCmd('sudo', ['-n', 'node', MCDB].concat(mcdbArgs), 90000);
+    operationApplied = r.code === 0;
     // 交还属主：数据目录下全部 *.db ＋ 台账（照包装脚本口径）
     try {
       const files = fs.readdirSync(MC_DATA_DIR).filter((f) => f.endsWith('.db')).map((f) => path.join(MC_DATA_DIR, f));
       if (fs.existsSync(LEDGER_FILE)) files.push(LEDGER_FILE);
       if (files.length) await runCmd('chown', ['meshcentral:meshcentral'].concat(files), 20000);
     } catch (e) { /* 交不回去不拦正事，mcdb 自己也会 chownBack */ }
-    await runCmd('systemctl', ['start', 'meshcentral'], 60000);
-    started = true;
-    await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000);
-    const probeAfter = await waitRecovered();
+    const recovery = await restore();
+    const probeAfter = recovery.probeAfter;
+    started = recovery.ok;
+    if (!recovery.ok) {
+      log({ ev: 'admin-op', action, target, ok: false, operationApplied, recoveryOk: false, probeBefore, probeAfter });
+      return { ok: false, operationApplied, recoveryOk: false, msg: '服务恢复未确认，请人工核对操作结果，勿重复执行。', probeBefore, probeAfter };
+    }
     if (r.code !== 0) {
       const msg = lastLine(r.stderr) || lastLine(r.stdout) || '操作未成功，请稍后再试。';
       log({ ev: 'admin-op', action, target, ok: false, code: r.code, probeBefore, probeAfter });
@@ -1157,11 +1178,15 @@ async function runMcdbOp(action, target, opts) {
     const msg = lastLine(r.stdout) || '操作完成。';
     log({ ev: 'admin-op', action, target, ok: true, probeBefore, probeAfter });
     return { ok: true, msg, probeBefore, probeAfter };
+  } catch (e) {
+    log({ ev: 'admin-op', action, target, ok: false, operationApplied, code: 'operation-interrupted', probeBefore });
+    return { ok: false, operationApplied, msg: '操作中断，请核对服务和操作结果，勿重复执行。', probeBefore };
   } finally {
     if (!started) {
-      // 兜底：任何一步没走完都把服务拉回来
-      await runCmd('systemctl', ['start', 'meshcentral'], 60000).catch(() => {});
-      await runCmd('systemctl', ['start', 'qfremote-healthcheck.timer'], 20000).catch(() => {});
+      try {
+        const recovered = await restore();
+        if (!recovered.ok) log({ ev: 'admin-recovery-failed', action, target, operationApplied });
+      } catch (e) { log({ ev: 'admin-recovery-failed', action, target, operationApplied }); }
     }
   }
 }
