@@ -1656,9 +1656,9 @@ function observeNodesGlobal(nodesByMesh, now) {
 const PRESENCE_OBSERVE_ENABLED = process.env.QFEXT_PRESENCE_OBSERVE === '1';
 const PRESENCE_OBSERVE_POLL_MS = 30000;
 let presenceObserverLoggedFields = false;
-const presenceObserver = { ws: null, ready: false, connecting: false, failStreak: 0, downSince: 0, nextAttemptAt: 0, timer: null, pollTimer: null, cfg: null };
+const presenceObserver = { ws: null, ready: false, connecting: false, failStreak: 0, downSince: 0, nextAttemptAt: 0, timer: null, pollTimer: null, cfg: undefined };
 function presenceObserverConfig() {
-  if (presenceObserver.cfg !== undefined) return presenceObserver.cfg;
+  if (presenceObserver.cfg) return presenceObserver.cfg;
   presenceObserver.cfg = null;
   try {
     const raw = JSON.parse(fs.readFileSync('/opt/qfremote-lock/bridge-config.json', 'utf8'));
@@ -1746,10 +1746,13 @@ function presenceObserverConnect() {
     }
   });
   ws.on('close', () => {
+    if (presenceObserver.ws !== ws) return;
+    const wasReady = presenceObserver.ready;
+    presenceObserver.cfg = undefined;
     clearTimeout(handshakeTimer);
     if (presenceObserver.downSince === 0) presenceObserver.downSince = Date.now();
     presenceObserver.ws = null; presenceObserver.connecting = false; presenceObserver.ready = false;
-    presenceObserverScheduleReconnect(presenceObserver.ready ? 'svc-closed' : 'svc-closed-unready');
+    presenceObserverScheduleReconnect(wasReady ? 'svc-closed' : 'svc-closed-unready');
   });
   ws.on('error', () => { try { ws.close(); } catch (e) {} });
 }
