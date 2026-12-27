@@ -252,10 +252,18 @@ function filterFaq(){
   renderedFaqInput=search.value;
   const query=faqText(renderedFaqInput);
   const terms=query?query.split(/\s+/):[];
-  let visible=0;
-  document.querySelectorAll('#faq-list details').forEach(item=>{
-    const text=faqText(item.textContent);
-    item.hidden=!terms.every(term=>text.includes(term));
+ let visible=0;
+  // A query that names a dedicated guide (its keyword list covers every term)
+  // shows that guide only; incidental mentions inside other answers must not
+  // keep those answers on screen. Everything else keeps the documented
+  // title-AND-body matching.
+  const topicsEarly=document.getElementById('faq-topic-results');
+  const guided=!!query&&!!topicsEarly&&[...topicsEarly.querySelectorAll('[data-faq-terms]')]
+    .some(link=>terms.every(term=>faqText(link.dataset.faqTerms).includes(term)));
+ document.querySelectorAll('#faq-list details').forEach(item=>{
+    const summary=item.querySelector(':scope > summary');
+    const haystack=faqText(guided?(summary?summary.textContent:item.textContent):item.textContent);
+    item.hidden=!terms.every(term=>haystack.includes(term));
     if(!item.hidden)visible++;
   });
   let guides=0;

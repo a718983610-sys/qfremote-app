@@ -87,7 +87,9 @@ test('actual official tab groups',async t=>{
     },{viewport:{width:320,height:650},javaScriptEnabled:js,reducedMotion:'reduce'});
     await each('the seven public pages have unique IDs and reachable internal fragment links without scripts',async p=>{
       const documents=new Map();
-      for(const route of ['/','/features/','/pricing/','/download/','/changelog/','/help/','/3.0/']){
+      // /invite/ is a real public page linked from the home page (campaign
+      // closes itself at its deadline), so it belongs in this link audit.
+      for(const route of ['/','/features/','/pricing/','/download/','/changelog/','/help/','/3.0/','/invite/']){
         const response=await p.goto(entry+route);
         assert.equal(response.status(),200,route);
         const ids=await p.locator('[id]').evaluateAll(elements=>elements.map(el=>el.id));
