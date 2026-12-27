@@ -86,6 +86,24 @@ try {
   const aDrift = mutatedDoc((d) => { d.android.minUsable = '2.4.4'; });
   const rADrift = check(aDrift);
   t('回归：android.minUsable 漂移即失败（QF-14）', rADrift.status === 1 && rADrift.stderr.includes('android minUsable'), rADrift.stderr);
+
+  for (const [version, minimum, valid] of [
+    ['2.4.10','2.4.9',true], ['2.4.9','2.4.10',false],
+    ['3.0.0','3.0.0',true], ['3.0.0','3.0.1',false], ['3.0.0','invalid',false]
+  ]) {
+    const generated = run(['--exe',exe,'--apk',apk,'--version',version,'--min-usable',minimum,'--out',path.join(dir,'boundary.json')]);
+    t('R04 generation '+version+' / '+minimum, (generated.status===0)===valid,generated.stderr);
+  }
+  for (const platform of ['windows','android']) {
+    const higher = mutatedDoc(d => {
+      if (platform==='windows') d.minUsable='3.0.1';
+      else d.android.minUsable='3.0.1';
+    });
+    for (const flags of [[],['--allow-min-usable']]) {
+      const r = check(higher,flags);
+      t('R04 check refuses higher minimum '+platform+' '+flags.join(','),r.status===1 && r.stderr.includes('不得高于'),r.stderr);
+    }
+  }
 } catch (e) {
   failed++;
   console.log('FAIL- 异常：' + e.message);

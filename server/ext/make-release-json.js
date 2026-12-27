@@ -148,6 +148,17 @@ function parseArgs(argv) {
   return a;
 }
 
+function minimumProblem(version, minimum) {
+  const valid = value => typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value);
+  if (!valid(version) || !valid(minimum)) return 'version/minUsable 须为 x.y.z 形';
+  const release = version.split('.').map(BigInt), required = minimum.split('.').map(BigInt);
+  for (let i = 0; i < 3; i++) {
+    if (required[i] > release[i]) return 'minUsable 不得高于可下载 version';
+    if (required[i] < release[i]) return '';
+  }
+  return '';
+}
+
 function buildDoc(a) {
   if (!a.version) fail('生成模式须传 --version');
   if (!/^\d+\.\d+\.\d+$/.test(a.version)) fail('version 须为 x.y.z 形，如 2.4.5，实测：' + a.version);
@@ -155,6 +166,8 @@ function buildDoc(a) {
   // version——漏传即无声强更是旧口径与“不得默抬”注释自相矛盾的根因。
   if (!a.minUsable) fail('生成模式须显式传 --min-usable（强更线版本，不得默认等于 version；不抬时传旧版本号并见 §5.3 条件）');
   const minUsable = a.minUsable;
+  const minimumError = minimumProblem(a.version, minUsable);
+  if (minimumError) fail(minimumError);
   if (!/^\d+\.\d+\.\d+$/.test(minUsable)) fail('minUsable 须为 x.y.z 形，实测：' + minUsable);
   if (!a.exe || !a.apk) fail('生成模式须同时传 --exe 与 --apk');
   const exeName = path.basename(a.exe), apkName = path.basename(a.apk);
@@ -217,6 +230,11 @@ function checkMode(a) {
   const doc = JSON.parse(fs.readFileSync(a.check, 'utf8'));
   const [exeP, apkP] = a.files;
   const problems = [];
+  for (const [platform, manifest] of [['Windows', doc], ['Android', doc.android]]) {
+    const error = minimumProblem(manifest && manifest.version, manifest && manifest.minUsable);
+    if (error) problems.push(platform + ' ' + error);
+  }
+
   const expect = (label, got, want) => { if (got !== want) problems.push(label + '：文档 ' + JSON.stringify(got) + ' vs 实测 ' + JSON.stringify(want)); };
   expect('exe size', doc.size, fs.statSync(exeP).size);
   expect('exe sha256', doc.sha256, sha256File(exeP));
