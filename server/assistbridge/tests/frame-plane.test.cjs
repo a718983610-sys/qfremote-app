@@ -123,6 +123,15 @@ test('rectangles compose by coordinate and a narrow strip never becomes the pict
     assert.equal(again.adapt(20).reason, 'static');
 });
 
+test('malformed JPEG invalidates the old image and returns FRAME_UNREADABLE', () => {
+    const plane = createFramePlane({ screenW: 100, screenH: 100 });
+    assert.equal(plane.ingest({ jpeg: jpeg(100, 100), x: 0, y: 0, sourceSeq: 1 }).ok, true);
+    const bad = plane.ingest({ jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), x: 0, y: 0, sourceSeq: 2 });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.code, 'FRAME_UNREADABLE');
+    assert.equal(plane.latest().ok, false, 'a corrupt frame must not leave stale pixels current');
+});
+
 test('pointer mapping respects client scale and a second display', () => {
     const scaled = mapPointer({ x: 50, y: 25, space: 'client', clientW: 100, clientH: 50, screenW: 200, screenH: 100 });
     assert.deepEqual({ x: scaled.x, y: scaled.y }, { x: 100, y: 50 });
@@ -624,6 +633,7 @@ test('fast stream subscribes to actual tile events, not a snapshot timer; denies
     assert.equal(response.status,200);
     kvm._feedBinary(cmd3(jpeg(1920,1080,5000),0,0));
     assert.equal(records.filter(r=>r.type==='frame').length,1);
+    await new Promise((resolve)=>setTimeout(resolve,55));
     kvm._feedBinary(cmd3(jpeg(1920,32,100),0,0));
     assert.equal(records.filter(r=>r.type==='frame').length,2);
     assert.equal(records.at(-1).frame.rects.length,2);

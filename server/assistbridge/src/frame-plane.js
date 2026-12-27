@@ -118,6 +118,10 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.lastSourceSeq = sourceSeq;
         const role = tileRole(tile.jpeg, state.screenW, state.screenH);
         const size = role.size;
+        if (!size || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0) {
+            invalidate('FRAME_UNREADABLE');
+            return fail('FRAME_UNREADABLE');
+        }
         // JPEG encoders pad the bottom/right by up to one MCU row (16 px) or a
         // 8-row block, so a real 1920x1088 full frame legitimately covers a
         // 1920x1080 display. Refuse only frames that fall SHORT of the screen
@@ -127,8 +131,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         const PAD = 32;
         const overW = (x + size.width) - state.screenW;
         const overH = (y + size.height) - state.screenH;
-        if (!size || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
-            x < 0 || y < 0 || overW > PAD || overH > PAD) {
+        if (overW > PAD || overH > PAD) {
             invalidate('FRAME_UNREADABLE');
             return fail('FRAME_UNREADABLE');
         }
