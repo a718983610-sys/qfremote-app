@@ -71,6 +71,9 @@ function startFakeMc({ nodeid } = {}) {
         nodeid: nodeid || 'node//faketarget',
         loginDelayMs: 0, controlDelayMs: 0, relayDelayMs: 0,
         authcookieDelayMs: 0, nodesDelayMs: 0, pairDelayMs: 30,
+        // Optional real-SOF full frame, e.g. 1088 to model MeshCentral's
+        // MCU-padded 1920x1080 desktop. 0 keeps the historical SOF-less tile.
+        fullFrameHeight: 0,
     };
     const stats = {
         loginRequests: 0, loginSocketsClosedEarly: 0,
@@ -84,7 +87,23 @@ function startFakeMc({ nodeid } = {}) {
     // 最小桌面二进制帧（KvmSession._feedBinary/_handleCommand 消费）：
     //   cmd 7：屏幕尺寸 1920x1080；cmd 3：(0,0) 全帧 tile（假 JPEG）。
     //   cmd 6（客户端 refresh 请求）→ 回一帧新 tile，供首帧验证。
-    const FAKE_JPEG = (() => { const b = Buffer.alloc(200); b[0] = 0xFF; b[1] = 0xD8; b[2] = 0xFF; for (let i = 3; i < 200; i++) b[i] = (i * 7 + 13) & 0xFF; return b; })();
+    let FAKE_JPEG;
+    function makeFakeJpeg() {
+        if (!cfg.fullFrameHeight) {
+            const b = Buffer.alloc(200);
+            b[0] = 0xFF; b[1] = 0xD8; b[2] = 0xFF;
+            for (let i = 3; i < 200; i++) b[i] = (i * 7 + 13) & 0xFF;
+            return b;
+        }
+        const sof = Buffer.alloc(19), pad = Buffer.alloc(5000);
+        sof[0] = 0xFF; sof[1] = 0xC0; sof.writeUInt16BE(17, 2); sof[4] = 8;
+        sof.writeUInt16BE(cfg.fullFrameHeight, 5); sof.writeUInt16BE(1920, 7); sof[9] = 3;
+        sof[10] = 1; sof[11] = 0x11; sof[12] = 0;
+        sof[13] = 2; sof[14] = 0x11; sof[15] = 0;
+        sof[16] = 3; sof[17] = 0x11; sof[18] = 0;
+        for (let i = 0; i < pad.length; i++) pad[i] = (i * 17 + 3) & 0xFF;
+        return Buffer.concat([Buffer.from([0xFF, 0xD8]), sof, Buffer.from([0xFF, 0xD9]), pad]);
+    }
     function cmd7Frame() {
         const b = Buffer.alloc(8);
         b.writeUInt16BE(7, 0); b.writeUInt16BE(8, 2); b.writeUInt16BE(1920, 4); b.writeUInt16BE(1080, 6);
@@ -99,6 +118,8 @@ function startFakeMc({ nodeid } = {}) {
     }
     function sendPairSequence(conn) {
         if (!conn) return;
+        // cfg may be changed after startFakeMc for each scenario.
+        FAKE_JPEG = makeFakeJpeg();
         try { conn.sendText('c'); } catch (e) {} // 配对信号（KvmSession._onRelay 'c' 分支）
         setTimeout(() => { try { conn.sendBinary(cmd7Frame()); } catch (e) {} }, 10);
         setTimeout(() => { try { conn.sendBinary(cmd3TileFrame()); } catch (e) {} }, 20);

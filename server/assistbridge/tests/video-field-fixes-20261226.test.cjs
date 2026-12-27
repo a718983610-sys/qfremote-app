@@ -322,3 +322,32 @@ test('screen height growing by 96 px never relabels the old shorter JPEG as a co
     assert.equal(s.frameFresh, true);
     assert.equal(s.desktopHealth, 'HEALTHY');
 });
+
+test('1920x1088 MCU-padded full frame is accepted and ten consecutive real snapshot requests succeed', async () => {
+    const { bridge, token, kvm } = bootBridge();
+    bridge.cfg.snapshotRatePerSec = 50; // keep the 10-request regression fast
+    kvm.initSent = true;
+    kvm._feedBinary(cmd3(jpeg(1920, 1088, 5000), 0, 0));
+    kvm._lastTileMono = Number(process.hrtime.bigint() / 1000000n) - 2000;
+    const first = kvm.snapshot();
+    assert.deepEqual(jpegSize(first.jpeg), { width: 1920, height: 1088 });
+    assert.equal(first.frameComplete, true);
+    assert.equal(first.frameFresh, true);
+    const direct = snapshotResponse(first);
+    assert.equal(direct.status, 'complete');
+    assert.ok(Buffer.isBuffer(direct.jpeg));
+    assert.equal(direct.headers['X-Bridge-Frame-Encoded-Width'], '1920');
+    assert.equal(direct.headers['X-Bridge-Frame-Encoded-Height'], '1088');
+    assert.notEqual(direct.headers['X-Bridge-Frame-Dimension-Mismatch'], 'true');
+
+    const headers = { authorization: 'Bearer ' + token };
+    for (let i = 0; i < 10; i++) {
+        const res = mockRes();
+        await bridge._handle(mockReq('GET', '/session/sess_ai/snapshot', headers), res);
+        assert.equal(res.status, 200, 'snapshot ' + (i + 1) + ' must succeed: ' + JSON.stringify(res.body));
+        assert.ok(Buffer.isBuffer(res.raw), 'snapshot ' + (i + 1) + ' must return JPEG bytes');
+        assert.deepEqual(jpegSize(res.raw), { width: 1920, height: 1088 });
+        assert.equal(res.headers['X-Bridge-Frame-Encoded-Height'], '1088');
+        assert.equal(res.headers['X-Bridge-Stale'], 'false');
+    }
+});
