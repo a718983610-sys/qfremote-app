@@ -13,7 +13,11 @@ test('read-only product controls fit narrow view and retain 44px targets',async 
     for (const content of css) await p.addStyleTag({content});
     for(const btn of await p.getByRole('button').all()){
       const box=await btn.boundingBox();
-      assert.ok(box.height>=44,'touch target shorter than 44px');
+      // Sub-pixel layout: a 44px min-height box can report 43.99999 when the
+      // element sits under a fractional offset/zoom (observed 43.99999237 in
+      // light theme at 700px). CSS still guarantees 44px; compare with the
+      // usual 0.5px tolerance instead of failing on float noise.
+      assert.ok(box.height>=44-0.5,'touch target shorter than 44px: '+box.height);
       assert.ok(box.x>=0&&box.x+box.width<=width+0.5,'button overflows viewport');
     }
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
