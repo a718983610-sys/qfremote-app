@@ -1,6 +1,6 @@
 "repo","id","priority","evidence_kind","title","status","commit","closure_evidence"
 "qfremote-app","D01","P0","离线复现","许可台账读失败后仍可保存，可能覆盖全部历史权益","已交PR21草稿，待复核，本分支未结案","PR21 head 3590683df844069252005af18df2b26b3bbb259f","https://github.com/a718983610-sys/qfremote-app/pull/21"
-"qfremote-app","D02","P1","静态确认","好友、积分、申诉与注册记录也存在读错后空表覆盖","未处理","",""
+"qfremote-app","D02","P1","静态确认","好友、积分、申诉与注册记录也存在读错后空表覆盖","D02a–D02d子修复已提交，待复核/全链验收（未结案）","5ffffb6a,ebf88bf3,ca9d0def,0883cda7","evidence/d02-strict-state-20261227/"
 "qfremote-app","D03","P1","静态确认","积分兑换分两次持久化，扣分和发放可能不一致","未处理","",""
 "qfremote-app","D04","P1","静态确认","自助注册成功后试用权益可能没有写入","未处理","",""
 "qfremote-app","D05","P1","静态确认","申诉改密结束时会把长操作前的旧快照整表写回","未处理","",""
