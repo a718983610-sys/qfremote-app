@@ -1,0 +1,93 @@
+name: QFR30 branch node tests
+
+# Read-only verification for the 3.0 formal-acceptance work branch. It runs
+# the bridge/product-session suites that cover the field defects (snapshot
+# geometry, channel choice, streaming, host receipts) and publishes the raw
+# log. It never signs, deploys, publishes a package or touches production.
+on:
+  push:
+    branches:
+      - 'feat/qfr30-formal-eight-20261225'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24'
+
+      - name: Install test-only image codec
+        # video-compositor/video-experience fixtures decode real JPEG bytes.
+        # Test-only dependency, installed outside the repo tree.
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/testdeps"
+          cd "$RUNNER_TEMP/testdeps"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund jpeg-js@0.4.4 >/dev/null
+
+      - name: Bridge and product-session suites
+        env:
+          NODE_PATH: ${{ runner.temp }}/testdeps/node_modules
+        run: |
+          set -uo pipefail
+          FILES=$(ls server/assistbridge/tests/*.test.cjs | grep -v video-soak.test.cjs)
+          node --test $FILES server/product-session/channel-choice.test.cjs \
+            server/product-session/channel-open.test.cjs \
+            server/product-session/touch5-session.test.cjs \
+            server/product-session/touch5-host.test.cjs \
+            server/product-session/touch5-receipt.test.cjs \
+            server/product-session/touch5-win32-host.test.cjs \
+            > "$RUNNER_TEMP/node-tests.log" 2>&1
+          RC=$?
+          tail -40 "$RUNNER_TEMP/node-tests.log"
+          grep -E '^ℹ (tests|pass|fail)' "$RUNNER_TEMP/node-tests.log" || true
+          echo "NODE_TESTS_EXIT=$RC" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $RC
+
+      - name: Field snapshot and stream geometry checks
+        run: |
+          set -euo pipefail
+          node --test server/assistbridge/tests/video-field-fixes-20261226.test.cjs \
+            server/assistbridge/tests/fast-resume-stale-stream.test.cjs \
+            | tee "$RUNNER_TEMP/field-fixes.log"
+          echo "FIELD_FIXES=PASS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ten-minute continuous stream soak (fixture)
+        env:
+          NODE_PATH: ${{ runner.temp }}/testdeps/node_modules
+          QFR_SOAK_MS: '600000'
+          QFR_SOAK_FRAME: '1088'
+          QFR_SOAK_FRAME_MS: '139'
+          QFR_SOAK_PAD_BYTES: '300000'
+        run: |
+          set -uo pipefail
+          node --test server/assistbridge/tests/video-soak.test.cjs > "$RUNNER_TEMP/soak.log" 2>&1
+          RC=$?
+          grep -o '"continuousMs":[0-9.]*' "$RUNNER_TEMP/soak.log" | tail -1
+          grep -o '"frames":[0-9]*' "$RUNNER_TEMP/soak.log" | tail -1
+          grep -o '"unexpectedEnds":[0-9]*' "$RUNNER_TEMP/soak.log" | tail -1
+          echo "SOAK_EXIT=$RC" >> "$GITHUB_STEP_SUMMARY"
+          exit $RC
+
+      - name: Publish test logs
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: qfr30-node-tests-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/node-tests.log
+            ${{ runner.temp }}/field-fixes.log
+            ${{ runner.temp }}/soak.log
+          if-no-files-found: warn
+          retention-days: 7
