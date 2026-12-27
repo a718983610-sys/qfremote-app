@@ -364,3 +364,38 @@ test('stream profile sent to the agent is config-bound and never client-chosen',
     const dflt = makeEnc(false);
     assert.deepEqual([...dflt.compression()], [0x00, 0x05, 0x00, 0x0A, 1, 50, 0x04, 0x00, 0x00, 0x64]);
 });
+
+test('after a geometry change the snapshot route refetches a full new frame instead of refusing forever', async () => {
+    const { bridge, token, kvm } = bootBridge();
+    bridge.cfg.snapshotRatePerSec = 50;
+    kvm.initSent = true;
+    // Old work area: 1920x984. A complete, fresh snapshot is served.
+    kvm.screenW = 1920; kvm.screenH = 984;
+    kvm._feedBinary(cmd3(jpeg(1920, 984, 5000), 0, 0));
+    kvm._lastTileMono = Number(process.hrtime.bigint() / 1000000n) - 2000;
+    const headers = { authorization: 'Bearer ' + token };
+    const before = mockRes();
+    await bridge._handle(mockReq('GET', '/session/sess_ai/snapshot', headers), before);
+    assert.equal(before.status, 200);
+    assert.deepEqual(jpegSize(before.raw), { width: 1920, height: 984 });
+
+    // Taskbar hides: the display grows to 1920x1080. The cached 984 frame is
+    // now short and must not be served; the route has to ask for a new frame.
+    let refreshCalls = 0;
+    bridge._requestSharedRefresh = async () => {
+        refreshCalls++;
+        // The agent answers with a real 1088-high full frame for 1080.
+        kvm._feedBinary(cmd3(jpeg(1920, 1088, 5000), 0, 0));
+        kvm._lastTileMono = Number(process.hrtime.bigint() / 1000000n) - 2000;
+        return { ok: true };
+    };
+    kvm._feedBinary(cmd7(1920, 1080));
+    const after = mockRes();
+    await bridge._handle(mockReq('GET', '/session/sess_ai/snapshot', headers), after);
+    assert.ok(refreshCalls >= 1, 'a short cached frame must trigger a refetch');
+    assert.equal(after.status, 200, 'route must serve the new full frame, not keep answering 503');
+    assert.deepEqual(jpegSize(after.raw), { width: 1920, height: 1088 });
+    assert.equal(after.headers['X-Bridge-Frame-Width'], '1920');
+    assert.equal(after.headers['X-Bridge-Frame-Height'], '1080');
+    assert.equal(after.headers['X-Bridge-Stale'], 'false');
+});
