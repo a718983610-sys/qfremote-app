@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: D02a fresh state, atomic first save, legacy fields and record IDs round-trip
+ok 1 - D02a fresh state, atomic first save, legacy fields and record IDs round-trip
+  ---
+  duration_ms: 10.4823
+  ...
+# Subtest: D02a truncated or wrong-shape existing state never becomes a writable empty state
+ok 2 - D02a truncated or wrong-shape existing state never becomes a writable empty state
+  ---
+  duration_ms: 11.9822
+  ...
+# Subtest: D02a initialized state disappearing refuses both same-process save and a restart
+ok 3 - D02a initialized state disappearing refuses both same-process save and a restart
+  ---
+  duration_ms: 3.2545
+  ...
+# Subtest: D02a read-only or externally corrupted state blocks writes and keeps last committed view
+ok 4 - D02a read-only or externally corrupted state blocks writes and keeps last committed view
+  ---
+  duration_ms: 8.7325
+  ...
+# Subtest: D02a an invalid in-memory mutation and another failed store never touch valid files
+ok 5 - D02a an invalid in-memory mutation and another failed store never touch valid files
+  ---
+  duration_ms: 4.8347
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 152.179

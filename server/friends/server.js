@@ -47,6 +47,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { createChatHandler, verifyMeshCentralPassword } = require('./chat/chat-server');
 const { createLockBridge } = require('./lock-bridge');
+const { createStrictStateStore } = require('../shared/strict-state.js');
 
 const CONFIG_PATH = process.env.QFFRD_CONFIG || '/opt/qfremote-friends/config.json';
 let _WebSocket = null;
@@ -122,6 +123,15 @@ function shanghaiDayKey(now) {
 // ---------- 好友关系纯逻辑（可单测，见 test-logic.js） ----------
 function newState() {
   return { sessions: {}, requests: [], friends: {}, blocks: {}, shares: [], onboarded: {}, searchWindows: {}, requestDays: {} };
+}
+function normalizeState(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('state must be an object');
+  const next = Object.assign(newState(), value);
+  for (const key of ['sessions', 'friends', 'blocks', 'onboarded', 'searchWindows', 'requestDays']) {
+    if (!next[key] || typeof next[key] !== 'object' || Array.isArray(next[key])) throw new Error('invalid field ' + key);
+  }
+  for (const key of ['requests', 'shares']) if (!Array.isArray(next[key])) throw new Error('invalid field ' + key);
+  return next;
 }
 function areFriends(state, a, b) {
   a = norm(a); b = norm(b);
@@ -492,14 +502,16 @@ function main() {
     authenticateAdmin: async (req) => !!req.qfSupportAdmin
   });
 
-  let state = newState();
-  try {
-    const loaded = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-    state = Object.assign(newState(), loaded);
-  } catch (e) { /* 首次运行 */ }
+  const stateStore = createStrictStateStore({ file: stateFile, service: 'friends', empty: newState, normalize: normalizeState });
+  let state = stateStore.load();
   function saveState() {
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
-    fs.renameSync(stateFile + '.tmp', stateFile);
+    try { stateStore.save(state); }
+    catch (e) {
+      // Do not leave a rejected in-memory mutation usable by the next request.
+      try { state = stateStore.restore(); } catch (_) {}
+      log({ ev: 'state-save-failed', code: e.code || null });
+      throw e;
+    }
   }
   function log(obj) {
     const line = JSON.stringify(Object.assign({ at: new Date().toISOString() }, obj)) + '\n';
@@ -1181,7 +1193,11 @@ function main() {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('not found');
     } catch (e) {
-      try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e2) {}
+      if (e && e.code === 'STATE_UNAVAILABLE') {
+        try { sendJson(res, 503, { ok: false, code: 'STATE_UNAVAILABLE', msg: '好友数据暂不可用，当前不保存更改；请恢复有效备份后再试。' }); } catch (e2) {}
+      } else {
+        try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e2) {}
+      }
       log({ ev: 'handler-error', err: String(e && e.message) });
     }
   });
@@ -1196,4 +1212,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { parseUsersDirectory, newState, areFriends, setFriends, unsetFriends, findRequest, getBlock, setBlock, planRequest, requestQuota, searchQuota, sharesBetween, exportPairs, tierRights, execOk, isGuardName, GUARD, isFrozenSiteadmin, RIGHTS_VIEW, RIGHTS_OPERATE, COOLDOWN_MS };
+module.exports = { parseUsersDirectory, newState, normalizeState, areFriends, setFriends, unsetFriends, findRequest, getBlock, setBlock, planRequest, requestQuota, searchQuota, sharesBetween, exportPairs, tierRights, execOk, isGuardName, GUARD, isFrozenSiteadmin, RIGHTS_VIEW, RIGHTS_OPERATE, COOLDOWN_MS };

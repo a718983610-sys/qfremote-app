@@ -1,0 +1,23 @@
+{
+    "date":  "2026-12-27",
+    "item":  "D02a",
+    "parent":  "D02",
+    "status":  "friends state scope implemented and tested; D02 remains open for the other stores",
+    "scope":  "server/friends/server.js stateFile only",
+    "tests":  {
+                  "existingFriendLogic":  {
+                                              "exit":  0
+                                          },
+                  "node":  "v22.14.0",
+                  "strictState":  {
+                                      "fail":  0,
+                                      "pass":  5,
+                                      "tests":  5
+                                  },
+                  "dependency":  "test-only ws@8.18.3 via NODE_PATH in _work/testdeps"
+              },
+    "gaps":  [
+                 "D02 remaining stores: points/registration/appeals/ext still need separate subcommits",
+                 "no real production filesystem exercised; isolated temp fixtures only"
+             ]
+}
