@@ -108,8 +108,9 @@ const server = http.createServer((req, res) => {
     manifest = Object.assign({}, manifest, { sha256: '0'.repeat(64) });
     let cErr = null;
     try { await updater.downloadUpdate(manifest, destDir, () => {}); } catch (e) { cErr = e.message; }
-    const badLeft = fs.existsSync(path.join(destDir, 'QFRemote-Setup-v9.9.9.exe.part'));
-    result.cases.C_badSha = { error: cErr, partLeft: badLeft, pass: !!cErr && cErr.includes('SHA256') && !badLeft };
+    const badLeft = fs.readdirSync(destDir).some(name => name.endsWith('.part'));
+    const oldPreserved = fs.existsSync(b.file) && await updater.sha256File(b.file) === payloadSha;
+    result.cases.C_badSha = { error: cErr, partLeft: badLeft, oldPreserved, pass: !!cErr && cErr.includes('SHA256') && !badLeft && oldPreserved };
 
     // D
     manifest = Object.assign({}, manifest, { version: '1.0.0', sha256: payloadSha });
@@ -207,8 +208,9 @@ const server = http.createServer((req, res) => {
     delete nManifest.size;
     let nErr = null;
     try { await updater.downloadUpdate(nManifest, destDir, () => {}); } catch (e) { nErr = e.message; }
-    const nLeft = fs.existsSync(path.join(destDir, 'QFRemote-Setup-v9.9.9.exe')) || fs.existsSync(path.join(destDir, 'QFRemote-Setup-v9.9.9.exe.part'));
-    result.cases.N_sizeRequired = { error: nErr, fileLeft: nLeft, pass: !!nErr && nErr.includes('缺少文件大小') && !nLeft };
+    const nLeft = fs.readdirSync(destDir).some(name => name.endsWith('.part'));
+    const nOldPreserved = fs.existsSync(b.file) && await updater.sha256File(b.file) === payloadSha;
+    result.cases.N_sizeRequired = { error: nErr, fileLeft: nLeft, oldPreserved: nOldPreserved, pass: !!nErr && nErr.includes('缺少文件大小') && !nLeft && nOldPreserved };
 
     result.pass = Object.values(result.cases).every(c => c.pass);
   } catch (e) {
