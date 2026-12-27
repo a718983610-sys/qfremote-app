@@ -131,6 +131,7 @@ function fastMetrics(sess) {
             deliveryFromIngestMs: [],
             droppedOldFrames: 0, backpressureResets: 0,
             pacedSkips: 0, streamBytes: 0,
+            viewerTouches: 0, lastViewerTouchMono: null,
             frameBytes: [],
             streamEnds: {}, lastStreamEndMono: null, lastStreamEndCode: null,
             recoveryMs: [], lastRecoveryMs: null,
@@ -217,6 +218,7 @@ function fastMetricsView(sess) {
             // Effective delivery rate and wire size: the honest numbers behind
             // "smooth", computed from what was actually written, not assumed.
             pacedSkips: m.pacedSkips,
+            viewerTouches: m.viewerTouches || 0,
             bytes: m.streamBytes,
             // Frames actually delivered per second across the live stream span.
             deliveredFps: (Number.isFinite(m.streamFirstMono) && Number.isFinite(m.streamLastMono) &&
@@ -727,6 +729,18 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 m.lastFrameSeq=frame.seq;
                 m.streamFirstMono=firstFrameAtMono;
                 m.streamLastMono=deliveredAtMono;
+                // A live viewer receiving complete frames IS activity. Without
+                // this, a session watched without touching the mouse was
+                // reaped by idle-timeout at 120 s and the stream ended — the
+                // "residual/reused session disconnects" field symptom. Only a
+                // complete current frame counts, so a stalled source still
+                // ages out; the write is capped to once a second.
+                if (frame.complete === true && frame.current !== false &&
+                    (m.lastViewerTouchMono == null || deliveredAtMono - m.lastViewerTouchMono >= 1000)) {
+                    m.lastViewerTouchMono = deliveredAtMono;
+                    if (typeof bridge._touch === 'function') bridge._touch(sess, 'fresh-snapshot');
+                    m.viewerTouches = (m.viewerTouches || 0) + 1;
+                }
                 if (blocked && !bpTimer) {
                     const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
                         ? bridge.cfg.fastBackpressureResetMs : 1500;

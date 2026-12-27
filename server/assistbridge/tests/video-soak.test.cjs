@@ -88,7 +88,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         const stream=await request('/fast/stream',pro);
         assert.equal(stream.status,200);
         const reader=stream.body.getReader(),decoder=new TextDecoder();
-        let count=0,first=null,lastSeq=0,buffer='',terminal=false;
+        let count=0,first=null,lastSeq=0,buffer='',terminal=false,endCode=null;
         const read=(async()=>{
             while(true){
                 const {done,value}=await reader.read();if(done) break;
@@ -96,7 +96,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
                 let i;while((i=buffer.indexOf('\n'))>=0){
                     const data=JSON.parse(buffer.slice(0,i));buffer=buffer.slice(i+1);
                     if(data.type==='frame'){assert.ok(data.frame.seq>lastSeq);lastSeq=data.frame.seq;count++;if(first===null)first=performance.now()-proStart;}
-                    if(data.type==='end')terminal=true;
+                    if(data.type==='end'){terminal=true;endCode=data.code||null;}
                 }
             }
         })();
@@ -112,7 +112,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         const actual=performance.now()-runStart;
         const metricsRes=await request('/fast/metrics',pro);assert.equal(metricsRes.status,200);
         const metrics=await metricsRes.json();
-        assert.equal(terminal,false,'stream must stay connected for the whole local soak');
+        assert.equal(terminal,false,'stream must stay connected for the whole local soak; ended with code '+endCode);
         assert.equal(metrics.stream.unexpectedEnds,0,'healthy soak must have zero unexpected ends');
         assert.equal(metrics.authority.drops,0,'healthy soak must have zero authority drops');
         assert.equal(metrics.stream.ends.FAST_LANE_REVOKED||0,0);

@@ -67,7 +67,19 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         if (tier === 'fast' && typeof liveAuthority === 'function' && liveAuthority() !== true)
             return {allow:false,code:'FAST_LANE_REVOKED',fast:false,fallback:'snapshot'};
         if (tier !== 'fast') return { allow: true, code: 'snapshot', mode: 'snapshot', fast: false, fallback: 'snapshot' };
-        if (current && Number.isFinite(current.exp) && now() >= current.exp) return {allow:false,code:"ENTITLEMENT_EXPIRED",fast:false,fallback:"snapshot"};
+        if (current && Number.isFinite(current.exp) && now() >= current.exp) {
+            // The entitlement ticket is a short-lived transport credential
+            // (default 120 s). An ALREADY OPEN lane bound to this exact pinned
+            // identity may keep running while the live signed authority still
+            // allows it — otherwise every viewer was cut off at two minutes
+            // with FAST_LANE_REVOKED, which is the field "stream ends ~120 s"
+            // defect. New requests still need a fresh ticket, and a revoked or
+            // expired entitlement fails liveAuthority, so this is not a bypass.
+            if (typeof liveAuthority === 'function' && liveAuthority() === true) {
+                return { allow: true, code: 'pro-grace', mode: 'pinned-authority-grace', fast: true, fallback: null };
+            }
+            return {allow:false,code:"ENTITLEMENT_EXPIRED",fast:false,fallback:"snapshot"};
+        }
         return decideFastLane(current, now());
     }
     function closed(code, extra) {
