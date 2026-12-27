@@ -91,7 +91,15 @@ const String kSessionStateJs = r'''(function () {
       (function loop(){ fc.n++; requestAnimationFrame(loop); })();
     }
     out.fps = fc.n; fc.n = 0;
+  } catch (e) {}
   try {
+    if (typeof window.qfSessionSnapshot === "function") {
+      var snapshot = window.qfSessionSnapshot();
+      if (snapshot && snapshot.version === 1) {
+        snapshot.fps = out.fps;
+        return JSON.stringify(snapshot);
+      }
+    }
     var pre = window.QF_PRE || null;
     if (pre) { out.frameExists = !!pre.frame; out.frameReady = !!pre.ready; out.winReady = !!pre.winReady; }
     var f = document.querySelector('#qfFrame') || (pre && pre.frame) || null;

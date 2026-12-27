@@ -19,3 +19,10 @@ test('B01 guest opens login without ordering',async t=>{
  w.document.querySelector('[data-plan]').click();w.document.querySelector('[data-act="guest-login"]').click();
  assert.equal(w.logins,1);assert.equal(w.posts,0);
 });
+test('A01 snapshot only reports connection when confirmed and clears across identity changes',t=>{
+ const {run}=loadApp(t);
+ run("S.user='fixture';QF_PRE.owner='fixture';Sess.active=true;Sess.state='connecting';Sess.stage='video-ready';Sess.nodeid='fixture-node';Sess.frame=document.createElement('iframe')");
+ assert.equal(run('window.qfSessionSnapshot().sessState'),'connecting');
+ run("Sess.state='connected'");assert.equal(run('window.qfSessionSnapshot().sessState'),'connected');
+ run("S.user='other'");assert.equal(run('window.qfSessionSnapshot().nodeid'),'');assert.equal(run('window.qfSessionSnapshot().frameExists'),false);
+});

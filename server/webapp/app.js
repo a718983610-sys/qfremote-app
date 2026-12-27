@@ -2530,6 +2530,19 @@ const STAGE_TEXT = {
   'iframe-load': '正在加载控制台页面…',
 };
 /* UX-28~30 连接阶段步序：文案带「第 n/6 步」，用户能判断卡在哪一步而非只见转圈。 */
+// A01: read-only snapshot for native polling, scoped to the active session.
+// video-ready is a pending web stage. Only setConnected confirms success.
+window.qfSessionSnapshot = function () {
+  const active = Sess.active && QF_PRE.owner === (S.user || '');
+  const frame = active && (Sess.frame || QF_PRE.frame);
+  return Object.freeze({
+    version: 1, generation: Sess.gen, nodeid: active ? Sess.nodeid : '',
+    frameExists: !!frame, frameReady: !!(frame && QF_PRE.ready),
+    winReady: !!(active && Sess.webappReady),
+    sessState: active ? Sess.state : '', stage: active ? Sess.stage : '',
+    deskStatus: '', canvasW: 0, canvasH: 0,
+  });
+};
 const STAGE_ORDER = ['resolving', 'preflight', 'iframe-attach', 'iframe-load', 'webapp-ready', 'peer-connecting', 'video-ready'];
 function setStage(view, stage) {
   Sess.stage = stage; Sess.stageAt = performance.now(); Sess.lastProgressAt = Sess.stageAt;
