@@ -16,3 +16,5 @@ dist/
 *.key
 **/cert/
 config.json
+
+__pycache__/

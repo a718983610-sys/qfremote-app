@@ -7,6 +7,8 @@ SetCompress off
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "StrFunc.nsh"
+; W01: build must enumerate the exact archive being installed.
+!system 'python3 scripts/uninstall_manifest.py --archive "/dev/shm/qfr/app.7z" --output "/dev/shm/qfr/uninstall-files.nsh"' = 0
 ${Using:StrFunc} StrLoc
 ${Using:StrFunc} StrStr
 
@@ -35,7 +37,7 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "3.0.0"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将同时清除本机保存的登录信息与设置。$\r$\nUninstalling will also remove the login info and settings saved on this computer."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将移除程序文件，保留安装目录中的其他文件。可选择清除本机登录信息与设置。$\r$\nOther files in the installation folder are preserved. You can choose whether to remove saved login info and settings."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
@@ -286,6 +288,9 @@ Section "Uninstall"
   Delete "$DESKTOP\QFRemote.lnk"
   RMDir /r "$SMPROGRAMS\QFRemote"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
-  RMDir /r "$INSTDIR"
+  !include "/dev/shm/qfr/uninstall-files.nsh"
+  IfSilent preserveSettings
+  MessageBox MB_YESNO|MB_DEFBUTTON2 "是否清除本机保存的 QFRemote 登录信息与设置？" IDNO preserveSettings
   RMDir /r "$APPDATA\QFRemote"
+preserveSettings:
 SectionEnd
