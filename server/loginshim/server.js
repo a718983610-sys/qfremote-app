@@ -32,6 +32,8 @@ const tls = require('tls');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { createStrictStateStore } = require('../shared/strict-state.js');
+const { emptyFreezeState, normalizeFreezeState, emptyAppealsState, normalizeAppealsState } = require('./state-schema.js');
 const { execFile } = require('child_process');
 
 const MAX_AGE = 2592000; // 30 天（秒）
@@ -182,8 +184,8 @@ function loadJson(file, fallback) {
 }
 
 // —— 冻结状态（垫片是唯一写者） ——
-let freezeState = loadJson(FREEZE_FILE, { accounts: {} });
-if (!freezeState.accounts) freezeState = { accounts: {} };
+const freezeStore = createStrictStateStore({ file: FREEZE_FILE, service: 'loginshim-freeze', empty: emptyFreezeState, normalize: normalizeFreezeState });
+let freezeState = freezeStore.load();
 function accountState(key) {
   const t = todayKey();
   let st = freezeState.accounts[key];
@@ -192,7 +194,14 @@ function accountState(key) {
 }
 // DS-R28：saveFreeze 返回是否落盘成功（原调用方不接返回值，行为不变）；
 // clear-freeze 端点据此如实回 500，不许内存已清、落盘失败却报成功。
-function saveFreeze() { try { atomicWriteJson(FREEZE_FILE, freezeState); return true; } catch (e) { console.error('freeze 落盘失败：', e.message); return false; } }
+function saveFreeze() {
+  try { freezeStore.save(freezeState); return true; }
+  catch (e) {
+    try { freezeState = freezeStore.restore(); } catch (_) {}
+    console.error('freeze 落盘失败：', e.message);
+    return false;
+  }
+}
 
 // ===== 内网 clear-freeze 专用响应 =====
 function jsonReply(res, status, obj) {
@@ -582,7 +591,10 @@ function handleLogin(req, res) {
           if (verdict === 'fail') {
             st.fails += 1;
             if (st.fails >= FREEZE_LIMIT) st.frozen = true;
-            saveFreeze();
+            if (!saveFreeze()) {
+              if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); res.end('登录记录暂不可用，请稍后再试。'); }
+              return;
+            }
             logAttempt(key, false, ip, false);
             if (st.frozen) {
               licInternal('/internal/license/ban-event', { username: key, code: 'B1', action: 'apply', actor: 'loginshim' }); // 统一台账回写（暂停计时联动）
@@ -591,7 +603,13 @@ function handleLogin(req, res) {
               delete h.etag;
             }
           } else if (verdict === 'ok') {
-            if (st.fails !== 0) { st.fails = 0; saveFreeze(); }
+            if (st.fails !== 0) {
+              st.fails = 0;
+              if (!saveFreeze()) {
+                if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); res.end('登录记录暂不可用，请稍后再试。'); }
+                return;
+              }
+            }
             logAttempt(key, true, ip, false);
             // 2026-10-26 热修（登录误报）：许可门不再在垫片层拦截 /qf-login。
             // 旧做法对无钥/未开通网页权益的账号回整页拦截并清会话 cookie，
@@ -739,13 +757,9 @@ server.on('upgrade', (req, socket, head) => {
 
 /* ================= 申诉 ================= */
 
-function loadAppeals() {
-  const v = loadJson(APPEALS_FILE, { appeals: [] });
-  if (!v || !Array.isArray(v.appeals)) return { appeals: [] };
-  v.appeals = v.appeals.filter((a) => a && typeof a === 'object'); // 历史文件曾混入 null，先过滤防崩
-  return v;
-}
-function saveAppeals(data) { atomicWriteJson(APPEALS_FILE, data); }
+const appealStore = createStrictStateStore({ file: APPEALS_FILE, service: 'loginshim-appeals', empty: emptyAppealsState, normalize: normalizeAppealsState });
+function loadAppeals() { return appealStore.load(); }
+function saveAppeals(data) { appealStore.save(data); }
 function appealKey(username) { return String(username || '').trim().toLowerCase(); }
 function latestAppeal(data, key) {
   let best = null;
@@ -819,20 +833,31 @@ function statusFormPage(username, resultHtml) {
 }
 
 function handleAppeal(req, res, pathname) {
-  const q = new URL(req.url, 'http://localhost').searchParams;
+  let q;
+  try { q = new URL(req.url, 'http://localhost').searchParams; } catch (e) { return appealFailure(res, e); }
+  function appealFailure(res, error) {
+    if (error && error.code === 'STATE_UNAVAILABLE') return sendHtml(res, 503, pageShell('数据暂不可用', '<div class="err">申诉记录暂不可用，当前不保存更改；请恢复有效备份后再试。</div>'));
+    return sendHtml(res, 500, pageShell('暂时不可用', '<div class="err">服务器暂时无法处理，请稍后再试。</div>'));
+  }
+  function guarded(handler) {
+    return (p) => {
+      try { const result = handler(req, res, p); if (result && typeof result.catch === 'function') result.catch((e) => appealFailure(res, e)); }
+      catch (e) { appealFailure(res, e); }
+    };
+  }
   if (pathname === '/appeal') {
     // 收编二期收口（2026-10-26）：独立申诉页退役，活路只剩控制台 SPA 的申诉视图（/#appeal）；
     // POST /appeal 提交、POST /appeal/status 进度、/appeal/reset 一次性改密页原样保留。
     if (req.method === 'GET') { res.writeHead(302, { 'Location': '/#appeal', 'Cache-Control': 'no-store' }); return res.end(); }
-    if (req.method === 'POST') return readForm(req, (p) => handleAppealSubmit(req, res, p));
+    if (req.method === 'POST') return readForm(req, guarded(handleAppealSubmit));
   }
   if (pathname === '/appeal/status') {
     if (req.method === 'GET') { res.writeHead(302, { 'Location': '/#appeal', 'Cache-Control': 'no-store' }); return res.end(); }
-    if (req.method === 'POST') return readForm(req, (p) => handleStatusQuery(req, res, p));
+    if (req.method === 'POST') return readForm(req, guarded(handleStatusQuery));
   }
   if (pathname === '/appeal/reset') {
-    if (req.method === 'GET') return handleResetGet(req, res, q.get('t') || '');
-    if (req.method === 'POST') return readForm(req, (p) => handleResetPost(req, res, p));
+    if (req.method === 'GET') return guarded(handleResetGet)(q.get('t') || '');
+    if (req.method === 'POST') return readForm(req, guarded(handleResetPost));
   }
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not Found');

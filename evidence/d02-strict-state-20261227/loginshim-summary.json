@@ -1,0 +1,16 @@
+{
+    "scope":  "server/loginshim freeze.json and appeals.json only",
+    "gaps":  [
+                 "points and main-ext stores remain pending",
+                 "isolated temp fixtures only; no production state touched"
+             ],
+    "tests":  {
+                  "fail":  0,
+                  "node":  "v22.14.0",
+                  "tests":  3,
+                  "pass":  3
+              },
+    "parent":  "D02",
+    "status":  "implemented; D02 remains open for other stores",
+    "item":  "D02c"
+}
