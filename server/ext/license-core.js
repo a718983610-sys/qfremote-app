@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {publicRegistrationIP,registrationExclusions}=require('../registration-ip.cjs');
 
 const PLANS = {
   trial: { id: 'trial', name: 'QFRemote 试用套餐', price: 0, days: 3 },
@@ -26,7 +27,15 @@ const PLANS = {
   d30: { id: 'd30', name: 'QFRemote 30日套餐', price: 9.9, days: 30 },
   d7: { id: 'd7', name: 'QFRemote 7日套餐', price: 6, days: 7 },
   d1: { id: 'd1', name: 'QFRemote 1日套餐', price: 2, days: 1 },
+  // Pro 三档（双余额定稿：1天¥2/7天¥6/30天¥18，不出售永久Pro）
+  pro1: { id: 'pro1', name: 'QFRemote Pro 1日', price: 2, days: 1, pro: true },
+  pro7: { id: 'pro7', name: 'QFRemote Pro 7日', price: 6, days: 7, pro: true },
+  pro30: { id: 'pro30', name: 'QFRemote Pro 30日', price: 18, days: 30, pro: true },
+  // 邀请奖励专用档（3 天普通会员）：不可购买/不可生成/不可下单，仅 grantNormalDays 发放
+  reward3: { id: 'reward3', name: 'QFRemote 邀请奖励 3日', price: 0, days: 3, rewardOnly: true },
 };
+const PRO_POINTS_COST = 2000; // 2000积分换7天Pro
+const PRO_POINTS_DAYS = 7;
 const KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 大写字母+数字，去易混字符
 const OWNER_EMAIL = 'a718983610@gmail.com';
 
@@ -53,13 +62,14 @@ function maskKey(str) {
 }
 function sha(s) { return crypto.createHash('sha256').update(String(s)).digest('hex'); }
 
-// ---------- 设备槽位（站长 2026-10-25 21:03 决策 #26 改定：一密钥可绑
-// 两台电脑＋一部手机，原为一台电脑） ----------
-// 存储形状：slots.pc＝设备码哈希数组（数组顺序＝绑定顺序，最早绑的在前），
-// slots.mobile＝单值哈希|null。旧存量 state.json 中 pc 为字符串/null，
-// 加载时由 migrateSlots 无损迁移（字符串→单元素数组、null→空数组）。
-const SLOT_CAPS = { pc: 2, mobile: 1 };
-function emptySlots() { return { pc: [], mobile: null }; }
+// ---------- 设备槽位（站长 2026-12-12 权益统一：普通会员一密钥可绑
+// 两台电脑＋两台移动设备（Android/iPhone/iPad 共 2）；Pro 不限（null=UNLIMITED），
+// 过期降级。原为两台电脑＋一部手机） ----------
+// 存储形状：slots.pc＝设备码哈希数组、slots.mobile＝设备码哈希数组
+// （数组顺序＝绑定顺序，最早绑的在前）。旧存量 state.json 中 pc/mobile
+// 为字符串/null，加载时由 migrateSlots 无损迁移（字符串→单元素数组、null→空数组）。
+const SLOT_CAPS = { pc: 2, mobile: 2 };
+function emptySlots() { return { pc: [], mobile: [] }; }
 function slotList(k, slot) {
   if (!k || !k.slots) return [];
   const v = k.slots[slot];
@@ -76,20 +86,20 @@ function migrateSlots(k) {
   const pc = k.slots.pc;
   if (!Array.isArray(pc)) { k.slots.pc = pc ? [pc] : []; changed = true; }
   else { const f = pc.filter(Boolean); if (f.length !== pc.length) { k.slots.pc = f; changed = true; } }
-  if (Array.isArray(k.slots.mobile)) { k.slots.mobile = k.slots.mobile[0] || null; changed = true; }
-  if (k.slots.mobile === undefined) { k.slots.mobile = null; changed = true; }
+  if (!Array.isArray(k.slots.mobile)) { k.slots.mobile = k.slots.mobile ? [k.slots.mobile] : []; changed = true; }
+  else { const mf = k.slots.mobile.filter(Boolean); if (mf.length !== k.slots.mobile.length) { k.slots.mobile = mf; changed = true; } }
   return changed;
 }
 function slotAdd(k, slot, hash) {
   migrateSlots(k);
-  if (slot === 'mobile') { k.slots.mobile = hash; return; }
+  if (slot === 'mobile') { if (!k.slots.mobile.includes(hash)) k.slots.mobile.push(hash); return; }
   if (!k.slots.pc.includes(hash)) k.slots.pc.push(hash);
 }
 // 换绑替换（#26 红线）：同类槽位中最早绑定的那台被替换，新设备追加到
-// 绑定顺序末尾；mobile 单值直接替换。返回被替换设备的哈希。
+// 绑定顺序末尾；mobile 与 pc 同构（数组）。返回被替换设备的哈希。
 function slotReplaceEarliest(k, slot, hash) {
   migrateSlots(k);
-  if (slot === 'mobile') { const old = k.slots.mobile; k.slots.mobile = hash; return old; }
+  if (slot === 'mobile') { const old = k.slots.mobile.length ? k.slots.mobile[0] : null; k.slots.mobile = k.slots.mobile.slice(1); k.slots.mobile.push(hash); return old; }
   const old = k.slots.pc.length ? k.slots.pc[0] : null;
   k.slots.pc = k.slots.pc.slice(1); k.slots.pc.push(hash);
   return old;
@@ -116,13 +126,59 @@ function defaultState() {
 
 function createLicenseCore(opts) {
   const dir = (opts && opts.dir) || '/opt/qfremote-license';
+  const registrationExcluded=registrationExclusions(opts?.registrationServerIPs ?? process.env.QFR_REGISTRATION_EXCLUDED_IPS);
+  const registrationLedgerIP=ip=>publicRegistrationIP(ip,registrationExcluded);
   const stateFile = path.join(dir, 'state.json');
   const configFile = path.join(dir, 'config.json');
   const bansLog = path.join(dir, 'bans.jsonl');
   const mailQueue = path.join(dir, 'mail-queue.jsonl');
   const mirrorFile = (opts && opts.mirrorFile) || '/opt/qfremote-friends/data/provider-mirror/license/status.json';
-  let state = defaultState();
-  try { const v = JSON.parse(fs.readFileSync(stateFile, 'utf8')); if (v && v.version === 1) state = Object.assign(defaultState(), v); } catch (e) {}
+  // 时间源注入（沙箱测试用假时间轴；生产不传，默认 Date.now）：
+  // writeMirror 内部用同一时钟，保证 save→镜像快照→懒过期联动与调用方
+  // 传入的 now 参数同轴，避免测试里假时间与真实墙钟互相打架。
+  const clock = (opts && typeof opts.clock === 'function') ? opts.clock : Date.now;
+  function stateUnavailable(reason) {
+    const err = new Error('License ledger unavailable (' + reason + '); no state was initialized or written.');
+    err.code = 'LICENSE_STATE_UNAVAILABLE';
+    return err;
+  }
+  const plainRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  function loadState() {
+    let raw;
+    try { raw = fs.readFileSync(stateFile, 'utf8'); }
+    catch (e) {
+      if (e.code !== 'ENOENT' || !(opts && opts.allowEmptyState === true)) {
+        throw stateUnavailable(e.code === 'ENOENT' ? 'missing' : 'read');
+      }
+      // Only explicit fresh/test provisioning may start empty. Even there,
+      // an existing dangling link or an interrupted prior write is not fresh.
+      try {
+        fs.lstatSync(stateFile);
+        throw stateUnavailable('existing-but-unreadable');
+      } catch (probe) {
+        if (probe.code !== 'ENOENT') throw stateUnavailable('existing-but-unreadable');
+      }
+      let prior = [];
+      try { prior = fs.readdirSync(dir); }
+      catch (probe) { if (probe.code !== 'ENOENT') throw stateUnavailable('directory-read'); }
+      if (prior.some((name) => name.startsWith('state.json.') || ['bans.jsonl', 'mail-queue.jsonl'].includes(name))) {
+        throw stateUnavailable('prior-state-artifacts');
+      }
+      return defaultState();
+    }
+    let saved;
+    try { saved = JSON.parse(raw); }
+    catch (_) { throw stateUnavailable('parse'); }
+    const mapFields = ['accounts', 'keys', 'keyStrHashes', 'orders', 'grantsByOrder', 'deviceAccounts', 'regLedger', 'bindAbuse'];
+    const arrayFields = ['bans', 'deviceReviews', 'transfers', 'shadowEvents', 'audit'];
+    if (!plainRecord(saved) || saved.version !== 1 ||
+        !['accounts', 'keys', 'keyStrHashes'].every((field) => Object.hasOwn(saved, field)) ||
+        !mapFields.every((field) => !Object.hasOwn(saved, field) || plainRecord(saved[field])) ||
+        !arrayFields.every((field) => !Object.hasOwn(saved, field) || Array.isArray(saved[field])) ||
+        !Object.values(saved.keys).every(plainRecord)) throw stateUnavailable('schema');
+    return Object.assign(defaultState(), saved);
+  }
+  let state = loadState();
   // #26 存量迁移：旧 state.json 里 slots.pc 为单值字符串/null 的记录，
   // 加载时无损迁为数组（已绑设备一个不丢），下次 save() 即以新形状落盘。
   for (const k of Object.values(state.keys)) migrateSlots(k);
@@ -152,7 +208,7 @@ function createLicenseCore(opts) {
   const mirrorPublishStats = { publishFailures: 0, lastPublishError: null }; // DS-R22-2：镜像发布失败可见性（累计失败数＋最近失败），经 mirrorStats() 供 ext overview 带出
   function writeMirror() {
     try {
-      const now = Date.now();
+      const now = clock();
       const out = Object.create(null); // DEV-27（七审 S-2）：镜像映射用无原型对象，'constructor'/'__proto__' 类键名不撞原型链
       for (const u of Object.keys(state.accounts)) {
         const v = buildStatusView(u, now);
@@ -207,6 +263,20 @@ function createLicenseCore(opts) {
   function activeKeys(username, now) {
     return accountKeys(username).filter((k) => (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && effectiveExpiry(k, now) > now);
   }
+  // 账号级已用名额（2026-12-14 修复多钥叠加）：普通合同是账号级 2+2，
+  // 不是每把钥各一份。已激活在效钥同类槽位哈希并集 + trialSlots 并集去重；
+  // 存量超额只拦新增、不踢已绑（already 判定在各入口先行）。
+  function accountSlotHashes(username, slot, now) {
+    const set = new Set();
+    for (const k of activeKeys(username, now).filter((x) => x.lifecycle === 'activated'))
+      for (const h of slotList(k, slot)) set.add(h);
+    const acct = state.accounts[username];
+    // trialSlots 只在试用窗有效期内计入；试用结束的历史槽不占付费名额、
+    // 状态视图也不再显示（与既有 trial status 口径一致）。
+    if (acct && acct.trialSlots && acct.trial && acct.trial.expiresMs > now)
+      for (const h of slotList({ slots: acct.trialSlots }, slot)) set.add(h);
+    return set;
+  }
   function effectiveExpiry(k, now) {
     if (!k.expiresBaseMs) return Infinity;
     let exp = k.expiresBaseMs + (k.pausedAccumMs || 0);
@@ -229,6 +299,34 @@ function createLicenseCore(opts) {
         k.timing = 'active';
       }
     }
+  }
+  // 站长绑定发放「发放并立即激活」（2026-12-13 方案A）：仅激活该账号名下
+  // 指定钥；已激活幂等、已收回/过期跳过不误激活。落盘并回生命周期与到期点。
+  function activateIssuedKey(username, keyId, now, meta) {
+    const k = state.keys[keyId];
+    if (!k || k.username !== username) return { ok: false, code: 'KEY_NOT_FOUND', lifecycle: null, expiresMs: null };
+    if (k.lifecycle === 'revoked' || k.lifecycle === 'expired') {
+      return { ok: false, code: 'KEY_NOT_ACTIVATABLE', lifecycle: k.lifecycle, expiresMs: k.expiresBaseMs ? effectiveExpiry(k, now) : null };
+    }
+    const was = k.lifecycle;
+    if (was === 'unactivated') {
+      activateKey(k, now);
+      appendLine(bansLog, { ev: 'key-admin-activated-on-issue', username, keyId: k.id, plan: k.plan, by: (meta && meta.actor) || 'owner-admin', at: now });
+      save();
+    }
+    return { ok: true, activated: was === 'unactivated', alreadyActivated: was === 'activated', lifecycle: k.lifecycle, expiresMs: k.expiresBaseMs ? effectiveExpiry(k, now) : null };
+  }
+  // 网页版付费权益判定（2026-12-13 站长实测修复）：付费来源钥天然开通；
+  // 付费发放叠加到既有免费钥时来源不改标（§11.4，转赠资格不变），但
+  // 真实付费已入账，须另记 webEntitled 开通网页版，否则选了「付费购买
+  // 入账（开通网页版）」实际仍未开通。只认已激活钥（调用方同口径）。
+  function hasPaidWebEntitlement(k) { return !!k && (k.source === 'paid' || k.webEntitled === true); }
+  function markPaidWebEntitlement(k, now, orderId) {
+    if (!k || k.source === 'paid') return false;
+    const was = k.webEntitled === true;
+    k.webEntitled = true; k.webEntitledAt = now;
+    if (orderId) k.webEntitledOrderId = orderId;
+    return !was;
   }
   // 「密钥已过期」提示带到期日期（裁决批①）：G5/L14 与粘贴领取过期分支共用
   function expiredText(k, now) {
@@ -301,19 +399,36 @@ function createLicenseCore(opts) {
     return changed;
   }
   // 联动：link 维 + 暂停计时（纯事件/到期驱动，无人工入口）
+  // K2 裁决登记（2026-12-13，按双余额正式合同第三章第 4 点）：
+  //   - 普通与 Pro 为独立余额，升级/持有 Pro 本身不是普通时间暂停事件，
+  //     普通按天钥依自身合同继续计时，Pro 到期不复活已到期普通钥；
+  //   - 仅冻结/限期封禁暂停普通计时，解冻时把暂停区间累计进
+  //     pausedAccumMs，且恢复动作本身必须标记 changed 落盘（M12 重载一致）；
+  //   - 存量旧版 Pro 暂停（proPausedAt）首次观察即恢复：已暂停时长照旧
+  //     累计保留，不自动改写存量到期点，此后不再因 Pro 暂停。
   function syncAccountLinkage(username, now) {
     const bans = activeBansFor(username, now);
     const hasPerm = bans.some((b) => b.permanent);
     const hasTimed = bans.some((b) => !b.permanent);
+    const frozenByBan = hasTimed && !hasPerm;
     const link = hasPerm || bans.some((b) => isB6B7B9(b.code)) ? 'banned' : (bans.length ? 'frozen' : 'normal'); // F-4：原此处直比 b.code 未归一，与 banLinkOf 口径不一致（潜伏），现统一 isB6B7B9
+    let changed = false;
     for (const k of accountKeys(username)) {
       if (k.lifecycle === 'expired' || k.lifecycle === 'revoked') continue;
-      k.link = hasPerm ? 'banned' : link;
+      const newLink = hasPerm ? 'banned' : link;
+      if (k.link !== newLink) { k.link = newLink; changed = true; }
+      if (k.proPausedAt) { k.proPausedAt = null; changed = true; }
       if (k.expiresBaseMs) {
-        if (hasTimed && !hasPerm && k.timing === 'active') { k.timing = 'paused'; k.pauseStartMs = now; }
-        else if (!hasTimed && k.timing === 'paused') { k.pausedAccumMs = (k.pausedAccumMs || 0) + (now - (k.pauseStartMs || now)); k.pauseStartMs = null; k.timing = 'active'; }
+        if (k.timing === 'active' && frozenByBan) {
+          k.timing = 'paused'; k.pauseStartMs = now;
+          changed = true;
+        } else if (k.timing === 'paused' && !frozenByBan) {
+          k.pausedAccumMs = (k.pausedAccumMs || 0) + (now - (k.pauseStartMs || now)); k.pauseStartMs = null; k.timing = 'active';
+          changed = true;
+        }
       }
     }
+    return changed;
   }
   function applyBan(input, now) {
     // input: {targetType, target, code, permanent, days, actor, evidence}
@@ -328,6 +443,9 @@ function createLicenseCore(opts) {
       permanent: input.permanent === true, // DEV-27（七审 #1）：严格布尔——字符串 "false" 不得被 !! 折成永久封禁；现行调用方全传真布尔，语义不变
       startsAt: now, endsAt: input.permanent === true ? null : (Number.isFinite(input.endsAt) ? input.endsAt : (input.endsAt === null ? null : (Number.isFinite(input.days) && input.days > 0 ? now + input.days * 86400000 : null))), // DEV-27（七审 #2/#3）：endsAt 只认有限数（ISO 串等异型值回落 days 路径，不再透传成永不过期）；显式 null＝手动解除型（B8 站长冻结既定语义，调用点 server.js admin-freeze 在案）
       status: 'active', actor: input.actor || 'system', evidence: String(input.evidence || '').slice(0, 300),
+      // Only an intentionally public explanation may reach user-facing gates.
+      // Internal moderation evidence is never repurposed as a public reason.
+      publicReason: typeof input.publicReason === 'string' ? input.publicReason.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 160) : null,
       appealId: null, liftedAt: null, liftedBy: null,
     };
     state.bans.push(ban);
@@ -422,12 +540,13 @@ function createLicenseCore(opts) {
     }
     throw new Error('key-gen-collision');
   }
-  function issueKey(username, planId, source, now, meta) {
-    const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
+  const deferredIssueCommit = Symbol('commit with enclosing ledger transaction');
+  function issueKey(username, planId, source, now, meta, transaction) {
+    const plan = PLANS[planId]; if (!plan || plan.pro) throw new Error('bad-plan');
     // DS-R01 B3（license-batch-20261029）：来源三分——paid 付费／free 免费发放／
     // points 积分兑换（福利中心专用）。网页门只认 paid，points 与 free 同落
     // 非付费侧、不开网页；generateUnboundKey 不放行 points（站长生成面无此档）。
-    if (source !== 'paid' && source !== 'free' && source !== 'points') throw new Error('source-required');
+    if (source !== 'paid' && source !== 'free' && source !== 'points' && source !== 'invite') throw new Error('source-required');
     ensureAccount(username, now, {});
     const str = genKeyString();
     const rec = {
@@ -440,10 +559,14 @@ function createLicenseCore(opts) {
       // 算满 N×24 小时。已激活密钥的既有计时/暂停/叠加口径不变。
       expiresBaseMs: null, activatedAt: null, extraDays: 0,
       pausedAccumMs: 0, pauseStartMs: null, remainingSecAtRecycle: null,
-      slots: { pc: [], mobile: null }, everBanned: false, transferredOnce: false, // #26：pc 哈希数组（容量 2）、mobile 单值（容量 1）
+      slots: { pc: [], mobile: [] }, everBanned: false, transferredOnce: false, // #26 统一：pc/mobile 均为哈希数组（容量各 2，Pro 不限）
       orderId: (meta && meta.orderId) || null, issuedBy: (meta && meta.actor) || 'system',
       revokedReason: null, revokedBanId: null,
     };
+    if (source === 'points' && meta && meta.welfareRedemptionId) {
+      rec.welfareRedemptionId = meta.welfareRedemptionId;
+      rec.sourceNote = '积分兑换（免费）';
+    }
     // DS-R39（dsr01-fix-batch-20261029，门一 Q3 裁定「发钥即置 revoked」）：永久封禁
     // 期间发放的钥无法产生可用权益，按「发钥即已回收」落账——revokedReason/
     // revokedBanId/recycledWhileUnactivated 与 applyBan 永封回收同口径；该笔
@@ -465,8 +588,62 @@ function createLicenseCore(opts) {
     const acct2 = state.accounts[username];
     if (acct2 && acct2.transferOutGate) delete acct2.transferOutGate;
     syncAccountLinkage(username, now);
-    save();
+    if (transaction !== deferredIssueCommit) save();
     return rec;
+  }
+  function lookupWelfareKey(username, id) {
+    const direct = accountKeys(username).filter((k) => k.source === 'points' && k.welfareRedemptionId === id);
+    const stacked = accountKeys(username).filter((k) => k.welfareStamps && k.welfareStamps[id]);
+    if (direct.length + stacked.length > 1) throw new Error('welfare grant has conflicting records');
+    if (direct.length) return direct[0];
+    if (!stacked.length) return null;
+    const k = stacked[0]; const stamp = k.welfareStamps[id];
+    // 叠加发放的权威回查视图：档位/来源按本次兑换记，目标钥本身不改标
+    // （付费钥叠加积分天数后来源仍为付费、网页权益不变）。
+    return Object.assign({}, k, {
+      welfareRedemptionId: id, plan: stamp.plan, source: 'points',
+      stacked: true, stackedDays: stamp.days,
+      newExpiresMs: k.expiresBaseMs ? effectiveExpiry(k, stamp.at) : null,
+    });
+  }
+  function issueWelfareKey(username, plan, now, id) {
+    if (!/^welfare-[0-9a-f]{32}$/.test(id)) throw new Error('invalid welfare transaction identity');
+    const prior = lookupWelfareKey(username, id);
+    if (prior) {
+      if (prior.plan !== plan) throw new Error('welfare grant has conflicting plan');
+      return prior;
+    }
+    if (activeBansFor(username, now).length) throw new Error('welfare issuance is unavailable');
+    const snapshot = structuredClone(state);
+    try {
+      // 积分兑换会员天数可叠加（站长 2026-12-14 令）：已有在效按天会员时
+      // 不再发一把并行新钥（兑换激活后与旧钥重叠计时、白白浪费），而是把
+      // 天数顺延到现有会员上——已激活的延长到期点，未激活的累计 extraDays
+      // 激活时一并起算。与购买叠加同一落点口径：已激活取到期最晚者，
+      // 无在用才落未激活；不叠试用钥（换卡会退役、叠上去的天数会丢），
+      // 不叠永久钥（无需天数）。无在效按天会员才发新钥入待兑换列表。
+      lazyExpireKeys(username, now);
+      const dailyPool = activeKeys(username, now).filter((k) => k.plan !== 'permanent' && k.plan !== 'trial');
+      const target = dailyPool.filter((k) => k.lifecycle === 'activated').sort((a, b) => effectiveExpiry(b, now) - effectiveExpiry(a, now))[0]
+        || dailyPool.filter((k) => k.lifecycle === 'unactivated').sort((a, b) => a.createdAt - b.createdAt)[0]
+        || null;
+      if (target) {
+        const days = PLANS[plan].days;
+        if (target.expiresBaseMs) target.expiresBaseMs += days * 86400000;
+        else target.extraDays = (target.extraDays || 0) + days;
+        const stamps = target.welfareStamps || (target.welfareStamps = {});
+        stamps[id] = { plan, days, at: now };
+        appendLine(bansLog, { ev: 'welfare-days-stacked', username, keyId: target.id, plan, days, at: now });
+        save();
+        return lookupWelfareKey(username, id);
+      }
+      return issueKey(username, plan, 'points', now, { actor: 'points-welfare', welfareRedemptionId: id });
+    } catch (e) {
+      // save() can throw only before it commits state.json; mirror publication
+      // is best-effort and handles its own errors. Drop only uncommitted memory.
+      state = snapshot;
+      throw e;
+    }
   }
   // ---------- 站长生成不绑账号钥串（站长 2026-10-26 13:54 令） ----------
   // 与 issueKey 的区别：不绑任何账号（username=null）、不建账号、不联动
@@ -476,7 +653,7 @@ function createLicenseCore(opts) {
   // ledger source 口径，与后台「给账号发放」同一套来源语义）。生成记
   // generatedBy/generatedAt 供站长后台「生成记录」对账，认领后仍保留。
   function generateUnboundKey(planId, source, now, meta) {
-    const plan = PLANS[planId]; if (!plan || planId === 'trial') throw new Error('bad-plan');
+    const plan = PLANS[planId]; if (!plan || planId === 'trial' || plan.pro || plan.rewardOnly) throw new Error('bad-plan');
     if (source !== 'paid' && source !== 'free') throw new Error('source-required');
     const actor = (meta && meta.actor) || 'owner-admin';
     const str = genKeyString();
@@ -486,7 +663,7 @@ function createLicenseCore(opts) {
       lifecycle: 'unactivated', link: 'normal', timing: 'none',
       expiresBaseMs: null, activatedAt: null, extraDays: 0,
       pausedAccumMs: 0, pauseStartMs: null, remainingSecAtRecycle: null,
-      slots: { pc: [], mobile: null }, everBanned: false, transferredOnce: false,
+      slots: { pc: [], mobile: [] }, everBanned: false, transferredOnce: false,
       orderId: null, issuedBy: actor,
       revokedReason: null, revokedBanId: null,
       unbound: true, generatedBy: actor, generatedAt: now, claimedBy: null, claimedAt: null,
@@ -559,8 +736,10 @@ function createLicenseCore(opts) {
   // payment-fraud} 且 revokedBanId===ban.id，本路 reason 不同且
   // revokedBanId 恒 null，任何现行解封/改判/申诉路径都碰不到。
   // 该钥名下 pending 转赠（含待领取）随钥死同步以 endTransfer 终结
-  // （与 expireTransfers 对死钥的终态同款）。不建封禁记录、不动账号
-  // 维试用窗（acct.trial）、不碰 keyStrHashes（退役串归档永不再生成）。
+  // （与 expireTransfers 对死钥的终态同款）。不建封禁记录、不碰
+  // keyStrHashes。2026-12-13 修复：收回同步结束账号维试用窗并清试用
+  // 槽，否则试用在期账号收回后仍可登录（站长实测）。Pro 为独立权益，
+  // 不随普通密钥收回清零，回执明示 proUntil 供站长核对。
   function reclaimAccountKeys(username, now, meta) {
     const acct = state.accounts[username];
     if (!acct) return { ok: false, code: 'ACCOUNT_NOT_FOUND', msg: '该账号没有许可记录，无需收回。' };
@@ -570,7 +749,8 @@ function createLicenseCore(opts) {
     lazyExpireKeys(username, now);
     expireDeadPausedKeys(username, now); // 暂停态死钥同批落账（门二复核 S1 整改）
     const targets = accountKeys(username).filter((k) => k.lifecycle === 'unactivated' || k.lifecycle === 'activated');
-    if (!targets.length) return { ok: false, code: 'NO_LIVE_KEYS', msg: '该账号名下没有可收回的密钥。' };
+    const trialWasActive = !!(acct.trial && acct.trial.expiresMs > now);
+    if (!targets.length && !trialWasActive) return { ok: false, code: 'NO_LIVE_KEYS', msg: '该账号名下没有可收回的密钥。' };
     const reclaimed = [];
     for (const k of targets) {
       const releasedSlots = { pc: slotCount(k, 'pc'), mobile: slotCount(k, 'mobile') };
@@ -585,7 +765,7 @@ function createLicenseCore(opts) {
       const wasLifecycle = k.lifecycle;
       k.lifecycle = 'revoked'; k.revokedReason = 'admin-reclaim'; k.revokedBanId = null;
       k.revokedAt = now; k.revokedBy = actor; k.timing = 'exhausted'; k.pauseStartMs = null;
-      k.slots = { pc: [], mobile: null };
+      k.slots = { pc: [], mobile: [] };
       for (const t of state.transfers) {
         if (t.status === 'pending' && t.keyId === k.id) endTransfer(t, 'key-expired', 'key-reclaimed', now);
       }
@@ -597,9 +777,13 @@ function createLicenseCore(opts) {
     // 台账汇总释放数与回执同源（逐钥 releasedSlots 之和），兑现设计 §一
     // 「释放数写进回执与台账」（写码参与对照 C-05 采纳；§四清单已回填）。
     const releasedTotal = reclaimed.reduce((a, x) => ({ pc: a.pc + x.releasedSlots.pc, mobile: a.mobile + x.releasedSlots.mobile }), { pc: 0, mobile: 0 });
-    appendLine(bansLog, { ev: 'key-admin-reclaimed', username, keyIds: reclaimed.map((r) => r.keyId), plans: reclaimed.map((r) => r.plan), releasedSlots: releasedTotal, by: actor, at: now });
+    let trialEnded = false;
+    if (trialWasActive) { acct.trial.expiresMs = now; acct.trial.endedByReclaimAt = now; trialEnded = true; }
+    if (acct.trialSlots) acct.trialSlots = emptySlots();
+    const proUntil = (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil : null;
+    appendLine(bansLog, { ev: 'key-admin-reclaimed', username, keyIds: reclaimed.map((r) => r.keyId), plans: reclaimed.map((r) => r.plan), releasedSlots: releasedTotal, trialEnded, proUntil, by: actor, at: now });
     save();
-    return { ok: true, username, reclaimed };
+    return { ok: true, username, reclaimed, trialEnded, proUntil };
   }
   // 暂停态死钥落账：冻结/封禁的联动暂停（syncAccountLinkage）不先落到期，
   // 钥在名义到期之后才被暂停时，到期点滑动公式下其剩余恒 ≤0、永不复活；
@@ -619,6 +803,9 @@ function createLicenseCore(opts) {
   }
   function lazyExpireKeys(username, now) {
     let changed = false;
+    // 先同步冻结暂停/解冻恢复（及存量旧版 Pro 暂停恢复），再做到期翻转；
+    // Pro 本身不暂停普通计时，普通钥到期不因 Pro 在效而延后。
+    changed = syncAccountLinkage(username, now) || changed;
     for (const k of accountKeys(username)) {
       if ((k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && k.expiresBaseMs && k.timing !== 'paused' && effectiveExpiry(k, now) <= now) {
         k.lifecycle = 'expired'; k.timing = 'exhausted'; changed = true;
@@ -628,9 +815,63 @@ function createLicenseCore(opts) {
     if (changed) save();
   }
 
+  // ---------- F-05 名额预留 ----------
+  // 未绑定设备被放行前必须先原子占槽：本模块是单进程单写者，查槽→slotAdd→
+  // save() 全程同步、无 await 间隙，并发请求在事件循环里逐个串行执行，
+  // 不会出现两台设备同时看到空槽、双双放行超额。save() 失败回滚占槽并
+  // 抛错（fail-closed），绝不放行未落盘的预留。已占槽设备重复判定幂等。
+  // 候选＝已激活在效钥（试用钥发放即已激活，同在此列）；账号只有试用窗、
+  // 无试用钥（存量/开通未确认残留）时占账号级 trialSlots，口径同 SLOT_CAPS。
+  function reserveDeviceSlot(username, deviceHash, platform, now) {
+    const slot = platform === 'mobile' ? 'mobile' : 'pc';
+    const acct = state.accounts[username];
+    const cap = proState(username, now).proActive ? Infinity : (SLOT_CAPS[slot] || 1);
+    const gateKeys = activeKeys(username, now).filter((k) => k.lifecycle === 'activated');
+    const trialActive = !!(acct && acct.trial && acct.trial.expiresMs > now);
+    if (!gateKeys.length && !trialActive) return { ok: false, code: 'NO_ENTITLEMENT', slot };
+    // 已占槽（任一在效钥或试用槽）直接幂等放行，不重复占。
+    const boundKey = gateKeys.find((k) => slotHas(k, slot, deviceHash));
+    if (boundKey) return { ok: true, already: true, slot, keyId: boundKey.id };
+    if (acct && acct.trialSlots && slotHas({ slots: acct.trialSlots }, slot, deviceHash)) {
+      return { ok: true, already: true, slot, trial: true };
+    }
+    // 账号级聚合已满 → G3，第二把空槽也不放行（Pro cap=Infinity 不拦）。
+    if (accountSlotHashes(username, slot, now).size >= cap) return { ok: false, code: 'G3', slot, trial: !gateKeys.length && trialActive };
+    // 优先占付费/非试用钥的槽，试用钥兜底；同档按创建时间先者。
+    const candidates = gateKeys.slice().sort((a, b) =>
+      ((a.plan === 'trial') - (b.plan === 'trial')) || ((a.createdAt || 0) - (b.createdAt || 0)));
+    const target = candidates.find((k) => slotCount(k, slot) < cap);
+    if (target) {
+      slotAdd(target, slot, deviceHash);
+      try { save(); } catch (err) {
+        if (slot === 'mobile') target.slots.mobile = target.slots.mobile.filter((h) => h !== deviceHash);
+        else target.slots.pc = target.slots.pc.filter((h) => h !== deviceHash);
+        throw err;
+      }
+      return { ok: true, reserved: true, slot, keyId: target.id, trial: target.plan === 'trial' };
+    }
+    if (!gateKeys.length && trialActive) {
+      if (!acct.trialSlots) acct.trialSlots = emptySlots();
+      migrateSlots(acct.trialSlots ? { slots: acct.trialSlots } : acct);
+      if (slotCount({ slots: acct.trialSlots }, slot) >= cap) return { ok: false, code: 'G3', slot, trial: true };
+      slotAdd({ slots: acct.trialSlots }, slot, deviceHash);
+      try { save(); } catch (err) {
+        if (slot === 'mobile') acct.trialSlots.mobile = acct.trialSlots.mobile.filter((h) => h !== deviceHash);
+        else acct.trialSlots.pc = acct.trialSlots.pc.filter((h) => h !== deviceHash);
+        throw err;
+      }
+      return { ok: true, reserved: true, slot, trial: true };
+    }
+    return { ok: false, code: 'G3', slot };
+  }
+
   // ---------- 许可判定（登录门） ----------
   function evaluate(username, now, ctx) {
     ctx = ctx || {};
+    // QFClash 已全删（2026-11-05 站长令）：渠道只剩 web/software，
+    // 任何其他 channel 值（含残留的 qfclash）一律按 software 口径判，
+    // 不再有免槽位/免绑定的内嵌渠道分支。
+    ctx = Object.assign({}, ctx, { channel: ctx.channel === 'web' ? 'web' : 'software' });
     const cfg = readConfig();
     expireBans(now); lazyExpireKeys(username, now);
     ensureAccount(username, now, {});
@@ -645,9 +886,9 @@ function createLicenseCore(opts) {
     }
     if (bans.length) {
       const perm = bans.find((b) => b.permanent);
-      if (perm) return Object.assign(base, { allow: false, code: 'BAN_PERM', banId: perm.id, banCode: perm.code, msgCode: perm.code === 'B6' ? 'L2' : 'L4' });
+      if (perm) return Object.assign(base, { allow: false, code: 'BAN_PERM', banId: perm.id, banCode: perm.code, banCategory: perm.publicReason || null, msgCode: perm.code === 'B6' ? 'L2' : 'L4' });
       const b = bans[0];
-      return Object.assign(base, { allow: false, code: 'BAN_UNTIL', banId: b.id, banCode: b.code, endsAt: b.endsAt, msgCode: b.code === 'B10' ? 'L12' : 'L5' });
+      return Object.assign(base, { allow: false, code: 'BAN_UNTIL', banId: b.id, banCode: b.code, banCategory: b.publicReason || null, endsAt: b.endsAt, msgCode: b.code === 'B10' ? 'L12' : 'L5' });
     }
     const keys = activeKeys(username, now);
     // DS-R01 P0 修复（2026-10-26）：门控只认已激活钥。未激活钥 effectiveExpiry
@@ -684,24 +925,20 @@ function createLicenseCore(opts) {
       return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9', forceLogout: true, transferOutGate: true });
     }
     if (ctx.channel === 'web') {
-      const paidValid = gateKeys.some((k) => k.source === 'paid');
+      const paidValid = gateKeys.some((k) => hasPaidWebEntitlement(k));
       if (paidValid) return Object.assign(base, { allow: true, code: 'OK' });
-      // 2026-10-28 站长令：撤销「试用期不能用网页版」——试用在期账号可登录网页版控制台。
-      // 判据与 software/qfclash 完全同口径：只认账号试用窗 acct.trial.expiresMs > now，
-      // 不看试用钥的 lifecycle/source；返回形状也与两渠道一致（allow/trial/trialExpiresMs）。
-      // 位置：必须排在 pendingKeys(G1) 与 expiredDaily(G5) 之前，与 software 分支的
-      // 「gateKeys → 试用 → pendingKeys → expiredDaily → expiredTrial」顺序对齐；否则
-      // 试用期内买了钥但未激活的用户会被 G1 拦在网页版外（软件端却可用）。此处放行依据是
-      // 试用窗，不是未激活钥，不与 DS-R01「门控只认已激活钥」冲突。
-      // 红线校验：封禁门在上方渠道分支之前，未移动；免费来源钥/积分兑换钥本身不产生放行
-      // （无试用窗即落到下方 G4）；试用到期照旧硬拦（见下方 G2 落点）。
-      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
+      // 最新口径（详版 M-L51/55，2026-12-13 翻门）：试用 3 天仅 Win/Android，
+      // 网页版远控须真实付费权益；2026-10-28 试用网页放行旧令明确废止。
+      // 试用在期走 G4「网页版尚未开通」（非 G2 试用已到期）；积分 Pro/免费
+      // 来源钥不计真实付费，同样不满足 Web 资格。存量试用网页登录上线后
+      // 将被拦，属预期翻门（回滚=恢复本段试用放行 + webEnabled 试用项）。
+      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: false, code: 'G4', msgCode: 'L13', trial: true, trialExpiresMs: acct.trial.expiresMs });
       if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
       if (expiredDaily && !gateKeys.length) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
       // 红线（试用到期照旧硬拦）落点单列 G2：G4 文案已改为只针对免费来源钥
       // （赠送/活动发放/积分兑换），不能再承接「试用到期」，否则会把用户的试用钥
       // 说成赠送/活动钥，并丢掉到期时间与「购买后继续」引导。
-      // 边界：用 <= now 判过期，与 software/qfclash 等号口径一致，且不依赖 lazyExpireKeys
+      // 边界：用 <= now 判过期，与 software 等号口径一致，且不依赖 lazyExpireKeys
       // 何时把试用钥翻成 expired；名下仍有非试用已激活钥（如赠送钥）时不下 G2，让其落 G4
       // 走「免费来源钥不含网页版」文案。
       const hasActivatedNonTrial = gateKeys.some((k) => k.plan !== 'trial');
@@ -711,29 +948,26 @@ function createLicenseCore(opts) {
       if (!hasAnyKey && !acct.trial) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
       return Object.assign(base, { allow: false, code: 'G4', msgCode: 'L13' });
     }
-    // QFClash 内嵌渠道（QFClash 2.0.3 更新 3）：与 software 同口径判许可
-    // （有效密钥或试用在期即放行），但永不带 deviceCode——不判槽位、
-    // 不记设备绑定、不触发设备类风控；封禁台账在上方已先判。
-    if (ctx.channel === 'qfclash') {
-      if (gateKeys.length) return Object.assign(base, { allow: true, code: 'OK' });
-      if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
-      if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
-      if (expiredDaily) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
-      if (trialOver) return Object.assign(base, { allow: false, code: 'G2', msgCode: 'L8', trialExpiresMs: g2TrialExpiresMs(trialWinExp) });
-      return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
-    }
     // software 渠道
     if (gateKeys.length) {
       if (ctx.deviceCode && ctx.platform) {
-        const mine = gateKeys.find((k) => slotHas(k, ctx.platform, deviceHash));
-        // DS-R31＋#26：名额按容量判——该类槽位「每把在效钥」全部绑满才算
-        // G3（pc 满 2 台、mobile 满 1 台）；原 some 误把「任一把满」当全满。
-        const slotFull = gateKeys.every((k) => slotCount(k, ctx.platform) >= (SLOT_CAPS[ctx.platform] || 1));
-        if (!mine && slotFull) return Object.assign(base, { allow: false, code: 'G3', msgCode: 'L10' });
+        // F-05：未绑定设备放行前原子预留占槽（试用钥同在 gateKeys 内，
+        // 同口径）；每把在效钥该类槽位全满才 G3（DS-R31＋#26 容量口径不变）。
+        const r = reserveDeviceSlot(username, deviceHash, ctx.platform, now);
+        if (!r.ok) return Object.assign(base, { allow: false, code: 'G3', msgCode: 'L10' });
+        return Object.assign(base, { allow: true, code: 'OK', slotReserved: !!r.reserved, slotAlready: !!r.already });
       }
       return Object.assign(base, { allow: true, code: 'OK' });
     }
-    if (acct.trial && acct.trial.expiresMs > now) return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
+    if (acct.trial && acct.trial.expiresMs > now) {
+      // F-05 试用同理：只有试用窗、无试用钥时占账号级试用槽，满额 G3。
+      if (ctx.deviceCode && ctx.platform) {
+        const r = reserveDeviceSlot(username, deviceHash, ctx.platform, now);
+        if (!r.ok) return Object.assign(base, { allow: false, code: 'G3', msgCode: 'L10', trial: true, trialExpiresMs: acct.trial.expiresMs });
+        return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs, slotReserved: !!r.reserved, slotAlready: !!r.already });
+      }
+      return Object.assign(base, { allow: true, code: 'OK', trial: true, trialExpiresMs: acct.trial.expiresMs });
+    }
     if (pendingKeys.length) return Object.assign(base, { allow: false, code: 'G1', msgCode: 'L9' });
     // 付费钥过期优先判 G5（已付费用户），无付费钥过期才落 G2——两状态严格区分（17:01 定版）
     if (expiredDaily) return Object.assign(base, { allow: false, code: 'G5', msgCode: 'L14', keyExpiresMs: g5ExpiryMs });
@@ -772,7 +1006,15 @@ function createLicenseCore(opts) {
     const suspended = !!(state.deviceReviews.find((r) => r.deviceHash === dh && r.status === 'pending'));
     // 17:29：转赠领取后原主人的软件会话同样走 forceLogout 通道下线
     const gateForce = !!forceLogoutState(username, now);
-    return { deviceHash: dh, accounts: d.accounts.length, banned: !!d.banned, reviewPending: suspended, reviewId: review ? review.id : null, forceLogout: suspended || gateForce, transferOutGate: gateForce };
+    // F-05：上报即预留占槽（与 evaluate 同一原子路径，重复上报幂等）；
+    // 封禁/待审/转赠门下不占槽，无权益（NO_ENTITLEMENT）不占槽——放行与否
+    // 仍由紧随其后的 evaluate 判定，满额时 evaluate 回 G3。
+    let slot = null;
+    if (!suspended && !gateForce && !d.banned && !activeBansFor(username, now).length && !activeDeviceBan(dh, now)) {
+      lazyExpireKeys(username, now);
+      slot = reserveDeviceSlot(username, dh, platform, now);
+    }
+    return { deviceHash: dh, accounts: d.accounts.length, banned: !!d.banned, reviewPending: suspended, reviewId: review ? review.id : null, forceLogout: suspended || gateForce, transferOutGate: gateForce, slotReserved: !!(slot && slot.reserved), slotAlready: !!(slot && slot.already), slotFull: !!(slot && !slot.ok && slot.code === 'G3') };
   }
   // 转赠领取后原主人的强制下线状态（17:29）：标记在领取落盘瞬间置于转出方
   // 账号（transferOutGate），且其名下确无有效密钥、无在期试用时生效；账号
@@ -911,14 +1153,21 @@ function createLicenseCore(opts) {
     const slot = platform === 'mobile' ? 'mobile' : 'pc';
     migrateSlots(rec);
     if (slotHas(rec, slot, dh)) return { ok: true, already: true, slot }; // 本设备重复确认不算失败
-    if (slotCount(rec, slot) >= SLOT_CAPS[slot]) {
+    // 设备已绑在账号其他在效钥/trialSlots：不重复占槽，照常激活本钥后回 already。
+    if (accountSlotHashes(username, slot, now).has(dh)) {
+      activateKey(rec, now);
+      syncAccountLinkage(username, now);
+      save();
+      return { ok: true, already: true, slot };
+    }
+    if (!proState(username, now).proActive && (accountSlotHashes(username, slot, now).size >= SLOT_CAPS[slot] || slotCount(rec, slot) >= SLOT_CAPS[slot])) {
       // DS-R01 B4（license-batch-20261029）：槽满提示不是违规——定版「该密钥
       // 已被绑定」只提示、不计 B10 犯次。原实现走 fail() 无条件计 attempts，
       // 正常用户 10 分钟内重试 3 次即被记犯冻号。此处不经 fail()、不动
       // bindAbuse，回执形状与 fail() 一致；save() 保留上方 migrateSlots 与
       // ensureAccount 的结构落盘。
       save();
-      return { ok: false, code: 'KEY_BOUND', msg: '该密钥已被绑定，无法再次绑定。一枚密钥仅可绑定两台电脑与一部手机；如需在其他设备使用，请购买新密钥。异常绑定行为将按《用户协议》相关约定处理。', offense: null, offenseApplied: false };
+      return { ok: false, code: 'KEY_BOUND', msg: '该密钥已被绑定，无法再次绑定。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。异常绑定行为将按《用户协议》相关约定处理。', offense: null, offenseApplied: false };
     }
     slotAdd(rec, slot, dh);
     activateKey(rec, now); // 首次绑定即激活：未起算密钥自此刻起算（裁决批⑥）
@@ -961,8 +1210,11 @@ function createLicenseCore(opts) {
     // 内（含两台中的任一台）按 ALREADY_BOUND 收口；oldDeviceCode 记将
     // 被替换的那台＝同类槽位中最早绑定的（数组首元素）。
     const boundList = slotList(key, slot);
-    if (!boundList.length) return { ok: false, code: 'SLOT_EMPTY', keyId: key.id, msg: '该类设备槽位尚未绑定设备，无需换绑。请登录后按普通方式绑定本设备。' };
-    if (boundList.includes(dh)) return { ok: false, code: 'ALREADY_BOUND', keyId: key.id, slot, oldDeviceCode: dh, newDeviceCodeHash: dh, msg: '本设备已绑定在您的账号上，无需换绑，可直接登录使用。' };
+    // 并集判已绑：新设备绑在账号另一把钥/trialSlots 同样 ALREADY_BOUND，
+    // 不替换旧设备、不重复登记（2026-12-14 多钥叠加修复附带项）。
+    const unionBound = accountSlotHashes(username, slot, now);
+    if (!boundList.length && !unionBound.size) return { ok: false, code: 'SLOT_EMPTY', keyId: key.id, msg: '该类设备槽位尚未绑定设备，无需换绑。请登录后按普通方式绑定本设备。' };
+    if (boundList.includes(dh) || unionBound.has(dh)) return { ok: false, code: 'ALREADY_BOUND', keyId: key.id, slot, oldDeviceCode: dh, newDeviceCodeHash: dh, msg: '本设备已绑定在您的账号上，无需换绑，可直接登录使用。' };
     return { ok: true, keyId: key.id, planName: key.planName, slot, oldDeviceCode: boundList[0], newDeviceCodeHash: dh };
   }
   function executeRebind(input, now) {
@@ -1004,28 +1256,313 @@ function createLicenseCore(opts) {
 
   // ---------- 注册门 ----------
   function registerCheck(deviceHash, ip, now) {
+    if (registrationExcluded===null && ip) return {allow:false,reason:'origin-unverified'};
     if (deviceHash && state.regLedger.byDevice[deviceHash]) return { allow: false, reason: 'device' };
-    if (ip && state.regLedger.byIp[ip]) return { allow: false, reason: 'ip' };
+    const key=registrationLedgerIP(ip);
+    if (key && (Object.hasOwn(state.regLedger.byIp,key) ||
+        (key.includes(':') && Object.keys(state.regLedger.byIp).some(prior=>registrationLedgerIP(prior)===key)))) {
+      return { allow: false, reason: 'ip' };
+    }
     return { allow: true };
   }
   function registerSuccess(username, deviceHash, ip, now) {
-    if (deviceHash) state.regLedger.byDevice[deviceHash] = { username, at: now };
-    if (ip) state.regLedger.byIp[ip] = { username, at: now };
-    ensureAccount(username, now, { fromRegister: true });
-    // 定版（站长 17:01）：注册成功即自动发放试用密钥并入账——同 5×5 格式与
-    // 全局唯一规则，来源「免费发放」，状态「已激活」，到期＝注册时刻＋72 小时，
-    // 与试用计时、注册台账在同一落账链里完成（幂等：已有试用钥不重发）。
-    const acct = state.accounts[username];
-    if (!acct.trialKeyId) {
-      const tk = issueKey(username, 'trial', 'free', now, { actor: 'register' });
-      tk.lifecycle = 'activated';
-      tk.activatedAt = now; tk.timing = 'active'; // 试用钥发放即已激活起算（裁决批⑥衔接：试用不起算点另定为注册时刻，照旧）
-      tk.expiresBaseMs = acct.trial ? acct.trial.expiresMs : now + 72 * 3600000;
-      acct.trialKeyId = tk.id;
+    // Same rollback boundary as issueWelfareKey: one atomic state file update.
+    const snapshot = structuredClone(state);
+    try {
+      if (deviceHash) state.regLedger.byDevice[deviceHash] = { username, at: now };
+      const key=registrationLedgerIP(ip);
+      if (key) state.regLedger.byIp[key] = { username, at: now };
+      ensureAccount(username, now, { fromRegister: true });
+      // 定版（站长 17:01）：注册成功即自动发放试用密钥并入账——同 5×5 格式与
+      // 全局唯一规则，来源「免费发放」，状态「已激活」，到期＝注册时刻＋72 小时，
+      // 与试用计时、注册台账在同一落账链里完成（幂等：已有试用钥不重发）。
+      const acct = state.accounts[username];
+      if (!acct.trialKeyId) {
+        const tk = issueKey(username, 'trial', 'free', now, { actor: 'register' }, deferredIssueCommit);
+        tk.lifecycle = 'activated';
+        tk.activatedAt = now; tk.timing = 'active'; // 试用钥发放即已激活起算（裁决批⑥衔接：试用不起算点另定为注册时刻，照旧）
+        tk.expiresBaseMs = acct.trial ? acct.trial.expiresMs : now + 72 * 3600000;
+        acct.trialKeyId = tk.id;
+      }
       save();
+    } catch (err) {
+      state = snapshot;
+      throw err;
     }
-    save();
     return state.accounts[username];
+  }
+
+  // Trusted composition only. No public endpoint and no username-only deletion.
+  // The local authority confirms a disabled stable subject and attests exact row ownership.
+  function purgeRegistrationLedger({account,subject}={}) {
+    if (typeof opts?.verifyClosedRegistrationRows!=='function'||
+        typeof account!=='string'||typeof subject!=='string'||!account||!subject) return {ok:false,noEffect:true};
+    let approval;
+    try { approval=opts.verifyClosedRegistrationRows({account,subject}); }
+    catch { return {ok:false,noEffect:true}; }
+    if (approval?.account!==account||approval.subject!==subject||!Array.isArray(approval.rows)) return {ok:false,noEffect:true};
+    const buckets=['byDevice','byIp'];
+    const actual=buckets.flatMap(bucket=>Object.entries(state.regLedger[bucket])
+      .filter(([,row])=>row?.username===account).map(([key,row])=>({bucket,key,at:row.at})));
+    if (approval.rows.length!==actual.length||actual.some(r=>!Number.isSafeInteger(r.at)||
+        approval.rows.filter(x=>x&&x.bucket===r.bucket&&x.key===r.key&&x.at===r.at).length!==1)) return {ok:false,noEffect:true};
+    if(!actual.length)return {ok:true,removed:0};
+    const snapshot=structuredClone(state);
+    try {
+      for(const row of actual)delete state.regLedger[row.bucket][row.key];
+      save();
+    } catch (e) {state=snapshot;throw e;}
+    return {ok:true,removed:actual.length};
+  }
+
+  // ---------- Pro 权益（写入方：购买/积分兑换；到期自动降级） ----------
+  function permanentProOf(acct) {
+    return (acct && acct.permanentPro && acct.permanentPro.status === 'active') ? acct.permanentPro : null;
+  }
+  function proState(username, now) {
+    const acct = state.accounts[username];
+    const perm = permanentProOf(acct);
+    const raw = acct ? (acct.proUntil ?? acct.proExpiresMs ?? null) : null;
+    const proUntil = (typeof raw === 'number' && Number.isFinite(raw)) ? raw : null;
+    const proActive = !!perm || !!(acct && (proUntil !== null ? proUntil > now : acct.proActive === true));
+    return { proActive, proUntil: perm ? null : proUntil, permanent: !!perm, pcMax: proActive ? null : SLOT_CAPS.pc, mobileMax: proActive ? null : SLOT_CAPS.mobile };
+  }
+  // 限期 Pro 按天发放（购买/积分/邀请共用同一账本，来源只记流水）。
+  // 永久 Pro 生效期间限期余额暂停保全（会员合同第三章）：只记 retained
+  // 流水、不推进 proUntil；永久撤销时按保全剩余恢复（见 revokePermanentPro）。
+  function grantProDays(username, days, source, now, meta) {
+    // 与 issueWelfareKey 同款回滚边界：save() 抛错时内存不留未落盘权益，
+    // 避免上层退分后内存里 Pro 仍生效、重启后又消失的账实不一致。
+    const snapshot = structuredClone(state);
+    try { return grantProDaysInner(username, days, source, now, meta); }
+    catch (e) { state = snapshot; throw e; }
+  }
+  function grantProDaysInner(username, days, source, now, meta) {
+    if (!Number.isFinite(days) || days <= 0) throw new Error('bad-pro-days');
+    ensureAccount(username, now, {});
+    const acct = state.accounts[username];
+    const grantId = (meta && (meta.orderId || meta.redemptionId || meta.grantId)) || null;
+    const planId = (meta && meta.plan) || null;
+    if (!Array.isArray(acct.proGrants)) acct.proGrants = [];
+    if (grantId) {
+      const prior = acct.proGrants.find((g) => g.id === grantId);
+      if (prior) {
+        if (prior.days !== days || (planId && prior.plan && prior.plan !== planId)) throw new Error('pro-grant-conflict');
+        return { pro: true, duplicated: true, proUntil: permanentProOf(acct) ? null : (acct.proUntil || null), permanent: !!permanentProOf(acct), retained: !!prior.retained, plan: prior.plan || planId };
+      }
+    }
+    const rec = { id: grantId || ('pro_' + crypto.randomBytes(6).toString('hex')), plan: planId, days, source: source || 'paid', at: now };
+    if (permanentProOf(acct)) {
+      rec.retained = true;
+      acct.proGrants.push(rec);
+      save();
+      appendLine(bansLog, { ev: 'pro-granted-retained-permanent', username, days, source: rec.source, at: now });
+      return { pro: true, duplicated: false, proUntil: null, permanent: true, retained: true, plan: planId, key: null };
+    }
+    const base = Math.max(now, (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil : now);
+    acct.proUntil = base + days * 86400000;
+    acct.proActive = true;
+    rec.proUntil = acct.proUntil;
+    acct.proGrants.push(rec);
+    // 双余额独立计时：发 Pro 不暂停普通钥；此处仅同步冻结联动与存量旧暂停恢复
+    syncAccountLinkage(username, now);
+    save();
+    appendLine(bansLog, { ev: 'pro-granted', username, plan: planId, days, source: rec.source, proUntil: acct.proUntil, at: now });
+    return { pro: true, duplicated: false, proUntil: acct.proUntil, permanent: false, retained: false, plan: planId, key: null };
+  }
+  function grantPro(username, planId, source, now, meta) {
+    const plan = PLANS[planId];
+    if (!plan || !plan.pro) throw new Error('bad-pro-plan');
+    return grantProDays(username, plan.days, source, now, Object.assign({}, meta, { plan: planId }));
+  }
+  // 积分兑换 Pro 的权威回查：按 welfareId（即发放时 redemptionId）查 proGrants。
+  function lookupProGrant(username, id) {
+    const acct = state.accounts[username];
+    const grants = (acct && Array.isArray(acct.proGrants)) ? acct.proGrants.filter((g) => g.id === id) : [];
+    if (grants.length > 1) throw new Error('pro grant has conflicting records');
+    if (!grants.length) return null;
+    const g = grants[0];
+    return { id: g.id, welfareRedemptionId: g.id, username, plan: g.plan || null, days: g.days, source: g.source, proUntil: g.proUntil ?? null, retained: !!g.retained };
+  }
+  // 永久 Pro 发放（活动领取/管理员合法授予）：手动领取路径调用，不自动发放。
+  // 幂等：已有有效永久 Pro 直接回 duplicated；限期剩余保全待撤销时恢复。
+  function grantPermanentPro(username, source, now, meta) {
+    const snapshot = structuredClone(state);
+    try { return commitPermanentPro(username, source, now, meta); }
+    catch (e) { state = snapshot; throw e; }
+  }
+  function commitPermanentPro(username, source, now, meta) {
+    ensureAccount(username, now, {});
+    const acct = state.accounts[username];
+    const grantId = (meta && (meta.grantId || meta.orderId || meta.redemptionId)) || null;
+    if (permanentProOf(acct)) return { pro: true, permanent: true, duplicated: true, proUntil: null };
+    const remainingMs = (typeof acct.proUntil === 'number' && acct.proUntil > now) ? acct.proUntil - now : 0;
+    acct.permanentPro = { status: 'active', source: source || 'invite', at: now, grantId, pausedLimitedProRemainingMs: remainingMs };
+    acct.proActive = true;
+    syncAccountLinkage(username, now);
+    save();
+    appendLine(bansLog, { ev: 'permanent-pro-granted', username, source: acct.permanentPro.source, grantId, pausedLimitedProRemainingMs: remainingMs, at: now });
+    return { pro: true, permanent: true, duplicated: false, proUntil: null };
+  }
+  // 永久 Pro 撤销：仅独立纠错案件/终审不通过时由管理面调用（增长合同第七章），
+  // 不得由风控任务直接删权益。撤销后恢复保全的限期 Pro 剩余。
+  function revokePermanentPro(username, reason, now, meta) {
+    const acct = state.accounts[username];
+    const perm = permanentProOf(acct);
+    if (!perm) return { ok: false, code: 'NO_PERMANENT_PRO' };
+    const expectedGrantId = meta?.expectedGrantId;
+    if (expectedGrantId !== undefined
+        && (typeof expectedGrantId !== 'string' || !expectedGrantId || perm.grantId !== expectedGrantId)) {
+      return { ok: false, code: 'PERMANENT_GRANT_MISMATCH' };
+    }
+    const remainingMs = Number(perm.pausedLimitedProRemainingMs) || 0;
+    perm.status = 'revoked'; perm.revokedAt = now; perm.revokeReason = String(reason || 'correction');
+    perm.revokedBy = (meta && meta.actor) || 'admin';
+    if (remainingMs > 0) { acct.proUntil = now + remainingMs; acct.proActive = true; }
+    else if (!(typeof acct.proUntil === 'number' && acct.proUntil > now)) acct.proActive = false;
+    syncAccountLinkage(username, now);
+    save();
+    appendLine(bansLog, { ev: 'permanent-pro-revoked', username, reason: perm.revokeReason, by: perm.revokedBy, restoredLimitedProMs: remainingMs, at: now });
+    return { ok: true, permanent: false, proUntil: acct.proUntil || null, restoredLimitedProMs: remainingMs };
+  }
+  // 普通会员按天奖励发放（邀请奖励落账）：幂等 grantId。
+  // 落点序：永久普通→保留记录不虚构到期（会员合同第四章）；在用按天钥
+  // 顺延到期；未激活按天钥累计 extraDays；试用在期顺延试用；否则发
+  // reward3 未激活钥（自激活起算，与裁决批⑥一致）。
+  function grantNormalDays(username, days, source, now, meta) {
+    // 新钥、天数和幂等流水共用一次原子提交。落盘异常不能留下可被下次
+    // save 顺带写入的“半笔”，也不能把内存里的失败记录当作已到账。
+    const snapshot = structuredClone(state);
+    try { return commitNormalDays(username, days, source, now, meta); }
+    catch (e) { state = snapshot; throw e; }
+  }
+  function commitNormalDays(username, days, source, now, meta) {
+    if (!Number.isFinite(days) || days <= 0) throw new Error('bad-normal-days');
+    ensureAccount(username, now, {});
+    const acct = state.accounts[username];
+    const grantId = (meta && meta.grantId) || null;
+    if (!Array.isArray(acct.normalGrants)) acct.normalGrants = [];
+    if (grantId) {
+      const prior = acct.normalGrants.find((g) => g.id === grantId);
+      if (prior) {
+        if (prior.days !== days) throw new Error('normal-grant-conflict');
+        return Object.assign({ duplicated: true }, prior.result || {});
+      }
+    }
+    const rec = { id: grantId || ('ng_' + crypto.randomBytes(6).toString('hex')), days, source: source || 'invite', at: now, status: 'granted' };
+    const live = activeKeys(username, now);
+    const permKey = live.find((k) => k.plan === 'permanent');
+    let result;
+    if (permKey) {
+      rec.retained = true; rec.keyId = permKey.id;
+      result = { retained: true, keyId: permKey.id, msg: '奖励已获得，当前永久普通资格无需消耗限期普通时间。' };
+    } else {
+      const daily = live.filter((k) => k.plan !== 'permanent' && k.plan !== 'trial');
+      const target = daily.filter((k) => k.lifecycle === 'activated').sort((a, b) => effectiveExpiry(b, now) - effectiveExpiry(a, now))[0]
+        || daily.filter((k) => k.lifecycle === 'unactivated').sort((a, b) => a.createdAt - b.createdAt)[0] || null;
+      // 不叠加到试用钥：试用转付费换卡会退役试用钥，叠上去的奖励天数
+      // 将随之消失。无按天钥时发 reward3 未激活钥保全（自激活起算）。
+      if (target && target.expiresBaseMs) {
+        target.expiresBaseMs += days * 86400000;
+        if (grantId) { const gs = target.grantStamps || (target.grantStamps = {}); gs[grantId] = days; }
+        rec.keyId = target.id; rec.stacked = true;
+        result = { stacked: true, keyId: target.id, newExpiresMs: effectiveExpiry(target, now) };
+      } else if (target) {
+        target.extraDays = (target.extraDays || 0) + days;
+        if (grantId) { const gs = target.grantStamps || (target.grantStamps = {}); gs[grantId] = days; }
+        rec.keyId = target.id; rec.stacked = true; rec.pendingActivation = true;
+        result = { stacked: true, pendingActivation: true, keyId: target.id };
+      } else {
+        const nk = issueKey(username, 'reward3', source === 'invite' ? 'invite' : 'free', now, { actor: (meta && meta.actor) || 'growth' }, deferredIssueCommit);
+        if (days !== 3) nk.extraDays = (nk.extraDays || 0) + (days - 3);
+        if (grantId) { const gs = nk.grantStamps || (nk.grantStamps = {}); gs[grantId] = days; }
+        rec.keyId = nk.id; rec.issued = true;
+        result = { issued: true, keyId: nk.id, maskedKey: maskKey(nk.str) };
+      }
+    }
+    rec.result = result;
+    acct.normalGrants.push(rec);
+    save();
+    appendLine(bansLog, { ev: 'normal-days-granted', username, days, source: rec.source, grantId: rec.id, retained: !!rec.retained, at: now });
+    return Object.assign({ duplicated: false }, result);
+  }
+  // 奖励天数回收（防刷处罚/纠错专用，管理面调用并留痕）：只回收对应
+  // grantId 的未消耗部分；已消耗部分记 unrecoverableDays 不倒扣其他权益。
+  function revokeDaysGrant(username, grantId, now, meta) {
+    const acct = state.accounts[username];
+    if (!acct || !grantId) return { ok: false, code: 'NOT_FOUND' };
+    const reason = String((meta && meta.reason) || 'correction');
+    const actor = (meta && meta.actor) || 'admin';
+    const ng = (acct.normalGrants || []).find((g) => g.id === grantId);
+    if (ng) {
+      if (ng.status === 'revoked') return { ok: true, duplicated: true };
+      let unrecoverableDays = 0;
+      const k = ng.keyId ? state.keys[ng.keyId] : null;
+      if (ng.retained) { /* 保留记录直接作废 */ }
+      else if (k && ng.issued && k.lifecycle === 'unactivated') {
+        k.lifecycle = 'revoked'; k.revokedReason = 'growth-reward-revoked'; k.timing = 'exhausted';
+      } else if (k && k.expiresBaseMs) {
+        const cutMs = ng.days * 86400000;
+        const floor = Math.max(now, k.activatedAt || now);
+        const newExp = Math.max(floor, k.expiresBaseMs - cutMs);
+        unrecoverableDays = Math.max(0, (cutMs - (k.expiresBaseMs - newExp)) / 86400000);
+        k.expiresBaseMs = newExp;
+        if (k.plan === 'trial' && acct.trial) acct.trial.expiresMs = newExp;
+      } else if (k) {
+        const cut = Math.min(k.extraDays || 0, ng.days);
+        k.extraDays = (k.extraDays || 0) - cut;
+        unrecoverableDays = ng.days - cut;
+      } else unrecoverableDays = ng.days;
+      ng.status = 'revoked'; ng.revokedAt = now; ng.revokeReason = reason; ng.revokedBy = actor; ng.unrecoverableDays = unrecoverableDays;
+      save();
+      appendLine(bansLog, { ev: 'normal-days-revoked', username, grantId, reason, by: actor, unrecoverableDays, at: now });
+      return { ok: true, unrecoverableDays };
+    }
+    const pg = (acct.proGrants || []).find((g) => g.id === grantId);
+    if (pg) {
+      if (pg.status === 'revoked') return { ok: true, duplicated: true };
+      let unrecoverableDays = 0;
+      if (!pg.retained && typeof acct.proUntil === 'number') {
+        const cutMs = pg.days * 86400000;
+        const newUntil = Math.max(now, acct.proUntil - cutMs);
+        unrecoverableDays = Math.max(0, (cutMs - (acct.proUntil - newUntil)) / 86400000);
+        acct.proUntil = newUntil;
+        if (acct.proUntil <= now && !permanentProOf(acct)) acct.proActive = false;
+      }
+      pg.status = 'revoked'; pg.revokedAt = now; pg.revokeReason = reason; pg.revokedBy = actor; pg.unrecoverableDays = unrecoverableDays;
+      syncAccountLinkage(username, now);
+      save();
+      appendLine(bansLog, { ev: 'pro-days-revoked', username, grantId, reason, by: actor, unrecoverableDays, at: now });
+      return { ok: true, unrecoverableDays };
+    }
+    return { ok: false, code: 'NOT_FOUND' };
+  }
+  // 付费普通会员状态（买 Pro 前置判据）：有效真实付费普通权益——
+  // 付费来源、非试用、未过期（含未激活未起算的付费钥与永久付费）。
+  // 试用/免费/积分/邀请/已到期一律不算（登记册 M-01）。
+  function paidStandardState(username, now) {
+    const keys = accountKeys(username);
+    const paid = keys.filter((k) => hasPaidWebEntitlement(k) && k.plan !== 'trial' && !PLANS[k.plan]?.pro
+      && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') && effectiveExpiry(k, now) > now);
+    return {
+      hasValidPaidStandard: paid.length > 0,
+      hasPermanentPaidStandard: paid.some((k) => k.plan === 'permanent'),
+      everPaidStandard: keys.some((k) => hasPaidWebEntitlement(k) && k.plan !== 'trial'),
+    };
+  }
+  // 买 Pro 前置校验（会员合同第二章 RF-Q09）：首次购买付费 Pro 须有
+  // 有效付费普通会员；已合法取得过付费 Pro 者续购不重复卡前置（取得后
+  // 独立生效）；邀请/积分 Pro 不推导付费购买资格；已有永久 Pro 不再
+  // 开放新增限期 Pro 购买（第三章）；封禁/冻结中不可购买。
+  function proPurchaseGate(username, now) {
+    if (activeBansFor(username, now).length) return { ok: false, code: 'ACCOUNT_BANNED', msg: '账号当前处于封禁或冻结状态，无法购买 Pro。' };
+    const acct = state.accounts[username];
+    if (permanentProOf(acct)) return { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再购买限期 Pro。' };
+    const std = paidStandardState(username, now);
+    if (std.hasValidPaidStandard) return { ok: true, basis: 'paid-standard' };
+    const everPaidPro = !!(acct && Array.isArray(acct.proGrants) && acct.proGrants.some((g) => g.source === 'paid' && g.status !== 'revoked'));
+    if (everPaidPro) return { ok: true, basis: 'paid-pro-renewal' };
+    return { ok: false, code: 'PRO_REQUIRES_PAID_STANDARD', msg: '首次购买 Pro 须先拥有有效付费普通会员，请先购买普通会员后再升级 Pro。试用、免费、积分或邀请权益不能替代付费普通会员。' };
   }
 
   // ---------- 订单 / 支付 ----------
@@ -1033,7 +1570,8 @@ function createLicenseCore(opts) {
     const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
     // DS-R40（dsr01-fix-batch-20261029）：试用套餐无订单支付面，createOrder 与
     // grantPurchase 同口径拒绝 trial，避免生成只能卡在 pending_payment 的坏单。
-    if (planId === 'trial') throw new Error('bad-plan');
+    if (planId === 'trial' || plan.rewardOnly) throw new Error('bad-plan');
+    if (planId === 'permanent') throw new Error('plan-retired');
     ensureAccount(username, now, {});
     const order = { id: 'ord_' + crypto.randomBytes(8).toString('hex'), username, plan: planId, amount: plan.price, status: 'pending_payment', createdAt: now, keyId: null, channel: 'web' };
     state.orders[order.id] = order; save();
@@ -1042,7 +1580,7 @@ function createLicenseCore(opts) {
   function simPayCallback(orderId, amount, now) {
     const order = state.orders[orderId];
     if (!order) return { ok: false, code: 'NOT_FOUND' };
-    if (order.status === 'paid' && order.keyId) return { ok: true, duplicated: true }; // 幂等：同单只发一次
+    if (order.status === 'paid' && (order.keyId || (PLANS[order.plan] && PLANS[order.plan].pro))) return { ok: true, duplicated: true }; // 幂等：同单只发一次
     if (Number(amount) !== order.amount) { order.status = 'exception'; save(); return { ok: false, code: 'AMOUNT_MISMATCH' }; }
     let g;
     try {
@@ -1057,8 +1595,8 @@ function createLicenseCore(opts) {
       return { ok: false, code: 'GRANT_FAILED', msg: '支付回调发放失败，请核对订单与套餐。' };
     }
     if (g.alreadyPermanent) { order.status = 'exception'; order.note = 'already-permanent'; save(); return { ok: false, code: 'ALREADY_PERMANENT', msg: '该账号已持有永久套餐，不可重复购买。' }; }
-    order.status = 'paid'; order.paidAt = now; order.keyId = g.key.id; save();
-    return { ok: true, duplicated: false, stacked: !!g.stacked, swapped: !!g.swapped, keyId: g.key.id, maskedKey: maskKey(g.key.str) };
+    order.status = 'paid'; order.paidAt = now; order.keyId = g.key ? g.key.id : null; save();
+    return { ok: true, duplicated: false, stacked: !!g.stacked, swapped: !!g.swapped, keyId: g.key ? g.key.id : null, maskedKey: g.key ? maskKey(g.key.str) : null, pro: !!g.pro, proUntil: g.proUntil || null };
   }
 
   // ---------- 购买发放（16:53 裁决：按天续购叠加、永久不可叠加） ----------
@@ -1070,6 +1608,7 @@ function createLicenseCore(opts) {
   // 发放（零变更），不落记录，以免挡住站长事后处置后的正当重试。
   function grantPurchase(username, planId, source, now, meta) {
     const plan = PLANS[planId]; if (!plan) throw new Error('bad-plan');
+    if (plan.pro) return grantPro(username, planId, source, now, meta);
     if (planId === 'trial') throw new Error('bad-plan');
     const orderId = (meta && meta.orderId) || null;
     if (orderId) {
@@ -1158,8 +1697,8 @@ function createLicenseCore(opts) {
     }
     const wasActivated = trialKey.convertedWasActivated != null ? !!trialKey.convertedWasActivated : true;
     if (!slotAnyBound(nk)) {
-      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: trialKey.slots.mobile || null };
-      if (inherited.pc.length || inherited.mobile) {
+      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: slotList(trialKey, 'mobile').slice() };
+      if (inherited.pc.length || inherited.mobile.length) {
         nk.slots = inherited;
         appendLine(bansLog, { ev: 'trial-card-swapped', oldKeyId: trialKey.id, newKeyId: nk.id, username, inheritedSlots: { pc: slotCount(trialKey, 'pc'), mobile: slotCount(trialKey, 'mobile') }, at: now, recovered: true });
       }
@@ -1188,13 +1727,16 @@ function createLicenseCore(opts) {
     }
   }
   function grantPurchaseInnerExec(username, planId, source, now, meta, plan, orderId) {
+    if (planId === 'permanent' && !(meta && meta.keepLegacyPermanent === true)) {
+      throw new Error('plan-retired');
+    }
     // 试用→付费换卡（站长 17:02 定版）：持有有效试用密钥时购任一付费档，整卡
     // 换新——原试用钥退役留档（revokedReason=trial-converted，串永不再用），
     // 新钥自动承继试用钥已占槽位（记台账），来源记付费、网页权益随之开通。
     const trialKey = activeKeys(username, now).find((k) => k.plan === 'trial');
     if (trialKey && source === 'paid') {
       migrateSlots(trialKey);
-      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: trialKey.slots.mobile || null }; // #26：pc 承继整个哈希数组（最多 2 台）
+      const inherited = { pc: slotList(trialKey, 'pc').slice(), mobile: slotList(trialKey, 'mobile').slice() }; // #26 统一：pc/mobile 均承继整个哈希数组（各最多 2 台）
       const wasActivated = trialKey.lifecycle === 'activated';
       trialKey.lifecycle = 'revoked'; trialKey.revokedReason = 'trial-converted'; trialKey.timing = 'exhausted';
       // 门一 F2：换卡链接与激活快照在 issueKey 之前落位，随其首个 save 一并
@@ -1209,8 +1751,19 @@ function createLicenseCore(opts) {
       return { key: nk, swapped: true };
     }
     if (planId === 'permanent') {
-      const hasPerm = accountKeys(username).some((k) => k.plan === 'permanent' && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated'));
-      if (hasPerm) return { alreadyPermanent: true, key: null };
+      const existingPerm = accountKeys(username).find((k) => k.plan === 'permanent' && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated'));
+      if (existingPerm) {
+        // 已有免费永久钥时付费发放永久：不重复发钥，但真实付费须开通
+        // 网页版（2026-12-13 站长实测：选开通网页实际未激活未开通）。
+        // 标记后返回原钥，发放方 activateNow 随即激活；已付费永久仍拒重复。
+        if (source === 'paid' && !hasPaidWebEntitlement(existingPerm)) {
+          markPaidWebEntitlement(existingPerm, now, orderId);
+          appendLine(bansLog, { ev: 'permanent-web-upgraded', username, keyId: existingPerm.id, orderId, at: now });
+          save();
+          return { key: existingPerm, stacked: false, upgradedWeb: true };
+        }
+        return { alreadyPermanent: true, key: null };
+      }
       // 定版（站长 16:59）：购永久时名下按天密钥剩余时效作废（事由「升级永久」），以永久为准
       for (const k of accountKeys(username)) {
         if (k.plan !== 'permanent' && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated')) {
@@ -1240,11 +1793,12 @@ function createLicenseCore(opts) {
       if (activeDaily.expiresBaseMs) {
         activeDaily.expiresBaseMs += plan.days * 86400000;
         if (orderId) { activeDaily.lastGrantOrderId = orderId; const gs = activeDaily.grantStamps || (activeDaily.grantStamps = {}); gs[orderId] = now; } // FIX-B1-4：叠加归属戳，随本次 save 落盘供崩溃恢复查找；门一 F1：另存逐单戳记 grantStamps——单字段会被同钥后续发放覆盖，逐单戳记不会
-        if (source === 'paid' && activeDaily.source !== 'paid') { /* 来源不改标（§11.4 写死）：叠加只延时，不改旧钥来源 */ }
+        if (source === 'paid') markPaidWebEntitlement(activeDaily, now, orderId); // 来源不改标（§11.4），另记网页付费权益
         save();
         return { key: activeDaily, stacked: true, newExpiresMs: effectiveExpiry(activeDaily, now) };
       }
       activeDaily.extraDays = (activeDaily.extraDays || 0) + plan.days;
+      if (source === 'paid') markPaidWebEntitlement(activeDaily, now, orderId);
       if (orderId) { activeDaily.lastGrantOrderId = orderId; const gs = activeDaily.grantStamps || (activeDaily.grantStamps = {}); gs[orderId] = now; } // FIX-B1-4：叠加归属戳，随本次 save 落盘供崩溃恢复查找；门一 F1：另存逐单戳记 grantStamps——单字段会被同钥后续发放覆盖，逐单戳记不会
       save();
       return { key: activeDaily, stacked: true, newExpiresMs: null, pendingActivation: true };
@@ -1358,7 +1912,7 @@ function createLicenseCore(opts) {
     if (k.transferredOnce) return { ok: false, code: 'TRANSFER_USED', msg: '该密钥已转赠过一次。' };
     if (k.lifecycle === 'expired' || k.lifecycle === 'revoked' || (k.expiresBaseMs && effectiveExpiry(k, now) <= now)) return { ok: false, code: 'KEY_EXPIRED', msg: '密钥已过期。' };
     // 接受瞬间才转移（17:11 定版）：此刻才改归属、回未激活、清空槽位、置已转赠标记
-    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: null }; // #26：槽位清空＝pc 空数组＋mobile 空值
+    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: [] }; // #26 统一：槽位清空＝pc/mobile 均空数组
     if (k.lifecycle === 'activated') k.lifecycle = 'unactivated';
     t.status = 'done'; t.endReason = 'accepted'; t.decidedAt = now;
     ensureAccount(username, now, {});
@@ -1490,7 +2044,7 @@ function createLicenseCore(opts) {
     if (activeBansFor(pending.from, now).length) return { ok: false, code: 'SENDER_BANNED', msg: '转出账号当前状态异常，该密钥暂时无法领取。' };
     // 领取瞬间才转移（17:11/17:23）：此刻才改归属、回未激活、清空槽位、置已转赠标记
     const fromUser = pending.from;
-    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: null }; // #26：槽位清空＝pc 空数组＋mobile 空值
+    k.username = username; k.transferredOnce = true; k.slots = { pc: [], mobile: [] }; // #26 统一：槽位清空＝pc/mobile 均空数组
     if (k.lifecycle === 'activated') k.lifecycle = 'unactivated';
     pending.status = 'done'; pending.endReason = 'accepted'; pending.decidedAt = now; pending.claimMethod = 'key-string';
     ensureAccount(username, now, {});
@@ -1614,17 +2168,26 @@ function createLicenseCore(opts) {
       statusNote = '到期时间：' + fmtShanghai(timed.endsAt) + '。如对处理结果有异议，可提交申诉。';
     } else {
       const ev = evaluate(username, now, { channel: 'software' });
-      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '软件已升级为一次性付费版本，购买密钥激活后即可使用。'; }
+      if (ev.code === 'G1') { displayStatus = '未激活'; statusNote = '在售普通档是 ¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购。¥18 不是新的永久档。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro，不换永久。已持有的旧永久密钥仍然有效。购买密钥激活后即可使用。'; }
       else if (ev.code === 'G2') { displayStatus = '试用已到期'; statusNote = '3 天免费试用已到期，购买密钥后即可继续使用。'; }
       else if (ev.code === 'G5') { displayStatus = '密钥已过期'; const exp = primary && primary.expiresBaseMs ? effectiveExpiry(primary, now) : null; statusNote = (exp ? '密钥已于 ' + fmtDateCn(exp) + ' 到期并收回，' : '密钥已到期并收回，') + '购买新密钥后即可继续使用。'; }
     }
     // DS-R01 P0 修复：网页开通只认已激活付费钥（未激活付费钥不再开通网页版，
     // 与 evaluate web 渠道同口径；原实现用 activeKeys 含未激活钥，与门控同漏）。
-    const validPaid = activeKeys(username, now).some((k) => k.source === 'paid' && k.lifecycle === 'activated');
-    // 2026-10-28 站长令：试用在期同样开通网页版。判据与 evaluate web 分支逐字同口径
-    // （acct.trial.expiresMs > now），使 SPA 状态行、服务端首页 licWeb/TrialBar、
-    // 智能客服状态答复与实际可登录一致。acct 可能为空，故先判空。
-    const trialInPeriod = !!(acct && acct.trial && acct.trial.expiresMs > now);
+    const activated = activeKeys(username, now).filter((k) => k.lifecycle === 'activated');
+    const validPaid = activated.some(hasPaidWebEntitlement);
+    // 最新口径（M-L51/55 翻门）：试用不开通网页版，webEnabled 只认真实付费，
+    // 与 evaluate web 分支同口径，避免状态行/客服答复与实际可登录不一致。
+    // 主题/权益只读投影（2026-12-12 父线接手）：Pro 真源（双余额）尚未落本核心，
+    // 只读账号上可能已有的 proUntil/proExpiresMs/proActive 字段，不写账、不改计费；
+    // 无字段/已过期一律 proActive=false（过期降级标准图标）。普通 2+2、Pro 不限（null=UNLIMITED）。
+    const entitlement = proState(username, now);
+    // 存量试用无试用钥时，F-05 写入账号 trialSlots。状态视图同步读这一实际
+    // 使用的存储，不能因没有主钥或有待激活的购买钥，把已用名额写成零。
+    // 实际激活的钥、已结束的试用、授权判定和占槽/释放行为仍走原路径。
+    // 已用名额报账号级聚合（多钥并集+trialSlots），不再只报主钥一家；
+    // 存量超额如实显示 used>max，不截断（2026-12-14 多钥叠加修复）。
+    const pcUsed = accountSlotHashes(username, 'pc', now).size, mobileUsed = accountSlotHashes(username, 'mobile', now).size;
     return {
       username, projectName: 'QFRemote',
       planName: primary ? primary.planName : 'QFRemote 试用套餐', // 16:56 命名口径：无密钥账号套餐名一律此名
@@ -1633,15 +2196,11 @@ function createLicenseCore(opts) {
       displayStatus, statusNote,
       // #26 名额形状：新增 pcUsed/pcMax/mobileUsed/mobileMax；旧 pc/mobile
       // 数字字段（＝已用数量）保留，兼容三端按旧形状的渲染（见回报兼容结论）
-      slots: primary
-        ? { pc: slotCount(primary, 'pc'), mobile: slotCount(primary, 'mobile'), pcUsed: slotCount(primary, 'pc'), pcMax: SLOT_CAPS.pc, mobileUsed: slotCount(primary, 'mobile'), mobileMax: SLOT_CAPS.mobile }
-        : { pc: 0, mobile: 0, pcUsed: 0, pcMax: SLOT_CAPS.pc, mobileUsed: 0, mobileMax: SLOT_CAPS.mobile },
+      slots: { pc: pcUsed, mobile: mobileUsed, pcUsed, pcMax: entitlement.pcMax, mobileUsed, mobileMax: entitlement.mobileMax },
       everBanned: !!(primary && primary.everBanned),
-      webEnabled: validPaid || trialInPeriod,
-      // 网页版开通依据：'paid' 已激活付费钥、'trial' 账号试用在期、null 未开通。
-      // 供展示/客服文案区分「付费开通」与「试用期内开通」；旧消费端忽略即可。
-      // 许可镜像（writeMirror）主循环与封禁补齐已同步纳入此字段，消费端可读取。
-      webBy: validPaid ? 'paid' : (trialInPeriod ? 'trial' : null),
+      webEnabled: validPaid,
+      // 网页版开通依据：'paid' 已激活付费钥、null 未开通（试用不算）。
+      webBy: validPaid ? 'paid' : null,
       trialExpiresMs: acct && acct.trial ? acct.trial.expiresMs : null,
       keyExpiresMs: primary && primary.expiresBaseMs ? effectiveExpiry(primary, now) : null,
       activeBan: activeBanRec ? { code: activeBanRec.code, permanent: !!activeBanRec.permanent, endsAt: activeBanRec.endsAt, id: activeBanRec.id } : null,
@@ -1653,7 +2212,34 @@ function createLicenseCore(opts) {
       keySource: primary ? primary.source : null,
       keyDurationHours: primary && PLANS[primary.plan] && PLANS[primary.plan].days ? PLANS[primary.plan].days * 24 : null,
       remainText: remainTextForKey(primary, now),
+      entitlement,
     };
+  }
+
+  function proveApiDevice(account, deviceId, token, now) {
+    const nowMs = Number.isFinite(now) ? now : Date.now();
+    const tokenOk = typeof token === 'string' && token.length >= 8 && token.length <= 256 && !/[\u0000\r\n]/.test(token);
+    if (!tokenOk) {
+      return { lookup: true, bound: false, revoked: false, owner: null, deviceId: null, tokenHash: null };
+    }
+    const hash = sha(token);
+    const wanted = typeof account === 'string' ? account.trim().toLowerCase() : '';
+    const owns = (name) => accountSlotHashes(name, 'pc', nowMs).has(hash) || accountSlotHashes(name, 'mobile', nowMs).has(hash);
+    let owner = null;
+    if (wanted) {
+      for (const name of Object.keys(state.accounts)) {
+        if (String(name).toLowerCase() === wanted && owns(name)) { owner = name; break; }
+      }
+    }
+    if (!owner) {
+      for (const name of Object.keys(state.accounts)) {
+        if (String(name).toLowerCase() === wanted) continue;
+        if (owns(name)) { owner = name; break; }
+      }
+    }
+    const rec = state.deviceAccounts[hash];
+    const revoked = !!(activeDeviceBan(hash, nowMs) || (rec && rec.banned === true));
+    return { lookup: true, bound: owner !== null, revoked, owner, deviceId: hash, tokenHash: hash };
   }
 
   function audit(ev) { state.audit.push(Object.assign({ at: Date.now() }, ev)); if (state.audit.length > 1000) state.audit = state.audit.slice(-1000); save(); }
@@ -1661,10 +2247,10 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, bindKey, registerCheck, registerSuccess,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
-    grantPurchase, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
-    activateKey, primaryKeyOf, expiredText, remainTextForKey,
+    grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
+    activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,
     rebindEligibility, rebindEligibilityByHash, executeRebind, executeRebindByHash,
     shadowLog, mirrorStats: () => mirrorPublishStats,
     getBan: (id) => state.bans.find((b) => b.id === id) || null,
@@ -1675,4 +2261,4 @@ function createLicenseCore(opts) {
   };
 }
 
-module.exports = { createLicenseCore, PLANS, maskKey, dayKey, startOfDayMs, fmtShanghai, sha };
+module.exports = { createLicenseCore, PLANS, PRO_POINTS_COST, PRO_POINTS_DAYS, maskKey, dayKey, startOfDayMs, fmtShanghai, sha };
